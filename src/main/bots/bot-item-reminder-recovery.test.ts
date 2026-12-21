@@ -84,17 +84,49 @@ it('recovers only opted-in committed events after lost worker response and lost 
     await expect(new ItemReminders(host).drain(1200010)).rejects.toThrow('lost ack')
     expect(store.pendingReminders(botId)).toHaveLength(1)
     fail = false
+    const unavailable = new ItemReminders({ ...host, recipient: async () => () => null })
+    let due: number | undefined = 1200010
+    for (let attempt = 0; attempt < 6; attempt++) {
+      expect(due).toBeDefined()
+      due = await unavailable.drain(due)
+    }
+    expect(due).toBeUndefined()
+    expect(db.db.prepare('SELECT delivery FROM item_reminders').get()?.delivery).toBe('waiting')
     const queue = new ItemReminders(host)
     await Promise.all([queue.drain(1200010), queue.drain(1200010)])
     expect(db.db.prepare('SELECT delivery FROM item_reminders').get()?.delivery).toBe(
       'wake_pending'
     )
     const mail = String(db.db.prepare('SELECT id FROM messages').get()?.id)
+    due = 1200010
+    for (let attempt = 0; attempt < 6; attempt++) {
+      due = await queue.drain(due)
+    }
+    expect(due).toBeUndefined()
+    await queue.drain(99999999)
+    expect(wakes).toHaveLength(6)
+    expect(db.db.prepare('SELECT delivery FROM item_reminders').get()?.delivery).toBe(
+      'wake_pending'
+    )
+    queue.start(botId, 'other-session')
+    await queue.drain(99999999)
+    expect(wakes).toHaveLength(6)
+    queue.start(botId, sessionId)
+    await queue.drain(99999999)
+    queue.stop()
+    expect(wakes).toHaveLength(7)
+    db.db.prepare("UPDATE messages SET delivered_at=datetime('now') WHERE id=?").run(mail)
+    const recovered = new ItemReminders(host)
+    await recovered.drain(99999999)
+    expect(wakes).toHaveLength(7)
+    expect(db.db.prepare('SELECT delivery FROM item_reminders').get()?.delivery).toBe(
+      'wake_pending'
+    )
     db.markAsRead([mail], { kind: 'session', sessionId })
+    await recovered.drain(99999999)
     await new ItemReminders(host).drain(1200010)
-    await queue.drain(1200010)
     expect(store.pendingReminders(botId)).toEqual([])
-    expect(wakes).toEqual([`orca_session_id:${sessionId}`])
+    expect(wakes).toEqual(Array(7).fill(`orca_session_id:${sessionId}`))
     expect(db.db.prepare('SELECT uid,delivery FROM item_reminders').all()).toEqual([
       { uid, delivery: 'mailed' }
     ])

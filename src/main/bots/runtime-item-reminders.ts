@@ -27,8 +27,7 @@ export function installItemReminders(runtime: OrcaRuntimeService) {
       if (profile !== getProfileUserDataPath() || !runtime.bots.enabled()) {
         return null
       }
-      const bot = runtime.bots.list().find((b) => b.id === event.botId)
-      return bot && !bot.paused ? items.threadOf(event) : null
+      return items.threadOf(event)
     },
     removed: (event) => items.threadRemoved(event.botId, event.binding),
     current: async (uid, eventId) => {

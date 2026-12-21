@@ -70,7 +70,7 @@ export async function deliverItemReminder(
   if (stored?.from_handle !== BOT_ITEM_MAIL_SENDER || stored.to_handle !== to) {
     return
   }
-  if (!stored.read) {
+  if (!stored.read && !stored.delivered_at) {
     await wake(to)
   }
   // A settled wake can still have parked the mail or queued a later pass.

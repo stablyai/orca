@@ -66,6 +66,7 @@ it('forwards committed bot and owner status records only to the scoped worker', 
     scopedPlugin('other-team', { ...scope, slackTeamId: 'T999' })
   ]
   // The fixture implements only the runtime ports used to bind an Item chat to its Slack thread.
+  let paused = false
   let roster: Bot[] | undefined
   const host = runtimeBotItems({
     db,
@@ -83,6 +84,7 @@ it('forwards committed bot and owner status records only to the scoped worker', 
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the publisher only reads the bot identity, folder and Slack installation.
       {
         id: actor.botId,
+        paused,
         folderWorkspaceId: 'synthetic-folder',
         slackApps: [{ appId: 'A123', teamId: slackTeamId }]
       } as Bot
@@ -195,6 +197,10 @@ it('forwards committed bot and owner status records only to the scoped worker', 
       )
     ).rejects.toThrow('No such item')
     expect((await items.get(uid))?.status).toBe('working')
+    paused = true
+    await items.ownerStatus({ uids: [uid], to: 'waiting', note: 'paused' }, { kind: 'owner' }, 2)
+    expect(activations).toEqual([])
+    paused = false
     const waiting = await items.ownerStatus(
       { uids: [uid], to: 'waiting', note: 'PRIVATE BLOCKER' },
       { kind: 'owner' },

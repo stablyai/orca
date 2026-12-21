@@ -1,4 +1,4 @@
-import { ItemReminderSchedule } from './item-reminder-schedule'
+import { ItemReminderRetries, ItemReminderSchedule } from './item-reminder-schedule'
 import { verifyReadBackQuestions } from './bot-item-question-receipt'
 import { deliverItemReminder, ensureReminderTables } from './bot-item-reminder-mail'
 import { createHash } from 'node:crypto'
@@ -31,6 +31,7 @@ const QUIET = 20 * 60_000
 export class ItemReminders {
   private initialized?: OrchestrationDb
   private schedule?: ItemReminderSchedule
+  private readonly retries = new ItemReminderRetries()
   private stopped = false
   private readonly delivering = new Set<string>()
   private readonly checks = new Set<Promise<void>>()
@@ -39,6 +40,7 @@ export class ItemReminders {
   private database() {
     const db = this.host.db()
     if (this.initialized !== db) {
+      this.retries.reset()
       ensureReminderTables(db)
       this.initialized = db
     }
@@ -105,7 +107,11 @@ export class ItemReminders {
     }
   }
 
-  start() {
+  start(botId = this.host.botId, sessionId?: string) {
+    if (botId !== this.host.botId || this.stopped) {
+      return
+    }
+    this.retries.reset(sessionId)
     this.schedule ??= new ItemReminderSchedule(() => this.drain())
     this.schedule.request()
   }
@@ -166,6 +172,7 @@ export class ItemReminders {
       this.delivering.add(mail)
       try {
         const event: Reminder = JSON.parse(String(row.facts))
+        const retry = this.retries.attempt(mail, event.binding.sessionId, now)
         if (!this.live(event)) {
           if (this.activeBot() && this.host.removed?.(event)) {
             db.db
@@ -176,17 +183,10 @@ export class ItemReminders {
           }
           continue
         }
-        const readRecipient = await this.host.recipient(event)
+        const readRecipient =
+          retry || db.getMessageById(mail)?.read ? await this.host.recipient(event) : undefined
         const item = await this.host.current(event.itemId, event.eventId)
         if (!this.live(event) || this.database() !== db) {
-          continue
-        }
-        const recipient = readRecipient()
-        if (
-          !recipient ||
-          recipient.id !== event.botId ||
-          recipient.sessionId !== event.binding.sessionId
-        ) {
           continue
         }
         if (
@@ -205,19 +205,17 @@ export class ItemReminders {
             .run(mail)
           continue
         }
-        await deliverItemReminder(db, mail, event, item, recipient, this.host.wake)
+        const recipient = readRecipient?.()
+        if (recipient?.id === event.botId && recipient.sessionId === event.binding.sessionId) {
+          await deliverItemReminder(db, mail, event, item, recipient, this.host.wake)
+        }
       } catch {
         console.warn('[bots] Item reminder delivery failed')
       } finally {
         this.delivering.delete(mail)
       }
     }
-    const next = db.db
-      .prepare(
-        "SELECT MIN(due) AS due FROM item_reminders WHERE bot=? AND verification='pending_verification' AND delivery IN ('waiting','wake_pending')"
-      )
-      .get(this.host.botId)
-    return typeof next?.due === 'number' ? next.due : undefined
+    return this.retries.next(db, this.host.botId)
   }
 
   async capture(

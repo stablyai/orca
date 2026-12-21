@@ -126,7 +126,7 @@ export function runtimeBotItems(runtime: {
   }
   const threadOf = ({ botId, chatId }: BotItemCommitted) => {
     const bot = runtime.bots().find(({ id }) => id === botId)
-    return (bot && threadsFor(bot)?.get(chatId)) ?? null
+    return bot && !bot.paused ? (threadsFor(bot)?.get(chatId) ?? null) : null
   }
   let publish: ((item: PluginEventPayload<'bot.item.committed'>) => void) | undefined
   let interested: (() => boolean) | undefined
@@ -198,6 +198,11 @@ export function runtimeBotItems(runtime: {
         }
       }
     }
+  }
+  const forgetBot = host.forgetBot.bind(host)
+  host.forgetBot = async (botId) => {
+    await forgetBot(botId)
+    result.reminders?.start(botId)
   }
   const disposeHost = host.dispose.bind(host)
   host.dispose = () => {
