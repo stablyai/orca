@@ -24813,7 +24813,8 @@
           "botWorkActiveBlocker": "Trabajo del bot activo",
           "botWorkspaceSharedBlocker": "Lo necesita un bot",
           "botStorageUnverifiedBlocker": "Estado del bot sin verificar",
-          "openPrBlocker": "Pull request abierto"
+          "openPrBlocker": "Pull request abierto",
+          "wslStoppedBlocker": "Distribución de WSL no disponible"
         },
         "confirm": {
           "title_one": "¿Eliminar {{count}} espacio de trabajo?",
@@ -24850,7 +24851,8 @@
           "uncommittedFiles_other": "{{count}} archivos sin confirmar",
           "uncommittedFiles_many": "{{count}} archivos sin confirmar",
           "couldntCheck": "No se pudieron comprobar los cambios",
-          "unreachableReconnectOnly": "No se puede conectar con {{host}}. Vuelve a conectarlo para eliminar."
+          "unreachableReconnectOnly": "No se puede conectar con {{host}}. Vuelve a conectarlo para eliminar.",
+          "wslStopped": "No se puede comprobar su estado de Git mientras su distribución de WSL no esté disponible."
         },
         "group": {
           "nothingLocal": "Nada local"
@@ -33015,7 +33017,6 @@
         "previous": "Elemento anterior",
         "place": "{{index}} / {{total}}",
         "next": "Elemento siguiente",
-        "subWhere": "Elemento {{number}} · {{chat}}",
         "showEarlier": "Mostrar anteriores"
       },
       "activity": {
@@ -36716,5 +36717,9 @@
     "agentIcon": "Icono del agente",
     "timestamp": "Hora de la última actividad",
     "status": "Indicador de estado"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "La distribución de WSL '{{distro}}' no se está ejecutando.",
+    "startAndRetry": "Iniciar y reintentar"
   }
 }

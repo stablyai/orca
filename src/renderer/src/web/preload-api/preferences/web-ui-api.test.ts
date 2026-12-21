@@ -73,6 +73,8 @@ afterEach(() => {
   callRuntimeResult.mockReset()
   webRuntimeState.activeEnvironment = null
   window.localStorage.clear()
+  Reflect.deleteProperty(window, '__ORCA_WEB_CLIENT__')
+  Reflect.deleteProperty(window, 'api')
 })
 
 it("keeps a paired browser's UI zoom in the browser", async () => {

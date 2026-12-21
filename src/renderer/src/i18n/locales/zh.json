@@ -24386,7 +24386,8 @@
           "botWorkActiveBlocker": "bot 工作进行中",
           "botWorkspaceSharedBlocker": "bot 需要使用",
           "botStorageUnverifiedBlocker": "bot 状态未验证",
-          "openPrBlocker": "未关闭的拉取请求"
+          "openPrBlocker": "未关闭的拉取请求",
+          "wslStoppedBlocker": "WSL 发行版不可用"
         },
         "confirm": {
           "title_other": "删除 {{count}} 个工作区？",
@@ -24420,7 +24421,8 @@
           "uncommittedFiles_other": "{{count}} 个未提交的文件",
           "couldntCheck": "无法检查更改",
           "unreachableReconnectOnly": "无法连接到 {{host}}。请重新连接后再删除。",
-          "uncommittedFiles_one": "{{count}} 个未提交的文件"
+          "uncommittedFiles_one": "{{count}} 个未提交的文件",
+          "wslStopped": "WSL 发行版不可用时，无法检查其 Git 状态。"
         },
         "group": {
           "nothingLocal": "无本地内容"
@@ -32063,7 +32065,6 @@
         "links": "链接",
         "showLess": "收起",
         "showMore": "展开",
-        "subWhere": "事项 {{number}} · {{chat}}",
         "showEarlier": "显示更早的",
         "place": "{{index}} / {{total}}",
         "deleted": "此事项已被删除",
@@ -36053,5 +36054,9 @@
     "agentIcon": "智能体图标",
     "timestamp": "最后活动时间",
     "status": "状态指示器"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",
+    "startAndRetry": "启动并重试"
   }
 }

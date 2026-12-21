@@ -1,6 +1,8 @@
+/* eslint-disable max-lines -- Why: one factory wires explorer roots, status-bar compat, and pending quota writes for the single web UI surface. */
 import { subscribeWebWorkspaceSleep } from '../workspaces/web-workspace-sleep-notices'
 import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-text-upload'
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
+import { createWebStatusBarCompat, webStatusBarHostKey } from './web-status-bar-compat'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
@@ -48,25 +50,21 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 
 /** Combines browser-local preferences with host persistence; acknowledged writes remain distinct from best-effort writes. */
 export function createWebUiApi(): WebUiApi {
-  function ensureCurrentHost(id: string | undefined): void {
-    if (id !== requireActiveEnvironmentOrNull()?.id) {
-      throw new Error('Environment changed during UI hydration')
-    }
-  }
   const explorerRoots = createWebExplorerRootSync()
-  /** Captures the target host and strips browser-local or unsupported fields before sending a UI update. */
-  const prepareHostUpdates = (updates: UIUpdates) => {
+  const statusBarCompat = createWebStatusBarCompat()
+  const activeHostKey = () => webStatusBarHostKey(requireActiveEnvironmentOrNull())
+  const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
     const environmentId = requireActiveEnvironmentOrNull()?.id
+    const hostKey = activeHostKey()
     const hostUpdates = omitPairingLocalUiFields(updates)
     explorerRoots.prepare(environmentId, hostUpdates)
-    const pendingShowBothQuotasWriteId = queuePendingShowBothQuotas(updates, environmentId)
-    return { environmentId, hostUpdates, pendingShowBothQuotasWriteId }
-  }
-  const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
-    const { environmentId, hostUpdates, pendingShowBothQuotasWriteId } = prepareHostUpdates(updates)
-    await callRuntimeResult('ui.set', hostUpdates, 15_000)
+    const pendingQuotaWriteId = queuePendingShowBothQuotas(updates, environmentId)
+    await statusBarCompat.send(hostKey, hostUpdates, {
+      sendRpc: (payload) => callRuntimeResult<{ ui?: PairedUiState }>('ui.set', payload, 15_000),
+      isStillActive: () => activeHostKey() === hostKey
+    })
     explorerRoots.acknowledge(environmentId, hostUpdates)
-    acknowledgePendingShowBothQuotas(updates, pendingShowBothQuotasWriteId, environmentId)
+    acknowledgePendingShowBothQuotas(updates, pendingQuotaWriteId, environmentId)
     if (
       updates.explorerDisplayRootByWorktree !== undefined &&
       hostUpdates.explorerDisplayRootByWorktree === undefined
@@ -103,10 +101,16 @@ export function createWebUiApi(): WebUiApi {
       try {
         const environmentId = requireActiveEnvironmentOrNull()?.id
         const reconcile = captureQuotaState(environmentId, readLocalWebUIState())
+        const hostKey = activeHostKey()
         const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
-        ensureCurrentHost(environmentId)
+        if (hostKey !== activeHostKey()) {
+          return readLocalWebUIState()
+        }
+        statusBarCompat.observeHostRead(hostKey, result.ui)
         await explorerRoots.read(environmentId, result.ui)
-        ensureCurrentHost(environmentId)
+        if (hostKey !== activeHostKey()) {
+          return readLocalWebUIState()
+        }
         const beforeReplay =
           readPendingShowBothQuotas(environmentId) === undefined ? undefined : readLocalWebUIState()
         if (beforeReplay) {

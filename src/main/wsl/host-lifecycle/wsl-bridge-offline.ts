@@ -9,13 +9,15 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
+  parseWslUncPath,
+  toWindowsWslUncPath,
   wslHostMovableDistroOfPath,
   wslUncPathSubject,
   type WslUncPathSubject
 } from '../../../shared/file-access/wsl-paths'
 import { wslMappedDrivePathToShare } from '../../../shared/wsl-move/wsl-mapped-drive-share-path'
 import { wslMappedDriveLastKnownWslShare } from '../filesystem/wsl-mapped-drive-last-known-read'
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import {
   WSL_BRIDGE_OFFLINE_CODE,
   wslBridgeOfflineMessage
@@ -80,15 +82,27 @@ export function wslBridgeOfflineProjectRoots(catalog: WslBridgeOfflineCatalog): 
     .getRepos()
     .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
   const repoIds = new Set(repos.flatMap((repo) => (repo.id ? [repo.id] : [])))
-  const worktrees = Object.keys(catalog.getAllWorktreeMeta()).flatMap((id) => {
+  const worktrees = Object.entries(catalog.getAllWorktreeMeta()).flatMap(([id, meta]) => {
     const parsed = splitWorktreeId(id)
-    return parsed && repoIds.has(parsed.repoId) ? [parsed.worktreePath] : []
+    if (!parsed || !repoIds.has(parsed.repoId)) {
+      return []
+    }
+    // A Task Folder's root holds its members beside the anchor; it is offline only with its owner.
+    const owner = splitWorktreeIdForFilesystem(id)?.worktreePath
+    const taskRoot = owner && bridgeDistroOf(owner) ? taskFolderRootOf(meta) : null
+    return taskRoot ? [parsed.worktreePath, taskRoot] : [parsed.worktreePath]
   })
   const folders = catalog
     .getFolderWorkspaces()
     .filter((folder) => !folder.connectionId)
     .map((folder) => folder.folderPath)
   return [...repos.map((repo) => repo.path), ...folders, ...worktrees]
+}
+
+function taskFolderRootOf(meta: unknown): string | null {
+  const root =
+    meta && typeof meta === 'object' && 'taskFolderRoot' in meta ? meta.taskFolderRoot : null
+  return typeof root === 'string' && root.trim() ? root : null
 }
 
 // The mover is the one way out of the offline state: its preview and run read the project through
@@ -108,7 +122,10 @@ export function resetWslBridgeOfflineForTests(): void {
 }
 
 function pathKey(path: string): string {
-  return path.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
+  // `\\wsl$` and `\\wsl.localhost`, in any case, name the same share: one key for both.
+  const unc = parseWslUncPath(path)
+  const spelled = unc ? toWindowsWslUncPath(unc.linuxPath, unc.distro) : path
+  return spelled.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
 }
 
 /** An offline project's distro; `drive` for a Windows drive seen through it, opened at its drive path. */

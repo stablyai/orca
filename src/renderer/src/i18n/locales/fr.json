@@ -25469,7 +25469,8 @@
           "botWorkActiveBlocker": "Travail du bot en cours",
           "botWorkspaceSharedBlocker": "Nécessaire à un bot",
           "botStorageUnverifiedBlocker": "État du bot non vérifié",
-          "openPrBlocker": "Pull request ouverte"
+          "openPrBlocker": "Pull request ouverte",
+          "wslStoppedBlocker": "Distribution WSL indisponible"
         },
         "confirm": {
           "title_one": "Supprimer {{count}} espace de travail ?",
@@ -25506,7 +25507,8 @@
           "uncommittedFiles_other": "{{count}} fichiers non commités",
           "uncommittedFiles_many": "{{count}} fichiers non commités",
           "couldntCheck": "Impossible de vérifier les modifications",
-          "unreachableReconnectOnly": "Impossible de joindre {{host}}. Reconnectez-vous pour supprimer."
+          "unreachableReconnectOnly": "Impossible de joindre {{host}}. Reconnectez-vous pour supprimer.",
+          "wslStopped": "Impossible de vérifier son état Git tant que sa distribution WSL est indisponible."
         },
         "group": {
           "nothingLocal": "Rien en local"
@@ -32782,7 +32784,6 @@
         "previous": "Élément précédent",
         "place": "{{index}} / {{total}}",
         "next": "Élément suivant",
-        "subWhere": "Élément {{number}} · {{chat}}",
         "showEarlier": "Afficher les précédents",
         "loading": "Chargement de l’élément…"
       },
@@ -36716,5 +36717,9 @@
     "agentIcon": "Icône de l’agent",
     "timestamp": "Heure de la dernière activité",
     "status": "Indicateur d’état"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "La distribution WSL « {{distro}} » n’est pas en cours d’exécution.",
+    "startAndRetry": "Démarrer et réessayer"
   }
 }
