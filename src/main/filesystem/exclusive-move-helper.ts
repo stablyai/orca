@@ -39,22 +39,24 @@ export type OpenExclusiveMoveSessionOptions = {
   program?: string
   spawn?: PipedProcessSpawner
 }
+type Detail = { step?: string; code?: string }
 export class ExclusiveMoveSessionError extends Error {
   readonly step?: string
   readonly code?: string
   constructor(
     readonly kind: ExclusiveMoveFailureKind,
     message: string,
-    d?: { step?: string; code?: string }
+    d?: Detail
   ) {
     super(message)
     Object.assign(this, { name: 'ExclusiveMoveSessionError', step: d?.step, code: d?.code })
   }
 }
 
+const win = process.platform === 'win32'
 const isAbs = (v: string) => Boolean(v && isAbsolute(v) && !/[\0\r\n]/.test(v))
-const keyOf = (v: string) => (process.platform === 'win32' ? resolve(v).toLowerCase() : resolve(v))
-const err = (k: ExclusiveMoveFailureKind, m: string, d?: { step?: string; code?: string }) =>
+const keyOf = (v: string) => (win ? resolve(v).toLowerCase() : resolve(v))
+const err = (k: ExclusiveMoveFailureKind, m: string, d?: Detail) =>
   new ExclusiveMoveSessionError(k, m, d)
 
 export async function openExclusiveMoveSession(
@@ -63,12 +65,8 @@ export async function openExclusiveMoveSession(
   const { lockPath, signal, spawn = spawnProcess, commandTimeoutMs: timeoutMs = 5_000 } = opts
   const unique = [...new Set(opts.paths)]
   const lockKey = isAbs(lockPath) ? keyOf(lockPath) : ''
-  if (
-    !lockKey ||
-    unique.length < 2 ||
-    unique.length > EXCLUSIVE_MOVE_MAX_PATHS ||
-    unique.some((p) => !isAbs(p) || keyOf(p) === lockKey)
-  ) {
+  const bad = unique.length < 2 || unique.length > EXCLUSIVE_MOVE_MAX_PATHS
+  if (!lockKey || bad || unique.some((p) => !isAbs(p) || keyOf(p) === lockKey)) {
     throw err('protocol', 'lockPath and 2..32 distinct non-lock paths must be absolute')
   }
   const indexByPath = new Map(unique.map((p, i) => [p, i]))
@@ -76,27 +74,18 @@ export async function openExclusiveMoveSession(
   if (!isAbs(program)) {
     throw err('protocol', 'program must be absolute')
   }
-  const perm = process.platform === 'win32' ? constants.F_OK : constants.X_OK
-  await access(program, perm).catch(() => {
+  await access(program, win ? constants.F_OK : constants.X_OK).catch(() => {
     throw err('missing-binary', 'exclusive-move binary unavailable')
   })
   if (signal?.aborted) {
     throw err('aborted', 'session aborted')
   }
-  const child = spawn({
-    program,
-    args: ['--exclusive-move-v1', lockPath, ...unique],
-    stdio: 'pipe',
-    detached: process.platform !== 'win32'
-  })
-  child.stderr.on('error', () => {})
-  child.stderr.resume()
+  const args = ['--exclusive-move-v1', lockPath, ...unique]
+  const child = spawn({ program, args, stdio: 'pipe', detached: !win })
+  child.stderr.on('error', () => {}).resume()
   let state: 'starting' | 'ready' | 'closed' = 'starting'
-  let [exited, forced] = [false, false]
-  let closing: Promise<void> | undefined
-  let grace: Promise<void> | undefined
-  let fatal: Error | undefined
-  let buf = ''
+  let [exited, buf] = [false, '']
+  let [closing, escalate, fatal]: [Promise<void>?, (() => void)?, Error?] = []
   let lastFail: { step: string; code: string } | undefined
   let pending: PromiseWithResolvers<string> | null = null
   const ready = Promise.withResolvers<void>()
@@ -133,35 +122,43 @@ export async function openExclusiveMoveSession(
     })
   })
   const close = (force = false): Promise<void> => {
-    forced ||= force
     signal?.removeEventListener('abort', onAbort)
-    return (closing ??= (() => {
-      state = 'closed'
-      child.stdin.end()
-      const t = force ? (kill(), undefined) : setTimeout(kill, 1_000)
-      return done.finally(() => (clearTimeout(t), signal?.removeEventListener('abort', onAbort)))
-    })())
-  }
-  const closeGrace = (): Promise<void> =>
-    (grace ??= new Promise((res) => {
-      const g = setTimeout(res, 250)
-      g.unref?.()
-      const settle = () => (clearTimeout(g), res())
-      void close(true).then(settle, settle)
+    if (closing) {
+      return (force && escalate?.(), closing)
+    }
+    state = 'closed'
+    child.stdin.end()
+    return (closing = new Promise<void>((res) => {
+      if (exited) {
+        return res()
+      }
+      let t: ReturnType<typeof setTimeout> | undefined
+      let g: typeof t
+      const finish = () => (
+        clearTimeout(t),
+        clearTimeout(g),
+        (t = g = escalate = undefined),
+        signal?.removeEventListener('abort', onAbort),
+        res()
+      )
+      escalate = () => (
+        clearTimeout(t),
+        (t = escalate = undefined),
+        kill(),
+        !exited && ((g = setTimeout(finish, 250)), g.unref?.())
+      )
+      void (force ? escalate() : (t = setTimeout(escalate, 1_000)))
+      void done.then(finish, finish)
     }))
+  }
   const abortWith = (error: Error) => (failAll(error), void close(true))
   const onAbort = (): void => abortWith(err('aborted', 'session aborted'))
   const onPipe = (e: Error) => state !== 'closed' && abortWith(err('failed', e.message || 'pipe'))
   child.stdin.on('error', onPipe)
   child.stdout.on('error', onPipe)
-  child.stdout.on(
-    'end',
-    () => state === 'ready' && abortWith(err('failed', 'helper stdout closed'))
-  )
+  child.stdout.on('end', () => state === 'ready' && abortWith(err('failed', 'stdout closed')))
   signal?.addEventListener('abort', onAbort, { once: true })
-  if (signal?.aborted) {
-    onAbort()
-  }
+  void (signal?.aborted && onAbort())
   child.stdout.on('data', (chunk: Buffer) => {
     if (state === 'closed') {
       return
@@ -204,7 +201,7 @@ export async function openExclusiveMoveSession(
       }
       return v
     } catch (e) {
-      await closeGrace()
+      await close(true)
       throw e
     } finally {
       clearTimeout(t)
@@ -214,15 +211,13 @@ export async function openExclusiveMoveSession(
   const held = (): boolean => state === 'ready' && !exited && !signal?.aborted
   return {
     held,
-    close: () => (forced ? closeGrace() : close(false)),
+    close: () => close(false),
     move: async (fromPath: string, toPath: string): Promise<ExclusiveMoveResult> => {
       const [fi, ti] = [indexByPath.get(fromPath), indexByPath.get(toPath)]
       if (!held() || pending || fi === undefined || ti === undefined || fi === ti) {
         throw err('protocol', 'invalid move state or paths')
       }
-      const req = Promise.withResolvers<string>()
-      pending = req
-      const wait = bounded(req.promise, 'command')
+      const wait = bounded((pending = Promise.withResolvers<string>()).promise, 'command')
       child.stdin.write(`move ${fi} ${ti}\n`)
       const line = await wait
       if (line === 'ok') {
@@ -233,7 +228,7 @@ export async function openExclusiveMoveSession(
       if (m && (k === 'occupied' || k === 'busy' || k === 'unsupported' || k === 'other')) {
         return { ok: false, kind: k, code: m[2] }
       }
-      await closeGrace()
+      await close(true)
       throw err('protocol', `invalid ack: ${line}`)
     }
   }
