@@ -1,0 +1,207 @@
+# Control room guide
+
+The control room is the main Quibo window. It shows what your agents are doing, what waits for you,
+and how your computers are doing. To install Quibo first, see [Install](INSTALL.md).
+
+The screenshots use invented data.
+
+![Home, with the org rail on the left and the status bar at the bottom](images/control-room-home.png)
+
+## The window
+
+| Area                | What it does                                                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Top bar             | Switch computer, search with `Cmd+K` (`Ctrl+K` on Windows and Linux; clicking **Jump to…** does nothing yet), CPU and memory. |
+| Org rail (far left) | One tile per organisation. An amber number means that many items need you. **+** and the gear open Settings.                  |
+| Sidebar             | The five screens and the projects. Hide or show it with `Cmd+B` (`Ctrl+B`).                                                   |
+| Status bar (bottom) | Short live facts. Click one to open its screen.                                                                               |
+
+Data refreshes about every 10 seconds, and more slowly when the window is not in focus. **Refresh**
+updates it now.
+
+## Screens
+
+### Home
+
+A summary of the selected organisation:
+
+- **Needs you**: up to three items. **Approve** here, or **Review** to open the full list.
+- **Agents running**: up to three tickets being worked on. With none, it lists your open sessions.
+- **Sprint tasks**: ticket counts by status.
+- **Recent automations**: scheduled jobs on this computer.
+- **Machine health**: see [Health card](#health-card).
+
+### Needs you
+
+Everything that waits for a person.
+
+![Needs you, with one approval and one ticket for its owner](images/control-room-needs-you.png)
+
+- **Approve** or **Reject** answers an approval. A rejected ticket comes back here for its owner.
+- **Resume** starts a ticket that stopped for its owner. Fix the cause first.
+- **Review** or **View spec** shows the ticket text.
+
+### Tasks
+
+All tickets of the organisation, with a preview on the right.
+
+![Tasks, grouped by status](images/control-room-tasks.png)
+
+Filter with the tabs and status buttons, or press `/` to search by title or number (`T-101`). Use `j`
+and `k` to move. This screen is for reading: it has no buttons to create or launch a ticket. Tickets
+come from the engine. Only the Learning Heroes organisation also shows Notion tasks.
+
+### Agents
+
+Your terminal sessions, with the **Fleet Tree** on the left and the ticket of the open session on the
+right (on wide windows).
+
+![Agents, with the Fleet Tree open](images/control-room-agents.png)
+
+The Fleet Tree lists each computer, then its sessions, organisations and tickets. **Tree** hides or
+shows it. Tickets are listed for one organisation per computer, up to 10. Click an organisation to see
+its tickets. Click a session to open its terminal.
+
+| Mark          | Meaning                            |
+| ------------- | ---------------------------------- |
+| Green `○`     | Running ticket, or a live session  |
+| Green `○` `◆` | An agent has this ticket right now |
+| Amber `○`     | Needs you                          |
+| Grey `·`      | Not started                        |
+| Green `✓`     | Done                               |
+
+**New session** adds a project to work in. **Open terminal** on Home opens this screen. It does not
+connect you to an agent on another computer; for that, see [Remote runners](REMOTE-RUNNERS.md).
+
+### Automations
+
+Jobs that run on a schedule. Press **New Automation** or start from a template. **Runs** shows past runs.
+
+![Automations, with templates](images/control-room-automations.png)
+
+### Settings
+
+Open it with the gear at the bottom of the org rail. **Back to app** returns you.
+
+- **Plugins > Quibo Factory**: the organisations and their engines.
+- **AI Provider Accounts**: agent accounts and usage limits.
+- **Remote hosts**: other computers. It has two lists:
+  - **Remote Quibo servers**: computers that run Quibo. These appear in the computer switcher.
+  - **SSH hosts**: machines used over SSH. These do not appear in the switcher.
+
+![Settings, Remote hosts](images/control-room-remote-servers.png)
+
+### All Machines
+
+Pick **All Machines** in the computer switcher to see every computer at once. Home then adds up the
+tickets and approvals, and shows one health card per computer. Click a card title to go to that computer.
+
+![Home with All Machines selected](images/control-room-all-machines.png)
+
+Only Home and the Fleet Tree combine computers. **Needs you**, **Tasks** and the buttons use a single
+computer: the first remote one, or this one if there is none. Pick the computer itself before you
+approve or resume.
+
+## Status bar and health
+
+### Status bar
+
+| Item                                                    | Meaning                                              | Click opens          |
+| ------------------------------------------------------- | ---------------------------------------------------- | -------------------- |
+| **Used 75% CPU**                                        | CPU of the selected computer                         | Home, and refreshes  |
+| **40% 5h · 20% 7d**                                     | Claude limits used. Hidden when unknown.             | AI Provider Accounts |
+| Computer name and address                               | The selected computer                                | Home                 |
+| **Engine**, **Checking…**, **Engine offline**           | See below                                            | Home, and refreshes  |
+| **Notion synced**, **Checking Notion…**, **Notion off** | Whether Notion is connected                          | Tasks                |
+| **2 agents**                                            | Running agents or open sessions, whichever is higher | Agents               |
+
+### Health card
+
+The card shows CPU, memory, disk, swap, uptime, the busiest processes and Claude limits. A bar turns
+amber at 85%. In **Workers: 2 / 5**, the 5 is a fixed number, not your engine's own limit.
+
+![Health card while checking](images/control-room-checking.png)
+
+- **Checking…**: Quibo has no answer yet. This is normal after you start the app or switch computer. `0%`
+  or `—` here means "not known yet".
+- **Engine online**: at least one organisation's engine answers. Another one may still be down.
+- **Engine offline**: the check finished and no engine answered.
+
+With **All Machines**, the cards do not show **Checking…**. They can say **Engine offline** for a
+moment while they load.
+
+### Connection dots
+
+The dot next to a computer shows the connection to it:
+
+| Dot   | Meaning                    |
+| ----- | -------------------------- |
+| Green | Connected                  |
+| Amber | Connecting or reconnecting |
+| Grey  | Offline                    |
+
+On the health card and in the Fleet Tree, the dot is also green when an engine answers.
+
+To check one organisation, select it and look under its name in the sidebar: **Engine offline** means
+its engine does not answer.
+
+## Common tasks
+
+### Switch organisation
+
+Click its tile in the org rail. Hover over a tile to see the full name, and `(offline)` if its engine
+does not answer.
+
+To add one, open **Settings > Plugins > Quibo Factory** and add it to **Organisations**.
+
+### Switch computer
+
+Click the computer name in the top bar and pick one.
+
+![Computer switcher](images/control-room-switcher.png)
+
+To add a computer:
+
+1. On the other computer, open **Settings > Remote hosts** and press **Share**. Create an access link.
+   Anyone with this link can run commands as you there, so keep it private.
+2. On this computer, open the same page. Press **Add server > Paste access link**.
+
+If the chosen computer does not answer, the organisations you see can come from this computer
+instead. Check the dot.
+
+### Launch a ticket
+
+The control room cannot create or launch a new ticket yet. Use the
+[engine command line](INSTALL.md#14-set-up-the-command-line):
+
+```sh
+quibo-engine create "Fix the login page" --project "Sandbox" --body "What to do"
+quibo-engine launch 12
+```
+
+Use the number that `create` prints. When **Run agents** is on for a computer, its engine also starts
+open tickets by itself, highest priority first, when it has room.
+
+The ticket then shows under **Agents running** on Home. To restart a ticket that stopped for its
+owner, press **Resume** in **Needs you**.
+
+### Approve
+
+1. Select the computer and the organisation.
+2. Open **Needs you** and press **Review** to read the ticket.
+3. Press **Approve** or **Reject**.
+
+No **Approve** button? The token in use belongs to a computer with **Run agents** on, and that token
+cannot approve. Use a computer where it is off. See
+[Approvals and Run agents](ENGINE-SETUP.md#approvals-and-run-agents).
+
+### Find a stuck ticket
+
+1. Look in **Needs you**. Most stopped tickets wait there, with the reason.
+2. Open **Tasks**, choose **In progress** and look at **Edited**. An old time is a hint, not proof: a
+   long step can be quiet.
+3. Open **Agents**. In the Fleet Tree, a running ticket should also have a `◆` line. Without one, no
+   agent has it.
+4. If a ticket stays **Not started**, check that its engine is online and that a computer has
+   **Run agents** on (`quibo-engine machines`). The engine may also be full.
+5. Read its history: `quibo-engine show 12`. To watch it live: `quibo-engine follow 12`.

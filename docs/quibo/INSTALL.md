@@ -7,6 +7,10 @@ never runs one.
 "Direct only" is not a setting with that name. It means the engine's **Run agents** switch is **off**
 for that computer. New computers start with it off.
 
+After installing, read the [Control room guide](CONTROL-ROOM.md) to learn the main window. Some steps
+below use the older factory panel (**Org > Machines**, **+ New ticket**, **Launch**, **Watch**), which the
+control room does not show. The guide gives the commands to use instead for tickets.
+
 Run commands in Terminal. Replace anything in capitals or `100.x.y.z` with your own value.
 
 ## Never verified
