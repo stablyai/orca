@@ -117,6 +117,9 @@ async function loadLegacyQuickOpenInventory(
   const key = cacheKey(target, worktreeSelector, worktreePath)
   const now = Date.now()
   const expectedEnvironmentPairingRevision = getRuntimeEnvironmentRevision(target.environmentId)
+  if (signal?.aborted) {
+    throw createRuntimeRpcAbortError()
+  }
   const cached = inventoryCache.get(key)
   if (cached && cached.expiresAt > now && !forceRefresh && !(refreshSettled && cached.settled)) {
     inventoryCache.delete(key)

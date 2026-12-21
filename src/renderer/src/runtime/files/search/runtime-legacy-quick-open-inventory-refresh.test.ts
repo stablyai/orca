@@ -223,4 +223,23 @@ describe('legacy quick-open inventory refresh (#16213)', () => {
     expect(rpc.callRuntimeRpc).toHaveBeenCalledTimes(5)
     expect(rpc.callRuntimeRpc.mock.calls[4]?.[1]).toBe('files.list')
   })
+
+  it('rejects an already-aborted caller before starting a forced inventory load', async () => {
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(
+      searchLegacyQuickOpenInventory({
+        target: TARGET,
+        worktreeSelector: `id:${WORKTREE_ID}`,
+        query: 'name',
+        limit: 32,
+        worktreePath: '/repo',
+        excludePaths: undefined,
+        refresh: true,
+        signal: controller.signal
+      })
+    ).rejects.toThrow()
+    expect(rpc.callRuntimeRpc).not.toHaveBeenCalled()
+  })
 })
