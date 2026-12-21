@@ -1,10 +1,11 @@
+import { jiraRequest, setJiraFetchTransport } from './authenticated-request'
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
-import { createJiraOAuthGrants, jiraOAuthProfileDirectory } from './oauth-grants'
-import { jiraOAuthSite } from './oauth-site'
+import { createJiraOAuthGrants } from './oauth-grants'
+import { jiraOAuthProfileDirectory, jiraOAuthSite } from './oauth-site'
 
 afterEach(() => _resetSecretStoreForTests())
 
@@ -121,11 +122,20 @@ it('recovers after an HTTP outage and restart but does not replay an aged unconf
     await expect(restarted.authorization(saved, 'Bearer new-access')).rejects.toThrow(
       'Try again shortly'
     )
+    clock.mockReturnValue(1_630_001)
+    request.mockRejectedValueOnce(
+      new TypeError('fetch failed', {
+        cause: Object.assign(new Error('connect refused'), { code: 'ECONNREFUSED' })
+      })
+    )
+    await expect(
+      createJiraOAuthGrants(directory, config, request).authorization(saved, 'Bearer new-access')
+    ).rejects.toThrow('Try again shortly')
     clock.mockReturnValue(2_200_002)
     await expect(
       createJiraOAuthGrants(directory, config, request).authorization(saved)
     ).rejects.toThrow('Sign in again')
-    expect(request).toHaveBeenCalledTimes(4)
+    expect(request).toHaveBeenCalledTimes(5)
     expect(await restarted.sites()).toMatchObject([{ id: saved.id, oauthStatus: 'sign-in-again' }])
     await restarted.remove(saved.oauthGrantId!)
     await restarted.add(tokens, [site])
@@ -179,6 +189,129 @@ it('keeps another site usable after a site refusal, and discards a refresh reply
     await pending
     expect(await createJiraOAuthGrants(directory, config, request).sites()).toEqual([])
   } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it.each(['ECONNREFUSED', 'invalid_client', 'invalid_request'])(
+  'recovers from %s after recreating the owner outside the rotation window',
+  async (failure) => {
+    const directory = await mkdtemp(join(tmpdir(), 'orca-jira-refusal-'))
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    try {
+      installSeedKeychain()
+      const config = { clientId: 'seed-app', maxTokenSeconds: 600, port: 8765 }
+      const resource = { id: 'seed-cloud', url: 'https://seed.atlassian.net', name: 'Seed' }
+      const site = jiraOAuthSite(resource, {
+        accountId: 'account',
+        displayName: 'Seed',
+        email: null
+      })
+      const request = vi.fn<typeof fetch>()
+      if (failure === 'ECONNREFUSED') {
+        request.mockRejectedValue(
+          new TypeError('fetch failed', {
+            cause: Object.assign(new Error('connect refused'), { code: failure })
+          })
+        )
+      } else {
+        request.mockImplementation(async () => Response.json({ error: failure }, { status: 400 }))
+      }
+      let owner = createJiraOAuthGrants(directory, config, request)
+      await owner.add({ accessToken: 'old-access', refreshToken: 'old-refresh', expiresAt: 1 }, [
+        site
+      ])
+      const [saved] = await owner.sites()
+      await expect(owner.authorization(saved)).rejects.toThrow('Try again shortly')
+      clock.mockReturnValue(1_600_001)
+      owner = createJiraOAuthGrants(directory, config, request)
+      await expect(owner.authorization(saved)).rejects.toThrow('Try again shortly')
+      clock.mockReturnValue(2_200_002)
+      request
+        .mockResolvedValueOnce(
+          Response.json({
+            access_token: 'new-access',
+            refresh_token: 'new-refresh',
+            expires_in: 3600
+          })
+        )
+        .mockResolvedValueOnce(Response.json([{ ...resource, scopes: ['read:jira-work'] }]))
+      await expect(
+        createJiraOAuthGrants(directory, config, request).authorization(saved)
+      ).resolves.toBe('Bearer new-access')
+      expect(request).toHaveBeenCalledTimes(4)
+    } finally {
+      clock.mockRestore()
+      await rm(directory, { recursive: true, force: true })
+    }
+  }
+)
+
+it('bounds rotations from a repeatedly refused site and retries it after cooldown', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-jira-cooldown-'))
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+  try {
+    installSeedKeychain()
+    const config = { clientId: 'seed-app', maxTokenSeconds: 600, port: 8765 }
+    const a = { id: 'one', url: 'https://one.atlassian.net', name: 'One' }
+    const b = { id: 'two', url: 'https://two.atlassian.net', name: 'Two' }
+    const viewer = { accountId: 'account', displayName: 'Seed', email: null }
+    let rotations = 0
+    let resourceReads = 0
+    let recovered = false
+    const owner = createJiraOAuthGrants(directory, config, async (url) => {
+      if (String(url).endsWith('/accessible-resources')) {
+        ++resourceReads
+        return Response.json(
+          [a, b].map((resource) => ({ ...resource, scopes: ['read:jira-work'] }))
+        )
+      }
+      ++rotations
+      return Response.json({
+        access_token: `access-${rotations}`,
+        refresh_token: `refresh-${rotations}`,
+        expires_in: 3600
+      })
+    })
+    await owner.add(
+      { accessToken: 'access-0', refreshToken: 'refresh-0', expiresAt: Date.now() + 600_000 },
+      [jiraOAuthSite(a, viewer), jiraOAuthSite(b, viewer)]
+    )
+    const [one, two] = await owner.sites()
+    setJiraFetchTransport(async (url, init) => {
+      if (
+        url.startsWith(one.apiBaseUrl ?? '') &&
+        (!recovered || new Headers(init.headers).get('Authorization') !== 'Bearer access-2')
+      ) {
+        return Response.json({ message: 'Seeded site refusal' }, { status: 401 })
+      }
+      return Response.json({ ok: true })
+    })
+    const get = (site: typeof one) =>
+      jiraRequest(
+        {
+          site,
+          authorization: '',
+          tokenProvider: {
+            authorization: (failed) => owner.authorization(site, failed),
+            reconcileRefusedSite: (header) => owner.reconcileRefusedSite(site, header)
+          }
+        },
+        '/rest/api/3/myself'
+      )
+    await expect(get(one)).rejects.toThrow('Seeded site refusal')
+    await expect(get(one)).rejects.toThrow('Seeded site refusal')
+    await expect(get(two)).resolves.toEqual({ ok: true })
+    expect(rotations).toBe(1)
+    expect(resourceReads).toBe(2)
+    recovered = true
+    clock.mockReturnValue(1_015_001)
+    await expect(get(one)).resolves.toEqual({ ok: true })
+    expect(rotations).toBe(2)
+    expect(resourceReads).toBe(3)
+  } finally {
+    setJiraFetchTransport(null)
+    clock.mockRestore()
     await rm(directory, { recursive: true, force: true })
   }
 })

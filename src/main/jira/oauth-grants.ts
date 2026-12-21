@@ -1,8 +1,8 @@
+import { isDefiniteJiraRefreshRefusal, isJiraRefreshConnectFailure } from './oauth-refresh-failure'
 import { createJiraOAuthScheduler } from './oauth-scheduler'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { readFile, readdir, unlink } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import type { JiraSite } from '../../shared/jira/jira-types'
 import { inCredentialFileOrder, stageCredentialFile } from '../credentials/credential-file-io'
 import { requireEncryptedSecretStore } from '../credentials/project-secrets/project-secret-sealing'
@@ -12,18 +12,7 @@ import { createDirectJiraOAuthBroker } from './oauth-broker'
 import type { JiraOAuthConfig } from './oauth-environment'
 import { JiraApiError } from './jira-api-error'
 
-export function jiraOAuthProfileDirectory(
-  profile: string,
-  home = homedir(),
-  profileId = 'local-default'
-): string {
-  const path = resolve(profile)
-  const key = createHash('sha256')
-    .update(process.platform === 'win32' ? path.toLowerCase() : path)
-    .update(`\0${profileId}`)
-    .digest('hex')
-  return join(home, '.orca', 'jira-oauth', key)
-}
+const REFRESH_BACKOFF_MS = 15_000
 
 export function createJiraOAuthGrants(
   directory: string,
@@ -32,6 +21,7 @@ export function createJiraOAuthGrants(
 ) {
   const broker = createDirectJiraOAuthBroker(config, request)
   const retryAfter = new Map<string, number>()
+  const siteRetryAfter = new Map<string, number>()
   const ahead = Math.min(5 * 60_000, config.maxTokenSeconds * 500)
   const scheduler = createJiraOAuthScheduler(async (id) => {
     await refresh(id, false)
@@ -122,14 +112,20 @@ export function createJiraOAuthGrants(
       if (!attempt) {
         throw new Error('Jira refresh is no longer available.')
       }
-      const response = await broker.refresh(grant.refreshToken, signal)
-      if (attempt.first && (response.status === 429 || response.status >= 500)) {
-        await update(id, attempt.current, (current) => ({
-          ...current,
-          refreshAttemptedAt: undefined
-        }))
+      const clearAttempt = () =>
+        update(id, attempt.current, (current) => ({ ...current, refreshAttemptedAt: undefined }))
+      try {
+        const response = await broker.refresh(grant.refreshToken, signal)
+        if (attempt.first && (await isDefiniteJiraRefreshRefusal(response))) {
+          await clearAttempt()
+        }
+        return response
+      } catch (error) {
+        if (attempt.first && isJiraRefreshConnectFailure(error)) {
+          await clearAttempt()
+        }
+        throw error
       }
-      return response
     },
     read,
     grantOf: (grant) =>
@@ -161,9 +157,9 @@ export function createJiraOAuthGrants(
     if ((retryAfter.get(id) ?? 0) > Date.now()) {
       return
     }
-    const outcome = await refresher.refresh(id, undefined, force)
+    const outcome = await refresher.refresh(id, { now: () => Date.now(), request }, force)
     if (outcome === 'offline') {
-      retryAfter.set(id, Date.now() + 15_000)
+      retryAfter.set(id, Date.now() + REFRESH_BACKOFF_MS)
     } else {
       retryAfter.delete(id)
     }
@@ -245,6 +241,11 @@ export function createJiraOAuthGrants(
           return
         }
         const sites = siteId ? current.sites.filter((site) => site.id !== siteId) : []
+        for (const site of current.sites) {
+          if (!siteId || site.id === siteId) {
+            siteRetryAfter.delete(site.id)
+          }
+        }
         if (sites.length) {
           await write(id, { ...current, sites })
         } else {
@@ -260,7 +261,13 @@ export function createJiraOAuthGrants(
         throw new JiraApiError('Invalid Jira OAuth grant.')
       }
       let grant = requireUsable(await read(id))
+      if (failedAuthorization && (siteRetryAfter.get(site.id) ?? 0) > Date.now()) {
+        return failedAuthorization
+      }
       if (!failedAuthorization || failedAuthorization === `Bearer ${grant.accessToken}`) {
+        if (failedAuthorization) {
+          siteRetryAfter.set(site.id, Date.now() + REFRESH_BACKOFF_MS)
+        }
         await refresh(id, failedAuthorization !== undefined)
         const latest = await read(id)
         scheduler.set(id, nextRefresh(id, latest))

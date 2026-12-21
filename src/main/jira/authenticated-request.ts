@@ -191,6 +191,9 @@ async function fetchForJiraClient(
       throw error
     }
     const refreshed = await provider.authorization(authorization)
+    if (refreshed === authorization) {
+      throw error
+    }
     response = await request(refreshed)
     if (response.status === 401) {
       const retryError = await toJiraApiError(response, url, maxBytes, true)
