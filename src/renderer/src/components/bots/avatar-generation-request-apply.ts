@@ -21,16 +21,15 @@ export type GeneratedAvatar = { png: string; description: string }
 
 /** The picker (or its host) that asked, while it is mounted. */
 export type AvatarRequestHost = {
-  /** The picture made; `apply` is true when no newer choice was made since. A bot not yet made is
-   *  placed by its host; a bot that exists is uploaded here when its host can check the revision. */
-  landed: (made: GeneratedAvatar, apply: boolean) => void
+  /** The picture made now waits for its owner. */
+  landed: () => void
   failed: (failure: AvatarGenerationFailure, agent: AvatarImageAgent) => void
   /** Back to idle with nothing made (canceled). */
-  ended: (saved?: Bot) => void
+  ended: () => void
 }
 
-/** Who a picture is for, as a run starts: a bot not yet made (`key` names its picture choices in the
- *  ledger), or a bot that exists. */
+/** Who a picture is for, as a run starts: a bot not yet made (`key` names its dialog), or a bot that
+ *  exists. */
 export type AvatarRequestOwner = { kind: 'draft'; key: string } | { kind: 'bot'; bot: Bot }
 
 export type Owner =
@@ -66,6 +65,13 @@ export function failedForToast(name: string): void {
       name
     })
   )
+}
+
+export function readyForToast(ref: BotRef, name: string): void {
+  toast(translate('bots.avatar.generate.readyFor', 'New picture ready for {{name}}', { name }), {
+    id: `avatar-ready:${botRefKey(ref)}`,
+    duration: 10_000
+  })
 }
 
 export function canCheckRevision(ref: BotRef): boolean {

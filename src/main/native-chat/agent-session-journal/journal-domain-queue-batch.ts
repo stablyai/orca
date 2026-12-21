@@ -113,7 +113,13 @@ export function admitJournalQueueBatch(
   }
   const live = readJournalDomainLiveQueueRows(db, target)
   const liveCards = live.map(({ card, revision }) => ({ ...card, rowRevision: revision }))
-  const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null, live)
+  const pauses = readJournalDomainQueuePauses(
+    db,
+    target,
+    facts.reopenFloor ?? null,
+    live,
+    facts.releasedMailTurn
+  )
   if (batch.revision !== queueBatchRevision(target.epoch, liveCards, pauses)) {
     refuseBatch('changed')
   }
