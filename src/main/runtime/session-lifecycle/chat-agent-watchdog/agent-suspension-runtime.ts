@@ -28,7 +28,8 @@ const FG_REREAD_MS = 1_000
 /** `process`: the stopped agent's own process (pid and start time) its hooks reported, which alone tells stopped,
  *  running again and gone apart. Without one (SSH, WSL, a hookless agent) marks and names decide:
  *  `commandSince` says a command started after the stop, so an exit proven now is no longer the stop's own mark.
- *  `stoppedAt`: when its finish mark arrived in the PTY stream, before any foreground read held it. */
+ *  `stoppedAt`: when its finish mark reached noteCommandFinished, before any foreground read held it. That can trail
+ *  the real stop by the stream's delay: a same-type agent started in between merges with a stop that has no process. */
 type StoppedAgent = {
   agent: TuiAgent
   process: AgentProcessIdentity | null
