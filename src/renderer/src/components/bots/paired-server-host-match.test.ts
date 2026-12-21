@@ -4,6 +4,7 @@ import type { PairedServerListItem } from '../../../../shared/rpc-contract/paire
 import {
   hostsPairedToServer,
   hostWithInstallation,
+  outboundServersOfHost,
   pairedServerKeyOf,
   type PairedServerHostRead
 } from './paired-server-host-match'
@@ -11,13 +12,15 @@ import {
 const server = (
   environmentId: string,
   serverKey: string | null,
-  supported: boolean | null = true
+  supported: boolean | null = true,
+  extra: Partial<PairedServerListItem> = {}
 ): PairedServerListItem => ({
   environmentId,
   serverName: environmentId,
   serverKey,
   access: null,
-  supported
+  supported,
+  ...extra
 })
 
 // Each host pairs to the same server under its own environment id; only the host key is shared.
@@ -59,5 +62,100 @@ describe('paired server host match', () => {
     expect(
       hostsPairedToServer(new Map([['runtime:env-wsl', host]]), 'key-unprobed', 'local')
     ).toEqual(new Map())
+  })
+})
+
+describe('outboundServersOfHost', () => {
+  const HOST_A: ExecutionHostId = 'runtime:mac-a'
+
+  it('matches one-way Server A -> Server B by serverKey and maps Desktop host id to Server A environmentId', () => {
+    const local: PairedServerHostRead = {
+      installationId: 'inst-mac',
+      servers: [server('mac-a', 'key-a', true), server('mac-b', 'key-b', true)]
+    }
+    const serverA: PairedServerHostRead = {
+      installationId: 'inst-a',
+      servers: [server('a-to-b', 'key-b', true)]
+    }
+    expect([...outboundServersOfHost(local, serverA, HOST_A)]).toEqual([
+      ['runtime:mac-b', 'a-to-b']
+    ])
+  })
+
+  it('matches when supported is false or null as long as serverKey is non-null, keeping first entry per serverKey', () => {
+    const local: PairedServerHostRead = {
+      installationId: 'inst-mac',
+      servers: [
+        server('mac-a', 'key-a', true),
+        server('mac-unprobed', 'key-unprobed', null),
+        server('mac-old', 'key-old', false)
+      ]
+    }
+    const serverA: PairedServerHostRead = {
+      installationId: 'inst-a',
+      servers: [
+        server('a-unprobed-first', 'key-unprobed', null),
+        server('a-unprobed-second', 'key-unprobed', true),
+        server('a-old', 'key-old', false)
+      ]
+    }
+    expect([...outboundServersOfHost(local, serverA, HOST_A)]).toEqual([
+      ['runtime:mac-unprobed', 'a-unprobed-first'],
+      ['runtime:mac-old', 'a-old']
+    ])
+  })
+
+  it('ignores entries with null serverKey, empty environmentId, or sharedAgentName on either side', () => {
+    const local: PairedServerHostRead = {
+      installationId: 'inst-mac',
+      servers: [
+        server('mac-a', 'key-a'),
+        server('mac-null-key', null),
+        server('', 'key-empty-local'),
+        server('mac-shared-local', 'key-shared-local', true, { sharedAgentName: 'Ranger' }),
+        server('mac-shared-remote', 'key-shared-remote', true),
+        server('mac-good', 'key-good', true)
+      ]
+    }
+    const serverA: PairedServerHostRead = {
+      installationId: 'inst-a',
+      servers: [
+        server('a-null-key', null),
+        server('', 'key-empty-remote'),
+        server('a-empty-local', 'key-empty-local'),
+        server('a-shared-local', 'key-shared-local', true),
+        server('a-shared-remote', 'key-shared-remote', true, { sharedAgentName: 'Scout' }),
+        server('a-good', 'key-good', true)
+      ]
+    }
+    expect([...outboundServersOfHost(local, serverA, HOST_A)]).toEqual([
+      ['runtime:mac-good', 'a-good']
+    ])
+  })
+
+  it('excludes serverHostId itself and any duplicate Desktop pairing sharing its serverKey', () => {
+    const local: PairedServerHostRead = {
+      installationId: 'inst-mac',
+      servers: [server('mac-a', 'key-a'), server('mac-a-dup', 'key-a'), server('mac-b', 'key-b')]
+    }
+    const serverA: PairedServerHostRead = {
+      installationId: 'inst-a',
+      servers: [server('a-self', 'key-a'), server('a-b', 'key-b')]
+    }
+    expect([...outboundServersOfHost(local, serverA, HOST_A)]).toEqual([['runtime:mac-b', 'a-b']])
+  })
+
+  it('excludes servers Desktop is not paired to and returns empty map when local or serverHost is undefined', () => {
+    const local: PairedServerHostRead = {
+      installationId: 'inst-mac',
+      servers: [server('mac-a', 'key-a')]
+    }
+    const serverA: PairedServerHostRead = {
+      installationId: 'inst-a',
+      servers: [server('a-only', 'key-only-on-a')]
+    }
+    expect(outboundServersOfHost(local, serverA, HOST_A)).toEqual(new Map())
+    expect(outboundServersOfHost(undefined, serverA, HOST_A)).toEqual(new Map())
+    expect(outboundServersOfHost(local, undefined, HOST_A)).toEqual(new Map())
   })
 })
