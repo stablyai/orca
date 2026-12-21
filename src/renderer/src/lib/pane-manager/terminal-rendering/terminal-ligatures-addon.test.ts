@@ -565,3 +565,200 @@ it('applies direct GSUB type-1 calt lookups before downstream ligature lookups',
   // '->' joins via type-1 alternates, while unpaired '-' and '>' emit no 1-cell ranges.
   expect(pane.join('-> -x >x =>')).toEqual([[0, 2]])
 })
+
+function buildType6Format1Subtable(
+  coverage: Uint8Array,
+  ruleSets: readonly (readonly {
+    backtrack?: readonly number[]
+    input: readonly number[]
+    lookahead?: readonly number[]
+    lookupRecords: readonly [number, number][]
+  }[])[]
+): Uint8Array {
+  const headerSize = 2 * (3 + ruleSets.length)
+  const coverageOffset = headerSize
+  let cursor = coverageOffset + coverage.byteLength
+  const setOffsets: number[] = []
+  const setChunks: Uint8Array[] = []
+
+  for (const rules of ruleSets) {
+    const ruleChunks = rules.map((rule) => {
+      const backtrack = rule.backtrack ?? []
+      const lookahead = rule.lookahead ?? []
+      return packU16([
+        backtrack.length,
+        ...backtrack,
+        1 + rule.input.length,
+        ...rule.input,
+        lookahead.length,
+        ...lookahead,
+        rule.lookupRecords.length,
+        ...rule.lookupRecords.flatMap(([seqIndex, lookupIndex]) => [seqIndex, lookupIndex])
+      ])
+    })
+    let ruleCursor = 2 * (1 + rules.length)
+    const ruleOffsets: number[] = []
+    for (const chunk of ruleChunks) {
+      ruleOffsets.push(ruleCursor)
+      ruleCursor += chunk.byteLength
+    }
+    const setBytes = concatBytes(packU16([rules.length, ...ruleOffsets]), ...ruleChunks)
+    setOffsets.push(cursor)
+    cursor += setBytes.byteLength
+    setChunks.push(setBytes)
+  }
+
+  return concatBytes(
+    packU16([1, coverageOffset, ruleSets.length, ...setOffsets]),
+    coverage,
+    ...setChunks
+  )
+}
+
+it('selects distinct type-6 format-1 rule sets across multi-glyph format-2 coverage ranges', async () => {
+  const hyphen = 773 // range 0: [773..774] -> coverage index 0 (773), 1 (774)
+  const nextGlyph = 774
+  const eq = 848 // range 1: [848..848] -> coverage index 2
+  const gt = 850
+
+  const type1Hyphen = buildType1Subtable(hyphen, 910)
+  const type1Next = buildType1Subtable(nextGlyph, 911)
+  const type1Eq = buildType1Subtable(eq, 912)
+  const coverage = buildCoverageFormat2([
+    { start: hyphen, end: nextGlyph, index: 0 },
+    { start: eq, end: eq, index: 2 }
+  ])
+  const type6Fmt1 = buildType6Format1Subtable(coverage, [
+    [{ input: [gt], lookupRecords: [[0, 0]] }],
+    [{ input: [gt], lookupRecords: [[0, 1]] }],
+    [{ input: [gt], lookupRecords: [[0, 2]] }]
+  ])
+
+  const type4Join = buildType4Subtable(buildCoverageFormat1([910, 912]), [
+    [{ ligGlyph: 920, components: [gt, eq] }],
+    [{ ligGlyph: 921, components: [gt, gt] }]
+  ])
+
+  const face = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        { lookupType: 1, subtables: [type1Hyphen] },
+        { lookupType: 1, subtables: [type1Next] },
+        { lookupType: 1, subtables: [type1Eq] },
+        { lookupType: 6, subtables: [type6Fmt1] },
+        { lookupType: 4, subtables: [type4Join] }
+      ],
+      [3, 4]
+    )
+  )
+  vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
+
+  const pane = renderPane()
+  await setImmediate()
+  expect(pane.join('=>>')).toEqual([[0, 3]])
+  expect(pane.join('->=')).toEqual([[0, 3]])
+  expect(pane.join('=>=')).toEqual([[0, 2]])
+  expect(pane.join('->>')).toEqual([[0, 2]])
+})
+
+it('keeps type-1 substitutions when every glyph in a format-2 coverage range is substituted', async () => {
+  const eq = 848
+  const gt = 850
+
+  // Type 1 substitutes all glyphs in [848..850] via Format 2 coverage
+  const type1Range = concatBytes(
+    packU16([2, 12, 3, 910, 911, 912]),
+    buildCoverageFormat2([{ start: eq, end: gt, index: 0 }])
+  )
+  // Type 6 Format 3 uses Format 2 coverage [848..850] at input position 0, followed by '>'
+  const type6Fmt3Range = concatBytes(
+    packU16([3, 0, 2, 18, 28, 0, 1, 0, 0]),
+    buildCoverageFormat2([{ start: eq, end: gt, index: 0 }]),
+    buildCoverageFormat1([gt])
+  )
+  // Downstream Type 4 joins [910, gt, eq] -> 920 and [912, gt, gt] -> 921
+  const type4Join = buildType4Subtable(buildCoverageFormat1([910, 912]), [
+    [{ ligGlyph: 920, components: [gt, eq] }],
+    [{ ligGlyph: 921, components: [gt, gt] }]
+  ])
+
+  const face = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        { lookupType: 1, subtables: [type1Range] },
+        { lookupType: 6, subtables: [type6Fmt3Range] },
+        { lookupType: 4, subtables: [type4Join] }
+      ],
+      [1, 2]
+    )
+  )
+  vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
+
+  const pane = renderPane()
+  await setImmediate()
+  expect(pane.join('=>=')).toEqual([[0, 3]])
+  expect(pane.join('>>>')).toEqual([[0, 3]])
+  expect(pane.join('=>>')).toEqual([[0, 2]])
+  expect(pane.join('-x>')).toEqual([])
+
+  // Equivalent substitutions split across separate Type-1 subtables in the same lookup
+  pane.dispose()
+  const splitFace = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        {
+          lookupType: 1,
+          subtables: [
+            buildType1Subtable(eq, 910),
+            buildType1Subtable(849, 911),
+            buildType1Subtable(gt, 912)
+          ]
+        },
+        { lookupType: 6, subtables: [type6Fmt3Range] },
+        { lookupType: 4, subtables: [type4Join] }
+      ],
+      [1, 2]
+    )
+  )
+  vi.stubGlobal('window', { queryLocalFonts: async () => [splitFace] })
+  const splitPane = renderPane()
+  await setImmediate()
+  expect(splitPane.join('=>=')).toEqual([[0, 3]])
+  expect(splitPane.join('>>>')).toEqual([[0, 3]])
+  expect(splitPane.join('=>>')).toEqual([[0, 2]])
+})
+
+it('retains fallback joining without repeated blob reads for unsupported calt combinations', async () => {
+  const { loadBuffer } = await import('@xterm/addon-ligatures')
+  const hyphen = 773
+  const gt = 850
+
+  // Case A: calt includes a Type 6 format 3 lookup referencing a Type 4 ligature lookup
+  const type4Lig = buildType4Subtable(buildCoverageFormat1([hyphen]), [
+    [{ ligGlyph: 920, components: [gt] }]
+  ])
+  const type6ToType4 = buildType6Format3Subtable([hyphen, gt], [[0, 0]])
+  const nestedGsub = buildGsubTable(
+    [
+      { lookupType: 4, subtables: [type4Lig] },
+      { lookupType: 6, subtables: [type6ToType4] }
+    ],
+    [1]
+  )
+  const nestedFaceBase = fontFaceWithGsub(nestedGsub)
+  expect(loadBuffer(await (await nestedFaceBase.blob!()).arrayBuffer())).toBeNull()
+
+  const blobSpy = vi.fn(nestedFaceBase.blob!)
+  const nestedFace = { ...nestedFaceBase, blob: blobSpy }
+  vi.stubGlobal('window', { queryLocalFonts: async () => [nestedFace] })
+
+  const first = renderPane()
+  await setImmediate()
+  expect(first.join('->')).toEqual([[0, 2]])
+  expect(blobSpy).toHaveBeenCalledTimes(1)
+
+  const second = renderPane()
+  await setImmediate()
+  expect(second.join('->')).toEqual([[0, 2]])
+  expect(blobSpy).toHaveBeenCalledTimes(1)
+})

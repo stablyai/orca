@@ -2,13 +2,14 @@
 // Keep discovery here so no terminal owns an uncancellable copy of the parser.
 import { loadBuffer, parseFontFamilies } from '@xterm/addon-ligatures'
 
-type Font = ReturnType<typeof loadBuffer>
+type Font = NonNullable<ReturnType<typeof loadBuffer>>
 type Face = { family: string; blob?: () => Promise<Blob> }
 type Subscriber = { family: string; ready: (font: Font) => void }
 type Entry = {
   face: Face
   subscribers: Set<Subscriber>
   inFlight: boolean
+  unsupported?: boolean
   font?: Font
 }
 const genericFamilies = new Set([
@@ -46,7 +47,12 @@ async function parseFace(familyKey: string, entry: Entry): Promise<void> {
     if (entries.get(familyKey) !== entry || !entry.subscribers.size) {
       return
     }
-    entry.font = loadBuffer(buffer)
+    const parsed = loadBuffer(buffer)
+    if (!parsed) {
+      entry.unsupported = true
+      return
+    }
+    entry.font = parsed
   } catch {
     // Keep failed subscribers; a later attach retries the shared read.
     return
@@ -54,7 +60,7 @@ async function parseFace(familyKey: string, entry: Entry): Promise<void> {
     entry.inFlight = false
     if (!entry.subscribers.size && entries.get(familyKey) === entry) {
       entries.delete(familyKey)
-    } else if (!entry.font && entry.face !== face && entry.subscribers.size) {
+    } else if (!entry.font && !entry.unsupported && entry.face !== face && entry.subscribers.size) {
       // A fresh face arrived during the failed read. Retry it once for all waiting panes.
       entry.inFlight = true
       void parseFace(familyKey, entry)
@@ -111,6 +117,8 @@ function attach(subscriber: Subscriber, faces: Face[] | undefined): 'discover' |
             subscriber.ready(font)
           }
         })
+      } else if (existing.unsupported) {
+        return
       } else {
         existing.face = face
         if (!existing.inFlight) {
