@@ -31139,14 +31139,6 @@
       "mentionLabelChat": "멘션된 봇: {{name}}, 채팅"
     },
     "newChatWithAgent": "{{name}}과(와) 새 채팅 · {{agent}}",
-    "agentSwitch": {
-      "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
-      "description": "{{name}}의 홈 채팅이 {{agent}}에서 새로 시작됩니다. 현재 대화는 기록에 남습니다.",
-      "kept": "유지됨: 소울, 메모리, 자동화, 커넥터",
-      "notKept": "유지되지 않음: 현재 대화",
-      "threads": "이미 Orca 채팅이 있는 Slack 스레드는 그 채팅의 에이전트를 유지합니다",
-      "action": "{{agent}}(으)로 전환"
-    },
     "avatar": {
       "intake": {
         "tooBig": "이미지가 10MB를 넘습니다.",
@@ -35021,7 +35013,7 @@
     "homeAgentSwitch": {
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
       "action": "{{agent}}(으)로 전환",
-      "body": "이 채팅, 새 채팅, 자동화는 {{agent}}을(를) 사용합니다. 다른 채팅과 Slack 스레드는 변경되지 않습니다."
+      "body": "홈 채팅, 새 채팅, 자동화는 {{agent}}을(를) 사용합니다. 다른 채팅과 Slack 스레드는 변경되지 않습니다."
     },
     "followUpsChangeNotice": {
       "title": "새 기능: 봇이 메시지를 더 빨리 읽습니다",
