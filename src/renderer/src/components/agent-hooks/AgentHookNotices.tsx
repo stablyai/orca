@@ -5,6 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
@@ -25,7 +26,6 @@ const TITLE_CLASS = 'text-[15px] leading-snug font-semibold [overflow-wrap:anywh
 const BODY_CLASS = 'mt-1.5 leading-[1.45] text-(--notice-description) [overflow-wrap:anywhere]'
 
 function openAgentStatusHooksSetting(): void {
-  toast.dismiss(NOTICE_TOAST_ID)
   appStoreActions.openSettingsTarget({
     pane: 'agents',
     repoId: null,
@@ -39,7 +39,6 @@ function openAgentStatusHooksSetting(): void {
 function turnOffCliHooks(): void {
   void appStoreActions.updateSettingsOrThrow({ agentStatusHooksEnabled: false }).then(
     () => {
-      toast.dismiss(NOTICE_TOAST_ID)
       toast.success(translate('agentHooks.disabledAll', 'Disabled CLI hooks'))
     },
     (error: unknown) => console.error('Failed to update settings:', error)
@@ -134,6 +133,16 @@ function InstallFailedCard({
 /** Root-mounted: the first CLI launch's notice or failure, and the notice after a global switch to CLI. */
 export function AgentHookNotices(): React.JSX.Element | null {
   const [details, setDetails] = useState<AgentHookInstallStatus | null>(null)
+  // The store holds committed settings only, so a rolled-back save keeps the notice.
+  const hooksOff = useAppStoreKey(
+    'settings',
+    (settings) => settings?.agentStatusHooksEnabled === false
+  )
+  useEffect(() => {
+    if (hooksOff) {
+      toast.dismiss(NOTICE_TOAST_ID)
+    }
+  }, [hooksOff])
   useEffect(() => {
     const shown = new Set<string>()
     const offNotice = window.api.settings.onAgentHookNotice?.((notice: AgentHookNotice) => {
