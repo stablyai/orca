@@ -7,7 +7,8 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   ACCOUNT_PIN_SETTING,
   pinnableHostAccounts,
@@ -27,16 +28,15 @@ export function WorktreeAgentAccountSubMenu({
   disabled: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const settings = useAppStoreKey('settings')
   const accounts = settings ? pinnableHostAccounts(settings, agent) : []
   if (!settings || accounts.length === 0) {
     return null
   }
   const pins = settings[ACCOUNT_PIN_SETTING[agent]] ?? {}
   const choose = (accountId: string): void => {
-    const { [worktreeId]: _previous, ...others } = pins
-    void updateSettings({
+    const others = Object.fromEntries(Object.entries(pins).filter(([id]) => id !== worktreeId))
+    void appStoreActions.updateSettings({
       [ACCOUNT_PIN_SETTING[agent]]: accountId ? { ...others, [worktreeId]: accountId } : others
     })
   }

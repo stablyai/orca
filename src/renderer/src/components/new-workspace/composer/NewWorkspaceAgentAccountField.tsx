@@ -7,7 +7,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   pinnableHostAccounts,
   type PinnableAgent,
@@ -63,7 +63,7 @@ function NewWorkspaceAgentAccountField({
   disabled: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const accounts = settings ? pinnableHostAccounts(settings, agent) : []
   if (accounts.length === 0) {
     return null

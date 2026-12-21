@@ -8,11 +8,13 @@ type PtyWorktrees = {
 
 /** Worker accounts (#9496): a pinned worktree's chats and terminals wait for their own account's
  *  reset (terminal-usage-limit-pauses), so automatic switching neither moves them nor switches for them. */
-export function withPinnedWorktrees(
-  adapter: AutomaticSwitchAdapter,
+export function withPinnedWorktrees<
+  A extends Pick<AutomaticSwitchAdapter, 'provider' | 'terminal'>
+>(
+  adapter: A,
   settings: () => object,
   ptys: PtyWorktrees
-): AutomaticSwitchAdapter {
+): A & Pick<AutomaticSwitchAdapter, 'excludesWorkspace'> {
   const pinned = (worktreeId: string | undefined) =>
     hostWorktreePin(settings(), adapter.provider, worktreeId) !== undefined
   const paneWorktree = (paneKey: string) => ptys.getPtyRecordForPaneKey?.(paneKey)?.worktreeId

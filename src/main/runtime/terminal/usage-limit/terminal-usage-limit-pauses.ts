@@ -15,10 +15,12 @@ export type TerminalUsageLimitPauseDeps = {
   requestReading: (accountId: string) => void
   /** Types the continue prompt into the pane's Claude; false when it is not there to take it. */
   send: (paneKey: string) => Promise<boolean>
+  /** Calls back whenever a new usage reading lands; returns the unsubscribe. */
+  onReading?: (listener: () => void) => () => void
   now: () => number
 }
 
-type PauseEvent = Pick<
+export type PauseEvent = Pick<
   AgentHookEventPayload,
   | 'paneKey'
   | 'worktreeId'
@@ -39,7 +41,6 @@ type Pause = {
   sentAt?: number
 }
 
-const TICK_MS = 10_000
 /** Past a known reset, continue even when no newer reading has arrived. */
 const RESET_GRACE_MS = 60_000
 /** How often a paused account is asked for a reading while its reset is unknown. */
@@ -51,18 +52,38 @@ const MAX_SENDS = 3
 export class TerminalUsageLimitPauses {
   private readonly pauses = new Map<string, Pause>()
   private readonly askedAt = new Map<string, number>()
-  private timer: ReturnType<typeof setInterval> | undefined
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private stopReadings: (() => void) | undefined
   private running = false
 
   constructor(private readonly deps: TerminalUsageLimitPauseDeps) {}
 
-  start(): () => void {
-    this.timer = setInterval(() => void this.tick(), TICK_MS)
-    this.timer.unref?.()
-    return () => {
-      clearInterval(this.timer)
-      this.pauses.clear()
+  stop(): void {
+    this.pauses.clear()
+    this.schedule()
+  }
+
+  /** Wakes at the earliest known reset or next ask, and on each new reading; idle with no pause. */
+  private schedule(): void {
+    clearTimeout(this.timer)
+    this.timer = undefined
+    const waiting = [...this.pauses.values()].filter((p) => !p.sentAt && p.sends < MAX_SENDS)
+    if (waiting.length === 0) {
+      this.stopReadings?.()
+      this.stopReadings = undefined
+      return
     }
+    this.stopReadings ??= this.deps.onReading?.(() => void this.tick())
+    const now = this.deps.now()
+    const wakeAt = Math.min(
+      ...waiting.map((pause) => {
+        const reading = this.deps.reading(pause.accountId)
+        const until = reading ? rateLimitSpentUntil(reading) : null
+        return typeof until === 'number' && until > now ? until + RESET_GRACE_MS : now + ASK_MS
+      })
+    )
+    this.timer = setTimeout(() => void this.tick(), Math.max(1_000, wakeAt - now))
+    this.timer.unref?.()
   }
 
   observe(event: PauseEvent): void {
@@ -90,6 +111,7 @@ export class TerminalUsageLimitPauses {
           turnEndedAt: event.turnEndedAt,
           sends
         })
+        this.schedule()
       }
       return
     }
@@ -100,6 +122,7 @@ export class TerminalUsageLimitPauses {
       (event.hookEventName === 'UserPromptSubmit' && !pause?.sentAt)
     ) {
       this.pauses.delete(event.paneKey)
+      this.schedule()
     }
   }
 
@@ -124,6 +147,7 @@ export class TerminalUsageLimitPauses {
       }
     } finally {
       this.running = false
+      this.schedule()
     }
   }
 
@@ -151,7 +175,7 @@ export class TerminalUsageLimitPauses {
   }
 }
 
-type PauseRuntime = {
+export type PauseRuntime = {
   getTerminalHandleForPaneKey(paneKey: string): string | null | undefined
   sendTerminalAgentPrompt(
     handle: string,
@@ -165,12 +189,13 @@ type PauseRuntime = {
     | 'cachedAccountUsage'
     | 'requestUsageReading'
     | 'fetchInactiveClaudeAccountsOnOpen'
+    | 'onUsageRevision'
   > | null
 }
 
 /** Pauses at a usage limit, fed by every accepted hook event; returns the detach. */
 export function attachTerminalUsageLimitPauses(
-  store: { subscribeEnrichedStatus?(listener: (row: AgentHookEventPayload) => void): () => void },
+  store: { subscribeEnrichedStatus?(listener: (row: PauseEvent) => void): () => void },
   runtime: PauseRuntime
 ): () => void {
   if (!store.subscribeEnrichedStatus) {
@@ -209,13 +234,13 @@ export function attachTerminalUsageLimitPauses(
       })
       return sent.accepted
     },
+    onReading: (listener) => runtime.usageRateLimits()?.onUsageRevision(listener) ?? (() => {}),
     now: Date.now
   })
-  const stop = pauses.start()
   const unsubscribe = store.subscribeEnrichedStatus((row) => pauses.observe(row))
   return () => {
     unsubscribe()
-    stop()
+    pauses.stop()
   }
 }
 

@@ -30,18 +30,18 @@ export function workspacePinnedAccount(
   return pins?.[location.workspaceId]
 }
 
+const hasPins = (settings: object): settings is WorktreeAccountPinSettings =>
+  'claudeAccountPinsByWorktree' in settings || 'codexAccountPinsByWorktree' in settings
+
 /** A host worktree's pin read from the host's whole settings, which runtime-narrowed settings types omit. */
 export function hostWorktreePin(
   settings: object,
   agent: string,
   worktreeId: string | undefined
 ): string | undefined {
-  return worktreeId === undefined
+  return worktreeId === undefined || !hasPins(settings)
     ? undefined
-    : workspacePinnedAccount(settings as WorktreeAccountPinSettings, agent, {
-        workspaceId: worktreeId,
-        wslDistro: null
-      })
+    : workspacePinnedAccount(settings, agent, { workspaceId: worktreeId, wslDistro: null })
 }
 
 /** The accounts chosen for each agent when a worktree is created; agentId → accountId. */
