@@ -82,10 +82,30 @@ export function parseAgentHookAdmission(
   return admission
 }
 
+const admissions = new WeakMap<LocalAgentHookAdmission, LocalAgentHookAdmission>()
+
+export function readAgentHookAdmission(
+  settings: ConsentSettings
+): LocalAgentHookAdmission | undefined {
+  const record = settings?.agentHookAdmission
+  if (record?.version !== 3) {
+    return undefined
+  }
+  const cached = admissions.get(record)
+  if (cached) {
+    return cached
+  }
+  const admission = parseAgentHookAdmission(record)
+  if (admission) {
+    admissions.set(record, admission)
+  }
+  return admission
+}
+
 export function readAgentHookAdmissionPhase(
   settings: ConsentSettings
 ): AgentHookAdmissionPhase | null {
-  return parseAgentHookAdmission(settings?.agentHookAdmission)?.phase ?? null
+  return readAgentHookAdmission(settings)?.phase ?? null
 }
 
 /** The whole-computer answer: never ask again, or install for every agent including ones added later. */
