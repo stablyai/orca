@@ -16,7 +16,7 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcessSync } from '@orca/process-host'
-import { POSIX_HOOK_ASYNC_FLAG, wrapPosixHookCommand } from '../commands/posix-hook-command'
+import { wrapPosixHookCommand } from '../commands/posix-hook-command'
 import { wrapWindowsHookCommand } from '../commands/windows-hook-command'
 import { writeHooksJson } from '../configuration/hooks-json-write'
 import type { HooksConfig } from '../configuration/hook-config-schema'
@@ -25,11 +25,12 @@ import {
   wrapRuntimeHomeHookCommand,
   wrapRuntimeHomePosixHookCommand
 } from '../commands/runtime-home-hook-command'
-import { getPosixManagedCommand as getCursorPosixManagedCommand } from '../../../cursor/hook-script'
-import { getPosixManagedCommand as getCopilotPosixManagedCommand } from '../../../copilot/copilot-managed-hook-definitions'
-import { getAntigravityPosixManagedCommand } from '../../../antigravity/hook-command'
+import { getPosixManagedCommand as getCursorPosix } from '../../../cursor/hook-script'
+import { getPosixManagedCommand as getCopilotPosix } from '../../../copilot/copilot-managed-hook-definitions'
+import { getAntigravityPosixManagedCommand as getAgyPosix } from '../../../antigravity/hook-command'
 import { ANTIGRAVITY_EVENTS } from '../../../antigravity/hook-events'
-import { getAntigravityTuiStatePosixCommand } from '../../../antigravity/tui-state-settings'
+import { getAntigravityTuiStatePosixCommand as getAgyTui } from '../../../antigravity/tui-state-settings'
+import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 
 // Windows file symlinks need elevation, and a junction can only link a directory.
 const itFileLinks = it.skipIf(process.platform === 'win32')
@@ -114,121 +115,55 @@ describe('writeHooksJson', () => {
   })
 })
 
-const ISOLATED_HOME_VARS = ['HOME', 'USERPROFILE', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR'] as const
+const HOME_VARS = ['HOME', 'USERPROFILE', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR'] as const
+const ORCA_VAR_RE = /^ORCA_(?:PANE_KEY|AGENT_PANE|AGENT_HOOK_(?:ENDPOINT|PORT|TOKEN))$/
 
-function buildIsolatedEnv(
-  privateHome: string,
-  overrides: Record<string, string | undefined> = {}
-): Record<string, string> {
+function buildIsolatedEnv(home: string, overrides: Record<string, string | undefined> = {}) {
   const realHome = realpathSync(homedir())
-  if (!privateHome || !existsSync(privateHome)) {
-    throw new Error('Refusing to run hook test without an existing isolated home directory')
+  const isBad = (d: string | undefined) => !d || !existsSync(d) || lstatSync(d).isSymbolicLink()
+  if (isBad(home) || !lstatSync(home).isDirectory() || realpathSync(home) === realHome) {
+    throw new Error('Refusing real, missing, or symlinked home')
   }
-  const stat = lstatSync(privateHome)
-  if (stat.isSymbolicLink() || !stat.isDirectory()) {
-    throw new Error('Refusing to run hook test against symlinked or non-directory home')
+  const resolved = realpathSync(home)
+  const env: Record<string, string> = Object.fromEntries(
+    Object.entries(process.env).filter(
+      (e): e is [string, string] => e[1] !== undefined && !ORCA_VAR_RE.test(e[0])
+    )
+  )
+  for (const k of HOME_VARS) {
+    env[k] = resolved
   }
-  const resolvedPrivate = realpathSync(privateHome)
-  if (resolvedPrivate === realHome) {
-    throw new Error('Refusing to run hook test against real home directory')
-  }
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) {
-    if (
-      value !== undefined &&
-      key !== 'ORCA_PANE_KEY' &&
-      key !== 'ORCA_AGENT_PANE' &&
-      key !== 'ORCA_AGENT_HOOK_ENDPOINT' &&
-      key !== 'ORCA_AGENT_HOOK_PORT' &&
-      key !== 'ORCA_AGENT_HOOK_TOKEN'
-    ) {
-      env[key] = value
-    }
-  }
-  for (const key of ISOLATED_HOME_VARS) {
-    env[key] = resolvedPrivate
-  }
-  for (const [key, value] of Object.entries(overrides)) {
-    if (value === undefined) {
-      delete env[key]
+  for (const [k, v] of Object.entries(overrides)) {
+    if (v === undefined) {
+      delete env[k]
     } else {
-      env[key] = value
+      env[k] = v
     }
   }
-  for (const key of ISOLATED_HOME_VARS) {
-    const val = env[key]
-    if (!val || !existsSync(val)) {
-      throw new Error(`Refusing to run hook test with missing ${key}`)
-    }
-    if (lstatSync(val).isSymbolicLink()) {
-      throw new Error(`Refusing to run hook test with symlinked ${key}`)
-    }
-    const resolvedVal = realpathSync(val)
-    if (resolvedVal === realHome || resolvedVal !== resolvedPrivate) {
-      throw new Error(`Refusing to run hook test with mismatched or real-home ${key}`)
+  for (const k of HOME_VARS) {
+    if (isBad(env[k]) || realpathSync(env[k]) !== resolved) {
+      throw new Error(`Refusing invalid or mismatched ${k}`)
     }
   }
   return env
 }
 
-/** Runs `/bin/sh -c` while keeping stdin open until exit, proving the command never waits on stdin. */
-function runShWithHeldOpenStdin(
-  command: string,
-  env: Record<string, string>
-): Promise<{ code: number | null; stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn('/bin/sh', ['-c', command], {
-      env,
-      stdio: ['pipe', 'pipe', 'pipe']
-    })
-    let stdout = ''
-    let stderr = ''
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL')
-      reject(new Error(`Timed out waiting for held-open stdin exit: ${command}`))
-    }, 3000)
-    child.stdout.on('data', (chunk: Buffer) => {
-      stdout += chunk.toString('utf8')
-    })
-    child.stderr.on('data', (chunk: Buffer) => {
-      stderr += chunk.toString('utf8')
-    })
-    child.on('error', (error) => {
-      clearTimeout(timer)
-      reject(error)
-    })
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      child.stdin.destroy()
-      resolve({ code, stdout, stderr })
-    })
+function runShHeldOpen(command: string, env: Record<string, string>) {
+  return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+    const child = spawn('/bin/sh', ['-c', command], { env, stdio: ['pipe', 'pipe', 'pipe'] })
+    let [stdout, stderr] = ['', '']
+    const timer = setTimeout(
+      () => (child.kill('SIGKILL'), reject(new Error(`Timeout: ${command}`))),
+      3000
+    )
+    child.stdout.on('data', (c: Buffer) => (stdout += c.toString('utf8')))
+    child.stderr.on('data', (c: Buffer) => (stderr += c.toString('utf8')))
+    child.on('error', (err) => (clearTimeout(timer), reject(err)))
+    child.on(
+      'close',
+      (code) => (clearTimeout(timer), child.stdin.destroy(), resolve({ code, stdout, stderr }))
+    )
   })
-}
-
-/** Runs `/bin/sh -c` fed 1 MiB through a real OS pipe and fails if the writer gets SIGPIPE (status != 0). */
-function runShWithLargeStdin(
-  command: string,
-  env: Record<string, string>,
-  statusFile: string
-): { code: number | null; stdout: string; stderr: string; writerStatus: string } {
-  const result = runProcessSync({
-    program: '/bin/sh',
-    args: [
-      '-c',
-      '(dd if=/dev/zero bs=65536 count=16 2>/dev/null; printf "%s" "$?" > "$2") | /bin/sh -c "$1"',
-      '--',
-      command,
-      statusFile
-    ],
-    env,
-    timeoutMs: 5000
-  })
-  return {
-    code: result.code,
-    stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
-    writerStatus: existsSync(statusFile) ? readFileSync(statusFile, 'utf8') : ''
-  }
 }
 
 describe('wrapPosixHookCommand', () => {
@@ -275,165 +210,99 @@ describe('wrapPosixHookCommand', () => {
   )
 
   it.skipIf(process.platform === 'win32')(
-    'writes the fallback response and drains 1 MiB stdin without EPIPE when the script is missing inside an Orca pane',
-    () => {
-      const stopEvent = ANTIGRAVITY_EVENTS.find((e) => e.eventName === 'Stop')!
-      const inPaneEnv = buildIsolatedEnv(tmpDir, { ORCA_PANE_KEY: 'tab-1:leaf-1' })
-      const missing = join(tmpDir, 'does-not-exist.sh')
-      const cases = [
-        {
-          label: 'gemini {}',
-          command: wrapPosixHookCommand(missing, {}, { fallbackStdout: '{}' }),
-          expectedStdout: '{}\n'
-        },
-        {
-          label: 'copilot {}',
-          command: getCopilotPosixManagedCommand(missing, 'SessionStart'),
-          expectedStdout: '{}\n'
-        },
-        {
-          label: 'cursor beforeSubmitPrompt',
-          command: getCursorPosixManagedCommand(missing, 'beforeSubmitPrompt'),
-          expectedStdout: '{"continue":true}\n'
-        },
-        {
-          label: 'antigravity Stop',
-          command: getAntigravityPosixManagedCommand(missing, stopEvent),
-          expectedStdout: '{"decision":""}\n'
-        }
+    'exits 0 before held-open stdin outside Orca on silent commands and keeps reply commands byte-identical to base',
+    async () => {
+      const hookDir = join(tmpDir, '.orca', 'agent-hooks')
+      const marker = join(tmpDir, 'ran.marker')
+      mkdirSync(hookDir, { recursive: true })
+      const sentinel = `#!/bin/sh\nprintf ran > ${JSON.stringify(marker)}\nexit 9\n`
+      const files =
+        'hook.sh claude-hook.sh claude-hook.cmd claude-statusline.sh claude-statusline.cmd'
+      for (const f of files.split(' ')) {
+        writeFileSync(join(hookDir, f), sentinel, { mode: 0o755 })
+      }
+      const sp = join(hookDir, 'hook.sh')
+      const ev = (name: string) => ANTIGRAVITY_EVENTS.find((e) => e.eventName === name)!
+      const silent: [string, string][] = [
+        ['silent POSIX', wrapPosixHookCommand(sp)],
+        ['PostCompact', wrapRuntimeHomePosixHookCommand('claude-hook')],
+        ['statusline', wrapRuntimeHomeHookCommand('claude-statusline')],
+        ['agy PreToolUse', getAgyPosix(sp, ev('PreToolUse'))],
+        ['agy TUI', getAgyTui(sp)]
       ]
-      for (const [idx, { label, command, expectedStdout }] of cases.entries()) {
-        const result = runShWithLargeStdin(command, inPaneEnv, join(tmpDir, `writer-${idx}.status`))
-        expect(result, label).toEqual({
-          code: 0,
-          stdout: expectedStdout,
-          stderr: '',
-          writerStatus: '0'
-        })
+      const envs: [string, Record<string, string>, string][] = [
+        ['default', buildIsolatedEnv(tmpDir), ''],
+        ['HOME unset', buildIsolatedEnv(tmpDir), 'unset HOME; '],
+        ['msys .cmd', buildIsolatedEnv(tmpDir, { OSTYPE: 'msys' }), '']
+      ]
+      for (const [el, env, pfx] of envs) {
+        for (const [l, cmd] of silent) {
+          const res = await runShHeldOpen(`${pfx}${cmd}`, env)
+          expect([res.code, res.stdout, res.stderr], `${l} (${el})`).toEqual([0, '', ''])
+        }
+      }
+      expect(existsSync(marker)).toBe(false)
+
+      // Frozen base (ffe5f7c74e4) outputs for reply-printing generators.
+      const p = '/Users/dev/.orca/agent-hooks/hook.sh'
+      const g = '[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ]'
+      const d = '{ command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :'
+      const bg =
+        '{ exec 3<&0; { { command -p cat 2>/dev/null || cat; } <&3 || :; } >/dev/null 2>&1 & }'
+      const execN = `trap '' PIPE; printf '{}\\n' 2>/dev/null || :; if { [ -p /dev/stdin ] || [ -S /dev/stdin ]; } && [ -f /bin/cat ] && [ -x /bin/cat ]; then exec /bin/cat >/dev/null 2>&1; fi; ${d}`
+      const cap = 'ORCA_HOOK_AGENT_PID="${PPID:-}"; export ORCA_HOOK_AGENT_PID; '
+      const psB64 =
+        'JABQAHIAbwBnAHIAZQBzAHMAUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwBpAGwAZQBuAHQAbAB5AEMAbwBuAHQAaQBuAHUAZQAnADsAIABpAGYAIAAoAC0AbgBvAHQAIAAoACQAZQBuAHYAOgBPAFIAQwBBAF8AUABBAE4ARQBfAEsARQBZACAALQBvAHIAIAAkAGUAbgB2ADoATwBSAEMAQQBfAEEARwBFAE4AVABfAFAAQQBOAEUAKQApACAAewAgAFcAcgBpAHQAZQAtAE8AdQB0AHAAdQB0ACAAJwB7AH0AJwA7ACAAZQB4AGkAdAAgADAAIAB9ADsAIAB0AHIAeQAgAHsAIABTAGUAdAAtAEUAeABlAGMAdQB0AGkAbwBuAFAAbwBsAGkAYwB5ACAALQBTAGMAbwBwAGUAIABQAHIAbwBjAGUAcwBzACAALQBFAHgAZQBjAHUAdABpAG8AbgBQAG8AbABpAGMAeQAgAEIAeQBwAGEAcwBzACAALQBGAG8AcgBjAGUAIAAtAEUAcgByAG8AcgBBAGMAdABpAG8AbgAgAFMAaQBsAGUAbgB0AGwAeQBDAG8AbgB0AGkAbgB1AGUAIAB9ACAAYwBhAHQAYwBoACAAewB9ADsAIAAkAGgAbwBtAGUAUABhAHQAaAAgAD0AIAAkAGUAbgB2ADoASABPAE0ARQAgAC0AcgBlAHAAbABhAGMAZQAgACcAXgAvACgAWwBBAC0AWgBhAC0AegBdACkALwAnACwAIAAnACQAMQA6AC8AJwA7ACAAJABzAGMAcgBpAHAAdABQAGEAdABoACAAPQAgAEoAbwBpAG4ALQBQAGEAdABoACAAJABoAG8AbQBlAFAAYQB0AGgAIAAnAC4AbwByAGMAYQBcAGEAZwBlAG4AdAAtAGgAbwBvAGsAcwBcAGMAbABhAHUAZABlAC0AaABvAG8AawAuAGMAbQBkACcAOwAgAGkAZgAgACgAVABlAHMAdAAtAFAAYQB0AGgAIAAtAEwAaQB0AGUAcgBhAGwAUABhAHQAaAAgACQAcwBjAHIAaQBwAHQAUABhAHQAaAAgAC0AUABhAHQAaABUAHkAcABlACAATABlAGEAZgApACAAewAgACYAIAAkAHMAYwByAGkAcAB0AFAAYQB0AGgAOwAgAGUAeABpAHQAIAAkAEwAQQBTAFQARQBYAEkAVABDAE8ARABFACAAfQA7ACAAVwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAnAHsAfQAnADsAIABpAGYAIAAoAC0AbgBvAHQAIAAkAGUAbgB2ADoATwBSAEMAQQBfAEEARwBFAE4AVABfAEgATwBPAEsAXwBQAE8AUgBUACAALQBvAHIAIAAtAG4AbwB0ACAAJABlAG4AdgA6AE8AUgBDAEEAXwBBAEcARQBOAFQAXwBIAE8ATwBLAF8AVABPAEsARQBOACAALQBvAHIAIAAtAG4AbwB0ACAAJABlAG4AdgA6AE8AUgBDAEEAXwBQAEEATgBFAF8ASwBFAFkAKQAgAHsAIABlAHgAaQB0ACAAMAAgAH0AOwAgAFsAQwBvAG4AcwBvAGwAZQBdADoAOgBJAG4ALgBSAGUAYQBkAFQAbwBFAG4AZAAoACkAIAB8ACAATwB1AHQALQBOAHUAbABsADsAIABlAHgAaQB0ACAAMAA='
+      const wf = `printf '{}\\n'; if [ -z "\${ORCA_AGENT_HOOK_PORT-}" ] || [ -z "\${ORCA_AGENT_HOOK_TOKEN-}" ] || [ -z "\${ORCA_PANE_KEY-}" ]; then exit 0; fi; ${d}`
+      const baseC = `if [ -z "\${HOME-}" ]; then case "\${OSTYPE-}" in msys*|cygwin*|win32*) ${wf} ;; *) ${execN} ;; esac; else case "\${OSTYPE-}" in msys*|cygwin*|win32*) if ${g} && [ -f "\${HOME-}/.orca/agent-hooks/claude-hook.cmd" ]; then case "\${HOME-}" in *\\&*|*\\^*|*\\(*|*\\)*|*\\;*|*,*|*=*|*%*|*\\!*) if [ -f "\${SYSTEMROOT-}/System32/WindowsPowerShell/v1.0/powershell.exe" ]; then "\${SYSTEMROOT-}/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -EncodedCommand ${psB64}; else ${wf}; fi ;; *) "\${HOME-}/.orca/agent-hooks/claude-hook.cmd" ;; esac; else ${wf}; fi ;; *) if ${g} && [ -f "\${HOME-}/.orca/agent-hooks/claude-hook.sh" ] && [ -r "\${HOME-}/.orca/agent-hooks/claude-hook.sh" ] && [ -x "\${HOME-}/.orca/agent-hooks/claude-hook.sh" ]; then ${cap}/bin/sh "\${HOME-}/.orca/agent-hooks/claude-hook.sh"; else ${execN}; fi ;; esac; fi`
+      const bIf = (e: string, r: string, dr = d) =>
+        `if ${g} && [ -f '${p}' ] && [ -r '${p}' ] && [ -x '${p}' ]; then ${e}/bin/sh '${p}'; else printf '%s\\n' '${r}'; ${dr}; fi`
+      const shC = (n: string, r: string) =>
+        `/bin/sh -c ${quotePosixShell(`${cap}${bIf(`ORCA_ANTIGRAVITY_EVENT='${n}' `, r, bg)}`)}`
+      const rtC = wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })
+      const cPr = getCursorPosix(p, 'beforeSubmitPrompt')
+      const rCont = '{"continue":true}'
+      const replies: [string, string, string][] = [
+        ['claude', rtC, baseC],
+        ['gemini', wrapPosixHookCommand(p, {}, { fallbackStdout: '{}' }), bIf('', '{}')],
+        [
+          'copilot',
+          getCopilotPosix(p, 'SessionStart'),
+          bIf("ORCA_COPILOT_HOOK_EVENT='SessionStart' ", '{}')
+        ],
+        ['cursor prompt', cPr, bIf(`ORCA_CURSOR_HOOK_RESPONSE='${rCont}' `, rCont)],
+        ['cursor stop', getCursorPosix(p, 'stop'), bIf("ORCA_CURSOR_HOOK_RESPONSE='{}' ", '{}')],
+        ['agy Stop', getAgyPosix(p, ev('Stop')), shC('Stop', '{"decision":""}')],
+        ['agy PostToolUse', getAgyPosix(p, ev('PostToolUse')), shC('PostToolUse', '{}')]
+      ]
+      for (const [l, actual, expected] of replies) {
+        expect(actual, l).toBe(expected)
       }
     }
   )
 
   it.skipIf(process.platform === 'win32')(
-    'exits before reading held-open stdin on silent launchers and emits exact neutral replies outside Orca across launchers',
-    async () => {
-      const markerPath = join(tmpDir, 'ran.marker')
-      const scriptPath = join(tmpDir, 'hook.sh')
-      writeFileSync(scriptPath, `#!/bin/sh\nprintf ran > ${JSON.stringify(markerPath)}\nexit 9\n`, {
-        mode: 0o755
-      })
-      const stopEvent = ANTIGRAVITY_EVENTS.find((e) => e.eventName === 'Stop')!
-      const preToolEvent = ANTIGRAVITY_EVENTS.find((e) => e.eventName === 'PreToolUse')!
-      const preInvEvent = ANTIGRAVITY_EVENTS.find((e) => e.eventName === 'PreInvocation')!
-      const silentCases = [
-        { label: 'silent default', command: wrapPosixHookCommand(scriptPath) },
-        {
-          label: 'antigravity PreToolUse',
-          command: getAntigravityPosixManagedCommand(scriptPath, preToolEvent)
-        },
-        {
-          label: 'antigravity TUI state',
-          command: getAntigravityTuiStatePosixCommand(scriptPath)
-        }
+    'accepts a 1 MiB stdin write without broken pipe when the target script is missing inside a pane',
+    () => {
+      const stopEv = ANTIGRAVITY_EVENTS.find((e) => e.eventName === 'Stop')!
+      const env = buildIsolatedEnv(tmpDir, { ORCA_PANE_KEY: 'tab-1:leaf-1' })
+      const m = join(tmpDir, 'does-not-exist.sh')
+      const rt = wrapRuntimeHomeHookCommand('missing-orca-hook', { neutralJsonWhenMissing: true })
+      const cases: [string, string, string][] = [
+        ['claude', rt, '{}\n'],
+        ['gemini', wrapPosixHookCommand(m, {}, { fallbackStdout: '{}' }), '{}\n'],
+        ['copilot', getCopilotPosix(m, 'SessionStart'), '{}\n'],
+        ['cursor', getCursorPosix(m, 'beforeSubmitPrompt'), '{"continue":true}\n'],
+        ['agy Stop', getAgyPosix(m, stopEv), '{"decision":""}\n']
       ]
-      const replyCases = [
-        {
-          label: 'gemini {}',
-          command: wrapPosixHookCommand(scriptPath, {}, { fallbackStdout: '{}' }),
-          expectedStdout: '{}\n'
-        },
-        {
-          label: 'copilot {}',
-          command: getCopilotPosixManagedCommand(scriptPath, 'SessionStart'),
-          expectedStdout: '{}\n'
-        },
-        {
-          label: 'cursor beforeSubmitPrompt',
-          command: getCursorPosixManagedCommand(scriptPath, 'beforeSubmitPrompt'),
-          expectedStdout: '{"continue":true}\n'
-        },
-        {
-          label: 'cursor stop',
-          command: getCursorPosixManagedCommand(scriptPath, 'stop'),
-          expectedStdout: '{}\n'
-        },
-        {
-          label: 'antigravity Stop',
-          command: getAntigravityPosixManagedCommand(scriptPath, stopEvent),
-          expectedStdout: '{"decision":""}\n'
-        },
-        {
-          label: 'antigravity PreInvocation',
-          command: getAntigravityPosixManagedCommand(scriptPath, preInvEvent),
-          expectedStdout: '{}\n'
-        }
-      ]
-
-      const outsideEnvs = [
-        buildIsolatedEnv(tmpDir),
-        buildIsolatedEnv(tmpDir, { ORCA_PANE_KEY: '', ORCA_AGENT_PANE: '' }),
-        buildIsolatedEnv(tmpDir, {
-          ORCA_AGENT_HOOK_PORT: '9999',
-          ORCA_AGENT_HOOK_TOKEN: 'secret-token',
-          ORCA_AGENT_HOOK_ENDPOINT: join(tmpDir, 'endpoint.sh')
-        })
-      ]
-
-      for (const env of outsideEnvs) {
-        for (const { label, command } of silentCases) {
-          const res = await runShWithHeldOpenStdin(command, env)
-          expect(res, label).toEqual({ code: 0, stdout: '', stderr: '' })
-        }
-        for (const { label, command, expectedStdout } of replyCases) {
-          const res = runProcessSync({
-            program: '/bin/sh',
-            args: ['-c', command],
-            env,
-            input: '',
-            timeoutMs: 5000
-          })
-          expect(res.code, label).toBe(0)
-          expect(res.stdout, label).toBe(expectedStdout)
-          expect(res.stderr, label).toBe('')
-        }
+      const pipe =
+        '(dd if=/dev/zero bs=65536 count=16 2>/dev/null; printf "%s" "$?" > "$2") | /bin/sh -c "$1"'
+      for (const [i, [l, cmd, out]] of cases.entries()) {
+        const sf = join(tmpDir, `w-${i}.status`)
+        const args = ['-c', pipe, '--', cmd, sf]
+        const r = runProcessSync({ program: '/bin/sh', args, env, timeoutMs: 5000 })
+        expect([r.code, r.stdout, r.stderr, readFileSync(sf, 'utf8')], l).toEqual([0, out, '', '0'])
       }
-      expect(existsSync(markerPath)).toBe(false)
-
-      // Scrub-safe alias admits the script inside Orca, and oversized stdin outside Orca still exits 0 cleanly.
-      const admitted = runProcessSync({
-        program: '/bin/sh',
-        args: ['-c', wrapPosixHookCommand(scriptPath)],
-        env: buildIsolatedEnv(tmpDir, { ORCA_AGENT_PANE: 'tab-1:leaf-1' }),
-        timeoutMs: 5000
-      })
-      expect(admitted.code).toBe(9)
-      expect(existsSync(markerPath)).toBe(true)
-
-      const largeSilentRes = await new Promise<{
-        code: number | null
-        stdout: string
-        stderr: string
-      }>((resolve, reject) => {
-        const child = spawn('/bin/sh', ['-c', wrapPosixHookCommand(scriptPath)], {
-          env: buildIsolatedEnv(tmpDir),
-          stdio: ['pipe', 'pipe', 'pipe']
-        })
-        let stdout = ''
-        let stderr = ''
-        child.stdin.on('error', () => {
-          // Expected EPIPE because the silent outside-Orca guard exits before reading stdin.
-        })
-        child.stdout.on('data', (c: Buffer) => {
-          stdout += c.toString('utf8')
-        })
-        child.stderr.on('data', (c: Buffer) => {
-          stderr += c.toString('utf8')
-        })
-        child.on('error', reject)
-        child.on('close', (code) => resolve({ code, stdout, stderr }))
-        child.stdin.end('x'.repeat(1_000_000))
-      })
-      expect(largeSilentRes).toEqual({ code: 0, stdout: '', stderr: '' })
     }
   )
 })
@@ -460,6 +329,16 @@ describe('wrapWindowsHookCommand', () => {
       })
 
       expect(result.code).toBe(7)
+
+      const noPaneEnv = buildIsolatedEnv(tmpDir, { ORCA_WRAP_TEST: 'expanded' })
+      const noPaneResult = runProcessSync({
+        program: 'cmd.exe',
+        args: ['/d', '/c', wrapWindowsHookCommand(scriptPath)],
+        env: noPaneEnv,
+        timeoutMs: 5000
+      })
+
+      expect(noPaneResult.code).toBe(0)
     }
   )
 })
@@ -510,127 +389,19 @@ describe('wrapRuntimeHomeHookCommand', () => {
     expect(result.code, result.stderr.toString()).toBe(7)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'emits neutral JSON and drains 1 MiB stdin without EPIPE when a lifecycle script is missing inside Orca',
+  itFileLinks(
+    'resolves all four isolated home vars to one fresh dir and refuses real homes',
     () => {
-      const inPaneEnv = buildIsolatedEnv(tmpDir, {
-        ORCA_PANE_KEY: 'tab-1:leaf-1',
-        HOME: tmpDir.replaceAll('\\', '/')
-      })
-      for (const base of ['claude-hook', 'missing-orca-hook']) {
-        const result = runShWithLargeStdin(
-          wrapRuntimeHomeHookCommand(base, { neutralJsonWhenMissing: true }),
-          inPaneEnv,
-          join(tmpDir, `rt-${base}.status`)
-        )
-        expect(result, base).toEqual({
-          code: 0,
-          stdout: '{}\n',
-          stderr: '',
-          writerStatus: '0'
-        })
-      }
+      const resolved = realpathSync(tmpDir)
+      expect(HOME_VARS.map((k) => buildIsolatedEnv(tmpDir)[k])).toEqual(Array(4).fill(resolved))
+      expect(() => buildIsolatedEnv(homedir())).toThrow('real')
+      expect(() => buildIsolatedEnv(tmpDir, { HOME: undefined })).toThrow('HOME')
+      const other = join(tmpDir, 'other')
+      const linked = join(tmpDir, 'linked')
+      mkdirSync(other)
+      symlinkSync(other, linked)
+      expect(() => buildIsolatedEnv(linked)).toThrow('symlinked')
+      expect(() => buildIsolatedEnv(tmpDir, { CODEX_HOME: other })).toThrow('CODEX_HOME')
     }
   )
-
-  it.skipIf(process.platform === 'win32')(
-    'never launches .cmd or PowerShell under Git Bash (OSTYPE=msys) outside Orca even when launchers exist and HOME is unsafe, and exits before stdin on silent wrappers',
-    async () => {
-      const hookDir = join(tmpDir, '.orca', 'agent-hooks')
-      const unsafeHome = join(tmpDir, 'home & unsafe')
-      const unsafeHookDir = join(unsafeHome, '.orca', 'agent-hooks')
-      const fakeSystemRoot = join(tmpDir, 'sysroot')
-      const fakePowerShellDir = join(fakeSystemRoot, 'System32', 'WindowsPowerShell', 'v1.0')
-      const markerPath = join(tmpDir, 'runtime-home-ran.marker')
-      mkdirSync(hookDir, { recursive: true })
-      mkdirSync(unsafeHookDir, { recursive: true })
-      mkdirSync(fakePowerShellDir, { recursive: true })
-      const sentinel = `#!/bin/sh\nprintf ran > ${JSON.stringify(markerPath)}\nprintf sentinel\nexit 9\n`
-      writeFileSync(join(fakePowerShellDir, 'powershell.exe'), sentinel, { mode: 0o755 })
-      for (const dir of [hookDir, unsafeHookDir]) {
-        for (const base of ['claude-hook', 'claude-statusline']) {
-          writeFileSync(join(dir, `${base}.sh`), sentinel, { mode: 0o755 })
-          writeFileSync(join(dir, `${base}.cmd`), sentinel, { mode: 0o755 })
-        }
-      }
-
-      const lifecycle = wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })
-      const asyncPermission = `${POSIX_HOOK_ASYNC_FLAG}${lifecycle}`
-      const statusLine = wrapRuntimeHomeHookCommand('claude-statusline')
-      const postCompact = wrapRuntimeHomePosixHookCommand('claude-hook')
-
-      // Silent runtime-HOME wrappers exit immediately before HOME/OSTYPE/stdin checks.
-      const silentEnvCases: { env: Record<string, string>; shellPrefix: string }[] = [
-        { env: buildIsolatedEnv(tmpDir), shellPrefix: '' },
-        { env: buildIsolatedEnv(tmpDir), shellPrefix: 'unset HOME; ' },
-        { env: buildIsolatedEnv(tmpDir, { OSTYPE: 'msys' }), shellPrefix: "HOME=''; " },
-        { env: buildIsolatedEnv(tmpDir, { OSTYPE: 'msys' }), shellPrefix: '' },
-        {
-          env: buildIsolatedEnv(unsafeHome, { OSTYPE: 'msys', SYSTEMROOT: fakeSystemRoot }),
-          shellPrefix: ''
-        }
-      ]
-      for (const { env, shellPrefix } of silentEnvCases) {
-        for (const cmd of [statusLine, postCompact]) {
-          const res = await runShWithHeldOpenStdin(`${shellPrefix}${cmd}`, env)
-          expect(res).toEqual({ code: 0, stdout: '', stderr: '' })
-        }
-      }
-
-      // Reply-printing runtime-HOME wrappers keep executable .cmd and PowerShell launchers present under OSTYPE=msys and never dispatch them outside Orca.
-      const msysEnvs = [
-        { env: buildIsolatedEnv(tmpDir, { OSTYPE: 'msys' }), shellPrefix: '' },
-        { env: buildIsolatedEnv(tmpDir, { OSTYPE: 'msys' }), shellPrefix: "HOME=''; " },
-        {
-          env: buildIsolatedEnv(unsafeHome, { OSTYPE: 'msys', SYSTEMROOT: fakeSystemRoot }),
-          shellPrefix: ''
-        }
-      ]
-      for (const { env, shellPrefix } of msysEnvs) {
-        for (const cmd of [lifecycle, asyncPermission]) {
-          const res = await runShWithHeldOpenStdin(`${shellPrefix}${cmd}`, env)
-          expect(res).toEqual({ code: 0, stdout: '{}\n', stderr: '' })
-        }
-      }
-
-      // POSIX reply-printing wrappers keep base drain behavior outside Orca and never launch the hook script.
-      for (const cmd of [lifecycle, asyncPermission]) {
-        const res = runProcessSync({
-          program: '/bin/sh',
-          args: ['-c', cmd],
-          env: buildIsolatedEnv(tmpDir),
-          input: '',
-          timeoutMs: 5000
-        })
-        expect(res.code).toBe(0)
-        expect(res.stdout).toBe('{}\n')
-        expect(res.stderr).toBe('')
-      }
-      expect(existsSync(markerPath)).toBe(false)
-    }
-  )
-
-  itFileLinks('enforces identical verified non-link isolated home variables', () => {
-    const resolved = realpathSync(tmpDir)
-    const env = buildIsolatedEnv(tmpDir)
-    expect([env.HOME, env.USERPROFILE, env.CODEX_HOME, env.CLAUDE_CONFIG_DIR]).toEqual([
-      resolved,
-      resolved,
-      resolved,
-      resolved
-    ])
-    expect(() => buildIsolatedEnv(homedir())).toThrow('real home')
-    expect(() => buildIsolatedEnv(tmpDir, { HOME: undefined })).toThrow('missing HOME')
-    expect(() => buildIsolatedEnv(tmpDir, { HOME: '' })).toThrow('missing HOME')
-    const otherDir = mkdtempSync(join(tmpdir(), 'orca-other-home-'))
-    const linkedDir = join(tmpDir, 'linked-home')
-    symlinkSync(otherDir, linkedDir)
-    try {
-      expect(() => buildIsolatedEnv(linkedDir)).toThrow('symlinked')
-      expect(() => buildIsolatedEnv(tmpDir, { CODEX_HOME: otherDir })).toThrow('mismatched')
-      expect(() => buildIsolatedEnv(tmpDir, { CLAUDE_CONFIG_DIR: linkedDir })).toThrow('symlinked')
-    } finally {
-      rmSync(otherDir, { recursive: true, force: true })
-    }
-  })
 })

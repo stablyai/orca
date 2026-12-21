@@ -6,37 +6,54 @@ import { isSafeUnicodeWindowsBatchHookPath, wrapWindowsHookCommand } from './win
 // trailing slashes, extra colons, or cmd.exe/PowerShell metacharacters.
 const SAFE_WINDOWS_CMD_FILE_PATH = /^[A-Za-z]:\\(?:[A-Za-z0-9_.~-]+\\)*[A-Za-z0-9_.~-]+$/
 const SAFE_WINDOWS_CMD_EXE_PATH = /^[A-Za-z]:\\(?:[A-Za-z0-9_.~-]+\\)*System32\\cmd\.exe$/i
-const SAFE_WINDOWS_CMD_EXE_FORWARD_PATH = /^[A-Za-z]:\/(?:[A-Za-z0-9_.~-]+\/)*System32\/cmd\.exe$/i
 const SAFE_ORCA_MANAGED_WINDOWS_CMD_PATH =
   /^[A-Za-z]:\\(?:[A-Za-z0-9_.~-]+\\)*\.orca\\agent-hooks\\[A-Za-z0-9_.~-]+$/i
-const SAFE_WINDOWS_CMD_ARG = /^[A-Za-z0-9_.-]+$/
 const ORCA_AGENT_HOOKS_SEGMENT = /(?:^|[\\/])\.orca[\\/]agent-hooks[\\/][^\\/\s"']+$/i
 
-const PANE_CHECK_SOURCE = `if not defined ORCA_PANE_KEY if not defined ${ORCA_SCRUB_SAFE_PANE_ENV}`
-const PATH_TOKEN = '([^\\s;&|<>\\r\\n"\'()^%!]+)'
-const OPT_ARG_TOKEN = '(?:\\s+([A-Za-z0-9_.-]+))?'
-
-const UNQUOTED_PANE_GUARDED_CMD_PATTERN = new RegExp(
-  `^([^\\s;&|<>\\r\\n"']+)\\s+/d\\s+/v:off\\s+/c\\s+\\(${PANE_CHECK_SOURCE} (exit 0|\\(echo \\{\\}\\^& exit 0\\))\\) \\^& if exist ${PATH_TOKEN} \\(call ${PATH_TOKEN}${OPT_ARG_TOKEN} 2\\^>nul \\^\\|\\^\\| exit /b 0\\)( else \\(echo \\{\\}\\))?$`,
-  'i'
-)
-const QUOTED_PANE_GUARDED_CMD_PATTERN = new RegExp(
-  `^([^\\s;&|<>\\r\\n"']+)\\s+/d\\s+/v:off\\s+/c\\s+"\\(${PANE_CHECK_SOURCE} (exit 0|\\(echo \\{\\}& exit 0\\))\\) & if exist ${PATH_TOKEN} \\(call ${PATH_TOKEN}${OPT_ARG_TOKEN} 2>nul \\|\\| exit /b 0\\)( else \\(echo \\{\\}\\))?"$`,
-  'i'
-)
-const ARGV_PANE_GUARDED_CMD_PATTERN = new RegExp(
-  `^([^\\s;&|<>\\r\\n"']+)\\s+/d\\s+/v:off\\s+/c\\s+'\\(${PANE_CHECK_SOURCE} (exit 0|\\(echo \\{\\}& exit 0\\))\\) & if exist ${PATH_TOKEN} \\(call ${PATH_TOKEN}${OPT_ARG_TOKEN} 2>nul \\|\\| exit /b 0\\)( else \\(echo \\{\\}\\))?'$`,
-  'i'
-)
-// Pre-pane caret form (#65488) and quoted form (#56312): stay Orca-owned, always repaired.
-const LEGACY_CARET_GUARDED_CMD_PATTERN =
+const GUARDED_CMD_PATTERN =
   /^([^\s;&|<>\r\n"']+)\s+\/d\s+\/v:off\s+\/c\s+if exist ([^\s;&|<>\r\n"'()^%!]+) \(call ([^\s;&|<>\r\n"'()^%!]+) 2\^>nul \^\|\^\| exit \/b 0\)(?: else \(echo \{\}\))?$/i
+// Quoted form from #56312: still Orca-owned, but always repaired (see the builder below).
 const LEGACY_QUOTED_GUARDED_CMD_PATTERN =
   /^([^\s;&|<>\r\n"']+)\s+\/d\s+\/v:off\s+\/c\s+"if exist ([^\s;&|<>\r\n"'()^%!]+) \(call ([^\s;&|<>\r\n"'()^%!]+) 2>nul \|\| exit \/b 0\)(?: else \(echo \{\}\))?"$/i
 
 const ENCODED_POWERSHELL_PAYLOAD = /-EncodedCommand\s+([A-Za-z0-9+/=]+)$/i
 
-export type WindowsGuardedCmdQuoting = 'unquoted' | 'quoted' | 'argv'
+const SAFE_WINDOWS_ARGV_FILE_PATH =
+  /^[A-Za-z]:\\(?:[^\\/"'%&|^()<>!;,=\p{Cc}]+\\)*[^\\/"'%&|^()<>!;,=\p{Cc}]+$/u
+const SAFE_WINDOWS_CMD_EXE_FORWARD_PATH = /^[A-Za-z]:\/(?:[A-Za-z0-9_.~-]+\/)*System32\/cmd\.exe$/i
+const SAFE_ORCA_MANAGED_WINDOWS_ARGV_PATH =
+  /^[A-Za-z]:\\(?:[^\\/"'%&|^()<>!;,=\p{Cc}]+\\)*\.orca\\agent-hooks\\[^\\/"'%&|^()<>!;,=\p{Cc}]+$/iu
+const SAFE_WINDOWS_CMD_ARG = /^[A-Za-z0-9_.-]+$/
+const CURSOR_PROMPT_FALLBACK = '{"continue":true}'
+const CURSOR_PROMPT_WRAPPER_SUFFIX = '\\cursor-before-submit-prompt-hook.cmd'
+const PANE_CHECK_SOURCE = `if not defined ORCA_PANE_KEY if not defined ${ORCA_SCRUB_SAFE_PANE_ENV}`
+const PATH_TOKEN = '([^\\s;&|<>\\r\\n"\'()^%!]+)'
+const ARGV_PATH_TOKEN = "'([^'\"%&|^()<>!;,=\\r\\n]+)'"
+const FALLBACK_TOKEN = '(\\{\\}|\\{"continue":true\\})'
+const EXE_PREFIX = '([^\\s;&|<>\\r\\n"\']+)\\s+\\/d\\s+\\/v:off\\s+\\/c\\s+'
+
+const buildPanePattern = (p: string, q: string, a: string, g: string, o: string, path: string) =>
+  new RegExp(
+    `^${p}${q}\\(${PANE_CHECK_SOURCE} (?:exit 0|\\(echo ${FALLBACK_TOKEN}${a} exit 0\\))\\) ${a} if exist ${path} \\(call ${path}(?:\\s+([A-Za-z0-9_.-]+))? 2${g}nul ${o} exit /b 0\\)(?: else \\(echo ${FALLBACK_TOKEN}\\))?${q}$`,
+    'i'
+  )
+
+const SN_EXE = '([^\\s;&|<>\\r\\n"\']+)\\s+\\/d\\/v:off\\/c\\s+'
+const ARGV_EXE = "'([^\\s;&|<>\\r\\n\"']+)'\\s+\\/d\\s+\\/v:off\\s+\\/c\\s+"
+const PANE_GUARDED_PATTERNS: readonly [WindowsGuardedCmdQuoting, RegExp][] = [
+  ['unquoted', buildPanePattern(EXE_PREFIX, '', '\\^&', '\\^>', '\\^\\|\\^\\|', PATH_TOKEN)],
+  ['quoted', buildPanePattern(EXE_PREFIX, '"', '&', '>', '\\|\\|', PATH_TOKEN)],
+  ['shell-neutral', buildPanePattern(SN_EXE, '"', '&', '>', '\\|\\|', PATH_TOKEN)],
+  ['argv', buildPanePattern(ARGV_EXE, '', '&', '>', '\\|\\|', ARGV_PATH_TOKEN)],
+  ['cmd-inline', buildPanePattern('()', '', '&', '>', '\\|\\|', PATH_TOKEN)]
+]
+
+export type WindowsGuardedCmdQuoting =
+  | 'unquoted'
+  | 'quoted'
+  | 'shell-neutral'
+  | 'argv'
+  | 'cmd-inline'
 
 export type ParsedWindowsGuardedCmd = {
   scriptPath: string
@@ -50,145 +67,114 @@ function resolveSafeWindowsCmdExe(env: NodeJS.ProcessEnv = process.env): string 
   return SAFE_WINDOWS_CMD_EXE_PATH.test(candidate) ? candidate : null
 }
 
-function resolveCmdFallbackLiteral(options: {
+const isAllowedNonEmptyJsonFallback = (
+  q: WindowsGuardedCmdQuoting,
+  p: string,
+  fb: string
+): boolean =>
+  (q === 'quoted' || q === 'cmd-inline') &&
+  fb === CURSOR_PROMPT_FALLBACK &&
+  p.toLowerCase().endsWith(CURSOR_PROMPT_WRAPPER_SUFFIX)
+
+export type CmdGuardOptions = {
+  args?: readonly string[]
   fallbackStdout?: string
   fallbackJsonObject?: boolean
   allowJsonObjectFallback?: boolean
-}): string | null | undefined {
-  if (options.fallbackStdout !== undefined) {
-    if (options.fallbackStdout === '{}' || options.allowJsonObjectFallback) {
-      return '{}'
-    }
-    // Non-`{}` replies (e.g. `{"continue":true}`) hold quotes that break cmd/PowerShell parsing.
-    return null
-  }
-  return options.fallbackJsonObject ? '{}' : undefined
+  quoting?: WindowsGuardedCmdQuoting
+  env?: NodeJS.ProcessEnv
 }
 
-/**
- * Wraps a cmd-safe drive-letter `.cmd`/`.exe` path in a System32 `cmd.exe /d /v:off /c` guard that
- * tests `ORCA_PANE_KEY` / `ORCA_AGENT_PANE` before touching the target, exiting 0 with the exact
- * neutral reply outside Orca or when the target is missing.
- *
- * - `'unquoted'` (default): zero double quotes, caret-escaped for outer `cmd.exe` hosts including
- *   Go `exec.Command("cmd", "/c", command)` (which escapes embedded `"` to `\"`).
- * - `'quoted'`: double-quoted `/c "..."` for PowerShell 5.1/7 and `cmd /s /c` hosts.
- * - `'argv'`: forward-slash `cmd.exe` + single-quoted `/c '...'` for shlex argv-tokenizing hosts.
- */
+/** Wraps a cmd-safe drive-letter `.cmd`/`.exe` path in a pane-and-existence guard. */
 export function buildWindowsGuardedCmdHookCommand(
   scriptPath: string,
-  options: {
-    args?: readonly string[]
-    fallbackStdout?: string
-    fallbackJsonObject?: boolean
-    allowJsonObjectFallback?: boolean
-    quoting?: WindowsGuardedCmdQuoting
-    env?: NodeJS.ProcessEnv
-  } = {}
+  options: CmdGuardOptions = {}
 ): string | null {
-  if (!SAFE_WINDOWS_CMD_FILE_PATH.test(scriptPath)) {
-    return null
-  }
+  const q = options.quoting ?? 'unquoted'
+  const pathOk = (q === 'argv' ? SAFE_WINDOWS_ARGV_FILE_PATH : SAFE_WINDOWS_CMD_FILE_PATH).test(
+    scriptPath
+  )
   const args = options.args ?? []
-  if (args.length > 1 || args.some((arg) => !SAFE_WINDOWS_CMD_ARG.test(arg))) {
+  const fb = options.fallbackStdout
+  const cmdFallback =
+    fb === undefined
+      ? options.fallbackJsonObject
+        ? '{}'
+        : undefined
+      : fb === '{}' || isAllowedNonEmptyJsonFallback(q, scriptPath, fb)
+        ? fb
+        : options.allowJsonObjectFallback
+          ? '{}'
+          : null
+  if (
+    !pathOk ||
+    args.length > 1 ||
+    args.some((a) => !SAFE_WINDOWS_CMD_ARG.test(a)) ||
+    cmdFallback === null
+  ) {
     return null
   }
-  const cmdFallback = resolveCmdFallbackLiteral(options)
-  if (cmdFallback === null) {
-    return null
+  const elseClause = cmdFallback ? ` else (echo ${cmdFallback})` : ''
+  const pathArg = q === 'argv' ? `'${scriptPath}'` : scriptPath
+  const callTarget = args.length > 0 ? `${pathArg} ${args.join(' ')}` : pathArg
+  const paneExit = cmdFallback ? `(echo ${cmdFallback}& exit 0)` : 'exit 0'
+  const inner = `(${PANE_CHECK_SOURCE} ${paneExit}) & if exist ${pathArg} (call ${callTarget} 2>nul || exit /b 0)${elseClause}`
+  if (q === 'cmd-inline') {
+    return inner
   }
   const cmdExe = resolveSafeWindowsCmdExe(options.env)
   if (cmdExe === null) {
     return null
   }
-  const quoting = options.quoting ?? 'unquoted'
-  const callTarget = args.length > 0 ? `${scriptPath} ${args.join(' ')}` : scriptPath
-  const elseClause = cmdFallback ? ` else (echo ${cmdFallback})` : ''
-  if (quoting === 'unquoted') {
-    const paneExit = cmdFallback ? `(echo ${cmdFallback}^& exit 0)` : 'exit 0'
-    return `${cmdExe} /d /v:off /c (${PANE_CHECK_SOURCE} ${paneExit}) ^& if exist ${scriptPath} (call ${callTarget} 2^>nul ^|^| exit /b 0)${elseClause}`
+  if (q === 'unquoted') {
+    const unquotedExit = cmdFallback ? `(echo ${cmdFallback}^& exit 0)` : 'exit 0'
+    return `${cmdExe} /d /v:off /c (${PANE_CHECK_SOURCE} ${unquotedExit}) ^& if exist ${scriptPath} (call ${callTarget} 2^>nul ^|^| exit /b 0)${elseClause}`
   }
-  const paneExit = cmdFallback ? `(echo ${cmdFallback}& exit 0)` : 'exit 0'
-  const inner = `(${PANE_CHECK_SOURCE} ${paneExit}) & if exist ${scriptPath} (call ${callTarget} 2>nul || exit /b 0)${elseClause}`
-  if (quoting === 'argv') {
-    return `${cmdExe.replaceAll('\\', '/')} /d /v:off /c '${inner}'`
-  }
-  return `${cmdExe} /d /v:off /c "${inner}"`
+  return q === 'argv'
+    ? `'${cmdExe}' /d /v:off /c ${inner}`
+    : `${q === 'shell-neutral' ? cmdExe.replaceAll('\\', '/') : cmdExe} ${q === 'shell-neutral' ? '/d/v:off/c' : '/d /v:off /c'} "${inner}"`
 }
 
-/**
- * Registers a fail-open, pane-guarded Windows hook command: fast `cmd.exe` guard for cmd-safe
- * drive paths, and the encoded PowerShell pane-first launcher for spaced, Unicode, UNC, quoted-JSON,
- * or Git Bash-compatible callers.
- */
+/** Prefixes a PowerShell fallback with an outer `cmd.exe` pane guard so non-pane calls never spawn PowerShell. */
+export function buildCmdInlinePaneGuardPrefix(fallbackStdout?: string): string {
+  const paneExit =
+    fallbackStdout === '{}' || fallbackStdout === CURSOR_PROMPT_FALLBACK
+      ? `(echo ${fallbackStdout}& exit 0)`
+      : 'exit 0'
+  return `(${PANE_CHECK_SOURCE} ${paneExit}) & `
+}
+
+/** Registers a fail-open Windows batch hook command with encoded PowerShell fallback for unsafe paths. */
 export function wrapWindowsGuardedBatchHookCommand(
   scriptPath: string,
-  options: {
-    args?: readonly string[]
+  options: Omit<CmdGuardOptions, 'quoting'> & {
     hookEnv?: Record<string, string>
-    fallbackStdout?: string
-    allowJsonObjectFallback?: boolean
     stdinMayStayOpen?: boolean
     quoting?: WindowsGuardedCmdQuoting | 'encoded-only'
     utf8?: boolean
-    env?: NodeJS.ProcessEnv
   } = {}
 ): string {
   const cmdCommand =
     options.quoting === 'encoded-only'
       ? null
-      : buildWindowsGuardedCmdHookCommand(scriptPath, {
-          args: options.args,
-          fallbackStdout: options.fallbackStdout,
-          allowJsonObjectFallback: options.allowJsonObjectFallback,
-          quoting: options.quoting,
-          env: options.env
-        })
-  return (
-    cmdCommand ??
-    wrapWindowsHookCommand(scriptPath, options.hookEnv ?? {}, {
-      args: options.args,
-      useProcessPolicyEnvironment:
-        /\.exe$/i.test(scriptPath) || isSafeUnicodeWindowsBatchHookPath(scriptPath),
-      fallbackStdout: options.fallbackStdout,
-      stdinMayStayOpen: options.stdinMayStayOpen,
-      utf8: options.utf8
-    })
-  )
+      : buildWindowsGuardedCmdHookCommand(scriptPath, { ...options, quoting: options.quoting })
+  if (cmdCommand !== null) {
+    return cmdCommand
+  }
+  const encoded = wrapWindowsHookCommand(scriptPath, options.hookEnv ?? {}, {
+    args: options.args,
+    useProcessPolicyEnvironment:
+      /\.exe$/i.test(scriptPath) || isSafeUnicodeWindowsBatchHookPath(scriptPath),
+    fallbackStdout: options.fallbackStdout,
+    stdinMayStayOpen: options.stdinMayStayOpen,
+    utf8: options.utf8
+  })
+  return options.quoting === 'cmd-inline'
+    ? `${buildCmdInlinePaneGuardPrefix(options.fallbackStdout)}${encoded}`
+    : encoded
 }
 
-function matchPaneGuardedCmd(
-  command: string,
-  pattern: RegExp,
-  quoting: WindowsGuardedCmdQuoting
-): ParsedWindowsGuardedCmd | null {
-  const match = command.match(pattern)
-  if (!match) {
-    return null
-  }
-  const [, cmdExe, paneExit, checkPath, callPath, arg, elseClause] = match
-  const exeValid =
-    quoting === 'argv'
-      ? SAFE_WINDOWS_CMD_EXE_FORWARD_PATH.test(cmdExe)
-      : SAFE_WINDOWS_CMD_EXE_PATH.test(cmdExe)
-  const paneHasFallback = !/^exit 0$/i.test(paneExit)
-  const elseHasFallback = elseClause !== undefined
-  if (
-    !exeValid ||
-    paneHasFallback !== elseHasFallback ||
-    checkPath !== callPath ||
-    !SAFE_ORCA_MANAGED_WINDOWS_CMD_PATH.test(checkPath)
-  ) {
-    return null
-  }
-  return { scriptPath: checkPath, args: arg ? [arg] : [], quoting, hasPaneGuard: true }
-}
-
-function matchLegacyGuardedCmd(
-  command: string,
-  pattern: RegExp,
-  quoting: WindowsGuardedCmdQuoting
-): ParsedWindowsGuardedCmd | null {
+function matchGuardedCmdScriptPath(command: string, pattern: RegExp): string | null {
   const match = command.match(pattern)
   if (!match) {
     return null
@@ -201,7 +187,35 @@ function matchLegacyGuardedCmd(
   ) {
     return null
   }
-  return { scriptPath: checkPath, args: [], quoting, hasPaneGuard: false }
+  return checkPath
+}
+
+function matchPaneGuardedCmd(
+  command: string,
+  pattern: RegExp,
+  quoting: WindowsGuardedCmdQuoting
+): ParsedWindowsGuardedCmd | null {
+  const match = command.match(pattern)
+  if (!match) {
+    return null
+  }
+  const [, cmdExe, paneFb, checkPath, callPath, arg, elseFb] = match
+  const exeRe =
+    quoting === 'shell-neutral' ? SAFE_WINDOWS_CMD_EXE_FORWARD_PATH : SAFE_WINDOWS_CMD_EXE_PATH
+  const pathRe =
+    quoting === 'argv' ? SAFE_ORCA_MANAGED_WINDOWS_ARGV_PATH : SAFE_ORCA_MANAGED_WINDOWS_CMD_PATH
+  const isPrompt = checkPath.toLowerCase().endsWith(CURSOR_PROMPT_WRAPPER_SUFFIX)
+  const fbOk =
+    paneFb === elseFb &&
+    (isPrompt
+      ? isAllowedNonEmptyJsonFallback(quoting, checkPath, paneFb ?? '')
+      : paneFb === undefined || paneFb === '{}')
+  return (quoting === 'cmd-inline' ? cmdExe === '' : exeRe.test(cmdExe)) &&
+    fbOk &&
+    checkPath === callPath &&
+    pathRe.test(checkPath)
+    ? { scriptPath: checkPath, args: arg ? [arg] : [], quoting, hasPaneGuard: true }
+    : null
 }
 
 /** Recovers script path, args, and guard form when the entire command is Orca's guarded cmd wrapper. */
@@ -209,19 +223,33 @@ export function parseWindowsGuardedCmdHookCommandDetails(
   command: string
 ): ParsedWindowsGuardedCmd | null {
   const trimmed = command.trim()
-  return (
-    matchPaneGuardedCmd(trimmed, UNQUOTED_PANE_GUARDED_CMD_PATTERN, 'unquoted') ??
-    matchPaneGuardedCmd(trimmed, QUOTED_PANE_GUARDED_CMD_PATTERN, 'quoted') ??
-    matchPaneGuardedCmd(trimmed, ARGV_PANE_GUARDED_CMD_PATTERN, 'argv') ??
-    matchLegacyGuardedCmd(trimmed, LEGACY_CARET_GUARDED_CMD_PATTERN, 'unquoted') ??
-    matchLegacyGuardedCmd(trimmed, LEGACY_QUOTED_GUARDED_CMD_PATTERN, 'quoted')
-  )
+  for (const [quoting, pattern] of PANE_GUARDED_PATTERNS) {
+    const parsed = matchPaneGuardedCmd(trimmed, pattern, quoting)
+    if (parsed !== null) {
+      return parsed
+    }
+  }
+  for (const [quoting, pattern] of [
+    ['unquoted', GUARDED_CMD_PATTERN],
+    ['quoted', LEGACY_QUOTED_GUARDED_CMD_PATTERN]
+  ] as const) {
+    const path = matchGuardedCmdScriptPath(trimmed, pattern)
+    if (path !== null) {
+      return { scriptPath: path, args: [], quoting, hasPaneGuard: false }
+    }
+  }
+  return null
 }
 
 /** Recovers the guarded script path only when the entire command is Orca's guarded cmd wrapper. */
 export function parseWindowsGuardedCmdHookCommand(command: string): string | null {
   return parseWindowsGuardedCmdHookCommandDetails(command)?.scriptPath ?? null
 }
+
+const PANE_GUARD_RE = new RegExp(
+  `\\$env:ORCA_PANE_KEY\\s+-or\\s+\\$env:${ORCA_SCRUB_SAFE_PANE_ENV}`,
+  'i'
+)
 
 function isSafeEncodedPowerShellGuard(command: string): boolean {
   const match = command.match(ENCODED_POWERSHELL_PAYLOAD)
@@ -230,11 +258,9 @@ function isSafeEncodedPowerShellGuard(command: string): boolean {
   }
   try {
     const decoded = Buffer.from(match[1], 'base64').toString('utf16le')
-    // Current encoded guards check pane identity before Test-Path and never block on ReadToEnd().
+    // Legacy encoded launchers drain stdin with ReadToEnd(), which hangs when Antigravity holds stdin open.
     return (
-      new RegExp(`\\$env:ORCA_PANE_KEY\\s+-or\\s+\\$env:${ORCA_SCRUB_SAFE_PANE_ENV}`, 'i').test(
-        decoded
-      ) &&
+      PANE_GUARD_RE.test(decoded) &&
       /Test-Path\s+-LiteralPath/i.test(decoded) &&
       !/ReadToEnd\s*\(/i.test(decoded)
     )
@@ -245,8 +271,8 @@ function isSafeEncodedPowerShellGuard(command: string): boolean {
 
 /**
  * True when an already-matched managed Windows command points into Orca's `.orca/agent-hooks`
- * directory and lacks the current pane-and-target guard that agy can launch (so startup refresh
- * repairs it even after `~/.orca/agent-hooks` has been removed).
+ * directory and lacks a non-hanging missing-script guard that agy can launch (so startup refresh
+ * should repair it even after `~/.orca/agent-hooks` has been removed).
  */
 export function shouldRepairOrphanedWindowsHookCommand(command: string): boolean {
   const trimmed = command.trim()

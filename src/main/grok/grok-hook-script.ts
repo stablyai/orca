@@ -1,7 +1,7 @@
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 import {
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
@@ -22,7 +22,7 @@ export function getGrokManagedScriptPath(): string {
 
 export function getGrokManagedCommand(scriptPath: string): string {
   return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
+    ? wrapWindowsGuardedBatchHookCommand(scriptPath, { quoting: 'shell-neutral' })
     : wrapPosixHookCommand(scriptPath)
 }
 

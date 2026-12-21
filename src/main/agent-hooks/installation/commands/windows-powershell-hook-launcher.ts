@@ -1,6 +1,9 @@
+import { isAllowedManagedHookReply, type ManagedHookEnvPair } from './managed-hook-reply'
 import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { quotePowerShellLiteral } from '../../../../shared/shell/launch/powershell-native-argument'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
+import { WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD } from '../scripts/hook-stdin-contract'
+import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-executable'
 
 // Absolute forward-slash paths prevent PATH hijacking and survive cmd.exe and Git Bash.
 export function getWindowsSystem32Path(relativePath: string): string {
@@ -60,4 +63,172 @@ export function wrapWindowsPowerShellEncodedCommand(
   const exe = getWindowsPowerShellExecutablePath()
   const launcher = /\s/.test(exe) ? `"${exe}"` : exe
   return `${launcher} ${WINDOWS_POWERSHELL_HOOK_SWITCHES} -EncodedCommand ${encodeWindowsPowerShellHookCommand(command, options)}`
+}
+
+const STRICT_ORCA_SCRIPT_PATH =
+  /^(?:[A-Za-z]:\/+|\/+)(?:[^/\r\n]+\/+)*\.orca\/agent-hooks\/([^/]+)$/i
+const CMD_INLINE_PS_PREFIX =
+  /^\(if\s+not\s+defined\s+ORCA_PANE_KEY\s+if\s+not\s+defined\s+ORCA_AGENT_PANE\s+(?:exit\s+0|\(echo\s+(\{\}|\{"continue":true\})&\s+exit\s+0\))\)\s+&\s+/i
+const LEGACY_KIRO_PS_PREFIX = /^if\s+defined\s+ORCA_PANE_KEY\s+/i
+const CANONICAL_POWERSHELL_EXE =
+  /^(?:powershell\.exe|"[A-Za-z]:[\\/][^"\r\n]*[\\/]System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe"|[A-Za-z]:[\\/][^;&|<>\r\n"']*[\\/]System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe|"\$\{SYSTEMROOT-\}\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe")$/i
+const POWERSHELL_ENCODED_COMMAND =
+  /^("(?:[^"\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?"|'(?:[^'\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?'|[A-Za-z]:[\\/][^;&|<>\r\n"']*[\\/]System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe|(?:[^\s;&|<>\r\n"']*[\\/])?(?:powershell|pwsh)(?:\.exe)?)((?:\s+-[A-Za-z]+(?:\s+[A-Za-z]+)?)*)\s+-EncodedCommand\s+([A-Za-z0-9+/=]+)$/i
+const POWERSHELL_PANE_GUARD_PREFIX =
+  /^if\s*\(\s*-not\s*\(\s*\$env:ORCA_PANE_KEY\s*-or\s*\$env:ORCA_AGENT_PANE\s*\)\s*\)\s*\{\s*(?:Write-Output\s+'((?:[^']|'')*)';\s*)?exit\s+0\s*\};\s*/i
+const POWERSHELL_STRIP_PREFIXES = [
+  /^\$ProgressPreference\s*=\s*'SilentlyContinue';\s*/i,
+  /^(?:try\s*\{\s*Set-ExecutionPolicy\s+-Scope\s+Process\s+-ExecutionPolicy\s+Bypass\s+-Force\s+-ErrorAction\s+SilentlyContinue\s*\}\s*catch\s*\{\s*\};\s*|\$env:PSExecutionPolicyPreference\s*=\s*'Bypass';\s*)/i,
+  /^\[Console\]::InputEncoding\s*=\s*New-Object\s+System\.Text\.UTF8Encoding;\s*\$OutputEncoding\s*=\s*\[Console\]::InputEncoding;\s*/i
+] as const
+const POWERSHELL_ENV_ASSIGNMENT =
+  /^\$env:(ORCA_COPILOT_HOOK_EVENT|ORCA_CURSOR_HOOK_RESPONSE|ORCA_ANTIGRAVITY_EVENT)\s*=\s*'((?:[^']|'')*)';\s*/i
+const POWERSHELL_TEST_PATH_BRANCH =
+  /^if\s*\(\s*Test-Path\s+-LiteralPath\s+'((?:[^']|'')+)'\s+-PathType\s+Leaf\s*\)\s*\{\s*&\s*'((?:[^']|'')+)'(?:\s+'([A-Za-z0-9_.-]+)')?;\s*exit\s+\$LASTEXITCODE\s*\}(.*)$/i
+const POWERSHELL_HOME_BRANCH =
+  /^(?:\$homePath\s*=\s*\$env:HOME\s+-replace\s+'\^\/\(\[A-Za-z\]\)\/',\s*'\$1:\/';\s*\$scriptPath\s*=\s*Join-Path\s+\$homePath|\$scriptPath\s*=\s*Join-Path\s+\$env:USERPROFILE)\s+'\.orca\\agent-hooks\\([^'\\]+)';\s*if\s*\(\s*Test-Path\s+-LiteralPath\s+\$scriptPath\s+-PathType\s+Leaf\s*\)\s*\{\s*&\s*\$scriptPath;\s*exit\s+\$LASTEXITCODE\s*\}(.*)$/i
+
+export type PowerShellOwnershipDeps = {
+  isAllowedEnv: (key: string, value: string, options?: { runtimeHome?: boolean }) => boolean
+  scriptNames: ReadonlySet<string>
+  agentName: string
+  nativeExeSuffix: RegExp
+  isManagedScriptPathValue: (pathValue: string, scriptNames: ReadonlySet<string>) => boolean
+  isAllowedBatchArg: (agentName: string, arg: string | undefined) => boolean
+}
+
+type ReplyState = string | null | undefined | false
+const mergeReply = (cur: ReplyState, next: string | null): ReplyState =>
+  cur !== false && (cur === undefined || cur === next) ? next : false
+
+function isOrcaPowerShellTail(
+  tail: string,
+  deps: PowerShellOwnershipDeps,
+  expected: ReplyState,
+  env: ManagedHookEnvPair | null,
+  runtimeHome: boolean,
+  guarded: boolean
+): boolean {
+  let rest = tail.trim().replace(/^;\s*/, '')
+  const out = rest.match(/^Write-Output\s+'((?:[^']|'')*)';\s*/i)
+  let tailReply: string | null = out ? out[1].replaceAll("''", "'") : null
+  if (expected === false) {
+    return false
+  }
+  const g = WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD
+  rest = out ? rest.slice(out[0].length) : rest
+  const hasGuard = rest.startsWith(g)
+  rest = (hasGuard ? rest.slice(g.length).trimStart().replace(/^;\s*/, '') : rest).replace(
+    /^\[Console\]::In\.ReadToEnd\(\)\s*\|\s*Out-Null(?:;\s*)?/i,
+    ''
+  )
+  const fb = !out && !hasGuard ? rest.match(/^Write-Output\s+'\{\}';\s*/i) : null
+  if (fb) {
+    tailReply = '{}'
+    rest = rest.slice(fb[0].length)
+  }
+  return (
+    (expected === undefined || tailReply === expected) &&
+    isAllowedManagedHookReply(tailReply ?? undefined, deps, {
+      allowHistorical: !guarded,
+      env,
+      runtimeHome
+    }) &&
+    rest.replace(/^exit\s+0$/i, '').trim() === ''
+  )
+}
+
+export function isManagedPowerShellScript(
+  script: string,
+  deps: PowerShellOwnershipDeps,
+  requireStrictRoot = false,
+  expectedReply?: ReplyState,
+  env: ManagedHookEnvPair | null = null
+): boolean {
+  const raw = script.trim()
+  const pane = raw.match(POWERSHELL_PANE_GUARD_PREFIX)
+  const reply = pane
+    ? mergeReply(expectedReply, pane[1]?.replaceAll("''", "'") ?? null)
+    : expectedReply
+  if (reply === false) {
+    return false
+  }
+  const rest = pane ? raw.slice(pane[0].length) : raw
+  const lit = rest.match(POWERSHELL_TEST_PATH_BRANCH)
+  if (lit) {
+    const p1 = lit[1].replaceAll("''", "'")
+    const arg = lit[3]
+    const norm = p1.replaceAll('\\', '/')
+    if (
+      p1 !== lit[2].replaceAll("''", "'") ||
+      !isOrcaPowerShellTail(lit[4], deps, reply, env, false, pane !== null || requireStrictRoot)
+    ) {
+      return false
+    }
+    const sm = norm.match(STRICT_ORCA_SCRIPT_PATH)
+    if (deps.nativeExeSuffix.test(norm)) {
+      return arg === deps.agentName && sm?.[1].toLowerCase() === WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
+    }
+    const ok =
+      pane !== null || requireStrictRoot
+        ? sm !== null && deps.scriptNames.has(sm[1])
+        : deps.isManagedScriptPathValue(p1, deps.scriptNames)
+    return ok && deps.isAllowedBatchArg(deps.agentName, arg)
+  }
+  const home = rest.match(POWERSHELL_HOME_BRANCH)
+  return (
+    home !== null &&
+    deps.scriptNames.has(home[1]) &&
+    isOrcaPowerShellTail(home[2], deps, reply, env, true, pane !== null || requireStrictRoot)
+  )
+}
+
+export function isManagedPowerShellEncodedCommand(
+  command: string,
+  deps: PowerShellOwnershipDeps,
+  expectedReply?: string | null
+): boolean {
+  let trimmed = command.trim()
+  const inline = trimmed.match(CMD_INLINE_PS_PREFIX)
+  let reply: ReplyState = inline ? mergeReply(expectedReply, inline[1] ?? null) : expectedReply
+  let guarded = inline !== null
+  trimmed = inline ? trimmed.slice(inline[0].length) : trimmed.replace(LEGACY_KIRO_PS_PREFIX, '')
+  const match = reply === false ? null : trimmed.match(POWERSHELL_ENCODED_COMMAND)
+  if (!match) {
+    return false
+  }
+  let rest = Buffer.from(match[3], 'base64').toString('utf16le').trim()
+  for (const prefix of POWERSHELL_STRIP_PREFIXES) {
+    rest = rest.replace(prefix, '')
+    const pane = rest.match(POWERSHELL_PANE_GUARD_PREFIX)
+    if (pane) {
+      reply = mergeReply(reply, pane[1]?.replaceAll("''", "'") ?? null)
+      guarded = true
+      rest = rest.slice(pane[0].length)
+    }
+  }
+  if (
+    reply === false ||
+    (guarded &&
+      (!CANONICAL_POWERSHELL_EXE.test(match[1]) || match[2].trim().toLowerCase() !== '-noprofile'))
+  ) {
+    return false
+  }
+  let env: ManagedHookEnvPair | null = null
+  const assignment = rest.match(POWERSHELL_ENV_ASSIGNMENT)
+  if (assignment) {
+    const value = assignment[2].replaceAll("''", "'")
+    if (!deps.isAllowedEnv(assignment[1], value, { runtimeHome: expectedReply !== undefined })) {
+      return false
+    }
+    if (assignment[1] === 'ORCA_CURSOR_HOOK_RESPONSE') {
+      reply = mergeReply(reply, value)
+    }
+    env = [assignment[1], value]
+    rest = rest.slice(assignment[0].length)
+  }
+  return (
+    (!guarded || deps.agentName !== 'cursor' || env !== null) &&
+    isManagedPowerShellScript(rest, deps, guarded, reply, env)
+  )
 }
