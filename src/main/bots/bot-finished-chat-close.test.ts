@@ -356,7 +356,6 @@ describe('closeFinishedBotChat', () => {
   it('keeps a finished task chat reopened while its close reads the journal', async () => {
     let clock = HOST_TEST_NOW
     const { rig: r, store, bot, runtime } = await setup(TASK_CHAT, () => clock)
-    const place = () => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)
     await r.host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
     clock += 120_000
     addDoneItem(store, bot.id, TASK_CHAT, 'Ship PR', clock)
@@ -374,7 +373,7 @@ describe('closeFinishedBotChat', () => {
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
     expect(reads).toHaveBeenCalled()
     reads.mockRestore()
-    expect(place()).toBe('tab')
+    expectTabPlace(TASK_CHAT, 'tab')
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
   })
 
@@ -508,7 +507,6 @@ describe('closeFinishedBotChat', () => {
     stampJournalSendsHoursAfterHostClock()
     const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
     await background(r)
-    const place = () => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)
     const settle = async (id: string, itemId: string) => {
       await r.settleAccepted(id, itemId)
       await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
@@ -524,7 +522,7 @@ describe('closeFinishedBotChat', () => {
     expect(await closeFinishedBotChatsOnStart(runtime)).toBe(0)
     expect(opens).not.toHaveBeenCalled()
     opens.mockRestore()
-    expect(place()).toBe('background')
+    expectTabPlace(TASK_CHAT, 'background')
 
     // Mail since then is no person's, but the follow-up before it still counts.
     const mail = r.send('worker report', undefined, { internal: true, from: MAIL })
@@ -539,7 +537,7 @@ describe('closeFinishedBotChat', () => {
     await eventually(async () => {
       expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
     })
-    expect(place()).toBe('closed')
+    expectTabPlace(TASK_CHAT, 'closed')
   })
 
   it.each([{ unload: false }, { unload: true }])(
@@ -694,7 +692,7 @@ describe('closeFinishedBotChat', () => {
     await r.crashRestartHostFromDisk()
     setStructuredAgentSessionHost(r.host)
     expect(await closeQuietBotChats(runtime, clock, undefined, 200, null)).toBe(1)
-    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(BG_TASK_CHAT)).toBe('closed')
+    expectTabPlace(BG_TASK_CHAT, 'closed')
   })
 
   it('runs the daily quiet-chat sweep at most once per day without scanning closed history and rotates past blocked chats', async () => {
