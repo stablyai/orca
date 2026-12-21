@@ -1,13 +1,9 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
+import { BOT_COMMAND_SCOPED_FLAG_HELP } from './bot-command-scoped-flag-help'
 
 // File focus differs from terminal create's shared --focus help.
 const FILE_OPEN_FOCUS_HELP =
   "--focus                Bring the user to the file (switches Orca's window to its worktree)"
-
-const BOT_ITEM_TITLE_HELP = "--title <text>         The item's title"
-
-const BOT_ITEM_FORCE_HELP =
-  '--force                Close the item even if an open or draft PR, live worker or active wait is linked'
 
 const AGENT_ID_FLAG_HELP =
   "--id <id>              The agent's orca_session_id: ID; also accepted positionally"
@@ -16,22 +12,7 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
-  'bot item add': {
-    title: BOT_ITEM_TITLE_HELP,
-    for: '--for bot:<name>       Make the item for another bot'
-  },
-  'bot item set': {
-    title: BOT_ITEM_TITLE_HELP,
-    comment: '--comment <text>       Add a comment with this change',
-    'expected-version': '--expected-version <n> Only write if the item is still at this version',
-    force:
-      '--force                Close the item even if open work is linked (with --status done or canceled)'
-  },
-  'bot item comment': { text: "--text <text>          The comment's text" },
-  'bot item done': { force: BOT_ITEM_FORCE_HELP },
-  'bot item cancel': { force: BOT_ITEM_FORCE_HELP },
-  'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
-  'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
+  ...BOT_COMMAND_SCOPED_FLAG_HELP,
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },
@@ -205,6 +186,17 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'orchestration worker-start': {
     for: '--for <message_id>     Link the worker to a question you are starting it to answer',
+    item: '--item <n>             Link this worker to existing bot item <n> (mutually exclusive with --create-item-*)',
+    'create-item-title':
+      '--create-item-title <text> Title for a new bot item created and linked with this worker (requires --create-item-done-means)',
+    'create-item-done-means':
+      '--create-item-done-means <text> Done-means for the new bot item (requires --create-item-title)',
+    'create-item-done-means-file':
+      '--create-item-done-means-file <path|-> Read --create-item-done-means from a file or stdin',
+    'create-item-description':
+      '--create-item-description <text> Optional markdown description for the new bot item',
+    'create-item-description-file':
+      '--create-item-description-file <path|-> Read --create-item-description from a file or stdin',
     'retry-of':
       '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
   },

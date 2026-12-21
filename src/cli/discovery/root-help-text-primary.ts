@@ -97,6 +97,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  automations cancel-run    Cancel an automation run Orca still shows as running',
   '',
   'Bots:',
+  '  bot context               Show registered repos, active worktrees/workers, and open bot items',
   '  bot reply                 Answer, as the bot, where this run was woken',
   '  bot connectors            Show which tool each service uses and whether it is signed in',
   '  slack find|check          Find a Slack channel by name or link; check the bot is in it',
