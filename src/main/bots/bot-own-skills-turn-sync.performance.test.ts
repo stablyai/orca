@@ -317,7 +317,7 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
       work: { turnNote: async () => null, handedOver: () => {}, turnEnded: () => {} },
       lookAround: {
         botOfLook: () => null,
-        botOfTidyUp: () => null,
+        botOfReplyOnly: () => null,
         lookTurnIsQuiet: () => false
       },
       turnReplied: () => {},

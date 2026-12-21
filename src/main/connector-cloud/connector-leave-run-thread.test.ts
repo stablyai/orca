@@ -73,7 +73,7 @@ async function runChat(keepsThread: boolean) {
   const context = {
     runtime: {
       bots: { enabled: () => true },
-      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+      lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
       requireStore: () => store,
       getConnectorCloud: () => ({ cloudFeatures: () => new Set(['sends.mentioned']) }),
       getExternalConversationSeam: () => ({

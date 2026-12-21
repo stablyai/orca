@@ -142,7 +142,7 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
       work: { turnNote: async () => null, handedOver: noop, turnEnded: noop },
       lookAround: {
         botOfLook: (sid) => (opts.lookAround && sid === id ? bot.id : null),
-        botOfTidyUp: () => null,
+        botOfReplyOnly: () => null,
         lookTurnIsQuiet: () => false
       },
       turnReplied: noop,

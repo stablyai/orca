@@ -1,3 +1,4 @@
+import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { TURN_MARKERS, NEWEST_TURN_FIRST, readContextUsage } from './journal-sql-turn-markers'
 import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
 import { readJournalStoredItem } from './journal-stored-output-rows'
@@ -71,6 +72,7 @@ export type JournalSqlItemReadResult =
   | { kind: 'canonical-item-ids'; items: { itemId: string; canonicalItemId: string }[] }
   | { kind: 'context-floor'; floor: AgentJournalCursor | null }
   | { kind: 'running-turn'; running: { item: AgentJournalRenderItem; turnId: string } | null }
+  | { kind: 'context-usage'; usage: AgentSessionContextUsage }
   | { kind: 'options-context'; context: JournalOptionsContext }
   | { kind: 'thread-goal-source'; source: JournalThreadGoalSource }
   | { kind: 'claude-snapshot'; snapshot: ClaudeJournalSnapshot }

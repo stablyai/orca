@@ -36,7 +36,7 @@ function makeContext(options?: { features?: string[] | null; cloudStatus?: strin
     runtime: {
       bots: { enabled: () => true },
       lookAround: {
-        botOfTidyUp: () => (tidyUp ? 'bot-1' : null),
+        botOfReplyOnly: () => (tidyUp ? 'bot-1' : null),
         botOfLook: () => (lookAround ? 'bot-1' : null)
       },
       getConnectorCloud: () => cloud,

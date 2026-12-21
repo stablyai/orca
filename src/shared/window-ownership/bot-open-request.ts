@@ -8,6 +8,7 @@ export const BOT_OPEN_SETTINGS_PLACES = [
   'computer',
   'look-around',
   'tidy-up',
+  'home-rotation',
   'soul',
   'memory',
   'memory-history',

@@ -393,7 +393,7 @@ describe('old chats with no place and no-name fallback', () => {
     cleanups.push(() => db.close())
 
     const build = buildBotChatBase(
-      { db, backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null } },
+      { db, backgroundRuns: { botOfLook: () => null, botOfReplyOnly: () => null } },
       recordStore,
       { bot, workspaceId: WORKTREE_ID, links, automationById: new Map(), runs: [] },
       records

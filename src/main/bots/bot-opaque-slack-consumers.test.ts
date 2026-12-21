@@ -438,7 +438,7 @@ describe('opaque Slack thread consumers', () => {
         enabled: () => true,
         list: () => [{ id: 'bot1', name: 'Review', folderWorkspaceId: 'workspace' }]
       },
-      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+      lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
       servesWithoutWindow: () => false,
       getConnectorCloud: () => ({
         cloudFeatures: () => new Set(['actions', 'find.search']),

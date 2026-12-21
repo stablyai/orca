@@ -139,7 +139,7 @@ async function setupWiredChat() {
         showAutomation: () => {
           throw new Error('none')
         },
-        lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+        lookAround: { botOfLook: () => null, botOfReplyOnly: () => null }
       }),
       agent: () => 'claude',
       recentChats: async () => null,

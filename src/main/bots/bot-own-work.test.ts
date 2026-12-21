@@ -439,7 +439,7 @@ it('counts its group room member chat as its own after one of its automations ra
     }),
     db: () => db,
     dispatchWorkers: async () => [],
-    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null }
+    backgroundRuns: { botOfLook: () => null, botOfReplyOnly: () => null }
   }
   expect((await readBotOwnWork(host)).chats[BOT.id]).toEqual([
     { paneKey: chatPaneKey(room), title: 'Launch room' }

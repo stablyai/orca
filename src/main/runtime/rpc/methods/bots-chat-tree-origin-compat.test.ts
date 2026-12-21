@@ -63,7 +63,7 @@ function buildParts(): ChatTreeHost.BotChatTreeParts {
   const db = new OrchestrationDb(':memory:')
   try {
     const base = buildBotChatBase(
-      { db, backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null } },
+      { db, backgroundRuns: { botOfLook: () => null, botOfReplyOnly: () => null } },
       store,
       { bot: BOT, workspaceId, links, automationById: new Map(), runs: [] },
       records
