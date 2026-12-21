@@ -90,7 +90,7 @@ export function MobileAgentSimpleRowContent(props: {
       {where || age ? (
         <View style={styles.whereLine}>
           {where ? (
-            <Text style={styles.where} numberOfLines={1}>
+            <Text style={[styles.where, row.entry.bot && styles.whereBot]} numberOfLines={1}>
               {where}
             </Text>
           ) : null}
@@ -154,6 +154,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   side: { alignItems: 'flex-end', gap: 1 },
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   where: { ...type.rowSubtitle, flexShrink: 1, minWidth: 0, color: colors.textMuted },
+  // A request stops well short of the age, so long ones don't run the width of the row.
+  whereBot: { maxWidth: '60%' },
   age: {
     ...type.meta,
     marginLeft: 'auto',
@@ -182,12 +184,26 @@ export function simpleSessionDetail(
   computer: string | null
 ): string | null {
   if (row.entry.bot) {
-    return (
-      getAgentRowPrimaryText({ prompt: row.entry.agent.prompt }).replace(/\s+/g, ' ').trim() ||
-      computer
-    )
+    return botLatestRequestLine(row.entry.agent) || computer
   }
   return footer === 'workspace' && row.entry.workspaceName !== row.title
     ? row.entry.workspaceName
     : null
 }
+
+// A person's request names them when the host knows who ("Ana · …"); an automation's run names the
+// automation, not its prompt. Null from the host: only Orca has written. Older hosts send no field.
+function botLatestRequestLine(agent: AgentListRow['entry']['agent']): string {
+  const request = agent.botLatestRequest
+  if (request === undefined) {
+    return oneLine(getAgentRowPrimaryText({ prompt: agent.prompt }))
+  }
+  if (request === null) {
+    return ''
+  }
+  return request.from === 'automation'
+    ? request.name
+    : [request.name, oneLine(request.text)].filter(Boolean).join(' · ')
+}
+
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
