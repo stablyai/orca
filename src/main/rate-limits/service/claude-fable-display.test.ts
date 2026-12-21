@@ -31,11 +31,13 @@ it('shows a Fable refusal without changing shared usage or clearing it with an o
     service.onUsageChange((batch) => updates.push(...batch.map((entry) => entry.rateLimits)))
     type Args = Parameters<typeof withClaudeAcquisitionUsage>
     const { reportUsage } = withClaudeAcquisitionUsage(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the usage binding reads only the session ID and launch location.
       {
         identity: { sessionId: 'chat' },
         launch: { location: { executionHostId: 'local', wslDistro: null } }
       } as Args[0],
       service.bindClaudeRateLimits.bind(service),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this launch never spawns and supplies the managed recipe and provider session ID.
       {
         accountRecipe: { route: 'managed', home, accountId: 'demo' },
         providerSessionId: 'fixture'
