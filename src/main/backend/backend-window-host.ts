@@ -13,6 +13,7 @@ import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import type { HeldPtyInputSegment } from '../../shared/window-ownership/window-ownership-contracts'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { MainHeldPtyInputSegment } from '../ipc/pty/delivery/pty-window-holder-bridge'
+import { executeMoveWorkspaceFromBackendMenu } from '../menu/app-menu-move-workspace'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type {
   WindowOwnershipPersistencePort,
@@ -20,10 +21,15 @@ import type {
 } from '../runtime/window-ownership/window-ownership-ports'
 import { createNoopWindowOwnershipPorts } from '../runtime/window-ownership/window-ownership-validation'
 import { createBackendWindowReadyWaiters } from './backend-window-ready-waiters'
+import { createBackendWindowTitles, type BackendWindowTitlesStore } from './backend-window-titles'
 
 export type BackendWindowHostDeps = {
   readonly runtime: OrcaRuntimeService
-  readonly store?: { markQuitPending?(): void; resumeAfterQuitAborted?(): void }
+  readonly store?: BackendWindowTitlesStore & {
+    markQuitPending?(): void
+    resumeAfterQuitAborted?(): void
+    getBots?(): readonly { readonly id: string; readonly folderWorkspaceId: string }[]
+  }
   readonly registrar: AgentHookIpcRegistrar
   readonly callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
 }
@@ -85,7 +91,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     isReady: (k) => isLive(k) && runtime.hasLayoutSubscription(k),
     listRegisteredWindowKeys: () => [...table.keys()],
     getBounds: () => null,
-    translateLabel: (k) => (k === 'mainWindow' ? 'Main Window' : 'Floating Terminal'),
+    translateLabel: (k) => titles.translateLabel(k),
     openWindow: async (request) => {
       const title = own.describeClaimsTitle(request.claims ?? [request.primaryClaim])
       const raw = await ask({ type: 'open', request, title }).catch(() => null)
@@ -148,6 +154,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     clearWindowPayload: (windowKey) => send({ type: 'payload', windowKey })
   }
   own.setPorts({ windows, persistence })
+  const titles = createBackendWindowTitles({ runtime, store, send })
 
   const onVisibility = (_event: unknown, payload: unknown): void => {
     const parsed = disposed ? null : BackendWindowVisibilityStateSchema.safeParse(payload)
@@ -170,6 +177,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
         cancelWaiters(key)
       }
     }
+    titles.onVisibility(parsed.data.labels, parsed.data.reconnected)
   }
 
   registrar.on('window:visibility', onVisibility)
@@ -253,6 +261,22 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       }
       return null
     }
+    if (call === 'release') {
+      await own.release(req.args.windowKey)
+      await fifo
+      return null
+    }
+    if (call === 'moveWorkspace') {
+      const res = await executeMoveWorkspaceFromBackendMenu({
+        ownership: own,
+        windowKey: req.args.windowKey,
+        kind: req.args.kind,
+        localBots: store?.getBots?.(),
+        sendMoveFailed: (notice) => windows.sendMoveFailed(req.args.windowKey, notice)
+      })
+      await fifo
+      return res
+    }
     const { ptyId, rendererId, segments, allowedWorkspaces } = req.args
     own.groups.deliverLateHeldInput(
       ptyId,
@@ -266,6 +290,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     dispose(): void {
       if (!disposed) {
         disposed = true
+        titles.dispose()
         table.clear()
         cancelAll()
         registrar.removeHandler?.(BACKEND_WINDOW_HOST_CORE_CHANNEL)

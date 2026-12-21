@@ -1,7 +1,7 @@
 // Pasting an image into a terminal on a WSL host relayed through a paired Windows machine failed
 // with "Unknown environment: relayed-wsl:…". Only that machine's relay reaches the host, naming it
 // in `executionHost`; the machine's own socket would save the image on Windows.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
@@ -90,6 +90,8 @@ vi.mock('../../../shared/remote-runtime/host-catalog/runtime-environments', asyn
 }))
 
 const { saveClipboardImageBufferInRuntime } = await import('./clipboard-runtime-image-upload')
+const { noteRelayedWslHostsListed, clearRelayedWslHostIdleMarksForTests } =
+  await import('../../ipc/runtime-environments/relayed-wsl/relayed-wsl-host-idle-marks')
 
 const environmentId = toRelayedWslHostEnvironmentId({
   pairedEnvironmentId: 'windows',
@@ -110,8 +112,21 @@ beforeEach(() => {
   })
 })
 
+afterEach(clearRelayedWslHostIdleMarksForTests)
+
 describe('an image pasted into a terminal on a WSL host relayed through a paired machine', () => {
   it('goes through the machine’s relay to the WSL host, and may wake it', async () => {
+    noteRelayedWslHostsListed('windows', [
+      {
+        environmentId,
+        pairedEnvironmentId: 'windows',
+        pairedName: 'Windows',
+        label: 'Ubuntu',
+        distro: 'Ubuntu',
+        relay: 'unavailable',
+        idle: true
+      }
+    ])
     await expect(paste()).resolves.toBe('/tmp/orca-paste.png')
     expect(relayed.map(({ method }) => method)).toEqual([
       'clipboard.startImageUpload',

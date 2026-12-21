@@ -52,7 +52,7 @@ import { settingsUpdateHookReconcile } from './runtime-client-settings-hook-reco
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 
-/** Which Orca cloud services this host registered; headless hosts register none. */
+/** Which Orca cloud services this host registered; hosts that predate them register none. */
 export type RuntimeSharingServicePresence = {
   artifacts(): boolean
   skills(): boolean
@@ -116,6 +116,7 @@ export class RuntimeClientSettingsController {
       githubProjects: settings.githubProjects,
       experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle === true,
       experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2 === true,
+      skillsPageAvailable: settings.skillsPageAvailable === true,
       worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
       worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
       compactWorktreeCards: settings.compactWorktreeCards === true,
@@ -174,11 +175,11 @@ export class RuntimeClientSettingsController {
       updates.agentSkillSharingEnabled !== undefined &&
       this.sharingServices?.skills() === false
     ) {
-      throw new SharingUnavailableOnHostError()
+      throw new SharingUnavailableOnHostError('skills')
     }
     if (updates.artifactSharingEnabled !== undefined) {
       if (this.sharingServices?.artifacts() === false) {
-        throw new SharingUnavailableOnHostError()
+        throw new SharingUnavailableOnHostError('artifacts')
       }
       if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
         throw new Error('Artifact sharing is turned off by your team.')

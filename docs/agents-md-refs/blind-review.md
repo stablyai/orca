@@ -161,10 +161,12 @@ each review and uses the streaming JSON protocol.
 2. The selected personal Google login must have an access token valid for
    the 120-second review window. Refresh the login in agy if needed. Unified
    sign-in, gateways, ADC, wrapper arguments and alternate homes are unsupported.
-   When you select a saved account, Orca checks the exact access token
-   against Google's UserInfo service and compares the returned subject
-   with that account. It checks the selection and live grant again before
-   sending the packet. A review never restores or adopts a host login.
+   Ordinary account matching stays local. For a saved account, blind review
+   checks the exact access token with Google's [UserInfo endpoint](https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo)
+   and requires its `sub` to match the saved subject. An email alone or an
+   unavailable check stops the review before any artifacts are sent.
+   Orca rechecks the selection and live grant before sending the packet.
+   A review never restores or adopts a host login.
    A fixed bootstrap reads only the access grant from stdin into private
    temporary storage. Refresh credentials and the account profile stay on
    the host. No credential is passed in argv, environment or the review packet.

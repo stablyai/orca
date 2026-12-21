@@ -38,7 +38,7 @@ export function useAiVaultSessionWorktreeResolver({
 }: {
   repos?: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
   worktrees: readonly Worktree[]
-}): (session: AiVaultSession) => AiVaultSessionWorktreeInfo | null {
+}): ReturnType<typeof createAiVaultSessionWorktreeResolver> {
   return useMemo(
     () => createAiVaultSessionWorktreeResolver({ repos, worktrees }),
     [repos, worktrees]

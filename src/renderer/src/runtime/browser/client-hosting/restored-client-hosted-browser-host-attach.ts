@@ -1,7 +1,8 @@
 import type { RemoteBrowserPageHandle } from '../../../store/slices/browser/browser-slice-contract'
 import { isClientHostedBrowserPageHandle } from '../../../store/slices/browser/hosts/browser-host-state'
 import type { BrowserClientHostPlacementPreference } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
-import { RUNTIME_IDLE_STOPPED_MESSAGE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { readBrowserClientHostId } from './browser-client-host-identity'
 
 type RestoredBrowserHandleSource = {
@@ -117,7 +118,7 @@ function retryReclaimAfterFailure(environmentId: string, error: unknown): void {
   }
   if (
     // A WSL host stopped idle stays down until a person asks for it (E9).
-    String(error).includes(RUNTIME_IDLE_STOPPED_MESSAGE) ||
+    hasRuntimeRpcErrorCode(error, RUNTIME_IDLE_STOPPED_ERROR_CODE) ||
     !hostsPageHere(source.readState(), environmentId) ||
     !source.isInContact(environmentId)
   ) {

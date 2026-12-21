@@ -1,11 +1,16 @@
+import { readFetchResponseJsonWithinLimit } from '../../../../shared/network/fetch-response-body'
 import { BLIND_REVIEW_TIMEOUT_MS } from '../../../../shared/rpc-contract/agent-blind-review-params'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { antigravitySignInHoldsNativeLogin } from '../../../antigravity/antigravity-chat-sign-in'
-import { fetchGoogleIdentity } from '../../../antigravity/google-userinfo-identity'
 import { getAntigravityAccountVaultPath } from '../../../antigravity/native-account-host'
 import { createEncryptedAntigravityAccountStore } from '../../../antigravity/native-account-store'
 import { readAntigravityPosixCredential } from '../../../antigravity/native-credential-backend'
-import type { AntigravityNativeCredential } from '../../../antigravity/native-credential-codec'
+import {
+  readGoogleIdentityClaims,
+  type AntigravityNativeCredential
+} from '../../../antigravity/native-credential-codec'
+import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
+import { getMainHttpClient, type MainHttpClient } from '../../../network/http-client'
 
 export function reviewAccessGrant(credential: AntigravityNativeCredential | null): string {
   if (
@@ -32,8 +37,30 @@ type ReviewSelection = { id: string; subject: string } | null
 type ReviewGrantSource = {
   selection: () => Promise<ReviewSelection>
   credential: () => Promise<AntigravityNativeCredential | null>
-  identify: (token: string, signal: AbortSignal) => Promise<{ subject: string }>
+  http: Pick<MainHttpClient, 'fetch'>
   revision: () => number
+}
+
+// agy's local email can name a login, but cannot prove who owns this exact sandbox grant.
+async function verifyReviewGrant(
+  http: ReviewGrantSource['http'],
+  token: string,
+  subject: string,
+  signal: AbortSignal
+) {
+  const response = await http.fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+    headers: { Authorization: `Bearer ${token}` },
+    redirect: 'error',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)])
+  })
+  if (!response.ok) {
+    await cancelUnreadResponseBody(response)
+    throw new Error('Unconfirmed Antigravity account.')
+  }
+  const claims = await readFetchResponseJsonWithinLimit<unknown>(response, 16 * 1024)
+  if (readGoogleIdentityClaims(claims)?.subject !== subject) {
+    throw new Error('Antigravity account mismatch.')
+  }
 }
 
 export async function captureReviewGrant(source: ReviewGrantSource, signal: AbortSignal) {
@@ -47,12 +74,8 @@ export async function captureReviewGrant(source: ReviewGrantSource, signal: Abor
   }
   const login = reviewAccessGrant(credential)
   signal.throwIfAborted()
-  // Verify the exact token copied into the sandbox, even if agy left old identity metadata.
-  if (
-    selected &&
-    (await source.identify(credential.accessToken, signal)).subject !== selected.subject
-  ) {
-    throw new Error('Antigravity account mismatch.')
+  if (selected) {
+    await verifyReviewGrant(source.http, credential.accessToken, selected.subject, signal)
   }
   const checkAccount = async () => {
     signal.throwIfAborted()
@@ -78,7 +101,7 @@ export function captureHostReviewGrant(home: string, signal: AbortSignal) {
   return captureReviewGrant(
     {
       credential: () => readAntigravityPosixCredential(home),
-      identify: fetchGoogleIdentity,
+      http: getMainHttpClient(),
       revision: () => AGY_HOST_SELECTION.choiceRevision,
       async selection() {
         const { selectedAccountId, accounts, pendingAutomaticSelection } = await vault.read()

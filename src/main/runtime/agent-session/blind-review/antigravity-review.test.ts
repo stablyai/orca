@@ -142,6 +142,7 @@ test('the sandbox grant must belong to the saved subject and remain current at h
     identity: { issuer: 'https://accounts.google.com', subject: 'a', email: null }
   } as const
   let token = 'b'
+  let reply: Response | undefined
   let revision = 0
   let selected: { id: string; subject: string } | null = { id: 'selected', subject: 'a' }
   const controller = new AbortController()
@@ -150,13 +151,23 @@ test('the sandbox grant must belong to the saved subject and remain current at h
       {
         selection: async () => selected,
         credential: async () => ({ ...original, accessToken: token }),
-        identify: async (accessToken) => ({ subject: accessToken }),
+        http: {
+          async fetch(_url, init) {
+            const bearer = new Headers(init?.headers).get('Authorization')
+            return reply ?? Response.json({ sub: bearer === 'Bearer a' ? 'a' : 'b' })
+          }
+        },
         revision: () => revision
       },
       controller.signal
     )
   await expect(capture()).rejects.toThrow('mismatch')
   token = 'a'
+  reply = Response.json({ email: 'a@example.com', email_verified: true })
+  await expect(capture()).rejects.toThrow('mismatch')
+  reply = Response.json({ sub: 'a' }, { status: 403 })
+  await expect(capture()).rejects.toThrow('Unconfirmed')
+  reply = undefined
   const bound = await capture()
   await bound.checkAccount()
   token = 'b'
