@@ -319,6 +319,8 @@ export function MobileNativeChatOverlayContent({
                       onSend={images.sendNativeChat}
                       sendSurfaceId={sendSurfaceId}
                       sessionId={sessionId}
+                      hostId={hostId ?? worktreeHostId ?? null}
+                      rpcClient={imageSource?.client ?? null}
                       pickedTargetSelection={controller.nativeChatPickedTargetSelection}
                       getSendCompletionGeneration={getSendCompletionGeneration}
                       getComposerEditGeneration={controller.getChatComposerEditGeneration}
@@ -340,11 +342,7 @@ export function MobileNativeChatOverlayContent({
                       attachments={images.attachments}
                       onRemoveAttachment={images.removeAttachment}
                       isAttaching={images.isAttaching}
-                      onMicPress={onMicPress}
-                      micActive={micActive}
-                      micStarting={micStarting}
-                      micProcessing={micProcessing}
-                      dictationMode={dictationMode}
+                      {...{ onMicPress, micActive, micStarting, micProcessing, dictationMode }}
                       onMicPressIn={onMicPressIn}
                       onMicPressOut={onMicPressOut}
                       inputLockReason={inputLockReason}

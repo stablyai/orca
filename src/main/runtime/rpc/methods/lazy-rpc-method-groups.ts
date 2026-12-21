@@ -265,6 +265,12 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     async () => (await import('./workspaces/agent-activity-methods')).AGENT_ACTIVITY_METHODS
   ),
   group(
+    ['antigravitySwarm.'],
+    async () =>
+      (await import('./antigravity-swarm/antigravity-swarm-methods')).ANTIGRAVITY_SWARM_METHODS,
+    { streamingNames: ['antigravitySwarm.subscribe'] }
+  ),
+  group(
     ['window.'],
     async () => (await import('./window-ownership/window-ownership')).WINDOW_OWNERSHIP_METHODS
   ),

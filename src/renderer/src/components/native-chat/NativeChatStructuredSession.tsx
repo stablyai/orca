@@ -52,6 +52,7 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 import { useNativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/use-native-chat-structured-composer-transport'
 import { BotChatSwitchScopeContext, useBotChatHarnessSwitch } from '../bots/bot-chat-switch'
 import { NativeChatStructuredComposerTrayStack } from '@/components/native-chat/pane/actions/NativeChatStructuredComposerTabStrips'
+import { useNativeChatSwarmSheet } from './pane/actions/use-native-chat-swarm-sheet'
 import { nativeChatPaneHeader } from '@/components/native-chat/pane/actions/NativeChatPaneHeader'
 import { NativeChatWorkerAutoCloseBanner } from '@/components/native-chat/worker-lifetime/NativeChatWorkerAutoCloseBanner'
 import { structuredAgentSessionReadFailureNotice } from '@/components/native-chat/messages/notices/structured-agent-session-read-failure-notice'
@@ -190,20 +191,27 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     surface.find.isOpen
   )
   const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
+  const swarm = useNativeChatSwarmSheet(activeProps, {
+    paneKey,
+    composerRef,
+    focusComposer,
+    controller
+  })
   const transport = useNativeChatStructuredComposerTransport({
     props: activeProps,
     controller,
     forks,
+    optionPickerRequest,
+    setOptionPickerRequest,
+    harnessSwitch,
     sendThroughLaunch: provisionalLaunch.sendThroughLaunch,
     starting: provisionalLaunch.starting,
     transportEnabled: provisionalLaunch.transportEnabled,
     worktreeId: ownerWorktreeId ?? undefined,
-    optionPickerRequest,
-    setOptionPickerRequest,
-    harnessSwitch,
     onError: reportComposerError,
     reveal: submits,
-    sendBlockedReason: hostSendGate.sendBlockedReason ?? install.sendBlockedReason
+    sendBlockedReason: hostSendGate.sendBlockedReason ?? install.sendBlockedReason,
+    openSwarmBoard: swarm.openFromCommand
   })
   const continuation = useNativeChatInterruptedContinuation({
     ...controller,
@@ -366,6 +374,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 hideTabStrips={prompt !== null}
                 runtimeContext={imageRuntimeContext}
                 {...{ controller, pane: activeProps, transport, focusComposer }}
+                {...swarm.stripProps}
                 queue={{
                   controller: submits.queuedMessages,
                   chatWorktreeId: ownerWorktreeId ?? null,
@@ -379,21 +388,16 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
               />
               <NativeChatStructuredDockFooter
                 pane={activeProps}
-                paneKey={paneKey}
-                composerRef={composerRef}
-                composerShown={composerShown}
-                botServerDown={botServerDown}
-                hostOutage={hostOutage}
-                install={install}
+                {...{ paneKey, composerRef, composerShown, botServerDown, hostOutage, install }}
                 setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
                 composerStopControls={bot.stopControls.composer}
                 steerHead={bot.stopControls.stopping ? undefined : submits.queuedMessages.steerHead}
-                transport={transport}
-                notices={notices}
+                {...{ transport, notices }}
                 messages={session.messages}
               />
             </NativeChatUsageLimitActionsProvider>
           </NativeChatSubagentSheetLayer>
+          {swarm.sheet}
           {handOff.dialog}
           <NativeChatRewindDialogHost controller={controller.rewind.dialogController} />
         </NativeChatSurface>

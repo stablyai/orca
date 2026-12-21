@@ -20,6 +20,8 @@ export type MobileNativeChatStructuredComposer = {
   mcpPanel?: MobileStructuredMcpPanel | null
   /** Null unless the host shows this chat's account usage; `/usage` opens it. */
   accountUsage?: MobileStructuredAccountUsage | null
+  /** Opens the Antigravity Swarm Board sheet when `/swarm board` is submitted. */
+  openSwarmBoard?: (() => void) | null
   /** Why an Orca command (`/fork`, `/resume`) did not run, shown beside the composer. */
   onCommandNotice?: (message: string) => void
 }

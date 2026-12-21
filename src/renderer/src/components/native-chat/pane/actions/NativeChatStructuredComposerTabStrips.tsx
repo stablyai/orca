@@ -6,11 +6,14 @@ import type { NativeChatStructuredComposerTransport } from '../../composer/submi
 import { NativeChatMcpTray } from '../../mcp/NativeChatMcpTray'
 import { NativeChatComposerTrayStack } from '../../composer/tray/NativeChatComposerTrayStack'
 import { NativeChatQueuedMessageList } from '../../queue/NativeChatQueuedMessageList'
+import type { SwarmBoardTab } from '../../swarm/SwarmBoardSheet'
+import { SwarmStatusStrip } from '../../swarm/SwarmStatusStrip'
+import type { UseSwarmBoardStateResult } from '../../swarm/use-swarm-board-state'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 type QueuedMessagesProps = Parameters<typeof NativeChatQueuedMessageList>[0]
 
-/** The structured chat's unified composer tray stack: Tasks slot, Goal, MCP, and Queue. */
+/** The structured chat's unified composer tray stack: Tasks slot, Goal, Swarm, MCP, and Queue. */
 export function NativeChatStructuredComposerTrayStack(props: {
   hideTabStrips: boolean
   runtimeContext: NativeChatImageRuntimeContext
@@ -22,6 +25,9 @@ export function NativeChatStructuredComposerTrayStack(props: {
   transport: NativeChatStructuredComposerTransport
   focusComposer: () => void
   queue: QueuedMessagesProps
+  swarmState?: UseSwarmBoardStateResult
+  onOpenSwarmBoard?: (initialTab?: SwarmBoardTab) => void
+  onSelectSwarmMember?: (memberName: string, conversationId: string) => void
 }): React.JSX.Element {
   return (
     <NativeChatComposerTrayStack>
@@ -36,6 +42,9 @@ export function NativeChatStructuredComposerTrayStack(props: {
           workingStartedAt={props.controller.workingStartedAt}
           target={props.pane.target}
           focusComposer={props.focusComposer}
+          swarmState={props.swarmState}
+          onOpenSwarmBoard={props.onOpenSwarmBoard}
+          onSelectSwarmMember={props.onSelectSwarmMember}
         />
       )}
       <NativeChatQueuedMessageList {...props.queue} />
@@ -43,7 +52,7 @@ export function NativeChatStructuredComposerTrayStack(props: {
   )
 }
 
-/** The strips on the composer's top edge: the thread goal, then `/mcp`'s tray. */
+/** The strips on the composer's top edge: the thread goal, Swarm status, then `/mcp`'s tray. */
 export function NativeChatStructuredComposerTabStrips(props: {
   target: RuntimeClientTarget
   focusComposer: () => void
@@ -54,11 +63,21 @@ export function NativeChatStructuredComposerTabStrips(props: {
   isVisible: boolean
   turnId: string | null
   workingStartedAt: number | null | undefined
+  swarmState?: UseSwarmBoardStateResult
+  onOpenSwarmBoard?: (initialTab?: SwarmBoardTab) => void
+  onSelectSwarmMember?: (memberName: string, conversationId: string) => void
 }): React.JSX.Element {
   const mcpPanel = props.transport.mcpPanel
   return (
     <>
       <NativeChatStructuredGoalStrip {...props} sessionId={props.transport.sessionId} />
+      {props.swarmState?.hasSwarm && props.swarmState.snapshot && props.onOpenSwarmBoard ? (
+        <SwarmStatusStrip
+          snapshot={props.swarmState.snapshot}
+          onOpenBoard={props.onOpenSwarmBoard}
+          onSelectMember={props.onSelectSwarmMember}
+        />
+      ) : null}
       {mcpPanel?.isOpen && !props.transport.sessionPending ? (
         <NativeChatMcpTray
           sessionId={props.transport.sessionId}

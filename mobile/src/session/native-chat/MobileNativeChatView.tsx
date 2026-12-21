@@ -55,101 +55,74 @@ import { MobileNativeChatPromptStrip } from './input/prompts/MobileNativeChatPro
 import { useMobileNativeChatPromptSlot } from './input/prompts/use-mobile-native-chat-prompt-slot'
 import { MobileNativeChatOfflineQueue } from './input/queued-messages/MobileNativeChatOfflineQueue'
 import { useMobileNativeChatOfflineQueue } from './composer/delivery/use-mobile-native-chat-offline-sends'
+import { useMobileNativeChatSwarmSheet } from './composer/commands/use-mobile-native-chat-swarm-sheet'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 export type { MobileNativeChatInputLockReason } from './mobile-native-chat-view-props'
 
 type Props = ComposerTrayProps & MobileNativeChatMicProps & MobileNativeChatViewProps
 
-export function MobileNativeChatView({
-  itemNavigation,
-  messages,
-  folded,
-  status,
-  error,
-  readFailedFinally = false,
-  clearing = false,
-  agent,
-  sessionLive,
-  agentWorking,
-  canStop = agentWorking,
-  sendFollowUp,
-  awaitingInput = null,
-  structuredActivityUi = false,
-  turnIndicator = null,
-  workingStartedAt,
-  settledTurns,
-  turnJournal = null,
-  transcriptLoading = false,
-  receipts = null,
-  actionablePromptIds,
-  onStop,
-  streaming,
-  hasMore,
-  olderPages = 'idle',
-  onLoadEarlier,
-  onSend,
-  sendSurfaceId,
-  sessionId = null,
-  pickedTargetSelection,
-  getSendCompletionGeneration,
-  getComposerEditGeneration,
-  pending,
-  imagePreviewsByMessageId,
-  draftKey,
-  composerScopeKey,
-  onComposerTextChange,
-  onAttachImage,
-  onPasteImages,
-  attachments,
-  onRemoveAttachment,
-  isAttaching,
-  onMicPress,
-  micActive,
-  micStarting,
-  micProcessing,
-  dictationMode,
-  onMicPressIn,
-  onMicPressOut,
-  inputLockReason,
-  hostOutage = null,
-  sendErrorMessage,
-  onClearSendError,
-  onDismissSendError,
-  filePaths,
-  onNeedFiles,
-  fileReference,
-  skillDiscovery,
-  onNeedSkills,
-  sessionOptions,
-  contextUsage = null,
-  promptSuggestion = null,
-  structuredComposer: structured = null,
-  ask,
-  askKey,
-  onDismissAsk,
-  onAnswerAsk,
-  askPending,
-  askSendSource,
-  askRequiresTerminal = false,
-  onAnswerInTerminal,
-  onCancelAsk,
-  onCancelPrompt,
-  onCollapseAsk,
-  onCollapsePrompt,
-  collapsedPrompt,
-  question,
-  onAnswerQuestion,
-  questionAttachTo,
-  permission,
-  workerDock,
-  workerApprovals,
-  promptKey,
-  onRespondPermission,
-  composerTray: { content: trayContent, composerInputRef: inputRef, ...tray } = NO_COMPOSER_TRAY,
-  onOpenFile,
-  keyboardInset = 0
-}: Props): React.JSX.Element {
+export function MobileNativeChatView(props: Props): React.JSX.Element {
+  const {
+    itemNavigation,
+    messages,
+    folded,
+    status,
+    error,
+    readFailedFinally = false,
+    clearing = false,
+    agent,
+    sessionLive,
+    agentWorking,
+    canStop = agentWorking,
+    sendFollowUp,
+    awaitingInput = null,
+    structuredActivityUi = false,
+    turnIndicator = null,
+    workingStartedAt,
+    settledTurns,
+    turnJournal = null,
+    transcriptLoading = false,
+    receipts = null,
+    actionablePromptIds,
+    onStop,
+    streaming,
+    hasMore,
+    olderPages = 'idle',
+    onLoadEarlier,
+    onSend,
+    sendSurfaceId,
+    sessionId = null,
+    pickedTargetSelection,
+    pending,
+    imagePreviewsByMessageId,
+    draftKey,
+    composerScopeKey,
+    onComposerTextChange,
+    attachments,
+    isAttaching,
+    micActive,
+    micProcessing,
+    inputLockReason,
+    hostOutage = null,
+    sendErrorMessage,
+    onClearSendError,
+    onDismissSendError,
+    promptSuggestion = null,
+    structuredComposer: structured = null,
+    ask,
+    askKey,
+    askRequiresTerminal = false,
+    collapsedPrompt,
+    question,
+    permission,
+    workerDock,
+    workerApprovals,
+    promptKey,
+    composerTray: { content: trayContent, composerInputRef: inputRef, ...tray } = NO_COMPOSER_TRAY,
+    onOpenFile,
+    keyboardInset = 0
+  } = props
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
@@ -192,10 +165,14 @@ export function MobileNativeChatView({
     send: onSend,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
+  const swarm = useMobileNativeChatSwarmSheet(props)
   const handleSend = useCallback(
     async (...send: Parameters<typeof onSend>): Promise<boolean> => {
       // Retire the previous notice before this action can report a new one.
       onClearSendError?.()
+      if (swarm.interceptSwarmBoardCommand(send[0])) {
+        return true
+      }
       const accepted = await offlineQueue.send(...send)
       if (!accepted) {
         return false
@@ -203,7 +180,7 @@ export function MobileNativeChatView({
       jumpToTail()
       return true
     },
-    [offlineQueue.send, onClearSendError, jumpToTail]
+    [offlineQueue.send, onClearSendError, jumpToTail, swarm.interceptSwarmBoardCommand]
   )
 
   // A bot card's answer: a card answer on hosts that take one, else typed.
@@ -266,7 +243,6 @@ export function MobileNativeChatView({
     receipts,
     actionablePromptIds
   })
-
   const { list } = useMobileBotUpdateList(turns, renderItem, disclosures, {
     workerReceipts,
     workerDock,
@@ -319,6 +295,7 @@ export function MobileNativeChatView({
       />
       <MobileNativeChatSendErrorBanner message={banner} onDismiss={onDismissSendError} />
       <MobileNativeChatQueueAbovePromptContext value={promptShown}>
+        {swarm.strip}
         {trayContent}
         <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} sessionId={sessionId} />
       </MobileNativeChatQueueAbovePromptContext>
@@ -326,28 +303,29 @@ export function MobileNativeChatView({
       <MobileNativeChatPromptCard
         key={promptKey ?? undefined}
         answering={promptOwnsInput && keyboardInset > 0}
-        {...{ askPending, askSendSource, ask, askKey, onDismissAsk, onAnswerAsk }}
-        {...{ onCancelAsk, onCancelPrompt, onCollapseAsk }}
         requiresTerminal={askRequiresTerminal}
-        {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
-        {...{ questionAttachTo, onAnswerInTerminal, notice }}
         collapsedPrompt={collapsed}
+        askPending={props.askPending}
+        askSendSource={props.askSendSource}
+        onDismissAsk={props.onDismissAsk}
+        onAnswerAsk={props.onAnswerAsk}
+        onCancelAsk={props.onCancelAsk}
+        onCancelPrompt={props.onCancelPrompt}
+        onCollapseAsk={props.onCollapseAsk}
+        onRespondPermission={props.onRespondPermission}
+        onAnswerQuestion={props.onAnswerQuestion}
+        onCollapsePrompt={props.onCollapsePrompt}
+        questionAttachTo={props.questionAttachTo}
+        onAnswerInTerminal={props.onAnswerInTerminal}
+        {...{ ask, askKey, permission, question, notice }}
       />
       <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
-          draftKey={draftKey}
           onChangeText={onComposerTextChange}
           onSend={handleSend}
-          sendSurfaceId={sendSurfaceId}
-          {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
-          {...{ agent, sessionOptions, contextUsage }}
-          {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
-          {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
-          {...{ dictationMode, onMicPressIn, onMicPressOut }}
-          {...offlineQueue.composerLock}
           sendDisabled={expandedPromptOwnsSend}
           placeholder={composerPlaceholder}
           promptSuggestion={
@@ -355,8 +333,26 @@ export function MobileNativeChatView({
               ? promptSuggestion
               : null
           }
-          {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
           stop={canStop ? { onStop, held: turnIndicator?.stopRequestInFlight === true } : null}
+          getSendCompletionGeneration={props.getSendCompletionGeneration}
+          getComposerEditGeneration={props.getComposerEditGeneration}
+          sessionOptions={props.sessionOptions}
+          contextUsage={props.contextUsage ?? null}
+          onAttachImage={props.onAttachImage}
+          onPasteImages={props.onPasteImages}
+          onRemoveAttachment={props.onRemoveAttachment}
+          onMicPress={props.onMicPress}
+          micStarting={props.micStarting}
+          dictationMode={props.dictationMode}
+          onMicPressIn={props.onMicPressIn}
+          onMicPressOut={props.onMicPressOut}
+          filePaths={props.filePaths}
+          onNeedFiles={props.onNeedFiles}
+          fileReference={props.fileReference}
+          skillDiscovery={props.skillDiscovery}
+          onNeedSkills={props.onNeedSkills}
+          {...{ draftKey, sendSurfaceId, inputRef, sendFollowUp, agent, attachments, isAttaching }}
+          {...{ micActive, micProcessing, ...offlineQueue.composerLock }}
         />
       </View>
     </>
@@ -411,6 +407,7 @@ export function MobileNativeChatView({
           <MobileNativeChatLowerRegion scopeKey={sendSurfaceId} composerPresent={!promptOwnsInput}>
             {lowerContent}
           </MobileNativeChatLowerRegion>
+          {swarm.sheet}
         </MobileNativeChatComposerMenuHost>
       </GestureHandlerRootView>
     </MobileNativeChatOpenFileContext>

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { EXPECTED_BOT_SHARE_NON_CONNECTOR_METHODS } from './testing/bot-share-expected-methods'
 import type { Bot } from '../../../../shared/bot-types'
 import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
 import { BotChats } from '../../../../shared/rpc-contract/bots-params'
@@ -767,85 +768,9 @@ describe('the share guard', () => {
   // The whole share surface, read off each method's own decision: a change here is a security review.
   it('shares exactly these methods, each scoped one with its view', () => {
     // The shared agent's connectors are teammate-connectors.test.ts's.
-    const shared = botShareMethodNames().filter(
-      (name) => !/^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./.test(name)
-    )
-    expect(shared.sort()).toEqual(
-      [
-        'agentSession.cancel',
-        'agentSession.currentRequests',
-        'agentSession.earlierOperations',
-        'agentSession.find',
-        'agentSession.history',
-        'agentSession.item',
-        'agentSession.liveTextShown',
-        'agentSession.modelCatalog',
-        'agentSession.options',
-        'agentSession.queuedMessageDelete',
-        'agentSession.queuedMessageEditHold',
-        'agentSession.queuedMessageMove',
-        'agentSession.queuedMessageSend',
-        'agentSession.queuedMessageUpdate',
-        'agentSession.queuedMessagesResume',
-        'agentSession.queuedMessagesSendAll',
-        'agentSession.readVisual',
-        'agentSession.readVisualImage',
-        'agentSession.respondToApproval',
-        'agentSession.respondToQuestion',
-        'agentSession.send',
-        'agentSession.setOption',
-        'agentSession.setTargetSelection',
-        'agentSession.subscribe',
-        'agentSession.subscribeStatus',
-        'agentSession.subscribeTurnCompletions',
-        'agentSession.unsubscribe',
-        'agentSessionAttachment.read',
-        'agentSessionAttachment.readTextChunk',
-        'agentSessionAttachment.uploadAbort',
-        'agentSessionAttachment.uploadAppend',
-        'agentSessionAttachment.uploadCommit',
-        'agentSessionAttachment.uploadStart',
-        'agentSessionAttachment.uploadStream',
-        'bots.agentChoices',
-        'bots.avatar.read',
-        'bots.chat.open',
-        'bots.chat.reset',
-        'bots.chatTree',
-        'bots.chats',
-        'bots.chats.own',
-        'bots.chats.search',
-        'bots.items.owner.comment',
-        'bots.items.owner.list',
-        'bots.items.owner.mark',
-        'bots.items.owner.opened',
-        'bots.items.owner.reassign',
-        'bots.items.owner.show',
-        'bots.items.owner.snooze',
-        'bots.items.owner.status',
-        'bots.list',
-        'bots.offer.answer',
-        'bots.roster',
-        'bots.session.start',
-        'botShare.provisionPhone',
-        'botShare.revokePhone',
-        'pairing.getEndpoints',
-        'pairing.provisionRelay',
-        'status.get',
-        'bots.activity',
-        'bots.discord.state',
-        'bots.github.state',
-        'bots.linear.state',
-        'files.list',
-        'files.read',
-        'files.readChunk',
-        'files.readDir',
-        'files.readPreview',
-        'files.searchPaths',
-        'files.stat',
-        'files.watch',
-        'bots.update'
-      ].sort()
-    )
+    const connectors = /^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./
+    const shared = botShareMethodNames().filter((name) => !connectors.test(name))
+    expect(shared.sort()).toEqual([...EXPECTED_BOT_SHARE_NON_CONNECTOR_METHODS].sort())
     const scoped = ALL_RPC_METHODS.flatMap((m) =>
       m.share !== 'not-shared' && m.share.kind === 'scoped' ? [m.name] : []
     )
