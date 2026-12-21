@@ -19,7 +19,7 @@ import { orderProjectSections } from './project-section-order'
 import type {
   ImportedWorktreesCardCandidate,
   NewExternalWorktreesInboxCandidate,
-  PendingCreationRef,
+  PendingCreationRow,
   SidebarPRGroupReader,
   WorktreeGroupBy
 } from '../row-types'
@@ -37,7 +37,7 @@ export function buildOrderedGroups(args: {
   placeholderRepoIds: ReadonlySet<string>
   importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate>
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
-  pendingByRepo: ReadonlyMap<string, PendingCreationRef[]>
+  pendingByRepo: ReadonlyMap<string, PendingCreationRow[]>
   repoOrder: Map<string, number> | undefined
   projectOrderBy: ProjectOrderBy
   folderWorkspaces?: readonly RenderableFolderWorkspace[]

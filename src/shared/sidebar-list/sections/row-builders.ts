@@ -13,6 +13,8 @@ import {
   type WorktreeOccurrence,
   type WorktreeOccurrencePlan
 } from '../lineage/worktree-occurrence-plan'
+import { isCreationInProjectWindow } from '../project-window-scope'
+import type { SidebarRowPlanInputs } from '../sidebar-row-plan'
 import type { NoticeHostContext } from '../hosts/host-labels'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
 import type {
@@ -28,27 +30,13 @@ import type {
   Row
 } from '../row-types'
 
-const EMPTY_PENDING_BY_REPO = new Map<string, PendingCreationRef[]>()
-
-export function groupPendingCreationsByRepo(
-  pendingCreations: readonly PendingCreationRef[]
-): ReadonlyMap<string, PendingCreationRef[]> {
-  if (pendingCreations.length === 0) {
-    return EMPTY_PENDING_BY_REPO
-  }
-  const pendingByRepo = new Map<string, PendingCreationRef[]>()
-  for (const creation of pendingCreations) {
-    const list = pendingByRepo.get(creation.repoId)
-    if (list) {
-      list.push(creation)
-    } else {
-      pendingByRepo.set(creation.repoId, [creation])
-    }
-  }
-  return pendingByRepo
+type PendingRows = {
+  pendingByRepo: ReadonlyMap<string, PendingCreationRow[]>
+  standalone: readonly PendingCreationRow[]
 }
+const NO_PENDING: PendingRows = { pendingByRepo: new Map(), standalone: [] }
 
-export function pendingCreationRepo(
+function pendingCreationRepo(
   creation: PendingCreationRef,
   repoMap: Map<string, Repo>,
   repoOf: RepoOfWorktree
@@ -60,18 +48,45 @@ export function pendingCreationRepo(
   return repo && getRepoExecutionHostId(repo) === creation.hostId ? repo : undefined
 }
 
-export function buildPendingCreationRow(
-  creation: PendingCreationRef,
+export function planPendingCreations(
+  {
+    pendingCreations,
+    groupBy,
+    projectWindowScope
+  }: Pick<SidebarRowPlanInputs, 'pendingCreations' | 'groupBy' | 'projectWindowScope'>,
   repoMap: Map<string, Repo>,
   repoOf: RepoOfWorktree
-): PendingCreationRow {
-  return {
-    type: 'pending-creation',
-    key: `pending:${creation.creationId}`,
-    creationId: creation.creationId,
-    hostId: creation.hostId,
-    repo: pendingCreationRepo(creation, repoMap, repoOf)
+): PendingRows {
+  if (!pendingCreations.length) {
+    return NO_PENDING
   }
+  const pendingByRepo = new Map<string, PendingCreationRow[]>()
+  const standalone: PendingCreationRow[] = []
+  for (const creation of pendingCreations) {
+    if (!isCreationInProjectWindow(creation, projectWindowScope)) {
+      continue
+    }
+    const { creationId, hostId, repoId } = creation
+    const row: PendingCreationRow = {
+      type: 'pending-creation',
+      key: `pending:${creationId}`,
+      creationId,
+      hostId,
+      repo: pendingCreationRepo(creation, repoMap, repoOf)
+    }
+    // Keep progress visible without borrowing another host's header while the catalog catches up.
+    if (groupBy !== 'repo' || (hostId && !row.repo)) {
+      standalone.push(row)
+      continue
+    }
+    const list = pendingByRepo.get(repoId)
+    if (list) {
+      list.push(row)
+    } else {
+      pendingByRepo.set(repoId, [row])
+    }
+  }
+  return { pendingByRepo, standalone }
 }
 
 export function buildImportedWorktreesCardRow(

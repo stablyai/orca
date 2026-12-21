@@ -49,8 +49,6 @@ import {
 import {
   filterCollapsedGroupsForProjectWindow,
   filterReposForProjectWindow,
-  isCreationInProjectWindow,
-  projectWindowRepoMap,
   scopeFolderWorkspacesForProjectWindow,
   type ProjectWindowScope
 } from '../../../../../../shared/sidebar-list/project-window-scope'
@@ -172,14 +170,14 @@ export function computeRenderedSidebarRows(
   ) {
     return []
   }
-  const repoOfWorktree = createHostScopedRepoOf(state.repos, repoMap)
   const plan = planSidebarRows({
     groupBy: state.groupBy,
     sortBy: state.sortBy,
     worktrees: [...visibleWorktrees],
-    repoMap: projectWindowRepoMap(repoMap, repoOfWorktree, projectWindowScope),
+    repoMap,
+    projectWindowScope,
     repos: state.repos,
-    repoOfWorktree,
+    repoOfWorktree: createHostScopedRepoOf(state.repos, repoMap),
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
     repoOrder: getLogicalRepoOrderRankById(state.repos.map((repo) => repo.id)),
     workspaceStatuses: selectWorkspaceBoardStatuses(state),
@@ -194,9 +192,7 @@ export function computeRenderedSidebarRows(
     placeholderRepoIds,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo: buildNewExternalWorktreesInboxCandidates(noticeInputs),
-    pendingCreations: selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations).filter(
-      (creation) => isCreationInProjectWindow(creation, projectWindowScope)
-    ),
+    pendingCreations: selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations),
     projectGrouping: {
       projects: projection.projects,
       projectHostSetups: projection.setups,

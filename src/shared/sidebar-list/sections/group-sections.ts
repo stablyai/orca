@@ -17,14 +17,12 @@ import type { ProjectGroupingIndex } from './project-section-grouping'
 import {
   appendWorktreeRows,
   buildImportedWorktreesCardRow,
-  buildNewExternalWorktreesInboxRow,
-  buildPendingCreationRow,
-  pendingCreationRepo
+  buildNewExternalWorktreesInboxRow
 } from './row-builders'
 import type {
   ImportedWorktreesCardCandidate,
   NewExternalWorktreesInboxCandidate,
-  PendingCreationRef,
+  PendingCreationRow,
   GroupHeaderRow,
   RepoOfWorktree,
   Row,
@@ -44,7 +42,7 @@ export type SectionAppendContext = {
   projectIndex: ProjectGroupingIndex | null
   importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate>
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
-  pendingByRepo: ReadonlyMap<string, PendingCreationRef[]>
+  pendingByRepo: ReadonlyMap<string, PendingCreationRow[]>
   mixedWorktreeHostContextLabels: Map<string, string> | undefined
   noticeHostContextLabelByRepoId: Map<string, NoticeHostContext> | undefined
   occurrencePlan: WorktreeOccurrencePlan<Worktree>
@@ -77,8 +75,7 @@ function getProjectHeaderHostScope(
           if (inbox) {
             repos.push(inbox)
           }
-          for (const creation of pending ?? []) {
-            const repo = pendingCreationRepo(creation, ctx.repoMap, ctx.repoOf)
+          for (const { repo } of pending ?? []) {
             if (repo) {
               repos.push(repo)
             }
@@ -216,8 +213,8 @@ export function appendOrderedGroups(
         }
         // Place in-progress creates atop their own repo so the workspace appears where it will land.
         for (const repoId of repoIds) {
-          for (const creation of pendingByRepo.get(repoId) ?? []) {
-            result.push(buildPendingCreationRow(creation, repoMap, repoOf))
+          for (const row of pendingByRepo.get(repoId) ?? []) {
+            result.push(row)
           }
         }
       }

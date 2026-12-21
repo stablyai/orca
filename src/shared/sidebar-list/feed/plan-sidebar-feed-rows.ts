@@ -46,8 +46,6 @@ import { resolveFeedFolderScope } from '../project-window-folder-scope'
 import {
   filterRepoCandidateMapForProjectWindow,
   filterReposForProjectWindow,
-  isCreationInProjectWindow,
-  projectWindowRepoMap,
   scopeWorktreesForProjectWindow,
   type ProjectWindowScope
 } from '../project-window-scope'
@@ -232,10 +230,7 @@ export function planSidebarFeedRows(
   const visibleFolderWorkspaces = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
   const { visibleProjectGroups } = folderScope
   const pendingCreations = [...domains.creations].flatMap(([creationId, creation]) => {
-    if (
-      !isCreationInProjectWindow(creation, projectWindowScope) ||
-      isWorkspaceCreationListed(creation, byIdentity, workspaces)
-    ) {
+    if (isWorkspaceCreationListed(creation, byIdentity, workspaces)) {
       return []
     }
     return [{ creationId, repoId: creation.repoId, hostId: creation.hostId }]
@@ -255,7 +250,8 @@ export function planSidebarFeedRows(
     groupBy,
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
-    repoMap: projectWindowRepoMap(repoMap, index.repoOf, projectWindowScope),
+    repoMap,
+    projectWindowScope,
     repos,
     repoOfWorktree: index.repoOf,
     prGroupOf: (worktree) =>
