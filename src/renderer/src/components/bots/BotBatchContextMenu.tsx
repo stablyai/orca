@@ -44,6 +44,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
+import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type { Bot } from '../../../../shared/bot-types'
@@ -106,7 +107,7 @@ export function BotBatchContextMenuContent({
         notificationsMutedByWorktree,
         isHostOffline,
         isSharedHost,
-        describeClaim: (claim) => describeRendererWindowClaim(claim),
+        describeClaim: (claim) => describeRendererWindowClaim(claim, useAppStore.getState(), t),
         formatOverflow: (count) => formatRendererWindowClaimsOverflow(count, t),
         fallbackWindowLabel: (windowKey) => formatWindowLabelFromSnapshot(windowKey, snapshot, t)
       }),

@@ -17,10 +17,7 @@ import type {
   WindowMoveDestination,
   WindowMoveDestinationsResult
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
-import {
-  describeRendererWindowClaim,
-  formatRendererWindowClaimsOverflow
-} from './describe-window-claim'
+import { formatRendererWindowClaimsOverflow } from './describe-window-claim'
 import { formatWindowLabelFromSnapshot } from './window-label-format'
 import { claimWindowItem, releaseWindowItemToTarget } from './window-ownership-rpc'
 
@@ -75,7 +72,7 @@ function buildMovePlanInput(
       ...(options?.isBotHome ? { isBotHome: true } : {})
     },
     mainWindowLabel: translate('sidebar.windowMenu.mainWindow', 'Main Window'),
-    describeClaim: options?.describeClaim ?? ((claim) => describeRendererWindowClaim(claim)),
+    describeClaim: options?.describeClaim,
     formatOverflow:
       options?.formatOverflow ?? ((count) => formatRendererWindowClaimsOverflow(count)),
     fallbackWindowLabel: (windowKey) => formatWindowLabelFromSnapshot(windowKey, snapshot)

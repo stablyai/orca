@@ -2,8 +2,8 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
-import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
@@ -73,7 +73,7 @@ function resolveRepoName(
 /** Shared renderer claim describer matching main's `window-claim-title.ts` (`repo · branch`, host qualifiers). */
 export function describeRendererWindowClaim(
   claim: WindowClaim,
-  state: ClaimDescriberState = useAppStore.getState(),
+  state: ClaimDescriberState,
   t: Translate = translate
 ): string | null {
   const hostLabel = resolveHostLabel(claim.hostId, state)
@@ -103,7 +103,7 @@ export function describeRendererWindowClaim(
     if (!name) {
       const parsedScope = parseWorkspaceKey(claim.homeWorkspaceKey)
       if (parsedScope?.type === 'folder') {
-        const folder = state.folderWorkspaces.find(
+        const folder = selectFolderWorkspaces(state).find(
           (candidate) =>
             candidate.id === parsedScope.folderWorkspaceId &&
             (candidate.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === claim.hostId
@@ -120,7 +120,7 @@ export function describeRendererWindowClaim(
     }
     const parsedScope = parseWorkspaceKey(claim.workspaceKey)
     if (parsedScope?.type === 'folder') {
-      const folder = state.folderWorkspaces.find(
+      const folder = selectFolderWorkspaces(state).find(
         (candidate) =>
           candidate.id === parsedScope.folderWorkspaceId &&
           (candidate.executionHostId ?? LOCAL_EXECUTION_HOST_ID) === claim.hostId

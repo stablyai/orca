@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/context-menu'
 import { WindowDestinationLabel } from '@/components/window-ownership/WindowDestinationLabel'
 import { useTranslate } from '@/i18n/use-translate'
+import { describeRendererWindowClaim } from '@/lib/workspace/ownership/describe-window-claim'
 import {
   claimWindowItem,
   currentWindowKey,
@@ -19,6 +20,7 @@ import {
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
+import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
@@ -61,7 +63,8 @@ export function BotRowWindowMenuItems({
   const resolved = getWindowMoveDestinations(claim, {
     snapshot,
     available: !offline,
-    allowReleaseWhenUnavailable: true
+    allowReleaseWhenUnavailable: true,
+    describeClaim: (candidate) => describeRendererWindowClaim(candidate, useAppStore.getState(), t)
   })
   if (!resolved) {
     return null

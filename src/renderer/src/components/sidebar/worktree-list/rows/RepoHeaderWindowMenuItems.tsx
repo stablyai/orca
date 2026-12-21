@@ -9,6 +9,8 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { describeRendererWindowClaim } from '@/lib/workspace/ownership/describe-window-claim'
+import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -47,7 +49,9 @@ export function getProjectHeaderWindowEntries(
   for (const hostRepo of candidates) {
     const hostId = getRepoExecutionHostId(hostRepo)
     const claim: ProjectWindowClaim = { kind: 'project', hostId, repoId: hostRepo.id }
-    const resolved = getWindowMoveDestinations(claim)
+    const resolved = getWindowMoveDestinations(claim, {
+      describeClaim: (candidate) => describeRendererWindowClaim(candidate, useAppStore.getState())
+    })
     if (resolved) {
       entries.push({ hostId, repoId: hostRepo.id, claim, resolved })
     }

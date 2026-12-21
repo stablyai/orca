@@ -14,6 +14,7 @@ import {
   parseWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
+import { describeRendererWindowClaim } from '@/lib/workspace/ownership/describe-window-claim'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { getWindowMoveDestinations } from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
@@ -123,7 +124,8 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     setOpenedWorkspaceClaim(workspaceClaim)
     setWindowDestinations(
       getWindowMoveDestinations(workspaceClaim, {
-        isBotHome
+        isBotHome,
+        describeClaim: (claim) => describeRendererWindowClaim(claim, state)
       })
     )
     setMenuOpenState(true)
