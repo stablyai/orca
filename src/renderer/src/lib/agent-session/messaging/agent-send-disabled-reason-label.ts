@@ -27,6 +27,11 @@ export function agentSendDisabledReasonLabel(reason: string, t: Translate = tran
       return t('agentSendTargets.disabledReason.botPaused', 'Bot is paused')
     case 'Loading Bot chats…':
       return t('agentSendTargets.disabledReason.loadingBotChats', 'Loading Bot chats…')
+    case 'Could not load Bot chats. Reopen to retry.':
+      return t(
+        'agentSendTargets.disabledReason.botChatsLoadFailed',
+        'Could not load Bot chats. Reopen to retry.'
+      )
     default:
       return reason
   }

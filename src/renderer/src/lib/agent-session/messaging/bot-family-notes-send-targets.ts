@@ -132,6 +132,21 @@ function liveSessionOfChat(chat: BotChatTreeChat): string | null {
   return sessionId.trim() ? sessionId : null
 }
 
+export type ParentBotRoutingReadState = 'ready' | 'loading' | 'failed'
+
+export function resolveParentBotRoutingReadState(
+  chatTreeState: ParentBotRoutingReadState,
+  itemsState: ParentBotRoutingReadState
+): ParentBotRoutingReadState {
+  if (chatTreeState === 'loading' || itemsState === 'loading') {
+    return 'loading'
+  }
+  if (chatTreeState === 'failed' || itemsState === 'failed') {
+    return 'failed'
+  }
+  return 'ready'
+}
+
 /**
  * Resolves the Parent Bot send target for a child worktree.
  * Chat routing priority: linked item's active chat > workspace's originating chat > Home Chat.
@@ -142,10 +157,10 @@ export function deriveParentBotSendTarget(input: {
   chatTree: Pick<BotChatTreeRead, 'chats' | 'workspaceChats'> | null
   linkedItem: ParentBotLinkedItem | null
   hostOffline: boolean
-  /** True while the bot's chat tree or items read is still loading on a cold cache. */
-  routingLoading?: boolean
+  /** Combined state of the bot's chat tree and items reads; disables sends while loading or failed on a cold cache. */
+  routingState?: ParentBotRoutingReadState
 }): ParentBotNotesSendTarget {
-  const { bot, sourceWorktreeId, chatTree, linkedItem, hostOffline, routingLoading = false } = input
+  const { bot, sourceWorktreeId, chatTree, linkedItem, hostOffline, routingState = 'ready' } = input
   const targetWorktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const chats = chatTree?.chats ?? []
   const chatById = new Map(chats.map((chat) => [chat.chatId, chat]))
@@ -211,9 +226,11 @@ export function deriveParentBotSendTarget(input: {
     ? 'Bot host is offline'
     : bot.paused
       ? 'Bot is paused'
-      : routingLoading
+      : routingState === 'loading'
         ? 'Loading Bot chats…'
-        : undefined
+        : routingState === 'failed'
+          ? 'Could not load Bot chats. Reopen to retry.'
+          : undefined
 
   return {
     bot,

@@ -25,6 +25,7 @@ import {
   collectSiblingWorkspaces,
   deriveParentBotSendTarget,
   resolveBotItemForWorktree,
+  resolveParentBotRoutingReadState,
   type ParentBotNotesSendTarget,
   type SiblingNotesSendAgentTarget
 } from '@/lib/agent-session/messaging/bot-family-notes-send-targets'
@@ -66,7 +67,7 @@ export function ReviewNotesBotFamilyMenuItems({
   const chatTree = useBotOwnChatTree(bot)
   const itemsRead = useBotItems(bot)
   const loadedChatTree = chatTree.state === 'ready' ? chatTree : null
-  const routingLoading = chatTree.state === 'loading' || itemsRead.state === 'loading'
+  const routingState = resolveParentBotRoutingReadState(chatTree.state, itemsRead.state)
 
   const linkedItem = useMemo(
     () => resolveBotItemForWorktree(sourceWorktreeId, itemsRead.read?.items, loadedChatTree),
@@ -81,9 +82,9 @@ export function ReviewNotesBotFamilyMenuItems({
         chatTree: loadedChatTree,
         linkedItem,
         hostOffline,
-        routingLoading
+        routingState
       }),
-    [bot, sourceWorktreeId, loadedChatTree, linkedItem, hostOffline, routingLoading]
+    [bot, sourceWorktreeId, loadedChatTree, linkedItem, hostOffline, routingState]
   )
 
   const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)

@@ -20,7 +20,8 @@ import {
   deriveParentBotSendTarget,
   deriveSiblingWorktreeSendTargets,
   findParentBotAndHome,
-  resolveBotItemForWorktree
+  resolveBotItemForWorktree,
+  resolveParentBotRoutingReadState
 } from './bot-family-notes-send-targets'
 
 function makeBot(overrides: Partial<Bot> = {}): Bot {
@@ -133,6 +134,17 @@ function makeWorktree(overrides: Partial<Worktree> = {}): Worktree {
     isMainWorktree: false,
     ...overrides
   }
+}
+
+const SAMPLE_LINKED_ITEM = {
+  uid: 'item-1',
+  number: 42,
+  title: 'Fix sidebar',
+  status: 'working' as const,
+  chatId: 'thread-chat-1',
+  chatTitle: 'Slack #frontend',
+  chatKind: 'thread' as const,
+  chatGone: false
 }
 
 describe('bot-family-notes-send-targets', () => {
@@ -289,16 +301,7 @@ describe('bot-family-notes-send-targets', () => {
   it('routes parent bot to linked item liveSessionId after /clear, and falls back when chat is closed', () => {
     const bot = makeBot()
     const worktreeId = 'repo::/tmp/wt-child'
-    const linkedItem = {
-      uid: 'item-1',
-      number: 42,
-      title: 'Fix sidebar',
-      status: 'working' as const,
-      chatId: 'thread-chat-1',
-      chatTitle: 'Slack #frontend',
-      chatKind: 'thread' as const,
-      chatGone: false
-    }
+    const linkedItem = SAMPLE_LINKED_ITEM
     const activeTree: BotChatTreeRead = {
       chats: [
         makeChat({ chatId: 'home-session-1', liveSessionId: 'home-session-2' }),
@@ -369,50 +372,60 @@ describe('bot-family-notes-send-targets', () => {
     expect(pausedTarget.disabledReason).toBe('Bot is paused')
   })
 
-  it('disables parent bot while routing reads are loading, then preserves linked-item and Home Chat fallbacks', () => {
+  it('disables parent bot while routing reads are loading or failed, then preserves ready fallbacks', () => {
     const bot = makeBot()
-    const worktreeId = 'repo::/tmp/wt-child'
-    const linkedItem = {
-      uid: 'item-1',
-      number: 42,
-      title: 'Fix sidebar',
-      status: 'working' as const,
-      chatId: 'thread-chat-1',
-      chatTitle: 'Slack #frontend',
-      chatKind: 'thread' as const,
-      chatGone: false
-    }
+    const homeTree = { chats: [makeChat()], workspaceChats: {} }
     const derive = (overrides: Partial<Parameters<typeof deriveParentBotSendTarget>[0]>) =>
       deriveParentBotSendTarget({
         bot,
-        sourceWorktreeId: worktreeId,
+        sourceWorktreeId: 'repo::/tmp/wt-child',
         chatTree: null,
         linkedItem: null,
         hostOffline: false,
         ...overrides
       })
 
-    // Cold cache or items still loading must not leave Home Chat eligible.
-    const coldLoading = derive({ routingLoading: true })
-    expect(coldLoading).toMatchObject({ status: 'disabled', disabledReason: 'Loading Bot chats…' })
-    expect(agentSendDisabledReasonLabel(coldLoading.disabledReason!)).toBe('Loading Bot chats…')
+    const loading = derive({ routingState: resolveParentBotRoutingReadState('loading', 'loading') })
+    expect(loading).toMatchObject({ status: 'disabled', disabledReason: 'Loading Bot chats…' })
+    expect(agentSendDisabledReasonLabel(loading.disabledReason!)).toBe('Loading Bot chats…')
     expect(
-      derive({ chatTree: { chats: [makeChat()], workspaceChats: {} }, routingLoading: true })
-    ).toMatchObject({ status: 'disabled', disabledReason: 'Loading Bot chats…' })
+      derive({
+        chatTree: homeTree,
+        routingState: resolveParentBotRoutingReadState('ready', 'loading')
+      }).disabledReason
+    ).toBe('Loading Bot chats…')
 
-    // Host offline and paused take precedence over loading.
-    expect(derive({ hostOffline: true, routingLoading: true }).disabledReason).toBe(
+    // Cold-cache failure on either chatTree or itemsRead disables Parent bot with a retry reason.
+    const failedReason = 'Could not load Bot chats. Reopen to retry.'
+    const chatTreeFailed = derive({
+      linkedItem: SAMPLE_LINKED_ITEM,
+      routingState: resolveParentBotRoutingReadState('failed', 'ready')
+    })
+    expect(chatTreeFailed).toMatchObject({ status: 'disabled', disabledReason: failedReason })
+    expect(agentSendDisabledReasonLabel(chatTreeFailed.disabledReason!)).toBe(failedReason)
+    expect(
+      derive({
+        chatTree: homeTree,
+        routingState: resolveParentBotRoutingReadState('ready', 'failed')
+      })
+    ).toMatchObject({ status: 'disabled', disabledReason: failedReason })
+
+    // Host offline and paused take precedence over loading and failed reads.
+    expect(derive({ hostOffline: true, routingState: 'failed' }).disabledReason).toBe(
       'Bot host is offline'
     )
-    expect(derive({ bot: makeBot({ paused: true }), routingLoading: true }).disabledReason).toBe(
+    expect(derive({ bot: makeBot({ paused: true }), routingState: 'loading' }).disabledReason).toBe(
       'Bot is paused'
     )
 
-    // Settled reads keep the Home Chat fallback and trust linkedItem.chatId when chatTree is unavailable.
+    // Ready reads (including cached data when a background refresh fails) stay eligible.
     expect(
-      derive({ chatTree: { chats: [makeChat()], workspaceChats: {} }, routingLoading: false })
+      derive({
+        chatTree: homeTree,
+        routingState: resolveParentBotRoutingReadState('ready', 'ready')
+      })
     ).toMatchObject({ status: 'eligible', isHomeChat: true, sessionId: 'home-session-1' })
-    expect(derive({ linkedItem, routingLoading: false })).toMatchObject({
+    expect(derive({ linkedItem: SAMPLE_LINKED_ITEM, routingState: 'ready' })).toMatchObject({
       status: 'eligible',
       isHomeChat: false,
       sessionId: 'thread-chat-1',

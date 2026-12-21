@@ -30938,7 +30938,8 @@
       "hostUpdateRequired": "Update Orca on this host to send to this agent",
       "botHostOffline": "Bot host is offline",
       "botPaused": "Bot is paused",
-      "loadingBotChats": "Loading Bot chats…"
+      "loadingBotChats": "Loading Bot chats…",
+      "botChatsLoadFailed": "Could not load Bot chats. Reopen to retry."
     }
   },
   "wslDistroHold": {
