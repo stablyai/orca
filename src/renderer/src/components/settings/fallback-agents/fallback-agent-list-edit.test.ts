@@ -32,7 +32,20 @@ it('starts an own list from what the bot follows now, and saves shared and off w
     fallbackMode: 'off' as const,
     fallbackAgents: ['kimi' as const]
   }
-  expect(botFallbackModeUpdate(own, 'own', shared).fallbackAgents).toEqual(['kimi'])
+  expect(botFallbackModeUpdate(own, 'own', shared)?.fallbackAgents).toEqual(['kimi'])
   expect(botFallbackModeUpdate(own, 'shared', shared)).toEqual({ fallbackMode: 'shared' })
   expect(botFallbackModeUpdate(own, 'off', shared)).toEqual({ fallbackMode: 'off' })
+})
+
+it('refuses to seed an own list while the shared list has not loaded', () => {
+  expect(botFallbackModeUpdate({ agent: 'claude' }, 'own', null)).toBeNull()
+  expect(botFallbackModeUpdate({ agent: 'claude' }, 'shared', null)).toEqual({
+    fallbackMode: 'shared'
+  })
+  expect(botFallbackModeUpdate({ agent: 'claude' }, 'off', null)).toEqual({ fallbackMode: 'off' })
+  const saved = { agent: 'claude' as const, fallbackAgents: ['kimi' as const] }
+  expect(botFallbackModeUpdate(saved, 'own', null)).toEqual({
+    fallbackMode: 'own',
+    fallbackAgents: ['kimi']
+  })
 })

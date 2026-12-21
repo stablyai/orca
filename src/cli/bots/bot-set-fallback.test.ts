@@ -25,6 +25,7 @@ it('sets and shows a bot’s fallback mode: shared, its own list, or off', async
       agent: 'claude'
     }
   const seen: BotUpdateParams['updates'][] = []
+  let settingsFail = false
   const server = createServer((socket) => {
     socket.setEncoding('utf8')
     let input = ''
@@ -40,6 +41,11 @@ it('sets and shows a bot’s fallback mode: shared, its own list, or off', async
         seen.push(updates)
         const { fallbackMode: _mode, fallbackAgents: _list, ...rest } = bot
         bot = { ...rest, ...botFallbackFields(updates.fallbackMode, updates.fallbackAgents) }
+      }
+      if (request.method === 'settings.get' && settingsFail) {
+        const error = { code: 'internal_error', message: 'Fixture settings unavailable' }
+        socket.end(`${JSON.stringify({ ...meta, ok: false, error })}\n`)
+        return
       }
       const result =
         request.method === 'bots.list'
@@ -104,6 +110,18 @@ it('sets and shows a bot’s fallback mode: shared, its own list, or off', async
     expect(JSON.parse(await run('bot', 'show', '--json')).result).toMatchObject({
       fallbackMode: 'shared',
       effectiveFallbackAgents: ['grok', 'kimi']
+    })
+
+    settingsFail = true
+    expect(JSON.parse(await run('bot', 'show', '--json')).result).toMatchObject({
+      fallbackMode: 'shared',
+      sharedFallbackAgents: null,
+      effectiveFallbackAgents: null
+    })
+    await run('bot', 'set', '--fallback', 'none')
+    expect(JSON.parse(await run('bot', 'show', '--json')).result).toMatchObject({
+      fallbackMode: 'off',
+      effectiveFallbackAgents: []
     })
   } finally {
     output.mockRestore()
