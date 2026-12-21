@@ -36392,7 +36392,8 @@
       "selected_one": "{{count}} sur {{total}}",
       "selected_many": "{{count}} sur {{total}}",
       "selected_other": "{{count}} sur {{total}}"
-    }
+    },
+    "wslMemberOnWindowsDrive": "« {{member}} » se trouve dans WSL ({{distro}}), mais le dossier de cet espace de travail est sur un lecteur Windows, où son checkout ne fonctionnerait pas. Choisissez un dossier d’espaces de travail dans {{distro}} dans les paramètres de ce projet, ou retirez « {{member}} », puis réessayez."
   },
   "orchestration": {
     "progressNote": {

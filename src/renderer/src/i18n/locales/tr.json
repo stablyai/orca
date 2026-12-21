@@ -35730,7 +35730,8 @@
       "selected": "{{count}} / {{total}}",
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
-    }
+    },
+    "wslMemberOnWindowsDrive": "“{{member}}” WSL içinde ({{distro}}), ancak bu çalışma alanının klasörü bir Windows sürücüsünde ve orada checkout’u çalışmaz. Bu projenin ayarlarında {{distro}} içinde bir çalışma alanı klasörü seçin ya da “{{member}}” öğesini dışarıda bırakın, sonra yeniden deneyin."
   },
   "orchestration": {
     "progressNote": {

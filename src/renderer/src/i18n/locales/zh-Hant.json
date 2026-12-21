@@ -35786,7 +35786,8 @@
       "selected": "{{count}} / {{total}}",
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
-    }
+    },
+    "wslMemberOnWindowsDrive": "「{{member}}」位於 WSL（{{distro}}）中，但此工作區的資料夾位於 Windows 磁碟機上，其簽出在那裡無法正常運作。請在此專案的設定中選擇 {{distro}} 內的工作區資料夾，或不包含「{{member}}」，然後再試一次。"
   },
   "orchestration": {
     "progressNote": {

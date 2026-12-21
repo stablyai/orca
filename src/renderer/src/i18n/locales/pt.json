@@ -36402,7 +36402,8 @@
       "selected_one": "{{count}} de {{total}}",
       "selected_many": "{{count}} de {{total}}",
       "selected_other": "{{count}} de {{total}}"
-    }
+    },
+    "wslMemberOnWindowsDrive": "“{{member}}” está no WSL ({{distro}}), mas a pasta deste espaço de trabalho está em uma unidade do Windows, onde o checkout dele não funcionaria. Escolha uma pasta de espaços de trabalho dentro de {{distro}} nas configurações deste projeto ou deixe “{{member}}” de fora e tente novamente."
   },
   "orchestration": {
     "progressNote": {
