@@ -95,9 +95,25 @@ export async function admitStructuredSessionTabPublication(
           }
         }
       })
-      .then(() => {
+      .then(async () => {
         committed = true
         input.workspaceAuthority?.committed()
+        // The opener gave up while this visibility sat in its queue: the write still lands, so the
+        // row is taken back, for this tab only, unless another open has just claimed the chat.
+        if (
+          input.wanted?.() === false &&
+          openingHost.getSessionTabId?.(input.sessionId) === tabId
+        ) {
+          const writerFence = input.workspaceAuthority?.writerFence
+          await openingHost
+            .setSessionTabVisibility(
+              input.sessionId,
+              false,
+              undefined,
+              writerFence ? { writerFence } : undefined
+            )
+            .catch(() => undefined)
+        }
       })
       .catch((error: unknown) => {
         check()

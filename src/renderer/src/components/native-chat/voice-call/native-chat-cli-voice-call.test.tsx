@@ -6,6 +6,7 @@ import {
   hangUpNativeChatCliVoiceCall,
   startNativeChatCliVoiceCall,
   toggleNativeChatCliVoiceCallMute,
+  useNativeChatCliVoiceCallMutePending,
   useNativeChatCliVoiceCallMuted,
   useNativeChatCliVoiceCallPhase
 } from './native-chat-cli-voice-call'
@@ -58,8 +59,8 @@ vi.mock('../../tab-bar/session-actions/native-chat-cli-fork-run', () => ({
 vi.mock('@/lib/agent-session/launch/prompt/launch-agent-tab-prompt-paste', () => ({
   pasteAgentLaunchPromptOnceReady: mocks.paste
 }))
-vi.mock('@/runtime/hosted-terminals/input/runtime-terminal-input-send', () => ({
-  sendRuntimePtyInput: mocks.sendKeys
+vi.mock('@/runtime/hosted-terminals/input/runtime-terminal-verified-input', () => ({
+  sendRuntimePtyInputVerified: mocks.sendKeys
 }))
 vi.mock('./native-chat-call-identity', () => ({
   issueChatCallIdentity: mocks.issue,
@@ -87,6 +88,7 @@ describe('a Claude chat’s call in a terminal copy', () => {
     }
     mocks.issue.mockResolvedValue('token')
     mocks.paste.mockResolvedValue({ delivered: true })
+    mocks.sendKeys.mockResolvedValue(true)
   })
 
   it('never starts the copy without the chat’s identity', async () => {
@@ -173,10 +175,55 @@ describe('a Claude chat’s call in a terminal copy', () => {
     act(() => {
       expect(toggleNativeChatCliVoiceCallMute('chat')).toBe(true)
     })
+    await flush()
     expect(before.result.current).toBe(true)
     // The chat remounts (its terminal was shown): the call is still muted.
     before.unmount()
     expect(renderHook(() => useNativeChatCliVoiceCallMuted('chat')).result.current).toBe(true)
     expect(mocks.sendKeys).toHaveBeenCalledWith('pty', '\x18m', 'driving')
+  })
+
+  it('shows muted only once the terminal’s host took the keys, and sends one toggle at a time', async () => {
+    mocks.fork.mockImplementation(async (args: ForkArgs) => {
+      args.onLaunched?.({ tabId: 'term', worktreeId: 'w' })
+    })
+    mocks.state.ptyIdsByTabId = { term: ['pty'] }
+    let settle: (accepted: boolean) => void = () => {}
+    mocks.sendKeys.mockReturnValue(new Promise<boolean>((resolve) => (settle = resolve)))
+    startNativeChatCliVoiceCall(TARGET)
+    await flush()
+    const muted = renderHook(() => useNativeChatCliVoiceCallMuted('chat'))
+    const pending = renderHook(() => useNativeChatCliVoiceCallMutePending('chat'))
+    act(() => {
+      toggleNativeChatCliVoiceCallMute('chat')
+    })
+    expect(pending.result.current).toBe(true)
+    expect(muted.result.current, 'Claude Code still listens until its host takes the keys').toBe(
+      false
+    )
+    // A second press while the first is on its way sends nothing more.
+    act(() => {
+      toggleNativeChatCliVoiceCallMute('chat')
+    })
+    expect(mocks.sendKeys).toHaveBeenCalledOnce()
+    await act(async () => settle(true))
+    expect(pending.result.current).toBe(false)
+    expect(muted.result.current).toBe(true)
+  })
+
+  it('leaves the shown mute as it was when the host refused the keys', async () => {
+    mocks.fork.mockImplementation(async (args: ForkArgs) => {
+      args.onLaunched?.({ tabId: 'term', worktreeId: 'w' })
+    })
+    mocks.state.ptyIdsByTabId = { term: ['pty'] }
+    mocks.sendKeys.mockResolvedValue(false)
+    startNativeChatCliVoiceCall(TARGET)
+    await flush()
+    const muted = renderHook(() => useNativeChatCliVoiceCallMuted('chat'))
+    act(() => {
+      toggleNativeChatCliVoiceCallMute('chat')
+    })
+    await flush()
+    expect(muted.result.current).toBe(false)
   })
 })

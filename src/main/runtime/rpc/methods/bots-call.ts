@@ -76,6 +76,7 @@ const BOT_CALL_METHOD = defineMethod({
       botName: bot.name,
       botAvatar: bot.avatar,
       sessionId: caller,
+      worktreeId,
       ...(params.message ? { message: params.message } : {})
     }
     const surface = getRuntimeDesktopSurface()
@@ -87,7 +88,7 @@ const BOT_CALL_METHOD = defineMethod({
         ...(params.message ? { message: params.message } : {})
       })
       .then((outcome) => {
-        surface.sendToRenderers?.(BOT_CALL_ENDED_CHANNEL, { callId: call.callId })
+        surface.sendToRenderers?.(BOT_CALL_ENDED_CHANNEL, { callId: call.callId, worktreeId })
         return outcome
       })
     runtime.dispatchOwnerNotice(

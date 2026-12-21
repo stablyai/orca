@@ -8,7 +8,7 @@ import { runNativeChatCliFork } from '../../tab-bar/session-actions/native-chat-
 import type { NativeChatCliForkSubject } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-preparation'
 import { resolveTabSessionHistorySubject } from '../../tab-bar/session-actions/tab-session-history-switch'
 import { pasteAgentLaunchPromptOnceReady } from '@/lib/agent-session/launch/prompt/launch-agent-tab-prompt-paste'
-import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
+import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import {
   chatCallIdentityEnv,
   endChatCallIdentity,
@@ -33,6 +33,8 @@ export type NativeChatCliVoiceCallGreeting = (signal: AbortSignal) => Promise<vo
 type CliCall = {
   phase: NativeChatCliVoiceCallPhase
   muted: boolean
+  /** True while the mute keys are on their way: what Claude Code does with them is not known yet. */
+  mutePending: boolean
   terminalTabId: string | null
   ended: boolean
   /** The token naming the call's chat, which ends with the call. */
@@ -66,6 +68,15 @@ export function useNativeChatCliVoiceCallMuted(sessionId: string): boolean {
   return useSyncExternalStore(
     subscribe,
     () => calls.get(sessionId)?.muted ?? false,
+    () => false
+  )
+}
+
+/** True while a mute request is on its way to the terminal, which owns the microphone. */
+export function useNativeChatCliVoiceCallMutePending(sessionId: string): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => calls.get(sessionId)?.mutePending ?? false,
     () => false
   )
 }
@@ -112,6 +123,7 @@ export function startNativeChatCliVoiceCall(
   const call: CliCall = {
     phase: 'connecting',
     muted: false,
+    mutePending: false,
     terminalTabId: null,
     ended: false,
     identity: null,
@@ -231,20 +243,36 @@ export function hangUpNativeChatCliVoiceCall(sessionId: string): boolean {
 }
 
 /** Mutes or unmutes the call's terminal; false when this chat has no terminal call. A call still
- *  connecting is left as it is: its terminal takes the mute keys only once the call is placed. */
+ *  connecting is left as it is: its terminal takes the mute keys only once the call is placed.
+ *  Claude Code owns the microphone, so the shown state follows only a write the host accepted; a
+ *  second toggle while one is on its way is ignored rather than sent twice. */
 export function toggleNativeChatCliVoiceCallMute(sessionId: string): boolean {
   const call = calls.get(sessionId)
   if (!call) {
     return false
   }
+  if (call.mutePending) {
+    return true
+  }
   const ptyId =
     call.phase === 'listening' && call.terminalTabId
       ? useAppStore.getState().ptyIdsByTabId[call.terminalTabId]?.[0]
       : null
-  if (ptyId) {
-    sendRuntimePtyInput(ptyId, MUTE_KEYS, 'driving')
-    call.muted = !call.muted
-    changed()
+  if (!ptyId) {
+    return true
   }
+  call.mutePending = true
+  changed()
+  void sendRuntimePtyInputVerified(ptyId, MUTE_KEYS, 'driving')
+    .then((accepted) => {
+      if (accepted && !call.ended) {
+        call.muted = !call.muted
+      }
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      call.mutePending = false
+      changed()
+    })
   return true
 }

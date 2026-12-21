@@ -25,6 +25,7 @@ import {
   hangUpNativeChatCliVoiceCall,
   startNativeChatCliVoiceCall,
   toggleNativeChatCliVoiceCallMute,
+  useNativeChatCliVoiceCallMutePending,
   useNativeChatCliVoiceCallMuted,
   useNativeChatCliVoiceCallPhase,
   type NativeChatCliVoiceCallTarget
@@ -92,6 +93,8 @@ export function useNativeChatVoiceCall(
   const cliPhase = useNativeChatCliVoiceCallPhase(sessionId)
   // A terminal call outlives this chat's mount, so its mute lives with it.
   const cliMuted = useNativeChatCliVoiceCallMuted(sessionId)
+  // Claude Code owns the microphone: the mute button waits for its host to take the keys.
+  const cliMutePending = useNativeChatCliVoiceCallMutePending(sessionId)
   const turnRef = useRef(turn)
   const [speaker] = useState(createSystemVoiceCallSpeaker)
   const hangUpRef = useRef<() => void>(() => undefined)
@@ -283,12 +286,23 @@ export function useNativeChatVoiceCall(
       phase: cliPhase ?? phase,
       heard,
       muted: cliPhase ? cliMuted : muted,
-      canMute: cliPhase !== 'connecting',
+      canMute: cliPhase ? cliPhase !== 'connecting' && !cliMutePending : true,
       available,
       start,
       hangUp: hangUpCall,
       toggleMute
     }),
-    [cliPhase, cliMuted, phase, heard, muted, available, start, hangUpCall, toggleMute]
+    [
+      cliPhase,
+      cliMuted,
+      cliMutePending,
+      phase,
+      heard,
+      muted,
+      available,
+      start,
+      hangUpCall,
+      toggleMute
+    ]
   )
 }

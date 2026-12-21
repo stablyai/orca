@@ -23,4 +23,9 @@ export type BotIncomingCall = {
   botAvatar: string | null
   sessionId: string
   message?: string
+  /** The bot's home workspace: the window relay drops a ring that names a teammate's. */
+  worktreeId?: string
 }
+
+/** The ring's end, broadcast so every window stops ringing it. */
+export type BotCallEnded = { callId: string; worktreeId?: string }

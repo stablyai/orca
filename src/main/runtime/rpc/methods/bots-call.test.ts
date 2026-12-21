@@ -2,12 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOOK_AROUND_REFUSAL, REPLY_ONLY_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { BOT_CALL_METHODS, BOT_CALL_START_TIMEOUT_MS } from './bots-call'
 
-const { ring, answer, take, showBotSessionTab, startInChatWindow } = vi.hoisted(() => ({
+const { ring, answer, take, showBotSessionTab, startInChatWindow, broadcast } = vi.hoisted(() => ({
   ring: vi.fn(),
   answer: vi.fn(),
   take: vi.fn(),
   showBotSessionTab: vi.fn(),
-  startInChatWindow: vi.fn()
+  startInChatWindow: vi.fn(),
+  broadcast: vi.fn()
 }))
 
 vi.mock('../../../bots/bot-session-tabs', () => ({
@@ -25,7 +26,7 @@ vi.mock('../../../bots/bot-call-start-window', () => ({
   startBotCallInChatWindow: startInChatWindow
 }))
 vi.mock('../../construction/runtime-desktop-surface', () => ({
-  getRuntimeDesktopSurface: () => ({ sendToRenderers: vi.fn() })
+  getRuntimeDesktopSurface: () => ({ sendToRenderers: broadcast })
 }))
 vi.mock('../../../bots/tool-relay/bot-tool-relay', () => ({
   // token-<chat> is the token Orca handed the run of that chat's bot.
@@ -76,6 +77,7 @@ describe('bots.call', () => {
   beforeEach(() => {
     ring.mockReset()
     ring.mockResolvedValue('accepted')
+    broadcast.mockReset()
   })
 
   it("rings as the bot whose token its run holds, from that bot's chat", async () => {
@@ -85,6 +87,11 @@ describe('bots.call', () => {
     )
     expect(ring).toHaveBeenCalledWith(
       expect.objectContaining({ botId: 'bot-chat-a', sessionId: 'chat-a' })
+    )
+    // The ring names the bot's home, so the window relay can keep it off a teammate's workspace.
+    expect(broadcast).toHaveBeenCalledWith(
+      'bots:incomingCall',
+      expect.objectContaining({ botId: 'bot-chat-a', worktreeId: expect.any(String) })
     )
     expect(dispatchOwnerNotice).toHaveBeenCalledOnce()
   })
