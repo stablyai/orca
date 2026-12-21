@@ -2011,9 +2011,6 @@
       "stale": {
         "confirm_one": "Cancel {{count}} stale item?",
         "confirm_other": "Cancel {{count}} stale items?"
-      },
-      "view": {
-        "subWhere": "Item {{number}} · {{chat}}"
       }
     },
     "new": {
