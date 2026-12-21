@@ -32,6 +32,12 @@ export function getPiSubagentSnapshotSourceLines(): string[] {
     'const NATIVE_CHAT_ENDED_FIELD_BYTES = Buffer.byteLength(\',"ended":{}\')',
     'let subagentRoster: SubagentRoster | null = null',
     '',
+    'function namedByType(event: unknown): unknown {',
+    "  if (!event || typeof event !== 'object') return event",
+    '  const { type } = event as { type?: unknown }',
+    "  return typeof type === 'string' ? { ...event, agent: type } : event",
+    '}',
+    '',
     // Exited runners and workflow leads hold the pane without contributing visible child rows.
     'function isVisibleSubagent(roster: SubagentRoster, id: string): boolean {',
     '  return roster.active.has(id) && !roster.exited?.has(id) && roster.details?.get(id)?.workflow !== true',
@@ -157,6 +163,10 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind): string[]
     "    piEventBus.on('task:subagent:lifecycle', (event: unknown) => lifecycleState.onEvent?.(event))",
     "    piEventBus.on('subagent:async-started', (event: unknown) => lifecycleState.onEvent?.(event, 'started'))",
     "    piEventBus.on('subagent:async-complete', (event: unknown) => lifecycleState.onEvent?.(event, 'completed'))",
+    // `subagents:*` events name the agent in `type` and report stopped runs as failed.
+    "    piEventBus.on('subagents:started', (event: unknown) => lifecycleState.onEvent?.(namedByType(event), 'started'))",
+    "    piEventBus.on('subagents:completed', (event: unknown) => lifecycleState.onEvent?.(namedByType(event), 'completed'))",
+    "    piEventBus.on('subagents:failed', (event: unknown) => lifecycleState.onEvent?.(namedByType(event), (event as { status?: unknown } | null)?.status === 'failed' || (event as { status?: unknown } | null)?.status === 'error' ? 'failed' : 'aborted'))",
     '  }',
     '  if (ownsPaneRoster && piEventBus?.on && !piEventBus.__orcaPiRunnerExitsHeard && !busRoster?.runnerExitListener) {',
     '    piEventBus.__orcaPiRunnerExitsHeard = true',
