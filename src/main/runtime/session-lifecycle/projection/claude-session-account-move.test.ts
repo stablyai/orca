@@ -576,6 +576,36 @@ describe('moveClaudeSessionToAccount', () => {
     }
   })
 
+  it('refuses a move while a Claude no hook has named is in front, and stops nothing', async () => {
+    const a = managedAccount('account-a')
+    const b = managedAccount('account-b')
+    const { runtime, rows, stopped } = setupRuntime({
+      accounts: [a, b],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-a',
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
+        }
+      }
+    })
+    mockRouter({ prepared: b.managedAuthPath })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: true })
+    // The moved terminal's launch-seeded row, while a Claude started in it has sent no hook yet.
+    rows[0].providerSessionOnly = true
+    mockRouter({ prepared: a.managedAuthPath })
+    expect(
+      await runtime.moveClaudeSessionToAccount({
+        paneKey: PANE_KEY,
+        accountId: a.id,
+        sessionId: 's-a'
+      })
+    ).toEqual({ ok: false, reason: 'busy' })
+    expect(stopped).toEqual(['pty-1'])
+  })
+
   it('refuses an account whose folder cannot see the conversation, before the stop', async () => {
     const a = managedAccount('account-a')
     const b = managedAccount('account-b')
