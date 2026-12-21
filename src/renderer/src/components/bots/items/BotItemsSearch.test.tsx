@@ -608,6 +608,48 @@ describe('BotItemsSearch', () => {
     )
   })
 
+  it('returns focus to the search box when the only match in a group finishes and empties its group', () => {
+    const items = [
+      makeTestBotItem(11, {
+        status: 'working',
+        title: 'Audit webhook retries',
+        lastActivityAt: NOW - 100
+      }),
+      makeTestBotItem(31, {
+        status: 'done',
+        title: 'Ship webhook metrics',
+        lastActivityAt: NOW - 400
+      })
+    ]
+    const view = render(<Harness items={items} />, { wrapper: TooltipProvider })
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    const input = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search items' })
+    fireEvent.change(input, { target: { value: 'webhook' } })
+    input.focus()
+
+    // Focus the only match in In progress (#11), then finish it so In progress empties.
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="11"] [data-bot-item-open]')
+    )
+    const finished = items.map((item) =>
+      item.number === 11
+        ? { ...item, status: 'done' as const, closedAt: NOW, lastActivityAt: NOW }
+        : item
+    )
+    view.rerender(<Harness items={finished} />)
+
+    // Focus returns to the search box (not another group), so arrows and Escape keep working.
+    expect(document.activeElement).toBe(input)
+    expect(input.value).toBe('webhook')
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-bot-item="11"] [data-bot-item-open]')
+    )
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('searchbox')).toBeNull()
+  })
+
   it('steps Down/Up across status groups, returns Up to the search field with text kept, and opens focused row on Enter', async () => {
     const user = userEvent.setup()
     const items = [

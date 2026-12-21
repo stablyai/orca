@@ -39,6 +39,7 @@ import { useBotItemSnoozing, type BotItemSnoozing } from './BotItemSnooze'
 import { BotItemRowsWindow } from './BotItemRowsWindow'
 import { BotItemStaleCancelConfirm } from './BotItemStaleCancelConfirm'
 import { useBotItemGroupBack } from './use-bot-item-group-back'
+import { useEmptySearchGroupFocus } from './use-bot-item-row-focus-recovery'
 import {
   BOT_ITEMS_SCROLLER_ATTR,
   useBotItemsViewport,
@@ -192,6 +193,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           onAction={act}
           snoozing={snoozing}
           viewport={viewport}
+          listRef={listRef}
           enterTargetUid={enterTargetUid}
           onCancelAll={id === 'stale' ? () => move(groups.stale, 'canceled', staleReason) : null}
           staleReason={staleReason}
@@ -237,11 +239,13 @@ function BotItemGroup({
   offline = false,
   focusFallback,
   viewport,
+  listRef,
   searchMatches = null,
   enterTargetUid = null
 }: BotItemsListProps & {
   id: BotItemGroupId
   viewport: BotItemsViewport
+  listRef: React.RefObject<HTMLDivElement | null>
   owner: ListOwner
   selected: ReadonlySet<string>
   onSelect: (item: BotItem, on: boolean, range: boolean) => void
@@ -290,6 +294,7 @@ function BotItemGroup({
     [open, useNeedsYouSection, items, listed]
   )
   const section = useRef<HTMLElement | null>(null)
+  useEmptySearchGroupFocus(section, listRef, searching, present)
   const unfold = useLatestHandler(() => setOpen(true))
   const { backItem, backFocused, backRowRef } = useBotItemGroupBack({
     items,
