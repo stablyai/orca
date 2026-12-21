@@ -89,6 +89,9 @@ export type DrainTelegramOutboxParams = {
   journal: ConnectorReplyJournal
   telegramBotId: string
   installationId?: string
+  getInstallationId?: (id: string) => string | undefined
+  getClient?: (id: string) => TelegramBotApiClient | null
+  isCurrent?: () => boolean
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
   getBot: () => Bot | null
@@ -143,6 +146,14 @@ export async function handleTelegramTurnEndReply(input: {
 /** Reads every page; false when a failure stopped it (a retry is then scheduled). */
 export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): Promise<boolean> {
   await p.stateStore.load().catch(() => undefined)
+  const installationId = p.installationId ?? p.getInstallationId?.(p.telegramBotId)
+  const isCurrent =
+    p.isCurrent ??
+    (p.getClient || p.getInstallationId
+      ? () =>
+          (!p.getClient || p.getClient(p.telegramBotId) === p.client) &&
+          (!p.getInstallationId || p.getInstallationId(p.telegramBotId) === installationId)
+      : undefined)
   let after: string | null = null
   for (;;) {
     let page: JournalConnectorReplyRow[]
@@ -151,7 +162,11 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
       page = await p.journal.readOwed(telegramReplyAccount(p.telegramBotId), after, PAGE_ROWS)
       pageLength = page.length
       after = page.at(-1)?.deliveryId ?? after
-      page = await dropStaleBindingReplies(p.journal, page, p.installationId)
+      const filtered = await dropStaleBindingReplies(p.journal, page, installationId, isCurrent)
+      if (!filtered) {
+        return false
+      }
+      page = filtered
     } catch {
       p.onRetryAfter?.(15_000)
       return false

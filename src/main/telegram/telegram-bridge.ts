@@ -241,7 +241,6 @@ export class TelegramBridge {
         ...this.deps,
         journal,
         telegramBotId: id,
-        installationId: this.deps.getInstallationId?.(id),
         client,
         getBot: () => this.deps.getBotForTelegramId(id),
         finishSlot: (extId, count, ids) => finishTelegramTurns(this.turnUi, extId, count, ids),

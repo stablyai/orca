@@ -16,6 +16,7 @@ import { FakeLarkServer } from '../lark/__tests__/fake-lark-server'
 import { LarkCredentialStore } from '../lark/lark-credential-store'
 import { LarkHostService } from '../lark/lark-host-service'
 import { larkConversationExternalId, larkReplyAccount } from '../lark/lark-message-text'
+import { LarkReplyDrainer } from '../lark/lark-reply-drainer'
 import { LarkStateStore } from '../lark/lark-state-store'
 import {
   enqueueFilledJournalConnectorReply,
@@ -37,7 +38,9 @@ import {
 } from '../telegram/telegram-addressing'
 import { TelegramCredentialStore } from '../telegram/telegram-credential-store'
 import { TelegramHostService } from '../telegram/telegram-host-service'
+import { drainTelegramOutboxForBot, TelegramAnswerProgress } from '../telegram/telegram-reply-drain'
 import { TelegramStateStore } from '../telegram/telegram-state-store'
+import type { TelegramBotApiClient } from '../telegram/telegram-bot-api'
 import { dropStaleBindingReplies, type DiscardableReplyJournal } from './disconnect-replies'
 
 const LARK_APP_ID = 'cli_0123456789abcdef'
@@ -200,7 +203,7 @@ describe('local connector disconnect reply discard', () => {
     )
     const owed = await journal.readOwed(account, null, 10)
     const kept = await dropStaleBindingReplies(journal, owed, 'inst-new')
-    expect(kept.map((r) => r.deliveryId)).toEqual(['d-current', 'd-legacy'])
+    expect(kept?.map((r) => r.deliveryId)).toEqual(['d-current', 'd-legacy'])
     expect((await journal.readOwed(account, null, 10)).map((r) => r.deliveryId)).toEqual([
       'd-current',
       'd-legacy'
@@ -454,26 +457,8 @@ describe('local connector disconnect reply discard', () => {
       { source: 'lark', externalId: dmExternalId },
       cred3.installationId
     )
-    fillJournalConnectorReplies(
-      db,
-      [
-        {
-          account: larkReplyAccount(LARK_APP_ID),
-          deliveryId: 'om_late_restart',
-          outcome: 'answered',
-          answerDeliveryId: 'om_late_restart',
-          prose: 'STALE ACROSS RESTART'
-        },
-        {
-          account: larkReplyAccount(LARK_APP_ID),
-          deliveryId: 'om_keep_restart',
-          outcome: 'answered',
-          answerDeliveryId: 'om_keep_restart',
-          prose: 'CURRENT ACROSS RESTART'
-        }
-      ],
-      FIXED_NOW_MS
-    )
+    fillAnswer(db, larkReplyAccount(LARK_APP_ID), 'om_late_restart', 'STALE ACROSS RESTART')
+    fillAnswer(db, larkReplyAccount(LARK_APP_ID), 'om_keep_restart', 'CURRENT ACROSS RESTART')
 
     service1.stop()
     const service2 = makeService()
@@ -751,25 +736,17 @@ describe('local connector disconnect reply discard', () => {
       { source: 'telegram', externalId: dmExternalId },
       install3
     )
-    fillJournalConnectorReplies(
+    fillAnswer(
       db,
-      [
-        {
-          account: telegramReplyAccount(TG_BOT_ID),
-          deliveryId: `tg:${TG_BOT_ID}:${TG_OWNER_ID}:201`,
-          outcome: 'answered',
-          answerDeliveryId: `tg:${TG_BOT_ID}:${TG_OWNER_ID}:201`,
-          prose: 'STALE TG ACROSS RESTART'
-        },
-        {
-          account: telegramReplyAccount(TG_BOT_ID),
-          deliveryId: `tg:${TG_BOT_ID}:${TG_OWNER_ID}:202`,
-          outcome: 'answered',
-          answerDeliveryId: `tg:${TG_BOT_ID}:${TG_OWNER_ID}:202`,
-          prose: 'CURRENT TG ACROSS RESTART'
-        }
-      ],
-      FIXED_NOW_MS
+      telegramReplyAccount(TG_BOT_ID),
+      `tg:${TG_BOT_ID}:${TG_OWNER_ID}:201`,
+      'STALE TG ACROSS RESTART'
+    )
+    fillAnswer(
+      db,
+      telegramReplyAccount(TG_BOT_ID),
+      `tg:${TG_BOT_ID}:${TG_OWNER_ID}:202`,
+      'CURRENT TG ACROSS RESTART'
     )
 
     host1.stop()
@@ -796,5 +773,107 @@ describe('local connector disconnect reply discard', () => {
     )
     await host2.forgetBot('bot-nova')
     expect(readJournalConnectorReplies(db)).toHaveLength(0)
+  })
+
+  it('skips stale-binding deletion when an in-flight Telegram or Lark drain is superseded by a reconnect', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stale-drain-guard-'))
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+    const { db, journal } = makeSqliteJournal(cleanups)
+
+    // 1) Telegram: detach + reattach while readOwed is in flight must not delete new installation's row.
+    const tgAccount = telegramReplyAccount(TG_BOT_ID)
+    const tgExternalId = telegramConversationExternalId({
+      telegramBotId: TG_BOT_ID,
+      chatId: TG_OWNER_ID,
+      kind: 'dm'
+    })
+    let releaseTgRead!: () => void
+    const tgReadPaused = new Promise<void>((resolve) => {
+      releaseTgRead = resolve
+    })
+    const gatedTgJournal: DiscardableReplyJournal = {
+      ...journal,
+      readOwed: async (account, after, limit) => {
+        await tgReadPaused
+        return journal.readOwed(account, after, limit)
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal client identity stubs for stale-drain ownership test.
+    const tgClient1 = { sendMessage: vi.fn() } as unknown as TelegramBotApiClient
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal client identity stubs for stale-drain ownership test.
+    const tgClient2 = { sendMessage: vi.fn() } as unknown as TelegramBotApiClient
+    let activeTgClient = tgClient1
+    let activeTgInstall = 'tg-inst-1'
+    const tgDrain = drainTelegramOutboxForBot({
+      journal: gatedTgJournal,
+      telegramBotId: TG_BOT_ID,
+      getInstallationId: () => activeTgInstall,
+      getClient: () => activeTgClient,
+      client: tgClient1,
+      stateStore: new TelegramStateStore(join(dir, 'tg-state.json')),
+      getBot: () => makeTelegramBot('bot-atlas', 'Atlas'),
+      finishSlot: async () => undefined,
+      progress: new TelegramAnswerProgress(),
+      now: () => FIXED_NOW_MS
+    })
+    activeTgClient = tgClient2
+    activeTgInstall = 'tg-inst-2'
+    recordDelivery(
+      db,
+      'sess-tg-new',
+      tgAccount,
+      `tg:${TG_BOT_ID}:${TG_OWNER_ID}:901`,
+      { source: 'telegram', externalId: tgExternalId },
+      'tg-inst-2'
+    )
+    fillAnswer(db, tgAccount, `tg:${TG_BOT_ID}:${TG_OWNER_ID}:901`, 'NEW TG ANSWER')
+    releaseTgRead()
+    expect(await tgDrain).toBe(false)
+    expect(readJournalConnectorReplies(db).map((r) => r.deliveryId)).toEqual([
+      `tg:${TG_BOT_ID}:${TG_OWNER_ID}:901`
+    ])
+
+    // 2) Lark: disconnect + reconnect while readOwed is in flight must not delete new installation's row.
+    const larkAccount = larkReplyAccount(LARK_APP_ID)
+    const larkExternalId = larkConversationExternalId(LARK_APP_ID, LARK_DM_CHAT_ID)
+    let releaseLarkRead!: () => void
+    const larkReadPaused = new Promise<void>((resolve) => {
+      releaseLarkRead = resolve
+    })
+    const gatedLarkJournal: DiscardableReplyJournal = {
+      ...journal,
+      readOwed: async (account, after, limit) => {
+        await larkReadPaused
+        return journal.readOwed(account, after, limit)
+      }
+    }
+    let activeLarkInstall = 'lark-inst-1'
+    const drainer = new LarkReplyDrainer({
+      stateStore: new LarkStateStore(join(dir, 'lark-state.json')),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal client stub for stale-drain ownership test.
+      getClient: () => ({ sendMessage: vi.fn() }) as unknown as never,
+      listConnectedAppIds: () => [LARK_APP_ID],
+      getInstallationId: () => activeLarkInstall,
+      getBotNameForApp: () => 'Atlas',
+      replyJournal: () => gatedLarkJournal,
+      replyInThreadDisabled: new Set(),
+      recallStatusCard: async () => undefined
+    })
+    cleanups.push(() => drainer.stop())
+    const larkDrain = drainer.drain(LARK_APP_ID)
+    drainer.clearApp(LARK_APP_ID)
+    activeLarkInstall = 'lark-inst-2'
+    recordDelivery(
+      db,
+      'sess-lark-new',
+      larkAccount,
+      'om_new_install_901',
+      { source: 'lark', externalId: larkExternalId },
+      'lark-inst-2'
+    )
+    fillAnswer(db, larkAccount, 'om_new_install_901', 'NEW LARK ANSWER')
+    releaseLarkRead()
+    await larkDrain
+    expect(readJournalConnectorReplies(db).map((r) => r.deliveryId)).toContain('om_new_install_901')
   })
 })

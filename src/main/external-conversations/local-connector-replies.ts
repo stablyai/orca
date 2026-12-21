@@ -15,10 +15,7 @@ import { connectorPostAttempts } from './connector-post-attempts'
 import { parseTelegramConversationExternalId } from '../telegram/telegram-addressing'
 import { telegramReplyAccount } from '../telegram/telegram-bridge-delivery'
 import { larkReplyAccount, parseLarkConversationExternalId } from '../lark/lark-message-text'
-import {
-  enqueueLocalFilledReply,
-  stampLocalFilledReply
-} from '../local-connectors/disconnect-replies'
+import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
 
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
@@ -177,7 +174,7 @@ export function localTurnReplyEntry(
   if (!account || !prose) {
     return null
   }
-  return stampLocalFilledReply({
+  return {
     account,
     deliveryId: localTurnReplyDeliveryId(
       event.conversation.externalId,
@@ -190,7 +187,7 @@ export function localTurnReplyEntry(
     prose: capAnswer(prose, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
     filledAt: event.at,
     ...(event.turnId !== null ? { turnStartedAt: event.turnId } : {})
-  })
+  }
 }
 
 /** Why a row's turn failed, as Slack words it, when the chat could tell; else null. */

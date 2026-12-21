@@ -32,11 +32,6 @@ export function createLocalReplyBinding(
       }
     },
     discard: (id: string) => discardLocalReplies(journal, accountOf(id), owner),
-    async discardAll(ids: Iterable<string>): Promise<void> {
-      for (const id of ids) {
-        await discardLocalReplies(journal, accountOf(id), owner)
-      }
-    },
     clear(): void {
       for (const [account, entry] of activeBindings) {
         if (entry.owner === owner) {
@@ -47,10 +42,7 @@ export function createLocalReplyBinding(
   }
 }
 
-/** Stamps a pre-filled local reply row with the account's current (or disconnected) bindingId. */
-export function stampLocalFilledReply(
-  row: JournalConnectorFilledReply
-): JournalConnectorFilledReply {
+function stampLocalFilledReply(row: JournalConnectorFilledReply): JournalConnectorFilledReply {
   if (row.bindingId !== undefined) {
     return row
   }
@@ -93,12 +85,16 @@ export async function discardLocalReplies(
   }
 }
 
-/** Drops drained rows stamped with an older connection's installationId so late answers never replay. */
+/** Drops drained rows stamped with an older connection's installationId; null when this drain is no longer current. */
 export async function dropStaleBindingReplies(
   journal: ConnectorReplyJournal,
   rows: JournalConnectorReplyRow[],
-  activeBindingId?: string
-): Promise<JournalConnectorReplyRow[]> {
+  activeBindingId?: string,
+  isCurrent?: () => boolean
+): Promise<JournalConnectorReplyRow[] | null> {
+  if (isCurrent && !isCurrent()) {
+    return null
+  }
   if (!activeBindingId) {
     return rows
   }

@@ -297,8 +297,8 @@ export class TelegramHostService {
     for (const c of [...this.botsCache.values()].filter((e) => e.botId === botId)) {
       await this.detachBot(c.telegramBotId)
     }
-    const stored = await this.credentialStore.deleteBotsForBot(botId).catch(() => [])
-    await this.replies.discardAll(stored)
+    const ids = await this.credentialStore.deleteBotsForBot(botId).catch(() => [])
+    await Promise.all(ids.map((id) => this.replies.discard(id)))
   }
 
   retryPoller(telegramBotId: string): boolean {

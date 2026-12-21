@@ -115,6 +115,7 @@ export class LarkReplyDrainer {
       return
     }
     const account = larkReplyAccount(appId)
+    const installationId = this.deps.getInstallationId?.(appId)
     const token = this.drainTokens.get(appId) ?? {}
     this.drainTokens.set(appId, token)
     // Page with a cursor so rows that keep failing don't hide the rows behind them.
@@ -127,7 +128,18 @@ export class LarkReplyDrainer {
         page = await journal.readOwed(account, after, OUTBOX_PAGE_SIZE)
         pageLength = page.length
         after = page.at(-1)?.deliveryId ?? after
-        page = await dropStaleBindingReplies(journal, page, this.deps.getInstallationId?.(appId))
+        const filtered = await dropStaleBindingReplies(
+          journal,
+          page,
+          installationId,
+          () =>
+            this.drainTokens.get(appId) === token &&
+            this.deps.getInstallationId?.(appId) === installationId
+        )
+        if (!filtered) {
+          return
+        }
+        page = filtered
       } catch (error) {
         console.warn('[lark-bridge] could not read reply outbox', error)
         if (this.drainTokens.get(appId) === token) {
