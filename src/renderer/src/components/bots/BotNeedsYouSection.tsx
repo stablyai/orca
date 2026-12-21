@@ -120,11 +120,10 @@ function SessionNeedRow({
 }
 
 /** "Permission · Bash" when the tool is known, else what any approval says. */
-function permission(t: Translate, tool: string | null): string {
-  return tool
+const permission = (t: Translate, tool: string | null): string =>
+  tool
     ? t('bots.needs.permissionTool', 'Permission · {{tool}}', { tool })
     : t('bots.needs.permission', 'Permission needed')
-}
 
 /** A worker's terminal or a terminal run asks in its own pane. */
 const paneOpener = (row: BotSessionActivityRow, bot: BotOnHost): (() => void) | null =>
@@ -300,12 +299,9 @@ type GroupRow =
 
 /** A worker's own dot says it waits on a permission; a chat's prompt says so once read; a paired
  *  server's card always asks for one. */
-function knownApproval(need: BotNeedView): boolean {
-  return (
-    need.kind === 'paired-ask' ||
-    (need.kind === 'session' && need.row.kind === 'worker' && need.row.dot === 'permission')
-  )
-}
+const knownApproval = (need: BotNeedView): boolean =>
+  need.kind === 'paired-ask' ||
+  (need.kind === 'session' && need.row.kind === 'worker' && need.row.dot === 'permission')
 const itemKey = (item: BotItem): string => `item:${item.uid}`
 const NO_ITEMS: readonly BotItem[] = []
 
@@ -344,6 +340,7 @@ export function BotNeedsYouSection({
     return at >= 0 && needs.length + stoppedForSignIn.length + at >= NEEDS_YOU_CAP
   })
   const expanded = expansion ? expansion.open : uncontrolledExpanded
+  const setExpanded = expansion?.onOpenChange ?? setUncontrolledExpanded
   const { approvals, report: onApproval } = useApprovalReports()
   const rows = useMemo<GroupRow[]>(
     () => [
@@ -368,11 +365,13 @@ export function BotNeedsYouSection({
   const fold = needsYouFold(rows, { expanded, focusedKey: focus.focusedKey, showAll: offline })
   const rowKeys = fold.ordered.map((r) => r.key)
   const rowCommitted = useNeedsYouRefocus(focus, rowKeys, focusFallback)
-  if (!expansion && !fold.folds && expanded && !offline) {
-    // Too few rows to fold: when they grow back, the group starts folded again. Offline shows
-    // every row for now, so an opened group stays open for when the host is back.
-    setUncontrolledExpanded(false)
-  }
+  const resetExpanded = !fold.folds && expanded && !offline
+  // Too few rows to fold (including approval-adjusted cap): when they grow back, start folded again.
+  useLayoutEffect(() => {
+    if (resetExpanded) {
+      setExpanded(false)
+    }
+  }, [resetExpanded, setExpanded])
   if (rows.length === 0) {
     return null
   }
@@ -430,7 +429,7 @@ export function BotNeedsYouSection({
         <button
           type="button"
           aria-expanded={false}
-          onClick={() => (expansion?.onOpenChange ?? setUncontrolledExpanded)(true)}
+          onClick={() => setExpanded(true)}
           className="self-start py-0.5 pl-8 pr-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           {t('bots.items.group.showMore', 'Show {{count}} more', { count: fold.hidden })}

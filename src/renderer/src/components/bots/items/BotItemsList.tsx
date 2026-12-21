@@ -267,15 +267,6 @@ function BotItemGroup({
       focusIndex >= 0 &&
       asks.needs.length + asks.stoppedForSignIn.length + focusIndex >= NEEDS_YOU_CAP
   )
-  const needsYouTotal = asks.needs.length + asks.stoppedForSignIn.length + items.length
-  if (
-    useNeedsYouSection &&
-    !offline &&
-    needsYouExpanded &&
-    shownRowCount(needsYouTotal, NEEDS_YOU_CAP) >= needsYouTotal
-  ) {
-    setNeedsYouExpanded(false)
-  }
   // A group whose row count changes (folding, Show more, rows coming or going while open, appearing or
   // emptying) moves the groups below, even with the list's height unchanged (rows aging from one group
   // into another): they measure again before it's painted. A folded group's count changes nothing;
