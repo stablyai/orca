@@ -31,7 +31,7 @@ import { agentWorkersDisclosureKey } from './agent-list-window'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
 import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
-import { MobileAgentSimpleRowContent } from './MobileAgentSimpleRowContent'
+import { MobileAgentSimpleRowContent, simpleSessionDetail } from './MobileAgentSimpleRowContent'
 import { agentListPreview } from './agent-list-row-text'
 
 export const WORKER_INDENT = 22
@@ -230,13 +230,23 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   }
   const actionsLabel = t('agents.list.actions', 'Actions for {{title}}', { title })
   const unread = row.unread === true
+  const computer = props.nameDesktop ? desktop : null
+  // A Simple row with nothing under its name centres it; the state dot follows.
+  const lone =
+    props.simple &&
+    props.workersOpen === undefined &&
+    !simpleSessionDetail(row, props.footer, computer)
   return (
     <SwipeRowActions {...agentRowSwipeActions(row, props.handlers, colors, t)}>
       {(guardPress) => {
         const rowContent = (
           <>
             <View
-              style={[homeListStyles.status, row.stale && homeListStyles.rowDisabled]}
+              style={[
+                homeListStyles.status,
+                row.stale && homeListStyles.rowDisabled,
+                lone && styles.statusLone
+              ]}
               accessible={false}
               aria-hidden
               accessibilityElementsHidden
@@ -255,6 +265,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 footer={props.footer}
                 workersOpen={props.workersOpen}
                 onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
+                computer={computer}
               />
             ) : (
               <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
@@ -387,6 +398,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
 const stylesSheet = themedStyleSheet((colors) => ({
   text: { flex: 1, minWidth: 0, paddingTop: 9, paddingBottom: 10, paddingRight: 14, gap: 3 },
   titleLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  statusLone: { alignSelf: 'center', marginTop: 0 },
   // Opaque so swipe actions stay hidden behind the row; the press wash layers over it.
   row: { backgroundColor: colors.sheetGroup },
   title: { ...type.rowTitle, flex: 1, minWidth: 0, fontWeight: '500', color: colors.textPrimary },

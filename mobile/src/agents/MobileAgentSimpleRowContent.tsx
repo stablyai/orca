@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
+import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/host-bots-read'
@@ -20,6 +21,8 @@ export function MobileAgentSimpleRowContent(props: {
   /** Undefined when the row has no workers to show. */
   workersOpen?: boolean
   onToggleWorkers: () => void
+  /** The row's computer when the list names computers; a bot with no request shows it. */
+  computer: string | null
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -39,12 +42,8 @@ export function MobileAgentSimpleRowContent(props: {
         }
   const { agent } = row.entry
   const age = useAgentAge(row.timeAt)
-  // Like the desktop's thread rows: the workspace, unless the title already says it. The age sits
-  // under the mark, so the right edge scans for recency.
-  const where =
-    props.footer === 'workspace' && row.entry.workspaceName !== row.title
-      ? row.entry.workspaceName
-      : null
+  // The age sits under the mark, so the right edge scans for recency.
+  const where = simpleSessionDetail(row, props.footer, props.computer)
   const mark = row.entry.bot ? (
     <MobileBotAvatar
       avatar={mobileBotAvatarSource(
@@ -65,12 +64,27 @@ export function MobileAgentSimpleRowContent(props: {
       : needYouCount === 1
         ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
         : t('agents.sections.needYouCount_other', '{{count}} need you', { count: needYouCount })
+  const title = (
+    <Text style={[styles.title, row.unread === true && styles.titleUnread]} numberOfLines={1}>
+      {row.forked ? <MobileForkMarkedName name={row.title} /> : row.title}
+    </Text>
+  )
+  // Nothing to say under the name: it sits in the middle, the mark and age stacked beside it.
+  if (!where && !workers) {
+    return (
+      <View style={[styles.text, styles.lone, row.stale && styles.stale]}>
+        {title}
+        <View style={styles.side}>
+          {mark}
+          {age ? <Text style={styles.age}>{age}</Text> : null}
+        </View>
+      </View>
+    )
+  }
   return (
     <View style={[styles.text, row.stale && styles.stale]}>
       <View style={styles.titleLine}>
-        <Text style={[styles.title, row.unread === true && styles.titleUnread]} numberOfLines={1}>
-          {row.forked ? <MobileForkMarkedName name={row.title} /> : row.title}
-        </Text>
+        {title}
         {mark}
       </View>
       {where || age ? (
@@ -136,6 +150,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary
   },
   titleUnread: { fontWeight: '500' },
+  lone: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  side: { alignItems: 'flex-end', gap: 1 },
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   where: { ...type.rowSubtitle, flexShrink: 1, minWidth: 0, color: colors.textMuted },
   age: {
@@ -156,3 +172,22 @@ const stylesSheet = themedStyleSheet((colors) => ({
   workersText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textMuted },
   needYou: { color: colors.agentQuestionText }
 }))
+
+/** A Simple session row's grey line: a bot's last request (its computer when it has none and the
+ *  list names computers), else the workspace unless the title already says it. Null leaves the row
+ *  one line, its name centred. */
+export function simpleSessionDetail(
+  row: AgentListRow,
+  footer: AgentListSection['footer'],
+  computer: string | null
+): string | null {
+  if (row.entry.bot) {
+    return (
+      getAgentRowPrimaryText({ prompt: row.entry.agent.prompt }).replace(/\s+/g, ' ').trim() ||
+      computer
+    )
+  }
+  return footer === 'workspace' && row.entry.workspaceName !== row.title
+    ? row.entry.workspaceName
+    : null
+}
