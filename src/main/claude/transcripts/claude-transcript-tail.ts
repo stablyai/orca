@@ -17,6 +17,8 @@ export type ClaudeTranscriptTail = {
   rows: Record<string, unknown>[]
   // The chain leaves this stretch before the saved leaf, indicating an external rewind or edit.
   rewound: boolean
+  /** An earlier import already recorded the continued-outside divider. */
+  continued?: boolean
 }
 
 /** The rows written after `leafUuid`, or null when its row is not within the budget. */
@@ -26,6 +28,7 @@ export async function readClaudeTranscriptTail(input: {
   leafUuid: string
   maxBytes?: number
   maxRecords?: number
+  checkpoint?: { uuid: string; sessionId: string; offset: number }
   /** Reject unterminated trailing lines or corrupt JSON in the suffix instead of skipping them. */
   strictSuffix?: boolean
   onInvalidSuffix?: () => void
@@ -55,6 +58,29 @@ export async function readClaudeTranscriptTail(input: {
     const { size } = await wait(handle.stat())
     input.check()
     const newestFirst: Record<string, unknown>[] = []
+    // Only fall back to the last committed turn when the original leaf is beyond the read budget.
+    let appendedRows = 0
+    const fromCheckpoint = (): ClaudeTranscriptTail | null => {
+      const checkpoint = input.checkpoint
+      if (!checkpoint || !appendedRows) {
+        return null
+      }
+      const anchor = newestFirst.slice(appendedRows).find(isClaudeConversationEntry)
+      if (anchor?.uuid !== checkpoint.uuid || anchor.sessionId !== checkpoint.sessionId) {
+        return null
+      }
+      const tail = mainChain(newestFirst.slice(0, appendedRows).toReversed(), checkpoint.uuid)
+      if (tail.rewound || !tail.rows[0] || !isClaudeTranscriptRootPrompt(tail.rows[0])) {
+        return null
+      }
+      // A block id may belong to an earlier reply outside this read. These turns have their own frame UUIDs.
+      for (const row of tail.rows) {
+        if (row.type === 'assistant') {
+          delete row.apiBlockIndex
+        }
+      }
+      return { ...tail, continued: true }
+    }
     // The newest row of `throughMessage` read so far going backward: its earliest, once past it.
     const seen: { through?: Record<string, unknown> } = {}
     /** The tail once `row` ends it; null to read on (`row` is then part of it). */
@@ -118,7 +144,7 @@ export async function readClaudeTranscriptTail(input: {
     while (position > 0) {
       input.check()
       if (size - position >= maxBytes) {
-        return null
+        return fromCheckpoint()
       }
       const length = Math.min(CHUNK_BYTES, position)
       position -= length
@@ -141,10 +167,13 @@ export async function readClaudeTranscriptTail(input: {
         if (tail) {
           return tail
         }
+        if (position + index + 1 === input.checkpoint?.offset) {
+          appendedRows = newestFirst.length + (row ? 1 : 0)
+        }
         if (row) {
           newestFirst.push(row)
           if (maxRecords !== undefined && newestFirst.length > maxRecords) {
-            return null
+            return fromCheckpoint()
           }
         }
       }
@@ -162,7 +191,7 @@ export async function readClaudeTranscriptTail(input: {
     if (first) {
       newestFirst.push(first)
       if (maxRecords !== undefined && newestFirst.length > maxRecords) {
-        return null
+        return fromCheckpoint()
       }
     }
     if (seen.through) {

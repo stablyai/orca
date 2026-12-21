@@ -28,6 +28,7 @@ import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decodin
 import { isLocalCommandCaveatRow } from './claude-rewind-fork'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import type { ClaudeTranscriptTail } from './claude-transcript-tail'
+import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import { isClaudeTranscriptFinalReply } from './claude-transcript-turn-end'
 
 export const CLAUDE_AT_REST_TIMEOUT_MS = 10_000
@@ -192,6 +193,17 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           return
         }
 
+        const prior = probed.previousCleanProof
+        const checkpoint = prior?.checkpoint
+        const resume =
+          checkpoint &&
+          checkpoint.boundary === cursorBoundaryKey(cursor) &&
+          prior.transcriptPath === proof.transcriptPath &&
+          prior.ino === proof.ino &&
+          prior.size < proof.size
+            ? { uuid: checkpoint.rowId, sessionId: providerSessionId, offset: prior.size }
+            : undefined
+        let lastRowId: string | undefined
         let sourceChangedBeforeCommit = false
         let deterministicDecline = false
         const caughtUp = await catchUpClaudeTranscript({
@@ -221,21 +233,35 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           maxBytes,
           maxRecords,
           strictSuffix: true,
+          checkpoint: resume,
           allowFullRecovery: false,
           skipEmptyCommit: true,
           skipIfRunningTurn: true,
-          validateTail: (tail) =>
-            tail.rows.every(
-              (row) => row.sessionId === undefined || row.sessionId === providerSessionId
-            ) && isCompleteClaudeAtRestTail(tail),
+          validateTail: (tail) => {
+            const last = tail.rows.at(-1)
+            if (
+              !tail.rewound &&
+              tail.rows.some(isClaudeTranscriptRootPrompt) &&
+              last?.sessionId === providerSessionId &&
+              typeof last.uuid === 'string'
+            ) {
+              lastRowId = last.uuid
+            }
+            return (
+              tail.rows.every(
+                (row) => row.sessionId === undefined || row.sessionId === providerSessionId
+              ) && isCompleteClaudeAtRestTail(tail)
+            )
+          },
           onDeterministicDecline: () => {
             deterministicDecline = true
           }
         })
         if (caughtUp) {
+          const boundary = cursorBoundaryKey(journal.cursor())
           cache.commitClean(token, {
-            proof,
-            boundary: cursorBoundaryKey(journal.cursor()),
+            proof: lastRowId ? { ...proof, checkpoint: { boundary, rowId: lastRowId } } : proof,
+            boundary,
             offset: proof.size,
             signal: controller.signal,
             assertCurrent

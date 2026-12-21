@@ -17,6 +17,7 @@ export type AtRestHistoryFileProof = {
   mtimeMs: number
   ino: bigint
   stamp: string
+  checkpoint?: { boundary: string; rowId: string }
 }
 
 export type AtRestHistorySourceIdentity = {

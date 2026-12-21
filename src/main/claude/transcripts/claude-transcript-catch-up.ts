@@ -84,6 +84,7 @@ export async function catchUpClaudeTranscript(input: {
   /** Optional bounds and validation for at-rest reconciliation. */
   maxBytes?: number
   maxRecords?: number
+  checkpoint?: Parameters<typeof readClaudeTranscriptTail>[0]['checkpoint']
   strictSuffix?: boolean
   allowFullRecovery?: boolean
   skipEmptyCommit?: boolean
@@ -217,6 +218,7 @@ export async function catchUpClaudeTranscript(input: {
           signal,
           filePath,
           leafUuid: leaf,
+          checkpoint: input.checkpoint,
           ...(input.maxBytes === undefined ? {} : { maxBytes: input.maxBytes }),
           ...(input.maxRecords === undefined ? {} : { maxRecords: input.maxRecords }),
           ...(input.strictSuffix ? { strictSuffix: true } : {}),
@@ -263,7 +265,7 @@ export async function catchUpClaudeTranscript(input: {
       providerSessionId: input.providerSessionId,
       epoch: history.cursor().epoch,
       items,
-      rewound: planned.hasRows ? (tail?.rewound ?? !afterFirstPrompt) : null,
+      rewound: planned.hasRows && !tail?.continued ? (tail?.rewound ?? !afterFirstPrompt) : null,
       check,
       ...(input.externalAuth ? { externalAuth: input.externalAuth } : {}),
       ...(input.runningTurn
@@ -309,13 +311,14 @@ export async function catchUpClaudeTranscript(input: {
           yieldTurn
         })
       }
-      complete = true
       const plans = await staging.finish()
+      // A partial commit invalidates the checkpoint, so only allow a single append-only batch.
+      if (tail?.continued && (items.dependencies.size > 0 || plans?.length !== 1)) {
+        return null
+      }
+      complete = true
       runningTurnEnd = staging.runningTurnEnd()
-      if (
-        input.skipEmptyCommit &&
-        (!plans || plans.every((p) => p.serializedMutations.length === 0))
-      ) {
+      if (input.skipEmptyCommit && !plans?.some((p) => p.serializedMutations.length)) {
         return []
       }
       return plans
