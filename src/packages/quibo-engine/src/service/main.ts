@@ -4,6 +4,7 @@ import { createServiceManager } from '.'
 import { ENV_KEYS } from './env-file'
 import { servicePaths } from './paths'
 import { runService } from './run-service'
+import { createShutdown } from './shutdown'
 
 const USAGE = `usage: quibo-engine-service [run|install|uninstall|status]
   [--env-file <path>] [--log-file <path>] [--label <launchd label>]`
@@ -51,16 +52,13 @@ async function main(): Promise<void> {
       logFile: values['log-file']
     })
     console.log(`Engine listening on ${service.url}, machine ${service.machineId}`)
-    const shutdown = () => {
-      // Why: stop() waits for live agent runs; recovery re-queues them after the next start.
-      setTimeout(() => process.exit(0), STOP_GRACE_MS)
-      service.stop().then(
-        () => process.exit(0),
-        () => process.exit(1)
-      )
-    }
-    process.once('SIGTERM', shutdown)
-    process.once('SIGINT', shutdown)
+    const shutdown = createShutdown(() => service.stop(), {
+      graceMs: STOP_GRACE_MS,
+      exit: (code) => process.exit(code),
+      log: (error) => console.error(error)
+    })
+    process.on('SIGTERM', () => void shutdown())
+    process.on('SIGINT', () => void shutdown())
   } else {
     throw new Error(USAGE)
   }

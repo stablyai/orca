@@ -54,6 +54,7 @@ export function createEngine(
     ? createCentralClaimService(context, central)
     : createClaimService(context)
   let stopSync: (() => Promise<void>) | undefined
+  let stopping: Promise<void> | undefined
   context.refresh =
     central &&
     (async () => {
@@ -104,15 +105,22 @@ export function createEngine(
       reconciler.start()
       return url
     },
-    async stop() {
-      await context.api.close()
-      recovery.stop()
-      await reconciler.stop()
-      await doctor.stop()
-      await context.dispatcher.stop()
-      await stopSync?.()
-      await central?.close()
-      await context.db.close()
+    stop() {
+      // Why: a second caller (e.g. a repeated signal) must share the first shutdown, not close pools twice.
+      stopping ??= (async () => {
+        try {
+          await context.api.close()
+          recovery.stop()
+          await reconciler.stop()
+          await doctor.stop()
+          await context.dispatcher.stop()
+          await stopSync?.()
+        } finally {
+          await central?.close()
+          await context.db.close()
+        }
+      })()
+      return stopping
     }
   }
 }
