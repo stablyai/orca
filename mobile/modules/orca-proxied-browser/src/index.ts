@@ -59,6 +59,8 @@ export type OrcaProxiedBrowserViewProps = ViewProps & {
   /** Read when the view mounts: true asks pages for their desktop layout. */
   desktopSite?: boolean
   onNavigationState?: (event: NativeSyntheticEvent<ProxiedBrowserNavigationState>) => void
+  /** The view refused a page on a loopback or private address, which WebKit would load past the proxy. */
+  onLocalDestination?: (event: NativeSyntheticEvent<{ url: string }>) => void
 }
 
 export type OrcaProxiedBrowserViewHandle = {

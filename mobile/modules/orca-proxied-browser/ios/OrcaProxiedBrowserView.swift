@@ -6,6 +6,7 @@ import WebKit
 /// when direct, out on the phone's own network. A proxied view never loads before its proxy is set.
 final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
   let onNavigationState = EventDispatcher()
+  let onLocalDestination = EventDispatcher()
 
   private var proxyKey: String?
   private var storeId: String?
@@ -14,6 +15,8 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
   private var desktopSite = false
   private var loadedUrl: String?
   private var webView: WKWebView?
+  private var subresourceRules: WKContentRuleList?
+  private var waitingForRules = false
   private var observations: [NSKeyValueObservation] = []
   // Where each running download is being saved; the share sheet opens on it when it finishes.
   private var downloads: [ObjectIdentifier: URL] = [:]
@@ -70,10 +73,24 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
     guard #available(iOS 17.0, *), let storeId, let identifier = UUID(uuidString: storeId),
       let proxies = proxyConfigurations()
     else { return }
+    // A proxied view waits for the rule list that keeps subresources off local addresses; it fails closed without it.
+    if !direct && subresourceRules == nil {
+      guard !waitingForRules else { return }
+      waitingForRules = true
+      ProxiedBrowserLocalDestination.withSubresourceRules { [weak self] rules in
+        guard let self, let rules else { return }
+        self.subresourceRules = rules
+        self.propsDidUpdate()
+      }
+      return
+    }
     let store = WKWebsiteDataStore(forIdentifier: identifier)
     store.proxyConfigurations = proxies
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = store
+    if let subresourceRules {
+      configuration.userContentController.add(subresourceRules)
+    }
     configuration.allowsInlineMediaPlayback = true
     configuration.defaultWebpagePreferences.preferredContentMode = desktopSite ? .desktop : .mobile
     let webView = WKWebView(frame: bounds, configuration: configuration)
@@ -129,7 +146,26 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
     _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
   ) {
-    decisionHandler(navigationAction.shouldPerformDownload ? .download : .allow)
+    let mainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+    // WebKit loads a local address past the proxy, on the phone itself, so the host streams that page instead.
+    if let url = navigationAction.request.url, ProxiedBrowserLocalDestination.bypassesProxy(url) {
+      if mainFrame {
+        decisionHandler(.cancel)
+        // The handoff carries only the URL, so a form post would arrive at the host as a plain GET.
+        if (navigationAction.request.httpMethod ?? "GET").uppercased() == "GET" {
+          onLocalDestination(["url": url.absoluteString])
+        } else {
+          publishState(error: "a form that sends to a local address works only in the host's browser. Switch this tab to Stream.")
+        }
+        return
+      }
+      // A frame inside a proxied page would load on the phone; on the phone's network it is an ordinary frame.
+      if !direct {
+        decisionHandler(.cancel)
+        return
+      }
+    }
+    decisionHandler(navigationAction.shouldPerformDownload && mainFrame ? .download : .allow)
   }
 
   // WebKit draws pages, images, audio, video and PDFs itself; anything else it cannot show is saved instead of failing.
@@ -151,6 +187,15 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
     _ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload
   ) {
     download.delegate = self
+  }
+
+  // A redirect to a local address would leave the proxy, as a page load would.
+  func download(
+    _ download: WKDownload, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, decisionHandler: @escaping (WKDownload.RedirectPolicy) -> Void
+  ) {
+    let local = request.url.map(ProxiedBrowserLocalDestination.bypassesProxy) ?? true
+    decisionHandler(local ? .cancel : .allow)
   }
 
   func download(

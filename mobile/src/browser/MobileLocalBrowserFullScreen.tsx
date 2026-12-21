@@ -23,7 +23,7 @@ type Props = {
   onUrlChange?: (url: string) => void
   // Leaving full screen hands back the page the view was on.
   onClose: (url: string) => void
-  onStreamFromHost: () => void
+  onStreamFromHost: (url?: string) => void
 }
 
 /** A phone-drawn tab over the whole screen. */

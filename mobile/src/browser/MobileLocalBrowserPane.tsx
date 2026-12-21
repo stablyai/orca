@@ -32,8 +32,8 @@ type Props = {
   onViewModeChange: (mode: MobileBrowserViewMode) => void
   // Full screen is a separate view; this button opens or leaves it.
   fullScreen: MobileBrowserFullScreenToggle | null
-  // Switch this tab back to frames streamed from the host's browser.
-  onStreamFromHost: () => void
+  // Switch this tab back to frames streamed from the host's browser, at this page when given.
+  onStreamFromHost: (url?: string) => void
   onNetworkChange: (network: MobileLocalBrowserNetwork) => void
   onUrlChange: (url: string) => void
   onToast: (message: string, durationMs?: number) => void
@@ -117,6 +117,7 @@ export function MobileLocalBrowserPane({
             url={url}
             direct={network === 'phone'}
             desktopSite={viewMode === 'web'}
+            onLocalDestination={(event) => onStreamFromHost(event.nativeEvent.url)}
             onNavigationState={(event) => {
               const next = event.nativeEvent
               setNavigation(next)

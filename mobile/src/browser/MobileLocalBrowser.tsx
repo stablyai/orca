@@ -24,7 +24,7 @@ type Props = {
   fullScreen: ComponentProps<typeof MobileLocalBrowserPane>['fullScreen']
   // Shown until the saved network is read and, through the host, until the tunnel is up.
   pending: ReactNode
-  onStreamFromHost: () => void
+  onStreamFromHost: (url?: string) => void
   // The tunnel through the host failed; the phone's network still works.
   onHostTunnelFailed: (reason: string) => void
   onUrlChange?: (url: string) => void

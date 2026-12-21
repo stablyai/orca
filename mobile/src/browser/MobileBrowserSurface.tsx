@@ -6,6 +6,7 @@ import { useShellLocalBrowser } from '../platform/shell-local-browser'
 import { loadBrowserDrawing, type MobileBrowserDrawing } from '../storage/preferences'
 import type { MobileBrowserViewMode } from './screencast/browser-screencast-request-parameters'
 import { isBlankBrowserUrl, isPhoneDrawableBrowserUrl } from './pane-view/browser-url'
+import { isProxyBypassedBrowserUrl } from './pane-view/proxy-bypassed-url'
 import { mobileBrowserPaneStylesSheet } from './pane-view/mobile-browser-pane-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import {
@@ -50,8 +51,8 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   const [resume, setResume] = useState({ url: tab.url, generation: 0 })
   // The drawn tab's page when the user switched to streaming; the streamed pane sends the host page there first.
   const [handoffUrl, setHandoffUrl] = useState<string | null>(null)
-  // Host files and custom schemes cannot load on the phone, so those tabs stay streamed.
-  const drawable = isPhoneDrawableBrowserUrl(tab.url)
+  // Host files, custom schemes and local addresses (which WebKit loads past the proxy) stay streamed.
+  const drawable = isPhoneDrawableBrowserUrl(tab.url) && !isProxyBypassedBrowserUrl(tab.url)
   // A new tab opens blank and learns its address from the host a moment later; reopen the drawn tab there. The drawn
   // tab does not report where it went, so later addresses are the host's page moving, not the tab's first page. The
   // shell keeps a placed view open and decides itself, so the placed view is not reopened here.
@@ -87,6 +88,14 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
       }))
     }
     setPicked(next)
+  }
+  // The drawn tab refused a local address; the host's page opens there instead. That page cannot be drawn, so the
+  // stream has no drawing menu and with it no full-screen toggle: leave full screen rather than strand the user.
+  const streamAt = (url: string): void => {
+    setResume((current) => ({ ...current, url }))
+    setHandoffUrl(url)
+    setPicked('stream')
+    setFullScreen(false)
   }
   const toggleFullScreen: MobileBrowserFullScreenToggle = {
     active: fullScreen,
@@ -147,7 +156,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
         fullScreen={toggleFullScreen}
         // The proxy starts in milliseconds; streaming meanwhile would open a screencast only to drop it.
         pending={<View style={mobileBrowserPaneStyles.root} />}
-        onStreamFromHost={() => choose('stream')}
+        onStreamFromHost={(url) => (url ? streamAt(url) : choose('stream'))}
         onHostTunnelFailed={onHostTunnelFailed}
         onToast={onToast}
         {...(fullScreen

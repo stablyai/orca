@@ -283,7 +283,12 @@ export function useNativeLocalBrowser(
               onToggle: () => setFullScreen({ ...(live.current ?? placed), fromPlaced: true })
             }}
             pending={null}
-            onStreamFromHost={() => endPlaced('streamed')}
+            onStreamFromHost={(url) => {
+              if (url) {
+                updateLive({ url })
+              }
+              endPlaced('streamed')
+            }}
             onHostTunnelFailed={() => endPlaced('failed')}
             onToast={setToast}
           />
@@ -321,9 +326,13 @@ export function useNativeLocalBrowser(
             }
             setFullScreen(null)
           }}
-          onStreamFromHost={() => {
+          onStreamFromHost={(url) => {
             if (fullScreen.fromPlaced) {
-              endPlaced('streamedFullScreen')
+              if (url) {
+                updateLive({ url })
+              }
+              // A local address cannot be drawn, so its stream has no way back out of full screen.
+              endPlaced(url ? 'streamed' : 'streamedFullScreen')
             }
             setFullScreen(null)
           }}

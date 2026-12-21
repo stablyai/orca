@@ -91,7 +91,7 @@ public class OrcaProxiedBrowserModule: Module, ProxiedBrowserSocksServerDelegate
     Function("proxyClose") { (connection: Int) in self.onConnection(connection) { $0.close() } }
 
     View(OrcaProxiedBrowserView.self) {
-      Events("onNavigationState")
+      Events("onNavigationState", "onLocalDestination")
 
       Prop("proxyKey") { (view: OrcaProxiedBrowserView, value: String) in view.setProxyKey(value) }
       Prop("storeId") { (view: OrcaProxiedBrowserView, value: String) in view.setStoreId(value) }
