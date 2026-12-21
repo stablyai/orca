@@ -46,6 +46,13 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : typeof error === 'string' ? error : ''
 }
 
+/** Rethrows an offline-bridge refusal, which names its own way out; a generic catch would hide it. */
+export function rethrowWslBridgeOfflineRefusal(error: unknown): void {
+  if (wslBridgeOfflineRefusalDistro(error) !== null) {
+    throw error
+  }
+}
+
 /** The distro an offline-bridge refusal names (as spelled), matched by its code; null otherwise. */
 export function wslBridgeOfflineRefusalDistro(error: unknown): string | null {
   return wslBridgeOfflineRefusal(error)?.distro ?? null
