@@ -49,10 +49,13 @@ export const PI_RPC_BACKGROUND_COMMANDS_CHANNEL: PiRpcChildWorkChannel = {
 }
 
 const RESERVED_ID_PREFIXES = [PI_RPC_BACKGROUND_COMMANDS_CHANNEL.idPrefix]
+/** Ids this session listed, so a child's settled rows still name their spawn call after it leaves the roster. */
+const MAX_SEEN_IDS = 2 * PI_CHILD_WORK_ROSTER_MAX_ENTRIES
 
 /** Turns one roster status line into child-work edges; a child that leaves the roster has ended. */
 export class PiRpcChildWorkRoster {
   private live = new Set<string>()
+  private readonly seen = new Map<string, { spawnCallId?: string }>()
 
   constructor(
     private readonly deliver: (evidence: AgentChildWorkEvidence[]) => void,
@@ -79,6 +82,7 @@ export class PiRpcChildWorkRoster {
       }
       rows.set(row.id, row)
     }
+    this.remember(rows, roster?.[this.channel.field])
     const observedAt = Date.now()
     const evidence: AgentChildWorkEvidence[] = [...rows.values()].map((row) => ({
       type: 'live',
@@ -132,6 +136,16 @@ export class PiRpcChildWorkRoster {
     return true
   }
 
+  /** Whether this session's roster lists the child right now: only then may its progress draw it. */
+  isLive(id: string): boolean {
+    return this.live.has(id)
+  }
+
+  /** The parent's tool call that started the child, when its roster row named one. */
+  spawnCallOf(id: string): string | undefined {
+    return this.seen.get(id)?.spawnCallId
+  }
+
   /** Wire ids currently live on this channel, for the daemon's detached idle stop. */
   liveIds(): string[] {
     return [...this.live]
@@ -150,6 +164,34 @@ export class PiRpcChildWorkRoster {
   end(): void {
     if (this.clear()) {
       this.deliver([{ type: 'session-ended', observedAt: Date.now() }])
+    }
+  }
+
+  private remember(rows: ReadonlyMap<string, AgentSubagentSnapshot>, raw: unknown): void {
+    const spawnCalls = new Map<string, string>()
+    for (const row of Array.isArray(raw) ? raw : []) {
+      if (
+        isRecord(row) &&
+        typeof row.id === 'string' &&
+        rows.has(row.id) &&
+        isBoundedString(row.spawnCallId, AGENT_SUBAGENT_ID_MAX_LENGTH)
+      ) {
+        spawnCalls.set(row.id, row.spawnCallId)
+      }
+    }
+    for (const id of rows.keys()) {
+      const spawnCallId =
+        spawnCalls.get(id) ?? (this.live.has(id) ? this.seen.get(id)?.spawnCallId : undefined)
+      this.seen.delete(id)
+      this.seen.set(id, spawnCallId ? { spawnCallId } : {})
+    }
+    for (const id of this.seen.keys()) {
+      if (this.seen.size <= MAX_SEEN_IDS) {
+        break
+      }
+      if (!rows.has(id)) {
+        this.seen.delete(id)
+      }
     }
   }
 

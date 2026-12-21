@@ -20,7 +20,7 @@ const PI_NATIVE_CHAT_ENDED_RESERVE_BYTES =
 // Build retried/coalesced posts from the roster live at delivery.
 export function getPiSubagentSnapshotSourceLines(): string[] {
   return [
-    'type SubagentDetail = { agentType?: string; description?: string; startedAt: number; workflow?: boolean; parent?: string; registration?: object }',
+    'type SubagentDetail = { agentType?: string; description?: string; startedAt: number; workflow?: boolean; parent?: string; registration?: object; spawnCallId?: string }',
     'type SubagentRoster = { active: Set<string>; exited?: Set<string>; details?: Map<string, SubagentDetail>; waiting: boolean; ownsPane?: boolean; runGeneration?: number; endedRunGeneration?: number; completionPostedGeneration?: number; parked?: Map<string, Map<string, SubagentDetail>>; onEvent?: (event: unknown, forcedStatus?: string) => void; listener?: (event: unknown) => void; onRunnerExit?: (event: unknown) => void; runnerExitListener?: (event: unknown) => void; runnerExitCheck?: ReturnType<typeof setTimeout> | null; onRunnerExitSettled?: () => void; heldTurnRepostCheck?: ReturnType<typeof setTimeout> | null; lastChildEventAt?: number }',
     // Half the host body limit also bounds roster JSON structure tokens.
     `const HOOK_BODY_BUDGET_BYTES = ${Math.floor(HOOK_REQUEST_MAX_BYTES / 2)}`,
@@ -52,7 +52,7 @@ export function getPiSubagentSnapshotSourceLines(): string[] {
     '}',
     '',
     // Payload truncation must not discard active children from ownership tracking.
-    'function subagentPayload(byteBudget: number, maxEntries = Infinity, idFilter?: (id: string) => boolean): Record<string, unknown> {',
+    'function subagentPayload(byteBudget: number, maxEntries = Infinity, idFilter?: (id: string) => boolean, withSpawnCall = false): Record<string, unknown> {',
     '  if (!subagentRoster) return {}',
     '  const subagents: Record<string, unknown>[] = []',
     '  let bytes = SUBAGENTS_FIELD_BYTES',
@@ -63,7 +63,9 @@ export function getPiSubagentSnapshotSourceLines(): string[] {
     '    const detail = subagentRoster.details?.get(id)',
     `    const agentType = subagentPreview(detail?.agentType, ${AGENT_TYPE_MAX_LENGTH})`,
     `    const description = subagentPreview(detail?.description, ${AGENT_STATUS_TOOL_INPUT_MAX_LENGTH})`,
-    "    const subagent = { id, state: 'working', startedAt: detail?.startedAt ?? 0, ...(agentType ? { agentType } : {}), ...(description ? { description } : {}) }",
+    // Native chat reads the spawning call to show the task; the hook body predates the field.
+    '    const spawnCallId = withSpawnCall && detail?.spawnCallId && isNativeChatSubagentId(detail.spawnCallId) ? detail.spawnCallId : undefined',
+    "    const subagent = { id, state: 'working', startedAt: detail?.startedAt ?? 0, ...(agentType ? { agentType } : {}), ...(description ? { description } : {}), ...(spawnCallId ? { spawnCallId } : {}) }",
     '    const rowBytes = Buffer.byteLength(JSON.stringify(subagent)) + (subagents.length > 0 ? 1 : 0)',
     '    if (bytes + rowBytes > byteBudget) continue',
     '    bytes += rowBytes',
@@ -89,7 +91,7 @@ export function getPiSubagentSnapshotSourceLines(): string[] {
     '    nativeChatPublishQueued = false',
     '    const pendingEndings = new Map(nativeChatEndings)',
     '    nativeChatEndings.clear()',
-    '    const subagents = (subagentPayload(NATIVE_CHAT_SUBAGENTS_BUDGET_BYTES, NATIVE_CHAT_ROSTER_MAX_ENTRIES, isNativeChatSubagentId).subagents as { id: string }[] | undefined) ?? []',
+    '    const subagents = (subagentPayload(NATIVE_CHAT_SUBAGENTS_BUDGET_BYTES, NATIVE_CHAT_ROSTER_MAX_ENTRIES, isNativeChatSubagentId, true).subagents as { id: string }[] | undefined) ?? []',
     '    const nextLive = new Set(subagents.map((row) => row.id))',
     '    const baseText = JSON.stringify({ subagents })',
     '    let bytes = Buffer.byteLength(baseText)',
@@ -241,7 +243,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind): string[]
     "  const readLabel = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value : undefined",
     '  lifecycleState.onEvent = (event: unknown, forcedStatus?: string): void => {',
     "    if (!event || typeof event !== 'object') return",
-    '    const record = event as { id?: unknown; runId?: unknown; agent?: unknown; description?: unknown; workflowKey?: unknown; mode?: unknown; parentWorkflowRunId?: unknown; success?: unknown; state?: unknown }',
+    '    const record = event as { id?: unknown; runId?: unknown; agent?: unknown; description?: unknown; workflowKey?: unknown; mode?: unknown; parentWorkflowRunId?: unknown; success?: unknown; state?: unknown; toolCallId?: unknown }',
     "    const id = typeof record.id === 'string' && record.id ? record.id : typeof record.runId === 'string' ? record.runId : ''",
     '    const status = forcedStatus ?? (event as { status?: unknown }).status',
     '    if (!id) return',
@@ -250,7 +252,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind): string[]
     "    if (status === 'started') {",
     '      lifecycleState.active.add(id)',
     // Use labels/step keys because pi-subagents redacts task prompts; keys and OMP's named ids distinguish same-agent siblings.
-    "      if (!subagentDetails.has(id)) subagentDetails.set(id, { agentType: readLabel(record.agent), description: readLabel(record.description) ?? readLabel(record.workflowKey) ?? (isOmpRuntime() ? id : undefined), startedAt: Date.now(), workflow: record.mode === 'workflow', parent: readLabel(record.parentWorkflowRunId), registration })",
+    "      if (!subagentDetails.has(id)) subagentDetails.set(id, { agentType: readLabel(record.agent), description: readLabel(record.description) ?? readLabel(record.workflowKey) ?? (isOmpRuntime() ? id : undefined), startedAt: Date.now(), workflow: record.mode === 'workflow', parent: readLabel(record.parentWorkflowRunId), registration, spawnCallId: readLabel(record.toolCallId) })",
     '      nativeChatRosterChanged()',
     '      syncHeldTurnRepostCheck()',
     // Pi reopens only posted completions; earlier children must preserve the idle check.
