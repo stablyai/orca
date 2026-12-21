@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildBrowserImportSourceOptions,
   defaultBrowserImportSourceOption,
+  effectiveImportCategories,
   resolveActiveOrcaProfileAccountEmail,
   type DetectedImportBrowser
 } from './browser-data-import-model'
@@ -175,5 +176,21 @@ describe('defaultBrowserImportSourceOption', () => {
       defaultBrowserImportSourceOption(firefoxOnly, options, 'alex@example.com')?.profileDirectory
     ).toBe('default-release')
     expect(defaultBrowserImportSourceOption([], [], 'alex@example.com')).toBeNull()
+  })
+})
+
+describe('effectiveImportCategories', () => {
+  it('enables Chromium-only categories for Dia', () => {
+    expect(
+      effectiveImportCategories(
+        { passwords: true, cookies: true, history: true, extensions: true },
+        'dia'
+      )
+    ).toEqual({
+      passwords: true,
+      cookies: true,
+      history: true,
+      extensions: true
+    })
   })
 })

@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { detectInstalledBrowserByFamily } from './browser-cookie-detection'
 import { discoverChromiumProfiles } from './browser-cookie-source-profiles'
 
+const originalPlatform = process.platform
 let sandbox: string
+
+function setPlatform(platform: NodeJS.Platform): void {
+  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+}
 
 function chromeRoot(): string {
   if (process.platform === 'darwin') {
@@ -25,7 +30,7 @@ function writeLocalState(root: string, payload: unknown): void {
 function createChromiumProfile(
   root: string,
   directory: string,
-  files: { cookies?: boolean; loginData?: boolean } = { cookies: true }
+  files: { cookies?: boolean; loginData?: boolean; history?: boolean } = { cookies: true }
 ): void {
   const dir = join(root, directory)
   mkdirSync(dir, { recursive: true })
@@ -35,6 +40,9 @@ function createChromiumProfile(
   }
   if (files.loginData) {
     writeFileSync(join(dir, 'Login Data'), '')
+  }
+  if (files.history) {
+    writeFileSync(join(dir, 'History'), '')
   }
 }
 
@@ -46,6 +54,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setPlatform(originalPlatform)
   vi.unstubAllEnvs()
   rmSync(sandbox, { recursive: true, force: true })
 })
@@ -131,5 +140,53 @@ describe('detectInstalledBrowserByFamily (Chromium)', () => {
       requireCookies: false
     })
     expect(withoutCookiesRequired?.selectedProfile).toBe('Profile 1')
+  })
+
+  it('detects Dia on macOS with Keychain metadata, profiles, and history-only fallback', async () => {
+    setPlatform('darwin')
+    const root = join(sandbox, 'Library', 'Application Support', 'Dia', 'User Data')
+    writeLocalState(root, {
+      profile: {
+        info_cache: {
+          Default: { name: 'Personal' },
+          'Profile 1': { name: 'Work', user_name: 'alex@example.com' }
+        },
+        last_used: 'Profile 1'
+      }
+    })
+    createChromiumProfile(root, 'Default', { cookies: true, history: true })
+    createChromiumProfile(root, 'Profile 1', { cookies: true, history: true })
+
+    const detected = await detectInstalledBrowserByFamily('dia')
+
+    expect(detected).toMatchObject({
+      family: 'dia',
+      label: 'Dia',
+      keychainService: 'Dia Safe Storage',
+      keychainAccount: 'Dia',
+      selectedProfile: 'Profile 1'
+    })
+    expect(detected?.profiles.map((p) => p.directory)).toEqual(['Default', 'Profile 1'])
+
+    rmSync(join(root, 'Default'), { recursive: true, force: true })
+    rmSync(join(root, 'Profile 1', 'Network'), { recursive: true, force: true })
+
+    expect(await detectInstalledBrowserByFamily('dia')).toBeNull()
+    const historyOnly = await detectInstalledBrowserByFamily('dia', { requireCookies: false })
+    expect(historyOnly).toMatchObject({
+      family: 'dia',
+      label: 'Dia',
+      keychainService: 'Dia Safe Storage',
+      keychainAccount: 'Dia',
+      selectedProfile: 'Profile 1'
+    })
+    expect(historyOnly?.profiles.map((p) => p.directory)).toEqual(['Profile 1'])
+  })
+
+  it('does not detect Dia on non-macOS platforms', async () => {
+    setPlatform('linux')
+    expect(await detectInstalledBrowserByFamily('dia')).toBeNull()
+    setPlatform('win32')
+    expect(await detectInstalledBrowserByFamily('dia')).toBeNull()
   })
 })

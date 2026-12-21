@@ -84,6 +84,13 @@ export const CHROMIUM_BROWSERS: ChromiumBrowserDef[] = [
     macRoot: 'Arc/User Data'
   },
   {
+    family: 'dia',
+    label: 'Dia',
+    keychainService: 'Dia Safe Storage',
+    keychainAccount: 'Dia',
+    macRoot: 'Dia/User Data'
+  },
+  {
     family: 'brave',
     label: 'Brave',
     keychainService: 'Brave Safe Storage',

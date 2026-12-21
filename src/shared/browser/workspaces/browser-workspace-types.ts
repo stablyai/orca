@@ -146,6 +146,7 @@ export type BrowserSessionProfileSource = {
     | 'chromium'
     | 'brave'
     | 'arc'
+    | 'dia'
     | 'edge'
     | 'firefox'
     | 'safari'

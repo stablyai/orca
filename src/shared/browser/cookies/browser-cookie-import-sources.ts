@@ -4,6 +4,7 @@ const CHROMIUM_COOKIE_IMPORT_SOURCES = [
   { label: 'Google Chrome', mac: true, win: true, linux: true },
   { label: 'Microsoft Edge', mac: true, win: true, linux: true },
   { label: 'Arc', mac: true, win: false, linux: false },
+  { label: 'Dia', mac: true, win: false, linux: false },
   { label: 'Brave', mac: true, win: true, linux: true },
   { label: 'Chromium', mac: true, win: true, linux: true },
   { label: 'Comet', mac: true, win: true, linux: false },

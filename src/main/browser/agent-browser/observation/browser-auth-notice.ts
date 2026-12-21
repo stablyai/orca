@@ -28,6 +28,7 @@ const BROWSER_FAMILY_LABELS: Partial<Record<BrowserSessionProfileSource['browser
     chromium: 'Chromium',
     brave: 'Brave',
     arc: 'Arc',
+    dia: 'Dia',
     edge: 'Edge',
     firefox: 'Firefox',
     safari: 'Safari',
