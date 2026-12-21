@@ -196,7 +196,12 @@ export const pluginChatLinkContributionSchema = lazyZodSchema(() =>
       ),
       title: safePluginDisplayText(z.string().max(64))
         .optional()
-        .meta(pluginFieldDoc('What the links stand for, shown on the plugin page.', SINCE))
+        .meta(
+          pluginFieldDoc(
+            'What the links stand for, for people reading the manifest; Orca does not show it yet.',
+            SINCE
+          )
+        )
     })
     .strict()
     .meta({
