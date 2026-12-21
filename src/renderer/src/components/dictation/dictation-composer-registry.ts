@@ -16,6 +16,7 @@ export type DictationComposerTarget = RegisteredComposerTarget & {
 const composerTargets = new WeakMap<HTMLElement, RegisteredComposerTarget>()
 const composerElementsByScope = new Map<string, HTMLElement>()
 const composerTargetListeners = new Set<() => void>()
+const dictatedRoots = new WeakSet<HTMLElement>()
 // Weak, so it lasts only as long as the one running dictation holds its target.
 let followedTarget: WeakRef<DictationComposerTarget> | null = null
 let notifyQueued = false
@@ -36,6 +37,12 @@ function notifyComposerTargetListeners(): void {
 
 export function followDictationDraft(target: DictationComposerTarget): void {
   followedTarget = new WeakRef(target)
+  dictatedRoots.add(target.root)
+}
+
+/** Whether a dictation was ever aimed at this element, even one whose words never landed. */
+export function wasDictatedInto(root: HTMLElement | null): boolean {
+  return root !== null && dictatedRoots.has(root)
 }
 
 /** The draft under `from` is now under `to`, or was discarded (null). */
