@@ -11,7 +11,7 @@ import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { reconcileAppRailPreview } from '@/store/slices/ui/app-rail-preview-preferences'
-import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { openSkillsAfterSettings } from '@/runtime/window-ownership/open-skills-after-settings'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
@@ -67,20 +67,8 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
   unsubs.push(window.api.ui.onOpenSettings(openSettingsFromShortcut))
   registerMobilePairingIpcBridge(unsubs)
 
-  // A cold-start link can arrive before the profile's availability is known.
-  const openSkillShare = (shareId: string): void => {
-    if (useAppStore.getState().settings) {
-      appStoreActions.openSkillShare(shareId)
-      return
-    }
-    const unsubscribe = subscribeAppStoreKeys(['settings'], () => {
-      if (useAppStore.getState().settings) {
-        unsubscribe()
-        appStoreActions.openSkillShare(shareId)
-      }
-    })
-    unsubs.push(unsubscribe)
-  }
+  const openSkillShare = (shareId: string): void =>
+    openSkillsAfterSettings(unsubs, () => appStoreActions.openSkillShare(shareId))
   const unsubscribeOpenSkillShare = window.api.ui.onOpenSkillShare?.(openSkillShare)
   if (unsubscribeOpenSkillShare) {
     unsubs.push(unsubscribeOpenSkillShare)
