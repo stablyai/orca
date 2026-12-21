@@ -219,6 +219,11 @@ export function MobileTerminalDirectionPad({
         activePressRef.current = false
         scheduleIdleDim()
         base.onPressOut?.(event)
+      },
+      onPress: (event) => {
+        wakePad()
+        base.onPress?.(event)
+        scheduleIdleDim()
       }
     }
   }
