@@ -6,7 +6,10 @@ import {
   type BotChatAppLinks,
   type ChatAppSource
 } from '../../shared/connectors/chat-app-registry'
+import { botNameLine } from '../../shared/bots/bot-rules-update-text'
 import { buildNonSlackChatAppLines } from './bot-preamble-chat-apps'
+
+export { botNameLine }
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   botMemoryOmittedNote,
@@ -159,11 +162,6 @@ export function quotedBotMemory(memory: string | null, cap = BOT_MEMORY_INDEX_LI
 /** An automation on its own agent, or a chat started on another, runs on its record's agent. */
 export function botSessionAgent(botAgent: BotAgent, provider: string | undefined): BotAgent {
   return provider && isBotAgent(provider) ? provider : botAgent
-}
-
-/** The line that states the bot's name, shared between the launch prompt and a rename update. */
-export function botNameLine(name: string): string {
-  return `Your name is ${name}. If SOUL.md names you differently, use ${name}.`
 }
 
 export type BotRulesOwner = Pick<Bot, 'name'> & BotChatAppLinks

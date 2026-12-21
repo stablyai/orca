@@ -3,28 +3,18 @@
 // turn under that build, and a rename on the next turn of each chat.
 
 import type { BotAgent } from '../../shared/bot-types'
+import { formatBotRulesText, formatBotRulesUpdate } from '../../shared/bots/bot-rules-update-text'
 import { botConnectedChatApps, type ChatAppSource } from '../../shared/connectors/chat-app-registry'
 import type { StructuredAgentSessionTurnContextPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
-import { botNameLine, botRulesBlock, type BotRulesOwner } from './bot-preamble'
+import { botRulesBlock, type BotRulesOwner } from './bot-preamble'
 
 // Bumped when stored keys stop vouching for contexts; v2: resumed Claude kept its first prompt.
 const KEY_VERSION = 'v2'
 
-/** What an update sends: the launch prompt's name line, then the block. */
-const rulesText = ({ block, name }: { block: string; name: string }): string =>
-  `${botNameLine(name)}\n\n${block}`
-
 /** The key a session's receipt stores for what an update sends. */
 export const botRulesKey = (rules: { block: string; name: string }): string =>
-  fingerprint(`${KEY_VERSION}\n${rulesText(rules)}`)
-
-const COPY =
-  '[Orca rules update: your name and the Orca instructions below replace all earlier Orca instructions (its Tools and Rules sections, or everything before SOUL.md); SOUL.md, MEMORY.md and the request are unchanged.]'
-
-/** Turn-text prefix production sends when a running chat's rules block or name changes. */
-export const formatBotRulesUpdate = (rules: { block: string; name: string }): string =>
-  `${COPY}\n\n${rulesText(rules)}`
+  fingerprint(`${KEY_VERSION}\n${formatBotRulesText(rules)}`)
 
 /** What a launch knows of the block. */
 export type BotLaunchedRules = {
