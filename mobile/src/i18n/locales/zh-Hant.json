@@ -3168,7 +3168,22 @@
     "feed": {
       "nothingNeedsYou": "目前沒有需要你處理的事項",
       "finishedInSessions": "已完成的工作在「工作階段」中。",
-      "moreInSessions": "「工作階段」中還有 {{count}} 個"
+      "moreInSessions": "「工作階段」中還有 {{count}} 個",
+      "ask": {
+        "question": "有問題要問你",
+        "waiting": "正在等你",
+        "plan": "計畫等待你審閱",
+        "runProgram": "想執行 {{program}}",
+        "runCommand": "想執行指令",
+        "browser": "想使用瀏覽器",
+        "editFile": "想編輯 {{file}}",
+        "editFiles": "想編輯檔案",
+        "readFile": "想讀取 {{file}}",
+        "lookThrough": "想查看檔案",
+        "webSearch": "想搜尋網路",
+        "openSite": "想開啟 {{site}}",
+        "useTool": "想使用 {{tool}}"
+      }
     }
   },
   "hooks": {

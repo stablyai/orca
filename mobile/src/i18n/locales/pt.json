@@ -3251,7 +3251,22 @@
     "feed": {
       "nothingNeedsYou": "Nada precisa de você",
       "finishedInSessions": "O trabalho concluído está em Sessões.",
-      "moreInSessions": "Mais {{count}} em Sessões"
+      "moreInSessions": "Mais {{count}} em Sessões",
+      "ask": {
+        "question": "Tem uma pergunta para você",
+        "waiting": "Esperando por você",
+        "plan": "Plano pronto para sua revisão",
+        "runProgram": "Quer executar {{program}}",
+        "runCommand": "Quer executar um comando",
+        "browser": "Quer usar o navegador",
+        "editFile": "Quer editar {{file}}",
+        "editFiles": "Quer editar arquivos",
+        "readFile": "Quer ler {{file}}",
+        "lookThrough": "Quer examinar arquivos",
+        "webSearch": "Quer pesquisar na web",
+        "openSite": "Quer abrir {{site}}",
+        "useTool": "Quer usar {{tool}}"
+      }
     }
   },
   "hooks": {

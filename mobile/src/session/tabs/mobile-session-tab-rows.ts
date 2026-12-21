@@ -153,7 +153,7 @@ export const isPathTitle = (title: string) =>
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 // Question tools wait for an answer, not a permission; Copilot reports its ask_user as blocked.
-const isQuestionTool = (toolName: string | undefined) =>
+export const isQuestionTool = (toolName: string | undefined) =>
   isAskUserQuestionTool(toolName) ||
   toolName === CODEX_ASYNC_QUESTION_TOOL ||
   toolName === OMP_ASK_TOOL ||

@@ -13,7 +13,6 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { AgentListSection } from './agent-list-model'
 import { rowNeedsYou, type AgentListRow } from './agent-list-rows'
 import { useAgentAge } from './presentation/AgentRelativeTime'
-import { agentListPreview } from './agent-list-row-text'
 
 /** A Simple session row's text: the name with the agent's mark, then where and when, then its workers. */
 export function MobileAgentSimpleRowContent(props: {
@@ -187,8 +186,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   needYou: { color: colors.agentQuestionText }
 }))
 
-/** Feed's grey line: `ask` shows what a waiting row asks, `place` its project before the chat. */
-export type FeedLine = 'ask' | 'place'
+/** Feed's grey line: what a waiting row asks, in Feed's own words, or `place`: its project before the chat. */
+export type FeedLine = { ask: string } | 'place'
 
 export type SimpleSessionLines = {
   title: string
@@ -212,7 +211,7 @@ export function simpleSessionLines(
 ): SimpleSessionLines {
   const place = [row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') || null
   // On Feed a waiting row's grey line is what it asks; on a working row it leads with the project.
-  const ask = feedLine === 'ask' ? agentListPreview(row.entry.agent, 'needs-you', row.title) : ''
+  const ask = typeof feedLine === 'object' ? feedLine.ask : ''
   if (row.entry.bot) {
     const detail = ask || botLatestRequestLine(row.entry.agent) || null
     return { title: row.title, chatTitle: true, detail, place }

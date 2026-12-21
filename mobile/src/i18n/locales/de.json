@@ -3172,7 +3172,22 @@
     "feed": {
       "nothingNeedsYou": "Nichts benötigt dich",
       "finishedInSessions": "Abgeschlossenes findest du unter Sitzungen.",
-      "moreInSessions": "{{count}} weitere unter Sitzungen"
+      "moreInSessions": "{{count}} weitere unter Sitzungen",
+      "ask": {
+        "question": "Hat eine Frage an dich",
+        "waiting": "Wartet auf dich",
+        "plan": "Plan wartet auf deine Prüfung",
+        "runProgram": "Möchte {{program}} ausführen",
+        "runCommand": "Möchte einen Befehl ausführen",
+        "browser": "Möchte den Browser verwenden",
+        "editFile": "Möchte {{file}} bearbeiten",
+        "editFiles": "Möchte Dateien bearbeiten",
+        "readFile": "Möchte {{file}} lesen",
+        "lookThrough": "Möchte Dateien durchsuchen",
+        "webSearch": "Möchte im Web suchen",
+        "openSite": "Möchte {{site}} öffnen",
+        "useTool": "Möchte {{tool}} verwenden"
+      }
     }
   },
   "hooks": {

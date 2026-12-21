@@ -3168,7 +3168,22 @@
     "feed": {
       "nothingNeedsYou": "확인이 필요한 항목이 없습니다",
       "finishedInSessions": "완료된 작업은 세션에 있습니다.",
-      "moreInSessions": "세션에 {{count}}개 더"
+      "moreInSessions": "세션에 {{count}}개 더",
+      "ask": {
+        "question": "질문이 있습니다",
+        "waiting": "응답을 기다리는 중",
+        "plan": "계획 검토 대기 중",
+        "runProgram": "{{program}} 실행 요청",
+        "runCommand": "명령 실행 요청",
+        "browser": "브라우저 사용 요청",
+        "editFile": "{{file}} 편집 요청",
+        "editFiles": "파일 편집 요청",
+        "readFile": "{{file}} 읽기 요청",
+        "lookThrough": "파일 살펴보기 요청",
+        "webSearch": "웹 검색 요청",
+        "openSite": "{{site}} 열기 요청",
+        "useTool": "{{tool}} 사용 요청"
+      }
     }
   },
   "hooks": {

@@ -1103,7 +1103,22 @@
     "feed": {
       "nothingNeedsYou": "Nothing needs you",
       "finishedInSessions": "Finished work is in Sessions.",
-      "moreInSessions": "{{count}} more in Sessions"
+      "moreInSessions": "{{count}} more in Sessions",
+      "ask": {
+        "question": "Has a question for you",
+        "waiting": "Waiting for you",
+        "plan": "Plan ready for your review",
+        "runProgram": "Wants to run {{program}}",
+        "runCommand": "Wants to run a command",
+        "browser": "Wants to use the browser",
+        "editFile": "Wants to edit {{file}}",
+        "editFiles": "Wants to edit files",
+        "readFile": "Wants to read {{file}}",
+        "lookThrough": "Wants to look through files",
+        "webSearch": "Wants to search the web",
+        "openSite": "Wants to open {{site}}",
+        "useTool": "Wants to use {{tool}}"
+      }
     }
   },
   "hooks": {

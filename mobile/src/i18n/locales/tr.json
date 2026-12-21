@@ -3172,7 +3172,22 @@
     "feed": {
       "nothingNeedsYou": "Sizi bekleyen bir şey yok",
       "finishedInSessions": "Tamamlanan işler Oturumlar'da.",
-      "moreInSessions": "Oturumlar'da {{count}} tane daha"
+      "moreInSessions": "Oturumlar'da {{count}} tane daha",
+      "ask": {
+        "question": "Size bir sorusu var",
+        "waiting": "Sizi bekliyor",
+        "plan": "Plan incelemenizi bekliyor",
+        "runProgram": "{{program}} çalıştırmak istiyor",
+        "runCommand": "Bir komut çalıştırmak istiyor",
+        "browser": "Tarayıcıyı kullanmak istiyor",
+        "editFile": "{{file}} dosyasını düzenlemek istiyor",
+        "editFiles": "Dosyaları düzenlemek istiyor",
+        "readFile": "{{file}} dosyasını okumak istiyor",
+        "lookThrough": "Dosyalara göz atmak istiyor",
+        "webSearch": "Web'de arama yapmak istiyor",
+        "openSite": "{{site}} adresini açmak istiyor",
+        "useTool": "{{tool}} kullanmak istiyor"
+      }
     }
   },
   "hooks": {

@@ -3,6 +3,8 @@ import { memo, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { rowNeedsYou, type AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRow, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
+import type { FeedLine } from '../agents/MobileAgentSimpleRowContent'
+import { feedAskLine } from './feed-ask-line'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -38,7 +40,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   const working = props.rows.filter((row) => !rowNeedsYou(row))
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   const nameDesktop = props.hosts.length > 1
-  const row = (agent: AgentListRow, feedLine: 'ask' | 'place') => (
+  const row = (agent: AgentListRow, feedLine: FeedLine) => (
     <MobileAgentListRow
       key={agent.key}
       row={agent}
@@ -76,7 +78,9 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             }}
             first={props.first}
           />
-          {asks.slice(0, FEED_ASKS_SHOWN).map((agent) => row(agent, 'ask'))}
+          {asks
+            .slice(0, FEED_ASKS_SHOWN)
+            .map((agent) => row(agent, { ask: feedAskLine(agent.entry.agent, t) }))}
         </>
       ) : props.pending ? null : (
         <View style={styles.calm}>
