@@ -39,6 +39,11 @@ export function isDirectChildOfFolder(candidate: string, parent: string): boolea
   )
 }
 
+/** Two spellings of the same local folder, compared like `isDirectChildOfFolder`. */
+export function localFolderPathsEqual(a: string, b: string): boolean {
+  return comparableFolderPath(a) === comparableFolderPath(b)
+}
+
 export const lookupFolderWorkspace = (
   store: Pick<RuntimeStore, 'getFolderWorkspace' | 'getFolderWorkspaces'>,
   id: string

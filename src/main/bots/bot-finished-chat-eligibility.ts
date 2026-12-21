@@ -20,6 +20,7 @@ import {
   isHeldInChatTab
 } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   readAgentSessionRecordStore,
@@ -27,7 +28,10 @@ import {
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   isLocalBotHomeDirectory,
-  lookupFolderWorkspace
+  listedBotHomePaths,
+  localFolderPathsEqual,
+  lookupFolderWorkspace,
+  resolveChatHistoryBotsRoot
 } from '../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import type { LookAroundRun } from './bot-background-run-history'
 import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run-records'
@@ -126,6 +130,23 @@ function readRuntimeStore(runtime: Partial<Pick<OrcaRuntimeService, 'requireStor
   }
 }
 
+/** A surviving folder workspace still counts as a deleted bot's home when it is an unclaimed
+ *  local bot-home directory: the bot record is gone but its workspace row was not cleaned up. */
+function isUnclaimedBotHomeWorkspace(
+  store: RuntimeStore,
+  workspace: { folderPath: string },
+  botsRoot?: string | null
+): boolean {
+  const root = resolveChatHistoryBotsRoot(botsRoot)
+  return (
+    root !== null &&
+    isLocalBotHomeDirectory(workspace.folderPath, root) &&
+    !listedBotHomePaths(store, root).some((home) =>
+      localFolderPathsEqual(home, workspace.folderPath)
+    )
+  )
+}
+
 function isDeletedBotOrphanChat(
   runtime: Partial<Pick<OrcaRuntimeService, 'requireStore' | 'lookAround'>>,
   liveBotWorkspaceIds: ReadonlySet<string>,
@@ -146,16 +167,21 @@ function isDeletedBotOrphanChat(
     return false
   }
   const store = readRuntimeStore(runtime)
+  if (!store || (!store.getFolderWorkspace && !store.getFolderWorkspaces)) {
+    return false
+  }
   if (
-    !store ||
-    (!store.getFolderWorkspace && !store.getFolderWorkspaces) ||
-    (liveFolderIds
-      ? liveFolderIds.has(parsed.folderWorkspaceId)
-      : lookupFolderWorkspace(store, parsed.folderWorkspaceId) !== undefined) ||
     (store.getBotsIncludingPending?.() ?? store.getBots?.() ?? []).some(
       (bot) => bot.folderWorkspaceId === parsed.folderWorkspaceId
     )
   ) {
+    return false
+  }
+  const workspace = lookupFolderWorkspace(store, parsed.folderWorkspaceId)
+  const workspaceGone = liveFolderIds
+    ? !liveFolderIds.has(parsed.folderWorkspaceId)
+    : workspace === undefined
+  if (!workspaceGone && !(workspace && isUnclaimedBotHomeWorkspace(store, workspace, botsRoot))) {
     return false
   }
   return (
