@@ -97,16 +97,18 @@ function expandToRgba(
   return rgba
 }
 
-function makePngChunk(type: string, data: Uint8Array): Uint8Array {
-  const chunk = new Uint8Array(12 + data.length)
-  const view = new DataView(chunk.buffer)
+const PNG_CHUNK_OVERHEAD = 12
+
+function writePngChunk(out: Uint8Array, offset: number, type: string, data: Uint8Array): number {
+  const chunk = out.subarray(offset, offset + PNG_CHUNK_OVERHEAD + data.length)
+  const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength)
   view.setUint32(0, data.length, false)
   for (let i = 0; i < 4; i++) {
     chunk[4 + i] = type.charCodeAt(i)
   }
   chunk.set(data, 8)
   view.setUint32(8 + data.length, crc32(chunk.subarray(4, 8 + data.length)) >>> 0, false)
-  return chunk
+  return offset + chunk.length
 }
 
 /** Decodes an 8-bit non-interlaced PNG buffer into tightly packed RGBA bytes. */
@@ -220,13 +222,13 @@ export function encodePngRgba(width: number, height: number, rgba: Uint8Array): 
   ihdrData[8] = 8
   ihdrData[9] = 6
 
-  const ihdr = makePngChunk('IHDR', ihdrData)
-  const idat = makePngChunk('IDAT', deflateSync(filtered, { level: 3 }))
-  const iend = makePngChunk('IEND', new Uint8Array(0))
-  const out = new Uint8Array(PNG_SIGNATURE.length + ihdr.length + idat.length + iend.length)
+  const idatData = deflateSync(filtered, { level: 3 })
+  const out = new Uint8Array(
+    PNG_SIGNATURE.length + 3 * PNG_CHUNK_OVERHEAD + ihdrData.length + idatData.length
+  )
   out.set(PNG_SIGNATURE, 0)
-  out.set(ihdr, PNG_SIGNATURE.length)
-  out.set(idat, PNG_SIGNATURE.length + ihdr.length)
-  out.set(iend, PNG_SIGNATURE.length + ihdr.length + idat.length)
+  const idatOffset = writePngChunk(out, PNG_SIGNATURE.length, 'IHDR', ihdrData)
+  const iendOffset = writePngChunk(out, idatOffset, 'IDAT', idatData)
+  writePngChunk(out, iendOffset, 'IEND', new Uint8Array(0))
   return out
 }

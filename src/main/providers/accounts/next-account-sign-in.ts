@@ -11,6 +11,7 @@ import {
   isSameClaudeLogin,
   readClaudeFolderLoginAsync
 } from '../../claude-accounts/sign-in/claude-account-folder'
+import { isClaudeFolderLoginForAccount } from '../../claude-accounts/selection/observed-claude-managed-login'
 import { CodexManagedHomePath } from '../../codex-accounts/managed-homes/codex-managed-home-path'
 import {
   codexAuthMatchesManagedAccount,
@@ -90,7 +91,10 @@ export function claudeRecoveryLogin(
     const login = await readIdentity(profileHome)
     const home = login ? profileHome : systemHome
     const identity = login ?? (await (systemLogin ??= readIdentity(systemHome)))
-    if (!identity || !isSameClaudeLogin(identity, account)) {
+    const matches = login
+      ? isClaudeFolderLoginForAccount(router.savedAccounts(), account, login)
+      : Boolean(identity && isSameClaudeLogin(identity, account))
+    if (!matches) {
       return { home: profileHome, covered: false }
     }
     const checkLogin = () =>
