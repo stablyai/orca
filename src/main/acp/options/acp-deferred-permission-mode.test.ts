@@ -589,7 +589,7 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
   async function openReopenedHermes(
     initialNativeMode: string,
     wantedMode: 'ask' | 'full-access',
-    adopted = false
+    adopted?: 'import' | 'repick'
   ) {
     let busy = false
     let reopened = false
@@ -731,22 +731,33 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
     reopened = true
     busy = true
     const restFence = rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
-    const setOp = hostTestOperationId()
-    const switched = await rig.host.setOption(QUEUED_RIG_CALLER, {
-      envelope: {
-        sessionId: HOST_TEST_SESSION,
-        clientOperationId: setOp,
-        expectedRuntimeFence: restFence,
-        payloadFingerprint: computeAgentSessionPayloadFingerprint({
-          method: 'agentSession.setOption',
+    const pick = async (value: string) => {
+      const switched = await rig.host.setOption(QUEUED_RIG_CALLER, {
+        envelope: {
           sessionId: HOST_TEST_SESSION,
-          fields: { key: 'permissionMode', value: wantedMode }
-        })
-      },
-      key: 'permissionMode',
-      value: wantedMode
-    })
-    expect(switched).toMatchObject({ ok: true })
+          clientOperationId: hostTestOperationId(),
+          expectedRuntimeFence: rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
+          payloadFingerprint: computeAgentSessionPayloadFingerprint({
+            method: 'agentSession.setOption',
+            sessionId: HOST_TEST_SESSION,
+            fields: { key: 'permissionMode', value }
+          })
+        },
+        key: 'permissionMode',
+        value
+      })
+      expect(switched).toMatchObject({ ok: true })
+    }
+    await pick(wantedMode)
+    if (adopted === 'repick') {
+      const open = router.open
+      router.open = async (input) => {
+        const result = await open(input)
+        await pick('ask')
+        await pick('full-access')
+        return result
+      }
+    }
     const attach = await rig.host.attach(
       QUEUED_RIG_CALLER,
       hostTestAttachParams(restFence, {
@@ -779,7 +790,7 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
   }
 
   it('sends in Ask without reapplying a stored grant to an adopted Hermes session', async () => {
-    const chat = await openReopenedHermes('ask', 'full-access', true)
+    const chat = await openReopenedHermes('ask', 'full-access', 'import')
     expect(chat.rig.store.getRecord(HOST_TEST_SESSION)?.permissionMode).toBe('ask')
     expect(chat.adapter.runningPermissionMode(HOST_TEST_SESSION)).toBe('ask')
     const send = chat.rig.send('Next turn.', undefined, { fence: chat.fence })
@@ -788,6 +799,12 @@ describe('Hermes mid-turn reopen end-to-end through AcpStructuredSessionAdapter'
       expect(await chat.rig.submission(send.id)).toMatchObject({ dispatchState: 'accepted' })
     })
     expect(chat.order).toEqual(['prompt'])
+  })
+
+  it('preserves a permission picked again while Hermes was opening the imported session', async () => {
+    const chat = await openReopenedHermes('ask', 'full-access', 'repick')
+    expect(chat.rig.store.getRecord(HOST_TEST_SESSION)?.permissionMode).toBe('full-access')
+    expect(chat.adapter.runningPermissionMode(HOST_TEST_SESSION)).toBe('ask')
   })
 
   it('reopens mid-turn, reports the actual enforced mode, rejects sends while still busy, and flushes in-place before the next prompt without restarting', async () => {

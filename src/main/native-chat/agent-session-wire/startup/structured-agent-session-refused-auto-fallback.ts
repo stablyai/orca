@@ -1,3 +1,4 @@
+import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -44,10 +45,11 @@ export async function recordPermissionFallbackNotice(
   clientMessageId: string,
   fence: number,
   logger: StructuredAgentSessionHostDeps['logger'],
-  sessionId: string
-): Promise<void> {
+  sessionId: string,
+  receipt?: JournalOperationReceipt
+): Promise<boolean> {
   if (!session) {
-    return
+    return false
   }
   try {
     await session.journal.appendItem(
@@ -58,14 +60,17 @@ export async function recordPermissionFallbackNotice(
         tone: 'warning',
         presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
       },
-      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE },
+      receipt
     )
+    return true
   } catch (error) {
     logger.warn('recording the permission fallback notice failed', {
       scope: 'agent-start',
       sessionId,
       error
     })
+    return false
   }
 }
 

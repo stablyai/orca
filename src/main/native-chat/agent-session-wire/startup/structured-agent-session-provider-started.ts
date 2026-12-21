@@ -127,36 +127,6 @@ function settleReady(
       }
       local.started = true
       const fallback = event.permissionFallback
-      if (fallback && fallback !== 'ask') {
-        const { sessionId, fence } = event
-        const record = context.deps.store.getRecord(sessionId)
-        if (record?.permissionMode === fallback.from) {
-          try {
-            await context.deps.store.replaceSessionOptions({
-              sessionId,
-              fence,
-              permissionMode: fallback.to,
-              now: context.now()
-            })
-          } catch (error) {
-            context.deps.logger.warn('saving the adopted permission mode failed', {
-              scope: 'agent-start',
-              sessionId,
-              error
-            })
-            return refusedStart()
-          }
-          const label = agentChatPermissionModeCopy(record.provider, fallback.to).label
-          await recordPermissionFallbackNotice(
-            current,
-            `This imported conversation keeps its existing permission mode (${label}).`,
-            `adopted-permission:${event.acquisitionGeneration}`,
-            fence,
-            context.deps.logger,
-            sessionId
-          )
-        }
-      }
       const fallbackOutcome =
         event.permissionFallback === 'ask' &&
         canFirstStartAutoFallBack(context.deps, event.sessionId)
@@ -178,6 +148,27 @@ function settleReady(
         !(await applyRewindAtStart(context, event.sessionId, current, rewind))
       ) {
         return refusedStart()
+      }
+      signal?.throwIfAborted()
+      if (fallback && fallback !== 'ask' && current.permissionPickedAtFence !== child.fence) {
+        const { sessionId, fence } = event
+        const { store, logger } = context.deps
+        const record = store.getRecord(sessionId)
+        if (record?.permissionMode === fallback.from) {
+          const label = agentChatPermissionModeCopy(record.provider, fallback.to).label
+          const saved = await recordPermissionFallbackNotice(
+            current,
+            `This imported conversation keeps its existing permission mode (${label}).`,
+            `adopted-permission:${event.acquisitionGeneration}`,
+            fence,
+            logger,
+            sessionId,
+            store.conversationReceipts.permission(sessionId, fence, fallback.to, context.now())
+          )
+          if (!saved) {
+            return refusedStart()
+          }
+        }
       }
       signal?.throwIfAborted()
       // The writes succeeded; a death meanwhile is still this start's outcome.
