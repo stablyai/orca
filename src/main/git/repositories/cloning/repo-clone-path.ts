@@ -7,6 +7,7 @@ import {
   normalizeRuntimePathSeparators
 } from '../../../../shared/file-access/cross-platform-path'
 import { resolveCreatePathAlias } from '../../../workspaces/creation/worktree-create-in-flight'
+import { withoutWin32Namespace } from '../../../runtime/repositories/win32-namespaced-project-path'
 
 export type ClaimedCloneTarget = {
   canCleanup: boolean
@@ -59,10 +60,11 @@ export function deriveValidatedClonePath(args: {
   destination: string
   folderName?: string
 }): string {
+  const destination = withoutWin32Namespace(args.destination)
   if (
-    !args.destination ||
-    !isAbsolute(args.destination) ||
-    (process.platform !== 'win32' && isWindowsAbsolutePathLike(args.destination))
+    !destination ||
+    !isAbsolute(destination) ||
+    (process.platform !== 'win32' && isWindowsAbsolutePathLike(destination))
   ) {
     throw new Error('Clone destination must be an absolute path')
   }
@@ -72,8 +74,8 @@ export function deriveValidatedClonePath(args: {
     ? assertCloneFolderName(requestedFolderName, 'Invalid clone folder name')
     : deriveCloneRepoNameFromUrl(args.url)
 
-  const clonePath = join(args.destination, repoName)
-  const resolvedDestination = resolve(args.destination)
+  const clonePath = join(destination, repoName)
+  const resolvedDestination = resolve(destination)
   const resolvedClonePath = resolve(clonePath)
   const pathFromDestination = relative(resolvedDestination, resolvedClonePath)
   if (
