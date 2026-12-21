@@ -8,6 +8,7 @@ import {
   type OrchestrationFleetPage
 } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { projectFleetNextAction } from '../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
+import { projectFleetAutoReleaseAction } from '../../../../shared/orchestration/fleet/orchestration-fleet-next-action'
 import { getOrchestrationPeerCapabilityCache } from '../federation/orchestration-peer-capability-cache'
 import { liveFederatedHomeAutoReleaseAt } from '../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../db/orchestration-db'
@@ -275,7 +276,7 @@ export function applyFederatedFleetObservations(
       federated.homeAutoReleases?.get(worker.dispatchId)
     if (autoReleaseAt) {
       worker.autoReleaseAt = autoReleaseAt
-      worker.nextAction = { kind: 'none', argv: [] }
+      worker.nextAction = projectFleetAutoReleaseAction(worker)
     }
   }
 }

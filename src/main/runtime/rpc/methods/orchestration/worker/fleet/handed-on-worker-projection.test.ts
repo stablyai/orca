@@ -4,6 +4,7 @@ import {
   type DispatchInspection
 } from '../../../../../../../shared/orchestration/orchestration-dispatch-inspection'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import { DISPATCH_CIRCUIT_BREAK_FAILURES } from '../../../../../orchestration/db/dispatch-context/dispatch-circuit-breaker'
 import { subscribeWorkerDock } from '../../../../../orchestration/dock/worker-dock-stream'
 import { createOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address'
 import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
@@ -139,6 +140,35 @@ it('reconciles verified work published from the original chat without another di
     unsubscribe()
     vi.useRealTimers()
   }
+})
+
+it('inspects a circuit-broken failure without offering another attempt', async () => {
+  const { id: taskId } = db.createTask({ spec: 'Publish a change' })
+  const { dispatch } = db.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: 10,
+    taskId,
+    startOptions: { agent: 'codex' }
+  })
+  db.db
+    .prepare('UPDATE dispatch_contexts SET failure_count = ? WHERE id = ?')
+    .run(DISPATCH_CIRCUIT_BREAK_FAILURES - 1, dispatch.id)
+  db.failWorkerStart(dispatch.id, 'launch', 'Could not start worker')
+
+  expect(project(dispatch.id)).toMatchObject({
+    outcome: 'failed',
+    attention: { requiresAction: true },
+    nextAction: { kind: 'inspect', argv: ['orchestration', 'dispatch-show', '--task', taskId] }
+  })
+  const inspected = await harness.call('orchestration.dispatchShow', { task: taskId }, ctx)
+  expect(inspected).toMatchObject({
+    dispatch: { id: dispatch.id, status: 'circuit_broken' },
+    taskStatus: 'failed'
+  })
+  const output = formatDispatchInspection(inspected as DispatchInspection)
+  expect(output).toContain(`task-update with --id ${taskId}, --status completed`)
+  expect(output).toContain('report the blocker to the user')
+  expect(output).not.toContain('use the follow-up action')
 })
 
 it('keeps the prior failure as history when a linked follow-up fails in turn', async () => {

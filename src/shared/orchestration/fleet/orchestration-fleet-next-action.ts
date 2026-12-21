@@ -5,11 +5,24 @@ import {
 import type {
   FleetDurableWorker,
   FleetLiveness,
-  FleetNextAction
+  FleetNextAction,
+  OrchestrationFleetWorker
 } from './orchestration-fleet-projection'
 
 /** Worker states that carry an outcome; anything else is still supposed to be running. */
 export const SETTLED_WORKER_STATES = new Set(['succeeded', 'failed', 'stopped', 'abandoned'])
+
+function projectFleetFailureInspection(taskId: string): FleetNextAction {
+  return { kind: 'inspect', argv: ['orchestration', 'dispatch-show', '--task', taskId] }
+}
+
+export function projectFleetAutoReleaseAction(
+  worker: Pick<OrchestrationFleetWorker, 'taskId' | 'attention'>
+): FleetNextAction {
+  return worker.attention.categories.includes('failure')
+    ? projectFleetFailureInspection(worker.taskId)
+    : { kind: 'none', argv: [] }
+}
 
 /** Recompute after host verdicts; stale local inspect must not outrank recover for proven remote exit. */
 export function projectFleetNextAction(
@@ -25,10 +38,7 @@ export function projectFleetNextAction(
     dispatchStatus: worker.dispatchStatus
   })
   if (action.kind === 'none' && outcome === 'failed' && !worker.failureIsHistorical) {
-    return {
-      kind: 'inspect',
-      argv: ['orchestration', 'dispatch-show', '--task', worker.taskId]
-    }
+    return projectFleetFailureInspection(worker.taskId)
   }
   return action
 }
