@@ -1,9 +1,9 @@
-import { LoaderCircle, RefreshCw, Search } from 'lucide-react'
+import { useMemo } from 'react'
+import type { NotionGetTaskResult, NotionTask } from '../../../../../shared/notion/notion-tasks'
 import type { NotionTaskListState } from './use-notion-tasks'
-import { NotionTaskStatus, notionTaskMetaLine } from './NotionTaskMeta'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { RailPageScroll } from '@/components/rail-page/RailPage'
+import { notionTaskToNormalized } from './notion-task-adapter'
+import { TaskSplitList } from '../split-list/TaskSplitList'
+import type { TaskPreviewData } from '../split-list/types'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function NotionTaskList({
@@ -12,7 +12,14 @@ export function NotionTaskList({
   onQueryChange,
   onOpen,
   onReload,
-  onLoadMore
+  onLoadMore,
+  selectedId = null,
+  onSelect,
+  previewResult = null,
+  onClosePreview,
+  onReloadPreview,
+  onOpenExternal,
+  onStartWorkspace
 }: {
   list: NotionTaskListState
   query: string
@@ -20,106 +27,75 @@ export function NotionTaskList({
   onOpen: (pageId: string) => void
   onReload: () => void
   onLoadMore: () => void
+  selectedId?: string | null
+  onSelect?: (pageId: string) => void
+  previewResult?: NotionGetTaskResult | null
+  onClosePreview?: () => void
+  onReloadPreview?: () => void
+  onOpenExternal?: (url: string) => void
+  onStartWorkspace?: (task: NotionTask) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const normalizedItems = useMemo(() => list.tasks.map(notionTaskToNormalized), [list.tasks])
+  const taskById = useMemo(() => new Map(list.tasks.map((task) => [task.id, task])), [list.tasks])
+
+  const preview: TaskPreviewData = useMemo(() => {
+    if (!selectedId) {
+      return { state: 'idle' }
+    }
+    const raw = taskById.get(selectedId)
+    const fallbackTask = raw
+      ? notionTaskToNormalized(raw)
+      : previewResult?.ok
+        ? notionTaskToNormalized(previewResult.task)
+        : null
+    if (!fallbackTask) {
+      return { state: 'idle' }
+    }
+    if (!previewResult) {
+      return { state: 'loading', task: fallbackTask }
+    }
+    if (!previewResult.ok) {
+      return { state: 'error', task: fallbackTask, error: previewResult.error }
+    }
+    return {
+      state: 'ready',
+      task: notionTaskToNormalized(previewResult.task),
+      markdown: previewResult.markdown,
+      truncated: previewResult.truncated
+    }
+  }, [selectedId, taskById, previewResult])
+
   return (
-    <div className="@container flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
-      <div className="flex min-h-10 flex-none flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-muted/35 px-(--rail-page-gutter) py-1">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-            {list.dataSourceName || t('auto.components.TaskPage.notionTasks', 'Notion tasks')}
-          </span>
-          <span className="text-2xs text-muted-foreground">{list.tasks.length}</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(event) => onQueryChange(event.target.value)}
-              maxLength={200}
-              placeholder={t('auto.components.TaskPage.notionSearch', 'Search titles')}
-              aria-label={t('auto.components.TaskPage.notionSearch', 'Search titles')}
-              density="compact"
-              inset="leadingIcon"
-              className="w-56"
-            />
-          </div>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onReload}
-            disabled={list.loading}
-            aria-label={t('auto.components.TaskPage.notionRefresh', 'Refresh')}
-          >
-            <RefreshCw />
-          </Button>
-        </div>
-      </div>
-      {list.error ? (
-        <div
-          role="alert"
-          className="flex flex-none items-center justify-between gap-3 border-b border-border/50 px-(--rail-page-gutter) py-2 text-xs text-destructive"
-        >
-          <span>{list.error}</span>
-          <Button variant="outline" size="sm" onClick={onReload}>
-            {t('auto.components.TaskPage.notionRetry', 'Retry')}
-          </Button>
-        </div>
-      ) : null}
-      <RailPageScroll className="min-h-0 flex-1 overflow-auto scrollbar-sleek">
-        {list.loading ? (
-          <div className="divide-y divide-border/50" aria-busy="true">
-            {[0, 1, 2, 3].map((row) => (
-              <div key={row} className="px-(--rail-page-gutter) py-3">
-                <div className="h-4 w-2/3 animate-pulse rounded bg-muted/70" />
-                <div className="mt-2 h-3 w-1/3 animate-pulse rounded bg-muted/70" />
-              </div>
-            ))}
-          </div>
-        ) : list.tasks.length === 0 ? (
-          list.error ? null : (
-            <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-              {t('auto.components.TaskPage.notionEmpty', 'No tasks found')}
-            </p>
-          )
-        ) : (
-          <>
-            <ul className="divide-y divide-border/50">
-              {list.tasks.map((task) => (
-                <li key={task.id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpen(task.id)}
-                    className="flex w-full items-center gap-3 px-(--rail-page-gutter) py-2 text-left hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm text-foreground">{task.title}</span>
-                      <span className="block truncate text-2xs text-muted-foreground">
-                        {notionTaskMetaLine(task)}
-                      </span>
-                    </span>
-                    <NotionTaskStatus task={task} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {list.nextCursor ? (
-              <div className="flex justify-center py-3">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={onLoadMore}
-                  disabled={list.loadingMore}
-                >
-                  {list.loadingMore ? <LoaderCircle className="animate-spin" /> : null}
-                  {t('auto.components.TaskPage.notionLoadMore', 'Load more')}
-                </Button>
-              </div>
-            ) : null}
-          </>
-        )}
-      </RailPageScroll>
-    </div>
+    <TaskSplitList
+      title={list.dataSourceName || t('auto.components.TaskPage.notionTasks', 'Notion tasks')}
+      sourceLabel="Notion"
+      items={normalizedItems}
+      loading={list.loading}
+      loadingMore={list.loadingMore}
+      hasMore={Boolean(list.nextCursor)}
+      error={list.error}
+      query={query}
+      onQueryChange={onQueryChange}
+      selectedId={selectedId}
+      onSelect={(id) => (onSelect ? onSelect(id) : onOpen(id))}
+      onOpenFull={onOpen}
+      onReload={onReload}
+      onLoadMore={onLoadMore}
+      preview={preview}
+      onClosePreview={onClosePreview}
+      onReloadPreview={onReloadPreview}
+      onOpenExternal={(url) => onOpenExternal?.(url)}
+      onStartWorkspace={
+        onStartWorkspace
+          ? (item) => {
+              const raw = taskById.get(item.id)
+              if (raw) {
+                onStartWorkspace(raw)
+              }
+            }
+          : undefined
+      }
+    />
   )
 }

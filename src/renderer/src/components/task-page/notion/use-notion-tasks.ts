@@ -107,7 +107,7 @@ export function useNotionTaskList(
 export function useNotionTaskDetail(
   target: RuntimeClientTarget,
   repoId: string | null,
-  pageId: string
+  pageId: string | null
 ): {
   result: NotionGetTaskResult | null
   reload: () => void
@@ -117,6 +117,10 @@ export function useNotionTaskDetail(
   const [reloadCount, setReloadCount] = useState(0)
 
   useEffect(() => {
+    if (!pageId) {
+      setResult(null)
+      return
+    }
     let stale = false
     setResult(null)
     void notionGetTask(target, { repoId, pageId })

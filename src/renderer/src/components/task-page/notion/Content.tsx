@@ -145,8 +145,10 @@ function ConnectedNotionTasks({
   const t = useTranslate()
   const [query, setQuery] = useState('')
   const [openPageId, setOpenPageId] = useState<string | null>(null)
+  const [selectedPageId, setSelectedPageId] = useState<string | null>(null)
   const [view, setView] = useState<'list' | 'board'>('list')
   const list = useNotionTaskList(target, repoId, query.trim())
+  const preview = useNotionTaskDetail(target, repoId, view === 'list' ? selectedPageId : null)
 
   if (list.unmapped) {
     return (
@@ -173,8 +175,8 @@ function ConnectedNotionTasks({
     )
   }
   return (
-    <>
-      <div className="mb-2 flex gap-1">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="mb-2 flex flex-none gap-1">
         <Button
           variant={view === 'list' ? 'secondary' : 'ghost'}
           size="sm"
@@ -200,9 +202,16 @@ function ConnectedNotionTasks({
           onOpen={setOpenPageId}
           onReload={list.reload}
           onLoadMore={list.loadMore}
+          selectedId={selectedPageId}
+          onSelect={setSelectedPageId}
+          previewResult={preview.result}
+          onClosePreview={() => setSelectedPageId(null)}
+          onReloadPreview={preview.reload}
+          onOpenExternal={(url) => void openAppHttpLink(url)}
+          onStartWorkspace={onStartWorkspace}
         />
       )}
-    </>
+    </div>
   )
 }
 
