@@ -4,13 +4,14 @@ import { useTranslate } from '../../../../i18n/use-translate'
 import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatProviderFrameSummary } from '../../../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import { hostCopyStatusRowText } from '../../../../lib/host-copy/host-copy-text'
-import { NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS } from '../events/native-chat-timeline-row'
+import { nativeChatTimelineRevealClass } from '../events/native-chat-timeline-row'
 
 export function ProviderFrameRow({
   block,
   summary,
   detail,
   showProvider = true,
+  revealChevronOnHover = false,
   summaryClassName,
   bodyClassName,
   open,
@@ -20,6 +21,7 @@ export function ProviderFrameRow({
   summary?: string
   detail?: string
   showProvider?: boolean
+  revealChevronOnHover?: boolean
   summaryClassName?: string
   bodyClassName?: string
 } & DisclosureOpenProps): React.JSX.Element | null {
@@ -32,6 +34,7 @@ export function ProviderFrameRow({
     <NativeChatDetailsDisclosure
       open={open}
       onOpenChange={onOpenChange}
+      revealChevronOnHover={revealChevronOnHover}
       summaryClassName={summaryClassName}
       bodyClassName={bodyClassName}
       lead={
@@ -71,6 +74,7 @@ export function NativeChatDetailsDisclosure({
   summary,
   lead,
   trail,
+  revealChevronOnHover = false,
   summaryClassName,
   bodyClassName,
   open,
@@ -80,13 +84,18 @@ export function NativeChatDetailsDisclosure({
   summary: string
   lead?: React.ReactNode
   trail?: React.ReactNode
+  /** Hide the chevron until hover/focus when rendered as a full-width chat timeline row. */
+  revealChevronOnHover?: boolean
   summaryClassName?: string
   bodyClassName?: string
   children: React.ReactNode
 } & DisclosureOpenProps): React.JSX.Element {
   return (
     <details
-      className="group group/timeline-row text-xs text-chat-foreground-faint"
+      className={cn(
+        'group text-xs text-chat-foreground-faint',
+        revealChevronOnHover && 'group/timeline-row'
+      )}
       open={open}
       onToggle={
         onOpenChange
@@ -107,7 +116,7 @@ export function NativeChatDetailsDisclosure({
           aria-hidden="true"
           className={cn(
             'size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open:rotate-90',
-            NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS
+            nativeChatTimelineRevealClass(false, revealChevronOnHover)
           )}
         />
       </summary>

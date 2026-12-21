@@ -237,15 +237,12 @@ export function NativeChatTaskList({
             <CollapsibleTrigger asChild>
               <button
                 type="button"
-                className="group group/timeline-row flex items-center gap-1 rounded py-0.5 text-xs text-chat-foreground-faint hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group flex items-center gap-1 rounded py-0.5 text-xs text-chat-foreground-faint hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {t('components.native-chat.taskList.showAll', 'Full task list')}
                 <ChevronRight
                   aria-hidden
-                  className={cn(
-                    'size-3.5 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none',
-                    NATIVE_CHAT_TIMELINE_RIGHT_REVEAL_CLASS
-                  )}
+                  className="size-3.5 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
                 />
               </button>
             </CollapsibleTrigger>
