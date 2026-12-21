@@ -146,7 +146,8 @@ function writeStep(
         journalHistoryResolutionBytes(
           step.settlementId,
           resolution.serializedMutations,
-          resolution.expectedItems
+          resolution.expectedItems,
+          resolution.checkpoint
         ) + 512
       if (bytes > step.reservedBytes) {
         throw new Error('structured agent-session transition step exceeded its reserved size')
@@ -199,6 +200,18 @@ function writeStep(
       savedAt,
       command.facts?.stopSettle
     )
+    if (
+      resolution.kind === 'history-catch-up' &&
+      resolution.checkpoint &&
+      commit.coordinates.length
+    ) {
+      db.prepare(`UPDATE journal_chat_state SET history_checkpoint_json=?
+        WHERE session_id=? AND epoch=?`).run(
+        JSON.stringify({ ...resolution.checkpoint, sequence: commit.cursor.sequence }),
+        target.sessionId,
+        target.epoch
+      )
+    }
     return { commit, outcome: { kind: 'committed', wrote: commit.coordinates.length > 0 } }
   }
   let identity

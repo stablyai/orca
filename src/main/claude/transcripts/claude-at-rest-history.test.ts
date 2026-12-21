@@ -224,14 +224,13 @@ it('declines incomplete turns, partial JSONL, and auto compact_boundary; syncs o
   expect(await readTexts(journal)).toContain('Done before exit')
 })
 
-it('advances over committed external turns when the original Claude leaf is out of range', async () => {
+it('resumes from the committed Claude turn with a cold cache beyond the original leaf', async () => {
   const chat = await setup()
-  const reader = createClaudeAtRestHistoryReconciler({ maxRecords: 4 })
   const rows = [...BASE_CLAUDE_ROWS]
   for (const id of [1, 2, 3]) {
     rows.push(...claudeTurn(String(id), `d${id - 1}`, id * 10, `Question ${id}`, `Answer ${id}`))
     await writeClaudeRows(chat.transcriptPath, rows)
-    await reader.reconcile(input(chat))
+    await createClaudeAtRestHistoryReconciler({ maxRecords: 4 }).reconcile(input(chat))
   }
   expect(await readTexts(chat.journal)).toEqual([
     'Initial prompt',

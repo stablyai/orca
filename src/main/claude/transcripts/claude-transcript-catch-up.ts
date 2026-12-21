@@ -1,17 +1,10 @@
-import {
-  nativeCopyIds,
-  usableJournalHistoryOrigin,
-  type JournalHistoryOrigin
-} from '../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
+import { readClaudeHistoryView, type ClaudeHistoryView } from './claude-transcript-history-view'
+import { setHistoryCheckpoint } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batch'
 import { recoverClaudeTranscript } from './claude-transcript-recovery'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import {
-  captureHistoryCatchUpView,
-  runHistoryCatchUp
-} from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import { runHistoryCatchUp } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { createClaudeTranscriptImportPlan } from './claude-transcript-import-plan'
@@ -41,17 +34,6 @@ async function transcriptKey(filePath: string): Promise<string | undefined> {
 async function firstTurnSettled(sessionId: string): Promise<boolean> {
   const settled = settledFirstTurns.get(sessionId)
   return settled === null || (!!settled && (await transcriptKey(settled.filePath)) === settled.key)
-}
-
-type ClaudeHistoryView = {
-  physicalCursor: AgentJournalCursor
-  origin: JournalHistoryOrigin | null
-  covered?: ReadonlySet<string>
-  hasRows: boolean
-  hasRunningTurn?: boolean
-  /** Root turns the chat holds, bounded to 2 when only first-turn eligibility is needed. */
-  turns: number
-  newest?: string
 }
 
 // Rows after the saved turn-end leaf come from an external resume or interrupted local turn; skip items already held.
@@ -84,7 +66,7 @@ export async function catchUpClaudeTranscript(input: {
   /** Optional bounds and validation for at-rest reconciliation. */
   maxBytes?: number
   maxRecords?: number
-  checkpoint?: Parameters<typeof readClaudeTranscriptTail>[0]['checkpoint']
+  source?: { key: string; size: number }
   strictSuffix?: boolean
   allowFullRecovery?: boolean
   skipEmptyCommit?: boolean
@@ -110,35 +92,7 @@ export async function catchUpClaudeTranscript(input: {
     ...(input.assertCurrent ? { assertCurrent: input.assertCurrent } : {}),
     timeoutMs: input.timeoutMs ?? DEFAULT_CLAUDE_CATCH_UP_TIMEOUT_MS,
     ...(input.logger ? { logger: input.logger } : {}),
-    readView: (history, signal): Promise<ClaudeHistoryView> =>
-      captureHistoryCatchUpView(
-        history,
-        async () => {
-          const hasRows = await history.reads.hasItems(signal)
-          signal.throwIfAborted()
-          const hasRunningTurn = input.skipIfRunningTurn
-            ? (await history.reads.runningTurn({ signal })) !== null
-            : false
-          signal.throwIfAborted()
-          const origin = await history.reads.historyOrigin(signal)
-          const copy = usableJournalHistoryOrigin(origin)
-          const covered =
-            copy?.kind === 'native_copy' &&
-            copy.unit === 'claude-entry' &&
-            copy.agent === 'claude' &&
-            copy.providerHandle.kind === 'claude' &&
-            copy.providerHandle.sessionId === input.providerSessionId
-              ? nativeCopyIds(copy)
-              : undefined
-          // Only first-turn catch-up without a saved leaf needs to know whether 1 or >1 root turn exists.
-          const head =
-            input.leafUuid === '' && !covered && input.fromFirstPrompt
-              ? await history.reads.claudeHistoryHead(input.providerSessionId, signal)
-              : { turns: 0 }
-          return { hasRows, hasRunningTurn, origin, covered, ...head }
-        },
-        signal
-      ),
+    readView: (history, signal) => readClaudeHistoryView(history, signal, input),
     // An import over the caps leaves nothing behind; settled, so an unchanged chat doesn't retry it.
     prepare: (context) =>
       prepare(context).catch((error: unknown) => {
@@ -218,7 +172,7 @@ export async function catchUpClaudeTranscript(input: {
           signal,
           filePath,
           leafUuid: leaf,
-          checkpoint: input.checkpoint,
+          checkpoint: planned.checkpoint,
           ...(input.maxBytes === undefined ? {} : { maxBytes: input.maxBytes }),
           ...(input.maxRecords === undefined ? {} : { maxRecords: input.maxRecords }),
           ...(input.strictSuffix ? { strictSuffix: true } : {}),
@@ -320,6 +274,25 @@ export async function catchUpClaudeTranscript(input: {
       runningTurnEnd = staging.runningTurnEnd()
       if (input.skipEmptyCommit && !plans?.some((p) => p.serializedMutations.length)) {
         return []
+      }
+      const last = tail?.rows.at(-1)
+      const final = plans?.at(-1)
+      if (
+        input.source &&
+        tail &&
+        !tail.rewound &&
+        final &&
+        last?.sessionId === input.providerSessionId &&
+        typeof last.uuid === 'string' &&
+        last.uuid.length > 0 &&
+        last.uuid.length <= 128 &&
+        tail.rows.some(isClaudeTranscriptRootPrompt)
+      ) {
+        setHistoryCheckpoint(final, {
+          source: input.source.key,
+          offset: input.source.size,
+          rowId: last.uuid
+        })
       }
       return plans
     } finally {

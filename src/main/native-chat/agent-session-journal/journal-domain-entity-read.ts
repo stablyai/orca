@@ -8,6 +8,7 @@ import type { JournalSqlScope } from './journal-sql-scope'
 import { readJournalDomainItemDetail } from './journal-domain-item-presentation'
 import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import { readJournalDomainSubmissionBody } from './journal-domain-submission-records'
+import { parseJournalHistoryCheckpoint } from './writing/journal-writer-step'
 import type { JournalHistoryOrigin } from './context-epochs/journal-history-origin'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import { providerTimelineKeyPart } from '../agent-session-timeline/provider-timeline-identity'
@@ -20,6 +21,7 @@ export type JournalDomainEntityRead = Extract<
   {
     kind:
       | 'metadata'
+      | 'history-import-state'
       | 'provider-turn-in-namespace'
       | 'saved-item-ids'
       | 'item'
@@ -112,6 +114,21 @@ export function readJournalDomainEntity(
           .all(JSON.stringify(operation.itemIds), ...prefix)
           .map((row) => String(row.item_id))
       }
+    case 'history-import-state': {
+      const head = db
+        .prepare(`SELECT history_origin_json,history_checkpoint_json,last_sequence FROM journal_chat_state
+        WHERE session_id=? AND epoch=?`)
+        .get(...prefix)!
+      return {
+        kind: operation.kind,
+        origin:
+          head.history_origin_json === null ? null : JSON.parse(String(head.history_origin_json)),
+        checkpoint: parseJournalHistoryCheckpoint(
+          head.history_checkpoint_json,
+          Number(head.last_sequence)
+        )
+      }
+    }
     case 'metadata': {
       const head = db
         .prepare(`SELECT last_sequence,retained_sequence,highest_fence,

@@ -1,6 +1,7 @@
 // Reconciles an idle Claude structured chat journal with completed external terminal turns on disk
 // without spawning a Claude process, using the shared bounded file-proof cache.
 
+import { createHash } from 'node:crypto'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { activeProviderContext } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -28,7 +29,6 @@ import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decodin
 import { isLocalCommandCaveatRow } from './claude-rewind-fork'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import type { ClaudeTranscriptTail } from './claude-transcript-tail'
-import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import { isClaudeTranscriptFinalReply } from './claude-transcript-turn-end'
 
 export const CLAUDE_AT_REST_TIMEOUT_MS = 10_000
@@ -193,17 +193,6 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           return
         }
 
-        const prior = probed.previousCleanProof
-        const checkpoint = prior?.checkpoint
-        const resume =
-          checkpoint &&
-          checkpoint.boundary === cursorBoundaryKey(cursor) &&
-          prior.transcriptPath === proof.transcriptPath &&
-          prior.ino === proof.ino &&
-          prior.size < proof.size
-            ? { uuid: checkpoint.rowId, sessionId: providerSessionId, offset: prior.size }
-            : undefined
-        let lastRowId: string | undefined
         let sourceChangedBeforeCommit = false
         let deterministicDecline = false
         const caughtUp = await catchUpClaudeTranscript({
@@ -233,26 +222,20 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           maxBytes,
           maxRecords,
           strictSuffix: true,
-          checkpoint: resume,
+          source: {
+            // Avoid persisting the account and transcript paths.
+            key: createHash('sha256')
+              .update(JSON.stringify([identityKey, proof.transcriptPath, String(proof.ino)]))
+              .digest('hex'),
+            size: proof.size
+          },
           allowFullRecovery: false,
           skipEmptyCommit: true,
           skipIfRunningTurn: true,
-          validateTail: (tail) => {
-            const last = tail.rows.at(-1)
-            if (
-              !tail.rewound &&
-              tail.rows.some(isClaudeTranscriptRootPrompt) &&
-              last?.sessionId === providerSessionId &&
-              typeof last.uuid === 'string'
-            ) {
-              lastRowId = last.uuid
-            }
-            return (
-              tail.rows.every(
-                (row) => row.sessionId === undefined || row.sessionId === providerSessionId
-              ) && isCompleteClaudeAtRestTail(tail)
-            )
-          },
+          validateTail: (tail) =>
+            tail.rows.every(
+              (row) => row.sessionId === undefined || row.sessionId === providerSessionId
+            ) && isCompleteClaudeAtRestTail(tail),
           onDeterministicDecline: () => {
             deterministicDecline = true
           }
@@ -260,7 +243,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
         if (caughtUp) {
           const boundary = cursorBoundaryKey(journal.cursor())
           cache.commitClean(token, {
-            proof: lastRowId ? { ...proof, checkpoint: { boundary, rowId: lastRowId } } : proof,
+            proof,
             boundary,
             offset: proof.size,
             signal: controller.signal,

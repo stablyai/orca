@@ -255,6 +255,7 @@ function read(
         { sessionId: scope.sessionId, epoch: scope.epoch },
         operation
       )
+    case 'history-import-state':
     case 'metadata':
     case 'provider-turn-in-namespace':
     case 'saved-item-ids':
