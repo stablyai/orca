@@ -7,8 +7,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
-      # Ready PRs already run every contract on Linux in the full unit suite; this adds macOS and Windows.
+      # Ready PRs already run every contract on Linux in the unit/mobile suites; this adds macOS and Windows.
       - 'src/**/*.performance.test.*'
+      - 'mobile/**/*.performance.test.*'
+      - 'mobile/vitest.config.ts'
+      - 'mobile/vitest.setup.ts'
       - '.github/workflows/performance-contracts.yml'
       - 'config/vitest.performance.config.ts'
       - 'config/oxlint-performance-audit.json'
@@ -67,7 +70,10 @@ jobs:
         run: bash .github/actions/install-node-dependencies/complete-checkout.sh
       - uses: ./.github/actions/install-node-dependencies
       - wait: full-source
-      # Ready PRs already run every performance contract on Linux in the full unit suite; skip duplicate Linux contracts on PRs.
+      # Mobile performance contracts resolve RN/Expo test dependencies from mobile/node_modules.
+      - uses: ./.github/actions/install-mobile-dependencies
+        if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
+      # Ready PRs already run every performance contract on Linux in the unit/mobile suites; skip duplicate Linux contracts on PRs.
       - name: Run operation-count and retention contracts
         if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
         env:
