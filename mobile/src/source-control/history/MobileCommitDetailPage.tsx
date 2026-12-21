@@ -23,6 +23,12 @@ import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import {
+  takeReadWake,
+  takeUserOpen,
+  useUserOpenRead,
+  userOpenKey
+} from '../../query/user-open-intent'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { gitCommitCompareRead, gitRemoteCommitUrlRead } from '../git/mobile-git-read-operations'
 import type { MobileGitChangedFile } from '../branches/git-compare-reply-schema'
@@ -44,6 +50,12 @@ type Props = {
   // Opens a file in the shared diff screen; rows stay inert when the host offers none.
   onOpenFile?: (filePath: string) => void
 }
+
+/** Keys the tap opening a commit notes for its files and web-link reads (E9). */
+export const commitFilesOpenKey = (worktreeId: string, sha: string) =>
+  userOpenKey('git-commit-files', worktreeId, sha)
+export const commitUrlOpenKey = (worktreeId: string, sha: string) =>
+  userOpenKey('git-commit-url', worktreeId, sha)
 
 function isGitHubUrl(url: string): boolean {
   try {
@@ -71,6 +83,7 @@ export function MobileCommitDetailPage({
   const [files, setFiles] = useState<FilesState>({ files: null, error: null })
   const [filesReload, setFilesReload] = useState(0)
   const [webUrl, setWebUrl] = useState<string | null>(null)
+  const filesReloadReadRef = useRef(0)
   const locale = useMobileUiLocale()
   const detail = useMemo(
     () => buildMobileCommitDetail(commit, t, intlLocaleFor(locale)),
@@ -80,12 +93,23 @@ export function MobileCommitDetailPage({
 
   useEffect(() => {
     if (!client || connState !== 'connected') {
+      // A Retry made offline is spent, so the reconnect's read stays passive.
+      filesReloadReadRef.current = filesReload
       return
     }
     let stale = false
     setFiles((prev) => ({ files: prev.files, error: null }))
+    const wake = takeReadWake(
+      filesReloadReadRef,
+      commitFilesOpenKey(worktreeId, commit.id),
+      filesReload
+    )
     void gitCommitCompareRead
-      .request(client, { worktree: `id:${worktreeId}`, commitId: commit.id })
+      .request(client, {
+        worktree: `id:${worktreeId}`,
+        commitId: commit.id,
+        ...(wake ? { wakeWslDistro: true } : {})
+      })
       .then((reply) => {
         const compared = gitCommitCompareRead.interpret(reply)
         if (!stale) {
@@ -116,8 +140,13 @@ export function MobileCommitDetailPage({
       return
     }
     let stale = false
+    const wake = takeUserOpen(commitUrlOpenKey(worktreeId, commit.id))
     void gitRemoteCommitUrlRead
-      .request(client, { worktree: `id:${worktreeId}`, sha: commit.id })
+      .request(client, {
+        worktree: `id:${worktreeId}`,
+        sha: commit.id,
+        ...(wake ? { wakeWslDistro: true } : {})
+      })
       .then((reply) => {
         const url = gitRemoteCommitUrlRead.interpret(reply)
         if (!stale) {
@@ -130,6 +159,8 @@ export function MobileCommitDetailPage({
       stale = true
     }
   }, [client, connState, commit.id, worktreeId])
+  useUserOpenRead(commitFilesOpenKey(worktreeId, commit.id), connected)
+  useUserOpenRead(commitUrlOpenKey(worktreeId, commit.id), connected)
 
   const actions: ActionSheetAction[] = [
     {

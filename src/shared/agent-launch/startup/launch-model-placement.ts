@@ -1,16 +1,9 @@
-import { agentArgTerminatorIndex } from '../../agent-session/options/launch/agent-session-option-agent-args'
+import {
+  agentArgTerminatorIndex,
+  insertBeforeAgentArgTerminator
+} from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { findSessionModelArgs } from './agent-resume-argv'
 import type { TuiAgent } from '../catalog/tui-agent'
-
-/** Options go before the agent's own `--`, after which it reads every word as a positional. */
-export function insertBeforeTerminator(
-  agent: TuiAgent,
-  tokens: readonly string[],
-  inserted: readonly string[]
-): string[] {
-  const terminator = agentArgTerminatorIndex(agent, tokens)
-  return [...tokens.slice(0, terminator), ...inserted, ...tokens.slice(terminator)]
-}
 
 // What a recipe's schemas accept (workspace-session-sleeping-agents.ts); the model is optional, the rest is not.
 const MAX_MODEL_ARGS = 4096
@@ -42,7 +35,7 @@ export function launchModelRecipe(input: {
     return null
   }
   const modelText = render(model)
-  const placed = insertBeforeTerminator(agent, resumeTokens, model)
+  const placed = insertBeforeAgentArgTerminator(agent, resumeTokens, model)
   let placedArgs = render(placed)
   if (rawArgs) {
     const at = rawArgs.spans[agentArgTerminatorIndex(agent, rawArgs.tokens)]?.start
@@ -61,4 +54,40 @@ export function launchModelRecipe(input: {
     recipe.launchModelAgentArgs.length <= MAX_PLACED
     ? recipe
     : null
+}
+
+/** The recipe a resume of this launch replays: its command, the args it rendered when they differ from the
+ *  caller's own, and the launch model a pane restart puts back. */
+export function resumeLaunchRecord(input: {
+  agent: TuiAgent
+  keptTokens: readonly string[]
+  raw: { text: string; tokens: readonly string[]; spans: readonly { start: number }[] }
+  resumeOptionArgs: readonly string[]
+  replacesPermission: boolean
+  launchArgs: readonly string[]
+  render: (tokens: readonly string[]) => string
+  withArgs: (suffix: string) => string
+}): { agentCommand: string; agentArgs?: string } & Partial<LaunchModelRecipe> {
+  const { agent, keptTokens, raw, resumeOptionArgs, render, withArgs } = input
+  const resumeTokens = insertBeforeAgentArgTerminator(agent, keptTokens, resumeOptionArgs)
+  const resumeArgs = render(resumeTokens)
+  const recordsArgs =
+    keptTokens.length !== raw.tokens.length ||
+    keptTokens.some((token, index) => token !== raw.tokens[index]) ||
+    input.replacesPermission ||
+    resumeOptionArgs.length > 0
+  // Most agents' resume leaves the model out; a pane restart puts it back from this record.
+  const placedModel = launchModelRecipe({
+    agent,
+    launchArgs: input.launchArgs,
+    resumeTokens,
+    render,
+    withArgs,
+    rawArgs: recordsArgs ? null : raw
+  })
+  return {
+    agentCommand: withArgs(resumeArgs),
+    ...(recordsArgs ? { agentArgs: resumeArgs } : {}),
+    ...placedModel
+  }
 }

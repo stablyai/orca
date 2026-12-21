@@ -58,6 +58,7 @@ export type RuntimeClientSettings = Pick<
   | 'githubProjects'
   | 'experimentalNewWorktreeCardStyle'
   | 'experimentalWorktreeCardV2'
+  | 'skillsPageAvailable'
   | 'worktreeCardStyleInSettings'
   | 'worktreeCardDetailsRow'
   | 'compactWorktreeCards'

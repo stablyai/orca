@@ -18,6 +18,7 @@
 8 src/main/agent-hooks/installation/configuration/hooks-json-write.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
 2 src/main/agent-hooks/installation/local-agent-cli-presence.ts
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
+2 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 4 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 2)
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
@@ -75,7 +76,7 @@
 1 src/main/automations/external-managers/external-manager-discovery.ts
 1 src/main/automations/external-managers/scoped-external-automations.ts
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
-7 src/main/backend/backend-catalog-ipc-registration.ts # five lazy handlers from ipc/repos.ts plus Git router and Windows shell PATH setup at backend utility startup
+5 src/main/backend/backend-catalog-ipc-registration.ts # five lazy handlers from ipc/repos.ts plus Git router and Windows shell PATH setup at backend utility startup
 5 src/main/backend/backend-entry.ts
 3 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime, acquireProfileStateRuntimeAdmission and catalog Git router registration
 2 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation
@@ -165,13 +166,12 @@
 3 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
-10 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
+8 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
 1 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 14 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
 10 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
 6 src/main/claude-accounts/profiles/setup/claude-profile-settings.ts
-1 src/main/claude-accounts/profiles/setup/claude-profile-setup-worker.ts
-3 src/main/claude-accounts/profiles/setup/claude-profile-setup.ts
+4 src/main/claude-accounts/profiles/setup/claude-profile-setup.ts # Only the setup worker resumes deferred settings before installing hooks.
 1 src/main/claude-accounts/profiles/setup/claude-profile-sharing.ts
 1 src/main/claude-accounts/profiles/wsl/claude-profile-wsl-entry.ts
 1 src/main/claude-accounts/profiles/wsl/claude-profile-wsl-provision.ts
@@ -288,6 +288,7 @@
 2 src/main/codex/history/index/codex-state-db-backfill-recovery.ts
 1 src/main/codex/history/journal-views/codex-cli-conversations.ts
 2 src/main/codex/history/resume/codex-legacy-session-resume.ts
+1 src/main/codex/history/resume/codex-pinned-launch-home-preparation.ts # main-thread config mirror only after both trust-worker attempts fail, as account launch preparation does
 3 src/main/codex/history/resume/codex-session-resume-launch-preparation.ts
 2 src/main/codex/history/shared-store/wsl-codex-account-history.ts
 3 src/main/codex/hooks/definitions/codex-hook-definition.ts
@@ -486,7 +487,7 @@
 2 src/main/git/command-runner/process-capture/windows-abandoned-root-retirement.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds) and the async snapshot runs only after ESRCH or a proven pid reuse
 3 src/main/git/command-runner/process-capture/windows-pid-signal-admission.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds)
 1 src/main/git/command-runner/process-capture/wsl-process-group-termination.ts
-17 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1
+18 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1; +1 Windows 8.3 root expansion, only for win32 "~" paths after Git fails
 16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 2 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
 17 src/main/github/pr-watch/pr-head-evaluation.ts
@@ -618,7 +619,7 @@
 2 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
 3 src/main/ipc/worktrees/listing/detected-worktree-scan-cache.ts
-11 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
+1 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
 1 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
 1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
@@ -1034,6 +1035,7 @@
 8 src/main/runtime/agent-session/records/agent-session-runtime-end-record.ts
 2 src/main/runtime/agent-session/records/agent-session-store-transactions.ts
 1 src/main/runtime/browser/commands/browser-profiles.ts
+1 src/main/runtime/client/settings/runtime-client-settings-hook-reconcile.ts # existing isWslHostOrcadProcess check moved here from runtime-client-settings.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
 3 src/main/runtime/construction/desktop-workspace-services.ts
 1 src/main/runtime/files/paths/orca-runtime-read-kitty-file.ts
@@ -1231,7 +1233,7 @@
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
-8 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch
+9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 2 src/main/startup/diagnostics/startup-diagnostics.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
@@ -1336,7 +1338,7 @@
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
 4 src/main/workspace-hooks/hooks.ts
 4 src/main/workspace-hooks/issue-command-file.ts
-8 src/main/workspaces/catalog/folder-repo-git-conversion.ts
+6 src/main/workspaces/catalog/folder-repo-git-conversion.ts
 1 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts
 2 src/main/workspaces/catalog/repo-worktree-catalog-owner.ts
@@ -1402,6 +1404,7 @@
 3 src/main/zcode/zcode-plan-credential-commands.ts
 3 src/main/zcode/zcode-v2-plan-credentials.ts
 2 src/shared/agent-hook-listener/command-code-transcript.ts
+1 src/shared/agent-hook-listener/configuration/orca-root-trace-read.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 3 src/shared/agent-hook-listener/grok-result-discovery.ts
 1 src/shared/agent-hook-listener/normalization/normalize-hook-payload.ts
 4 src/shared/agent-hook-listener/pane-provider-session.ts

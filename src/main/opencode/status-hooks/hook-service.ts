@@ -166,8 +166,8 @@ export class OpenCodeHookService {
     const pluginsDir = join(this.getSharedConfigDir(), 'plugins')
     const pluginPath = join(pluginsDir, this.pluginFileName)
     try {
-      const source = this.pluginSource()
       const installed = readFileSync(pluginPath, 'utf8')
+      const source = this.pluginSource()
       // Old-directory services must find the TUI copy or they report under the starter pane.
       writeLegacyOpenCodePluginWithAclRetry(
         join(pluginsDir, openCodeTuiPluginDirName(this.pluginFileName), 'tui.js'),

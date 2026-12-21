@@ -6,6 +6,7 @@ import {
   type FramePatchSelectionsTaken
 } from '@/store/slices/tabs/moved-tab-selection'
 import { useAppStore } from '@/store/index'
+import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { createFrameClosedTerminalTabs } from '@/store/workspace-layout/frames/frame-closed-terminal-tabs'
@@ -169,7 +170,7 @@ export function openWorkspaceLayoutFrameSync(
     // Pane trees fold into the same store write when the stream is open.
     const trees = streamOpen
       ? framePaneTreesPatch(
-          hasPatchKeys(patch) ? { ...base, ...patch } : base,
+          hasPatchKeys(patch) ? createDraftOverlay(base, patch) : base,
           cache,
           paneTreeKeys,
           drawn

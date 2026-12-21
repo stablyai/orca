@@ -19,13 +19,17 @@ export function registerPaneAgentRestartIpcBridge(unsubs: (() => void)[]): void 
       }
     })
   )
+  const { onRequestPaneAgentRestart, replyPaneAgentRestart } = window.api.ui
+  if (!onRequestPaneAgentRestart || !replyPaneAgentRestart) {
+    return
+  }
   unsubs.push(
-    window.api.ui.onRequestPaneAgentRestart(({ requestId, ...request }) => {
+    onRequestPaneAgentRestart(({ requestId, ...request }) => {
       // Why: main holds the caller's RPC open until this reply, so a throw must still answer.
       const failed: PaneAgentRestartResult = { ok: false, reason: 'failed' }
       void restartPaneAgent(request)
         .catch(() => failed)
-        .then((result) => window.api.ui.replyPaneAgentRestart({ requestId, result }))
+        .then((result) => replyPaneAgentRestart({ requestId, result }))
     })
   )
 }
