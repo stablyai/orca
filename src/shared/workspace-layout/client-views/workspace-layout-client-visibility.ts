@@ -17,8 +17,6 @@ export type LayoutClientVisibility = {
     command: LayoutCommand,
     result?: LayoutCommandResult
   ) => LayoutRefusalCode | undefined
-  /** Remote views cannot focus a host native window. */
-  readonly focusOtherWindows?: boolean
 }
 
 export const withoutGitGraph: LayoutClientVisibility = { tab: (tab) => tab.kind !== 'git-graph' }

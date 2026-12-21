@@ -1,4 +1,5 @@
 import { hiddenRemoteLayoutReference } from './remote-layout-command-references'
+import { fileTabElsewhere } from '../../../shared/window-ownership/window-group-layout-moves'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import {
   layoutGroupsVisibility,
@@ -88,16 +89,23 @@ export function remoteLayoutVisibility(
     const destination = key && viewOf(key)
     return {
       ...base,
-      ...(destination ? { focusOtherWindows: false } : {}),
       tab: (tab) => (!destination || destination.shown.tab(tab)) && (base?.tab(tab) ?? true),
       group: (id) => (!destination || destination.shown.group!(id)) && (base?.group?.(id) ?? true),
-      validate: (current, result) =>
-        hiddenRemoteLayoutReference(
+      validate: (current, result) => {
+        if (!result && current.type === 'openEditorTab') {
+          const view = viewOf(current.workspace)
+          // A hidden existing editor must not be duplicated in its return strip.
+          if (view && fileTabElsewhere(view.layout, current, view.shown.tab)) {
+            return 'tab_not_found'
+          }
+        }
+        return hiddenRemoteLayoutReference(
           result ?? current,
           result && current.type === 'moveTabToWorkspace' ? current.toWorkspace : current.workspace,
           viewOf,
           hiddenTabs
         )
+      }
     }
   }
   return { ...resolve(), resolve }
