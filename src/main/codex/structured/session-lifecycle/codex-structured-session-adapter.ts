@@ -325,6 +325,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     input
   ) => messageOptions.readCodexMessageSteeringInputs(this.sessions.get(input.sessionId), input)
 
+  updateTurnServiceTier: NonNullable<SessionAdapter['updateTurnServiceTier']> = (input) =>
+    messageOptions.updateCodexTurnServiceTier(this.sessions, input)
+
   projectOptions = (sessionId: string, options: Readonly<Record<string, string>>) =>
     projectCodexSessionOptions(this.sessions.get(sessionId), options)
 

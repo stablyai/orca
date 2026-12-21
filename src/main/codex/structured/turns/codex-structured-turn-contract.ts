@@ -17,6 +17,7 @@ export type CodexTurnHost = {
   options: Map<string, string>
   appliedTurnOptions?: Readonly<Record<string, string>>
   appliedTurnInputOptions?: Readonly<Record<string, string>>
+  runningTier?: CodexSession['runningTier']
   appliedSettings?: CodexSession['appliedSettings']
   reportedOptions?: CodexSession['reportedOptions']
   catalogAccess?: CodexSession['catalogAccess']

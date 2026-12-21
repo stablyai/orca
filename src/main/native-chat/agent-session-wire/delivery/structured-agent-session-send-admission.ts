@@ -197,7 +197,9 @@ export async function admitStructuredAgentSessionSend(
       ),
       context.sessions.get(ctx.sessionId)?.child,
       () => hostStructuredAgentSessionCurrentWork(host, ctx.sessionId),
-      context.deps.adapter
+      context,
+      params.userSend === true && !queueOnly && !params.body.command && !params.continuation,
+      params.steerIntoTurnItemId
     ))
       ? 'queue'
       : requested

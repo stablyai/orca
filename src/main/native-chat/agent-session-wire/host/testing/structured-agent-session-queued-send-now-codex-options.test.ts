@@ -147,3 +147,53 @@ it('holds Send now while the queue opens a turn, then requeues a mismatched stee
   await finish()
   await expectSentWithEffort(current, 'mismatched', 'high')
 })
+
+it('hands off a queued speed change once, only after Codex confirms it for the running turn', async () => {
+  let tier = 'priority'
+  let allowChange = false
+  const current = await createQueuedMessageTestRig({
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      captureMessageSteeringInputs: () => ({
+        kind: 'codex',
+        compiler: {
+          active: { serviceTier: tier },
+          activeInput: { serviceTier: tier },
+          defaults: { serviceTier: 'priority' }
+        }
+      }),
+      updateTurnServiceTier: async ({ turnId, serviceTier }) => {
+        if (!allowChange || turnId !== 'running-turn') {
+          return false
+        }
+        tier = serviceTier
+        return true
+      }
+    })
+  })
+  rig = current
+  const finish = await openBatchTurn(current)
+  const followUp = await current.send('follow-up', 'queue-if-active', {
+    carried: { serviceTier: 'default' }
+  }).result
+  if (!followUp.ok || !('queued' in followUp.value)) {
+    throw new Error('expected a queued follow-up')
+  }
+  const { messageId } = followUp.value.queued
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: false })
+  await expectWaitingCard(current, messageId)
+  expect(await current.handoff(messageId)).toBeUndefined()
+
+  allowChange = true
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
+  await eventually(async () =>
+    expect(await current.handoff(messageId)).toMatchObject({
+      options: { serviceTier: 'default' },
+      handedOverAt: expect.any(Number)
+    })
+  )
+  await current.settleAccepted(await current.handoffId(messageId), 'follow-up')
+  await finish('success')
+  const linked = await current.journal().reads.input({ kind: 'linked-to', messageId })
+  expect(linked.submissions).toHaveLength(1)
+})

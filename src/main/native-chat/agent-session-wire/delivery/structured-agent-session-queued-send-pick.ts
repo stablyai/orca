@@ -8,7 +8,10 @@ import {
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  journalDomainAdmittedPersonal,
+  type QueuedMessageRow
+} from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -231,7 +234,9 @@ export async function prepareQueuedSendDispatch(args: {
       options,
       context.sessions.get(sessionId)?.child,
       async () => work,
-      context.deps.adapter
+      context,
+      !returned && journalDomainAdmittedPersonal(row),
+      row.steerIntoTurnItemId
     ))
   // A card choosing other settings than an opening turn's waits for the drain; a Retry can't wait.
   const turnOpening =

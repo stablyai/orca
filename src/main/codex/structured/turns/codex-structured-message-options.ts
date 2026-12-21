@@ -1,3 +1,4 @@
+import { readRecord } from '../../app-server/codex-item-field-readers'
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
@@ -29,6 +30,51 @@ export async function resolvedCodexMessageOptions(
   return compileCodexMessageOptions(captureCodexMessageCompilerInputs(session), choices)
 }
 
+export async function updateCodexTurnServiceTier(
+  sessions: ReadonlyMap<string, CodexSession>,
+  input: Parameters<NonNullable<StructuredAgentSessionAdapter['updateTurnServiceTier']>>[0]
+): Promise<boolean> {
+  const session = sessions.get(input.sessionId)
+  const { turnId, serviceTier } = input
+  if (!session) {
+    return false
+  }
+  const current = () =>
+    sessions.get(input.sessionId) === session &&
+    !session.ended &&
+    !session.connection.closed &&
+    session.fence === input.fence &&
+    session.acquisitionGeneration === input.acquisitionGeneration &&
+    session.activeTurnIds?.size === 1 &&
+    session.activeTurnIds.has(turnId) &&
+    !session.abortedTurnIds?.has(turnId)
+  if (!current()) {
+    return false
+  }
+  try {
+    const reply = await session.connection.request(
+      'turn/settings/update',
+      { threadId: session.threadId, turnId, serviceTier },
+      { timeoutMs: 3000 }
+    )
+    if (readRecord(reply).status !== 'applied' || !current()) {
+      return false
+    }
+    session.runningTier = { turnId, serviceTier }
+    return true
+  } catch {
+    // Older Codex builds and servers without step_model_switching keep the queued fallback.
+    return false
+  }
+}
+
+function withRunningTier(session: CodexSession, options: AgentSessionExecutionOptions | undefined) {
+  const tier = session.runningTier
+  return tier && session.activeTurnIds?.has(tier.turnId)
+    ? { ...options, serviceTier: tier.serviceTier }
+    : { ...options }
+}
+
 /** Intent belongs to this exact acquisition; catalog/readback differences are not send barriers. */
 export function readCodexAppliedInputOptions(
   session: CodexSession | undefined,
@@ -48,7 +94,7 @@ export function readCodexAppliedInputOptions(
   ) {
     return null
   }
-  const active = session.appliedTurnInputOptions
+  const active = withRunningTier(session, session.appliedTurnInputOptions)
   const requested = input.next ?? Object.fromEntries(session.options)
   return { active, next: codexMessageInputOptions(requested, active, session.appliedTurnOptions) }
 }
@@ -79,8 +125,8 @@ export function readCodexMessageSteeringInputs(
     kind: 'codex',
     compiler: {
       defaults,
-      active: { ...session.appliedTurnOptions },
-      activeInput: { ...session.appliedTurnInputOptions }
+      active: withRunningTier(session, session.appliedTurnOptions),
+      activeInput: withRunningTier(session, session.appliedTurnInputOptions)
     }
   }
 }

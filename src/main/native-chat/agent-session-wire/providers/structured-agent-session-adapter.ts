@@ -156,6 +156,8 @@ export type StructuredAgentSessionAcquireInput = Pick<
     onSpawned?: (process: AgentSessionProcessIdentity) => Promise<void>
   }
 
+type SteeringTarget = { sessionId: string; fence: number; acquisitionGeneration: string | null }
+
 export type StructuredAgentSessionSetOptionInput = {
   sessionId: string
   key: string
@@ -316,11 +318,10 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** A saved model pick, even of the unchanged value; a child on a provider fallback applies it next turn. */
   noteModelPick?(input: { sessionId: string; fence: number }): void
   /** Finite live compiler facts for this exact child, without a proposed card. */
-  captureMessageSteeringInputs?(input: {
-    sessionId: string
-    fence: number
-    acquisitionGeneration: string | null
-  }): StructuredMessageSteeringInputs
+  captureMessageSteeringInputs?(input: SteeringTarget): StructuredMessageSteeringInputs
+  updateTurnServiceTier?(
+    input: SteeringTarget & { turnId: string; serviceTier: string }
+  ): Promise<boolean>
   /** Synchronous capability projection; never acquires inventory or changes saved intent. */
   projectOptions?(
     sessionId: string,

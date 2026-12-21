@@ -19,6 +19,8 @@ import {
   type SessionRoute
 } from './structured-agent-session-acquisition-route'
 
+const noSteering = { kind: 'codex-unavailable' } as const
+
 export class StructuredAgentSessionAdapterRouter implements Adapter {
   private readonly routes = new Map<string, SessionRoute>()
   private allAdaptersClosed = false
@@ -230,9 +232,10 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   noteModelPick: Adapter['noteModelPick'] = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.noteModelPick?.(input)
   captureMessageSteeringInputs: Adapter['captureMessageSteeringInputs'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? {
-      kind: 'codex-unavailable'
-    }
+    this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? noSteering
+
+  updateTurnServiceTier: Adapter['updateTurnServiceTier'] = async (input) =>
+    this.liveOwnerOrNull(input.sessionId)?.updateTurnServiceTier?.(input) ?? false
 
   projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
     this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)
