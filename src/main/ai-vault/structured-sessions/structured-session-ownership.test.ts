@@ -37,6 +37,16 @@ it('blocks an Agent Teams lead from writing a chat-owned Claude session but allo
     'agent_session_conflict'
   )
   await assertLegacyAiVaultResumeCommandAllowed(`${command} --fork-session`, ensure)
+  await assertLegacyAiVaultResumeCommandAllowed(
+    'orca-ide claude-teams --append-system-prompt --continue',
+    ensure
+  )
+  await expect(
+    assertLegacyAiVaultResumeCommandAllowed(
+      `${command} --append-system-prompt --fork-session`,
+      ensure
+    )
+  ).rejects.toThrow('agent_session_conflict')
 })
 
 it('lists a Cursor ACP session only as its owning chat, previewed from the last turn', () => {

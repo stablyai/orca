@@ -171,15 +171,15 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
         opts.keepPaneOnStartFailure ? { keepPaneOnStartFailure: true } : {}
       ),
       afterAdmission: async () => {
-        if (opts.keepPaneOnStartFailure && opts.command) {
-          await assertTerminalStartAllowed(this, opts.command)
-        }
         // A teammate's pane splits in their own workspace (`source.worktreeId`) and runs in its Home.
         const workspace = await this.resolveTerminalWorkspaceLaunchScope(
           `id:${physicalWorkspaceOf(source.worktreeId)}`,
           undefined,
           { wslUserAct: opts.wslUserAct === true }
         )
+        if (opts.command && !workspace.connectionId) {
+          await assertTerminalStartAllowed(this, opts.command)
+        }
         launch.workspace = workspace
         const cwd = opts.cwd ?? (await this.inheritedSplitCwd(source, opts.inheritCwd))
         return {

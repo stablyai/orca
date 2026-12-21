@@ -1,3 +1,4 @@
+import { assertTerminalStartAllowed } from './terminal-start-ownership'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TerminalCreateOptions } from './terminal-create-options'
@@ -18,6 +19,13 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
     opts: TerminalCreateOptions,
     sessionOptions: Readonly<Record<string, SessionOptionValue>> | undefined = opts.sessionOptions
   ): Promise<TerminalCreateOptions> {
+    if (opts.checkResume && opts.command && !workspace.connectionId) {
+      await assertTerminalStartAllowed(
+        this,
+        opts.command,
+        opts.checkResume === 'saved' ? opts : undefined
+      )
+    }
     const resolvedLaunch = await resolveAgentTerminalCreateOptions(
       workspace,
       opts,

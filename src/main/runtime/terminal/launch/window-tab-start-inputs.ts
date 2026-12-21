@@ -1,5 +1,4 @@
 // Layout-owner build: a window tab's agent launch and startup draft, run by main as its pane would.
-import { assertTerminalStartAllowed } from './terminal-start-ownership'
 import {
   beginPaneAgentLaunch,
   endPaneAgentLaunch,
@@ -182,13 +181,6 @@ export async function startWindowTabWithInputs(
   }
   let terminal: RuntimeTerminalCreate
   try {
-    if (opts.command && agentLaunch === undefined) {
-      try {
-        await assertTerminalStartAllowed(host.runtime, opts.command)
-      } catch (error) {
-        return await create({ ...opts, startFailure: toError(error) })
-      }
-    }
     terminal =
       agentLaunch === undefined
         ? await create(opts)

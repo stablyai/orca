@@ -69,6 +69,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
           { tabId: params.tabId, leafId: params.leafId },
           {
             command: params.command,
+            ...(params.agentLaunch === undefined ? { checkResume: 'command' as const } : {}),
             ...(params.cwd ? { cwd: params.cwd } : {}),
             ...(params.shell ? { shellOverride: params.shell } : {}),
             startupCommandDelivery: params.startupCommandDelivery,
@@ -96,13 +97,12 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         params.clientMutationId,
         params.reconcileExisting === true,
         async (canonicalWorktreeSelector, preAllocatedHandle) => {
-          // A reconciled create never runs this callback.
-          if (params.command) {
-            const saved =
-              clientKind === 'runtime' && params.resumeOrigin === 'saved' && params.worktree
-            await assertTerminalStartAllowed(runtime, params.command, saved ? params : undefined)
+          if (params.command && !canonicalWorktreeSelector) {
+            await assertTerminalStartAllowed(runtime, params.command)
           }
           return runtime.createTerminal(canonicalWorktreeSelector, {
+            checkResume:
+              clientKind === 'runtime' && params.resumeOrigin === 'saved' ? 'saved' : 'command',
             // A CLI command (typed or an agent's) or a window's create is the user's act.
             wslUserAct: true,
             command: params.command,
@@ -189,10 +189,6 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             wslUserAct: true
           })
         }
-      }
-      // A split retry only waits for an existing pane.
-      if (params.command && !params.retrySplit) {
-        await assertTerminalStartAllowed(runtime, params.command)
       }
       // The schema requires a handle when no pane is named.
       const split = await runtime.splitTerminal(params.terminal ?? '', {

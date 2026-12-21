@@ -1,3 +1,5 @@
+import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import { assertTerminalStartAllowed } from './terminal-start-ownership'
 import type { TerminalSplitOptions } from './terminal-split-surface'
 import type { SplitPaneInMainOptions, SplitPaneSource } from './terminal-split-in-main'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
@@ -78,6 +80,9 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
         throw splitRetryUnknownError(leaf.tabId, opts.retrySplit)
       }
       return await this.awaitRendererSplit(split, opts.retrySplit)
+    }
+    if (opts.command && !getPtyExecutionHost(leaf.ptyId)) {
+      await assertTerminalStartAllowed(this, opts.command)
     }
     const newLeafId = randomUUID()
     const split = { tabId: leaf.tabId, paneRuntimeId: leaf.paneRuntimeId }
