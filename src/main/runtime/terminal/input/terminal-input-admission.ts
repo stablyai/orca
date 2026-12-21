@@ -31,6 +31,7 @@ export function createMobileFocusGainBeforeWrite(
     inputSource?: TerminalInputSource
     inputKind: TerminalInputKind
     beforeWrite?: (ptyId: string, data?: string) => void | Promise<void>
+    revalidateBeforeWrite?: (ptyId: string) => void | Promise<void>
   }
 ): (ptyId: string, data?: string) => Promise<void> {
   let gained = false
@@ -39,6 +40,8 @@ export function createMobileFocusGainBeforeWrite(
     if (!gained && options.inputSource === 'mobile' && options.inputKind === 'driving') {
       gained = true
       await reportFocusGained(ptyId)
+      // The gain report awaited above; the binding/cancellation it pre-dates may have moved.
+      await options.revalidateBeforeWrite?.(ptyId)
     }
   }
 }

@@ -3,7 +3,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
-import type { OutputPlaneHandoverHydration } from './session-handover-state'
+import type { HandoverInputModeState, OutputPlaneHandoverHydration } from './session-handover-state'
 
 export type SessionOptions = {
   sessionId: string
@@ -11,6 +11,8 @@ export type SessionOptions = {
   incarnationId?: string
   /** Pre-populated VT checkpoint and output sequence for live daemon handover hydration. */
   handoverOutput?: OutputPlaneHandoverHydration
+  /** Armed input modes and focus state the previous daemon's scanner had reached; absent on fresh sessions and pre-carrying handovers. */
+  handoverInputModeState?: HandoverInputModeState
   cols: number
   rows: number
   terminalHandle?: string

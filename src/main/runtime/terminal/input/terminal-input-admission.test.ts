@@ -46,4 +46,33 @@ describe('createMobileFocusGainBeforeWrite', () => {
     await expect(beforeWrite('pty-1', 'a')).rejects.toThrow('terminal_guard_not_writable')
     expect(reportFocusGained).not.toHaveBeenCalled()
   })
+
+  it('revalidates after the focus-gain report, before the write proceeds', async () => {
+    const order: string[] = []
+    const beforeWrite = createMobileFocusGainBeforeWrite(
+      async () => {
+        order.push('gain')
+      },
+      {
+        inputSource: 'mobile',
+        inputKind: 'driving',
+        revalidateBeforeWrite: async () => {
+          order.push('revalidate')
+        }
+      }
+    )
+    await beforeWrite('pty-1', 'a')
+    expect(order).toEqual(['gain', 'revalidate'])
+  })
+
+  it('refuses the write when post-gain revalidation finds the binding replaced', async () => {
+    const beforeWrite = createMobileFocusGainBeforeWrite(async () => {}, {
+      inputSource: 'mobile',
+      inputKind: 'driving',
+      revalidateBeforeWrite: async () => {
+        throw new Error('terminal_input_session_replaced')
+      }
+    })
+    await expect(beforeWrite('pty-1', 'a')).rejects.toThrow('terminal_input_session_replaced')
+  })
 })

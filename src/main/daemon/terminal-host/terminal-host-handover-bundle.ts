@@ -7,6 +7,7 @@ import type { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-cl
 import { createDaemonPtySubprocessHandle } from '../pty-subprocess/subprocess-handle'
 import {
   hydrateOutputPlaneHandoverState,
+  isValidHandoverInputModeState,
   type HandoverSessionRecord
 } from '../sessions/session-handover-state'
 import { Session } from '../sessions/session'
@@ -79,7 +80,8 @@ export function isValidHandoverRecord(value: unknown): value is HandoverSessionR
     typeof pty.ptyId === 'number' &&
     typeof pty.pid === 'number' &&
     typeof pty.shellPath === 'string' &&
-    typeof pty.shellCwd === 'string'
+    typeof pty.shellCwd === 'string' &&
+    (value.inputModeState === undefined || isValidHandoverInputModeState(value.inputModeState))
   )
 }
 
@@ -235,7 +237,8 @@ export function adoptHandoverSessionRecord(params: {
     try {
       session = new Session({
         ...baseOpts,
-        handoverOutput: hydrateOutputPlaneHandoverState(record.output)
+        handoverOutput: hydrateOutputPlaneHandoverState(record.output),
+        ...(record.inputModeState ? { handoverInputModeState: record.inputModeState } : {})
       })
     } catch (err) {
       console.warn(`[daemon] Handover output hydration failed for ${record.sessionId}:`, err)

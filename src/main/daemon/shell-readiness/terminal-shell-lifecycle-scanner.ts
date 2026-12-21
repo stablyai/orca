@@ -4,7 +4,7 @@ import {
   withOsc133Output
 } from '../../../shared/terminal/output/terminal-osc133-command-finished'
 import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
-import { TerminalArmedInputModes } from './terminal-armed-input-modes'
+import { TerminalArmedInputModes, type ArmedInputModesState } from './terminal-armed-input-modes'
 import { TerminalShellPromptPhase } from './terminal-shell-prompt-phase'
 
 // Retain split DECSET/OSC payloads across PTY or SSH chunks without unbounded memory.
@@ -63,6 +63,14 @@ export class TerminalShellLifecycleScanner {
 
   get focusReportingArming(): number | null {
     return this.inputModes.focusReportingArming
+  }
+
+  snapshotArmedInputModes(): ArmedInputModesState {
+    return this.inputModes.snapshotArmedInputModes()
+  }
+
+  restoreArmedInputModes(state: ArmedInputModesState): void {
+    this.inputModes.restoreArmedInputModes(state)
   }
 
   get isAlternateScreenActive(): boolean {

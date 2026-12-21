@@ -10,6 +10,10 @@ import type {
   EmulatorRecreateOptions,
   SuspendedEmulatorCheckpoint
 } from './suspended-emulator-checkpoint'
+import {
+  isArmedInputModesState,
+  type ArmedInputModesState
+} from '../shell-readiness/terminal-armed-input-modes'
 
 export type SerializedEmulatorCheckpoint = {
   compressedPayloadBase64: string
@@ -32,6 +36,22 @@ export type OutputPlaneHandoverState = {
   pendingOutputOverflowed: boolean
   historySeeded?: boolean
   historySeedShellPosition?: string
+}
+
+export type HandoverInputModeState = {
+  armed: ArmedInputModesState
+  focusOutArming: number | null
+}
+
+export function isValidHandoverInputModeState(value: unknown): value is HandoverInputModeState {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  const state = value as Record<string, unknown>
+  return (
+    isArmedInputModesState(state.armed) &&
+    (state.focusOutArming === null || Number.isSafeInteger(state.focusOutArming))
+  )
 }
 
 export type HandoverRustPtyRecord = {
@@ -60,6 +80,7 @@ export type HandoverSessionRecord = {
   cols: number
   rows: number
   output: OutputPlaneHandoverState
+  inputModeState?: HandoverInputModeState
   rustPty: HandoverRustPtyRecord
 }
 
@@ -209,6 +230,7 @@ export function buildHandoverSessionRecord(params: {
   ownerBackend?: PtyOwnerBackend
   appliedSize: { cols: number; rows: number } | null
   output: OutputPlaneHandoverState
+  inputModeState?: HandoverInputModeState
   meta: RustPtySubprocessMeta
 }): HandoverSessionRecord {
   const { meta, output } = params
@@ -225,6 +247,7 @@ export function buildHandoverSessionRecord(params: {
     cols: params.appliedSize?.cols ?? output.checkpoint.cols,
     rows: params.appliedSize?.rows ?? output.checkpoint.rows,
     output,
+    ...(params.inputModeState ? { inputModeState: params.inputModeState } : {}),
     rustPty: {
       ptyId: meta.ptyId,
       ...(cell ? { cell } : {}),

@@ -256,6 +256,11 @@ export const TERMINAL_SEND_METHODS = [
                     : {}),
                   ...(params.enter === true ? { waitForLaunchComposer: true as const } : {}),
                   ...(reserveWrite ? { reserveWrite } : {}),
+                  ...(assertSequenceBinding
+                    ? {
+                        revalidateBeforeWrite: (ptyId: string) => assertSequenceBinding(ptyId)
+                      }
+                    : {}),
                   ...(params.inputKind !== 'query-reply' && mobileFloorClientId
                     ? { afterWrite: () => commitMobileInputFloorClaim(mobileFloorClaim) }
                     : {})

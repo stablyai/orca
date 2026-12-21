@@ -23,6 +23,8 @@ export type RuntimeTerminalWriteOptions = {
   /** performance.now() at arrival; bounds a queued frame's endpoint re-attach wait. */
   arrivedAt?: number
   beforeWrite?: (ptyId: string, data?: string) => void | Promise<void>
+  /** Side-effect-free revalidation after async before-write work (the mobile focus-gain report); a throw refuses the write before reservation. */
+  revalidateBeforeWrite?: (ptyId: string) => void | Promise<void>
   reserveWrite?: (ptyId: string) => void
   afterWrite?: (ptyId: string) => void | Promise<void>
   suffixFailureError?: string
@@ -126,6 +128,7 @@ export class RuntimeTerminalWriter {
         }
         throw error
       }
+      this.assertWriteNotAborted(options)
       options.reserveWrite?.(ptyId)
       const settlement = await this.writeInput(ptyId, suffix, options)
       if (settlement && settlement.outcome !== 'accepted') {
@@ -138,6 +141,7 @@ export class RuntimeTerminalWriter {
       return options.requireWriteSettlement ? WRITE_ACCEPTED : undefined
     }
     await options.beforeWrite?.(ptyId, payload)
+    this.assertWriteNotAborted(options)
     options.reserveWrite?.(ptyId)
     const settlement = await this.writeInput(ptyId, payload, options)
     if (settlement && settlement.outcome !== 'accepted') {
@@ -156,6 +160,7 @@ export class RuntimeTerminalWriter {
     let chunk = chunks.next()
     while (!chunk.done) {
       await options.beforeWrite?.(ptyId, chunk.value)
+      this.assertWriteNotAborted(options)
       options.reserveWrite?.(ptyId)
       const settlement = await this.writeInput(ptyId, chunk.value, options)
       if (settlement && settlement.outcome !== 'accepted') {
@@ -168,6 +173,13 @@ export class RuntimeTerminalWriter {
       }
     }
     return options.requireWriteSettlement ? WRITE_ACCEPTED : undefined
+  }
+
+  // Before-write work may await (preconditions, focus-gain report); a cancellation landing there must not dispatch.
+  private assertWriteNotAborted(options: RuntimeTerminalWriteOptions): void {
+    if (options.signal?.aborted) {
+      throw new Error('request_aborted')
+    }
   }
 
   private async writeInput(

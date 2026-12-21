@@ -34,6 +34,14 @@ export class SessionFocusReport {
     return FOCUS_IN
   }
 
+  snapshotFocusOutArming(): number | null {
+    return this.focusOutArming
+  }
+
+  restoreFocusOutArming(arming: number | null): void {
+    this.focusOutArming = arming
+  }
+
   /** Emits the loss or gain report for `arming` when the program is owed one. */
   emitFocusReport(
     arming: number | null,

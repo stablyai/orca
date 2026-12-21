@@ -35,6 +35,9 @@ export function createSessionOutputPipeline(
     release: (emission) => output.emit(emission),
     isAlive
   })
+  if (opts.handoverInputModeState) {
+    recoveryBarrier.restoreArmedInputModes(opts.handoverInputModeState.armed)
+  }
   barrier = recoveryBarrier
   const startupIngress = new PtyStartupIngress({
     ...(opts.startupIngress ? { intent: opts.startupIngress } : {}),

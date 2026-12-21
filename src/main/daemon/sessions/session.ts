@@ -10,7 +10,7 @@ import type { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import { SessionTerminationController } from './session-termination-controller'
 import { SessionProcessInspection } from './session-process-inspection'
-import type { HandoverSessionRecord } from './session-handover-state'
+import type { HandoverInputModeState, HandoverSessionRecord } from './session-handover-state'
 import {
   detachSessionResourcesForHandover,
   disposeSessionResources,
@@ -52,6 +52,10 @@ export class Session extends SessionProcessInspection {
   readonly startupIngress: PtyStartupIngress
   protected readonly recoveryBarrier: TerminalShellRecoveryBarrier
   private readonly focusReport = new SessionFocusReport()
+  readonly pid = this.subprocess.pid
+  readonly physicalCompletion: Promise<void>
+  readonly historySeeded: boolean | undefined
+  readonly historySeedShellPosition: string | undefined
   private readonly wslShellExit: WslShellExitMarkerScanner | null
 
   constructor(opts: SessionOptions) {
@@ -73,6 +77,9 @@ export class Session extends SessionProcessInspection {
     this.output = pipeline.output
     this.recoveryBarrier = pipeline.recoveryBarrier
     this.startupIngress = pipeline.startupIngress
+    this.historySeeded = this.output.historySeeded
+    this.historySeedShellPosition = this.output.historySeedShellPosition
+    this.focusReport.restoreFocusOutArming(opts.handoverInputModeState?.focusOutArming ?? null)
     this.producerPause = new SessionProducerPause(this.subprocess)
     this.termination = new SessionTerminationController({
       sessionId: this.sessionId,
@@ -80,6 +87,7 @@ export class Session extends SessionProcessInspection {
       isExited: () => this._state === 'exited',
       releaseProducerPause: (pauseOpts) => this.producerPause.release(pauseOpts)
     })
+    this.physicalCompletion = this.termination.physicalCompletion
 
     let shellReady: SessionShellReadyBarrier | undefined
     try {
@@ -108,12 +116,6 @@ export class Session extends SessionProcessInspection {
   get shellState(): ShellReadyState {
     return this.shellReady.state
   }
-  get historySeedShellPosition(): string | undefined {
-    return this.output.historySeedShellPosition
-  }
-  get historySeeded(): boolean | undefined {
-    return this.output.historySeeded
-  }
   get exitCode(): number | null {
     return this._exitCode
   }
@@ -123,16 +125,10 @@ export class Session extends SessionProcessInspection {
   get hasAttachedClients(): boolean {
     return this.output.hasAttachedClients
   }
-  get physicalCompletion(): Promise<void> {
-    return this.termination.physicalCompletion
-  }
   get isTerminating(): boolean {
     return this.termination.isTerminating
   }
   beginTermination = (): boolean => this.termination.beginTermination()
-  get pid(): number {
-    return this.subprocess.pid
-  }
 
   write(data: string): void {
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
@@ -159,6 +155,9 @@ export class Session extends SessionProcessInspection {
     const arming = this.recoveryBarrier.focusReportingArming
     this.focusReport.emitFocusReport(arming, kind, (focus) => this.subprocess.write(focus))
   }
+
+  snapshotInputModeState = (): HandoverInputModeState =>
+    this.recoveryBarrier.snapshotInputModeState(this.focusReport.snapshotFocusOutArming())
 
   /** Orca's own startup command: held by the shell-ready barrier until the shell can read it. */
   writeStartupCommand(data: string): void {

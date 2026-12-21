@@ -1,7 +1,11 @@
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { buildHandoverSessionRecord, type HandoverSessionRecord } from './session-handover-state'
+import {
+  buildHandoverSessionRecord,
+  type HandoverInputModeState,
+  type HandoverSessionRecord
+} from './session-handover-state'
 import type { RustPtySubprocessMeta } from './session-subprocess-handle'
 import type { SessionOutputPlane } from './session-output-plane'
 import type { SessionProducerPause } from './session-producer-pause'
@@ -100,6 +104,7 @@ export async function exportSessionHandoverRecord(
     readonly launchAgent: TuiAgent | null
     readonly wslDistro: string | null
     readonly ownerBackend?: PtyOwnerBackend
+    snapshotInputModeState(): HandoverInputModeState
   },
   meta: RustPtySubprocessMeta | undefined,
   isDisposed: boolean,
@@ -126,6 +131,7 @@ export async function exportSessionHandoverRecord(
         ownerBackend: session.ownerBackend,
         appliedSize: outputPlane.getAppliedSize(),
         output,
+        inputModeState: session.snapshotInputModeState(),
         meta
       })
     : null
