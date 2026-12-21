@@ -22,6 +22,12 @@ const textPair = (surface: string, text: string): ContrastRule => ({
   text,
   min: MIN_TEXT_CONTRAST
 })
+/** A translucent editor highlight; dropped unless the text on it stays readable. */
+const editorHighlight = (token: string): ContrastRule => ({
+  ...textPair(token, '--foreground'),
+  drop: [token],
+  over: '--editor-surface'
+})
 /** A chat pair; a translucent chat surface is checked as painted over the chat background. */
 const chatPair = (
   surface: string,
@@ -121,11 +127,9 @@ const CONTRAST_RULE_DEFINITIONS: readonly ContrastRule[] = [
   { ...textPair('--editor-surface', '--text-link'), drop: ['--text-link'] },
   // The accent fill's label: derived from the accent when omitted, so only an explicit one can fail.
   { ...textPair('--text-link', '--theme-accent-foreground'), drop: ['--theme-accent-foreground'] },
-  {
-    ...textPair('--editor-selection', '--foreground'),
-    drop: ['--editor-selection'],
-    over: '--editor-surface'
-  },
+  editorHighlight('--editor-selection'),
+  editorHighlight('--editor-line-highlight'),
+  editorHighlight('--editor-word-highlight'),
   chatPair('--chat-user-message', '--chat-link', ['--chat-user-message']),
   ...GIT_DECORATIONS.map((status): ContrastRule => ({
     surface: '--sidebar',

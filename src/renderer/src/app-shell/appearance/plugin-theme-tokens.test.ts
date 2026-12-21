@@ -55,4 +55,25 @@ describe('safePluginThemeTokens', () => {
     expect(lineHover).toContain('var(--split-divider-hover)')
     expect(lineHover).toContain('var(--split-divider-hover-line-mix)')
   })
+
+  it('drops an editor line or word highlight that hides the text on it', () => {
+    const readable = {
+      '--background': '#000000',
+      '--foreground': '#ffffff',
+      '--editor-line-highlight': '#222222',
+      '--editor-word-highlight': '#222222'
+    }
+    expect(safePluginThemeTokens(readable, 'dark', {}, hexProbe)).toEqual(readable)
+
+    const unreadable = {
+      '--background': '#000000',
+      '--foreground': '#ffffff',
+      '--editor-line-highlight': '#ffff00',
+      '--editor-word-highlight': '#ffffff'
+    }
+    expect(safePluginThemeTokens(unreadable, 'dark', {}, hexProbe)).toEqual({
+      '--background': '#000000',
+      '--foreground': '#ffffff'
+    })
+  })
 })

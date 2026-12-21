@@ -70,6 +70,10 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 | `--text-link` | Links in Markdown previews, editors and agent chat | no | Orca's built-in color |
 | `--theme-accent-foreground` | Label on a fill of `--text-link` (the accent). Derived from the accent when omitted: near-black or white, whichever reads better. If no label reads on the accent, that fill uses Orca's accent instead; links keep the theme's | no | Orca's built-in color |
 | `--editor-selection` | Selected text in the code editor; keep it translucent so find matches show through. An unfocused editor shows it at half its opacity | no | `--ring` at 30% opacity |
+| `--editor-line-highlight` | Highlight behind the current line in the code editor; may be translucent, it paints over `--editor-surface` | no | same as `--accent` |
+| `--editor-indent-guide` | Indent guide lines in the code editor | no | Monaco's built-in color |
+| `--editor-indent-guide-active` | The active indent guide at the cursor in the code editor | no | Monaco's built-in color |
+| `--editor-word-highlight` | Highlight behind occurrences of the word at the cursor in the code editor; may be translucent, it paints over `--editor-surface` | no | Monaco's built-in color |
 | `--diff-added` | Added-line hue: Monaco overview ruler and chat diff text | no | same as `--git-decoration-added` |
 | `--diff-added-background` | Added lines in diffs | no | light: `--diff-added` at 13% opacity; dark: `--diff-added` at 16% opacity |
 | `--diff-added-emphasis` | Added characters within a changed line | no | light: `--diff-added` at 15% opacity; dark: `--diff-added` at 20% opacity |
