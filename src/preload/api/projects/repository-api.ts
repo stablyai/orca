@@ -196,6 +196,7 @@ export type ProjectsApi = {
     memberRootPath: string
     filePath: string
     untracked?: boolean
+    wakeWslDistro?: boolean
   }) => Promise<{ diff: string }>
   listHostSetups: () => Promise<ProjectHostSetup[]>
   createHostSetup: (args: ProjectHostSetupCreateArgs) => Promise<ProjectHostSetupCreateResult>

@@ -22,6 +22,8 @@ export const GitTaskFolderMemberDiff = lazyZodSchema(() =>
   GitTaskFolderMember.extend({
     filePath: z.string().min(1, 'Missing file path'),
     oldPath: z.string().min(1).optional(),
-    untracked: z.boolean().optional()
+    untracked: z.boolean().optional(),
+    /** The user's open or Retry of the diff, which may start a stopped WSL distro; older hosts drop it. */
+    wakeWslDistro: z.boolean().optional()
   })
 )
