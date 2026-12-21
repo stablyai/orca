@@ -101,6 +101,8 @@ function commitChatDeletion(
     if (ownsOpenDispatch(host, current)) {
       return 'worker'
     }
+    // Before the commit, so a crash between the two leaves the chat listed with its work settled.
+    host.deps.onChatsEnding?.(sessionIds, 'deleted')
     const forgotten = await host.deps.store
       .forgetChat({ chatId, sessionIds, conversations: chatConversations(current) })
       .catch((error: unknown) => {
@@ -288,9 +290,10 @@ export async function deleteOrcaChat(
     db = undefined
   }
   for (const record of chat.records) {
-    // It never reads for its Runs again: their open worker asks are told now.
-    // After a bot handover no Run is bound here, so this only covers an early return.
-    retireChatRuns(cleanup, record.sessionId)
+    if (bot) {
+      // A bot's chat was left to its handover; this only covers its early return.
+      retireChatRuns(cleanup, record.sessionId)
+    }
     // An agent the terminal host still keeps for it (or its kept output) goes with it.
     dropListedProviderRelay(record.sessionId)
     dropMcpAppModelContext(record.sessionId)

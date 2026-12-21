@@ -1,3 +1,4 @@
+import type { ChatEnd } from '../../../runtime/orchestration/workers/lifecycle/ended-chat'
 import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -272,9 +273,9 @@ export type StructuredAgentSessionHostDeps = {
   queuedAgentMessageOwed?: (sessionId: string, from: AgentMessageSource) => QueuedMessageOwed
   /** A message the session took: one that opens its turn or joins its running one; must not throw. */
   onMessageAdmitted?: (message: AdmittedMessage) => void
-  /** Chats' tabs are about to be hidden for good (not sent to the background), inside the hide's check
-   *  and before its commit; returns what to run once the hide commits. Neither may throw. */
-  onSessionTabsHiding?: (sessionIds: readonly string[]) => (() => void) | undefined
+  /** Chats are about to end (tabs hidden for good, deleted or forgotten), right before the store commits
+   *  it; a close returns what to run once its hide commits. Neither may throw. */
+  onChatsEnding?: (sessionIds: readonly string[], end: ChatEnd) => (() => void) | undefined
   /** A permission pick committed, by `callerKey`; must not throw. */
   onPermissionPicked?: (sessionId: string, callerKey: string) => void
   /** Throws while a terminal may still write the record's head conversation; run before a spawn. */

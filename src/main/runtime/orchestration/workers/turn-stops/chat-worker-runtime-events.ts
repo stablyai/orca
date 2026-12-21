@@ -70,9 +70,9 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
     ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionStatusForMail']>
   ): ReturnType<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionStatusForMail']>
 
-  abstract onStructuredSessionTabsHiding(
-    ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionTabsHiding']>
-  ): ReturnType<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionTabsHiding']>
+  abstract onStructuredChatsEnding(
+    ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredChatsEnding']>
+  ): ReturnType<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredChatsEnding']>
 
   abstract structuredChatMailOwed(
     ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['structuredChatMailOwed']>

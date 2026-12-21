@@ -52,15 +52,16 @@ export type ChatWorkDeps = WorkerTurnStopReportDeps & {
   bots: () => readonly Pick<Bot, 'folderWorkspaceId'>[] | undefined
 }
 
-// Roots that coordinate a local Run, from the indexed coordinator column.
+// Roots that coordinate a Run, from the indexed coordinator column; a peer Run only when the second
+// parameter is 1.
 const COORDINATING_SQL = `SELECT s.value AS root FROM json_each(?) AS s
   WHERE EXISTS (SELECT 1 FROM runs r
     WHERE r.coordinator_orca_session_id = s.value AND r.legacy = 0
-      AND NOT EXISTS (SELECT 1 FROM peer_runs p WHERE p.run_id = r.id))`
+      AND (? OR NOT EXISTS (SELECT 1 FROM peer_runs p WHERE p.run_id = r.id)))`
 
 /** Settles the work of each chat that runs its lineage now: each open Dispatch it works ends through its
- *  worker's exit, then its local Runs are unbound. A bot's chat is left to its handover, and a chat
- *  already closed keeps what it held unless `hidden`: this end just closed it. Idempotent; never throws.
+ *  worker's exit, then its Runs are unbound (a closed chat's peer Runs stay). A bot's chat is left to
+ *  its handover, and a chat already closed keeps what it held unless `hidden`: this end just closed it. Idempotent; never throws.
  *  Returns the chats it judged ending; without a database it only judges them. */
 export function settleChatWork(
   db: OrchestrationDb | null,
@@ -98,7 +99,7 @@ export function settleChatWork(
         ? []
         : db.db
             .prepare(COORDINATING_SQL)
-            .all(JSON.stringify(roots))
+            .all(JSON.stringify(roots), end === 'closed' ? 0 : 1)
             .map((row) => String(row.root))
     )
     let bots: ReturnType<ChatWorkDeps['bots']> | null = null
@@ -173,6 +174,11 @@ function settleOneChat(
     )
   }
   if (root) {
-    retireCoordinatorChatRuns(db, root, (run) => !db.getPeerRun(run.id))
+    // A closed chat may be reopened, so its peer Runs stay; a deleted or forgotten one never reads again.
+    retireCoordinatorChatRuns(
+      db,
+      root,
+      end === 'closed' ? (run) => !db.getPeerRun(run.id) : undefined
+    )
   }
 }

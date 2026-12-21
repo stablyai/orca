@@ -15,6 +15,7 @@ import {
   orchestrationRows,
   type HideRig
 } from './ended-chat-hide.test-fixture'
+import { settleChatWork } from './ended-chat'
 
 const id = (n: number) => testOrcaSessionId(`7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a${20 + n}`)
 const [coordinator, worker, other, background, leftover] = [1, 2, 3, 4, 5].map(id)
@@ -238,4 +239,20 @@ it("settles a chat's Dispatch that names it by address alone when the chat is cl
     .run(dispatch.id)
   await r.hide(worker)
   expect(r.db.getDispatchContextById(dispatch.id)?.status).toBe('failed')
+})
+
+it('a closed chat keeps its peer Run, and deleting it unbinds that Run as delete always has', async () => {
+  rig = await open()
+  const r = rig
+  const run = createRun(r.db, coordinator)
+  r.db.db
+    .prepare(
+      `INSERT INTO peer_runs (run_id, conversation_id, peer_fingerprint, home_run_id, home_label)
+       VALUES (?, 'conversation', 'peer', 'home-run', 'Peer')`
+    )
+    .run(run.id)
+  await r.hide(coordinator)
+  expect(r.db.getRun(run.id)?.coordinator_orca_session_id).toBe(coordinator)
+  settleChatWork(r.db, 'epoch', [coordinator], 'deleted', r.deps)
+  expect(r.db.getRun(run.id)?.coordinator_orca_session_id).toBeNull()
 })

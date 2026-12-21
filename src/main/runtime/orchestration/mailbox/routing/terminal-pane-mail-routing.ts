@@ -30,7 +30,11 @@ import {
   structuredSessionIdleEdgeMailboxes,
   type StructuredMailboxCustody
 } from './structured-session-mail-target'
-import { settleClosingChats } from '../../workers/lifecycle/ended-chat'
+import {
+  settleChatWork,
+  settleClosingChats,
+  type ChatEnd
+} from '../../workers/lifecycle/ended-chat'
 import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/terminal-identity-probe'
 import { observeChatWorkerWorking } from '../../workers/turn-stops/chat-worker-turn-stops'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
@@ -227,13 +231,17 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     structuredSessionIdleEdgeMailboxes(sessionId, openDb).forEach(deliver)
   }
 
-  /** Chats whose tabs are about to close for good hold no more work; /clear predecessors and bot chats
-   *  keep theirs. Settles again once the hide commits, for work admitted while it was being written. */
-  onStructuredSessionTabsHiding(sessionIds: readonly string[]): (() => void) | undefined {
+  /** Chats about to end hold no more work; /clear predecessors and bot chats keep theirs. A close settles
+   *  again once its hide commits, for work admitted while it was being written. */
+  onStructuredChatsEnding(sessionIds: readonly string[], end: ChatEnd): (() => void) | undefined {
     try {
       const openDb = () => this.getExistingOrchestrationDb()
       const store = this.store
       const deps = { ...this.workerTurnStopReportDeps, bots: () => store?.getBots?.() }
+      if (end !== 'closed') {
+        settleChatWork(openDb(), this.getRuntimeId(), sessionIds, end, deps)
+        return undefined
+      }
       return settleClosingChats(openDb, this.getRuntimeId(), sessionIds, deps)
     } catch (error) {
       console.warn('[orchestration] settling a closing chat failed', sessionIds[0], error)

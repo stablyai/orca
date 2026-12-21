@@ -261,7 +261,7 @@ async function retireCapturedWorkspaceTabs(
       )
       const ids = admitted.map(({ sessionId }) => sessionId)
       // The same settles as a single hide (setStructuredAgentSessionTabVisibility): before and after the commit.
-      hidden = ids.length ? host.deps.onSessionTabsHiding?.(ids) : undefined
+      hidden = ids.length ? host.deps.onChatsEnding?.(ids, 'closed') : undefined
       return ids
     })
   } catch {

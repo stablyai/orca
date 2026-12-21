@@ -69,7 +69,7 @@ export async function openHideRig(seed: {
       deps: {
         store: rig.store,
         logger: { warn: () => {}, error: () => {} },
-        onSessionTabsHiding: (ids: readonly string[]) =>
+        onChatsEnding: (ids: readonly string[]) =>
           settleClosingChats(() => rig.openDb(), 'epoch', ids, deps)
       },
       restartResume: { dismiss: async () => 0 },

@@ -137,7 +137,10 @@ export async function forgetHostNativeChats(
           deleted = await host.deps.store.forgetIdleChat(
             { sessionId, location, idleBefore: Date.now() - WORKSPACE_CLEANUP_RULE_GRACE_MS },
             () => shouldForget(chat),
-            observer ? () => observer.started(sessionId) : undefined
+            () => {
+              host.deps.onChatsEnding?.([sessionId], 'forgotten')
+              observer?.started(sessionId)
+            }
           )
         } catch (error) {
           observer?.settled(
