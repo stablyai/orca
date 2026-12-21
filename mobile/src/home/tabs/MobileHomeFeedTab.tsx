@@ -188,6 +188,7 @@ export function MobileHomeFeedTab(
                 asks={asks}
                 now={data.agentList.now}
                 onSeeAllAsks={props.onSeeAllAsks}
+                bots={data.bots.rows}
               />
             </FeedSection>
             <FeedSection bleed>

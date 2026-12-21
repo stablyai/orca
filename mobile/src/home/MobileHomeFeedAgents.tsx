@@ -14,13 +14,19 @@ import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
-import { MobileHomeBotAskRow } from './bots/MobileHomeBotAskRow'
+import { MobileHomeFeedAskRow } from './MobileHomeFeedAskRow'
+import { feedAskRows, type FeedAskRow } from './feed-ask-rows'
+import type { HomeBotRow } from './bots/home-bot-row-views'
+import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
+import { MobileBotAvatar } from '../bots/MobileBotAvatar'
+import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 import type { FeedAsk } from './use-feed-asks'
 
 // Enough to see what's running without pushing Computers off the first screen; Sessions has the rest.
 export const FEED_WORKING_SHOWN = 3
-const FEED_ASKS_SHOWN = 5
+// One line each, so a glance holds them; Activity lists the rest.
+const FEED_ASKS_SHOWN = 3
 const noToggle = () => {}
 
 /**
@@ -43,6 +49,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   onSeeAll: () => void
   /** Activity lists every ask; Feed shows the newest few. */
   onSeeAllAsks: () => void
+  /** Home's bots, to group each bot's asks on one line. */
+  bots: readonly HomeBotRow[]
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -66,47 +74,74 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
       feedLine={feedLine}
     />
   )
-  const askRow = (ask: FeedAsk) => {
-    if (ask.kind === 'agent') {
-      return row(ask.row, { ask: ask.ask })
-    }
-    const age = formatTimeAgo(ask.at, props.now, t)
-    return ask.kind === 'item' ? (
-      <MobileHomeBotAskRow
-        key={ask.key}
-        row={ask.bot}
-        title={ask.item.title}
-        line={ask.question}
-        age={age}
-        onPress={() =>
-          openBotHome(ask.bot, ask.bot.bot, {
+  // What a waiting thing says, in one line: an item's question, a request, a chat's ask.
+  const askText = (ask: FeedAsk) =>
+    ask.kind === 'agent'
+      ? ask.ask
+      : ask.kind === 'item'
+        ? ask.question
+        : t('activity.access.title', '{{person}} wants to ask {{bot}}', {
+            person: accessRequestPerson(ask.request),
+            bot: ask.bot.title
+          })
+  const openAsk = (ask: FeedAsk) =>
+    ask.kind === 'agent'
+      ? props.handlers.onOpen(ask.row)
+      : ask.kind === 'item'
+        ? openBotHome(ask.bot, ask.bot.bot, {
             paneKey: botItemPaneKey(ask.item.uid),
             itemOnly: true
           })
-        }
-      />
-    ) : (
-      <MobileHomeBotAskRow
-        key={ask.key}
-        row={ask.bot}
-        title={t('activity.access.title', '{{person}} wants to ask {{bot}}', {
-          person: accessRequestPerson(ask.request),
-          bot: ask.bot.title
-        })}
-        line={[ask.request.source === 'slack' ? 'Slack' : 'Linear', ask.request.workspaceName]
-          .filter(Boolean)
-          .join(' · ')}
-        age={age}
-        onPress={() =>
-          openBotHome(ask.bot, ask.bot.bot, {
+        : openBotHome(ask.bot, ask.bot.bot, {
             accessRequestId: ask.request.requestId,
             itemOnly: true
           })
+  const askRow = (line: FeedAskRow) => {
+    const age = formatTimeAgo(line.at, props.now, t)
+    if (line.kind === 'agent') {
+      const { row: agent } = line.ask
+      const text = askText(line.ask)
+      const where = agent.entry.workspaceName
+      return (
+        <MobileHomeFeedAskRow
+          key={line.key}
+          leading={
+            agent.entry.agent.agentType ? (
+              <MobileAgentIcon agentId={agent.entry.agent.agentType} size={16} />
+            ) : null
+          }
+          text={text}
+          note={where}
+          age={age}
+          accessibilityLabel={[where, text, age].join(', ')}
+          onPress={() => openAsk(line.ask)}
+        />
+      )
+    }
+    const { bot, first, more } = line
+    const text = askText(first)
+    const note = more > 0 ? `+${more}` : undefined
+    return (
+      <MobileHomeFeedAskRow
+        key={line.key}
+        leading={
+          <MobileBotAvatar
+            avatar={mobileBotAvatarSource(bot.bot, bot.computerKey)}
+            size={22}
+            circular
+          />
         }
+        text={text}
+        note={note}
+        age={age}
+        accessibilityLabel={[bot.title, text, note, age].filter(Boolean).join(', ')}
+        // Several asks: the bot, where all of them are; one: straight to it.
+        onPress={() => (more > 0 ? openBotHome(bot, bot.bot) : openAsk(first))}
       />
     )
   }
-  const moreAsks = asks.length - FEED_ASKS_SHOWN
+  const lines = feedAskRows(asks, props.bots)
+  const moreAsks = lines.length - FEED_ASKS_SHOWN
   const moreWorking = working.length - FEED_WORKING_SHOWN
   if (props.pending && props.rows.length === 0 && asks.length === 0) {
     return <>{props.placeholder}</>
@@ -129,7 +164,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             }}
             first={props.first}
           />
-          {asks.slice(0, FEED_ASKS_SHOWN).map(askRow)}
+          {lines.slice(0, FEED_ASKS_SHOWN).map(askRow)}
           {moreAsks > 0 ? (
             <MoreRow
               label={t('home.feed.moreWaiting', '{{count}} more waiting', { count: moreAsks })}
