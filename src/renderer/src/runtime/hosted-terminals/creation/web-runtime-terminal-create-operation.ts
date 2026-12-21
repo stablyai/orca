@@ -92,7 +92,7 @@ export async function createWebRuntimeSessionTerminalResult(
           ? args.launchConfig?.agentArgs
           : undefined
     if (agent) {
-      const callAgentCreate = guardAgentCreate(callEnvironment, environmentId, args)
+      const create = guardAgentCreate(callEnvironment, environmentId, args)
       // Paired panes retain the default keyboard advertisement, including on Windows clients.
       const keyboardProtocol = buildDefaultTerminalOptions().vtExtensions?.kittyKeyboard
       const terminalOptions = createAgentSessionTerminalOptions(
@@ -140,29 +140,27 @@ export async function createWebRuntimeSessionTerminalResult(
                 )
             : undefined
           : async () =>
-              await createAgentSessionCreateOperation().run(async (clientOperationId) =>
-                readCreatedAgentTerminalIdentity(
-                  unwrapRuntimeRpcResult(
-                    await callAgentCreate({
-                      method: 'terminal.createAgentSession',
-                      params: withAgentSessionCreateOperationId(
-                        {
-                          ...(await terminalOptions(environmentId)),
-                          ...(args.trustWorktreeId ? await trustOptions(environmentId) : {}),
-                          ...agentSessionCreateRequest({
-                            ...args,
-                            agent,
-                            agentArgs: args.agentArgs
-                          }),
-                          ...(args.cwd ? { startupCwd: args.cwd } : {}),
-                          ...(args.viewMode ? { viewMode: args.viewMode } : {})
-                        },
-                        clientOperationId
-                      ),
-                      timeoutMs: 15_000
-                    })
-                  )
-                )
+              await createAgentSessionCreateOperation().run(
+                async (clientOperationId) =>
+                  readCreatedAgentTerminalIdentity(
+                    unwrapRuntimeRpcResult(
+                      await create.callAgentCreate({
+                        method: 'terminal.createAgentSession',
+                        params: withAgentSessionCreateOperationId(
+                          {
+                            ...(await terminalOptions(environmentId)),
+                            ...(args.trustWorktreeId ? await trustOptions(environmentId) : {}),
+                            ...agentSessionCreateRequest({ ...args, agent }),
+                            ...(args.cwd ? { startupCwd: args.cwd } : {}),
+                            ...(args.viewMode ? { viewMode: args.viewMode } : {})
+                          },
+                          clientOperationId
+                        ),
+                        timeoutMs: 15_000
+                      })
+                    )
+                  ),
+                create.recoverAgentCreate
               )
       const resumeHostAuthorityCapability =
         args.agentSessionKind === 'resume' ? agentResumeHostAuthorityCapability(agent) : undefined
@@ -179,7 +177,7 @@ export async function createWebRuntimeSessionTerminalResult(
           : {}),
         legacy: async () => {
           const legacyAgentLaunch = await args.legacyAgentLaunch?.()
-          const response = await callAgentCreate({
+          const response = await create.callAgentCreate({
             method: 'session.tabs.createTerminal',
             params: buildLegacyAgentCreateTerminalParams(
               args,

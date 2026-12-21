@@ -1,4 +1,4 @@
-import { Extension, Node, type JSONContent, type NodeViewRendererProps } from '@tiptap/core'
+import { Extension, Node, type NodeViewRendererProps } from '@tiptap/core'
 import { closeHistory, history, redo, undo } from '@tiptap/pm/history'
 import { Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
 import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
@@ -6,78 +6,20 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import * as botMention from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
 import { createPromptTextMapping } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-text'
 import { NativeChatPromptPillKeys } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
-import { sentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import {
+  IMAGE_REFERENCE_NODE,
+  imageMarker,
+  imageMarkersAt,
+  indexDraftLines,
+  lineContent,
+  mobilePromptDocument,
+  promptLines,
+  promptLinesIn,
+  sameLine
+} from './mobile-bot-prompt-lines'
 
 export const DRAFT_SYNC = 'mobileDraftSync'
-export const IMAGE_REFERENCE_NODE = 'mobileImageReference'
-
-const imageMarker = (number: unknown): string => `[Image #${String(number)}]`
-
-type Marker = { number: number; start: number; end: number }
-
-/** Each `[Image #N]` in `text` that names one of the `imageCount` attached photos, outside code. */
-export const imageMarkersAt = (text: string, imageCount: number): Marker[] =>
-  sentImagePromptMarkers(text).filter(
-    ({ number, start, end }) =>
-      number >= 1 && number <= imageCount && text.slice(start, end) === imageMarker(number)
-  )
-
-const lineInline = (line: string, markers: readonly Marker[]): JSONContent[] => {
-  let offset = 0
-  return botMention.botMentionContent(line).flatMap((part) => {
-    const from = offset
-    const text = part.type === 'text' ? (part.text ?? '') : ''
-    offset += part.type === 'text' ? text.length : botMention.botMentionText(part.attrs).length
-    const parts: JSONContent[] = []
-    let at = 0
-    for (const { number, start, end } of markers) {
-      if (start >= from && end <= from + text.length) {
-        parts.push(
-          ...(start - from > at ? [{ type: 'text', text: text.slice(at, start - from) }] : []),
-          { type: IMAGE_REFERENCE_NODE, attrs: { number } }
-        )
-        at = end - from
-      }
-    }
-    return at === 0
-      ? [part]
-      : [...parts, ...(at < text.length ? [{ type: 'text', text: text.slice(at) }] : [])]
-  })
-}
-
-/** Lines of `text.slice(from, to)`: bot tokens and attached photos' `[Image #N]` (judged in all of `text`) as pills. */
-export function promptLinesIn(
-  text: string,
-  imageCount: number,
-  from: number,
-  to: number
-): JSONContent[][] {
-  const markers = imageMarkersAt(text, imageCount).filter((m) => m.start >= from && m.end <= to)
-  let next = 0
-  let lineStart = from
-  return text
-    .slice(from, to)
-    .split('\n')
-    .map((line) => {
-      const start = lineStart
-      lineStart += line.length + 1
-      const own: Marker[] = []
-      for (; next < markers.length && markers[next].end <= lineStart; next++) {
-        const m = markers[next]
-        own.push({ ...m, start: m.start - start, end: m.end - start })
-      }
-      return lineInline(line, own)
-    })
-}
-
-/** Each line's bot tokens and attached photos' `[Image #N]` as pills; code and the rest stay text. */
-export const promptLines = (text: string, imageCount: number): JSONContent[][] =>
-  promptLinesIn(text, imageCount, 0, text.length)
-
-export const mobilePromptDocument = (text: string, imageCount = 0): JSONContent => ({
-  type: 'doc',
-  content: promptLines(text, imageCount).map((content) => ({ type: 'paragraph', content }))
-})
+export { IMAGE_REFERENCE_NODE, imageMarkersAt, mobilePromptDocument, promptLines, promptLinesIn }
 
 const leafText = (node: ProseMirrorNode): string =>
   node.type.name === botMention.BOT_MENTION_NODE
@@ -100,37 +42,99 @@ type Pill = {
   selected: boolean
 }
 
+const EMPTY_PILLS: readonly Pill[] = []
+
 export function createBotPillViews() {
-  let views: readonly Pill[] = []
+  const entries = new Map<number, Pill>()
+  let snapshot: readonly Pill[] | null = EMPTY_PILLS
   const listeners = new Set<() => void>()
   let nextKey = 0
-  const set = (next: readonly Pill[]) => {
-    views = next
+  let dirty = false
+  let microtaskQueued = false
+
+  const flush = () => {
+    if (!dirty) {
+      return
+    }
+    dirty = false
     listeners.forEach((fn) => fn())
   }
+  const notify = () => {
+    snapshot = null
+    if (listeners.size === 0) {
+      dirty = false
+      return
+    }
+    dirty = true
+    if (!microtaskQueued) {
+      microtaskQueued = true
+      queueMicrotask(() => {
+        microtaskQueued = false
+        flush()
+      })
+    }
+  }
+  const read = (): readonly Pill[] =>
+    (snapshot ??= entries.size === 0 ? EMPTY_PILLS : Array.from(entries.values()))
+
   return {
-    read: () => views,
-    subscribe: (fn: () => void) => (listeners.add(fn), () => void listeners.delete(fn)),
-    nodeView: ({ node }: NodeViewRendererProps) => {
+    read,
+    flush,
+    subscribe: (fn: () => void) => {
+      listeners.add(fn)
+      return () => {
+        listeners.delete(fn)
+        if (listeners.size === 0) {
+          dirty = false
+        }
+      }
+    },
+    nodeView: ({ node }: Pick<NodeViewRendererProps, 'node'>) => {
       const dom = Object.assign(document.createElement('span'), { contentEditable: 'false' })
       const kind = node.type.name
-      if (kind === IMAGE_REFERENCE_NODE) {
-        dom.dataset.mobileImageReference = String(node.attrs.number)
-      } else {
-        dom.dataset.mobileBotMention = String(node.attrs.id)
+      const isImage = kind === IMAGE_REFERENCE_NODE
+      const syncDataset = (attrs: Readonly<Record<string, unknown>>) => {
+        dom.dataset[isImage ? 'mobileImageReference' : 'mobileBotMention'] = String(
+          isImage ? attrs.number : attrs.id
+        )
       }
+      syncDataset(node.attrs)
       const key = nextKey++
-      const patch = (change: Partial<Pill>) =>
-        set(views.map((view) => (view.key === key ? { ...view, ...change } : view)))
-      set([...views, { key, kind, dom, attrs: node.attrs, selected: false }])
+      let currentNode = node
+      const patch = (change: Partial<Pill>) => {
+        const current = entries.get(key)
+        if (
+          !current ||
+          ((change.selected === undefined || change.selected === current.selected) &&
+            (change.attrs === undefined || change.attrs === current.attrs))
+        ) {
+          return
+        }
+        entries.set(key, { ...current, ...change })
+        notify()
+      }
+      entries.set(key, { key, kind, dom, attrs: node.attrs, selected: false })
+      notify()
       return {
         dom,
-        update: (next: ProseMirrorNode) =>
-          next.type === node.type ? (patch({ attrs: next.attrs }), true) : false,
+        update: (next: ProseMirrorNode) => {
+          if (next.type !== currentNode.type) {
+            return false
+          }
+          if (
+            next.attrs !== currentNode.attrs &&
+            !(typeof next.sameMarkup === 'function' && next.sameMarkup(currentNode))
+          ) {
+            currentNode = next
+            syncDataset(next.attrs)
+            patch({ attrs: next.attrs })
+          }
+          return true
+        },
         selectNode: () => patch({ selected: true }),
         deselectNode: () => patch({ selected: false }),
         ignoreMutation: () => true,
-        destroy: () => set(views.filter((view) => view.key !== key))
+        destroy: () => void (entries.delete(key) && notify())
       }
     }
   }
@@ -138,6 +142,7 @@ export function createBotPillViews() {
 
 type FieldState = { skill: string; locked: boolean }
 const fieldKey = new PluginKey<FieldState>('mobileFieldState')
+const pillFlushKey = new PluginKey('mobilePillFlush')
 const SKILL_STYLE =
   'color: var(--mobile-skill-token); background-color: var(--mobile-skill-surface)'
 
@@ -188,9 +193,20 @@ const BaseExtensions = [
 ]
 
 export const mobileBotPromptExtensions = (
-  pillView: ReturnType<typeof createBotPillViews>['nodeView']
+  pillView: ReturnType<typeof createBotPillViews>['nodeView'],
+  onUpdate?: () => void
 ) => [
   ...BaseExtensions,
+  ...(onUpdate
+    ? [
+        Extension.create({
+          name: 'mobilePillFlush',
+          addProseMirrorPlugins: () => [
+            new Plugin({ key: pillFlushKey, view: () => (onUpdate(), { update: onUpdate }) })
+          ]
+        })
+      ]
+    : []),
   Node.create({ ...botMention.botMentionSpec, addNodeView: () => pillView }),
   Node.create({
     name: IMAGE_REFERENCE_NODE,
@@ -220,9 +236,6 @@ export function syncFieldState(view: EditorView, token: string | null, locked: b
 export const promptSlice = (schema: Schema, text: string, imageCount = 0): Slice =>
   new Slice(schema.nodeFromJSON(mobilePromptDocument(text, imageCount)).content, 1, 1)
 
-const sameLine = (block: ProseMirrorNode, content: JSONContent[]): boolean =>
-  block.eq(block.type.schema.nodeFromJSON({ type: 'paragraph', content }))
-
 const commonRun = (a: number, b: number, eq: (i: number) => boolean): number => {
   let n = 0
   while (n < Math.min(a, b) && eq(n)) {
@@ -238,14 +251,21 @@ export function draftSyncTransaction(
   imageCount = 0
 ): Transaction | null {
   const { doc, schema, selection } = state
-  const lines = text.split('\n')
-  const content = promptLines(text, imageCount)
+  const { lines, markers, lineStarts, markerEnds } = indexDraftLines(text, imageCount)
+  const sameLineAt = (block: ProseMirrorNode, lineIndex: number): boolean =>
+    sameLine(
+      block,
+      lines[lineIndex],
+      lineStarts ? lineStarts[lineIndex] : 0,
+      markers,
+      markerEnds && lineIndex > 0 ? markerEnds[lineIndex - 1] : 0,
+      markerEnds ? markerEnds[lineIndex] : 0
+    )
   const blocks = doc.childCount
-  const head = commonRun(blocks, lines.length, (i) => sameLine(doc.child(i), content[i]))
-  const tail = commonRun(blocks - head, lines.length - head, (i) => {
-    const line = lines.length - 1 - i
-    return sameLine(doc.child(blocks - 1 - i), content[line])
-  })
+  const head = commonRun(blocks, lines.length, (i) => sameLineAt(doc.child(i), i))
+  const tail = commonRun(blocks - head, lines.length - head, (i) =>
+    sameLineAt(doc.child(blocks - 1 - i), lines.length - 1 - i)
+  )
   if (head + tail === blocks && head + tail === lines.length) {
     return null
   }
@@ -267,9 +287,21 @@ export function draftSyncTransaction(
     from += i < head ? c.nodeSize : 0
     to += i < blocks - tail ? c.nodeSize : 0
   })
-  const nodes = content
-    .slice(head, lines.length - tail)
-    .map((parts) => schema.nodeFromJSON({ type: 'paragraph', content: parts }))
+  const nodes: ProseMirrorNode[] = []
+  for (let i = head; i < lines.length - tail; i++) {
+    nodes.push(
+      schema.nodeFromJSON({
+        type: 'paragraph',
+        content: lineContent(
+          lines[i],
+          lineStarts ? lineStarts[i] : 0,
+          markers,
+          markerEnds && i > 0 ? markerEnds[i - 1] : 0,
+          markerEnds ? markerEnds[i] : 0
+        )
+      })
+    )
+  }
   const tr = closeHistory(state.tr).replaceWith(from, to, nodes)
   const [a, h] = [anchor, caretHead].map((o) => promptTextPosition(tr.doc, o, 'after'))
   return tr.setSelection(TextSelection.create(tr.doc, a, h)).setMeta(DRAFT_SYNC, true)

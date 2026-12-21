@@ -92,14 +92,12 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   }
 
   protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps &
-    Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits'> {
+    Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits' | 'resolveWorkspacePaths'> {
     return {
       stateDirectory: getProfileUserDataPath(),
       // Resolve plain folder workspaces as well as git worktrees (using TaskFolder root for multi-repo workspaces).
-      resolveWorkspacePath: async (workspaceId) => {
-        const resolved = await this.resolveRuntimeFileTarget(`id:${workspaceId}`)
-        return resolved.worktree.taskFolderRoot ?? resolved.worktree.path
-      },
+      resolveWorkspacePath: (workspaceId) => this.resolveRuntimeWorkspacePath(workspaceId),
+      resolveWorkspacePaths: (workspaceIds) => this.resolveRuntimeWorkspacePaths(workspaceIds),
       resolveClaudeCommand: (options) =>
         resolveStructuredAgentCommandAsync('claude', this.requireStore().getSettings(), options),
       resolveCodexCommand: (options) =>

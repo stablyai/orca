@@ -1,8 +1,8 @@
 import { Editor } from '@tiptap/core'
 import { TextSelection, type EditorState } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import { useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { createPortal, flushSync } from 'react-dom'
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { TextInput, useWindowDimensions, type TextInputInstance } from 'react-native'
 import { nativeChatPromptPillKey } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
 import {
@@ -14,7 +14,7 @@ import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifi
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileNativeChatPasteText } from '../attachments/mobile-native-chat-composer-paste'
 import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
-import { MobilePromptPill } from './MobileBotMentionPill.web'
+import { MobilePromptPillPortals } from './MobileBotMentionPill.web'
 import { DictationCopy, FIELD_TEXT_STYLE } from './MobileNativeChatComposerDictationCopy.web'
 import * as promptDoc from './mobile-bot-prompt-document.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
@@ -68,7 +68,6 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const allocation = useMobileNativeChatComposerAllocation()
   const mountRef = useRef<HTMLDivElement>(null)
   const [pills] = useState(promptDoc.createBotPillViews)
-  const pillViews = useSyncExternalStore(pills.subscribe, pills.read, pills.read)
   const [editor, setEditor] = useState<Editor | null>(null)
   const composingText = useRef('')
   const resettingComposition = useRef(false)
@@ -199,7 +198,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
     const instance = new Editor({
       element,
-      extensions: promptDoc.mobileBotPromptExtensions(pills.nodeView),
+      extensions: promptDoc.mobileBotPromptExtensions(pills.nodeView, pills.flush),
       content: promptDoc.mobilePromptDocument(initial.current.value, initial.current.imageCount),
       editorProps: {
         attributes: {
@@ -270,6 +269,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       }
       setEditor(null)
       instance.destroy()
+      pills.flush()
     }
   }, [pills])
 
@@ -406,9 +406,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
           maxHeight={resolvedMaxHeight}
         />
       )}
-      {pillViews.map((p) =>
-        createPortal(<MobilePromptPill pill={p} bots={mentionBots} />, p.dom, p.key)
-      )}
+      <MobilePromptPillPortals pills={pills} bots={mentionBots} colors={colors} />
       {offersSuggestion && <PromptSuggestionSwipeOverflow />}
     </div>
   )

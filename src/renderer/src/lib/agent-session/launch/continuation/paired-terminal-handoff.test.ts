@@ -41,7 +41,7 @@ it.each([
   ['lost during preparation', false, 0],
   ['lost during negotiation', false, 0],
   ['cancelled before dispatch', false, 0],
-  ['cancelled after dispatch', 'context-not-sent', 1],
+  ['cancelled after dispatch', 'context-not-sent', 1, true],
   ['lost after creation', 'context-not-sent', 1],
   ['lost after a dropped request', 'unconfirmed', 0],
   ['lost after a dropped request on an older host', 'unconfirmed', 0],
@@ -49,16 +49,20 @@ it.each([
   ['available after a dropped request', true, 1],
   ['available after a dropped request and final lost response', 'unconfirmed', 1],
   ['available with a lost legacy response', 'unconfirmed', 1],
-  ['available with runtime_timeout', 'unconfirmed', 1],
+  ['available with runtime_timeout', 'unconfirmed', 1, true],
   ['available with legacy remote_runtime_unavailable', 'unconfirmed', 1],
-  ['available with agent_session_operation_unknown', 'unconfirmed', 1],
-  ['available with a masked create', 'unconfirmed', 1],
+  ['available with agent_session_operation_unknown', 'unconfirmed', 1, true],
+  ['available with a masked create', 'unconfirmed', 1, true],
+  ['available after lookup of masked create', true, 1, true],
+  ['available after lookup of unknown create', true, 1, true],
+  ['available with unknown create on an older host', 'unconfirmed', 1],
+  ['available with unsupported lookup', 'unconfirmed', 1, true],
   ['available but disconnected before dispatch', false, 0],
   ['available but disconnected before retry', 'unconfirmed', 1],
   ['available but unauthorized before retry', 'unconfirmed', 1],
   ['available but account preparation failed before dispatch', false, 0],
   ['available but account preparation failed before retry', 'unconfirmed', 1],
-  ['available with invalid response after dispatch', 'unconfirmed', 1],
+  ['available with invalid response after dispatch', 'unconfirmed', 1, true],
   ['available but re-paired before retry', 'unconfirmed', 1],
   ['available with masked admission before retry', 'unconfirmed', 1],
   ['available with masked refusal', false, 0],
@@ -69,7 +73,7 @@ it.each([
   ['still available', true, 1]
 ] as const)(
   'settles a paired handoff only after terminal creation when the destination is %s',
-  async (destination, expectedStarted, expectedTerminals) => {
+  async (destination, expectedStarted, expectedTerminals, expectRecovery: boolean = false) => {
     const worktreeId = 'repo::/repo'
     const worktree = makeWorktree({
       id: worktreeId,
@@ -113,11 +117,14 @@ it.each([
     })
     const terminals = new Set<string>()
     let recovered = false
+    let firstRevision: number | undefined
     let dropped = false
     const call = async ({
       method,
+      expectedEnvironmentPairingRevision,
       params
     }: {
+      expectedEnvironmentPairingRevision?: number
       method: string
       params: { clientOperationId: string; clientOperationReplayOnly?: true }
     }) => {
@@ -188,7 +195,20 @@ it.each([
           throw new Error('Lost create request')
         }
         const id = params.clientOperationId
-        recovered = Boolean(id) && terminals.has(id)
+        if (!terminals.size) {
+          firstRevision = expectedEnvironmentPairingRevision
+        }
+        recovered =
+          Boolean(id) &&
+          terminals.has(id) &&
+          params.clientOperationReplayOnly === true &&
+          firstRevision === expectedEnvironmentPairingRevision
+        if (recovered && destination.includes('after lookup')) {
+          return { ok: true, result: { terminal: {}, disposition: 'replayed' } }
+        }
+        if (recovered && destination.includes('unsupported lookup')) {
+          return { ok: false, error: { code: 'method_not_found', message: 'Unsupported' } }
+        }
         if (!olderHost && params.clientOperationReplayOnly && !recovered) {
           return {
             ok: false,
@@ -206,7 +226,13 @@ it.each([
             }
           }
         }
-        if (destination === 'available with a masked create') {
+        if (destination.includes('unknown create') || destination.includes('unsupported lookup')) {
+          return {
+            ok: false,
+            error: { code: 'agent_session_operation_unknown', message: 'Unknown' }
+          }
+        }
+        if (destination.includes('masked create')) {
           return {
             ok: false,
             error: {
@@ -260,6 +286,6 @@ it.each([
     expect(controller.signal.aborted).toBe(destination.startsWith('cancelled'))
     expect(started).toBe(expectedStarted)
     expect(terminals.size).toBe(expectedTerminals)
-    expect(recovered).toBe(destination === 'cancelled after dispatch')
+    expect(recovered).toBe(expectRecovery)
   }
 )

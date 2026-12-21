@@ -23,11 +23,18 @@ import {
   RuntimeConnectionChangedBeforeSendError,
   RuntimeRpcCallError
 } from '../../../rpc/calls/runtime-rpc-result'
+import { readCreatedAgentTerminalIdentity } from '../web-runtime-terminal-identity'
 import type { CreateWebRuntimeSessionTerminalOnHostArgs } from '../terminal-create-contracts'
 
+type StructuredCreateCall = {
+  method: 'terminal.createAgentSession'
+  params: RuntimeCreateAgentSessionRequest
+  timeoutMs: number
+}
+
 type AgentCreateCall =
-  | { method: 'terminal.createAgentSession'; params: RuntimeCreateAgentSessionRequest }
-  | { method: 'session.tabs.createTerminal'; params: object }
+  | StructuredCreateCall
+  | { method: 'session.tabs.createTerminal'; params: object; timeoutMs: number }
 
 export function guardAgentCreate(
   call: ReturnType<typeof captureRuntimeEnvironmentCall>,
@@ -37,11 +44,24 @@ export function guardAgentCreate(
     handoffReceipt
   }: Pick<CreateWebRuntimeSessionTerminalOnHostArgs, 'isCancelled' | 'handoffReceipt'>
 ) {
-  let dispatchedId: string | undefined
-  return async (request: AgentCreateCall & { timeoutMs: number }) => {
+  let dispatched: StructuredCreateCall | undefined
+  const replay = async () => {
+    const original = dispatched
+    if (
+      !original ||
+      !(await runtimeEnvironmentSupportsCapability(
+        environmentId,
+        AGENT_SESSION_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
+      ))
+    ) {
+      return null
+    }
+    return call({ ...original, params: { ...original.params, clientOperationReplayOnly: true } })
+  }
+  const callAgentCreate = async (request: AgentCreateCall) => {
     if (!isCancelled?.()) {
       if (request.method === 'terminal.createAgentSession') {
-        dispatchedId = request.params.clientOperationId
+        dispatched = request
       }
       try {
         const response = await call(request)
@@ -65,22 +85,31 @@ export function guardAgentCreate(
         throw error
       }
     }
-    // A lost request and a lost reply look alike. Only the host knows whether it accepted the ID.
     if (
       request.method === 'terminal.createAgentSession' &&
-      request.params.clientOperationId === dispatchedId
+      request.params.clientOperationId === dispatched?.params.clientOperationId
     ) {
-      if (
-        await runtimeEnvironmentSupportsCapability(
-          environmentId,
-          AGENT_SESSION_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
-        )
-      ) {
-        return call({ ...request, params: { ...request.params, clientOperationReplayOnly: true } })
+      const recovered = await replay()
+      if (recovered?.ok) {
+        return recovered
       }
     }
     throw new DOMException('Agent launch cancelled', 'AbortError')
   }
+  const recoverAgentCreate = async (error: RuntimeRpcCallError) => {
+    if (!handoffReceipt?.createUnconfirmed) {
+      throw error
+    }
+    // Never let a failed lookup authorize a legacy create or erase the original uncertainty.
+    const recovered = await replay().catch(() => null)
+    if (!recovered?.ok) {
+      throw error
+    }
+    const identity = readCreatedAgentTerminalIdentity(recovered.result)
+    handoffReceipt.createUnconfirmed = false
+    return identity
+  }
+  return { callAgentCreate, recoverAgentCreate }
 }
 
 export async function agentSessionCreateCapabilities(environmentId: string) {
