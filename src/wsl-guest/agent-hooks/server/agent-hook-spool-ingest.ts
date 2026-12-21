@@ -218,7 +218,7 @@ export function ingestRelayHookSpoolRecord(
         : normalizeHookPayload(state, source, body, env, options)
     )
     if (event) {
-      host.apply(event, source, hookBodyEnv(body), hookBodyVersion(body), {
+      host.apply(event, event.source ?? source, hookBodyEnv(body), hookBodyVersion(body), {
         isReplay: true,
         spooledAt: record.receivedAt,
         onAccepted: host.onAccepted
@@ -238,7 +238,7 @@ export function ingestRelayHookSpoolRecord(
           host.readHookRootEvidence,
           state,
           (event) =>
-            host.apply(event, source, hookBodyEnv(body), hookBodyVersion(body), {
+            host.apply(event, event.source ?? source, hookBodyEnv(body), hookBodyVersion(body), {
               checkPresence: false
             }),
           host.answerBy

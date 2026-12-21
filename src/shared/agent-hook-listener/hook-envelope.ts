@@ -9,6 +9,7 @@ import { parseAgentHookJson } from './request-body'
 import { readFirstString } from './interactive-tool'
 import { readString } from './tool-input-preview'
 import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './providers/antigravity/antigravity-event-rules'
+import { resolveCursorCompatHookSource } from './providers/cursor/cursor-events'
 
 // Known process-exit reasons end the agent's presence; /clear, /resume and unknown reasons do not.
 // 'other' is a signal's end (a host power-off's SIGTERM, #9827) and `claude -p` finishing alike.
@@ -139,6 +140,7 @@ function readEnvelopeString(record: Record<string, unknown>, key: string): strin
 }
 
 export type ParsedHookEnvelope = {
+  source: AgentHookSource
   record: Record<string, unknown>
   paneKey: string
   hookPayloadRecord: Record<string, unknown>
@@ -234,7 +236,16 @@ export function parseHookEnvelope(
   if (source === 'antigravity' && eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT && isReplay) {
     return null
   }
+  const resolvedSource = resolveCursorCompatHookSource(
+    source,
+    eventName,
+    hookPayload as Record<string, unknown>
+  )
+  if (!resolvedSource) {
+    return null
+  }
   return {
+    source: resolvedSource,
     record,
     paneKey,
     eventName,

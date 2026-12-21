@@ -67,7 +67,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
   ): NormalizedLocalHook {
     const normalized = super.normalizeLocalHookPayload(source, body, isReplay)
     const { event } = normalized
-    if (source !== 'claude' || !event?.hookEventName) {
+    if (source !== 'claude' || event?.source !== 'claude' || !event.hookEventName) {
       return normalized
     }
     const name = event.hookEventName

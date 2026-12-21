@@ -152,7 +152,7 @@ export async function handleRelayHookRequest(
       // TODO: once normalizeHookPayload returns validated env/version, drop bodyEnv/bodyVersion and source them from the listener result.
       const env = hookBodyEnv(hookBody)
       const version = hookBodyVersion(hookBody)
-      const stored = options.applyEvent(event, source, env, version, {
+      const stored = options.applyEvent(event, event.source ?? source, env, version, {
         onAccepted: (row) => options.retryScheduler.observeClaudeHook(row)
       })
       if (stored) {

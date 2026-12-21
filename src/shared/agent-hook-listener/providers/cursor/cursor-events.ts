@@ -10,6 +10,37 @@ import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agen
 import type { HookListenerState } from '../../listener-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
+import type { AgentHookSource } from '../../transport/agent-hook-relay'
+
+const CURSOR_COMPAT_ACTIVE_EVENTS = new Set<unknown>([
+  'beforeSubmitPrompt',
+  'preToolUse',
+  'postToolUse',
+  'postToolUseFailure',
+  'beforeShellExecution',
+  'beforeMCPExecution',
+  'afterAgentResponse',
+  'stop',
+  'sessionEnd'
+])
+
+/** Routes Cursor-named events carrying `cursor_version` delivered on `/hook/claude` to Cursor semantics. */
+export function resolveCursorCompatHookSource(
+  source: AgentHookSource,
+  eventName: unknown,
+  hookPayload: Record<string, unknown>
+): AgentHookSource | null {
+  if (source !== 'claude') {
+    return source
+  }
+  if (typeof hookPayload.cursor_version !== 'string' || hookPayload.cursor_version.trim() === '') {
+    return 'claude'
+  }
+  if (eventName === 'sessionStart') {
+    return null
+  }
+  return CURSOR_COMPAT_ACTIVE_EVENTS.has(eventName) ? 'cursor' : 'claude'
+}
 
 export function normalizeCursorEvent(
   state: HookListenerState,

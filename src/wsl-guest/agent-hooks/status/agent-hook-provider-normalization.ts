@@ -74,7 +74,7 @@ export class RelayProviderHookNormalization {
         !owner.providerSessionOnly &&
         sameAgentStatusTerminalOwner(owner, event) &&
         hasOtherAgentProcessOwner(owner.agentPresence, {
-          agent: source,
+          agent: event.source ?? source,
           process: event.agentPresence?.process
         }) &&
         readHookProcessVerdict(canonical, owner, {

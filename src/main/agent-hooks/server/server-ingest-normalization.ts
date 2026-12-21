@@ -205,7 +205,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     }
     const { disposition: statusDisposition, liftRestartTokenFence } = normalized.event
       ? this.resolveLocalHookStatusDisposition(
-          source,
+          normalized.event.source ?? source,
           normalized.event,
           this.readHookRootEvidence === undefined
         )
@@ -297,7 +297,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     }
     const replay = { ...normalized.event, isReplay: true as const }
     const statusDisposition = this.getAgentStatusDisposition(replay.paneKey, {
-      source: record.source,
+      source: replay.source ?? record.source,
       hookEventName: replay.hookEventName,
       isReplay: true,
       hasExplicitPrompt: replay.hasExplicitPrompt,

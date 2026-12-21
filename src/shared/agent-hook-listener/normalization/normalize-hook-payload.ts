@@ -35,7 +35,7 @@ import { orderClaudeHook } from '../providers/claude/lifecycle/claude-prompt-tur
 
 export function normalizeHookPayload(
   state: HookListenerState,
-  source: AgentHookSource,
+  routeSource: AgentHookSource,
   body: unknown,
   expectedEnv: string,
   options: {
@@ -54,11 +54,12 @@ export function normalizeHookPayload(
     ) => boolean | 'preserve-poster'
   } = {}
 ): AgentHookEventPayload | null {
-  const envelope = parseHookEnvelope(state, source, body, expectedEnv, options.isReplay)
+  const envelope = parseHookEnvelope(state, routeSource, body, expectedEnv, options.isReplay)
   if (!envelope) {
     return null
   }
   const {
+    source,
     record,
     eventName,
     paneKey: stampedPaneKey,
@@ -70,8 +71,8 @@ export function normalizeHookPayload(
   if (source === 'claude') {
     state.claudeUnconfirmedRestoredStatusPaneKeys.delete(stampedPaneKey)
   }
-  const sessions = readPaneSessionContext(state, source, envelope, eventName)
-  const { providerSession, statusAdmissionSession, antigravityTranscriptOrigin } = sessions
+  const { providerSession, statusAdmissionSession, antigravityTranscriptOrigin } =
+    readPaneSessionContext(state, source, envelope, eventName)
   // Before prompt and tool caches: a helper's turn must not reset the root turn's caches either.
   const helper = routeJcodeHelperHook(state, source, envelope, options.bindingStatusByPaneKey)
   if (helper !== undefined) {

@@ -151,7 +151,10 @@ function readHookPaneOwner(
     envelope,
     previous,
     owner: recordedOwner(previous),
-    sender: { agent: source, process: readHookAgentProcess(source, envelope.record.agentProcess) }
+    sender: {
+      agent: envelope.source,
+      process: readHookAgentProcess(envelope.source, envelope.record.agentProcess)
+    }
   }
 }
 
@@ -229,7 +232,7 @@ export function checkHookOwnerPresence(
     source === 'jcode'
       ? prefetchJcodeHelperSession(envelope.hookPayloadRecord.session_id)
       : undefined
-  const ownerCheck = checkHookOwner(state, source, hook, check, acquisition)
+  const ownerCheck = checkHookOwner(state, hook, check, acquisition)
   return helperRead && ownerCheck
     ? Promise.all([helperRead, ownerCheck])
     : (ownerCheck ?? helperRead)
@@ -237,7 +240,6 @@ export function checkHookOwnerPresence(
 
 function checkHookOwner(
   state: HookListenerState,
-  source: AgentHookSource,
   hook: NonNullable<ReturnType<typeof readHookPaneOwner>>,
   check: (paneKey: string) => Promise<unknown>,
   acquisition?: HookRootAcquisition
@@ -262,7 +264,7 @@ function checkHookOwner(
       {
         paneKey: envelope.paneKey,
         worktreeId: envelope.worktreeId,
-        agent: source,
+        agent: envelope.source,
         process,
         ...(tmux ? { tmux } : {})
       },
@@ -290,7 +292,7 @@ export function isOwnerProviderGuestHook(
   const hook = readHookPaneOwner(state, source, body, env)
   return Boolean(
     hook &&
-    hook.owner?.agent === source &&
+    hook.owner?.agent === hook.envelope.source &&
     hasOtherAgentProcessOwner(hook.owner, hook.sender) &&
     // A proved root replaces the owner's fallback rather than speaking as its guest.
     readHookProcessVerdict(state, hook.previous, {
