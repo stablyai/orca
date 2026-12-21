@@ -750,18 +750,17 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
     )
     expect(proof).not.toBeNull()
 
+    const emptyCodexResume = (command: string | undefined) => ({
+      command,
+      codexResumeHome: null,
+      notifyResumeUnavailable: false,
+      droppedResumeArgv: false,
+      providerSession: null
+    })
     const noResumeDeps = {
       prepareCodexResumeHome: () => null,
-      resolveCodexResumeLaunch: async (command: string | undefined) => ({
-        command,
-        codexResumeHome: null,
-        argvDropped: false
-      }),
-      noCodexResumeLaunch: (command: string | undefined) => ({
-        command,
-        codexResumeHome: null,
-        argvDropped: false
-      }),
+      resolveCodexResumeLaunch: async (command: string | undefined) => emptyCodexResume(command),
+      noCodexResumeLaunch: emptyCodexResume,
       reconcileSharedRuntimeResumeHome: async () => '',
       stripSequencedStartupResumeArgv: <T extends Record<string, string> | undefined>(env: T) =>
         env,
@@ -783,7 +782,7 @@ describe('plugin agent hook v3 write gating and WSL boundaries', () => {
       resumeOnSelectedAccount: false,
       emptySessionIdSkipsHostEnv: false,
       requestedAgentTeamsPath: undefined,
-      provider: { supportsGitCredentialGuardHost: () => false },
+      provider: { supportsGitCredentialGuardHost: () => false, hasPty: () => false },
       deps: noResumeDeps
     }
 

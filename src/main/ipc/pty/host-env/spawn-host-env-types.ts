@@ -71,7 +71,7 @@ export type PtySpawnHostEnvArgs = {
   /** A restore no user act asked for (#35813): its prep must not start a stopped WSL distro. */
   wslPassiveRestore?: boolean
   requestedAgentTeamsPath: string | undefined
-  provider: Pick<IPtyProvider, 'supportsGitCredentialGuardHost'>
+  provider: Pick<IPtyProvider, 'supportsGitCredentialGuardHost' | 'hasPty' | 'probePtyLiveness'>
   deps: PtySpawnCodexResumeDeps & {
     runtime?: OrcaRuntimeService
     getSettings?: () => GlobalSettings | undefined
