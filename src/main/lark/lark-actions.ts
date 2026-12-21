@@ -19,6 +19,7 @@ import {
 } from './lark-action-refs'
 import { handleLarkAttach } from './lark-action-attach'
 import { handleLarkPost } from './lark-action-writes'
+import { larkConnectorOn } from './lark-switch'
 
 type MatchCandidate = { ref: string; label: string; exact: boolean }
 
@@ -160,6 +161,15 @@ export const larkChatActions: LocalChatActions = {
     const apps = botLarkApps(bot)
     if (apps.length === 0) {
       return null
+    }
+    if (!larkConnectorOn()) {
+      return {
+        source: 'lark',
+        tool: 'orca lark',
+        actsAs: 'bot',
+        available: false,
+        unavailableReason: 'Feishu / Lark is turned off for this account.'
+      }
     }
     const host = await resolveLarkHost(runtime)
     const states = host ? await host.listAppStates(bot.id).catch(() => []) : []
