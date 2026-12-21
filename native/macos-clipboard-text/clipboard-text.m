@@ -1,18 +1,29 @@
 #import <AppKit/AppKit.h>
+#import <ImageIO/ImageIO.h>
 #include <node_api.h>
 
 static void deliver(napi_env env, napi_value callback, void *context, void *data) {
-  (void)context;
   NSData *bytes = CFBridgingRelease(data);
   if (!env || !callback) {
     return;
   }
-  napi_value receiver, text;
+  napi_value receiver, result;
   napi_get_undefined(env, &receiver);
-  if (!bytes || napi_create_string_utf8(env, bytes.bytes ?: "", bytes.length, &text) != napi_ok) {
-    napi_get_null(env, &text);
+  napi_status status = napi_generic_failure;
+  if (bytes) {
+    uintptr_t limit = (uintptr_t)context;
+    if (!limit) {
+      status = napi_create_string_utf8(env, bytes.bytes ?: "", bytes.length, &result);
+    } else if (bytes.length > limit) {
+      status = napi_create_double(env, bytes.length, &result);
+    } else {
+      status = napi_create_buffer_copy(env, bytes.length, bytes.bytes ?: "", NULL, &result);
+    }
   }
-  napi_call_function(env, receiver, callback, 1, &text, NULL);
+  if (status != napi_ok) {
+    napi_get_null(env, &result);
+  }
+  napi_call_function(env, receiver, callback, 1, &result, NULL);
 }
 
 static napi_value generation(napi_env env, napi_callback_info info) {
@@ -42,10 +53,18 @@ static NSData *readPasteboard(NSPasteboard *board, NSString *format) {
     return [([board availableTypeFromArray:types] ?: @"") dataUsingEncoding:NSUTF8StringEncoding];
   }
   if ([format isEqualToString:@"types"]) {
+    NSMutableArray<NSString *> *remaining = nil;
     for (NSString *type in @[@"public.url-name", NSPasteboardTypeURL]) {
       if ([board.types containsObject:type] && ![board dataForType:type]) {
-        return nil;
+        if (!remaining) {
+          remaining = [board.types mutableCopy];
+        }
+        [remaining removeObject:type];
       }
+    }
+    // Electron would retry the broken bookmark on the main thread.
+    if (remaining) {
+      return [NSJSONSerialization dataWithJSONObject:remaining options:0 error:nil];
     }
   } else if ([format isEqualToString:@"text/uri-list"]) {
     for (NSPasteboardItem *item in board.pasteboardItems) {
@@ -69,17 +88,43 @@ static NSData *readPasteboard(NSPasteboard *board, NSString *format) {
   return [NSData data];
 }
 
+// Electron normally converts TIFF. Its raw image decoder accepts PNG.
+static NSData *pngForTIFF(NSData *data, uint32_t maxPixels) {
+  CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+  if (!source) {
+    return nil;
+  }
+  NSDictionary *info = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL));
+  double width = [info[(__bridge NSString *)kCGImagePropertyPixelWidth] doubleValue];
+  double height = [info[(__bridge NSString *)kCGImagePropertyPixelHeight] doubleValue];
+  CGImageRef image = NULL;
+  if (width > 0 && height > 0 && width * height <= maxPixels) {
+    image = CGImageSourceCreateImageAtIndex(source, 0, NULL);
+  }
+  CFRelease(source);
+  if (!image) {
+    return nil;
+  }
+  NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithCGImage:image];
+  CGImageRelease(image);
+  return [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+}
+
 static napi_value readFormat(napi_env env, napi_callback_info info) {
-  size_t argc = 3;
-  napi_value args[3], name, result;
+  size_t argc = 5;
+  napi_value args[5], name, result;
+  uint32_t limit = 0, maxPixels = 0;
   char type[96];
   int64_t expected;
   napi_get_cb_info(env, info, &argc, args, NULL, NULL);
   napi_create_string_utf8(env, "readClipboard", NAPI_AUTO_LENGTH, &name);
   napi_threadsafe_function done;
-  if (argc != 3 || napi_get_value_int64(env, args[0], &expected) != napi_ok ||
+  if ((argc != 3 && argc != 5) ||
+      (argc == 5 && (napi_get_value_uint32(env, args[3], &limit) != napi_ok ||
+                     napi_get_value_uint32(env, args[4], &maxPixels) != napi_ok)) ||
+      napi_get_value_int64(env, args[0], &expected) != napi_ok ||
       napi_get_value_string_utf8(env, args[1], type, sizeof(type), NULL) != napi_ok ||
-      napi_create_threadsafe_function(env, args[2], NULL, name, 1, 1, NULL, NULL, NULL,
+      napi_create_threadsafe_function(env, args[2], NULL, name, 1, 1, NULL, NULL, (void *)(uintptr_t)limit,
                                       deliver, &done) != napi_ok) {
     napi_throw_error(env, NULL, "Could not start clipboard read");
     return NULL;
@@ -93,7 +138,10 @@ static napi_value readFormat(napi_env env, napi_callback_info info) {
       @try {
         NSPasteboard *board = NSPasteboard.generalPasteboard;
         if (expected >= 0 && board.changeCount == expected) {
-          bytes = readPasteboard(board, format);
+          bytes = limit ? [board dataForType:format] : readPasteboard(board, format);
+          if (limit && bytes.length && bytes.length <= limit && [format isEqualToString:NSPasteboardTypeTIFF]) {
+            bytes = pngForTIFF(bytes, maxPixels);
+          }
         }
       } @catch (NSException *exception) {
         (void)exception;

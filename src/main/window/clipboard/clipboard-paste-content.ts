@@ -5,6 +5,7 @@ import { readClipboardImageSource } from './clipboard-image-source'
 import { clipboardHtmlMayHaveLinks } from '../../../shared/clipboard/clipboard-link-html'
 import {
   assertClipboardTextWithinLimitWithYield,
+  CLIPBOARD_READ_INTERRUPTED_ERROR,
   throwIfClipboardReadInterrupted
 } from '../../../shared/clipboard/clipboard-text'
 import {
@@ -20,10 +21,15 @@ export async function readClipboardPasteContent(
   textOnly = false
 ): Promise<ClipboardPasteContent> {
   const reader = clipboardFormatSnapshot()
-  const text = await assertClipboardTextWithinLimitWithYield(
-    await readClipboardPlainText(reader),
-    options
-  )
+  const { clipboardChangeCount } = reader
+  const plain = await readClipboardPlainText(reader).catch((error) => {
+    // If the initial read failed, native fallback could block on the same owner or paste a newer copy.
+    if (clipboardChangeCount !== undefined) {
+      throw new Error(CLIPBOARD_READ_INTERRUPTED_ERROR, { cause: error })
+    }
+    throw error
+  })
+  const text = await assertClipboardTextWithinLimitWithYield(plain, options)
   if (textOnly) {
     return { text, filePaths: [], linkHtml: '', hasImage: null }
   }
@@ -37,15 +43,16 @@ export async function readClipboardPasteContent(
           return ''
         })
     : ''
+  const content = { text, filePaths, linkHtml, clipboardChangeCount }
   if (!shouldProbeClipboardPasteImage(options.imageProbe, text, filePaths, process.platform)) {
-    return { text, filePaths, linkHtml, hasImage: null }
+    return { ...content, hasImage: null }
   }
   try {
     const hasImage = (await readClipboardImageSource(reader)) !== null
-    return { text, filePaths, linkHtml, hasImage }
+    return { ...content, hasImage }
   } catch (error) {
     throwIfClipboardReadInterrupted(error)
     const imageProbeError = error instanceof Error ? error.message : String(error)
-    return { text, filePaths, linkHtml, hasImage: false, imageProbeError }
+    return { ...content, hasImage: false, imageProbeError }
   }
 }

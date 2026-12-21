@@ -1,5 +1,6 @@
 import { clipboard, ClipboardItem } from 'electron'
-import { macClipboardSnapshot, type ReadMacClipboard } from './clipboard-text-for-paste'
+import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../shared/clipboard/clipboard-image'
+import { macClipboardSnapshot } from './clipboard-text-for-paste'
 
 export function nativeClipboardFormat(format: string): string {
   return `electron application/osclipboard;format="${format}"`
@@ -7,10 +8,32 @@ export function nativeClipboardFormat(format: string): string {
 
 type ClipboardItems = Awaited<ReturnType<typeof clipboard.read>>
 
+type MacClipboardSnapshot = ReturnType<typeof macClipboardSnapshot>
+
+// Electron enumerates and fetches live data, even from an existing ClipboardItem.
+async function readFormat<T>(
+  mac: MacClipboardSnapshot,
+  format: string,
+  read: () => Promise<T>
+): Promise<T> {
+  if (!mac) {
+    return read()
+  }
+  if (format !== 'types') {
+    await mac.read(format)
+  }
+  mac.assertCurrent()
+  try {
+    return await read()
+  } finally {
+    mac.assertCurrent()
+  }
+}
+
 async function readItemsBuffer(
   items: ClipboardItems,
   format: string,
-  mac: ReadMacClipboard | undefined,
+  mac: MacClipboardSnapshot,
   assertByteLength?: (length: number) => void
 ): Promise<Buffer> {
   for (const type of [format, nativeClipboardFormat(format)]) {
@@ -18,10 +41,7 @@ async function readItemsBuffer(
     if (!item) {
       continue
     }
-    if (mac) {
-      await mac(format)
-    }
-    const blob = await item.getType(type)
+    const blob = await readFormat(mac, format, () => item.getType(type))
     if (!(blob instanceof Blob)) {
       throw new Error('Clipboard format is not binary data')
     }
@@ -58,43 +78,88 @@ export type ClipboardFormatReader = {
 }
 
 /** Reads the clipboard at most once per request: each read() re-enumerates every native format. */
-export function clipboardFormatSnapshot(): ClipboardFormatReader & {
+export function clipboardFormatSnapshot(expectedChangeCount?: number): ClipboardFormatReader & {
+  clipboardChangeCount?: number
   readText: () => Promise<string>
 } {
-  const mac = macClipboardSnapshot()
+  const mac = macClipboardSnapshot(expectedChangeCount)
   let items: Promise<ClipboardItems> | null = null
-  const read = (): Promise<ClipboardItems> =>
-    (items ??= mac ? mac('types').then(() => clipboard.read()) : clipboard.read())
+  let fallback: string[] | undefined
+  const enumerate = async (): Promise<ClipboardItems> => {
+    const types = await mac?.read('types')
+    if (types) {
+      const names: unknown = JSON.parse(types)
+      if (Array.isArray(names)) {
+        fallback = names.filter((name): name is string => typeof name === 'string')
+      }
+      return []
+    }
+    return readFormat(mac, 'types', () => clipboard.read())
+  }
+  const read = (): Promise<ClipboardItems> => (items ??= enumerate())
+  const fetchBuffer = async (
+    format: string,
+    assertByteLength?: (length: number) => void
+  ): Promise<Buffer> => {
+    const entries = await read()
+    if (!fallback || !mac) {
+      return readItemsBuffer(entries, format, mac, assertByteLength)
+    }
+    // If the bookmark failed, use the other native flavors without asking for it again.
+    if (!fallback.includes(format)) {
+      return Buffer.alloc(0)
+    }
+    const raw = await mac.readBuffer(
+      format,
+      assertByteLength ? CLIPBOARD_IMAGE_MAX_SOURCE_BYTES : 256 * 1024
+    )
+    if (typeof raw === 'number') {
+      assertByteLength?.(raw)
+      return Buffer.alloc(0)
+    }
+    return raw
+  }
   // getType() fetches from the pasteboard each call; a paste probes the same file-list formats twice.
   const unboundedReads = new Map<string, Promise<Buffer>>()
   return {
-    readText: () => (mac ? mac('text') : clipboard.readText()),
+    clipboardChangeCount: mac?.changeCount,
+    readText: () => (mac ? mac.read('text') : clipboard.readText()),
     // A plain text paste need not wait for an unrelated bookmark during Electron's type probe.
-    hasFileList: mac ? async () => !!(await mac('fileType')) : undefined,
-    availableFormats: async () => (await read()).flatMap((item) => item.types),
+    hasFileList: mac ? async () => !!(await mac.read('fileType')) : undefined,
+    availableFormats: async () => {
+      const entries = await read()
+      return fallback?.map(nativeClipboardFormat) ?? entries.flatMap((item) => item.types)
+    },
     readBuffer: async (format, assertByteLength) => {
       if (assertByteLength) {
-        return readItemsBuffer(await read(), format, mac, assertByteLength)
+        return fetchBuffer(format, assertByteLength)
       }
       let buffer = unboundedReads.get(format)
       if (!buffer) {
-        buffer = read().then((entries) => readItemsBuffer(entries, format, mac))
+        buffer = fetchBuffer(format)
         unboundedReads.set(format, buffer)
       }
       return buffer
     },
     // Electron's has() is membership in this same type list, enumerated again.
-    has: async (format) =>
-      (await read()).some((item) => item.types.includes(nativeClipboardFormat(format))),
+    has: async (format) => {
+      const entries = await read()
+      return (
+        fallback?.includes(format) ??
+        entries.some((item) => item.types.includes(nativeClipboardFormat(format)))
+      )
+    },
     readHtml: async () => {
-      const item = (await read()).find((entry) => entry.types.includes('text/html'))
+      const entries = await read()
+      if (fallback) {
+        return (await fetchBuffer('public.html')).toString('utf8')
+      }
+      const item = entries.find((entry) => entry.types.includes('text/html'))
       if (!item) {
         return ''
       }
-      if (mac) {
-        await mac('text/html')
-      }
-      return (await item.getType('text/html')).text()
+      const html = await readFormat(mac, 'text/html', () => item.getType('text/html'))
+      return html.text()
     }
   }
 }

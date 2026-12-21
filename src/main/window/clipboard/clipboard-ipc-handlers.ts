@@ -50,7 +50,6 @@ import { saveClipboardImageBufferInRuntime } from './clipboard-runtime-image-upl
 import { uploadPasteToAgentSessionAttachments } from '../../ipc/agent-attachments/agent-session-attachment-upload'
 import { translateMain } from '../../i18n/main-i18n'
 import { readClipboardImageSource } from './clipboard-image-source'
-import { readClipboardPlainText } from './clipboard-plain-text-read'
 import { buildClipboardImageThumbnail } from './clipboard-image-thumbnail'
 import { readClipboardNativeImage } from './clipboard-native-image'
 import { clipboardImagePngBytes } from './clipboard-image-png-encode'
@@ -146,10 +145,7 @@ export function registerClipboardHandlers(
 
   ipc.handle('clipboard:readText', async (event, options?: ReadClipboardTextOptions) => {
     assertTrustedClipboardTextSender(event)
-    return assertClipboardTextWithinLimitWithYield(
-      await readClipboardPlainText(clipboardFormatSnapshot()),
-      options
-    )
+    return (await readClipboardPasteContent(options, true)).text
   })
   ipc.handle(
     'clipboard:readPasteContent',
@@ -172,11 +168,11 @@ export function registerClipboardHandlers(
   // Preview in memory so the composer responds before the slower save completes.
   ipc.handle(
     'clipboard:readImageThumbnail',
-    async (event): Promise<ClipboardImageThumbnail | null> => {
+    async (event, clipboardChangeCount?: number): Promise<ClipboardImageThumbnail | null> => {
       assertTrustedClipboardSender(event)
       try {
         return buildClipboardImageThumbnail(
-          await readClipboardNativeImage(clipboardFormatSnapshot())
+          await readClipboardNativeImage(clipboardFormatSnapshot(clipboardChangeCount))
         )
       } catch {
         // The save call reports rejected source data; the preview is best effort.
@@ -184,10 +180,15 @@ export function registerClipboardHandlers(
       }
     }
   )
-  ipc.handle('clipboard:hasImage', async (event): Promise<boolean> => {
-    assertTrustedClipboardSender(event)
-    return (await readClipboardImageSource(clipboardFormatSnapshot())) !== null
-  })
+  ipc.handle(
+    'clipboard:hasImage',
+    async (event, clipboardChangeCount?: number): Promise<boolean> => {
+      assertTrustedClipboardSender(event)
+      return (
+        (await readClipboardImageSource(clipboardFormatSnapshot(clipboardChangeCount))) !== null
+      )
+    }
+  )
   // Give image-aware terminal tools a saved image path, or null when no image exists.
   ipc.handle(
     'clipboard:saveImageAsTempFile',

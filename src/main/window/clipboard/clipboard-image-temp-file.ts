@@ -14,6 +14,7 @@ import { detectImageFileExtension } from '../../../shared/file-content/image-fil
 import { nativeChatPasteFolder } from '../../native-chat/paste-files/native-chat-paste-files'
 
 export type SaveClipboardImageAsTempFileArgs = {
+  clipboardChangeCount?: number
   connectionId?: string | null
   /** A phone-picked file's own name; without it the paste is named by its image bytes. */
   fileName?: string

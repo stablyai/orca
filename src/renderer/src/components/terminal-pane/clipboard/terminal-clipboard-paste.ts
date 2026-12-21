@@ -11,6 +11,7 @@ import { TERMINAL_PASTE_MAX_BYTES } from '../input/paste/terminal-paste-limits'
 import type { TerminalPasteTextOptions } from '../input/paste/terminal-paste-model'
 
 type SaveClipboardImageAsTempFile = (args?: {
+  clipboardChangeCount?: number
   connectionId?: string | null
   runtimeEnvironmentId?: string | null
 }) => Promise<string | null>
@@ -119,7 +120,11 @@ export async function pasteTerminalClipboard({
   }
 
   try {
-    const filePath = await saveClipboardImageAsTempFile({ connectionId, runtimeEnvironmentId })
+    const filePath = await saveClipboardImageAsTempFile({
+      connectionId,
+      runtimeEnvironmentId,
+      clipboardChangeCount: content.clipboardChangeCount
+    })
     if (!filePath) {
       return { status: 'skipped', reason: 'empty' }
     }
@@ -137,7 +142,9 @@ export async function pasteTerminalClipboard({
     }
     return { status: 'pasted', kind: 'image-path' }
   } catch (error) {
-    onImagePasteError?.(error)
+    if (!isClipboardReadInterruptedError(error)) {
+      onImagePasteError?.(error)
+    }
     return { status: 'skipped', reason: 'image-paste-failed' }
   }
 }

@@ -39,7 +39,7 @@ export function useNativeChatPasteLifetime(args: {
     gesture?: AttachmentInsertion
   ) => {
     id: string | null
-    reveal: () => void
+    reveal: (clipboardChangeCount?: number) => void
   }
   /** Reserve each macOS file candidate; reveal the clipboard preview and transfer retained chips to file intake for settlement. */
   startClipboardCandidateChips: (
@@ -47,7 +47,7 @@ export function useNativeChatPasteLifetime(args: {
     paths: string[]
   ) => {
     reserved: NativeChatReservedAttachment[]
-    reveal: () => void
+    reveal: (clipboardChangeCount?: number) => void
     transfer: () => NativeChatReservedAttachment[]
   }
   dropImagePaste: (pendingId: string | null) => void
@@ -113,7 +113,7 @@ export function useNativeChatPasteLifetime(args: {
       owner: NativeChatAttachmentOwner,
       pendingName?: string,
       gesture?: AttachmentInsertion
-    ): { id: string | null; reveal: () => void } => {
+    ): { id: string | null; reveal: (clipboardChangeCount?: number) => void } => {
       const id = beginPendingImageAttachment(
         undefined,
         pendingName,
@@ -123,9 +123,9 @@ export function useNativeChatPasteLifetime(args: {
       if (id) {
         pendingClipboardImages.set(id, 'pending')
       }
-      const reveal = (): void => {
+      const reveal = (clipboardChangeCount?: number): void => {
         void window.api.ui
-          .readClipboardImageThumbnail()
+          .readClipboardImageThumbnail(clipboardChangeCount)
           .catch(() => null)
           .then((thumbnail) => {
             if (id && thumbnail) {
@@ -153,7 +153,7 @@ export function useNativeChatPasteLifetime(args: {
           ({ chipId }) => !attachmentScopeKey || hasNativeChatPendingAttachment(chipId)
         )
       }
-      return { reserved, reveal: () => chips[0]?.reveal(), transfer }
+      return { reserved, reveal: (count?: number) => chips[0]?.reveal(count), transfer }
     },
     [attachmentScopeKey, startClipboardImageChip]
   )

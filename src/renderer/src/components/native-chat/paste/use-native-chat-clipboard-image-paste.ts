@@ -22,7 +22,8 @@ import {
 } from '../drafts/native-chat-draft-scope'
 import {
   nativeChatImagePasteFailedNotice,
-  saveNativeChatPastedClipboardImage
+  saveNativeChatPastedClipboardImage,
+  type NativeChatClipboardImage
 } from './native-chat-clipboard-image-save'
 import type { UseNativeChatComposerPasteArgs } from './native-chat-composer-paste-options'
 
@@ -126,29 +127,24 @@ export function useNativeChatClipboardImagePaste({
       owner: NativeChatAttachmentOwner,
       pendingId: string | null,
       besideText: boolean,
-      ready?: () => void,
-      eventImage?: Blob,
-      png?: Uint8Array,
-      /** The name a drawn image is saved under. */
-      fileName?: string
+      image: NativeChatClipboardImage
     ): Promise<boolean> => {
       const stageLocally =
         acceptsImages &&
         owner.kind === 'runtime-session' &&
         attachmentScopeKey !== undefined &&
         nativeChatDraftScopeSupportsStagedRemoteUploads(currentDraftScope(attachmentScopeKey))
+      const { png } = image
       const saved = await saveNativeChatPastedClipboardImage(owner, {
+        ...image,
         besideText,
-        ready,
-        eventImage,
         stageLocally,
         // A notes image's failure is reported by its viewer alone.
         canNotify: () =>
           !png &&
           canComplete() &&
           (!pendingId || pendingClipboardImages.get(pendingId) !== 'removed'),
-        setNotice,
-        ...(png ? { png, ...(fileName ? { fileName } : {}) } : {})
+        setNotice
       })
       if (saved.status !== 'saved') {
         dropImagePaste(pendingId)

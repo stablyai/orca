@@ -29,6 +29,7 @@ import {
   type FullTrustRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { isCurrentClipboard } from '../window/clipboard/clipboard-text-for-paste'
 import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import {
@@ -198,18 +199,25 @@ export function registerUIHandlers(
     (senderIs(sender, 'dashboard') && consumePendingNativePaste(sender))
 
   ipcMain.removeAllListeners('ui:performNativePaste')
-  ipcMain.on('ui:performNativePaste', (event, payload?: { mode?: unknown }) => {
-    if (!canRunNativePaste(event.sender)) {
-      return
+  ipcMain.on(
+    'ui:performNativePaste',
+    (event, payload?: { mode?: unknown; clipboardChangeCount?: unknown }) => {
+      if (!canRunNativePaste(event.sender)) {
+        return
+      }
+      const count = payload?.clipboardChangeCount
+      if (count !== undefined && (typeof count !== 'number' || !isCurrentClipboard(count))) {
+        return
+      }
+      // Unclaimed app-menu paste falls back only to the requesting window.
+      const webContents = resolveSenderWindow(event.sender)?.webContents
+      if (payload?.mode === 'paste-and-match-style') {
+        webContents?.pasteAndMatchStyle()
+        return
+      }
+      webContents?.paste()
     }
-    // Unclaimed app-menu paste falls back only to the requesting window.
-    const webContents = resolveSenderWindow(event.sender)?.webContents
-    if (payload?.mode === 'paste-and-match-style') {
-      webContents?.pasteAndMatchStyle()
-      return
-    }
-    webContents?.paste()
-  })
+  )
 
   ipcMain.removeHandler('ui:performNativeSelectionAction')
   ipcMain.handle('ui:performNativeSelectionAction', (event, action: unknown): boolean => {

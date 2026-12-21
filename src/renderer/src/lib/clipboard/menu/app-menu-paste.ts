@@ -1,8 +1,12 @@
 import {
   throwIfClipboardReadInterrupted,
-  isClipboardTextTooLargeError,
-  type ReadClipboardTextOptions
+  isClipboardTextTooLargeError
 } from '../../../../../shared/clipboard/clipboard-text'
+import type {
+  ClipboardPasteContent,
+  NativePasteOptions,
+  ReadClipboardPasteContentOptions
+} from '../../../../../shared/clipboard/clipboard-paste-content'
 import { TEXT_CONTROL_PASTE_MAX_BYTES } from '../../text-input/paste/text-control-paste-model'
 import { pasteTextIntoTextControl } from '../../text-input/paste/text-control-paste'
 import { createTextControlRejectedResult } from '../../text-input/paste/text-control-paste-diagnostics'
@@ -26,8 +30,10 @@ export type AppMenuPasteRequestResult =
     }
 
 export type AppMenuPasteRequestDeps = {
-  readClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
-  performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
+  readClipboardContent: (
+    options: ReadClipboardPasteContentOptions
+  ) => Promise<ClipboardPasteContent>
+  performNativePaste: (options?: NativePasteOptions) => void
   dispatchOwnedPasteEvent?: (mode: 'paste' | 'paste-and-match-style') => boolean
   getActiveElement?: () => Element | null
   nativePasteMode?: 'paste' | 'paste-and-match-style'
@@ -72,7 +78,7 @@ function getNowMs(): number {
 }
 
 export async function handleAppMenuPasteRequest({
-  readClipboardText,
+  readClipboardContent,
   performNativePaste,
   dispatchOwnedPasteEvent = (mode) => dispatchAppMenuPasteEvent(window, mode),
   getActiveElement = () => document.activeElement,
@@ -90,7 +96,8 @@ export async function handleAppMenuPasteRequest({
   }
 
   const nativePasteIntoResolvedTarget = (
-    reason: ResolvedTargetNativePasteReason
+    reason: ResolvedTargetNativePasteReason,
+    clipboardChangeCount?: number
   ): AppMenuPasteRequestResult => {
     // After the async read, native paste could target newly focused controls instead of the resolved owner.
     if (target.ownerDocument.activeElement !== target) {
@@ -105,13 +112,16 @@ export async function handleAppMenuPasteRequest({
         redactedDiagnostic: rejectedResult.redactedDiagnostic
       })
     }
-    performNativePaste({ mode: nativePasteMode })
+    performNativePaste({ mode: nativePasteMode, clipboardChangeCount })
     return { status: 'native-fallback', reason }
   }
 
-  let text: string
+  let content: ClipboardPasteContent
   try {
-    text = await readClipboardText({ maxBytes: TEXT_CONTROL_PASTE_MAX_BYTES })
+    content = await readClipboardContent({
+      maxBytes: TEXT_CONTROL_PASTE_MAX_BYTES,
+      skipFilePaths: true
+    })
   } catch (error) {
     if (isClipboardTextTooLargeError(error)) {
       const rejectedResult = createTextControlRejectedResult(
@@ -128,13 +138,14 @@ export async function handleAppMenuPasteRequest({
     throwIfClipboardReadInterrupted(error)
     return nativePasteIntoResolvedTarget('clipboard-read-failed')
   }
+  const { text, clipboardChangeCount } = content
   // Image-only clipboards read as no text; a native paste hands the image to the control's own paste handler.
   if (!text) {
-    return nativePasteIntoResolvedTarget('no-clipboard-text')
+    return nativePasteIntoResolvedTarget('no-clipboard-text', clipboardChangeCount)
   }
   // Native paste keeps undo history and fires paste/beforeinput, as Ctrl+V does off macOS.
   if (!shouldClaimTextControlPastePayload(text)) {
-    return nativePasteIntoResolvedTarget('small-text')
+    return nativePasteIntoResolvedTarget('small-text', clipboardChangeCount)
   }
 
   const result = await pasteTextIntoTextControl(target, text, {

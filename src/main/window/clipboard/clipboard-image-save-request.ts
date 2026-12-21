@@ -13,6 +13,8 @@ export async function saveRequestedClipboardImage(
     return saveGeneratedNoteImage(args.png, save)
   }
   // The paste event's own picture wins: the clipboard may hold a newer image by now.
-  const png = (await pasteEventImagePng(args?.eventImageBytes)) ?? (await readClipboardImagePng())
+  const png =
+    (await pasteEventImagePng(args?.eventImageBytes)) ??
+    (await readClipboardImagePng(args?.clipboardChangeCount))
   return png ? save(png) : null
 }

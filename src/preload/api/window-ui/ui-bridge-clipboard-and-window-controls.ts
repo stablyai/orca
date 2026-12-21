@@ -16,6 +16,7 @@ import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboar
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
 import type {
   ClipboardPasteContent,
+  NativePasteOptions,
   ReadClipboardPasteContentOptions
 } from '../../../shared/clipboard/clipboard-paste-content'
 import type {
@@ -108,6 +109,7 @@ export const uiClipboardAndWindowControlsApi = {
   readSelectionClipboardText: (options?: ReadClipboardTextOptions): Promise<string> =>
     ipcRenderer.invoke('clipboard:readSelectionText', options),
   saveClipboardImageAsTempFile: (args?: {
+    clipboardChangeCount?: number
     connectionId?: string | null
     runtimeEnvironmentId?: string | null
     agentSessionAttachment?: AgentSessionAttachmentClipboardTarget
@@ -124,7 +126,8 @@ export const uiClipboardAndWindowControlsApi = {
     runtimeEnvironmentId?: string | null
     agentSessionAttachment?: AgentSessionAttachmentClipboardTarget
   }): Promise<string> => ipcRenderer.invoke('clipboard:savePastedTextAsFile', args),
-  clipboardHasImage: (): Promise<boolean> => ipcRenderer.invoke('clipboard:hasImage'),
+  clipboardHasImage: (clipboardChangeCount?: number): Promise<boolean> =>
+    ipcRenderer.invoke('clipboard:hasImage', clipboardChangeCount),
   restoreNativeChatPastes: (
     paths: string[]
   ): Promise<{ path: string; kept: boolean; exists: boolean }[]> =>
@@ -134,8 +137,10 @@ export const uiClipboardAndWindowControlsApi = {
       callback(uploadDir)
     return subscribeToIpc('app:agentSessionUploadRemoved', listener)
   },
-  readClipboardImageThumbnail: (): Promise<ClipboardImageThumbnail | null> =>
-    ipcRenderer.invoke('clipboard:readImageThumbnail'),
+  readClipboardImageThumbnail: (
+    clipboardChangeCount?: number
+  ): Promise<ClipboardImageThumbnail | null> =>
+    ipcRenderer.invoke('clipboard:readImageThumbnail', clipboardChangeCount),
   writeClipboardText: (text: string): Promise<void> =>
     ipcRenderer.invoke('clipboard:writeText', text),
   /** For a secret: cleared from the clipboard after a minute if it's still there. */
@@ -147,8 +152,9 @@ export const uiClipboardAndWindowControlsApi = {
     ipcRenderer.invoke('clipboard:writeSelectionText', text),
   writeClipboardImage: (dataUrl: string): Promise<void> =>
     ipcRenderer.invoke('clipboard:writeImage', dataUrl),
-  performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }): void => {
+  performNativePaste: (options?: NativePasteOptions): void => {
     ipcRenderer.send('ui:performNativePaste', {
+      clipboardChangeCount: options?.clipboardChangeCount,
       mode: options?.mode === 'paste-and-match-style' ? 'paste-and-match-style' : 'paste'
     })
   },

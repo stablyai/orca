@@ -7,7 +7,7 @@ export function useAppMenuPaste(): void {
   useEffect(() => {
     const handlePaste = (options?: { mode?: 'paste' | 'paste-and-match-style' }): void => {
       void handleAppMenuPasteRequest({
-        readClipboardText: window.api.ui.readClipboardText,
+        readClipboardContent: window.api.ui.readClipboardPasteContent,
         performNativePaste: window.api.ui.performNativePaste,
         nativePasteMode: options?.mode ?? 'paste'
       })

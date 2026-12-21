@@ -1,5 +1,10 @@
 import type { ReadClipboardTextOptions } from './clipboard-text'
 
+export type NativePasteOptions = {
+  mode?: 'paste' | 'paste-and-match-style'
+  clipboardChangeCount?: number
+}
+
 export type ReadClipboardPasteContentOptions = ReadClipboardTextOptions & {
   /** Also return the HTML flavor when it may carry links. */
   linkHtml?: boolean
@@ -32,6 +37,8 @@ export function shouldProbeClipboardPasteImage(
 
 /** Everything one paste needs, read from a single clipboard snapshot. */
 export type ClipboardPasteContent = {
+  /** Check the same Mac pasteboard before a subsequent image save or native paste. */
+  clipboardChangeCount?: number
   text: string
   /** Empty if no files were copied or the host cannot list them. */
   filePaths: string[]

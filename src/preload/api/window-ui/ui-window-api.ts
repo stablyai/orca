@@ -3,6 +3,7 @@ import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboar
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
 import type {
   ClipboardPasteContent,
+  NativePasteOptions,
   ReadClipboardPasteContentOptions
 } from '../../../shared/clipboard/clipboard-paste-content'
 import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
@@ -19,6 +20,7 @@ export type UiWindowApi = {
   ) => Promise<ClipboardPasteContent>
   readSelectionClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
   saveClipboardImageAsTempFile: (args?: {
+    clipboardChangeCount?: number
     connectionId?: string | null
     runtimeEnvironmentId?: string | null
     agentSessionAttachment?: AgentSessionAttachmentClipboardTarget
@@ -41,21 +43,23 @@ export type UiWindowApi = {
     runtimeEnvironmentId?: string | null
     agentSessionAttachment?: AgentSessionAttachmentClipboardTarget
   }) => Promise<string>
-  clipboardHasImage: () => Promise<boolean | null>
+  clipboardHasImage: (clipboardChangeCount?: number) => Promise<boolean | null>
   /** Only files inside Orca's paste folder count as kept. */
   restoreNativeChatPastes: (
     paths: string[]
   ) => Promise<{ path: string; kept: boolean; exists: boolean }[]>
   /** A sweep tried to remove this chat-attachment upload folder; drafts naming it check again. */
   onAgentSessionUploadRemoved: (callback: (uploadDir: string) => void) => () => void
-  readClipboardImageThumbnail: () => Promise<ClipboardImageThumbnail | null>
+  readClipboardImageThumbnail: (
+    clipboardChangeCount?: number
+  ) => Promise<ClipboardImageThumbnail | null>
   writeClipboardText: (text: string) => Promise<void>
   writeTerminalClipboardText: (text: string) => Promise<void>
   /** For a secret: cleared after a minute if it's still there; clearsLater false where that isn't promised. */
   writeSecretClipboardText: (text: string) => Promise<{ clearsLater: boolean }>
   writeSelectionClipboardText: (text: string) => Promise<void>
   writeClipboardImage: (dataUrl: string) => Promise<void>
-  performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
+  performNativePaste: (options?: NativePasteOptions) => void
   /** Reports native action dispatch, not clipboard delivery. */
   performNativeSelectionAction: (action: 'copy' | 'select-all') => Promise<boolean>
   writeClipboardFile: (
