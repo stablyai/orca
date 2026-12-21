@@ -2002,10 +2002,44 @@ index c9ec396ab66cb966d49aa63bed09cdf9cd6c4246..a6b277a2816dd9f1f875d8951282e51c
 +  return node.nodeType === Node.TEXT_NODE;
  }
 diff --git a/src/browser/renderer/dom/DomRenderer.ts b/src/browser/renderer/dom/DomRenderer.ts
-index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..7d0ecdbccfb6039475ab1e47b7799da0b97ea78b 100644
+index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..9fae0794e7ae37eff577ef947b0d6e2526f3b17e 100644
 --- a/src/browser/renderer/dom/DomRenderer.ts
 +++ b/src/browser/renderer/dom/DomRenderer.ts
-@@ -236,14 +236,10 @@ export class DomRenderer extends Disposable implements IRenderer {
+@@ -90,7 +90,7 @@ export class DomRenderer extends Disposable implements IRenderer {
+ 
+     this.dimensions = createRenderDimensions();
+     this._updateDimensions();
+-    this._register(this._optionsService.onOptionChange(() => this._handleOptionsChanged()));
++    this._register(this._optionsService.onOptionChange(key => this._handleOptionsChanged(key)));
+ 
+     this._register(this._themeService.onChangeColors(e => this._injectCss(e)));
+     this._injectCss(this._themeService.colors);
+@@ -161,18 +161,15 @@ export class DomRenderer extends Disposable implements IRenderer {
+ 
+     if (!this._dimensionsStyleElement) {
+       this._dimensionsStyleElement = this._document.createElement('style');
++      this._dimensionsStyleElement.textContent =
++        `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS} span {` +
++        ` display: inline-block;` +   // TODO: find workaround for inline-block (creates ~20% render penalty)
++        ` height: 100%;` +
++        ` vertical-align: top;` +
++        `}`;
+       this._screenElement.appendChild(this._dimensionsStyleElement);
+     }
+ 
+-    const styles =
+-      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS} span {` +
+-      ` display: inline-block;` +   // TODO: find workaround for inline-block (creates ~20% render penalty)
+-      ` height: 100%;` +
+-      ` vertical-align: top;` +
+-      `}`;
+-
+-    this._dimensionsStyleElement.textContent = styles;
+-
+     this._selectionContainer.style.height = this._viewportElement.style.height;
+     this._screenElement.style.width = `${this.dimensions.css.canvas.width}px`;
+     this._screenElement.style.height = `${this.dimensions.css.canvas.height}px`;
+@@ -236,14 +233,10 @@ export class DomRenderer extends Disposable implements IRenderer {
        `}`;
      styles +=
        `@keyframes ${blinkAnimationBlockId} {` +
@@ -2021,7 +2055,7 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..7d0ecdbccfb6039475ab1e47b7799da0
        `}`;
      // Cursor
      styles +=
-@@ -253,21 +249,19 @@ export class DomRenderer extends Disposable implements IRenderer {
+@@ -253,21 +246,19 @@ export class DomRenderer extends Disposable implements IRenderer {
        `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}.${Constants.FOCUS_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_BLINK_CLASS}.${RowCss.CURSOR_STYLE_BAR_CLASS} {` +
        ` animation: ${blinkAnimationBarId} 1s step-end infinite;` +
        `}` +
@@ -2050,6 +2084,23 @@ index 70e9c3a6d130d687b7f6c70ca8e8b518a8bee654..7d0ecdbccfb6039475ab1e47b7799da0
        ` background-color: ${colors.cursor.css} !important;` +
        ` color: ${colors.cursorAccent.css} !important;` +
        `}` +
+@@ -491,11 +482,13 @@ export class DomRenderer extends Disposable implements IRenderer {
+     this._cursorBlinkStateManager.restartBlinkAnimation();
+   }
+ 
+-  private _handleOptionsChanged(): void {
++  private _handleOptionsChanged(key: keyof IOptionsService['rawOptions']): void {
+     // Force a refresh
+     this._updateDimensions();
+-    // Refresh CSS
+-    this._injectCss(this._themeService.colors);
++    // Theme and OSC palette updates arrive through onChangeColors.
++    if (key === 'fontFamily' || key === 'fontSize' || key === 'fontWeight' || key === 'fontWeightBold' || key === 'cursorWidth') {
++      this._injectCss(this._themeService.colors);
++    }
+     // update spacing cache
+     this._widthCache.setFont(
+       this._optionsService.rawOptions.fontFamily,
 diff --git a/src/browser/renderer/dom/DomRendererRowFactory.ts b/src/browser/renderer/dom/DomRendererRowFactory.ts
 index 6ae089a4387de14488f39f5dab7024cffdcd9d10..9deba6019223f2e26bcf7534fc43eae2522b89ae 100644
 --- a/src/browser/renderer/dom/DomRendererRowFactory.ts
