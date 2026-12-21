@@ -22,7 +22,6 @@ import {
 } from './branches/mobile-branch-compare'
 
 import {
-  countStagedEntries,
   countUnstagedEntries,
   getStageablePaths,
   getUnstageablePaths
@@ -125,11 +124,11 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const hasVisibleChanges = sections.length > 0 || shouldShowBranchCompareSection
   const stageablePaths = useMemo(() => getStageablePaths(entries), [entries])
   const unstageablePaths = useMemo(() => getUnstageablePaths(entries), [entries])
-  const stagedCount = useMemo(() => countStagedEntries(entries), [entries])
   const stagedEntriesForRecovery = useMemo(
     () => getMobileCommitFailureStagedEntries(entries),
     [entries]
   )
+  const stagedCount = stagedEntriesForRecovery.length
   const unstagedCount = useMemo(() => countUnstagedEntries(entries), [entries])
   const hasUnresolvedConflicts = useMemo(
     () => entries.some((entry) => entry.conflictStatus === 'unresolved'),

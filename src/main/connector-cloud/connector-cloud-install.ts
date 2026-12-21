@@ -173,6 +173,8 @@ export function createConnectorCloud({
       slackDrain.resetForSwitch()
     },
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
+    onRepliesSettled: (externalId) => slackDrain.onConversationSettled(externalId),
+    onRefillItemAsks: () => slackDrain.refreshOpenCards(),
     botItemNumbers: () => runtime.botItems.numbers.known(),
     machine: {
       runtime: kind,

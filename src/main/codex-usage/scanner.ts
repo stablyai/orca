@@ -105,6 +105,7 @@ export async function scanCodexUsageFiles(
           }
         }
         pathsToParse.push(filePath)
+        // Pacing protects the shared disk, so a compressed rollout is charged its on-disk size.
         readBytesByPath.set(
           filePath,
           fileInfo.size -

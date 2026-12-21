@@ -499,7 +499,8 @@ describe('bot launch settings apply on the next turn', () => {
       eq([msRows.length, txt], [1, 'Switched model from Opus 4.6 to Haiku 4.5'])
       eq([h?.fromAgent, h?.toAgent, h?.fromModel, h?.toModel], ['claude', 'claude', opus, haiku])
       eq([h?.fromModelLabel, h?.toModelLabel, h?.changedBy?.via], ['Opus 4.6', 'Haiku 4.5', 'cli'])
-      eq(blk ? nativeChatNoticeLook(blk) : null, { kind: 'line', tone: null })
+      const look = blk ? nativeChatNoticeLook(blk) : null
+      eq(look?.kind === 'harness-switched' && look.sameAgent, true)
       await turn('no-dup', 't-3')
       eq((await rows(msPres)).length, 1)
       await save({ launch: sn })

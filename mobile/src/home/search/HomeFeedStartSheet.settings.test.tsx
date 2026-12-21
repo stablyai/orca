@@ -6,7 +6,12 @@ import type { HomeSideChatBotRow } from '../bots/use-start-home-bot-side-chat'
 // Only the sheet's wiring is under test: every bot list it shows turns the settings button off.
 vi.mock('react-native', () => ({
   View: 'View',
+  ScrollView: 'ScrollView',
+  Text: 'Text',
   StyleSheet: { create: (styles: unknown) => styles }
+}))
+vi.mock('../../components/controls/MobileSearchField', () => ({
+  MobileSearchField: 'MobileSearchField'
 }))
 vi.mock('./feed-start-actions', () => ({ feedStartActions: () => [] }))
 vi.mock('../../components/bottom-drawer/BottomDrawer', () => ({
@@ -25,8 +30,11 @@ vi.mock('../../components/nav-bar/SheetHeader', () => ({ SheetHeader: 'SheetHead
 vi.mock('../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback
 }))
-vi.mock('../../theme/mobile-theme', () => ({ spacing: { xs: 4 } }))
-vi.mock('../../theme/themed-styles', () => ({ useThemedStyles: () => ({}) }))
+vi.mock('../../theme/mobile-theme', () => ({ spacing: { xs: 4 }, type: { body: {} }, radii: {} }))
+vi.mock('../../theme/themed-styles', () => ({
+  useThemedStyles: () => ({}),
+  themedStyleSheet: () => ({})
+}))
 vi.mock('../../theme/use-mobile-color-scheme', () => ({ useMobileColors: () => ({}) }))
 vi.mock('../home-list-styles', () => ({ homeListStylesSheet: {} }))
 vi.mock('../bots/MobileHomeBotRow', () => ({
@@ -37,7 +45,7 @@ vi.mock('../bots/MobileHomeBotRow', () => ({
 const { HomeFeedStartSheet } = await import('./HomeFeedStartSheet')
 
 const bots = ['a', 'b', 'c', 'd'].map(
-  (key) => ({ key, placeKey: 'p' }) as unknown as HomeSideChatBotRow
+  (key) => ({ key, placeKey: 'p', title: key, hostLabel: 'host' }) as unknown as HomeSideChatBotRow
 )
 
 describe('Feed Start sheet bot rows', () => {

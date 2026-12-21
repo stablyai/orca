@@ -26,6 +26,7 @@ import {
 } from '../../../gitlab/requests/gitlab-preload-args'
 import { getWorkItemDetails } from '../../../gitlab/work-items/work-item-details'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
+import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 type LocalGitArgs = [] | [{ wslDistro?: string }]
 
@@ -130,12 +131,17 @@ export class RuntimeGitLabQueryCommands {
     }
   }
 
-  async listGitLabRepoTodos(repoSelector: string): Promise<Awaited<ReturnType<typeof listTodos>>> {
+  async listGitLabRepoTodos(
+    repoSelector: string,
+    wakeWslDistro = false
+  ): Promise<Awaited<ReturnType<typeof listTodos>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return listTodos(
+    const localGitArgs = this.deps.getLocalGitArgs(repo)
+    // Phones and web reload todos on their own; glab in WSL would boot it, so only an explicit wake may (E9).
+    return guardWslUncPathAccess(
       repo.path,
-      getRepoRoutingConnectionId(repo),
-      ...this.deps.getLocalGitArgs(repo)
+      () => listTodos(repo.path, getRepoRoutingConnectionId(repo), ...localGitArgs),
+      { wake: wakeWslDistro, wslDistro: localGitArgs[0]?.wslDistro }
     )
   }
 
@@ -180,18 +186,26 @@ export class RuntimeGitLabQueryCommands {
     type: 'issue' | 'mr',
     projectRef?: GitLabProjectRef | null,
     includeReviewDetails?: boolean,
-    markViewerComments?: boolean
+    markViewerComments?: boolean,
+    wakeWslDistro = false
   ): Promise<Awaited<ReturnType<typeof getWorkItemDetails>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return getWorkItemDetails(
+    const localGitOptions = this.deps.getLocalGitArgs(repo)[0] ?? {}
+    // The checks panel and phones poll this; glab in WSL would boot it, so only an explicit wake may (E9).
+    return guardWslUncPathAccess(
       repo.path,
-      iid,
-      type,
-      repo.issueSourcePreference,
-      getRepoRoutingConnectionId(repo),
-      projectRef,
-      this.deps.getLocalGitArgs(repo)[0] ?? {},
-      { includeReviewDetails, markViewerComments }
+      () =>
+        getWorkItemDetails(
+          repo.path,
+          iid,
+          type,
+          repo.issueSourcePreference,
+          getRepoRoutingConnectionId(repo),
+          projectRef,
+          localGitOptions,
+          { includeReviewDetails, markViewerComments }
+        ),
+      { wake: wakeWslDistro, wslDistro: localGitOptions.wslDistro }
     )
   }
 

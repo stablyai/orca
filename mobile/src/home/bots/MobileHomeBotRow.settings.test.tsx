@@ -5,6 +5,11 @@ import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import type { HomeBotRow } from './home-bot-rows'
 
 // Only the row's own wiring is under test: what it hands MobileBotRowView as onSettings.
+vi.mock('react-native', () => ({ View: 'View', useWindowDimensions: () => ({ fontScale: 1 }) }))
+vi.mock('../../theme/mobile-theme', () => ({ spacing: { sm: 8, md: 12 } }))
+vi.mock('../../theme/themed-styles', () => ({ useThemedStyles: () => ({}) }))
+vi.mock('../home-list-styles', () => ({ homeListStylesSheet: {} }))
+vi.mock('./MobileHomeBotFolderRow', () => ({ MobileHomeBotFolderRow: 'MobileHomeBotFolderRow' }))
 vi.mock('lucide-react-native', () => ({ Users: 'Users' }))
 vi.mock('../../bots/host-bots-read', () => ({ botHomeWorktreeId: () => 'home-wt' }))
 vi.mock('../../bots/mobile-bot-row-line', () => ({
