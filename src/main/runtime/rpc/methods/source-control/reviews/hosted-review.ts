@@ -118,8 +118,7 @@ export const HOSTED_REVIEW_METHODS = [
         body: params.body,
         draft: params.draft,
         useTemplate: params.useTemplate,
-        repositoryRoute: params.repositoryRoute,
-        ...(params.linkedGitCodePRUrl ? { linkedGitCodePRUrl: params.linkedGitCodePRUrl } : {})
+        repositoryRoute: params.repositoryRoute
       })
     }
   }),
