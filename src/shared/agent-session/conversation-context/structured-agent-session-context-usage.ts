@@ -128,9 +128,13 @@ function mergeLiveContextUsage(
     live.window && (!persisted.window || live.window.capturedAt >= persisted.window.capturedAt)
       ? live.window
       : persisted.window
+  const sessionCost = live.sessionCost ?? persisted.sessionCost
+  const sessionStartedAt = live.sessionStartedAt ?? persisted.sessionStartedAt
   return {
     ...(used ? { used } : {}),
-    ...(window ? { window } : {})
+    ...(window ? { window } : {}),
+    ...(sessionCost ? { sessionCost } : {}),
+    ...(sessionStartedAt !== undefined ? { sessionStartedAt } : {})
   }
 }
 

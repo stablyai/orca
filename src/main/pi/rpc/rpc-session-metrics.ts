@@ -47,11 +47,21 @@ export async function readPiSessionStartedAt(sessionFile: string): Promise<numbe
   }
 }
 
-export function seedPiSessionMetrics(session: PiRpcSession, sessionFile: string): void {
+export function seedPiSessionMetrics(
+  session: PiRpcSession,
+  sessionFile: string,
+  retriesRemaining = 5
+): void {
   void readPiSessionStartedAt(sessionFile)
     .then((startedAt) => {
       if (startedAt !== undefined) {
         session.turns.context.setSessionStartedAt(startedAt)
+      } else if (retriesRemaining > 0 && !session.connection.closed) {
+        setTimeout(() => {
+          if (!session.connection.closed && !session.turns.context.hasSessionStartedAt()) {
+            seedPiSessionMetrics(session, sessionFile, retriesRemaining - 1)
+          }
+        }, 1_000).unref?.()
       }
       return session.connection.request('get_session_stats')
     })

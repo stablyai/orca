@@ -22,6 +22,10 @@ export class PiRpcContextUsage {
   private compactedTokens?: number
   private sessionStartedAt?: number
 
+  hasSessionStartedAt(): boolean {
+    return this.sessionStartedAt !== undefined
+  }
+
   setSessionStartedAt(at: number): void {
     if (
       Number.isFinite(at) &&
@@ -105,14 +109,25 @@ export class PiRpcContextUsage {
   stats(value: unknown, at: number): ProviderTimelineEvent[] {
     const parsed = statsSchema.safeParse(value)
     const context = parsed.success ? parsed.data.contextUsage : undefined
+    const sessionCost = extractPiStatsCost(value, at)
+    const sessionStartedAt = this.sessionStartedAt
     if (!context) {
+      if (sessionCost || sessionStartedAt !== undefined) {
+        return [
+          {
+            type: 'context.usage',
+            usage: {
+              ...(sessionCost ? { sessionCost } : {}),
+              ...(sessionStartedAt !== undefined ? { sessionStartedAt } : {})
+            }
+          }
+        ]
+      }
       return []
     }
     if (context.tokens != null) {
       this.hooks?.onUsageObserved?.(context.tokens, this.activeTurn?.())
     }
-    const sessionCost = extractPiStatsCost(value, at)
-    const sessionStartedAt = this.sessionStartedAt
     return [
       {
         type: 'context.usage',
