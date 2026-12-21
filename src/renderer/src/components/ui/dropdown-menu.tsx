@@ -58,15 +58,11 @@ function DropdownMenu({
   )
 }
 
-function DropdownMenuPortal({
-  ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
+function DropdownMenuPortal(props: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
   return <DropdownMenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />
 }
 
-function DropdownMenuTrigger({
-  ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
+function DropdownMenuTrigger(props: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
   return <DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
 }
 
@@ -217,19 +213,26 @@ function DropdownMenuRadioItem({
   children,
   density,
   indicator = 'dot',
+  variant = 'default',
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem> & {
   density?: MenuDensity
   indicator?: 'dot' | 'check'
+  variant?: 'default' | 'segment'
 }) {
   const rowDensity = useMenuDensity(density)
   return (
     <DropdownMenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
-      className={cn(menuIndicatorItemVariants({ density: rowDensity }), className)}
+      className={cn(
+        menuIndicatorItemVariants({ density: rowDensity }),
+        variant === 'segment' &&
+          'min-h-0 min-w-0 flex-1 justify-center rounded-sm px-2.5 py-0.5 text-center text-xs text-muted-foreground min-[440px]:whitespace-nowrap data-[state=checked]:bg-accent data-[state=checked]:font-medium data-[state=checked]:text-accent-foreground',
+        className
+      )}
       {...props}
     >
-      <span className={MENU_ITEM_INDICATOR_CLASS}>
+      <span className={cn(MENU_ITEM_INDICATOR_CLASS, variant === 'segment' && 'hidden')}>
         <DropdownMenuPrimitive.ItemIndicator>
           {indicator === 'check' ? (
             <CheckIcon className="size-3.5" />
@@ -297,7 +300,7 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<'spa
   )
 }
 
-function DropdownMenuSub({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Sub>) {
+function DropdownMenuSub(props: React.ComponentProps<typeof DropdownMenuPrimitive.Sub>) {
   return <DropdownMenuPrimitive.Sub data-slot="dropdown-menu-sub" {...props} />
 }
 
@@ -325,11 +328,7 @@ function DropdownMenuSubTrigger({
       data-variant={variant}
       data-inset={inset}
       className={cn(
-        menuSubTriggerVariants({
-          density: rowDensity,
-          variant,
-          menu: 'dropdown'
-        }),
+        menuSubTriggerVariants({ density: rowDensity, variant, menu: 'dropdown' }),
         className
       )}
       onPointerMove={keepItemFromStealingFocus(onPointerMove)}

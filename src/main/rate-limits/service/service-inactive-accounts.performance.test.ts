@@ -219,3 +219,51 @@ it('skips future retryAtMs inactive Codex accounts even with force=true and resu
     clock.mockRestore()
   }
 })
+
+it('makes a forced Codex request wait for the saved-account fetch already running', async () => {
+  const service = new RateLimitService()
+  service.setProviderUsagePolicyResolver(() => 'enabled')
+  vi.mocked(fetchCodexRateLimits).mockReset()
+  const started = Promise.withResolvers<void>()
+  const reading = Promise.withResolvers<ProviderRateLimits>()
+  vi.mocked(fetchCodexRateLimits).mockImplementationOnce(() => {
+    started.resolve()
+    return reading.promise
+  })
+  service.setInactiveCodexAccountsResolver(() => [
+    {
+      id: 'team',
+      resolveHome: async () => ({
+        kind: 'ready',
+        managedHomePath: '/tmp/codex-team',
+        backendUsageOnly: true
+      })
+    }
+  ])
+  try {
+    const open = service.fetchInactiveCodexAccountsOnOpen()
+    await started.promise
+    const forced = service.fetchInactiveCodexAccountsOnOpen(true)
+    const settledEarly = await Promise.race([
+      forced.then(() => true),
+      new Promise<boolean>((resolve) => setImmediate(() => resolve(false)))
+    ])
+    expect(settledEarly).toBe(false)
+    reading.resolve({
+      provider: 'codex',
+      session: { usedPercent: 12, windowMinutes: 300, resetsAt: null, resetDescription: null },
+      weekly: null,
+      updatedAt: 1,
+      error: null,
+      status: 'ok'
+    })
+    await forced
+    expect((await service.getState()).inactiveCodexAccounts).toMatchObject([
+      { accountId: 'team', rateLimits: { session: { usedPercent: 12 } } }
+    ])
+    await open
+    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+  } finally {
+    service.stop()
+  }
+})

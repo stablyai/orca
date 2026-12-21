@@ -1,5 +1,6 @@
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
   ClaudeAccountSelectedHandler,
@@ -173,13 +174,15 @@ export class RuntimeAccountController {
 
   async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {
     const { rateLimits } = this.requireServices()
-    const refresh = () =>
-      Promise.allSettled([
-        rateLimits.refresh(displayedAccounts),
-        rateLimits.fetchInactiveCodexAccountsOnOpen()
-      ])
     // Only the phone's Refresh names its displayed accounts; the stream's fallback refresh does not.
-    await (displayedAccounts ? withCodexUsageRetry(refresh) : refresh())
+    const duringPhoneRefresh = <T>(read: () => Promise<T>): Promise<T> =>
+      displayedAccounts ? withCodexUsageRetry(read) : read()
+    const readSavedCodexAccounts = () => rateLimits.fetchInactiveCodexAccountsOnOpen()
+    await Promise.allSettled([
+      duringPhoneRefresh(() => rateLimits.refresh(displayedAccounts)),
+      // The Codex pass keeps the Refresh retry window open after the RPC stops waiting.
+      withTimeout(duringPhoneRefresh(readSavedCodexAccounts), 10_000, undefined)
+    ])
     void rateLimits.fetchInactiveAntigravityAccountsOnOpen().catch(() => {})
   }
 
