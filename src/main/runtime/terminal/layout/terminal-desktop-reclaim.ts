@@ -43,8 +43,16 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
     const savedBaseline = this.savedPhoneFitBaseline(ptyId)
     if (!savedBaseline && this.isMobileSubscriberActive(ptyId)) {
       this.holdMobileDisplayModeForDesktopRestore(ptyId)
-      await this.applyMobileDisplayMode(ptyId)
+      const restored = await this.applyMobileDisplayMode(ptyId)
       if (!isCurrent() || this.getMobileDisplayMode(ptyId) !== 'desktop') {
+        return false
+      }
+      if (
+        !restored &&
+        this.mobileDisplayModes.get(ptyId) === 'desktop' &&
+        !this.lastRendererSizes.has(ptyId)
+      ) {
+        this.setDriver(ptyId, { kind: 'desktop' })
         return false
       }
       this.releaseDesktopTakeBack(ptyId)

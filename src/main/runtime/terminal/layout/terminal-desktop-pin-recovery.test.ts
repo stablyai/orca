@@ -256,3 +256,43 @@ it('keeps a committed phone input floor over an older Restore while preserving D
     await runtime.onPtyExit('pty-1', 0)
   }
 })
+
+it('retains a refused pinned restore baseline across a passive resubscribe without renderer geometry', async () => {
+  const runtime = new OrcaRuntimeService()
+  let size = { cols: 120, rows: 40 }
+  let refused = 0
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    getSize: () => size,
+    resize: (_, cols, rows) => {
+      if (refused > 0) {
+        refused -= 1
+        return false
+      }
+      size = { cols, rows }
+      return true
+    }
+  })
+  runtime.registerPty('pty-1', 'wt-1')
+  try {
+    await runtime.handleMobileSubscribe('pty-1', 'phone', { cols: 48, rows: 24 })
+    runtime.setMobileDisplayMode('pty-1', 'desktop')
+    refused = 2
+    await runtime.applyMobileDisplayMode('pty-1')
+    await runtime.handleMobileSubscribe('pty-1', 'phone', { cols: 48, rows: 24 })
+    expect([
+      await runtime.reclaimTerminalForDesktop('pty-1'),
+      runtime.getDriver('pty-1'),
+      runtime.getTerminalFitOverride('pty-1')?.previousCols
+    ]).toEqual([false, { kind: 'desktop' }, 120])
+    await runtime.mobileTookFloor('pty-1', 'phone')
+    expect([runtime.getMobileDisplayMode('pty-1'), size]).toEqual([
+      'desktop',
+      { cols: 120, rows: 40 }
+    ])
+  } finally {
+    await runtime.onPtyExit('pty-1', 0)
+  }
+})
