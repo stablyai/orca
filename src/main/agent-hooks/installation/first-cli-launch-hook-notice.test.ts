@@ -21,6 +21,7 @@ import {
   resetFirstCliLaunchHookNoticeForTesting,
   type FirstCliLaunchStore
 } from './first-cli-launch-hook-notice'
+import { skippedStatus } from './managed-agent-hook-status-report'
 
 class FixtureServer extends AgentHookServer {
   constructor() {
@@ -164,26 +165,27 @@ it('shows the Chat to CLI notice only when every targeted agent installed', asyn
     managedHooksPresent: true,
     detail: null
   }
-  const store = profile(chat)
+  const cli: Settings = { ...chat, agentDefaultSurface: 'terminal', disabledTuiAgents: ['kimi'] }
+  const store = profile(cli)
+  server = new FixtureServer()
   const sent: AgentHookNotice[] = []
-  for (const codex of [
-    { state: 'partial', managedHooksPresent: true },
-    { state: 'skipped', skipReason: 'cli_presence_unknown' }
-  ] as const) {
-    store.settings = chat
-    const finish = noteAgentHookSettingsEdit(store, chat, {
-      ...chat,
-      agentDefaultSurface: 'terminal'
-    })
-    store.settings = { ...chat, agentDefaultSurface: 'terminal' }
-    const statuses: AgentHookInstallStatus[] = [
-      installed,
-      { ...installed, agent: 'codex', ...codex }
-    ]
-    expect(await finish(statuses, (notice) => sent.push(notice))).toBe(false)
-  }
+  const send = (notice: AgentHookNotice) => sent.push(notice)
+  const finish = noteAgentHookSettingsEdit(store, chat, cli)
+  const missing = skippedStatus('codex', 'cli_not_found', 'CLI not found')
+  const partial: AgentHookInstallStatus = { ...installed, agent: 'codex', state: 'partial' }
+  const unknown = skippedStatus('codex', 'cli_presence_unknown', 'Unknown')
+  expect(await finish([installed, partial], send)).toBe(false)
+  expect(await finish([installed, unknown], send)).toBe(false)
+  expect(await finish([missing], send)).toBe(false)
   expect(sent).toEqual([])
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
+
+  const disabled = skippedStatus('kimi', 'agent_disabled', 'Disabled')
+  const results = [installed, missing, disabled]
+  expect(await finish(results, send)).toBe(true)
+  expect(await finish(results, send)).toBe(false)
+  expect(sent).toEqual([{ kind: 'on' }])
+  expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
 })
 
 it('reports failed installs only for a switch to CLI or hooks turned on', async () => {

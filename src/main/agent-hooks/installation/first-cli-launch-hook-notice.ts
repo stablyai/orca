@@ -138,12 +138,13 @@ export function noteAgentHookSettingsEdit(
     before.agentDefaultSurface !== after.agentDefaultSurface || hooksOn ? ++globalEdits : 0
   const claimsFirstLaunch = isAwaitingLaunch(after)
   return async (statuses, send) => {
-    const stillOn = (settings: NoticeSettings, agents = statuses): boolean =>
+    const stillOn = (
+      settings: NoticeSettings,
+      agents: readonly AgentHookInstallStatus[]
+    ): boolean =>
       edit === globalEdits &&
       settings.agentStatusHooksEnabled !== false &&
       agents.every((status) => isAgentStatusHooksEnabledForAgent(settings, status.agent))
-    const stillCli = (settings: NoticeSettings): boolean =>
-      settings.agentDefaultSurface !== 'chat' && stillOn(settings)
     // An enable that leaves nothing installed failed, as agent-hook-outcomes records it.
     const failed = statuses.filter(
       (status) => isAgentHookInstallFailure(status) || status.state === 'not_installed'
@@ -155,10 +156,17 @@ export function noteAgentHookSettingsEdit(
       send({ kind: 'failed', statuses: failed })
       return true
     }
+    const targeted = statuses.filter(
+      (status) =>
+        status.state !== 'skipped' ||
+        (status.skipReason !== 'cli_not_found' && status.skipReason !== 'agent_disabled')
+    )
+    const stillCli = (settings: NoticeSettings): boolean =>
+      settings.agentDefaultSurface !== 'chat' && stillOn(settings, targeted)
     if (
       !toCli ||
-      statuses.length === 0 ||
-      statuses.some((status) => status.state !== 'installed') ||
+      targeted.length === 0 ||
+      targeted.some((status) => status.state !== 'installed') ||
       !stillCli(store.getSettings()) ||
       // This edit kept the first-launch claim, so it shows the notice only if it settles it.
       (claimsFirstLaunch &&
