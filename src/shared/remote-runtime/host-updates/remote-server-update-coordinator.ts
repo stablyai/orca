@@ -3,6 +3,7 @@ import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../host-catalog/remote-server-u
 import type { PublicKnownRuntimeEnvironment } from '../host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import type { UpdateCheckOptions } from '../../updater/update-status-types'
+import { publishesServerBuild } from '../../updater/release-channel'
 import { checkingRemoteServerUpdateEntry } from './remote-server-update-checking-entry'
 import {
   DEFAULT_REMOTE_SERVER_UPDATE_TIMING,
@@ -12,6 +13,11 @@ import {
   type RemoteServerUpdateTiming,
   type RemoteServerUpdateTransport
 } from './remote-server-update-entry'
+import {
+  inspectManagedRemoteServerUpdate,
+  managedOverSshTransport,
+  runManagedRemoteServerUpdate
+} from './remote-server-managed-update'
 import {
   downloadRemoteServerUpdate,
   installRemoteServerUpdate
@@ -32,7 +38,10 @@ export type {
   RemoteServerUpdateTiming,
   RemoteServerUpdateTransport
 } from './remote-server-update-entry'
-export { DEFAULT_REMOTE_SERVER_UPDATE_TIMING } from './remote-server-update-entry'
+export {
+  DEFAULT_REMOTE_SERVER_UPDATE_TIMING,
+  isRemoteServerBatchUpdatable
+} from './remote-server-update-entry'
 export { checkingRemoteServerUpdateEntry }
 
 export async function inspectRemoteServerUpdate(
@@ -77,12 +86,20 @@ export async function inspectRemoteServerUpdate(
   }
 
   if (!supportsRemoteUpdate || !support?.automatic) {
-    return {
+    const unmanaged: RemoteServerUpdateEntry = {
       ...base,
       ...statusFields,
       phase: versionComparable && !outdated ? 'current' : 'manual',
       targetVersion: versionComparable ? comparedTarget : null
     }
+    // Release-feed options don't apply: the SSH path always deploys this desktop's bundled build.
+    const managed = managedOverSshTransport(base, transport)
+    return (
+      (managed &&
+        unmanaged.phase === 'manual' &&
+        (await inspectManagedRemoteServerUpdate(unmanaged, managed))) ||
+      unmanaged
+    )
   }
 
   if (checkOptions) {
@@ -130,12 +147,16 @@ export async function inspectRemoteServerUpdate(
     }
   }
 
-  return {
-    ...base,
-    ...statusFields,
-    phase: versionComparable && !outdated ? 'current' : 'available',
-    targetVersion: comparedTarget
+  if (versionComparable && !outdated) {
+    return { ...base, ...statusFields, phase: 'current', targetVersion: comparedTarget }
   }
+  // The host's updater refuses targets with no server build; SSH deploys the bundled build instead.
+  if (!managedOverSshTransport(base, transport) && !publishesServerBuild(clientVersion)) {
+    return versionComparable
+      ? { ...base, ...statusFields, phase: 'current', targetVersion: currentVersion }
+      : { ...base, ...statusFields, phase: 'manual', targetVersion: null }
+  }
+  return { ...base, ...statusFields, phase: 'available', targetVersion: comparedTarget }
 }
 
 export async function runRemoteServerUpdate(
@@ -144,6 +165,10 @@ export async function runRemoteServerUpdate(
   onProgress: (entry: RemoteServerUpdateEntry) => void,
   options: RemoteServerUpdateRunOptions = {}
 ): Promise<RemoteServerUpdateEntry> {
+  const managed = managedOverSshTransport(entry, transport)
+  if (managed) {
+    return runManagedRemoteServerUpdate(entry, managed, onProgress, options)
+  }
   const downloaded = await downloadRemoteServerUpdate(entry, transport, onProgress, options)
   if (downloaded.phase !== 'downloaded') {
     return downloaded

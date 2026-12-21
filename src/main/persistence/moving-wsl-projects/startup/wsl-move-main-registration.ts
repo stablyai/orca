@@ -1,31 +1,43 @@
 /** Main's on-demand move registration without pulling startup recovery modules. */
 import { BrowserWindow } from 'electron'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { activeBrowserRoutePartitionOrcaProfileId } from '../../../browser/routing/partitions/browser-route-partition-binding-runtime'
-import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
-import { browserSessionsInitialized } from '../../../browser/sessions/browser-session-startup'
-import {
-  bindWslHostBrowserRoutePartition,
-  wslHostBrowserRouteStorage
-} from '../../../browser/routing/local-host-partitions/wsl-host-browser-route-partition'
 import type { WslMoveBrowserCookieCopyDependencies } from '../desktop-state/wsl-move-browser-cookie-copy'
 import type { Store } from '../../loading-store/store'
 import { ensureWslMoveStartupRegistered } from './wsl-move-registration'
+import {
+  getLoadedBrowserHub,
+  loadBrowserHub,
+  type BrowserHub
+} from '../../../browser/hub/browser-hub-loader'
 
 export function productionWslMoveBrowserCookieCopyDependencies(
   userDataPath: string
 ): WslMoveBrowserCookieCopyDependencies {
+  function sessions(): BrowserHub {
+    const hub = getLoadedBrowserHub()
+    if (!hub) {
+      throw new Error('wsl_move_browser_sessions_not_ready')
+    }
+    return hub
+  }
   return {
     userDataPath,
-    // Why a window: win32 quits on window-all-closed, which the copy's hidden windows would trigger.
-    sessionsReady: () =>
-      browserSessionsInitialized() &&
-      BrowserWindow.getAllWindows().some((window) => !window.isDestroyed()),
-    orcaProfileId: activeBrowserRoutePartitionOrcaProfileId,
+    // Only an actual cookie rewrite needs sessions, including when recovery registered the store first.
+    sessionsReady: async () => {
+      const hub = await loadBrowserHub()
+      // Destroying the copy's hidden windows must not close the last window on Windows.
+      const hasWindow = () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed())
+      if (!hub.browserSessionsInitialized() || !hasWindow()) {
+        return false
+      }
+      await hub.whenBrowserRoutePartitionsReady()
+      return hasWindow()
+    },
+    orcaProfileId: () => sessions().activeBrowserRoutePartitionOrcaProfileId(),
     listEnvironments: async () => await listEnvironments(userDataPath),
-    listBrowserProfiles: () => browserSessionRegistry.listProfiles(),
-    resolveHostStorage: wslHostBrowserRouteStorage,
-    bindHostPartition: bindWslHostBrowserRoutePartition,
+    listBrowserProfiles: () => sessions().browserSessionRegistry.listProfiles(),
+    resolveHostStorage: (...args) => sessions().wslHostBrowserRouteStorage(...args),
+    bindHostPartition: (...args) => sessions().bindWslHostBrowserRoutePartition(...args),
     copyCookies: async (...args) =>
       (
         await import('../../../browser/cookies/browser-partition-cookie-copy')

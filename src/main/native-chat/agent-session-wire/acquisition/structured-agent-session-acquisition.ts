@@ -56,6 +56,7 @@ export async function acquireOwner(
   acquisitionGeneration: string
   accountHome?: AgentSessionAccountHome
   accountKey?: string
+  accountTarget?: string
 }> {
   const fence = record.lease.runtimeFence
   const spawnToken = record.lease.reservedSpawnToken
@@ -98,6 +99,7 @@ export async function acquireOwner(
     const acquired = await input.adapter
       .acquire({
         ...attempt,
+        restartAccountCurrent: input.restartAccountCurrent,
         startedFor: input.startedFor,
         passiveRelayRebind: input.passiveRelayRebind,
         ...(input.recordPhase ? { recordPhase: input.recordPhase } : {}),
@@ -155,13 +157,20 @@ export async function acquireOwner(
         : acquired.launchAccount.kind === 'fresh'
           ? acquired.launchAccount.accountHome
           : undefined
-    // Reattached children keep their launch account, not the selection resolved at reattach.
-    const accountKey = acquired.launchAccount.kind === 'kept' ? undefined : acquired.accountKey
+    // Reattached children keep their proven launch account, not the selection resolved at reattach.
+    const accountKey =
+      acquired.launchAccount.kind === 'kept'
+        ? (acquired.launchAccount.keptAccountKey ??
+          (input.restartAccountCurrent ? acquired.accountKey : undefined))
+        : acquired.accountKey
+    const accountTarget =
+      acquired.launchAccount.kind === 'kept' ? undefined : acquired.accountTarget
     return {
       record: proved,
       acquisitionGeneration: acquired.acquisitionGeneration,
       ...(accountHome ? { accountHome } : {}),
-      ...(accountKey !== undefined ? { accountKey } : {})
+      ...(accountKey !== undefined ? { accountKey } : {}),
+      ...(accountTarget !== undefined ? { accountTarget } : {})
     }
   } catch (error) {
     if (isAgentSessionPreSpawnError(error)) {

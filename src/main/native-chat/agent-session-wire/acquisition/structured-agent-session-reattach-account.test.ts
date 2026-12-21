@@ -76,3 +76,57 @@ it.each([true, false])('opens a kept child with only its proved home (known=%s)'
     await rig.dispose()
   }
 })
+
+it('preserves a kept child launch note account key on normal reattach so account switches retire it', async () => {
+  let kept = false
+  const rig = await createQueuedMessageTestRig({
+    restartable: true,
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      acquire: async (input) => {
+        setProviderRelayRunPlacement(SESSION, {
+          kind: 'relayed',
+          relayId: 'relay',
+          daemon: { instance: 'daemon', pid: 500, startedAtMs: 1000 }
+        })
+        return {
+          ...(await adapter.acquire(input)),
+          ...(kept
+            ? {
+                launchAccount: { kind: 'kept' as const, keptAccountKey: 'acct-a' },
+                accountKey: 'acct-a'
+              }
+            : {
+                launchAccount: {
+                  kind: 'fresh' as const,
+                  route: 'managed' as const,
+                  accountId: 'acct-a'
+                },
+                accountKey: 'acct-a'
+              })
+        }
+      }
+    })
+  })
+  try {
+    const { host, store } = rig
+    const { sessions, lifetime } = host.collaboratorsForTests()
+    const ready = () => eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
+    await ready()
+    await host.serialize(SESSION, () =>
+      lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+    )
+    kept = true
+    const fence = store.getRecord(SESSION)!.lease.runtimeFence
+    expect(await host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(fence))).toMatchObject({
+      ok: true
+    })
+    await ready()
+    const child = sessions.get(SESSION)!.child!
+    expect(child.accountKey).toBe('acct-a')
+    expect(await launchedUnderOtherAccount(child, undefined, () => 'acct-b')).toBe(true)
+    expect(await launchedUnderOtherAccount(child, undefined, () => 'acct-a')).toBe(false)
+  } finally {
+    await rig.dispose()
+  }
+})

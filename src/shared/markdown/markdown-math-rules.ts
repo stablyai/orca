@@ -28,13 +28,11 @@ export function rejectsSingleDollarOpen(next: string | undefined): boolean {
   return isMathDelimiterSpace(next)
 }
 
-/** A number ending at a space or `!):;?` (`$5 or`) is a price unless the body is TeX with no bare word. */
+/** A number ending at a space or `!):;?` is a price when a bare word follows (`$5 for`), or when a
+ *  TeX-free body is no finished expression (`5 (`, `15 /`): the next price or formula cut it off. */
 export function isDollarAmount(body: string): boolean {
   if (!/^[0-9][0-9.,]*[ \t\r\n!):;?]/.test(body)) {
     return false
-  }
-  if (!/\\[a-zA-Z]|[\^_]/.test(body)) {
-    return true
   }
   const hasBareWord = dollarAmountWordScanner()
   for (const char of body) {
@@ -42,7 +40,26 @@ export function isDollarAmount(body: string): boolean {
       return true
     }
   }
-  return false
+  return !/\\[a-zA-Z]|[\^_]/.test(body) && !isFinishedExpression(body)
+}
+
+/** Ends on a term (a letter, digit, closing bracket or one of `!%|°…∞.`) with its brackets nested.
+ *  A bare `%` is a TeX comment that would hide the rest, so only `\%` passes. */
+function isFinishedExpression(body: string): boolean {
+  if (
+    !/[\p{L}\p{M}\p{N}\p{Pe}!%|°…∞.]$/u.test(body) ||
+    body.replace(/\\[\s\S]/g, '').includes('%')
+  ) {
+    return false
+  }
+  let depth = 0
+  for (const [bracket] of body.matchAll(/[\p{Ps}\p{Pe}]/gu)) {
+    depth += /\p{Ps}/u.test(bracket) ? 1 : -1
+    if (depth < 0) {
+      return false
+    }
+  }
+  return depth === 0
 }
 
 /** Takes a `$` body one character at a time and returns true once it starts with an amount and has
@@ -90,13 +107,18 @@ export function dollarAmountWordScanner(): (char: string) => boolean {
 const isDigit = (code: number): boolean => code >= 48 && code <= 57
 const isAsciiLetter = (code: number): boolean => (code | 32) >= 97 && (code | 32) <= 122
 
-/** A single `$` closer after whitespace (`$5 + tax $`) or before a digit (`$3$4`) is no closer, so
- *  the opener stays text. Shell variables and prices (`$HOME and $PATH`) stay as written. */
+/** Shell variables, prices and route params (`users.$id`, `routes/$slug`, `($locale)`) stay literal:
+ *  math rarely ends in `./(` right before a name, so a closer there is a path. */
 export function rejectsSingleDollarClose(
   previous: string | undefined,
   next: string | undefined
 ): boolean {
-  return isMathDelimiterSpace(previous) || (next !== undefined && next >= '0' && next <= '9')
+  const code = next?.charCodeAt(0) ?? -1
+  return (
+    isMathDelimiterSpace(previous) ||
+    isDigit(code) ||
+    (previous !== undefined && './('.includes(previous) && (isAsciiLetter(code) || next === '_'))
+  )
 }
 
 /** `\[1, 2\]` is an escaped citation, not display math. */

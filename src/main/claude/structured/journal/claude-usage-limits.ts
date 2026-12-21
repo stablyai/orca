@@ -237,8 +237,14 @@ export class ClaudeUsageLimits {
       evidence?.cause === 'quota' ||
       (evidence?.cause === 'untyped' && ambiguous) ||
       (compactionFailure && limit && (ambiguous || (answered && reason === 'blocking_limit')))
-    const usageLimit = limit ?? line ?? evidence?.refusal?.failure.usageLimit ?? {}
-    return limited ? this.row(compactionFailure?.detail?.text ?? resultText, usageLimit) : null
+    const usageLimit =
+      limit ??
+      line ??
+      evidence?.refusal?.failure.usageLimit ??
+      (evidence?.cause === 'quota' ? {} : null)
+    return limited && usageLimit
+      ? this.row(compactionFailure?.detail?.text ?? resultText, usageLimit)
+      : null
   }
 
   private record(rejections: Rejections, info: Record<string, unknown> | null, at: number): void {
@@ -280,8 +286,9 @@ export class ClaudeUsageLimits {
       }
     }
     const scope = line?.blockers?.[0]?.scope
-    if (scope === '5h' || scope === '7d') {
-      const key = scope === '5h' ? 'five_hour' : 'seven_day'
+    if (scope === '5h' || scope === '7d' || scope === 'fableWeekly') {
+      const key =
+        scope === '5h' ? 'five_hour' : scope === '7d' ? 'seven_day' : 'seven_day_overage_included'
       rejections.set(key, rejections.get(key) ?? line?.resetsAt)
     }
     if (rejections.size === 0) {

@@ -24,7 +24,11 @@ export function findLarkPersonName(
   }
   const bot = app ? bots.find((b) => b.id === app.botId) : undefined
   const member = bot?.members.find(
-    (m) => botMemberSource(m) === 'lark' && m.workspaceId === appId && m.id === openId
+    (m) =>
+      botMemberSource(m) === 'lark' &&
+      m.kind !== 'group' &&
+      m.workspaceId === appId &&
+      m.id === openId
   )
   if (member?.name && member.name !== openId) {
     return member.name
@@ -132,6 +136,7 @@ export async function completeLarkOwnerPairing(
         ? {
             groupMsgStatus: probe.groupMsgStatus,
             ...(probe.appEnabled !== undefined ? { appEnabled: probe.appEnabled } : {}),
+            ...(probe.canSendReplies !== undefined ? { canSendReplies: probe.canSendReplies } : {}),
             ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
             ...(probe.botName ? { botName: probe.botName } : {})
           }

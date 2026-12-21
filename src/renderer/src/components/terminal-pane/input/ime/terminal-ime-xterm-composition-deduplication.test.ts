@@ -293,4 +293,16 @@ describe('xterm IME composition de-duplication', () => {
     expect(emitted).toEqual(['日本語', '\x1b'])
     terminal.dispose()
   })
+
+  it('delivers a later commit after a keypress-only single-character commit', async () => {
+    const { emitted, terminal, textarea } = openTerminal()
+
+    dispatchKeypress(textarea, '，')
+    dispatchComposedInput(textarea, { data: '，', inputType: 'insertText' })
+    dispatchComposedInput(textarea, { data: 'dictated', inputType: 'insertText' })
+    await nextEventLoop()
+
+    expect(emitted.join('')).toBe('，dictated')
+    terminal.dispose()
+  })
 })
