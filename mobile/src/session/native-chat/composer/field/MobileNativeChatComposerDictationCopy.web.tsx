@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
 import * as S from '../../../../components/composer-input/composer-input-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobilePromptPill } from './MobileBotMentionPill.web'
-import { promptLines } from './mobile-bot-prompt-document.web'
+import { promptLinesIn } from './mobile-bot-prompt-document.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 
 export const FIELD_TEXT_STYLE: CSSProperties = {
@@ -37,8 +37,10 @@ export function DictationCopy(props: {
     }
   })
   const skill = skillToken && preview.before.startsWith(skillToken) ? skillToken : ''
-  const draft = (text: string): ReactNode[] =>
-    promptLines(text, imageCount)
+  const full = preview.before + preview.text + preview.after
+  const heardEnd = preview.before.length + preview.text.length
+  const draft = (from: number, to: number): ReactNode[] =>
+    promptLinesIn(full, imageCount, from, to)
       .flatMap((parts, line) => (line ? [{ type: 'text', text: '\n' }, ...parts] : parts))
       .map((part, at) =>
         part.type === 'text' ? (
@@ -63,10 +65,10 @@ export function DictationCopy(props: {
             {skill}
           </span>
         ) : null}
-        {draft(preview.before.slice(skill.length))}
+        {draft(skill.length, preview.before.length)}
         <span style={{ color: colors.textMuted }}>{preview.text}</span>
         <span ref={heard} />
-        {draft(preview.after)}
+        {draft(heardEnd, full.length)}
       </div>
     </div>
   )

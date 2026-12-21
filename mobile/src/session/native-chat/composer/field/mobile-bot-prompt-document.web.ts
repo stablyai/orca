@@ -45,21 +45,34 @@ const lineInline = (line: string, markers: readonly Marker[]): JSONContent[] => 
   })
 }
 
-/** Each line's bot tokens and attached photos' `[Image #N]` as pills; code and the rest stay text. */
-export function promptLines(text: string, imageCount: number): JSONContent[][] {
-  const markers = imageMarkersAt(text, imageCount)
-  let lineStart = 0
-  return text.split('\n').map((line) => {
-    const start = lineStart
-    lineStart += line.length + 1
-    return lineInline(
-      line,
-      markers
-        .filter((m) => m.start >= start && m.end <= lineStart)
-        .map((m) => ({ ...m, start: m.start - start, end: m.end - start }))
-    )
-  })
+/** Lines of `text.slice(from, to)`: bot tokens and attached photos' `[Image #N]` (judged in all of `text`) as pills. */
+export function promptLinesIn(
+  text: string,
+  imageCount: number,
+  from: number,
+  to: number
+): JSONContent[][] {
+  const markers = imageMarkersAt(text, imageCount).filter((m) => m.start >= from && m.end <= to)
+  let next = 0
+  let lineStart = from
+  return text
+    .slice(from, to)
+    .split('\n')
+    .map((line) => {
+      const start = lineStart
+      lineStart += line.length + 1
+      const own: Marker[] = []
+      for (; next < markers.length && markers[next].end <= lineStart; next++) {
+        const m = markers[next]
+        own.push({ ...m, start: m.start - start, end: m.end - start })
+      }
+      return lineInline(line, own)
+    })
 }
+
+/** Each line's bot tokens and attached photos' `[Image #N]` as pills; code and the rest stay text. */
+export const promptLines = (text: string, imageCount: number): JSONContent[][] =>
+  promptLinesIn(text, imageCount, 0, text.length)
 
 export const mobilePromptDocument = (text: string, imageCount = 0): JSONContent => ({
   type: 'doc',
@@ -207,14 +220,8 @@ export function syncFieldState(view: EditorView, token: string | null, locked: b
 export const promptSlice = (schema: Schema, text: string, imageCount = 0): Slice =>
   new Slice(schema.nodeFromJSON(mobilePromptDocument(text, imageCount)).content, 1, 1)
 
-const sameLine = (block: ProseMirrorNode, line: string, content: JSONContent[]): boolean => {
-  let pills = 0
-  block.forEach((child) => void (child.isText || pills++))
-  return (
-    block.textBetween(0, block.content.size, '\n', leafText) === line &&
-    pills === content.filter((part) => part.type !== 'text').length
-  )
-}
+const sameLine = (block: ProseMirrorNode, content: JSONContent[]): boolean =>
+  block.eq(block.type.schema.nodeFromJSON({ type: 'paragraph', content }))
 
 const commonRun = (a: number, b: number, eq: (i: number) => boolean): number => {
   let n = 0
@@ -234,10 +241,10 @@ export function draftSyncTransaction(
   const lines = text.split('\n')
   const content = promptLines(text, imageCount)
   const blocks = doc.childCount
-  const head = commonRun(blocks, lines.length, (i) => sameLine(doc.child(i), lines[i], content[i]))
+  const head = commonRun(blocks, lines.length, (i) => sameLine(doc.child(i), content[i]))
   const tail = commonRun(blocks - head, lines.length - head, (i) => {
     const line = lines.length - 1 - i
-    return sameLine(doc.child(blocks - 1 - i), lines[line], content[line])
+    return sameLine(doc.child(blocks - 1 - i), content[line])
   })
   if (head + tail === blocks && head + tail === lines.length) {
     return null
