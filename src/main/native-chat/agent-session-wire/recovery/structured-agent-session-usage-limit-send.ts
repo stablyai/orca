@@ -265,18 +265,19 @@ export function pruneUsageLimitRestarts(
   }
 }
 
-/** Takes one of this pass's sends and, for a chat with no live agent, a restart slot; false
- *  leaves the chat for a later pass. */
+/** Takes one of this pass's sends and, for a chat with no live agent or one moving to another
+ *  agent (`replacesAgent`), a restart slot; false leaves the chat for a later pass. */
 export function takeUsageLimitLaunch(
   deps: LaunchDeps,
   restarts: Map<string, UsageLimitRestart>,
   budget: UsageLimitLaunchBudget,
-  id: string
+  id: string,
+  replacesAgent = false
 ): boolean {
   if (budget.sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
     return false
   }
-  if (deps.agentBusy && !deps.hasLiveAgent?.(id) && !restarts.has(id)) {
+  if (deps.agentBusy && (replacesAgent || !deps.hasLiveAgent?.(id)) && !restarts.has(id)) {
     if (restarts.size >= USAGE_LIMIT_CONTINUE_MAX_RESTARTS) {
       return false
     }

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -28,7 +29,8 @@ const limited: HostUsageLimitCut = {
   fence: 7
 }
 
-function harness(order: StructuredAgentId[], unavailable: StructuredAgentId[] = []) {
+function harness(initialOrder: StructuredAgentId[], unavailable: StructuredAgentId[] = []) {
+  let order = initialOrder
   const sends: Record<string, unknown>[] = []
   const events: string[] = []
   let current: HostUsageLimitCut | null = limited
@@ -91,8 +93,29 @@ function harness(order: StructuredAgentId[], unavailable: StructuredAgentId[] = 
     move,
     setCut: (cut: HostUsageLimitCut | null) => (current = cut),
     setRecord: (next: AgentSessionRecord) => (currentRecord = next),
-    setAsleep: (next: boolean) => (asleep = next)
+    setAsleep: (next: boolean) => (asleep = next),
+    setOrder: (next: StructuredAgentId[]) => (order = next)
   }
+}
+
+/** Sends through the admission guard after `meanwhile`, refusing only when the guard supersedes it. */
+function admitAfter(rig: ReturnType<typeof harness>, meanwhile: () => void) {
+  const admitted: boolean[] = []
+  ;(rig.deps as { send: unknown }).send = async (params: { beforeRun?: () => Promise<void> }) => {
+    const beforeRun = params.beforeRun
+    expect(beforeRun).toBeTypeOf('function')
+    meanwhile()
+    try {
+      await beforeRun!()
+    } catch (error) {
+      expect(error).toBeInstanceOf(RestartContinuationSupersededError)
+      admitted.push(false)
+      return { ok: false, refusal: { details: { reason: 'continuationSuperseded' } } }
+    }
+    admitted.push(true)
+    return { ok: true }
+  }
+  return admitted
 }
 
 describe('usage-limit provider fallback', () => {
@@ -146,23 +169,51 @@ describe('usage-limit provider fallback', () => {
 
   it('refuses the move at admission when the person cancelled it meanwhile', async () => {
     const rig = harness(['codex'])
-    let ran = false
-    ;(rig.deps as { send: unknown }).send = async (params: { beforeRun: () => Promise<void> }) => {
+    const admitted = admitAfter(rig, () =>
       rig.setRecord({
         ...record,
         usageLimitContinueCancel: { turnItemId: 'turn-1', resetsAt: RESET_AT }
       } as AgentSessionRecord)
-      try {
-        await params.beforeRun()
-        ran = true
-        return { ok: true }
-      } catch {
-        return { ok: false, refusal: { details: { reason: 'continuationSuperseded' } } }
-      }
-    }
+    )
     expect(await rig.move()).toBe('waiting')
-    expect(ran).toBe(false)
+    expect(admitted).toEqual([false])
     expect(rig.events).toEqual(['begin chat-1 codex', 'abort chat-1'])
+  })
+
+  it('refuses the move at admission when the owner withdrew that fallback meanwhile', async () => {
+    const rig = harness(['codex'])
+    const admitted = admitAfter(rig, () => rig.setOrder([]))
+    expect(await rig.move()).toBe('waiting')
+    expect(admitted).toEqual([false])
+    expect(rig.events).toEqual(['begin chat-1 codex', 'abort chat-1'])
+  })
+
+  it('admits an unchanged fallback through the same guard', async () => {
+    const rig = harness(['codex'])
+    const admitted = admitAfter(rig, () => {})
+    expect(await rig.move()).toBe('sent')
+    expect(admitted).toEqual([true])
+  })
+
+  it('takes a restart slot for the new agent even while the old one is live', async () => {
+    const rig = harness(['codex'])
+    Object.assign(rig.deps, { agentBusy: () => true, hasLiveAgent: () => true })
+    const restarts = new Map<string, { at: number }>(
+      Array.from({ length: 12 }, (_, i) => [`busy-${i}`, { at: RESET_AT - 500 }])
+    )
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      () => {},
+      restarts
+    )
+    expect(await runner.remaining(['chat-1'])).toEqual([])
+    expect(rig.sends).toHaveLength(0)
+    restarts.delete('busy-0')
+    await runner.remaining(['chat-1'])
+    expect(rig.sends).toHaveLength(1)
+    expect(restarts.has('chat-1')).toBe(true)
   })
 
   it('never moves a failed switched-account continue that reads as a plain quota limit', async () => {
