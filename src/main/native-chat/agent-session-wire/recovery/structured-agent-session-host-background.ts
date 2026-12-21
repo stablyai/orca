@@ -13,7 +13,8 @@ import type { UsageLimitAccountHolds } from './structured-agent-session-usage-li
 import {
   cancelsCut,
   isUsageLimitCutStillBlocked,
-  isUsageLimitChatOpen
+  isUsageLimitChatOpen,
+  usageLimitAsleep
 } from './structured-agent-session-usage-limit-disposition'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
@@ -152,7 +153,7 @@ export function start(
           ended &&
           record?.location.executionHostId === store.hostId &&
           isUsageLimitChatOpen(store, id) &&
-          !auto?.isWorkspaceAsleep(record.location.workspaceId) &&
+          !usageLimitAsleep(auto, record) &&
           binding !== undefined &&
           binding.witness === auto?.accountWitness?.(record.provider) &&
           !isUsageLimitCutStillBlocked(id, cut, holds, context.now())
