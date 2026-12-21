@@ -1,16 +1,15 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import { assertRemovalHostMatchesRepoRow } from '../repo-host-ownership'
+import {
+  assertLocalWorktreeRemovalServed,
+  assertWorktreeRemovalOnline
+} from './local-worktree-removal-admission'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
-import {
-  SshHostNotServedError,
-  SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE
-} from '../../../providers/ssh-host-not-served-error'
 import { resolveWorktreeRemovalMetadata } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   authorizeUnregisteredWindowsRemoval,
@@ -68,14 +67,13 @@ export async function executeWorktreeRemoval(
   worktreePath: string,
   removalHostId: ExecutionHostId
 ): Promise<RemoveWorktreeResult> {
-  const { mainWindow, store, runtime } = context
   if (isFolderRepo(repo)) {
+    // Removing a plain folder workspace touches no files, so it works offline too.
     return removeFolderWorkspace(context, args, repo, repoId, removalHostId)
   }
-  assertRemovalHostMatchesRepoRow(repo, repoId, removalHostId)
-  if (repo.connectionId) {
-    throw new SshHostNotServedError(repo.connectionId, SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE)
-  }
+  assertWorktreeRemovalOnline(repo, worktreePath)
+  const { mainWindow, store, runtime } = context
+  assertLocalWorktreeRemovalServed(repo, repoId, removalHostId)
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
   // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.

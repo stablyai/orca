@@ -167,7 +167,7 @@ export function createConnectorCloud({
     isFenced,
     account: () => connectorAccount(userDataPath),
     ...desktopConnectorCredentials(auth.config, userDataPath),
-    onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
+    onStatusChanged: () => runtime.notifyConnectorStatusChanged(),
     onAccountSwitched: () => {
       cancelConnectorConnectsForAccountChange()
       slackDrain.resetForSwitch()

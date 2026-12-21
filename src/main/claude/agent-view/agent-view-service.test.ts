@@ -74,13 +74,16 @@ it('leaves navigation untouched until Claude is selected and reconciles once on 
   expect(service.read()).toBeUndefined()
 })
 
-it('removes an owned shortcut after restart even when Claude is unselected', async () => {
-  await service.reconcile(selected)
-  const shortcut = join(root, 'keybindings.json')
-  expect(readFileSync(shortcut, 'utf8')).toContain(CLAUDE_AGENT_VIEW_COMMAND)
-  await createService().reconcile({ ...sibling, claudeSubagentNavigationEnabled: false })
-  expect(readFileSync(shortcut, 'utf8')).not.toContain(CLAUDE_AGENT_VIEW_COMMAND)
-})
+it.each<Settings>([sibling, { agentHookAdmission: { version: 3, phase: 'waiting' } }])(
+  'removes an owned shortcut after restart during $agentHookAdmission.phase',
+  async (settings) => {
+    await service.reconcile(selected)
+    const shortcut = join(root, 'keybindings.json')
+    expect(readFileSync(shortcut, 'utf8')).toContain(CLAUDE_AGENT_VIEW_COMMAND)
+    await createService().reconcile({ ...settings, claudeSubagentNavigationEnabled: false })
+    expect(readFileSync(shortcut, 'utf8')).not.toContain(CLAUDE_AGENT_VIEW_COMMAND)
+  }
+)
 
 it('keeps saved-profile navigation and explicit removal through a queued enable', async () => {
   const custom = join(root, 'custom')

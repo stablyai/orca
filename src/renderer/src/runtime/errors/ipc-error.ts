@@ -81,7 +81,7 @@ export function unwrapIpcErrorMessage(
       if (offline?.driveProject) {
         return t(
           'wslMove.offline.driveProjectRefusal',
-          'This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove the workspace, or open it from a WSL terminal to keep its changes.',
+          'This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.',
           { distro: offline.distro }
         )
       }
