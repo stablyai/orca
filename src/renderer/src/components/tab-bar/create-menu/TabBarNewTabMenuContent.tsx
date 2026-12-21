@@ -1,3 +1,4 @@
+import { TerminalProfileItems } from '../../agent/launch-menu/TerminalProfileItems'
 import React from 'react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { ProjectedAgentMenuItems } from '../../agent/launch-menu/AgentMenuItems'
@@ -236,13 +237,22 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
           {bot ? (
             <OpenAgentSettingsMenuItem variant="create" />
           ) : (
-            <ProjectedAgentMenuItems
-              model={agentMenu}
-              pickerInventory={agentPickerInventory}
-              onSelectPickerAgent={selectPickerAgent}
-              hidePickerSearch={!terminalOnly && Boolean(onOpenEntry)}
-              runLaunch={launchAgentRow}
-            />
+            <>
+              {agentMenu.state === 'settled' && !agentMenu.terminalPending && (
+                <TerminalProfileItems
+                  worktreeId={worktreeId}
+                  groupId={resolvedGroupId}
+                  onFocus={queueTerminalTabFocusAfterNewTabMenuClose}
+                />
+              )}
+              <ProjectedAgentMenuItems
+                model={agentMenu}
+                pickerInventory={agentPickerInventory}
+                onSelectPickerAgent={selectPickerAgent}
+                hidePickerSearch={!terminalOnly && Boolean(onOpenEntry)}
+                runLaunch={launchAgentRow}
+              />
+            </>
           )}
         </>
       ) : null}
