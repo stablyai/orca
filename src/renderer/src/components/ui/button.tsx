@@ -21,6 +21,8 @@ const composerDisabledButtonClasses =
 const insetFocusRingClasses =
   'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
 
+const composerModeFocusRingClasses = 'focus-visible:ring-2 focus-visible:ring-ring'
+
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-md cursor-pointer text-sm font-medium whitespace-nowrap transition-[color,background-color,opacity] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
@@ -106,6 +108,10 @@ const buttonVariants = cva(
         // A chat notice's quiet icon tool: faint until hovered or open; pressed fills with the theme accent.
         'chat-tool':
           'text-chat-foreground-faint hover:bg-accent hover:text-chat-foreground aria-expanded:bg-accent aria-expanded:text-chat-foreground aria-pressed:bg-theme-accent/16 aria-pressed:text-theme-accent aria-pressed:hover:bg-theme-accent/22 aria-pressed:hover:text-theme-accent',
+        // A chat composer mode toggle. `!` beats the size's radius.
+        'composer-mode': `rounded-sm! hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 ${composerModeFocusRingClasses}`,
+        // `composer-mode` while on: accent-tinted, outlined once a compact toolbar hides its label.
+        'composer-mode-active': `rounded-sm! bg-[color-mix(in_srgb,var(--primary)_12%,var(--chat-composer-surface))] font-semibold text-[color:color-mix(in_srgb,var(--primary)_10%,var(--foreground))] group-data-[compact=true]/toolbar:inset-ring-1 group-data-[compact=true]/toolbar:inset-ring-current hover:bg-[color-mix(in_srgb,var(--primary)_21%,var(--chat-composer-surface))] ${composerModeFocusRingClasses}`,
         // The chat media viewer (theme-adaptive frosted chrome): active affirmative action in mark blue.
         'media-note':
           'bg-media-note text-media-note-foreground hover:bg-media-note-hover focus-visible:ring-media-note-ring',

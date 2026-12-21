@@ -22149,6 +22149,7 @@
       },
       "composer": {
         "planMode": "规划",
+        "modePending": "正在切换聊天模式…",
         "send": "发送",
         "alternateSteerHint": "{{shortcut}} 立即发送",
         "alternateInterruptHint": "{{shortcut}} 中断并发送",
@@ -22228,6 +22229,7 @@
         "sentNotConfirmed": "已发送给智能体 — 尚未确认",
         "setWhenSessionStarts": "请在会话开始时设置",
         "availableAfterSessionStarts": "会话开始后可用",
+        "optionUpdateDelayed": "更新选项所需的时间比预期更长",
         "optionUpdateFailed": "无法更新选项",
         "optionValue": {
           "none": "无",
@@ -22301,6 +22303,7 @@
         "sessionAttachmentsFailed": "{{agent}} 聊天无法打开，请在聊天中点击重试，然后重新附加文件",
         "sessionAttachmentsStarting": "{{agent}} 聊天仍在打开中，请等待其打开后再重新附加文件",
         "moreControls": "更多聊天控件",
+        "enterPlanMode": "切换到计划模式",
         "exitPlanMode": "退出计划模式",
         "uploadStalled": "上传停滞 — 请检查网络连接后重试",
         "uploadTooLarge": "{{name}} 太大（上限 {{limit}}）",
