@@ -1,7 +1,3 @@
-import {
-  BUILTIN_STRUCTURED_CHAT_AGENT_IDS,
-  type BuiltinStructuredChatAgentId
-} from '../../../../shared/agent-session/capabilities/local-structured-agent-ids'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { applyStructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { ACP_LAUNCH_SPECS } from '../../../acp/launch/acp-launch-registry'
@@ -37,6 +33,10 @@ import {
   isManagedAgentCli,
   managedAgentCli
 } from '../../../managed-agent-cli/managed-agent-cli-registry'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
 import type {
   StructuredAgentAccountHomeRequest,
   StructuredAgentChatProgram,
@@ -54,6 +54,7 @@ function acpChatProgram(spec: AcpLaunchSpec): StructuredAgentChatProgram {
   return {
     resolve: async (shellEnv, commandSettings) => {
       const env = { ...shellEnv, ...spec.env }
+      inheritWindowsDiscoveryPath(shellEnv, env)
       const options = { commandSettings, dataDirectory: getProfileUserDataPath() }
       return { ...(await resolveAcpLaunchCommandAsync(spec, env, options)), env }
     },
@@ -74,7 +75,7 @@ function cliChatProgram(agent: 'claude' | 'codex'): StructuredAgentChatProgram {
   return {
     resolve: async (env, commandSettings) => {
       const homePath = env.HOME ?? env.USERPROFILE
-      const pathEnv = env.PATH ?? env.Path ?? null
+      const pathEnv = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
       const options = { pathEnv, ...(homePath ? { homePath } : {}) }
       return { ...(await resolveStructuredAgentCommandAsync(agent, commandSettings, options)), env }
     },
@@ -106,6 +107,7 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
           launchCheck: {
             resolveLaunch: async (shellEnv, commandSettings) => {
               const env = { ...shellEnv, ...spec.env }
+              inheritWindowsDiscoveryPath(shellEnv, env)
               const invocation = await resolveAcpLaunchCommandAsync(spec, env, {
                 commandSettings,
                 dataDirectory: null
@@ -179,12 +181,10 @@ async function resolveCodexAccountHomePath(
   return codexHome
 }
 
-const BUILTIN_STRUCTURED_AGENT_RUNTIME_ENTRIES: Record<
-  BuiltinStructuredChatAgentId,
-  Extract<StructuredAgentRuntimeCatalogEntry, { kind: BuiltinStructuredChatAgentId }>
-> = {
-  pi: { kind: 'pi', metadata: PI_RPC_RUNTIME_METADATA },
-  codex: {
+// One roster supplies both metadata readers and the host's synchronous adapter factories.
+export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCatalogEntry[] = [
+  { kind: 'pi', metadata: PI_RPC_RUNTIME_METADATA },
+  {
     kind: 'codex',
     metadata: {
       definition: CODEX_STRUCTURED_AGENT,
@@ -200,7 +200,7 @@ const BUILTIN_STRUCTURED_AGENT_RUNTIME_ENTRIES: Record<
         )
     }
   },
-  claude: {
+  {
     kind: 'claude',
     metadata: {
       definition: CLAUDE_STRUCTURED_AGENT,
@@ -221,14 +221,7 @@ const BUILTIN_STRUCTURED_AGENT_RUNTIME_ENTRIES: Record<
           })
         )
     }
-  }
-}
-
-// One roster supplies both metadata readers and the host's synchronous adapter factories.
-export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCatalogEntry[] = [
-  ...BUILTIN_STRUCTURED_CHAT_AGENT_IDS.map(
-    (agent) => BUILTIN_STRUCTURED_AGENT_RUNTIME_ENTRIES[agent]
-  ),
+  },
   ...ACP_LAUNCH_SPECS.map((spec): StructuredAgentRuntimeCatalogEntry => ({
     kind: 'acp',
     metadata: acpMetadata(spec),

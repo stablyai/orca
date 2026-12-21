@@ -21,8 +21,10 @@ import {
   mergePathSegments
 } from '../../startup/shell-environment/hydrate-shell-path'
 import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
-import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
-import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-merge'
+import {
+  createWindowsAppPathSnapshot,
+  readWindowsDiscoveryPath
+} from '../../pty/environment/windows-app-path'
 import {
   isUnderWindowsDriveMount,
   readGuestWindowsDriveMounts
@@ -210,7 +212,7 @@ async function resolveSearchPath(
       error
     )
   }
-  return env[resolvePathEnvKey(env, platform)] ?? ''
+  return readWindowsDiscoveryPath(env, platform) ?? ''
 }
 
 export async function detectLocalManagedAgentCliPresence<K extends string = AgentHookTarget>(
