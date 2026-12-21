@@ -40,10 +40,18 @@ export function claudeChatAccount(record: ChatAccountRecord): string | undefined
   if (!router || record.provider !== 'claude' || !isNativeLocalLocation(record.location)) {
     return undefined
   }
-  // A fork runs on its source's account until its own first start saves it.
-  const source = record.claudeAccount === undefined && record.forkedFrom
-  const own =
-    (source && getStructuredAgentSessionHost()?.deps.store.getRecord(source.sessionId)) || record
+  // A fork runs on its source's account until its own first start saves it; the source may
+  // itself be a fork that has not started.
+  let own: ChatAccountRecord = record
+  const seen = new Set<string>()
+  while (own.claudeAccount === undefined && own.forkedFrom && !seen.has(own.forkedFrom.sessionId)) {
+    seen.add(own.forkedFrom.sessionId)
+    const source = getStructuredAgentSessionHost()?.deps.store.getRecord(own.forkedFrom.sessionId)
+    if (!source) {
+      break
+    }
+    own = source
+  }
   return claudeChatAccountChoice({
     account: own.claudeAccount,
     login: own.claudeAccountLogin,

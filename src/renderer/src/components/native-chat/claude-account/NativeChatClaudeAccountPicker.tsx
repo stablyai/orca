@@ -11,8 +11,6 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getWslDistroFromPath } from '@/runtime/hosts/preflight/local-preflight-context'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -63,16 +61,14 @@ export function NativeChatClaudeAccountPicker(): React.JSX.Element | null {
   const shown = missing
     ? t('components.native-chat.claudeAccount.removed', 'Account removed')
     : (account?.email ?? (stored === CLAUDE_CHAT_ACCOUNT_SYSTEM ? systemDefault : selected))
-  const choose = (value: string): void => {
-    const rest = Object.fromEntries(
-      Object.entries(useAppStore.getState().settings?.claudeAccountByProject ?? {}).filter(
-        ([id]) => id !== repoId
-      )
-    )
-    void appStoreActions.updateSettings({
-      claudeAccountByProject: value === FOLLOW_SELECTION ? rest : { ...rest, [repoId]: value }
-    })
-  }
+  // The host applies one project's change to its current map: another window's choice survives.
+  const choose = (value: string): void =>
+    void window.api.settings
+      .setClaudeProjectAccount({
+        projectId: repoId,
+        account: value === FOLLOW_SELECTION ? null : value
+      })
+      .catch((error) => console.error('Failed to save the project Claude account:', error))
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

@@ -797,7 +797,13 @@ it('records the limit of a chat bound to its own account without moving the sele
   const cuts = [{ ...makeCut(path, 'turn-bound', NOW), ...proof }]
   const select = vi.fn()
   await switchAccountAfterLimit(
-    { provider: 'codex', cuts, stays: () => true, isCurrent: () => true, commitAtCut: vi.fn() },
+    {
+      provider: 'codex',
+      cuts,
+      stays: () => true,
+      isCurrent: () => true,
+      commitAtCut: (_c, run) => run()
+    },
     {
       lane: MANAGED_ACCOUNT_LANES.codex,
       settings: () => settings,

@@ -261,7 +261,6 @@ export function claudeStructuredLaunchPart(
         claudeConfigDir: launchHome
       })
     }
-    await bindClaudeChatAccount(record, pin)
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
     const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools
     // The host list's servers the launch account's own Claude config doesn't already name.
@@ -274,6 +273,9 @@ export function claudeStructuredLaunchPart(
         delivered.servers.map((server) => server.name)
       )
     }
+    const botOptions = await claudeBotSessionOptions(basis, linked.projects, delivered, flags)
+    // Last: nothing after this can fail, so a start that failed earlier leaves the chat unbound.
+    await bindClaudeChatAccount(record, pin)
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -284,7 +286,7 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
-          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, flags)),
+          ...botOptions,
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
             ...discovery.extraArgs,

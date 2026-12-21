@@ -29,7 +29,12 @@ export function claudeChatAccountChoice(chat: {
   if (!login || account === CLAUDE_CHAT_ACCOUNT_SYSTEM || saved.some((a) => a.id === account)) {
     return account
   }
-  const again = saved.filter((a) => claudeAccountLoginKey(a) === login)
+  // A login saved before Claude reported its organization matches by email; a known one never
+  // crosses to another organization.
+  const emailOnly = login.startsWith(':')
+  const again = saved.filter(
+    (a) => claudeAccountLoginKey(emailOnly ? { email: a.email } : a) === login
+  )
   return again.length === 1 ? again[0].id : account
 }
 
@@ -37,4 +42,15 @@ export function claudeAccountPinFromStored(
   stored: string | undefined
 ): ClaudeAccountPin | undefined {
   return stored ? { accountId: stored === CLAUDE_CHAT_ACCOUNT_SYSTEM ? null : stored } : undefined
+}
+
+/** One project's account changed in the map; null makes its new chats follow the selection.
+ *  Applied to the host's current map, so choices for other projects are never replaced. */
+export function withClaudeProjectAccount(
+  current: Record<string, string> | undefined,
+  projectId: string,
+  account: string | null
+): Record<string, string> {
+  const rest = Object.fromEntries(Object.entries(current ?? {}).filter(([id]) => id !== projectId))
+  return account === null ? rest : { ...rest, [projectId]: account }
 }
