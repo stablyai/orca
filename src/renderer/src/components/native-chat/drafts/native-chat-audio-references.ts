@@ -34,23 +34,14 @@ import {
 } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
 
-// A previous send can still hold a lease on the same path. Only this draft's pills count.
-export function pickedAudioFiles(
-  document: JSONContent | undefined,
-  text: string,
-  sessionId?: string
+function audioDocument(
+  paragraphs: JSONContent[],
+  sessionId?: string,
+  agentTokenFor?: (node: JSONContent) => string | undefined
 ) {
-  const picked: ChatAttachmentSpan[] = []
-  const restored: ChatAttachmentSpan[] = []
-  if (!document || !text.includes('@')) {
-    return { picked, restored }
-  }
   const pills = new Map<number, 'picked' | 'restored'>()
   let source = ''
-  if (!Array.isArray(document.content)) {
-    return { picked, restored }
-  }
-  for (const [index, paragraph] of document.content.entries()) {
+  for (const [index, paragraph] of paragraphs.entries()) {
     if (index) {
       source += '\n'
     }
@@ -74,28 +65,50 @@ export function pickedAudioFiles(
           pills.set(source.length, 'restored')
         }
       }
-      source += promptLeafString(node.type, node.attrs, node.text)
+      source += agentTokenFor?.(node) ?? promptLeafString(node.type, node.attrs, node.text)
     }
   }
-  if (pills.size) {
+  return { source, pills }
+}
+
+// A previous send can still hold a lease on the same path. Only this draft's pills count.
+export function pickedAudioFiles(
+  document: JSONContent | undefined,
+  text: string,
+  sessionId?: string
+) {
+  const picked: ChatAttachmentSpan[] = []
+  const restored: ChatAttachmentSpan[] = []
+  if (!Array.isArray(document?.content) || !text.includes('@')) {
+    return { picked, restored }
+  }
+  let audio = audioDocument(document.content, sessionId)
+  if (audio.pills.size) {
     // Reply context can prefix the prompt and image markers can change its offsets.
     const spans = (value: string) =>
       nativeChatAttachmentSpans(value, (path) => CODEX_AUDIO_FILE.test(path))
     // Agent routing notes repeat the labels, including any paths inside them.
-    const originals = spans(source)
-    if (source !== text && promptHasAgentReferences(document)) {
-      const { body, notes } = projectAgentReferences(source, document)
+    let projectedBody: string | undefined
+    if (audio.source !== text && promptHasAgentReferences(document)) {
+      const { body, notes, agentTokenFor } = projectAgentReferences(audio.source, document)
       const suffix = `\n\n${notes.join('\n')}`
       if (notes.length) {
-        const projected = spans(body)
-        if (
-          !text.endsWith(suffix) ||
-          projected.length !== originals.length ||
-          projected.some((span, index) => span.token !== originals[index].token)
-        ) {
+        if (!text.endsWith(suffix)) {
           return { picked, restored }
         }
+        audio = audioDocument(document.content, sessionId, agentTokenFor)
+        projectedBody = body
         text = text.slice(0, -suffix.length)
+      }
+    }
+    const originals = spans(audio.source)
+    if (projectedBody !== undefined && projectedBody !== audio.source) {
+      const projected = spans(projectedBody)
+      if (
+        projected.length !== originals.length ||
+        projected.some((span, index) => span.token !== originals[index].token)
+      ) {
+        return { picked, restored }
       }
     }
     const sent = spans(text)
@@ -104,7 +117,7 @@ export function pickedAudioFiles(
       if (!span || span.token !== original.token) {
         continue
       }
-      const kind = pills.get(original.start)
+      const kind = audio.pills.get(original.start)
       if (kind === 'picked') {
         picked.push(span)
       }

@@ -775,3 +775,28 @@ it('keeps the selected file separate from matching paths in agent labels and rou
     }
   }
 })
+
+it('keeps the picked occurrence when repeated agent labels are escaped and disambiguated', () => {
+  const path = '/client/[短 录音].mp3'
+  const token = '@"/client/[短 录音].mp3"'
+  const attrs = { label: `see ${token}`, address: 'term_a', hostKey: 'local' }
+  const other = { ...attrs, address: 'term_b' }
+  const agent = { type: 'nativeChatAgentReference', attrs }
+  const typed = { type: 'text', text: ` ${token} ` }
+  const file = { type: FILE_REFERENCE_NODE, attrs: { token, path, pickedFile: true } }
+  const content = [
+    agent,
+    typed,
+    file,
+    typed,
+    { ...agent, attrs: other },
+    { type: 'text', text: ' ' },
+    agent
+  ]
+  const document = { type: 'doc', content: [{ type: 'paragraph', content }] }
+  const label = agentReferenceToken(attrs)
+  const raw = `${label}${typed.text}${token}${typed.text}${agentReferenceToken(other)} ${label}`
+  const text = serializeNativeChatAgentReferences(raw, document)
+  const prefix = String.raw`@see @\"/client/\[短 录音\].mp3\" (1)${typed.text}`
+  expect(pickedAudioFiles(document, text).picked.map((span) => span.start)).toEqual([prefix.length])
+})

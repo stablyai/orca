@@ -61,6 +61,7 @@ export function projectAgentReferences(
     return { body: projectNativeChatPastedText(text, files), notes: [] }
   }
   const selected = new Map<string, SelectedReference>()
+  const mentions = new Map<JSONContent, SelectedReference>()
   const occurrences: (SelectedReference | string)[] = []
   const render = (node: JSONContent): string => {
     if (node.type === 'nativeChatAgentReference') {
@@ -85,6 +86,7 @@ export function projectAgentReferences(
         }
         target.labels.add(label)
         target.safeLabels.add(framedLabel(label))
+        mentions.set(node, target)
         occurrences.push(target)
       } else {
         occurrences.push(literal)
@@ -162,11 +164,16 @@ export function projectAgentReferences(
     target.label = `${target.label} (${suffix})`
     spellings.add(target.label)
   }
+  const token = (target: SelectedReference) => `@${target.label}`
   const body = projected
-    .map((part) => (typeof part === 'string' ? part : `@${part.opaque.label}`))
+    .map((part) => (typeof part === 'string' ? part : token(part.opaque)))
     .join('')
   const notes = [...selected.values()].map(({ reference, label }) =>
     agentReferenceNote(label, reference.address)
   )
-  return { body, notes }
+  const agentTokenFor = (node: JSONContent) => {
+    const target = mentions.get(node)
+    return target && token(target)
+  }
+  return { body, notes, agentTokenFor }
 }
