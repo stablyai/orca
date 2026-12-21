@@ -5,7 +5,10 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../../window/app-window-registry'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
 import { setPluginViewForRpc } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import type { PluginService } from '../plugin-service'
 import {
@@ -49,6 +52,12 @@ export function bindPluginDesktopViews(
         key = ownership.ownerOf(
           runtime.resolveWorkspaceIdentity(folderWorkspaceKey(body.folderWorkspaceId))
         )
+      } else if (
+        body.kind === 'open-bot-item' &&
+        body.workspaceId &&
+        parseWorkspaceKey(body.workspaceId)?.type === 'folder'
+      ) {
+        key = ownership.ownerOf(runtime.resolveWorkspaceIdentity(body.workspaceId))
       } else if (body.kind === 'open-file') {
         const target = runtime.peekPublishedWorkspaceFileTarget({
           workspaceId: body.worktreeId,
@@ -65,7 +74,7 @@ export function bindPluginDesktopViews(
       }
     }
     return requestPluginViewFromRenderer(
-      contents(key, body.kind === 'open-folder-workspace'),
+      contents(key, body.kind === 'open-folder-workspace' || body.kind === 'open-bot-item'),
       body,
       HOST_ACTION_TIMEOUT_MS
     )

@@ -64,15 +64,22 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
   'project.list': bind(api['project.list'], async (_params, { services }) =>
     listPluginProjects(rpc(services))
   ),
-  'workspace.open': bind(api['workspace.open'], async ({ workspaceId }, ctx) => {
+  'workspace.open': bind(api['workspace.open'], async ({ workspaceId, revealInSidebar }, ctx) => {
     const scope = parseWorkspaceKey(workspaceId)
     if (scope?.type === 'folder') {
       // The runtime activates Git worktrees only; Orca's window shows a folder workspace.
       ctx.scope.assertActive()
-      await renderer(ctx.services).openFolderWorkspace(scope.folderWorkspaceId)
+      await renderer(ctx.services).openFolderWorkspace(
+        scope.folderWorkspaceId,
+        revealInSidebar === undefined ? undefined : { revealInSidebar }
+      )
       return { opened: true as const }
     }
     await effect(ctx, 'worktree.activate', { worktree: workspaceSelector(workspaceId) })
+    if (revealInSidebar === true && ctx.services.renderer) {
+      ctx.scope.assertActive()
+      await ctx.services.renderer.revealInSidebar(workspaceId)
+    }
     return { opened: true as const }
   }),
   'workspace.rename': bind(api['workspace.rename'], async ({ workspaceId, name }, ctx) => {

@@ -6,11 +6,25 @@ import {
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
-/** What a worker's `editor.open` and `commands.run` ask of Orca's window. */
+export type PluginOpenBotItemInput = {
+  workspaceId?: string
+  botId?: string
+  hostId?: string
+  itemNumber?: number
+  itemUid?: string
+  revealInSidebar?: boolean
+}
+
+/** What a worker's desktop-window actions (`editor.open`, `commands.run`, `workspace.open`, `botItem.open`) ask of Orca's window. */
 export type PluginHostRendererActions = {
   openFile(worktreeId: string, relativePath: string): Promise<void>
   runAction(action: PluginCommandAliasActionId): Promise<void>
-  openFolderWorkspace(folderWorkspaceId: string): Promise<void>
+  openFolderWorkspace(
+    folderWorkspaceId: string,
+    options?: { revealInSidebar?: boolean }
+  ): Promise<void>
+  revealInSidebar(workspaceId?: string): Promise<void>
+  openBotItem(params: PluginOpenBotItemInput): Promise<void>
 }
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
@@ -49,8 +63,20 @@ export function getPluginHostRendererActions(): PluginHostRendererActions | null
         openFile: (worktreeId, relativePath) =>
           ask({ kind: 'open-file', worktreeId, relativePath }),
         runAction: (action) => ask({ kind: 'run-action', action }),
-        openFolderWorkspace: (folderWorkspaceId) =>
-          ask({ kind: 'open-folder-workspace', folderWorkspaceId })
+        openFolderWorkspace: (folderWorkspaceId, options) =>
+          ask({
+            kind: 'open-folder-workspace',
+            folderWorkspaceId,
+            ...(options?.revealInSidebar === undefined
+              ? {}
+              : { revealInSidebar: options.revealInSidebar })
+          }),
+        revealInSidebar: (workspaceId) =>
+          ask({
+            kind: 'reveal-sidebar',
+            ...(workspaceId === undefined ? {} : { workspaceId })
+          }),
+        openBotItem: (params) => ask({ kind: 'open-bot-item', ...params })
       }
     : null
 }

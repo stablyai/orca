@@ -50,25 +50,28 @@ export function openBotItemInHome(uid: string, ownerBotId?: string): void {
  *  answering that it has no such item; `cancelled` when a newer navigation took over meanwhile. */
 export type BotItemNumberOpen = 'opened' | 'missing' | 'unreachable' | 'cancelled'
 
-/**
- * An agent's link to its tracked work (`item:<n>`): the item with that number on `home`'s computer,
- * shown in the panel botItemPanel picks. `openPage` shows a bot's page first where that panel is
- * another bot's (`always`: every time, as a link opened from outside does).
- */
-export async function openBotItemNumber(
+async function openBotItemByRef(
   home: { bot: BotRef; group: boolean },
-  number: number,
+  ref: { kind: 'number'; number: number } | { kind: 'uid'; uid: string },
   openPage: (bot: Bot) => boolean,
   options: { always?: Bot; signal?: AbortSignal; fromOwnerRouting?: boolean } = {}
 ): Promise<BotItemNumberOpen> {
   if (!options.fromOwnerRouting && !home.group) {
     const homeBot = readHostBots(home.bot.hostId).find((entry) => entry.id === home.bot.id)
-    if (homeBot && routeBotOpen(homeBot, { kind: 'itemNumber', number })) {
+    if (
+      homeBot &&
+      routeBotOpen(
+        homeBot,
+        ref.kind === 'number'
+          ? { kind: 'itemNumber', number: ref.number }
+          : { kind: 'item', uid: ref.uid }
+      )
+    ) {
       return 'opened'
     }
   }
   const shown = await callBotRpc<{ item: BotItem }>(home.bot, 'bots.items.owner.show', {
-    item: String(number),
+    item: ref.kind === 'number' ? String(ref.number) : ref.uid,
     newest: true
   }).catch((error: unknown) =>
     error instanceof RuntimeRpcCallError && error.code === 'not_found' ? null : undefined
@@ -113,6 +116,30 @@ export async function openBotItemNumber(
   return options.fromOwnerRouting && isSameHomeBot
     ? runFromOwnerRouting(openLocally)
     : openLocally()
+}
+
+/**
+ * An agent's link to its tracked work (`item:<n>`): the item with that number on `home`'s computer,
+ * shown in the panel botItemPanel picks. `openPage` shows a bot's page first where that panel is
+ * another bot's (`always`: every time, as a link opened from outside does).
+ */
+export function openBotItemNumber(
+  home: { bot: BotRef; group: boolean },
+  number: number,
+  openPage: (bot: Bot) => boolean,
+  options: { always?: Bot; signal?: AbortSignal; fromOwnerRouting?: boolean } = {}
+): Promise<BotItemNumberOpen> {
+  return openBotItemByRef(home, { kind: 'number', number }, openPage, options)
+}
+
+/** Opens a tracked item by its stable uid on `home`'s computer, using the same panel resolution as `openBotItemNumber`. */
+export function openBotItemUid(
+  home: { bot: BotRef; group: boolean },
+  uid: string,
+  openPage: (bot: Bot) => boolean,
+  options: { always?: Bot; signal?: AbortSignal; fromOwnerRouting?: boolean } = {}
+): Promise<BotItemNumberOpen> {
+  return openBotItemByRef(home, { kind: 'uid', uid }, openPage, options)
 }
 
 /** An item link's open: a newer click or navigation cancels it, so a late read can't pull focus

@@ -85,7 +85,19 @@ export type PluginViewRequestBody =
   /** A plugin worker's `commands.run`: always the built-in action, never a plugin's override. */
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
-  | { kind: 'open-folder-workspace'; folderWorkspaceId: string }
+  | { kind: 'open-folder-workspace'; folderWorkspaceId: string; revealInSidebar?: boolean }
+  /** Reveals the active or named workspace in the left sidebar (`workspace.open` / `terminal.focus` with `revealInSidebar: true`). */
+  | { kind: 'reveal-sidebar'; workspaceId?: string }
+  /** A plugin worker's `botItem.open`: opens a bot's Home and jumps straight to a tracked item. */
+  | {
+      kind: 'open-bot-item'
+      workspaceId?: string
+      botId?: string
+      hostId?: string
+      itemNumber?: number
+      itemUid?: string
+      revealInSidebar?: boolean
+    }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null

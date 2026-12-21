@@ -2,10 +2,6 @@ import * as rightSidebarVisibility from '@/components/right-sidebar/visibility/r
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
-import { toast } from 'sonner'
-import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
-import { workspaceRenameUnsupportedReason } from './workspace-rename-target'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { setShowSleepingWorkspacesKeepingActiveRow } from '@/components/sidebar/worktree-list/controls/sleeping-workspaces-visibility'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
@@ -25,6 +21,10 @@ import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
 import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
 import { createPluginsSettingsShortcutHandler } from './plugin-settings-shortcut-handler'
+import {
+  createSidebarRevealCurrentHandler,
+  createWorkspaceRenameHandler
+} from './sidebar-reveal-current-handler'
 import type {
   KeybindingActionId,
   KeybindingContext,
@@ -173,6 +173,10 @@ export function createAppCommandHandlers(
         })
     ],
     [
+      'sidebar.revealCurrent',
+      createSidebarRevealCurrentHandler((run) => claim('sidebar.revealCurrent', run))
+    ],
+    [
       'sidebar.childWorkspaces.toggle',
       () => {
         const store = useAppStore.getState()
@@ -227,22 +231,10 @@ export function createAppCommandHandlers(
     ],
     [
       'workspace.rename',
-      () => {
-        if (!workspaceChromeActive || floatingWorkspaceFocused || !activeWorktreeId) {
-          return false
-        }
-        return claim('workspace.rename', () => {
-          // A bot's or group's page is its home, not a worktree: say so rather than rename
-          // something else or queue a Projects reveal that can never land.
-          const unsupported = workspaceRenameUnsupportedReason(readSidebarRevealTarget())
-          if (unsupported) {
-            toast.info(unsupported)
-            return
-          }
-          useAppStore.getState().setSidebarOpen(true)
-          requestScrollToCurrentWorkspaceRevealAndRename()
-        })
-      }
+      createWorkspaceRenameHandler(
+        Boolean(workspaceChromeActive && !floatingWorkspaceFocused && activeWorktreeId),
+        (run) => claim('workspace.rename', run)
+      )
     ],
     [
       'workspace.openBoard',
