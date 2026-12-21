@@ -21,7 +21,7 @@ import { useBrowserAddressBarShortcut } from '../address-bar/use-browser-address
 import { useWebviewDragPassthroughActive } from '../../host-guest/drag/use-webview-drag-passthrough-active'
 import { appStoreActions } from '@/store/actions'
 import { mayTakeWorkspaceFocus } from '@/lib/workspace/grid-view/workspace-grid-view-actions'
-import { useOwnsWorkspaceFocus } from '@/lib/workspace/grid-view/use-owns-workspace-focus'
+import { useWorkspaceFocusClaim } from '@/lib/workspace/grid-view/use-owns-workspace-focus'
 
 /** Frames an address-bar grab keeps retrying before it lets the guest have focus back. */
 const ADDRESS_BAR_FOCUS_FRAMES = 6
@@ -60,13 +60,7 @@ export function useBrowserPageChromeFocus({
   useBrowserHistoryShortcut({ browserTabId, workspaceId, isActive, chromeShortcutScope })
   const consumeAddressBarFocusRequest = appStoreActions.consumeAddressBarFocusRequest
   // Pending requests wait in the queue while another grid view cell owns the keyboard.
-  // The hook runs before the short-circuit, so it is called on every render.
-  const canClaimFocus = useOwnsWorkspaceFocus(worktreeId) && isActive
-  // The render-time value can lag a cell switch, so ownership is read again right before consuming.
-  const claimsFocusNow = useCallback(
-    () => canClaimFocus && mayTakeWorkspaceFocus(worktreeId),
-    [canClaimFocus, worktreeId]
-  )
+  const { canClaimFocus, claimsFocusNow } = useWorkspaceFocusClaim(worktreeId, isActive)
   const keepAddressBarFocusRef = useRef(false)
   const addressBarFocusGrabRef = useRef<(() => void) | null>(null)
   // Why a layout effect: it lands before the previous render's passive cleanups read it.
@@ -316,6 +310,10 @@ export function useBrowserPageChromeFocus({
   const isSplitFocused = useEffectEvent(
     () => chromeShortcutScope === 'focused' || chromeShortcutScope === 'owned-target-focused'
   )
+  // Focus that reached this page's address bar (e.g. keyboard focus activating the cell) stays there.
+  const addressBarHasFocus = useEffectEvent(
+    () => document.activeElement === addressBarInputRef.current
+  )
   const dragPassthroughActive = useWebviewDragPassthroughActive(isActive)
   const focusedForActivationRef = useRef(false)
   // Why: a restarted activation keeps the focus it began from, so a user choice made before the restart still wins.
@@ -342,7 +340,8 @@ export function useBrowserPageChromeFocus({
     const cancelGuestFocus = startGuestFocusRetry({
       firstAttempt: 'now',
       focusAtRequest: activationFocusAtRequestRef.current.element,
-      stillWanted: () => !inputLocked && isSplitFocused() && !keepAddressBarFocusRef.current
+      stillWanted: () =>
+        !inputLocked && isSplitFocused() && !keepAddressBarFocusRef.current && !addressBarHasFocus()
     })
     return () => {
       // Why: no requeue, since leaving the tab drops an activation; but a re-run that cancels it while waiting for the guest to attach (StrictMode remount as Settings closes) must retry.
