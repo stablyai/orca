@@ -12,7 +12,7 @@ import {
 } from './native-chat-edit-patch-files'
 import { pairToolBlocks } from './native-chat-tool-pairs'
 
-/** A card's rows as unified patch text, for its copy button. */
+/** A card's rows as unified patch text, for the diff renderer. */
 export function nativeChatEditFilePatchText(lines: readonly NativeChatEditLine[]): string {
   return lines
     .filter((line) => line.kind !== 'gap')
