@@ -226,9 +226,9 @@ export async function initializeBackendOwnedMainProcessReady(
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
-    if (!backend.getConnectionState().unavailable) {
-      clearDesktopCoreOwnerPendingBootOnCleanQuit()
-    }
+    clearDesktopCoreOwnerPendingBootOnCleanQuit({
+      backendUnavailable: backend.getConnectionState().unavailable
+    })
     ipcMain.removeHandler('app:restart')
     setDesktopSettingsSnapshotHandler(null)
     disposeSettingsGetSync()

@@ -409,8 +409,14 @@ describe('desktop-core-owner-store', () => {
         env: {}
       })
 
-      // Failed ready write keeps pendingBoot retryable on clean quit.
+      // Failed ready write keeps pendingBoot retryable on clean quit, unless backend is unavailable.
       withUnwritableDir(dir, () => markDesktopCoreOwnerBackendReady())
+      expect(readRawRecord(dir)).toEqual({
+        version: 1,
+        enabled: true,
+        pendingBoot: { appVersion: '5.0.0', attempts: 1 }
+      })
+      clearDesktopCoreOwnerPendingBootOnCleanQuit({ backendUnavailable: true })
       expect(readRawRecord(dir)).toEqual({
         version: 1,
         enabled: true,
@@ -419,7 +425,7 @@ describe('desktop-core-owner-store', () => {
       clearDesktopCoreOwnerPendingBootOnCleanQuit()
       expect(readRawRecord(dir)).toEqual({ version: 1, enabled: true })
 
-      // Failed backend-unavailable fallback stays retryable and persists on clean quit.
+      // Failed backend-unavailable fallback stays retryable and persists on clean quit even when unavailable.
       withUnwritableDir(dir, () => {
         expect(disableDesktopCoreOwnerAfterBackendUnavailable(() => 9_000)).toBe(false)
       })
@@ -432,7 +438,7 @@ describe('desktop-core-owner-store', () => {
       })
       expect(readRawRecord(dir)).toEqual({ version: 1, enabled: true })
 
-      clearDesktopCoreOwnerPendingBootOnCleanQuit()
+      clearDesktopCoreOwnerPendingBootOnCleanQuit({ backendUnavailable: true })
       expect(readRawRecord(dir)).toEqual({
         version: 1,
         enabled: false,

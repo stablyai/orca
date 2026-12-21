@@ -222,15 +222,14 @@ export function initializeDesktopCoreOwnerForStartup(
   })
 }
 
-function clearPendingBootIfActive(): void {
-  if (
-    !storeState ||
-    storeState.envOverride !== null ||
-    (!storeState.pendingBootActive && !storeState.pendingFallbackFailure)
-  ) {
+function clearPendingBootIfActive(clearOrdinaryPendingBoot = true): void {
+  if (!storeState || storeState.envOverride !== null) {
     return
   }
   const pendingFailure = storeState.pendingFallbackFailure
+  if (!pendingFailure && (!clearOrdinaryPendingBoot || !storeState.pendingBootActive)) {
+    return
+  }
   const disabledAfterFailure = pendingFailure ?? storeState.disabledAfterFailure
   const persisted = writeRecordBestEffort(storeState.userDataPath, {
     version: DESKTOP_CORE_OWNER_VERSION,
@@ -252,8 +251,10 @@ export function markDesktopCoreOwnerBackendReady(): void {
   clearPendingBootIfActive()
 }
 
-export function clearDesktopCoreOwnerPendingBootOnCleanQuit(): void {
-  clearPendingBootIfActive()
+export function clearDesktopCoreOwnerPendingBootOnCleanQuit(options?: {
+  backendUnavailable?: boolean
+}): void {
+  clearPendingBootIfActive(!options?.backendUnavailable)
 }
 
 export function disableDesktopCoreOwnerAfterBackendUnavailable(
