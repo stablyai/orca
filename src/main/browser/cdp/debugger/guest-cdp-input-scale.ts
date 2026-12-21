@@ -88,6 +88,7 @@ export function prepareGuestCdpInput(
     )
   }
   const offPage =
+    sessionId === undefined &&
     method === 'Input.dispatchMouseEvent' &&
     typeof params.x === 'number' &&
     params.x < 0 &&
