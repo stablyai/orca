@@ -1,3 +1,10 @@
+import { z } from 'zod'
+import {
+  QuiboActionResultSchema,
+  QuiboMachineHealthSchema,
+  QuiboOrgSnapshotSchema,
+  QuiboOrgSummarySchema
+} from '../../../../shared/quibo/control-room-schemas'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   QuiboActionResult,
@@ -5,43 +12,77 @@ import type {
   QuiboOrgSnapshot,
   QuiboOrgSummary
 } from '../../../../shared/quibo/control-room-types'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import type { QuiboAutomationSummary, QuiboClaudeLimits } from './quibo-shell-types'
 
 const READ_TIMEOUT = { timeoutMs: 12_000, background: true }
 const WRITE_TIMEOUT = { timeoutMs: 15_000 }
 
-export function listQuiboOrgsRpc(target: RuntimeClientTarget): Promise<QuiboOrgSummary[]> {
-  return callRuntimeRpc<QuiboOrgSummary[]>(target, 'quibo.listOrgs', undefined, READ_TIMEOUT)
+// Why `.catch(null)`: one unreadable part must not blank the limits that did arrive.
+const ClaudeLimitWindowSchema = lazyZodSchema(() =>
+  z
+    .object({
+      utilization: z.number().nullish().catch(null),
+      resetsAt: z.string().nullish().catch(null)
+    })
+    .nullish()
+    .catch(null)
+)
+const ClaudeLimitsReplySchema = lazyZodSchema(() =>
+  z.object({
+    rateLimits: z
+      .object({
+        claude: z
+          .object({ session: ClaudeLimitWindowSchema, weekly: ClaudeLimitWindowSchema })
+          .nullish()
+      })
+      .nullish()
+  })
+)
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }
 
-export function getQuiboOrgSnapshotRpc(
+export async function listQuiboOrgsRpc(target: RuntimeClientTarget): Promise<QuiboOrgSummary[]> {
+  return z
+    .array(QuiboOrgSummarySchema)
+    .parse(await callRuntimeRpc<unknown>(target, 'quibo.listOrgs', undefined, READ_TIMEOUT))
+}
+
+export async function getQuiboOrgSnapshotRpc(
   target: RuntimeClientTarget,
   orgName: string
 ): Promise<QuiboOrgSnapshot> {
-  return callRuntimeRpc<QuiboOrgSnapshot>(target, 'quibo.getOrgSnapshot', { orgName }, READ_TIMEOUT)
+  return QuiboOrgSnapshotSchema.parse(
+    await callRuntimeRpc<unknown>(target, 'quibo.getOrgSnapshot', { orgName }, READ_TIMEOUT)
+  )
 }
 
-export function decideQuiboApprovalRpc(
+export async function decideQuiboApprovalRpc(
   target: RuntimeClientTarget,
   args: { orgName: string; approvalId: string; decision: 'approved' | 'rejected'; note?: string }
 ): Promise<QuiboActionResult> {
-  return callRuntimeRpc<QuiboActionResult>(target, 'quibo.decideApproval', args, WRITE_TIMEOUT)
+  return QuiboActionResultSchema.parse(
+    await callRuntimeRpc<unknown>(target, 'quibo.decideApproval', args, WRITE_TIMEOUT)
+  )
 }
 
-export function launchQuiboTicketRpc(
+export async function launchQuiboTicketRpc(
   target: RuntimeClientTarget,
   args: { orgName: string; ticketId: string }
 ): Promise<QuiboActionResult> {
-  return callRuntimeRpc<QuiboActionResult>(target, 'quibo.launchTicket', args, WRITE_TIMEOUT)
+  return QuiboActionResultSchema.parse(
+    await callRuntimeRpc<unknown>(target, 'quibo.launchTicket', args, WRITE_TIMEOUT)
+  )
 }
 
-export function getQuiboMachineHealthRpc(target: RuntimeClientTarget): Promise<QuiboMachineHealth> {
-  return callRuntimeRpc<QuiboMachineHealth>(
-    target,
-    'quibo.getMachineHealth',
-    undefined,
-    READ_TIMEOUT
+export async function getQuiboMachineHealthRpc(
+  target: RuntimeClientTarget
+): Promise<QuiboMachineHealth> {
+  return QuiboMachineHealthSchema.parse(
+    await callRuntimeRpc<unknown>(target, 'quibo.getMachineHealth', undefined, READ_TIMEOUT)
   )
 }
 
@@ -50,15 +91,10 @@ export async function listQuiboAutomationsRpc(
 ): Promise<QuiboAutomationSummary[]> {
   try {
     const raw = await callRuntimeRpc<unknown>(target, 'automation.list', {}, READ_TIMEOUT)
-    const list = Array.isArray(raw)
-      ? raw
-      : raw &&
-          typeof raw === 'object' &&
-          Array.isArray((raw as { automations?: unknown }).automations)
-        ? (raw as { automations: unknown[] }).automations
-        : []
+    const reply: unknown = isRecord(raw) && !Array.isArray(raw) ? raw.automations : raw
+    const list: unknown[] = Array.isArray(reply) ? reply : []
     return list
-      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .filter(isRecord)
       .slice(0, 6)
       .map((item) => {
         const status = String(item.status ?? item.state ?? '')
@@ -83,8 +119,8 @@ export async function listQuiboAutomationsRpc(
   }
 }
 
-function formatResetWindow(resetsAt: unknown): string | null {
-  if (typeof resetsAt !== 'string' || !resetsAt) {
+function formatResetWindow(resetsAt: string | null | undefined): string | null {
+  if (!resetsAt) {
     return null
   }
   const ms = Date.parse(resetsAt) - Date.now()
@@ -108,16 +144,11 @@ export async function getQuiboClaudeLimitsRpc(
   target: RuntimeClientTarget
 ): Promise<QuiboClaudeLimits> {
   try {
-    const snapshot = await callRuntimeRpc<Record<string, unknown>>(
-      target,
-      'accounts.list',
-      { refreshUsage: false },
-      READ_TIMEOUT
+    const { rateLimits } = ClaudeLimitsReplySchema.parse(
+      await callRuntimeRpc<unknown>(target, 'accounts.list', { refreshUsage: false }, READ_TIMEOUT)
     )
-    const rateLimits = snapshot?.rateLimits as Record<string, unknown> | undefined
-    const claude = rateLimits?.claude as Record<string, unknown> | undefined
-    const session = claude?.session as { utilization?: number; resetsAt?: string } | undefined
-    const weekly = claude?.weekly as { utilization?: number; resetsAt?: string } | undefined
+    const session = rateLimits?.claude?.session
+    const weekly = rateLimits?.claude?.weekly
     return {
       fiveHourPercent:
         typeof session?.utilization === 'number' ? Math.round(session.utilization) : null,

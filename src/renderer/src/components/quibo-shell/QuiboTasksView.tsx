@@ -68,6 +68,20 @@ function engineTicketToNormalized(ticket: QuiboEngineTicket): NormalizedTaskItem
   }
 }
 
+function resolveSelectedId(
+  items: readonly NormalizedTaskItem[],
+  selectedId: string | null,
+  preferNotion: boolean
+): string | null {
+  if (!selectedId || !items.some((item) => item.id === selectedId)) {
+    return items[0]?.id ?? null
+  }
+  if (preferNotion && selectedId.startsWith('engine:')) {
+    return items.find((item) => !item.id.startsWith('engine:'))?.id ?? selectedId
+  }
+  return selectedId
+}
+
 export function QuiboTasksView({
   target,
   activeOrg,
@@ -132,22 +146,15 @@ export function QuiboTasksView({
     return [...normalizedNotion, ...extraEngine]
   }, [useNotionSource, notionList.tasks, snapshot?.tickets, query])
 
-  useEffect(() => {
-    if (selectedId && !items.some((item) => item.id === selectedId)) {
-      setSelectedId(items[0]?.id ?? null)
-    } else if (!selectedId && items.length > 0) {
-      setSelectedId(items[0].id)
-    } else if (
-      useNotionSource &&
-      notionList.tasks.length > 0 &&
-      selectedId?.startsWith('engine:')
-    ) {
-      const firstNotion = items.find((item) => !item.id.startsWith('engine:'))
-      if (firstNotion) {
-        setSelectedId(firstNotion.id)
-      }
-    }
-  }, [items, selectedId, useNotionSource, notionList.tasks.length])
+  // Why: stored, not only derived, so a poll that reorders the list keeps the current ticket open.
+  const resolvedId = resolveSelectedId(
+    items,
+    selectedId,
+    useNotionSource && notionList.tasks.length > 0
+  )
+  if (resolvedId !== selectedId) {
+    setSelectedId(resolvedId)
+  }
 
   const notionPageId =
     useNotionSource && selectedId && !selectedId.startsWith('engine:') ? selectedId : null

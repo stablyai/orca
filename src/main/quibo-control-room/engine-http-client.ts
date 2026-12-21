@@ -1,15 +1,14 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { EngineConnectInfoSchema, type EngineConnectInfo } from './engine-records'
+
 const PROTOCOL_VERSION = '1'
 const DEFAULT_TIMEOUT_MS = 6_000
 
-export type EngineConnectInfo = {
-  protocol: number
-  schemaVersion: number
-  actor: {
-    kind: string
-    id?: string
-    name?: string
-  }
-}
+const EngineReplySchema = lazyZodSchema(() =>
+  z.object({ result: z.unknown().optional(), error: z.unknown().optional() }).catch({})
+)
+const EngineReplyErrorSchema = lazyZodSchema(() => z.object({ message: z.string() }))
 
 export class EngineClientError extends Error {
   override name = 'EngineClientError'
@@ -40,13 +39,14 @@ export async function engineConnect(
   if (!response.ok) {
     throw new EngineClientError('The organisation engine did not respond as expected.')
   }
-  return (await response.json()) as EngineConnectInfo
+  return EngineConnectInfoSchema.parse(await response.json())
 }
 
 export async function engineRpc<TResult>(
   baseUrl: string,
   token: string,
   method: string,
+  resultSchema: z.ZodType<TResult>,
   args: unknown[] = [],
   timeoutMs = DEFAULT_TIMEOUT_MS
 ): Promise<TResult> {
@@ -60,14 +60,12 @@ export async function engineRpc<TResult>(
   if (response.status === 401 || response.status === 403) {
     throw new EngineClientError('This organisation engine rejected the saved credentials.')
   }
-  const payload = (await response.json().catch(() => null)) as {
-    result?: TResult
-    error?: { code?: string; message?: string }
-  } | null
-  if (!response.ok || payload?.error) {
+  const reply = EngineReplySchema.parse(await response.json().catch(() => null))
+  if (!response.ok || reply.error) {
     throw new EngineClientError(
-      payload?.error?.message || 'The organisation engine could not complete that request.'
+      EngineReplyErrorSchema.safeParse(reply.error).data?.message ||
+        'The organisation engine could not complete that request.'
     )
   }
-  return payload?.result as TResult
+  return resultSchema.parse(reply.result)
 }

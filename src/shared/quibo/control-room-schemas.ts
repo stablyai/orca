@@ -1,0 +1,136 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+
+export const QuiboOrgSummarySchema = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    initials: z.string(),
+    engineUrl: z.string(),
+    online: z.boolean(),
+    needsYouCount: z.number(),
+    openTasksCount: z.number(),
+    runningAgentsCount: z.number(),
+    error: z.string().nullable()
+  })
+)
+
+export const QuiboEngineTicketSchema = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    number: z.number(),
+    cardId: z.string(),
+    title: z.string(),
+    body: z.string(),
+    status: z.string(),
+    reason: z.string().nullable(),
+    workflowName: z.string().nullable(),
+    updatedAt: z.string()
+  })
+)
+
+export const QuiboApprovalItemSchema = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    ticketId: z.string(),
+    cardId: z.string(),
+    ticketTitle: z.string(),
+    kind: z.string(),
+    summary: z.string(),
+    createdAt: z.string(),
+    status: z.string(),
+    canDecide: z.boolean()
+  })
+)
+
+export const QuiboAgentClaimSchema = lazyZodSchema(() =>
+  z.object({
+    ticketId: z.string(),
+    cardId: z.string(),
+    ticketTitle: z.string(),
+    machineId: z.string(),
+    machineName: z.string(),
+    role: z.string().nullable(),
+    claimedAt: z.string(),
+    expiresAt: z.string(),
+    status: z.string()
+  })
+)
+
+export const QuiboMachineSummarySchema = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    runAgents: z.boolean(),
+    lastSeenAt: z.string().nullable(),
+    online: z.boolean()
+  })
+)
+
+export const QuiboProjectSummarySchema = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    branch: z.string().nullable(),
+    liveSessions: z.number()
+  })
+)
+
+export const QuiboOrgSnapshotSchema = lazyZodSchema(() =>
+  z.object({
+    org: QuiboOrgSummarySchema,
+    online: z.boolean(),
+    error: z.string().nullable(),
+    actorKind: z.string().nullable(),
+    notionConnected: z.boolean(),
+    notionDataSourceName: z.string().nullable(),
+    tickets: z.array(QuiboEngineTicketSchema),
+    approvals: z.array(QuiboApprovalItemSchema),
+    claims: z.array(QuiboAgentClaimSchema),
+    machines: z.array(QuiboMachineSummarySchema),
+    projects: z.array(QuiboProjectSummarySchema),
+    syncedAt: z.string()
+  })
+)
+
+export const QuiboTopProcessSchema = lazyZodSchema(() =>
+  z.object({
+    pid: z.number(),
+    command: z.string(),
+    cpuPercent: z.number(),
+    memPercent: z.number()
+  })
+)
+
+export const QuiboMachineHealthSchema = lazyZodSchema(() =>
+  z.object({
+    hostname: z.string(),
+    address: z.string().nullable(),
+    cpuPercent: z.number(),
+    memoryUsedGb: z.number(),
+    memoryTotalGb: z.number(),
+    memoryFreeGb: z.number(),
+    memoryFreePercent: z.number(),
+    workerSlotsActive: z.number(),
+    workerSlotsMax: z.number(),
+    engineOnline: z.boolean(),
+    notionConnected: z.boolean(),
+    loadAvg1m: z.number().optional(),
+    loadAvg5m: z.number().optional(),
+    loadAvg15m: z.number().optional(),
+    uptimeSeconds: z.number().optional(),
+    diskUsedGb: z.number().optional(),
+    diskTotalGb: z.number().optional(),
+    diskFreeGb: z.number().optional(),
+    swapUsedGb: z.number().optional(),
+    swapTotalGb: z.number().optional(),
+    topProcesses: z.array(QuiboTopProcessSchema).optional()
+  })
+)
+
+export const QuiboActionResultSchema = lazyZodSchema(() =>
+  z.object({
+    ok: z.boolean(),
+    error: z.string().optional()
+  })
+)

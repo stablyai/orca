@@ -12,6 +12,10 @@ export type ConfiguredQuiboOrg = {
   maxConcurrent?: number
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 function hostOf(url: string): string {
   try {
     return new URL(url).host || url
@@ -62,11 +66,10 @@ function parseOrgEntries(raw: unknown): ConfiguredQuiboOrg[] {
     return []
   }
   const byName = new Map<string, ConfiguredQuiboOrg>()
-  for (const item of entries) {
-    if (!item || typeof item !== 'object') {
+  for (const record of entries) {
+    if (!isRecord(record)) {
       continue
     }
-    const record = item as Record<string, unknown>
     const engineUrl = String(record.engineUrl ?? '').trim()
     if (!engineUrl) {
       continue
@@ -98,8 +101,8 @@ async function readFactorySettings(userDataPath: string): Promise<Record<string,
   const settingsPath = join(userDataPath, 'plugins-data', 'quibo.quibo-factory', 'settings.json')
   try {
     const raw = await readFile(settingsPath, 'utf8')
-    const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null
+    const parsed: unknown = JSON.parse(raw)
+    return isRecord(parsed) ? parsed : null
   } catch {
     return null
   }
