@@ -24972,6 +24972,7 @@
         "notSent": "未傳送：{{agent}} 尚未登入。",
         "notSignedIn": "{{agent}} 尚未登入。",
         "notSignedInOnAccount": "{{agent}} 尚未使用「{{account}}」帳戶登入。",
+        "notSignedInNextAccount": "{{agent}} 尚未使用「{{account}}」帳戶登入。你的下一則訊息將使用「{{nextAccount}}」。",
         "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登入。",
         "switchedAccountNotSignedIn": "Orca 已將此聊天切換至「{{account}}」帳戶，但該帳戶尚未登入。",
         "opensAntigravitySettings": "開啟「設定 → 帳戶 → Antigravity」",

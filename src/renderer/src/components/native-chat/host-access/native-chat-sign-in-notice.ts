@@ -38,7 +38,8 @@ export function nativeChatNotSignedInSentence(
   const account = setup?.signInAccountLabel?.trim()
   if (account) {
     const nextAccount = setup?.nextAccountLabel?.trim()
-    if (nextAccount) {
+    // Two logins can share an email; repeating it would read as the same account.
+    if (nextAccount && nextAccount !== account) {
       return t(
         'components.native-chat.signInNotice.notSignedInNextAccount',
         "{{agent}} isn't signed in on {{account}}. Your next message uses {{nextAccount}}.",

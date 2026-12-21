@@ -24910,6 +24910,7 @@
         "notSent": "Non envoyé : {{agent}} n’est pas connecté.",
         "notSignedIn": "{{agent}} n’est pas connecté.",
         "notSignedInOnAccount": "{{agent}} n’est pas connecté au compte « {{account}} ».",
+        "notSignedInNextAccount": "{{agent}} n’est pas connecté au compte « {{account}} ». Votre prochain message utilisera « {{nextAccount}} ».",
         "notSignedInOnHost": "{{agent}} n’est pas connecté sur {{host}}.",
         "switchedAccountNotSignedIn": "Orca a basculé cette conversation sur le compte « {{account}} », qui n’est pas connecté.",
         "opensAntigravitySettings": "Ouvre Paramètres → Comptes → Antigravity",

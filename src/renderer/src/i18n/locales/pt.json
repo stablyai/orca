@@ -26237,6 +26237,7 @@
         "notSent": "Não enviada: o {{agent}} não está conectado à conta.",
         "notSignedIn": "O {{agent}} não está conectado à conta.",
         "notSignedInOnAccount": "O {{agent}} não está conectado à conta “{{account}}”.",
+        "notSignedInNextAccount": "O {{agent}} não está conectado à conta “{{account}}”. Sua próxima mensagem usará “{{nextAccount}}”.",
         "notSignedInOnHost": "O {{agent}} não está conectado em {{host}}.",
         "switchedAccountNotSignedIn": "O Orca mudou a conta deste chat para “{{account}}”, que não está conectada.",
         "opensAntigravitySettings": "Abre Configurações → Contas → Antigravity",

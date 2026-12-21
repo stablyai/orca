@@ -24254,6 +24254,7 @@
         "notSent": "No se envió: {{agent}} no ha iniciado sesión.",
         "notSignedIn": "{{agent}} no ha iniciado sesión.",
         "notSignedInOnAccount": "{{agent}} no ha iniciado sesión en la cuenta «{{account}}».",
+        "notSignedInNextAccount": "{{agent}} no ha iniciado sesión en la cuenta «{{account}}». Tu próximo mensaje usará «{{nextAccount}}».",
         "notSignedInOnHost": "{{agent}} no ha iniciado sesión en {{host}}.",
         "switchedAccountNotSignedIn": "Orca cambió este chat a la cuenta «{{account}}», en la que no se ha iniciado sesión.",
         "opensAntigravitySettings": "Abre Ajustes → Cuentas → Antigravity",

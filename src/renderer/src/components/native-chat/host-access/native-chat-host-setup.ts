@@ -102,7 +102,7 @@ export type NativeChatHostSetup = {
   signInInComposer?: boolean
   /** The saved account this chat's sign-in targets, when known. */
   signInAccountLabel?: string
-  /** The selected account, when the failed turn ran on another one: a person's next message uses it. */
+  /** The selection, when the failed turn ran on another account: a person's next message uses it. */
   nextAccountLabel?: string
   /** True when this chat's latest automatic-switch note moved it to `signInAccountLabel`. */
   switchedToSignInAccount?: boolean
@@ -281,12 +281,19 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   )
   // The next message relaunches on the selection, but the failure is the account that turn ran on.
   const accountId = launchedAccountId ?? selectedAccountId
-  const rawSignInAccountLabel = useAppStore((s) => activeSignInAccountLabel(s, input, accountId))
-  const nextAccountLabel = useAppStore((s) =>
-    accountId === selectedAccountId
-      ? undefined
-      : activeSignInAccountLabel(s, input, selectedAccountId)
+  // Until the host says which account a turn's failure ran on, name none rather than the selection.
+  const namedAccountId = input.failedItemId ? launchedAccountId : selectedAccountId
+  const rawSignInAccountLabel = useAppStore((s) =>
+    activeSignInAccountLabel(s, input, namedAccountId)
   )
+  const nextAccountLabel = useAppStore((s) => {
+    if (!launchedAccountId || launchedAccountId === selectedAccountId) {
+      return undefined
+    }
+    return selectedAccountId
+      ? activeSignInAccountLabel(s, input, selectedAccountId)
+      : t('accounts.claude.systemDefault', 'System default')
+  })
   const hostLabel = useAppStore((s) =>
     input.hasSignInNotice ? nativeChatSignInHostLabel(s, input.target, t) : null
   )
