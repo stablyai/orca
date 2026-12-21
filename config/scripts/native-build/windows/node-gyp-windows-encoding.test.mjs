@@ -16,14 +16,47 @@ afterEach(() => {
 })
 
 function resolvePython() {
-  const candidates = process.platform === 'win32' ? ['python', 'python3'] : ['python3', 'python']
-  for (const cmd of candidates) {
-    const probe = spawnSync(cmd, ['--version'], { encoding: 'utf8' })
-    if (probe.status === 0) {
-      return cmd
+  const configured = [process.env.PYTHON, process.env.npm_config_python]
+    .map((value) => value?.trim())
+    .filter((value) => Boolean(value))
+  const defaults =
+    process.platform === 'win32'
+      ? [
+          ['py', ['-3']],
+          ['python', []],
+          ['python3', []]
+        ]
+      : [
+          ['python3', []],
+          ['python', []]
+        ]
+  const seen = new Set()
+  const candidates = []
+  for (const cmd of configured) {
+    if (!seen.has(cmd)) {
+      seen.add(cmd)
+      candidates.push([cmd, []])
     }
   }
-  throw new Error(`Python 3 is required to verify node-gyp scripts; tried ${candidates.join(', ')}`)
+  for (const [cmd, prefixArgs] of defaults) {
+    const key = [cmd, ...prefixArgs].join('\0')
+    if (!seen.has(key)) {
+      seen.add(key)
+      candidates.push([cmd, prefixArgs])
+    }
+  }
+  for (const [cmd, prefixArgs] of candidates) {
+    const probe = spawnSync(
+      cmd,
+      [...prefixArgs, '-c', 'import sys; raise SystemExit(0 if sys.version_info[0] >= 3 else 1)'],
+      { encoding: 'utf8' }
+    )
+    if (!probe.error && probe.status === 0) {
+      return { cmd, prefixArgs }
+    }
+  }
+  const tried = candidates.map(([cmd, prefixArgs]) => [cmd, ...prefixArgs].join(' '))
+  throw new Error(`Python 3 is required to verify node-gyp scripts; tried ${tried.join(', ')}`)
 }
 
 function resolveNodeGypPylibDirs() {
@@ -66,9 +99,11 @@ it('writes UTF-8 BOM solution files and compares XML as bytes across both instal
     const outDir = mkdtempSync(join(tmpdir(), 'node-gyp-encoding-'))
     tempDirs.push(outDir)
 
-    const result = spawnSync(python, ['-X', 'utf8=0', '-c', VERIFY_SCRIPT, pylibDir, outDir], {
-      encoding: 'utf8'
-    })
+    const result = spawnSync(
+      python.cmd,
+      [...python.prefixArgs, '-X', 'utf8=0', '-c', VERIFY_SCRIPT, pylibDir, outDir],
+      { encoding: 'utf8' }
+    )
     expect(result.status, `${pylibDir}: ${result.stderr || result.stdout}`).toBe(0)
 
     const xml = readFileSync(join(outDir, 'test.vcxproj.filters'), 'utf8')
