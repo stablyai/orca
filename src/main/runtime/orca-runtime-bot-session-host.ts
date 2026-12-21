@@ -1,5 +1,7 @@
 import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
 import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structured-pointer/restored-mail-admission'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { preparePinnedHermesProfile } from '../hermes/hermes-bot-profile-hooks'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { BotAgent } from '../../shared/bot-types'
 import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -80,28 +82,37 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     store: () => RuntimeStore,
     wire: typeof botStructuredSessionWiring
   ) {
+    const wiring = wire({
+      store,
+      botsAtInstall: this.store?.getBots?.() ?? [],
+      bots: this.bots,
+      rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
+      chats: botChatJournal(),
+      work: this.botWork,
+      lookAround: this.lookAround,
+      requestTurnEnded: (sessionId, turnId, ended) =>
+        this.botSessions.turnEnded(sessionId, turnId, ended),
+      turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
+      recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
+      unansweredQuestionNote: (...args) => this.botSessions.unansweredQuestionNote(...args),
+      botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
+      pairedBotRosters: this.pairedBotRosters.read,
+      clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
+      scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent),
+      imessageBotId: () => this.imessageHost?.connectedBotId() ?? null
+    })
     return {
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
-      ...wire({
-        store,
-        botsAtInstall: this.store?.getBots?.() ?? [],
-        bots: this.bots,
-        rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
-        chats: botChatJournal(),
-        work: this.botWork,
-        lookAround: this.lookAround,
-        requestTurnEnded: (sessionId, turnId, ended) =>
-          this.botSessions.turnEnded(sessionId, turnId, ended),
-        turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
-        recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
-        unansweredQuestionNote: (...args) => this.botSessions.unansweredQuestionNote(...args),
-        botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
-        pairedBotRosters: this.pairedBotRosters.read,
-        clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
-        scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent),
-        imessageBotId: () => this.imessageHost?.connectedBotId() ?? null
-      }),
+      ...wiring,
+      prepareSessionLaunch: async (record: AgentSessionRecord, launchDirectory: string) => {
+        await preparePinnedHermesProfile(
+          record,
+          () => store().getSettings(),
+          () => this.wiredBotLookup.byHome(record.location.workspaceId)?.hermesProfile !== undefined
+        )
+        await wiring.prepareSessionLaunch(record, launchDirectory)
+      },
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),

@@ -27,6 +27,14 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
+  if (u.hermesProfile !== undefined) {
+    ownerOnly(context, 'Only the owner can change a bot’s Hermes profile.')
+    if (u.hermesProfile !== null) {
+      await context.runtime.resolveStructuredAgentAccountHome('hermes', 'catalog', {
+        hermesProfile: u.hermesProfile
+      })
+    }
+  }
   const isTeammate = Boolean(botShareScopeOf(context))
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
@@ -79,9 +87,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     (key) => key !== 'agent' && key !== 'launch'
   )
   let projectChanged = false
-  const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
+  const prior: { setup: Pick<Bot, 'agent' | 'launch' | 'hermesProfile'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {
-    prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (preparedSetup && setupFields === null && !hasNonSetupFields) {
       return null
@@ -90,6 +97,14 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       ...persistedUpdates,
       ...setupFields
     }
+    const nextAgent = nextUpdates.agent ?? current.agent
+    if (current.hermesProfile !== undefined && nextAgent !== 'hermes') {
+      ownerOnly(context, 'Only the owner can change a bot’s Hermes profile.')
+    }
+    if (typeof u.hermesProfile === 'string' && nextAgent !== 'hermes') {
+      throw new Error('Only Hermes bots can select a Hermes profile.')
+    }
+    prior.setup = current
     const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
     projectChanged =
       nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
@@ -102,7 +117,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
         agent: bot.agent,
         ...(bot.launch ? { launch: bot.launch } : {})
       }))
-  if (launchChanged && prior.setup) {
+  if (
+    launchChanged &&
+    prior.setup &&
+    (prior.setup.agent !== bot.agent || prior.setup.hermesProfile === bot.hermesProfile)
+  ) {
     const changedBy = botUpdateChangeOriginOf(context, params)
     await syncBotLaunchOptions(context.runtime, bot.id, bot, prior.setup, changedBy)
   }

@@ -15,7 +15,13 @@ function callerOwner(env: Readonly<Record<string, string>>): string {
 export function acpSharedToolLaunch<
   L extends Pick<
     AcpStructuredLaunch,
-    'spec' | 'env' | 'version' | 'appBoundGrants' | 'toolFree' | 'sharedToolVisualsPrompt'
+    | 'spec'
+    | 'env'
+    | 'version'
+    | 'appBoundGrants'
+    | 'toolFree'
+    | 'sharedToolVisualsPrompt'
+    | 'accountHome'
   >
 >(
   launch: L,
@@ -35,7 +41,8 @@ export function acpSharedToolLaunch<
     launch.spec,
     launch.env,
     launch.version,
-    launch.sharedToolVisualsPrompt
+    launch.sharedToolVisualsPrompt,
+    launch.accountHome
   )
   const keeps = launched !== null && launch.appBoundGrants !== true && !launch.toolFree
   const kept = !keeps || launched.keepWith(run.sessionId, callerOwner(launch.env))
@@ -57,7 +64,8 @@ export function acpSharedToolLaunch<
             launch.env,
             run.sessionId,
             launch.version,
-            launch.sharedToolVisualsPrompt
+            launch.sharedToolVisualsPrompt,
+            launch.accountHome
           )
         : null
       if (!restored) {

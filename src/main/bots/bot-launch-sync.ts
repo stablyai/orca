@@ -11,6 +11,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import type { LaunchOptionsStageTarget } from '../runtime/agent-session/records/agent-session-record-options'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
+import { botChatMatchesAgentAndProfile } from './bot-hermes-profile'
 import { botHomeRootOf } from './bot-home-chat-name'
 import { botDefaultTarget } from './bot-provider-switch-sync'
 import { botEffectiveLaunchOptions } from './bot-start-options'
@@ -52,15 +53,20 @@ function excludedNonHomeRoots(
 export function syncBotLaunchOptions(
   runtime: OrcaRuntimeService,
   botId: string,
-  committed: Pick<Bot, 'agent' | 'launch'>,
-  previousSetup?: Pick<Bot, 'agent' | 'launch'>,
+  committed: Pick<Bot, 'agent' | 'launch' | 'hermesProfile'>,
+  previousSetup?: Pick<Bot, 'agent' | 'launch' | 'hermesProfile'>,
   changedBy?: AgentSessionChangeOrigin
 ): Promise<void> {
   return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
     try {
       const host = await requireStructuredHost(runtime).catch(() => null)
       const bot = host ? runtime.bots.list().find((entry) => entry.id === botId) : null
-      if (!host || !bot || bot.agent !== committed.agent) {
+      if (
+        !host ||
+        !bot ||
+        bot.agent !== committed.agent ||
+        bot.hermesProfile !== committed.hermesProfile
+      ) {
         return
       }
       const settings = runtime.requireStore().getSettings()
@@ -93,7 +99,7 @@ export function syncBotLaunchOptions(
         if (ownerHomeRoot !== null && root === ownerHomeRoot) {
           ownerHomeIds.add(sessionId)
         }
-        if (record.provider !== bot.agent) {
+        if (!botChatMatchesAgentAndProfile(bot, record)) {
           continue
         }
         candidates.push({ sessionId, root })
