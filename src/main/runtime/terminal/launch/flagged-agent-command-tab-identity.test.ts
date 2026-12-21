@@ -203,6 +203,7 @@ describe('flagged agent CLI command tab identity (#16791)', () => {
     const savedAfter = fixture
       .session()
       .tabsByWorktree[WORKTREE_ID]?.find((tab) => tab.id === created.tabId)
+    expect(savedAfter).toBeDefined()
     expect(savedAfter?.launchAgent).toBeUndefined()
     expect(savedAfter?.launchAgentUnmanaged).toBeUndefined()
   })
@@ -229,7 +230,9 @@ describe('flagged agent CLI command tab identity (#16791)', () => {
         .tabsByWorktree[WORKTREE_ID]?.find((tab) => tab.id === created.tabId)
       expect(savedTab).toBeDefined()
       expect(savedTab?.launchAgent).toBeUndefined()
-      expect(publishedTab(created.tabId)?.launchAgent).toBeUndefined()
+      const publishedTerminal = publishedTab(created.tabId)
+      expect(publishedTerminal).toBeDefined()
+      expect(publishedTerminal?.launchAgent).toBeUndefined()
     }
 
     const mobile = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
