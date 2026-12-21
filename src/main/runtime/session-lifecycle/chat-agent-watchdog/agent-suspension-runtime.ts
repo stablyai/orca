@@ -15,7 +15,11 @@ import {
 } from '../../../../shared/agent-status/process/agent-process-presence'
 import { probeAgentProcessPresence } from '../../../../shared/agent-status/process/agent-process-presence-probe'
 import { readHostAgentProcess } from '../../../agent-hooks/server/windows-hook-agent-process'
-import { agentProcessStartedBefore, type StopMoment } from './agent-process-start-order'
+import {
+  agentProcessStartedBefore,
+  stopMomentNow,
+  type StopMoment
+} from './agent-process-start-order'
 type Runtime = OrcaRuntimeWithWindowOwnership
 
 /** `fg`'s start mark comes before the job takes the terminal, so a read that misses it looks once more. */
@@ -53,6 +57,11 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
       this.agentAtFinish.set(ptyId, this.agentOfPty(ptyId))
     }
     super.retirePtyAgentLaunchAuthority(ptyId, confirmedExit)
+  }
+
+  /** Only a stop's mark is dated: its moment orders a later agent's start against the stop. */
+  protected override finishMarkMoment(exitCode: number | null): StopMoment {
+    return isChatAgentSuspension(exitCode) ? stopMomentNow() : {}
   }
 
   protected override onShellCommandFinished(

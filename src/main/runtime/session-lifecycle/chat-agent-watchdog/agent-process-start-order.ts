@@ -12,7 +12,7 @@ export function stopMomentNow(): StopMoment {
     return {}
   }
   try {
-    // Read in noteCommandFinished as the mark arrives, so no later start can date before it; os.uptime() is whole
+    // Read by finishMarkMoment as the mark arrives, so no later start can date before it; os.uptime() is whole
     // seconds on Bun.
     const parts = /^(\d+)\.(\d{2})\s/.exec(readFileSync('/proc/uptime', 'utf8'))
     return parts

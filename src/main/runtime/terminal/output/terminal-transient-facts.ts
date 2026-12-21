@@ -4,10 +4,7 @@ import { isUserQuitExitStatus } from '../../../../shared/terminal/shell/user-qui
 import { notifyWorktreeActivity } from '../../../ipc/worktrees/git/worktree-activity-signal'
 import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import {
-  stopMomentNow,
-  type StopMoment
-} from '../../session-lifecycle/chat-agent-watchdog/agent-process-start-order'
+import type { StopMoment } from '../../session-lifecycle/chat-agent-watchdog/agent-process-start-order'
 import { OrcaRuntimeWithScheduleWaitBlockedCheck } from '../wait/terminal-wait-blocked-checks'
 import type { PtyTransientFact } from '../../../providers/pty/events'
 import type {
@@ -74,7 +71,13 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
   /** An OSC 133;D: in a pane with an agent it counts once the foreground read finds the shell. */
   protected noteCommandFinished(ptyId: string, exitCode: number | null): void {
     // Read as the mark arrives, before the arbiter's foreground read can hold it.
-    this.commandFinishes.note(ptyId, { authority: { exitCode, markedAt: stopMomentNow() } })
+    const markedAt = this.finishMarkMoment(exitCode)
+    this.commandFinishes.note(ptyId, { authority: { exitCode, markedAt } })
+  }
+
+  /** When a finish mark arrived, for the runtimes that order process starts against it. */
+  protected finishMarkMoment(_exitCode: number | null): StopMoment {
+    return {}
   }
 
   protected noteCommandStarted(ptyId: string): void {
