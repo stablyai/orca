@@ -24,6 +24,7 @@ import { resolveCodexShellLaunchPreflightCommand } from '../../../pty/shell-star
 import { scheduleCodexHookReconcile } from '../../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import type { PtyHookSelection } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { BuildPtyHostEnvOptions } from './types'
 import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
 import {
@@ -45,7 +46,7 @@ import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 export function buildPtyHostEnv(
   id: string,
   baseEnv: Record<string, string>,
-  opts: BuildPtyHostEnvOptions
+  opts: BuildPtyHostEnvOptions & PtyHookSelection
 ): Record<string, string> {
   mergePersistedWindowsPath(baseEnv)
   Object.assign(baseEnv, buildConfiguredProxyEnv(opts.networkProxySettings))
@@ -118,14 +119,16 @@ export function buildPtyHostEnv(
   for (const key of AGENT_HOOK_RUNTIME_ENV_KEYS) {
     delete baseEnv[key]
   }
+  const wslHookRelay =
+    opts.isWsl && opts.agentStatusHooksEnabled
+      ? (opts.wslHookRelay ?? getLoadedWslHookRelayManager())
+      : null
   if (opts.agentStatusHooksEnabled) {
     Object.assign(baseEnv, agentHookServer.buildPtyEnv())
     if (claudeAllowed) {
       claude.applyClaudeHookPluginEnv(baseEnv, opts)
     }
-    const wslHookRelay =
-      opts.isWsl === true ? (opts.wslHookRelay ?? getLoadedWslHookRelayManager()) : null
-    if (opts.isWsl === true && wslHookRelay) {
+    if (wslHookRelay) {
       // Windows loopback is outside WSL's NAT namespace; use the guest relay endpoint.
       const distro = opts.wslDistro ?? null
       const wslLaunchKind =
@@ -137,7 +140,8 @@ export function buildPtyHostEnv(
       if (guestEndpoint) {
         baseEnv.ORCA_AGENT_HOOK_ENDPOINT = guestEndpoint
       }
-      claude.applyWslClaudeAgentViewEnv(baseEnv, opts, wslHookRelay, distro)
+      const guestOptions = { ...opts, ...opts.wslClaudePreparation }
+      claude.applyWslClaudeAgentViewEnv(baseEnv, guestOptions, wslHookRelay, distro)
       // OpenCode must load status hooks from its guest-resident overlay.
       const opencodeOverlayDir = openCodeAgent
         ? wslHookRelay.getOpenCodeOverlayDir(distro, openCodeAgent)
@@ -226,10 +230,6 @@ export function buildPtyHostEnv(
     delete baseEnv.ORCA_PRIME_AGENT_STATUS_EXTENSION
   }
 
-  const wslHookRelay =
-    opts.isWsl && opts.agentStatusHooksEnabled
-      ? (opts.wslHookRelay ?? getLoadedWslHookRelayManager())
-      : null
   if (wslHookRelay) {
     const distro = opts.wslDistro ?? null
     if (explicitPiAgentKind === 'pi') {

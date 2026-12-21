@@ -130,7 +130,7 @@ const ACTION_KEY_LIST = [
   'reconcileEditorBufferIdentities reconcileWorktreeTabModel',
   'reconnectPersistedTerminals recordAgentProviderSession recordAutomationsPageVisit',
   'recordClientHostedBrowserCloseIntents recordFeatureInteraction',
-  'recordPairedTerminalTabCloseIntent recordSshRepoReadoptions recordTaskOpenAct recordTerminalInput',
+  'recordPairedTerminalTabCloseIntent recordSshRepoReadoptions recordTaskOpenAct recordTaskRepoPick recordTerminalInput',
   'recordViewVisit recordWorkspaceDocVisit recordWorktreeVisit redeemClaudeResetGrant',
   'refreshAllDetectedAgents refreshAllGitHub refreshClaudeRateLimitsForTarget',
   'refreshClaudeUsage refreshCodexRateLimitsForTarget refreshCodexUsage',

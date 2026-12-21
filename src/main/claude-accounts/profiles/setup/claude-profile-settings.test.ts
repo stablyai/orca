@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   ClaudeProfileRouter,
   type ClaudeProfileRouterSettings
@@ -38,6 +39,8 @@ vi.mock('../claude-profile-paths', async (original) => {
 })
 import { syncClaudeProfileSettings } from './claude-profile-settings'
 
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+
 let dir = ''
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-'))
@@ -48,13 +51,13 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-it('keeps an account edit saved between the sync’s read and its write', () => {
+it('keeps an account edit saved between the sync’s read and its write', async () => {
   const source = join(dir, 'default-settings.json')
   const target = join(dir, 'account-settings.json')
   const record = join(dir, 'settings-sync.json')
   const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
   write(source, { model: 'opus', effort: 'low', theme: 'light' })
-  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
   write(target, { model: 'sonnet', effort: 'low', theme: 'custom:orca' })
   write(source, { model: 'opus', effort: 'high', theme: 'dark' })
@@ -65,7 +68,7 @@ it('keeps an account edit saved between the sync’s read and its write', () => 
       write(target, { model: 'haiku', effort: 'low', theme: 'custom:orca' })
     }
   }
-  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
   // A changed default theme still replaces the account's, as on main.
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
@@ -75,7 +78,7 @@ it('keeps an account edit saved between the sync’s read and its write', () => 
   })
 })
 
-it('skips sign-in keys when copying defaults and keeps the account’s own sign-in values', () => {
+it('skips sign-in keys when copying defaults and keeps the account’s own sign-in values', async () => {
   const source = join(dir, 'default-settings.json')
   const target = join(dir, 'account-settings.json')
   const record = join(dir, 'settings-sync.json')
@@ -99,12 +102,11 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
       HTTP_PROXY: 'http://127.0.0.1:8080'
     }
   })
-  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
     model: 'opus',
     env: {
-      ANTHROPIC_BASE_URL: 'https://proxy.example.invalid',
       HTTP_PROXY: 'http://127.0.0.1:8080'
     }
   })
@@ -142,7 +144,7 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
       HTTP_PROXY: 'http://127.0.0.1:8080'
     }
   })
-  expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
     apiKeyHelper: '/bin/account-key-helper',
@@ -150,7 +152,7 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
     model: 'opus',
     effort: 'high',
     env: {
-      ANTHROPIC_BASE_URL: 'https://proxy-v2.example.invalid',
+      ANTHROPIC_BASE_URL: 'https://proxy.example.invalid',
       HTTP_PROXY: 'http://127.0.0.1:8080',
       anthropic_api_key: 'sk-ant-account-fake',
       CLAUDE_CODE_OAUTH_TOKEN: 'oauth-account-fake',
@@ -372,11 +374,163 @@ it('resumes only deferred hook work for the selected account', async () => {
   expect(readFileSync(join(profile.home, 'Sample.txt'), 'utf8')).toBe('unchanged')
   writeFileSync(source, JSON.stringify({ model: 'sonnet', statusLine }))
   router.resumeDeferredHooks()
-  expect(await installed.promise).toEqual(['settings.json', 'hooks'])
+  expect(await installed.promise).toEqual(['settings.json', 'settings.local.json', 'hooks'])
   const enabled = JSON.parse(readFileSync(target, 'utf8'))
   expect(enabled).toMatchObject({ model: 'opus', statusLine })
   expect(enabled.hooks.Stop.length).toBeGreaterThan(0)
 })
+
+it('retries a failed hook release on the next trigger', async () => {
+  const { router, settings, installed, target } = selectedAccountFixture()
+  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['codex'] }
+  await router.prepareAccount('account')
+  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['claude'] }
+  const failed = Promise.withResolvers<void>()
+  using _installer = vi.spyOn(ClaudeHookService.prototype, 'install').mockImplementationOnce(() => {
+    setImmediate(failed.resolve)
+    throw new Error('hook installation failed')
+  })
+  router.resumeDeferredHooks()
+  await failed.promise
+  expect(JSON.parse(readFileSync(target, 'utf8')).hooks).toBeUndefined()
+  router.resumeDeferredHooks()
+  await installed.promise
+  expect(JSON.parse(readFileSync(target, 'utf8')).hooks.Stop.length).toBeGreaterThan(0)
+})
+
+it.each(['settings.json', 'settings.local.json'])(
+  'retries failed %s even when hooks merged',
+  async (name) => {
+    const { router, settings, installed, userHome, profile } = selectedAccountFixture()
+    const source = join(userHome, '.claude', name)
+    const target = join(profile.home, name)
+    writeFileSync(source, JSON.stringify({ statusLine }))
+    settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['codex'] }
+    await router.prepareAccount('account')
+    settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['claude'] }
+    writeFileSync(source, '{')
+    router.resumeDeferredHooks()
+    await installed.promise
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toBeUndefined()
+    writeFileSync(source, JSON.stringify({ statusLine }))
+    router.resumeDeferredHooks()
+    await vi.waitFor(() =>
+      expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toEqual(statusLine)
+    )
+  }
+)
+
+const latest = command('/home/other/.orca/agent-hooks/claude-statusline.sh')
+const userA = command('user-a')
+const userB = command('user-b')
+const edit = command('account')
+
+for (const name of ['settings.json', 'settings.local.json']) {
+  it.each([
+    { scenario: 'copy A then hold B', initial: statusLine, held: [latest], release: latest },
+    {
+      scenario: 'hold A then remove it',
+      initial: statusLine,
+      held: [statusLine, undefined],
+      release: latest
+    },
+    {
+      scenario: 'remove before first hold',
+      initial: statusLine,
+      held: [undefined, latest],
+      release: latest
+    },
+    { scenario: 'change user command', initial: userA, held: [userB], release: userB },
+    {
+      scenario: 'account deletes user command',
+      initial: userA,
+      deleted: true,
+      held: [userA],
+      release: userA
+    },
+    {
+      scenario: 'account deletes inherited managed command',
+      initial: statusLine,
+      deleted: true,
+      held: [statusLine],
+      release: statusLine
+    },
+    {
+      scenario: 'target published before record write failed',
+      initial: statusLine,
+      held: [latest],
+      published: true,
+      release: latest
+    },
+    {
+      scenario: 'replace pending with user command',
+      initial: statusLine,
+      held: [latest, userB],
+      release: userB
+    },
+    {
+      scenario: 'edit during hold',
+      initial: statusLine,
+      held: [latest],
+      own: edit,
+      release: latest
+    },
+    { scenario: 'empty account', initial: undefined, held: [statusLine], release: latest },
+    {
+      scenario: 'edit empty account',
+      initial: undefined,
+      held: [statusLine],
+      own: edit,
+      release: latest
+    }
+  ])(`${name} – $scenario`, async ({ initial, held, own, release, deleted, published }) => {
+    const { home, profile, userHome, setup } = accountFixture()
+    const source = join(home, name)
+    const target = join(profile.home, name)
+    const record = join(profile.home, '..', name.replace('.json', '-sync.json'))
+    const read = (path: string) => JSON.parse(readFileSync(path, 'utf8')).statusLine
+    if (initial) {
+      writeFileSync(source, JSON.stringify({ statusLine: initial }))
+      await setup(false)
+      expect(read(target)).toEqual(initial)
+    }
+    if (deleted) {
+      writeFileSync(target, '{}')
+    }
+    let copied = initial
+    for (const personal of held) {
+      writeFileSync(source, JSON.stringify({ statusLine: personal }))
+      await setup(true)
+      if (personal === userB) {
+        copied = userB
+      }
+      expect(read(target)).toEqual(deleted ? undefined : copied)
+      expect(read(record)).toEqual({
+        copied: copied && digest(copied),
+        ...((personal === statusLine || personal === latest) && { pending: true })
+      })
+    }
+    if (own || published) {
+      writeFileSync(target, JSON.stringify({ statusLine: own ?? release }))
+    }
+    writeFileSync(source, JSON.stringify({ statusLine: release }))
+    await provisionClaudeAccountProfile({
+      dataRoot: dir,
+      profile,
+      userHome,
+      resumeHooksOnly: true,
+      installHooks: null
+    })
+    expect(read(target)).toEqual(deleted ? undefined : (own ?? release))
+    expect(read(record)).toEqual({ copied: own ? copied && digest(copied) : digest(release) })
+    if (published) {
+      writeFileSync(source, JSON.stringify({ statusLine }))
+    }
+    await setup(false)
+    expect(read(target)).toEqual(deleted ? undefined : (own ?? (published ? statusLine : release)))
+  })
+}
 
 it('refreshes ordinary files when setup arrives during deferred hook installation', async () => {
   const { router, settings, userHome, profile } = selectedAccountFixture()
@@ -404,4 +558,92 @@ it('preserves an account status line through personal removal and replacement wh
   writeFileSync(source, JSON.stringify({ statusLine: command('personal') }))
   await setup(true)
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(account)
+})
+
+it('migrates the previous filtered env digest without resetting profile edits', async () => {
+  const source = join(dir, 'settings.json')
+  const target = join(dir, 'account.json')
+  const record = join(dir, 'sync.json')
+  const previous = { ANTHROPIC_BASE_URL: 'other', COLOR: 'default' }
+  const account = { env: { COLOR: 'custom', EXTRA: 'profile' } }
+  writeFileSync(source, JSON.stringify({ env: { ANTHROPIC_API_KEY: 'other', ...previous } }))
+  writeFileSync(target, JSON.stringify(account))
+  writeFileSync(record, JSON.stringify({ env: digest(previous) }))
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(account)
+  expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({ env: digest({ COLOR: 'default' }) })
+})
+
+it('migrates the raw MCP digest without replacing profile edits or profile-only servers', async () => {
+  const source = join(dir, 'settings.json')
+  const target = join(dir, 'account.json')
+  const record = join(dir, 'sync.json')
+  const url = 'https://tool.invalid'
+  const raw = { tool: { url, headers: { Authorization: 'personal', Accept: 'text/plain' } } }
+  const account = {
+    mcpServers: {
+      tool: { url, headers: { Authorization: 'own', Accept: 'application/json' } },
+      extra: { command: 'local' }
+    }
+  }
+  writeFileSync(source, JSON.stringify({ mcpServers: raw }))
+  writeFileSync(target, JSON.stringify(account))
+  writeFileSync(record, JSON.stringify({ mcpServers: digest(raw) }))
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(account)
+  expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({
+    mcpServers: digest({ tool: { url, headers: { Accept: 'text/plain' } } })
+  })
+})
+
+it('keeps a credentialed profile-only server when default servers change', async () => {
+  const source = join(dir, 'settings.json')
+  const target = join(dir, 'account.json')
+  const record = join(dir, 'sync.json')
+  const local = { url: 'https://local.invalid', headers: { Authorization: 'own' } }
+  const shared = { command: 'updated' }
+  writeFileSync(record, JSON.stringify({ mcpServers: digest({ old: { command: 'old' } }) }))
+  writeFileSync(target, JSON.stringify({ mcpServers: { local, old: { command: 'old' } } }))
+  writeFileSync(source, JSON.stringify({ mcpServers: { shared } }))
+
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ mcpServers: { shared, local } })
+})
+
+it.each(['omitted', 'removed'])(
+  'keeps managed credentials when mcpServers is %s',
+  async (state) => {
+    const source = join(dir, 'settings.json')
+    const target = join(dir, 'account.json')
+    const record = join(dir, 'sync.json')
+    const local = { url: 'https://local.invalid', headers: { Authorization: 'own' } }
+    const shared = { command: 'old' }
+    if (state === 'removed') {
+      writeFileSync(record, JSON.stringify({ mcpServers: digest({ shared }) }))
+    }
+    writeFileSync(target, JSON.stringify({ mcpServers: { local, shared } }))
+    writeFileSync(source, '{}')
+
+    expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ mcpServers: { local } })
+    expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({})
+  }
+)
+
+it('syncs preferences while preserving malformed profile servers', async () => {
+  const source = join(dir, 'settings.json')
+  const target = join(dir, 'account.json')
+  const tool = { command: 'local', env: { PORT: 3000 } }
+  const preferences = { theme: 'dark', model: 'opus' }
+  writeFileSync(target, JSON.stringify({ theme: 'light', mcpServers: { tool, broken: null } }))
+  writeFileSync(
+    source,
+    JSON.stringify({ ...preferences, mcpServers: { tool: { command: 'new' } } })
+  )
+
+  expect(await syncClaudeProfileSettings(source, target, join(dir, 'sync.json'))).toBe('synced')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    ...preferences,
+    mcpServers: { tool, broken: null }
+  })
 })

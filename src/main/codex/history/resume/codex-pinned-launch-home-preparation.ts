@@ -5,6 +5,7 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
 import { codexHookService } from '../../hooks/installation/hook-service'
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
 
@@ -36,6 +37,27 @@ export async function prepareCodexPinnedLaunchHome(
       await codexHookService.installForLaunchPrep(home, true, isHooksEnabled)
     } else if (readAgentHookAdmissionPhase(settings) === null) {
       await codexHookService.refreshRuntimeUserHooksForLaunchPrep(home)
+    } else {
+      const homes = { runtimeHomePath: home, systemHomePath }
+      let mirrored: boolean | undefined
+      await codexHookService.prepareRuntimeHomeForLaunch(
+        home,
+        undefined,
+        isHooksEnabled,
+        true,
+        {
+          pendingMirror: () => (mirrored === undefined ? homes : null),
+          settle(result) {
+            if ('error' in result) {
+              throw result.error
+            }
+            mirrored = result.value
+          },
+          run: () => (mirrored ??= syncSystemConfigIntoManagedCodexHome(homes)),
+          complete: () => {}
+        },
+        true
+      )
     }
   } catch (error) {
     console.warn('[codex-hook-service] failed to prepare automatic resume home:', error)

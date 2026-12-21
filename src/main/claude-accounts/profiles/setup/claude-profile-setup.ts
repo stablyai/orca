@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { SETTINGS_FILES } from './claude-profile-sharing'
 import { syncClaudeProfileSettings } from './claude-profile-settings'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { shareClaudeProfileHistory } from './claude-profile-history'
@@ -61,14 +62,17 @@ export async function provisionClaudeAccountProfile(args: {
   const home = args.profile.home
   const shared = { profileHome: home, userHome: args.userHome, userConfigDir: args.userConfigDir }
   if (args.resumeHooksOnly) {
-    await runClaudeProfileSurface(report, 'settings.json', () =>
-      syncClaudeProfileSettings(
-        join(resolveClaudeDefaultHome(args.userHome, args.userConfigDir), 'settings.json'),
-        join(home, 'settings.json'),
-        join(dirname(home), 'settings-sync.json'),
-        'resume'
+    const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
+    for (const name of SETTINGS_FILES) {
+      await runClaudeProfileSurface(report, name, () =>
+        syncClaudeProfileSettings(
+          join(defaultHome, name),
+          join(home, name),
+          join(dirname(home), name.replace('.json', '-sync.json')),
+          'resume'
+        )
       )
-    )
+    }
   } else {
     const firstSetup = !existsSync(claudeProfileMarkerPath(args.profile))
     for (const step of [

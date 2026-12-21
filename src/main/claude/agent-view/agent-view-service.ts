@@ -74,9 +74,9 @@ export class ClaudeAgentViewService {
     if (
       pendingAgentHookBirthProof() ||
       (admission?.version === 3 &&
+        navigation &&
         (admission.phase === 'waiting' ||
-          (navigation &&
-            !enabled &&
+          (!enabled &&
             !this.enabled &&
             !settings.disabledTuiAgents?.includes('claude') &&
             (admission.autoOff || settings.agentStatusHooksEnabled !== false))))

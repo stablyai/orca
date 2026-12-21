@@ -28,7 +28,6 @@ export type BuildPtyHostEnvOptions = {
   /** Loaded WSL hook relay manager when assembling a WSL PTY environment. */
   wslHookRelay?: WslHookRelayManager | null
   agentStatusHooksEnabled: boolean
-  allowLocalHook?: (agent: TuiAgent) => boolean
   /** CLIs found on this host's PATH; a plain shell installs only these agents' plugins. */
   agentsOnPath?: ReadonlySet<TuiAgent>
   claudeSubagentNavigationEnabled?: boolean
