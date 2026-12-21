@@ -36,6 +36,7 @@ import { botToolCredentialHeaderNames } from '../bot-tool-credentials'
 import { botToolsPath, readBotToolServers } from '../bot-tools-file'
 import { landingLine } from './bot-package-transport'
 import { stripPngMetadata } from './png-metadata-strip'
+import { InvalidArgumentError } from '../../runtime/rpc/core'
 
 /** Everything the bot could share, before the owner picks. */
 export type BotShareable = {
@@ -262,7 +263,9 @@ export async function readBotShareable(
   )
   const soulPath = await ownPath(home, 'SOUL.md')
   if (soulPath === null || soulPath === 'linked') {
-    throw new Error("SOUL.md is missing or is a link; Orca shares only the bot's own files.")
+    throw new InvalidArgumentError(
+      "SOUL.md is missing or is a link; Orca shares only the bot's own files."
+    )
   }
   const soul = await readFile(soulPath.own, 'utf8')
   const automationParts = readAutomations(input.bot, input.automations, leftOut)
