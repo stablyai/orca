@@ -1,3 +1,4 @@
+import type { ReplayProgress } from '../startup/structured-agent-session-replay-progress'
 import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -176,7 +177,7 @@ export type StructuredAgentSessionHostSession = {
   /** Read-only conversations own no child and prove neither child exit nor lease release. */
   child: StructuredAgentSessionProviderChild | null
   lastEndedChild?: StructuredAgentSessionEndedChild
-  replayProgress?: { submissionId: string; cursor: string }
+  replayProgress?: ReplayProgress
   /** Invalidates cached current work when generation ends without a row or lease write. */
   operationalRevision?: number
   restartSelection?: Provider.RestartSelection

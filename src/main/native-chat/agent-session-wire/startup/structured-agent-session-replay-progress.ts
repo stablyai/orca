@@ -1,6 +1,13 @@
+import type { StructuredAgentSessionEndedChild } from '../host/structured-agent-session-host-types'
 import { endedProviderRelayCursor } from '../../../provider-relay/provider-relay-ended-cursor'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
+
+export type ReplayProgress = {
+  submissionId: string
+  cursor: string
+  ending: StructuredAgentSessionEndedChild
+}
 
 export async function stalledStructuredAgentReplay(
   context: StructuredAgentSessionAttachContext,
@@ -30,9 +37,14 @@ export async function stalledStructuredAgentReplay(
       return false
     }
     const previous = session.replayProgress
-    if (cursor !== null) {
-      session.replayProgress = { submissionId, cursor }
+    const stalled =
+      cursor !== null &&
+      previous?.submissionId === submissionId &&
+      previous.cursor === cursor &&
+      previous.ending !== ended
+    if (!stalled && cursor !== null) {
+      session.replayProgress = { submissionId, cursor, ending: ended }
     }
-    return cursor !== null && previous?.submissionId === submissionId && previous.cursor === cursor
+    return stalled
   })
 }
