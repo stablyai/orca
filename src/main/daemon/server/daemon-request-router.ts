@@ -115,7 +115,7 @@ export class DaemonRequestRouter {
           client,
           request.payload.sessionId,
           request.payload.data,
-          request.payload.claimFocus === true
+          request.payload.claimFocus
         )
       case 'resize':
         return this.resize(
@@ -229,7 +229,7 @@ export class DaemonRequestRouter {
     client: ConnectedDaemonClient | undefined,
     sessionId: string,
     data: string,
-    claimFocus: boolean
+    claimFocus?: boolean
   ): Record<string, never> {
     try {
       this.options.attachments.recordInput(sessionId)

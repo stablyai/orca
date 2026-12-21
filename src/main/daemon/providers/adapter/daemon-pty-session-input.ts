@@ -30,7 +30,7 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
       this.client.notify('write', {
         sessionId: id,
         data,
-        ...(claimFocus ? { claimFocus: true } : {})
+        ...(claimFocus !== undefined ? { claimFocus } : {})
       }),
       recoverable
     )
@@ -58,7 +58,7 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
     const settlement = await this.client.notifyWithSettlement('write', {
       sessionId: id,
       data,
-      ...(claimFocus ? { claimFocus: true } : {})
+      ...(claimFocus !== undefined ? { claimFocus } : {})
     })
     if (settlement.outcome !== 'accepted' && recoverable) {
       this.armWriteRecovery(id)

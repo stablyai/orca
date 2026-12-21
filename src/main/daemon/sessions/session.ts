@@ -136,7 +136,7 @@ export class Session extends SessionProcessInspection {
   }
   beginTermination = (): boolean => this.termination.beginTermination()
 
-  write(data: string, claimFocus = false): void {
+  write(data: string, claimFocus?: boolean): void {
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
       this.output.noteActivity()

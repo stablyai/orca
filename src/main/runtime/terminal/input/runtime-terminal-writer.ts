@@ -23,7 +23,7 @@ export type RuntimeTerminalWriteOptions = {
   /** performance.now() at arrival; bounds a queued frame's endpoint re-attach wait. */
   arrivedAt?: number
   beforeWrite?: (ptyId: string, data?: string) => void | Promise<void>
-  /** Stamp the first dispatch of this write with the daemon focus claim (mobile driving writes); consumed on use. */
+  /** Stamp the first dispatch of this write with the daemon focus claim (mobile driving writes); consumed on use. Explicit `false` opts a guarded write out of joining an existing hold. */
   claimFocus?: boolean
   reserveWrite?: (ptyId: string) => void
   afterWrite?: (ptyId: string) => void | Promise<void>
@@ -187,8 +187,8 @@ export class RuntimeTerminalWriter {
   }
 
   // Only the first dispatch of an operation claims focus; later chunks queue behind it in the daemon.
-  private takeClaimFocus(options: RuntimeTerminalWriteOptions): boolean {
-    const claimFocus = options.claimFocus === true
+  private takeClaimFocus(options: RuntimeTerminalWriteOptions): boolean | undefined {
+    const claimFocus = options.claimFocus
     options.claimFocus = undefined
     return claimFocus
   }
@@ -204,7 +204,7 @@ export class RuntimeTerminalWriter {
     ptyId: string,
     data: string,
     options: RuntimeTerminalWriteOptions,
-    claimFocus: boolean
+    claimFocus: boolean | undefined
   ): Promise<WriteSettlement | undefined> {
     if (!options.requireWriteSettlement) {
       if (!this.write(ptyId, data, options.inputKind, claimFocus)) {

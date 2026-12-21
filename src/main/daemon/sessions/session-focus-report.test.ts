@@ -23,7 +23,7 @@ describe('SessionFocusReport focus claim', () => {
     expect(report.writeOrHold('b', true, 1)).toBe(true)
     expect(events).toEqual([`report:${FOCUS_IN}`])
     report.releaseHeldOnOutput()
-    expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:ab'])
+    expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:a', 'flush:b'])
     // A later write passes straight through: focus was already claimed.
     expect(report.writeOrHold('c', true, 1)).toBe(false)
   })
@@ -54,7 +54,7 @@ describe('SessionFocusReport focus claim', () => {
     expect(report.takeFocusLoss(1)).toBeNull()
     expect(report.writeOrHold('b', true, 1)).toBe(true)
     report.releaseHeldOnOutput()
-    expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:ab', `report:${FOCUS_OUT}`])
+    expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:a', 'flush:b', `report:${FOCUS_OUT}`])
     expect(report.takeFocusLoss(1)).toBeNull()
   })
 
@@ -103,6 +103,44 @@ describe('SessionFocusReport focus claim', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('flushes an existing hold before an explicit opt-out write', () => {
+    const { report, events } = makeReport()
+    report.observeInput(FOCUS_OUT, 1)
+    expect(report.writeOrHold('a', true, 1)).toBe(true)
+    // An opt-out (guarded) write flushes the hold first, then dispatches itself.
+    expect(report.writeOrHold('choice', false, 1)).toBe(false)
+    expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:a'])
+    // An unstamped write instead queues behind a hold, preserving order.
+    expect(report.writeOrHold('b', true, 1)).toBe(false)
+    expect(report.writeOrHold('c', undefined, 1)).toBe(false)
+    expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:a'])
+  })
+
+  it('cancels a deferred focus-out when newer input already carries focus-in', () => {
+    const { report, events } = makeReport()
+    report.observeInput(FOCUS_OUT, 1)
+    expect(report.writeOrHold('a', true, 1)).toBe(true)
+    expect(report.takeFocusLoss(1)).toBeNull()
+    report.observeInput(`x${FOCUS_IN}`, 1)
+    expect(report.writeOrHold(`x${FOCUS_IN}`, undefined, 1)).toBe(true)
+    report.releaseHeldOnOutput()
+    expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:a', `flush:x${FOCUS_IN}`])
+  })
+
+  it('bounds held batches to chunk-sized backend writes', () => {
+    const { report, events } = makeReport()
+    report.observeInput(FOCUS_OUT, 1)
+    const oversized = 'a'.repeat(1024 * 1024 + 1)
+    expect(report.writeOrHold(oversized, true, 1)).toBe(true)
+    const flushed = events.filter((event) => event.startsWith('flush:'))
+    expect(events[0]).toBe(`report:${FOCUS_IN}`)
+    expect(flushed.length).toBeGreaterThan(1)
+    expect(flushed.every((event) => event.length - 'flush:'.length <= 16 * 1024)).toBe(true)
+    expect(flushed.reduce((total, event) => total + event.length - 'flush:'.length, 0)).toBe(
+      oversized.length
+    )
   })
 
   it('re-arms the loss/claim cycle after a release', () => {

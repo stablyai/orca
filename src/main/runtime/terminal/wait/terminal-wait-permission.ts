@@ -282,7 +282,8 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     return {
       ...options,
       claimFocus:
-        options.claimFocus ?? (options.inputSource === 'mobile' && options.inputKind === 'driving'),
+        options.claimFocus ??
+        (options.inputSource === 'mobile' && options.inputKind === 'driving' ? true : undefined),
       reserveWrite: createTerminalInputReservation(this, options.inputSource, options.reserveWrite)
     }
   }

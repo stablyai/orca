@@ -1,13 +1,18 @@
+import { splitTerminalInputChunks } from '../../../shared/terminal/input/terminal-input'
+
 const FOCUS_IN = '\x1b[I'
 const FOCUS_OUT = '\x1b[O'
 // A program that never redraws on focus-in must not hold driving input forever.
 const FOCUS_CLAIM_HOLD_MS = 500
+// Releasing early beats letting the held batch grow into one backend write the PTY channel drops whole.
+const FOCUS_HOLD_MAX_BYTES = 1024 * 1024
 
 /** Tracks the focus report a ?1004 program last received, so losing every viewer reports focus-out once. */
 export class SessionFocusReport {
   // The arming that last heard ESC [ O; null once ESC [ I follows or nothing was reported to it.
   private focusOutArming: number | null = null
-  private heldBytes: string | null = null
+  private heldChunks: string[] | null = null
+  private heldBytes = 0
   private heldTimer: ReturnType<typeof setTimeout> | null = null
   private pendingFocusLoss = false
   private writeReport: ((report: string) => void) | null = null
@@ -25,6 +30,7 @@ export class SessionFocusReport {
       this.focusOutArming = arming
     } else if (focusInAt > focusOutAt) {
       this.focusOutArming = null
+      this.pendingFocusLoss = false
     }
   }
 
@@ -38,7 +44,7 @@ export class SessionFocusReport {
       return null
     }
     this.focusOutArming = arming
-    if (this.heldBytes !== null) {
+    if (this.heldChunks !== null) {
       this.pendingFocusLoss = true
       return null
     }
@@ -48,14 +54,20 @@ export class SessionFocusReport {
   /**
    * Writes ESC[I and holds `data` for a driving write from a viewer that never focuses (mobile),
    * returning true when the caller must not dispatch yet. Held bytes release on the program's
-   * first output after the focus-in, or when the fallback cap expires.
+   * first output after the focus-in, or when the fallback cap expires. An explicit opt-out
+   * (`claimFocus === false`) flushes any existing hold first so guarded writes dispatch
+   * immediately, never parked behind bytes admitted under an earlier check.
    */
-  writeOrHold(data: string, claimFocus: boolean, arming: number | null): boolean {
-    if (this.heldBytes !== null) {
-      this.heldBytes += data
+  writeOrHold(data: string, claimFocus: boolean | undefined, arming: number | null): boolean {
+    if (this.heldChunks !== null) {
+      if (claimFocus === false) {
+        this.releaseHeld()
+        return false
+      }
+      this.hold(data)
       return true
     }
-    if (!claimFocus || !this.writeReport || !this.flushHeld) {
+    if (claimFocus !== true || !this.writeReport || !this.flushHeld) {
       return false
     }
     const focusIn = this.claimFocusGain(arming)
@@ -63,9 +75,13 @@ export class SessionFocusReport {
       return false
     }
     this.writeReport(focusIn)
-    this.heldBytes = data
-    this.heldTimer = setTimeout(() => this.releaseHeld(), FOCUS_CLAIM_HOLD_MS)
-    this.heldTimer.unref?.()
+    this.heldChunks = []
+    this.heldBytes = 0
+    this.hold(data)
+    if (this.heldChunks !== null) {
+      this.heldTimer = setTimeout(() => this.releaseHeld(), FOCUS_CLAIM_HOLD_MS)
+      this.heldTimer.unref?.()
+    }
     return true
   }
 
@@ -79,7 +95,8 @@ export class SessionFocusReport {
   }
 
   clearHeld(): void {
-    this.heldBytes = null
+    this.heldChunks = null
+    this.heldBytes = 0
     this.pendingFocusLoss = false
     if (this.heldTimer) {
       clearTimeout(this.heldTimer)
@@ -87,14 +104,27 @@ export class SessionFocusReport {
     }
   }
 
+  private hold(data: string): void {
+    const chunks = splitTerminalInputChunks(data)
+    this.heldChunks?.push(...chunks)
+    for (const chunk of chunks) {
+      this.heldBytes += Buffer.byteLength(chunk)
+    }
+    if (this.heldBytes > FOCUS_HOLD_MAX_BYTES) {
+      this.releaseHeld()
+    }
+  }
+
   private releaseHeld(): void {
-    if (this.heldBytes === null) {
+    if (this.heldChunks === null) {
       return
     }
-    const bytes = this.heldBytes
+    const chunks = this.heldChunks
     const emitLoss = this.pendingFocusLoss
     this.clearHeld()
-    this.flushHeld?.(bytes)
+    for (const chunk of chunks) {
+      this.flushHeld?.(chunk)
+    }
     if (emitLoss) {
       this.writeReport?.(FOCUS_OUT)
     }

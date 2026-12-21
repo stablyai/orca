@@ -45,7 +45,7 @@ describe('RuntimeTerminalWriter cancellation after before-write', () => {
     await writer.writeChunks('pty-1', 'a'.repeat(TERMINAL_INPUT_CHUNK_MAX_BYTES + 1), options)
     expect(writes.length).toBeGreaterThan(1)
     expect(writes[0]?.claimFocus).toBe(true)
-    expect(writes.slice(1).every((entry) => entry.claimFocus === false)).toBe(true)
+    expect(writes.slice(1).every((entry) => entry.claimFocus === undefined)).toBe(true)
     expect(options.claimFocus).toBeUndefined()
   })
 
