@@ -23,6 +23,7 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
       get().setSettingsSearchQuery('')
       set((state) => ({
         activeView: 'settings',
+        agentDashboardDrawerOpen: false,
         // Why: preserve the originating view so Settings back returns there (e.g. in-progress draft), not always terminal.
         previousViewBeforeSettings:
           state.activeView === 'settings' ? state.previousViewBeforeSettings : state.activeView

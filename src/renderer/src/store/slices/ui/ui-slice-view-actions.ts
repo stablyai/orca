@@ -14,6 +14,7 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       }
       set((state) => ({
         activeView: 'activity',
+        agentDashboardDrawerOpen: false,
         previousViewBeforeActivity:
           state.activeView === 'activity' ? state.previousViewBeforeActivity : state.activeView
       }))
@@ -66,6 +67,7 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       })
       set((state) => ({
         activeView: 'automations',
+        agentDashboardDrawerOpen: false,
         previousViewBeforeAutomations:
           state.activeView === 'automations'
             ? state.previousViewBeforeAutomations
@@ -89,6 +91,7 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       }
       set((state) => ({
         activeView: 'space',
+        agentDashboardDrawerOpen: false,
         previousViewBeforeSpace:
           state.activeView === 'space' ? state.previousViewBeforeSpace : state.activeView
       }))
@@ -109,6 +112,7 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       get().recordViewVisit('skills')
       set((state) => ({
         activeView: 'skills',
+        agentDashboardDrawerOpen: false,
         previousViewBeforeSkills:
           state.activeView === 'skills' ? state.previousViewBeforeSkills : state.activeView
       }))
@@ -127,6 +131,7 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       get().recordViewVisit('skills')
       set((state) => ({
         activeView: 'skills',
+        agentDashboardDrawerOpen: false,
         previousViewBeforeSkills:
           state.activeView === 'skills' ? state.previousViewBeforeSkills : state.activeView,
         pendingSkillShareId: shareId
@@ -140,6 +145,7 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       get().recordViewVisit('skills')
       set((state) => ({
         activeView: 'skills',
+        agentDashboardDrawerOpen: false,
         previousViewBeforeSkills:
           state.activeView === 'skills' ? state.previousViewBeforeSkills : state.activeView,
         pendingSkillsSharedView: true
@@ -154,6 +160,7 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       get().recordViewVisit('artifacts')
       set((state) => ({
         activeView: 'artifacts',
+        agentDashboardDrawerOpen: false,
         previousViewBeforeArtifacts:
           state.activeView === 'artifacts' ? state.previousViewBeforeArtifacts : state.activeView
       }))
@@ -170,6 +177,7 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       }
       set((state) => ({
         activeView: 'mobile',
+        agentDashboardDrawerOpen: false,
         previousViewBeforeMobile:
           state.activeView === 'mobile' ? state.previousViewBeforeMobile : state.activeView
       }))
@@ -185,6 +193,7 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       }
       set((state) => ({
         activeView: 'plugins',
+        agentDashboardDrawerOpen: false,
         previousViewBeforePlugins:
           state.activeView === 'plugins' ? state.previousViewBeforePlugins : state.activeView
       }))

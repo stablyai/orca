@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { setWorkspaceBoardOpenState } from './workspace-board-open-state'
 import { isXtermHelperTextarea } from '../../../terminal-pane/input/focus/regular-terminal-focus-ownership'
 
@@ -44,6 +45,8 @@ export type WorkspaceBoardPanelState = {
 }
 
 export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
+  const activeView = useAppStoreKey('activeView')
+  const previousActiveViewRef = useRef(activeView)
   const [workspaceBoardOpen, setWorkspaceBoardOpen] = useState(false)
   const [workspaceBoardDragPreviewOpen, setWorkspaceBoardDragPreviewOpen] = useState(false)
   const [workspaceBoardMenuOpen, setWorkspaceBoardMenuOpen] = useState(false)
@@ -157,6 +160,18 @@ export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
     document.addEventListener('keydown', handleKeyDown, true)
     return () => document.removeEventListener('keydown', handleKeyDown, true)
   }, [closeWorkspaceBoard, workspaceBoardMenuOpen, workspaceBoardOpen])
+
+  useEffect(() => {
+    const previous = previousActiveViewRef.current
+    previousActiveViewRef.current = activeView
+    if (
+      previous !== activeView &&
+      activeView !== 'terminal' &&
+      (workspaceBoardOpenRef.current || workspaceBoardDragPreviewOpenRef.current)
+    ) {
+      closeWorkspaceBoard()
+    }
+  }, [activeView, closeWorkspaceBoard])
 
   // Publish open state so the app rail's board button (outside this hook's tree) can show pressed.
   useEffect(() => {

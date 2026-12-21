@@ -34,7 +34,7 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     previousViewBeforeMobile: 'terminal',
     previousViewBeforePlugins: 'terminal',
     previousViewBeforeArtifacts: 'terminal',
-    setActiveView: (view) => set({ activeView: view }),
+    setActiveView: (view) => set({ activeView: view, agentDashboardDrawerOpen: false }),
     taskPageData: {},
     taskResumeState: undefined,
     taskListPosition: null,
@@ -148,6 +148,7 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
       }
       set((state) => ({
         activeView: 'tasks',
+        agentDashboardDrawerOpen: false,
         previousViewBeforeTasks:
           state.activeView === 'tasks' ? state.previousViewBeforeTasks : state.activeView,
         taskPageData: data
