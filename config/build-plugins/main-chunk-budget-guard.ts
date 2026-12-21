@@ -85,6 +85,7 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'workspace-space-scan-worker-entry': 264 * 1024,
   'worktree-stat-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
+  'ssh-config-worker-entry': 256 * 1024,
   'cdp-screenshot-stitch-worker-entry': 256 * 1024
 }
 

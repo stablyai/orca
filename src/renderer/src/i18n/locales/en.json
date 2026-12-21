@@ -1800,6 +1800,8 @@
       }
     },
     "ssh": {
+      "syncConflict": "Skipped hosts edited during sync. To apply the config, sync again in Settings → SSH Hosts.",
+      "syncPartial": "Synced other changes and skipped hosts edited during sync. To apply the config, sync again in Settings → SSH Hosts.",
       "status": {
         "disconnected": "Disconnected",
         "connecting": "Connecting…",

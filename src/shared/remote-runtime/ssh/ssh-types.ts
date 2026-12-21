@@ -151,6 +151,7 @@ export type SshTargetAddResult = {
 }
 
 export type SshConfigImportResult = {
+  skippedConflicts?: number
   targets: SshTarget[]
   repoReadoptions: SshRepoReadoption[]
 }
@@ -181,7 +182,7 @@ export type SshConfigHostListResult = {
 }
 
 /** `refresh` re-reads ~/.ssh/config; filter keystrokes reuse the cached parse. */
-export type SshConfigHostListArgs = { query?: string; refresh?: boolean }
+export type SshConfigHostListArgs = { query?: string; refresh?: boolean; routes?: 'wait' | 'skip' }
 
 /** Effective OpenSSH values used to prefill one manually managed target. */
 export type SshConfigHostResolution = {

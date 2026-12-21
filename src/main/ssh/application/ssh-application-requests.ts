@@ -26,7 +26,9 @@ export const SSH_APPLICATION_REQUESTS = [
 
 export type SshApplicationRequest = (typeof SSH_APPLICATION_REQUESTS)[number]
 
+export type SshImportRequester = { isCurrent: () => boolean; signal: AbortSignal }
+
 // oxlint-disable-next-line typescript/no-explicit-any -- SAFETY: Renderer arguments arrive untyped; each operation declares and validates the shape it accepts.
-export type SshOperation = (args: any) => unknown
+export type SshOperation = (args: any, requester?: SshImportRequester) => unknown
 
 export type RegisterSshRequest = (channel: SshApplicationRequest, operation: SshOperation) => void

@@ -1,4 +1,7 @@
-import type { RegisterSshRequest } from '../../ssh/application/ssh-application-requests'
+import type {
+  RegisterSshRequest,
+  SshImportRequester
+} from '../../ssh/application/ssh-application-requests'
 import type {
   SshConfigHostListArgs,
   SshRepoReadoption,
@@ -234,18 +237,30 @@ export function registerSshTargetCrudHandlers(handle: RegisterSshRequest): void 
 
   handle('ssh:checkRemoveTarget', (args: { id: string }) => checkSshTargetRemoval(args.id))
 
-  handle('ssh:importConfig', async (args?: { reAdopt?: boolean }) => {
-    const { targets, repoReadoptions } =
-      await getSshTargetRegistryStore()!.importFromSshConfig(args)
-    return { targets, repoReadoptions: publishRepoReadoptions(repoReadoptions) }
-  })
+  handle(
+    'ssh:importConfig',
+    async (args?: { reAdopt?: boolean }, requester?: SshImportRequester) => {
+      const { targets, repoReadoptions, skippedConflicts } =
+        await getSshTargetRegistryStore()!.importFromSshConfig(args, requester)
+      return { targets, skippedConflicts, repoReadoptions: publishRepoReadoptions(repoReadoptions) }
+    }
+  )
 
   // Prefill the add-host form without importing targets; bulk sync belongs to Settings.
-  handle('ssh:listConfigHosts', (args?: SshConfigHostListArgs) => {
+  handle('ssh:listConfigHosts', async (args?: SshConfigHostListArgs) => {
     const store = getSshTargetRegistryStore()!
-    // The import's own decision, read without waiting on ssh -G; until one exists the flags are alias-only.
-    const snapshot = store.currentSshRouteSnapshot()
-    if (args?.refresh === true || !snapshot) {
+    let snapshot = args?.routes === 'skip' ? null : store.currentSshRouteSnapshot()
+    if (args?.routes === 'wait') {
+      // A successful probe can already be stale. Retry once, then fall back to aliases.
+      for (let attempt = 0; !snapshot && attempt < 2; attempt++) {
+        try {
+          await store.refreshSshRouteSnapshot()
+        } catch {
+          break
+        }
+        snapshot = store.currentSshRouteSnapshot()
+      }
+    } else if (args?.routes !== 'skip' && (args?.refresh || !snapshot)) {
       void store.refreshSshRouteSnapshot().catch(() => {})
     }
     return listUserSshConfigHostSummaries(

@@ -199,12 +199,19 @@ async function expandSiteInclude(pattern: string, baseDir: string): Promise<stri
 }
 
 // Delegate Include/Match/wildcard resolution to OpenSSH rather than duplicate its rules.
-export async function resolveWithSshG(host: string): Promise<SshResolvedConfig | null> {
-  return runSshG(await sshGArgsForHost(host))
+export async function resolveWithSshG(
+  host: string,
+  signal?: AbortSignal
+): Promise<SshResolvedConfig | null> {
+  return runSshG(await sshGArgsForHost(host), signal)
 }
 
 /** `ssh` with `-G` among `args`: prints the resolved config and exits, never connecting. */
-export async function runSshG(args: string[]): Promise<SshResolvedConfig | null> {
+export async function runSshG(
+  args: string[],
+  signal?: AbortSignal
+): Promise<SshResolvedConfig | null> {
+  signal?.throwIfAborted()
   // -- prevents option injection; process-host hides console windows and bounds this probe (#10488).
   try {
     const result = await runProcess({
@@ -212,6 +219,9 @@ export async function runSshG(args: string[]): Promise<SshResolvedConfig | null>
       program: process.env.ORCA_SYSTEM_SSH_PATH || 'ssh',
       args,
       stdio: SSH_G_STDIO,
+      signal,
+      // Match exec can leave helpers behind when a retired import interrupts ssh.
+      terminationBarrier: signal !== undefined,
       timeoutMs: SSH_G_TIMEOUT_MS
     })
     if (result.code !== 0 || result.timedOut) {
