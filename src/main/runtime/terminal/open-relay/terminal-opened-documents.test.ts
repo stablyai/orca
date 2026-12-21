@@ -21,18 +21,13 @@ afterEach(async () => {
 })
 
 describe('terminalOpenedDocuments', () => {
-  it('announces only previewable files whose real path stays inside the worktree', async () => {
+  it('announces only previewable files inside the worktree', async () => {
     const worktree = join(base, 'worktree')
-    await symlink(join(base, 'outside', 'secret.pdf'), join(worktree, 'escape.pdf'))
-    await symlink(join(worktree, 'out', 'shot.png'), join(base, 'outside', 'link-in.png'))
-
     const documents = await terminalOpenedDocuments(worktree, [
       join(worktree, 'out', 'shot.png'),
       join(worktree, 'out', '..', 'out', 'shot.png'),
       join(worktree, 'notes.md'),
-      join(worktree, 'escape.pdf'),
       join(base, 'outside', 'secret.pdf'),
-      join(base, 'outside', 'link-in.png'),
       join(worktree, 'folder.html'),
       join(worktree, 'missing.mp4'),
       'out/shot.png'
@@ -40,4 +35,22 @@ describe('terminalOpenedDocuments', () => {
 
     expect(documents).toEqual([{ relativePath: 'out/shot.png', kind: 'image' }])
   })
+
+  // Windows refuses unprivileged symlinks unless Developer Mode is on.
+  it.skipIf(process.platform === 'win32')(
+    'judges a symlink by the real path it points to',
+    async () => {
+      const worktree = join(base, 'worktree')
+      await symlink(join(base, 'outside', 'secret.pdf'), join(worktree, 'escape.pdf'))
+      await symlink(join(worktree, 'out', 'shot.png'), join(base, 'outside', 'link-in.png'))
+
+      const documents = await terminalOpenedDocuments(worktree, [
+        join(worktree, 'escape.pdf'),
+        join(base, 'outside', 'link-in.png')
+      ])
+
+      // The escaping link is dropped; the outside link resolves to the worktree file it names.
+      expect(documents).toEqual([{ relativePath: 'out/shot.png', kind: 'image' }])
+    }
+  )
 })
