@@ -47,7 +47,7 @@ export const ATTACHMENT_INPUT_KINDS = [
     label: () => translate('workspace.links.kind.azure_devops_pr', 'Azure DevOps PR')
   },
   { value: 'gitea-pr', label: () => translate('workspace.links.kind.gitea_pr', 'Gitea PR') },
-  { value: 'gitcode-pr', label: () => translate('workspace.links.kind.gitcode_pr', 'GitCode PR') }
+  { value: 'gitcode-pr', label: () => translate('gitcode.titleLabel', 'Pull Request') }
 ] as const
 export type AttachmentInputKind = (typeof ATTACHMENT_INPUT_KINDS)[number]['value']
 
