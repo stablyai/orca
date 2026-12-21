@@ -527,7 +527,7 @@ describe('Telegram earlier media placeholders and read --download', () => {
         kind: 'earlier',
         userId: String(OWNER),
         name: 'Maya',
-        text: `[image AQAD_mig: photo-400.jpg, image/jpeg; \`orca telegram read ${newRef} --download AQAD_mig\` saves it]`
+        text: `[image AQAD_mig: photo-400.jpg, image/jpeg; \`orca telegram read ${oldRef} --download AQAD_mig\` saves it]`
       }
     ])
     expect(await actReadDownload(newRef, 'AQAD_mig')).toMatchObject({

@@ -146,7 +146,7 @@ export class TelegramRecentContext {
     const list = this.perBot.get(telegramBotId)?.get(ringKey(chatId, topicId)) ?? []
     return excludeMessageId === undefined
       ? [...list]
-      : list.filter((m) => m.messageId !== excludeMessageId)
+      : list.filter((m) => m.messageId !== excludeMessageId || m.migratedFromChatId !== undefined)
   }
 
   findMessage(botId: string, chatId: number, topicId: number | undefined, messageId: number) {
@@ -181,7 +181,12 @@ export class TelegramRecentContext {
     return this.readExcluding(telegramBotId, chatId, topicId, excludeMessageId).map((m) => {
       const ref =
         m.attachments?.length && canDownloadOf(m.senderId)
-          ? formatTelegramMessageRef(telegramBotId, chatId, m.messageId, topicId)
+          ? formatTelegramMessageRef(
+              telegramBotId,
+              m.migratedFromChatId ?? chatId,
+              m.messageId,
+              topicId
+            )
           : null
       const files = m.attachments?.length ? formatTelegramRecentFiles(m.attachments, ref) : ''
       const text = [m.text, files].filter(Boolean).join('\n\n')
