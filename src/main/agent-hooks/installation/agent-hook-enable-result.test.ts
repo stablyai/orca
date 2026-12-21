@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { removeCodexAccountHooks } from '../../codex/hooks/installation/codex-hook-local-maintenance'
 import { readCodexHookHomeStatus } from '../../codex/hooks/reconciliation/codex-hook-status'
 import { cursorHookService } from '../../cursor/hook-service'
+import { grokHookService } from '../../grok/hook-service'
 import { KiroHookService } from '../../kiro/hook-service'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -259,9 +260,9 @@ describe('agent hook install failures', () => {
     const skipped = outcome({ state: 'skipped', skipReason: 'cli_not_found', detail: null })
     recordAgentHookOutcomes(
       [...skipped, ...outcome({ agent: 'cursor', state: 'installed', detail: null })],
-      false
+      'enable'
     )
-    recordAgentHookOutcomes(skipped, false)
+    recordAgentHookOutcomes(skipped, 'enable')
     stop()
     expect(heard).toEqual([['cursor']])
   })
@@ -318,6 +319,7 @@ describe('hook repairs on disk', () => {
     ])
     vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [cursorHookService.remove()])
     return () => {
+      vi.mocked(installManagedAgentHooks).mockReset()
       vi.mocked(getManagedAgentHookStatuses).mockReset()
       vi.mocked(removeManagedAgentHooks).mockReset()
       vi.unstubAllEnvs()
@@ -325,12 +327,39 @@ describe('hook repairs on disk', () => {
     }
   })
 
+  it('preserves a Grok startup opt-out through a switch to Terminal until explicitly enabled', async () => {
+    const { store } = profile({
+      agentStatusHooksEnabled: true,
+      agentHookAdmission: { version: 3, phase: 'settled' },
+      agentDefaultSurface: 'chat'
+    })
+    vi.stubEnv('GROK_HOME', join(home.path, '.grok'))
+    const dir = join(home.path, '.grok', 'hooks')
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'orca-status.json')
+    writeFileSync(file, '{}')
+    vi.mocked(installManagedAgentHooks).mockImplementation(async (_, options) => [
+      grokHookService.install(options)
+    ])
+    await reconcileStartupManagedAgentHooks({
+      getSettings: store.getSettings,
+      isQuitting: () => false,
+      shouldHydrateShellPath: false
+    })
+    const edit = await saveAgentHookEdit(store, { agentDefaultSurface: 'terminal' })
+    expect(await edit.hookResult).toEqual([])
+    expect(readFileSync(file, 'utf8')).toBe('{}')
+    expect(existsSync(`${file}.bak`)).toBe(false)
+    await setAgentHookRow(store, { agent: 'grok', enabled: true })
+    expect(grokHookService.getStatus().state).toBe('installed')
+  })
+
   it('clears failed installs and removals only once Cursor confirms the external repair', async () => {
     const { store } = profile(admitted(['cursor']))
     const { configPath } = cursorHookService.install()
     const good = readFileSync(configPath)
     writeFileSync(configPath, '{')
-    recordAgentHookOutcomes([cursorHookService.install()], false)
+    recordAgentHookOutcomes([cursorHookService.install()], 'enable')
     const read = () => readAgentHookRows(store, ['cursor'])
     expect(await read()).toMatchObject([{ failure: { removing: false } }])
     writeFileSync(configPath, good)
@@ -364,7 +393,7 @@ describe('hook repairs on disk', () => {
     expect(readAgentHookFailures(store.getSettings())).toEqual([])
 
     writeFileSync(configPath, '{')
-    recordAgentHookOutcomes([cursorHookService.remove()], true)
+    recordAgentHookOutcomes([cursorHookService.remove()], 'remove')
     const repaired = '{"version":1,"hooks":{}}'
     writeFileSync(configPath, repaired)
     await setAgentHookRow(store, retry)
@@ -384,7 +413,7 @@ describe('hook repairs on disk', () => {
     const remove = () => removeCodexAccountHooks([active, inactive], async () => status())
     vi.mocked(getManagedAgentHookStatuses).mockImplementation(async () => [status()])
     vi.mocked(removeManagedAgentHooks).mockImplementation(async () => [await remove()])
-    recordAgentHookOutcomes([await remove()], true)
+    recordAgentHookOutcomes([await remove()], 'remove')
     const read = () => readAgentHookRows(store, ['codex'])
     const retry = { agent: 'codex', enabled: false, retry: true }
     const failed = [{ failure: { removing: true, status: { state: 'error' } } }]
@@ -430,7 +459,7 @@ describe('hook repairs on disk', () => {
       state: 'not_installed',
       detail: expect.stringContaining('parse')
     })
-    recordAgentHookOutcomes([{ ...status, state: 'error' }], true)
+    recordAgentHookOutcomes([{ ...status, state: 'error' }], 'remove')
     const read = () => readAgentHookRows(store, ['kiro'])
     expect(await read()).toMatchObject([{ failure: { removing: true } }])
     await setAgentHookRow(store, { agent: 'kiro', enabled: false, retry: true })

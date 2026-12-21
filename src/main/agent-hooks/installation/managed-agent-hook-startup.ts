@@ -54,7 +54,7 @@ export function reconcileStartupManagedAgentHooks(host: {
         shouldContinue: (agent) =>
           !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
       })
-      recordAgentHookOutcomes(statuses, false)
+      recordAgentHookOutcomes(statuses, 'automatic')
     })
     .catch((error: unknown) =>
       console.warn('[agent-hooks] failed to reconcile managed hooks on startup:', error)
@@ -97,7 +97,7 @@ export function startDesktopAgentHooks(host: {
     reconciled && readAgentHookAdmissionPhase(host.store.getSettings()) !== null && isCodexEnabled()
       ? import('../../codex/hooks/installation/hook-service')
           .then(({ codexHookService }) =>
-            recordAgentHookOutcomes([codexHookService.getStatus()], false)
+            recordAgentHookOutcomes([codexHookService.getStatus()], 'automatic')
           )
           .catch((error: unknown) => console.warn('[agent-hooks] Codex status read failed:', error))
       : undefined

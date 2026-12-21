@@ -16,9 +16,10 @@ const listeners = new Set<OutcomeListener>()
 /** Every attempted hook write lands here: Settings, runtime and CLI edits, and startup installs. */
 export function recordAgentHookOutcomes(
   statuses: readonly AgentHookInstallStatus[],
-  removing: boolean,
+  operation: 'automatic' | 'enable' | 'remove',
   checkedRemoval?: string
 ): void {
+  const removing = operation === 'remove'
   const agents: string[] = []
   for (const status of statuses) {
     // A skip changed nothing on disk, so an earlier failure still stands and no row needs a read.
@@ -26,8 +27,12 @@ export function recordAgentHookOutcomes(
       continue
     }
     agents.push(status.agent)
-    // Removal that finds nothing succeeded; an enable that leaves nothing installed did not.
-    if (isAgentHookInstallFailure(status) || (!removing && status.state === 'not_installed')) {
+    // Automatic installs can honor a deliberate opt-out by leaving the config empty.
+    const refused =
+      !removing &&
+      status.state === 'not_installed' &&
+      (operation === 'enable' || status.detail || status.componentError)
+    if (isAgentHookInstallFailure(status) || refused) {
       failures.set(status.agent, { status, removing })
     } else {
       failures.delete(status.agent)
