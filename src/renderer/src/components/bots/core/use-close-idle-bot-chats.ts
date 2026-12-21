@@ -69,7 +69,10 @@ async function closeIdleBotChats(
       closing.delete(key)
     }
   } catch (error) {
-    toast.error(botErrorMessage(error))
+    // A newer pick owns the feedback now; this one's failure is stale.
+    if (!pick.signal.aborted) {
+      toast.error(botErrorMessage(error))
+    }
   } finally {
     if (picks.get(key) === pick) {
       picks.delete(key)
