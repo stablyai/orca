@@ -13,14 +13,15 @@ type MockGridViewState = {
 
 const mocks = vi.hoisted(() => ({
   activate: vi.fn(),
-  knownWorktreeIds: new Set<string>()
+  knownWorktreeIds: new Set<string>(),
+  // Known members whose activation is refused, e.g. a blocked folder path.
+  refusingIds: new Set<string>()
 }))
 
 vi.mock('@/store/slices/workspace-grid-view/workspace-grid-view', () => ({
   isKnownGridViewWorkspace: (_state: unknown, id: string) => mocks.knownWorktreeIds.has(id)
 }))
 vi.mock('../activation/worktree-activation', () => ({
-  activateAndRevealWorkspace: mocks.activate,
   activateAndRevealWorkspaceWithOutcome: mocks.activate
 }))
 vi.mock('@/store', async () => {
@@ -47,7 +48,13 @@ vi.mock('@/store', async () => {
 describe('removeWorkspaceFromGridViewKeepingFocus', () => {
   beforeEach(() => {
     mocks.activate.mockReset()
+    mocks.activate.mockImplementation((id: string) =>
+      mocks.refusingIds.has(id)
+        ? { refused: { reason: 'path-blocked', failureNotified: true } }
+        : { opened: { primaryTabId: null } }
+    )
     mocks.knownWorktreeIds.clear()
+    mocks.refusingIds.clear()
   })
 
   it('moves focus past a member that no longer resolves', () => {
@@ -73,5 +80,20 @@ describe('removeWorkspaceFromGridViewKeepingFocus', () => {
 
     expect(mocks.activate).not.toHaveBeenCalled()
     expect(useAppStore.getState().workspaceGridViewMemberIds).toEqual([])
+  })
+
+  it('hands focus to the next member when one refuses to open', () => {
+    for (const id of ['a', 'blocked', 'c']) {
+      mocks.knownWorktreeIds.add(id)
+    }
+    mocks.refusingIds.add('blocked')
+    useAppStore.setState({
+      activeWorktreeId: 'a',
+      workspaceGridViewMemberIds: ['a', 'blocked', 'c']
+    })
+
+    removeWorkspaceFromGridViewKeepingFocus('a')
+
+    expect(mocks.activate.mock.calls.map(([id]) => id)).toEqual(['blocked', 'c'])
   })
 })

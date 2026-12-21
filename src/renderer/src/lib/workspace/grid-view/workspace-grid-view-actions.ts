@@ -1,24 +1,27 @@
 import { useAppStore } from '@/store'
 import { isKnownGridViewWorkspace } from '@/store/slices/workspace-grid-view/workspace-grid-view'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  activateAndRevealWorkspace,
-  activateAndRevealWorkspaceWithOutcome
-} from '../activation/worktree-activation'
+import { activateAndRevealWorkspaceWithOutcome } from '../activation/worktree-activation'
 import {
   isUnfocusedGridViewMember,
   resolveGridViewRowMembership
 } from './workspace-grid-view-membership'
 
-/** Activates a member on the host its cell shows; a host that no longer lists it falls back to the default owner. */
-function activateGridViewMember(workspaceId: string, executionHostId: ExecutionHostId | undefined) {
+/**
+ * Activates a member on the host its cell shows; a host that no longer lists it falls back to the
+ * default owner. Returns whether the member became active.
+ */
+function activateGridViewMember(
+  workspaceId: string,
+  executionHostId: ExecutionHostId | undefined
+): boolean {
   if (executionHostId) {
     const outcome = activateAndRevealWorkspaceWithOutcome(workspaceId, { executionHostId })
     if (!('refused' in outcome) || outcome.refused.reason !== 'workspace-missing') {
-      return
+      return 'opened' in outcome
     }
   }
-  activateAndRevealWorkspace(workspaceId)
+  return 'opened' in activateAndRevealWorkspaceWithOutcome(workspaceId)
 }
 
 /** Adds a workspace and opens the grid view when the user is looking at a workspace outside it. */
@@ -27,6 +30,7 @@ export function addWorkspaceToGridViewAndShow(
   executionHostId?: ExecutionHostId
 ): void {
   const before = useAppStore.getState()
+  const previousHostId = before.workspaceGridViewHostIdById[workspaceId]
   // Another host's copy of the focused member: the cell switches only once that copy is active.
   const switchesFocusedCopy =
     before.activeWorktreeId === workspaceId &&
@@ -37,14 +41,19 @@ export function addWorkspaceToGridViewAndShow(
       executionHostId
     ) === 'other-host-copy'
   before.addWorkspaceToGridView(workspaceId, executionHostId)
-  const { workspaceGridViewMemberIds, activeWorktreeId } = useAppStore.getState()
-  // Why: the grid view shows only while one of its members is active.
+  const { workspaceGridViewMemberIds, activeWorktreeId, activeView } = useAppStore.getState()
+  // Why: the grid view shows only in the terminal view while one of its members is active.
   if (
     switchesFocusedCopy ||
+    activeView !== 'terminal' ||
     !activeWorktreeId ||
     !workspaceGridViewMemberIds.includes(activeWorktreeId)
   ) {
-    activateGridViewMember(workspaceId, executionHostId)
+    const opened = activateGridViewMember(workspaceId, executionHostId)
+    // A refused switch leaves the old copy focused, so its cell keeps the old host.
+    if (!opened && switchesFocusedCopy && previousHostId) {
+      useAppStore.getState().rememberWorkspaceGridViewHost(workspaceId, previousHostId)
+    }
   }
 }
 
@@ -53,17 +62,20 @@ export function removeWorkspaceFromGridViewKeepingFocus(workspaceId: string): vo
   const state = useAppStore.getState()
   // Why only resolvable members: activating a removed or still-reconnecting one fails, which would
   // leave focus on the workspace just taken out and hide the rest of the grid view.
-  const nextFocusId =
+  const candidateIds =
     state.activeWorktreeId === workspaceId
-      ? (state.workspaceGridViewMemberIds.find(
+      ? state.workspaceGridViewMemberIds.filter(
           (id) => id !== workspaceId && isKnownGridViewWorkspace(state, id)
-        ) ?? null)
-      : null
+        )
+      : []
   // Read before removing: a grid view left with one member is cleared, hosts included.
-  const nextFocusHostId = nextFocusId ? state.workspaceGridViewHostIdById[nextFocusId] : undefined
+  const hostIdById = state.workspaceGridViewHostIdById
   state.removeWorkspaceFromGridView(workspaceId)
-  if (nextFocusId) {
-    activateGridViewMember(nextFocusId, nextFocusHostId)
+  // A known member can still refuse, e.g. a blocked folder path; the next one keeps the grid view up.
+  for (const candidateId of candidateIds) {
+    if (activateGridViewMember(candidateId, hostIdById[candidateId])) {
+      return
+    }
   }
 }
 
