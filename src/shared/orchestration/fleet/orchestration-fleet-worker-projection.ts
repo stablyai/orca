@@ -6,7 +6,11 @@ import {
   resolveFleetWorkerOutcome
 } from './orchestration-fleet-outcome-resolution'
 import { readWorkerTerminalHostScope } from '../workers/worker-terminal-host-scope'
-import { projectFleetNextAction, SETTLED_WORKER_STATES } from './orchestration-fleet-next-action'
+import {
+  projectFleetNextAction,
+  SETTLED_WORKER_STATES,
+  withFailedDispatchInspection
+} from './orchestration-fleet-next-action'
 import type {
   FleetDurableWorker,
   FleetLiveness,
@@ -256,7 +260,11 @@ export function projectOrchestrationFleetWorker(
     },
     resource: projectResource(worker),
     ...(worker.resource?.autoReleaseAt ? { autoReleaseAt: worker.resource.autoReleaseAt } : {}),
-    nextAction: projectFleetNextAction(worker, liveness, canResume, evictedIdle),
+    nextAction: withFailedDispatchInspection({
+      dispatchId: worker.dispatchId,
+      outcome,
+      nextAction: projectFleetNextAction(worker, liveness, canResume, evictedIdle)
+    }),
     attention: projectOrchestrationFleetAttention({
       isRoot: worker.parentTaskId === null,
       outcome,
