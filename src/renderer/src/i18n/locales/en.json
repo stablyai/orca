@@ -31257,7 +31257,7 @@
         "copyLink": "Copy link",
         "linkUntil": "(works once, until {{time}}).",
         "linkOnce": "(works once).",
-        "tryIt": "Try it in any channel or DM",
+        "tryIt": "Mention @{{name}} in any channel or DM",
         "preview": {
           "label": "Mention @{{name}} in Slack to ask it.",
           "now": "now",

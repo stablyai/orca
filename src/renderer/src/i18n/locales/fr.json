@@ -34750,7 +34750,7 @@
         "copyLink": "Copier le lien",
         "linkUntil": "(valable une seule fois, jusqu’à {{time}}).",
         "linkOnce": "(valable une seule fois).",
-        "tryIt": "Essayez-le dans n’importe quel canal ou message privé",
+        "tryIt": "Mentionnez @{{name}} dans n’importe quel canal ou message privé",
         "preview": {
           "label": "Mentionnez @{{name}} dans Slack pour lui demander quelque chose.",
           "now": "à l’instant",

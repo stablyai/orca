@@ -33526,7 +33526,7 @@
         "copyLink": "Copiar enlace",
         "linkUntil": "(de un solo uso, válido hasta {{time}}).",
         "linkOnce": "(funciona una sola vez).",
-        "tryIt": "Pruébalo en cualquier canal o mensaje directo",
+        "tryIt": "Menciona a @{{name}} en cualquier canal o mensaje directo",
         "preview": {
           "label": "Menciona a @{{name}} en Slack para preguntarle.",
           "now": "ahora",
