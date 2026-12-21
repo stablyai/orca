@@ -79,25 +79,18 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: 'transparent',
     paddingHorizontal: 0
   },
+  // A plain left rule like desktop's: no fill, so no corners to clash with the bar.
   callout: {
-    borderLeftWidth: 2,
-    borderTopRightRadius: radii.surface,
-    borderBottomRightRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    borderLeftWidth: 3,
+    paddingLeft: spacing.md,
     gap: spacing.sm
   },
   calloutTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   calloutTitleText: { fontSize: 13, fontWeight: '600' },
   quote: {
-    borderLeftWidth: 2,
-    borderLeftColor: colors.borderSubtle,
-    borderTopRightRadius: radii.surface,
-    borderBottomRightRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.quoteRail,
+    paddingLeft: spacing.md,
     gap: spacing.sm
   },
   quoteText: {

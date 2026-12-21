@@ -89,6 +89,8 @@ const darkColors = {
   failedLabelText: '#FF9592',
   // The faint line from a parent workspace down its children.
   lineageRail: '#3a3a3a',
+  // A Markdown quote's left bar: muted but visible on the chat canvas and your bubble.
+  quoteRail: 'rgba(255, 255, 255, 0.28)',
   countBadge: '#e12d33',
   onCountBadge: '#ffffff',
   statusRed: '#ff6568',
@@ -194,6 +196,7 @@ const lightColors: MobilePalette = {
   failedLabelFill: '#FEEBEC',
   failedLabelText: '#CE2C31',
   lineageRail: '#cfcfcf',
+  quoteRail: 'rgba(10, 10, 10, 0.22)',
   countBadge: '#e12d33',
   onCountBadge: '#ffffff',
   statusRed: '#e40014',
