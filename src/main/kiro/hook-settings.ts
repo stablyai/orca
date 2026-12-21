@@ -87,7 +87,7 @@ export function getKiroStandaloneManagedCommand(scriptPath: string): string {
     return getKiroRemoteStandaloneManagedCommand(scriptPath)
   }
   return wrapWindowsGuardedBatchHookCommand(scriptPath, {
-    quoting: 'quoted',
+    quoting: 'cmd-inline',
     stdinMayStayOpen: true
   })
 }

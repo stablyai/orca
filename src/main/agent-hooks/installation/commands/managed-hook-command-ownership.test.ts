@@ -251,18 +251,20 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       )
     ).toBe(false)
 
-    // Edited extra arguments on non-Copilot batch hooks and unknown Copilot events must never be removed.
+    // Edited extra args, unknown Copilot events, mismatched/non-.orca PS, sibling args, and adversarial runtime-home inputs stay user-owned.
     const matchesGrok = createManagedCommandMatcher('grok-hook.cmd')
+    const matchesClaudeCmd = createManagedCommandMatcher('claude-hook.cmd')
     const grokPath = 'C:\\Users\\dev\\.orca\\agent-hooks\\grok-hook.cmd'
-    const editedCmds = [
+    for (const edited of [
       `C:\\Windows\\System32\\cmd.exe /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) ^& if exist ${grokPath} (call ${grokPath} mine 2^>nul ^|^| exit /b 0)`,
       `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${grokPath} (call ${grokPath} mine 2>nul || exit /b 0)"`,
       `C:/Windows/System32/cmd.exe /d/v:off/c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist ${grokPath} (call ${grokPath} mine 2>nul || exit /b 0)"`,
       `'C:\\Windows\\System32\\cmd.exe' /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) & if exist '${grokPath}' (call '${grokPath}' mine 2>nul || exit /b 0)`,
       `C:\\Windows\\System32\\cmd.exe /d /c ${grokPath} mine`,
-      wrapWindowsHookCommand(grokPath, {}, { args: ['mine'] })
-    ]
-    for (const edited of editedCmds) {
+      wrapWindowsHookCommand(grokPath, {}, { args: ['mine'] }),
+      `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath '${grokPath}' -PathType Leaf) { & 'C:\\Users\\dev\\.orca\\agent-hooks\\other.cmd'; exit $LASTEXITCODE }`,
+      `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath 'C:\\User\\agent-hooks\\grok-hook.cmd' -PathType Leaf) { & 'C:\\User\\agent-hooks\\grok-hook.cmd'; exit $LASTEXITCODE }`
+    ]) {
       expect(matchesGrok(edited), edited).toBe(false)
       expect(removeManagedCommands([{ command: edited }], matchesGrok), edited).toEqual([
         { command: edited }
@@ -274,15 +276,37 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
         `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist ${copilotPath} (call ${copilotPath} mine 2>nul || exit /b 0) else (echo {})"`
       )
     ).toBe(false)
-    // PowerShell commands with mismatched Test-Path vs invocation targets or non-.orca pane-guarded roots must stay user-owned.
-    const psDiffPaths = `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath '${grokPath}' -PathType Leaf) { & 'C:\\Users\\dev\\.orca\\agent-hooks\\other.cmd'; exit $LASTEXITCODE }`
-    const psNonOrcaPaneGuarded = `if (-not ($env:ORCA_PANE_KEY -or $env:ORCA_AGENT_PANE)) { exit 0 }; if (Test-Path -LiteralPath 'C:\\User\\agent-hooks\\grok-hook.cmd' -PathType Leaf) { & 'C:\\User\\agent-hooks\\grok-hook.cmd'; exit $LASTEXITCODE }`
-    expect(matchesGrok(psDiffPaths)).toBe(false)
-    expect(matchesGrok(psNonOrcaPaneGuarded)).toBe(false)
-    // Direct definitions carrying custom sibling args must not be stripped.
-    const directWithCustomArgs = { command: grokPath, args: ['--custom'] }
-    expect(removeManagedCommands([directWithCustomArgs], matchesGrok)).toEqual([
-      directWithCustomArgs
-    ])
+    const directPreserved = [
+      { command: grokPath, args: ['--custom'] },
+      { command: 'sh', args: ['-c', '/opt/team/agent-hooks/claude-hook.sh'] },
+      { command: 'C:\\Tools\\agent-hooks\\orca-agent-hook.exe', args: ['claude'] }
+    ]
+    expect(removeManagedCommands(directPreserved, matchesGrok)).toEqual(directPreserved)
+    expect(removeManagedCommands(directPreserved, matchesClaudeCmd)).toEqual(directPreserved)
+    const claudeSpaced = 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\claude-hook.cmd'
+    expect(
+      matchesClaudeCmd(
+        wrapWindowsHookCommand(claudeSpaced, {}, { fallbackStdout: '{}' }).replace(
+          /^[^\s]+/,
+          'X:/Tools/pwsh.exe'
+        )
+      )
+    ).toBe(false)
+    expect(
+      matchesClaudeCmd(
+        wrapWindowsHookCommand(claudeSpaced, { MY_TEAM: 'X' }, { fallbackStdout: '{}' })
+      )
+    ).toBe(false)
+    expect(
+      matchesClaudeCmd(
+        "if (Test-Path -LiteralPath 'C:/Tools/agent-hooks/orca-agent-hook.exe' -PathType Leaf) { & 'C:/Tools/agent-hooks/orca-agent-hook.exe' 'claude'; exit $LASTEXITCODE }"
+      )
+    ).toBe(false)
+    const rt = wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })
+    expect(
+      matchesClaudeCmd(
+        `${rt.slice(0, rt.indexOf(' -NoProfile'))}${'; else X'.repeat(5000)}${rt.slice(rt.lastIndexOf(' ;; *) if '))}`
+      )
+    ).toBe(false)
   })
 })

@@ -1,7 +1,10 @@
 import { dirname, join, win32 } from 'node:path'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
-import { buildWindowsGuardedCmdHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import {
+  buildCmdInlinePaneGuardPrefix,
+  buildWindowsGuardedCmdHookCommand
+} from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 import {
   isSafeUnicodeWindowsBatchHookPath,
   wrapWindowsHookCommand
@@ -125,13 +128,13 @@ export function getWindowsManagedCommand(scriptPath: string, eventName: CursorEv
   const response = getCursorHookResponse(eventName)
   const entryPath = response === '{}' ? scriptPath : getWindowsPromptWrapperScriptPath(scriptPath)
   const guarded = buildWindowsGuardedCmdHookCommand(entryPath, {
-    quoting: 'quoted',
+    quoting: 'cmd-inline',
     fallbackStdout: response
   })
   if (guarded) {
     return guarded
   }
-  return wrapWindowsHookCommand(
+  const encoded = wrapWindowsHookCommand(
     scriptPath,
     { [CURSOR_HOOK_RESPONSE_ENV]: response },
     {
@@ -140,6 +143,7 @@ export function getWindowsManagedCommand(scriptPath: string, eventName: CursorEv
       utf8: true
     }
   )
+  return `${buildCmdInlinePaneGuardPrefix(response)}${encoded}`
 }
 
 export function getManagedCommand(scriptPath: string, eventName: CursorEvent): string {

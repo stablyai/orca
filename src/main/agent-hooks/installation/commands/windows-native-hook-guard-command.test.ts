@@ -51,6 +51,13 @@ describe('Windows native hook guard', () => {
       exePath,
       agent: 'claude'
     })
+    for (const env of [ENV, { SystemRoot: 'D:\\Custom Windows' }, { SystemRoot: 'D:\\Fenêtres' }]) {
+      const spacedRootGuard = buildWindowsNativeHookGuard(exeIn('C:\\Users\\Alice'), 'claude', env)!
+      expect(parseWindowsNativeHookGuard(spacedRootGuard.command, spacedRootGuard.args!)).toEqual({
+        exePath: exeIn('C:\\Users\\Alice'),
+        agent: 'claude'
+      })
+    }
     const nonSystem32 = { ...guard, command: 'X:\\Tools\\cmd.exe' }
     const nonOrcaRoot = buildWindowsNativeHookGuard(
       'C:\\User\\agent-hooks\\orca-agent-hook.exe',

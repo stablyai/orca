@@ -2,8 +2,7 @@ import { getWindowsNativeHookAgent } from './windows-native-hook-executable'
 import { parseWindowsNativeHookGuard } from './windows-native-hook-guard-command'
 import {
   isManagedScriptPathValue,
-  isOwnedManagedHookCommand,
-  NATIVE_EXE_SUFFIX
+  isOwnedManagedHookCommand
 } from './managed-hook-command-ownership'
 import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-executable'
 
@@ -133,12 +132,12 @@ function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandP
     }
     return false
   }
-  const isNativeExecutable = NATIVE_EXE_SUFFIX.test(normalizedCommand)
+  const isNativeExecutable = STRICT_ORCA_NATIVE_EXE.test(normalizedCommand)
   if (isNativeExecutable && matches.execForm) {
     // A spaced exe or script path cannot survive joining and re-splitting.
     return matches.execForm(args)
   }
-  if (isNativeExecutable || POWERSHELL_EXECUTABLE.test(normalizedCommand)) {
+  if (POWERSHELL_EXECUTABLE.test(normalizedCommand)) {
     // Joining is only faithful when each configured argument is a single token.
     return args.every((arg) => /^\S+$/.test(arg)) && matches(`${hook.command} ${args.join(' ')}`)
   }
@@ -166,18 +165,9 @@ function directDefinitionKeyIsManaged(
   if (typeof value !== 'string') {
     return false
   }
+  // Orca never writes sibling `args` on top-level definitions; preserve any definition that carries them.
   if (key === 'command' && Array.isArray(definition.args) && definition.args.length > 0) {
-    const stringArgs: string[] = []
-    for (const arg of definition.args) {
-      if (typeof arg !== 'string') {
-        return false
-      }
-      stringArgs.push(arg)
-    }
-    return hookHasManagedCommand(
-      { type: 'command', command: value, args: stringArgs },
-      isManagedCommand
-    )
+    return false
   }
   return isManagedCommand(value)
 }

@@ -17,12 +17,14 @@ import { getManagedCommand } from './hook-settings'
 const STATUSLINE_CLEANUP_LABEL = 'orca_statusline_cleanup'
 const STATUSLINE_PROBE_LABEL = 'orca_statusline_probe'
 
-// Guard cmd-safe paths across Git Bash and PowerShell without per-tick PowerShell startup; unsafe paths keep runtime-home.
+// Guard cmd-safe paths across Git Bash and PowerShell without per-tick PowerShell startup; unsafe paths stay non-draining on runtime-home.
 export function getManagedStatusLineCommand(scriptPath: string): string {
+  if (process.platform !== 'win32') {
+    return getManagedCommand(scriptPath)
+  }
   return (
-    (process.platform === 'win32'
-      ? buildWindowsGuardedCmdHookCommand(scriptPath, { quoting: 'shell-neutral' })
-      : null) ?? getManagedCommand(scriptPath)
+    buildWindowsGuardedCmdHookCommand(scriptPath, { quoting: 'shell-neutral' }) ??
+    getManagedCommand(scriptPath, { stdinMayStayOpen: true })
   )
 }
 
