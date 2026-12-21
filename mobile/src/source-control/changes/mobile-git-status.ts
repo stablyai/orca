@@ -1,3 +1,4 @@
+import { worktreeChange } from '../../../../src/shared/git/paths/git-worktree-change'
 import type {
   GitFileStatus as MobileGitFileStatus,
   GitStagingArea as MobileGitStagingArea
@@ -73,6 +74,11 @@ export function countUnstagedEntries(entries: readonly MobileGitStatusEntry[]): 
 
 export function getStageablePaths(entries: readonly MobileGitStatusEntry[]): string[] {
   return entries.filter(isMobileGitStageableEntry).map((entry) => entry.path)
+}
+
+export function discardPathLabel(entry: Parameters<typeof worktreeChange>[0]): string {
+  const change = worktreeChange(entry)
+  return typeof change === 'string' ? change : `${change.oldPath} → ${change.path}`
 }
 
 export function getUnstageablePaths(entries: readonly MobileGitStatusEntry[]): string[] {

@@ -1,4 +1,8 @@
 import {
+  type GitWorktreeChange,
+  gitStageParams
+} from '../../../../../shared/git/paths/git-worktree-change'
+import {
   requireGitStageWorktreeScopeReceipt,
   type GitStageWorktreeScope
 } from '../../../../../shared/git/paths/git-stage-worktree-scope'
@@ -71,7 +75,7 @@ export async function resolveRuntimeGitConflict(
 
 export async function bulkStageRuntimeGitPaths(
   context: RuntimeGitContext,
-  filePaths: string[]
+  filePaths: GitWorktreeChange[]
 ): Promise<void> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -85,7 +89,7 @@ export async function bulkStageRuntimeGitPaths(
   await callRuntimeRpc(
     target,
     'git.bulkStage',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePaths },
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...gitStageParams(filePaths) },
     { timeoutMs: 15_000 }
   )
 }
@@ -190,7 +194,7 @@ export async function discardStagedRuntimeGitPaths(
 
 export async function bulkDiscardRuntimeGitPaths(
   context: RuntimeGitContext,
-  filePaths: string[]
+  filePaths: GitWorktreeChange[]
 ): Promise<void> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -211,7 +215,7 @@ export async function bulkDiscardRuntimeGitPaths(
 
 export async function discardRuntimeGitPath(
   context: RuntimeGitContext,
-  filePath: string
+  filePath: GitWorktreeChange
 ): Promise<void> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {

@@ -1,3 +1,7 @@
+import {
+  type GitWorktreeChange,
+  worktreeChange
+} from '../../../../../../shared/git/paths/git-worktree-change'
 import { useMemo, useRef } from 'react'
 import { Trash, Undo2 } from 'lucide-react'
 
@@ -20,7 +24,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 export type PendingDiscardConfirmation =
   | { kind: 'entry'; entry: GitStatusEntry }
-  | { kind: 'area'; area: DiscardAllArea; paths: readonly string[] }
+  | { kind: 'area'; area: DiscardAllArea; paths: readonly GitWorktreeChange[] }
 
 export function focusDiscardDialogConfirmButton(
   event: Event,
@@ -45,15 +49,23 @@ export function SourceControlDiscardDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
+  const target =
+    pendingDiscard?.kind === 'entry'
+      ? worktreeChange(pendingDiscard.entry)
+      : pendingDiscard?.paths.length === 1
+        ? pendingDiscard.paths[0]
+        : undefined
+  const rename = typeof target === 'object' ? target : undefined
+  const showPaths = !!rename
   const pendingDiscardCopy = useMemo(() => {
-    if (!pendingDiscard) {
+    if (!pendingDiscard || showPaths) {
       return null
     }
     if (pendingDiscard.kind === 'entry') {
       return getDiscardEntryConfirmationCopy(pendingDiscard.entry)
     }
     return getDiscardAreaConfirmationCopy(pendingDiscard.area, pendingDiscard.paths.length)
-  }, [pendingDiscard])
+  }, [pendingDiscard, showPaths])
   const PendingDiscardIcon = pendingDiscardCopy?.deleteAction ? Trash : Undo2
 
   return (
@@ -67,6 +79,7 @@ export function SourceControlDiscardDialog({
     >
       <DialogContent
         className="max-w-md"
+        scrollable={showPaths}
         onOpenAutoFocus={(event) =>
           focusDiscardDialogConfirmButton(event, confirmButtonRef.current)
         }
@@ -87,7 +100,16 @@ export function SourceControlDiscardDialog({
               )}
           </DialogDescription>
         </DialogHeader>
-        {pendingDiscard?.kind === 'area' ? (
+        {rename ? (
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs">
+            <dt className="text-muted-foreground">
+              {t('sourceControl.discard.restore', 'Restore')}
+            </dt>
+            <dd className="break-all font-medium text-foreground">{rename.oldPath}</dd>
+            <dt className="text-muted-foreground">{t('sourceControl.discard.delete', 'Delete')}</dt>
+            <dd className="break-all font-medium text-foreground">{rename.path}</dd>
+          </dl>
+        ) : pendingDiscard?.kind === 'area' ? (
           <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
             {t(
               'auto.components.right.sidebar.source.control.discard.dialog.fileCount',

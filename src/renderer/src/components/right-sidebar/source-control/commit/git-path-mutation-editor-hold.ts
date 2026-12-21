@@ -33,12 +33,14 @@ export async function runGitPathMutationWithEditorsHeld<T>(
     if (failed) {
       throw failed.reason
     }
-    const result = await mutate()
-    // Unchanged paths are safe to notify: the external-change handler keeps dirty buffers.
-    for (const relativePath of filePaths) {
-      notifyEditorExternalFileChange({ ...editorTarget, relativePath })
+    try {
+      return await mutate()
+    } finally {
+      // Git can change some paths before failing. The external-change handler keeps dirty buffers.
+      for (const relativePath of filePaths) {
+        notifyEditorExternalFileChange({ ...editorTarget, relativePath })
+      }
     }
-    return result
   } finally {
     for (const release of releases) {
       release()

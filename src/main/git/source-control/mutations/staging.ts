@@ -1,3 +1,5 @@
+import type { GitWorktreeChange } from '../../../../shared/git/paths/git-worktree-change'
+import { stageSelectedChanges } from './stage-selected-changes'
 import {
   type GitRuntimeOptions,
   gitOptionsForWorktree
@@ -119,20 +121,15 @@ export async function unstageFile(
 // Use stdin to avoid argv limits and repeated index writes.
 export async function bulkStageFiles(
   worktreePath: string,
-  filePaths: string[],
+  changes: GitWorktreeChange[],
   options: GitRuntimeOptions = {}
 ): Promise<void> {
   invalidateGitReadCaches()
-  if (filePaths.length === 0) {
+  if (changes.length === 0) {
     return
   }
   try {
-    await gitExecFileAsync(['add', '--pathspec-from-file=-', '--pathspec-file-nul'], {
-      ...gitOptionsForWorktree(worktreePath, options),
-      stdin: encodeGitPathspecs(
-        filePaths.map((filePath) => literalPathspec(filePath, worktreePath, options))
-      )
-    })
+    const filePaths = await stageSelectedChanges(worktreePath, changes, options)
     await redoWriteForDriveCheckoutSuspects(worktreePath, filePaths, STAGE_WRITE, options)
   } finally {
     invalidateGitReadCaches()

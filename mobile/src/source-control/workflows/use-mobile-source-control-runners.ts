@@ -143,8 +143,9 @@ export function useMobileSourceControlRunners(params: Params) {
 
   const runGitAction = useCallback(
     async (actionId: string, method: string, p: Record<string, unknown>) => {
-      return await runGitWorkflow(actionId, async () => {
-        await sendGitRequest<unknown>(method, p)
+      return await runGitWorkflow(actionId, () => sendGitRequest<void>(method, p), {
+        refreshOnError:
+          method === 'git.bulkStage' || (method === 'git.discard' && typeof p.filePath === 'object')
       })
     },
     [runGitWorkflow, sendGitRequest]

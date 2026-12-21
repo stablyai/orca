@@ -1,3 +1,4 @@
+import type { GitWorktreeChange } from '../../../shared/git/paths/git-worktree-change'
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
 import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
 import type { DiscardStagedReceipt } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
@@ -244,7 +245,7 @@ export const gitApi = {
   }): Promise<void> => ipcRenderer.invoke('git:resolveConflict', args),
   bulkStage: (args: {
     worktreePath: string
-    filePaths: string[]
+    filePaths: GitWorktreeChange[]
     connectionId?: string
     scope?: GitStageWorktreeScope
   }): Promise<void> => ipcRenderer.invoke('git:bulkStage', args),
@@ -260,12 +261,12 @@ export const gitApi = {
   }): Promise<void> => ipcRenderer.invoke('git:bulkUnstage', args),
   discard: (args: {
     worktreePath: string
-    filePath: string
+    filePath: GitWorktreeChange
     connectionId?: string
   }): Promise<void> => ipcRenderer.invoke('git:discard', args),
   bulkDiscard: (args: {
     worktreePath: string
-    filePaths: string[]
+    filePaths: GitWorktreeChange[]
     connectionId?: string
     stagedPaths?: string[]
   }): Promise<void | DiscardStagedReceipt> => ipcRenderer.invoke('git:bulkDiscard', args),

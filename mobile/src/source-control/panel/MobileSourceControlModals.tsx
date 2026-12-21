@@ -1,3 +1,5 @@
+import { discardPathLabel } from '../changes/mobile-git-status'
+import { worktreeChange } from '../../../../src/shared/git/paths/git-worktree-change'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { openExternalLink as openMobilePrUrl } from '../../platform/external-links/external-link'
@@ -34,7 +36,7 @@ export function MobileSourceControlModals({ state }: Props) {
             ? t(
                 'sourceControl.modals.discardConfirmMessage',
                 'Discard changes to "{{path}}"? This cannot be undone.',
-                { path: discardTarget.path }
+                { path: discardPathLabel(discardTarget) }
               )
             : undefined
         }
@@ -43,7 +45,7 @@ export function MobileSourceControlModals({ state }: Props) {
         onConfirm={() => {
           if (discardTarget) {
             void runGitAction(`discard:${discardTarget.path}`, 'git.discard', {
-              filePath: discardTarget.path
+              filePath: worktreeChange(discardTarget)
             })
           }
           setDiscardTarget(null)

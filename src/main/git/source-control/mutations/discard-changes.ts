@@ -1,3 +1,8 @@
+import {
+  type GitWorktreeChange,
+  type GitUnstagedRename,
+  worktreeChangePath
+} from '../../../../shared/git/paths/git-worktree-change'
 import * as path from 'node:path'
 import {
   removeSafeUntrackedDiscardTarget,
@@ -15,19 +20,23 @@ import { bulkPathspecCommands, gitReportedPath, literalPathspec } from '../git-p
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
 import {
-  listIntentToAddPaths,
   listTrackedIndexEntries,
+  prepareIntentToAddDiscard,
   removeIntentToAddEntries
 } from './intent-to-add-discard'
+import { listIntentToAddPaths } from './selected-index-entries'
 import { guardTrackedRestore } from './tracked-restore-guard'
 
 const DISCARD_WRITE = ['restore', '--worktree'] as const
 
 export async function discardChanges(
   worktreePath: string,
-  filePath: string,
+  filePath: GitWorktreeChange,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
+  if (typeof filePath !== 'string') {
+    return bulkDiscardChanges(worktreePath, [filePath], options)
+  }
   invalidateGitReadCaches()
   try {
     assertPathsWithinWorktree(worktreePath, [filePath])
@@ -63,7 +72,8 @@ export async function discardChanges(
           worktreePath,
           [targetPath],
           trackedEntries.emptyBlobModes,
-          options
+          options,
+          await prepareIntentToAddDiscard(worktreePath, [targetPath], options)
         )
         if (removedPaths.length === 0) {
           return
@@ -90,16 +100,24 @@ async function cleanUntrackedPaths(
 
 export async function bulkDiscardChanges(
   worktreePath: string,
-  filePaths: string[],
+  targets: GitWorktreeChange[],
   options: GitRuntimeOptions = {}
 ): Promise<void> {
   invalidateGitReadCaches()
-  if (filePaths.length === 0) {
+  if (targets.length === 0) {
     return
   }
 
   try {
+    const filePaths = targets.map(worktreeChangePath)
+    const renames = targets.filter(
+      (target): target is GitUnstagedRename => typeof target !== 'string'
+    )
     assertPathsWithinWorktree(worktreePath, filePaths)
+    assertPathsWithinWorktree(
+      worktreePath,
+      renames.map(({ oldPath }) => oldPath)
+    )
 
     const trackedEntries = await listTrackedIndexEntries(worktreePath, filePaths, options)
     const { trackedPaths, untrackedPaths } = partitionTrackedPathSpecs(
@@ -114,6 +132,9 @@ export async function bulkDiscardChanges(
       intentToAddCandidates.length > 0
         ? await listIntentToAddPaths(worktreePath, intentToAddCandidates, options)
         : new Set<string>()
+    if (renames.some(({ path }) => !intentToAddPaths.has(path))) {
+      throw new Error('The rename changed. Refresh Source Control before discarding.')
+    }
     const restorePaths = trackedPaths.filter((filePath) => !intentToAddPaths.has(filePath))
     const intentToAddList = [...intentToAddPaths]
     const intentToAddGitPaths = new Set(
@@ -125,6 +146,7 @@ export async function bulkDiscardChanges(
       { requestedPaths: filePaths, untrackedPaths },
       options
     )
+    let repoPrefix = ''
     await removeSafeUntrackedDiscardTargets(
       worktreePath,
       [...untrackedPaths, ...intentToAddList],
@@ -135,15 +157,32 @@ export async function bulkDiscardChanges(
                 worktreePath,
                 intentToAddList,
                 trackedEntries.emptyBlobModes,
-                options
+                options,
+                repoPrefix
               )
             : []
         const pathsToClean = [...untrackedPaths, ...removedIntentToAddPaths]
         if (pathsToClean.length > 0) {
           await cleanUntrackedPaths(worktreePath, pathsToClean, options)
         }
+        if (renames.length) {
+          const removed = new Set(removedIntentToAddPaths)
+          if (renames.some(({ path }) => !removed.has(path))) {
+            throw new Error(
+              'The index changed during discard. Review the remaining files in Source Control.'
+            )
+          }
+        }
       },
       async () => {
+        if (intentToAddList.length) {
+          repoPrefix = await prepareIntentToAddDiscard(
+            worktreePath,
+            intentToAddList,
+            options,
+            renames
+          )
+        }
         if (restorePaths.length === 0) {
           return
         }

@@ -1,3 +1,4 @@
+import type { GitWorktreeChange } from '../../../shared/git/paths/git-worktree-change'
 import {
   commandLineLength,
   MAX_COMMAND_LINE_CHARS
@@ -33,6 +34,26 @@ export function gitReportedPath(
   const backslashIsSeparator =
     process.platform === 'win32' || Boolean(options.wslDistro || wslDistroForCommand(worktreePath))
   return backslashIsSeparator ? filePath.replace(/\\/g, '/') : filePath
+}
+
+export function validateWorktreeChange(
+  change: GitWorktreeChange,
+  worktreePath: string,
+  options: GitRuntimeOptions,
+  validate: (path: string) => string
+): GitWorktreeChange {
+  if (typeof change === 'string') {
+    return validate(change)
+  }
+  const exact = (path: string) => {
+    const value = validate(path)
+    // WSL can have both a literal backslash and a directory separator at the same position.
+    if (gitReportedPath(value, worktreePath, options) !== path) {
+      throw new Error('This host cannot address the exact paths in this rename.')
+    }
+    return value
+  }
+  return { path: exact(change.path), oldPath: exact(change.oldPath) }
 }
 
 /** Measure the resolved line: WSL login wrappers quote and repeat pathspecs, multiplying raw argv length. */

@@ -1,3 +1,4 @@
+import { type GitWorktreeChange, worktreeChangePath } from '../../git/paths/git-worktree-change'
 import type { GitStatusEntry } from '../../git/status/git-status-types'
 
 export type DiscardAllArea = 'staged' | 'unstaged' | 'untracked'
@@ -74,9 +75,9 @@ export type DiscardAllDeps = {
   /** Unstage the paths and discard the staged-only ones; paths that also have unstaged changes are kept. */
   discardStaged: (paths: string[]) => Promise<DiscardStagedResult>
   /** Optional bulk IPC; omission retains per-file behavior for older surfaces/tests. */
-  discardMany?: (paths: string[]) => Promise<void>
+  discardMany?: (paths: GitWorktreeChange[]) => Promise<void>
   /** Discard a single path (restore from the index, or remove an untracked file). */
-  discardOne: (path: string) => Promise<void>
+  discardOne: (path: GitWorktreeChange) => Promise<void>
   /** Report once per failure; callers must aggregate toasts instead of posting one per stuck file. */
   onError?: (error: unknown) => void
 }
@@ -86,7 +87,7 @@ export type DiscardAllResult = {
   discarded: string[]
   /** Paths whose `discardOne` call rejected. Best-effort: the loop continues past these. */
   failed: string[]
-  /** Staged discard refused; never retry through ordinary discard. */
+  /** A staged discard or rename batch must not be replayed through ordinary discard. */
   aborted: boolean
   /** Staged paths that also had unstaged changes: unstaged, working copy kept. */
   kept: string[]
@@ -94,9 +95,10 @@ export type DiscardAllResult = {
 
 export async function runDiscardAllForArea(
   area: DiscardAllArea,
-  paths: readonly string[],
+  changes: readonly GitWorktreeChange[],
   deps: DiscardAllDeps
 ): Promise<DiscardAllResult> {
+  const paths = changes.map(worktreeChangePath)
   if (paths.length === 0) {
     return { discarded: [], failed: [], aborted: false, kept: [] }
   }
@@ -119,18 +121,23 @@ export async function runDiscardAllForArea(
 
   if (deps.discardMany) {
     try {
-      await deps.discardMany([...paths])
+      await deps.discardMany([...changes])
       return { discarded: [...paths], failed: [], aborted: false, kept: [] }
-    } catch {
+    } catch (error) {
+      if (changes.some((change) => typeof change !== 'string')) {
+        deps.onError?.(error)
+        return { discarded: [], failed: [], aborted: true, kept: [] }
+      }
       // Older SSH relays may lack bulk discard; fall back to the established per-file calls.
     }
   }
 
   const discarded: string[] = []
   const failed: string[] = []
-  for (const path of paths) {
+  for (const change of changes) {
+    const path = worktreeChangePath(change)
     try {
-      await deps.discardOne(path)
+      await deps.discardOne(change)
       discarded.push(path)
     } catch (error) {
       failed.push(path)

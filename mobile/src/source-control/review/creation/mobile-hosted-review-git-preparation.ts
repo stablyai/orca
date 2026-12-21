@@ -1,3 +1,7 @@
+import {
+  type GitWorktreeChange,
+  gitStageParams
+} from '../../../../../src/shared/git/paths/git-worktree-change'
 import { translate } from '../../../i18n/mobile-i18n'
 import { hostCopyCodedText } from '../../../session/native-chat/host-copy-text'
 import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../src/shared/git/commands/git-write-rpc-timeout'
@@ -107,10 +111,14 @@ export function fastForwardMobileHostedReviewBranch(
 export function stageMobileHostedReviewPaths(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  filePaths: string[]
+  filePaths: GitWorktreeChange[]
 ): Promise<MobileHostedReviewMutationResult> {
   return settleMobileHostedReviewMutation(
-    () => gitBulkStageRun.request(client, { worktree: `id:${worktreeId}`, filePaths }),
+    () =>
+      gitBulkStageRun.request(client, {
+        worktree: `id:${worktreeId}`,
+        ...gitStageParams(filePaths)
+      }),
     (reply) => gitBulkStageRun.interpret(reply),
     translate('sourceControl.hostedReviewGitPreparation.stageFailed', 'Failed to stage changes')
   )

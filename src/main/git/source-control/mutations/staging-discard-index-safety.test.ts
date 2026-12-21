@@ -6,8 +6,9 @@ import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import type * as GitDiscardPathSafety from '../../../../shared/git/paths/git-discard-path-safety'
-import { bulkUnstageFiles, unstageFile } from './staging'
+import { bulkStageFiles, bulkUnstageFiles, unstageFile } from './staging'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
+import { applyIndexRemovals } from './selected-index-entries'
 import { applyEmptyIndexRemovals } from './intent-to-add-discard'
 
 const concurrentStageHook = vi.hoisted((): { beforeRemove: (() => Promise<void>) | null } => ({
@@ -141,7 +142,66 @@ describe('staging and discard preserve index authority', () => {
     expect(await git(['status', '--porcelain'])).toBe('')
   })
 
-  it('deletes an intent-to-add copy of a moved tracked file past one chunk', async () => {
+  it('keeps both sources when another writer replaces one staged blob before deletion', async () => {
+    await writeFile(path.join(repo, 'a'), 'original\n')
+    await writeFile(path.join(repo, 'b'), 'original\n')
+    gitCommit(repo, 'initial')
+    const expectedOid = (await git(['rev-parse', ':a'])).trim()
+    await writeFile(path.join(repo, 'b'), 'only in the index\n')
+    await git(['add', 'b'])
+    await rm(path.join(repo, 'a'))
+    await rm(path.join(repo, 'b'))
+
+    const sources = ['a', 'b'].map((repoRelativePath) => ({
+      repoRelativePath,
+      mode: '100644',
+      expectedOid
+    }))
+    await expect(applyIndexRemovals(repo, sources, {})).rejects.toMatchObject({ code: 1 })
+    expect(await git(['show', ':a'])).toBe('original\n')
+    expect(await git(['show', ':b'])).toBe('only in the index\n')
+  })
+
+  it('keeps the source if the destination was unstaged before the deletion', async () => {
+    await writeFile(path.join(repo, 'original'), 'before\n')
+    gitCommit(repo, 'initial')
+    const expectedOid = (await git(['rev-parse', ':original'])).trim()
+    await rm(path.join(repo, 'original'))
+    await writeFile(path.join(repo, 'moved'), 'before\n')
+    await git(['add', 'moved'])
+    await git(['reset', '--', 'moved'])
+    const remove = {
+      repoRelativePath: 'original',
+      mode: '100644',
+      expectedOid,
+      destination: { repoRelativePath: 'moved', oid: expectedOid }
+    }
+
+    await expect(applyIndexRemovals(repo, [remove], {})).rejects.toMatchObject({ code: 1 })
+    expect(await git(['show', ':original'])).toBe('before\n')
+    expect(await git(['diff', '--cached', '--name-only'])).toBe('')
+  })
+
+  it('stages both moves when another writer already staged one deletion', async () => {
+    await writeFile(path.join(repo, 'a.txt'), 'first\n')
+    await writeFile(path.join(repo, 'b.txt'), 'second\n')
+    gitCommit(repo, 'initial')
+    await git(['mv', 'a.txt', 'one.txt'])
+    await git(['mv', 'b.txt', 'two.txt'])
+    await git(['reset', '--quiet', '--', 'a.txt', 'one.txt', 'b.txt', 'two.txt'])
+    await git(['add', '-N', 'one.txt', 'two.txt'])
+    await git(['add', '-u', '--', 'a.txt'])
+
+    await bulkStageFiles(repo, [
+      { path: 'one.txt', oldPath: 'a.txt' },
+      { path: 'two.txt', oldPath: 'b.txt' }
+    ])
+
+    expect(await git(['ls-files'])).toBe('one.txt\ntwo.txt\n')
+    expect(await git(['diff', '--name-only'])).toBe('')
+  })
+
+  it('restores an intent-to-add move of a tracked file past one chunk', async () => {
     await writeFile(path.join(repo, 'original.txt'), 'line 1\nline 2\nline 3\nline 4\n')
     gitCommit(repo, 'initial')
     await git(['mv', '--', 'original.txt', 'moved.txt'])
@@ -155,12 +215,32 @@ describe('staging and discard preserve index authority', () => {
       ' R original.txt -> moved.txt\n'
     )
 
-    await bulkDiscardChanges(repo, ['moved.txt', ...newPaths])
+    await bulkDiscardChanges(repo, [{ path: 'moved.txt', oldPath: 'original.txt' }, ...newPaths])
 
     await expect(readFile(path.join(repo, 'moved.txt'), 'utf8')).rejects.toMatchObject({
       code: 'ENOENT'
     })
-    expect(await git(['status', '--porcelain'])).toBe(' D original.txt\n')
+    expect(await readFile(path.join(repo, 'original.txt'), 'utf8')).toBe(
+      'line 1\nline 2\nline 3\nline 4\n'
+    )
+    expect(await git(['status', '--porcelain'])).toBe('')
+  })
+
+  it('leaves a selected rename alone when Git now pairs it with a different deletion', async () => {
+    await writeFile(path.join(repo, 'first.txt'), 'first\n')
+    await writeFile(path.join(repo, 'second.txt'), 'second\n')
+    gitCommit(repo, 'initial')
+    await rm(path.join(repo, 'first.txt'))
+    await rm(path.join(repo, 'second.txt'))
+    await writeFile(path.join(repo, 'new.txt'), 'second\n')
+    await git(['add', '-N', 'new.txt'])
+
+    await expect(discardChanges(repo, { path: 'new.txt', oldPath: 'first.txt' })).rejects.toThrow()
+
+    expect(await readFile(path.join(repo, 'new.txt'), 'utf8')).toBe('second\n')
+    await expect(readFile(path.join(repo, 'second.txt'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
   })
 
   it('restores tracked empty files while deleting more intent-to-add files than one chunk', async () => {

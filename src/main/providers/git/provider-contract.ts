@@ -1,3 +1,4 @@
+import type { GitWorktreeChange } from '../../../shared/git/paths/git-worktree-change'
 import type {
   GitCommitAction,
   GitCommitActionResult
@@ -88,12 +89,12 @@ export type IGitProvider = {
   unstageFile(worktreePath: string, filePath: string): Promise<void>
   bulkStageFiles(
     worktreePath: string,
-    filePaths: string[],
+    filePaths: GitWorktreeChange[],
     scope?: GitStageWorktreeScope
   ): Promise<void>
   bulkUnstageFiles(worktreePath: string, filePaths: string[]): Promise<void>
-  discardChanges(worktreePath: string, filePath: string): Promise<void>
-  bulkDiscardChanges(worktreePath: string, filePaths: string[]): Promise<void>
+  discardChanges(worktreePath: string, filePath: GitWorktreeChange): Promise<void>
+  bulkDiscardChanges(worktreePath: string, filePaths: GitWorktreeChange[]): Promise<void>
   discardStagedChanges(worktreePath: string, filePaths: string[]): Promise<DiscardStagedResult>
   detectConflictOperation(worktreePath: string): Promise<GitConflictOperation>
   abortMerge(worktreePath: string, request?: GitAbortOperationRequest): Promise<void>

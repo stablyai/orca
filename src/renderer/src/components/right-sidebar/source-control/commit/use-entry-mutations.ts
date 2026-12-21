@@ -1,3 +1,8 @@
+import {
+  type GitWorktreeChange,
+  selectedWorktreeChanges,
+  worktreeChangePath
+} from '../../../../../../shared/git/paths/git-worktree-change'
 import { useCallback, useRef } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -17,6 +22,7 @@ import { basename } from '@/lib/path'
 import { useAppStore } from '@/store'
 import {
   bulkDiscardRuntimeGitPaths,
+  bulkStageRuntimeGitPaths,
   bulkUnstageRuntimeGitPaths,
   discardRuntimeGitPath,
   resolveRuntimeGitConflict,
@@ -32,11 +38,13 @@ import { runWithFinally } from '@/lib/run-with-finally'
 import { runGitPathMutationWithEditorsHeld } from './git-path-mutation-editor-hold'
 
 export function useSourceControlEntryMutations({
+  unstaged,
   activeRepoTarget,
   activeWorktreeId,
   worktreePath,
   refreshActiveGitStatusAfterMutation
 }: {
+  unstaged: readonly GitStatusEntry[]
   activeRepoTarget: RuntimeClientTarget | null
   activeWorktreeId: string | null
   worktreePath: string | null
@@ -47,12 +55,13 @@ export function useSourceControlEntryMutations({
   const runEntryMutation = useCallback(
     async function runEntryMutation(
       operation: 'stage' | 'unstage',
-      filePath: string,
+      change: GitWorktreeChange,
       mutate: (context: RuntimeGitContext, filePath: string) => Promise<void>
     ): Promise<void> {
       if (!worktreePath) {
         return
       }
+      const filePath = worktreeChangePath(change)
       try {
         const connectionId = sourceControlConnectionId(scope, activeWorktreeId ?? null)
         await mutate(
@@ -74,9 +83,12 @@ export function useSourceControlEntryMutations({
           worktreeId: activeWorktreeId,
           worktreeName: worktreePath ? basename(worktreePath) : null,
           onRetry: () => {
-            void runEntryMutation(operation, filePath, mutate)
+            void runEntryMutation(operation, change, mutate)
           }
         })
+        if (typeof change !== 'string') {
+          await refreshActiveGitStatusAfterMutation().catch(() => undefined)
+        }
         return
       }
       // Clear only this worktree's failure slot; another worktree may have filled it while this attempt ran.
@@ -88,8 +100,17 @@ export function useSourceControlEntryMutations({
   )
 
   const handleStage = useCallback(
-    (filePath: string): Promise<void> => runEntryMutation('stage', filePath, stageRuntimeGitPath),
-    [runEntryMutation]
+    (filePath: string): Promise<void> => {
+      const [target] = selectedWorktreeChanges([filePath], unstaged)
+      return runEntryMutation(
+        'stage',
+        target,
+        typeof target === 'string'
+          ? stageRuntimeGitPath
+          : (context) => bulkStageRuntimeGitPaths(context, [target])
+      )
+    },
+    [runEntryMutation, unstaged]
   )
 
   const handleUnstage = useCallback(
@@ -159,70 +180,28 @@ export function useSourceControlEntryMutations({
     [activeRepoTarget, activeWorktreeId, runEntryMutation, worktreePath]
   )
 
-  // Throw for bulk callers to aggregate; per-row callers report their own failures.
-  const discardSingle = useCallback(
-    async (filePath: string) => {
+  const discard = useCallback(
+    async (target: GitWorktreeChange | GitWorktreeChange[]) => {
       if (!worktreePath || !activeWorktreeId) {
         return
       }
-      const runtimeEnvironmentId =
-        activeRepoTarget?.kind === 'environment' ? activeRepoTarget.environmentId : null
-      // Hold pending autosaves so delayed writes cannot recreate edits after Git restores the file.
-      const releaseAutoSave = await requestEditorSaveQuiesce({
+      const context = {
+        target: requireGitOwnerTarget(activeRepoTarget),
         worktreeId: activeWorktreeId,
         worktreePath,
-        relativePath: filePath,
-        runtimeEnvironmentId
-      })
-      // Release in finally so every workspace holds autosave until Git finishes.
-      await runWithFinally(
-        async () => {
-          const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
-          await discardRuntimeGitPath(
-            {
-              // Route discard through workspace ownership rather than focused runtime.
-              target: requireGitOwnerTarget(activeRepoTarget),
-              worktreeId: activeWorktreeId,
-              worktreePath,
-              connectionId
-            },
-            filePath
-          )
-          notifyEditorExternalFileChange({
-            worktreeId: activeWorktreeId,
-            worktreePath,
-            relativePath: filePath,
-            runtimeEnvironmentId
-          })
-        },
-        () => {
-          releaseAutoSave()
-        }
-      )
-    },
-    [activeRepoTarget, activeWorktreeId, scope, worktreePath]
-  )
-
-  const discardMany = useCallback(
-    async (filePaths: string[]) => {
-      if (!worktreePath || !activeWorktreeId) {
-        return
+        connectionId: sourceControlConnectionId(scope, activeWorktreeId)
       }
-      const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
+      const targets = Array.isArray(target) ? target : [target]
+      const paths = targets.flatMap((change) =>
+        typeof change === 'string' ? [change] : [change.path, change.oldPath]
+      )
       await runGitPathMutationWithEditorsHeld(
         { worktreeId: activeWorktreeId, worktreePath, repoTarget: activeRepoTarget },
-        filePaths,
+        paths,
         () =>
-          bulkDiscardRuntimeGitPaths(
-            {
-              // Route discard through workspace ownership rather than focused runtime.
-              target: requireGitOwnerTarget(activeRepoTarget),
-              worktreeId: activeWorktreeId,
-              worktreePath,
-              connectionId
-            },
-            filePaths
-          )
+          Array.isArray(target)
+            ? bulkDiscardRuntimeGitPaths(context, target)
+            : discardRuntimeGitPath(context, target)
       )
     },
     [activeRepoTarget, activeWorktreeId, scope, worktreePath]
@@ -232,7 +211,7 @@ export function useSourceControlEntryMutations({
     handleStage,
     handleUnstage,
     handleResolveConflict,
-    discardSingle,
-    discardMany
+    discardSingle: discard,
+    discardMany: discard
   }
 }

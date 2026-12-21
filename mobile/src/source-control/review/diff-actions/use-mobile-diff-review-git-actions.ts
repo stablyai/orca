@@ -1,3 +1,7 @@
+import {
+  gitStageParams,
+  worktreeChange
+} from '../../../../../src/shared/git/paths/git-worktree-change'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
@@ -5,7 +9,8 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
 import {
   MOBILE_DIFF_REVIEW_GIT_MUTATIONS,
-  reviewGitBulkUnstage
+  reviewGitBulkUnstage,
+  reviewGitBulkStage
 } from './mobile-diff-review-git-operations'
 import { getUnstageablePaths } from '../../changes/mobile-git-status'
 import {
@@ -49,32 +54,38 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
           'session.useDiffReviewGitActions.actionFailed',
           'Source control action failed'
         )
+        const row = {
+          path: item.filePath,
+          oldPath: item.oldPath,
+          status: item.status,
+          area: item.area
+        }
+        const change = worktreeChange(row)
         const filePaths =
           method === 'git.unstage' && item.area === 'staged'
-            ? getUnstageablePaths([
-                { path: item.filePath, oldPath: item.oldPath, status: item.status, area: item.area }
-              ])
+            ? getUnstageablePaths([{ ...row, area: item.area }])
             : []
-        if (filePaths.length > 1) {
-          const response = await reviewGitBulkUnstage.request(client, {
+        if (filePaths.length > 1 || (method === 'git.stage' && typeof change !== 'string')) {
+          const bulk = method === 'git.stage' ? reviewGitBulkStage : reviewGitBulkUnstage
+          const response = await bulk.request(client, {
             worktree: `id:${worktreeId}`,
-            filePaths
+            ...(method === 'git.stage' ? gitStageParams([change]) : { filePaths })
           })
-          interpretOrThrowRefusalMessage(
-            () => reviewGitBulkUnstage.interpret(response),
-            failureMessage
-          )
+          interpretOrThrowRefusalMessage(() => bulk.interpret(response), failureMessage)
         } else {
           const mutation = MOBILE_DIFF_REVIEW_GIT_MUTATIONS[method]
           const response = await mutation.request(client, {
             worktree: `id:${worktreeId}`,
-            filePath: item.filePath
+            filePath: method === 'git.discard' ? change : item.filePath
           })
           interpretOrThrowRefusalMessage(() => mutation.interpret(response), failureMessage)
         }
         await loadReviewData()
         return true
       } catch (err) {
+        if ((method === 'git.discard' || method === 'git.stage') && item.status === 'renamed') {
+          await loadReviewData().catch(() => undefined)
+        }
         triggerError()
         setActionError(
           err instanceof Error

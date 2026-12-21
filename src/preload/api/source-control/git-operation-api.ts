@@ -1,3 +1,4 @@
+import type { GitWorktreeChange } from '../../../shared/git/paths/git-worktree-change'
 import type {
   GitCommitAction,
   GitCommitActionResult
@@ -171,7 +172,7 @@ export type GitOperationApi = {
   }) => Promise<void>
   bulkStage: (args: {
     worktreePath: string
-    filePaths: string[]
+    filePaths: GitWorktreeChange[]
     connectionId?: string
     scope?: GitStageWorktreeScope
   }) => Promise<void>
@@ -187,12 +188,12 @@ export type GitOperationApi = {
   }) => Promise<void>
   discard: (args: {
     worktreePath: string
-    filePath: string
+    filePath: GitWorktreeChange
     connectionId?: string
   }) => Promise<void>
   bulkDiscard: (args: {
     worktreePath: string
-    filePaths: string[]
+    filePaths: GitWorktreeChange[]
     connectionId?: string
     stagedPaths?: string[]
   }) => Promise<void | DiscardStagedReceipt>
