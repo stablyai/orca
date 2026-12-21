@@ -1,5 +1,5 @@
 import { HOST_RESTART_REFUSALS } from '../projection/pane-agent-restart-for-client'
-import { OrcaRuntimeWithWindowOwnership } from '../../window-ownership/orca-runtime-window-ownership'
+import { OrcaRuntimeWithAgentSuspension } from './agent-suspension-runtime'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -31,7 +31,7 @@ const HEARTBEAT_MS = 10_000
 
 /** Every chat pane's agent is watched on the host itself, so a headless server notices and resumes a
  *  killed agent with no window or phone attached. */
-export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWindowOwnership {
+export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAgentSuspension {
   private chatAgentWatchdogInstance: ChatAgentWatchdog | null = null
   private chatAgentHistory: ChatAgentHistoryKeeper | null = null
   private chatAgentHeartbeat: ReturnType<typeof setTimeout> | null = null
@@ -39,7 +39,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
   private chatAgentWatchdogLoaded: Promise<void> = Promise.resolve()
   private readonly chatAgentHydration = new ChatAgentHeadlessHydration()
 
-  override registerPty(...args: Parameters<OrcaRuntimeWithWindowOwnership['registerPty']>) {
+  override registerPty(...args: Parameters<OrcaRuntimeWithAgentSuspension['registerPty']>) {
     const registered = super.registerPty(...args)
     this.kickChatAgentHeartbeat()
     return registered
@@ -58,9 +58,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
   override async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
     const status = await super.getTerminalAgentStatus(handle)
     const chatAgent = await this.chatAgentStateForHandle(handle)
-    const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
-    const suspended = ptyId && this.isPaneAgentSuspended(ptyId) ? { suspended: true as const } : {}
-    return { ...status, ...(chatAgent ? { chatAgent } : {}), ...suspended }
+    return chatAgent ? { ...status, chatAgent } : status
   }
 
   /** A window's own chat pane, which it names by pane key rather than by terminal handle. The launch recipe comes
@@ -136,10 +134,6 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
     const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
     const pane = ptyId ? this.chatAgentPaneForPty(ptyId) : null
     return pane && watchdog && (await watchdog.confirmGone(pane)) ? 'agent-exited' : undefined
-  }
-
-  protected override isPaneAgentSuspended(ptyId: string): boolean {
-    return this.chatAgentWatchdogInstance?.finishes.isSuspended(ptyId) ?? false
   }
 
   /** The user chose an action on the exit notice: no automatic resume may race it. With `sessionId`, only
