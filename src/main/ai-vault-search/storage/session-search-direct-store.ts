@@ -116,6 +116,14 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
     }
   }
 
+  hasPendingRepair(): boolean {
+    return !!this.store?.connection
+      .prepare(
+        'SELECT 1 FROM cjk_unchecked_messages UNION ALL SELECT 1 FROM cjk_rebuild_sessions LIMIT 1'
+      )
+      .get()
+  }
+
   private requestToolPurge(): void {
     const purge = this.toolPurge
     if (!purge || this.closed) {

@@ -182,38 +182,53 @@ const FILES_REPAIR_SQL =
   )`
   )
 
-const CJK_SQL_GLOB = '*[\u1100-\u11FF\u2E80-\uD7FF\uF900-\uFAFF\uFF65-\uFFDC\u{20000}-\u{323AF}]*'
+// Includes supplementary Kana, ideographs and compatibility forms accepted by the writer.
+const CJK_SQL_GLOB =
+  '*[\u1100-\u11FF\u2E80-\uD7FF\uF900-\uFAFF\uFF65-\uFFDC\u{16FE0}-\u{16FFF}\u{1AFF0}-\u{1B16F}\u{1F200}\u{20000}-\u{3FFFF}]*'
 
-// Transcripts indexed before CJK substring tokenization (user/assistant/titles only).
-const CJK_SEARCH_REPAIR_SQL = `
-CREATE VIRTUAL TABLE IF NOT EXISTS temp.session_search_cjk_repair_vocab USING fts5vocab(main, messages_fts, 'row');
-CREATE VIRTUAL TABLE IF NOT EXISTS temp.session_search_cjk_repair_instances USING fts5vocab(main, messages_fts, 'instance');
-UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR} WHERE session_row_id IN (
-  SELECT m.session_row_id
-  FROM (SELECT 1 WHERE NOT EXISTS (
-    SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '1'
-  )) AS pending
-  CROSS JOIN temp.session_search_cjk_repair_vocab r
-  CROSS JOIN temp.session_search_cjk_repair_instances v
+export const CJK_SCHEDULE_PENDING_SQL = `
+INSERT OR REPLACE INTO cjk_rebuild_sessions(id)
+  SELECT DISTINCT m.session_row_id
+  FROM cjk_unchecked_messages p
   CROSS JOIN messages m
-  -- CROSS JOIN preserves pending -> r -> v -> m order so SQLite never scans v before checking meta/GLOB.
-  WHERE r.term GLOB '${CJK_SQL_GLOB}'
-    AND v.term = r.term
-    AND v.col IN ('user_text', 'assistant_text')
-    AND m.id = v.doc
-    AND m.role != 'tool'
-);
-UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR} WHERE session_row_id IN (
-  SELECT sessions.id
-  FROM (SELECT 1 WHERE NOT EXISTS (
-    SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '1'
-  )) AS pending
-  CROSS JOIN sessions
-  WHERE sessions.title GLOB '${CJK_SQL_GLOB}'
-);
-DROP TABLE IF EXISTS temp.session_search_cjk_repair_instances;
-DROP TABLE IF EXISTS temp.session_search_cjk_repair_vocab;
-INSERT OR REPLACE INTO meta(key, value) VALUES ('cjk_search_files_version', '1');
+  CROSS JOIN messages_fts f
+  WHERE m.id = p.id AND f.rowid = m.id
+    AND EXISTS (SELECT 1 FROM sessions s WHERE s.id = m.session_row_id
+      AND (f.user_text GLOB '${CJK_SQL_GLOB}' OR f.assistant_text GLOB '${CJK_SQL_GLOB}'
+        OR s.title GLOB '${CJK_SQL_GLOB}'));
+DELETE FROM cjk_unchecked_messages;
+`
+
+// A v8 writer can run after a downgrade. Its insert leaves a ticket; current writers
+// clear theirs only after writing both the original text and its shadow.
+const CJK_SEARCH_REPAIR_SQL = `
+BEGIN IMMEDIATE;
+CREATE TABLE IF NOT EXISTS cjk_unchecked_messages(id INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS cjk_rebuild_sessions(id INTEGER PRIMARY KEY);
+CREATE TRIGGER IF NOT EXISTS cjk_track_message AFTER INSERT ON messages
+WHEN NEW.role IN ('user', 'assistant') BEGIN
+  INSERT OR REPLACE INTO cjk_unchecked_messages(id) VALUES (NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS cjk_forget_message AFTER DELETE ON messages BEGIN
+  DELETE FROM cjk_unchecked_messages WHERE id = OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS cjk_forget_session AFTER DELETE ON sessions BEGIN
+  DELETE FROM cjk_rebuild_sessions WHERE id = OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS cjk_schedule_rebuild AFTER INSERT ON cjk_rebuild_sessions BEGIN
+  UPDATE files SET byte_offset = ${PARTIAL_FILE_CURSOR} WHERE session_row_id = NEW.id;
+END;
+INSERT OR IGNORE INTO cjk_unchecked_messages(id)
+  SELECT m.id FROM (SELECT 1 WHERE NOT EXISTS (
+    SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '2'
+  )) AS pending CROSS JOIN messages m WHERE m.role IN ('user', 'assistant');
+INSERT OR REPLACE INTO cjk_rebuild_sessions(id)
+  SELECT sessions.id FROM (SELECT 1 WHERE NOT EXISTS (
+    SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '2'
+  )) AS pending CROSS JOIN sessions WHERE sessions.title GLOB '${CJK_SQL_GLOB}';
+${CJK_SCHEDULE_PENDING_SQL}
+INSERT OR REPLACE INTO meta(key, value) VALUES ('cjk_search_files_version', '2');
+COMMIT;
 `
 
 export function openSessionSearchDatabase(path: string): SyncDatabase {

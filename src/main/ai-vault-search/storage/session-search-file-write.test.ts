@@ -1,3 +1,5 @@
+import '../worker/session-search-worker.test-fixture'
+import { createScannerSearchStore } from './session-search-scanner-store'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resetTranscriptConsumersForTests } from '../../ai-vault/transcripts/session-transcript-consumers'
 import '../../sqlite/sync-database'
@@ -99,4 +101,132 @@ it('fences a first-ever read whose file was removed before it committed', () => 
     false
   )
   expect(counts(index.db)).toMatchObject({ sessions: 0, messages: 0, files: 0, full: 0 })
+})
+
+it('keeps the complete old session through a cancelled CJK backfill and publishes the rebuilt search atomically', () => {
+  replayTranscriptRead({ messages: userMessages('tailmarker', 1) })
+  store.close()
+  const session = index.db.prepare('SELECT id FROM sessions').get()?.id
+  if (typeof session !== 'number') {
+    throw new Error('missing legacy session')
+  }
+  const legacy = index.db
+    .prepare("INSERT INTO messages(session_row_id, role) VALUES (?, 'user')")
+    .run(session).lastInsertRowid
+  index.db
+    .prepare(
+      "INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?, ?, '', '', '')"
+    )
+    .run(legacy, 'カ\u3099ラス')
+  store = new SessionSearchStore(index.path, (error) => errors.push(error), undefined, {
+    commitChars: 8
+  })
+  const begin = () =>
+    store.beginWrite(syntheticCandidate(), 'replace', 0, () => ({
+      sessionId: 'fixture',
+      cwd: null,
+      title: 'fixture',
+      createdAt: null,
+      updatedAt: null
+    }))!
+  const first = begin()
+  first.add({ role: 'user', text: 'provisional', timestamp: null })
+  expect(matches(index.db, 'messages_fts', 'tailmarker')).toBe(1)
+  expect(matches(index.db, 'messages_fts', 'provisional')).toBe(0)
+  first.discard()
+  expect(matches(index.db, 'messages_fts', 'tailmarker')).toBe(1)
+  const cancelled = begin()
+  cancelled.add({ role: 'user', text: 'aborted slice', timestamp: null })
+  expect(
+    cancelled.commit({
+      session: syntheticSession(),
+      byteOffset: 20,
+      incomplete: false,
+      cancelled: true
+    })
+  ).toBe(false)
+  expect(matches(index.db, 'messages_fts', 'tailmarker')).toBe(1)
+  const next = begin()
+  for (const text of [
+    `${'甲'.repeat(7997)}カ\u3099ラス`,
+    `${'a'.repeat(8000)}react浙小智`,
+    `${'a'.repeat(7999)}𐐀react浙水`,
+    'tailmarker'
+  ]) {
+    next.add({ role: 'user', text, timestamp: null })
+  }
+  expect(matches(index.db, 'messages_fts', 'ガラ')).toBe(0)
+  expect(next.commit({ session: syntheticSession(), byteOffset: 4096, incomplete: false })).toBe(
+    true
+  )
+  expect(matches(index.db, 'messages_fts', 'tailmarker')).toBe(1)
+  expect(matches(index.db, 'messages_fts', 'ガラ')).toBe(1)
+  expect(matches(index.db, 'messages_fts', 'identifiers: "react" + "浙"*')).toBe(0)
+  expect(index.db.prepare('SELECT id FROM cjk_rebuild_sessions').all()).toEqual([])
+  expect(errors).toEqual([])
+})
+
+it('keeps a large legacy repair off the direct scanner and preserves old results on cancellation', async () => {
+  replayTranscriptRead({ messages: userMessages('archivetail', 1) })
+  store.close()
+  const legacyWrite = () =>
+    index.db.exec(`INSERT INTO messages(session_row_id,role) SELECT id,'user' FROM sessions;
+    INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers)
+      VALUES(last_insert_rowid(),'甲浙小智','','','');`)
+  const writer = createScannerSearchStore({
+    databasePath: index.path,
+    onError: (error) => errors.push(error),
+    onInvalidated: () => {}
+  })
+  try {
+    // Simulate an old writer between factory selection and first prepare.
+    legacyWrite()
+    await writer.prepare()
+    const begin = () =>
+      writer.beginWrite(
+        syntheticCandidate(),
+        'replace',
+        0,
+        () => ({
+          sessionId: 'fixture',
+          cwd: null,
+          title: 'fixture',
+          createdAt: null,
+          updatedAt: null
+        }),
+        true
+      )!
+    for (const cancel of [true, false]) {
+      const write = begin()
+      for (const m of userMessages('unchanged '.repeat(700), 41)) {
+        write.add(m)
+        await write.drain?.()
+      }
+      await writer.flush()
+      expect(matches(index.db, 'messages_fts', 'archivetail')).toBe(1)
+      expect(matches(index.db, 'messages_fts', 'unchanged')).toBe(0)
+      if (cancel) {
+        write.discard()
+      } else {
+        write.add({ role: 'user', text: '甲浙小智', timestamp: null })
+        expect(
+          write.commit({ session: syntheticSession(), byteOffset: 4096, incomplete: false })
+        ).toBe(true)
+      }
+      await writer.flush()
+    }
+    expect(matches(index.db, 'messages_fts', '浙小')).toBe(1)
+    expect(matches(index.db, 'messages_fts', 'unchanged')).toBe(41)
+    // The worker stays live across passes, including a second legacy append.
+    const path = syntheticCandidate().file.path
+    expect(writer.indexedFile(path, null)?.byteOffset).toBe(4096)
+    legacyWrite()
+    await writer.prepare()
+    expect(writer.indexedFile(path, null)?.byteOffset).toBeNull()
+    expect(index.db.prepare('SELECT id FROM cjk_unchecked_messages').all()).toEqual([])
+    expect(errors).toEqual([])
+  } finally {
+    writer.close()
+    await writer.retired()
+  }
 })

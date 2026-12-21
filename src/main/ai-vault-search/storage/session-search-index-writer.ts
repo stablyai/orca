@@ -74,15 +74,16 @@ export class SessionSearchIndexWriter {
     if (this.closed) {
       return null
     }
-    const path = candidate.file.path
-    const cursor = this.records.cursor(path)
-    if (mode === 'append') {
-      if (cursor === undefined || cursor.byte_offset === PARTIAL_FILE_CURSOR) {
-        return null
-      }
-      if (cursor.byte_offset !== previousByteOffset) {
-        return null
-      }
+    const cursor = this.records.cursor(candidate.file.path)
+    // A legacy writer may have won the race with scanner store selection.
+    if (this.scheduleDeferredCommit && this.records.isCjkRepair(cursor)) {
+      return null
+    }
+    if (
+      mode === 'append' &&
+      (cursor?.byte_offset !== previousByteOffset || previousByteOffset === PARTIAL_FILE_CURSOR)
+    ) {
+      return null
     }
     // Empty decoded sessions still have resumable cursors; create their session row when content arrives.
     return this.buffered(candidate, cursor, mode === 'append', identity)
@@ -148,6 +149,7 @@ export class SessionSearchIndexWriter {
     // Recheck inside each transaction to prevent stale chunks resurrecting deleted or superseded rows.
     let expected = opened
     const openedSession = opened?.session_row_id ?? null
+    const repairing = this.records.isCjkRepair(opened)
     let hash =
       append && openedSession !== null
         ? this.records.contentHash(openedSession)
@@ -242,7 +244,7 @@ export class SessionSearchIndexWriter {
         if (!buffer.ready) {
           continue
         }
-        const named = identity?.() ?? null
+        const named = repairing ? null : (identity?.() ?? null)
         if (!named && buffer.spillReady) {
           buffer.spill()
           yieldNeeded = true
@@ -274,7 +276,8 @@ export class SessionSearchIndexWriter {
         stage(rows)
       },
       commit: (outcome) => {
-        if (released || fenced || this.closed) {
+        const interrupted = repairing && (outcome.incomplete || outcome.cancelled)
+        if (released || fenced || this.closed || interrupted) {
           discard()
           return false
         }

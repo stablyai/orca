@@ -128,6 +128,62 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
     }
   })
 
+  it('keeps overlapping bigrams out of phrase priority without losing mixed identifier phrases', async () => {
+    const { db, engine } = await createHarness('orca-cjk-overlap')
+    addSyntheticSession(db, { id: 1, text: '甲乙丙' })
+    addSyntheticSession(db, { id: 2, text: '甲乙 中间 乙丙' })
+    addSyntheticSession(db, { id: 3, text: 'react浙小智' })
+    bumpIndexGeneration(db)
+    const hits = engine.search({ query: '甲乙 乙丙', scope: 'all' })
+    expect(hits.planner.route).toBe('and')
+    expect(hits.hits.map((hit) => hit.sessionId).sort()).toEqual(['1', '2'])
+    const mixed = engine.search({ query: 'react 浙小', scope: 'all' })
+    expect(mixed.planner.route).toBe('phrase')
+    expect(mixed.hits.map((hit) => hit.sessionId)).toEqual(['3'])
+    addSyntheticSession(db, { id: 4, text: '甲乙 乙丙' })
+    bumpIndexGeneration(db)
+    expect(
+      engine.search({ query: '甲乙 乙丙', scope: 'all' }).hits.map((hit) => hit.sessionId)
+    ).toEqual(['4'])
+  })
+
+  it('bridges decomposed kana and keeps cut ASCII fragments out of primary CJK shadows', async () => {
+    const { db, engine } = await createHarness('orca-cjk-primary-edges')
+    for (const [id, text] of [
+      [1, `${'甲'.repeat(7997)}カ\u3099ラス`],
+      [2, `${'a'.repeat(8000)}react浙小智`],
+      [3, `${'甲'.repeat(7994)}浙reactors甲`],
+      [4, `${'a'.repeat(7999)}𐐀react浙水`],
+      [5, `${'甲'.repeat(7997)}カ\u3099react`],
+      [6, `${'甲'.repeat(7999)}カ\u3099ラス`],
+      [7, `${'甲'.repeat(7997)}カ\u3099${'甲'.repeat(2047)}カ\u3099ラス`],
+      [8, `${'甲'.repeat(7999)}カ\u3099${'a'.repeat(7994)}😀xyz😀${'z'.repeat(100)}`]
+    ] as const) {
+      addSyntheticSession(db, { id, rows: 0 })
+      for (const row of searchMessageRows([{ role: 'user', text, timestamp: null }])) {
+        insertSearchMessage(db, id, row)
+      }
+    }
+    bumpIndexGeneration(db)
+    for (const scope of ['all', 'conversation'] as const) {
+      const ids = (query: string) =>
+        engine.search({ query, scope }).hits.map((hit) => hit.sessionId)
+      expect.soft(ids('甲カ')).toEqual([])
+      expect.soft(ids('甲ガ')).toContain('8')
+      expect.soft(ids('xyz')).toEqual(['8'])
+      expect.soft(ids('浙水')).toEqual(['4'])
+      expect.soft(ids('ガラス').sort()).toEqual(['1', '6', '7'])
+      expect.soft(ids('react浙')).toEqual([])
+      expect.soft(ids('浙react')).toEqual([])
+      if (scope === 'conversation') {
+        expect(ids('react')).not.toContain('2')
+      }
+      expect.soft(ids('浙小智')).toEqual(['2'])
+      expect.soft(ids('甲浙')).toEqual(['3'])
+      expect.soft(ids('浙reactors')).toEqual(['3'])
+    }
+  })
+
   it('matches mixed CJK + ASCII/path queries and prioritizes exact mixed phrase over OR hits', async () => {
     const { db, engine } = await createHarness('orca-cjk-mixed')
     addSyntheticSession(db, {
@@ -323,9 +379,10 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
       seed('/ja.jsonl', 'Japanese thread', 'assistant', '', '東京タワーの設計図', '')
       seed('/ko.jsonl', 'Korean thread', 'user', '서울특별시청회의', '', '')
       seed('/mixed-body.jsonl', 'English mixed timeout', 'user', 'fix react浙小智 timeout', '', '')
-      seed('/mixed-title.jsonl', 'api接口', 'user', 'api接口', '', '')
+      seed('/mixed-title.jsonl', 'api接口', 'user', 'English body', '', '')
       seed('/tool-zh.jsonl', 'Tool only', 'tool', '', '', '工具输出中文')
 
+      seed('/kana.jsonl', 'Supplementary kana', 'user', '𛀀𛀀𛀀𛀀', '', '')
       db.prepare('DELETE FROM meta WHERE key = ?').run('cjk_search_files_version')
       db.close()
 
@@ -333,6 +390,7 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
       expect(db.prepare('SELECT path, byte_offset FROM files ORDER BY path').all()).toEqual([
         { path: '/en.jsonl', byte_offset: 100 },
         { path: '/ja.jsonl', byte_offset: -1 },
+        { path: '/kana.jsonl', byte_offset: -1 },
         { path: '/ko.jsonl', byte_offset: -1 },
         { path: '/mixed-body.jsonl', byte_offset: -1 },
         { path: '/mixed-title.jsonl', byte_offset: -1 },
@@ -345,6 +403,18 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
       db = openSessionSearchDatabase(dbPath)
       expect(db.prepare('SELECT DISTINCT byte_offset FROM files').all()).toEqual([
         { byte_offset: 250 }
+      ])
+      // A downgraded writer still inserts plain v8 rows without clearing the repair marker.
+      const legacy = db
+        .prepare("INSERT INTO messages(session_row_id,role) VALUES (1,'user')")
+        .run().lastInsertRowid
+      db.prepare(
+        "INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?, ?, '', '', '')"
+      ).run(legacy, '回退后新消息')
+      db.close()
+      db = openSessionSearchDatabase(dbPath)
+      expect(db.prepare('SELECT path FROM files WHERE byte_offset = -1').all()).toEqual([
+        { path: '/en.jsonl' }
       ])
     } finally {
       db.close()

@@ -36,13 +36,40 @@ function isNonCjkShadowPointAt(text: string, offset: number): boolean {
     return false
   }
   const point = String.fromCodePoint(codePoint)
-  return MIXED_TOKEN_POINT.test(point) && !hasCjk(point)
+  // NFC attaches the voicing mark to the preceding kana, never to a
+  // following identifier. Preserve it when trimming long bridge edges.
+  return MIXED_TOKEN_POINT.test(point) && !hasCjk(point) && !cutsVoicedKana(text, offset)
 }
 
 function cutsNonCjkShadowSegment(text: string, offset: number): boolean {
   return (
     isNonCjkShadowPointAt(text, codePointStart(text, offset - 1)) &&
     isNonCjkShadowPointAt(text, offset)
+  )
+}
+
+function cutsVoicedKana(text: string, end: number): boolean {
+  return (
+    end > 0 &&
+    end < text.length &&
+    /[\u3099\u309a]/u.test(text[end]!) &&
+    text.slice(end - 1, end + 1).normalize('NFC').length === 1
+  )
+}
+
+// Carry edge and offset bits through worker transfers and private spill files. The primary
+// text must stay verbatim for existing ASCII queries, snippets and ranking.
+export function cjkClippedEdges(text: string, start: number, end: number): number {
+  const left = codePointStart(text, start) < start ? start + 1 : start
+  const right = codePointStart(text, end)
+  const head = left > 0 && left < text.length && cutsNonCjkShadowSegment(text, left)
+  const tail = right > 0 && right < text.length && cutsNonCjkShadowSegment(text, right)
+  return (
+    (head ? 1 : 0) +
+    (tail ? 2 : 0) +
+    (left !== start ? 4 : 0) +
+    (right !== end ? 8 : 0) +
+    (cutsVoicedKana(text, end) ? 16 : 0)
   )
 }
 
@@ -58,6 +85,9 @@ export function cjkChunkBridge(text: string, cut: number, overlap: number): stri
   }
   while (end > cut && cutsNonCjkShadowSegment(text, end)) {
     end = codePointStart(text, end - 1)
+  }
+  if (cutsVoicedKana(text, end)) {
+    end--
   }
   return start < cut && end > cut ? text.slice(start, end) : undefined
 }
@@ -88,10 +118,19 @@ function splitCjkSegments(token: string): CjkSegment[] {
 }
 
 /** Emit overlapping bigrams plus trailing unigram for every CJK run inside mixed tokens. */
-export function cjkShadowText(text: string): string {
+export function cjkShadowText(text: string, clippedEdges = 0): string {
   if (!hasCjk(text)) {
     return ''
   }
+  // Only the shadow drops a split voicing base. The bridge owns the composed
+  // kana, and later primary rows keep their original ASCII cut points.
+  if (clippedEdges & 16) {
+    text = text.slice(0, -1)
+  }
+  // A primary cut may leave a lone surrogate outside the first or last mixed token.
+  // SQLite TEXT replaces those surrogates with U+FFFD when spilling.
+  const left = clippedEdges & 4 ? 1 : 0
+  const right = clippedEdges & 8 ? text.length - 1 : text.length
   const tokens: string[] = []
   MIXED_TOKEN.lastIndex = 0
   let match: RegExpExecArray | null
@@ -101,8 +140,15 @@ export function cjkShadowText(text: string): string {
       continue
     }
     const parts: string[] = []
-    for (const segment of splitCjkSegments(raw)) {
+    const segments = splitCjkSegments(raw)
+    for (const segment of segments) {
       if (segment.kind === 'other') {
+        if (
+          (match.index === left && segment === segments[0] && clippedEdges & 1) ||
+          (MIXED_TOKEN.lastIndex === right && segment === segments.at(-1) && clippedEdges & 2)
+        ) {
+          continue
+        }
         parts.push(segment.text)
         continue
       }

@@ -1,3 +1,4 @@
+import { CJK_SCHEDULE_PENDING_SQL } from '../storage/session-search-schema'
 import { SessionSearchToolPurge } from '../storage/session-search-tool-purge'
 import { readIndexGeneration } from '../storage/session-search-index-generation'
 import { parentPort } from 'node:worker_threads'
@@ -56,8 +57,13 @@ function snapshot(): Protocol.SessionSearchSnapshotRow[] {
   }
   const db = store.connection
   const observed = db.pragma('data_version', { simple: true })
-  db.exec('BEGIN')
+  // A downgraded writer can append again after the first repair. Consume
+  // pending messages and snapshot the forced reread cursors in one transaction.
+  db.exec('BEGIN IMMEDIATE')
   try {
+    if (db.prepare('SELECT 1 FROM cjk_unchecked_messages LIMIT 1').get()) {
+      db.exec(CJK_SCHEDULE_PENDING_SQL)
+    }
     const snapshot = rows()
     counts = store.stateCounts()
     db.exec('COMMIT')

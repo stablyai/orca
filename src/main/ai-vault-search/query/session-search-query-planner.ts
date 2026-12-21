@@ -149,9 +149,12 @@ export function phraseMatchExpression(
     }
   }
   const expression = phraseExpression(terms)
+  // Overlapping CJK bigrams in one shadow are not separate words in a phrase.
+  const adjacentCjk = terms.some((term, i) => i > 0 && hasCjk(term) && hasCjk(terms[i - 1]!))
+  const match = adjacentCjk ? `{user_text assistant_text tool_text}: ${expression}` : expression
   return {
-    match: expression,
-    scoped: scopedExpression(scope, expression),
+    match,
+    scoped: scope === 'all' ? match : scopedExpression(scope, expression),
     cjk: false
   }
 }

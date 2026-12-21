@@ -91,6 +91,17 @@ export class SessionSearchFileRecords {
     return this.cursorStmt.get(path) as SessionSearchFileCursor | undefined
   }
 
+  // Preserve the complete session until the reader can publish all replacement rows.
+  isCjkRepair(cursor?: SessionSearchFileCursor): boolean {
+    return (
+      cursor?.byte_offset === PARTIAL_FILE_CURSOR &&
+      cursor.session_row_id !== null &&
+      !!this.db
+        .prepare('SELECT 1 FROM cjk_rebuild_sessions WHERE id = ?')
+        .get(cursor.session_row_id)
+    )
+  }
+
   deleteFile(path: string): void {
     this.deleteFileStmt ??= this.db.prepare('DELETE FROM files WHERE path = ?')
     this.deleteFileStmt.run(path)
