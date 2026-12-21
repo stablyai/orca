@@ -41,12 +41,8 @@ export type StructuredLaunchPromptOptions = {
 }
 
 /** Share one staged-text send across launch callers; reserve the chat send slot at click so typed messages cannot overtake it before create. */
-export type StagedStructuredLaunchPrompt = {
+export type StagedStructuredLaunchPrompt = LaunchMessage & {
   sessionId: string
-  text: string
-  attachments?: LaunchMessage['attachments']
-  skills?: LaunchMessage['skills']
-  audioRefs?: LaunchMessage['audioRefs']
   prepare?: StructuredLaunchPromptOptions['preparePrompt']
   slot: StructuredAgentSessionReservedSend | null
   /** Its sender keeps the text if it comes back (notes), instead of the chat's composer. */

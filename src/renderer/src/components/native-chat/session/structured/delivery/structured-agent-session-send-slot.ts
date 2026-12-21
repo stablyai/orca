@@ -101,9 +101,7 @@ export type StructuredAgentSessionReservedSend = {
   legacy: () => void
   active: () => boolean
   prepare: (
-    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'> & {
-      audioRefs?: readonly ChatAttachmentSpan[]
-    }
+    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills' | 'audioRefs'>
   ) => boolean
   /** Sends it once the chat exists; null when the reservation was released or dropped meanwhile. */
   send: (target: RuntimeClientTarget) => StructuredAgentSessionSent | null

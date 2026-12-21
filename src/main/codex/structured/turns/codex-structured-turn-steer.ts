@@ -71,7 +71,6 @@ export async function steerCodexTurn(
       ? await input.admitFreshInput(enqueue, input.signal, 'steer')
       : enqueue(host.permissions?.appliedMode ?? host.permissions?.acquiredMode ?? 'ask')
     if (admission.kind !== 'sent') {
-      host.dispatchEchoes.disarm(input.clientMessageId)
       throw new StructuredAgentSessionInputNotAdmitted(
         undefined,
         admission.kind === 'acquire' ? admission.reason : 'permission'

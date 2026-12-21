@@ -117,11 +117,8 @@ export function pickedAudioFiles(
 }
 
 // A saved document alone is not a file grant. Keep the original staging scope separately.
-function savedDraftAudio(
-  scope: string,
-  draft: StoredNativeChatComposerDraft,
-  prior = draft.stagedAudio
-) {
+function savedDraftAudio(scope: string, draft: StoredNativeChatComposerDraft) {
+  const prior = draft.stagedAudio
   if (
     !structuredAgentSessionIdOfDraftScope(scope) ||
     !draft.document ||
@@ -181,8 +178,8 @@ export function checkDraftAudio(
 }
 
 export function withDraftAudio<T extends StoredNativeChatComposerDraft>(scope: string, record: T) {
-  const { stagedAudio, ...rest } = record
-  const paths = savedDraftAudio(scope, record, stagedAudio)
+  const { stagedAudio: _previous, ...rest } = record
+  const paths = savedDraftAudio(scope, record)
   return paths.length ? { ...rest, stagedAudio: { scope, paths } } : rest
 }
 
