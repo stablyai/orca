@@ -51,15 +51,16 @@ export class RuntimeTerminalWriter {
     payload: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
-    // Once any bytes went out, a later refusal or failure cannot take them back.
     let acknowledgedPrefix = false
-    const guardedOptions = {
-      ...options,
-      afterWrite: async (id: string): Promise<void> => {
-        acknowledgedPrefix = true
-        await options.afterWrite?.(id)
-      }
-    }
+    const guardedOptions = options.requireWriteSettlement
+      ? {
+          ...options,
+          afterWrite: async (id: string): Promise<void> => {
+            acknowledgedPrefix = true
+            await options.afterWrite?.(id)
+          }
+        }
+      : options
     try {
       const settlement = await this.writeActionWithinLimit(ptyId, action, payload, guardedOptions)
       return acknowledgedPrefix && settlement?.outcome === 'refused'
@@ -120,6 +121,10 @@ export class RuntimeTerminalWriter {
       try {
         await options.beforeWrite?.(ptyId, suffix)
       } catch (error) {
+        // The text already went out, so a caller that treats this as a refusal would type it twice.
+        if (text) {
+          return writeUnverifiable('partial_write', true)
+        }
         if (options.suffixFailureError) {
           throw new Error(options.suffixFailureError)
         }

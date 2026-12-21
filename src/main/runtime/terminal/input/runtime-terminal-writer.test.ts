@@ -40,3 +40,12 @@ it('reports a partial write, not a refusal, when the Enter is refused after the 
     )
   ).rejects.toThrow('terminal_guard_not_writable')
 })
+
+// Without settlement a caller only sees a throw; a quiet partial_write reads as a delivered send.
+it('throws when a later chunk fails without write settlement', async () => {
+  let writes = 0
+  const writer = new RuntimeTerminalWriter(() => ++writes === 1)
+  await expect(
+    writer.writeAction('pty', { text: 'x'.repeat(20 * 1024) }, '', { inputKind: 'orchestration' })
+  ).rejects.toThrow('terminal_not_writable')
+})
