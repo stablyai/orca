@@ -3,6 +3,7 @@ import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
+import { HealthPlaceholder } from './HealthPlaceholder'
 import { formatComputerName } from './QuiboTopBar'
 import type { QuiboClaudeLimits, QuiboComputerOption, QuiboSectionId } from './quibo-shell-types'
 
@@ -50,15 +51,23 @@ export function QuiboStatusBar({
           className={btnCls}
         >
           <span>
-            <Trans
-              i18n={i18n}
-              defaults={t(
-                'quibo.shell.statusBar.cpuUsed',
-                'Used <strong>{{percent}}%</strong> CPU'
-              )}
-              values={{ percent: health?.cpuPercent ?? 0 }}
-              components={{ strong }}
-            />
+            {health ? (
+              <Trans
+                i18n={i18n}
+                defaults={t(
+                  'quibo.shell.statusBar.cpuUsed',
+                  'Used <strong>{{percent}}%</strong> CPU'
+                )}
+                values={{ percent: health.cpuPercent }}
+                components={{ strong }}
+              />
+            ) : (
+              <Trans
+                i18n={i18n}
+                defaults={t('quibo.shell.statusBar.cpuPending', 'CPU <pending></pending>')}
+                components={{ pending: <HealthPlaceholder checking={healthChecking} /> }}
+              />
+            )}
           </span>
         </button>
         {claudeLimits.fiveHourPercent !== null ? (

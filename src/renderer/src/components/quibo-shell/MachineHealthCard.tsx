@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
 import { computerDotClass } from './quibo-computer-connection'
 import type { QuiboClaudeLimits, QuiboComputerOption } from './quibo-shell-types'
+import { HealthPlaceholder, WorkersPlaceholder } from './HealthPlaceholder'
 import { formatComputerName } from './QuiboTopBar'
 
 function HealthBar({
@@ -11,7 +12,7 @@ function HealthBar({
   percent
 }: {
   label: string
-  value: string
+  value: React.ReactNode
   percent: number
 }): React.JSX.Element {
   const clamped = Math.max(0, Math.min(100, percent))
@@ -54,7 +55,7 @@ export type MachineHealthCardProps = {
 export function MachineHealthCard({
   computer,
   health,
-  healthChecking,
+  healthChecking = false,
   claudeLimits,
   onSelectMachine
 }: MachineHealthCardProps): React.JSX.Element {
@@ -104,37 +105,43 @@ export function MachineHealthCard({
         <HealthBar
           label={t('quibo.shell.health.cpu', 'CPU')}
           value={
-            health
-              ? health.loadAvg1m !== undefined
-                ? t(
-                    'quibo.shell.health.cpuLoad',
-                    '{{percent}}% · load {{load1m}} / {{load5m}} / {{load15m}}',
-                    {
-                      percent: cpuPct,
-                      load1m: health.loadAvg1m.toFixed(2),
-                      load5m: (health.loadAvg5m ?? 0).toFixed(2),
-                      load15m: (health.loadAvg15m ?? 0).toFixed(2)
-                    }
-                  )
-                : `${cpuPct}%`
-              : '—'
+            health ? (
+              health.loadAvg1m !== undefined ? (
+                t(
+                  'quibo.shell.health.cpuLoad',
+                  '{{percent}}% · load {{load1m}} / {{load5m}} / {{load15m}}',
+                  {
+                    percent: cpuPct,
+                    load1m: health.loadAvg1m.toFixed(2),
+                    load5m: (health.loadAvg5m ?? 0).toFixed(2),
+                    load15m: (health.loadAvg15m ?? 0).toFixed(2)
+                  }
+                )
+              ) : (
+                `${cpuPct}%`
+              )
+            ) : (
+              <HealthPlaceholder checking={healthChecking} />
+            )
           }
           percent={cpuPct}
         />
         <HealthBar
           label={t('quibo.shell.health.memory', 'Memory')}
           value={
-            health
-              ? t(
-                  'quibo.shell.health.memoryUsage',
-                  '{{used}} / {{total}} GB · {{freePercent}}% free',
-                  {
-                    used: health.memoryUsedGb,
-                    total: health.memoryTotalGb,
-                    freePercent: health.memoryFreePercent
-                  }
-                )
-              : '—'
+            health ? (
+              t(
+                'quibo.shell.health.memoryUsage',
+                '{{used}} / {{total}} GB · {{freePercent}}% free',
+                {
+                  used: health.memoryUsedGb,
+                  total: health.memoryTotalGb,
+                  freePercent: health.memoryFreePercent
+                }
+              )
+            ) : (
+              <HealthPlaceholder checking={healthChecking} />
+            )
           }
           percent={memPct}
         />
@@ -219,10 +226,14 @@ export function MachineHealthCard({
 
       <div className="mt-auto flex items-center justify-between border-t border-[#1c1c20] pt-3 font-mono text-[11px] text-[#6e6e77]">
         <span>
-          {t('quibo.shell.health.workerSlots', 'Workers: {{active}} / {{max}} slots', {
-            active: health?.workerSlotsActive ?? 0,
-            max: health?.workerSlotsMax ?? 5
-          })}
+          {health ? (
+            t('quibo.shell.health.workerSlots', 'Workers: {{active}} / {{max}} slots', {
+              active: health.workerSlotsActive,
+              max: health.workerSlotsMax
+            })
+          ) : (
+            <WorkersPlaceholder checking={healthChecking} />
+          )}
         </span>
         <span>
           {health?.engineOnline

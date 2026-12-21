@@ -314,6 +314,7 @@ export function QuiboShell({
             onSelectSection={state.setSection}
             onSelectProject={handleSelectProject}
             health={state.health}
+            healthChecking={state.healthChecking}
             lastSyncedAt={state.lastSyncedAt}
             runningSessionsCount={sessionTabs.length}
             openTasksCount={state.activeOrg?.openTasksCount ?? 0}

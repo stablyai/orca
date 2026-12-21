@@ -7,6 +7,7 @@ import type {
   QuiboOrgSummary,
   QuiboProjectSummary
 } from '../../../../shared/quibo/control-room-types'
+import { WorkersPlaceholder } from './HealthPlaceholder'
 import type { QuiboSectionId } from './quibo-shell-types'
 
 type QuiboSidebarProps = {
@@ -17,6 +18,7 @@ type QuiboSidebarProps = {
   onSelectSection: (section: QuiboSectionId) => void
   onSelectProject: (projectId: string) => void
   health: QuiboMachineHealth | null
+  healthChecking: boolean
   lastSyncedAt: number | null
   runningSessionsCount: number
   openTasksCount: number
@@ -43,6 +45,7 @@ export function QuiboSidebar({
   onSelectSection,
   onSelectProject,
   health,
+  healthChecking,
   lastSyncedAt,
   runningSessionsCount,
   openTasksCount
@@ -195,10 +198,14 @@ export function QuiboSidebar({
 
       <div className="flex items-center justify-between border-t border-[#1c1c20] px-3.5 py-2.5 font-mono text-[11px] text-[#6e6e77]">
         <span>
-          {t('quibo.shell.sidebar.workers', 'Workers: {{active}} / {{max}}', {
-            active: health?.workerSlotsActive ?? agentsCount,
-            max: health?.workerSlotsMax ?? 5
-          })}
+          {health ? (
+            t('quibo.shell.sidebar.workers', 'Workers: {{active}} / {{max}}', {
+              active: health.workerSlotsActive,
+              max: health.workerSlotsMax
+            })
+          ) : (
+            <WorkersPlaceholder checking={healthChecking} />
+          )}
         </span>
         <span>{syncedLabel(t, lastSyncedAt)}</span>
       </div>

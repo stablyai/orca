@@ -36396,7 +36396,9 @@
         "topCpu": "Top CPU",
         "claudeFiveHour": "Claude 5h limit",
         "claudeWeekly": "Claude weekly limit",
-        "workerSlots": "Workers: {{active}} / {{max}} slots"
+        "workerSlots": "Workers: {{active}} / {{max}} slots",
+        "unavailable": "Unavailable",
+        "workersPending": "Workers: <pending></pending>"
       },
       "engine": {
         "online": "Engine online",
@@ -36511,7 +36513,8 @@
         "notionOff": "Notion off",
         "openAgents": "Open Agents terminal",
         "agents_one": "{{count}} agent",
-        "agents_other": "{{count}} agents"
+        "agents_other": "{{count}} agents",
+        "cpuPending": "CPU <pending></pending>"
       },
       "tasks": {
         "previewError": "Could not load this ticket preview right now. Try refreshing.",
