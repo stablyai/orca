@@ -117,4 +117,15 @@ describe('web browser file upload', () => {
 
     expect(sources.map((source) => source.status)).toEqual(['skipped', 'staged', 'skipped'])
   })
+
+  it('refuses a file over the per-file remote import limit before any byte is sent', async () => {
+    const huge = new File(['x'], 'disk.img')
+    Object.defineProperty(huge, 'size', { value: 3 * 1024 * 1024 * 1024 })
+    const [token] = holdBrowserAttachmentFiles([huge])
+
+    const { sources } = await stageBrowserFilesForRuntimeUpload({ sourcePaths: [token!] })
+
+    expect(sources[0]).toMatchObject({ status: 'failed' })
+    expect(mocks.callEnvironmentEnvelope).not.toHaveBeenCalled()
+  })
 })

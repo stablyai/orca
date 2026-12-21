@@ -1,8 +1,4 @@
-import {
-  formatByteCeiling,
-  REMOTE_IMPORT_MAX_FILE_BYTES,
-  REMOTE_IMPORT_MAX_TOTAL_BYTES
-} from '../../runtime-transfers/runtime-import-limits'
+import { describeRemoteImportBudgetExcess } from '../../runtime-transfers/runtime-import-limits'
 import { constants } from 'node:fs'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { classifyImportSource } from './filesystem-import-source-stat'
@@ -211,17 +207,9 @@ function assertRemoteUploadBudget(
   fileBytes: number,
   totalBytes: number
 ): void {
-  if (fileBytes > REMOTE_IMPORT_MAX_FILE_BYTES) {
-    throw new Error(
-      `'${displayName}' is ${formatByteCeiling(fileBytes)}, over the ` +
-        `${formatByteCeiling(REMOTE_IMPORT_MAX_FILE_BYTES)} per-file remote import limit`
-    )
-  }
-  if (totalBytes > REMOTE_IMPORT_MAX_TOTAL_BYTES) {
-    throw new Error(
-      `This import is ${formatByteCeiling(totalBytes)}, over the ` +
-        `${formatByteCeiling(REMOTE_IMPORT_MAX_TOTAL_BYTES)} total remote import limit`
-    )
+  const excess = describeRemoteImportBudgetExcess(displayName, fileBytes, totalBytes)
+  if (excess) {
+    throw new Error(excess)
   }
 }
 

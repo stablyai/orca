@@ -15,6 +15,17 @@ function getLocalDownloadName(destinationPath: string, platform: NodeJS.Platform
 export function showDownloadedFileToast(destinationPath: string): void {
   // POSIX allows backslashes in filenames; only Windows treats them as separators.
   const savedName = getLocalDownloadName(destinationPath, window.api.platform.get().platform)
+  // The browser may still decline or fail the save, and this page cannot open the result.
+  if (isWebClientLocation()) {
+    toast.success(
+      translate(
+        'auto.components.right.sidebar.FileExplorerRow.downloadHandedToBrowser',
+        "Sent '{{value0}}' to your browser",
+        { value0: savedName }
+      )
+    )
+    return
+  }
   const message = translate(
     'auto.components.right.sidebar.FileExplorerRow.bce4d4e44f',
     "Downloaded '{{value0}}'",
@@ -22,11 +33,6 @@ export function showDownloadedFileToast(destinationPath: string): void {
       value0: savedName
     }
   )
-  // The browser owns the saved file; this page cannot open it.
-  if (isWebClientLocation()) {
-    toast.success(message)
-    return
-  }
   toast.success(message, {
     action: {
       label: translate('auto.components.right.sidebar.FileExplorerRow.1a3df04ae1', 'Open'),

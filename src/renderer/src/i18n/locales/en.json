@@ -17139,7 +17139,8 @@
             "revealInFinder": "Reveal in Finder",
             "openContainingFolder": "Open Containing Folder",
             "revealInFileExplorer": "Reveal in File Explorer",
-            "uploadFiles": "Upload Files…"
+            "uploadFiles": "Upload Files…",
+            "downloadHandedToBrowser": "Sent '{{value0}}' to your browser"
           },
           "FileExplorerToolbar": {
             "d238264654": "Show Git Ignored Files",

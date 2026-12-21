@@ -1,3 +1,4 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { openWslHostFileInPlace, wslHostDefaultAppOwner } from './runtime-file-wsl-host-open'
 import { basename } from '@/lib/path'
@@ -49,6 +50,10 @@ export async function openRuntimeFileWithDefaultApp(
   const openedInPlace = await openWslHostFileInPlace(source)
   if (openedInPlace !== null) {
     return openedInPlace
+  }
+  // A browser tab has no default app to hand a copy to, so downloading first would only leave a stray file.
+  if (isWebClientLocation()) {
+    return false
   }
   const download = await downloadRuntimeFileToClient(source)
   if (!isCurrent()) {

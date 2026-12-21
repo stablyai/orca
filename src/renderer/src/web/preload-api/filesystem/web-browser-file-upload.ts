@@ -4,6 +4,7 @@ import {
   isBrowserDirectoryFile,
   readBrowserAttachmentFile
 } from '@/lib/files/drop/browser-attachment-files'
+import { describeRemoteImportBudgetExcess } from '../../../../../shared/file-import/remote-import-limits'
 import { FILE_BYTES_WRITE_CHUNK_BYTES } from '../../../../../shared/file-write/file-bytes-write'
 import type {
   RuntimeUploadFileStreamRequest,
@@ -18,6 +19,7 @@ const UPLOAD_CHUNK_TIMEOUT_MS = 30_000
 export function stageBrowserFilesForRuntimeUpload(args: {
   sourcePaths: string[]
 }): Promise<StageRuntimeUploadResult> {
+  let totalBytes = 0
   return Promise.resolve({
     sources: args.sourcePaths.map((sourcePath): StagedRuntimeUploadSource => {
       if (!isBrowserAttachmentFileToken(sourcePath)) {
@@ -31,6 +33,15 @@ export function stageBrowserFilesForRuntimeUpload(args: {
       if (isBrowserDirectoryFile(file) || file.name.includes('\\')) {
         return { sourcePath, status: 'skipped', reason: 'unsupported' }
       }
+      const overBudget = describeRemoteImportBudgetExcess(
+        file.name,
+        file.size,
+        totalBytes + file.size
+      )
+      if (overBudget) {
+        return { sourcePath, status: 'failed', reason: overBudget }
+      }
+      totalBytes += file.size
       return {
         sourcePath,
         status: 'staged',
