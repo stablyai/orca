@@ -26,10 +26,7 @@ import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import type { BridgeClearableRouteParam } from '../bridge/page-lifecycle/bridge-route-update'
 import type { BridgeSafeAreaInsets } from '../bridge/page-geometry/bridge-safe-area-insets'
 import type { BridgeFoldDivision } from '../bridge/page-geometry/bridge-fold-division'
-import {
-  sameChatDismissZone,
-  type BridgeChatDismissZone
-} from '../bridge/page-geometry/bridge-chat-dismiss-zone'
+import { sameChatDismissZone } from '../bridge/page-geometry/bridge-chat-dismiss-zone'
 import type { BridgeHapticsKind } from '../bridge/native-capabilities/bridge-haptics-notify'
 import { sharedAgentBridgeRoutes } from '../../bots/shared-agents/shared-agent-call-routing'
 import { phoneSharedAgents } from '../../bots/shared-agents/phone-shared-agents'
@@ -58,6 +55,7 @@ class BridgeViewGoneError extends Error {
 type MountedView = { sessionId: string; handle: OrcaMobileWebShellViewHandle }
 type MountedHost = { sessionId: string; host: BridgeHost }
 type EstablishedBack = { sessionId: string; back: BridgeSessionBack }
+type DismissZone = Parameters<typeof sameChatDismissZone>[0]
 
 export type MobileWebShellBridgeMessageEvent = {
   readonly nativeEvent: MobileWebShellBridgeMessagePayload
@@ -160,8 +158,9 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
   const clientIdRef = useRef(clientId)
   const clientRef = useRef(client)
   const [framesWithoutHost] = useState(createPageFramesWithoutHost)
-  const [dismiss, setDismiss] = useState<[string, BridgeChatDismissZone | null] | null>(null)
+  const [dismiss, setDismiss] = useState<[string, DismissZone] | null>(null)
   const interactiveDragRef = useRef(false)
+  const ios = Platform.OS === 'ios'
   // Update refs on every commit before host construction; native frames may arrive before passive effects.
   useLayoutEffect(() => {
     argsRef.current = args
@@ -220,29 +219,33 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
         }
       }),
       ...latestBridgeCallbacks(argsRef),
-      onChatDismissZone:
-        Platform.OS === 'ios'
-          ? (z) =>
-              setDismiss((c) =>
-                c?.[0] === sessionId && sameChatDismissZone(c[1], z) ? c : [sessionId, z]
-              )
-          : undefined
+      onChatDismissZone: ios
+        ? (z) =>
+            setDismiss((c) =>
+              c?.[0] === sessionId && sameChatDismissZone(c[1], z) ? c : [sessionId, z]
+            )
+        : undefined
     })
     hostRef.current = { sessionId, host }
     // Reset host-owned drop totals on rebuild so a new lower count cannot look like frames being recovered.
     latest.onBinaryFramesDropped(0)
     framesWithoutHost.replayReady(sessionId, host)
     return () => {
-      if (interactiveDragRef.current) {
-        interactiveDragRef.current = false
-        setInteractiveKeyboardDragActive(false)
-      }
       // Capture Back before disposal so the next host for this document inherits it.
       establishedBackRef.current = { sessionId, back: host.readSessionBack() }
       hostRef.current = null
       host.dispose()
     }
   }, [buildId, client, framesWithoutHost, sessionId, snapshot])
+
+  useLayoutEffect(() => {
+    return () => {
+      if (sessionId !== null && interactiveDragRef.current) {
+        interactiveDragRef.current = false
+        setInteractiveKeyboardDragActive(false)
+      }
+    }
+  }, [sessionId])
 
   useEffect(() => {
     const mounted = hostRef.current
@@ -343,15 +346,14 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       const mounted = hostRef.current
       return mounted !== null && mounted.sessionId === sessionId && mounted.host.sendBack()
     }, [sessionId]),
-    chatDismissProps:
-      Platform.OS === 'ios'
-        ? {
-            chatDismissZone: dismiss?.[0] === sessionId ? dismiss[1] : null,
-            onInteractiveKeyboardDragChange: (e) => {
-              interactiveDragRef.current = e.nativeEvent.active
-              setInteractiveKeyboardDragActive(e.nativeEvent.active)
-            }
+    chatDismissProps: ios
+      ? {
+          chatDismissZone: dismiss?.[0] === sessionId ? dismiss[1] : null,
+          onInteractiveKeyboardDragChange: (e) => {
+            interactiveDragRef.current = e.nativeEvent.active
+            setInteractiveKeyboardDragActive(e.nativeEvent.active)
           }
-        : undefined
+        }
+      : undefined
   }
 }
