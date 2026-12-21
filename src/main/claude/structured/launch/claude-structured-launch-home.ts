@@ -1,9 +1,9 @@
-import { join } from 'node:path'
 import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
+import { joinClaudeProjectsPath } from '../../../native-chat/transcript-discovery/session-file-resolver-claude-probe'
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
 
 /** Follow the current account selection and pin its environment for this launch. */
@@ -28,7 +28,7 @@ async function claudeTranscriptExists(input: {
   cwdBucketOnly?: boolean
 }): Promise<boolean> {
   const path = await resolveSessionFilePath('claude', input.providerSessionId, {
-    claudeProjectsDir: join(input.claudeConfigDir, 'projects'),
+    claudeProjectsDir: joinClaudeProjectsPath(input.claudeConfigDir, 'projects'),
     cwd: input.cwd,
     cwdBucketOnly: input.cwdBucketOnly
   })

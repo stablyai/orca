@@ -1302,7 +1302,8 @@
         "gitBlameToggleDescription": "See who last changed the current line and when. Click to open the commit.",
         "antigravityToggleDescription": "Subscription usage for the active workspace.",
         "deepseekToggleDescription": "Prepaid API balance.",
-        "copilotToggleDescription": "AI credits remaining on your Copilot CLI account."
+        "copilotToggleDescription": "AI credits remaining on your Copilot CLI account.",
+        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI."
       },
       "menuBarIcon": {
         "description": "Access Orca and check activity from the macOS menu bar.",
@@ -1559,6 +1560,7 @@
         "neverHeading_one": "Never saved for {{count}} site",
         "neverHeading_other": "Never saved for {{count}} sites",
         "removeNever": "Remove",
+        "importBlockedByTeam": "Password import is turned off by your team.",
         "importFailed": "Could not import passwords",
         "importDuplicates": "{{count}} already saved",
         "importConflicts": "{{count}} kept because a different password is saved",
@@ -2647,6 +2649,14 @@
         "hooksStillPresent": "Orca hooks are still in this file.",
         "otherBuildUsesHooks": "{{otherBuild}} still uses these hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} still uses them.",
+        "daemonsUnverified": "Could not verify which terminal daemons are running.",
+        "daemonStopUnconfirmed": "Could not confirm that the terminal background process stopped.",
+        "daemonReplaced": "A different terminal daemon started. Review the uninstall plan again.",
+        "retiredMacServiceStopUnconfirmed": "Could not confirm that the retired macOS terminal service stopped.",
+        "daemonStillRunning": "The terminal background process is still running.",
+        "macServicePidUnverified": "Could not verify the macOS terminal service PID",
+        "macServicesTooMany": "Too many macOS terminal services to recover safely",
+        "macServiceReleaseFailed": "Could not release the macOS terminal service.",
         "stillInstalledUnits": "Still installed: {{units}}",
         "stillUsedByAgents": "Still used by {{names}}.",
         "unverifiedDaemon": "Orca could not verify the process ID. Stop the terminal background process manually."
@@ -7583,7 +7593,8 @@
             "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} reset",
             "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} resets",
             "claudeLimitResetsAvailable_one": "{{count}} reset available",
-            "claudeLimitResetsAvailable_other": "{{count}} resets available"
+            "claudeLimitResetsAvailable_other": "{{count}} resets available",
+            "mistralVibeUsageMenu": "Mistral Vibe Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -7817,7 +7828,13 @@
             },
             "rateLimitResetsAvailable_one": "{{count}} reset available",
             "rateLimitResetsAvailable_other": "{{count}} resets available",
-            "remoteOwnerManagedByDesktop": "Accounts for {{server}} are managed by its host desktop."
+            "remoteOwnerManagedByDesktop": "Accounts for {{server}} are managed by its host desktop.",
+            "mistralVibe": {
+              "refresh": {
+                "label": "Run Vibe to refresh",
+                "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH Host"
@@ -12982,7 +12999,11 @@
                 "github": "github",
                 "aic": "ai credits"
               }
-            }
+            },
+            "mistralVibeUsage": "Mistral Vibe usage",
+            "mistralVibeUsageDescription": "Show the Mistral Vibe monthly budget in the status bar.",
+            "mistral": "mistral",
+            "vibe": "vibe"
           }
         },
         "auto": {
@@ -24230,7 +24251,22 @@
         "percentLabel": "Context {{percent}}% used",
         "title": "Context",
         "estimated": "Estimated from the last response.",
-        "deferredNote": "Loaded on demand. Not counted in the used total."
+        "deferredNote": "Loaded on demand. Not counted in the used total.",
+        "categories": {
+          "systemPrompt": "System prompt",
+          "systemTools": "System tools",
+          "deferredSystemTools": "System tools (deferred)",
+          "mcpTools": "MCP tools",
+          "deferredMcpTools": "MCP tools (deferred)",
+          "mcpInstructions": "MCP instructions",
+          "customAgents": "Custom agents",
+          "memoryFiles": "Memory files",
+          "skills": "Skills",
+          "messages": "Messages",
+          "autocompactBuffer": "Autocompact buffer",
+          "compactBuffer": "Compact buffer",
+          "freeSpace": "Free space"
+        }
       },
       "contextMenu": {
         "copyOrcaSessionId": "Copy Orca Session ID",
@@ -25474,6 +25510,7 @@
         "draftOnly": "Notes go to your draft. Nothing is sent.",
         "savedToDraft": "Video notes saved to draft",
         "closeAdds": "Added to your message when you close",
+        "copyToRecover": "Copy notes, paste them somewhere safe, then Discard to close.",
         "closeAndAdd": "Close and add notes to message",
         "captureFailed": "Couldn’t capture this frame. Pin again to retry.",
         "openInEditor": "Open in editor",
@@ -25559,6 +25596,9 @@
           "hostUnreachable": "Orca couldn't confirm this chat's host can save names. Try again once it's connected.",
           "windowOnly": "Renamed in this window only",
           "windowOnlyUnavailable": "Saving chat names isn't available on this host or the Orca versions are incompatible, so other windows and devices keep the old name."
+        },
+        "chatTab": {
+          "newChat": "New Chat"
         }
       }
     },
@@ -26982,7 +27022,8 @@
         "ghostHostLine": "{{host}} is no longer a saved host. Its files stay on it.",
         "disconnectedHostLine": "{{host}} isn’t connected. Its files stay on the host.",
         "filesStayLine": "Its files stay on {{host}}.",
-        "removing": "Removing…"
+        "removing": "Removing…",
+        "wslOfflineLine": "{{name}} has files in {{distro}}, which Orca no longer opens from Windows. Orca stops its terminals and forgets it, leaving every file where it is."
       }
     },
     "notes": {
@@ -27348,6 +27389,9 @@
     },
     "pull": {
       "pending": "Pulling…"
+    },
+    "summaryOnly": {
+      "viewOnProvider": "Detailed checks and comments are available on {{provider}}."
     }
   },
   "newWorkspace": {
@@ -27361,7 +27405,8 @@
       "selected_other": "{{count}} of {{total}}",
       "selected_one": "{{count}} of {{total}}",
       "selected": "{{count}} of {{total}}"
-    }
+    },
+    "memberOnOtherFilesystem": "“{{member}}” is on {{memberPlace}}, but this workspace’s folder is on {{rootPlace}}, where its checkout would not work. Choose a workspace folder on {{memberPlace}} in this project’s settings, or leave “{{member}}” out, then try again."
   },
   "sourceControl": {
     "sectionAgentStarted": "Started in {{value0}}",
@@ -28605,6 +28650,27 @@
       "unsupportedSignIn": "Usage shows only for Google sign-ins",
       "oldAgy": "Update agy to read this account's usage",
       "notReadInactive": "Updates when this account is active"
+    },
+    "mistralVibe": {
+      "title": "Mistral Vibe",
+      "description": "Shows your monthly Vibe Code budget using the same sign-in as the vibe CLI.",
+      "docs": "Vibe CLI docs",
+      "loading": "Loading…",
+      "signedIn": "Signed in",
+      "disabled": "Usage tracking is off. Enable Mistral Vibe and its status bar item to see usage.",
+      "notSignedIn": "Not signed in to Mistral Vibe",
+      "signInHint": "Run vibe and sign in or set MISTRAL_API_KEY on the host, then refresh usage.",
+      "refresh": "Refresh usage",
+      "monthlyTitle": "Monthly budget used",
+      "resets": "Resets {{when}}",
+      "searchTitle": "Mistral Vibe Usage",
+      "searchDescription": "Monthly Vibe Code budget from the vibe CLI sign-in or MISTRAL_API_KEY.",
+      "source": {
+        "env": "API key from MISTRAL_API_KEY",
+        "dotenv": "API key from the Vibe .env file",
+        "keyring": "API key saved by Vibe in the system keyring",
+        "oidc": "Vibe browser sign-in"
+      }
     }
   },
   "fileSearch": {
@@ -29562,6 +29628,10 @@
       "remove": "Remove from Orca…",
       "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
       "driveRefusal": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
+      "driveProjectRefusal": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.",
+      "hostRefusal": "Orca on the host computer can't open this workspace while {{distro}} is offline there. Remove it from Orca on that computer.",
+      "workspaceTitle": "Offline: inside {{distro}}",
+      "workspaceWhy": "Orca no longer opens folders inside WSL from Windows. Remove it from Orca (its files stay in WSL), or open it from a WSL terminal.",
       "folderRestartWhy": "WSL hosts are off. Restart Orca to open these folder workspaces from Windows again, or remove them from Orca. Your files stay where they are.",
       "restartWhy": "WSL hosts are off. Restart Orca to open this project from Windows again, or remove it from Orca. Your files stay where they are.",
       "folderWsl1": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move these folder workspaces to its host, or remove them from Orca.",
@@ -31224,7 +31294,7 @@
         "copyLink": "Copy link",
         "linkUntil": "(works once, until {{time}}).",
         "linkOnce": "(works once).",
-        "tryIt": "Try it in any channel or DM",
+        "tryIt": "Mention @{{name}} in any channel or DM",
         "preview": {
           "label": "Mention @{{name}} in Slack to ask it.",
           "now": "now",
@@ -31529,14 +31599,6 @@
       "mentionLabelChat": "Mentioned bot: {{name}}, chat"
     },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
-    "agentSwitch": {
-      "title": "Switch {{name}} to {{agent}}?",
-      "description": "{{name}}'s Home Chat starts fresh on {{agent}}. The current conversation stays in history.",
-      "kept": "Kept: soul, memory, automations, connectors",
-      "notKept": "Not kept: the current conversation",
-      "threads": "Slack threads with an existing Orca chat keep that chat's agent",
-      "action": "Switch to {{agent}}"
-    },
     "avatar": {
       "intake": {
         "tooBig": "That image is over 10 MB.",
@@ -34233,7 +34295,12 @@
         "pick": "Assignee: {{name}}",
         "paused": "Paused"
       },
-      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again.",
+      "search": {
+        "label": "Search items",
+        "placeholder": "Search items…",
+        "noMatches": "No items match “{{query}}”."
+      }
     },
     "search": {
       "open": "Search bots",
@@ -34982,7 +35049,7 @@
     "homeAgentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
       "action": "Switch to {{agent}}",
-      "body": "This chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change."
+      "body": "Home Chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change."
     },
     "chatAgentSwitch": {
       "thisChatOnly": "This chat only",
@@ -36009,6 +36076,10 @@
   },
   "projectSetup": {
     "absolutePath": "Project path must be an absolute path",
+    "folderDoesNotExist": "Folder does not exist: {{path}}. Choose an existing folder.",
+    "pathNotFolder": "Path is not a folder: {{path}}. Choose a folder instead.",
+    "sourceIdentityUnconfirmed": "Could not confirm the project identity on the source host.",
+    "folderInaccessible": "Cannot access folder: {{path}}. Check its permissions and try again.",
     "folderAlreadyLinked": "This folder is already linked to another project.",
     "folderRequired": "A folder project must link to a folder on the selected host.",
     "ambiguousSourceFolder": "Cannot identify a unique source folder. Select the project again.",

@@ -42,7 +42,7 @@ import {
   type PreparedCodexResumeHome
 } from './codex-resume'
 import { inheritOmpLaunchEnvironment } from './omp-launch-environment'
-import { promoteAgentTeamsShimPath } from './path'
+import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from './path'
 import type { GetSelectedCodexHomePath } from './types'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 
@@ -242,7 +242,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   }
   const wslDistro = target.runtime === 'wsl' ? args.expectedWslDistro : null
   // Preserve caller environment for reused renderer/split requests.
-  const env = { ...baseEnv }
+  const env = createPtyHostBaseEnv(baseEnv, isWsl || target.runtime === 'wsl')
   try {
     await inheritOmpLaunchEnvironment(env, { isWsl, launchAgent: args.launchAgent, launchCommand })
     await awaitWslAgentPluginGuestReadiness({

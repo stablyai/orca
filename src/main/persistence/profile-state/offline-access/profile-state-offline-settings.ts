@@ -147,6 +147,8 @@ export function updateAgentHookSettingsInProfileState(
       showPluginsButton: _showPluginsButton,
       // Same for card v2: the loader keeps an existing profile on its saved style without a choice.
       experimentalWorktreeCardV2: _experimentalWorktreeCardV2,
+      // Same for bot workspace cleanup: the loader keeps it off for an existing profile without a choice.
+      workspaceCleanupPolicy: _workspaceCleanupPolicy,
       ...settingsDefaults
     } = defaults.settings
     // Every commit bumps the revision, so revision 0 is a never-written profile; the

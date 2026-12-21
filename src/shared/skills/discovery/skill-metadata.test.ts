@@ -71,6 +71,12 @@ describe('skill frontmatter', () => {
     )
   })
 
+  it('keeps a #-leading wrapped line inside an open quoted description', () => {
+    expect(skillDescription('"Triages issues like\n  #12 and #34."')).toBe(
+      'Triages issues like #12 and #34.'
+    )
+  })
+
   it.each([
     {
       scenario: 'an inline comment after first-line plain scalars',
