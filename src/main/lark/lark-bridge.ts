@@ -130,6 +130,30 @@ export class LarkBridge {
     this.drainer.clearApp(appId)
   }
 
+  async disconnectApp(appId: string): Promise<void> {
+    const seam = this.deps.seam()
+    const slots = [...this.turnUi.turns.values()].flat().filter((slot) => slot.accountId === appId)
+    const conversations = new Map(slots.map((slot) => [slot.externalId, slot]))
+    for (const [externalId, slot] of conversations) {
+      const parsed = parseLarkConversationExternalId(externalId)
+      if (seam && parsed) {
+        await seam
+          .cancel(
+            this.deps.host(),
+            { source: 'lark', externalId },
+            `disconnect_${appId}_${this.now()}`,
+            slot.turnId
+          )
+          .catch(() => undefined)
+        seam.goneChats.release({ source: 'lark', externalId })
+      }
+    }
+    for (const slot of slots) {
+      await this.turnUi.retireSlot(slot)
+    }
+    await this.drainer.discardApp(appId)
+  }
+
   drainReplies = (onlyAppId?: string): Promise<void> => this.drainer.drain(onlyAppId)
 
   sendFiles = (externalId: string, replyId: string, files: readonly OutboundFileItem[]) =>

@@ -221,6 +221,7 @@ export class LarkHostService {
   }
 
   async disconnectApp(appId: string, options: { deleteCredentials?: boolean } = {}): Promise<void> {
+    await this.bridge.disconnectApp(appId)
     this.teardownAppMemory(appId)
     if (options.deleteCredentials) {
       await this.credentialStore.deleteApp(appId)

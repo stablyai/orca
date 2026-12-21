@@ -64,6 +64,15 @@ function createDrainer(
 }
 
 describe('LarkReplyDrainer', () => {
+  it('discards filled replies when an app is explicitly disconnected', async () => {
+    const { drainer, sent, store } = createDrainer([quietRow(0), quietRow(1)])
+
+    await drainer.discardApp(APP)
+
+    expect(sent).toEqual(new Set([sentKey('d0000'), sentKey('d0001')]))
+    store.close()
+  })
+
   it('keeps draining past the first page of owed rows in one drain call', async () => {
     const { drainer, sent, store } = createDrainer(
       Array.from({ length: 60 }, (_, i) => quietRow(i))

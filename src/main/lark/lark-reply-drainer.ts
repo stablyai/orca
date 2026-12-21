@@ -80,6 +80,29 @@ export class LarkReplyDrainer {
     )
   }
 
+  /** Drops filled replies for an explicitly disconnected app instead of replaying them later. */
+  async discardApp(appId: string): Promise<void> {
+    const journal = this.deps.replyJournal?.() ?? null
+    if (!journal) {
+      return
+    }
+    const account = larkReplyAccount(appId)
+    let after: string | null = null
+    for (;;) {
+      const page = await journal.readOwed(account, after, OUTBOX_PAGE_SIZE)
+      if (page.length === 0) {
+        return
+      }
+      await journal.sent(
+        page.map(({ account: rowAccount, deliveryId }) => ({ account: rowAccount, deliveryId }))
+      )
+      after = page.at(-1)?.deliveryId ?? after
+      if (page.length < OUTBOX_PAGE_SIZE) {
+        return
+      }
+    }
+  }
+
   async drain(onlyAppId?: string): Promise<void> {
     const journal = this.deps.replyJournal?.() ?? null
     if (!journal) {
