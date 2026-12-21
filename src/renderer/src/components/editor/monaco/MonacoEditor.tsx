@@ -1,7 +1,7 @@
 import React, { useCallback, useRef, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import Editor from '@monaco-editor/react'
 import type { editor, IRange } from 'monaco-editor'
-import type { MarkdownDocument } from '../../../../../shared/file-listing/file-document'
+import type { MonacoEditorProps } from './monaco-editor-props'
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -16,10 +16,7 @@ import { buildFileEditorWordWrapOptions } from './file-editor-word-wrap-options'
 import { resolveFileEditorMinimapEnabled } from '../../../../../shared/editor/editor-typography'
 import { toEditorModelUri } from '../model-lifetime/identity/editor-model-uri'
 import { getEditorModelOwnerKey } from '../model-lifetime/identity/editor-model-owner'
-import {
-  NO_RESOURCE_EVIDENCE,
-  type WorkspaceResource
-} from '@/lib/workspace/ownership/workspace-copy-owner'
+import { NO_RESOURCE_EVIDENCE } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { getMonacoAutoHeightForContent, isMonacoAutoHeightCapped } from './monaco-auto-height'
 import { monacoFindOptions } from './monaco-find-options'
 import { MONACO_CARD_INSET_CLASS, MONACO_TOP_PADDING } from './monaco-surface-insets'
@@ -47,36 +44,11 @@ import { useEditorModelRekeyCarry } from '../model-lifetime/identity/editor-mode
 import { useUnownedEditorModelDisposal } from '../model-lifetime/retention/use-unowned-editor-model-disposal'
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { useTranslate } from '@/i18n/use-translate'
+import { ScriptDebugger } from './ScriptDebugger'
+import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { JsonSchemaProblems } from './JsonSchemaProblems'
 import { VimStatusBar } from './VimStatusBar'
 import { appStoreActions } from '@/store/actions'
-
-type MonacoEditorProps = {
-  fileId: string
-  filePath: string
-  viewStateKey: string
-  // Why: identifies the pane for explicit open focus handoffs; omit on surfaces that never receive one.
-  viewStateId?: string
-  relativePath: string
-  content: string
-  language: string
-  onContentChange: (content: string) => void
-  onSave: (content: string) => void
-  revealLine?: number
-  revealColumn?: number
-  revealMatchLength?: number
-  markdownDocuments?: MarkdownDocument[]
-  worktreeId?: string
-  /** The open file's tab; its review notes belong to the copy it names. */
-  noteSource?: WorkspaceResource
-  markdownAnnotationsEnabled?: boolean
-  conflictDecorationsEnabled?: boolean
-  readOnly?: boolean
-  // Why: shows another tab's record read-only; never moves its cursor line or takes its reveals.
-  passiveMirror?: boolean
-  liveTail?: boolean
-  autoHeight?: boolean
-}
 
 export default function MonacoEditor({
   fileId,
@@ -408,6 +380,24 @@ export default function MonacoEditor({
         <VimStatusBar editor={mountedEditor} onSave={onSave} />
       )}
 
+      {!readOnly &&
+        !autoHeight &&
+        !passiveMirror &&
+        mountedEditor &&
+        worktreeId &&
+        modelOwnerKey === '' &&
+        window.api.scriptDebug &&
+        /\.(?:[cm]?js|py)$/i.test(filePath) &&
+        !isWslUncPath(filePath) && (
+          <ScriptDebugger
+            key={modelUri}
+            instance={mountedEditor}
+            file={filePath}
+            fileId={fileId}
+            relativePath={relativePath}
+            worktreeId={worktreeId}
+          />
+        )}
       {toastNode}
       {language === 'json' && !autoHeight && <JsonSchemaProblems editor={mountedEditor} />}
       <MonacoGutterContextMenu

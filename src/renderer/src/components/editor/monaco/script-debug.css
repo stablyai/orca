@@ -1,0 +1,12 @@
+.monaco-editor .orca-breakpoint::before {
+  content: '';
+  display: block;
+  margin: auto;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--destructive);
+}
+.monaco-editor .orca-script-paused {
+  background: color-mix(in srgb, var(--ring) 22%, transparent);
+}

@@ -35092,6 +35092,34 @@
     "checkAction": "Kompatibilität prüfen",
     "settingsStatus": "Orca {{version}} benötigt macOS {{macos}} oder neuer. Dies ist die neueste Version für diesen Mac."
   },
+  "scriptDebug": {
+    "example": "KEY=Wert",
+    "panel": "Ausführen und debuggen",
+    "debug": "Debuggen",
+    "stop": "Anhalten",
+    "continue": "Fortsetzen",
+    "next": "Überspringen",
+    "in": "Einsteigen",
+    "out": "Aussteigen",
+    "breakpoint": "Haltepunkt umschalten",
+    "cwd": "Arbeitsverzeichnis",
+    "env": "Umgebungsvariablen",
+    "save": "Datei vor dem Ausführen speichern.",
+    "invalid": "Argumente, Arbeitsverzeichnis und KEY=value-Zeilen prüfen.",
+    "variables": "Lokale Variablen",
+    "stack": "Aufrufliste",
+    "exit": "Exitcode {{code}}"
+  },
+  "runConfiguration": {
+    "example": "--name \"Hallo Welt\"",
+    "title": "Ausführungskonfiguration",
+    "runtime": "Laufzeitumgebung",
+    "file": "Skriptpfad",
+    "args": "Argumente",
+    "run": "Ausführen",
+    "debug": "Im Terminal debuggen",
+    "invalid": "Skriptendung und Argumente prüfen. Shell-Ausdrücke werden nicht unterstützt."
+  },
   "gitGraph": {
     "copyHash": "Commit-Hash kopieren",
     "parents": "Übergeordnete Commits",

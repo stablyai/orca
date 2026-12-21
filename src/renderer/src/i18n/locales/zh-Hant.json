@@ -35090,6 +35090,34 @@
     "checkAction": "檢查相容性",
     "settingsStatus": "Orca {{version}} 需要 macOS {{macos}} 或以上版本。這是適用於此 Mac 的最新版本。"
   },
+  "scriptDebug": {
+    "example": "KEY=值",
+    "panel": "執行與偵錯",
+    "debug": "偵錯",
+    "stop": "停止",
+    "continue": "繼續",
+    "next": "逐步執行",
+    "in": "逐步進入",
+    "out": "跳離函式",
+    "breakpoint": "切換中斷點",
+    "cwd": "工作目錄",
+    "env": "環境變數",
+    "save": "執行前請儲存檔案。",
+    "invalid": "請檢查引數、工作目錄和 KEY=value 各行。",
+    "variables": "區域變數",
+    "stack": "呼叫堆疊",
+    "exit": "結束代碼 {{code}}"
+  },
+  "runConfiguration": {
+    "example": "--name \"你好 世界\"",
+    "title": "執行設定",
+    "runtime": "執行環境",
+    "file": "指令碼路徑",
+    "args": "引數",
+    "run": "執行",
+    "debug": "在終端機中偵錯",
+    "invalid": "請檢查指令碼副檔名和引數。不支援 Shell 運算式。"
+  },
   "gitGraph": {
     "copyHash": "複製提交雜湊",
     "parents": "父提交",

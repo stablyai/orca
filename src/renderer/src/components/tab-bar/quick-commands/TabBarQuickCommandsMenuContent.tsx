@@ -1,3 +1,4 @@
+import { getDebugQuickCommand } from '@/lib/terminal/quick-commands/run-configuration'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Command, CommandInput } from '@/components/ui/command'
 import { DropdownMenuContent } from '@/components/ui/dropdown-menu'
@@ -148,27 +149,31 @@ export function TabBarQuickCommandsMenuContent({
     }
   }, [])
 
-  const renderCommand = (entry: HostedTerminalQuickCommand): React.JSX.Element => (
-    <TabBarQuickCommandItem
-      key={entry.key}
-      entry={entry}
-      showHostLabel={addHosts.length > 1}
-      selected={entry.key === commandValue}
-      position={filteredVisibleCommands.indexOf(entry) + 1}
-      totalCount={filteredVisibleCommands.length}
-      onHighlight={() => setCommandValueOverride(entry.key)}
-      onActiveElementChange={attachActiveCommand}
-      onRun={() => onRunAndClose(entry)}
-      onEdit={() => {
-        onCloseMenu()
-        onEditCommand(entry)
-      }}
-      onDelete={() => {
-        onCloseMenu()
-        onDeleteCommand(entry)
-      }}
-    />
-  )
+  const renderCommand = (entry: HostedTerminalQuickCommand): React.JSX.Element => {
+    const debug = getDebugQuickCommand(entry.command)
+    return (
+      <TabBarQuickCommandItem
+        key={entry.key}
+        entry={entry}
+        showHostLabel={addHosts.length > 1}
+        selected={entry.key === commandValue}
+        position={filteredVisibleCommands.indexOf(entry) + 1}
+        totalCount={filteredVisibleCommands.length}
+        onHighlight={() => setCommandValueOverride(entry.key)}
+        onActiveElementChange={attachActiveCommand}
+        onRun={() => onRunAndClose(entry)}
+        onDebug={debug ? () => onRunAndClose({ ...entry, command: debug }) : undefined}
+        onEdit={() => {
+          onCloseMenu()
+          onEditCommand(entry)
+        }}
+        onDelete={() => {
+          onCloseMenu()
+          onDeleteCommand(entry)
+        }}
+      />
+    )
+  }
 
   return (
     <DropdownMenuContent

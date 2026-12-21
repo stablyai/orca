@@ -30946,6 +30946,34 @@
     "checkAction": "호환성 확인",
     "settingsStatus": "Orca {{version}}에는 macOS {{macos}} 이상이 필요합니다. 이 버전이 이 Mac의 최신 버전입니다."
   },
+  "scriptDebug": {
+    "example": "KEY=값",
+    "panel": "실행 및 디버그",
+    "debug": "디버그",
+    "stop": "중지",
+    "continue": "계속",
+    "next": "다음 줄 실행",
+    "in": "함수 안으로",
+    "out": "함수 밖으로",
+    "breakpoint": "중단점 전환",
+    "cwd": "작업 디렉터리",
+    "env": "환경 변수",
+    "save": "실행 전에 파일을 저장하세요.",
+    "invalid": "인수, 작업 디렉터리, KEY=value 형식의 각 줄을 확인하세요.",
+    "variables": "지역 변수",
+    "stack": "호출 스택",
+    "exit": "종료 코드 {{code}}"
+  },
+  "runConfiguration": {
+    "example": "--name \"안녕 세상\"",
+    "title": "실행 구성",
+    "runtime": "런타임",
+    "file": "스크립트 경로",
+    "args": "인수",
+    "run": "실행",
+    "debug": "터미널에서 디버깅",
+    "invalid": "스크립트 확장자와 인수를 확인하세요. 셸 표현식은 지원하지 않습니다."
+  },
   "gitGraph": {
     "copyHash": "커밋 해시 복사",
     "parents": "부모 커밋",

@@ -1,5 +1,5 @@
 import { useId, type MouseEvent, type PointerEvent } from 'react'
-import { Check, Copy, Pencil, Play, Trash2 } from 'lucide-react'
+import { Bug, Check, Copy, Pencil, Play, Trash2 } from 'lucide-react'
 import {
   getTerminalQuickCommandBody,
   isTerminalAgentQuickCommand
@@ -20,6 +20,7 @@ type TabBarQuickCommandItemProps = {
   onHighlight?: () => void
   onActiveElementChange?: (element: HTMLDivElement | null) => void
   onRun: () => void
+  onDebug?: () => void
   onEdit: () => void
   onDelete: () => void
 }
@@ -39,6 +40,7 @@ export function TabBarQuickCommandItem({
   onHighlight,
   onActiveElementChange,
   onRun,
+  onDebug,
   onEdit,
   onDelete
 }: TabBarQuickCommandItemProps): React.JSX.Element {
@@ -110,8 +112,23 @@ export function TabBarQuickCommandItem({
           'auto.components.tab.bar.TabBarQuickCommandsButton.192a4616a5',
           'Quick command actions'
         )}
-        className="flex shrink-0 items-center gap-0.5 can-hover:opacity-0 transition-opacity group-hover/qc:opacity-100 group-data-[selected=true]/qc:opacity-100"
+        className="flex shrink-0 items-center gap-0.5 can-hover:opacity-0 transition-opacity focus-within:opacity-100 group-hover/qc:opacity-100 group-data-[selected=true]/qc:opacity-100"
       >
+        {onDebug && (
+          <button
+            type="button"
+            onPointerDown={stopRowSelect}
+            onClick={(event) => {
+              stopRowSelect(event)
+              onDebug()
+            }}
+            className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            aria-label={t('runConfiguration.debug', 'Debug in terminal')}
+            title={t('runConfiguration.debug', 'Debug in terminal')}
+          >
+            <Bug className="size-3" />
+          </button>
+        )}
         <button
           type="button"
           disabled={!canCopy}

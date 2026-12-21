@@ -35144,6 +35144,34 @@
     "gitlabAllowedFailure": "Allowed to fail",
     "rerunUnsuccessful": "Rerun unsuccessful"
   },
+  "scriptDebug": {
+    "example": "KEY=value",
+    "panel": "Run and debug",
+    "debug": "Debug",
+    "stop": "Stop",
+    "continue": "Continue",
+    "next": "Step over",
+    "in": "Step into",
+    "out": "Step out",
+    "breakpoint": "Toggle breakpoint",
+    "cwd": "Working directory",
+    "env": "Environment variables",
+    "save": "Save the file before running.",
+    "invalid": "Check the arguments, working directory and KEY=value lines.",
+    "variables": "Local variables",
+    "stack": "Call stack",
+    "exit": "Exit code {{code}}"
+  },
+  "runConfiguration": {
+    "example": "--name \"Hello world\"",
+    "title": "Run configuration",
+    "runtime": "Runtime",
+    "file": "Script path",
+    "args": "Arguments",
+    "run": "Run",
+    "debug": "Debug in terminal",
+    "invalid": "Check the script extension and arguments. Shell expressions are unsupported."
+  },
   "gitGraph": {
     "copyHash": "Copy commit hash",
     "parents": "Parents",

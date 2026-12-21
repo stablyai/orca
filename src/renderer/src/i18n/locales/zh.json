@@ -30876,6 +30876,34 @@
     "checkAction": "检查兼容性",
     "settingsStatus": "Orca {{version}} 需要 macOS {{macos}} 或更高版本。这是适用于此 Mac 的最新版本"
   },
+  "scriptDebug": {
+    "example": "KEY=值",
+    "panel": "运行和调试",
+    "debug": "调试",
+    "stop": "停止",
+    "continue": "继续",
+    "next": "单步跳过",
+    "in": "单步进入",
+    "out": "单步跳出",
+    "breakpoint": "切换断点",
+    "cwd": "工作目录",
+    "env": "环境变量",
+    "save": "运行前请保存文件。",
+    "invalid": "请检查参数、工作目录和 KEY=value 行。",
+    "variables": "局部变量",
+    "stack": "调用堆栈",
+    "exit": "退出代码 {{code}}"
+  },
+  "runConfiguration": {
+    "example": "--name \"你好 世界\"",
+    "title": "运行配置",
+    "runtime": "运行时",
+    "file": "脚本路径",
+    "args": "参数",
+    "run": "运行",
+    "debug": "在终端中调试",
+    "invalid": "请检查脚本扩展名和参数。不支持 Shell 表达式。"
+  },
   "gitGraph": {
     "copyHash": "复制提交哈希",
     "parents": "父提交",

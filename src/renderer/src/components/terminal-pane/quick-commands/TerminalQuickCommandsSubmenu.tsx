@@ -1,4 +1,6 @@
-import { Play, Plus } from 'lucide-react'
+import { Fragment } from 'react'
+import { getDebugQuickCommand } from '@/lib/terminal/quick-commands/run-configuration'
+import { Bug, Play, Plus } from 'lucide-react'
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -112,30 +114,41 @@ export function TerminalQuickCommandsSubmenu({
   )
   const showHostOwnership = shouldShowTerminalQuickCommandHostOwnership(hosts)
   const singleHost = hosts[0]
-  const renderCommand = (hostId: ExecutionHostId, command: TerminalQuickCommand) => (
-    <DropdownMenuItem
-      key={`${hostId}:${command.id}`}
-      onSelect={() => onRun(command, getHostedTerminalQuickCommandKey(hostId, command.id))}
-    >
-      {isTerminalAgentQuickCommand(command) ? (
-        <span className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground">
-          <AgentIcon agent={command.agent} size={14} />
-        </span>
-      ) : (
-        <Play
-          className="size-3.5 shrink-0 text-muted-foreground"
-          fill="currentColor"
-          strokeWidth={0}
-        />
-      )}
-      <span className="min-w-0 flex-1 truncate">{command.label}</span>
-      {showInsertHint && !isTerminalAgentQuickCommand(command) && !command.appendEnter ? (
-        <DropdownMenuShortcut className="shrink-0">
-          {t('auto.components.terminal.pane.TerminalContextMenu.c2f0b72b8d', 'Insert')}
-        </DropdownMenuShortcut>
-      ) : null}
-    </DropdownMenuItem>
-  )
+  const renderCommand = (hostId: ExecutionHostId, command: TerminalQuickCommand) => {
+    const historyId = getHostedTerminalQuickCommandKey(hostId, command.id)
+    const debug = showInsertHint ? null : getDebugQuickCommand(command)
+    return (
+      <Fragment key={historyId}>
+        <DropdownMenuItem onSelect={() => onRun(command, historyId)}>
+          {isTerminalAgentQuickCommand(command) ? (
+            <span className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground">
+              <AgentIcon agent={command.agent} size={14} />
+            </span>
+          ) : (
+            <Play
+              className="size-3.5 shrink-0 text-muted-foreground"
+              fill="currentColor"
+              strokeWidth={0}
+            />
+          )}
+          <span className="min-w-0 flex-1 truncate">{command.label}</span>
+          {showInsertHint && !isTerminalAgentQuickCommand(command) && !command.appendEnter ? (
+            <DropdownMenuShortcut className="shrink-0">
+              {t('auto.components.terminal.pane.TerminalContextMenu.c2f0b72b8d', 'Insert')}
+            </DropdownMenuShortcut>
+          ) : null}
+        </DropdownMenuItem>
+        {debug && (
+          <DropdownMenuItem onSelect={() => onRun(debug, historyId)}>
+            <Bug />
+            <span className="min-w-0 truncate">
+              {t('runConfiguration.debug', 'Debug in terminal')} · {command.label}
+            </span>
+          </DropdownMenuItem>
+        )}
+      </Fragment>
+    )
+  }
 
   return (
     <DropdownMenuSub>

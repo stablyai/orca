@@ -31477,6 +31477,34 @@
     "checkAction": "Verificar compatibilidade",
     "settingsStatus": "O Orca {{version}} requer o macOS {{macos}} ou posterior. Esta é a versão mais recente para este Mac."
   },
+  "scriptDebug": {
+    "example": "KEY=valor",
+    "panel": "Executar e depurar",
+    "debug": "Depurar",
+    "stop": "Parar",
+    "continue": "Continuar",
+    "next": "Avançar",
+    "in": "Entrar na função",
+    "out": "Sair da função",
+    "breakpoint": "Alternar ponto de interrupção",
+    "cwd": "Diretório de trabalho",
+    "env": "Variáveis de ambiente",
+    "save": "Salve o arquivo antes de executar.",
+    "invalid": "Confira os argumentos, o diretório de trabalho e as linhas KEY=value.",
+    "variables": "Variáveis locais",
+    "stack": "Pilha de chamadas",
+    "exit": "Código de saída {{code}}"
+  },
+  "runConfiguration": {
+    "example": "--name \"Olá mundo\"",
+    "title": "Configuração de execução",
+    "runtime": "Ambiente de execução",
+    "file": "Caminho do script",
+    "args": "Argumentos",
+    "run": "Executar",
+    "debug": "Depurar no terminal",
+    "invalid": "Confira a extensão do script e os argumentos. Expressões de shell não são aceitas."
+  },
   "gitGraph": {
     "copyHash": "Copiar hash do commit",
     "parents": "Commits pais",

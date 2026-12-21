@@ -1,3 +1,10 @@
+import { Button } from '@/components/ui/button'
+import { RunConfigurationFields } from './RunConfigurationFields'
+import {
+  buildRunCommands,
+  parseRunConfiguration,
+  type RunConfiguration
+} from '@/lib/terminal/quick-commands/run-configuration'
 import { useSubmitAttempt } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
@@ -71,6 +78,7 @@ export function TerminalQuickCommandDialog({
   const t = useTranslate()
   const fallbackAgent: TuiAgent =
     getAgentCatalog().find((entry) => supportsTerminalAgentQuickCommand(entry.id))?.id ?? 'claude'
+  const [configuration, setConfiguration] = useState<RunConfiguration | null>(null)
   const [draft, setDraft] = useState<TerminalQuickCommand>(command)
   const wasOpenRef = useRef(open)
   const savingRef = useRef(false)
@@ -104,14 +112,18 @@ export function TerminalQuickCommandDialog({
     const commandScope = getTerminalQuickCommandScope(command)
     lastRepoScopeIdRef.current = commandScope.type === 'repo' ? commandScope.repoId : null
     setAdvancedOpen(defaultAdvancedOpen)
+    setConfiguration(null)
     setDraft({ ...command })
   }
 
   const selectedAgent =
     isAgentAction && supportsTerminalAgentQuickCommand(draft.agent) ? draft.agent : fallbackAgent
+  const configuring = !isAgentAction && configuration !== null
+  const commands = configuring ? buildRunCommands(configuration) : null
+  const existing = !isAgentAction && !configuring ? parseRunConfiguration(draft.command) : null
   const bodySize = getTerminalQuickCommandBodySize(
     selectedAction,
-    isAgentAction ? draft.prompt : draft.command,
+    isAgentAction ? draft.prompt : (commands?.run ?? draft.command),
     agentPromptMaxLength
   )
   // Why: past the limit the host refuses the save, so block it instead of losing the text.
@@ -142,7 +154,7 @@ export function TerminalQuickCommandDialog({
 
   const [attempted, setAttempted] = useSubmitAttempt(open)
   const saveDraft = async (): Promise<void> => {
-    if (savingRef.current) {
+    if (savingRef.current || (configuring && !commands)) {
       return
     }
     setAttempted(true)
@@ -159,7 +171,7 @@ export function TerminalQuickCommandDialog({
           id: draft.id,
           label: draft.label.trim(),
           action: 'terminal-command',
-          command: draft.command.trimEnd(),
+          command: commands?.run ?? draft.command.trimEnd(),
           appendEnter: draft.appendEnter,
           scope: selectedScope
         }
@@ -190,7 +202,10 @@ export function TerminalQuickCommandDialog({
     }
   }
 
-  const canSave = !saving && (!isAgentAction || supportsTerminalAgentQuickCommand(draft.agent))
+  const canSave =
+    !saving &&
+    (!configuring || commands !== null) &&
+    (!isAgentAction || supportsTerminalAgentQuickCommand(draft.agent))
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
@@ -279,19 +294,48 @@ export function TerminalQuickCommandDialog({
               </div>
             </div>
 
-            <TerminalQuickCommandContentSection
-              attempted={attempted}
-              open={open}
-              hostId={hostId}
-              disabled={saving}
-              draft={draft}
-              isAgentAction={isAgentAction}
-              selectedAgent={selectedAgent}
-              bodySize={bodySize}
-              draftMemoryRef={draftMemoryRef}
-              setDraft={setDraft}
-              toggleAppendEnter={toggleAppendEnter}
-            />
+            {!isAgentAction && (configuring || !draft.command.trim() || existing) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="self-start"
+                onClick={() => {
+                  if (configuring) {
+                    if (commands) {
+                      setDraft({ ...draft, command: commands.run })
+                    }
+                    setConfiguration(null)
+                  } else {
+                    setConfiguration(existing?.config ?? { runtime: 'node', program: '', args: '' })
+                  }
+                }}
+              >
+                {configuring
+                  ? t(
+                      'auto.components.terminal.quick.commands.TerminalQuickCommandActionToggle.b5ea4d64f6',
+                      'Terminal Command'
+                    )
+                  : t('runConfiguration.title', 'Run configuration')}
+              </Button>
+            )}
+            {configuring ? (
+              <RunConfigurationFields config={configuration} onChange={setConfiguration} />
+            ) : (
+              <TerminalQuickCommandContentSection
+                attempted={attempted}
+                open={open}
+                hostId={hostId}
+                disabled={saving}
+                draft={draft}
+                isAgentAction={isAgentAction}
+                selectedAgent={selectedAgent}
+                bodySize={bodySize}
+                draftMemoryRef={draftMemoryRef}
+                setDraft={setDraft}
+                toggleAppendEnter={toggleAppendEnter}
+              />
+            )}
 
             <TerminalQuickCommandAdvancedSection
               disabled={saving}
