@@ -30,16 +30,24 @@ describe('parseNetstatListeningOutput', () => {
     ])
   })
 
-  it('keeps complete localized listener rows when compacting a large table without a final newline', () => {
+  it('keeps adjacent and separated listeners in order in a localized table without a final newline', () => {
     const ipv4 = '  TCP  127.0.0.1:3000  0.0.0.0:0  ABHÖREN  120'
+    const adjacent = '  TCP  0.0.0.0:3001  0.0.0.0:0  ABHÖREN  123'
     const ipv6 = '  TCP  [::1]:4000  [::]:0  ABHÖREN  121'
     const connections = '  TCP  127.0.0.1:3000  127.0.0.1:42000  HERGESTELLT  120\r\n'.repeat(1500)
-    const table = `${ipv4}\r\n${connections}  UDP  [::]:3000  *:*  122\r\n${ipv6}`
+    const table = [
+      'Aktive Verbindungen',
+      ipv4,
+      adjacent,
+      `${connections}  UDP  [::]:3000  *:*  122`,
+      ipv6
+    ].join('\r\n')
 
     const compacted = compactWindowsNetstat(table)
-    expect(compacted).toBe(`${ipv4}\r\n${ipv6}`)
+    expect(compacted).toBe(`${ipv4}\r\n${adjacent}\r\n${ipv6}`)
     expect(parseNetstatListeningOutput(compacted)).toEqual([
       { host: '127.0.0.1', port: 3000, pid: 120 },
+      { host: '0.0.0.0', port: 3001, pid: 123 },
       { host: '::1', port: 4000, pid: 121 }
     ])
   })
