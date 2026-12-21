@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The open-state invariant of a row's card: while focus is in it, only a deliberate dismissal closes it.
-import { act, renderHook } from '@testing-library/react'
+import { act, fireEvent, render, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { useBotRowCardKeyboard } from './use-bot-row-card-keyboard'
 import { useBotRowCardPlacement } from './use-bot-row-card-placement'
@@ -48,16 +48,31 @@ describe('useBotRowCardKeyboard', () => {
   })
 
   it('hands focus to the row when the focused control disables and the answer closes the card', () => {
-    const { result, row, chip } = clickedCard()
-    chip.blur()
-    chip.disabled = true
-    act(() =>
-      result.current.content.onBlur({
-        target: chip,
-        relatedTarget: null,
-        stopPropagation: () => {}
-      } as unknown as React.FocusEvent)
+    const row = document.body.appendChild(document.createElement('button'))
+    const { result } = renderHook(() => useBotRowCardKeyboard(useBotRowCardPlacement()))
+    const { container } = render(
+      <div onBlur={result.current.content.onBlur}>
+        <button>Merge now</button>
+      </div>
     )
+    const card = container.querySelector('div')
+    const reply = container.querySelector('button')
+    act(() => {
+      result.current.trigger.ref(row)
+      result.current.content.ref(card)
+      result.current.root.onOpenChange(true)
+    })
+    // Chromium moves focus to the body, with no related target, when a focused button turns disabled.
+    reply?.focus()
+    reply?.blur()
+    if (reply) {
+      reply.disabled = true
+    }
+    act(() => {
+      if (reply) {
+        fireEvent.blur(reply)
+      }
+    })
     act(() => result.current.close())
     expect(document.activeElement).toBe(row)
   })
