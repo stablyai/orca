@@ -1,5 +1,5 @@
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo, RepoKindField } from '../../../shared/repository/repo-types'
 import {
   type ExecutionHostId,
   getRepoExecutionHostId
@@ -104,8 +104,7 @@ export class RepoUpdatePersistenceOperations {
         | 'editorFormatter'
         | 'worktreeBaseRef'
         | 'worktreeBasePath'
-        | 'kind'
-        | 'vcs'
+        | RepoKindField
         | 'folderUpgradeGitRootPath'
         | 'executionHostId'
         | 'symlinkPaths'

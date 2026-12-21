@@ -57,18 +57,20 @@ export function isPerforceCopyRowForRepo(
   )
 }
 
-/** A stored row of folder project `repo`: its root, one of its instances, or one of its copies. */
+/** Whether `worktreeId` is an own stored row of folder project `repo` in `allMeta`: its root, one of
+ *  its instances, or one of its copies. */
 export function isFolderProjectRowForRepo(
   repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
   worktreeId: string,
-  meta: { hostId?: ExecutionHostId } | undefined,
+  allMeta: Record<string, { hostId?: ExecutionHostId }>,
   rootId: string,
   instancePrefix: string
 ): boolean {
   return (
-    worktreeId === rootId ||
-    worktreeId.startsWith(instancePrefix) ||
-    isPerforceCopyRowForRepo(repo, worktreeId, meta)
+    (worktreeId === rootId ||
+      worktreeId.startsWith(instancePrefix) ||
+      isPerforceCopyRowForRepo(repo, worktreeId, allMeta[worktreeId])) &&
+    Object.hasOwn(allMeta, worktreeId)
   )
 }
 

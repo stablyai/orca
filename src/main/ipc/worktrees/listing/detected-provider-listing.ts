@@ -109,10 +109,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       const folderWorkspaceIds: string[] = []
       const allWorktreeMeta = store.getAllWorktreeMeta()
       for (const id in allWorktreeMeta) {
-        if (
-          isFolderProjectRowForRepo(repo, id, allWorktreeMeta[id], rootId, instancePrefix) &&
-          Object.hasOwn(allWorktreeMeta, id)
-        ) {
+        if (isFolderProjectRowForRepo(repo, id, allWorktreeMeta, rootId, instancePrefix)) {
           folderWorkspaceIds.push(id)
         }
       }
