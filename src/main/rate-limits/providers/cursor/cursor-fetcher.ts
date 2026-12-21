@@ -48,7 +48,7 @@ type CurrentPeriodOutcome =
 type RequestOptions = { signal?: AbortSignal; networkProxySettings?: NetworkProxySettings }
 
 async function resolveWebChallenge(
-  challenge: ProviderRateLimits,
+  challenge: ProviderRateLimits | null,
   session: CursorAuthSession,
   options: RequestOptions
 ): Promise<CurrentPeriodOutcome> {
@@ -57,17 +57,17 @@ async function resolveWebChallenge(
     return { kind: 'result', result: rpc.result }
   }
   const usage = rpc?.kind === 'data' ? mapCursorCurrentPeriodUsage(rpc.data, 'rpc') : null
-  return usage ? { kind: 'usage', usage } : { kind: 'result', result: challenge }
+  if (!usage && challenge) {
+    return { kind: 'result', result: challenge }
+  }
+  return selectPeriodUsage(usage, challenge !== null)
 }
 
-function hasNonZeroUsage(usage: {
-  monthly: { usedPercent: number } | null
-  buckets: readonly { usedPercent: number }[]
-}): boolean {
-  return (
-    (usage.monthly !== null && usage.monthly.usedPercent > 0) ||
-    usage.buckets.some((bucket) => bucket.usedPercent > 0)
-  )
+function hasNonZeroUsage({
+  monthly,
+  buckets
+}: Pick<CursorCurrentPeriodUsage, 'monthly' | 'buckets'>): boolean {
+  return (monthly?.usedPercent ?? 0) > 0 || buckets.some((bucket) => bucket.usedPercent > 0)
 }
 
 /** Unified plans always use current-period usage; other plans use it for sub-monthly cycles or when summary reports 0%. */
@@ -93,7 +93,7 @@ async function fetchCurrentPeriodUsage(
   }
   if (current.kind === 'result') {
     if (current.webChallenge) {
-      return resolveWebChallenge(current.result, session, options)
+      return resolveWebChallenge(unified ? current.result : null, session, options)
     }
     // Only retired routes (including HTML app-shell replies) justify fallback; other failures must not publish obsolete zeros.
     const retired =
@@ -101,9 +101,15 @@ async function fetchCurrentPeriodUsage(
       current.result.usageMetadata?.failureKind === 'parse'
     return unified && !retired ? { kind: 'result', result: current.result } : { kind: 'summary' }
   }
-  const usage = mapCursorCurrentPeriodUsage(current.data)
+  return selectPeriodUsage(mapCursorCurrentPeriodUsage(current.data), unified)
+}
+
+function selectPeriodUsage(
+  usage: CursorCurrentPeriodUsage | null,
+  required: boolean
+): CurrentPeriodOutcome {
   return usage &&
-    (unified || usage.periodMinutes < SUB_MONTHLY_PERIOD_MINUTES || hasNonZeroUsage(usage))
+    (required || usage.periodMinutes < SUB_MONTHLY_PERIOD_MINUTES || hasNonZeroUsage(usage))
     ? { kind: 'usage', usage }
     : { kind: 'summary' }
 }
@@ -200,10 +206,8 @@ async function fetchSummaryWithAuthFallback(
 
 /** Read Cursor allowance without running login or writing credentials. */
 export async function fetchCursorRateLimits(
-  options: {
-    signal?: AbortSignal
+  options: RequestOptions & {
     authReadResult?: CursorAuthReadResult
-    networkProxySettings?: NetworkProxySettings
     retryLinuxKeyringError?: boolean
   } = {}
 ): Promise<ProviderRateLimits> {
@@ -222,9 +226,8 @@ export async function fetchCursorRateLimits(
   try {
     const outcome = await fetchSummaryWithAuthFallback(sessionRef, options)
     const activeSession = sessionRef.current
-    const source = cursorUsageSource(activeSession)
     const metadata = {
-      source,
+      source: cursorUsageSource(activeSession),
       credentialSource: activeSession.source,
       authProvenance: cursorAccountFingerprint(activeSession)
     }

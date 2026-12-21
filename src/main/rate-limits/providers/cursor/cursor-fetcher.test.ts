@@ -1,4 +1,5 @@
 import type { Session } from 'electron'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { afterEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../../../network/http-client'
 import * as cursorAuth from './cursor-auth'
@@ -84,6 +85,131 @@ it('uses only the resolved account for a web challenge and leaves a plain HTML d
   expect(bearerRequests).toEqual([
     'https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage'
   ])
+})
+
+const rpcCycle = { billingCycleStart: '2026-11-27', billingCycleEnd: '2026-12-27' }
+
+async function challengedPeriod(
+  reply: Response,
+  membershipType = 'pro'
+): Promise<ProviderRateLimits> {
+  vi.useFakeTimers().setSystemTime(new Date('2026-12-04T00:00:00Z'))
+  vi.spyOn(cursorAuth, 'readCursorAuthSession').mockResolvedValue({ status: 'missing' })
+  const proxy = { httpProxyUrl: 'https://proxy.invalid' }
+  const jar = { cookies: { set: async () => {} }, clearStorageData: async () => {} }
+  const destinations: string[] = []
+  let rpcOptions: RequestInit | undefined
+  setMainHttpClient({
+    proxySession: () => null,
+    fetch: async (url) => {
+      destinations.push(url)
+      return new Response(null, { status: 500 })
+    },
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the cookie jar is used with fetchFromPartition.
+    partitionSession: () => jar as unknown as Session,
+    fetchFromPartition: async (_partition, url, init, settings) => {
+      if (url.endsWith('/api/usage-summary')) {
+        return Response.json({
+          membershipType,
+          billingCycleStart: '2026-12-01',
+          billingCycleEnd: '2027-01-01',
+          individualUsage: {
+            plan: { totalPercentUsed: 0 },
+            onDemand: { enabled: true, totalPercentUsed: 18 }
+          }
+        })
+      }
+      if (url.endsWith('/api/dashboard/get-current-period-usage')) {
+        return new Response(null, {
+          status: 403,
+          headers: { 'Content-Type': 'text/html', 'x-vercel-mitigated': 'challenge' }
+        })
+      }
+      destinations.push(url)
+      if (settings?.httpProxyUrl === proxy.httpProxyUrl) {
+        rpcOptions = init
+      }
+      return reply
+    }
+  })
+  const result = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: makeSession(ideJwt, 'desktop') },
+    networkProxySettings: proxy
+  })
+  expect(destinations).toEqual([
+    'https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage'
+  ])
+  expect(rpcOptions).toMatchObject({ credentials: 'omit', redirect: 'manual', method: 'POST' })
+  return result
+}
+
+it('keeps the summary reset for idle monthly usage but accepts weekly zeros and monthly spend', async () => {
+  const idle = await challengedPeriod(
+    Response.json({ ...rpcCycle, planUsage: { totalPercentUsed: 0 } })
+  )
+  expect(idle.monthly).toMatchObject({ usedPercent: 0, resetsAt: 1798761600000 })
+  const weekly = await challengedPeriod(
+    Response.json({
+      billingCycleStart: '2026-12-01',
+      billingCycleEnd: '2026-12-08',
+      planUsage: { totalPercentUsed: 0 }
+    })
+  )
+  expect(weekly.monthly).toMatchObject({ usedPercent: 0, resetsAt: 1796688000000 })
+  const active = await challengedPeriod(
+    Response.json({ ...rpcCycle, planUsage: { totalPercentUsed: 32 } })
+  )
+  expect(active.monthly).toMatchObject({ usedPercent: 32, resetsAt: 1798329600000 })
+  expect(active.buckets).toMatchObject([{ usedPercent: 18, resetsAt: 1798761600000 }])
+})
+
+it.each([
+  ['omitted percentages', { ...rpcCycle, planUsage: {} }],
+  ['spend alone', { ...rpcCycle, planUsage: { used: 12, limit: 40 } }],
+  [
+    'expired cycle',
+    { ...rpcCycle, billingCycleEnd: '2026-12-02', planUsage: { totalPercentUsed: 10 } }
+  ],
+  ['unlimited plan', { ...rpcCycle, isUnlimited: true, planUsage: { totalPercentUsed: 10 } }]
+])('keeps the valid summary when the RPC reports %s', async (_reason, payload) => {
+  const result = await challengedPeriod(Response.json(payload))
+  expect(result).toMatchObject({
+    status: 'ok',
+    monthly: { usedPercent: 0, resetsAt: 1798761600000 }
+  })
+})
+
+it('does not reject the dashboard token or follow redirects when the optional RPC fails', async () => {
+  const unauthorized = await challengedPeriod(new Response(null, { status: 401 }))
+  expect(isCursorTokenRejected(ideJwt)).toBe(false)
+  expect(unauthorized.monthly?.resetsAt).toBe(1798761600000)
+  const redirect = await challengedPeriod(
+    new Response(null, {
+      status: 302,
+      headers: { Location: 'https://redirect.invalid' }
+    })
+  )
+  expect(redirect.monthly?.resetsAt).toBe(1798761600000)
+})
+
+it('honors RPC backoff even when an idle summary is available', async () => {
+  const result = await challengedPeriod(
+    new Response(null, { status: 429, headers: { 'Retry-After': '60' } })
+  )
+  expect(result).toMatchObject({
+    status: 'error',
+    usageMetadata: { failureKind: 'rate-limited', retryAtMs: 1796342460000 }
+  })
+})
+
+it('requires current usage for unified plans even when the summary has a zero', async () => {
+  const idle = await challengedPeriod(
+    Response.json({ ...rpcCycle, planUsage: { totalPercentUsed: 0 } }),
+    'unified_pro'
+  )
+  expect(idle.monthly?.resetsAt).toBe(1798329600000)
+  const failed = await challengedPeriod(new Response(null, { status: 500 }), 'unified_pro')
+  expect(failed).toMatchObject({ status: 'error', usageMetadata: { failureKind: 'server' } })
 })
 
 it('sends the Cursor session cookie via an isolated partition cookie jar on desktop and clears it after fetch (#23612)', async () => {
