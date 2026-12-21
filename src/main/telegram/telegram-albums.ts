@@ -1,12 +1,11 @@
 // Telegram sends each album item as its own update; this folds them back into one message.
 import type { TelegramMessage, TelegramUpdate } from './telegram-api-types'
 
-export const ALBUM_POLL_MS = 200
-/** Polls in a row without a new item before an album counts as whole. */
-const ALBUM_QUIET_POLLS = 4
+/** Telegram returns a single update when asked again from the same offset within 500 ms. */
+export const ALBUM_POLL_MS = 600
 
-/** How many items each album had, and for how many polls that has not changed. */
-export type TelegramAlbumWaits = Map<string, { count: number; quiet: number }>
+/** How many items each album still arriving had; one more poll without a new item makes it whole. */
+export type TelegramAlbumWaits = Map<string, number>
 
 const albumKey = (msg: TelegramMessage | undefined): string | null =>
   msg?.media_group_id ? `${msg.chat.id}:${msg.media_group_id}` : null
@@ -50,13 +49,9 @@ export function foldTelegramAlbums(
       continue
     }
     const chatId = update.message?.chat.id
-    if (key && chatId !== undefined) {
-      const last = before.get(key)
-      const quiet = last?.count === album.length ? last.quiet + 1 : 0
-      waits.set(key, { count: album.length, quiet })
-      if (quiet < ALBUM_QUIET_POLLS) {
-        waitingChats.add(chatId)
-      }
+    if (key && chatId !== undefined && before.get(key) !== album.length) {
+      waits.set(key, album.length)
+      waitingChats.add(chatId)
     }
     const held = chatId !== undefined && waitingChats.has(chatId)
     if (key || held) {

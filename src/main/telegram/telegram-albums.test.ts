@@ -8,16 +8,10 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
-import type * as TelegramAlbums from './telegram-albums'
 import type { TelegramMessage } from './telegram-api-types'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 import { TelegramStateStore } from './telegram-state-store'
-
-vi.mock('./telegram-albums', async (original) => ({
-  ...(await original<typeof TelegramAlbums>()),
-  ALBUM_POLL_MS: 50
-}))
 
 const BOT_ID = '800303'
 const TOKEN = [BOT_ID, `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
@@ -171,11 +165,11 @@ describe('telegram albums', () => {
     'asks once with every file when an album in %s arrives over two polls',
     async (_place, place, externalId) => {
       const first = sendItem('a', place)
-      await settle(60)
+      await settle(300)
       const second = sendItem('a', { ...place, caption: '@scout_bot which one is ripe?' })
       const third = sendItem('a', place)
       await deliveries(1)
-      await settle(400)
+      await settle(900)
       expect(delivered).toHaveLength(1)
       expect(delivered[0]).toMatchObject({ externalId, context: [] })
       expect(delivered[0]!.prompt).toContain('which one is ripe?')
@@ -273,8 +267,18 @@ describe('telegram albums', () => {
     await vi.waitFor(() => expect(rerun.stateStore.getOffset(BOT_ID)).toBe(nextUpdateId))
     await stopHost(rerun)
     await startHost()
-    await settle(400)
+    await settle(900)
     expect(delivered).toHaveLength(2)
+  })
+
+  it('waits for the rest again when an album goes on after it was answered', async () => {
+    const first = sendItem('a', { chat: DM })
+    await deliveries(1)
+    const late = [sendItem('a', { chat: DM })]
+    await settle(300)
+    late.push(sendItem('a', { chat: DM }))
+    await deliveries(2)
+    expect(delivered.map((d) => filesIn(d.prompt))).toEqual([[first], late])
   })
 
   it('retries a whole album after a failed start', async () => {
