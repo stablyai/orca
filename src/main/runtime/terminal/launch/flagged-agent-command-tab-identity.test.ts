@@ -50,14 +50,18 @@ async function createFixture() {
     folderWorkspace: null
   })
 
-  const publishedTabLaunchAgent = (tabId: string): string | undefined => {
+  const publishedTab = (tabId: string) => {
     const { snapshot, unsubscribe } = runtime.subscribeWorkspaceLayouts(() => {})
     unsubscribe()
     const ws = snapshot.find((entry) => entry.key === WORKTREE_ID)?.layout
-    return ws?.tabs.find((entry) => entry.entityId === tabId)?.terminal?.launchAgent
+    const tab = ws?.tabs.find((entry) => entry.entityId === tabId)
+    if (!tab) {
+      throw new Error(`Expected published tab ${tabId}`)
+    }
+    return tab.terminal
   }
 
-  return { fixture, runtime, spawns, reveals, publishedTabLaunchAgent }
+  return { fixture, runtime, spawns, reveals, publishedTab }
 }
 
 function createdIds(created: { ptyId?: string | null; tabId?: string }): {
@@ -72,7 +76,7 @@ function createdIds(created: { ptyId?: string | null; tabId?: string }): {
 
 describe('flagged agent CLI command tab identity (#16791)', () => {
   it('surfaces launchCommandAgent on layout, mobile session, and reveal tabs without making the launch managed', async () => {
-    const { fixture, runtime, spawns, reveals, publishedTabLaunchAgent } = await createFixture()
+    const { fixture, runtime, spawns, reveals, publishedTab } = await createFixture()
 
     const background = createdIds(
       await runtime.createTerminal(WORKTREE_ID, {
@@ -92,7 +96,7 @@ describe('flagged agent CLI command tab identity (#16791)', () => {
       .tabsByWorktree[WORKTREE_ID]?.find((tab) => tab.id === background.tabId)
     expect(savedBgTab?.launchAgent).toBe('claude')
     expect(savedBgTab?.launchAgentUnmanaged).toBe(true)
-    expect(publishedTabLaunchAgent(background.tabId)).toBe('claude')
+    expect(publishedTab(background.tabId)?.launchAgent).toBe('claude')
 
     const mobileBg = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
     const mobileBgTab = mobileBg.tabs.find(
@@ -109,7 +113,7 @@ describe('flagged agent CLI command tab identity (#16791)', () => {
     expect(spawns[1]?.launchAgent).toBeUndefined()
     expect(spawns[1]?.launchConfig).toBeUndefined()
     expect(reveals[0]?.launchAgent).toBe('claude')
-    expect(publishedTabLaunchAgent(focused.tabId)).toBe('claude')
+    expect(publishedTab(focused.tabId)?.launchAgent).toBe('claude')
 
     const managed = createdIds(
       await runtime.createTerminal(WORKTREE_ID, {
@@ -204,7 +208,7 @@ describe('flagged agent CLI command tab identity (#16791)', () => {
   })
 
   it('leaves launchAgent unset for headless one-shot agent commands and plain shell commands', async () => {
-    const { fixture, runtime, reveals, publishedTabLaunchAgent } = await createFixture()
+    const { fixture, runtime, reveals, publishedTab } = await createFixture()
 
     const headless = createdIds(
       await runtime.createTerminal(WORKTREE_ID, {
@@ -223,8 +227,9 @@ describe('flagged agent CLI command tab identity (#16791)', () => {
       const savedTab = fixture
         .session()
         .tabsByWorktree[WORKTREE_ID]?.find((tab) => tab.id === created.tabId)
+      expect(savedTab).toBeDefined()
       expect(savedTab?.launchAgent).toBeUndefined()
-      expect(publishedTabLaunchAgent(created.tabId)).toBeUndefined()
+      expect(publishedTab(created.tabId)?.launchAgent).toBeUndefined()
     }
 
     const mobile = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
@@ -232,6 +237,7 @@ describe('flagged agent CLI command tab identity (#16791)', () => {
       const mobileTab = mobile.tabs.find(
         (tab) => tab.type === 'terminal' && tab.ptyId === created.ptyId
       )
+      expect(mobileTab).toBeDefined()
       expect(mobileTab?.type === 'terminal' ? mobileTab.launchAgent : undefined).toBeUndefined()
     }
 
