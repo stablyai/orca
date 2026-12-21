@@ -8,7 +8,11 @@ import {
   type AgentVerdictFields
 } from '../../../agent-status/lifecycle/agent-main-agent-verdict'
 import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
-import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-state'
+import {
+  clearPaneStatusCacheState,
+  clearPaneTurnCacheState,
+  type HookListenerState
+} from '../../listener-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readString } from '../../tool-input-preview'
@@ -30,8 +34,10 @@ export function normalizeCodaEvent(
   hookPayload: Record<string, unknown>
 ): ParsedAgentStatusPayload | null {
   if (eventName === 'SessionStart') {
-    // Idle open/attach/resume must not assert working before input.
+    // Idle open/attach/resume must not assert working before input, and a fresh
+    // session must not inherit the previous session's failed-turn verdict.
     clearPaneTurnCacheState(state, paneKey)
+    clearPaneStatusCacheState(state, paneKey)
     return null
   }
 

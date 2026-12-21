@@ -10,7 +10,7 @@ import {
 import { isNativeChatAgent } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-model-discovery'
-import { readCodaModelCatalog } from '../../../../shared/agent-session/options/model-catalog/coda-model-catalog-reader'
+import { readRendererCodaModelCatalog } from './agent-launch-picker-coda-catalog-read'
 
 /** Agents with no structured chat (Agent Teams counts as Claude) list models through their CLI.
  *  Coda is a native-chat agent but has no models subcommand: its catalog is read from disk. */
@@ -29,20 +29,9 @@ export async function readAgentPickerCliModelCatalog(
   if (!catalog) {
     return { origin: 'unknown' }
   }
-  // Coda has no models subcommand; its catalog lives on disk, so read it instead of spawning a CLI.
+  // Coda has no models subcommand; its catalog lives on disk, read through the main process.
   if (agent === 'coda') {
-    const models = await readCodaModelCatalog()
-    return models
-      ? {
-          origin: 'probe',
-          fetchedAt: Date.now(),
-          models: mergeDiscoveredCatalogModels(
-            agent,
-            catalog,
-            models.map((model) => ({ ...model, options: [] }))
-          ).map(agentPickerModelFromCatalogModel)
-        }
-      : { origin: 'unknown' }
+    return readRendererCodaModelCatalog()
   }
   const result = await discoverRuntimeCommitMessageModels(runtime, agent)
   // Only a real listing may replace the seed: the picker retires saved picks missing from it.

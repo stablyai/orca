@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type {
@@ -318,9 +318,21 @@ async function writeConfigContent(
   }
   await mkdir(dirname(configPath), { recursive: true })
   // Atomic publish: writeFile truncates in place, so a failed write would leave the user's
-  // settings.json damaged; temp+rename replaces the file in one step.
+  // settings.json damaged; temp+rename replaces the file in one step. The existing mode is
+  // preserved so a 0600 file does not widen to 0644 under umask 022 on POSIX.
+  let mode: number | undefined
+  if (process.platform !== 'win32') {
+    try {
+      mode = (await stat(configPath)).mode & 0o777
+    } catch {
+      mode = undefined
+    }
+  }
   const tempPath = `${configPath}.orca-tmp-${process.pid}-${Date.now()}`
-  await writeFile(tempPath, content, 'utf-8')
+  await writeFile(tempPath, content, { encoding: 'utf-8', mode, flag: 'wx' })
+  if (mode !== undefined) {
+    await chmod(tempPath, mode)
+  }
   try {
     await rename(tempPath, configPath)
   } catch (error) {
