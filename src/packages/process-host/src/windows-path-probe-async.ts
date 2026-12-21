@@ -39,6 +39,7 @@ export function searchWindowsPathDirectories(pathValue: string, env: NodeJS.Proc
 
 const stalledDirectories = new Map<string, Promise<boolean>>()
 const activeDirectoryProbes = new Map<string, Promise<void>>()
+const slotWaiters: (() => void)[] = []
 
 export function clearStalledWindowsPathDirectories(): void {
   stalledDirectories.clear()
@@ -81,11 +82,18 @@ export async function probeCandidateAsync(
       return 'timeout'
     }
     if (activeDirectoryProbes.size + stalledDirectories.size >= MAX_STALLED_DIRECTORY_PROBES) {
-      const anyActive = activeDirectoryProbes.values().next().value
-      if (anyActive) {
-        await anyActive
-        continue
+      await new Promise<void>((resolve) => {
+        slotWaiters.push(resolve)
+      })
+      // Pass the slot on if this directory became busy or stalled while we waited.
+      if (
+        activeDirectoryProbes.has(dirKey) ||
+        stalledDirectories.has(dirKey) ||
+        stalledDirectories.size >= MAX_STALLED_DIRECTORY_PROBES
+      ) {
+        slotWaiters.shift()?.()
       }
+      continue
     }
     break
   }
@@ -135,5 +143,6 @@ export async function probeCandidateAsync(
       activeDirectoryProbes.delete(dirKey)
     }
     releaseGate()
+    slotWaiters.shift()?.()
   }
 }
