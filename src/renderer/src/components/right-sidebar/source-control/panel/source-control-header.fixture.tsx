@@ -154,6 +154,7 @@ function Panel(scenario: Scenario) {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bar reads only the fields above.
   const props = {
+    activeWorktree: { hostId: 'local' },
     currentWorktreeId: 'fixture-workspace',
     worktreePath: '/workspace/settings-panel',
     model

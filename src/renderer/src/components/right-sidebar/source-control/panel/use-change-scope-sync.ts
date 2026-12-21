@@ -84,6 +84,10 @@ export function useChangeScopeSync({
     if (!commitScope || !result) {
       return
     }
+    // 图谱选择的提交由图谱历史负责同步父节点，避免两套历史快照互相覆盖。
+    if (commitScope.pickedFromGraphPage) {
+      return
+    }
     if (provesPickedCommitGone(commitScope, result, statusHead)) {
       setChangeScope(ALL_CHANGES_SCOPE)
       return

@@ -2,27 +2,26 @@ import type { GitGraphHistoryView } from './git-graph-history-view'
 import { GitGraphCommitActionsController } from './git-graph-commit-actions-controller'
 import { gitGraphOwnerKey, switchGitGraphWorkspace } from './git-graph-workspace-navigation'
 import { createStore } from 'zustand/vanilla'
-import { shallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
-import { gitGraphScope, gitGraphScopeInputs } from '@/lib/source-control/graph/git-graph-tab'
+import { gitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import { translate } from '@/i18n/i18n'
 import { readGitCommandFailureMessage } from '@/components/right-sidebar/source-control/commit/git-command-failure-message'
+import {
+  gitGraphHistoryFilterFor,
+  gitGraphHistoryInputsChanged,
+  resolveGitGraphHistoryHost,
+  type GitGraphHistoryControllerOptions
+} from './git-graph-history-host'
 import type {
   GitHistoryRefs,
   GitHistoryResult
 } from '../../../../../shared/git/history/git-history-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
-const filterFor = (worktreeId: string) =>
-  useAppStore.getState().gitGraphFiltersByWorktree?.[worktreeId] ?? 'all'
-
 export class GitGraphHistoryController {
   readonly actions = new GitGraphCommitActionsController(this)
-  get actionScope() {
-    return this.scope
-  }
   captureActionView(): () => boolean {
     const generation = this.generation
     const navigation = this.navigation
@@ -31,7 +30,8 @@ export class GitGraphHistoryController {
   readonly view = createStore<GitGraphHistoryView>(() => ({ loading: false }))
   scrollOffset = 0
   graphWidth = 132
-  private scope: ReturnType<typeof gitGraphScope>
+  scope: ReturnType<typeof gitGraphScope>
+  private readonly options: GitGraphHistoryControllerOptions
   private filter: GitHistoryRefs
   executionHostId: ExecutionHostId | undefined
   private navigation = 0
@@ -43,36 +43,30 @@ export class GitGraphHistoryController {
   private pending?: Promise<GitHistoryResult | undefined>
   private unsubscribe?: () => void
 
-  constructor(readonly worktreeId: string) {
+  constructor(
+    readonly worktreeId: string,
+    options: GitGraphHistoryControllerOptions = {}
+  ) {
+    this.options = options
     const state = useAppStore.getState()
-    const file = state.openFiles.find((file) => file.id === `${worktreeId}::git-graph`)
-    this.executionHostId =
-      file?.operationProvenance?.generation.route.executionHostId ??
-      gitGraphScope(worktreeId, state)?.route.executionHostId ??
-      undefined
+    this.executionHostId = resolveGitGraphHistoryHost(worktreeId, state, options.executionHostId)
     this.scope = gitGraphScope(worktreeId, state, this.executionHostId)
-    this.filter = filterFor(worktreeId)
+    this.filter = options.refs ?? gitGraphHistoryFilterFor(worktreeId)
   }
 
   attach(): () => void {
     this.visible++
     if (!this.unsubscribe) {
       this.unsubscribe = useAppStore.subscribe((state, previous) => {
-        if (
-          state.openFiles === previous.openFiles &&
-          state.gitGraphFiltersByWorktree?.[this.worktreeId] ===
-            previous.gitGraphFiltersByWorktree?.[this.worktreeId] &&
-          shallow(gitGraphScopeInputs(state), gitGraphScopeInputs(previous))
-        ) {
-          return
+        if (gitGraphHistoryInputsChanged(state, previous, this.worktreeId)) {
+          this.synchronize()
         }
-        this.synchronize()
       })
       window.addEventListener(GIT_GRAPH_REFRESH_EVENT, this.onRefresh)
     }
     this.synchronize()
     if (this.dirty) {
-      void this.retrieve(false, this.initial)
+      void this.retrieve(false, this.initial && (this.options.wakeWslDistroOnAttach ?? true))
     }
     return () => {
       this.visible--
@@ -81,11 +75,14 @@ export class GitGraphHistoryController {
 
   private synchronize(): void {
     const state = useAppStore.getState()
-    const file = state.openFiles.find((file) => file.id === `${this.worktreeId}::git-graph`)
-    this.executionHostId =
-      file?.operationProvenance?.generation.route.executionHostId ?? this.executionHostId
+    this.executionHostId = resolveGitGraphHistoryHost(
+      this.worktreeId,
+      state,
+      this.options.executionHostId,
+      this.executionHostId
+    )
     const scope = gitGraphScope(this.worktreeId, state, this.executionHostId)
-    const filter = filterFor(this.worktreeId)
+    const filter = this.options.refs ?? gitGraphHistoryFilterFor(this.worktreeId)
     if (
       gitGraphOwnerKey(scope) === gitGraphOwnerKey(this.scope) &&
       (filter === this.filter || JSON.stringify(filter) === JSON.stringify(this.filter))
@@ -105,7 +102,7 @@ export class GitGraphHistoryController {
     this.pending = undefined
     this.dirty = true
     if (this.visible) {
-      void this.retrieve(false, this.initial)
+      void this.retrieve(false, this.initial && (this.options.wakeWslDistroOnAttach ?? true))
     }
   }
 
@@ -140,10 +137,10 @@ export class GitGraphHistoryController {
   clearReveal = (): void => {
     this.view.setState({ revealId: undefined })
   }
-  refresh = (): Promise<GitHistoryResult | undefined> => {
+  refresh = (wakeWslDistro = true): Promise<GitHistoryResult | undefined> => {
     this.generation++
     this.pending = undefined
-    return this.retrieve(false, true)
+    return this.retrieve(false, wakeWslDistro)
   }
   loadMore = (): Promise<GitHistoryResult | undefined> => this.retrieve(true)
   settledResult = (): Promise<GitHistoryResult | undefined> =>

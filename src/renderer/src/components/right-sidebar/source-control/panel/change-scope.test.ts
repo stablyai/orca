@@ -4,17 +4,20 @@ import type {
   GitHistoryResult
 } from '../../../../../../shared/git/history/git-history-types'
 import {
+  ALL_CHANGES_SCOPE,
   clearRememberedChangeScope,
   commitScopeFromPage,
+  commitScopeFromGraphPage,
   filterHistoryCommits,
   readRememberedChangeScope,
+  reconcileGraphPickedCommit,
   rememberChangeScope,
   provesPickedCommitGone,
   summarizeChangeScopeEntries
 } from './change-scope'
 
-function item(id: string): GitHistoryItem {
-  return { id, parentIds: [], subject: id, message: id }
+function item(id: string, parentIds: string[] = []): GitHistoryItem {
+  return { id, parentIds, subject: id, message: id }
 }
 
 function page(
@@ -26,7 +29,7 @@ function page(
   }: { head?: string; baseOid?: string; hasMore?: boolean } = {}
 ): GitHistoryResult {
   return {
-    items: ids.map(item),
+    items: ids.map((id) => item(id)),
     currentRef: { id: 'refs/heads/feature', name: 'feature', revision: head },
     ...(baseOid
       ? {
@@ -47,6 +50,14 @@ function page(
 
 function pickFrom(source: GitHistoryResult, id: string) {
   const scope = commitScopeFromPage(item(id), source)
+  if (scope.kind !== 'commit') {
+    throw new Error('expected a commit scope')
+  }
+  return scope
+}
+
+function pickGraphFrom(source: GitHistoryResult, id: string) {
+  const scope = commitScopeFromGraphPage(item(id), source)
   if (scope.kind !== 'commit') {
     throw new Error('expected a commit scope')
   }
@@ -106,6 +117,37 @@ describe('provesPickedCommitGone', () => {
     const plainPick = pickFrom(page(['c2', 'c1']), 'c1')
     expect(provesPickedCommitGone(plainPick, page(['c3'], { head: 'h2' }), 'h2')).toBe(true)
     expect(provesPickedCommitGone(picked, page(['c3'], { head: 'h2' }), 'h2')).toBe(false)
+  })
+
+  it('keeps a graph-picked commit even when the branch page no longer lists it', () => {
+    const graphPick = pickGraphFrom(page(['c2', 'c1']), 'other-branch')
+    expect(provesPickedCommitGone(graphPick, page(['c3'], { head: 'h2' }), 'h2')).toBe(false)
+  })
+})
+
+describe('reconcileGraphPickedCommit', () => {
+  it('keeps a graph-picked commit while more history pages may contain it', () => {
+    const picked = pickGraphFrom(page(['c2', 'c1']), 'c1')
+    expect(reconcileGraphPickedCommit(picked, page(['c9'], { hasMore: true }))).toBeNull()
+  })
+
+  it('clears a graph-picked commit only after a complete page omits it', () => {
+    const picked = pickGraphFrom(page(['c2', 'c1']), 'c1')
+    expect(reconcileGraphPickedCommit(picked, page(['c9']))).toEqual(ALL_CHANGES_SCOPE)
+  })
+
+  it('updates the selected commit when refreshed history reports different parents', () => {
+    const picked = pickGraphFrom(page(['c1']), 'c1')
+    const refreshed = { ...page(['c1']), items: [item('c1', ['p1'])] }
+    expect(reconcileGraphPickedCommit(picked, refreshed)).toEqual({
+      ...picked,
+      commit: refreshed.items[0]
+    })
+  })
+
+  it('leaves branch-page picks alone', () => {
+    const picked = pickFrom(page(['c2', 'c1']), 'c1')
+    expect(reconcileGraphPickedCommit(picked, page(['c9']))).toBeNull()
   })
 })
 

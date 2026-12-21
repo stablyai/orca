@@ -20,6 +20,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { GitHistoryItemRef } from '../../../../../shared/git/history/git-history-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { cn } from '@/lib/class-names'
+import { gitReferenceBadgeStyle } from '@/components/right-sidebar/source-control/sync/source-control-graph-reference-badge'
 
 export function useGitGraphWorkspaces(scope: ReturnType<typeof gitGraphScope>) {
   const worktrees = useAppStore(selectWorktreesByRepo)
@@ -83,9 +84,10 @@ export function GitGraphRefs({
           event.stopPropagation()
           setMenuRef(ref)
         }}
+        style={gitReferenceBadgeStyle(ref)}
         className={cn(
-          'inline-flex min-w-0 max-w-full shrink items-center gap-1 rounded-full border px-1.5 text-2xs text-muted-foreground',
-          ref.id === currentRefId && 'bg-accent font-medium text-foreground'
+          'inline-flex min-w-0 max-w-full shrink items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs text-foreground',
+          ref.id === currentRefId && 'font-medium'
         )}
       >
         <span className="min-w-0 truncate" title={ref.name}>
