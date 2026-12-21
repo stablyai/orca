@@ -115,8 +115,10 @@ export function useBotPaletteSource({
           ? entry.home.lastActivityAt
           : (entry.group.latest?.at ?? entry.home.lastActivityAt)
     })
-    // Waiting on you first, then newest activity, as the section reads with no query.
-    return arrangeBotSidebarEntries(entries, PALETTE_BOT_VIEW, activityOf).map((entry) => {
+    // Waiting on you first, then newest activity; a pin leads the sidebar only.
+    return arrangeBotSidebarEntries(entries, PALETTE_BOT_VIEW, activityOf, {
+      pinnedFirst: false
+    }).map((entry) => {
       const purpose = entry.kind === 'bot' ? (purposes.get(botRefKey(entry.bot)) ?? '') : ''
       const name = entry.kind === 'bot' ? entry.bot.name : entry.group.name
       const id = `${entry.kind}:${entry.id}`
