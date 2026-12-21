@@ -10,6 +10,7 @@ import { BotsCollapseAllButton } from './BotsCollapseAllButton'
 import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { FolderMenuContext } from './BotFolderMenu'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
+import type { BotGroupPreset } from './bot-group-presets'
 import type { useBotCollapseAll } from './use-bot-collapse-all'
 
 export function BotSidebarSectionHeader({
@@ -57,7 +58,7 @@ export function BotSidebarSectionHeader({
   canCreateGroup: boolean
   onNewBot: () => void
   onImport: () => void
-  onNewGroup: () => void
+  onNewGroup: (preset?: BotGroupPreset) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const folders = React.useContext(FolderMenuContext)

@@ -27,10 +27,11 @@ import { BotGroupRow } from './BotGroupRow'
 import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from './use-bot-group-delete'
-import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
+import { findBotGroupRoom } from '../../../../shared/bots/bot-group'
 import { BotSidebarSectionHeader } from './BotSidebarSectionHeader'
+import { useBotGroupEditor } from './use-bot-group-editor'
 
-import { LazyBotGroupMembersDialog, LazyBotCreationDialog } from './lazy-bot-dialogs'
+import { LazyBotCreationDialog } from './lazy-bot-dialogs'
 import { summarizeBotPreview } from '../../../../shared/bots/bot-collapsed-preview'
 import { BotSidebarSearchHost } from './BotSidebarSearch'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
@@ -92,7 +93,7 @@ export function SidebarBotsSectionContent({
     setNewMenuOpen(false)
     setCreation('new')
   }
-  const [editingGroup, setEditingGroup] = useState<BotGroup | 'new' | null>(null)
+  const groupEditor = useBotGroupEditor(bots, windowScoped)
   // Bots and groups share one list and one order; the folded header shows bots only.
   const savedEntries = useMemo(
     () => getHostKeyedBotSidebarEntries(bots, groups, folderWorkspaces),
@@ -167,7 +168,7 @@ export function SidebarBotsSectionContent({
   cycle.useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
   const { keyboardPreview, isActiveHome } = cycle.useBotsActiveHome(botWorkspaceId, entries)
   // The focus watcher catches a newly opened search. An existing empty field leaves the row visible.
-  const busy = Boolean(search.showingResults || newMenuOpen || creation || editingGroup)
+  const busy = Boolean(search.showingResults || newMenuOpen || creation || groupEditor.open)
   const cancelRename = !sidebarOpen || collapsed || busy || !!focusRequest || !!keyboardPreview
   const { reveal, revealId, handleRenameEntry, renameProps } = useBotSidebarRename(
     listRef,
@@ -244,7 +245,7 @@ export function SidebarBotsSectionContent({
             canCreateGroup={bots.length >= 2}
             onNewBot={openNewBot}
             onImport={() => setCreation('import')}
-            onNewGroup={() => setEditingGroup('new')}
+            onNewGroup={groupEditor.newGroup}
           />
         ) : null}
         {!collapsed && offlineStripDown ? <BotWindowOfflineStrip down={offlineStripDown} /> : null}
@@ -256,7 +257,7 @@ export function SidebarBotsSectionContent({
             allEntries: savedEntries,
             bots,
             onRenameEntry: handleRenameEntry,
-            onManageGroupMembers: setEditingGroup
+            onManageGroupMembers: groupEditor.edit
           }}
         >
           <BotsRevealProvider value={reveal}>
@@ -340,7 +341,7 @@ export function SidebarBotsSectionContent({
                                 )}
                                 isActive={!keyboardPreview && activeGroupId === entry.group.id}
                                 onOpen={onOpenBot}
-                                onManageMembers={() => setEditingGroup(entry.group)}
+                                onManageMembers={() => groupEditor.edit(entry.group)}
                                 onDelete={() => void deleteGroup(entry.group)}
                                 dragHandle={draggable}
                                 {...rename}
@@ -405,13 +406,7 @@ export function SidebarBotsSectionContent({
             onImport={() => setCreation('import')}
           />
         ) : null}
-        {editingGroup ? (
-          <LazyBotGroupMembersDialog
-            group={editingGroup === 'new' ? undefined : editingGroup}
-            availableBots={windowScoped ? bots : undefined}
-            onClose={() => setEditingGroup(null)}
-          />
-        ) : null}
+        {groupEditor.dialog}
       </div>
     </BotFolderProvider>
   )

@@ -122,3 +122,26 @@ export function remoteRoster(
       : []
   })
 }
+
+/** A preset's keys a new group can take now, in order: listed bots only, under the same rules as a click. */
+export function presetPick(
+  keys: readonly string[],
+  bots: readonly Bot[],
+  canMix: boolean
+): string[] {
+  const pick: Bot[] = []
+  for (const key of keys) {
+    const bot = bots.find((candidate) => botRefKey(candidate) === key)
+    if (!bot || pick.includes(bot)) {
+      continue
+    }
+    const pickHosts = new Set(pick.map((picked) => picked.hostId))
+    const blocked = canMix
+      ? blocksPick(bot.hostId, { picked: false, pickHosts, roomHere: false })
+      : pick.length > 0 && bot.hostId !== pick[0].hostId
+    if (!blocked) {
+      pick.push(bot)
+    }
+  }
+  return pick.map(botRefKey)
+}
