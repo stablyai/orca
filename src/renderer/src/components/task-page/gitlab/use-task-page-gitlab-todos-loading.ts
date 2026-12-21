@@ -37,17 +37,26 @@ export function useTaskPageGitLabTodosLoading({
   // The act a settled read answered: entering the view or a Refresh may start a stopped distro (E9).
   // `inGitLab`: a GitLab tab already showed here, so switching to todos is the user's tab click.
   const settledAct = useRef({ inTodos: false, inGitLab: false, nonce: gitlabRefreshNonce })
+  // The user's entry into todos, held until a todos read settles: a re-run before then still wakes.
+  const enteredRef = useRef(false)
   useEffect(() => {
     if (taskSource !== 'gitlab') {
+      // An entry made while GitLab already showed is spent here, so a flap back is no user act.
+      useAppStore.getState().consumeTaskOpenAct('gitlab')
       settledAct.current = { ...settledAct.current, inTodos: false, inGitLab: false }
+      enteredRef.current = false
       return
     }
     if (gitlabView !== 'todos') {
       settledAct.current = { ...settledAct.current, inTodos: false, inGitLab: true }
+      enteredRef.current = false
       return
     }
     // Only the user's entry into GitLab todos, not a launch restore or a stale preflight's flip.
-    const entered = useAppStore.getState().consumeTaskOpenAct('gitlab') === 'gitlab'
+    if (useAppStore.getState().consumeTaskOpenAct('gitlab') === 'gitlab') {
+      enteredRef.current = true
+    }
+    const entered = enteredRef.current
     const repo = readPrimaryRepo()
     if (!repo?.path) {
       setGitlabTodos([])
@@ -84,6 +93,7 @@ export function useTaskPageGitLabTodosLoading({
       .finally(() => {
         if (!stale) {
           settledAct.current = { inTodos: true, inGitLab: true, nonce: gitlabRefreshNonce }
+          enteredRef.current = false
           setGitlabTodosLoading(false)
         }
       })

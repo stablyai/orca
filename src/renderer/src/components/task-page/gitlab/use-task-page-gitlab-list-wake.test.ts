@@ -18,6 +18,7 @@ import { useAppStore } from '@/store'
 import { useTaskPageGitLabLoading } from './use-task-page-gitlab-loading'
 import { runTaskPageGitHubLandingRefresh } from '../github/refresh/task-page-github-landing-refresh-run'
 import type { TaskPageGitHubLandingRefreshModel } from '../github/refresh/task-page-github-landing-refresh-model'
+import type { TaskPageProviderMetadataModel } from '../use-task-page-provider-metadata'
 
 beforeEach(() => {
   listIssues.mockClear()
@@ -37,11 +38,16 @@ const repoRow = (): Repo => ({
 })
 
 const setGitlabLoading = vi.fn()
-const model = (selectedReposKey: string, gitlabView: 'issues' | 'todos' = 'issues') => ({
+type Source = TaskPageProviderMetadataModel['taskSource']
+const model = (
+  selectedReposKey: string,
+  gitlabView: 'issues' | 'todos' = 'issues',
+  taskSource: Source = 'gitlab'
+) => ({
   selectedRepos: [repoRow()],
   selectedReposKey,
   primaryRepo: repoRow(),
-  taskSource: 'gitlab' as const,
+  taskSource,
   setGitlabItems: vi.fn(),
   setGitlabLoading,
   setGitlabError: vi.fn(),
@@ -125,3 +131,53 @@ it("wakes the GitLab list the user entered after Tasks' GitHub pass ran first", 
   await waitFor(() => expect(setGitlabLoading).toHaveBeenLastCalledWith(false))
   expect(listIssues.mock.calls.map(([args]) => args.wakeWslDistro)).toEqual([true])
 })
+
+const wakes = () => listIssues.mock.calls.map(([args]) => args.wakeWslDistro)
+const settled = () => waitFor(() => expect(setGitlabLoading).toHaveBeenLastCalledWith(false))
+const atSource = (taskSource: Source) => ({ taskSource })
+
+it('spends an entry made on a settled list when the page leaves GitLab, so the flap back stays passive', async () => {
+  const view = renderHook(
+    ({ taskSource }: { taskSource: Source }) =>
+      useTaskPageGitLabLoading(model('repo-a', 'issues', taskSource)),
+    { initialProps: atSource('gitlab') }
+  )
+  await settled()
+  enterTasks('gitlab')
+  view.rerender(atSource('github'))
+  view.rerender(atSource('gitlab'))
+  await waitFor(() => expect(wakes()).toEqual([undefined, undefined]))
+})
+
+it('wakes an entry made after leaving GitLab, though the list settled before', async () => {
+  enterTasks('gitlab')
+  const view = renderHook(
+    ({ taskSource }: { taskSource: Source }) =>
+      useTaskPageGitLabLoading(model('repo-a', 'issues', taskSource)),
+    { initialProps: atSource('gitlab') }
+  )
+  await settled()
+  view.rerender(atSource('github'))
+  enterTasks('gitlab')
+  view.rerender(atSource('gitlab'))
+  await waitFor(() => expect(wakes()).toEqual([true, true]))
+})
+
+it("keeps the entry's wake for a re-run before its read settles", async () => {
+  enterTasks('gitlab')
+  const view = renderHook(({ key }: { key: string }) => useTaskPageGitLabLoading(model(key)), {
+    initialProps: { key: 'repo-a' }
+  })
+  view.rerender({ key: 'repo-a:github-context-resolved' })
+  await settled()
+  expect(wakes()).toEqual([true, true])
+})
+
+it.each(['github', 'gitlab'] as const)(
+  "leaves the user's GitHub entry for GitHub's pass on a %s page",
+  async (taskSource) => {
+    enterTasks('github')
+    renderHook(() => useTaskPageGitLabLoading(model('repo-a', 'issues', taskSource)))
+    expect(useAppStore.getState().consumeTaskOpenAct('github')).toBe('github')
+  }
+)

@@ -75,3 +75,54 @@ it('reads todos restored at launch passively, and wakes for the todos tab the us
   view.rerender({ gitlabView: 'todos' })
   await waitFor(() => expect(wakes()).toEqual([undefined, true]))
 })
+
+type Source = 'github' | 'gitlab'
+const enterTasks = (source: Source) =>
+  useAppStore.setState((state) => ({ taskOpenAct: { nonce: state.taskOpenAct.nonce + 1, source } }))
+const settled = () =>
+  waitFor(() => expect(setters.setGitlabTodosLoading).toHaveBeenLastCalledWith(false))
+type Props = { taskSource: Source; gitlabView: 'issues' | 'todos'; primaryRepo: Repo }
+const renderTodos = (initialProps: Props) =>
+  renderHook(
+    (props: Props) =>
+      useTaskPageGitLabTodosLoading({ ...props, gitlabRefreshNonce: 0, ...setters }),
+    { initialProps }
+  )
+const otherRepo: Repo = { ...repoRow(), id: 'repo-b', path: 'C:\\src\\b' }
+
+it('spends an entry made on settled todos when the page leaves GitLab, so the flap back stays passive', async () => {
+  const props: Props = { taskSource: 'gitlab', gitlabView: 'todos', primaryRepo: repoRow() }
+  const view = renderTodos(props)
+  await settled()
+  enterTasks('gitlab')
+  view.rerender({ ...props, taskSource: 'github' })
+  view.rerender(props)
+  await waitFor(() => expect(wakes()).toEqual([undefined, undefined]))
+})
+
+it("keeps the entry's wake for a re-run before its todos read settles", async () => {
+  enterTasks('gitlab')
+  const props: Props = { taskSource: 'gitlab', gitlabView: 'todos', primaryRepo: repoRow() }
+  const view = renderTodos(props)
+  view.rerender({ ...props, primaryRepo: otherRepo })
+  await settled()
+  expect(wakes()).toEqual([true, true])
+})
+
+it('forgets the GitLab tab once the page leaves GitLab, so todos restored after read passively', async () => {
+  const props: Props = { taskSource: 'gitlab', gitlabView: 'issues', primaryRepo: repoRow() }
+  const view = renderTodos(props)
+  view.rerender({ ...props, taskSource: 'github' })
+  view.rerender({ ...props, gitlabView: 'todos' })
+  await settled()
+  expect(wakes()).toEqual([undefined])
+})
+
+it.each(['github', 'gitlab'] as const)(
+  "leaves the user's GitHub entry for GitHub's pass on a %s page",
+  async (taskSource) => {
+    enterTasks('github')
+    renderTodos({ taskSource, gitlabView: 'todos', primaryRepo: repoRow() })
+    expect(useAppStore.getState().consumeTaskOpenAct('github')).toBe('github')
+  }
+)

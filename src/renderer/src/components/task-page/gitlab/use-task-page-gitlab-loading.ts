@@ -91,6 +91,8 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
   const lastRefreshRef = useRef({ nonce: gitlabRefreshNonce, query: '' })
   // The list a settled read answered; a re-run from background state (a host probe) is no user act.
   const settledIntentRef = useRef<string | null>(null)
+  // The user's entry into GitLab, held until a read for it settles: a re-run before then still wakes.
+  const enteredRef = useRef(false)
   // Fetch issues and MRs separately so a failure stays scoped to its tab.
   useEffect(() => {
     // Consumed before any early return, so a Refresh that loads nothing here is never replayed later.
@@ -100,7 +102,10 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     lastRefreshRef.current = { nonce: gitlabRefreshNonce, query }
     if (taskSource !== 'gitlab') {
       // Coming back to GitLab opens the list again, but only the user's entry may wake (E9).
+      // An entry made while GitLab already showed is spent here, so a flap back is no user act.
+      useAppStore.getState().consumeTaskOpenAct('gitlab')
       settledIntentRef.current = null
+      enteredRef.current = false
       return
     }
     if (gitlabView === 'todos') {
@@ -109,7 +114,10 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       return
     }
     // Spent before any early return, so a later flap back into GitLab is no user act.
-    const entered = useAppStore.getState().consumeTaskOpenAct('gitlab') === 'gitlab'
+    if (useAppStore.getState().consumeTaskOpenAct('gitlab') === 'gitlab') {
+      enteredRef.current = true
+    }
+    const entered = enteredRef.current
     const activeIssueFilter =
       gitlabView === 'issues' && isGitLabIssueFilter(activeGitlabFilter) ? activeGitlabFilter : null
     const activeMRFilter =
@@ -266,6 +274,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       .finally(() => {
         if (!stale) {
           settledIntentRef.current = intent
+          enteredRef.current = false
           setGitlabLoading(false)
         }
       })
