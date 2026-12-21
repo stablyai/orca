@@ -170,22 +170,22 @@ export function listDispatchIdsCreatedBySession(
 ): string[] {
   const rows = this.db
     .prepare(
-      `SELECT id FROM (SELECT id, created_at FROM (
-         SELECT * FROM (SELECT id, created_at, 2 * (status IN ('pending', 'dispatched')) AS active
+      `SELECT id FROM (SELECT id, created_at, seq FROM (
+         SELECT * FROM (SELECT id, created_at, rowid AS seq, 2 * (status IN ('pending', 'dispatched')) AS active
            FROM dispatch_contexts WHERE creator_orca_session_id = ?1
-           ORDER BY (status IN ('pending', 'dispatched')) DESC, created_at DESC, id DESC LIMIT ?2)
+           ORDER BY (status IN ('pending', 'dispatched')) DESC, created_at DESC, seq DESC LIMIT ?2)
          UNION ALL
-         SELECT * FROM (SELECT dispatch_id AS id, created_at, 1 + (task_settled_here = 0) AS active
+         SELECT * FROM (SELECT dispatch_id AS id, created_at, rowid AS seq, 1 + (task_settled_here = 0) AS active
            FROM remote_dispatches rd WHERE creator_orca_session_id = ?1
              AND ${remoteWorkerPendingSql('rd')}
-           ORDER BY (task_settled_here = 0) DESC, created_at DESC, id DESC LIMIT ?2)
+           ORDER BY (task_settled_here = 0) DESC, created_at DESC, seq DESC LIMIT ?2)
          UNION ALL
-         SELECT * FROM (SELECT dispatch_id AS id, created_at, 0 AS active
+         SELECT * FROM (SELECT dispatch_id AS id, created_at, rowid AS seq, 0 AS active
            FROM remote_dispatches rd WHERE creator_orca_session_id = ?1
              AND NOT EXISTS (SELECT 1 FROM dispatch_contexts d WHERE d.id = rd.dispatch_id)
-           ORDER BY created_at DESC, id DESC LIMIT ?2)
-       ) GROUP BY id ORDER BY MAX(active) DESC, created_at DESC, id DESC LIMIT ?2
-       ) ORDER BY created_at DESC, id DESC`
+           ORDER BY created_at DESC, seq DESC LIMIT ?2)
+       ) GROUP BY id ORDER BY MAX(active) DESC, created_at DESC, seq DESC, id DESC LIMIT ?2
+       ) ORDER BY created_at DESC, seq DESC, id DESC`
     )
     .all(orcaSessionId, limit)
   return rows.flatMap((row) =>

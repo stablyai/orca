@@ -44,7 +44,7 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
 export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_dispatch_creator_time
-      ON dispatch_contexts(creator_orca_session_id, (status IN ('pending', 'dispatched')) DESC, created_at DESC, id DESC);
+      ON dispatch_contexts(creator_orca_session_id, (status IN ('pending', 'dispatched')), created_at);
     DROP INDEX IF EXISTS idx_dispatch_creator_account_work; DROP INDEX IF EXISTS idx_worker_terminal_resources_unreleased_minted;
     CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_run ON dispatch_contexts(run_id);
     CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_active_incarnation
