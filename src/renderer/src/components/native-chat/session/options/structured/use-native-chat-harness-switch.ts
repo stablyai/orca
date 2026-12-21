@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
-  harnessSwitchModelLabel,
   structuredTargetSelectionsEqual,
   type AgentSessionChangeSurface,
   type StructuredAgentSessionStagedTargetSelection
@@ -16,6 +15,8 @@ import {
 
 export type { NativeChatHarnessSwitchUnavailable, NativeChatHarnessSwitchUnavailableReason }
 import {
+  confirmedHarnessSwitchAgent,
+  pickedSwitchModelLabel,
   pickedSwitchSummary,
   resolveHarnessSwitchCurrent,
   sendableTargetSelection,
@@ -48,6 +49,8 @@ export type NativeChatHarnessSwitchControl = {
   queuedSwitch?: { agent: string } | null
   /** Effective harness displayed in the composer switcher pill. */
   selectedAgent: string
+  /** The agent the host has confirmed: its kept pick, else the running one; never a pick still being saved. */
+  confirmedAgent?: string
   /** True while a composer selection is being applied. */
   switching: boolean
   /** Worktree owning this chat; used to load multi-agent inventory only when the popover opens. */
@@ -266,13 +269,14 @@ export function useNativeChatHarnessSwitch(args: {
     if (!supported) {
       return null
     }
-    const current = resolveHarnessSwitchCurrent({
+    const state = {
       activeAgent,
       picked,
       activeOptimistic,
       stagedTargetSelection,
       stagedTargetSupported
-    })
+    }
+    const current = resolveHarnessSwitchCurrent(state)
     const sendReleased = transportEnabled && released
     return {
       activeAgent,
@@ -284,6 +288,7 @@ export function useNativeChatHarnessSwitch(args: {
         : null,
       queuedSwitch: queuedSwitchAgent ? { agent: queuedSwitchAgent } : null,
       selectedAgent: current?.agent ?? activeAgent,
+      confirmedAgent: confirmedHarnessSwitchAgent(state),
       switching: false,
       target,
       ...(worktreeId ? { worktreeId } : {}),
@@ -296,11 +301,7 @@ export function useNativeChatHarnessSwitch(args: {
       ...(current
         ? {
             pickedTargetSelection: sendableTargetSelection(current),
-            targetModelLabel:
-              current.modelLabel ??
-              (current.options?.model
-                ? harnessSwitchModelLabel(current.agent, current.options.model)
-                : undefined)
+            targetModelLabel: pickedSwitchModelLabel(current)
           }
         : {}),
       ...(hidePendingSwitchNotice ? { hidePendingSwitchNotice: true } : {})

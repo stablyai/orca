@@ -340,6 +340,7 @@ it('derives pendingSwitch from statusSummary.stagedTargetSelection across window
     model: 'gemini-4-neon-medium'
   })
   expect(hook.result.current?.selectedAgent).toBe('antigravity')
+  expect(hook.result.current?.confirmedAgent).toBe('antigravity')
 })
 
 function connectV2Host() {

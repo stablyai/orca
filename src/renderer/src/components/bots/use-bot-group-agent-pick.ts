@@ -31,13 +31,13 @@ export function useBotGroupAgentPick(
     if (!control || hostId === undefined || sessionId === undefined) {
       return null
     }
-    const { selectedAgent, switchTo } = control
+    const { activeAgent, confirmedAgent = activeAgent, switchTo } = control
     return {
       ...control,
       ...(worktreeId ? { worktreeId } : {}),
       switchTo: (...pick: Parameters<typeof switchTo>): Promise<boolean> => {
         const saved = switchTo(...pick).catch(() => false)
-        trackPickSave({ hostId, sessionId }, selectedAgent, saved)
+        trackPickSave({ hostId, sessionId }, { picked: pick[0], confirmed: confirmedAgent }, saved)
         return saved
       }
     }
@@ -62,7 +62,7 @@ export function useBotGroupAgentPick(
               t(
                 'components.native-chat.failureWords.agentSwitchFailed',
                 "Couldn't switch agents, so this chat stays on {{agent}}.",
-                { agent: structuredAgentLabel(save.fromAgent) }
+                { agent: structuredAgentLabel(save.kept.agent) }
               )
             )
           }

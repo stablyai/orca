@@ -6,8 +6,8 @@ export type BotGroupMemberChat = { hostId: string; sessionId: string }
 /** One member chat's pick, as it is saved. */
 export type PickSave = {
   chat: string
-  /** The agent the chat was on before this pick, which it stays on if the pick fails. */
-  fromAgent: string
+  /** The agent the host last confirmed for the chat, which it stays on if the pick fails. */
+  kept: { agent: string }
   /** Resolves with the host's answer, or at once when a newer pick replaces this one. */
   done: Promise<boolean>
   replace: () => void
@@ -24,21 +24,26 @@ const chatKey = ({ hostId, sessionId }: BotGroupMemberChat): string =>
 
 export function trackPickSave(
   member: BotGroupMemberChat,
-  fromAgent: string,
+  agents: { picked: string; confirmed: string },
   saved: Promise<boolean>
 ): void {
   const chat = chatKey(member)
+  const earlier = saving.get(chat)
+  const kept = earlier?.kept ?? { agent: agents.confirmed }
   let replace = (): void => {}
   const replaced = new Promise<boolean>((resolve) => {
     replace = () => resolve(true)
   })
-  const save: PickSave = { chat, fromAgent, done: Promise.race([saved, replaced]), replace }
-  void saved.then(() => {
+  const save: PickSave = { chat, kept, done: Promise.race([saved, replaced]), replace }
+  void saved.then((ok) => {
+    if (ok) {
+      kept.agent = agents.picked
+    }
     if (saving.get(chat) === save) {
       saving.delete(chat)
     }
   })
-  saving.get(chat)?.replace()
+  earlier?.replace()
   saving.set(chat, save)
   newest.next = { save }
   newest = newest.next

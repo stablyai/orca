@@ -18,7 +18,8 @@ const host = vi.hoisted(() => {
   /** Answers each pick still being saved, in the order they were made. */
   const answers: ((ok: boolean) => void)[] = []
   const posts: string[] = []
-  return { answers, posts }
+  const errors: string[] = []
+  return { answers, posts, errors }
 })
 
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
@@ -84,7 +85,7 @@ function openRoom() {
         bots: BOTS,
         chosen: members[to],
         onSent: () => {},
-        onError: () => {}
+        onError: (error) => void (error && host.errors.push(error))
       })
     },
     { initialProps: props }
@@ -121,6 +122,7 @@ describe('useBotGroupAgentPick', () => {
   beforeEach(async () => {
     host.answers.length = 0
     host.posts.length = 0
+    host.errors.length = 0
     setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
     resetNativeChatComposerDraftLoadForTests()
     await hydrateNativeChatComposerDrafts()
@@ -196,6 +198,40 @@ describe('useBotGroupAgentPick', () => {
     room.close()
     await openRoom().post('@Scout again')
     expect(host.posts).toEqual(['@Scout again'])
+  })
+
+  it.each([
+    { earlier: 'also fails', settled: 'after', saved: false, keeps: 'Claude' },
+    { earlier: 'is saved meanwhile', settled: 'after', saved: true, keeps: 'Codex' },
+    { earlier: 'was saved before it', settled: 'before', saved: true, keeps: 'Codex' }
+  ])(
+    'names $keeps when the newest pick fails and the earlier one $earlier',
+    async ({ settled, saved, keeps }) => {
+      const room = openRoom()
+      await room.pick('codex')
+      if (settled === 'before') {
+        await answer(0, saved)
+      }
+      await room.pick('pi')
+      await room.post('@Scout hello')
+      if (settled === 'after') {
+        await answer(0, saved)
+      }
+      await answer(1, false)
+      expect(host.errors).toEqual([expect.stringContaining(keeps)])
+    }
+  )
+
+  it('names the running agent when a pick fails after two others that never saved', async () => {
+    const room = openRoom()
+    await room.pick('codex')
+    await room.pick('pi')
+    await answer(0, false)
+    await answer(1, false)
+    await room.pick('pi')
+    await room.post('@Scout hello')
+    await answer(2, false)
+    expect(host.errors).toEqual([expect.stringContaining('Claude')])
   })
 
   it('hands a post back when the owner dismisses it before its pick is saved', async () => {
