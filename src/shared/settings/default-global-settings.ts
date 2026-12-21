@@ -261,6 +261,7 @@ export function buildDefaultSettings(args: {
     agentYoloDefaultsMigrated: true,
     agentPermissionDefault: 'full-access',
     agentPermissionOverrides: {},
+    agentWorkerHonorAgentPermission: {},
     agentStatusHooksEnabled: true,
     claudeSubagentNavigationEnabled: true,
     agentWorkspaceTrustEnabled: true,

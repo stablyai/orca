@@ -170,12 +170,7 @@ export function prepareLoadedProfileSettings(
   const migratedDisabledTuiAgents = normalizeDisabledTuiAgents(parsed.settings?.disabledTuiAgents)
   const migratedAgentYoloDefaults = migrateAgentYoloDefaults(parsed.settings)
   const migratedAgentPermission = migrateAgentPermissionChoice(
-    {
-      ...migratedAgentYoloDefaults,
-      agentLaunchChoices: parsed.settings?.agentLaunchChoices,
-      agentPermissionDefault: parsed.settings?.agentPermissionDefault,
-      agentPermissionOverrides: parsed.settings?.agentPermissionOverrides
-    },
+    { ...parsed.settings, ...migratedAgentYoloDefaults },
     process.platform
   )
   if (

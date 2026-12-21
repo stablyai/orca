@@ -71,12 +71,22 @@ export function workerChatPermissionMode(
   if (!hasTypedAgentPermission(settings) || workerSetting.source === 'all') {
     return parent.mode
   }
+  const support = agentChatPermissionModes(agent)
+  // Opt-in: let a non-Ask coordinator honor the worker agent's explicit override.
+  if (settings.agentWorkerHonorAgentPermission?.[agent] === true) {
+    if (parent.mode === 'ask') {
+      return 'ask'
+    }
+    if (workerSetting.choice === 'own') {
+      return 'own'
+    }
+    return support ? savedChatPermissionMode(support, workerSetting.choice) : 'ask'
+  }
   // An agent with its own setting keeps it, never above the chat's mode (#59514).
   if (workerSetting.choice === 'own') {
     // Only under Full access is the agent's own config surely within the chat's mode.
     return parent.mode === 'full-access' ? 'own' : parent.mode
   }
-  const support = agentChatPermissionModes(agent)
   if (!support) {
     return parent.mode
   }
