@@ -33,8 +33,8 @@ type ComposerSendQueue = (
 let composerSendQueue: ComposerSendQueue | null = null
 
 /**
- * A composer's Send: while it's being dictated into, it waits for the last words to land and render,
- * then sends them too.
+ * Send for a composer, or a plain field passed as its own `root`: while it's being dictated into, it
+ * waits for the last words to land and render, then sends them too.
  */
 export function useSendAfterDictation<Intent>(
   root: RefObject<HTMLElement | null>,
@@ -142,10 +142,12 @@ export function useDictationQueuedSend(
         }
       }
       const target = kept?.target
-      if (target?.kind !== 'composer') {
-        return false
-      }
-      return matchesComposer(target, root, scopeKey) && queue('chat', send, cancel)
+      // A plain field is its own root.
+      const aimed =
+        target?.kind === 'composer'
+          ? matchesComposer(target, root, scopeKey)
+          : target?.kind === 'text' && target.element === root
+      return aimed && queue('chat', send, cancel)
     }
     return () => {
       composerSendQueue = null
