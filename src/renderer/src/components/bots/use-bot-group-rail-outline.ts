@@ -24,6 +24,9 @@ type OutlineCache = {
   coveredFrom: number
   /** Sequences of the cached owner posts, so a refilled gap slots into the right place. */
   sequences: Map<string, number>
+  /** While a gap from a forward reset is being refilled: where the gap ends, and the cursor to
+   *  restore once it is filled (null when the outline had already reached the room's start). */
+  gap: { end: number; resumeBefore: number | null } | null
 }
 
 function outlineEntry(message: BotGroupMessage): NativeChatRailOutlineEntry {
@@ -82,26 +85,29 @@ export function useBotGroupRailOutline({
               nextBefore: oldestSequence,
               pagesRead: 0,
               coveredFrom: oldestSequence,
-              sequences: new Map()
+              sequences: new Map(),
+              gap: null
             }
       // A same-room reset (a member change replaces retained history) can move the loaded window
       // forward and unload posts the outline never read. Read that gap again from the new start.
-      let gapEnd: number | null = null
+      let gap = current.gap
       if (oldestSequence > current.coveredFrom) {
-        gapEnd = current.coveredFrom
+        // A reset during an unfinished refill keeps the older gap end and the cursor from before it.
+        gap = gap ?? { end: current.coveredFrom, resumeBefore: current.nextBefore }
         current.nextBefore = oldestSequence
         current.coveredFrom = oldestSequence
         current.pagesRead = 0
       } else if (oldestSequence < current.coveredFrom) {
         current.coveredFrom = oldestSequence
       }
+      current.gap = gap
       // Earlier pages loaded into the transcript: continue above them only if not read yet.
       if (current.nextBefore !== null && current.nextBefore > oldestSequence) {
         current.nextBefore = oldestSequence
       }
       if (
         current.nextBefore === null ||
-        (gapEnd === null && current.pagesRead >= BOT_GROUP_RAIL_OUTLINE_MAX_PAGES)
+        (gap === null && current.pagesRead >= BOT_GROUP_RAIL_OUTLINE_MAX_PAGES)
       ) {
         return
       }
@@ -112,7 +118,7 @@ export function useBotGroupRailOutline({
       while (
         !closed &&
         current.nextBefore !== null &&
-        current.pagesRead < (gapEnd !== null ? BOT_GROUP_RAIL_OUTLINE_MAX_PAGES : end)
+        current.pagesRead < (gap !== null ? BOT_GROUP_RAIL_OUTLINE_MAX_PAGES : end)
       ) {
         const before = current.nextBefore
         const result = await callBotGroupRpc<BotGroupTranscript>({ hostId }, 'bots.groups.read', {
@@ -142,11 +148,17 @@ export function useBotGroupRailOutline({
           sequences,
           coveredFrom: current.coveredFrom,
           nextBefore: !result.hasEarlier || first === undefined || first >= before ? null : first,
-          pagesRead: current.pagesRead + 1
+          pagesRead: current.pagesRead + 1,
+          gap
         }
-        // The gap is filled once a page reaches back to what the outline already covered.
-        if (gapEnd !== null && (current.nextBefore === null || current.nextBefore <= gapEnd)) {
-          gapEnd = null
+        // The gap is filled once a page reaches back to what the outline already covered. Continue
+        // from the cursor the outline had before the reset instead of rereading cached history.
+        if (gap !== null && (current.nextBefore === null || current.nextBefore <= gap.end)) {
+          if (current.nextBefore !== null) {
+            current.nextBefore = gap.resumeBefore
+          }
+          gap = null
+          current.gap = null
         }
         setCache(current)
       }

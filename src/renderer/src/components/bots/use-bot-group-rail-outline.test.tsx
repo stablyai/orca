@@ -75,3 +75,28 @@ it('keeps what it read when earlier pages load into the transcript', async () =>
   expect(rpc.calls.length).toBe(calls)
   expect(result.current?.map((entry) => entry.id)).toEqual(ids(1, 80))
 })
+
+it('restores the finished cursor after refilling the gap a forward reset left', async () => {
+  rpc.calls.length = 0
+  const { result, rerender } = renderHook(
+    (props: { oldestSequence: number }) =>
+      useBotGroupRailOutline({
+        group,
+        threadId: undefined,
+        oldestSequence: props.oldestSequence,
+        hasEarlier: true,
+        isVisible: true
+      }),
+    { initialProps: { oldestSequence: 4001 } }
+  )
+  await waitFor(() => expect(result.current).toHaveLength(4000), { timeout: 10000 })
+  const calls = rpc.calls.length
+
+  // A same-room reset moves the loaded window forward by one page, 4001-4040.
+  rerender({ oldestSequence: 4041 })
+  await waitFor(() => expect(result.current).toHaveLength(4040))
+  expect(result.current?.map((entry) => entry.id)).toEqual(ids(1, 4040))
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  // Only the gap page is read; the cached 1-4000 is not read again.
+  expect(rpc.calls.slice(calls)).toEqual([4041])
+})

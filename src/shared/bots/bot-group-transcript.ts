@@ -65,19 +65,33 @@ export function earlierBotGroupPage(
   isCurrent: () => boolean
 ) {
   let loading = false
+  let inFlight: Promise<void> | null = null
   return async (data: BotGroupTranscript | null) => {
-    if (!isCurrent() || loading || !data?.hasEarlier) {
+    if (!isCurrent() || !data?.hasEarlier) {
+      return
+    }
+    if (loading) {
+      // Another page is on its way: wait for it instead of resolving as if a page had loaded.
+      await inFlight
       return
     }
     loading = true
     const before = data.messages[0]?.sequence
-    const page = await readBotGroupTranscript(read, null, before, isCurrent).catch(
-      (error: unknown) => isCurrent() && onError(error)
-    )
-    loading = false
-    if (page && isCurrent()) {
-      apply({ kind: 'earlier', page })
-    }
+    inFlight = readBotGroupTranscript(read, null, before, isCurrent)
+      .catch((error: unknown) => {
+        if (isCurrent()) {
+          onError(error)
+        }
+        return undefined
+      })
+      .then((page) => {
+        loading = false
+        inFlight = null
+        if (page && isCurrent()) {
+          apply({ kind: 'earlier', page })
+        }
+      })
+    await inFlight
   }
 }
 
