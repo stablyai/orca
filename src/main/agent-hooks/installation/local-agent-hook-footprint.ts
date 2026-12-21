@@ -97,6 +97,15 @@ async function checkFile(
   return backup === 'present' ? 'present' : primary === 'unknown' ? 'unknown' : backup
 }
 
+async function checkDirExists(path: string, signal: AbortSignal): Promise<LocalAgentHookFootprint> {
+  try {
+    await lstat(path)
+    return 'unknown'
+  } catch (error) {
+    return !signal.aborted && errorCode(error) === 'ENOENT' ? 'absent' : 'unknown'
+  }
+}
+
 async function checkDir(
   probe: DirectoryProbe,
   signal: AbortSignal,
@@ -153,7 +162,11 @@ async function scanAccount(
   const hooks = await firstHit(
     [
       () => firstHit(plan.fileProbes, signal, (probe) => checkFile(probe, signal)),
-      () => firstHit(plan.directoryProbes, signal, (probe) => checkDir(probe, signal))
+      () =>
+        firstHit(plan.directoryProbes, signal, (probe) =>
+          // Windows openDirectory buffers the full listing via readdir; stat-only keeps checks bounded.
+          platform === 'win32' ? checkDirExists(probe.path, signal) : checkDir(probe, signal)
+        )
     ],
     signal,
     (run) => run()

@@ -25,10 +25,22 @@ type StallState = {
   onHit: () => void
   onDone: () => void
 }
-type MockState = { home: string; shortReadPath: string; stall: StallState | null; fsCalls: number }
+type MockState = {
+  home: string
+  shortReadPath: string
+  stall: StallState | null
+  fsCalls: number
+  dirListCalls: number
+}
 
 const { state, resetState } = vi.hoisted(() => {
-  const fresh = (): MockState => ({ home: '', shortReadPath: '', stall: null, fsCalls: 0 })
+  const fresh = (): MockState => ({
+    home: '',
+    shortReadPath: '',
+    stall: null,
+    fsCalls: 0,
+    dirListCalls: 0
+  })
   const s = fresh()
   return { state: s, resetState: () => Object.assign(s, fresh()) }
 })
@@ -40,12 +52,20 @@ vi.mock('node:os', async (importOriginal) => {
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
-  const wrap = <F extends (...args: never[]) => unknown>(fn: F, op?: StallOp): F =>
+  const wrap = <F extends (...args: never[]) => unknown>(fn: F, op?: StallOp | 'list'): F =>
     new Proxy(fn, {
       async apply(target, thisArg, argArray) {
         state.fsCalls++
+        if (op === 'list') {
+          state.dirListCalls++
+        }
         const result: unknown = await Reflect.apply(target, thisArg, argArray)
-        if (op && state.stall?.op === op && String(argArray[0]) === state.stall.path) {
+        if (
+          op &&
+          op !== 'list' &&
+          state.stall?.op === op &&
+          String(argArray[0]) === state.stall.path
+        ) {
           const { gate, onHit, onDone } = state.stall
           state.stall = null
           onHit()
@@ -75,8 +95,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     ...actual,
     lstat: wrap(actual.lstat, 'lstat'),
     realpath: wrap(actual.realpath, 'realpath'),
-    opendir: wrap(actual.opendir),
-    readdir: wrap(actual.readdir),
+    opendir: wrap(actual.opendir, 'list'),
+    readdir: wrap(actual.readdir, 'list'),
     open
   }
 })
@@ -534,21 +554,6 @@ describe('readLocalAgentHookFootprint', () => {
         stopCmd('C:\\Users\\u\\AppData\\Roaming\\orca-dev-wt\\wt1\\agent-hooks\\codex-hook.cmd')
       ],
       [
-        'hermes profile yaml',
-        '.hermes/profiles/work/config.yaml',
-        'plugins:\n  enabled:\n    - orca-status\n'
-      ],
-      [
-        'kiro list hook',
-        '.kiro/agents/custom.json',
-        '{"hooks":[{"trigger":"Stop","action":{"command":"/home/u/.orca/agent-hooks/kiro-hook.sh"}}]}'
-      ],
-      [
-        'kiro v3 hook name',
-        '.kiro/agents/custom.json',
-        '{"hooks":[{"name":"orca-agent-status-SessionStart","action":{"command":"echo ok"}}]}'
-      ],
-      [
         'truncated dsh marker',
         '.dsh/cordis.patch.yml',
         '# >>> orca-managed-dsh-hooks (managed by Orca; do not edit) >>>\n'
@@ -567,6 +572,25 @@ describe('readLocalAgentHookFootprint', () => {
         '# BEGIN ORCA AGENT STATUS HOOKS\n'
       ]
     ]
+    if (process.platform !== 'win32') {
+      staticCases.push(
+        [
+          'hermes profile yaml',
+          '.hermes/profiles/work/config.yaml',
+          'plugins:\n  enabled:\n    - orca-status\n'
+        ],
+        [
+          'kiro list hook',
+          '.kiro/agents/custom.json',
+          '{"hooks":[{"trigger":"Stop","action":{"command":"/home/u/.orca/agent-hooks/kiro-hook.sh"}}]}'
+        ],
+        [
+          'kiro v3 hook name',
+          '.kiro/agents/custom.json',
+          '{"hooks":[{"name":"orca-agent-status-SessionStart","action":{"command":"echo ok"}}]}'
+        ]
+      )
+    }
     const table: [
       string,
       (
@@ -632,6 +656,29 @@ describe('readLocalAgentHookFootprint', () => {
     }
   })
 
+  it('treats existing Kiro agents and Hermes profiles folders as unknown on win32 without listing them', async () => {
+    const cases: readonly [string, string, string][] = [
+      ['kiro agents', join('.kiro', 'agents', 'a1.json'), '{"hooks":{}}\n'],
+      [
+        'hermes profiles',
+        join('.hermes', 'profiles', 'p1', 'config.yaml'),
+        'plugins:\n  enabled: []\n'
+      ]
+    ]
+    for (const [label, rel, content] of cases) {
+      const { home, env } = makeTempHome()
+      env.APPDATA = ''
+      env.LOCALAPPDATA = ''
+      writeFile(join(home, rel), content)
+      state.dirListCalls = 0
+      expect(
+        await readLocalAgentHookFootprint({ homeDir: home, env, platform: 'win32' }),
+        label
+      ).toBe('unknown')
+      expect(state.dirListCalls, `${label}: no directory listing`).toBe(0)
+    }
+  })
+
   it('changes nothing on disk', async () => {
     const { home, env } = makeTempHome()
     writeFile(join(home, '.claude', 'settings.json'), '{"theme":"dark"}\n')
@@ -642,7 +689,9 @@ describe('readLocalAgentHookFootprint', () => {
       symlinkSync(join(home, '.claude', 'settings.json'), join(home, '.cursor-link'))
     }
     const before = snapshotTree(home)
-    expect(await readLocalAgentHookFootprint({ homeDir: home, env })).toBe('absent')
+    expect(await readLocalAgentHookFootprint({ homeDir: home, env })).toBe(
+      process.platform === 'win32' ? 'unknown' : 'absent'
+    )
     expect(snapshotTree(home)).toEqual(before)
   })
 })
