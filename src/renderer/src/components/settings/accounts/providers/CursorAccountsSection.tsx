@@ -80,12 +80,13 @@ export function CursorAccountsSection(): React.JSX.Element {
     }
   }, [])
 
-  // Background usage updates can change sign-in state; reload status on arrival.
+  // A stale reading can keep its timestamp even when a manual refresh changes sign-in status.
   useEffect(() => {
-    void loadStatus()
-  }, [loadStatus, cursorUsage?.updatedAt])
+    if (!refreshing) {
+      void loadStatus()
+    }
+  }, [loadStatus, cursorUsage?.updatedAt, refreshing])
 
-  // Let the snapshot effect reload status once; each extra read touches an externally owned keychain item.
   const handleRefreshUsage = async (): Promise<void> => {
     setRefreshing(true)
     try {

@@ -33,16 +33,15 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     }
     const cursorProviderSignal = this.providerUsageAbortSignal('cursor')
     const cursorSignal = options?.force ? signal : AbortSignal.any([signal, cursorProviderSignal])
+    const cancelled = () =>
+      cursorSignal.aborted || (!options?.force && !this.isProviderUsageEnabled('cursor'))
     const [{ readCursorAuthSession }, { fetchCursorRateLimits }, { cursorAccountStatus }] =
       await Promise.all([
         import('../providers/cursor/cursor-auth'),
         import('../providers/cursor/cursor-fetcher'),
         import('../../cursor-accounts/status')
       ])
-    if (
-      signal.aborted ||
-      (!options?.force && (cursorProviderSignal.aborted || !this.isProviderUsageEnabled('cursor')))
-    ) {
+    if (cancelled()) {
       return
     }
     const previousState = this.state
@@ -54,14 +53,15 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     const authReadResult = await readCursorAuthSession({
       retryLinuxKeyringError: options?.force === true
     })
-    if (
-      signal.aborted ||
-      (!options?.force && (cursorProviderSignal.aborted || !this.isProviderUsageEnabled('cursor')))
-    ) {
+    if (cancelled()) {
       return
     }
     this.cursorAuthConfigured = authReadResult.status === 'ok'
+    let accountStatus = cursorAccountStatus(authReadResult)
     const cursor = await fetchCursorRateLimits({
+      onSessionFallback: (session) => {
+        accountStatus = cursorAccountStatus({ status: 'ok', session })
+      },
       signal: cursorSignal,
       authReadResult,
       networkProxySettings: this.networkProxySettingsResolver?.(),
@@ -75,10 +75,7 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
       status: 'error'
     }))
 
-    if (
-      signal.aborted ||
-      (!options?.force && (cursorProviderSignal.aborted || !this.isProviderUsageEnabled('cursor')))
-    ) {
+    if (cancelled()) {
       return
     }
     this.trackActiveFailureStreak('cursor', cursor)
@@ -86,7 +83,7 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     const reading = cursorAccountChanged
       ? cursor
       : this.applyStalePolicy(cursor, previousState.cursor)
-    this.cursorStatuses.set(reading, cursorAccountStatus(authReadResult))
+    this.cursorStatuses.set(reading, accountStatus)
     this.updateState({ ...this.state, cursor: reading })
   }
 
