@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react'
+import { Fragment, memo, useMemo, useState } from 'react'
 import { Users } from 'lucide-react-native'
 import { botHomeWorktreeId } from '../../bots/host-bots-read'
 import { mobileBotRowLimitAndPane } from '../../bots/mobile-bot-row-line'
@@ -16,17 +16,14 @@ import {
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { View } from 'react-native'
-import {
-  arrangeByFolders,
-  type BotFolderMirror
-} from '../../../../src/shared/bots/bot-folder-mirror'
-import { SectionHeader } from '../../components/list/ListGroup'
-import { CountBadge } from '../../components/feedback/CountBadge'
+import { useWindowDimensions, View } from 'react-native'
+import { arrangeByFolders } from '../../../../src/shared/bots/bot-folder-mirror'
 import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { homeListStylesSheet } from '../home-list-styles'
+import type { HomeBotFolder } from './home-bot-folders'
 import type { HomeBots, HomeBotRow } from './home-bot-rows'
+import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
 
 const keepNow = (now: number): number => now
 const noClock = (): number => 0
@@ -85,17 +82,18 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
           </>
         )
       }
+      avatarDimmed={row.offline}
       title={row.title}
       unread={row.unread}
       preview={
         // A shared agent's row names no computer: it runs on its owner's.
-        props.nameComputer && row.kind !== 'shared'
+        (props.nameComputer || row.offline) && row.kind !== 'shared'
           ? [row.hostLabel, limitText ?? row.preview].filter(Boolean).join(' · ')
           : (limitText ?? row.preview)
       }
       asking={limitText === null && row.kind === 'bot' && row.asking}
       age={row.age}
-      dimmed={row.offline === true || (row.kind === 'bot' && row.bot.paused)}
+      dimmed={row.kind === 'bot' && row.bot.paused}
       divider={props.divider}
       onPress={() => props.onOpen(row, previewPaneKey)}
       titleMark={
@@ -112,6 +110,8 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
 export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   rows: readonly HomeBotRow[]
   grouped?: boolean
+  /** No hairlines, as among the Bots tab's folders. */
+  plain?: boolean
   /** Keys of the rows whose line names their computer. */
   nameComputer?: ReadonlySet<string>
   onOpen: (row: HomeBotRow, paneKey?: string) => void
@@ -120,7 +120,7 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
     <MobileHomeBotRow
       key={row.key}
       row={row}
-      divider={index > 0}
+      divider={!props.plain && index > 0}
       grouped={props.grouped}
       nameComputer={props.nameComputer?.has(row.key)}
       onOpen={props.onOpen}
@@ -134,27 +134,14 @@ export function spansComputers(rows: readonly HomeBotRow[]): boolean {
   return rows.some((row) => row.placeKey !== first)
 }
 
-/** The rows' computers, in the order their first rows come. */
-export function homeBotRowsByComputer(
-  rows: readonly HomeBotRow[]
-): { placeKey: string; label: string; rows: HomeBotRow[] }[] {
-  const byPlace = new Map<string, { placeKey: string; label: string; rows: HomeBotRow[] }>()
-  for (const row of rows) {
-    const place = byPlace.get(row.placeKey)
-    if (place) {
-      place.rows.push(row)
-    } else {
-      byPlace.set(row.placeKey, { placeKey: row.placeKey, label: row.hostLabel, rows: [row] })
-    }
+/** Keys of rows whose title another computer's row also has. */
+export function sameNameKeys(rows: readonly HomeBotRow[]): Set<string> {
+  const placeOf = new Map<string, string | null>()
+  for (const { title, placeKey } of rows) {
+    const place = placeOf.get(title)
+    placeOf.set(title, place === undefined || place === placeKey ? placeKey : null)
   }
-  return [...byPlace.values()]
-}
-
-function folderMemberKey(row: HomeBotRow): string | null {
-  if (row.kind === 'shared') {
-    return null
-  }
-  return `${row.executionHost}/${row.kind === 'bot' ? row.bot.id : row.group.id}`
+  return new Set(rows.filter((row) => placeOf.get(row.title) === null).map((row) => row.key))
 }
 
 function waiting(row: HomeBotRow): number {
@@ -164,128 +151,105 @@ function waiting(row: HomeBotRow): number {
   return row.kind === 'bot' && !row.bot.paused ? row.needsYou : 0
 }
 
+/** Every computer's bots as one list: loose rows that need you, the desktops' folders, then the rest. */
 export function MobileHomeBotList({
   rows,
   listedRows,
+  folders,
+  query,
   narrowed,
-  computers,
   onOpen
 }: {
   rows: HomeBots['rows']
   listedRows: HomeBots['rows']
+  folders: readonly HomeBotFolder[]
+  query: string
   narrowed: boolean
-  computers: HomeBots['computers']
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
-  const t = useMobileTranslation()
-  const colors = useMobileColors()
   const list = useThemedStyles(homeListStylesSheet)
-  const sections = useMemo(() => {
-    const mirrors = new Map<string, BotFolderMirror>()
-    for (const { pairedHostId, executionHost, answer } of computers) {
-      if (executionHost === LOCAL_EXECUTION_HOST_ID && answer.kind === 'bots' && answer.folders) {
-        mirrors.set(pairedHostId, answer.folders)
+  const t = useMobileTranslation()
+  const { fontScale } = useWindowDimensions()
+  const arranged = useMemo(() => {
+    const { loose, folders: filed } = arrangeByFolders(
+      listedRows,
+      { folders: [...folders] },
+      (row) => row.key
+    )
+    const hostLabels = new Map(folders.map((folder) => [folder.id, folder.hostLabel]))
+    const names = new Map<string, number>()
+    for (const { name } of filed) {
+      names.set(name, (names.get(name) ?? 0) + 1)
+    }
+    const needsYou = (row: HomeBotRow) => row.needsYou > 0 || waiting(row) > 0
+    return {
+      first: loose.filter(needsYou),
+      rest: loose.filter((row) => !needsYou(row)),
+      folders: filed.map((folder) => ({
+        ...folder,
+        waiting: folder.rows.reduce((sum, row) => sum + waiting(row), 0),
+        hostLabel: (names.get(folder.name) ?? 0) > 1 ? hostLabels.get(folder.id) : undefined
+      }))
+    }
+  }, [listedRows, folders])
+  const named = useMemo(() => {
+    const keys = sameNameKeys(narrowed ? rows : listedRows)
+    const words = query.trim().toLowerCase()
+    if (narrowed && words) {
+      // A row its computer's name found says which computer that is.
+      for (const { key, title, hostLabel } of rows) {
+        if (!title.toLowerCase().includes(words) && hostLabel.toLowerCase().includes(words)) {
+          keys.add(key)
+        }
       }
     }
-    return homeBotRowsByComputer(listedRows).map((computer) => {
-      const host = computer.rows[0].pairedHostId
-      const { loose, folders } = arrangeByFolders(computer.rows, mirrors.get(host), (row) =>
-        row.pairedHostId === host ? folderMemberKey(row) : null
-      )
-      return {
-        ...computer,
-        loose,
-        folders: folders.map((folder) => ({ ...folder, key: `${host}/${folder.id}` }))
-      }
-    })
-  }, [listedRows, computers])
-  const visible = useMemo(
-    () =>
-      narrowed
-        ? homeBotRowsByComputer(rows).map((computer) => ({
-            ...computer,
-            loose: computer.rows,
-            folders: []
-          }))
-        : sections,
-    [narrowed, rows, sections]
-  )
-  const grouped = sections.length > 1
-  const prominent = sections.some((section) => section.folders.length > 0)
+    return keys
+  }, [narrowed, rows, listedRows, query])
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   // Seed once per folder so a refresh cannot change the phone's disclosure state.
   let seeded: Map<string, boolean> | undefined
-  for (const section of sections) {
-    for (const folder of section.folders) {
-      if (!folds.has(folder.key)) {
-        seeded ??= new Map(folds)
-        seeded.set(folder.key, folder.folded)
-      }
+  for (const folder of arranged.folders) {
+    if (!folds.has(folder.id)) {
+      seeded ??= new Map(folds)
+      seeded.set(folder.id, folder.folded)
     }
   }
   if (seeded) {
     setFolds(seeded)
   }
-
-  function card(members: HomeBots['rows'], first = false) {
-    return members.length ? (
-      <View style={[list.group, first && { marginTop: spacing.sm }]}>
-        <MobileHomeBotRows rows={members} grouped onOpen={onOpen} />
-      </View>
-    ) : null
+  if (rows.length === 0) {
+    return null
   }
-  return visible.map(({ placeKey, label, rows: members, loose, folders }, index) => (
-    <View key={placeKey}>
-      {grouped ? (
-        <SectionHeader
-          title={label}
-          count={members.length}
-          first={index === 0}
-          variant={prominent ? 'prominent' : 'default'}
-          accessibilityLabel={`${label}, ${members.length}`}
-        />
-      ) : null}
-      {card(loose, !grouped)}
-      {folders.map(({ key, name, rows }, i) => {
-        const folded = folds.get(key)
-        const count = folded ? rows.reduce((n, row) => n + waiting(row), 0) : 0
-        const unread = folded && !count && rows.some((row) => row.unread)
-        const status = count
-          ? t('bots.panel.needYou', '{{count}} need you', {
-              count,
-              defaultValue_one: '{{count}} needs you'
-            })
-          : unread
-            ? t('bots.chats.unread', 'Unread')
-            : undefined
-        return (
-          <View key={key}>
-            <SectionHeader
-              title={name}
-              count={rows.length}
-              first={!grouped && !loose.length && i === 0}
-              expanded={!folded}
-              onToggle={() => setFolds((prev) => new Map(prev).set(key, !prev.get(key)))}
-              accessibilityLabel={[name, rows.length, status].filter(Boolean).join(', ')}
-              trailing={count ? <CountBadge count={count} /> : undefined}
-              titleAccessory={
-                unread ? (
-                  <View
-                    style={{
-                      width: 7,
-                      height: 7,
-                      borderRadius: 4,
-                      alignSelf: 'center',
-                      backgroundColor: colors.accentBlue
-                    }}
-                  />
-                ) : undefined
-              }
-            />
-            {folded ? null : card(rows)}
-          </View>
-        )
-      })}
+  const plainRows = (members: HomeBots['rows']) => (
+    <MobileHomeBotRows rows={members} grouped plain nameComputer={named} onOpen={onOpen} />
+  )
+  return (
+    <View style={[list.group, { marginTop: spacing.sm }]}>
+      {narrowed ? (
+        plainRows(rows)
+      ) : (
+        <>
+          {plainRows(arranged.first)}
+          {arranged.folders.map((folder) => {
+            const folded = folds.get(folder.id) ?? folder.folded
+            return (
+              <Fragment key={folder.id}>
+                <MobileHomeBotFolderRow
+                  {...folder}
+                  t={t}
+                  fontScale={fontScale}
+                  folded={folded}
+                  onToggle={() => setFolds((prev) => new Map(prev).set(folder.id, !folded))}
+                />
+                {folded ? null : (
+                  <View style={{ paddingLeft: spacing.md }}>{plainRows(folder.rows)}</View>
+                )}
+              </Fragment>
+            )
+          })}
+          {plainRows(arranged.rest)}
+        </>
+      )}
     </View>
-  ))
+  )
 }
