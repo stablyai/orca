@@ -1,4 +1,4 @@
-import * as hooks from '../../../agent-hooks/installation/agent-hook-host-settings'
+import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -11,7 +11,6 @@ import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-co
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
-import * as hookSettings from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
@@ -203,8 +202,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   args.mark?.('codex_home')
   const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
   const skipCodexHomeEnv = args.isDaemonHostSpawn && isWsl && !selectedCodexHomePath
-  const localSettings = args.isDaemonHostSpawn ? deps.getSettings?.() : undefined
-  const ptySettings = hooks.agentHookHostSettings(localSettings, isWsl)
+  const hooks = ptyHookSettings(args.isDaemonHostSpawn ? deps.getSettings : undefined, isWsl)
+  const ptySettings = hooks.settings
   const hostEnv: PtySpawnHostEnv = {
     codexResumeLaunch,
     launchCommand,
@@ -260,8 +259,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       launchAgent: args.launchAgent,
       launchCommand
     })
-    const agentStatusHooksEnabled = hookSettings.isAgentStatusHooksEnabled(ptySettings)
-    const claudeEnabled = hookSettings.isAgentStatusHooksEnabledForAgent(ptySettings, 'claude')
+    const { enabled: agentStatusHooksEnabled, claudeEnabled } = hooks
     const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
       await Promise.all([
         agentStatusHooksEnabled
@@ -292,11 +290,10 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       shellPath: args.shellOverride,
       isWsl,
       wslDistro,
-      ...hooks.ptyHookOptions(localSettings, deps.getSettings, isWsl),
+      ...hooks.options(),
       agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,
-      disabledTuiAgents: ptySettings?.disabledTuiAgents,
       networkProxySettings: ptySettings,
       routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),
       hasPairedRemoteClients,

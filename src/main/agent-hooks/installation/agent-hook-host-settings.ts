@@ -5,17 +5,11 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { AgentHookServer } from '../server/agent-hook-server'
 import {
   isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent
+  isAgentStatusHooksEnabledForAgent,
+  type AgentStatusHooksSettings as HookSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { pendingAgentHookBirthProof } from './agent-hook-birth-proof'
-
-type HookSettings =
-  | Partial<
-      Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'agentHookAdmission' | 'disabledTuiAgents'>
-    >
-  | null
-  | undefined
 
 /** Only automatic desktop holds are local. An explicit off also stops the guest. */
 export function agentHookHostSettings<T extends HookSettings>(settings: T, isWsl: boolean): T {
@@ -64,18 +58,29 @@ export function localAgentHookFilter(
   }
 }
 
-export function ptyHookOptions(
-  initial: HookSettings,
-  getSettings: (() => HookSettings) | undefined,
+export function ptyHookSettings(
+  getSettings: (() => GlobalSettings | undefined) | undefined,
   isWsl: boolean
 ) {
-  const current =
-    initial?.agentHookAdmission?.version === 3 ? (getSettings?.() ?? initial) : initial
+  const initial = getSettings?.()
+  const settings = agentHookHostSettings(initial, isWsl)
+  const held = pendingAgentHookBirthProof() !== null
+  const controlled = held || initial?.agentHookAdmission?.version === 3
+  const enabled = isAgentStatusHooksEnabled(settings)
   return {
-    agentStatusHooksEnabled:
-      isAgentStatusHooksEnabled(agentHookHostSettings(initial, isWsl)) &&
-      isAgentStatusHooksEnabled(agentHookHostSettings(current, isWsl)),
-    allowLocalHook: localAgentHookFilter(current)
+    settings,
+    enabled,
+    claudeEnabled: isAgentStatusHooksEnabledForAgent(settings, 'claude'),
+    options() {
+      const current = controlled ? (getSettings?.() ?? initial) : initial
+      return {
+        agentStatusHooksEnabled:
+          enabled &&
+          (!controlled || isAgentStatusHooksEnabled(agentHookHostSettings(current, isWsl))),
+        allowLocalHook: held ? () => false : localAgentHookFilter(current),
+        disabledTuiAgents: current?.disabledTuiAgents
+      }
+    }
   }
 }
 

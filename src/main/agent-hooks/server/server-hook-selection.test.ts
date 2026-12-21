@@ -1,3 +1,4 @@
+import { tmuxInnerSubject } from '../../../shared/agent-hook-listener/presence/tmux-selected-status'
 import { afterEach, expect, it } from 'vitest'
 import { AgentHookServer } from './agent-hook-server'
 import {
@@ -30,6 +31,9 @@ class FixtureServer extends AgentHookServer {
   }
   boundPane(id: string) {
     return lookupOpenCodeSessionPane(this.state, id)?.paneKey
+  }
+  innerStatus(subject: ReturnType<typeof tmuxInnerSubject>) {
+    return this.canonicalStatusStore.getParent(subject)?.status
   }
   round?: Promise<number>
   protected override runOpenCodeBinderRoundOnce() {
@@ -89,6 +93,22 @@ it('blocks cached local hooks after deselection while accepting the selected sib
     )
     expect(server.getStatusSnapshotForPane(paneKey)[0]?.prompt).toBe('guest')
   }
+})
+
+it('rejects a deselected tmux source before it creates an inner status row', async () => {
+  server = new FixtureServer()
+  await server.start({ allowLocalHook: select('opencode2') })
+  const scope = {
+    executionHostId: 'local',
+    wslDistro: null,
+    workspaceId: 'wt-1',
+    workspaceKind: 'folder'
+  } as const
+  const tmux = { pane: '%1', socket: '/fixture/tmux' }
+  server.setTmuxManagedPtyResolver(async () => ({ pid: 42, incarnation: 'fixture', scope }))
+  const body = { ...buildBody({ hook_event_name: 'SessionStart', sessionID: 'session' }), tmux }
+  await postHookEvent(server, body, '/hook/opencode')
+  expect(server.innerStatus(tmuxInnerSubject(scope, PANE, tmux))).toBeUndefined()
 })
 
 it('stops Claude view and usage updates without disabling other agents', async () => {

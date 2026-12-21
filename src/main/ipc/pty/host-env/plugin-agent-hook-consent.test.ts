@@ -12,7 +12,7 @@ import { __resetShellStartupEnvCache } from '../../../pty/shell-startup/shell-st
 import {
   agentHookHostSettings,
   agentHookTransportEnabled,
-  ptyHookOptions
+  ptyHookSettings
 } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { refreshOpenCodeStatusPluginsAfterAdmission } from '../../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
@@ -137,7 +137,7 @@ describe('local plugin selection', () => {
         isPackaged: false,
         userDataPath: userData,
         selectedCodexHomePath: null,
-        ...ptyHookOptions(settings, undefined, opts.isWsl === true),
+        ...ptyHookSettings(() => settings, opts.isWsl === true).options(),
         ...opts
       }
     )

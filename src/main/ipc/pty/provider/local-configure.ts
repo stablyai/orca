@@ -1,11 +1,10 @@
-import * as hooks from '../../../agent-hooks/installation/agent-hook-host-settings'
+import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { inheritOmpLaunchEnvironment } from '../host-env/omp-launch-environment'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import * as hookSettings from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { findWindowsPwshAsync } from '../../../providers/shell-launch/windows/powershell-launch-async'
@@ -77,8 +76,8 @@ export function configureLocalPtyProvider(args: {
     )
     const skipCodexHomeEnv = ctx?.isWsl === true && !selectedCodexHomePath
     const isWsl = ctx?.isWsl === true
-    const localSettings = getSettings?.()
-    const ptySettings = hooks.agentHookHostSettings(localSettings, isWsl)
+    const hooks = ptyHookSettings(getSettings, isWsl)
+    const ptySettings = hooks.settings
     await inheritOmpLaunchEnvironment(baseEnv, {
       shellPath: ctx?.shellPath,
       explicitEnv: ctx?.explicitEnv,
@@ -100,8 +99,7 @@ export function configureLocalPtyProvider(args: {
       launchAgent: ctx?.launchAgent,
       launchCommand: ctx?.command
     })
-    const agentStatusHooksEnabled = hookSettings.isAgentStatusHooksEnabled(ptySettings)
-    const claudeEnabled = hookSettings.isAgentStatusHooksEnabledForAgent(ptySettings, 'claude')
+    const { enabled: agentStatusHooksEnabled, claudeEnabled } = hooks
     const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
       await Promise.all([
         agentStatusHooksEnabled
@@ -138,11 +136,10 @@ export function configureLocalPtyProvider(args: {
       shellPath: ctx?.shellPath,
       isWsl: ctx?.isWsl,
       wslDistro: ctx?.wslDistro ?? null,
-      ...hooks.ptyHookOptions(localSettings, getSettings, isWsl),
+      ...hooks.options(),
       agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,
-      disabledTuiAgents: ptySettings?.disabledTuiAgents,
       networkProxySettings: ptySettings,
       routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
       hasPairedRemoteClients,
