@@ -15,12 +15,15 @@ import {
  */
 function activateGridViewMember(
   workspaceId: string,
-  executionHostId: ExecutionHostId | undefined
+  executionHostId: ExecutionHostId | undefined,
+  { fallBackToDefaultHost = true }: { fallBackToDefaultHost?: boolean } = {}
 ): boolean {
   let outcome = executionHostId
     ? activateAndRevealWorkspaceWithOutcome(workspaceId, { executionHostId })
     : null
-  if (!outcome || ('refused' in outcome && outcome.refused.reason === 'workspace-missing')) {
+  const pinnedCopyMissing =
+    outcome !== null && 'refused' in outcome && outcome.refused.reason === 'workspace-missing'
+  if (!outcome || (pinnedCopyMissing && fallBackToDefaultHost)) {
     outcome = activateAndRevealWorkspaceWithOutcome(workspaceId)
   }
   return 'opened' in outcome && useAppStore.getState().activeWorktreeId === workspaceId
@@ -83,8 +86,11 @@ export function removeWorkspaceFromGridViewKeepingFocus(workspaceId: string): vo
   const hostIdById = state.workspaceGridViewHostIdById
   state.removeWorkspaceFromGridView(workspaceId)
   // A known member can still refuse, e.g. a blocked folder path; the next one keeps the grid view up.
+  // No default-host fallback: an automatic handoff must not pick another host's copy for the user.
   for (const candidateId of candidateIds) {
-    if (activateGridViewMember(candidateId, hostIdById[candidateId])) {
+    if (
+      activateGridViewMember(candidateId, hostIdById[candidateId], { fallBackToDefaultHost: false })
+    ) {
       return
     }
   }

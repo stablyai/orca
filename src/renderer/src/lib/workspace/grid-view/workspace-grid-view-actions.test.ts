@@ -17,7 +17,9 @@ const mocks = vi.hoisted(() => ({
   // Known members whose activation is refused, e.g. a blocked folder path.
   refusingIds: new Set<string>(),
   // Checkouts still being created: activation opens their progress but leaves focus where it was.
-  creatingIds: new Set<string>()
+  creatingIds: new Set<string>(),
+  // Members whose pinned host no longer lists them; only an unqualified activation finds a copy.
+  pinnedMissingIds: new Set<string>()
 }))
 
 vi.mock('@/store/slices/workspace-grid-view/workspace-grid-view', () => ({
@@ -50,7 +52,10 @@ vi.mock('@/store', async () => {
 describe('removeWorkspaceFromGridViewKeepingFocus', () => {
   beforeEach(() => {
     mocks.activate.mockReset()
-    mocks.activate.mockImplementation((id: string) => {
+    mocks.activate.mockImplementation((id: string, opts?: { executionHostId?: string }) => {
+      if (opts?.executionHostId && mocks.pinnedMissingIds.has(id)) {
+        return { refused: { reason: 'workspace-missing', failureNotified: false } }
+      }
       if (mocks.refusingIds.has(id)) {
         return { refused: { reason: 'path-blocked', failureNotified: true } }
       }
@@ -62,6 +67,7 @@ describe('removeWorkspaceFromGridViewKeepingFocus', () => {
     mocks.knownWorktreeIds.clear()
     mocks.refusingIds.clear()
     mocks.creatingIds.clear()
+    mocks.pinnedMissingIds.clear()
   })
 
   it('moves focus past a member that no longer resolves', () => {
@@ -117,6 +123,23 @@ describe('removeWorkspaceFromGridViewKeepingFocus', () => {
     removeWorkspaceFromGridViewKeepingFocus('a')
 
     expect(mocks.activate.mock.calls.map(([id]) => id)).toEqual(['creating', 'c'])
+    expect(useAppStore.getState().activeWorktreeId).toBe('c')
+  })
+
+  it("never hands focus to another host's copy when a member's pinned host dropped it", () => {
+    for (const id of ['a', 'pinned', 'c']) {
+      mocks.knownWorktreeIds.add(id)
+    }
+    mocks.pinnedMissingIds.add('pinned')
+    useAppStore.setState({
+      activeWorktreeId: 'a',
+      workspaceGridViewMemberIds: ['a', 'pinned', 'c'],
+      workspaceGridViewHostIdById: { pinned: 'runtime:b' }
+    })
+
+    removeWorkspaceFromGridViewKeepingFocus('a')
+
+    expect(mocks.activate.mock.calls).toEqual([['pinned', { executionHostId: 'runtime:b' }], ['c']])
     expect(useAppStore.getState().activeWorktreeId).toBe('c')
   })
 })
