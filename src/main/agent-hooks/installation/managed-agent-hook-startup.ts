@@ -9,6 +9,7 @@ import {
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import {
   ensureAgentHookBirthProof,
+  isHookStartupQuitting,
   runAfterAgentHookBirthProof,
   type BirthProofStore
 } from './agent-hook-birth-proof'
@@ -58,6 +59,7 @@ export function startDesktopAgentHooks(host: {
   resolveCodexLaunchHome: () => string | null
 }): void {
   const birthProof = ensureAgentHookBirthProof(host.store)
+  const quitting = () => isHookStartupQuitting(host.store, host.isQuitting)
   const pathReady = host.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve()
   startCodexHooks({
     startAfter: host.providerMaintenanceReady,
@@ -65,6 +67,9 @@ export function startDesktopAgentHooks(host: {
     // pathReady is not releasable by early pane spawns, so Codex reconcile never outraces birthProof.
     pathReady: birthProof ? Promise.all([birthProof, pathReady]) : pathReady,
     isEnabled: () => {
+      if (quitting()) {
+        return false
+      }
       const settings = host.store.getSettings()
       return (
         isAgentStatusHooksEnabledForAgent(settings, 'codex') &&
@@ -74,12 +79,12 @@ export function startDesktopAgentHooks(host: {
     resolveLaunchHome: host.resolveCodexLaunchHome
   })
   if (host.installManagedHooks) {
-    runAfterAgentHookBirthProof(birthProof, () => {
+    runAfterAgentHookBirthProof(birthProof, () =>
       reconcileStartupManagedAgentHooks({
         getSettings: () => host.store.getSettings(),
-        isQuitting: host.isQuitting,
+        isQuitting: quitting,
         shouldHydrateShellPath: host.isPackaged
       })
-    })
+    )
   }
 }

@@ -11,7 +11,6 @@ let traceAtEntry: OrcaRootTrace = 'unknown'
 
 export { knownOrcaAccountRoots, readOrcaRootTrace, savedOrcaProfileMarkers, type OrcaRootTrace }
 
-/** Must run before this process writes into those folders; a later read would see its own files. */
 export function captureOrcaRootTraceAtEntry(
   roots: readonly string[],
   savedProfileMarkers: readonly string[]
@@ -19,7 +18,6 @@ export function captureOrcaRootTraceAtEntry(
   traceAtEntry = readOrcaRootTrace(roots, savedProfileMarkers)
 }
 
-/** Entry roots and saved-profile markers for desktop startup, including the pre-override default userData folder. */
 export function desktopOrcaEntryTraceInput(
   desktopApp: { getPath(name: 'appData'): string; getName(): string },
   userDataPath: string,
@@ -38,6 +36,4 @@ export function desktopOrcaEntryTraceInput(
   ]
 }
 
-export function orcaRootTraceAtEntry(): OrcaRootTrace {
-  return traceAtEntry
-}
+export const orcaRootTraceAtEntry = (): OrcaRootTrace => traceAtEntry

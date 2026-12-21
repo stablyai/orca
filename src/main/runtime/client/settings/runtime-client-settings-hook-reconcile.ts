@@ -1,7 +1,10 @@
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import type { AgentStatusHooksSettings } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import {
+  pendingAgentHookBirthProof,
+  runSyncOrAfterAgentHookBirthProof
+} from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
@@ -9,23 +12,28 @@ import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shap
 type HookReconcileSettings = AgentLaunchProfileSettings & NonNullable<AgentStatusHooksSettings>
 type AgentViewSettings = Parameters<ReturnType<typeof getClaudeAgentViewService>['reconcile']>[0]
 
-/** Resolves immediately when idle, or waits for a pending birth proof to settle. */
-export function waitForBirthProof(): Promise<void> | undefined {
-  return pendingAgentHookBirthProof() ?? undefined
-}
+export const runAfterBirthProof = (run: () => Promise<void>): Promise<void> =>
+  runSyncOrAfterAgentHookBirthProof(run)
 
-/** Reconciles Agent View with `settings` when idle, or with fresh settings after a pending proof. */
 export function reconcileAgentView(
-  settings: AgentViewSettings,
-  getLatestSettings: () => AgentViewSettings | undefined
+  before: HookReconcileSettings & AgentViewSettings,
+  after: HookReconcileSettings & AgentViewSettings,
+  updates: RuntimeClientSettingsUpdate,
+  store?: { getSettings?: () => AgentViewSettings } | null
 ): Promise<void> {
   const birthProof = pendingAgentHookBirthProof()
   if (!birthProof) {
-    return getClaudeAgentViewService().reconcile(settings)
+    return getClaudeAgentViewService().reconcile(after)
   }
-  return birthProof.then(() =>
-    getClaudeAgentViewService().reconcile(getLatestSettings() ?? settings)
-  )
+  const relevant =
+    settingsUpdateHookReconcile(before, after, updates) === 'all' ||
+    (updates.claudeSubagentNavigationEnabled !== undefined &&
+      before.claudeSubagentNavigationEnabled !== after.claudeSubagentNavigationEnabled) ||
+    before.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR !==
+      after.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
+  return relevant
+    ? birthProof.then(() => getClaudeAgentViewService().reconcile(store?.getSettings?.() ?? after))
+    : Promise.resolve()
 }
 
 /** Which managed hooks a settings.update must reinstall: all of them, Hermes only, or none. */

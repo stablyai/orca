@@ -3,13 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
-  AGENT_HOOK_CONSENT_ACTIVE,
   agentHookSettingsForOtherHost,
   parseAgentHookAdmission,
+  parseAgentHookRoute,
   readAgentHookAdmissionPhase,
   type AgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { sanitizeRendererSettingsUpdate } from '../../ipc/settings/renderer-settings-update'
+import { applySettingsUpdateSideEffects } from '../../ipc/settings/settings-update-side-effects'
 import { Store } from '../../persistence/loading-store/store'
 import type { AsyncProfileStateAuthority } from '../../persistence/loading-store/profile-writing/profile-state-authority'
 import { ProfileStateWriterError } from '../../persistence/profile-state/writer/profile-state-writer-errors'
@@ -22,6 +23,7 @@ import {
   type LocalAgentHookFootprint
 } from './local-agent-hook-footprint'
 import {
+  isHookStartupQuitting,
   pendingAgentHookBirthProof,
   runAfterAgentHookBirthProof,
   runSyncOrAfterAgentHookBirthProof,
@@ -36,6 +38,29 @@ import {
   type OrcaRootTrace
 } from './orca-root-trace'
 
+const hookDispatches = vi.hoisted(() => [] as boolean[])
+
+vi.mock('electron', () => ({ app: { isPackaged: false } }))
+vi.mock('../../claude/agent-view/agent-view-service', () => ({
+  getClaudeAgentViewService: () => ({ reconcile: async () => {} })
+}))
+vi.mock('../../agent-hooks/installation/managed-agent-hook-controls', () => ({
+  applyAgentStatusHooksEnabled: async (enabled: boolean) => {
+    hookDispatches.push(enabled)
+    return []
+  }
+}))
+vi.mock('../../telemetry/client', () => ({ track: () => {} }))
+vi.mock('../../i18n/main-i18n', () => ({ setMainUiLanguage: async () => {} }))
+vi.mock('../../menu/register-app-menu', () => ({ rebuildAppMenu: () => {} }))
+vi.mock('../../tray/system-tray', () => ({ rebuildSystemTrayMenu: () => {} }))
+vi.mock('../../workspaces/creation/worktree-root-preparation', () => ({
+  prepareLocalWorktreeRootsForRepos: async () => {}
+}))
+vi.mock('../worktrees/creation/worktree-base-directory-watcher', () => ({
+  scheduleCurrentWorktreeBaseDirectoryWatcherSync: () => {}
+}))
+
 const tempRoots: string[] = []
 
 function makeTempDir(prefix: string): string {
@@ -45,6 +70,7 @@ function makeTempDir(prefix: string): string {
 }
 
 afterEach(() => {
+  hookDispatches.length = 0
   vi.useRealTimers()
   vi.unstubAllEnvs()
   for (const dir of tempRoots.splice(0)) {
@@ -60,26 +86,7 @@ type ProveInput = {
   waitMs?: number
   adoptLoginShellHomes?: (options: BirthProofAdoptOptions) => Promise<boolean>
   footprint?: () => Promise<LocalAgentHookFootprint>
-  flush?: () => Promise<unknown>
-}
-
-function prove(input: ProveInput) {
-  const updateSettingsAndFlush = vi.fn(() => input.flush?.() ?? Promise.resolve())
-  const readFootprint = vi.fn(
-    () => input.footprint?.() ?? Promise.resolve<LocalAgentHookFootprint>('absent')
-  )
-  const proof = startAgentHookBirthProof(
-    { profileBornThisLoad: input.born ?? true, updateSettingsAndFlush },
-    {
-      active: input.active ?? true,
-      isServeMode: input.isServeMode ?? false,
-      rootTrace: input.rootTrace ?? 'absent',
-      waitMs: input.waitMs ?? 50,
-      adoptLoginShellHomes: input.adoptLoginShellHomes,
-      readFootprint
-    }
-  )
-  return { proof, updateSettingsAndFlush, readFootprint }
+  writeDomains?: () => Promise<void>
 }
 
 function createAsyncTestStore(options: {
@@ -110,8 +117,29 @@ function createAsyncTestStore(options: {
   })
 }
 
+function prove(input: ProveInput) {
+  const dir = makeTempDir('orca-birth-prove-')
+  const store = createAsyncTestStore({
+    dir,
+    savedState: input.born === false ? JSON.stringify({}) : undefined,
+    writeDomains: input.writeDomains ?? (async () => {})
+  })
+  let footprintReads = 0
+  const proof = startAgentHookBirthProof(store, {
+    active: input.active ?? true,
+    isServeMode: input.isServeMode ?? false,
+    rootTrace: input.rootTrace ?? 'absent',
+    waitMs: input.waitMs ?? 50,
+    adoptLoginShellHomes: input.adoptLoginShellHomes,
+    readFootprint: () => {
+      footprintReads += 1
+      return input.footprint?.() ?? Promise.resolve<LocalAgentHookFootprint>('absent')
+    }
+  })
+  return { proof, store, footprintReads: () => footprintReads }
+}
+
 it('records v3 waiting admission only when pristine across Orca roots and local agent folders', async () => {
-  expect(AGENT_HOOK_CONSENT_ACTIVE).toBe(false)
   const scope = makeTempDir('orca-birth-pristine-')
   const home = join(scope, 'home')
   const userData = join(scope, 'user-data')
@@ -127,26 +155,20 @@ it('records v3 waiting admission only when pristine across Orca roots and local 
   const rootTrace = readOrcaRootTrace(roots, savedOrcaProfileMarkers(userData), true)
   expect(rootTrace).toBe('absent')
 
-  const updateSettingsAndFlush = vi.fn(async () => {})
-  const proof = startAgentHookBirthProof(
-    { profileBornThisLoad: true, updateSettingsAndFlush },
-    {
-      active: true,
-      isServeMode: false,
-      rootTrace,
-      waitMs: 500,
-      readFootprint: ({ timeoutMs }) =>
-        readLocalAgentHookFootprint({ homeDir: home, env, platform: 'linux', timeoutMs })
-    }
-  )
+  const store = createAsyncTestStore({ dir: scope, writeDomains: async () => {} })
+  const proof = startAgentHookBirthProof(store, {
+    active: true,
+    isServeMode: false,
+    rootTrace,
+    waitMs: 500,
+    readFootprint: ({ timeoutMs }) =>
+      readLocalAgentHookFootprint({ homeDir: home, env, platform: 'linux', timeoutMs })
+  })
   expect(proof).not.toBeNull()
   expect(pendingAgentHookBirthProof()).toBe(proof)
   await proof
   expect(pendingAgentHookBirthProof()).toBeNull()
-  expect(updateSettingsAndFlush).toHaveBeenCalledExactlyOnceWith(
-    { agentHookAdmission: { version: 3, phase: 'waiting' } },
-    expect.objectContaining({ shouldUpdate: expect.any(Function) })
-  )
+  expect(store.getSettings().agentHookAdmission).toEqual({ version: 3, phase: 'waiting' })
 })
 
 it('stays legacy and writes nothing when the local footprint reader finds an existing hook', async () => {
@@ -159,20 +181,17 @@ it('stays legacy and writes nothing when the local footprint reader finds an exi
     JSON.stringify({ hooks: { Stop: [{ hooks: [{ command: 'orca-agent-status stop' }] }] } })
   )
   const env: NodeJS.ProcessEnv = { HOME: home }
-  const updateSettingsAndFlush = vi.fn(async () => {})
-  const proof = startAgentHookBirthProof(
-    { profileBornThisLoad: true, updateSettingsAndFlush },
-    {
-      active: true,
-      isServeMode: false,
-      rootTrace: 'absent',
-      waitMs: 500,
-      readFootprint: ({ timeoutMs }) =>
-        readLocalAgentHookFootprint({ homeDir: home, env, platform: 'linux', timeoutMs })
-    }
-  )
+  const store = createAsyncTestStore({ dir: scope, writeDomains: async () => {} })
+  const proof = startAgentHookBirthProof(store, {
+    active: true,
+    isServeMode: false,
+    rootTrace: 'absent',
+    waitMs: 500,
+    readFootprint: ({ timeoutMs }) =>
+      readLocalAgentHookFootprint({ homeDir: home, env, platform: 'linux', timeoutMs })
+  })
   await proof
-  expect(updateSettingsAndFlush).not.toHaveBeenCalled()
+  expect(store.getSettings().agentHookAdmission).toBeUndefined()
 })
 
 const noWaitCases: readonly (readonly [string, ProveInput])[] = [
@@ -184,10 +203,10 @@ const noWaitCases: readonly (readonly [string, ProveInput])[] = [
 ]
 
 it.each(noWaitCases)('keeps %s on the default route without waiting or reading', (_name, input) => {
-  const { proof, updateSettingsAndFlush, readFootprint } = prove(input)
+  const { proof, store, footprintReads } = prove(input)
   expect(proof).toBeNull()
-  expect(readFootprint).not.toHaveBeenCalled()
-  expect(updateSettingsAndFlush).not.toHaveBeenCalled()
+  expect(footprintReads()).toBe(0)
+  expect(store.getSettings().agentHookAdmission).toBeUndefined()
 })
 
 const failClosedCases: readonly (readonly [string, ProveInput])[] = [
@@ -204,9 +223,24 @@ const failClosedCases: readonly (readonly [string, ProveInput])[] = [
 ]
 
 it.each(failClosedCases)('records nothing after %s', async (_name, input) => {
-  const { proof, updateSettingsAndFlush } = prove(input)
+  const { proof, store } = prove(input)
   await proof
-  expect(updateSettingsAndFlush).not.toHaveBeenCalled()
+  expect(store.getSettings().agentHookAdmission).toBeUndefined()
+})
+
+it('rejects a late absent result whose scan finished past the monotonic deadline', async () => {
+  const { proof, store } = prove({
+    waitMs: 20,
+    footprint: () => {
+      const until = performance.now() + 45
+      while (performance.now() < until) {
+        // Occupy the event loop so the promise continuation runs before the queued timeout timer.
+      }
+      return Promise.resolve('absent')
+    }
+  })
+  await proof
+  expect(store.getSettings().agentHookAdmission).toBeUndefined()
 })
 
 it('parses v3 admission phases, ignores old or malformed records, and strips v3 on other hosts and renderer IPC', () => {
@@ -229,12 +263,15 @@ it('parses v3 admission phases, ignores old or malformed records, and strips v3 
     { version: 3 }
   ]) {
     expect(parseAgentHookAdmission(invalid)).toBeUndefined()
-    expect(
-      readAgentHookAdmissionPhase({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests runtime rejection of malformed persisted records.
-        agentHookAdmission: invalid as AgentHookAdmission
-      })
-    ).toBeNull()
+  }
+  for (const malformed of [
+    undefined,
+    null,
+    'waiting',
+    { version: 3, phase: 'unknown' },
+    { version: 3 }
+  ]) {
+    expect(parseAgentHookRoute({ agentHookAdmission: malformed })).toEqual({})
   }
   const v2 = { agentHookAdmission: { version: 2, state: 'new' } as const }
   expect(agentHookSettingsForOtherHost(v2)).toBe(v2)
@@ -350,7 +387,7 @@ it('flushes v3 admission before releasing held writers and rolls back on known, 
     phase: 'awaiting_launch'
   })
 
-  // Quitting before the birth flush settles cleanly without persisting admission.
+  // Quitting before the birth flush settles cleanly without persisting admission or starting deferred work.
   const quittingStore = createAsyncTestStore({ dir, writeDomains: async () => {} })
   let releaseFootprint!: (value: LocalAgentHookFootprint) => void
   const quitProof = startAgentHookBirthProof(quittingStore, {
@@ -365,13 +402,89 @@ it('flushes v3 admission before releasing held writers and rolls back on known, 
   })
   await vi.waitFor(() => expect(releaseFootprint).toBeTypeOf('function'))
   await quittingStore.freezeWritesAsync()
+  expect(isHookStartupQuitting(quittingStore)).toBe(true)
   releaseFootprint('absent')
   await quitProof
   expect(pendingAgentHookBirthProof()).toBeNull()
   expect(quittingStore.getSettings().agentHookAdmission).toBeUndefined()
 })
 
-it('parses login-shell printenv results without pipefail ambiguity and rejects errors or truncation', () => {
+it('drops superseded hook directions held behind birth proof while keeping explicit-on repairs and non-blocking unrelated saves', async () => {
+  const dir = makeTempDir('orca-birth-settings-race-')
+  const store = createAsyncTestStore({ dir, writeDomains: async () => {} })
+  let releaseFootprint!: (value: LocalAgentHookFootprint) => void
+  const proof = startAgentHookBirthProof(store, {
+    active: true,
+    isServeMode: false,
+    rootTrace: 'absent',
+    waitMs: 500,
+    readFootprint: () =>
+      new Promise<LocalAgentHookFootprint>((resolve) => {
+        releaseFootprint = resolve
+      })
+  })
+  await vi.waitFor(() => expect(releaseFootprint).toBeTypeOf('function'))
+
+  // Unrelated saves finish immediately without waiting on birth proof.
+  const beforeLang = store.getSettings()
+  const afterLang = store.updateSettings({ uiLanguage: 'de' })
+  await applySettingsUpdateSideEffects({
+    store,
+    sanitizedArgs: { uiLanguage: 'de' },
+    before: beforeLang,
+    result: afterLang
+  })
+  expect(pendingAgentHookBirthProof()).toBe(proof)
+  expect(hookDispatches).toEqual([])
+
+  // Concurrent off then on while proof is held drops the superseded off and dispatches one install.
+  const beforeOff = store.getSettings()
+  const afterOff = store.updateSettings({ agentStatusHooksEnabled: false })
+  const offSideEffect = applySettingsUpdateSideEffects({
+    store,
+    sanitizedArgs: { agentStatusHooksEnabled: false },
+    before: beforeOff,
+    result: afterOff
+  })
+  const afterOn = store.updateSettings({ agentStatusHooksEnabled: true })
+  const onSideEffect = applySettingsUpdateSideEffects({
+    store,
+    sanitizedArgs: { agentStatusHooksEnabled: true },
+    before: afterOff,
+    result: afterOn
+  })
+  releaseFootprint('present')
+  await Promise.all([proof, offSideEffect, onSideEffect])
+  expect(hookDispatches).toEqual([true])
+
+  // Genuine explicit-on repair still dispatches once after a held proof.
+  hookDispatches.length = 0
+  let releaseRepair!: (value: LocalAgentHookFootprint) => void
+  const repairProof = startAgentHookBirthProof(store, {
+    active: true,
+    isServeMode: false,
+    rootTrace: 'absent',
+    waitMs: 500,
+    readFootprint: () =>
+      new Promise<LocalAgentHookFootprint>((resolve) => {
+        releaseRepair = resolve
+      })
+  })
+  await vi.waitFor(() => expect(releaseRepair).toBeTypeOf('function'))
+  const beforeRepair = store.getSettings()
+  const afterRepair = store.updateSettings({ agentStatusHooksEnabled: true })
+  const repairSideEffect = applySettingsUpdateSideEffects({
+    store,
+    sanitizedArgs: { agentStatusHooksEnabled: true },
+    before: beforeRepair,
+    result: afterRepair
+  })
+  releaseRepair('present')
+  await Promise.all([repairProof, repairSideEffect])
+  expect(hookDispatches).toEqual([true])
+})
+
+it('parses login-shell printenv results and rejects stderr, unterminated records, CR, errors, or truncation', () => {
   expect(
     parseLoginShellAgentHomeProbeResult({
       code: 1,
@@ -403,6 +516,10 @@ it('parses login-shell printenv results without pipefail ambiguity and rejects e
     })
   ).toEqual({ status: 'unset' })
   for (const bad of [
+    { code: 0, signal: null, stdout: '/custom/grok\n', stderr: 'profile error\n', timedOut: false },
+    { code: 0, signal: null, stdout: '/custom/grok', stderr: '', timedOut: false },
+    { code: 0, signal: null, stdout: '/custom/grok\r\n', stderr: '', timedOut: false },
+    { code: 0, signal: null, stdout: '\r\n', stderr: '', timedOut: false },
     { code: 1, signal: null, stdout: '', stderr: 'profile error\n', timedOut: false },
     { code: 1, signal: null, stdout: 'motd\n', stderr: '', timedOut: false },
     { code: 2, signal: null, stdout: '', stderr: '', timedOut: false },
@@ -426,15 +543,15 @@ it('parses login-shell printenv results without pipefail ambiguity and rejects e
 })
 
 it.skipIf(process.platform === 'win32')(
-  'handles pipefail login shells, preserves explicit homes, and never mutates env after timeout',
+  'executes printenv under a pipefail login shell, preserves explicit homes, and never mutates env after timeout',
   async () => {
     const dir = makeTempDir('orca-birth-shell-')
 
-    // Shell with pipefail: unset variable exits 1 cleanly, set variable adopts its path, explicit env stays.
+    // Disposable bash login shell with pipefail that actually executes the supplied printenv command.
     const pipefailShell = join(dir, 'pipefail-shell.sh')
     writeFileSync(
       pipefailShell,
-      '#!/bin/sh\nset -e\nif [ "$2" = "printenv GROK_HOME" ]; then echo "/from/login/grok"; exit 0; fi\nexit 1\n'
+      '#!/usr/bin/env bash\nset -euo pipefail\nexport GROK_HOME="/from/login/grok"\nunset KIRO_HOME\neval "$2"\n'
     )
     chmodSync(pipefailShell, 0o755)
     vi.stubEnv('SHELL', pipefailShell)
@@ -445,6 +562,10 @@ it.skipIf(process.platform === 'win32')(
     const unsetEnv: NodeJS.ProcessEnv = { GROK_HOME: '/explicit/grok' }
     expect(await adoptLoginShellAgentHomesForBirthProof(unsetEnv, { timeoutMs: 500 })).toBe(true)
     expect(unsetEnv).toEqual({ GROK_HOME: '/explicit/grok' })
+
+    const bothEnv: NodeJS.ProcessEnv = {}
+    expect(await adoptLoginShellAgentHomesForBirthProof(bothEnv, { timeoutMs: 500 })).toBe(true)
+    expect(bothEnv).toEqual({ GROK_HOME: '/from/login/grok' })
 
     vi.stubEnv('SHELL', join(dir, 'missing-shell'))
     const failedEnv: NodeJS.ProcessEnv = {}
@@ -457,7 +578,7 @@ it.skipIf(process.platform === 'win32')(
     vi.stubEnv('SHELL', slowShell)
     const timedOutEnv: NodeJS.ProcessEnv = {}
     let observedSignal: AbortSignal | undefined
-    const { proof, updateSettingsAndFlush, readFootprint } = prove({
+    const { proof, store, footprintReads } = prove({
       waitMs: 40,
       adoptLoginShellHomes: (options) => {
         observedSignal = options.signal
@@ -467,8 +588,8 @@ it.skipIf(process.platform === 'win32')(
     await proof
     expect(observedSignal?.aborted).toBe(true)
     expect(timedOutEnv.GROK_HOME).toBeUndefined()
-    expect(readFootprint).not.toHaveBeenCalled()
-    expect(updateSettingsAndFlush).not.toHaveBeenCalled()
+    expect(footprintReads()).toBe(0)
+    expect(store.getSettings().agentHookAdmission).toBeUndefined()
   }
 )
 

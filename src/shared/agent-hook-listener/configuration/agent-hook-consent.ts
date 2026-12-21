@@ -57,22 +57,19 @@ export type AgentHookAdmission =
 
 export const AGENT_HOOK_BIRTH_ADMISSION = { version: 3, phase: 'waiting' } as const
 
-/** Keeps only a well-formed v3 admission record read from disk or the wire. */
 export function parseAgentHookAdmission(
   value: unknown
 ): { version: 3; phase: AgentHookAdmissionPhase } | undefined {
   if (value === null || typeof value !== 'object') {
     return undefined
   }
-  const version: unknown = Reflect.get(value, 'version')
   const phase: unknown = Reflect.get(value, 'phase')
-  return version === 3 &&
+  return Reflect.get(value, 'version') === 3 &&
     (phase === 'waiting' || phase === 'awaiting_launch' || phase === 'settled')
     ? { version: 3, phase }
     : undefined
 }
 
-/** Reads a well-formed v3 admission phase; old, absent, and malformed records return null. */
 export function readAgentHookAdmissionPhase(
   settings: ConsentSettings
 ): AgentHookAdmissionPhase | null {
