@@ -149,8 +149,8 @@ ${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
 ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  # ${AGENT_MAIL_QUOTING_RULE}
   # Never use heredocs (<<) or here-strings (<<<). They can hang the shell.
   # Write multiline text with your file tool and use --body-file, --note-file or --spec-file.
-  # If send, reply or worker-start fails, keep the file unchanged.
-  # Retry only as the CLI directs, never with a new request ID.
+  # Follow the CLI's recovery instructions. If a command may have taken effect,
+  # keep the file unchanged and never retry with a new request ID.
 
   # Ask the coordinator, then end your turn; Orca wakes you with the answer.
   # Never use a local question prompt such as AskUserQuestion; the
