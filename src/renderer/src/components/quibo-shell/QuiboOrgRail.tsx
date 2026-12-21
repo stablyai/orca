@@ -36,6 +36,7 @@ export function QuiboOrgRail({
                     type="button"
                     data-testid={`quibo-org-tile-${org.id}`}
                     aria-label={`Organisation: ${org.name}`}
+                    aria-current={isActive ? 'true' : undefined}
                     onClick={() => onSelectOrg(org.name)}
                     className={`relative flex size-9 items-center justify-center rounded-lg border text-[12px] font-semibold tracking-[0.02em] transition-colors ${
                       isActive

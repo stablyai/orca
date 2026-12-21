@@ -7,19 +7,11 @@ import type { AppChromeLayout } from '../../app-shell/chrome/use-app-chrome-layo
 import type { FloatingWorkspacePanelState } from '../floating-terminal/workspace/use-floating-workspace-panel'
 import { QuiboShell } from './QuiboShell'
 
+export { shouldUseQuiboShell } from './quibo-shell-mode'
+
 const AutomationsPage = lazy(() => import('../automations/AutomationsPage'))
 const Settings = lazy(() => import('../settings/Settings'))
 const Terminal = lazy(withTerminalWebglPrime(() => import('../terminal/workbench/Terminal')))
-
-export function shouldUseQuiboShell(capturingPluginShot: boolean): boolean {
-  if (capturingPluginShot) {
-    return false
-  }
-  if (typeof window !== 'undefined' && window.localStorage?.getItem('quibo.legacyShell') === '1') {
-    return false
-  }
-  return true
-}
 
 type QuiboWorkspaceHostProps = {
   layout: AppChromeLayout

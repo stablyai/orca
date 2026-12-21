@@ -63,8 +63,8 @@ export function useQuiboShellState() {
     const list: QuiboComputerOption[] = [
       {
         id: LOCAL_ID,
-        label: 'Mac mini',
-        subtitle: 'This Mac',
+        label: 'This computer',
+        subtitle: 'Local',
         target: { kind: 'local' },
         online: true,
         isLocal: true,

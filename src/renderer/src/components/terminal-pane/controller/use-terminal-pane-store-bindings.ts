@@ -1,12 +1,13 @@
 import { useTerminalStartupMeasurementState } from '../mounting/use-terminal-startup-measurement-state'
 import { useRestoredBannerPaneState } from '../session-restore/use-restored-banner-pane-state'
 import { useQueuedIssueCommandSplit } from '../layout/split/use-queued-issue-command-split'
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useLinkRoutingPreferenceDialog } from '@/components/link-actions/link-routing-preference-dialog-context'
 import { isWindowsUserAgent } from '../../../app-shell/platform/user-agent-platform'
 import { useTerminalPaneStoreActions } from './use-terminal-pane-store-actions'
 import type { TerminalPaneChatController } from '../chat/use-terminal-pane-chat-state'
+import { shouldUseQuiboShell } from '../../quibo-shell/quibo-shell-mode'
 
 export function useTerminalPaneStoreBindings(controller: TerminalPaneChatController) {
   const { expectedLayoutLeafIds, isVisible, measureWhileHidden, restoredLayout, tabId } = controller
@@ -28,7 +29,15 @@ export function useTerminalPaneStoreBindings(controller: TerminalPaneChatControl
   const expectedLayoutLeafIdsAttr =
     expectedLayoutLeafIds.length > 0 ? expectedLayoutLeafIds.join(' ') : undefined
   const initialLayoutRef = useRef(restoredLayout)
-  const settings = useAppStoreKey('settings')
+  const storeSettings = useAppStoreKey('settings')
+  // Why: the Quibo shell paints dark only, so a light terminal would sit in it as a white block.
+  const settings = useMemo(
+    () =>
+      storeSettings && storeSettings.theme !== 'dark' && shouldUseQuiboShell(false)
+        ? { ...storeSettings, theme: 'dark' as const }
+        : storeSettings,
+    [storeSettings]
+  )
   const requestLinkRoutingPreference = useLinkRoutingPreferenceDialog()
   const keybindings = useAppStoreKey('keybindings')
   const rightClickToPaste = settings?.terminalRightClickToPaste ?? isWindowsUserAgent()

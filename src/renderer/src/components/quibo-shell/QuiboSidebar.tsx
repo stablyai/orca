@@ -48,12 +48,12 @@ export function QuiboSidebar({
   const agentsCount = Math.max(activeOrg?.runningAgentsCount ?? 0, runningSessionsCount)
   const tasksCount = Math.max(activeOrg?.openTasksCount ?? 0, openTasksCount)
   const subtitleParts: string[] = []
-  if (snapshot?.notionConnected) {
-    subtitleParts.push('Notion connected')
-  } else if (activeOrg?.online) {
-    subtitleParts.push('Engine connected')
-  } else if (activeOrg) {
+  if (activeOrg && !activeOrg.online) {
     subtitleParts.push('Engine offline')
+  } else if (snapshot?.notionConnected) {
+    subtitleParts.push('Notion connected')
+  } else if (activeOrg) {
+    subtitleParts.push('Engine connected')
   }
   if (projects.length > 0) {
     subtitleParts.push(`${projects.length} repos`)
@@ -133,6 +133,7 @@ export function QuiboSidebar({
               key={item.id}
               type="button"
               data-testid={`quibo-nav-${item.id}`}
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelectSection(item.id)}
               className={`flex w-full items-center gap-2 rounded-md px-2.5 py-[7px] text-left text-[13px] transition-colors ${
                 isActive

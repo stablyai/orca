@@ -76,6 +76,11 @@ export function QuiboControlRoomHome({
     (t) => t.status === 'needs-approval' || t.status === 'needs-owner'
   )
   const needsYouCount = Math.max(approvals.length, needsHumanTickets.length)
+  const approvalTicketIds = new Set(approvals.map((a) => a.ticketId))
+  const shownApprovals = approvals.slice(0, 3)
+  const shownGateTickets = needsHumanTickets
+    .filter((t) => !approvalTicketIds.has(t.id))
+    .slice(0, 3 - shownApprovals.length)
   const hostDisplay = health?.address
     ? `${formatComputerName(health.hostname) || activeComputer.label} (${health.address})`
     : health?.hostname
@@ -156,22 +161,61 @@ export function QuiboControlRoomHome({
               <div className="flex flex-1 items-center justify-center rounded-lg border border-[#1c1c20] bg-[#101012] p-6 text-center text-[12.5px] text-[#6e6e77]">
                 All clear — nothing is waiting for your approval right now.
               </div>
-            ) : approvals.length > 0 ? (
-              approvals.slice(0, 3).map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center gap-3 rounded-lg border border-[#1c1c20] bg-[#101012] p-3"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 truncate text-[12.5px] font-medium text-[#ececef]">
-                      <span className="font-mono text-[11.5px] text-[#6e6e77]">{item.cardId}</span>
-                      <span className="truncate">{item.ticketTitle}</span>
+            ) : (
+              <>
+                {shownApprovals.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center gap-3 rounded-lg border border-[#1c1c20] bg-[#101012] p-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 truncate text-[12.5px] font-medium text-[#ececef]">
+                        <span className="font-mono text-[11.5px] text-[#6e6e77]">
+                          {item.cardId}
+                        </span>
+                        <span className="truncate">{item.ticketTitle}</span>
+                      </div>
+                      <div className="mt-0.5 truncate text-[11.5px] text-[#6e6e77]">
+                        {item.summary} · {relativeAge(item.createdAt)}
+                      </div>
                     </div>
-                    <div className="mt-0.5 truncate text-[11.5px] text-[#6e6e77]">
-                      {item.summary} · {relativeAge(item.createdAt)}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('needs-you')}
+                        className="rounded-md border border-[#2f2f36] bg-[#1c1c20] px-2.5 py-1 text-[11.5px] font-medium text-[#ececef] transition-colors hover:bg-[#222226]"
+                      >
+                        Review
+                      </button>
+                      {item.canDecide ? (
+                        <button
+                          type="button"
+                          disabled={busyActionId === item.id}
+                          onClick={() => onApprove(item.id)}
+                          className="rounded-md bg-[#ececef] px-2.5 py-1 text-[11.5px] font-semibold text-[#0b0b0c] transition-opacity hover:opacity-90 disabled:opacity-50"
+                        >
+                          {busyActionId === item.id ? 'Saving…' : 'Approve'}
+                        </button>
+                      ) : null}
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                ))}
+                {shownGateTickets.map((ticket) => (
+                  <div
+                    key={ticket.id}
+                    className="flex items-center gap-3 rounded-lg border border-[#1c1c20] bg-[#101012] p-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 truncate text-[12.5px] font-medium text-[#ececef]">
+                        <span className="font-mono text-[11.5px] text-[#6e6e77]">
+                          {ticket.cardId}
+                        </span>
+                        <span className="truncate">{ticket.title}</span>
+                      </div>
+                      <div className="mt-0.5 truncate text-[11.5px] text-[#6e6e77]">
+                        {ticket.reason || ticket.status} · {relativeAge(ticket.updatedAt)}
+                      </div>
+                    </div>
                     <button
                       type="button"
                       onClick={() => onNavigate('needs-you')}
@@ -179,45 +223,9 @@ export function QuiboControlRoomHome({
                     >
                       Review
                     </button>
-                    {item.canDecide ? (
-                      <button
-                        type="button"
-                        disabled={busyActionId === item.id}
-                        onClick={() => onApprove(item.id)}
-                        className="rounded-md bg-[#ececef] px-2.5 py-1 text-[11.5px] font-semibold text-[#0b0b0c] transition-opacity hover:opacity-90 disabled:opacity-50"
-                      >
-                        {busyActionId === item.id ? 'Saving…' : 'Approve'}
-                      </button>
-                    ) : null}
                   </div>
-                </div>
-              ))
-            ) : (
-              needsHumanTickets.slice(0, 3).map((ticket) => (
-                <div
-                  key={ticket.id}
-                  className="flex items-center gap-3 rounded-lg border border-[#1c1c20] bg-[#101012] p-3"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 truncate text-[12.5px] font-medium text-[#ececef]">
-                      <span className="font-mono text-[11.5px] text-[#6e6e77]">
-                        {ticket.cardId}
-                      </span>
-                      <span className="truncate">{ticket.title}</span>
-                    </div>
-                    <div className="mt-0.5 truncate text-[11.5px] text-[#6e6e77]">
-                      {ticket.reason || ticket.status} · {relativeAge(ticket.updatedAt)}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('needs-you')}
-                    className="rounded-md border border-[#2f2f36] bg-[#1c1c20] px-2.5 py-1 text-[11.5px] font-medium text-[#ececef] transition-colors hover:bg-[#222226]"
-                  >
-                    Review
-                  </button>
-                </div>
-              ))
+                ))}
+              </>
             )}
           </div>
         </section>

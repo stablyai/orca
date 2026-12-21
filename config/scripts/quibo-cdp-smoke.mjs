@@ -1,6 +1,10 @@
 #!/usr/bin/env node
-// Walks every Factory tab over CDP and fails on any uncaught page or console error.
-// Usage: node config/scripts/quibo-cdp-smoke.mjs [--port 9229] [--out-dir <dir>] [--settle-ms 800] [--theme dark|light]
+// Walks the Layout B shell (or the legacy Factory tabs) over CDP and fails on any uncaught page or
+// console error, or on a screen that does not become selected.
+// Usage: node config/scripts/quibo-cdp-smoke.mjs [--port 9229] [--out-dir <dir>] [--settle-ms 800]
+//   [--theme dark|light|both]
+// Seeded data: node config/scripts/quibo-cdp-smoke-engine.mjs --profile <dir>, then start the dev
+// build with ORCA_DEV_USER_DATA_PATH=<dir> ORCA_BACKGROUND_LAUNCH=1 (pnpm dev:background).
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -23,8 +27,30 @@ export const SMOKE_STEPS = [
   { name: 'Workspaces', kind: 'button', label: 'Workspaces' }
 ]
 
+export const LAYOUT_B_SECTIONS = [
+  { id: 'home', name: 'Home' },
+  { id: 'needs-you', name: 'Needs you' },
+  { id: 'tasks', name: 'Tasks' },
+  { id: 'agents', name: 'Agents' },
+  { id: 'automations', name: 'Automations' }
+]
+
+export const LAYOUT_B_STEPS = [
+  { name: 'Org rail', kind: 'org' },
+  ...LAYOUT_B_SECTIONS.map(({ id, name }) => ({ name, kind: 'nav', id }))
+]
+
+export const DETECT_LAYOUT_EXPRESSION = `document.querySelector('[data-quibo-shell]') ? 'b' : 'factory'`
+
 export const SMOKE_VIEWPORT = { width: 1400, height: 900 }
 const THEMES = ['dark', 'light']
+
+export function themesFor(theme) {
+  if (theme === 'both') {
+    return THEMES
+  }
+  return theme ? [theme] : [undefined]
+}
 
 export function parseSmokeArgs(argv) {
   const { values } = parseArgs({
@@ -44,8 +70,8 @@ export function parseSmokeArgs(argv) {
   if (!Number.isInteger(settleMs) || settleMs < 0) {
     throw new Error(`--settle-ms must be a non-negative integer, got "${values['settle-ms']}"`)
   }
-  if (values.theme !== undefined && !THEMES.includes(values.theme)) {
-    throw new Error(`--theme must be dark or light, got "${values.theme}"`)
+  if (values.theme !== undefined && ![...THEMES, 'both'].includes(values.theme)) {
+    throw new Error(`--theme must be dark, light or both, got "${values.theme}"`)
   }
   return { port, outDir: values['out-dir'], settleMs, theme: values.theme }
 }
@@ -111,7 +137,22 @@ export function createErrorLog() {
   }
 }
 
-export function buildClickExpression({ kind, label }) {
+function layoutBTargetSelector(step) {
+  return step.kind === 'org'
+    ? '[data-testid^="quibo-org-tile-"]'
+    : `[data-testid="quibo-nav-${step.id}"]`
+}
+
+export function buildClickExpression(step) {
+  if (step.kind === 'org' || step.kind === 'nav') {
+    return `(() => {
+      const hit = document.querySelector(${JSON.stringify(layoutBTargetSelector(step))})
+      if (!hit) return false
+      hit.click()
+      return true
+    })()`
+  }
+  const { kind, label } = step
   const selector = kind === 'tab' ? '[role="tab"]' : 'button, [role="button"]'
   return `(() => {
     const want = ${JSON.stringify(label)}
@@ -129,6 +170,14 @@ export function buildClickExpression({ kind, label }) {
     hit.click()
     return true
   })()`
+}
+
+export function buildSelectedExpression(step) {
+  if (step.kind === 'org' || step.kind === 'nav') {
+    const want = step.kind === 'org' ? 'true' : 'page'
+    return `document.querySelector(${JSON.stringify(layoutBTargetSelector(step))})?.getAttribute('aria-current') === ${JSON.stringify(want)}`
+  }
+  return step.kind === 'tab' ? buildSelectedTabExpression(step.label) : 'true'
 }
 
 export function buildSelectedTabExpression(label) {
@@ -252,30 +301,33 @@ export async function runSmoke({
       deviceScaleFactor: 1,
       mobile: false
     })
-    if (theme) {
-      currentStep = `theme ${theme}`
-      const applied = await evaluate(session, buildThemeExpression(theme))
-      steps.push({ name: currentStep, ok: applied === 'ok' })
-      log(
-        `${applied === 'ok' ? 'PASS' : 'FAIL'} ${currentStep}${applied === 'ok' ? '' : ` (${applied})`}`
-      )
-    }
-    for (const step of SMOKE_STEPS) {
-      currentStep = step.name
-      const clicked = (await evaluate(session, buildClickExpression(step))) === true
-      await sleep(settleMs)
-      const selected =
-        !clicked || step.kind !== 'tab'
-          ? clicked
-          : (await evaluate(session, buildSelectedTabExpression(step.label))) === true
-      steps.push({ name: step.name, ok: selected })
-      const reason = !clicked ? ' (not found)' : selected ? '' : ' (tab did not become selected)'
-      log(`${selected ? 'PASS' : 'FAIL'} ${step.name}${reason}`)
-      if (outDir) {
-        const { data } = await session.send('Page.captureScreenshot', { format: 'png' })
-        const prefix = theme ? `${theme}-` : ''
-        const file = join(outDir, `${prefix}${step.name.toLowerCase().replace(/\s+/g, '-')}.png`)
-        writeFileSync(file, Buffer.from(data, 'base64'))
+    const layout = await evaluate(session, DETECT_LAYOUT_EXPRESSION)
+    const smokeSteps = layout === 'b' ? LAYOUT_B_STEPS : SMOKE_STEPS
+    log(`Layout: ${layout === 'b' ? 'Layout B' : 'Factory'}`)
+    for (const pass of themesFor(theme)) {
+      if (pass) {
+        currentStep = `theme ${pass}`
+        const applied = await evaluate(session, buildThemeExpression(pass))
+        steps.push({ name: currentStep, ok: applied === 'ok' })
+        log(
+          `${applied === 'ok' ? 'PASS' : 'FAIL'} ${currentStep}${applied === 'ok' ? '' : ` (${applied})`}`
+        )
+      }
+      for (const step of smokeSteps) {
+        currentStep = pass ? `${pass} ${step.name}` : step.name
+        const clicked = (await evaluate(session, buildClickExpression(step))) === true
+        await sleep(settleMs)
+        const selected =
+          clicked && (await evaluate(session, buildSelectedExpression(step))) === true
+        steps.push({ name: currentStep, ok: selected })
+        const reason = !clicked ? ' (not found)' : selected ? '' : ' (did not become selected)'
+        log(`${selected ? 'PASS' : 'FAIL'} ${currentStep}${reason}`)
+        if (outDir) {
+          const { data } = await session.send('Page.captureScreenshot', { format: 'png' })
+          const prefix = pass ? `${pass}-` : ''
+          const file = join(outDir, `${prefix}${step.name.toLowerCase().replace(/\s+/g, '-')}.png`)
+          writeFileSync(file, Buffer.from(data, 'base64'))
+        }
       }
     }
   } finally {
@@ -304,7 +356,7 @@ async function main(argv) {
   }
   try {
     const result = await runSmoke(options)
-    console.log(result.ok ? 'Smoke passed: all tabs loaded with no errors.' : 'Smoke failed.')
+    console.log(result.ok ? 'Smoke passed: all screens loaded with no errors.' : 'Smoke failed.')
     return result.ok ? 0 : 1
   } catch (error) {
     console.error(`quibo-cdp-smoke: ${error.message}`)

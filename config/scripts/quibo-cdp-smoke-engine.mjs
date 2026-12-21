@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+// Fake org engine with synthetic tickets, and a throwaway profile pointing at it, for the CDP smoke.
+// Usage: node config/scripts/quibo-cdp-smoke-engine.mjs --profile <dir> [--port 47811]
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { parseArgs } from 'node:util'
+
+export const SMOKE_ENGINE_TOKEN = 'smoke-token'
+
+export function buildSmokeEngineData(now = Date.now()) {
+  const ago = (min) => new Date(now - min * 60_000).toISOString()
+  const ticket = (number, title, status, minutesAgo, reason = null) => ({
+    id: `t${number}`,
+    number,
+    title,
+    body: `Synthetic smoke ticket ${number}.`,
+    status,
+    reason,
+    workflowName: 'build',
+    updatedAt: ago(minutesAgo)
+  })
+  return {
+    'tickets.list': [
+      ticket(101, 'Add retry budget to the sync worker', 'running', 2),
+      ticket(102, 'Polish onboarding empty states', 'running', 6),
+      ticket(103, 'Ship billing export as CSV', 'needs-approval', 12, 'PR ready for review'),
+      ticket(104, 'Rotate staging API keys', 'needs-owner', 30, 'Needs an owner decision'),
+      ticket(105, 'Document the release checklist', 'open', 45),
+      ticket(106, 'Fix flaky date picker test', 'done', 90)
+    ],
+    'approvals.list': [
+      {
+        id: 'a1',
+        ticketId: 't103',
+        kind: 'merge',
+        summary: 'Merge PR #42 into main',
+        decision: 'pending',
+        createdAt: ago(10)
+      }
+    ],
+    'claims.list': [
+      {
+        ticketId: 't101',
+        machineId: 'm1',
+        role: 'Builder',
+        claimedAt: ago(3),
+        expiresAt: ago(-20)
+      },
+      {
+        ticketId: 't102',
+        machineId: 'm2',
+        role: 'Reviewer',
+        claimedAt: ago(7),
+        expiresAt: ago(-15)
+      }
+    ],
+    'machines.list': [
+      { id: 'm1', name: 'build-box-1', runAgents: true, lastSeenAt: ago(0) },
+      { id: 'm2', name: 'build-box-2', runAgents: true, lastSeenAt: ago(0) },
+      { id: 'm3', name: 'old-laptop', runAgents: false, lastSeenAt: ago(600) }
+    ],
+    'members.projects': [
+      { id: 'p1', name: 'acme-web' },
+      { id: 'p2', name: 'acme-api' }
+    ]
+  }
+}
+
+export function startSmokeEngine(port) {
+  const server = createServer((req, res) => {
+    const send = (status, body) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(body))
+    }
+    if (req.headers.authorization !== `Bearer ${SMOKE_ENGINE_TOKEN}`) {
+      return send(401, { error: { message: 'unauthorized' } })
+    }
+    if (req.method === 'GET' && req.url === '/connect') {
+      return send(200, { protocol: 1, schemaVersion: 1, actor: { kind: 'person', name: 'Smoke' } })
+    }
+    if (req.method === 'POST' && req.url === '/rpc') {
+      let raw = ''
+      req.on('data', (chunk) => (raw += chunk))
+      req.on('end', () => {
+        const { method } = JSON.parse(raw || '{}')
+        const data = buildSmokeEngineData()
+        send(200, { result: method in data ? data[method] : { ok: true } })
+      })
+      return
+    }
+    send(404, { error: { message: 'not found' } })
+  })
+  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)))
+}
+
+export function writeSmokeProfile(profileDir, port) {
+  const tokenFile = join(profileDir, 'smoke-engine.token')
+  mkdirSync(profileDir, { recursive: true })
+  writeFileSync(tokenFile, SMOKE_ENGINE_TOKEN, { mode: 0o600 })
+  chmodSync(tokenFile, 0o600)
+  const settingsDir = join(profileDir, 'plugins-data', 'quibo.quibo-factory')
+  mkdirSync(settingsDir, { recursive: true })
+  const engineUrl = `http://127.0.0.1:${port}`
+  writeFileSync(
+    join(settingsDir, 'settings.json'),
+    JSON.stringify(
+      {
+        organisations: [
+          { name: 'Acme Robotics', engineUrl, engineTokenFile: tokenFile, maxConcurrent: 4 },
+          { name: 'Side Project', engineUrl: 'http://127.0.0.1:1', engineTokenFile: tokenFile }
+        ]
+      },
+      null,
+      2
+    )
+  )
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { values } = parseArgs({
+    options: { profile: { type: 'string' }, port: { type: 'string', default: '47811' } }
+  })
+  if (!values.profile) {
+    console.error('quibo-cdp-smoke-engine: --profile <dir> is required')
+    process.exit(2)
+  }
+  const port = Number(values.port)
+  writeSmokeProfile(values.profile, port)
+  await startSmokeEngine(port)
+  console.log(`smoke engine on http://127.0.0.1:${port}, profile ${values.profile}`)
+}
