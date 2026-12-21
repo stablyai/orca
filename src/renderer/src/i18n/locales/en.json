@@ -365,16 +365,6 @@
       "moveBackFailed": "Could not move project back to main window.",
       "thisComputer": "This computer"
     },
-    "dragPreview": {
-      "bots_one": "{{count}} bot",
-      "bots_other": "{{count}} bots",
-      "groups_one": "{{count}} group",
-      "groups_other": "{{count}} groups",
-      "items_one": "{{count}} item",
-      "items_other": "{{count}} items",
-      "workspaces_one": "{{count}} workspace",
-      "workspaces_other": "{{count}} workspaces"
-    },
     "cardSlot": {
       "needsYouLabel": "Waiting on you",
       "failedLabel": "Last turn failed",

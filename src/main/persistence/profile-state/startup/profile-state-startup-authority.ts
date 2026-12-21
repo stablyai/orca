@@ -3,7 +3,7 @@ import {
   parseOnboardingAgentSurfaceCohort,
   type OnboardingAgentSurfaceCohort
 } from '../../../../shared/telemetry/telemetry-settings-types'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '../../../../shared/backend/desktop-core-owner-switch'
 import { getMainE2EConfig } from '../../../startup/testing/e2e-config'
 import type { AutomationStorageAuthority } from '../../scheduling-automations/automation-owner-projection'
 import '../database/profile-state-database'
@@ -54,7 +54,7 @@ export async function createProfileStateStoreForStartup(
   if (
     options.runtime === 'desktop' &&
     options.storageAuthority === 'desktop' &&
-    ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+    isDesktopCoreOwnerBackend()
   ) {
     throw new Error(
       'Desktop main must not open the profile Store when ORCA_DESKTOP_CORE_OWNER=backend'

@@ -21,6 +21,7 @@ import {
   type AppWindowEntry
 } from '../../window/app-window-registry'
 import { sendToFocusedFullWindow, sendToSenderWindow } from '../../window/app-window-routing'
+import { localBotGroupsForOwnership } from '../../runtime/construction/lazy-bot-runtime-hosts'
 import { mainProcessState as state } from '../main-process-state'
 
 export type WindowMenuSecondaryRow = {
@@ -83,13 +84,21 @@ function resolveWindowMenuOwnership(): WindowMenuOwnership | undefined {
           sendToSenderWindow(currentFocused.window.webContents, channel, payload)
         }
       }
+      const runtime = state.core.runtime
       void executeMoveWorkspaceToNewWindowFromMenu({
         ownership,
         focusedWindowKey: currentFocused?.windowKey ?? null,
         focusedWindowKind: currentFocused?.kind ?? null,
         resolveBotForWorkspace: (ref) =>
           ref.hostId === LOCAL_EXECUTION_HOST_ID
-            ? resolveLocalBotForWorkspaceRef(state.store?.getBots(), ref, folderWorkspaceKey)
+            ? (resolveLocalBotForWorkspaceRef(state.store?.getBots(), ref, folderWorkspaceKey) ??
+              (runtime
+                ? resolveLocalBotForWorkspaceRef(
+                    localBotGroupsForOwnership(runtime),
+                    ref,
+                    folderWorkspaceKey
+                  )
+                : null))
             : null,
         onRemoteFolderWorkspace: (ref) =>
           sendToFocused('ownership:moveRemoteFolderToNewWindow', ref),

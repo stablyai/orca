@@ -11,8 +11,6 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
-import type { SidebarDragPreviewEntry } from '@/components/sidebar/worktree-list/drag/sidebar-drag-preview-model'
-import type { SidebarDragPreviewPillSpec } from '@/components/sidebar/worktree-list/drag/sidebar-drag-preview-pill-dom'
 import {
   ROOT_PROJECT_GROUP_HEADER_BUCKET,
   type ProjectGroupHeaderDragItem
@@ -238,41 +236,11 @@ export function useBotSidebarReorder(
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
     const selected = selection?.selectedEntries ?? folderDrag?.selectedEntries
     const clearSelection = selection?.clearSelection ?? folderDrag?.clearSelection
-    const useSelection = Boolean(selected?.some((entry) => entry.id === id))
-    const keys = useSelection && selected ? selected.map((entry) => entry.id) : [id]
-    const list = listRef.current
-    const kindForRow = (key: string, row: HTMLElement): 'bot' | 'group' => {
-      const matched = selected?.find((entry) => entry.id === key)
-      if (matched) {
-        return matched.kind === 'group' ? 'group' : 'bot'
-      }
-      return row.querySelector('[data-testid="bot-group-faces"]') !== null ? 'group' : 'bot'
-    }
-    const pressed: SidebarDragPreviewEntry<HTMLElement> = {
-      id,
-      kind: kindForRow(id, event.currentTarget),
-      data: event.currentTarget
-    }
-    const selectedEntries: SidebarDragPreviewEntry<HTMLElement>[] =
-      useSelection && selected && list
-        ? selected.flatMap((entry) => {
-            const row = list.querySelector<HTMLElement>(
-              `[data-bot-sidebar-entry="${CSS.escape(entry.id)}"]`
-            )
-            if (!row) {
-              return []
-            }
-            return [{ id: entry.id, kind: entry.kind === 'group' ? 'group' : 'bot', data: row }]
-          })
-        : [pressed]
-    const pill: SidebarDragPreviewPillSpec = {
-      kind: 'bot-entries',
-      pressed,
-      selected: selectedEntries,
-      labelEntries: useSelection && selected ? selected : [pressed],
-      totalCount: keys.length
-    }
-    const session = drag.onHandlePointerDown(event, id, keys.length, pill)
+    const keys = selected?.some((entry) => entry.id === id)
+      ? selected.map((entry) => entry.id)
+      : [id]
+    const draggedCount = folderDrag || window.api?.ownership?.dropTarget ? keys.length : 1
+    const session = drag.onHandlePointerDown(event, id, draggedCount, !folderDrag)
     if (session) {
       batchRef.current = { keys, clearSelection }
       draggedIdRef.current = id

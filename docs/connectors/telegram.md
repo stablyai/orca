@@ -30,6 +30,22 @@ By default, only the Telegram account that created the bot can ask it questions,
 
 When a new group conversation starts, recent messages from people who aren't on **Who can ask** are shown to the agent as labeled context, never as instructions. The same applies to their messages in active forum topics (not ongoing reply chains in ordinary groups). They can't start or steer its work.
 
+## Posting from the CLI
+
+From a bot's chat or one of its automation runs, the bot can list reachable people and groups and post directly as its Telegram bot:
+
+```bash
+orca telegram find
+# telegram:7001:4242  Maya (@maya, owner)
+# telegram:7001:5151  Sam (@sam)
+orca telegram post @sam 'The build is green.'
+# Posted: telegram:7001:5151:118  Sam (@sam)
+orca telegram post telegram:7001:5151:118 'Deployed too.'
+```
+
+- Only the claimed owner and seen people or groups on **Who can ask** are reachable; anyone else is refused. Telegram does not allow bots to start conversations with users who have not messaged the bot first.
+- Posting to a printed message ref replies under that message. To answer the conversation that woke the bot, use `orca bot reply`.
+
 ## Troubleshooting
 
 - **Polling conflict (`409 Conflict`)**: Another app or computer is polling the same bot token. Stop the other poller and click **Retry** on the connector card.

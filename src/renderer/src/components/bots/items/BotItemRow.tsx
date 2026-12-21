@@ -15,7 +15,6 @@ import { cn } from '@/lib/class-names'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
-  botItemTitleSnippet,
   sameBotItemSearchMatch,
   type BotItemSearchMatch
 } from '../../../../../shared/bots/bot-items-search'
@@ -184,10 +183,6 @@ function BotItemRowView({
     HTMLDivElement,
     HTMLButtonElement
   >()
-  const titleSnippet =
-    searchMatch && searchMatch.titleRanges.length > 0
-      ? botItemTitleSnippet(item.title, searchMatch.titleRanges)
-      : null
   return (
     <div
       ref={rowRef}
@@ -245,8 +240,8 @@ function BotItemRowView({
                     closed ? 'text-muted-foreground' : 'text-foreground'
                   )}
                 >
-                  {titleSnippet ? (
-                    <BotSearchMarkedText text={titleSnippet.text} ranges={titleSnippet.ranges} />
+                  {searchMatch && searchMatch.titleRanges.length > 0 ? (
+                    <BotSearchMarkedText text={item.title} ranges={searchMatch.titleRanges} />
                   ) : (
                     item.title
                   )}

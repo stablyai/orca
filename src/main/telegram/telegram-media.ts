@@ -202,7 +202,10 @@ export function buildTelegramStartInput(
       text,
       context: routed.context
     },
-    reply: { account: telegramReplyAccount(routed.target.telegramBotId) },
+    reply: {
+      account: telegramReplyAccount(routed.target.telegramBotId),
+      ...(routed.botRef.installationId ? { bindingId: routed.botRef.installationId } : {})
+    },
     ...(images.length > 0 ? { images } : {})
   }
 }
