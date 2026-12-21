@@ -309,7 +309,9 @@ export function getPiSubagentRosterEventSourceLines(managed = true): string[] {
     '  }',
     // Awaited workflow children publish only runner exit, never async-complete.
     '  lifecycleState.onRunnerExitSettled = (): void => {',
-    managed ? '    if (lifecycleState.waiting) postAgentEndOnce()' : drainExitedSubagentsLine,
+    ...(managed
+      ? ['    if (lifecycleState.waiting) postAgentEndOnce()']
+      : ['    clearRunnerExitCheck()', drainExitedSubagentsLine]),
     '  }',
     '  lifecycleState.onRunnerExit = (event: unknown): void => {',
     "    const runId = event && typeof event === 'object' ? (event as { runId?: unknown }).runId : undefined",
