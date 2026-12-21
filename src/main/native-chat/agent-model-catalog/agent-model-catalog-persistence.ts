@@ -51,6 +51,8 @@ export function createAgentModelCatalogFilePersistence(
   let timer: ReturnType<typeof setTimeout> | null = null
   let flushInFlight: Promise<void> | null = null
   let retryDelayMs = SAVE_COALESCE_MS
+  // Owned before anything reads it, so only one process issues observation sequences.
+  const observationLedger = createAgentModelCatalogObservationLedger(directory)
 
   const schedule = (delayMs: number): void => {
     timer ??= setTimeout(() => void flush(), delayMs)
@@ -183,12 +185,13 @@ export function createAgentModelCatalogFilePersistence(
       schedule(SAVE_COALESCE_MS)
     },
     flush,
-    observationLedger: createAgentModelCatalogObservationLedger(directory),
+    observationLedger,
     /** Saves what is pending once and releases the database; a later save writes per call. */
     async close() {
       await flush()
       cancelScheduledFlush()
       cache.close()
+      observationLedger.close()
     }
   }
 }

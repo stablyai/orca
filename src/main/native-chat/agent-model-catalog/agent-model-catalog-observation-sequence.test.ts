@@ -36,13 +36,16 @@ async function run(dir: string) {
     await store.refresh(scope, 'codex', async () => listing)
     return store.observation(scope)?.observationSeq
   }
-  return { store, observe, persistence }
+  // A crashed run saves nothing more, and its ledger ownership ends with the process.
+  const crash = () => persistence.observationLedger?.close?.()
+  return { store, observe, persistence, crash }
 }
 
 it('a crash before the catalog is saved never lets the next run reuse a sequence', async () => {
   const dir = await stateDir()
   const crashed = await run(dir)
   const issued = [await crashed.observe(), await crashed.observe()]
+  crashed.crash()
   // The catalog row was never written (no flush), only the reservation.
   const next = await run(dir)
   expect(next.store.observation(SCOPE)).toBeNull()
@@ -56,7 +59,7 @@ it('a scope evicted from the saved catalog does not restart its sequence', async
   for (let index = 0; index < 300; index += 1) {
     first.store.recordSuccess(`filler-${index}`, 'codex', listing, 'discovery')
   }
-  await first.store.flushPersistence()
+  await first.persistence.close()
   const later = await run(dir)
   expect(later.store.observation(SCOPE)).toBeNull()
   expect(await later.observe()).toBeGreaterThan(before!)
@@ -102,29 +105,56 @@ it('a durable store issues no sequence before its ledger is attached', async () 
   expect(store.observation(SCOPE)?.observationSeq).toBeUndefined()
 })
 
-it('reservations are persisted before use and never overlap between runs', async () => {
+it('only one owner issues from a ledger, and a later owner continues above every reservation', async () => {
   const dir = await stateDir()
   const ledger = () => createAgentModelCatalogObservationLedger(dir)
+  const firstLedger = ledger()
   const one = createAgentModelCatalogObservationSequence(true)
-  one.attach(ledger())
+  one.attach(firstLedger)
   expect(one.next()).toBe(1)
   expect(existsSync(join(dir, LEDGER))).toBe(true)
-  const two = createAgentModelCatalogObservationSequence(true)
-  two.attach(ledger())
-  const issuedByTwo = two.next()
-  expect(issuedByTwo).toBe(AGENT_MODEL_CATALOG_OBSERVATION_BLOCK + 1)
-  // The first run exhausting its block reserves past the second's, not over it.
+
+  // A second process on the same state directory cannot take the ledger while the first owns it.
+  const rivalLedger = ledger()
+  onTestFinished(() => rivalLedger.close())
+  const rival = createAgentModelCatalogObservationSequence(true)
+  rival.attach(rivalLedger)
+  expect(rivalLedger.owns()).toBe(false)
+  expect(rival.issued()).toBeUndefined()
+  expect(rival.next()).toBeUndefined()
+
   let last = 1
-  for (let index = 1; index < AGENT_MODEL_CATALOG_OBSERVATION_BLOCK; index += 1) {
+  for (let index = 1; index <= AGENT_MODEL_CATALOG_OBSERVATION_BLOCK; index += 1) {
     last = one.next()!
   }
-  expect(last).toBe(AGENT_MODEL_CATALOG_OBSERVATION_BLOCK)
-  expect(one.next()).toBe(2 * AGENT_MODEL_CATALOG_OBSERVATION_BLOCK + 1)
+  expect(last).toBe(AGENT_MODEL_CATALOG_OBSERVATION_BLOCK + 1)
+  firstLedger.close()
+  expect(one.next()).toBeUndefined()
+
+  const laterLedger = ledger()
+  onTestFinished(() => laterLedger.close())
+  const later = createAgentModelCatalogObservationSequence(true)
+  later.attach(laterLedger)
+  expect(later.next()).toBe(2 * AGENT_MODEL_CATALOG_OBSERVATION_BLOCK + 1)
+})
+
+it('a ledger that stops being owned stops issuing, even inside a reserved block', () => {
+  let owned = true
+  const sequence = createAgentModelCatalogObservationSequence(true)
+  sequence.attach({
+    owns: () => owned,
+    reserved: () => 0,
+    reserve: (from, size) => ({ start: from, limit: from + size - 1 })
+  })
+  expect(sequence.next()).toBe(1)
+  owned = false
+  expect(sequence.next()).toBeUndefined()
+  expect(sequence.issued()).toBeUndefined()
 })
 
 it('a reservation that cannot be written issues nothing', () => {
   const sequence = createAgentModelCatalogObservationSequence(true)
-  sequence.attach({ reserved: () => 0, reserve: () => null })
+  sequence.attach({ owns: () => true, reserved: () => 0, reserve: () => null })
   expect(sequence.next()).toBeUndefined()
   const memory = createAgentModelCatalogObservationSequence(false)
   expect(memory.next(41)).toBe(42)

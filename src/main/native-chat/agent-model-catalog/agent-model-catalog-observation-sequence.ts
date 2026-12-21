@@ -4,6 +4,10 @@
  * numbers but never issue one again.
  */
 export type AgentModelCatalogObservationLedger = {
+  /** Whether this process alone may issue from the ledger now; a lost or refused owner issues nothing. */
+  owns: () => boolean
+  /** Gives up ownership; a process that ends without it is reclaimed as a dead holder. */
+  close?: () => void
   /** The recorded reservation (0 when none exists yet), or null when it cannot be trusted. */
   reserved: () => number | null
   /** Persists a reservation that starts at or after `from`; returns its range, or null when it cannot. */
@@ -43,12 +47,13 @@ export function createAgentModelCatalogObservationSequence(durable: boolean) {
      * this call; undefined when an untrusted or missing ledger leaves that unknown.
      */
     issued(): number | undefined {
-      return trusted ? last : undefined
+      return trusted && (ledger?.owns() ?? true) ? last : undefined
     },
     /** The next sequence above `floor`, or undefined when no durable reservation covers it. */
     next(floor = 0): number | undefined {
       const candidate = Math.max(last, floor) + 1
-      if (!trusted || !Number.isSafeInteger(candidate)) {
+      // Even a block already reserved is issued only while this process still owns the ledger.
+      if (!trusted || !(ledger?.owns() ?? true) || !Number.isSafeInteger(candidate)) {
         return undefined
       }
       if (candidate > limit) {

@@ -60,7 +60,7 @@ async function durableStore(dir: string, now: () => number) {
   onTestFinished(() => persistence.close())
   const store = new AgentModelCatalogStore({ now, durable: true })
   await store.attachPersistence(persistence)
-  return store
+  return Object.assign(store, { closePersistence: () => persistence.close() })
 }
 
 it('a restored observation is not a refresh, even when its scope was unbound and its clock is ahead', async () => {
@@ -76,7 +76,7 @@ it('a restored observation is not a refresh, even when its scope was unbound and
     })
   )
   expect(first).toMatchObject({ refreshed: true })
-  await before.flushPersistence()
+  await before.closePersistence()
 
   // The next run's clock is behind the restored confirmedAt, and no scope is bound yet.
   const after = await durableStore(dir, () => 1_000)

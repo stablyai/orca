@@ -24,12 +24,13 @@ async function createTempStateDir(): Promise<string> {
   return dir
 }
 
-async function openStore(dir: string): Promise<AgentModelCatalogStore> {
+async function openStore(dir: string) {
   const persistence = createAgentModelCatalogFilePersistence(dir)
   onTestFinished(() => persistence.close())
   const store = new AgentModelCatalogStore()
   await store.attachPersistence(persistence)
-  return store
+  // Ending a run gives up the sequence ledger, as a stopped process does.
+  return Object.assign(store, { closePersistence: () => persistence.close() })
 }
 
 async function probe(store: AgentModelCatalogStore, success: AgentModelCatalogSuccess) {
@@ -57,7 +58,7 @@ it('the observation survives a restart and the sequence continues from it', asyn
   await probe(first, complete())
   first.relistScope(FINGERPRINT)
   await probe(first, complete())
-  await first.flushPersistence()
+  await first.closePersistence()
 
   const restarted = await openStore(dir)
   expect(restarted.get(FINGERPRINT)?.observationSeq).toBe(2)
