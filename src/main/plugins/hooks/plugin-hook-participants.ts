@@ -66,7 +66,7 @@ export function createPluginHookRunner(context: PluginHookHostContext): PluginHo
           (hook) => hook.event === event && hook.onError === 'deny'
         )
       )?.pluginKey ?? null,
-    run: (event, payload): Promise<PluginHookChainOutcome> => {
+    run: (event, payload, options): Promise<PluginHookChainOutcome> => {
       const participants = new Map(
         pluginHookParticipants(event, context).map((plugin) => [plugin.pluginKey, plugin])
       )
@@ -74,6 +74,7 @@ export function createPluginHookRunner(context: PluginHookHostContext): PluginHo
       return runPluginHookChain({
         event,
         payload,
+        ...(options?.observeOnly ? { observeOnly: true } : {}),
         participants: [...participants.keys()],
         start: async (pluginKey) => {
           const plugin = participants.get(pluginKey)

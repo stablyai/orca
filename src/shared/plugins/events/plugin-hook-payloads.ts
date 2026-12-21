@@ -201,7 +201,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['input'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      "An agent in an Orca terminal or an Orca chat (a bot's included) is about to run a tool. Claude Code, in a terminal or a chat, waits for the answer: return `{ deny }` to refuse the call (the agent sees the reason) or change `input` with `next`; the person is still asked as usual. Other agents only report the call (in a chat, once it has started), so their results are ignored. A chat's event carries `chatId` and no `terminalId`. Terminal agents on SSH or WSL hosts are not hooked yet."
+      "An agent in an Orca terminal or an Orca chat (a bot's included) is about to run a tool. Claude Code, in a terminal or a chat, waits for the answer: return `{ deny }` to refuse the call (the agent sees the reason) or change `input` with `next`; the person is still asked as usual. Other agents only report the call (in a chat, once it has started), so their results are ignored and every listing plugin still gets the event. A chat's event carries `chatId` and no `terminalId`. Terminal agents on SSH or WSL hosts are not hooked yet."
   },
   'agent.tool.after': {
     payload: agentToolAfterHookPayloadSchema,
@@ -209,7 +209,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: [],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      "An agent in an Orca terminal or an Orca chat (a bot's included) finished a tool call (successfully or not). A chat's event carries `chatId` and no `terminalId`. Observe only: Orca does not wait for it."
+      "An agent in an Orca terminal or an Orca chat (a bot's included) finished a tool call (successfully or not). A chat's event carries `chatId` and no `terminalId`. For chat agents other than Claude it is read from the chat's saved calls: when Orca already tracks 4096 unfinished calls, the oldest gets its `after` early, without `output`, so `after` then means Orca stopped tracking the call, not that it finished. Observe only: Orca does not wait for it."
   },
   'editor.save.before': {
     payload: editorSaveBeforeHookPayloadSchema,
