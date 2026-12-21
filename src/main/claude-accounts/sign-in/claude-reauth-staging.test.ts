@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 import { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
 import { ClaudeAccountService } from '../service'
 import { CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE } from './claude-account-registration'
@@ -35,7 +36,7 @@ const oauth = (k: 'a' | 'b') => ({
   organizationName: `Org ${k.toUpperCase()}`
 })
 
-it('isolates refused/failed re-auth and merges mcpOAuth only on same-account re-auth', async () => {
+it('flags mismatches, isolates refused/failed re-auth, and merges mcpOAuth only on same-account re-auth', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-reauth-'))
   roots.push(root)
   const home = (id: string) => join(root, 'claude-profiles', id, 'home')
@@ -131,6 +132,21 @@ it('isolates refused/failed re-auth and merges mcpOAuth only on same-account re-
   writeLogin(home('a'), oauth('b'), {
     claudeAiOauth: { accessToken: 'tok-b' },
     mcpOAuth: { leak: { token: 'b' } }
+  })
+  expect(service.listAccounts().accounts.find((e) => e.id === 'a')).toMatchObject({
+    email: 'a@example.test',
+    needsSignIn: true,
+    mismatchedLogin: {
+      email: 'b@example.test',
+      organizationUuid: 'org-b',
+      organizationName: 'Org B'
+    }
+  })
+  expect(settings.claudeManagedAccounts.find((e) => e.id === 'a')?.email).toBe('a@example.test')
+  await expect(service.selectAccount('a')).rejects.toThrow(CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
+  expect(router.accountUsagePreparation('a')).toMatchObject({
+    provenance: 'profile:unavailable',
+    usageError: CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE
   })
 
   nextLogin(oauth('a'), { claudeAiOauth: { accessToken: 'tok-healed' } })

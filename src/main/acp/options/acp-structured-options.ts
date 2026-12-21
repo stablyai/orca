@@ -25,10 +25,6 @@ import type {
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
-function isSelect(option: SessionConfigOption): option is SelectOption {
-  return option.type === 'select'
-}
-
 export class AcpStructuredOptions {
   constructor(readonly dialect: AcpDialect = {}) {}
 
@@ -45,6 +41,7 @@ export class AcpStructuredOptions {
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
   private resolvesConfig = false
+  private needsModelPin = false
   readonly picked = new Set<string>()
   readonly appliedInput = new Map<string, string>()
   readonly applied = new Map<string, string>()
@@ -104,6 +101,7 @@ export class AcpStructuredOptions {
     this.models = response.models ?? null
     this.sessionModes.adopt(response.modes)
     this.resolvesConfig = origin === 'new'
+    this.needsModelPin = this.resolvesConfig && this.dialect.pinInitialModel === true
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
     this.selectorProof = null
@@ -122,6 +120,7 @@ export class AcpStructuredOptions {
     if (resolvedModel !== undefined) {
       this.selectorProof = { ...this.currentValues(), model: resolvedModel }
     } else if (key === 'model') {
+      this.needsModelPin = false
       this.selectorProof = null
     } else if (this.selectorProof) {
       this.selectorProof = { ...this.selectorProof, effort: this.currentValues().effort }
@@ -139,20 +138,25 @@ export class AcpStructuredOptions {
       return false
     }
     const native = (key === 'model' && this.dialect.chatModelIds?.get(value)) || value
-    const current = this.currentValues()
     if (key !== 'model') {
-      return current.effort === native
+      return this.currentValues().effort === native
     }
-    const concrete = this.unobservedCurrent.has('effort') ? current.model : this.concreteModelId()
-    return concrete !== undefined && (current.model === native || concrete === native)
+    return this.unobservedCurrent.has('effort')
+      ? this.currentModel() === native
+      : this.runningModelId(native) !== undefined
+  }
+
+  /** The concrete model running when `model` names it or the current selector (a bare family). */
+  runningModelId(model: string): string | undefined {
+    const concrete = this.concreteModelId()
+    return concrete === model || this.currentModel() === model ? concrete : undefined
   }
 
   adoptSatisfiedWrite(key: string, value: string, write: menu.AcpOptionWrite): boolean {
-    const needsModelWrite =
-      key === 'model' && this.dialect.requiresModelWrite && this.appliedInput.get(key) !== value
+    const needsModelWrite = this.needsModelPin || this.dialect.requiresModelWrite
     if (
       key === 'interactionMode' ||
-      needsModelWrite ||
+      (key === 'model' && needsModelWrite && this.appliedInput.get(key) !== value) ||
       write.method !== 'config' ||
       this.writing > 0 ||
       this.unsettled.size > 0 ||
@@ -351,7 +355,7 @@ export class AcpStructuredOptions {
 
   private idSelect(id: string | undefined): SelectOption | null {
     const option = id ? this.configOptions.find((entry) => entry.id === id) : undefined
-    return option && isSelect(option) ? option : null
+    return option?.type === 'select' ? option : null
   }
 
   private select(category: string): SelectOption | null {

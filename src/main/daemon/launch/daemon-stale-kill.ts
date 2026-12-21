@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { exitCausedByDeliveredSignal } from './daemon-child-termination'
 import { safeCallback } from './daemon-cleanup-probes'
+import { inspectGuardOwnerLiveness } from './daemon-guard-liveness'
 import { peekDaemonExitRecord, takeLastDaemonExit } from './daemon-exit-record'
 import { getDaemonPidPath } from './daemon-spawner'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
@@ -95,21 +96,21 @@ export async function killStaleDaemon(
     }
   }
   const expected = options?.expectedOwner
-  const mustPreserveMissingOrTorn = (forceGuard: boolean, tornRecord: boolean): boolean => {
-    const exited =
-      expected != null &&
-      (isPidExited(expected.pid) ||
-        peekDaemonExitRecord({
-          pid: expected.pid,
-          launchNonce: expected.launchNonce ?? null,
-          startedAtMs: expected.startedAtMs
-        }) !== null)
-    if (exited) {
+  // An owner that cannot be identified blocks only while something may still serve the endpoint.
+  const unprovableOwnerBlocks = async (): Promise<boolean> =>
+    !probe.endpointIsProvenDead(await probeEndpoint(socketPath))
+  const mustPreserveMissingOrTorn = async (forceGuard: boolean, tornRecord: boolean) => {
+    // A signal-live PID may be an unrelated process, so judge the expected owner by its identity.
+    const liveness = expected
+      ? await inspectGuardOwnerLiveness(expected, socketPath, tokenPath)
+      : 'exited'
+    if (expected && liveness === 'exited') {
       notifyOwnerAbsent()
     }
     return (
       forceGuard ||
-      Boolean(expected && !exited) ||
+      liveness === 'live' ||
+      (liveness === 'unverifiable' && (await unprovableOwnerBlocks())) ||
       (options?.requiredLaunchNonce !== undefined && (tornRecord || !expected))
     )
   }
@@ -118,7 +119,7 @@ export async function killStaleDaemon(
       owner.pid,
       socketPath,
       tokenPath,
-      owner.startedAtMs,
+      owner,
       owner.launchSocketPath,
       owner.launchTokenPath,
       options?.requiredLaunchNonce,
@@ -133,7 +134,7 @@ export async function killStaleDaemon(
   try {
     record = await readFile(pidPath, 'utf8')
   } catch (error) {
-    if (mustPreserveMissingOrTorn(!hasErrorCode(error, 'ENOENT'), false)) {
+    if (await mustPreserveMissingOrTorn(!hasErrorCode(error, 'ENOENT'), false)) {
       return survived()
     }
   }
@@ -152,7 +153,7 @@ export async function killStaleDaemon(
         )
       }
       malformedRecord = parsedPid === null
-      if (malformedRecord && expected && mustPreserveMissingOrTorn(false, true)) {
+      if (malformedRecord && expected && (await mustPreserveMissingOrTorn(false, true))) {
         return survived()
       }
       const identity = parsedPid ? await inspectOwner(parsedPid) : 'mismatch'
@@ -165,8 +166,8 @@ export async function killStaleDaemon(
           return survived()
         }
       }
-      if (parsedPid && identity === 'unknown') {
-        // Inconclusive process inspection never proves absence, even if the socket is missing.
+      if (parsedPid && identity === 'unknown' && (await unprovableOwnerBlocks())) {
+        // Inconclusive inspection proves nothing while the endpoint may still be served.
         notifyOwnerAbsentIfExited(parsedPid.pid)
         warn('[daemon] Preserving daemon that could not be inspected: reason=identity_probe_failed')
         return survived()

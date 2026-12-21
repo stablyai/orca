@@ -20,6 +20,7 @@ const NOT_ACTIVE = 'This sign-in is no longer active in this client.'
 
 type Phase = accountTypes.AntigravityChatSignInState['phase']
 type AgyInvocation = { command: string; prefixArgs?: readonly string[] }
+type AgySignInLaunch = AgyInvocation & { env: Record<string, string>; proxyFallbackReason?: string }
 type Flow = {
   id: string
   owner: string
@@ -35,7 +36,7 @@ type Flow = {
 
 export type AntigravityChatSignInHost = {
   /** agy and the environment a chat on agy's own home runs it with. */
-  agy(signal: AbortSignal): Promise<AgyInvocation & { env: Record<string, string> }>
+  agy(signal: AbortSignal): Promise<AgySignInLaunch>
   /** Runs synchronously before `signedIn` publishes so re-reads see invalidated caches. */
   beforeSignedIn?: (invocation?: AgyInvocation) => boolean | void
   /** agy's login changed: whatever vouched for or ran on the previous one reads it again, and an
@@ -169,21 +170,19 @@ async function logIn(
   host: AntigravityChatSignInHost
 ): Promise<signInFailure.AgyLoginFailureInfo | null> {
   const { signal } = current.ended
-  const { command, prefixArgs = [], env } = await host.agy(signal)
+  const { command, prefixArgs = [], env, proxyFallbackReason } = await host.agy(signal)
   current.invocation = { command, prefixArgs }
   signal.throwIfAborted()
   const login = await runAgyLogin(current, command, prefixArgs, env, ['login', '--no-browser'])
-  if (
+  const fallback =
     login?.exited &&
     !current.link &&
     !signal.aborted &&
     signInFailure.isUnsupportedAgyLoginCommand(login.tail)
-  ) {
-    return signInFailure.agyLoginExitFailureInfo(
-      await runAgyLogin(current, command, prefixArgs, env, ['acp', '--login'])
-    )
-  }
-  return signInFailure.agyLoginExitFailureInfo(login)
+  const exit = fallback
+    ? await runAgyLogin(current, command, prefixArgs, env, ['acp', '--login'])
+    : login
+  return signInFailure.agyLoginExitFailureInfo(exit, proxyFallbackReason)
 }
 
 async function runAgyLogin(

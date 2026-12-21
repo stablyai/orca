@@ -139,6 +139,9 @@ async function routePoppedOutChatTab(
   if (tabOwnerKey === homeOwnerKey) {
     return false
   }
+  if (request.reviewId) {
+    return deliverBotOpenToOwner(tabOwnerKey, request, { focus: true })
+  }
   const selected = await selectWorkspace(homeIdentity, { focus: true, tabId })
   if (!selected) {
     return false

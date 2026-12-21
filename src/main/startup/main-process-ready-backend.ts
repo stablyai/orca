@@ -10,7 +10,11 @@ import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import { registerLazyWorkspaceSpaceWindowHandlers } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import { registerRendererShutdownCheckpointHandler } from '../ipc/renderer-shutdown-checkpoint'
+import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-sync-handler'
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
+import { setDesktopSettingsSnapshotHandler } from '../ipc/runtime-client/backend-desktop-host-actions'
+import { createBackendShutdownCheckpointService } from '../ipc/runtime-client/backend-shutdown-checkpoint'
 import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
 import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
@@ -154,6 +158,11 @@ export async function initializeBackendOwnedMainProcessReady(
     getKeybindings: () => state.core.keybindings?.getOverrides()
   })
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
+  setDesktopSettingsSnapshotHandler((next) => nativeSettings.applySettings(next))
+  const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
+  const backendCheckpoints = createBackendShutdownCheckpointService(backend)
+  const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(backendCheckpoints)
+  state.awaitPendingBackendShutdownCheckpoint = () => backendCheckpoints.awaitPending()
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
   coreIpcForwarder.register()
@@ -191,6 +200,9 @@ export async function initializeBackendOwnedMainProcessReady(
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
+    setDesktopSettingsSnapshotHandler(null)
+    disposeSettingsGetSync()
+    disposeShutdownCheckpoint()
     jiraImages.clear()
     unsubscribeBackendState()
     visibility.dispose()
@@ -216,6 +228,7 @@ export async function initializeBackendOwnedMainProcessReady(
   if (i18nResult.status === 'rejected') {
     throw i18nResult.reason
   }
+  visibility.refresh()
   if (mainWinResult.status === 'rejected') {
     throw mainWinResult.reason
   }

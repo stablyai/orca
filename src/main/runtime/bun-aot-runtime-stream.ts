@@ -10,6 +10,7 @@ export type BunAotDownloadErrorCode =
   | 'checksum_invalid'
   | 'checksum_mismatch'
   | 'write_error'
+  | 'noexec_filesystem'
   | 'network_error'
 
 export class BunAotDownloadError extends Error {
