@@ -84,7 +84,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   )
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
-  const edit = (current: Bot) => {
+  const validateGrant = (current: Bot) => {
     // Check inside the controller queue. A previously rendered switch may now refer to another checkout.
     if (
       u.loadProjectAgentsMd &&
@@ -98,6 +98,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
         'The bound repository changed or is unavailable. Refresh the project before enabling AGENTS.md.'
       )
     }
+  }
+  const edit = (current: Bot) => {
+    validateGrant(current)
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (preparedSetup && setupFields === null && !hasNonSetupFields) {
@@ -115,11 +118,14 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const grant = u.loadProjectAgentsMd
   const bot = await context.runtime.bots.update(
     params.botId,
-    grant && process.platform === 'win32'
+    grant
       ? async (current) => {
-          // Recheck the catalog inside the same edit after the drive lookup settles.
+          // Never probe a caller-supplied path until it matches the authoritative binding.
+          validateGrant(current)
           if (!(await localDiscoveryRoot(grant.path))) {
-            throw new InvalidArgumentError('AGENTS.md requires a verified local Windows drive.')
+            throw new InvalidArgumentError(
+              'Orca cannot safely open this local checkout for AGENTS.md.'
+            )
           }
           return edit(current)
         }

@@ -2,7 +2,7 @@
   "targets": [
     {
       "target_name": "orca_windows_security",
-      "sources": ["src/addon.cc", "src/connection-owner.cc", "src/isolated-spawn.cc"],
+      "sources": ["src/addon.cc", "src/connection-owner.cc", "src/isolated-spawn.cc", "src/project-agents-md.cc"],
       "libraries": ["advapi32.lib", "crypt32.lib", "iphlpapi.lib", "ws2_32.lib"],
       "include_dirs": ["<!(node -p \"require('node-addon-api').include_dir\")"],
       # Why swallow: an async completion that lands while a worker thread's env tears down cannot

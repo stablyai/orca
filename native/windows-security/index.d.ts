@@ -1,5 +1,11 @@
 /** Every call throws an Error whose message names the Win32 call and its error code. */
 
+/** A probe returns an empty buffer for a verified root. A read returns up to 32 KiB. Both deny with null. */
+export declare function projectAgentsMdAsync(
+  root: string,
+  probe: boolean
+): Promise<Uint8Array | null>
+
 export type GrantAccessOptions = {
   /** Children inherit the grant (OI|CI). Only meaningful on a directory. */
   inheritable: boolean

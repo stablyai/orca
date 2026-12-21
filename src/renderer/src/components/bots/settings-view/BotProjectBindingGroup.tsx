@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { BotProjectMark } from '../BotProjectPicker'
-import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { SettingsInsetRow } from './BotSettingsRows'
 
 type BotProjectBindingGroupProps = {
   bot: Bot
@@ -64,10 +64,16 @@ export function BotProjectBindingGroup({
   const agentsLabel = t('bots.settingsView.loadProjectAgentsMd', 'Load project AGENTS.md')
   const projects = useAppStoreKey('projects')
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
+  const local = bot.hostId === LOCAL_EXECUTION_HOST_ID
+  const { platform, osRelease } = window.api.platform.get()
+  const supported =
+    platform === 'win32' ||
+    platform === 'linux' ||
+    (platform === 'darwin' && Number(osRelease?.split('.')[0]) >= 12)
   const eligibility = useAppStoreFields(
     ['repos', 'projectHostSetups', 'settings'],
     ({ repos, projectHostSetups, settings }) =>
-      boundProject && supportsAgentsMd && bot.hostId === LOCAL_EXECUTION_HOST_ID
+      boundProject && supportsAgentsMd && local && supported
         ? agentsMdEligibility(
             boundProject.id,
             projects,
@@ -84,26 +90,35 @@ export function BotProjectBindingGroup({
   )
   const binding = useLocalCheckout(candidate) ? candidate : undefined
   const stale = bot.loadProjectAgentsMd && !matchesAgentsMdBinding(bot.loadProjectAgentsMd, binding)
-  const detail =
-    eligibility === 'trust'
+  const detail = !local
+    ? t(
+        'bots.settingsView.agentsMdHost',
+        'Automatic loading can only be enabled on the computer hosting this bot.'
+      )
+    : !supported
       ? t(
-          'bots.settingsView.agentsMdTrust',
-          'Automatic loading is unavailable because workspace trust is off for this repository or all agents.'
+          'bots.settingsView.agentsMdPlatform',
+          'Automatic loading requires Windows, Linux or macOS 12 or later and a checkout path without symbolic links.'
         )
-      : !binding
+      : eligibility === 'trust'
         ? t(
-            'bots.settingsView.agentsMdCheckout',
-            'Automatic loading requires one ready local Git checkout outside WSL with no conflicting host or folder bindings.'
+            'bots.settingsView.agentsMdTrust',
+            'Automatic loading is unavailable because workspace trust is off for this repository or all agents.'
           )
-        : stale
+        : !binding
           ? t(
-              'bots.settingsView.agentsMdStale',
-              'The approved checkout changed. Turn this off and back on to approve the current checkout.'
+              'bots.settingsView.agentsMdCheckout',
+              'Automatic loading requires one ready local Git checkout outside WSL with no conflicting host or folder bindings.'
             )
-          : t(
-              'bots.settingsView.loadProjectAgentsMdDetail',
-              'New Home Chats use the root file of a single trusted local repository. A configured instructions path takes priority.'
-            )
+          : stale
+            ? t(
+                'bots.settingsView.agentsMdStale',
+                'The approved checkout changed. Turn this off and back on to approve the current checkout.'
+              )
+            : t(
+                'bots.settingsView.loadProjectAgentsMdDetail',
+                'Only the owner’s new Home Chats use the root file of a single trusted local repository. A configured instructions path takes priority.'
+              )
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
@@ -124,22 +139,21 @@ export function BotProjectBindingGroup({
   }
 
   return (
-    <SettingsInsetGroup title={t('bots.settingsView.project', 'Project')}>
+    <>
       <SettingsInsetRow
-        icon={boundProject ? <BotProjectMark project={boundProject} /> : <FolderKanban />}
-        title={t('bots.settingsView.boundProject', 'Bound project')}
-        detail={t(
-          'bots.settingsView.boundProjectDetail',
-          'Optional. Leave unset to keep this bot as a standalone folder bot.'
-        )}
-        wrapDetail
+        icon={<FolderKanban />}
+        title={t('bots.settingsView.project', 'Project')}
         wrapEnd="select"
         end={
           <Select
             value={boundProject ? boundProject.id : STANDALONE_VALUE}
             onValueChange={handleProjectChange}
           >
-            <SelectTrigger size="xs" className="max-w-40">
+            <SelectTrigger
+              aria-label={t('bots.settingsView.project', 'Project')}
+              size="xs"
+              className="max-w-40"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -158,7 +172,7 @@ export function BotProjectBindingGroup({
           </Select>
         }
       />
-      {(boundProject || bot.loadProjectAgentsMd) && supportsAgentsMd && !bot.shareViewer ? (
+      {(bot.projectId || bot.loadProjectAgentsMd) && supportsAgentsMd && !bot.shareViewer ? (
         <SettingsInsetRow
           icon={<FileText />}
           title={agentsLabel}
@@ -203,6 +217,6 @@ export function BotProjectBindingGroup({
             />
           ))
         : null}
-    </SettingsInsetGroup>
+    </>
   )
 }

@@ -11,7 +11,7 @@ import { appendBotBoundProjectInstructions } from './bot-project-session-context
 it('only delivers discovered AGENTS.md while the same local repository remains trusted and unambiguous', async ({
   onTestFinished
 }) => {
-  const path = await mkdtemp(join(tmpdir(), 'orca-bot-instructions-'))
+  const path = await fs.realpath(await mkdtemp(join(tmpdir(), 'orca-bot-instructions-')))
   onTestFinished(() => rm(path, { recursive: true, force: true }))
   await writeFile(join(path, 'AGENTS.md'), 'local-only guidance')
   const repo: Repo = {
@@ -52,6 +52,10 @@ it('only delivers discovered AGENTS.md while the same local repository remains t
       }
     )
 
+  if (!['linux', 'darwin', 'win32'].includes(process.platform)) {
+    expect(await instructions()).not.toContain('local-only guidance')
+    return
+  }
   expect(await instructions()).toContain('local-only guidance')
   // Re-registering a checkout under the same project and repo IDs needs fresh consent.
   repo.addedAt = 2
@@ -68,7 +72,7 @@ it('only delivers discovered AGENTS.md while the same local repository remains t
   expect(await instructions()).not.toContain('local-only guidance')
 })
 
-it('rejects a file handle whose identity differs from the inspected project file', async ({
+it('revalidates a configured path once after a file identity change and never accepts a mismatched handle', async ({
   onTestFinished
 }) => {
   const root = await mkdtemp(join(tmpdir(), 'orca-bot-handle-'))
@@ -78,10 +82,33 @@ it('rejects a file handle whose identity differs from the inspected project file
   const handle = await fs.open(join(root, 'other.md'), 'r')
   const open = vi.spyOn(fs, 'open').mockResolvedValueOnce(handle)
   try {
+    expect(await readBoundedProjectInstructions(root, 'AGENTS.md', false)).toBe('project guidance')
+    const first = await fs.open(join(root, 'other.md'), 'r')
+    const second = await fs.open(join(root, 'other.md'), 'r')
+    open.mockResolvedValueOnce(first).mockResolvedValueOnce(second)
     expect(await readBoundedProjectInstructions(root, 'AGENTS.md', false)).toBeNull()
+    expect(first.fd).toBe(-1)
+    expect(second.fd).toBe(-1)
     expect(handle.fd).toBe(-1)
   } finally {
     open.mockRestore()
     await handle.close()
   }
 })
+
+it.runIf(process.platform === 'linux')(
+  'fails closed when Linux cannot verify the descriptor filesystem',
+  async ({ onTestFinished }) => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-bot-descriptors-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    await writeFile(join(root, 'AGENTS.md'), 'configured guidance')
+    const probe = vi.spyOn(fs, 'statfs').mockRejectedValueOnce(new Error('unavailable'))
+    onTestFinished(() => {
+      probe.mockRestore()
+    })
+    expect(await readBoundedProjectInstructions(root, 'AGENTS.md', true)).toBeNull()
+    expect(await readBoundedProjectInstructions(root, 'AGENTS.md', false)).toBe(
+      'configured guidance'
+    )
+  }
+)

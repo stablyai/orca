@@ -558,6 +558,7 @@
   "filtered": [
     "agent.list",
     "agentSession.subscribeStatus",
+    "agentSession.subscribeTurnCompletions",
     "bots.agentChoices",
     "bots.chats.own",
     "bots.discord.state",
@@ -721,7 +722,6 @@
     "agentSession.restartResumable",
     "agentSession.restartResumableDismiss",
     "agentSession.restartResume",
-    "agentSession.subscribeTurnCompletions",
     "agentSession.toolCaller",
     "agentTeams.prepareLaunch",
     "agentTeams.tmuxCompat",
@@ -1537,6 +1537,7 @@
       "agentSession.subscribe",
       "agentSession.subscribeAvailability",
       "agentSession.subscribeStatus",
+      "agentSession.subscribeTurnCompletions",
       "agentSession.threadGoal",
       "agentSession.unsubscribe",
       "agentSessionAttachment.read",

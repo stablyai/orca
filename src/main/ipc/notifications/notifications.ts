@@ -289,7 +289,12 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
   ipcMain.handle(
     'notifications:dispatch',
     async (event, args: NotificationDispatchRequest): Promise<NotificationDispatchResult> => {
-      if (runtime && args.paneKey && !isOwnerWorkPane(runtime, args.paneKey, args.worktreeId)) {
+      if (
+        runtime &&
+        !args.executionHost &&
+        args.paneKey &&
+        !isOwnerWorkPane(runtime, args.paneKey, args.worktreeId)
+      ) {
         return { delivered: false, reason: 'host-muted' }
       }
       const deliveryService = await getDeliveryService()

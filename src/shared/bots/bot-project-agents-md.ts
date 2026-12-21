@@ -62,6 +62,9 @@ export function agentsMdEligibility(
     repo.kind === 'folder' ||
     !isRepoOnCatalogHost(repo) ||
     !/^(?:\/(?![\\/])|[A-Za-z]:[\\/])/.test(repo.path) ||
+    repo.path
+      .split(repo.path.startsWith('/') ? '/' : /[\\/]/)
+      .some((part) => part === '.' || part === '..') ||
     project.sourceRepoIds?.some((source) => source !== id) ||
     members.length > 1 ||
     members.some(

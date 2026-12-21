@@ -69,6 +69,8 @@ export async function openAccountMoveRig(opts: {
   const adapter = new CodexStructuredSessionAdapter({
     resolveLaunch: (i) => resolveLaunch(i),
     sharedServers: () => true,
+    onChildWorkEvidence: (id, evidence, producer) =>
+      host.publishChildWorkEvidence(id, evidence, producer),
     onDispatchSettledLate: (o) => host.settleLateDispatch(o),
     onEvent: (e) =>
       e.type === 'options-reported' || (e.type === 'ended' && 'cause' in e)
