@@ -26,19 +26,32 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
   // Success reflects live layout, not durability. An abrupt stop before the pane save can lose the release.
   // Hold desktop mode across passive phone resubscribes; explicit mobile open or input reclaims it (#28487, #58757).
   async reclaimTerminalForDesktop(ptyId: string): Promise<boolean> {
+    const reclaim = this.terminalDrivers.beginDesktopReclaim(ptyId)
+    try {
+      const restored = await this.reclaimDesktopWhileCurrent(ptyId, reclaim.isCurrent)
+      return restored && reclaim.isCurrent() && this.getMobileDisplayMode(ptyId) === 'desktop'
+    } finally {
+      reclaim.finish()
+    }
+  }
+
+  private async reclaimDesktopWhileCurrent(
+    ptyId: string,
+    isCurrent: () => boolean
+  ): Promise<boolean> {
     this.cancelPendingDriverMutations(ptyId)
     const savedBaseline = this.savedPhoneFitBaseline(ptyId)
     if (!savedBaseline && this.isMobileSubscriberActive(ptyId)) {
       this.holdMobileDisplayModeForDesktopRestore(ptyId)
       await this.applyMobileDisplayMode(ptyId)
-      if (this.getMobileDisplayMode(ptyId) !== 'desktop') {
+      if (!isCurrent() || this.getMobileDisplayMode(ptyId) !== 'desktop') {
         return false
       }
       this.releaseDesktopTakeBack(ptyId)
       if (this.remoteDesktopFloor.hasLayoutState(ptyId)) {
         await this.applyRemoteDesktopLayout(ptyId)
       }
-      return true
+      return isCurrent()
     }
     const heldOverride = this.terminalFitOverrides.get(ptyId)
     // The floor can apply the first layout after restart, using the saved baseline if no preview owns it.
@@ -46,7 +59,7 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
       this.setDriver(ptyId, { kind: 'idle' })
       this.holdMobileDisplayModeForDesktopRestore(ptyId)
       const converged = await this.applyRemoteDesktopLayout(ptyId)
-      if (this.getMobileDisplayMode(ptyId) !== 'desktop') {
+      if (!isCurrent() || this.getMobileDisplayMode(ptyId) !== 'desktop') {
         return false
       }
       if (!converged) {
@@ -71,7 +84,7 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
       // Why: set before the await so a resubscribe landing mid-resize reads 'desktop' and stays passive.
       this.holdMobileDisplayModeForDesktopRestore(ptyId)
       await this.enqueueLayout(ptyId, { kind: 'desktop', cols, rows })
-      if (this.getMobileDisplayMode(ptyId) !== 'desktop') {
+      if (!isCurrent() || this.getMobileDisplayMode(ptyId) !== 'desktop') {
         return false
       }
       this.releaseDesktopTakeBack(ptyId)
