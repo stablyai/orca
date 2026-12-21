@@ -33,16 +33,10 @@ export function recordAgentHookOutcomes(
   }
 }
 
-/** Failures that still describe disk: a failed install while the agent stays on and its hooks stay absent, a failed removal while it stays off. */
-export function readAgentHookFailures(
-  settings: AgentStatusHooksSettings,
-  present: readonly string[] = []
-): AgentHookFailure[] {
+/** Failures that still describe disk: a failed install while the agent stays on, a failed removal while it stays off. */
+export function readAgentHookFailures(settings: AgentStatusHooksSettings): AgentHookFailure[] {
   for (const { status, removing } of failures.values()) {
-    if (
-      removing === isAgentStatusHooksEnabledForAgent(settings, status.agent) ||
-      (!removing && present.includes(status.agent))
-    ) {
+    if (removing === isAgentStatusHooksEnabledForAgent(settings, status.agent)) {
       failures.delete(status.agent)
     }
   }
