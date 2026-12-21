@@ -734,5 +734,180 @@
     "text": "Hosts",
     "dynamic": false,
     "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-tickets/TicketPage.tsx",
+    "kind": "object-property:label",
+    "text": "Overview",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-tickets/TicketPage.tsx",
+    "kind": "object-property:label",
+    "text": "Timeline",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-tickets/TicketPage.tsx",
+    "kind": "object-property:label",
+    "text": "Trace",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-tickets/TicketPage.tsx",
+    "kind": "jsx-text",
+    "text": "Sessions",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-tickets/TicketPage.tsx",
+    "kind": "jsx-text",
+    "text": "No activity yet.",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-tickets/TicketPage.tsx",
+    "kind": "jsx-text",
+    "text": "No traces for this ticket yet.",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "No traces received yet.",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "Trace",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "Session",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "Date",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "Duration",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "LLM",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "Tools",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "Status",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "req ·",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "in /",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "out",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-text",
+    "text": "No cost data received yet.",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-attribute:label",
+    "text": "Total spend",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-attribute:label",
+    "text": "Requests",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-attribute:label",
+    "text": "Input tokens",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-attribute:label",
+    "text": "Output tokens",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-attribute:title",
+    "text": "By day",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-attribute:title",
+    "text": "By model",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-insights/InsightsPanel.tsx",
+    "kind": "jsx-attribute:title",
+    "text": "By session",
+    "dynamic": false,
+    "count": 1
   }
 ]
