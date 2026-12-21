@@ -183,8 +183,11 @@ describe('flagged agent CLI command tab identity (#16791)', () => {
     })
     expect(restored?.id).toBeTruthy()
     expect(resolveCommand).not.toHaveBeenCalled()
-    expect(spawns[spawnCountBeforeRestore]?.command).toBeUndefined()
-    expect(spawns[spawnCountBeforeRestore]?.launchAgent).toBeUndefined()
+    expect(spawns).toHaveLength(spawnCountBeforeRestore + 1)
+    const restoreSpawn = spawns[spawnCountBeforeRestore]
+    expect(restoreSpawn).toBeDefined()
+    expect(restoreSpawn?.command).toBeUndefined()
+    expect(restoreSpawn?.launchAgent).toBeUndefined()
 
     const cleared = await runtime.applyLayoutCommand({
       type: 'setTabProps',
