@@ -45,25 +45,27 @@ const BOT: Bot = {
 }
 
 const ITEMS = [
-  makeTestBotItem(432, {
-    status: 'needs_you',
-    title: 'Approve retry backoff policy for Stripe billing webhook deliveries after 5xx',
-    lastActivityAt: NOW - 1000
-  }),
-  makeTestBotItem(420, {
+  makeTestBotItem(1000, {
     status: 'working',
     title: 'Profile slow Postgres index scan',
-    lastActivityAt: NOW - 2000
+    lastActivityAt: NOW - 500
   }),
+  ...Array.from({ length: 7 }, (_, i) =>
+    makeTestBotItem(7 + i, {
+      status: 'needs_you',
+      title: `Approve retry backoff policy for Stripe billing webhook batch ${i + 1}`,
+      lastActivityAt: NOW - (i + 1) * 1000
+    })
+  ),
   makeTestBotItem(411, {
     status: 'planned',
     title: 'Resume failed webhook dead-letter queue',
-    lastActivityAt: NOW - 3000
+    lastActivityAt: NOW - 9000
   }),
   makeTestBotItem(403, {
     status: 'done',
     title: 'Verify billing webhook health-check pings',
-    lastActivityAt: NOW - 4000
+    lastActivityAt: NOW - 10_000
   })
 ]
 
@@ -96,52 +98,39 @@ function Harness({ initialFilter = BOT_ITEM_NO_FILTER }: { initialFilter?: BotIt
         asks={NO_ASKS}
         offline={false}
         focusFallback={panelRef}
-        search={{ query: search.query, result: search.result, onClear: search.clearQuery }}
+        search={{
+          query: search.query,
+          result: search.result,
+          onClear: () => search.dismiss('keep')
+        }}
       />
     </div>
   )
 }
 
 describe('BotItemsSearch', () => {
-  it('hides empty groups, opens folded and closed groups with hits, highlights matches, and restores folds', () => {
+  it('filters across groups including closed, shows all hits without capping, keeps number width stable, and restores folds', () => {
     render(<Harness />, { wrapper: TooltipProvider })
-
-    // Planned and Closed start folded so their items are not rendered yet.
-    expect(screen.getByRole('button', { name: /Planned/ }).getAttribute('aria-expanded')).toBe(
-      'false'
-    )
-    expect(screen.getByRole('button', { name: /Closed/ }).getAttribute('aria-expanded')).toBe(
-      'false'
-    )
     expect(document.querySelector('[data-bot-item="403"]')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
     const input = screen.getByRole('searchbox', { name: 'Search items' })
     fireEvent.change(input, { target: { value: 'webhook' } })
 
-    // Empty "In progress" hides; Needs you, Planned, and Closed stay open with updated counts.
+    // Empty "In progress" hides; all 7 Needs you hits show (no 5-row cap / Show more); Planned & Closed open.
     expect(screen.queryByText('In progress')).toBeNull()
-    expect(document.querySelector('[data-bot-item="432"]')).toBeTruthy()
-    expect(document.querySelector('[data-bot-item="411"]')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull()
+    expect(document.querySelectorAll('[data-bot-item]').length).toBe(9)
     expect(document.querySelector('[data-bot-item="403"]')).toBeTruthy()
-    expect(document.querySelectorAll('mark').length).toBe(3)
-    expect(document.querySelector('[data-bot-item="432"]')?.textContent).toContain(
-      '…billing webhook'
-    )
+    // Number column keeps widest pre-search width (#1000 = 5 chars) even when #1000 is filtered out.
+    expect(
+      document
+        .querySelector<HTMLElement>('[style*="--bot-item-number-chars"]')
+        ?.style.getPropertyValue('--bot-item-number-chars')
+    ).toBe('5')
 
-    // No matches renders quiet empty state with Clear search.
-    fireEvent.change(input, { target: { value: 'kubernetes' } })
-    expect(screen.getByRole('status').textContent).toContain('No items match “kubernetes”.')
-
-    // Esc closes search and restores folded groups back to collapsed.
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(screen.queryByRole('searchbox')).toBeNull()
-    expect(screen.getByRole('button', { name: /Planned/ }).getAttribute('aria-expanded')).toBe(
-      'false'
-    )
-    expect(screen.getByRole('button', { name: /Closed/ }).getAttribute('aria-expanded')).toBe(
-      'false'
-    )
     expect(document.querySelector('[data-bot-item="403"]')).toBeNull()
   })
 
@@ -150,20 +139,18 @@ describe('BotItemsSearch', () => {
       wrapper: TooltipProvider
     })
 
-    expect(screen.getByText('Needs you', { selector: 'span' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
     const input = screen.getByRole('searchbox', { name: 'Search items' })
     fireEvent.change(input, { target: { value: 'webhook' } })
 
-    // Esc clears and closes search while keeping Needs you filter chip.
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(screen.getByRole('button', { name: 'Remove filter Needs you' })).toBeTruthy()
 
-    // Reopen and close via the × button: filter stays intact.
     fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
-    const reopened = screen.getByRole('searchbox', { name: 'Search items' })
-    fireEvent.change(reopened, { target: { value: '432' } })
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search items' }), {
+      target: { value: '#7' }
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(screen.getByRole('button', { name: 'Remove filter Needs you' })).toBeTruthy()

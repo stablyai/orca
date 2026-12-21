@@ -41,10 +41,10 @@ describe('bot-items-search', () => {
 
   it('matches title case-insensitively across open, folded, and closed groups while ignoring descriptions', () => {
     expect(search('   ')).toBeNull()
-    expect(search('zebra')).toMatchObject({ total: 0 })
+    expect(search('zebra')?.matches.size).toBe(0)
 
     const result = search('WEBHOOK')
-    expect(result?.total).toBe(4)
+    expect(result?.matches.size).toBe(4)
     expect(result?.groups.needs_you.map((item) => item.number)).toEqual([432])
     expect(result?.groups.working.map((item) => item.number)).toEqual([420])
     expect(result?.groups.planned.map((item) => item.number)).toEqual([411])
@@ -60,12 +60,12 @@ describe('bot-items-search', () => {
 
   it('matches item numbers with or without leading # including closed items', () => {
     const withHash = search('#402')
-    expect(withHash?.total).toBe(1)
+    expect(withHash?.matches.size).toBe(1)
     expect(withHash?.groups.closed.map((item) => item.number)).toEqual([402])
     expect(withHash?.matches.get(items[4]!.uid)?.numberRanges).toEqual([{ start: 0, end: 4 }])
 
     const digitsOnly = search('432')
-    expect(digitsOnly?.total).toBe(1)
+    expect(digitsOnly?.matches.size).toBe(1)
     expect(digitsOnly?.groups.needs_you.map((item) => item.number)).toEqual([432])
     expect(digitsOnly?.matches.get(items[0]!.uid)?.numberRanges).toEqual([{ start: 1, end: 4 }])
   })

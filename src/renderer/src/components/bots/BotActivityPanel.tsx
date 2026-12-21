@@ -345,7 +345,11 @@ function BotActivityTab({
           scroller={scroll}
           personMark={personMark}
           teammate={botPickedOther(pick, entries)?.label ?? null}
-          search={{ query: search.query, result: search.result, onClear: search.clearQuery }}
+          search={{
+            query: search.query,
+            result: search.result,
+            onClear: () => search.dismiss('keep')
+          }}
         />
         {!search.searching ? (
           <>

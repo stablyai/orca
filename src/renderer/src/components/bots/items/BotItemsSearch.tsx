@@ -1,26 +1,22 @@
-// Search controls and state for the bot Items panel: header toggle, slide-down field below the
-// header, Cmd+F / Ctrl+F when focused inside the panel, and a quiet no-matches state.
+// Search controls and state for the bot Items panel: header toggle, search bar below the
+// header, and Cmd+F / Ctrl+F when focused inside the panel.
 import type React from 'react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { tryHandlePanelFindShortcut } from '@/components/right-sidebar/file-explorer/selection/file-explorer-search-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import type { BotItemGroups } from '../../../../../shared/bots/bot-item-groups'
 import { createBotItemsSearchIndex } from '../../../../../shared/bots/bot-items-search'
 
 const SEARCH_INPUT_ATTR = 'data-bot-items-search-input'
-
-const isOtherEditable = (target: Element): boolean =>
-  isEditableTarget(target) && !target.hasAttribute(SEARCH_INPUT_ATTR)
 
 export type BotItemsSearch = ReturnType<typeof useBotItemsSearch>
 
@@ -37,60 +33,29 @@ export function useBotItemsSearch({
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
-  const focusOnOpen = useRef(false)
-  const savedScroll = useRef<{ top: number; active: boolean }>({ top: 0, active: false })
 
   const runSearch = useMemo(() => (open ? createBotItemsSearchIndex(groups) : null), [open, groups])
   const result = useMemo(() => (runSearch ? runSearch(query) : null), [runSearch, query])
   const searching = open && result !== null
 
-  useLayoutEffect(() => {
-    if (open && focusOnOpen.current) {
-      focusOnOpen.current = false
-      inputRef.current?.focus({ preventScroll: true })
-    }
-  }, [open])
-
-  useLayoutEffect(() => {
-    if (savedScroll.current.active && !searching && panelRef.current) {
-      panelRef.current.scrollTop = savedScroll.current.top
-    }
-    savedScroll.current.active = searching
-  }, [searching, panelRef])
-
   const openSearch = (): void => {
     if (inputRef.current) {
       inputRef.current.focus({ preventScroll: true })
       inputRef.current.select()
+    } else {
+      setOpen(true)
+    }
+  }
+
+  /** Clears the query; closes unless `mode` is `'keep'`, restoring focus to the toggle or panel. */
+  const dismiss = (mode: 'toggle' | 'panel' | 'keep' = 'toggle'): void => {
+    setQuery('')
+    if (mode === 'keep') {
+      inputRef.current?.focus({ preventScroll: true })
       return
     }
-    focusOnOpen.current = true
-    setOpen(true)
-  }
-
-  const close = (focusToggle = true): void => {
-    focusOnOpen.current = false
-    setQuery('')
     setOpen(false)
-    ;(focusToggle ? buttonRef.current : panelRef.current)?.focus({ preventScroll: true })
-  }
-
-  const toggleOpen = (): void => (open ? (setQuery(''), setOpen(false)) : openSearch())
-
-  const changeQuery = (next: string): void => {
-    const hasQuery = next.trim() !== ''
-    if (!searching && hasQuery) {
-      savedScroll.current.top = panelRef.current?.scrollTop ?? 0
-    }
-    if (panelRef.current && hasQuery && next.trim() !== query.trim()) {
-      panelRef.current.scrollTop = 0
-    }
-    setQuery(next)
-  }
-
-  const clearQuery = (): void => {
-    setQuery('')
-    inputRef.current?.focus({ preventScroll: true })
+    ;(mode === 'toggle' ? buttonRef.current : panelRef.current)?.focus({ preventScroll: true })
   }
 
   useEffect(() => {
@@ -99,36 +64,18 @@ export function useBotItemsSearch({
     }
     const platform = getShortcutPlatform()
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || event.isComposing || event.key === 'Process') {
-        return
-      }
       const { keybindings, activeModal } = useAppStore.getState()
-      if (!keybindingMatchesAction('page.search', event, platform, keybindings)) {
+      if (activeModal !== 'none') {
         return
       }
-      const panel = panelRef.current
-      const active = document.activeElement
-      const target =
-        active instanceof Element && active !== document.body && active !== document.documentElement
-          ? active
-          : event.target instanceof Element
-            ? event.target
-            : null
-      if (
-        !panel ||
-        !target ||
-        !panel.contains(target) ||
-        activeModal !== 'none' ||
-        hasVisibleOverlay({ ignoreDismissed: true }) ||
-        isOtherEditable(target)
-      ) {
-        return
-      }
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      if (!event.repeat) {
-        openSearch()
-      }
+      tryHandlePanelFindShortcut({
+        event,
+        platform,
+        keybindings,
+        inputAttr: SEARCH_INPUT_ATTR,
+        matchFocus: (el) => Boolean(panelRef.current?.contains(el)),
+        onOpen: openSearch
+      })
     }
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
@@ -147,13 +94,13 @@ export function useBotItemsSearch({
     if (
       !(target instanceof Element) ||
       !event.currentTarget.contains(target) ||
-      isOtherEditable(target)
+      (isEditableTarget(target) && !target.hasAttribute(SEARCH_INPUT_ATTR))
     ) {
       return
     }
     event.preventDefault()
     event.stopPropagation()
-    close(true)
+    dismiss('toggle')
   }
 
   return {
@@ -163,34 +110,37 @@ export function useBotItemsSearch({
     result,
     inputRef,
     buttonRef,
-    toggleOpen,
-    changeQuery,
-    clearQuery,
-    close,
+    openSearch,
+    setQuery,
+    dismiss,
     onPanelKeyDown
   }
 }
 
-export function BotItemsSearchButton({ search }: { search: BotItemsSearch }): React.JSX.Element {
+export function BotItemsSearchButton({
+  search: { open, buttonRef, openSearch, dismiss }
+}: {
+  search: BotItemsSearch
+}): React.JSX.Element {
   const t = useTranslate()
   const label = t('bots.items.search.label', 'Search items')
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
-          ref={search.buttonRef}
+          ref={buttonRef}
           type="button"
           variant="ghost-muted-disclosure"
           size="icon-xs"
           aria-label={label}
-          aria-expanded={search.open}
+          aria-expanded={open}
           data-bot-items-search-toggle=""
-          onClick={search.toggleOpen}
+          onClick={() => (open ? dismiss('toggle') : openSearch())}
         >
           <Search className="size-3.5" />
         </Button>
       </TooltipTrigger>
-      {!search.open ? (
+      {!open ? (
         <TooltipContent side="bottom" sideOffset={4}>
           {label}
         </TooltipContent>
@@ -199,7 +149,11 @@ export function BotItemsSearchButton({ search }: { search: BotItemsSearch }): Re
   )
 }
 
-export function BotItemsSearchBar({ search }: { search: BotItemsSearch }): React.JSX.Element {
+export function BotItemsSearchBar({
+  search: { query, inputRef, setQuery, dismiss }
+}: {
+  search: BotItemsSearch
+}): React.JSX.Element {
   const t = useTranslate()
   const label = t('bots.items.search.label', 'Search items')
   return (
@@ -207,21 +161,22 @@ export function BotItemsSearchBar({ search }: { search: BotItemsSearch }): React
       <div className="relative min-w-0">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input
-          ref={search.inputRef}
+          ref={inputRef}
+          autoFocus
           type="search"
           variant="sidebarSearch"
           density="compact"
           focusFeedback="border"
           inset="leadingIcon"
-          adornment={search.query ? 'trailing' : 'none'}
+          adornment={query ? 'trailing' : 'none'}
           data-bot-items-search-input=""
           className="[&::-webkit-search-cancel-button]:hidden"
-          value={search.query}
+          value={query}
           aria-label={label}
           placeholder={t('bots.items.search.placeholder', 'Search items…')}
-          onChange={(event) => search.changeQuery(event.target.value)}
+          onChange={(event) => setQuery(event.target.value)}
         />
-        {search.query ? (
+        {query ? (
           <Button
             type="button"
             variant="muted-field-icon"
@@ -230,35 +185,12 @@ export function BotItemsSearchBar({ search }: { search: BotItemsSearch }): React
             data-bot-items-search-clear=""
             className="absolute top-1/2 right-0.5 size-6 -translate-y-1/2"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => search.close(false)}
+            onClick={() => dismiss('panel')}
           >
             <X className="size-3.5" />
           </Button>
         ) : null}
       </div>
-    </div>
-  )
-}
-
-export function BotItemsNoMatches({
-  query,
-  onClear
-}: {
-  query: string
-  onClear: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div
-      role="status"
-      className="flex flex-col items-center gap-2 px-6 py-10 text-center text-xs text-muted-foreground"
-    >
-      <span className="max-w-full break-words">
-        {t('bots.items.search.noMatches', 'No items match “{{query}}”.', { query: query.trim() })}
-      </span>
-      <Button variant="outline" size="xs" onClick={onClear}>
-        {t('bots.search.clear', 'Clear search')}
-      </Button>
     </div>
   )
 }

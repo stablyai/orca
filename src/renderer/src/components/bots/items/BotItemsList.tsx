@@ -76,6 +76,8 @@ export type BotItemsListProps = {
   personMark?: ((item: BotItem) => string | null) | null
   /** Active search matches keyed by item uid; null when not searching. */
   searchMatches?: ReadonlyMap<string, BotItemSearchMatch> | null
+  /** Full pre-search items, so `--bot-item-number-chars` stays stable while filtering. */
+  numberItems?: readonly BotItem[]
 }
 
 const NO_ASKS: BotNeedsYouAsks = { needs: [], stoppedForSignIn: [], itemOf: () => null }
@@ -89,14 +91,15 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const [anchor, setAnchor] = useState<string | null>(null)
   const ordered = useMemo(() => BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]), [groups])
   // Every row's number column fits the widest number, so titles start in one column at #100 too.
+  const numberSource = props.numberItems ?? ordered
   const numberColumn = useMemo(
     (): React.CSSProperties & { '--bot-item-number-chars': number } => ({
-      '--bot-item-number-chars': ordered.reduce(
+      '--bot-item-number-chars': numberSource.reduce(
         (widest, item) => Math.max(widest, formatBotItemNumber(item.number).length),
         0
       )
     }),
-    [ordered]
+    [numberSource]
   )
   const selectedItems = useMemo(
     () => ordered.filter((item) => selected.has(item.uid)),
@@ -258,7 +261,7 @@ function BotItemGroup({
   // into another): they measure again before it's painted. A folded group's count changes nothing;
   // other height changes reach them through the list's resize, a frame later.
   const total = !searching && id === 'closed' ? Math.max(closedTotal, items.length) : items.length
-  const listed = Math.min(items.length, shownRowCount(total, shown))
+  const listed = searching ? items.length : Math.min(items.length, shownRowCount(total, shown))
   const drawnRows = open ? (id === 'needs_you' ? items.length : listed) : -1
   const present = items.length > 0
   const hasAllClear = allClear != null
@@ -400,6 +403,7 @@ function BotItemGroup({
             renderItem={row}
             revealUid={focusUid}
             offline={offline}
+            showAll={searching}
             focusFallback={focusFallback}
           />
         </div>

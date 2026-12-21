@@ -1,6 +1,6 @@
 // Client-side search over a bot's loaded Items groups: matches title and #number only,
 // case- and accent-insensitive, keeping matched rows in their groups and dropping empty ones.
-import { formatBotItemNumber } from './bot-items'
+import { formatBotItemNumber, type BotItem } from './bot-items'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroups } from './bot-item-groups'
 import {
   botPurposeSnippet,
@@ -17,7 +17,6 @@ export type BotItemSearchMatch = { titleRanges: BotSearchRange[]; numberRanges: 
 export type BotItemsSearchResult = {
   groups: BotItemGroups
   matches: ReadonlyMap<string, BotItemSearchMatch>
-  total: number
 }
 
 /** Indexes each loaded item's title and `#number` once per list update for keystroke filtering. */
@@ -38,29 +37,24 @@ export function createBotItemsSearchIndex(
       return null
     }
     const matches = new Map<string, BotItemSearchMatch>()
-    const nextGroups: BotItemGroups = {
-      needs_you: [],
-      working: [],
-      waiting: [],
-      planned: [],
-      snoozed: [],
-      stale: [],
-      closed: []
-    }
-    let total = 0
+    const nextGroups: BotItemGroups = { ...groups }
     for (const { id, entries } of indexed) {
+      const bucket: BotItem[] = []
       for (const { item, title, number } of entries) {
         const titleRanges = matchIndexed(title, parsed)
         const numberRanges = matchIndexed(number, parsed)
         if (!titleRanges && !numberRanges) {
           continue
         }
-        nextGroups[id].push(item)
-        matches.set(item.uid, { titleRanges: titleRanges ?? [], numberRanges: numberRanges ?? [] })
-        total += 1
+        bucket.push(item)
+        matches.set(item.uid, {
+          titleRanges: titleRanges ?? [],
+          numberRanges: numberRanges ?? []
+        })
       }
+      nextGroups[id] = bucket
     }
-    return { groups: nextGroups, matches, total }
+    return { groups: nextGroups, matches }
   }
 }
 
