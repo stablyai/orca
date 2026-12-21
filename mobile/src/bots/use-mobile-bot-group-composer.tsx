@@ -8,7 +8,7 @@ import {
 } from '../../../src/shared/bots/bot-group-mentions'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotAvatar } from './MobileBotAvatar'
-import { mobileBotAvatarSource } from './host-bot-row-facts'
+import { mobileBotAvatarSource, mobileBotGroupFaces } from './host-bot-row-facts'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useBotDraftImages } from './use-bot-draft-images'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -55,24 +55,11 @@ export function useMobileBotGroupComposer(
     ],
     [memberBots, group?.remoteMembers, colors]
   )
-  // Who is in the room, in the same order, for its picture; a paired computer's upload shows as letters.
-  const faces = useMemo(
-    () => [
-      ...memberBots.map((bot) => ({
-        id: bot.id,
-        name: bot.name,
-        avatar: mobileBotAvatarSource(bot)
-      })),
-      ...(group?.remoteMembers ?? []).map((bot) => ({
-        id: `${bot.environmentId}:${bot.botId}`,
-        name: bot.name,
-        avatar: mobileBotAvatarSource(bot)
-      }))
-    ],
-    [memberBots, group?.remoteMembers]
-  )
+  // Who is in the room, for its picture.
+  const faces = useMemo(() => (group ? mobileBotGroupFaces(group, bots) : []), [group, bots])
   const audience = group ? formatBotGroupAudience(draftAudience, group, bots, t) : ''
   /** Opens the photo library; undefined hides the composer's +. */
   const attachPhotos = uploadTo ? () => void photos.attach() : undefined
-  return { recipientId, roomMentions, faces, audience, photos, attachPhotos }
+  const imageSource = useMemo(() => ({ client, worktreeId: '' }), [client])
+  return { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource }
 }

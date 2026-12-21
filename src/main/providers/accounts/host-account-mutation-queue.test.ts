@@ -159,3 +159,45 @@ it('the queue dismisses earlier quota stops only for a person change that leaves
   expect(floor()).toBe(4_000)
   expect(automaticAccountSwitchAfter(store.getSettings(), 'claude')).toBe(0)
 })
+
+it("a person's pick clears the limit mark on the account they picked, and only that", async () => {
+  const store = settingsStore({
+    activeClaudeManagedAccountId: 'a',
+    activeClaudeManagedAccountIdsByRuntime: { host: 'a', wsl: {} },
+    accountCooldowns: { claude: { b: 9_000, c: 9_000, 'claude-system-default': 9_000 } }
+  })
+  const update = vi.spyOn(store, 'updateSettings')
+  let coveredRead: () => boolean = () => false
+  const queue = new HostAccountMutationQueue('claude', store, (id) => id === 'd' || coveredRead())
+  const pick = (host: string | null) =>
+    queue.person(async () => {
+      store.updateSettings({
+        activeClaudeManagedAccountId: host,
+        activeClaudeManagedAccountIdsByRuntime: { host, wsl: {} }
+      })
+      return host
+    })
+  const marks = () => Object.keys(store.getSettings().accountCooldowns?.claude ?? {})
+
+  await pick('b')
+  expect(marks()).toEqual(['c', 'claude-system-default'])
+
+  // An account with no mark leaves the saved marks out of the update.
+  update.mockClear()
+  await pick('a')
+  expect(update.mock.calls.some(([patch]) => 'accountCooldowns' in patch)).toBe(false)
+
+  // A failing login read neither clears a mark nor replaces the committed pick's result.
+  coveredRead = () => {
+    throw new Error('login read failed')
+  }
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  await expect(pick('c')).resolves.toBe('c')
+  expect(marks()).toEqual(['c', 'claude-system-default'])
+  warn.mockRestore()
+  coveredRead = () => false
+
+  // An account running on the System default login holds its mark under that key.
+  await pick('d')
+  expect(marks()).toEqual(['c'])
+})

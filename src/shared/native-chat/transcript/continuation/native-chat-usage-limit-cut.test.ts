@@ -88,7 +88,7 @@ describe('cuts of a turn whose turn row predates the loaded tail', () => {
   it('reads the usage-limit cut and current turn from the host latestTurn', () => {
     const items = tail(usageLimitRow)
     const turn = latestTurn('failure')
-    const cut = { turnItemId: TURN, resetsAt: 9000, turnEndedAt: 1500 }
+    const cut = { turnItemId: TURN, resetsAt: 9000, window: 'session', turnEndedAt: 1500 }
     expect(latestNativeChatUsageLimitCut(items, [], undefined, turn)).toEqual(cut)
     expect(latestUnresolvedNativeChatUsageLimitCut(items, [], undefined, turn)).toEqual(cut)
     expect(latestNativeChatTurnItemIdSinceSend(items, [], turn)).toBe(TURN)
@@ -209,7 +209,7 @@ it('keeps the usage-limit cut through a wake turn that holds only its task notic
     body: { kind: 'message', role, blocks: [{ type: 'text', text: 'task finished' }] }
   })
   const items = [limitedTurn, ...tail(usageLimitRow), wakeTurn, inWake('system', 202)]
-  const cut = { turnItemId: TURN, resetsAt: 9000, turnEndedAt: 1500 }
+  const cut = { turnItemId: TURN, resetsAt: 9000, turnEndedAt: 1500, window: 'session' }
   expect(latestNativeChatUsageLimitCut(items, [])).toEqual(cut)
   expect(latestUnresolvedNativeChatUsageLimitCut(items, [])).toEqual(cut)
   expect(latestNativeChatTurnItemIdSinceSend(items, [])).toBe(TURN)

@@ -103,8 +103,8 @@ export function getDiscardAreaConfirmationCopy(
           'Discard all staged changes?'
         ),
         description: t(
-          'auto.components.right.sidebar.source.control.discard.confirmation.ddf36f291c',
-          'This will unstage and revert all staged changes. Staged new files will be deleted. This cannot be undone.'
+          'sourceControl.discard.stagedDescription',
+          'This will revert staged changes and delete staged new files. Files that also have unstaged changes are only unstaged and keep those changes. This cannot be undone.'
         ),
         deleteAction: false,
         confirmLabel: t('sourceControl.discard.discardAll', 'Discard all')

@@ -6,6 +6,10 @@ import { getByLabelText, getByRole, queryByLabelText, queryByRole } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NativeChatQuestionCard, type NativeChatQuestionCardProps } from './NativeChatQuestionCard'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import {
+  NATIVE_CHAT_DOCK_FIT_ATTRIBUTE,
+  runNativeChatDockFit
+} from '../pane/dock/native-chat-dock-fit'
 
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 
@@ -182,7 +186,9 @@ describe('NativeChatQuestionCard', () => {
     pressKey({ key: '2' }, rows[0]!)
     act(() => rows[1]!.click())
     act(() => vi.runAllTimers())
-    expect(container.querySelector('pre')?.textContent).toBe('| nav |\n| main |')
+    expect(container.querySelector('button[aria-pressed="true"] + div')?.textContent).toBe(
+      '| nav |\n| main |'
+    )
     expect(document.activeElement).toBe(rows[1])
     expect(onAnswer).not.toHaveBeenCalled()
     pressKey({ key: 'ArrowUp' }, rows[1]!)
@@ -408,3 +414,73 @@ function question(header: string): AskPrompt['questions'][number] {
     options: [{ label: `${header} A` }, { label: `${header} B` }]
   }
 }
+
+describe('NativeChatQuestionCard in a short dock', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.head.querySelector('#dock-fit-overflow')?.remove()
+  })
+
+  // At level "card" the card is squeezed to 120px with its Submit row at 130-186px; only at
+  // "transcript" does the dock reach the whole 186px card.
+  function fitLevelFor(prompt: AskPrompt): string | null {
+    const style = document.createElement('style')
+    style.id = 'dock-fit-overflow'
+    style.textContent = '.overflow-hidden{overflow-y:hidden}.overflow-y-auto{overflow-y:auto}'
+    document.head.append(style)
+    container.setAttribute('data-native-chat-root', 'true')
+    act(() => {
+      root.render(
+        <TooltipProvider>
+          <div data-native-chat-dock>
+            <NativeChatQuestionCard prompt={prompt} onAnswer={() => {}} onCancel={() => {}} />
+          </div>
+        </TooltipProvider>
+      )
+    })
+    const level = (): string => container.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE) ?? ''
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fitting reads only `length`, which a one-rect array has.
+      () => [new DOMRect()] as unknown as DOMRectList
+    )
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.hasAttribute('data-native-chat-dock-clip') ? 120 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const roomy = level().includes('transcript')
+      const cardBottom = roomy || !level().includes('card') ? 186 : 120
+      if (this.hasAttribute('data-native-chat-dock')) {
+        return new DOMRect(0, 0, 100, roomy ? 400 : 120)
+      }
+      if (
+        this.hasAttribute('data-native-chat-question-card') ||
+        this.hasAttribute('data-native-chat-dock-clip')
+      ) {
+        return new DOMRect(0, 0, 100, cardBottom)
+      }
+      if (this.classList.contains('native-chat-question-card-footer')) {
+        return new DOMRect(0, 130, 100, 56)
+      }
+      return new DOMRect(0, 0, 100, 40)
+    })
+    const dock = container.querySelector<HTMLElement>('[data-native-chat-dock]')!
+    runNativeChatDockFit(container, dock)
+    return container.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)
+  }
+
+  it('gives up the transcript floor before hiding a typed-only answer', () => {
+    expect(
+      fitLevelFor({
+        questions: [{ question: 'Which build is on the phone?', multiSelect: false, options: [] }]
+      })
+    ).toBe('queue composer card transcript')
+  })
+
+  it('still lets a card with options scroll first', () => {
+    expect(fitLevelFor(tabsOrSpaces)).toBe('queue composer card')
+  })
+})

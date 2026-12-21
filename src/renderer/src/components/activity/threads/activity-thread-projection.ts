@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { subscribeTranslationResourceVersion } from '@/i18n/translation-resource-version'
@@ -22,6 +22,7 @@ import {
   withInboxOverflowThreads
 } from './activity-inbox-overflow-threads'
 import {
+  activityProjectionKeys,
   activityEventsArgsFromStoreData,
   releaseActivityTabProjection,
   sameActivityProjectionStoreInputs,
@@ -129,7 +130,7 @@ function releaseAll(): void {
 function attach(): () => void {
   chatNames = getStructuredChatTabNames()
   const stops = [
-    useAppStore.subscribe((next, prev) => {
+    useAppStore.subscribeKeys(activityProjectionKeys, (next, prev) => {
       if (!sameActivityProjectionStoreInputs(prev, next)) {
         notify()
       }

@@ -6,6 +6,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { isConnectingSshStatus } from '../../../../ssh/ssh-connection-recoverability'
 import { formatSshUserFacingError } from './ssh-user-facing-error'
+import { appStoreActions } from '@/store/actions'
 
 type TestOutcome = { ok: true } | { ok: false; message: string }
 
@@ -14,13 +15,13 @@ const BULK_TEST_CONCURRENCY = 4
 
 export function useSshTargetTests(): {
   testingIds: ReadonlySet<string>
-  testOne: (targetId: string) => Promise<void>
+  testOne: (targetId: string) => Promise<boolean>
   testMany: (targets: readonly SshTarget[]) => Promise<void>
   bulkTesting: boolean
 } {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [testingIds, setTestingIds] = useState<ReadonlySet<string>>(new Set())
   const [bulkTesting, setBulkTesting] = useState(false)
 
@@ -67,16 +68,12 @@ export function useSshTargetTests(): {
     }
   }
 
-  const testOne = async (targetId: string): Promise<void> => {
+  const testOne = async (targetId: string): Promise<boolean> => {
     const outcome = await runTest(targetId)
-    if (!mountedRef.current) {
-      return
-    }
-    if (outcome.ok) {
-      toast.success(t('auto.components.settings.SshPane.81d08bcddf', 'Connection successful'))
-    } else {
+    if (!outcome.ok && mountedRef.current) {
       toast.error(outcome.message)
     }
+    return outcome.ok
   }
 
   const testMany = async (targets: readonly SshTarget[]): Promise<void> => {

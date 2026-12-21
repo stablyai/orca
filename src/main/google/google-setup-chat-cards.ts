@@ -3,21 +3,13 @@
 import { googleSetupCardBody, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
 import {
   GOOGLE_SETUP_STEPS,
-  personDoesGoogleSetupStep,
+  googleSetupAwaitsPath,
+  googleSetupStepIsPersonsTurn,
   type GoogleSetupRun,
   type GoogleSetupStep
 } from '../../shared/google/google-setup-run'
 import { writeInChat } from '../bots/bot-chat-status-line'
 import { googleSetupRuns } from './google-setup-runs'
-
-/** Whether the step waits on the person: handed to them, or theirs and under way. */
-function personsTurn(run: GoogleSetupRun | null, step: GoogleSetupStep): boolean {
-  const status = run?.steps[step]?.status
-  return (
-    status === 'needs-user' ||
-    (status === 'active' && run !== null && personDoesGoogleSetupStep(run, step))
-  )
-}
 
 function answered(run: GoogleSetupRun | null, card: 'path' | 'services' | 'account'): boolean {
   return run?.answers[card] !== undefined
@@ -68,7 +60,11 @@ export function googleSetupCardsDue(
     due.push(ref('account'))
   }
   for (const step of GOOGLE_SETUP_STEPS) {
-    if (step !== 'connect' && personsTurn(next, step) && !personsTurn(before, step)) {
+    if (
+      step !== 'connect' &&
+      googleSetupStepIsPersonsTurn(next, step) &&
+      !googleSetupStepIsPersonsTurn(before, step)
+    ) {
       due.push(ref('step', step))
     }
   }
@@ -99,11 +95,16 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
   if (run.keyMissed && !clientDone) {
     return { ...ref, card: 'progress' }
   }
-  const handed = GOOGLE_SETUP_STEPS.find((step) => personsTurn(run, step) && step !== 'connect')
+  const handed = GOOGLE_SETUP_STEPS.find(
+    (step) => googleSetupStepIsPersonsTurn(run, step) && step !== 'connect'
+  )
   if (handed) {
     return { ...ref, card: 'step', step: handed }
   }
-  return clientDone ? { ...ref, card: 'connect' } : null
+  if (clientDone) {
+    return { ...ref, card: 'connect' }
+  }
+  return googleSetupAwaitsPath(run) ? { ...ref, card: 'path' } : null
 }
 
 // The run revision each run's waiting card was last written again at, so a bot that keeps asking
@@ -121,7 +122,8 @@ export function rewriteGoogleSetupWaitingCard(
 ): void {
   const card = googleSetupWaitingCard(run)
   const last = rewrittenAt.get(run.botId)
-  if (!card || (last?.runId === run.id && last.revision === run.revision)) {
+  // No chat to write in: stamping a copy no one sees would quiet the one already there.
+  if (!chatSessionId || !card || (last?.runId === run.id && last.revision === run.revision)) {
     return
   }
   const [stamped] = googleSetupRuns().stampCards(run.botId, [card])

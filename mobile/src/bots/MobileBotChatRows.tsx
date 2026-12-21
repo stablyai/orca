@@ -15,7 +15,7 @@ import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { BotLineAgentLogos } from '../worktree/row-presentation/BotLineAgentLogos'
 import { BotLineAgentMore } from '../worktree/row-presentation/BotLineAgentMore'
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
-import { useNow } from '../hooks/use-now'
+import { useNow, useSharedNowSnapshot } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MotionView } from '../components/motion/css-transition'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
@@ -43,6 +43,8 @@ import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-ad
 const AVATAR = 32
 const LINE_INDENT = spacing.lg + AVATAR + spacing.md
 const DEPTH_STEP = 24
+const keepNow = (now: number): number => now
+const noClock = (): number => 0
 
 function ChatRowComponent({
   home,
@@ -55,15 +57,16 @@ function ChatRowComponent({
   facts: MobileBotChatRowFacts
   dimmed: boolean
   isReadOnly: boolean
-  /** Opens the bot's home with this chat's tab in front. */
-  onOpen: (home: Worktree, paneKey: string) => void
+  /** Opens the bot's home with this chat's tab in front (or starts Home Chat when unmade). */
+  onOpen: (home: Worktree, paneKey?: string, botId?: string) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const reduceMotion = useReduceMotion()
   const { chat, foldable, open, trailing } = facts
-  const now = useNow(30_000, trailing?.kind === 'time')
+  const needsClock = trailing?.kind === 'time'
+  const now = useSharedNowSnapshot(30_000, needsClock ? keepNow : noClock, needsClock)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const label = useMobileBotChatLabel(chat, title)
   const text =
@@ -81,12 +84,16 @@ function ChatRowComponent({
     : t('bots.chats.unfold', 'Unfold {{name}}', { name: title })
   // The phone's chat covers the list, so no row is ever the open one here: tapping the row opens
   // the chat, and tapping the fold control (its running summary and chevron) toggles its workers.
+  const sessionId = chat.liveSessionId || chat.chatId
   const press = () =>
     pressFoldableRow(
       {
         active: false,
         folded: foldable && !open,
-        open: () => onOpen(home, chatPaneKey(chat.chatId)),
+        open: () =>
+          sessionId
+            ? onOpen(home, chatPaneKey(sessionId))
+            : onOpen(home, undefined, chat.origin === 'home' ? facts.botId : undefined),
         toggle: null
       },
       { detail: 1 }
@@ -211,6 +218,7 @@ function WorkerLineComponent({
   view,
   facts,
   status,
+  sleeping,
   isReadOnly,
   onPress,
   onLongPress
@@ -219,6 +227,7 @@ function WorkerLineComponent({
   view: WorktreeRowView
   facts: MobileBotChatLineFacts
   status: WorktreeStatus | null
+  sleeping: boolean
   isReadOnly: boolean
   onPress: (item: Worktree) => void
   onLongPress?: (item: Worktree) => void
@@ -259,7 +268,11 @@ function WorkerLineComponent({
           ]}
         >
           <View style={styles.slot}>
-            <AgentSpinner status={status ?? 'inactive'} workingMode={item.workingMode} />
+            <AgentSpinner
+              status={status ?? 'inactive'}
+              workingMode={item.workingMode}
+              sleeping={sleeping}
+            />
           </View>
           {agent ? (
             <BotLineAgentLogos
@@ -274,7 +287,11 @@ function WorkerLineComponent({
             <BotLineAgentMore others={agent.others} needsYou={agent.othersNeedYou} />
           ) : null}
           <Text
-            style={[styles.title, item.unread && styles.unread, view.dimmed && styles.titleDimmed]}
+            style={[
+              styles.title,
+              item.unread && styles.unread,
+              (view.dimmed || (sleeping && !item.unread)) && styles.titleDimmed
+            ]}
             numberOfLines={1}
           >
             {item.displayName || item.repo}

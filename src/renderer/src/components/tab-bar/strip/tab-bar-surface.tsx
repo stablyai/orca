@@ -1,6 +1,5 @@
 import React from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -23,20 +22,16 @@ import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRo
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
+import {
+  LazyTabBarNewTabMenuContent,
+  warmTabBarNewTabMenu
+} from '../create-menu/tab-bar-new-tab-menu-preload'
 import { PinnedHomeTabSlot } from './PinnedHomeTabSlot'
 import {
   newTabButtonHideClassName,
   type RenderedTabStrip,
   stripSizeClassName
 } from './rendered-tab-strip'
-
-const LazyTabBarNewTabMenuContent = lazyWithRetry(
-  () =>
-    import('../create-menu/TabBarNewTabMenuContent').then((module) => ({
-      default: module.TabBarNewTabMenuContent
-    })),
-  { reloadKey: 'tab-bar-new-tab-menu-content' }
-)
 
 function TabBarNewTabMenuContentHost(
   menuProps: TabBarNewTabMenuContentProps
@@ -157,16 +152,21 @@ export function renderTabBarSurface(
         sortableIds={sortableIds}
         activeVisibleTabId={activeVisibleTabId}
         renderStrip={(segments) => (
-          // Why pills own no-drag instead of this full-height wrapper: the gaps above and below the pills stay window-draggable.
           <div
             // Why: tabs are the only drag source, so a narrow pane clips the "+" before the last tab sliver.
             className={`group/tab-strip relative flex min-h-0 w-max max-w-full ${stripSizeClassName(strip)}`}
           >
+            {/* Why an unscrolled pill-height box owns no-drag, not the pills: Chromium reports app-region boxes unclipped by overflow, so scrolled-out pills would cut holes in neighboring drag areas. */}
+            <div
+              aria-hidden
+              className="titlebar-no-drag pointer-events-none absolute inset-0 my-auto h-pill"
+            />
             <div
               ref={tabStripRef}
               // Tab drags clip drop targets to this box (tab-drag-collision.ts).
               data-tab-strip-scroller=""
-              className={`terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-center gap-tab-strip-gap overflow-x-auto overflow-y-hidden ${
+              // Why initial, not none (which computes to no-drag): scrolled tabs must emit no app-region box at all.
+              className={`terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-center gap-tab-strip-gap overflow-x-auto overflow-y-hidden [-webkit-app-region:initial] ${
                 strip.stripHasTabs ? 'px-tab-strip-inset' : ''
               }`}
             >
@@ -236,6 +236,18 @@ export function renderTabBarSurface(
             title={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
             aria-label={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
             data-contextual-tour-target="tab-create-menu"
+            onPointerEnter={() =>
+              warmTabBarNewTabMenu({
+                worktreeId: props.worktreeId,
+                showAgentLaunchItems: props.showAgentLaunchItems
+              })
+            }
+            onFocus={() =>
+              warmTabBarNewTabMenu({
+                worktreeId: props.worktreeId,
+                showAgentLaunchItems: props.showAgentLaunchItems
+              })
+            }
           >
             <Plus className="w-3.5 h-3.5" />
           </button>

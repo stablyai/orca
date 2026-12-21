@@ -88,7 +88,7 @@ export async function readCompletePRConversation(
   }
 }
 
-async function finishSource<T extends { id: string } | null>(
+export async function finishSource<T extends { id: string } | null>(
   connection: { nodes: T[]; pageInfo?: Exclude<PageInfo, undefined> } | undefined,
   read: (
     cursor: string

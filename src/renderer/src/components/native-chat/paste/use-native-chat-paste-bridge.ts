@@ -14,6 +14,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { pasteTextIntoTextControl } from '@/lib/text-input/paste/text-control-paste'
 import { TEXT_CONTROL_PASTE_MAX_BYTES } from '@/lib/text-input/paste/text-control-paste-model'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
+import { pasteNativeChatPlainTextOnMacChord } from './native-chat-plain-text-paste-chord'
 
 type NativeChatPasteBridgeRefs = {
   rootRef: RefObject<HTMLDivElement | null>
@@ -182,13 +183,21 @@ export function useNativeChatPasteBridge({
       onPasteRequest(event)
     }
 
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (isEditableTarget(event.target)) {
+        pasteNativeChatPlainTextOnMacChord(event)
+      }
+    }
+
     window.addEventListener('paste', onOwnedPaste, true)
     root.addEventListener('paste', onPaste, { capture: true })
+    root.addEventListener('keydown', onKeyDown)
     root.addEventListener(NATIVE_CHAT_PASTE_REQUEST_EVENT, onPasteRequest)
     window.addEventListener(APP_MENU_PASTE_EVENT, onAppMenuPaste)
     return () => {
       window.removeEventListener('paste', onOwnedPaste, true)
       root.removeEventListener('paste', onPaste, { capture: true })
+      root.removeEventListener('keydown', onKeyDown)
       root.removeEventListener(NATIVE_CHAT_PASTE_REQUEST_EVENT, onPasteRequest)
       window.removeEventListener(APP_MENU_PASTE_EVENT, onAppMenuPaste)
     }

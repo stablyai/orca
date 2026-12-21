@@ -4,6 +4,10 @@ import type Database from '../../sqlite/sync-database'
 
 export type JournalDomainImportDiscard = { more: boolean; epoch: string | null }
 
+export function journalRowSizeExpression(columns: readonly string[]): string {
+  return columns.map((column) => `COALESCE(octet_length(${column}),0)`).join('+')
+}
+
 /** An unready import owns only these chat rows; profile metadata and ready chats are untouched. */
 export function discardJournalDomainImportPage(
   db: Database.Database,
@@ -32,9 +36,7 @@ export function deleteJournalDomainChatRowsPage(
   let bytes = 0
   for (const { name, key, payload } of JOURNAL_EPOCH_TABLES) {
     const columns = ['session_id', 'epoch', ...(key ? key.split(',') : [])]
-    const sizes = [...columns, ...(payload ?? [])]
-      .map((column) => `COALESCE(octet_length(${column}),0)`)
-      .join('+')
+    const sizes = journalRowSizeExpression([...columns, ...(payload ?? [])])
     const remove = db.prepare(
       `DELETE FROM ${name} WHERE ${columns.map((column) => `${column}=?`).join(' AND ')}`
     )

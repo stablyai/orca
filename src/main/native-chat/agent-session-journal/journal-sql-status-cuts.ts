@@ -1,19 +1,17 @@
+import { isJournalSqlSkippedRequestRow } from './journal-request-boundary-row'
+export { isJournalSqlSkippedRequestRow } from './journal-request-boundary-row'
 import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { commandTurnsByBody } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
-import { isStructuredAgentSessionNonRequestRow } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
-import { usageLimitStopWithdrawal } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import type { UsageLimitContinueIdentity } from '../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
-import { agentJournalSubmissionReturnedToCard } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
-import { isJournalSqlNoWorkWakeTurn } from './journal-sql-wake-turn'
+import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { JournalStatusItem } from './journal-status-items'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
@@ -32,23 +30,6 @@ import {
 } from './journal-sql-usage-limit-lookup'
 
 export { readJournalSqlTurnUsageLimit } from './journal-sql-usage-limit-lookup'
-
-/** Rows every request-boundary scan looks past: non-request rows, refused sends their queued
- *  card took back, and wake turns the agent did no work in. */
-export function isJournalSqlSkippedRequestRow(
-  state: JournalSqlStatusContext,
-  item: JournalStatusItem['item'],
-  commands: Pick<ReadonlySet<string>, 'has'>
-): boolean {
-  if (isStructuredAgentSessionNonRequestRow(item, commands)) {
-    return true
-  }
-  if (item.body.kind !== 'message' || item.body.role !== 'user') {
-    return isJournalSqlNoWorkWakeTurn(state, item)
-  }
-  const send = state.inputForItem(item.itemId)
-  return send !== undefined && agentJournalSubmissionReturnedToCard(send)
-}
 
 /** Merge only the two request-boundary families; command exclusions use current point lookups. */
 export function latestRequestBoundary(
@@ -144,14 +125,16 @@ function usageLimitCutForTurn(
     return { bounded: true, cut: null }
   }
   const fence = state.itemFence(latest.item.itemId)
+  const launchAccount = state.itemLaunchAccount(latest.item.itemId)
   return {
     bounded: false,
     cut: {
       turnItemId: latest.item.itemId,
       chain: chainResult.chain,
       ...(fence === undefined ? {} : { fence }),
-      ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
-      turnEndedAt: latest.item.recoveredAt ?? latest.lifecycle.completedAt
+      ...(launchAccount ? { launchAccount } : {}),
+      ...limit,
+      turnEndedAt: latest.lifecycle.completedAt ?? latest.item.recoveredAt
     }
   }
 }
@@ -193,7 +176,12 @@ export function readUsageLimitChain(
   state: JournalSqlStatusContext,
   turnItemId: string,
   initialPosition: JournalStatusItem['position'],
-  budget?: JournalCutRowBudget
+  budget?: JournalCutRowBudget,
+  acceptPredecessor?: (
+    current: string,
+    previous: JournalStatusItem,
+    limit: AgentSessionUsageLimit
+  ) => boolean
 ): { bounded: boolean; chain: number } {
   let current = state.displayed(turnItemId)
   let currentPosition = initialPosition
@@ -274,18 +262,15 @@ export function readUsageLimitChain(
     ) {
       break
     }
+    if (acceptPredecessor && !acceptPredecessor(current.itemId, previous, limit)) {
+      break
+    }
     chain++
     current = previous.item
     currentPosition = previous.position
     inputBound = ordinal
   }
   return { bounded: false, chain }
-}
-
-export function readJournalSqlUsageLimitStopWithdrawal(
-  state: JournalSqlStatusContext
-): UsageLimitContinueIdentity | undefined {
-  return usageLimitStopWithdrawal(readJournalSqlUsageLimitCut(state))
 }
 
 export function readJournalSqlOrcaStopCut(

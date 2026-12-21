@@ -20,7 +20,11 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileAgentMessageOpenContext } from '../agent-messages/mobile-agent-message-context'
 import { workerOpener } from '../../input/prompts/MobileNativeChatWorkerApproval'
 import type { MobileWorkerApproval } from '../../input/prompts/use-mobile-worker-approvals'
-import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
+import {
+  EVENT_GLYPH_SIZE,
+  MobileNativeChatEventName,
+  MobileNativeChatEventRow
+} from './MobileNativeChatEventRow'
 import {
   MONO_SIZE,
   scaledType,
@@ -47,7 +51,7 @@ export function useMobileWorkerApprovalReceiptPlacement(
   const anchors = receipts?.length
     ? anchorNativeChatTimedRows(
         [...shown.listMessages, ...shown.waitingRows.map(({ item }) => item)].flatMap((row) =>
-          row.timestamp === null ? [] : [{ id: row.id, at: row.timestamp }]
+          row.timestamp === null ? [] : { id: row.id, at: row.timestamp }
         ),
         receipts.map((entry) => ({
           key: entry.approval.approvalId,
@@ -161,7 +165,7 @@ function WorkerApprovalReceipt({
   return (
     <MobileNativeChatEventRow
       testID={`worker-approval-receipt:${approval.approvalId}`}
-      icon={<Icon size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Icon size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       label={parts.map((part) => part.text).join('')}
       timestamp={Date.parse(entry.at)}
       details={details}

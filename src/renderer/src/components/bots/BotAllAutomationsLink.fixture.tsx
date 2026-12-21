@@ -2,8 +2,8 @@
 // request hook, filter and pills; the page shell around the list is left out.
 import { useState } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { BotPanelFrame } from '../../component-fixtures/BotPanelFrame'
 import {
-  BotPanelFrame,
   botPanelPage,
   fixtureAutomation as automation,
   fixtureCos,

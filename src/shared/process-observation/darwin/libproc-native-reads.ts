@@ -43,6 +43,10 @@ function noteSettled(ok: boolean): void {
   unhealthyUntil = Math.max(unhealthyUntil, monotonicNow() + backoff)
 }
 
+export function hasNativeReadSlot(): boolean {
+  return outstandingReads < MAX_OUTSTANDING_READS
+}
+
 export function isNativeReaderHealthy(): boolean {
   return monotonicNow() >= unhealthyUntil
 }
@@ -129,7 +133,7 @@ export async function readFreshNativeTable(
     let read: NativeRead
     if (shared && (!shared.submitted || shared.sequence >= registeredSequence)) {
       read = shared
-    } else if (outstandingReads < MAX_OUTSTANDING_READS) {
+    } else if (hasNativeReadSlot()) {
       read = submitRead(addon, query, key)
     } else if (poolStalled) {
       // Cool-down over but the stalled reads still hold the cap: no caller should wait its timeout to learn that.

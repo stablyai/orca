@@ -16,7 +16,7 @@ import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat
 import { OLDER_PAGE_ANCHOR_ATTEMPTS } from './structured-agent-session-older-page-read'
 import { nativeChatTurnScanNeedsOlderRows } from '../../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 
-function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
+export function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
   return item.body.kind !== 'status' || !item.body.providerFrame
 }
 

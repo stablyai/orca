@@ -1,4 +1,4 @@
-// The Bots section's search: a bot or group matches by name, a bot also by its purpose.
+// Match a name first, then a bot’s purpose or a group’s members.
 // Case- and accent-insensitive substring or word-prefix matching, with no typo tolerance:
 // in a filter that hides everything else, a near-miss reads as a wrong result.
 
@@ -72,15 +72,15 @@ export function parseBotSearchQuery(query: string): BotSearchQuery | null {
   return { phrase, tokens: phrase.split(WHITESPACE).filter(Boolean) }
 }
 
-type IndexedText = FoldedBotSearchText & { wordStarts: number[] }
+export type IndexedText = FoldedBotSearchText & { wordStarts: number[] }
 
-function indexText(text: string): IndexedText {
+export function indexText(text: string): IndexedText {
   const folded = foldBotSearchText(text)
   const wordStarts = [...folded.folded.matchAll(WORD)].map((match) => match.index)
   return { ...folded, wordStarts }
 }
 
-function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearchRange[] | null {
+export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearchRange[] | null {
   const at = text.folded.indexOf(query.phrase)
   if (at !== -1) {
     return [sourceRange(text, at, at + query.phrase.length)]
@@ -129,7 +129,7 @@ export type BotSearchMatch<E> = {
   entry: E
   /** Marks in the name; empty when only the purpose matched. */
   nameRanges: BotSearchRange[]
-  /** Set when the purpose matched and the name didn't. */
+  /** Set when the bot's purpose or group's member list matched but the name didn't. */
   purpose: { text: string; ranges: BotSearchRange[] } | null
 }
 
@@ -184,7 +184,7 @@ export function createBotSidebarSearchIndex<E extends SearchableEntry>({
         byName.push({ entry, nameRanges, purpose: null })
         continue
       }
-      const text = entry.kind === 'bot' ? currentPurposeOf(entry) : null
+      const text = currentPurposeOf(entry)
       if (text !== (item.purpose?.text ?? null)) {
         item.purpose = text ? { text, indexed: indexText(text) } : null
       }
@@ -231,13 +231,14 @@ const SNIPPET_LEAD = 24
 /** A purpose cut to start shortly before its first match, at a word, with "…" when cut. */
 export function botPurposeSnippet(
   text: string,
-  ranges: readonly BotSearchRange[]
+  ranges: readonly BotSearchRange[],
+  lead = SNIPPET_LEAD
 ): { text: string; ranges: BotSearchRange[] } {
   const first = ranges[0]
-  if (!first || first.start <= SNIPPET_LEAD) {
+  if (!first || first.start <= lead) {
     return { text, ranges: [...ranges] }
   }
-  const from = first.start - SNIPPET_LEAD
+  const from = first.start - lead
   const space = text.indexOf(' ', from)
   let cut = space !== -1 && space < first.start ? space + 1 : from
   // Never start on the second half of a surrogate pair.

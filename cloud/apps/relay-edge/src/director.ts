@@ -2,7 +2,7 @@
 // reached only for DIRECTOR_HOSTNAME, see director-config.ts). Answers match what shipped desktops
 // and phones parse with strict schemas: no extra keys, and no regionCorrection (shipped desktops
 // treat its absence as "none"; their reports are accepted and ignored).
-//   POST /v1/assign             relay JWT  -> {v, cellUrl, assignmentEpoch, lease}
+//   POST /v1/assign             relay JWT  -> {v, cellUrl, assignmentEpoch, lease, authOrigin?}
 //   POST /v1/resolve            resume     -> {v, cellUrl, assignmentEpoch, leaseExpiresAt}
 //   GET  /v1/regions (and HEAD)            -> {v, regions: [{region, probeOrigins}]}
 //   WS   /v1/connect/<host>     invite     -> relay-moved {v, cellUrl, assignmentEpoch}
@@ -18,7 +18,7 @@ import { ASSIGNMENT_LIMITS } from '../../../packages/relay-contract/src/assignme
 import { hashCredential } from '../../relay/src/credentials/credential-store'
 import type { VerifyBody } from './admin'
 import { b64url } from './bytes'
-import { directorCellUrl, directorLocationHint, directorRegionCatalog, type DirectorConfig } from './director-config'
+import { HOST_CAPABILITIES_HEADER, directorAuthOrigin, directorCellUrl, directorLocationHint, directorRegionCatalog, parseHostCapabilities, type DirectorConfig } from './director-config'
 import type { DirectorAsk } from './director-assign'
 import type { DirectorAssignAnswer, DirectorVerifyAnswer } from './host-relay-director'
 import { HOST_ID, readBearer, type RelayJwtResult } from './jwt'
@@ -30,6 +30,9 @@ export type DirectorHost = {
 
 export type DirectorContext = {
   config: DirectorConfig
+  // The director host the client dialled: DIRECTOR_HOSTNAME or one of its aliases. Only the
+  // /v1/regions catalog depends on it; every other answer is the same for each.
+  directorHost: string
   // The host's object; the hint applies only when the object is first created.
   host(relayHostId: string, locationHint?: DurableObjectLocationHint): DirectorHost
   verifyToken(token: string): Promise<RelayJwtResult>
@@ -48,6 +51,8 @@ export const RETRY_AFTER_S = 5
 export const RESOLVE_LIMITED_RETRY_AFTER_S = 10
 // Long enough for the legacy director to finish a move away, short enough to notice a backfill.
 const ELSEWHERE_RETRY_AFTER_S = 30
+// As the legacy director's resolve of a host with no placement: the desktop's own assign places it.
+const HOST_UNASSIGNED_RETRY_AFTER_S = 15
 export const TOO_LARGE = Symbol('too_large')
 
 export function fail(status: number, error: string, retryAfter?: number): Response {
@@ -105,7 +110,7 @@ export async function handleDirector(request: Request, path: string, ctx: Direct
 async function routeDirector(request: Request, path: string, ctx: DirectorContext): Promise<Response> {
   // HEAD for uptime checkers; the runtime drops the body.
   if (path === '/v1/regions' && (request.method === 'GET' || request.method === 'HEAD')) {
-    return Response.json(directorRegionCatalog(ctx.config.hostname))
+    return Response.json(directorRegionCatalog(ctx.directorHost))
   }
   if (path === '/v1/assign' && request.method === 'POST') { return assign(request, ctx) }
   if (path === '/v1/resolve' && request.method === 'POST') { return resolve(request, ctx) }
@@ -138,7 +143,8 @@ async function assign(request: Request, ctx: DirectorContext): Promise<Response>
   }
   if (answer.outcome === 'elsewhere') { return fail(503, 'assigned_elsewhere', ELSEWHERE_RETRY_AFTER_S) }
   if (answer.outcome !== 'assigned') { return fail(503, 'assignment_temporarily_unavailable', RETRY_AFTER_S) }
-  return Response.json({ v: 1, cellUrl: answer.cellUrl, assignmentEpoch: answer.assignmentEpoch, lease: opaqueLease() })
+  const authOrigin = directorAuthOrigin(ctx.config, parseHostCapabilities(request.headers.get(HOST_CAPABILITIES_HEADER)), answer.cellUrl)
+  return Response.json({ v: 1, cellUrl: answer.cellUrl, assignmentEpoch: answer.assignmentEpoch, lease: opaqueLease(), ...(authOrigin === undefined ? {} : { authOrigin }) })
 }
 
 async function resolve(request: Request, ctx: DirectorContext): Promise<Response> {
@@ -153,6 +159,12 @@ async function resolve(request: Request, ctx: DirectorContext): Promise<Response
     answer = await ctx.host(relayHostId).directorVerify({ relayHostId, kind: 'resume', tokenHash: hashCredential(resumeToken) }, ctx.config.edgeUrl)
   } catch {
     return fail(503, 'assignment_temporarily_unavailable', RETRY_AFTER_S)
+  }
+  // Not held here (never placed, moved away, mid-move): no credential verdict, as phones latch a 401.
+  // Also recorded as its own label (alerts tell it from a failing 503), as assign:elsewhere is.
+  if (answer.outcome === 'not_here') {
+    ctx.record('resolve:unassigned')
+    return fail(503, 'host_unassigned', HOST_UNASSIGNED_RETRY_AFTER_S)
   }
   if (answer.outcome !== 'verified') { return fail(401, 'invalid_credential') }
   return Response.json({

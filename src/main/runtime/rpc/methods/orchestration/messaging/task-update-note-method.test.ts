@@ -1,14 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { readWorkerDock } from '../../../../orchestration/dock/worker-dock-read'
-import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId
+} from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { peerCoordinatorCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 
 const CREATOR_SESSION = '11111111-1111-4111-8111-111111111111'
+const WORKER_SESSION = '22222222-2222-4222-8222-222222222222'
 const CREATOR_PARTY = `orca_session_id:${CREATOR_SESSION}`
 const WORKER_HANDLE = 'term_worker'
 const WORKER_PANE = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const OTHER_WORKER_HANDLE = 'term_other'
 const OTHER_WORKER_PANE = 'tab_other:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+const STALE_HANDLE = 'term_stale_before_restart'
+const REMINTED_HANDLE = 'term_reminted_after_restart'
+const HOST_SCOPE = JSON.stringify({ kind: 'local', hostId: 'local' })
 
 describe('orchestration.taskUpdate passive --note and self-dispatch invariants', () => {
   const harness = createOrchestrationRpcHarness()
@@ -505,5 +513,286 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
       lifecycle: { kind: 'none' }
     })
     expect(legacyReplyImported.message.read).toBe(0)
+  })
+
+  describe('caller authority and senderPaneKey hardening', () => {
+    function setupPaneRuntime(state: ReturnType<typeof harness.setup>) {
+      const activePanes = new Map<string, string>([['term_coord', harness.coordinatorPaneKey]])
+      const activeIncarnations = new Map<string, string>()
+      vi.spyOn(state.runtime, 'getTerminalPaneKey').mockImplementation(
+        (handle) => activePanes.get(handle) ?? null
+      )
+      vi.spyOn(state.runtime, 'getTerminalHandleForPaneKey').mockImplementation((paneKey) => {
+        for (const [handle, pane] of activePanes) {
+          if (pane === paneKey) {
+            return handle
+          }
+        }
+        return null
+      })
+      vi.spyOn(state.runtime, 'getTerminalProcessIncarnation').mockImplementation(
+        (handle) => activeIncarnations.get(handle) ?? null
+      )
+      return { activePanes, activeIncarnations }
+    }
+
+    function setupRemoteAttachment(
+      state: ReturnType<typeof harness.setup>,
+      paneKey: string,
+      terminalHandle: string
+    ) {
+      const dispatchId = 'ctx_remote_note_guard'
+      state.db.createRemoteDispatchAttachment({
+        runId: 'run-home',
+        dispatchId,
+        taskId: 'task_remote_note_guard',
+        homePeerFingerprint: 'home_peer',
+        protocolVersion: 1,
+        runtimeEpoch: state.runtime.getRuntimeId(),
+        mutationReceipt: {
+          callerFingerprint: 'home_peer',
+          requestId: 'attach_req_note_guard',
+          method: 'orchestration.federationAttachStart',
+          payloadHash: 'attach_payload'
+        }
+      })
+      state.db.prepareRemoteAttachmentAuthority({
+        dispatchId,
+        paneKey,
+        processIncarnation: 'runtime_test:remote:1',
+        worktreeId: 'repo::/tmp/remote-wt',
+        terminalHandle,
+        setupState: 'not_applicable',
+        effects: [],
+        hostScope: HOST_SCOPE,
+        terminalOwnership: 'created'
+      })
+      state.db.markRemoteAttachmentReady(dispatchId)
+    }
+
+    it('refuses a stale handle with senderPaneKey against a context-only Dispatch (process_incarnation: null)', async () => {
+      const state = harness.setup()
+      setupPaneRuntime(state)
+      const task = state.db.createTask({ spec: 'Context-only dispatch' })
+      const dispatch = state.db.createDispatchContext({
+        taskId: task.id,
+        assigneeHandle: WORKER_HANDLE,
+        assigneePaneKey: WORKER_PANE,
+        creator: { kind: 'system' },
+        maxDepth: 10
+      })
+
+      await expect(
+        harness.call(
+          'orchestration.taskUpdate',
+          { callerTerminalHandle: STALE_HANDLE, senderPaneKey: WORKER_PANE, note: 'spoofed note' },
+          state.ctx
+        )
+      ).rejects.toMatchObject({ code: 'dispatch_inactive' })
+      expect(state.db.getDispatchContextById(dispatch.id)?.progress_note).toBeNull()
+    })
+
+    it('refuses a stale handle with senderPaneKey and mismatched --id without disclosing a supervised Dispatch task id', async () => {
+      const state = harness.setup()
+      const { activePanes, activeIncarnations } = setupPaneRuntime(state)
+      const supervised = startSupervisedWorker(state, WORKER_HANDLE, WORKER_PANE, 'Supervised task')
+      activePanes.set(WORKER_HANDLE, WORKER_PANE)
+      activeIncarnations.set(WORKER_HANDLE, `runtime_test:${WORKER_HANDLE}:1`)
+
+      await expect(
+        harness.call(
+          'orchestration.taskUpdate',
+          {
+            callerTerminalHandle: STALE_HANDLE,
+            senderPaneKey: WORKER_PANE,
+            id: 'task_probe',
+            note: 'probe'
+          },
+          state.ctx
+        )
+      ).rejects.toMatchObject({ code: 'dispatch_inactive' })
+      expect(state.db.getDispatchContextById(supervised.dispatch.id)?.progress_note).toBeNull()
+    })
+
+    it('refuses a stale handle with senderPaneKey against an active legacy remote attachment', async () => {
+      const state = harness.setup()
+      setupPaneRuntime(state)
+      const remotePane = 'tab_remote:dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+      setupRemoteAttachment(state, remotePane, 'term_remote_worker')
+
+      await expect(
+        harness.call(
+          'orchestration.taskUpdate',
+          { callerTerminalHandle: STALE_HANDLE, senderPaneKey: remotePane, note: 'probe' },
+          state.ctx
+        )
+      ).rejects.toMatchObject({ code: 'dispatch_inactive' })
+    })
+
+    it('rejects a replacement process using the worker stale handle with worker_identity_changed before --id checks', async () => {
+      const state = harness.setup()
+      const { activePanes, activeIncarnations } = setupPaneRuntime(state)
+      const replaced = startSupervisedWorker(state, STALE_HANDLE, WORKER_PANE, 'Replaced worker')
+      state.db.db
+        .prepare('UPDATE dispatch_contexts SET host_scope = ? WHERE id = ?')
+        .run(HOST_SCOPE, replaced.dispatch.id)
+      activePanes.set(REMINTED_HANDLE, WORKER_PANE)
+      activeIncarnations.set(REMINTED_HANDLE, 'runtime_test:replacement:2')
+      vi.spyOn(state.runtime, 'resolveTerminalHandleByProcessIncarnation').mockReturnValue(null)
+
+      await expect(
+        harness.call(
+          'orchestration.taskUpdate',
+          {
+            callerTerminalHandle: STALE_HANDLE,
+            senderPaneKey: WORKER_PANE,
+            id: 'task_probe',
+            note: 'probe'
+          },
+          {
+            ...state.ctx,
+            orchestrationCompatibilityEvidence: {
+              terminalHandle: STALE_HANDLE,
+              paneKey: WORKER_PANE
+            }
+          }
+        )
+      ).rejects.toMatchObject({ code: 'worker_identity_changed' })
+      expect(state.db.getDispatchContextById(replaced.dispatch.id)?.progress_note).toBeNull()
+    })
+
+    it('fences a foreign live party spoofing --from with mismatched --id before task-id checks', async () => {
+      const state = harness.setup()
+      const { activePanes, activeIncarnations } = setupPaneRuntime(state)
+      const first = startSupervisedWorker(state, WORKER_HANDLE, WORKER_PANE, 'Worker A')
+      startSupervisedWorker(state, OTHER_WORKER_HANDLE, OTHER_WORKER_PANE, 'Worker B')
+      activePanes.set(WORKER_HANDLE, WORKER_PANE)
+      activeIncarnations.set(WORKER_HANDLE, `runtime_test:${WORKER_HANDLE}:1`)
+      activePanes.set(OTHER_WORKER_HANDLE, OTHER_WORKER_PANE)
+      activeIncarnations.set(OTHER_WORKER_HANDLE, `runtime_test:${OTHER_WORKER_HANDLE}:1`)
+
+      await expect(
+        harness.call(
+          'orchestration.taskUpdate',
+          { callerTerminalHandle: WORKER_HANDLE, id: 'task_probe', note: 'spoof' },
+          {
+            ...state.ctx,
+            orchestrationCompatibilityEvidence: {
+              terminalHandle: OTHER_WORKER_HANDLE,
+              paneKey: OTHER_WORKER_PANE
+            }
+          }
+        )
+      ).rejects.toMatchObject({ code: 'consumer_fenced' })
+      expect(state.db.getDispatchContextById(first.dispatch.id)?.progress_note).toBeNull()
+    })
+
+    it('fences a foreign live party hitting an active legacy remote attachment before remote refusal', async () => {
+      const state = harness.setup()
+      const { activePanes } = setupPaneRuntime(state)
+      const remotePane = 'tab_remote:dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+      const remoteHandle = 'term_remote_worker'
+      setupRemoteAttachment(state, remotePane, remoteHandle)
+      activePanes.set(remoteHandle, remotePane)
+
+      await expect(
+        harness.call(
+          'orchestration.taskUpdate',
+          { callerTerminalHandle: remoteHandle, note: 'spoof remote' },
+          {
+            ...state.ctx,
+            orchestrationCompatibilityEvidence: {
+              terminalHandle: 'term_coord',
+              paneKey: harness.coordinatorPaneKey
+            }
+          }
+        )
+      ).rejects.toMatchObject({ code: 'consumer_fenced' })
+    })
+
+    it('admits surviving-PTY reminted workers without senderPaneKey, admits session workers, and refuses peer callers', async () => {
+      const state = harness.setup()
+      const { activePanes, activeIncarnations } = setupPaneRuntime(state)
+      const inc = `runtime_test:${STALE_HANDLE}:1`
+      const reminted = startSupervisedWorker(state, STALE_HANDLE, WORKER_PANE, 'Surviving PTY')
+      state.db.db
+        .prepare('UPDATE dispatch_contexts SET host_scope = ? WHERE id = ?')
+        .run(HOST_SCOPE, reminted.dispatch.id)
+      activePanes.set(REMINTED_HANDLE, WORKER_PANE)
+      activeIncarnations.set(REMINTED_HANDLE, inc)
+      vi.spyOn(state.runtime, 'resolveTerminalHandleByProcessIncarnation').mockImplementation(
+        (incarnation, hostScope) =>
+          incarnation === inc && hostScope === HOST_SCOPE ? REMINTED_HANDLE : null
+      )
+
+      await expect(
+        harness.call(
+          'orchestration.taskUpdate',
+          { callerTerminalHandle: STALE_HANDLE, note: 'surviving PTY progress' },
+          {
+            ...state.ctx,
+            orchestrationCompatibilityEvidence: {
+              terminalHandle: STALE_HANDLE,
+              paneKey: WORKER_PANE
+            }
+          }
+        )
+      ).resolves.toMatchObject({
+        dispatchId: reminted.dispatch.id,
+        progressNote: 'surviving PTY progress'
+      })
+      expect(state.db.getDispatchContextById(reminted.dispatch.id)?.progress_note).toBe(
+        'surviving PTY progress'
+      )
+
+      if (!isOrcaSessionId(WORKER_SESSION)) {
+        throw new Error('Expected valid worker session UUID')
+      }
+      const sessionAddress = formatOrcaSessionAddress(WORKER_SESSION)
+      const sessionTask = state.db.createTask({ spec: 'Session worker task' })
+      const sessionDispatch = state.db.createDispatchContext({
+        taskId: sessionTask.id,
+        assigneeHandle: sessionAddress,
+        creator: { kind: 'system' },
+        maxDepth: 10
+      })
+      const method = harness.findMethod('orchestration.taskUpdate')
+      const parsedSession = method.params?.parse({ note: 'session progress' })
+      expect(
+        method.handler(parsedSession, {
+          ...state.ctx,
+          orchestrationCaller: {
+            address: sessionAddress,
+            terminalHandle: null,
+            paneKey: null,
+            orcaSessionId: WORKER_SESSION,
+            sessionId: WORKER_SESSION,
+            workspaceId: 'repo_1::/tmp/wt'
+          }
+        })
+      ).toMatchObject({
+        dispatchId: sessionDispatch.id,
+        progressNote: 'session progress'
+      })
+      expect(state.db.getDispatchContextById(sessionDispatch.id)?.progress_note).toBe(
+        'session progress'
+      )
+
+      const peerRun = state.db.admitPeerRun({
+        peerFingerprint: 'peer_fp',
+        peerRun: {
+          conversationId: 'peer_conv_1',
+          runId: 'home_run_1',
+          label: 'Home Orca'
+        }
+      })
+      const parsedPeer = method.params?.parse({ run: peerRun.run_id, note: 'peer note' })
+      expect(() =>
+        method.handler(parsedPeer, {
+          ...state.ctx,
+          orchestrationCaller: peerCoordinatorCaller(peerRun)
+        })
+      ).toThrowError(expect.objectContaining({ code: 'forbidden' }))
+    })
   })
 })
