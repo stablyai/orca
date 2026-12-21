@@ -89,6 +89,7 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
       // Optional and salvaged so an older or newer host cannot drop dispatch rows.
       agent: salvagedOptional('agent', z.string()),
       host: z.string().nullable(),
+      hostEnvironmentId: salvagedOptional('hostEnvironmentId', z.string().min(1)),
       startedAt: z.number().nullable(),
       settledAt: z.number().nullable(),
       report: z.looseObject({ subject: z.string(), body: z.string().nullable() }).nullable(),
@@ -157,6 +158,7 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     ),
     title: z.string(),
     description: z.string().nullable(),
+    descriptionSnippet: salvagedOptional('descriptionSnippet', z.string().nullable()),
     doneMeans: z.string().nullable(),
     status: statusSchema,
     chat: z.looseObject({
@@ -178,7 +180,8 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
         images: salvagedOptional(
           'images',
           salvagingArray(z.looseObject({ path: z.string(), name: z.string(), bytes: z.number() }))
-        )
+        ),
+        partiallyAnswered: salvagedOptional('partiallyAnswered', z.literal(true))
       })
       .nullable(),
     closeNote: z.string().nullable(),

@@ -24,9 +24,15 @@ export type OrcadInstanceLock = {
 
 const ownedProfileLocks = new Map<string, OrcadLockRecord>()
 
-export function ownsOrcadProfileDirectory(directory: string): boolean {
+export function ownsOrcadProfileDirectory(
+  directory: string,
+  required?: OrcadInstanceLock
+): boolean {
   for (const [path, record] of ownedProfileLocks) {
     const child = relative(dirname(path), directory)
+    if (required && (record !== required.record || path !== required.path || child !== '')) {
+      continue
+    }
     if (child.startsWith('..') || isAbsolute(child)) {
       continue
     }
@@ -126,6 +132,9 @@ export function holdOrcadInstanceLock(
       .then((beat) => {
         if (beat === 'lost' && isHeld()) {
           lost = true
+          if (ownedProfileLocks.get(lockPath) === record) {
+            ownedProfileLocks.delete(lockPath)
+          }
           stopHeartbeat()
           onExclusivityLost()
         }

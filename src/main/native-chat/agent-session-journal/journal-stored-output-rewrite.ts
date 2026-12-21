@@ -109,7 +109,8 @@ function stripStoredOutputPreview(
     truncated: true,
     stored: {
       truncated: info.marker.truncated,
-      ...(nextJsonBytes !== undefined ? { jsonBytes: nextJsonBytes } : {})
+      ...(nextJsonBytes !== undefined ? { jsonBytes: nextJsonBytes } : {}),
+      ...(info.marker.landedPatch ? { landedPatch: true as const } : {})
     }
   }
   return item.body.kind === 'tool-call'

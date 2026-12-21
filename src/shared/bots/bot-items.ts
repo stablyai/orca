@@ -1,6 +1,7 @@
 // Bot items: what a bot is doing for its owner and what it needs from them. One list per host; each
 // item belongs to one bot and one of its chats. The host's store is the truth; this is the wire shape.
 import type { AutomationLabelTrigger } from '../automations/automation-wait-label'
+import type { BotItemDescriptionFields } from './bot-item-description-snippet'
 import type { BotItemQuestion } from './bot-item-question-view'
 import type { BotChatPerson } from './bot-chat-tree'
 
@@ -27,9 +28,8 @@ export function botItemPickerStatuses(waiting: boolean): readonly BotItemStatus[
   return waiting ? BOT_ITEM_STATUSES : BOT_ITEM_STATUSES.filter((status) => status !== 'waiting')
 }
 
-export function isOpenBotItemStatus(status: BotItemStatus): boolean {
-  return BOT_ITEM_OPEN_STATUSES.includes(status)
-}
+export const isOpenBotItemStatus = (status: BotItemStatus): boolean =>
+  BOT_ITEM_OPEN_STATUSES.includes(status)
 
 /** Refused writes, by code: an item that isn't there, a closed item's fields, a field write from a bot
  *  that doesn't own it, a file a newer Orca changed, and a snooze from a view the bot has since changed. */
@@ -155,6 +155,8 @@ export type BotItemLinkView =
       /** Its start failed before an agent ran, so there is no worker to open. Absent from older hosts. */
       neverStarted?: true
       host: string | null
+      /** The paired server's id on the bot's host; never derived from its display name. */
+      hostEnvironmentId?: string
       /** Activity read from orchestration's own records, never copied onto the item. */
       startedAt: number | null
       settledAt: number | null
@@ -277,14 +279,13 @@ export type BotItemEvent = {
   at: number
 }
 
-export type BotItem = {
+export type BotItem = BotItemDescriptionFields & {
   uid: string
   number: number
   owner: { botId: string; name: string | null }
   /** Who is assigned to act on this item: the owning bot (default) or the human owner. Absent from older hosts. */
   assignee?: BotItemAssignee
   title: string
-  description: string | null
   doneMeans: string | null
   status: BotItemStatus
   /** `gone`: the host read its chats and this one's record is deleted, so its comments take no attachments. */

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createGlobalSettingsFixture } from '../../../../../../shared/settings/global-settings-test-fixture'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../../../../shared/file-access/local-file-access'
@@ -65,7 +67,7 @@ afterEach(() => {
   useAppStore.setState(initialState)
 })
 
-describe('openDetectedFilePath confineToWorktree invariants', () => {
+describe('openDetectedFilePath confineTo invariants', () => {
   it('skips worktree-root switching and host cross-workspace resolution, refusing outside-worktree errors', async () => {
     vi.mocked(statUserOpenedPath).mockRejectedValue(new Error(PATH_OUTSIDE_ALLOWED_DIRECTORIES))
     const onContainmentRefused = vi.fn()
@@ -75,7 +77,7 @@ describe('openDetectedFilePath confineToWorktree invariants', () => {
       worktreeId: 'folder:fw-remote',
       worktreePath: '/srv/bots/cos',
       runtimeEnvironmentId: 'paired-studio',
-      confineToWorktree: true,
+      confineTo: { worktreeId: 'folder:fw-remote', worktreePath: '/srv/bots/cos' },
       onContainmentRefused,
       onOpenFailure
     })
@@ -102,7 +104,7 @@ describe('openDetectedFilePath confineToWorktree invariants', () => {
       worktreeId: 'folder:fw-cos',
       worktreePath: '/bots/cos',
       runtimeEnvironmentId: null,
-      confineToWorktree: true,
+      confineTo: { worktreeId: 'folder:fw-cos', worktreePath: '/bots/cos' },
       downloadOnly: true,
       onContainmentRefused
     })
@@ -116,7 +118,7 @@ describe('openDetectedFilePath confineToWorktree invariants', () => {
       worktreeId: 'folder:fw-cos',
       worktreePath: '/bots/cos',
       runtimeEnvironmentId: null,
-      confineToWorktree: true,
+      confineTo: { worktreeId: 'folder:fw-cos', worktreePath: '/bots/cos' },
       onContainmentRefused
     })
     await flush()
@@ -127,5 +129,94 @@ describe('openDetectedFilePath confineToWorktree invariants', () => {
     expect(openDetectedFolder).not.toHaveBeenCalled()
     expect(openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
     expect(openLinkedFileInEditor).not.toHaveBeenCalled()
+  })
+})
+
+describe('openDetectedFilePath cross-workspace HTML preview placement', () => {
+  it('passes placementWorkspaceId as the clicked workspace when a remote HTML link lives in another workspace', async () => {
+    vi.mocked(resolveHostWorkspaceFile).mockResolvedValueOnce({
+      kind: 'host',
+      absolutePath: '/srv/repo-b/report.html',
+      worktreeId: 'wt-repo-b',
+      worktreePath: '/srv/repo-b',
+      executionHostId: 'runtime:paired-studio',
+      isDirectory: false
+    })
+
+    const openInOwnerWindow = vi.fn()
+    openDetectedFilePath('/srv/repo-b/report.html', null, null, {
+      worktreeId: 'folder:fw-remote',
+      worktreePath: '/srv/bots/cos',
+      runtimeEnvironmentId: 'paired-studio',
+      sourceTabId: 'tab-chat',
+      openInOwnerWindow
+    })
+    await flush()
+
+    expect(openInOwnerWindow).not.toHaveBeenCalled()
+    expect(openTerminalHtmlFileInBrowser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filePath: '/srv/repo-b/report.html',
+        worktreeId: 'wt-repo-b',
+        placementWorkspaceId: 'folder:fw-remote',
+        fileExecutionHostId: 'runtime:paired-studio',
+        clientLocal: false
+      })
+    )
+    expect(openLinkedFileInEditor).not.toHaveBeenCalled()
+  })
+})
+
+describe('file opens in the owning window', () => {
+  const openInOwnerWindow = vi.fn(() => true)
+  const deps = {
+    worktreeId: 'folder:fw-cos',
+    worktreePath: '/bots/cos',
+    runtimeEnvironmentId: null,
+    openInOwnerWindow
+  }
+  const file = { isDirectory: false, escapesWorktree: false }
+  beforeEach(() => {
+    vi.mocked(statUserOpenedPath).mockResolvedValue(file)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['notes.md', {}, false, undefined],
+    ['report.html', { explicitDestination: 'editor' }, true, 'editor'],
+    ['report.html', { browserDestination: 'orca' }, false, 'orca-browser'],
+    ['report.html', {}, true, 'orca-browser']
+  ] as const)('hands off %s with %j', async (name, options, openLinksInApp, destination) => {
+    useAppStore.setState({ settings: createGlobalSettingsFixture({ openLinksInApp }) })
+    const filePath = `/bots/cos/${name}`
+    openDetectedFilePath(filePath, 3, 2, { ...deps, ...options })
+    await flush()
+    expect(openInOwnerWindow).toHaveBeenCalledExactlyOnceWith({
+      filePath,
+      line: 3,
+      column: 2,
+      ...(destination ? { destination } : {})
+    })
+    expect(openLinkedFileInEditor).not.toHaveBeenCalled()
+    expect(openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
+  })
+  it('leaves OS opens, downloads, directories and superseded requests in the sender', async () => {
+    const openFilePath = vi.fn(async () => true)
+    vi.stubGlobal('window', { api: { shell: { openFilePath } } })
+    const path = '/bots/cos/notes.md'
+    openDetectedFilePath(path, null, null, { ...deps, openWithSystemDefault: true })
+    await flush()
+    expect(openFilePath).toHaveBeenCalled()
+    openDetectedFilePath(path, null, null, { ...deps, downloadOnly: true })
+    await flush()
+    expect(downloadRemoteTerminalFile).toHaveBeenCalled()
+    vi.mocked(statUserOpenedPath).mockResolvedValueOnce({ ...file, isDirectory: true })
+    openDetectedFilePath('/bots/cos/sub', null, null, deps)
+    await flush()
+    expect(openDetectedFolder).toHaveBeenCalled()
+    openDetectedFilePath(path, null, null, deps)
+    beginLinkOpenRequest()
+    await flush()
+    expect(openInOwnerWindow).not.toHaveBeenCalled()
   })
 })

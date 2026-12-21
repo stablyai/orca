@@ -1,7 +1,7 @@
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import { setRemoteBrowserPageAudioMuted } from '../hosts/browser-remote-audio-mute'
+import { isBrowserPagePlacedOnThisDesktop } from '../hosts/browser-host-state'
 
 const remoteMuteGenerationByTabId = new Map<string, symbol>()
 
@@ -58,7 +58,7 @@ export function createBrowserAudioActions(
       }
       for (const page of state.browserPagesByWorkspace[tabId] ?? []) {
         const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-        if (handle && handle.placement?.kind !== 'client') {
+        if (handle && !isBrowserPagePlacedOnThisDesktop(handle)) {
           // The host's next row confirms the change.
           pending += 1
           void setRemoteBrowserPageAudioMuted(page.worktreeId, handle, muted, isCurrent)
@@ -74,16 +74,12 @@ export function createBrowserAudioActions(
             })
           continue
         }
-        void window.api.browser.setPageAudioMuted(
-          ORCA_LAYOUT_OWNER_IS_MAIN
-            ? {
-                browserPageId: page.id,
-                muted,
-                browserTabId: tabId,
-                worktreeId: page.worktreeId
-              }
-            : { browserPageId: page.id, muted }
-        )
+        void window.api.browser.setPageAudioMuted({
+          browserPageId: page.id,
+          muted,
+          browserTabId: tabId,
+          worktreeId: page.worktreeId
+        })
       }
       releaseIfSettled()
     }

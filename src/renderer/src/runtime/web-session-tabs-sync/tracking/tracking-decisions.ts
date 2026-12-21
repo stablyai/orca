@@ -23,7 +23,8 @@ import { clearWebSessionTabsTrackingForWorktree } from './tracking-lifecycle'
 import { queueAcceptedWebSessionTerminalSnapshot } from '../terminal-handles/web-session-terminal-handle-events'
 import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
 import { useAppStore } from '@/store/index'
-import { isSessionTabsFrameFromNonOwner } from '../identity/session-tabs-frame-owner'
+import { sessionTabsFrameOtherOwner } from '../identity/session-tabs-frame-owner'
+import { pairedMachineBrowserAudioPatch } from '../identity/paired-machine-browser-audio'
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 
 /** A frame's fate, paired with whether that fate is host evidence for the worktree. */
@@ -67,7 +68,13 @@ export function decideWebSessionTabsSnapshot(
   }
   // Before removal too: a non-owner's retraction must not clear the owner's rows. Settles like an
   // outranked frame so that host's own inventory still hydrates.
-  if (isSessionTabsFrameFromNonOwner(useAppStore.getState(), environmentId, snapshot.worktree)) {
+  const otherOwner = sessionTabsFrameOtherOwner(
+    useAppStore.getState(),
+    environmentId,
+    snapshot.worktree
+  )
+  if (otherOwner) {
+    takePairedMachineBrowserAudio(snapshot, environmentId, otherOwner)
     return WEB_SESSION_TABS_FRAME_OUTRANKED
   }
   const key = sessionTabsFreshnessKey(environmentId, snapshot.worktree)
@@ -215,4 +222,23 @@ export function shouldSyncAllRuntimeSessionTabs(args: {
 }): boolean {
   const environmentId = args.activeRuntimeEnvironmentId?.trim()
   return Boolean(environmentId && args.workspaceSessionReady)
+}
+
+/** After the deciding batch: a store write inside it would be overwritten by that batch's patch. */
+function takePairedMachineBrowserAudio(
+  snapshot: RuntimeMobileSessionTabsResult,
+  environmentId: string,
+  ownerEnvironmentId: string
+): void {
+  queueMicrotask(() => {
+    const patch = pairedMachineBrowserAudioPatch(
+      useAppStore.getState(),
+      snapshot,
+      environmentId,
+      ownerEnvironmentId
+    )
+    if (patch) {
+      useAppStore.setState(patch)
+    }
+  })
 }

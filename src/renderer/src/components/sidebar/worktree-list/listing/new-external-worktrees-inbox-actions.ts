@@ -1,5 +1,8 @@
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { mergeExternalWorktreeInboxPaths } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
+import {
+  mergeExternalWorktreeInboxPaths,
+  type ExternalWorktreeImportBase
+} from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
 import { translate } from '@/i18n/i18n'
 
 export type NewExternalWorktreesInboxActionState = {
@@ -14,7 +17,8 @@ type RepoExternalWorktreeInboxUpdate = Partial<
     | 'importedExternalWorktreePaths'
     | 'externalWorktreeDiscoverySuppressedAt'
   >
->
+> &
+  ExternalWorktreeImportBase
 
 type NewExternalWorktreesInboxActionDeps = {
   projectId: string
@@ -112,11 +116,18 @@ export async function importNewExternalWorktreeInboxPaths(
     args.repo.externalWorktreeInboxBaselinePaths,
     args.worktreePaths
   )
+  const readImportedPaths = rollbackPathList(args.repo.importedExternalWorktreePaths)
+  // Each write names the list it started from, so main applies only its change, never a stale copy.
   await refreshAfterRepoInboxUpdate(
     args,
-    { importedExternalWorktreePaths, externalWorktreeInboxBaselinePaths },
     {
-      importedExternalWorktreePaths: rollbackPathList(args.repo.importedExternalWorktreePaths),
+      importedExternalWorktreePaths,
+      importedExternalWorktreePathsBase: readImportedPaths,
+      externalWorktreeInboxBaselinePaths
+    },
+    {
+      importedExternalWorktreePaths: readImportedPaths,
+      importedExternalWorktreePathsBase: importedExternalWorktreePaths,
       externalWorktreeInboxBaselinePaths: rollbackPathList(
         args.repo.externalWorktreeInboxBaselinePaths
       )

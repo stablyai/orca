@@ -1,5 +1,6 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useMemo } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { rankQuickOpenFilesWithHistory } from '@/components/file-actions/quick-open/quick-open-history-ranking'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
@@ -27,12 +28,12 @@ export function useNativeChatMentionFiles(args: {
   const { query, terminalTabId, structuredWorktreeId } = args
   const enabled = query !== null
   // Closed is the common state, so the tab scan only runs while a token is open.
-  const worktreeId = useAppStore((state) =>
+  const worktreeId = useAppStoreKey('tabsByWorktree', (tabsByWorktree) =>
     enabled
-      ? (structuredWorktreeId ?? findTerminalTabWorktreeId(state.tabsByWorktree, terminalTabId))
+      ? (structuredWorktreeId ?? findTerminalTabWorktreeId(tabsByWorktree, terminalTabId))
       : null
   )
-  const worktreePath = useFileListWorktree(worktreeId)?.path ?? null
+  const worktreePath = workspaceFileRoot(useFileListWorktree(worktreeId))
   const history = useQuickOpenHistory(worktreeId, worktreePath)
   const list = useRuntimeFileListForWorktree({
     enabled,

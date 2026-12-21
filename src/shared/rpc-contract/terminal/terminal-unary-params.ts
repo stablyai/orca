@@ -4,6 +4,7 @@ import { OptionalString, requiredString } from '../rpc-param-primitives'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { SpawnIntentParam, TerminalColorQueryReplyColorsParam } from './agent-session-params'
 import { windowTabStartInputParams } from './window-tab-start-params'
+import { forkParentSessionIdSchema } from '../../workspace-session/workspace-session-sleeping-agents'
 import {
   canonicalizeWindowsShellOverride,
   isSupportedWindowsShellOverride,
@@ -60,7 +61,8 @@ export const TerminalCreateParams = lazyZodSchema(() =>
           .string()
           .min(1)
           .max(32 * 1024)
-          .optional()
+          .optional(),
+        forkParentSessionId: forkParentSessionIdSchema.optional()
       })
       .optional(),
     resumeProviderSession: ResumeProviderSessionParam.optional(),
@@ -81,6 +83,8 @@ export const TerminalCreateParams = lazyZodSchema(() =>
     presentation: z.enum(['background', 'focused']).optional(),
     tabId: OptionalString,
     leafId: OptionalString,
+    // The new tab joins this pane's tab group; unknown here, or dropped by an older host, places as before.
+    callerPaneKey: OptionalString,
     spawnIntent: SpawnIntentParam.optional(),
     shell: WindowsShellOverrideParam.optional(),
     // Local layout-owner window already wrote tabId/leafId to main; main starts its first pane.

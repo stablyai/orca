@@ -9,6 +9,7 @@ import {
 } from '../../shared/connector-bot-telegram-contract'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../bots/profile-state-root'
+import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   CredentialDecryptionError,
@@ -108,6 +109,22 @@ export class TelegramCredentialStore {
       })
       map[saved.telegramBotId] = saved
       await this.writeMap(map)
+      return saved
+    })
+  }
+
+  /** Atomically overwrites an unreadable store with a single validated bot entry. */
+  overwriteWithBot(input: TelegramBotCredentialInput): Promise<TelegramBotCredential> {
+    return this.serialized(async () => {
+      const saved: TelegramBotCredential = TelegramBotCredentialSchema.parse({
+        ...input,
+        updatedAt: input.updatedAt ?? new Date().toISOString()
+      })
+      await writeSealedConnectorCredentials(
+        'Telegram',
+        this.filePath,
+        JSON.stringify({ version: 1, bots: { [saved.telegramBotId]: saved } })
+      )
       return saved
     })
   }

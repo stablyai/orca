@@ -18,6 +18,17 @@ export function listTaskSourceRepos<T extends TaskRepo>(
   return getTaskProjectPickerGroups(selected).map((group) => group.repo)
 }
 
+export function selectGitLabTodoSourceRepo<T extends TaskRepo>(
+  repos: readonly T[],
+  selectedId: string | null | undefined
+): T | undefined {
+  // Keep a missing explicit source from silently falling through to another account.
+  if (selectedId) {
+    return repos.find((repo) => isHostedTaskRepo(repo) && repo.id === selectedId)
+  }
+  return listTaskSourceRepos(repos, new Set())[0]
+}
+
 // Empty selection means all repos; removing all stale selections must widen the filter rather than hide every row.
 export function reconcileRepoSelection(
   repos: readonly TaskRepo[],
