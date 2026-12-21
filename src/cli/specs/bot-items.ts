@@ -90,7 +90,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: [
       ...ITEM_NOTES,
-      '--file attaches a file to the comment (repeat it): screenshots show as images your owner can open, other files (logs, PDF, HTML) as files. Up to 20 images and 10 other files, 50 MB each; one unreadable file posts nothing.',
+      '--file attaches a file to the comment (repeat it): screenshots show as images your owner can open, other files (logs, PDF, HTML) as files. Up to 20 images and 10 other files, 100 MB each; one unreadable file posts nothing.',
       "Allowed in any status, closed included. Put worker results here, not in chat. You can also comment on an item you made for another bot with --for: it goes to that item's chat as your request, carrying whom your turn is for."
     ]
   },

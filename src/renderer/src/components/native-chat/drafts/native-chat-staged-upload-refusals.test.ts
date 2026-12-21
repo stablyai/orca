@@ -106,7 +106,7 @@ describe('native chat intake refusals & upload failures', () => {
       onDismissOverflow: () => dismissOverflowIntakeRefusals(SCOPE)
     })
     expect(three.map((n) => n.text)).toEqual([
-      'demo-recording.mov is too large (max 50 MB)',
+      'demo-recording.mov is too large (max 100 MB)',
       "design-notes.pdf can't be found",
       "Can't read server-logs.zip"
     ])
