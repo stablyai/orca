@@ -10,11 +10,12 @@ import { resolveOpenCodeConfigDirectory } from '../../../../shared/agent-launch/
 import { getDefaultPiAgentDir } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { __resetShellStartupEnvCache } from '../../../pty/shell-startup/shell-startup-env'
 import {
+  afterAgentHookDecision,
   agentHookHostSettings,
   agentHookTransportEnabled,
   ptyHookSettings
 } from '../../../agent-hooks/installation/agent-hook-host-settings'
-import { refreshOpenCodeStatusPluginsAfterAdmission } from '../../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
+import { refreshInstalledOpenCodeStatusPlugins } from '../../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import type { LocalPtyProviderOptions } from '../../../providers/local-pty/local-pty-provider-types'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
@@ -116,7 +117,15 @@ describe('local plugin selection', () => {
   })
 
   function selected(
-    ...selectedHookIds: ('opencode' | 'opencode2' | 'pi' | 'omp' | 'prime-agent' | 'mimo-code')[]
+    ...selectedHookIds: (
+      | 'claude'
+      | 'opencode'
+      | 'opencode2'
+      | 'pi'
+      | 'omp'
+      | 'prime-agent'
+      | 'mimo-code'
+    )[]
   ): GlobalSettings {
     return {
       ...getDefaultSettings(tempHome),
@@ -241,7 +250,7 @@ describe('local plugin selection', () => {
         writeFixture(join(userData, 'opencode-config-overlays'), 'not a directory')
       }
       let current = waiting
-      const refresh = refreshOpenCodeStatusPluginsAfterAdmission(
+      const refresh = afterAgentHookDecision(
         {
           getSettings: () => current,
           isWritesFrozen: () => false,
@@ -250,7 +259,7 @@ describe('local plugin selection', () => {
             return () => listeners.delete(listener)
           }
         },
-        null
+        refreshInstalledOpenCodeStatusPlugins
       )
       expect(files()).toEqual([false, false])
       current = broken ? selected('opencode', 'opencode2') : selected('opencode2')
@@ -273,6 +282,21 @@ describe('local plugin selection', () => {
       expect(files()).toEqual([true, false])
     }
   )
+
+  it('requires Claude eligibility at preparation and assembly before supplying its plugin', () => {
+    const enabled = selected('claude')
+    const disabled = selected('pi')
+    const plugin = (before: GlobalSettings, after: GlobalSettings) => {
+      let current = before
+      const hooks = ptyHookSettings(() => current, false)
+      current = after
+      return launch(after, { launchAgent: 'claude', launchCommand: 'claude', ...hooks.options() })
+        .ORCA_CLAUDE_HOOK_PLUGIN_DIR
+    }
+    expect(plugin(disabled, enabled)).toBeUndefined()
+    expect(plugin(enabled, disabled)).toBeUndefined()
+    assertInsideRoot(plugin(enabled, enabled))
+  })
 
   it('uses the same selection for daemon and in-process launches', async () => {
     class FixtureProvider extends LocalPtyProvider {
