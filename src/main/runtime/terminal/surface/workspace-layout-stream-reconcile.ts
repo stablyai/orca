@@ -113,6 +113,9 @@ export function reconcileWorkspaceLayoutStream(args: {
   } catch (error) {
     // Local shown state already advanced. Deliver it even when remote projection fails.
     publish([])
+    if (reproject) {
+      args.windowPool.flushPendingEditorDrafts()
+    }
     throw error
   }
   publish(remoteWorkspaces)
@@ -158,9 +161,7 @@ export function runLayoutStreamFlushPass(args: {
     args.projection.forgetPartitions(true)
     args.remotePool.markRecheckAll()
     args.logFailure('projection', error)
-    if (args.remoteDirty.recheckAll) {
-      args.remotePool.invalidate()
-    }
+    args.remotePool.invalidate()
     return true
   }
 }
