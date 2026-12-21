@@ -118,13 +118,11 @@ export abstract class SessionProcessInspection {
 
   async prepareInput(): Promise<void> {
     assertSessionInputOpen(this)
-    if (this.isAlive) {
-      await this.focusReport.prepareInput(this.recoveryBarrier.focusReportingArming, (data) => {
-        this.subprocess.write(data)
-        assertSessionInputOpen(this)
-      })
+    await this.focusReport.prepareInput(this.recoveryBarrier.focusReportingArming, (data) => {
+      this.subprocess.write(data)
       assertSessionInputOpen(this)
-    }
+    })
+    assertSessionInputOpen(this)
   }
 
   protected noteOutput(): void {

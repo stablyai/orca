@@ -1,4 +1,4 @@
-import { SessionInputClosedError } from '../protocol/daemon-errors'
+import { SessionInputClosedError, SessionNotFoundError } from '../protocol/daemon-errors'
 import type { Session } from './session'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import type { CreateOrAttachOptions } from '../terminal-host/terminal-host-create-contract'
@@ -50,6 +50,9 @@ export function isSessionInputClosed(session: SessionInputOwner): boolean {
 }
 
 export function assertSessionInputOpen(session: SessionInputOwner): void {
+  if (!session.isAlive) {
+    throw new SessionNotFoundError(session.sessionId)
+  }
   if (isSessionInputClosed(session)) {
     throw new SessionInputClosedError(session.sessionId)
   }

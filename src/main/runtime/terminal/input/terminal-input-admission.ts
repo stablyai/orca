@@ -4,6 +4,7 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 
 export type TerminalInputSource = 'desktop' | 'programmatic' | 'mobile' | 'legacy'
 export class TerminalInputPausedError extends Error {}
+export class TerminalInputPreparationError extends Error {}
 
 type InputDriver = Pick<OrcaRuntimeService, 'getDriver'>
 
@@ -81,7 +82,7 @@ export function createTerminalWriteGuards(
         } catch (cause) {
           assertCurrent(ptyId)
           // Only a focus report may have reached the PTY; the keyboard bytes were never dispatched.
-          throw new Error('terminal_not_writable', { cause })
+          throw new TerminalInputPreparationError('terminal_not_writable', { cause })
         }
       }
       assertCurrent(ptyId)
