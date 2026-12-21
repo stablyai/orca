@@ -5,7 +5,6 @@ import type { MacosUpgradeSupport } from '../../shared/updater/requirements/maco
 import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
 import type { MacCapturedDigitRowChord } from '../../shared/keybindings/macos-symbolic-hotkeys'
 import type { MarkdownDocument } from '../../shared/file-listing/file-document'
-import type { WriteTerminalRenderDesyncEvidenceArgs } from '../../shared/terminal/diagnostics/terminal-render-desync-evidence'
 import {
   KEYBOARD_LAYOUT_CHANGED_CHANNEL,
   type KeyboardLayoutChangeEvent
@@ -133,7 +132,5 @@ export const appApi = {
   pickFloatingMarkdownDocument: (): Promise<MarkdownDocument | null> =>
     ipcRenderer.invoke('app:pickFloatingMarkdownDocument'),
   pickFloatingWorkspaceDirectory: (): Promise<string | null> =>
-    ipcRenderer.invoke('app:pickFloatingWorkspaceDirectory'),
-  writeTerminalRenderDesyncEvidence: (args: WriteTerminalRenderDesyncEvidenceArgs) =>
-    ipcRenderer.invoke('terminal:writeRenderDesyncEvidence', args)
+    ipcRenderer.invoke('app:pickFloatingWorkspaceDirectory')
 } satisfies PreloadApi['app']
