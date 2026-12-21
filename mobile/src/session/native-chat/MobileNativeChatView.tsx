@@ -1,3 +1,4 @@
+import { isBotGroupMemberSession } from '../../../../src/shared/bots/bot-group'
 import { useMobileBotUpdateList } from './transcript/projection/use-mobile-bot-update-list'
 import { MobileBotFirstScreen, useMobileBotFirstScreen } from './MobileBotFirstScreen'
 import { MobileBotCardSendContext } from './transcript/bot-cards/mobile-bot-card-host'
@@ -196,14 +197,13 @@ export function MobileNativeChatView({
     async (...send: Parameters<typeof onSend>): Promise<boolean> => {
       // Retire the previous notice before this action can report a new one.
       onClearSendError?.()
-      const accepted = await offlineQueue.send(...send)
-      if (!accepted) {
+      if (isBotGroupMemberSession(sessionId) || !(await offlineQueue.send(...send))) {
         return false
       }
       jumpToTail()
       return true
     },
-    [offlineQueue.send, onClearSendError, jumpToTail]
+    [sessionId, offlineQueue.send, onClearSendError, jumpToTail]
   )
 
   // A bot card's answer: a card answer on hosts that take one, else typed.
@@ -337,10 +337,9 @@ export function MobileNativeChatView({
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
-          draftKey={draftKey}
+          {...{ draftKey, sessionId, sendSurfaceId }}
           onChangeText={onComposerTextChange}
           onSend={handleSend}
-          sendSurfaceId={sendSurfaceId}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
           {...{ agent, sessionOptions, contextUsage }}

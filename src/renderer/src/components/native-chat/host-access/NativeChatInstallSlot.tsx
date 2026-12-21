@@ -1,3 +1,4 @@
+import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -74,7 +75,9 @@ export function useNativeChatInstallSlot(
   const unavailableHint =
     slot.kind === 'install'
       ? managedRuntimeInstallCard(slot.state, agentLabel, slot.layout, undefined, t).title
-      : undefined
+      : isBotGroupMemberSession(props.sessionId)
+        ? t('components.native-chat.groupMember.sendInRoom', 'Send messages in the group chat.')
+        : undefined
   return {
     agent: installAgent,
     agentLabel,
