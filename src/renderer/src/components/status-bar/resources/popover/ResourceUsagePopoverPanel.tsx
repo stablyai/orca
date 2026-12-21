@@ -148,6 +148,7 @@ export function ResourceUsagePopoverPanel({
                 {
                   ownerSplit,
                   hostTotalMemory: resourceSnapshot?.host.totalMemory,
+                  programs: resourceSnapshot?.programs,
                   commitBadgeLabel,
                   commitToneClass,
                   agentsUnknown: controller.agentsUnknown,

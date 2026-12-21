@@ -29760,7 +29760,15 @@
     "cleanupLocalOnly": "Cleanup shows {{host}} only",
     "showMachine": "Show {{host}}",
     "killAllLocalSessionsMenu": "Kill all local sessions…",
-    "unknownValue": "Unknown"
+    "unknownValue": "Unknown",
+    "programs": {
+      "title": "Largest programs in terminals and chats",
+      "hint": "Each agent session starts its own copy of the MCP servers it loads, so a server enabled for every project runs once per session.",
+      "processes_one": "{{count}} process",
+      "processes_other": "{{count}} processes",
+      "sessions_one": "{{count}} session",
+      "sessions_other": "{{count}} sessions"
+    }
   },
   "browserExtensions": {
     "permission": {

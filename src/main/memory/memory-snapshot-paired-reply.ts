@@ -135,6 +135,8 @@ export function toPairedMemoryReply(
     agentProcesses: _agentProcesses,
     processCommitMetric: _metric,
     totalPrivateMemory: _private,
+    // Counts chats' processes too, so it would not match the terminal-only rows.
+    programs: _programs,
     ...base
   } = snapshot
   const terminalUsage = new Map(

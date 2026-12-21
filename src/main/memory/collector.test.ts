@@ -18,7 +18,8 @@ vi.mock('../../shared/app-lifecycle/app-environment', () => ({
 }))
 vi.mock('../bots/team-share/team-sharing-switch', () => ({ teamSharingOn: () => true }))
 vi.mock('./host-process-index', () => ({
-  enumerateHostProcesses: () => Promise.resolve(hostProcessMock.index)
+  enumerateHostProcesses: () => Promise.resolve(hostProcessMock.index),
+  readExecutableNames: () => Promise.resolve()
 }))
 vi.mock('./host-memory', () => ({
   collectHostMemory: () =>

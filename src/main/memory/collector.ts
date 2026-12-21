@@ -10,8 +10,9 @@ import { countPtysWithoutPid, partitionRegisteredPtys, type PtyRegistration } fr
 import { TeammateUsage } from './teammate-resource-usage'
 import { collectHostMemory } from './host-memory'
 import { readElectronAppMetrics } from './electron-app-metrics'
-import { enumerateHostProcesses } from './host-process-index'
+import { enumerateHostProcesses, readExecutableNames } from './host-process-index'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
+import { nameVersionedExecutables, summarizeProgramMemory } from './program-memory'
 import {
   agentRegistrationMark,
   hasAgentProcessRegistrations,
@@ -88,7 +89,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
   const [processIndex, host] = await Promise.all([
-    enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
+    enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations(), withNames: true }),
     collectHostMemory()
   ])
   // Orca itself is always running, so an empty process table means the ps/CIM sweep failed.
@@ -187,6 +188,8 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   terminals.privateMemory += orphan.privateMemory
 
   const agents: RowTotals = { cpu: 0, memory: 0, privateMemory: 0 }
+  // The owner's terminal and chat trees, whose processes the program breakdown groups by name.
+  const ownerSessionRows: ProcRow[][] = ptyTrees.map(({ rows }) => rows)
   // Terminal-only usage of workspaces that also have chats, as paired clients have always seen it.
   const terminalUsage = new Map<string, RowTotals>()
   let hasChatOnlyRows = false
@@ -198,6 +201,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     if (agentSessionId !== null && chat && teammates.takeChat(agentSessionId, chat, rowTotals)) {
       continue
     }
+    ownerSessionRows.push(rows)
     const usage = usageOf(rowTotals, hasPrivateMemory)
     addUsage(agents, usage)
     if (agentSessionId !== null && chat) {
@@ -220,6 +224,12 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
       })
     }
   }
+
+  // Linux names come from /proc/<pid>/exe, read only for these processes rather than the whole host.
+  const ownerProcesses = ownerSessionRows.flat()
+  await readExecutableNames(ownerProcesses)
+  await nameVersionedExecutables(ownerProcesses)
+  const programs = summarizeProgramMemory(ownerSessionRows)
 
   const bucketList: WorktreeMemoryBucket[] = [...worktreeBuckets.values()]
   if (orphan.sessions.length > 0) {
@@ -259,6 +269,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     ...(asPaired ? {} : { agentProcesses }),
     ...(teammateRows ? { teammates: teammateRows } : {}),
     ...(hasBrowserProcesses ? { browserProcesses } : {}),
+    ...(programs.length > 0 ? { programs } : {}),
     host,
     processMemoryMetric: processIndex.memoryMetric,
     ...snapshotCommitFields(

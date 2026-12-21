@@ -83,6 +83,60 @@ export const overRamUsage = defineFixture({
     })
 })
 
+// Thirteen agent sessions, each running the same two MCP servers under node.
+const repeatedHelperPrograms = [
+  { name: 'node', processes: 39, sessions: 13, memory: Math.round(4.3 * GiB) },
+  { name: 'claude', processes: 13, sessions: 13, memory: Math.round(2 * GiB) },
+  { name: 'python', processes: 3, sessions: 2, memory: Math.round(96 * MiB) }
+]
+
+export const programBreakdown = defineFixture({
+  width: 448,
+  render: () =>
+    renderResourceUsageSummary({
+      ownerSplit: typicalOwnerSplit,
+      hostTotalMemory: HOST_36_GB,
+      programs: repeatedHelperPrograms,
+      commitBadgeLabel: null,
+      commitToneClass: null
+    })
+})
+
+/** Focusing the heading opens the hint that explains why helpers repeat per session. */
+export const programBreakdownHint = defineFixture({
+  width: 448,
+  render: () =>
+    renderResourceUsageSummary({
+      ownerSplit: typicalOwnerSplit,
+      hostTotalMemory: HOST_36_GB,
+      programs: repeatedHelperPrograms,
+      commitBadgeLabel: null,
+      commitToneClass: null
+    }),
+  interact: async (frame) => {
+    const heading = frame.querySelector<HTMLElement>('span[tabindex="0"]')
+    heading?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+    heading?.focus()
+    // The shared tooltip opens after a 600 ms delay.
+    await new Promise((resolve) => setTimeout(resolve, 900))
+  }
+})
+
+export const narrowProgramBreakdown = defineFixture({
+  width: 352,
+  render: () =>
+    renderResourceUsageSummary({
+      ownerSplit: typicalOwnerSplit,
+      hostTotalMemory: HOST_36_GB,
+      programs: [
+        ...repeatedHelperPrograms.slice(0, 2),
+        { name: 'a-very-long-helper-executable-name', processes: 1, sessions: 1, memory: 512 * MiB }
+      ],
+      commitBadgeLabel: null,
+      commitToneClass: null
+    })
+})
+
 export const narrowLongLabels = defineFixture({
   // The fixture frame adds 16px on each side of the 320px summary.
   width: 352,

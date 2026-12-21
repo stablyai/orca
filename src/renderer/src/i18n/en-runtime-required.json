@@ -3593,6 +3593,12 @@
     },
     "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
     "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
+    "programs": {
+      "processes_one": "{{count}} process",
+      "processes_other": "{{count}} processes",
+      "sessions_one": "{{count}} session",
+      "sessions_other": "{{count}} sessions"
+    },
     "pty": {
       "count_one": "{{count}} PTY",
       "count_other": "{{count}} PTYs",
