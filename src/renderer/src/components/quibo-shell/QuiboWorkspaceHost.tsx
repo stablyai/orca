@@ -29,8 +29,8 @@ type QuiboWorkspaceHostProps = {
 }
 
 export function QuiboWorkspaceHost(_props: QuiboWorkspaceHostProps): React.JSX.Element {
-  const terminalSlot = (
-    <TerminalWorkbenchContainer isVisible={true}>
+  const renderTerminalSlot = (isVisible: boolean): React.JSX.Element => (
+    <TerminalWorkbenchContainer isVisible={isVisible}>
       <Suspense fallback={null}>
         <Terminal />
       </Suspense>
@@ -49,7 +49,7 @@ export function QuiboWorkspaceHost(_props: QuiboWorkspaceHostProps): React.JSX.E
 
   return (
     <QuiboShell
-      terminalSlot={terminalSlot}
+      renderTerminalSlot={renderTerminalSlot}
       automationsSlot={automationsSlot}
       settingsSlot={settingsSlot}
     />

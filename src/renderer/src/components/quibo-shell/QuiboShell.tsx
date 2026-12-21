@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { QuiboProjectSummary } from '../../../../shared/quibo/control-room-types'
+import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { QuiboAgentsView, type QuiboSessionTab } from './QuiboAgentsView'
 import { QuiboControlRoomHome } from './QuiboControlRoomHome'
 import { QuiboNeedsYouView } from './QuiboNeedsYouView'
@@ -10,7 +11,7 @@ import { QuiboOrgRail } from './QuiboOrgRail'
 import { QuiboSidebar } from './QuiboSidebar'
 import { QuiboStatusBar } from './QuiboStatusBar'
 import { useNotionTaskList } from '../task-page/notion/use-notion-tasks'
-import type { QuiboSprintCounts } from './quibo-shell-types'
+import type { QuiboSectionId, QuiboSprintCounts } from './quibo-shell-types'
 import { QuiboTasksView } from './QuiboTasksView'
 import { QuiboTopBar } from './QuiboTopBar'
 import { useQuiboShellState } from './use-quibo-shell-state'
@@ -20,14 +21,30 @@ function isHomeFolderRepo(name: string): boolean {
   return /^home([\s-]+[\w-]+)?$/i.test(name.trim())
 }
 
+function sectionToTopLevelView(section: QuiboSectionId): TopLevelView {
+  if (section === 'agents') {
+    return 'terminal'
+  }
+  if (section === 'tasks') {
+    return 'tasks'
+  }
+  if (section === 'automations') {
+    return 'automations'
+  }
+  if (section === 'settings') {
+    return 'settings'
+  }
+  return 'activity'
+}
+
 type QuiboShellProps = {
-  terminalSlot: React.ReactNode
+  renderTerminalSlot: (isVisible: boolean) => React.ReactNode
   automationsSlot: React.ReactNode
   settingsSlot: React.ReactNode
 }
 
 export function QuiboShell({
-  terminalSlot,
+  renderTerminalSlot,
   automationsSlot,
   settingsSlot
 }: QuiboShellProps): React.JSX.Element {
@@ -155,17 +172,36 @@ export function QuiboShell({
     handleSelectSession
   ])
 
-  // Agents hosts the workspace terminal: make sure a live session is active there.
+  const agentsVisible = !state.orgsError && state.section === 'agents'
+
+  // Keep the underlying workspace view in sync so Terminal sees clean hidden -> visible transitions.
   useEffect(() => {
-    if (state.section !== 'agents') {
+    appStoreActions.setActiveView(agentsVisible ? 'terminal' : sectionToTopLevelView(state.section))
+    if (!agentsVisible) {
       return
     }
-    appStoreActions.setActiveView('terminal')
     const first = sessionTabs[0]
     if (first && !sessionTabs.some((t) => t.id === activeWorktreeId)) {
       appStoreActions.setActiveWorktree(first.id)
     }
-  }, [state.section, sessionTabs, activeWorktreeId])
+  }, [agentsVisible, state.section, sessionTabs, activeWorktreeId])
+
+  // Trigger a fit/paint pass after Agents becomes visible so xterm paints immediately on first open.
+  useEffect(() => {
+    if (!agentsVisible) {
+      return
+    }
+    let frame2 = 0
+    const frame1 = window.requestAnimationFrame(() => {
+      frame2 = window.requestAnimationFrame(() => {
+        window.dispatchEvent(new Event('resize'))
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(frame1)
+      window.cancelAnimationFrame(frame2)
+    }
+  }, [agentsVisible, activeWorktreeId])
 
   const runningAgentsCount = Math.max(state.activeOrg?.runningAgentsCount ?? 0, sessionTabs.length)
 
@@ -356,7 +392,15 @@ export function QuiboShell({
               onOpenExternal={handleOpenExternal}
               onRefreshEngine={() => void state.refreshAll()}
             />
-          ) : state.section === 'agents' ? (
+          ) : state.section === 'agents' ? null : state.section === 'automations' ? (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{automationsSlot}</div>
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{settingsSlot}</div>
+          )}
+          <div
+            className={agentsVisible ? 'flex min-h-0 flex-1 overflow-hidden' : 'hidden'}
+            aria-hidden={!agentsVisible}
+          >
             <QuiboAgentsView
               activeComputer={state.activeComputer}
               activeOrg={state.activeOrg}
@@ -365,13 +409,9 @@ export function QuiboShell({
               onSelectSession={handleSelectSession}
               onNewSession={handleNewSession}
               onNavigate={state.setSection}
-              terminalSlot={terminalSlot}
+              terminalSlot={renderTerminalSlot(agentsVisible && sessionTabs.length > 0)}
             />
-          ) : state.section === 'automations' ? (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{automationsSlot}</div>
-          ) : (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{settingsSlot}</div>
-          )}
+          </div>
         </main>
       </div>
 

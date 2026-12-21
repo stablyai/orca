@@ -121,9 +121,14 @@ export function QuiboAgentsView({
                 Start Claude session
               </button>
             </div>
-          ) : (
-            terminalSlot
-          )}
+          ) : null}
+          <div
+            className={
+              sessionTabs.length === 0 ? 'hidden' : 'flex min-h-0 flex-1 flex-col overflow-hidden'
+            }
+          >
+            {terminalSlot}
+          </div>
         </div>
       </div>
 
