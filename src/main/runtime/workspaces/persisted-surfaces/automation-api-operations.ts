@@ -24,6 +24,7 @@ import type { MoveRunChat } from '../../../automations/run-history/run-writer'
 import type { RuntimeAutomationController } from '../../integrations/automations/runtime-automation-controller'
 import type { RuntimeAutomationBatchUpdate } from '../../integrations/automations/runtime-automation-batch-update'
 import type { AutomationBatchUpdateResult } from '../../../persistence/scheduling-automations/automation-definition-update'
+import type { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport as StructuredSessionCreateSupport } from '../../session-tabs/chat/structured-session-create-support'
 import { OrcaRuntimeWithCrewOperations } from './crew-operations'
 
 /** A desktop scheduler made with the bot subsystems; it holds the IPC's probe lease until then. */
@@ -33,6 +34,9 @@ type DeferredAutomationScheduler = Pick<AutomationService, 'externalProbePriorit
 
 export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntimeWithCrewOperations {
   abstract notifyAutomationsChanged(payload?: AutomationsChangedPayload): void
+  abstract getStructuredAgentSessionCreateSupport(
+    ...args: Parameters<StructuredSessionCreateSupport['getStructuredAgentSessionCreateSupport']>
+  ): ReturnType<StructuredSessionCreateSupport['getStructuredAgentSessionCreateSupport']>
 
   private deferredAutomations: DeferredAutomationScheduler | null = null
 
@@ -135,15 +139,32 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     beforeWrite?: () => void,
     pendingOfferBotId?: string
   ): Promise<Automation> {
-    return this.withAutomationProbePriority(() =>
-      this.automation
-        .create(input, destination, beforeWrite, pendingOfferBotId)
-        .then((automation) => {
-          const selector = this.automationChangeSelector(automation.id)
-          this.publishAutomationDefinitionChange(selector, selector)
-          return automation
-        })
-    )
+    return this.withAutomationProbePriority(async () => {
+      let createInput = input
+      if (!input.bot && this.store) {
+        const { withDefaultAutomationLaunchSetup } =
+          await import('../../integrations/automations/runtime-automation-default-surface')
+        createInput = await withDefaultAutomationLaunchSetup(
+          this.store,
+          {
+            showRepo: (selector) => this.showRepo(selector),
+            showManagedWorktree: (selector, hostId) => this.showManagedWorktree(selector, hostId),
+            getStructuredAgentSessionCreateSupport: (place, agent, options) =>
+              this.getStructuredAgentSessionCreateSupport(place, agent, options)
+          },
+          input
+        )
+      }
+      const automation = await this.automation.create(
+        createInput,
+        destination,
+        beforeWrite,
+        pendingOfferBotId
+      )
+      const selector = this.automationChangeSelector(automation.id)
+      this.publishAutomationDefinitionChange(selector, selector)
+      return automation
+    })
   }
 
   updateAutomation(
