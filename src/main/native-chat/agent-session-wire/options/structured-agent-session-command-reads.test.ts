@@ -125,4 +125,67 @@ describe('createStructuredAgentSessionCommandReads', () => {
       commandsPending: false
     })
   })
+
+  it('routes an overlapping at-rest to live transition through refreshCommands and keeps commandsPending: true', async () => {
+    vi.useFakeTimers()
+    let liveCommands: AgentSessionSlashCommand[] | undefined
+    let finishRefresh!: () => void
+    const refreshCommands = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishRefresh = resolve
+        })
+    )
+    const reads = createStructuredAgentSessionCommandReads(
+      () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: command reads touch only adapter.readCommands, adapter.refreshCommands, adapter.atRestCommands and store.getRecord.
+        ({
+          adapter: {
+            readCommands: () => liveCommands,
+            refreshCommands,
+            atRestCommands: {
+              read: () => undefined,
+              settled: async () => {
+                liveCommands = [
+                  { name: 'clear', kind: 'command' },
+                  {
+                    name: 'team-skills:',
+                    kind: 'skill',
+                    description: MCP_SKILL_NOTICES.connecting,
+                    unavailableReason: MCP_SKILL_NOTICES.connecting,
+                    mcp: true
+                  }
+                ]
+                return [{ name: 'clear', kind: 'command' }]
+              },
+              snapshot: () => ({
+                commands: [{ name: 'clear', kind: 'command' }],
+                commandsPending: false
+              }),
+              onChange: () => () => {}
+            }
+          },
+          store: { getRecord: () => ({ sessionId: 'session-1' }) }
+        }) as unknown as Pick<StructuredAgentSessionHostDeps, 'adapter' | 'store'>
+    )
+
+    const resultPromise = reads.settled('session-1', true)
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(refreshCommands).toHaveBeenCalledWith('session-1')
+    expect(await resultPromise).toEqual({
+      commands: [
+        { name: 'clear', kind: 'command' },
+        {
+          name: 'team-skills:',
+          kind: 'skill',
+          description: MCP_SKILL_NOTICES.connecting,
+          unavailableReason: MCP_SKILL_NOTICES.connecting,
+          mcp: true
+        }
+      ],
+      commandsPending: true
+    })
+    finishRefresh()
+    await Promise.resolve()
+  })
 })

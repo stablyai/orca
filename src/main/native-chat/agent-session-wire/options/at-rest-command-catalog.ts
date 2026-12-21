@@ -6,10 +6,8 @@ import type {
   AtRestCommandChange,
   StructuredAgentSessionAtRestCommands
 } from './structured-agent-session-at-rest-commands'
-import { atRestCommandContextReady } from './at-rest-command-context'
-import { stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { prepareAtRestScanContext, trackAtRestPendingWork } from './at-rest-command-pending'
 import {
   type AtRestCommandStamped,
   rescanIfStampChanged,
@@ -35,6 +33,9 @@ type Entry = {
   generation: number
   commands?: AgentSessionSlashCommand[]
   fromAgent?: boolean
+  needsExplicitRescan?: boolean
+  pending?: boolean
+  pendingWork?: Promise<boolean>
   /** Failures age the retained answer for earlier retry. */
   scannedAt: number
   failures: number
@@ -97,7 +98,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     const entry = this.source.accepts(record) ? this.entries.get(this.key(record)) : undefined
     return {
       commands: entry?.commands,
-      commandsPending: entry?.scanning ?? false,
+      commandsPending: (entry?.scanning ?? false) || (entry?.pending ?? false),
       retryableFailure:
         entry !== undefined &&
         !entry.scanning &&
@@ -151,12 +152,14 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
 
   // Folder pins and accounts can expose different skills.
   private key(record: AgentSessionRecord): string {
+    const scope = this.source.cacheScope?.(record)
     return JSON.stringify([
       record.provider,
       // A selected account changes through retireContext, not per chat.
       this.source.resolveAccountHome ? null : record.accountHome,
       record.location.workspaceId,
-      agentSessionPinnedLaunchDirectory(record)
+      agentSessionPinnedLaunchDirectory(record),
+      ...(scope === undefined ? [] : [scope])
     ])
   }
 
@@ -185,7 +188,8 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     if (
       !entry.scanning &&
       (independent || !this.source.requireExplicitRead) &&
-      now - entry.scannedAt >= AT_REST_COMMANDS_TTL_MS
+      (now - entry.scannedAt >= AT_REST_COMMANDS_TTL_MS ||
+        (independent && entry.needsExplicitRescan === true))
     ) {
       this.scanInto(entry, record, independent)
     }
@@ -216,14 +220,16 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     const owns = (): boolean => !this.disposed && this.entries.get(entry.key) === entry
     const isCurrent = (): boolean => owns() && !attempt.signal.aborted
     let staleWhileScanning = false
-    const stale = (): void => {
+    let staleExplicit = false
+    const stale = (explicit = false): void => {
       if (!owns() || entry.demand !== demand) {
         return
       }
       if (entry.scanning) {
         staleWhileScanning = true
+        staleExplicit = staleExplicit || explicit
       } else {
-        this.scanInto(entry, record, false)
+        this.scanInto(entry, record, explicit)
       }
     }
     const timer = setTimeout(
@@ -235,29 +241,17 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       admittedAt ??= this.now()
     }
     entry.scanning = true
+    entry.needsExplicitRescan = false
+    entry.pending = false
+    entry.pendingWork = undefined
     void (async (): Promise<AtRestCommandScan & { stamped?: Entry['stamped'] }> => {
-      const wait = <T>(work: Promise<T>): Promise<T> =>
-        waitForPromiseWithSignal(work, attempt.signal)
-      await wait(Promise.resolve(atRestCommandContextReady()))
-      const cwd =
-        agentSessionPinnedLaunchDirectory(record) ??
-        (await wait(this.source.resolveWorkspacePath(record.location.workspaceId)))
-      const directory = await wait(stat(cwd)).catch((error: unknown) => {
-        if (error && typeof error === 'object' && 'code' in error && isDefinitiveAbsence(error)) {
-          return undefined
-        }
-        throw error
-      })
-      const accountHome =
-        (await wait(Promise.resolve(this.source.resolveAccountHome?.()))) ?? record.accountHome
-      const chat = { ...record, accountHome }
-      attempt.signal.throwIfAborted()
-      if (!directory?.isDirectory()) {
-        if (this.source.missingWorkspaceIsFailure) {
-          throw new Error('Command discovery workspace unavailable')
-        }
+      const context = await prepareAtRestScanContext(this.source, record, attempt.signal)
+      if (!context) {
         return { commands: undefined, fromAgent: false }
       }
+      const { cwd, chat } = context
+      const wait = <T>(work: Promise<T>): Promise<T> =>
+        waitForPromiseWithSignal(work, attempt.signal)
       const stamped = await wait(stampBeforeScan(this.source.stamp, chat, cwd, attempt.signal))
       const answer = await wait(
         this.source.scan(
@@ -268,20 +262,22 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
           attempt.signal,
           admitted,
           demand,
-          stale
+          () => stale(false)
         )
       )
       attempt.signal.throwIfAborted()
       return { ...answer, stamped }
     })()
       .then(
-        ({ commands, fromAgent, stamped }) => {
+        ({ commands, fromAgent, stamped, needsExplicitRescan, pendingUntil }) => {
           if (!isCurrent()) {
             return
           }
           entry.scannedAt = admittedAt ?? this.now()
           entry.failures = 0
           entry.stamped = stamped
+          entry.needsExplicitRescan = needsExplicitRescan === true
+          trackAtRestPendingWork(entry, pendingUntil, owns, () => stale(demand.independent))
           // Refresh settles even when fallback cannot supersede an agent-provided list.
           if (entry.fromAgent && !fromAgent) {
             return
@@ -312,7 +308,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
         entry.scanning = false
         entry.settled.forEach((done) => done())
         if (staleWhileScanning) {
-          stale()
+          stale(staleExplicit)
         }
       })
   }

@@ -49,55 +49,60 @@ export async function resolveClaudeAtRestHttpMcpServers(input: {
   accountHomePath: string
   env: NodeJS.ProcessEnv
   mcpConfigRefused: boolean
+  strictMcpConfig?: boolean
   readOnly: boolean
   hostListFolder?: () => string
 }): Promise<ClaudeAtRestMcpServerTarget[]> {
-  const env = agentAccountHomeEnv('claude', input.record.accountHome, input.env)
-  const normalizedCwd = comparePathKey(input.cwd)
-  const inFolder = (projectPath?: string): boolean =>
-    !projectPath || comparePathKey(projectPath) === normalizedCwd
-  const [ownConfig, ownEntries] = await Promise.all([
-    agentOwnMcpConfig('claude', env, input.cwd),
-    readAgentMcpServers(
-      'claude',
-      { homeDir: homedir(), env, platform: process.platform, forLaunch: true },
-      { projectPath: input.cwd, skipProject: (projectPath) => !inFolder(projectPath) }
-    )
-  ])
-  const winningOwn = new Map<string, AgentMcpConfigServer>()
-  for (const entry of ownEntries) {
-    if (!inFolder(entry.source.projectPath)) {
-      continue
-    }
-    const existing = winningOwn.get(entry.configName)
-    if (!existing || claudeScopePriority(entry) >= claudeScopePriority(existing)) {
-      winningOwn.set(entry.configName, entry)
-    }
-  }
   const targets: ClaudeAtRestMcpServerTarget[] = []
-  for (const entry of winningOwn.values()) {
-    if (
-      entry.source.disabled ||
-      ownConfig.folderDisabled.has(entry.configName) ||
-      !('url' in entry.server) ||
-      !MCP_SKILL_SERVER_NAME.test(entry.configName)
-    ) {
-      continue
-    }
-    targets.push({
-      kind: 'http',
-      server: {
-        name: entry.configName,
-        transport: 'http',
-        url: entry.server.url,
-        headers: entry.server.headers ?? {}
+  let ownTaken = new Set<string>()
+  // --strict-mcp-config excludes Claude's own config servers; never contact them at rest.
+  if (!input.strictMcpConfig) {
+    const env = agentAccountHomeEnv('claude', input.record.accountHome, input.env)
+    const normalizedCwd = comparePathKey(input.cwd)
+    const inFolder = (projectPath?: string): boolean =>
+      !projectPath || comparePathKey(projectPath) === normalizedCwd
+    const [ownConfig, ownEntries] = await Promise.all([
+      agentOwnMcpConfig('claude', env, input.cwd),
+      readAgentMcpServers(
+        'claude',
+        { homeDir: homedir(), env, platform: process.platform, forLaunch: true },
+        { projectPath: input.cwd, skipProject: (projectPath) => !inFolder(projectPath) }
+      )
+    ])
+    ownTaken = new Set([...ownConfig.names, ...ownConfig.folderDisabled])
+    const winningOwn = new Map<string, AgentMcpConfigServer>()
+    for (const entry of ownEntries) {
+      if (!inFolder(entry.source.projectPath)) {
+        continue
       }
-    })
+      const existing = winningOwn.get(entry.configName)
+      if (!existing || claudeScopePriority(entry) >= claudeScopePriority(existing)) {
+        winningOwn.set(entry.configName, entry)
+      }
+    }
+    for (const entry of winningOwn.values()) {
+      if (
+        entry.source.disabled ||
+        ownConfig.folderDisabled.has(entry.configName) ||
+        !('url' in entry.server) ||
+        !MCP_SKILL_SERVER_NAME.test(entry.configName)
+      ) {
+        continue
+      }
+      targets.push({
+        kind: 'http',
+        server: {
+          name: entry.configName,
+          transport: 'http',
+          url: entry.server.url,
+          headers: entry.server.headers ?? {}
+        }
+      })
+    }
   }
   if (input.readOnly || input.mcpConfigRefused || isMcpAgentBlocked('claude')) {
     return targets
   }
-  const ownTaken = new Set([...ownConfig.names, ...ownConfig.folderDisabled])
   const folder = (input.hostListFolder ?? mcpHostListFolder)()
   const { entries } = await mcpServerEntriesForLaunch(
     'claude',

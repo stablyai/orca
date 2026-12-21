@@ -8,11 +8,17 @@ import type { AtRestCommandStamp } from './at-rest-command-stamp'
 export type AtRestCommandScan = {
   commands: AgentSessionSlashCommand[] | undefined
   fromAgent: boolean
+  /** Passive scan skipped explicit-only enrichment; the next explicit menu open should rescan. */
+  needsExplicitRescan?: boolean
+  /** Background enrichment still running after base commands returned; resolves true to trigger a rescan. */
+  pendingUntil?: Promise<boolean>
 }
 
 export type AtRestCommandSource = {
   /** Other hosts must scan their own folders. */
   accepts: (record: AgentSessionRecord) => boolean
+  /** Optional cache-key discriminator when sessions in the same folder see different commands. */
+  cacheScope?: (record: AgentSessionRecord) => string | undefined
   scan: (
     record: AgentSessionRecord,
     cwd: string,

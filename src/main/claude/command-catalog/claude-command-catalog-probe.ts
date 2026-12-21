@@ -6,6 +6,7 @@ import {
 import { ClaudeSlashCommandCatalog } from './claude-slash-command-catalog'
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
 import {
+  CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
   CLAUDE_MCP_CONFIG_FLAG,
   type ClaudeCliFlagSupport,
   type ClaudeCliLaunch
@@ -55,12 +56,17 @@ export function createClaudeCommandCatalogProbe(
 ): ClaudeCommandCatalogProbe {
   return async ({ cwd, accountHomePath, isCurrent, signal, discovery }) => {
     let resolvedLaunch: ClaudeCliLaunch | undefined
+    let strictMcpConfig = false
     const stdout = await runClaudeListing(deps, {
       accountHomePath,
       cwd,
       discovery: async (launch) => {
         resolvedLaunch = launch
-        return (await discovery?.(launch)) ?? []
+        const args = (await discovery?.(launch)) ?? []
+        strictMcpConfig = args.some(
+          (arg) => arg === '--strict-mcp-config' || arg.startsWith('--strict-mcp-config=')
+        )
+        return args
       },
       stdin: CLAUDE_COMMAND_LIST_STDIN,
       site: 'claude-command-catalog-probe',
@@ -84,11 +90,22 @@ export function createClaudeCommandCatalogProbe(
         : null
     const version =
       typeof initRecord?.claude_code_version === 'string' ? initRecord.claude_code_version : null
+    // Read cached or in-flight flag facts only so at-rest discovery never spawns a version probe.
     const [cliSupportFact, mcpConfigFact] =
       cliFlags && resolvedLaunch
         ? await Promise.all([
-            cliFlags.check(CLAUDE_CLIENT_COMPOSED_MCP_SKILLS_FLAG, resolvedLaunch),
-            cliFlags.check(CLAUDE_MCP_CONFIG_FLAG, resolvedLaunch)
+            cliFlags.check(
+              CLAUDE_CLIENT_COMPOSED_MCP_SKILLS_FLAG,
+              resolvedLaunch,
+              CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
+              false
+            ),
+            cliFlags.check(
+              CLAUDE_MCP_CONFIG_FLAG,
+              resolvedLaunch,
+              CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
+              false
+            )
           ])
         : [undefined, undefined]
     return {
@@ -97,6 +114,7 @@ export function createClaudeCommandCatalogProbe(
         version,
         ...(cliSupportFact === 'supported' ? { cliSupportsClientComposed: true } : {}),
         ...(mcpConfigFact === 'unsupported' ? { mcpConfigRefused: true } : {}),
+        ...(strictMcpConfig ? { strictMcpConfig: true } : {}),
         account: initRecord?.account ?? null,
         settings: responses.get(SETTINGS_REQUEST_ID) ?? null,
         ...(resolvedLaunch ? { env: resolvedLaunch.env } : {})

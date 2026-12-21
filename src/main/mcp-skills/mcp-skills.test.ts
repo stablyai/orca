@@ -218,4 +218,54 @@ describe('MCP skills manifest & listing invariants', () => {
     expect(sent.get('accept')).toBe('application/vnd.foo+json, application/json, text/event-stream')
     expect(sent.get('mcp-name')).toBe('skill://a/SKILL.md')
   })
+
+  it('reserves live capacity ahead of background probes, withdraws aborted queued work, and promotes joined live requests', async () => {
+    const started: string[] = []
+    const gates = new Map<string, () => void>()
+    const listings = new McpSkillsListings(async (server) => {
+      started.push(server.name)
+      await new Promise<void>((resolve) => {
+        gates.set(server.name, resolve)
+      })
+      return {
+        request: async () => ({
+          supportedVersions: ['2026-07-28'],
+          capabilities: { resources: {}, extensions: { 'io.modelcontextprotocol/skills': {} } }
+        }),
+        close: () => {}
+      }
+    })
+    const srv = (name: string) => ({ ...HTTP, name })
+
+    const bg1 = listings.list(srv('bg1'), { priority: 'background' })
+    const bg2 = listings.list(srv('bg2'), { priority: 'background' })
+    const abortQueued = new AbortController()
+    const bgAborted = listings.list(srv('bg-aborted'), {
+      priority: 'background',
+      signal: abortQueued.signal
+    })
+    const bgPromoted = listings.list(srv('bg-promoted'), { priority: 'background' })
+
+    // Only 2 background probes run concurrently; bg-aborted and bg-promoted stay queued.
+    expect(started).toEqual(['bg1', 'bg2'])
+
+    // Live request runs immediately using reserved capacity without waiting for background slots.
+    const live1 = listings.list(srv('live1'), { priority: 'live' })
+    expect(started).toEqual(['bg1', 'bg2', 'live1'])
+
+    // Aborting a queued background probe withdraws it so open() is never invoked.
+    abortQueued.abort()
+    expect(await bgAborted).toEqual({ status: 'none' })
+
+    // A live caller joining a queued background probe promotes it ahead of the queue.
+    const promotedJoin = listings.list(srv('bg-promoted'), { priority: 'live' })
+    expect(started).toEqual(['bg1', 'bg2', 'live1', 'bg-promoted'])
+
+    gates.get('bg1')!()
+    gates.get('bg2')!()
+    gates.get('live1')!()
+    gates.get('bg-promoted')!()
+    await Promise.all([bg1, bg2, bgPromoted, live1, promotedJoin])
+    expect(started).not.toContain('bg-aborted')
+  })
 })

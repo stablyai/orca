@@ -54,14 +54,20 @@ export class ClaudeAtRestCommandCatalog extends AtRestCommandCatalog {
         isLegacyAgentSessionAccountHome(record.accountHome),
       resolveWorkspacePath: deps.resolveWorkspacePath,
       ...(deps.resolveAccountHome ? { resolveAccountHome: deps.resolveAccountHome } : {}),
+      ...(deps.mcpSkills?.readOnlySession
+        ? {
+            cacheScope: (record) =>
+              deps.mcpSkills?.readOnlySession?.(record.sessionId) ? 'read-only' : undefined
+          }
+        : {}),
       ...(deps.probe || deps.mcpSkills
         ? {
             stamp: (record, cwd) =>
               claudeAtRestMcpStamp(record, cwd, deps.mcpSkills?.hostListFolder)
           }
         : {}),
-      scan: (record, cwd, isCurrent, _generation, signal, admitted, demand, stale) =>
-        scanClaudeAtRest(deps, probes, record, cwd, isCurrent, signal, admitted, demand, stale),
+      scan: (record, cwd, isCurrent, _generation, signal, admitted, demand) =>
+        scanClaudeAtRest(deps, probes, record, cwd, isCurrent, signal, admitted, demand),
       ...(deps.now ? { now: deps.now } : {})
     })
   }
@@ -75,8 +81,7 @@ async function scanClaudeAtRest(
   isCurrent: () => boolean,
   signal: AbortSignal,
   admitted: () => void,
-  demand: AtRestCommandDemand,
-  stale: () => void
+  demand: AtRestCommandDemand
 ): Promise<AtRestCommandScan> {
   const account = requireLegacyAgentSessionAccountHome(record.accountHome).path
   const { discovery } = deps
@@ -106,22 +111,25 @@ async function scanClaudeAtRest(
     if (probed !== undefined) {
       const baseCommands = Array.isArray(probed) ? probed : probed.commands
       const mcpPolicy = Array.isArray(probed) ? undefined : probed.mcpPolicy
-      let mcpRows: AgentSessionSlashCommand[] = []
       if (mcpPolicy && isCurrent()) {
+        // Only contact configured HTTP MCP servers on explicit `/` demand; passive reads rescan once demanded.
+        if (!demand.independent) {
+          return { commands: baseCommands, fromAgent: true, needsExplicitRescan: true }
+        }
         try {
-          mcpRows = await discoverClaudeAtRestMcpSkills({
+          const mcpResult = await discoverClaudeAtRestMcpSkills({
             record,
             cwd,
             accountHomePath: account,
             policyInputs: mcpPolicy,
             signal,
-            deps: deps.mcpSkills,
-            onLateSkills: () => {
-              if (isCurrent()) {
-                stale()
-              }
-            }
+            deps: deps.mcpSkills
           })
+          return {
+            commands: mergeClaudeMcpSkillRows(baseCommands, mcpResult.rows) ?? baseCommands,
+            fromAgent: true,
+            ...(mcpResult.pendingUntil ? { pendingUntil: mcpResult.pendingUntil } : {})
+          }
         } catch (error) {
           if (signal.aborted || !isCurrent()) {
             return { commands: undefined, fromAgent: false }
@@ -129,10 +137,7 @@ async function scanClaudeAtRest(
           console.warn('[claude] listing at-rest MCP skills failed:', error)
         }
       }
-      return {
-        commands: mergeClaudeMcpSkillRows(baseCommands, mcpRows) ?? baseCommands,
-        fromAgent: true
-      }
+      return { commands: baseCommands, fromAgent: true }
     }
   }
   if (!isCurrent()) {

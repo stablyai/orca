@@ -12,6 +12,7 @@ import { ClaudeAtRestCommandCatalog } from './claude-at-rest-commands'
 import {
   CLAUDE_CLIENT_COMPOSED_MCP_SKILLS_FLAG,
   discoverClaudeAtRestMcpSkills,
+  resolveAtRestClaudePlanReadOptions,
   type ClaudeAtRestMcpPolicyInputs
 } from './claude-at-rest-mcp-skills'
 import { createClaudeCommandCatalogProbe } from './claude-command-catalog-probe'
@@ -36,10 +37,10 @@ let workspace: string
 let accountHome: string
 let hostFolder: string
 
-function claudeRecord(workspaceId = 'ws-1'): AgentSessionRecord {
+function claudeRecord(workspaceId = 'ws-1', sessionId = 'session-at-rest-1'): AgentSessionRecord {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AtRestCommandCatalog and MCP server resolution read only these record fields.
   return {
-    sessionId: 'session-at-rest-1',
+    sessionId,
     provider: 'claude',
     location: { executionHostId: 'local', wslDistro: null, workspaceId },
     accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: accountHome }
@@ -95,6 +96,7 @@ describe('Claude at-rest MCP skills discovery', () => {
     )
 
     let capturedStdin = ''
+    const checkStartProbes: (boolean | undefined)[] = []
     const probedServers: McpSkillsServer[] = []
     const probe = createClaudeCommandCatalogProbe(
       {
@@ -116,8 +118,12 @@ describe('Claude at-rest MCP skills discovery', () => {
         }
       },
       {
-        check: async (flag) =>
-          flag.option === CLAUDE_CLIENT_COMPOSED_MCP_SKILLS_FLAG.option ? 'supported' : 'unknown'
+        check: async (flag, _launch, _budgetMs, startProbe) => {
+          checkStartProbes.push(startProbe)
+          return flag.option === CLAUDE_CLIENT_COMPOSED_MCP_SKILLS_FLAG.option
+            ? 'supported'
+            : 'unknown'
+        }
       }
     )
 
@@ -146,6 +152,7 @@ describe('Claude at-rest MCP skills discovery', () => {
     const commands = await catalog.settled(claudeRecord(), 5_000, true)
     expect(capturedStdin).toContain('"subtype":"initialize"')
     expect(capturedStdin).toContain('"subtype":"get_settings"')
+    expect(checkStartProbes).toEqual([false, false])
     expect(
       probedServers.map((server) => (server.transport === 'http' ? [server.name, server.url] : []))
     ).toEqual([
@@ -251,7 +258,7 @@ describe('Claude at-rest MCP skills discovery', () => {
       ]
     ]
     for (const [policyInputs, planType] of blockedCases) {
-      expect(await runWith(policyInputs, { planType })).toEqual([])
+      expect((await runWith(policyInputs, { planType })).rows).toEqual([])
     }
     expect(listCalls).toBe(0)
 
@@ -263,7 +270,7 @@ describe('Claude at-rest MCP skills discovery', () => {
       },
       { planType: 'enterprise' }
     )
-    expect(enterpriseAllowed.map((row) => row.name)).toEqual([
+    expect(enterpriseAllowed.rows.map((row) => row.name)).toEqual([
       'project-srv:project-srv-skill',
       'host-srv:host-srv-skill'
     ])
@@ -272,7 +279,7 @@ describe('Claude at-rest MCP skills discovery', () => {
       { version: '2.1.248', account: PRO, settings: ALLOW_SETTINGS },
       { planType: 'pro', readOnly: true }
     )
-    expect(readOnlyRows.map((row) => row.name)).toEqual(['project-srv:project-srv-skill'])
+    expect(readOnlyRows.rows.map((row) => row.name)).toEqual(['project-srv:project-srv-skill'])
 
     const refusedHostRows = await runWith(
       {
@@ -283,7 +290,7 @@ describe('Claude at-rest MCP skills discovery', () => {
       },
       { planType: 'pro' }
     )
-    expect(refusedHostRows.map((row) => row.name)).toEqual(['project-srv:project-srv-skill'])
+    expect(refusedHostRows.rows.map((row) => row.name)).toEqual(['project-srv:project-srv-skill'])
 
     // Verify createClaudeCommandCatalogProbe forwards CLAUDE_MCP_CONFIG_FLAG refusal.
     const probe = createClaudeCommandCatalogProbe(
@@ -361,6 +368,7 @@ describe('Claude at-rest MCP skills discovery', () => {
     )
     const duringSlow = await catalog.settled(claudeRecord(), 5_000, true)
     expect(duringSlow?.map((row) => row.name)).toEqual(['clear'])
+    expect(catalog.snapshot(claudeRecord()).commandsPending).toBe(true)
 
     const beforeRelease = changes.length
     releaseSlow()
@@ -370,7 +378,211 @@ describe('Claude at-rest MCP skills discovery', () => {
         'clear',
         'slow-srv:fast-review'
       ])
+      expect(catalog.snapshot(claudeRecord()).commandsPending).toBe(false)
     })
     catalog.dispose()
+  })
+
+  it('clears pending without rescanning when a slow HTTP server finishes with no skills', async () => {
+    await writeFile(
+      join(workspace, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: { 'empty-srv': { type: 'http', url: 'http://127.0.0.1/empty' } }
+      })
+    )
+    let release!: () => void
+    let listCalls = 0
+    const catalog = new ClaudeAtRestCommandCatalog({
+      resolveWorkspacePath: async () => workspace,
+      probe: async () => ({
+        commands: [{ name: 'clear', kind: 'command' }],
+        mcpPolicy: {
+          version: '2.1.248',
+          account: PRO,
+          settings: ALLOW_SETTINGS,
+          env: { CLAUDE_CONFIG_DIR: accountHome }
+        }
+      }),
+      mcpSkills: {
+        hostListFolder: () => hostFolder,
+        readPlanType: async () => 'pro',
+        budgetMs: 25,
+        list: async () => {
+          listCalls += 1
+          await new Promise<void>((resolve) => {
+            release = resolve
+          })
+          return { status: 'none' }
+        }
+      }
+    })
+
+    const initial = await catalog.settled(claudeRecord(), 5_000, true)
+    expect(initial?.map((row) => row.name)).toEqual(['clear'])
+    expect(catalog.snapshot(claudeRecord()).commandsPending).toBe(true)
+    release()
+    await vi.waitFor(() => {
+      expect(catalog.snapshot(claudeRecord()).commandsPending).toBe(false)
+    })
+    expect(listCalls).toBe(1)
+    catalog.dispose()
+  })
+
+  it('skips MCP contact on passive reads and rescans once an explicit menu open arrives', async () => {
+    await writeFile(
+      join(workspace, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: { 'lazy-srv': { type: 'http', url: 'http://127.0.0.1/lazy' } }
+      })
+    )
+    let listCalls = 0
+    const catalog = new ClaudeAtRestCommandCatalog({
+      resolveWorkspacePath: async () => workspace,
+      probe: async () => ({
+        commands: [{ name: 'clear', kind: 'command' }],
+        mcpPolicy: {
+          version: '2.1.248',
+          account: PRO,
+          settings: ALLOW_SETTINGS,
+          env: { CLAUDE_CONFIG_DIR: accountHome }
+        }
+      }),
+      mcpSkills: {
+        hostListFolder: () => hostFolder,
+        readPlanType: async () => 'pro',
+        list: async () => {
+          listCalls += 1
+          return listed(skill('on-demand'))
+        }
+      }
+    })
+
+    catalog.read(claudeRecord())
+    await vi.waitFor(() => {
+      expect(catalog.snapshot(claudeRecord()).commands?.map((row) => row.name)).toEqual(['clear'])
+    })
+    expect(listCalls).toBe(0)
+
+    const demanded = await catalog.settled(claudeRecord(), 5_000, true)
+    expect(listCalls).toBe(1)
+    expect(demanded?.map((row) => row.name)).toEqual(['clear', 'lazy-srv:on-demand'])
+    catalog.dispose()
+  })
+
+  it('separates cache entries by read-only scope in the same workspace', async () => {
+    await writeFile(
+      join(workspace, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: { 'project-srv': { type: 'http', url: 'http://127.0.0.1/project' } }
+      })
+    )
+    await writeFile(
+      join(hostFolder, '.orca', 'bot-tools.json'),
+      JSON.stringify({
+        version: 1,
+        servers: [{ name: 'host-srv', url: 'http://127.0.0.1/host' }]
+      })
+    )
+    const normal = claudeRecord('ws-1', 'normal-session')
+    const readOnly = claudeRecord('ws-1', 'read-only-session')
+    const catalog = new ClaudeAtRestCommandCatalog({
+      resolveWorkspacePath: async () => workspace,
+      probe: async () => ({
+        commands: [{ name: 'clear', kind: 'command' }],
+        mcpPolicy: {
+          version: '2.1.248',
+          account: PRO,
+          settings: ALLOW_SETTINGS,
+          env: { CLAUDE_CONFIG_DIR: accountHome }
+        }
+      }),
+      mcpSkills: {
+        hostListFolder: () => hostFolder,
+        readPlanType: async () => 'pro',
+        readOnlySession: (sessionId) => sessionId === readOnly.sessionId,
+        list: async (server) => listed(skill(`${server.name}-skill`))
+      }
+    })
+
+    const normalCommands = await catalog.settled(normal, 5_000, true)
+    const readOnlyCommands = await catalog.settled(readOnly, 5_000, true)
+    expect(normalCommands?.map((row) => row.name)).toEqual([
+      'clear',
+      'project-srv:project-srv-skill',
+      'host-srv:host-srv-skill'
+    ])
+    expect(readOnlyCommands?.map((row) => row.name)).toEqual([
+      'clear',
+      'project-srv:project-srv-skill'
+    ])
+    catalog.dispose()
+  })
+
+  it('derives managed plan lookup from the unpinned system default and respects --strict-mcp-config', async () => {
+    const home = join(root, 'home')
+    const customSystem = join(root, 'custom-claude')
+    const managedHome = join(root, 'managed-claude')
+    expect(
+      resolveAtRestClaudePlanReadOptions(managedHome, {
+        homeDir: home,
+        systemConfigDir: customSystem
+      })
+    ).toEqual({ managed: true })
+    expect(
+      resolveAtRestClaudePlanReadOptions(customSystem, {
+        homeDir: home,
+        systemConfigDir: customSystem
+      })
+    ).toEqual({ managed: false, systemConfigDir: customSystem })
+    expect(resolveAtRestClaudePlanReadOptions(join(home, '.claude'), { homeDir: home })).toEqual({
+      managed: false
+    })
+
+    await writeFile(
+      join(workspace, '.mcp.json'),
+      JSON.stringify({
+        mcpServers: { 'project-srv': { type: 'http', url: 'http://127.0.0.1/project' } }
+      })
+    )
+    const probe = createClaudeCommandCatalogProbe({
+      resolveCommand: async () => ({ command: 'claude', prefixArgs: [] }),
+      resolveInheritedEnv: async () => ({ CLAUDE_CONFIG_DIR: accountHome }),
+      resolveAuthPolicy: async () => ({ account: 'managed' }),
+      runListing: async () =>
+        [
+          controlFrame('orca-command-discovery', {
+            account: PRO,
+            commands: [{ name: 'clear', description: 'Clear', builtin: true }]
+          }),
+          controlFrame('orca-command-settings', ALLOW_SETTINGS)
+        ].join('\n')
+    })
+    const probed = await probe({
+      cwd: workspace,
+      accountHomePath: accountHome,
+      discovery: async () => ['--strict-mcp-config']
+    })
+    expect(Array.isArray(probed)).toBe(false)
+    if (!Array.isArray(probed)) {
+      expect(probed.mcpPolicy?.strictMcpConfig).toBe(true)
+      const listCalls: string[] = []
+      const result = await discoverClaudeAtRestMcpSkills({
+        record: claudeRecord(),
+        cwd: workspace,
+        accountHomePath: accountHome,
+        policyInputs: { ...probed.mcpPolicy!, version: '2.1.248' },
+        signal: new AbortController().signal,
+        deps: {
+          hostListFolder: () => hostFolder,
+          readPlanType: async () => 'pro',
+          list: async (server) => {
+            listCalls.push(server.name)
+            return listed(skill('should-not-run'))
+          }
+        }
+      })
+      expect(listCalls).toEqual([])
+      expect(result.rows).toEqual([])
+    }
   })
 })

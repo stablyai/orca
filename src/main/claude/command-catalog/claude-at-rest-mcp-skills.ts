@@ -1,14 +1,26 @@
+import { homedir } from 'node:os'
+import { resolve } from 'node:path'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import {
+  isWindowsAbsolutePathLike,
+  normalizeRuntimePathForComparison
+} from '../../../shared/file-access/cross-platform-path'
 import { MCP_SKILL_NOTICES } from '../../../shared/native-chat/input/composer/native-chat-reported-skill'
-import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
+import {
+  readUserClaudeConfigDir,
+  resolveClaudeDefaultHome
+} from '../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { McpSkillsServer } from '../../mcp-skills/mcp-skills-client'
-import { mcpSkillsListings, type McpSkillsListing } from '../../mcp-skills/mcp-skills-listing'
+import {
+  mcpSkillsListings,
+  type McpSkillsListing,
+  type McpSkillsListOptions
+} from '../../mcp-skills/mcp-skills-listing'
 import type { ClaudeCliFlag } from '../cli-capabilities/claude-cli-flag-support'
 import { claudeVersionReaches } from '../cli-capabilities/claude-hook-event-versions'
-import { claudeConfigDirEnvPatch } from '../structured/launch/claude-config-dir-pin'
 import {
   CLIENT_COMPOSED_MIN_VER,
   readClaudePlanTypeForConfigDir
@@ -38,6 +50,7 @@ export type ClaudeAtRestMcpPolicyInputs = {
   version: string | null
   cliSupportsClientComposed?: boolean
   mcpConfigRefused?: boolean
+  strictMcpConfig?: boolean
   account: unknown
   settings: unknown
   env?: Readonly<Record<string, string>>
@@ -51,29 +64,49 @@ export type ClaudeAtRestMcpSkillsDeps = {
     accountHomePath: string
     env: NodeJS.ProcessEnv
     mcpConfigRefused: boolean
+    strictMcpConfig: boolean
     readOnly: boolean
   }) => Promise<ClaudeAtRestMcpServerTarget[]>
   readPlanType?: (
     accountHomePath: string,
     env?: Readonly<Record<string, string>>
   ) => Promise<string | undefined>
-  list?: (server: McpSkillsServer) => Promise<McpSkillsListing>
+  list?: (server: McpSkillsServer, options?: McpSkillsListOptions) => Promise<McpSkillsListing>
   budgetMs?: number
   hostListFolder?: () => string
 }
 
-async function readDefaultAtRestPlanType(
+export type ClaudeAtRestMcpSkillsResult = {
+  rows: AgentSessionSlashCommand[]
+  pendingUntil?: Promise<boolean>
+}
+
+const comparePathKey = (value: string): string =>
+  normalizeRuntimePathForComparison(isWindowsAbsolutePathLike(value) ? value : resolve(value))
+
+/** Derive managed vs system plan lookup from the unpinned system default, never the probe's pinned env. */
+export function resolveAtRestClaudePlanReadOptions(
   accountHomePath: string,
-  env: Readonly<Record<string, string>> | undefined
-): Promise<string | undefined> {
-  const baseEnv = env ?? process.env
-  const pinned = claudeConfigDirEnvPatch(accountHomePath, { env: baseEnv }).CLAUDE_CONFIG_DIR
+  options?: { systemConfigDir?: string; homeDir?: string }
+): { managed: boolean; systemConfigDir?: string } {
+  const defaultHome = resolveClaudeDefaultHome(
+    options?.homeDir ?? homedir(),
+    options?.systemConfigDir
+  )
+  const managed = comparePathKey(accountHomePath) !== comparePathKey(defaultHome)
+  return {
+    managed,
+    ...(!managed && options?.systemConfigDir ? { systemConfigDir: options.systemConfigDir } : {})
+  }
+}
+
+async function readDefaultAtRestPlanType(accountHomePath: string): Promise<string | undefined> {
   const systemConfigDir =
-    getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(baseEnv)
-  return readClaudePlanTypeForConfigDir(accountHomePath, {
-    managed: pinned !== undefined,
-    ...(pinned === undefined && systemConfigDir ? { systemConfigDir } : {})
-  })
+    getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env)
+  return readClaudePlanTypeForConfigDir(
+    accountHomePath,
+    resolveAtRestClaudePlanReadOptions(accountHomePath, { systemConfigDir })
+  )
 }
 
 function rowsFromResolvedTargets(
@@ -115,23 +148,25 @@ export async function discoverClaudeAtRestMcpSkills(input: {
   policyInputs: ClaudeAtRestMcpPolicyInputs
   signal: AbortSignal
   deps?: ClaudeAtRestMcpSkillsDeps
-  onLateSkills?: () => void
-}): Promise<AgentSessionSlashCommand[]> {
-  const { record, cwd, accountHomePath, policyInputs, signal, deps, onLateSkills } = input
+}): Promise<ClaudeAtRestMcpSkillsResult> {
+  const { record, cwd, accountHomePath, policyInputs, signal, deps } = input
   const versionOk =
     policyInputs.cliSupportsClientComposed === true ||
     claudeVersionReaches(policyInputs.version, CLIENT_COMPOSED_MIN_VER)
   if (!versionOk) {
-    return []
+    return { rows: [] }
   }
   const planType = await waitForPromiseWithSignal(
-    (deps?.readPlanType ?? readDefaultAtRestPlanType)(accountHomePath, policyInputs.env),
+    (deps?.readPlanType ?? ((dir) => readDefaultAtRestPlanType(dir)))(
+      accountHomePath,
+      policyInputs.env
+    ),
     signal
   )
   // Fail-closed: mirror live ClaudeMcpSkills policy, refusing strictPluginOnly (no user/project/host servers).
   const policy = mcpSkillsPolicy(policyInputs.settings, policyInputs.account, planType)
   if (!policy?.allowed || policy.strictPluginOnly) {
-    return []
+    return { rows: [] }
   }
   const readOnly = deps?.readOnlySession?.(record.sessionId) === true
   const env: NodeJS.ProcessEnv = policyInputs.env ?? process.env
@@ -146,42 +181,48 @@ export async function discoverClaudeAtRestMcpSkills(input: {
       accountHomePath,
       env,
       mcpConfigRefused: policyInputs.mcpConfigRefused === true,
+      strictMcpConfig: policyInputs.strictMcpConfig === true,
       readOnly
     }),
     signal
   )
   if (targets.length === 0) {
-    return []
+    return { rows: [] }
   }
   const list = deps?.list ?? mcpSkillsListings.list.bind(mcpSkillsListings)
   const budgetMs = deps?.budgetMs ?? AT_REST_MCP_SKILLS_BUDGET_MS
   let timedOut = false
-  let notifiedLate = false
+  let lateHasSkills = false
+  let remaining = 0
   const resolved: { target: ClaudeAtRestMcpServerTarget; listing: McpSkillsListing | null }[] =
     targets.map((target) => ({ target, listing: null }))
   const pending = targets.map(async (target, index) => {
     if (target.kind !== 'http') {
       return
     }
-    const listing = await list(target.server).catch((): McpSkillsListing => ({ status: 'none' }))
-    if (!timedOut) {
-      resolved[index] = { target, listing }
-      return
-    }
-    if (
-      !notifiedLate &&
-      ((listing.status === 'listed' && listing.skills.length > 0) ||
-        listing.status === 'unauthorized')
-    ) {
-      notifiedLate = true
-      onLateSkills?.()
+    remaining += 1
+    try {
+      const listing = await list(target.server, { priority: 'background', signal }).catch(
+        (): McpSkillsListing => ({ status: 'none' })
+      )
+      if (!timedOut) {
+        resolved[index] = { target, listing }
+      } else if (
+        (listing.status === 'listed' && listing.skills.length > 0) ||
+        listing.status === 'unauthorized'
+      ) {
+        lateHasSkills = true
+      }
+    } finally {
+      remaining -= 1
     }
   })
+  const allSettled = Promise.all(pending)
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await waitForPromiseWithSignal(
       Promise.race([
-        Promise.all(pending),
+        allSettled,
         new Promise<void>((resolveTimer) => {
           timer = setTimeout(() => {
             timedOut = true
@@ -194,5 +235,9 @@ export async function discoverClaudeAtRestMcpSkills(input: {
   } finally {
     clearTimeout(timer)
   }
-  return rowsFromResolvedTargets(resolved)
+  const pendingUntil = timedOut && remaining > 0 ? allSettled.then(() => lateHasSkills) : undefined
+  return {
+    rows: rowsFromResolvedTargets(resolved),
+    ...(pendingUntil ? { pendingUntil } : {})
+  }
 }
