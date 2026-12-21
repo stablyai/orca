@@ -10,7 +10,6 @@ export type PortScanCommandRequest = {
   id: number
   command: string
   args: string[]
-  compactWindowsListeners?: boolean
   darwinOperation?: DarwinPortScanOperation
   /** Monotonic deadline shared by both Stop ownership checks. */
   deadline?: number

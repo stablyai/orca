@@ -7,7 +7,6 @@ import {
   readWindowsProcessTableFresh
 } from '../windows/windows-process-table'
 import { runPortScanCommand } from './port-scan-command-client'
-import { WINDOWS_LISTENER_MARKER } from './windows-netstat-listeners'
 import { parseDarwinNetstatListeners } from './darwin-netstat-listeners'
 import { loadDarwinProcessMetadata } from './darwin-process-metadata'
 import {
@@ -59,11 +58,19 @@ const NETSTAT_LISTENER_FOREIGN_ADDRESSES = new Set(['0.0.0.0:0', '[::]:0'])
 
 export function parseNetstatListeningOutput(output: string): RawListeningPort[] {
   const ports: RawListeningPort[] = []
-  for (const line of output.split('\n')) {
-    // Why: `-ano` can be MBs of connection rows; skip any row without a ":0 " foreign port before tokenizing.
-    if (!line.includes(WINDOWS_LISTENER_MARKER)) {
+  // Find the next candidate listener, then slice just that row.
+  let offset = 0
+  let marker = output.indexOf(':0 ')
+  while (marker !== -1) {
+    const newline = output.indexOf('\n', offset)
+    const end = newline === -1 ? output.length : newline
+    if (end < marker) {
+      offset = end + 1
       continue
     }
+    const line = output.slice(offset, end)
+    offset = end + 1
+    marker = output.indexOf(':0 ', offset)
     const fields = getProcessOutputFields(line, 8)
     if (
       fields.length < 5 ||
@@ -80,9 +87,15 @@ export function parseNetstatListeningOutput(output: string): RawListeningPort[] 
     ports.push({ ...parsed, pid: Number.isFinite(pid) ? pid : undefined })
   }
   // Why: a server bound to "localhost" listens on 127.0.0.1 and ::1; keep one row per pid+port like the IPv4-only scan did.
-  const ipv4Listeners = new Set(
-    ports.filter((port) => !port.host.includes(':')).map((port) => `${port.pid}:${port.port}`)
-  )
+  if (!ports.some((port) => port.host.includes(':'))) {
+    return dedupeRawPorts(ports)
+  }
+  const ipv4Listeners = new Set<string>()
+  for (const port of ports) {
+    if (!port.host.includes(':')) {
+      ipv4Listeners.add(`${port.pid}:${port.port}`)
+    }
+  }
   return dedupeRawPorts(
     ports.filter(
       (port) => !port.host.includes(':') || !ipv4Listeners.has(`${port.pid}:${port.port}`)
@@ -172,11 +185,7 @@ async function scanWindowsNetstatPorts(
   const { stdout, spawnMs } = await runPortScanCommand(
     windowsSystem32Binary('netstat.exe'),
     ['-ano'],
-    !options.requireMetadata &&
-      options.deadline === undefined &&
-      process.env.ORCA_WINDOWS_COMPACT_NETSTAT === '1'
-      ? { compactWindowsListeners: true }
-      : undefined,
+    undefined,
     undefined,
     options.deadline
   )
