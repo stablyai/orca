@@ -118,7 +118,6 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
     clientId: string,
     viewport: { cols: number; rows: number }
   ): Promise<boolean> {
-    const sub = this.mobileSubscribers.get(ptyId)?.get(clientId)
     const choice = this.mobileDisplayModeChoices.get(ptyId) ?? Symbol()
     this.mobileDisplayModeChoices.set(ptyId, choice)
     const floor = this.beginMobileInputFloor(ptyId, clientId)
@@ -129,14 +128,14 @@ export abstract class OrcaRuntimeWithMobileTookFloor extends OrcaRuntimeWithMark
         { kind: 'phone', ...viewport, ownerClientId: clientId },
         choice
       )
+      const live = this.mobileSubscribers.get(ptyId)?.get(clientId)
       if (
         result.ok &&
-        sub &&
+        live &&
         this.layouts.get(ptyId) === result.state &&
-        this.mobileDisplayModeChoices.get(ptyId) === choice &&
-        this.mobileSubscribers.get(ptyId)?.get(clientId) === sub
+        this.mobileDisplayModeChoices.get(ptyId) === choice
       ) {
-        sub.wasResizedToPhone = true
+        live.wasResizedToPhone = true
         await floor?.commit()
       } else {
         floor?.rollback()

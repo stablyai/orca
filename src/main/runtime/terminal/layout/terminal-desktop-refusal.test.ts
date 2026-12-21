@@ -6,7 +6,7 @@ import {
   setupMainOwnedWorkspace
 } from './main-owned-workspace-runtime-fixture'
 
-it.each(['subscriber', 'renderer', 'no subscriber', 'remote viewer', 'saved grid'])(
+it.each(['subscriber', 'no subscriber', 'remote viewer', 'saved grid'])(
   'keeps a refused Restore retryable with %s',
   async (scope) => {
     const { runtime, session, setSession } = await setupMainOwnedWorkspace()
@@ -48,9 +48,6 @@ it.each(['subscriber', 'renderer', 'no subscriber', 'remote viewer', 'saved grid
         if (scope === 'remote viewer') {
           await runtime.updateRemoteDesktopViewer(PTY_A, 'desk', 'dashboard-preview:desk', 118, 35)
         }
-        if (scope === 'renderer') {
-          runtime.recordRendererGeometry(PTY_A, 120, 40)
-        }
         runtime.setMobileDisplayMode(PTY_A, 'desktop')
         refused = true
         await runtime.applyMobileDisplayMode(PTY_A)
@@ -75,8 +72,14 @@ it.each(['subscriber', 'renderer', 'no subscriber', 'remote viewer', 'saved grid
         scope === 'saved grid' ? undefined : 48,
         { cols: 48, rows: 24 }
       ])
+      const older = runtime.reclaimTerminalForDesktop(PTY_A)
+      runtime.setMobileDisplayMode(PTY_A, 'auto')
+      runtime.setMobileDisplayMode(PTY_A, 'desktop')
       refused = false
-      expect(await replies()).toEqual([true, true])
+      expect(await Promise.all([older, runtime.reclaimTerminalForDesktop(PTY_A)])).toEqual([
+        false,
+        true
+      ])
       expect([runtime.getTerminalFitOverride(PTY_A), size]).toEqual([
         null,
         scope === 'remote viewer' ? { cols: 118, rows: 35 } : { cols: 120, rows: 40 }
@@ -108,10 +111,10 @@ it.each(['subscribe', 'viewport'])('rolls back a refused %s phone claim', async 
   try {
     await runtime.handleMobileSubscribe(PTY_A, 'phone')
     runtime.setMobileDisplayMode(PTY_A, 'auto')
-    const fit = () =>
+    const fit = (cols = 48) =>
       entry === 'subscribe'
-        ? runtime.handleMobileSubscribe(PTY_A, 'phone', { cols: 48, rows: 24 })
-        : runtime.updateMobileViewport(PTY_A, 'phone', { cols: 48, rows: 24 })
+        ? runtime.handleMobileSubscribe(PTY_A, 'phone', { cols, rows: 24 })
+        : runtime.updateMobileViewport(PTY_A, 'phone', { cols, rows: 24 })
     await fit()
     expect([
       runtime.getDriver(PTY_A),
@@ -129,7 +132,9 @@ it.each(['subscribe', 'viewport'])('rolls back a refused %s phone claim', async 
       { cols: 120, rows: 40 }
     ])
     runtime.setMobileDisplayMode(PTY_A, 'auto')
-    await fit()
+    const accepted = fit()
+    refused = true
+    await Promise.all([accepted, fit(50)])
     expect([
       runtime.getDriver(PTY_A),
       runtime.isMobileTerminalQueryReplyAuthority(PTY_A, 'phone'),

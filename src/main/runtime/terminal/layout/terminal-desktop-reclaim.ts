@@ -8,7 +8,7 @@ const MOBILE_AUTO_RESTORE_FIT_MAX_MS = 60 * 60 * 1000
 export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRuntimeWithMobileTookFloor {
   private readonly desktopRestores = new Map<
     string,
-    { isCurrent: () => boolean; promise: Promise<boolean> }
+    { choice: symbol | undefined; isCurrent: () => boolean; promise: Promise<boolean> }
   >()
 
   abstract isMobileSubscriberActive(ptyId: string): boolean
@@ -32,13 +32,14 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
   // Hold desktop mode across passive phone resubscribes; explicit mobile open or input reclaims it (#28487, #58757).
   reclaimTerminalForDesktop(ptyId: string): Promise<boolean> {
     const pending = this.desktopRestores.get(ptyId)
-    if (pending?.isCurrent()) {
+    if (pending?.isCurrent() && pending.choice === this.mobileDisplayModeChoices.get(ptyId)) {
       return pending.promise
     }
     const reclaim = this.terminalDrivers.beginDesktopReclaim(ptyId)
     const isCurrent = () => reclaim.isCurrent() && this.getMobileDisplayMode(ptyId) === 'desktop'
     const restore = this.reclaimDesktopWhileCurrent(ptyId, isCurrent)
     const entry = {
+      choice: this.mobileDisplayModeChoices.get(ptyId),
       isCurrent,
       promise: restore
         .then((restored) => restored && isCurrent())
