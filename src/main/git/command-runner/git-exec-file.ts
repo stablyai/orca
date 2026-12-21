@@ -45,6 +45,7 @@ import { trackGitRefMutation } from './git-ref-mutation-state'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
+import { assertWslBridgePathOnline } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 
 async function gitExecFileAsyncUnlocked(
   args: string[],
@@ -69,10 +70,13 @@ async function gitExecFileAsyncUnlocked(
       if (readEnvironmentReady) {
         await readEnvironmentReady
       }
+      const commandClass = classifyGitCommand(args)
+      const readOnly = commandClass === 'read'
+      const disableOptionalLocks = options.optionalLocksDisabled ?? readOnly
       // Buffered reads always fence login rc output; only streaming (gitStreamStdout) must stay unfenced.
       // WSL command resolution forwards GIT_OPTIONAL_LOCKS from options.env into the guest command.
       let effectiveOptions =
-        options.optionalLocksDisabled && (options.wslDistro || isWslUncPath(options.cwd))
+        disableOptionalLocks && (options.wslDistro || isWslUncPath(options.cwd))
           ? { ...options, env: gitOptionalLocksDisabledEnv(options.env) }
           : options
       const hostPathBeforeEnvReady =
@@ -97,14 +101,14 @@ async function gitExecFileAsyncUnlocked(
         }
       }
       const isNetworkCommand =
-        effectiveOptions.useConfiguredSshCommandForNetwork || classifyGitCommand(args) === 'network'
+        effectiveOptions.useConfiguredSshCommandForNetwork || commandClass === 'network'
       const policy: {
         env?: NodeJS.ProcessEnv
         gitEnvRecipe?: GitEnvRecipe
         mode: Awaited<ReturnType<typeof buildNetworkSshPolicyEnv>>['mode']
       } = isNetworkCommand
         ? await buildNetworkSshPolicyEnv(effectiveOptions, args).then((networkPolicy) =>
-            effectiveOptions.optionalLocksDisabled
+            disableOptionalLocks
               ? { ...networkPolicy, env: gitOptionalLocksDisabledEnv(networkPolicy.env) }
               : networkPolicy
           )
@@ -112,12 +116,12 @@ async function gitExecFileAsyncUnlocked(
           ? {
               gitEnvRecipe: {
                 nonInteractive: true,
-                ...(effectiveOptions.optionalLocksDisabled ? { optionalLocksDisabled: true } : {})
+                ...(disableOptionalLocks ? { optionalLocksDisabled: true } : {})
               },
               mode: 'default'
             }
           : {
-              env: effectiveOptions.optionalLocksDisabled
+              env: disableOptionalLocks
                 ? gitOptionalLocksDisabledEnv(nonInteractiveGitEnv(effectiveOptions.env))
                 : nonInteractiveGitEnv(effectiveOptions.env),
               mode: 'default'
@@ -136,7 +140,6 @@ async function gitExecFileAsyncUnlocked(
       // Which Git ran: a project's runtime can route it into a distro whatever its cwd.
       span?.setAttribute('git.runs_in', gitRunsIn(resolved))
       const timeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
-      const readOnly = classifyGitCommand(args) === 'read'
       // ls-remote is network but writes nothing, so like a read it holds no fence past its worker.
       const holdsNoFence = readOnly || args[findGitSubcommandIndex(args)] === 'ls-remote'
       // Set once a child's worker is lost: its permit is back in the pool, so nothing may replay on it.
@@ -270,6 +273,12 @@ async function gitExecFileAsyncUnlocked(
 
 export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) {
   const options = routeLocalGitOptions(callerOptions)
+  try {
+    // Before the fetch-head lock reads the git dir over 9P, which could boot the distro (E9).
+    assertWslBridgePathOnline(options.cwd)
+  } catch (error) {
+    return Promise.reject(error)
+  }
   const releaseMutation = trackGitWorktreeMutation(args, options)
   const releaseRefMutation = trackGitRefMutation(args, options.stdin)
   const terminationState: { current: Promise<void> | null } = { current: null }

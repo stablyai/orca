@@ -1,5 +1,4 @@
 import React, { useId, useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
@@ -29,8 +28,6 @@ function selectHiddenRepos(repos: readonly Repo[]): Repo[] {
 
 const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSurface() {
   const t = useTranslate()
-  // Own language subscription: this memo boundary would otherwise keep the boot language.
-  useTranslation()
   const listId = useId()
   const repos = useUserManagedRepos()
   const hiddenRepos = useMemo(() => selectHiddenRepos(repos), [repos])

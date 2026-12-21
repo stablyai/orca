@@ -127,16 +127,12 @@ function permission(t: Translate, tool: string | null): string {
 }
 
 /** A worker's terminal or a terminal run asks in its own pane. */
-function paneOpener(row: BotSessionActivityRow, bot: BotOnHost): (() => void) | null {
-  switch (row.kind) {
-    case 'worker':
-      return botWorkerRowOpener(row, botTarget(bot))
-    case 'run':
-      return () => openBotAutomation(bot.hostId, row.automationId, row.runId)
-    case 'thread':
-      return null
-  }
-}
+const paneOpener = (row: BotSessionActivityRow, bot: BotOnHost): (() => void) | null =>
+  row.kind === 'worker'
+    ? botWorkerRowOpener(row, botTarget(bot))
+    : row.kind === 'run'
+      ? () => openBotAutomation(bot.hostId, row.automationId, row.runId)
+      : null
 
 function SessionRowNeed({
   bot,
@@ -320,6 +316,7 @@ export function BotNeedsYouSection({
   renderItem,
   revealUid = null,
   offline = false,
+  showAll = false,
   focusFallback,
   backRow = null
 }: {
@@ -333,6 +330,8 @@ export function BotNeedsYouSection({
   revealUid?: string | null
   /** The host is offline: the panel's controls are off, the footer too, so every row shows. */
   offline?: boolean
+  /** Shows every row without the 5-row cap, e.g. while searching. */
+  showAll?: boolean
   /** Takes focus when the focused row leaves and no other row has a control. */
   focusFallback?: React.RefObject<HTMLElement | null>
   /** Back's item row, focused as it mounts. */
@@ -352,10 +351,10 @@ export function BotNeedsYouSection({
         approval: approvals.has(need.key) || knownApproval(need),
         need
       })),
-      ...stoppedForSignIn.map((row) => ({
-        key: `stopped:${row.key}`,
+      ...stoppedForSignIn.map((s) => ({
+        key: `stopped:${s.key}`,
         approval: false as const,
-        stopped: row
+        stopped: s
       })),
       ...items.map((item) => ({ key: itemKey(item), approval: false as const, item }))
     ],
@@ -365,13 +364,11 @@ export function BotNeedsYouSection({
   const { cardRef, onFocus, onBlur } = focus
   // Only a group panel's row faces read whether their row is folded.
   const faces = useContext(BotGroupFacePicturesContext) !== null
-  const fold = needsYouFold(rows, { expanded, focusedKey: focus.focusedKey, showAll: offline })
-  const rowCommitted = useNeedsYouRefocus(
-    focus,
-    fold.ordered.map((row) => row.key),
-    focusFallback
-  )
-  if (!fold.folds && expanded && !offline) {
+  const uncapped = offline || showAll
+  const fold = needsYouFold(rows, { expanded, focusedKey: focus.focusedKey, showAll: uncapped })
+  const rowKeys = fold.ordered.map((r) => r.key)
+  const rowCommitted = useNeedsYouRefocus(focus, rowKeys, focusFallback)
+  if (!fold.folds && expanded && !uncapped) {
     // Too few rows to fold: when they grow back, the group starts folded again. Offline shows
     // every row for now, so an opened group stays open for when the host is back.
     setExpanded(false)
@@ -386,6 +383,11 @@ export function BotNeedsYouSection({
         <div role="list" aria-label={botItemGroupName('needs_you', t)} className="contents">
           {fold.ordered.map((row) => {
             const folded = !shown.has(row.key)
+            const isBackRow = 'item' in row && row.item.uid === backRow?.uid
+            // Only asks can turn into an approval while folded; items and stopped rows never do.
+            if (folded && !('need' in row) && !isBackRow) {
+              return null
+            }
             const body =
               'need' in row ? (
                 typeof bot === 'function' ? (
@@ -410,8 +412,8 @@ export function BotNeedsYouSection({
               <div
                 key={row.key}
                 data-need-key={row.key}
-                ref={'item' in row && row.item.uid === backRow?.uid ? backRow.ref : undefined}
-                // Folded rows stay mounted, so a chat that turns into an approval still sorts first.
+                ref={isBackRow ? backRow?.ref : undefined}
+                // Folded asks stay mounted so a chat turning into an approval still sorts first.
                 hidden={folded}
               >
                 {faces ? (

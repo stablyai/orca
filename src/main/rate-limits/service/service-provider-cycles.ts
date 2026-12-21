@@ -1,6 +1,7 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
 import { runKimiOnlyUsageCycle } from './service-kimi-usage-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import type { AntigravityFetchOptions } from './antigravity-reading-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
@@ -115,7 +116,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
 
   protected async runFetchClaudeOnlyCycle(
     signal: AbortSignal,
-    options?: { force?: boolean; allowDisabled?: boolean }
+    options?: { force?: boolean; explicit?: boolean; allowDisabled?: boolean }
   ): Promise<void> {
     if (signal.aborted) {
       return
@@ -160,12 +161,8 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       claude: this.withFetchingStatus(previousState.claude, 'claude')
     })
 
-    await this.watchHostCredential(
-      'claude',
-      claudeTarget.runtime,
-      this.lastClaudeAuthSnapshot?.configDir,
-      claudeSignal
-    )
+    const watchDir = this.claudeWatchConfigDir(claudeAuthPreparation)
+    await this.watchHostCredential('claude', claudeTarget.runtime, watchDir, claudeSignal)
     if (
       signal.aborted ||
       (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
@@ -181,6 +178,8 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
               allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
               allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
               networkProxySettings: this.networkProxySettingsResolver?.(),
+              explicit: options?.explicit === true,
+              previousReading: previousState.claude,
               signal: claudeSignal
             })
       )
@@ -313,7 +312,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
 
   protected runFetchAntigravityOnlyCycle(
     signal: AbortSignal,
-    options?: { force?: boolean; allowDisabled?: boolean }
+    options?: AntigravityFetchOptions
   ): Promise<void> {
     return this.runAntigravityUsageFetchCycle(signal, options)
   }

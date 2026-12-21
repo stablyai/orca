@@ -137,7 +137,8 @@ export class IosEmulatorBackend implements EmulatorBackend {
   async tap(deviceId: string, x: number, y: number): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
     await assertSimulatorInputNotShadowedByDeviceHub(udid)
-    await this.execServeSim(['tap', x.toString(), y.toString(), '-d', udid])
+    // Why: like gestures, taps are in the native portrait frame; serve-sim 0.1.49+ remaps landscape without --raw.
+    await this.execServeSim(['tap', x.toString(), y.toString(), '--raw', '-d', udid])
   }
 
   async gesture(

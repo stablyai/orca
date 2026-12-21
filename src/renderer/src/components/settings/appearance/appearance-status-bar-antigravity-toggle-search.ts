@@ -34,7 +34,7 @@ export function getAntigravityStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.antigravityToggleDescription',
-      'Show Antigravity subscription usage for the active workspace.'
+      'Subscription usage for the active workspace.'
     )
   }
 }
