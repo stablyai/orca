@@ -43,10 +43,14 @@ export async function flushProfileSettings(
     }
     const next = owner.updateSettings(updates)
     // Launches and startup can read settings while a durable save is still tentative.
-    if (updates.agentHookAdmission?.version === 3) {
+    if (
+      updates.agentHookAdmission?.version === 3 ||
+      (previous.agentHookAdmission?.version === 3 && 'disabledTuiAgents' in updates)
+    ) {
       context.committedHooks = {
         agentHookAdmission: previous.agentHookAdmission,
-        agentStatusHooksEnabled: previous.agentStatusHooksEnabled
+        agentStatusHooksEnabled: previous.agentStatusHooksEnabled,
+        disabledTuiAgents: previous.disabledTuiAgents
       }
     }
     const previousEntries = new Map(Object.entries(previous))
@@ -71,7 +75,8 @@ export async function flushProfileSettings(
           }
         }
       },
-      rollbackOnIndeterminate: shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
+      rollbackOnIndeterminate:
+        !!context.committedHooks || shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
     }
   })
   context.committedHooks = undefined

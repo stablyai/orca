@@ -10,7 +10,10 @@ import {
   SETTINGS_CHANGED_WHITELIST,
   type SettingsChangedKey
 } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  isAgentStatusHooksEnabledForAgent,
+  needsFullHookReconcile
+} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   isHookStartupQuitting,
   pendingAgentHookBirthProof
@@ -97,12 +100,7 @@ export async function applySettingsUpdateSideEffects(args: {
       console.warn('[settings] failed to apply network proxy settings to browser sessions')
     }
   }
-  const hookSettingChanged =
-    ('agentStatusHooksEnabled' in sanitizedArgs &&
-      (result.agentStatusHooksEnabled ||
-        before.agentStatusHooksEnabled !== result.agentStatusHooksEnabled)) ||
-    ('disabledTuiAgents' in sanitizedArgs &&
-      !haveSameDisabledTuiAgents(before.disabledTuiAgents, result.disabledTuiAgents))
+  const hookSettingChanged = needsFullHookReconcile(before, result, sanitizedArgs)
   const hermesOnly = !hookSettingChanged && hermesLaunchNeedsPlugin(before, result)
   const agentViewRelevant =
     hookSettingChanged ||

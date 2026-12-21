@@ -1,6 +1,6 @@
 import type { AgentHookEditResult } from '../../agent-hooks/installation/agent-hook-settings-transition'
 import {
-  editsAgentHooks,
+  loadAgentHookEdit,
   pendingAgentHookBirthProof
 } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { prepareAgentCliConsent } from '../../agent-cli-update/agent-cli-consent'
@@ -149,19 +149,11 @@ export async function handleSettingsSet(
     }
   }
   // No-op UI saves must not inflate settings_changed adoption telemetry.
-  const hookEdit = editsAgentHooks(sanitizedArgs)
   const proof =
     typeof sanitizedArgs.agentStatusHooksEnabled === 'boolean' ? pendingAgentHookBirthProof() : null
-  if (proof) {
-    await proof
-  }
-  let before = store.getSettings()
-  const hooks =
-    hookEdit && before.agentHookAdmission?.version === 3
-      ? (
-          await import('../../agent-hooks/installation/agent-hook-settings-transition')
-        ).prepareAgentHookEdit(store, sanitizedArgs)
-      : undefined
+  const pending = loadAgentHookEdit(store, sanitizedArgs, proof)
+  const hooks = pending ? (await pending)?.prepareAgentHookEdit(store, sanitizedArgs) : undefined
+  const initial = store.getSettings()
   const updateOptions = {
     deriveUpdates: hooks?.deriveUpdates,
     notifyListeners: true,
@@ -189,7 +181,7 @@ export async function handleSettingsSet(
             const value = Reflect.get(current, key)
             return (
               !Object.is(value, requested) &&
-              (edited.has(key) || !Object.is(value, Reflect.get(before, key)))
+              (edited.has(key) || !Object.is(value, Reflect.get(initial, key)))
             )
           })
           return !superseded
@@ -217,9 +209,7 @@ export async function handleSettingsSet(
     result = store.updateSettings(sanitizedArgs, updateOptions)
   }
   const saved = hooks?.finish(result)
-  if (saved) {
-    before = saved.before
-  }
+  const before = saved?.before ?? initial
   if (args.theme) {
     nativeTheme.themeSource = store.getSettings().theme
   }

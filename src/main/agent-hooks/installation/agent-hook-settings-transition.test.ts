@@ -25,6 +25,8 @@ import {
   updateAgentHookSettingsInProfileState
 } from '../../persistence/profile-state/offline-access/profile-state-offline-settings'
 import { RuntimeClientSettingsController } from '../../runtime/client/settings/runtime-client-settings'
+import { agentHookTransportEnabled } from './agent-hook-host-settings'
+import { mergeManagedAgentHookReport } from './managed-agent-hook-status-report'
 import { disableHooksForUninstall } from './agent-hook-uninstall'
 import { agentHookTransition, saveAgentHookEdit } from './agent-hook-settings-transition'
 import { serializeManagedAgentHookWork } from './managed-agent-hook-controls'
@@ -85,6 +87,37 @@ it('merges overlapping row commands and keeps the master on with an empty select
   })
   expect(store.getSettings().agentStatusHooksEnabled).toBe(true)
 })
+
+it.each(['override', 'global'])(
+  'starts local transport when only Hermes switches to CLI (%s)',
+  (mode) => {
+    const store = chatStore()
+    if (mode === 'global') {
+      store.updateSettings({
+        nativeChatProviders: Object.fromEntries(
+          AGENT_HOOK_WRITE_TARGETS.filter((agent) => agent !== 'hermes').map((agent) => [
+            agent,
+            true
+          ])
+        )
+      })
+    }
+    const before = store.getSettings()
+    const change = agentHookTransition(
+      before,
+      mode === 'global'
+        ? { agentDefaultSurface: 'terminal' }
+        : { nativeChatProviders: { hermes: false } }
+    )
+    expect(change.targets).toEqual(['hermes'])
+    expect(change.patch.agentHookAdmission).toEqual({
+      version: 3,
+      phase: 'settled',
+      selectedHookIds: ['hermes']
+    })
+    expect(agentHookTransportEnabled({ ...before, ...change.patch }, 'linux')).toBe(true)
+  }
+)
 
 it('compares inherited preferences only for Chat-capable agents and keeps plugin enablement launch-only', async () => {
   const store = chatStore()
@@ -154,7 +187,13 @@ it.each(['row', 'master', 'late install'])(
       })
     if (command === 'late install') {
       await startup()
-      expect(hermesHookService.getStatus().state).toBe('not_installed')
+      const missing = hermesHookService.getStatus()
+      expect(missing.state).toBe('not_installed')
+      expect(mergeManagedAgentHookReport([missing], settings)[0].skipReason).toBe('cli_not_found')
+      expect(
+        mergeManagedAgentHookReport([missing], { ...settings, disabledTuiAgents: ['hermes'] })[0]
+          .skipReason
+      ).toBe('agent_disabled')
       writeFileSync(hermes, '', { mode: 0o755 })
     }
     await startup()
@@ -336,7 +375,7 @@ it('returns the saved choice behind blocked startup and lets the CLI write finis
     gate.resolve()
   }
   await startup
-  expect(await saved.hookResult).toEqual([])
+  expect(await saved.hookResult).toMatchObject([{ agent: 'kimi', state: 'installed' }])
   expect(readFileSync(config, 'utf8')).toContain('orca-managed-kimi-hooks')
   expect(existsSync(join(home.path, '.cursor', 'hooks.json'))).toBe(false)
   writeFileSync(config, 'model = "keep"\n')
@@ -344,7 +383,12 @@ it('returns the saved choice behind blocked startup and lets the CLI write finis
   await retry.hookResult
   expect(readFileSync(config, 'utf8')).toContain('orca-managed-kimi-hooks')
   const removal = await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: false })
-  await removal.hookResult
+  expect(await removal.hookResult).toMatchObject([{ agent: 'kimi', state: 'not_installed' }])
+  store.updateSettings({ disabledTuiAgents: ['kimi'] })
+  const skipped = await saveAgentHookEdit(store, {}, { agent: 'kimi', enabled: true })
+  expect(await skipped.hookResult).toMatchObject([
+    { agent: 'kimi', state: 'skipped', skipReason: 'agent_disabled' }
+  ])
   expect(
     existsSync(config) && readFileSync(config, 'utf8').includes('orca-managed-kimi-hooks')
   ).toBe(false)

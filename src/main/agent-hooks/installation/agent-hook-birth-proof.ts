@@ -56,6 +56,21 @@ export type BirthProofStore = {
   ) => Promise<unknown>
 }
 
+export function loadAgentHookEdit(
+  store: { getSettings: () => AdmissionSettings },
+  edit: { agentStatusHooksEnabled?: boolean },
+  proof: Promise<void> | null
+) {
+  const load = () =>
+    store.getSettings().agentHookAdmission?.version === 3
+      ? import('./agent-hook-settings-transition')
+      : null
+  if (proof && typeof edit.agentStatusHooksEnabled === 'boolean') {
+    return proof.then(load)
+  }
+  return editsAgentHooks(edit) ? load() : null
+}
+
 export function editsAgentHooks(edit: object): boolean {
   return (
     'agentStatusHooksEnabled' in edit ||

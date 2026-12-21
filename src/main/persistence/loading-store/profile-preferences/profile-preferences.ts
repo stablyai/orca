@@ -54,7 +54,10 @@ export type ProfilePreferencesContext = {
   runtime: ProfilePreferencesRuntime
   scheduling: WriteSchedulingOperations
   switchWrites: SwitchWrites
-  committedHooks?: Pick<GlobalSettings, 'agentHookAdmission' | 'agentStatusHooksEnabled'>
+  committedHooks?: Pick<
+    GlobalSettings,
+    'agentHookAdmission' | 'agentStatusHooksEnabled' | 'disabledTuiAgents'
+  >
 }
 
 export class ProfilePreferences {
