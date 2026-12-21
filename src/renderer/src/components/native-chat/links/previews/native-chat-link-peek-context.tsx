@@ -4,6 +4,7 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useNativeChatGitHubRepo, type NativeChatGitHubRepo } from './native-chat-github-repo'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   authorityKey,
   type HostAuthorityKey
@@ -14,6 +15,8 @@ export type NativeChatLinkPeek = {
   /** The chat's host, where GitHub links off `githubRepo`'s hosts find a repo to answer them; null
    *  leaves those links to the web preview. */
   githubRoutingAuthorityKey: HostAuthorityKey | null
+  /** A folder chat, such as a bot's, has no repo for a bare `#12`; `owner/repo#12` still names one. */
+  linkQualifiedGitHubReferences?: boolean
   /** Null while web link previews are turned off. */
   webPreviews: { runtimeEnvironmentId: string | null } | null
 }
@@ -39,6 +42,7 @@ export function NativeChatLinkPeekProvider({
   children: ReactNode
 }): React.JSX.Element {
   const githubRepo = useNativeChatGitHubRepo(fileLinkContext?.worktreeId, isVisible, hostId)
+  const isFolderChat = parseWorkspaceKey(fileLinkContext?.worktreeId ?? '')?.type === 'folder'
   const webPreviewsEnabled = useAppStoreKey(
     'settings',
     (settings) => settings?.nativeChatLinkPreviews !== false
@@ -54,9 +58,10 @@ export function NativeChatLinkPeekProvider({
     () => ({
       githubRepo,
       githubRoutingAuthorityKey,
+      linkQualifiedGitHubReferences: isFolderChat,
       webPreviews: webPreviewsEnabled ? { runtimeEnvironmentId } : null
     }),
-    [githubRepo, githubRoutingAuthorityKey, runtimeEnvironmentId, webPreviewsEnabled]
+    [githubRepo, githubRoutingAuthorityKey, isFolderChat, runtimeEnvironmentId, webPreviewsEnabled]
   )
   return (
     <NativeChatLinkPeekContext.Provider value={value}>

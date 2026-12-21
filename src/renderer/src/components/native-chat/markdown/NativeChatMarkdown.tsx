@@ -381,7 +381,7 @@ export function NativeChatMarkdown({
   )
   const fileLinkWindowsHost = useNativeChatFileLinkWindowsHost()
   const fileLinkRootName = useNativeChatFileLinkRootName()
-  const { githubRepo } = useContext(NativeChatLinkPeekContext)
+  const { githubRepo, linkQualifiedGitHubReferences } = useContext(NativeChatLinkPeekContext)
   const contentGrowing = growing || streaming
   const codeBlockContext = useMemo(
     () => ({ rowKey, growing: contentGrowing }),
@@ -399,7 +399,8 @@ export function NativeChatMarkdown({
           // Only the document variant's links can peek; bare #123 links follow it.
           githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
           linkQualifiedGitHubReferences={
-            variant === 'document' && githubRepo?.linkQualifiedGitHubReferences
+            variant === 'document' &&
+            (githubRepo?.linkQualifiedGitHubReferences || linkQualifiedGitHubReferences)
           }
           onLinkClick={onLinkClick}
           allowFileUriLinks={onLinkClick !== undefined}
