@@ -37,9 +37,9 @@ export const HostStack = memo(function HostStack({ animation }: { animation: Hos
 function HostStackContent({ animation }: { animation: HostStackAnimation }) {
   const opening = useShellOpenTarget()
   const { state } = Navigator.useContext()
-  const paneOf = useTrailPanes()
+  const panes = useTrailPanes()
   // The stack is not this document's own until the shell's target or the stack to rebuild is in.
-  useReportedPageLocation(opening ? null : trailOf(state.routes, paneOf))
+  useReportedPageLocation(opening ? null : trailOf(state.routes, (key) => panes.get(key) ?? null))
   return opening ? null : <HostStackView animation={animation} />
 }
 

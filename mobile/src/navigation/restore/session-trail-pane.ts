@@ -5,9 +5,8 @@ import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import { BackClaimScopeContext } from '../route-shown'
 
 // The pane each session screen on the page's stack shows, by its stack entry, for the trail the page reports.
-const panes = new Map<string, string>()
+let panes: ReadonlyMap<string, string> = new Map()
 const listeners = new Set<() => void>()
-let version = 0
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
@@ -18,12 +17,13 @@ function setPane(routeKey: string, paneKey: string | null): void {
   if ((panes.get(routeKey) ?? null) === paneKey) {
     return
   }
+  const next = new Map(panes)
   if (paneKey === null) {
-    panes.delete(routeKey)
+    next.delete(routeKey)
   } else {
-    panes.set(routeKey, paneKey)
+    next.set(routeKey, paneKey)
   }
-  version += 1
+  panes = next
   listeners.forEach((listener) => listener())
 }
 
@@ -67,11 +67,10 @@ export function useReportedTrailPane(
   useEffect(() => (routeKey === null ? undefined : () => setPane(routeKey, null)), [routeKey])
 }
 
-export function useTrailPanes(): (routeKey: string) => string | null {
-  useSyncExternalStore(
+export function useTrailPanes(): ReadonlyMap<string, string> {
+  return useSyncExternalStore(
     subscribe,
-    () => version,
-    () => version
+    () => panes,
+    () => panes
   )
-  return (routeKey) => panes.get(routeKey) ?? null
 }

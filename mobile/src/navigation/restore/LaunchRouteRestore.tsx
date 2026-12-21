@@ -64,6 +64,46 @@ function openedByNotification(): boolean {
   }
 }
 
+// Process-lifetime on purpose: the restored screen staying up must clear the attempt count even after a re-render.
+function settleLater(rootState: () => RootNavigationState | undefined): void {
+  setTimeout(() => {
+    attempts = 0
+    clearLaunchPageTrails()
+    save(rootState())
+  }, SETTLE_MS)
+}
+
+/** Saves shortly after the stack or a page trail changes; the returned function stops and saves once more. */
+function recordNavigation(container: ReturnType<typeof useNavigationContainerRef>): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const flush = (): void => {
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+    save(container.isReady() ? container.getRootState() : undefined)
+  }
+  const schedule = (): void => {
+    if (timer === null) {
+      timer = setTimeout(flush, SAVE_DEBOUNCE_MS)
+    }
+  }
+  const offState = container.addListener('state', schedule)
+  const offTrails = onPageTrailsChange(schedule)
+  // iOS may not run a pending timer before it suspends the app.
+  const appState = AppState.addEventListener('change', (next) => {
+    if (next !== 'active') {
+      flush()
+    }
+  })
+  return () => {
+    offState()
+    offTrails()
+    appState.remove()
+    flush()
+  }
+}
+
 function save(state: RootNavigationState | undefined): void {
   if (!recording) {
     return
@@ -126,11 +166,7 @@ export function LaunchRouteRestore(): null {
       for (const href of restore.stack) {
         router.push(href)
       }
-      setTimeout(() => {
-        attempts = 0
-        clearLaunchPageTrails()
-        save(rootState())
-      }, SETTLE_MS)
+      settleLater(rootState)
     })()
       .catch(() => {})
       .finally(() => {
@@ -143,33 +179,7 @@ export function LaunchRouteRestore(): null {
     if (!ready) {
       return
     }
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const flush = (): void => {
-      if (timer !== null) {
-        clearTimeout(timer)
-        timer = null
-      }
-      save(container.isReady() ? container.getRootState() : undefined)
-    }
-    const schedule = (): void => {
-      if (timer === null) {
-        timer = setTimeout(flush, SAVE_DEBOUNCE_MS)
-      }
-    }
-    const offState = container.addListener('state', schedule)
-    const offTrails = onPageTrailsChange(schedule)
-    // iOS may not run a pending timer before it suspends the app.
-    const appState = AppState.addEventListener('change', (next) => {
-      if (next !== 'active') {
-        flush()
-      }
-    })
-    return () => {
-      offState()
-      offTrails()
-      appState.remove()
-      flush()
-    }
+    return recordNavigation(container)
   }, [container, ready])
 
   return null

@@ -20,15 +20,20 @@ type NavigationRoute = Readonly<{
 
 export type RootNavigationState = Readonly<{ routes: readonly NavigationRoute[] }>
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 // Before a nested stack first changes, React Navigation holds its one screen as the parent's params.
 function hostStackRoutes(route: NavigationRoute): readonly NavigationRoute[] {
   if (route.state) {
     return route.state.routes
   }
-  const params = route.params as { screen?: unknown; params?: unknown } | undefined
-  return typeof params?.screen === 'string'
-    ? [{ name: params.screen, params: (params.params as object | undefined) ?? {} }]
-    : []
+  const params: unknown = route.params
+  if (!isRecord(params) || typeof params.screen !== 'string') {
+    return []
+  }
+  return [{ name: params.screen, params: isRecord(params.params) ? params.params : {} }]
 }
 
 /** The host screens on the native stack, bottom first; null when one cannot be reopened by its href. */
@@ -64,10 +69,10 @@ export function readLaunchRouteSnapshot(raw: string | null): LaunchRouteSnapshot
   } catch {
     return null
   }
-  if (typeof value !== 'object' || value === null) {
+  if (!isRecord(value)) {
     return null
   }
-  const { stack, trails, attempts } = value as Record<string, unknown>
+  const { stack, trails, attempts } = value
   const readStack = readTrail(stack)
   if (readStack === null || typeof trails !== 'object' || trails === null) {
     return null

@@ -48,8 +48,9 @@ export function trailHrefOf(route: TrailRoute, paneKey?: string | null): string 
   if (paneKey) {
     params.paneKey = paneKey
   }
+  const pathname: `/h/${string}` = `/h/${route.name.replace(/\/index$/, '')}`
   const href = stringifyRouteHref({
-    pathname: `/h/${route.name.replace(/\/index$/, '')}` as `/h/${string}`,
+    pathname,
     params
   })
   return isTrailHref(href) && !href.includes('[') ? href : null

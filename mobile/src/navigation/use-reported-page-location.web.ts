@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useGlobalSearchParams, useSegments } from 'expo-router'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import { firstParam, readWorkspaceRouteExecutionHost } from './route-param-reader'
@@ -39,11 +39,16 @@ export function useReportedPageLocation(trail: readonly string[] | null): void {
       expectedPeerFingerprint: firstParam(params.expectedPeerFingerprint)
     })
   )
-  const trailKey = trail === null ? null : JSON.stringify(trail)
+  const trailKey = trail === null ? null : trail.join('\n')
+  // Keyed on the joined hrefs so a new array with the same entries does not re-notify.
+  const stableTrail = useMemo(
+    () => (trailKey === null ? undefined : [...(trail ?? [])]),
+    [trailKey]
+  )
   useEffect(() => {
     client.notifyPageLocation(
       !supportsPeerRoutes && firstParam(params.expectedPeerFingerprint) ? host : pinned,
-      trailKey === null ? undefined : (JSON.parse(trailKey) as string[])
+      stableTrail
     )
-  }, [client, pinned, supportsPeerRoutes, params.expectedPeerFingerprint, host, trailKey])
+  }, [client, pinned, supportsPeerRoutes, params.expectedPeerFingerprint, host, stableTrail])
 }
