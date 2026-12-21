@@ -183,7 +183,11 @@ export class ClaudeProfileSetup {
       })
       if (report.outcome === 'prepared') {
         if (!skipManagedHooks) {
-          if (report.surfaces.hooks === 'merged' && report.surfaces['settings.json'] !== 'failed') {
+          if (
+            report.surfaces.hooks === 'merged' &&
+            report.surfaces['settings.json'] !== 'failed' &&
+            report.surfaces['settings.local.json'] !== 'failed'
+          ) {
             this.deferredHooks.delete(profile.accountId)
           }
           await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)

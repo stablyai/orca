@@ -374,7 +374,7 @@ it('resumes only deferred hook work for the selected account', async () => {
   expect(readFileSync(join(profile.home, 'Sample.txt'), 'utf8')).toBe('unchanged')
   writeFileSync(source, JSON.stringify({ model: 'sonnet', statusLine }))
   router.resumeDeferredHooks()
-  expect(await installed.promise).toEqual(['settings.json', 'hooks'])
+  expect(await installed.promise).toEqual(['settings.json', 'settings.local.json', 'hooks'])
   const enabled = JSON.parse(readFileSync(target, 'utf8'))
   expect(enabled).toMatchObject({ model: 'opus', statusLine })
   expect(enabled.hooks.Stop.length).toBeGreaterThan(0)
@@ -398,70 +398,110 @@ it('retries a failed hook release on the next trigger', async () => {
   expect(JSON.parse(readFileSync(target, 'utf8')).hooks.Stop.length).toBeGreaterThan(0)
 })
 
-it('retries failed settings on the next trigger even when hooks merged', async () => {
-  const { router, settings, installed, source, target } = selectedAccountFixture()
-  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['codex'] }
-  await router.prepareAccount('account')
-  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['claude'] }
-  writeFileSync(source, '{')
-  router.resumeDeferredHooks()
-  await installed.promise
-  await new Promise<void>((resolve) => setImmediate(resolve))
-  expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toBeUndefined()
-  writeFileSync(source, JSON.stringify({ statusLine }))
-  router.resumeDeferredHooks()
-  await vi.waitFor(() =>
-    expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toEqual(statusLine)
-  )
-})
-
-it('updates a previously copied status line when deferred sync resumes', async () => {
-  const source = join(dir, 'personal.json')
-  const target = join(dir, 'account.json')
-  const record = join(dir, 'settings-sync.json')
-  const latest = command('/home/other/.orca/agent-hooks/claude-statusline.sh')
-  writeFileSync(source, JSON.stringify({ statusLine }))
-  await syncClaudeProfileSettings(source, target, record)
-  writeFileSync(source, JSON.stringify({ statusLine: latest }))
-  await syncClaudeProfileSettings(source, target, record, 'defer')
-  expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toEqual(statusLine)
-  await syncClaudeProfileSettings(source, target, record, 'resume')
-  expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toEqual(latest)
-})
-
-it('keeps the copied status line digest while the personal one is removed during deferral', async () => {
-  const source = join(dir, 'personal.json')
-  const target = join(dir, 'account.json')
-  const record = join(dir, 'settings-sync.json')
-  const latest = command('/home/other/.orca/agent-hooks/claude-statusline.sh')
-  writeFileSync(source, JSON.stringify({ statusLine }))
-  await syncClaudeProfileSettings(source, target, record)
-  writeFileSync(source, JSON.stringify({ statusLine: latest }))
-  await syncClaudeProfileSettings(source, target, record, 'defer')
-  writeFileSync(source, JSON.stringify({}))
-  await syncClaudeProfileSettings(source, target, record, 'defer')
-  writeFileSync(source, JSON.stringify({ statusLine: latest }))
-  await syncClaudeProfileSettings(source, target, record, 'resume')
-  expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toEqual(latest)
-})
-
-it.each([undefined, command('account')])(
-  'resumes the latest managed status line with account slot %j',
-  async (own) => {
-    const source = join(dir, 'personal.json')
-    const target = join(dir, 'account.json')
-    const record = join(dir, 'settings-sync.json')
-    const latest = command('/home/other/.orca/agent-hooks/claude-statusline.sh')
+it.each(['settings.json', 'settings.local.json'])(
+  'retries failed %s even when hooks merged',
+  async (name) => {
+    const { router, settings, installed, userHome, profile } = selectedAccountFixture()
+    const source = join(userHome, '.claude', name)
+    const target = join(profile.home, name)
     writeFileSync(source, JSON.stringify({ statusLine }))
-    await syncClaudeProfileSettings(source, target, record, 'defer')
+    settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['codex'] }
+    await router.prepareAccount('account')
+    settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['claude'] }
+    writeFileSync(source, '{')
+    router.resumeDeferredHooks()
+    await installed.promise
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toBeUndefined()
+    writeFileSync(source, JSON.stringify({ statusLine }))
+    router.resumeDeferredHooks()
+    await vi.waitFor(() =>
+      expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toEqual(statusLine)
+    )
+  }
+)
+
+const latest = command('/home/other/.orca/agent-hooks/claude-statusline.sh')
+const userA = command('user-a')
+const userB = command('user-b')
+const edit = command('account')
+
+for (const name of ['settings.json', 'settings.local.json']) {
+  it.each([
+    { scenario: 'copy A then hold B', initial: statusLine, held: [latest], release: latest },
+    {
+      scenario: 'hold A then remove it',
+      initial: statusLine,
+      held: [statusLine, undefined],
+      release: latest
+    },
+    {
+      scenario: 'remove before first hold',
+      initial: statusLine,
+      held: [undefined, latest],
+      release: latest
+    },
+    { scenario: 'change user command', initial: userA, held: [userB], release: userB },
+    {
+      scenario: 'replace pending with user command',
+      initial: statusLine,
+      held: [latest, userB],
+      release: userB
+    },
+    {
+      scenario: 'edit during hold',
+      initial: statusLine,
+      held: [latest],
+      own: edit,
+      release: latest
+    },
+    { scenario: 'empty account', initial: undefined, held: [statusLine], release: latest },
+    {
+      scenario: 'edit empty account',
+      initial: undefined,
+      held: [statusLine],
+      own: edit,
+      release: latest
+    }
+  ])(`${name} – $scenario`, async ({ initial, held, own, release }) => {
+    const { home, profile, userHome, setup } = accountFixture()
+    const source = join(home, name)
+    const target = join(profile.home, name)
+    const record = join(profile.home, '..', name.replace('.json', '-sync.json'))
+    const read = (path: string) => JSON.parse(readFileSync(path, 'utf8')).statusLine
+    if (initial) {
+      writeFileSync(source, JSON.stringify({ statusLine: initial }))
+      await setup(false)
+      expect(read(target)).toEqual(initial)
+    }
+    let copied = initial
+    for (const personal of held) {
+      writeFileSync(source, JSON.stringify({ statusLine: personal }))
+      await setup(true)
+      if (personal === userB) {
+        copied = userB
+      }
+      expect(read(target)).toEqual(copied)
+      expect(read(record)).toEqual({
+        copied: copied && digest(copied),
+        ...((personal === statusLine || personal === latest) && { pending: true })
+      })
+    }
     if (own) {
       writeFileSync(target, JSON.stringify({ statusLine: own }))
     }
-    writeFileSync(source, JSON.stringify({ statusLine: latest }))
-    await syncClaudeProfileSettings(source, target, record, 'resume')
-    expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toEqual(own ?? latest)
-  }
-)
+    writeFileSync(source, JSON.stringify({ statusLine: release }))
+    await provisionClaudeAccountProfile({
+      dataRoot: dir,
+      profile,
+      userHome,
+      resumeHooksOnly: true,
+      installHooks: null
+    })
+    expect(read(target)).toEqual(own ?? release)
+    expect(read(record)).toEqual({ copied: own ? copied && digest(copied) : digest(release) })
+  })
+}
 
 it('refreshes ordinary files when setup arrives during deferred hook installation', async () => {
   const { router, settings, userHome, profile } = selectedAccountFixture()

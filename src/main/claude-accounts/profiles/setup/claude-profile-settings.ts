@@ -166,6 +166,32 @@ function mergeSettings(
   return settings
 }
 
+type StatusLineSync = { copied?: string; pending?: true }
+
+function syncStatusLine(
+  personal: Record<string, unknown>,
+  account: Record<string, unknown>,
+  settings: Record<string, unknown>,
+  copied: string | undefined,
+  held: boolean
+): StatusLineSync {
+  const owned = account.statusLine !== undefined && digestValue(account.statusLine) !== copied
+  const pending = held && getStatusLineSlotState(personal) === 'managed'
+  const keepManaged =
+    held && personal.statusLine === undefined && getStatusLineSlotState(account) === 'managed'
+  const keep = owned || pending || keepManaged
+  const value = keep ? account.statusLine : personal.statusLine
+  if (value === undefined) {
+    delete settings.statusLine
+  } else {
+    settings.statusLine = value
+  }
+  return {
+    copied: keep ? copied : value === undefined ? undefined : digestValue(value),
+    ...(pending && { pending: true })
+  }
+}
+
 /**
  * Apply each top-level key the default home changed since the last sync, and keep the rest of
  * the profile copy so settings Claude saves there itself, like `/model`, survive the next launch.
@@ -192,29 +218,21 @@ export async function syncClaudeProfileSettings(
   }
   const personal = input.kind === 'present' ? input.value : {}
   const skipManagedHooks = mode === 'defer'
-  const defaults =
-    mode === 'resume' ? { statusLine: personal.statusLine } : selectSharedSettings(personal)
+  const defaults = mode === 'resume' ? {} : selectSharedSettings(personal)
   const legacy = {
     env: legacyEnvDigests(personal.env),
     mcpServers: isPlainRecord(personal.mcpServers) ? digestValue(personal.mcpServers) : undefined
   }
   const lastSync = readClaudeProfileObject(record)
-  const previousStatusLine = lastSync.kind === 'present' ? lastSync.value.statusLine : undefined
-  const deferredPrefix = 'deferred:'
-  const previousDigest = typeof previousStatusLine === 'string' ? previousStatusLine : ''
-  const pending = previousDigest.startsWith(deferredPrefix)
-  const copiedDigest = pending ? previousDigest.slice(deferredPrefix.length) : previousDigest
-  const managedStatusLine =
-    (skipManagedHooks || pending) && getStatusLineSlotState(defaults) === 'managed'
-  const retryStatusLine = pending && managedStatusLine
-  if (mode === 'resume' && !retryStatusLine) {
+  const previous = lastSync.kind === 'present' ? lastSync.value : null
+  const last = previous?.statusLine
+  const tracked = isPlainRecord(last)
+  if (mode === 'resume' && !tracked) {
     return 'unchanged'
   }
+  const copied = tracked ? last.copied : last
   const digests = digestSettings(defaults)
-  // While deferred, track the last copy, not the personal value still waiting to land.
-  if (skipManagedHooks && (managedStatusLine || pending)) {
-    digests.statusLine = deferredPrefix + copiedDigest
-  }
+  const next: Record<string, unknown> = mode === 'resume' ? { ...previous } : { ...digests }
   let outcome: ClaudeProfileSurfaceOutcome | undefined
   let planned: { read: string; settings: Record<string, unknown> } | undefined
   // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
@@ -243,19 +261,19 @@ export async function syncClaudeProfileSettings(
     const account = current.kind === 'present' ? current.value : {}
     const settings =
       mode === 'resume'
-        ? { ...account, statusLine: defaults.statusLine }
+        ? { ...account }
         : mergeSettings(defaults, digests, current, lastSync, legacy)
     if (skipManagedHooks && settings.hooks !== account.hooks) {
       syncUserHooks(settings, account)
     }
-    if (skipManagedHooks && managedStatusLine) {
-      delete settings.statusLine
-    }
-    if (
-      Object.hasOwn(account, 'statusLine') &&
-      (skipManagedHooks || (retryStatusLine && digestValue(account.statusLine) !== copiedDigest))
-    ) {
-      settings.statusLine = account.statusLine
+    if (skipManagedHooks || tracked) {
+      next.statusLine = syncStatusLine(
+        personal,
+        account,
+        settings,
+        typeof copied === 'string' ? copied : undefined,
+        skipManagedHooks
+      )
     }
     const unchanged =
       current.kind === 'present'
@@ -269,8 +287,6 @@ export async function syncClaudeProfileSettings(
   if (!outcome) {
     throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')
   }
-  const previous = lastSync.kind === 'present' ? lastSync.value : null
-  const next = mode === 'resume' ? { ...previous, statusLine: digests.statusLine } : digests
   const serialized = JSON.stringify(next)
   if (serialized !== JSON.stringify(previous)) {
     writeFileAtomically(record, `${serialized}\n`, { mode: 0o600 })
