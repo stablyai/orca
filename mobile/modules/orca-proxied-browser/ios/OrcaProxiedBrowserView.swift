@@ -4,7 +4,7 @@ import WebKit
 
 /// A web view whose every connection goes through one host's loopback SOCKS5 proxy, or,
 /// when direct, out on the phone's own network. A proxied view never loads before its proxy is set.
-final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate {
+final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
   let onNavigationState = EventDispatcher()
 
   private var proxyKey: String?
@@ -15,6 +15,12 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
   private var loadedUrl: String?
   private var webView: WKWebView?
   private var observations: [NSKeyValueObservation] = []
+  // Where each running download is being saved; the share sheet opens on it when it finishes.
+  private var downloads: [ObjectIdentifier: URL] = [:]
+  private var downloadWatch: NSKeyValueObservation?
+  private var sharing = false
+  // A page can start downloads without a tap, so one runs at a time and none is bigger than this.
+  private static let maxDownloadBytes: Int64 = 1 << 30
 
   // Pages only: a file or custom-scheme URL from a host tab must not open the phone's own files or apps.
   private static let loadableSchemes: Set<String> = ["http", "https", "about"]
@@ -118,6 +124,112 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
     onNavigationState(payload)
   }
 
+  // A link marked as a download is saved, not opened.
+  func webView(
+    _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+    decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+  ) {
+    decisionHandler(navigationAction.shouldPerformDownload ? .download : .allow)
+  }
+
+  // WebKit draws pages, images, audio, video and PDFs itself; anything else it cannot show is saved instead of failing.
+  func webView(
+    _ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
+    decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+  ) {
+    decisionHandler(
+      navigationResponse.isForMainFrame && !navigationResponse.canShowMIMEType ? .download : .allow)
+  }
+
+  func webView(
+    _ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload
+  ) {
+    download.delegate = self
+  }
+
+  func webView(
+    _ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload
+  ) {
+    download.delegate = self
+  }
+
+  func download(
+    _ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+    completionHandler: @escaping (URL?) -> Void
+  ) {
+    guard downloads.isEmpty, !sharing, response.expectedContentLength <= Self.maxDownloadBytes else {
+      completionHandler(nil)
+      return
+    }
+    // The download comes through this view's data store, so it travels the same network as the page.
+    let folder = FileManager.default.temporaryDirectory
+      .appendingPathComponent("orca-browser-downloads", isDirectory: true)
+      .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let name = (suggestedFilename as NSString).lastPathComponent
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    } catch {
+      completionHandler(nil)
+      return
+    }
+    let destination = folder.appendingPathComponent(name.isEmpty || name == "." || name == ".." ? "download" : name)
+    downloads[ObjectIdentifier(download)] = destination
+    // A response without a length is stopped once it passes the cap.
+    downloadWatch = download.progress.observe(\.completedUnitCount) { [weak self, weak download] progress, _ in
+      guard progress.completedUnitCount > Self.maxDownloadBytes else { return }
+      DispatchQueue.main.async {
+        guard let download else { return }
+        // Free the slot here too: a cancelled download is not promised a failure callback.
+        download.cancel { _ in DispatchQueue.main.async { self?.discardDownload(download) } }
+      }
+    }
+    completionHandler(destination)
+  }
+
+  func downloadDidFinish(_ download: WKDownload) {
+    guard let file = endDownload(download) else { return }
+    presentShareSheet(for: file)
+  }
+
+  func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+    discardDownload(download)
+    publishState(error: error.localizedDescription)
+  }
+
+  /// Stops tracking `download` and returns where it was saved. A refused download was never tracked, so it
+  /// leaves the running one and its size watch alone.
+  private func endDownload(_ download: WKDownload) -> URL? {
+    guard let file = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return nil }
+    downloadWatch = nil
+    return file
+  }
+
+  private func discardDownload(_ download: WKDownload) {
+    if let file = endDownload(download) {
+      try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+    }
+  }
+
+  private func presentShareSheet(for file: URL) {
+    var presenter = window?.rootViewController
+    while let next = presenter?.presentedViewController {
+      presenter = next
+    }
+    guard let presenter else {
+      try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+      return
+    }
+    let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    sheet.popoverPresentationController?.sourceView = self
+    sheet.popoverPresentationController?.sourceRect = bounds
+    sheet.completionWithItemsHandler = { [weak self] _, _, _, _ in
+      self?.sharing = false
+      try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+    }
+    sharing = true
+    presenter.present(sheet, animated: true)
+  }
+
   func webView(
     _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error
   ) {
@@ -141,5 +253,9 @@ final class OrcaProxiedBrowserView: ExpoView, WKNavigationDelegate, WKUIDelegate
 
   deinit {
     observations.removeAll()
+    downloadWatch = nil
+    for file in downloads.values {
+      try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+    }
   }
 }
