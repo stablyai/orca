@@ -196,7 +196,8 @@ export function createStructuredAgentSessionOptionsReadOwner(
     updateOptionState,
     invalidate,
     /** Its view moved to another chat: the answer stays to show on return, but the process may restart
-     * and the options move meanwhile, so its reports and accepted inputs wait for the next answer. */
+     * and the options move meanwhile, so its reports and accepted inputs wait for the next answer. A held
+     * conversation stays held: only the host's next answer may let its agent change. */
     markAway() {
       const current = snapshot.optionState
       snapshot = {

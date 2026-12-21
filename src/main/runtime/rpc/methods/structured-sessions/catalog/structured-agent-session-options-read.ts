@@ -43,6 +43,7 @@ import {
 import { structuredAgentSessionOptionModels } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import { readPickedAgentCommands } from './structured-agent-session-picked-commands'
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+import { agentSessionHoldsProviderConversation } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 
 function projectCommandForMobile(command: AgentSessionSlashCommand): AgentSessionSlashCommand {
   const {
@@ -120,7 +121,12 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       const options = await host.readOptions(params.sessionId, { readsWithoutModel })
       const conversation = host.deps.store.getConversation(params.sessionId)
-      const result = { ...options, sessionNeverStarted: conversation?.neverStarted }
+      const result = {
+        ...options,
+        sessionNeverStarted: conversation?.neverStarted,
+        holdsProviderConversation:
+          conversation && agentSessionHoldsProviderConversation(conversation)
+      }
       if (result.current.model === undefined && !readsWithoutModel) {
         return {
           ...result,

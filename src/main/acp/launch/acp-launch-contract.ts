@@ -156,8 +156,9 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     env: Readonly<Record<string, string>>,
     antigravityChatAuth?: AntigravityChatAuthConfig
   ): Promise<string | undefined>
-  /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
-  launchesWithModel?: true
+  /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it:
+   *  on a new chat, or `always` when the model names who serves the chat and a reopen needs it too. */
+  launchesWithModel?: 'new' | 'always'
   /** Applied after the account and user environment. */
   env: Readonly<Record<string, string>>
   /** Process spawn working directory when the agent process must not start in the session's `cwd`. */

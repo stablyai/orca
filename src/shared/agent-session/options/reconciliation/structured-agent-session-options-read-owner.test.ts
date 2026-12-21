@@ -11,6 +11,7 @@ import {
   structuredAgentSessionMessageSendControl,
   structuredAgentSessionOptionView
 } from '../view/structured-agent-session-option-view'
+import { canSetStructuredAgentSessionOption } from '../view/structured-agent-session-option-snapshot'
 import { createStructuredAgentSessionOptionsReadOwner } from './structured-agent-session-options-read-owner'
 
 it('hides canSwitchAccount after a failed options read until the next accepted read', async () => {
@@ -161,4 +162,50 @@ it('omits authoritative selection after markAway until the next options answer, 
     detach()
     vi.useRealTimers()
   }
+})
+
+// The host refuses the switch either way; the picker must not offer it in between.
+it('keeps a held chat on its agent until the next options answer, across markAway and a reset', () => {
+  const seed = structuredAgentSessionSeedCatalog('ouro')
+  const ada = { id: 'ada', label: 'Ada', isDefault: false, efforts: [] }
+  const atlas = { id: 'atlas', label: 'Atlas', isDefault: false, efforts: [] }
+  const held = applyStructuredAgentSessionOptions(
+    createStructuredAgentSessionOptionState('ouro', seed),
+    seed,
+    {
+      models: [ada, atlas],
+      listedModelIds: ['ada', 'atlas'],
+      current: { model: 'ada' },
+      sessionNeverStarted: false,
+      holdsProviderConversation: true
+    }
+  )
+  const reader = createStructuredAgentSessionOptionsReadOwner(held)
+  const canSwitch = () =>
+    canSetStructuredAgentSessionOption(reader.optionStateRef.current, 'model', 'atlas')
+  expect(canSwitch()).toBe(false)
+
+  reader.markAway()
+  expect(canSwitch()).toBe(false)
+
+  const owner = ['ouro', 'session-a']
+  const attach = (reset: unknown[]) =>
+    reader.attach({
+      owner,
+      reset,
+      sessionId: 'session-a',
+      fence: 1,
+      seed: () => createStructuredAgentSessionOptionState('ouro', seed),
+      controller: createStructuredSessionSelectionController(() => {}),
+      eligible: true,
+      optionCatalog: null,
+      newLaunch: false,
+      coherentCatalog: false,
+      authority: () => 'host',
+      isCurrent: () => true,
+      request: () => new Promise<never>(() => {})
+    })
+  attach([1])()
+  attach([2])()
+  expect(canSwitch()).toBe(false)
 })
