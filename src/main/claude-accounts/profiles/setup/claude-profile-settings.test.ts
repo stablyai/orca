@@ -1,4 +1,8 @@
-import { runClaudeProfileSetup } from '../routing/claude-profile-launch-preparation'
+import {
+  ClaudeProfileRouter,
+  type ClaudeProfileRouterSettings
+} from '../routing/claude-profile-router'
+import { startAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { describeClaudeProfile, claudeProfileMarkerPath } from '../claude-profile-paths'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
 import { ClaudeHookService } from '../../../claude/hook-service'
@@ -15,6 +19,10 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as ProfilePaths from '../claude-profile-paths'
+
+vi.mock('../../../codex-cli/command', () => ({
+  resolveClaudeCommand: () => join(dir, 'no-claude')
+}))
 
 const onRead = vi.hoisted(() => ({ current: (_file: string) => {} }))
 vi.mock('../claude-profile-paths', async (original) => {
@@ -200,7 +208,7 @@ it('keeps account edits when an unchanged personal source becomes eligible', asy
   expect(existsSync(join(profile.home, 'keybindings.json'))).toBe(true)
 })
 
-it('updates mixed user hooks in Chat and retains only the existing managed commands', async () => {
+it('updates mixed user hooks while deferred and retains only the existing managed commands', async () => {
   const { source, target, setup } = accountFixture()
   const mixed = (name: string) => ({ hooks: { Stop: [{ hooks: [managed, command(name)] }] } })
   writeFileSync(source, JSON.stringify(mixed('A')))
@@ -213,7 +221,7 @@ it('updates mixed user hooks in Chat and retains only the existing managed comma
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(expected)
 })
 
-it('finishes first setup in Chat so a later account directory stays private', async () => {
+it('finishes first setup while deferred so a later account directory stays private', async () => {
   const { home, profile, setup } = accountFixture()
   await setup(true)
   expect(existsSync(claudeProfileMarkerPath(profile))).toBe(true)
@@ -226,7 +234,7 @@ it('finishes first setup in Chat so a later account directory stays private', as
   expect(existsSync(join(home, 'plugins', 'private.json'))).toBe(false)
 })
 
-it('inherits the deferred status line and installs hooks on CLI refresh with unchanged defaults', async () => {
+it('inherits the deferred status line and installs hooks on enable with unchanged defaults', async () => {
   const { userHome, profile, source, target, setup } = accountFixture()
   vi.stubEnv('HOME', userHome)
   vi.stubEnv('USERPROFILE', userHome)
@@ -246,34 +254,93 @@ it('inherits the deferred status line and installs hooks on CLI refresh with unc
   expect(settings.hooks.Stop.length).toBeGreaterThan(0)
 })
 
-it('respects hooks switched off while account setup waits for the login environment', async () => {
-  const { userHome, profile } = accountFixture()
+it('publishes the selected account and syncs ordinary config while hook startup is held', async () => {
+  const { userHome, profile, source, target } = accountFixture()
   vi.stubEnv('HOME', userHome)
   vi.stubEnv('USERPROFILE', userHome)
   vi.stubEnv('CLAUDE_CONFIG_DIR', join(userHome, '.claude'))
   expect(homedir()).toBe(userHome)
-  let agentStatusHooksEnabled = true
-  const envReady = Promise.resolve().then(() => {
-    agentStatusHooksEnabled = false
-  })
-  const report = await runClaudeProfileSetup(
-    profile,
-    {
-      dataRoot: dir,
-      getSettings: () => ({ agentStatusHooksEnabled }),
-      runSetup: (job) =>
-        provisionClaudeAccountProfile({
-          ...job,
-          installHooks: job.hooks ? (options) => new ClaudeHookService().install(options) : null
-        })
-    },
-    envReady,
-    { userHome, userConfigDir: () => undefined }
+  mkdirSync(profile.home, { recursive: true })
+  writeFileSync(target, JSON.stringify({ apiKeyHelper: 'account-helper' }))
+  writeFileSync(
+    source,
+    JSON.stringify({
+      apiKeyHelper: 'other-helper',
+      model: 'opus',
+      statusLine,
+      hooks: { Stop: [{ hooks: [managed] }] }
+    })
   )
-  expect(report.surfaces.hooks).toBe('absent')
+  const settings: ClaudeProfileRouterSettings = {
+    claudeManagedAccounts: [
+      {
+        id: 'account',
+        email: 'account@example.invalid',
+        managedAuthPath: profile.home,
+        managedAuthRuntime: 'host',
+        authMethod: 'subscription-oauth',
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 1
+      }
+    ],
+    activeClaudeManagedAccountId: 'account',
+    disabledTuiAgents: [],
+    agentStatusHooksEnabled: true
+  }
+  const installed = Promise.withResolvers<void>()
+  const router = new ClaudeProfileRouter({
+    dataRoot: dir,
+    userHome,
+    env: {},
+    getSettings: () => settings,
+    runSetup: async (job) => {
+      const report = await provisionClaudeAccountProfile({
+        ...job,
+        installHooks: job.hooks ? (options) => new ClaudeHookService().install(options) : null
+      })
+      if (report.surfaces.hooks === 'merged') {
+        installed.resolve()
+      }
+      return report
+    }
+  })
+  const footprint = Promise.withResolvers<'absent'>()
+  const proof = startAgentHookBirthProof(
+    {
+      profileBornThisLoad: true,
+      updateSettingsAndFlush: async ({ agentHookAdmission }) => {
+        settings.agentHookAdmission = agentHookAdmission
+        settings.agentStatusHooksEnabled = false
+      }
+    },
+    { active: true, rootTrace: 'absent', readFootprint: () => footprint.promise }
+  )
+  const expected = { apiKeyHelper: 'account-helper', model: 'opus' }
+  try {
+    router.publish()
+    await router.prepareAccount('account')
+    expect(readFileSync(router.pointerPath, 'utf8')).toBe(profile.home)
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(expected)
+  } finally {
+    footprint.resolve('absent')
+    await proof
+  }
+  await router.prepareAccount('account')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(expected)
+  settings.agentStatusHooksEnabled = true
+  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['codex'] }
+  await router.prepareAccount('account')
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(expected)
+  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['claude'] }
+  router.resumeDeferredHooks()
+  await installed.promise
+  const enabled = JSON.parse(readFileSync(target, 'utf8'))
+  expect(enabled).toMatchObject({ ...expected, statusLine })
+  expect(enabled.hooks.Stop.length).toBeGreaterThan(0)
 })
 
-it('preserves an account status line through personal removal and replacement in Chat', async () => {
+it('preserves an account status line through personal removal and replacement while deferred', async () => {
   const { source, target, setup } = accountFixture()
   writeFileSync(source, JSON.stringify({ statusLine }))
   await setup(false)

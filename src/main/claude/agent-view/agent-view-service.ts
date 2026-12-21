@@ -1,11 +1,8 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import {
-  isAgentHookWriteAllowed,
-  type AgentHookWriteSettings
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/startup/agent-command-line-intent'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
@@ -22,12 +19,12 @@ type NavigationSettings = Partial<
     GlobalSettings,
     | 'claudeSubagentNavigationEnabled'
     | 'agentStatusHooksEnabled'
+    | 'agentHookAdmission'
     | 'disabledTuiAgents'
     | 'agentDefaultEnv'
     | 'agentCmdOverrides'
   >
-> &
-  NonNullable<AgentHookWriteSettings>
+>
 
 type ServiceDeps = {
   reconcileConfig: typeof reconcileClaudeAgentViewConfig
@@ -71,12 +68,21 @@ export class ClaudeAgentViewService {
   ) {}
 
   reconcile(settings: NavigationSettings): Promise<void> {
-    const enabled =
-      settings.claudeSubagentNavigationEnabled !== false &&
-      isAgentStatusHooksEnabledForAgent(settings, 'claude')
-    if (enabled && !isAgentHookWriteAllowed(settings, 'claude')) {
-      return Promise.resolve()
+    const admission = settings.agentHookAdmission
+    const hooks = isAgentStatusHooksEnabledForAgent(settings, 'claude')
+    if (
+      pendingAgentHookBirthProof() ||
+      (admission?.version === 3 &&
+        (admission.phase === 'waiting' ||
+          admission.autoOff ||
+          (!hooks &&
+            !this.enabled &&
+            settings.agentStatusHooksEnabled !== false &&
+            !settings.disabledTuiAgents?.includes('claude'))))
+    ) {
+      return this.tail
     }
+    const enabled = settings.claudeSubagentNavigationEnabled !== false && hooks
     const customConfig = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
     const key = JSON.stringify([enabled, customConfig])
     if (key === this.key) {
