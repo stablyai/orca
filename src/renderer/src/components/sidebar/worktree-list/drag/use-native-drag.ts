@@ -63,8 +63,8 @@ export function useWorktreeNativeDrag(args: {
           .closest<HTMLElement>('[data-worktree-drag-group-key]')
           ?.getAttribute('data-worktree-drag-group-key') ??
         (worktreeKey
-          ? (getWorktreeDragGroups().find((group) => group.worktreeIds.includes(worktreeKey))?.key ??
-            null)
+          ? (getWorktreeDragGroups().find((group) => group.worktreeIds.includes(worktreeKey))
+              ?.key ?? null)
           : null)
       if (!worktreeKey || !sourceGroupKey) {
         return
