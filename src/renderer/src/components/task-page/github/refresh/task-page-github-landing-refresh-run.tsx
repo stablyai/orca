@@ -26,6 +26,7 @@ import {
 } from '@/components/task-page/task-page-cache-selectors'
 import { translate } from '@/i18n/i18n'
 import { taskPageGitHubLandingRequestKey } from '../listing/use-task-page-github-list-pending'
+import { taskPageGitHubLandingWake } from './task-page-github-landing-wake'
 export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefreshModel) {
   const {
     fetchWorkItemsAcrossRepos,
@@ -33,7 +34,6 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
     workItemsInvalidationNonce,
     selectedRepos,
     taskSource,
-    taskResumeApplied,
     githubMode,
     appliedTaskSearch,
     setTasksLoading,
@@ -72,12 +72,16 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
     unreachableTaskSourceHostIds,
     recheckUnreachableTaskSourceHosts
   } = model
-  if (!taskResumeApplied) {
+  if (!model.taskResumeApplied) {
     return
   }
+  // Every pass spends an entry into GitHub, so a later flap back is no user act (E9).
+  const openedSource = useAppStore.getState().consumeTaskOpenAct('github')
   // Clear retry keys on early returns because no promise handler will run to release Retry.
   // An empty selection is unreachable (the multi-combobox forbids it) but still settles here.
   if (taskSource !== 'github' || githubMode !== 'items' || selectedRepos.length === 0) {
+    // Coming back to the list is opening it again.
+    model.settledLandingIntentRef.current = null
     setRetryingSourceKeys(new Set())
     setTasksRefreshing(false)
     setTasksFiltering(false)
@@ -184,10 +188,10 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
     workItemsInvalidationNonce !== lastFetchedInvalidationNonceRef.current
   lastFetchedInvalidationNonceRef.current = workItemsInvalidationNonce
   const forcedFetch = (forceRefresh && taskRefreshNonce > 0) || preferenceInvalidated
-  // A Refresh, Retry or search in Tasks, or Tasks opened on one repo, is a user act that may start
-  // that repo's stopped WSL distro; opening a multi-repo fan-out is not (E9).
+  // A Refresh or Retry, or opening or searching a one-repo list, may start that repo's stopped WSL
+  // distro; a multi-repo fan-out or a re-run from background state may not (E9).
   const userRefresh = forceRefresh && taskRefreshNonce > 0
-  const wake = userRefresh || selectedRepos.length === 1 ? { wakeWslDistro: true } : {}
+  const { intent, wake } = taskPageGitHubLandingWake(model, q, userRefresh, openedSource)
   if (forcedFetch) {
     hardRefreshEpochRef.current += 1
   }
@@ -307,6 +311,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
       if (cancelled) {
         return
       }
+      model.settledLandingIntentRef.current = intent
       if (!result) {
         setTasksLoading(false)
         setTasksRefreshing(false)
@@ -388,6 +393,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
       if (cancelled) {
         return
       }
+      model.settledLandingIntentRef.current = intent
       setTasksError(
         err instanceof Error
           ? err.message

@@ -11,6 +11,7 @@ import type {
   PluginMarketplaceService
 } from './plugin-marketplace-service'
 import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
+import { releaseAuthorRepository } from '../../../shared/plugins/catalog/plugin-repository-link'
 import { installedCatalogMissingError } from '../installation/plugin-catalog-install-guard'
 import {
   marketplaceInstallMoved,
@@ -107,6 +108,7 @@ export class PluginMarketplaceInstaller {
               await import('../contributions/plugin-vm-recipe-identities')
             ).readPluginVmRecipeIdentities(stagingDirectory, inspection.manifest)
           : undefined
+      const authorRepository = releaseAuthorRepository(listing.release)
       // Why every preview, not only updates: an install link to an installed plugin replaces it too.
       const moved = marketplaceInstallMoved(await this.readLockEntry(pluginKey), listing.source)
       return {
@@ -126,7 +128,9 @@ export class PluginMarketplaceInstaller {
         ...(listing.blockedByKillList ? { blockedByKillList: listing.blockedByKillList } : {}),
         ...(images ? { images } : {}),
         ...(vmRecipeIdentities !== undefined ? { vmRecipeIdentities } : {}),
-        ...(moved ? { repositoryMoved: true as const } : {})
+        ...(moved ? { repositoryMoved: true as const } : {}),
+        // Why: the update review links history there; Orca's community mirror has no branches.
+        ...(authorRepository ? { authorRepository } : {})
       }
     } finally {
       await rm(stagingDirectory, { recursive: true, force: true })

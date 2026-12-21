@@ -17,6 +17,12 @@ const REMOTE_DOCK_CHANGED = [
 ]
   .map((column) => `OLD.${column} IS NOT NEW.${column}`)
   .join(' OR ')
+function remoteDockCandidate(row: 'OLD' | 'NEW'): string {
+  return `(${row}.status IN ('pending', 'dispatched') AND ${row}.task_settled_here = 0
+    AND (${row}.worker_state IS NULL
+      OR ${row}.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned')))`
+}
+
 const SHARED_RESULT_CHANGED = `(${sharedTaskResultSql('OLD.result')}) IS NOT (${sharedTaskResultSql('NEW.result')})`
 const TASK_DISPLAY_CHANGED = `OLD.spec IS NOT NEW.spec OR OLD.task_title IS NOT NEW.task_title
   OR OLD.display_name IS NOT NEW.display_name OR (${SHARED_RESULT_CHANGED})`
@@ -142,9 +148,10 @@ export function installWorkerStatusNotice(
     BEGIN
       SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written');
       SELECT ${REMOTE_DOCK_FUNCTION}(NEW.creator_orca_session_id)
-        WHERE ${REMOTE_DOCK_CHANGED};
+        WHERE (${REMOTE_DOCK_CHANGED}) AND (${remoteDockCandidate('NEW')}
+          OR (${remoteDockCandidate('OLD')} AND OLD.creator_orca_session_id IS NEW.creator_orca_session_id));
       SELECT ${REMOTE_DOCK_FUNCTION}(OLD.creator_orca_session_id)
-        WHERE OLD.creator_orca_session_id IS NOT NEW.creator_orca_session_id;
+        WHERE ${remoteDockCandidate('OLD')} AND OLD.creator_orca_session_id IS NOT NEW.creator_orca_session_id;
     END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_dispatch_delete_notice
     AFTER DELETE ON main.remote_dispatches

@@ -180,9 +180,11 @@ it('relays a paired worker status as progress at home and still wakes for action
     ])
     expect(dock.mock.lastCall?.[0].identities).toEqual([])
     // An older build stores the terminal transition without clearing the new columns.
+    const dockVersion = computer.db.workerDockSources.version(session)
     computer.db.db
       .prepare('UPDATE remote_dispatches SET progress_note = ? WHERE dispatch_id = ?')
       .run('Old note', dispatch.id)
+    expect(computer.db.workerDockSources.version(session)).toBe(dockVersion)
     await expect(
       remoteWorkerShow(computer.runtime, getRemoteDispatch(computer.db, dispatch.id)!)
     ).resolves.toMatchObject({ dispatch: { progressNote: null } })

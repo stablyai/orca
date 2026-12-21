@@ -1,4 +1,5 @@
-import { highestUsageKey } from '../usage/rollups/highest-usage-key'
+import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
+import { countScopedBreakdownSessions } from '../usage/rollups/scoped-breakdown-session-counts'
 import type {
   OpenCodeUsageBreakdownKind,
   OpenCodeUsageBreakdownRow,
@@ -45,11 +46,11 @@ export function buildOpenCodeUsageSummary(
       row.model ?? 'Unknown model',
       (byModel.get(row.model ?? 'Unknown model') ?? 0) + row.totalTokens
     )
-    byProject.set(row.projectLabel, (byProject.get(row.projectLabel) ?? 0) + row.totalTokens)
+    byProject.set(row.projectKey, (byProject.get(row.projectKey) ?? 0) + row.totalTokens)
   }
 
   const topModel = highestUsageKey(byModel)
-  const topProject = highestUsageKey(byProject)
+  const topProject = highestUsageProjectLabel(byProject, filteredDaily)
 
   return {
     scope,
@@ -93,6 +94,7 @@ export function buildOpenCodeUsageDailyPoints(
 
 export function buildOpenCodeUsageBreakdownRows(
   kind: OpenCodeUsageBreakdownKind,
+  scope: OpenCodeUsageScope,
   filteredDaily: OpenCodeUsageDailyAggregate[],
   filteredSessions: OpenCodeUsageSession[]
 ): OpenCodeUsageBreakdownRow[] {
@@ -123,25 +125,7 @@ export function buildOpenCodeUsageBreakdownRows(
     rows.set(key, existing)
   }
 
-  if (kind === 'model') {
-    for (const session of filteredSessions) {
-      for (const entry of session.modelBreakdown) {
-        const row = rows.get(entry.modelKey)
-        if (row) {
-          row.sessions++
-        }
-      }
-    }
-  } else {
-    for (const session of filteredSessions) {
-      for (const entry of session.locationBreakdown) {
-        const row = rows.get(entry.locationKey)
-        if (row) {
-          row.sessions++
-        }
-      }
-    }
-  }
+  countScopedBreakdownSessions(rows, kind, scope, filteredSessions)
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)
 }

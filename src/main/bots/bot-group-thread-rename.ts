@@ -1,6 +1,8 @@
 import type { z } from 'zod'
+import { cutBotGroupThreadTitle, type BotGroupMessage } from '../../shared/bots/bot-group-schema'
 import { botGroupRoom, type BotGroup, type BotGroupRenameThread } from '../../shared/bots/bot-group'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { botGroupMessageSummary } from './bot-group-attachments'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 /** A thread's own name, which its first post then keeps. Like that name, it is no roster change,
@@ -23,4 +25,25 @@ export function renameBotGroupThread(
     groups.changed(input.groupId)
     return group
   })
+}
+
+/** A thread is named by its first post, cut to one line, unless its owner named it first. */
+export function titleThread(
+  groups: BotGroupRuntime,
+  threadId: string,
+  message: BotGroupMessage
+): void {
+  const group = groups.store.get(message.groupId)
+  if (group.threads?.find((thread) => thread.id === threadId)?.title) {
+    return
+  }
+  const title = cutBotGroupThreadTitle(botGroupMessageSummary(message))
+  const titled = {
+    ...group,
+    threads: group.threads?.map((thread) =>
+      thread.id === threadId ? { ...thread, title } : thread
+    )
+  }
+  groups.store.put(titled)
+  groups.named(titled)
 }

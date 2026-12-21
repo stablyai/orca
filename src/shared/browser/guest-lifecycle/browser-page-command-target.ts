@@ -14,3 +14,8 @@ export type BrowserPageTabShortcut = Pick<
   WindowShortcutInput,
   'key' | 'code' | 'alt' | 'meta' | 'control' | 'shift' | 'doubleTapModifier'
 >
+
+export function replayableShortcut(input: BrowserPageTabShortcut): BrowserPageTabShortcut {
+  const { key, code, alt, meta, control, shift, doubleTapModifier } = input
+  return { key, code, alt, meta, control, shift, doubleTapModifier }
+}
