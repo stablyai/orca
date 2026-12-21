@@ -209,26 +209,12 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         ...(wakeWslDistro ? { wakeWslDistro: true } : {})
       })
     },
-    commitDiff: async ({
-      worktreePath,
-      filePath,
-      commitOid,
-      parentOid,
-      oldPath,
-      repoSubpath,
-      encoding,
-      wakeWslDistro
-    }) => {
-      // filePath is git-relative (to the nested repo when repoSubpath is set), never absolute.
+    // filePath is git-relative (to the nested repo when repoSubpath is set), never absolute.
+    commitDiff: async ({ worktreePath, connectionId: _desktopOnly, wakeWslDistro, ...args }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult('git.commitDiff', {
         worktree: toRuntimeWorktreeSelector(worktree.id),
-        filePath,
-        commitOid,
-        parentOid,
-        ...(encoding ? { encoding } : {}),
-        ...(repoSubpath ? { repoSubpath } : {}),
-        oldPath,
+        ...args,
         ...(wakeWslDistro ? { wakeWslDistro: true } : {})
       })
     },
