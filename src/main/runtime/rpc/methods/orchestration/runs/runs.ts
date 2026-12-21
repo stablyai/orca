@@ -8,6 +8,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import { currentDispatchAssigneeRun } from '../messaging/recipient-routing'
+import { refuseEndingChat } from '../chat-assignee-admission'
 import {
   RunCreateParams,
   RunCurrentParams,
@@ -28,6 +29,13 @@ function cancelBoundDispatchWaiters(
   }
 }
 
+/** A chat whose close settled its Runs binds none again. */
+function refuseEndingCoordinator(caller: OrchestrationCallerIdentity): void {
+  if (caller.orcaSessionId) {
+    refuseEndingChat(caller.orcaSessionId, 'No Run was bound.')
+  }
+}
+
 /** Create a Run and bind it to the caller, as `run-create` does; one-step `worker-start` reuses it. */
 export function createBoundRun(
   runtime: OrcaRuntimeService,
@@ -35,6 +43,7 @@ export function createBoundRun(
   from: string,
   objective: string
 ): RunRow {
+  refuseEndingCoordinator(caller)
   const run = runtime.getOrchestrationDb().createRun({
     objective,
     coordinatorHandle: caller.terminalHandle,
@@ -105,6 +114,7 @@ export const ORCHESTRATION_RUN_METHODS = [
         )
       }
       assertCallerHandleMatchesEvidence(runtime, params.from, orchestrationCompatibilityEvidence)
+      refuseEndingCoordinator(caller)
       const priorRuns = db.runsBoundToCoordinator(caller)
       const run = db.bindRun({
         runId: params.id,

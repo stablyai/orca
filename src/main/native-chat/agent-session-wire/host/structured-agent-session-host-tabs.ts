@@ -23,7 +23,7 @@ export async function setStructuredAgentSessionTabVisibility(
           options?: AgentSessionTabVisibilityOptions
         ) => Promise<void>
       }
-      onSessionTabHiding?: (sessionId: string) => void
+      onSessionTabsHiding?: (sessionIds: readonly string[]) => () => void
     }
     restartResume: { dismiss: (sessionIds: readonly string[]) => Promise<number> }
   },
@@ -32,20 +32,25 @@ export async function setStructuredAgentSessionTabVisibility(
   tabId?: string,
   options?: AgentSessionTabVisibilityOptions
 ): Promise<void> {
-  const hiding = !visible && !options?.background && host.deps.onSessionTabHiding
+  const hiding = !visible && !options?.background && host.deps.onSessionTabsHiding
+  let release: (() => void) | undefined
   // A chat's work settles inside the hide's own check: after the caller's check passes, before the commit.
   const opts: AgentSessionTabVisibilityOptions | undefined = hiding
     ? {
         ...options,
         check: () => {
           options?.check?.()
-          hiding(sessionId)
+          release = hiding([sessionId])
         }
       }
     : options
-  await (opts
-    ? host.deps.store.setSessionTabVisibility(sessionId, visible, tabId, opts)
-    : host.deps.store.setSessionTabVisibility(sessionId, visible, tabId))
+  try {
+    await (opts
+      ? host.deps.store.setSessionTabVisibility(sessionId, visible, tabId, opts)
+      : host.deps.store.setSessionTabVisibility(sessionId, visible, tabId))
+  } finally {
+    release?.()
+  }
   if (!visible) {
     dismissRecovery(host, [sessionId])
   }

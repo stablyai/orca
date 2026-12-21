@@ -96,7 +96,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   ) => void
   firstWorkRenameRuntime: FirstWorkRenameRuntime
   structuredAgentStatusSinkFn: StructuredAgentSessionStatusSink | null
-  onStructuredSessionTabHiding: NonNullable<StructuredHostDeps['onSessionTabHiding']>
+  onStructuredSessionTabsHiding: NonNullable<StructuredHostDeps['onSessionTabsHiding']>
   structuredChatMailOwed: NonNullable<StructuredHostDeps['queuedAgentMessageOwed']>
   assertStructuredChatAcquireAdmissible: NonNullable<StructuredHostDeps['assertNoTerminalWriter']>
   botAttentionDeliveryDeps: () => ReturnType<OrcaRuntimeService['botAttentionDeliveryDeps']>
@@ -214,7 +214,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         withOrchestrationDb: context.withOrchestrationDb
       }),
       conversationNaming: nameChat,
-      onSessionTabHiding: (sessionId) => context.onStructuredSessionTabHiding(sessionId),
+      onSessionTabsHiding: (sessionIds) => context.onStructuredSessionTabsHiding(sessionIds),
       queuedAgentMessageOwed: (sessionId, from) => context.structuredChatMailOwed(sessionId, from),
       assertNoTerminalWriter: (record) => context.assertStructuredChatAcquireAdmissible(record),
       attentionDelivery: createStructuredAttentionMobileDelivery({

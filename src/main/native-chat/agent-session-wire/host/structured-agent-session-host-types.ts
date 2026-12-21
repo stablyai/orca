@@ -272,9 +272,9 @@ export type StructuredAgentSessionHostDeps = {
   queuedAgentMessageOwed?: (sessionId: string, from: AgentMessageSource) => QueuedMessageOwed
   /** A message the session took: one that opens its turn or joins its running one; must not throw. */
   onMessageAdmitted?: (message: AdmittedMessage) => void
-  /** A chat's tab is about to be hidden for good (not sent to the background), inside the hide's check
-   *  and before its commit; must not throw. */
-  onSessionTabHiding?: (sessionId: string) => void
+  /** Chats' tabs are about to be hidden for good (not sent to the background), inside the hide's check
+   *  and before its commit; the result is called once the hide publishes or fails. Must not throw. */
+  onSessionTabsHiding?: (sessionIds: readonly string[]) => () => void
   /** A permission pick committed, by `callerKey`; must not throw. */
   onPermissionPicked?: (sessionId: string, callerKey: string) => void
   /** Throws while a terminal may still write the record's head conversation; run before a spawn. */

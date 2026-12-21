@@ -1,94 +1,129 @@
-import { afterAll, afterEach, expect, it } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { OrchestrationDb } from '../../db/orchestration-db'
-import '../../db/contract-constants'
-import '../../db/messages/mailbox-routing-page'
-import '../../db/dispatch-row-writer'
-import '../../db/attempt-outcome-projection'
-import { settleChatWork } from './ended-chat'
+import { agentSessionRecordFixture } from '../../../../native-chat/testing/agent-session-record-test-fixture'
+import { openTestAgentSessionDatabase } from '../../../agent-session/records/agent-session-record-store-test-harness'
+import { retireStructuredSessionTabsForWorktree } from '../../../workspaces/removal/structured-session-worktree-teardown'
+import {
+  createRun,
+  openHideRig,
+  orchestrationRows,
+  type HideRig
+} from './ended-chat-hide.test-fixture'
+import { isChatEnding } from './ended-chat'
 
-const coordinator = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a21')
-const worker = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a22')
+const id = (n: number) => testOrcaSessionId(`7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a${20 + n}`)
+const [coordinator, worker, other, background, leftover] = [1, 2, 3, 4, 5].map(id)
+const location = { workspaceId: 'repo::/a' }
 
-const record = (sessionId: string) => ({
-  sessionId,
-  location: { workspaceId: 'repo::/a', executionHostId: 'local' },
-  ownerObservation: { claimStatus: 'released', deathEvidence: {} },
-  providerHandleChain: [],
-  conversationName: 'Chat'
+let rig: HideRig | undefined
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await rig?.close()
+  rig = undefined
 })
-const records = new Map<string, ReturnType<typeof record>>(
-  [coordinator, worker].map((id) => [id, record(id)])
-)
 
-const dir = mkdtempSync(join(tmpdir(), 'ended-chat-'))
-afterEach(() => setStructuredAgentSessionHost(null))
-afterAll(() => rmSync(dir, { recursive: true, force: true }))
-
-function snapshot(db: OrchestrationDb) {
-  return ['runs', 'dispatch_contexts', 'tasks', 'worker_presence', 'messages'].map((table) =>
-    db.db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()
-  )
+function open(readOnly = false) {
+  const chats = [coordinator, worker, other, background, leftover]
+  return openHideRig({
+    records: chats.map((sessionId) => agentSessionRecordFixture({ sessionId, location })),
+    // The leftover was closed before: it has no tab.
+    sessionTabs: chats.slice(0, 4).map((sessionId) => ({ tabId: `tab-${sessionId}`, sessionId })),
+    readOnly
+  })
 }
 
-it('settles a chat that ends holding work once: one report, its Runs unbound, then no writes', () => {
-  const get = (id: string) => records.get(id) ?? null
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record reads settling a chat uses.
-  setStructuredAgentSessionHost({
-    deps: {
-      store: {
-        readOnly: false,
-        getConversation: get,
-        getRecord: get,
-        listConversations: () => [...records.values()],
-        latestClearedFrom: () => null
-      }
-    }
-  } as never)
-  const db = new OrchestrationDb(join(dir, 'orchestration.db'))
-  const run = (session: typeof coordinator) =>
-    db.createRun({
-      objective: 'test',
-      coordinatorHandle: null,
-      coordinatorPaneKey: null,
-      coordinatorOrcaSessionId: session
-    })
-  const parent = run(coordinator)
-  const task = db.createTask({ runId: parent.id, spec: 'work' })
-  const dispatch = db.createDispatchContext({
+function seedWork(r: HideRig) {
+  const parent = createRun(r.db, coordinator)
+  const task = r.db.createTask({ runId: parent.id, spec: 'work' })
+  const dispatch = r.db.createDispatchContext({
     taskId: task.id,
-    assigneeHandle: `orca_session_id:${worker}`,
+    assigneeHandle: formatOrcaSessionAddress(worker),
     creator: { kind: 'system' },
     maxDepth: 5
   })
-  const owned = run(worker)
-  const deps = {
-    getDb: () => db,
-    isWaitingForMail: () => false,
-    notify: () => {},
-    bots: () => []
-  }
+  const runs = Object.fromEntries(
+    [worker, background, leftover].map((s) => [s, createRun(r.db, s).id] as const)
+  )
+  const reports = () =>
+    r.db.db
+      .prepare('SELECT COUNT(*) AS n FROM messages WHERE to_handle = ?')
+      .get(`run:${parent.id}`)?.n
+  const coordinatorOf = (runId: string) => r.db.getRun(runId)?.coordinator_orca_session_id
+  return { parent, task, dispatch, runs, reports, coordinatorOf }
+}
 
-  settleChatWork(db, 'epoch', worker, 'closed', deps)
+it("settles a chat's work inside its hide, before the commit, and nothing a hide doesn't end", async () => {
+  rig = await open()
+  const r = rig
+  const work = seedWork(r)
 
-  expect(db.getDispatchContextById(dispatch.id)?.status).toBe('failed')
-  expect(db.getTask(task.id)?.status).toBe('ready')
-  const reports = db.db
-    .prepare('SELECT COUNT(*) AS n FROM messages WHERE to_handle = ?')
-    .get(`run:${parent.id}`)
-  expect(reports?.n).toBe(1)
-  expect(db.getRun(owned.id)?.coordinator_orca_session_id).toBeNull()
-  expect(db.getRun(parent.id)?.coordinator_orca_session_id).toBe(coordinator)
+  // Controls: a background hide and an obsolete one settle nothing.
+  await r.hide(background, { background: true })
+  const obsolete = new Error('replaced')
+  await expect(
+    r.hide(coordinator, {
+      check: () => {
+        throw obsolete
+      }
+    })
+  ).rejects.toBe(obsolete)
+  expect(work.coordinatorOf(work.runs[background])).toBe(background)
+  expect(work.coordinatorOf(work.parent.id)).toBe(coordinator)
 
-  // Closing or deleting it again, or a bot list that can't be read, writes nothing more.
-  const settled = snapshot(db)
-  settleChatWork(db, 'epoch', worker, 'closed', deps)
-  settleChatWork(db, 'epoch', worker, 'deleted', deps)
-  settleChatWork(db, 'epoch', coordinator, 'closed', { ...deps, bots: () => undefined })
-  expect(snapshot(db)).toEqual(settled)
-  db.close()
+  // The worker's hide is held at its journal write: its work is settled and it takes none meanwhile.
+  const journal = await openTestAgentSessionDatabase(r.dir)
+  const write = journal.effects.bind(journal)
+  let commit!: () => void
+  vi.spyOn(journal, 'effects').mockImplementationOnce(
+    (effects) => new Promise((resolve) => (commit = () => resolve(write(effects))))
+  )
+  const hiding = r.hide(worker)
+  await vi.waitFor(() => expect(commit).toBeDefined())
+  expect(r.db.getDispatchContextById(work.dispatch.id)?.status).toBe('failed')
+  expect(r.db.getTask(work.task.id)?.status).toBe('ready')
+  expect(work.reports()).toBe(1)
+  expect(work.coordinatorOf(work.runs[worker])).toBeNull()
+  expect(r.store.isSessionTabVisible(worker)).toBe(true)
+  expect(isChatEnding(worker)).toBe(true)
+  expect(isChatEnding(other)).toBe(false)
+  commit()
+  await hiding
+  expect(r.store.isSessionTabVisible(worker)).toBe(false)
+
+  // Workspace removal's batch hide ends the open chats in it; a chat closed before keeps its leftovers.
+  await retireStructuredSessionTabsForWorktree(
+    [coordinator, other, leftover].map((sessionId) => ({ sessionId, agent: 'claude' as const }))
+  )
+  expect(r.store.isSessionTabVisible(coordinator)).toBe(false)
+  expect(work.coordinatorOf(work.parent.id)).toBeNull()
+  expect(work.coordinatorOf(work.runs[leftover])).toBe(leftover)
+  expect(work.reports()).toBe(1)
+})
+
+it('a failed hide commit leaves the chat open with its work settled once; a read-only journal settles nothing', async () => {
+  rig = await open()
+  const r = rig
+  const work = seedWork(r)
+  const journal = await openTestAgentSessionDatabase(r.dir)
+  vi.spyOn(journal, 'effects').mockRejectedValueOnce(new Error('disk full'))
+
+  await expect(r.hide(worker)).rejects.toThrow('disk full')
+  expect(r.db.getDispatchContextById(work.dispatch.id)?.status).toBe('failed')
+  expect(isChatEnding(worker)).toBe(false)
+
+  await r.reopen()
+  expect(r.store.isSessionTabVisible(worker)).toBe(true)
+  const settled = orchestrationRows(r.db)
+  await r.hide(worker)
+  expect(r.store.isSessionTabVisible(worker)).toBe(false)
+  expect(orchestrationRows(r.db)).toEqual(settled)
+  await r.close()
+
+  rig = await open(true)
+  const readOnly = seedWork(rig)
+  expect(rig.store.readOnly).toBe(true)
+  await expect(rig.hide(worker)).rejects.toThrow()
+  expect(rig.db.getDispatchContextById(readOnly.dispatch.id)?.status).toBe('dispatched')
+  expect(readOnly.coordinatorOf(readOnly.runs[worker])).toBe(worker)
 })

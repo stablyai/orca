@@ -151,8 +151,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   /** See `StructuredAgentSessionHostDeps.onMessageAdmitted`. */
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
-  /** See `StructuredAgentSessionHostDeps.onSessionTabHiding`. */
-  onSessionTabHiding?: StructuredAgentSessionHostDeps['onSessionTabHiding']
+  /** See `StructuredAgentSessionHostDeps.onSessionTabsHiding`. */
+  onSessionTabsHiding?: StructuredAgentSessionHostDeps['onSessionTabsHiding']
   /** See `StructuredAgentSessionHostDeps.onPermissionPicked`. */
   onPermissionPicked?: StructuredAgentSessionHostDeps['onPermissionPicked']
   assertNoTerminalWriter?: StructuredAgentSessionHostDeps['assertNoTerminalWriter']

@@ -28,6 +28,7 @@ import {
 } from '../../../../orchestration/addressing/orchestration-party'
 import {
   admitChatAssignee,
+  refuseEndingChat,
   chatAssigneeOf,
   refuseChatSelfAssignment
 } from '../chat-assignee-admission'
@@ -159,6 +160,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       }
 
       revalidateLegacyCoordinator?.()
+      if (chatAssignee) {
+        refuseEndingChat(chatAssignee)
+      }
       const ctx = db.createDispatchContext({
         taskId: params.task,
         assigneeHandle: to,
