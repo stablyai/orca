@@ -4,6 +4,13 @@ import { admitSelfInitiatedTreeKill } from './own-chromium-tree-kill-guard'
 
 export type WindowsTreeKiller = (rootPid: number, deps?: { site?: string }) => Promise<void>
 
+type TaskkillWorker = (pid: number, native: () => Promise<boolean>) => Promise<boolean>
+let taskkillWorker: TaskkillWorker | null = null
+
+export function setTaskkillWorker(worker: TaskkillWorker | null): void {
+  taskkillWorker = worker
+}
+
 /** Bound hung taskkill so killRoot still runs in killWithDescendantSweep. */
 export const WINDOWS_PROCESS_TREE_KILL_TIMEOUT_MS = 5_000
 
@@ -19,7 +26,11 @@ export function terminateWindowsProcessTree(
   if (!admitSelfInitiatedTreeKill({ pid: rootPid, site, scope: 'win-taskkill-tree' })) {
     return Promise.resolve(false)
   }
-  const run = deps.execFileImpl ?? execFile
+  const native = () => runTaskkill(rootPid, deps.execFileImpl ?? execFile)
+  return !deps.execFileImpl && taskkillWorker ? taskkillWorker(rootPid, native) : native()
+}
+
+function runTaskkill(rootPid: number, run: typeof execFile): Promise<boolean> {
   return new Promise((resolve) => {
     run(
       windowsSystem32Binary('taskkill.exe'),

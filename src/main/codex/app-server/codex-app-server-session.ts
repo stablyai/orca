@@ -125,6 +125,7 @@ async function runCodexAppServerSessionOnce<T>(
   let exited = false
   let nextRequestId = 1
   let timedOut = false
+  let stopping: Promise<void> | undefined
   const pending = new Map<
     number,
     { resolve: (r: JsonRpcResponse) => void; reject: (e: Error) => void }
@@ -184,16 +185,13 @@ async function runCodexAppServerSessionOnce<T>(
     pending.clear()
   }
 
-  let rejectDeadline: (error: Error) => void = () => {}
-  const deadlinePromise = new Promise<never>((_resolve, reject) => {
-    rejectDeadline = reject
-  })
+  const { promise: deadlinePromise, reject: rejectDeadline } = Promise.withResolvers<never>()
   function endSession(error: Error): void {
     lifetime.abort(error)
     timedOut = true
     // A supervised child is stopped by the finally below, which this rejection runs at once.
     if (!managed.supervised) {
-      killCodexAppServerProcessTree(child)
+      stopping ??= killCodexAppServerProcessTree(child)
     }
     failPending(error)
     rejectDeadline(error)
@@ -325,7 +323,10 @@ async function runCodexAppServerSessionOnce<T>(
       }
       child.kill('SIGTERM')
     }
-    if (invocation.treeKillOnFinish && !managed.supervised && !exited) {
+    // Stdin EOF could let the wrapper exit before the worker reaches its descendants.
+    if (stopping) {
+      await stopping
+    } else if (invocation.treeKillOnFinish && !managed.supervised && !exited) {
       await managed.terminateTree()
     }
     // Ends stdin, gives a supervisor its full stop time (a direct child 1.5 s), then the tree.
