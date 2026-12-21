@@ -4,7 +4,19 @@ import { useTranslate } from '@/i18n/use-translate'
 import { copyAppLink, copyOnlyAppLinkLabel, isCopyOnlyAppLink } from '@/lib/clipboard/copy-app-link'
 import { NativeChatMarkdownImageLinkContext } from '../media/images/native-chat-markdown-image-link-context'
 
-export const appLinkProtocols = { schemes: ['notion', 'viking'], accepts: isCopyOnlyAppLink }
+function protocolCaseVariants(protocol: string): string[] {
+  let variants = ['']
+  for (const letter of protocol) {
+    variants = variants.flatMap((prefix) => [prefix + letter, prefix + letter.toUpperCase()])
+  }
+  return variants
+}
+
+export const appLinkProtocols = {
+  // The sanitizer compares scheme spelling exactly, but URI schemes are case-insensitive.
+  schemes: ['notion', 'viking'].flatMap(protocolCaseVariants),
+  accepts: isCopyOnlyAppLink
+}
 
 export function renderNativeChatCopyAppLink(
   { href, children }: { href?: string; children?: ReactNode },
