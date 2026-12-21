@@ -31,8 +31,6 @@ const taskFileMethods = [
   'files.saveAbort',
   'files.stat',
   'files.writeIfUnchanged',
-  'files.saveBegin',
-  'files.saveCommit',
   // The Files browser's New Folder, Rename, Duplicate and Delete on the workspace's host; no-clobber, and
   // owner-fenced like files.createFile. Gated on files.mobile-explorer-mutations.v1. Delete is permanent.
   'files.copy',

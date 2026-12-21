@@ -1,7 +1,10 @@
+import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { getUtf8ByteLength } from '../../../../src/shared/text/utf8-byte-limits'
 import type { MobileFilePreviewResult } from './mobile-file-preview-response'
 
-/** Whole text the phone can round-trip; U+FFFD may stand for bytes the read could not decode, which the host refuses to save over. */
+// Leave room for the RPC envelope, file target, and disk precondition.
+const MOBILE_FILE_SAVE_CONTENT_BUDGET_BYTES = MOBILE_BRIDGE_MAX_FRAME_BYTES - 4 * 1024
+
 export function isEditableMobileFilePreview(
   preview: MobileFilePreviewResult,
   readOnly = false
@@ -9,14 +12,10 @@ export function isEditableMobileFilePreview(
   if (readOnly) {
     return false
   }
+  const content = fileTextOfPreview(preview)
   return (
-    (preview.status === 'ready' &&
-      preview.kind !== 'image' &&
-      preview.kind !== 'media' &&
-      !preview.truncated &&
-      preview.readOnly !== true &&
-      !preview.content.includes('�')) ||
-    preview.status === 'empty'
+    content !== null &&
+    getUtf8ByteLength(JSON.stringify(content)) <= MOBILE_FILE_SAVE_CONTENT_BUDGET_BYTES
   )
 }
 
@@ -56,12 +55,19 @@ export function terminalArtifactPreviewMatchesBase(
   )
 }
 
-/** The file text a preview holds; null when it is not whole, editable text. */
+/** Whole text for disk comparison. U+FFFD can stand for bytes the host could not decode. */
 export function fileTextOfPreview(preview: MobileFilePreviewResult): string | null {
-  if (!isEditableMobileFilePreview(preview)) {
-    return null
+  if (preview.status === 'empty') {
+    return ''
   }
-  return preview.status === 'ready' && 'content' in preview ? preview.content : ''
+  return preview.status === 'ready' &&
+    preview.kind !== 'image' &&
+    preview.kind !== 'media' &&
+    !preview.truncated &&
+    preview.readOnly !== true &&
+    !preview.content.includes('�')
+    ? preview.content
+    : null
 }
 
 /** The preview after a save wrote `fileText`, so leaving the editor shows what disk now holds. */

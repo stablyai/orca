@@ -2,12 +2,8 @@ import { getWrittenContentDiskSignature } from '../../../../src/shared/file-writ
 import {
   isConfirmedFileNotFoundError,
   parseFileWriteResult,
-  type FileWriteDiskConflict,
-  type FileWriteResult
+  type FileWriteDiskConflict
 } from '../../../../src/shared/file-write/file-write-disk-precondition'
-import { MOBILE_STAGED_FILE_SAVE_MAX_BYTES } from '../../../../src/shared/file-write/staged-file-save'
-import { BridgeRequestOversizedError } from '../../mobile-web-shell/bridge/client-state/bridge-client-errors'
-import { saveMobileWorktreeFileStaged } from './mobile-staged-worktree-file-save'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import { fileTextOfPreview } from './mobile-file-preview-editability'
@@ -38,39 +34,22 @@ export async function saveMobileWorktreeFile(
   source: WorktreeFileSource,
   fileText: string,
   baseline: string,
-  options: { allowMissing?: boolean; supportsStagedSave?: boolean; isCurrent?: () => boolean } = {}
+  options: { allowMissing?: boolean } = {}
 ): Promise<MobileWorktreeFileSaveResult> {
-  const target = {
-    // The file loaded on the host that serves this route. A moved workspace must refuse the save.
+  const reply = await worktreeFileGuardedWrite.request(client, {
+    // Why local: the phone loads only files its host reads over a local route, so a workspace
+    // that moved to another host since is refused rather than written.
     expectedExecutionHostId: 'local',
     worktree: `id:${source.worktreeId}`,
-    relativePath: source.relativePath
-  } as const
-  const diskPrecondition = {
-    expectedSignature: getWrittenContentDiskSignature(baseline),
-    requireLosslessUtf8: true,
-    ...(options.allowMissing ? { allowMissing: true } : {})
-  }
-  let reply
-  try {
-    reply = await worktreeFileGuardedWrite.request(client, {
-      ...target,
-      content: fileText,
-      diskPrecondition
-    })
-  } catch (error) {
-    // The bridge raises this before posting, so there is no write to reconcile before staging.
-    if (!(error instanceof BridgeRequestOversizedError) || !options.supportsStagedSave) {
-      throw error
+    relativePath: source.relativePath,
+    content: fileText,
+    diskPrecondition: {
+      expectedSignature: getWrittenContentDiskSignature(baseline),
+      // Why: the phone read the file as UTF-8, so bytes that aren't would be rewritten unasked.
+      requireLosslessUtf8: true,
+      ...(options.allowMissing ? { allowMissing: true } : {})
     }
-    const bytes = new TextEncoder().encode(fileText)
-    if (bytes.byteLength > MOBILE_STAGED_FILE_SAVE_MAX_BYTES) {
-      throw error
-    }
-    return toMobileWorktreeFileSaveResult(
-      await saveMobileWorktreeFileStaged(client, target, bytes, diskPrecondition, options.isCurrent)
-    )
-  }
+  })
   const verdict = worktreeFileGuardedWrite.interpret(reply)
   if (!verdict.accepted) {
     if (reply.ok) {
@@ -78,10 +57,7 @@ export async function saveMobileWorktreeFile(
     }
     return { status: 'error', message: saveRefusalMessage(reply.error) }
   }
-  return toMobileWorktreeFileSaveResult(parseFileWriteResult(verdict.value))
-}
-
-function toMobileWorktreeFileSaveResult(result: FileWriteResult): MobileWorktreeFileSaveResult {
+  const result = parseFileWriteResult(verdict.value)
   if (result.ok) {
     return { status: 'saved' }
   }

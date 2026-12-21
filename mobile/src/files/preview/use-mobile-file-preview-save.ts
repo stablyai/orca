@@ -21,7 +21,6 @@ type SaveTarget = {
   source: MobileFilePreviewSource | null
   /** The editor is open on a loaded draft. */
   canWrite: boolean
-  supportsStagedSave: boolean
   onSourceRefreshed: (source: MobileFilePreviewSource) => void
   /** Runs with the file text a save wrote, and whether the editor still shows what was saved. */
   onSaved: (fileText: string, draftUnchanged: boolean) => void
@@ -76,7 +75,7 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
     setConflict(null)
   }, [setDraftContent])
 
-  const { client, source, canWrite, supportsStagedSave, onSourceRefreshed, onSaved } = target
+  const { client, source, canWrite, onSourceRefreshed, onSaved } = target
   const save = useCallback(
     async (mode: 'save' | 'overwrite') => {
       const draft = draftContent
@@ -96,7 +95,6 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
       setSaveError('')
       const fileText = fileTextOfEditorText(draft, savedFileText)
       try {
-        const saveOptions = { supportsStagedSave, isCurrent: isCurrentSave }
         let outcome: MobileWorktreeFileSaveResult
         if (source.source === 'terminalArtifact') {
           const result = await saveMobileTerminalArtifactPreview(client, source, fileText, {
@@ -120,22 +118,14 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
           }
           outcome =
             current.status === 'ok'
-              ? await saveMobileWorktreeFile(
-                  client,
-                  source,
-                  fileText,
-                  current.fileText,
-                  saveOptions
-                )
+              ? await saveMobileWorktreeFile(client, source, fileText, current.fileText)
               : current.status === 'missing'
                 ? await saveMobileWorktreeFile(client, source, fileText, savedFileText, {
-                    ...saveOptions,
                     allowMissing: true
                   })
                 : current
         } else {
           outcome = await saveMobileWorktreeFile(client, source, fileText, savedFileText, {
-            ...saveOptions,
             allowMissing: mode === 'overwrite'
           })
         }
@@ -177,8 +167,7 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
       savedContent,
       savedFileText,
       setSavedContent,
-      source,
-      supportsStagedSave
+      source
     ]
   )
 
