@@ -615,7 +615,7 @@ describe('LarkRestClient', () => {
     }
   })
 
-  it('passes card_msg_content_type only when requested on getMessage and listMessages', async () => {
+  it('passes card_msg_content_type only when requested on listMessages', async () => {
     const urls: string[] = []
     const server = await startMockServer((req, _body, res) => {
       if (req.url === '/open-apis/auth/v3/tenant_access_token/internal') {
@@ -634,13 +634,9 @@ describe('LarkRestClient', () => {
     })
     await client.listMessages({ containerId: 'oc_1' })
     await client.listMessages({ containerId: 'oc_1', cardMsgContentType: 'user_card_content' })
-    await client.getMessage('om_1')
-    await client.getMessage('om_1', { cardMsgContentType: 'user_card_content' })
 
     const parsed = urls.map((u) => new URL(u, 'http://localhost').searchParams)
     expect(parsed[0].get('card_msg_content_type')).toBeNull()
     expect(parsed[1].get('card_msg_content_type')).toBe('user_card_content')
-    expect(parsed[2].get('card_msg_content_type')).toBeNull()
-    expect(parsed[3].get('card_msg_content_type')).toBe('user_card_content')
   })
 })

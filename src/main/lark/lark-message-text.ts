@@ -2,8 +2,11 @@
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import { escapeRegex } from '../../shared/text/regex-escaping'
 import { resolveLarkCardMentions } from './lark-action-refs'
+import { extractLarkCardText } from './lark-card-text'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 import type { LarkMessageMention } from './lark-ws-events'
+
+export { extractLarkCardText }
 
 /** A post node's text; an anchor keeps its destination beside a different label (`label (href)`)
  *  so the agent receives the address the label hides, without duplicating an already-visible URL.
@@ -220,59 +223,6 @@ export function extractLarkMessageText(
   }
   const text = replaceLarkMentionPlaceholders(rawText, mentions, botMentionKeys).trim()
   return !text && postRows?.some(postRowHasAttachment) ? null : text
-}
-
-function extractCardNodeText(node: unknown): string {
-  const rec = asLarkRecord(node)
-  if (!rec) {
-    return ''
-  }
-  const text =
-    asLarkString(rec.content) ??
-    asLarkString(rec.text) ??
-    asLarkString(asLarkRecord(rec.text)?.content)
-  if (text) {
-    return text
-  }
-  if (rec.tag === 'at') {
-    const name = asLarkString(rec.user_name) ?? asLarkString(rec.user_id)
-    return name ? `@${name}` : ''
-  }
-  return ''
-}
-
-/** Extracts text from a Feishu interactive card (Card 2.0 body or 2D im/v1/messages read-back). */
-export function extractLarkCardText(content: string | undefined): string {
-  try {
-    const parsed = content ? asLarkRecord(JSON.parse(content)) : null
-    if (!parsed) {
-      return '[card]'
-    }
-    const lines: string[] = []
-    const title =
-      asLarkString(parsed.title) ??
-      asLarkString(asLarkRecord(asLarkRecord(parsed.header)?.title)?.content)
-    if (title?.trim()) {
-      lines.push(title.trim())
-    }
-    const bodyEl = asLarkRecord(parsed.body)?.elements
-    const elements = Array.isArray(bodyEl)
-      ? bodyEl
-      : Array.isArray(parsed.elements)
-        ? parsed.elements
-        : []
-    for (const item of elements) {
-      const row = Array.isArray(item)
-        ? item.map(extractCardNodeText).join('').trim()
-        : extractCardNodeText(item).trim()
-      if (row) {
-        lines.push(row)
-      }
-    }
-    return lines.length > 0 ? lines.join('\n') : '[card]'
-  } catch {
-    return '[card]'
-  }
 }
 
 /** Renders a listed Feishu message for topic history or CLI `read` (cards, mentions, deleted, attachments). */

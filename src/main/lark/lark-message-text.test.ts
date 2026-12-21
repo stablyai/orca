@@ -253,4 +253,96 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
     })
     expect(extractLarkCardText(downgraded)).toBe('[card]')
   })
+
+  it('recurses through Card 1.0 div, column_set, note, and action button elements', () => {
+    const card1 = JSON.stringify({
+      header: {
+        title: { tag: 'plain_text', content: 'Deploy Review' },
+        subtitle: { tag: 'plain_text', content: 'Production' }
+      },
+      elements: [
+        {
+          tag: 'div',
+          text: { tag: 'lark_md', content: 'Release **v2.4** ready' },
+          fields: [{ is_short: true, text: { tag: 'lark_md', content: '**Env:** prod' } }],
+          extra: { tag: 'button', text: { tag: 'plain_text', content: 'Inspect' } }
+        },
+        {
+          tag: 'column_set',
+          columns: [
+            { tag: 'column', elements: [{ tag: 'markdown', content: 'Col A' }] },
+            {
+              tag: 'column',
+              elements: [{ tag: 'div', text: { tag: 'plain_text', content: 'Col B' } }]
+            }
+          ]
+        },
+        {
+          tag: 'note',
+          elements: [
+            { tag: 'img', img_key: 'img_icon' },
+            { tag: 'plain_text', content: 'Updated 2m ago' }
+          ]
+        },
+        {
+          tag: 'action',
+          actions: [{ tag: 'button', text: { tag: 'plain_text', content: 'Approve' } }]
+        }
+      ]
+    })
+    expect(extractLarkCardText(card1)).toBe(
+      [
+        'Deploy Review',
+        'Production',
+        'Release **v2.4** ready',
+        '**Env:** prod',
+        'Inspect',
+        'Col A',
+        'Col B',
+        'Updated 2m ago',
+        'Approve'
+      ].join('\n')
+    )
+  })
+
+  it('recurses through nested-only Card 2.0 elements and resolves @-mentions', () => {
+    const nestedCard2 = JSON.stringify({
+      schema: '2.0',
+      body: {
+        elements: [
+          {
+            tag: 'column_set',
+            columns: [
+              {
+                tag: 'column',
+                elements: [
+                  { tag: 'markdown', content: 'Owner <at id=ou_maya></at>' },
+                  { tag: 'plain_text', content: 'Status: green' }
+                ]
+              }
+            ]
+          },
+          {
+            tag: 'collapsible_panel',
+            header: { title: { tag: 'plain_text', content: 'Logs' } },
+            elements: [{ tag: 'plain_text', content: '0 errors' }]
+          }
+        ]
+      }
+    })
+    expect(
+      formatLarkListedMessage(
+        { msgType: 'interactive', bodyContent: nestedCard2 },
+        { mentionNames: names }
+      )
+    ).toBe('Owner @Maya\nStatus: green\nLogs\n0 errors')
+  })
+
+  it('returns [card] for raw template card payloads so read can fall back to downgraded text', () => {
+    const templateCard = JSON.stringify({
+      type: 'template',
+      data: { template_id: 'AAq123', template_variable: { title: 'Incident #42' } }
+    })
+    expect(extractLarkCardText(templateCard)).toBe('[card]')
+  })
 })
