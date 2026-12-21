@@ -225,8 +225,8 @@ export async function publishClaudeProfileMarker(opts: PubOpts) {
         const [st, g] = [await statNull(mp).catch(nil), await readTry(mp)]
         const out = outOf(g)
         if (out) {
-          const fin = hId ? (await recover(mc), await readVer(mp)) : null
-          return fin ? (outOf({ c: fin.cur, l: fin.live }) ?? out) : out
+          const f = hId ? (await recover(mc), await readVer(mp)) : null
+          return (f ? outOf({ c: f.cur, l: f.live }) : out) ?? (req(false, RC, 'Marker'), null)
         }
         const kp = kId && st && idOf(st) === kId && (!kSnap || g?.c.snap === kSnap)
         const [id, sn] = k < 2 && !kp ? [g ? g.c.fileId : st && idOf(st), g?.c.raw && g.c.snap] : []

@@ -60,9 +60,8 @@ describe('strict JSON, sync ledger & legacy settings filter', () => {
     const d2 = ['{"x":null,"arr":[{"a":1,"\\u0061":2}]}', '{"__proto__":1,"__proto__":2}']
     ;[...d1, ...d2].forEach((b) => expect(() => parse(b)).toThrow('Duplicate key'))
     const n1 = '1e-999 -1e-400 1e999 9007199254740993 9007199254740992.0 9007199254740992e0 -0'
-    ;[...n1.split(' '), '1.0000000000000001'].forEach((n) =>
-      expect(() => parse(`{"x":null,"n":${n}}`)).toThrow('Lossy')
-    )
+    const chkL = (n: string) => expect(() => parse(`{"x":null,"n":${n}}`)).toThrow('Lossy')
+    ;[...n1.split(' '), '1.0000000000000001'].forEach(chkL)
     const t0 = performance.now()
     expect(() => parse(`{"n":1.${'0'.repeat(20_000)}1}`)).toThrow('Lossy number')
     expect(performance.now() - t0).toBeLessThan(50)
@@ -178,8 +177,8 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     const tCtx = { parentDir: root, parentId: rId, dir: txD, dirId: dId, ...mkMv(tRet) }
     const realOpen = fsp.open
     const spyO = (fn: typeof fsp.open) => vi.spyOn(fsp, 'open').mockImplementation(fn)
-    const spyOpen = (p: (fh: fsp.FileHandle, f: unknown) => void) =>
-      spyO((...a) => realOpen(...a).then((f) => (p(f, a[1]), f)))
+    const spyOpen = (p: (fh: fsp.FileHandle, f: unknown, t: unknown) => unknown) =>
+      spyO((...a) => realOpen(...a).then((f) => (p(f, a[1], a[0]), f)))
     using o1 = spyOpen((fh) => vi.spyOn(fh, 'sync').mockRejectedValueOnce(new Error('disk')))
     await rej(io.writeExclusiveFile(tmpF, Buffer.from('x'), tCtx), 'disk')
     void (eq(ex(tmpF), false), o1.mockRestore())
@@ -262,15 +261,23 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
         }
       }
       for (const eio2 of [false, true]) {
-        const [fd, v4Id] = (wrJ(mp, v4), [fs.openSync(mp, 'r+'), idOf(mp)])
+        let [n, fd, v4Id] = [0, (wrJ(mp, v4), fs.openSync(mp, 'r+')), idOf(mp)]
         const wrFd = () => (fs.writeSync(fd, `${JSON.stringify(v6)}\n`, 0), fs.fsyncSync(fd))
-        let n = 0
         const hk: Hook = (a, b) =>
           void (onStg(a, b) && (++n === 1 ? (eio2 ? (onOpen = noop) : wrFd()) : n === 2 && wrFd()))
         const f = async () => [await go(5, hk), await go(5), fs.fstatSync(fd).nlink, onOpen]
-        const r = await f().finally(() => fs.closeSync(fd))
-        eq(r, hi2(v4Id, 1, null))
+        eq(await f().finally(() => fs.closeSync(fd)), hi2(v4Id, 1, null))
       }
+    }
+    {
+      let [arm, stId, v4Id] = [false, '', (wrJ(mp, v4), idOf(mp))]
+      const onC = (f: fsp.FileHandle, c = f.close.bind(f)) => (f.close = () => c().then(wr1))
+      const [wr1, hk] = [() => wrJ(mp, v1), once(onStg, () => (arm = true))]
+      using _c = spyOpen((f, _, p) => arm && p === mp && ((arm = false), (stId = idOf(mp)), onC(f)))
+      const st = () => [rdJ(mp), idOf(mp), rdJ(sp), idOf(sp), fs.lstatSync(sp).nlink, ex(hp), arm]
+      await rejC(pub(5, hk), 'retained-conflict')
+      const exp = [v4, v4Id, v1, stId, 1, false, false]
+      void (eq(st(), exp), await rejC(pub(5), 'EEXIST'), eq(st(), exp), rm(sp))
     }
     const [lId, hId] = (wrJ(mp, v1), wrJ(hp, v4), [idOf(mp), idOf(hp)])
     const recG = [await pub(1), rdJ(mp), idOf(mp), rdJ(sp), idOf(sp), ex(hp)]
@@ -312,8 +319,7 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     void (rm(sp), rm(spSib))
     for (const before of [true, false]) {
       const r4 = (wrJ(mp, v1), join(root, `v4-${String(before)}.json`))
-      const hit = (a: string, b: string) => (before ? a === mp && b === hp : a === sp && b === mp)
-      const h = once(hit, () => (wrJ(r4, v4), ren(r4, mp)))
+      const h = once(before ? onPark : onStg, () => (wrJ(r4, v4), ren(r4, mp)))
       eq([await pub(2, h), rdJ(mp), ex(hp), ex(sp)], ['preserved-higher', v4, false, false])
     }
     const nsup: Hook = (_, b) => (b === mp ? errM('unsupported', 'ENOTSUP') : undefined)
@@ -329,8 +335,7 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
       const g = [await pub(cv), rdJ(mp), fs.lstatSync(mp).nlink, ex(sp), ex(hp)]
       eq(g, [res, obj, 1, false, false])
     }
-    void (wrJ(mp, v2), wr(sp, 'foreign-stage'))
-    await expect(pub(3)).rejects.toThrow()
+    await (wrJ(mp, v2), wr(sp, 'foreign-stage'), expect(pub(3)).rejects.toThrow())
     void (eq([rd(sp), rdJ(mp)], ['foreign-stage', v2]), rm(sp), wrJ(mp, v1))
     const listExt = (re: RegExp) => fs.readdirSync(dirname(mp)).filter((n) => re.test(n))
     {
@@ -392,8 +397,7 @@ describe('Claude global config lock ordering and non-reentrancy', () => {
     await reS(p, () => glk(join(root, '.', '.claude.json'), async () => 1))
     for (const [held, other] of [p, l].map((a, i) => [a, i ? p : l])) {
       const rel = await lock(held, { lockfilePath: `${held}.lock`, realpath: false })
-      const r = await both(p, l, async () => 'ran').finally(rel)
-      eq([r, ex(`${other}.lock`)], ['locked', false])
+      eq([await both(p, l, async () => 'ran').finally(rel), ex(`${other}.lock`)], ['locked', false])
     }
     const ran = await both(p, l, async () => (await reS(p), await reS(l), 'ok'))
     eq([ran, await both(p, p, async () => 'same')], ['ok', 'same'])
