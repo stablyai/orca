@@ -80,6 +80,7 @@ const ALIAS_TARGET_SCRIPT = [
 
 export class WslSkillInstallFilesystem implements SkillInstallFilesystem {
   private readonly guestAllowedRoots: string[]
+  private readonly guestReadableRoots: string[] = []
 
   constructor(
     private readonly distro: string,
@@ -93,6 +94,18 @@ export class WslSkillInstallFilesystem implements SkillInstallFilesystem {
       const guestRoot = this.toGuestPath(path)
       if (!this.guestAllowedRoots.includes(guestRoot)) {
         this.guestAllowedRoots.push(guestRoot)
+      }
+    }
+  }
+
+  authorizeReadRoots(paths: readonly string[]): void {
+    for (const path of paths) {
+      const guestRoot = this.toGuestPath(path)
+      if (
+        !this.guestAllowedRoots.includes(guestRoot) &&
+        !this.guestReadableRoots.includes(guestRoot)
+      ) {
+        this.guestReadableRoots.push(guestRoot)
       }
     }
   }
@@ -250,7 +263,7 @@ export class WslSkillInstallFilesystem implements SkillInstallFilesystem {
   /** Read-only enumeration may inspect an authorized root itself; mutation still requires strict containment. */
   private requireReadable(path: string): string {
     const guestPath = this.toGuestPath(path)
-    const allowed = this.guestAllowedRoots.some((root) => {
+    const allowed = [...this.guestAllowedRoots, ...this.guestReadableRoots].some((root) => {
       const child = posix.relative(root, guestPath)
       return child !== '..' && !child.startsWith('../') && !posix.isAbsolute(child)
     })
