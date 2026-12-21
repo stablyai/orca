@@ -1,5 +1,7 @@
 # Quibo architecture
 
+> Orca wrap plan (Quibo as the outer layer around unmodified Orca): see [orca-wrap/](./orca-wrap/README.md).
+
 Quibo is a fork of [Orca](https://github.com/stablyai/orca) (Electron, MIT) that puts a software
 factory's tickets, messages and agent workers inside the app. The factory itself is not in this repo:
 Quibo reads it, shows it, and asks it to do things.
