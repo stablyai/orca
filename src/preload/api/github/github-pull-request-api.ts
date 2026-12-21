@@ -76,6 +76,8 @@ export type GithubPullRequestApi = {
       status: GitHubPRFile['status']
       headSha: string
       baseSha: string
+      /** A Reload or expand click may start a stopped WSL distro (E9). */
+      wakeWslDistro?: boolean
     }
   ) => Promise<GitHubPRFileContents>
   prChecks: (
