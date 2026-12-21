@@ -593,40 +593,38 @@ describe('v-next Windows pane-guarded hook command reader compatibility', () => 
     expect(removeManagedKiroHooks(kiroWithArgs, getKiroManagedCommandMatcher())).toEqual(
       kiroWithArgs
     )
-    expect(
-      removeManagedCommands(
-        [{ command: 'C:\\Tools\\agent-hooks\\orca-agent-hook.exe', args: ['claude'] }],
-        mClaude
-      )
-    ).toHaveLength(1)
-    expect(
-      parseWindowsNativeHookGuard('X:\\Tools\\cmd.exe', [
-        '/d',
-        '/v:off',
-        '/c',
-        '2>nul',
-        `${devHooks}\\orca-agent-hook.exe`,
-        'claude',
-        '||',
-        '(echo',
-        '{}&',
-        'exit',
-        '0)'
-      ])
-    ).toBeNull()
+    const extExe = [{ command: 'C:\\Tools\\agent-hooks\\orca-agent-hook.exe', args: ['claude'] }]
+    expect(removeManagedCommands(extExe, mClaude)).toHaveLength(1)
+    const badNat = `/d /v:off /c 2>nul ${devHooks}\\orca-agent-hook.exe claude || (echo {}& exit 0)`
+    expect(parseWindowsNativeHookGuard('X:\\Tools\\cmd.exe', badNat.split(' '))).toBeNull()
 
-    // Cmd-wrapped encoded PowerShell forms (shell-neutral, quoted, argv, unquoted) are owned when intact and preserved when edited.
+    // Cmd-wrapped encoded PowerShell forms (shell-neutral, quoted, argv, unquoted) and Copilot event/arg parity.
+    const copEnv = "$env:ORCA_COPILOT_HOOK_EVENT = 'Stop'; "
+    const copB = (env: string, arg?: string) =>
+      psBody(`${spHooks}\\copilot-hook.cmd`, { env, arg, fallback: '{}' })
     const psSn = psBody(`${spHooks}\\claude-hook.cmd`, { fallback: '{}' })
-    const psCop = psBody(`${spHooks}\\copilot-hook.cmd`, { arg: 'Stop', fallback: '{}' })
+    const psCop = copB(copEnv, 'Stop')
+    const psCopMis = copB(copEnv, 'SessionStart')
+    const psCopLeg = copB(copEnv)
+    const psCopDup = copB(`${copEnv}${copEnv}`, 'Stop')
     const psJc = psBody('C:\\Users\\B %B\\.orca\\agent-hooks\\jcode-hook.cmd')
     const psAgy = psBody(`${spHooks}\\antigravity-pre-tool-use.cmd`)
     const snWrap = `C:/Windows/System32/cmd.exe /d/v:off/c "(${PANE_CMD} (echo {}& exit 0)) & ${encodePs(psSn)}"`
     const qWrap = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(${PANE_CMD} (echo {}& exit 0)) & ${encodePs(psCop)}"`
+    const qWrapMis = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "(${PANE_CMD} (echo {}& exit 0)) & ${encodePs(psCopMis)}"`
     const aWrap = `'C:\\Windows\\System32\\cmd.exe' /d /v:off /c (${PANE_CMD} exit 0) & ${encodePs(psJc)}`
     const uWrap = `C:\\Windows\\System32\\cmd.exe /d /v:off /c (${PANE_CMD} exit 0) ^& ${encodePs(psAgy)}`
     const mJc = createManagedCommandMatcher('jcode-hook.cmd')
     const mAgy = createManagedCommandMatcher('antigravity-pre-tool-use.cmd')
-    expect(mClaude(snWrap) && mCopilot(qWrap) && mJc(aWrap) && mAgy(uWrap)).toBe(true)
+    const okWraps = [
+      mClaude(snWrap),
+      mCopilot(qWrap),
+      mCopilot(encodePs(psCopLeg)),
+      mJc(aWrap),
+      mAgy(uWrap)
+    ]
+    expect(okWraps.every(Boolean)).toBe(true)
+    expect([qWrapMis, encodePs(psCopMis), encodePs(psCopDup)].some(mCopilot)).toBe(false)
     const snDr = `D:/System32/cmd.exe /d/v:off/c "(${PANE_CMD} (echo {}& exit 0)) & ${driveRootPs(psSn)}"`
     expect(mClaude(snDr)).toBe(true)
     const legacyPs = encodePs(

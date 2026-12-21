@@ -140,7 +140,8 @@ export function isManagedPowerShellScript(
   script: string,
   deps: PowerShellOwnershipDeps,
   requireStrictRoot = false,
-  expectedReply?: ReplyState
+  expectedReply?: ReplyState,
+  expectedArg?: string
 ): boolean {
   const raw = script.trim()
   const pane = raw.match(POWERSHELL_PANE_GUARD_PREFIX)
@@ -174,7 +175,11 @@ export function isManagedPowerShellScript(
       pane !== null || requireStrictRoot
         ? sm !== null && deps.scriptNames.has(sm[1])
         : deps.isManagedScriptPathValue(p1, deps.scriptNames)
-    return ok && deps.isAllowedBatchArg(deps.agentName, arg)
+    return (
+      ok &&
+      deps.isAllowedBatchArg(deps.agentName, arg) &&
+      (!expectedArg || !arg || arg === expectedArg)
+    )
   }
   const home = rest.match(POWERSHELL_HOME_BRANCH)
   return (
@@ -228,24 +233,27 @@ export function isManagedPowerShellEncodedCommand(
     return false
   }
   let cursorEnv = false
-  for (
-    let m = rest.match(POWERSHELL_ENV_ASSIGNMENT);
-    m;
-    m = rest.match(POWERSHELL_ENV_ASSIGNMENT)
-  ) {
+  let copEv: string | undefined
+  const seen = new Set<string>()
+  let m: RegExpMatchArray | null
+  while ((m = rest.match(POWERSHELL_ENV_ASSIGNMENT))) {
+    const key = m[1].toUpperCase()
     const val = m[2].replaceAll("''", "'")
-    if (!isAllowedHookEnvAssignment(m[1], val, deps, guarded)) {
+    if (seen.has(key) || !isAllowedHookEnvAssignment(m[1], val, deps, guarded)) {
       return false
     }
-    if (m[1].toUpperCase() === 'ORCA_CURSOR_HOOK_RESPONSE') {
+    seen.add(key)
+    if (key === 'ORCA_CURSOR_HOOK_RESPONSE') {
       cursorEnv = true
       reply = mergeReply(reply, val, deps.agentName)
+    } else if (key === 'ORCA_COPILOT_HOOK_EVENT') {
+      copEv = val
     }
     rest = rest.slice(m[0].length)
   }
   return (
     !POWERSHELL_PANE_GUARD_PREFIX.test(rest.trim()) &&
-    (!guarded || deps.agentName !== 'cursor' || cursorEnv) &&
-    isManagedPowerShellScript(rest, deps, guarded, reply)
+    (!guarded || !cur || cursorEnv) &&
+    isManagedPowerShellScript(rest, deps, guarded, reply, copEv)
   )
 }
