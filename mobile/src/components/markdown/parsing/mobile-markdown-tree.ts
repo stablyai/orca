@@ -296,10 +296,13 @@ function withLastBlockClosed(source: string, tokens: readonly Token[], chatMath:
   if (tailTokens.some((token) => !mathClosed(token)) || (chatMath && /\\[[(]/.test(tail))) {
     return source
   }
-  const closed = remend(withoutFormingTail(lines.slice(lastBlock), tailTokens).join('\n'), {
-    linkMode: 'text-only',
-    katex: false
-  })
+  const closed = remend(
+    withoutFormingTail(lines.slice(lastBlock), tailTokens, lastBlock).join('\n'),
+    {
+      linkMode: 'text-only',
+      katex: false
+    }
+  )
   return closed === tail ? source : [...lines.slice(0, lastBlock), closed].join('\n')
 }
 

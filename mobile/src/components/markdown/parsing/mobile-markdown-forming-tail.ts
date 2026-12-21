@@ -1,35 +1,51 @@
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 
-/** A line that would start a table row, before a delimiter row makes the block a table. */
-const PIPE_ROW = /^ {0,3}\|/
+/** A table row once quote markers and indentation are off, before a delimiter row makes it one. */
+const PIPE_ROW = /^\|/
 /** A list item's or heading's marker with no word after it yet: `-`, `2.`, `##`, `- [ ]`, `1. **`. */
-const BARE_MARKER = /^\s*(?:[-*+]|\d{1,9}[.)]|#{1,6})(?:[ \t]+\[[ xX]?\]?)?[ \t*_`~]*$/
+const BARE_MARKER = /^(?:[-*+]|\d{1,9}[.)]|#{1,6})(?:[ \t]+\[[ xX]?\]?)?[ \t*_`~]*$/
+/** What a line holds inside quotes and lists. */
+const unquoted = (line: string): string => line.replace(/^\s*(?:>\s?)*\s*/, '')
 
 /** The last block's lines without what would draw raw before it forms: a paragraph's trailing
- *  pipe rows, until their delimiter row turns them into a table, and a last line holding only a
- *  marker, until its first word arrives. Growing text only. Code keeps every line, at any depth,
- *  and a finished thematic break (`***`) stays. `tokens` are the block's, its opener first. */
-export function withoutFormingTail(lines: string[], tokens: readonly Token[]): string[] {
-  const last = tokens[0]
-  if (
-    last === undefined ||
-    last.type === 'hr' ||
-    tokens.some((token) => token.type === 'fence' || token.type === 'code_block')
-  ) {
-    return lines
-  }
+ *  pipe rows, until their delimiter row turns them into a table, and a list item or `#` heading
+ *  with no word yet. The parser's own block for the last line decides, so code, a rule (`***`)
+ *  and a setext heading stay at any depth. Growing text only. `tokens` are the block's, with
+ *  maps in the source's lines; `lines` start at source line `offset`. */
+export function withoutFormingTail(
+  lines: string[],
+  tokens: readonly Token[],
+  offset: number
+): string[] {
   let end = lines.length
   while (end > 0 && lines[end - 1]!.trim() === '') {
     end -= 1
   }
-  let start = end
-  if (last.type === 'paragraph_open') {
-    while (start > 0 && PIPE_ROW.test(lines[start - 1]!)) {
+  const lastLine = offset + end - 1
+  // Block openers come before what they hold, so the last one covering the line is the deepest.
+  const holder = tokens.findLast(
+    (token) =>
+      token.type !== 'inline' &&
+      token.nesting !== -1 &&
+      token.map &&
+      token.map[0] <= lastLine &&
+      lastLine < token.map[1]
+  )
+  if (!holder || end === 0) {
+    return lines
+  }
+  if (holder.type === 'paragraph_open') {
+    let start = end
+    while (start > holder.map![0] - offset && PIPE_ROW.test(unquoted(lines[start - 1]!))) {
       start -= 1
     }
+    if (start < end) {
+      return lines.slice(0, start)
+    }
   }
-  if (start < end) {
-    return lines.slice(0, start)
-  }
-  return BARE_MARKER.test(lines.at(-1)!) ? lines.slice(0, -1) : lines
+  const bare =
+    holder.type === 'list_item_open' ||
+    holder.type === 'paragraph_open' ||
+    (holder.type === 'heading_open' && holder.markup.startsWith('#'))
+  return bare && BARE_MARKER.test(unquoted(lines[end - 1]!)) ? lines.slice(0, end - 1) : lines
 }

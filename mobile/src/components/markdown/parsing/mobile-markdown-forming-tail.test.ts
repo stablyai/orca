@@ -34,9 +34,17 @@ describe('forming tail while a reply grows', () => {
     expect(drawn('Done:\n\n##', true).types).not.toContain('heading')
   })
 
-  it('keeps code lines and finished breaks', () => {
+  it('holds back a quoted table and a bare item after earlier code', () => {
+    expect(drawn('> Note\n>\n> | File | Change |', true).text).not.toContain('|')
+    expect(
+      drawn('- one\n\n  ```\n  x\n  ```\n- ', true).types.filter((t) => t === 'listItem')
+    ).toHaveLength(1)
+  })
+
+  it('keeps code lines and finished breaks at any depth', () => {
     expect(drawn('- item\n\n  ```\n  ##', true).text).toContain('##')
     expect(drawn('Done.\n\n***', true).types).toContain('thematicBreak')
+    expect(drawn('- item\n\n  ***', true).types).toContain('thematicBreak')
   })
 
   it('never drops text from a settled reply', () => {
