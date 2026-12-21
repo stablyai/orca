@@ -39,3 +39,11 @@ export const RunShowParams = lazyZodSchema(() =>
     cursor: z.string().min(1).optional()
   })
 )
+
+export const RunSenderParams = lazyZodSchema(() =>
+  z.object({
+    sender: requiredString('Missing --sender'),
+    run: OptionalString,
+    from: requiredString('Missing coordinator terminal')
+  })
+)

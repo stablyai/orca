@@ -12,7 +12,9 @@ export function existingWorkerStartRunAdmission<
   coordinated: R | undefined,
   runId: string | undefined,
   named: () => R | undefined,
-  delegated: () => { creator: D; run: R } | undefined
+  delegated: () => { creator: D; run: R } | undefined,
+  // A granted sender acts only in the Run it names and never coordinates it.
+  granted: (runId: string) => R | undefined = () => undefined
 ): OrchestrationAdmission<{ run: R; creator?: D } | undefined> {
   if (coordinated) {
     const run = runId ? named() : coordinated
@@ -36,7 +38,8 @@ export function existingWorkerStartRunAdmission<
     }
     return { kind: 'admitted', value: helper }
   }
-  return { kind: 'admitted', value: undefined }
+  const run = runId ? granted(runId) : undefined
+  return { kind: 'admitted', value: run ? { run } : undefined }
 }
 
 function fenced(message: string): OrchestrationError {
