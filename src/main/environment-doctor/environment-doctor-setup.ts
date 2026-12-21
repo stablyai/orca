@@ -48,7 +48,7 @@ export async function checkSetup(
         stderr: error instanceof Error ? error.message : String(error),
         timedOut: false
       }))
-    if (result.code === 0) {
+    if (result.code === 0 && !result.timedOut) {
       return [check('setup', 'setup.run', 'pass', 'Setup script ran and exited 0.')]
     }
     return [
