@@ -598,7 +598,11 @@ describe('a launch step that timed out is withdrawn', () => {
     const createTerminal = vi.fn(() => Promise.reject(new Error('stop here')))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the terminal surface reads only tabListHolderOf and createTerminal before it spawns
     const context = {
-      runtime: { createTerminal, tabListHolderOf: async () => undefined }
+      runtime: {
+        bots: { list: () => [] },
+        createTerminal,
+        tabListHolderOf: async () => undefined
+      }
     } as unknown as Parameters<typeof agentLaunchSurfaceFactory>[0]
 
     await agentLaunchSurfaceFactory(context)
