@@ -1,6 +1,5 @@
 import {
   AGENT_HOOK_WRITE_TARGETS,
-  isAgentHookInstallFailure,
   readAgentHookAdmission,
   type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -29,39 +28,14 @@ import {
 } from './managed-agent-hook-controls'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from './install-telemetry'
+import { readAgentHookFailures, recordAgentHookOutcomes } from './agent-hook-outcomes'
 
 export type AgentHookEditResult = Promise<AgentHookInstallStatus[]>
-type RowCommand = { agent: AgentHookWriteTarget; enabled: boolean }
+type RowCommand = { agent: AgentHookWriteTarget; enabled: boolean; retry?: boolean }
 type HookChange = {
   patch: Partial<GlobalSettings>
   targets: AgentHookWriteTarget[]
   remove?: boolean
-}
-
-// Latest failed hook write per agent, shared by every window; that agent's next real outcome replaces it.
-const failedWrites = new Map<string, { status: AgentHookInstallStatus; removing: boolean }>()
-
-function recordAgentHookOutcomes(statuses: readonly AgentHookInstallStatus[], removing: boolean) {
-  for (const status of statuses) {
-    if (isAgentHookInstallFailure(status)) {
-      failedWrites.set(status.agent, { status, removing })
-    } else if (status.state !== 'skipped') {
-      // A skip changed nothing on disk, so an earlier failure still stands.
-      failedWrites.delete(status.agent)
-    }
-  }
-}
-
-/** Failures that still describe disk: a failed install while the agent stays on, a failed removal while it stays off. */
-export function readAgentHookWriteFailures(
-  settings: Parameters<typeof isAgentStatusHooksEnabledForAgent>[0]
-): AgentHookInstallStatus[] {
-  for (const [agent, { status, removing }] of failedWrites) {
-    if (removing === isAgentStatusHooksEnabledForAgent(settings, status.agent)) {
-      failedWrites.delete(agent)
-    }
-  }
-  return [...failedWrites.values()].map(({ status }) => status)
 }
 
 export function agentHookTransition(
@@ -158,8 +132,12 @@ export function prepareAgentHookEdit(
   let change: HookChange = { patch: {}, targets: [] }
   function deriveUpdates(current: GlobalSettings) {
     before = current
-    const failed = new Set(readAgentHookWriteFailures(current).map((status) => status.agent))
-    change = agentHookTransition(current, edit, row, failed)
+    const failed = new Set(readAgentHookFailures(current).map(({ status }) => status.agent))
+    // Try again reads the choice as it lands, so it never reverses a row switched meanwhile.
+    change =
+      row?.retry && isAgentStatusHooksEnabledForAgent(current, row.agent) !== row.enabled
+        ? { patch: {}, targets: [] }
+        : agentHookTransition(current, edit, row, failed)
     return change.patch
   }
   async function dispatch(

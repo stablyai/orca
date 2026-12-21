@@ -13,10 +13,12 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { AgentHookInstallStatus } from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 
-export function agentHookFailedTitle(label: string, t: Translate): string {
-  return t('agentHooks.installFailedTitle', 'Couldn’t install CLI hooks for {{agent}}', {
-    agent: label
-  })
+export function agentHookFailedTitle(label: string, removing: boolean, t: Translate): string {
+  return removing
+    ? t('agentHooks.removeFailedTitle', 'Couldn’t remove CLI hooks for {{agent}}', { agent: label })
+    : t('agentHooks.installFailedTitle', 'Couldn’t install CLI hooks for {{agent}}', {
+        agent: label
+      })
 }
 
 export function agentHookFailureLine(status: AgentHookInstallStatus, t: Translate): string {
@@ -25,15 +27,17 @@ export function agentHookFailureLine(status: AgentHookInstallStatus, t: Translat
     : (status.detail ?? '')
 }
 
-/** Opened from a row's error box: the file to fix, and Try again for that agent alone. */
+/** Opened from a row's error box: the file to fix, and Try again for that agent alone, in the failed direction. */
 export function AgentHookInstallFailedDialog({
   status,
   label,
+  removing,
   onClose,
   onTryAgain
 }: {
   status: AgentHookInstallStatus
   label: string
+  removing: boolean
   onClose: () => void
   onTryAgain: () => void
 }): React.JSX.Element {
@@ -56,7 +60,7 @@ export function AgentHookInstallFailedDialog({
           <DialogTitle>
             <span className="flex items-center gap-2">
               <CircleAlert className="size-4 shrink-0 text-destructive" />
-              {agentHookFailedTitle(label, t)}
+              {agentHookFailedTitle(label, removing, t)}
             </span>
           </DialogTitle>
           <DialogDescription>

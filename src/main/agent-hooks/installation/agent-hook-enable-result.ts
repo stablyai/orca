@@ -1,54 +1,42 @@
-import { BrowserWindow } from 'electron'
 import {
   normalizeAgentHookWriteTarget,
   readAgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { prepareAgentHookEdit, readAgentHookWriteFailures } from './agent-hook-settings-transition'
+import { readAgentHookFailures } from './agent-hook-outcomes'
+import { saveAgentHookEdit } from './agent-hook-settings-transition'
+import { getManagedAgentHookStatuses } from './managed-agent-hook-controls'
 
-type HookStore = Parameters<typeof prepareAgentHookEdit>[0]
+type HookStore = Parameters<typeof saveAgentHookEdit>[0]
 
-export function readAgentHookInstallFailures(store: HookStore) {
-  return readAgentHookWriteFailures(store.getSettings())
-}
+const field = (args: unknown, key: string): unknown =>
+  args !== null && typeof args === 'object' ? Reflect.get(args, key) : undefined
 
-/** Sends every window the failures left after a hook write settles. */
-export function publishAgentHookResult(store: HookStore): void {
-  const current = readAgentHookInstallFailures(store)
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
-      window.webContents.send('agentHooks:installFailures', current)
-    }
-  }
+/** Each listed row's hooks on disk (null for agents whose plugin loads at launch) and its latest failed write. */
+export async function readAgentHookRows(store: HookStore, args: unknown) {
+  const settings = store.getSettings()
+  const names = readAgentHookAdmission(settings) && Array.isArray(args) ? args : []
+  const agents = names.flatMap((name) =>
+    typeof name === 'string' ? (normalizeAgentHookWriteTarget(name) ?? []) : []
+  )
+  const failures = readAgentHookFailures(settings)
+  const live = agents.length ? await getManagedAgentHookStatuses(agents) : []
+  return agents.map((agent) => ({
+    agent,
+    present: live.find((status) => status.agent === agent)?.managedHooksPresent ?? null,
+    failure: failures.find(({ status }) => status.agent === agent)
+  }))
 }
 
 /** A Settings list row: turns one agent's CLI hooks on or off, merged with the saved selection. */
 export async function setAgentHookRow(store: HookStore, args: unknown): Promise<void> {
-  const record = args !== null && typeof args === 'object' ? args : null
-  const name = record ? Reflect.get(record, 'agent') : null
+  const name = field(args, 'agent')
   const agent = typeof name === 'string' ? normalizeAgentHookWriteTarget(name) : null
-  const enabled = record ? Reflect.get(record, 'enabled') : null
-  const retry = record ? Reflect.get(record, 'retry') === true : false
-  if (
-    !agent ||
-    typeof enabled !== 'boolean' ||
-    !store.updateSettingsAndFlush ||
-    !readAgentHookAdmission(store.getSettings())
-  ) {
+  const enabled = field(args, 'enabled')
+  if (!agent || typeof enabled !== 'boolean' || !readAgentHookAdmission(store.getSettings())) {
     throw new Error('Invalid agent hook row')
   }
-  const prepared = prepareAgentHookEdit(store, {}, { agent, enabled })
-  const result = await store.updateSettingsAndFlush(
-    {},
-    {
-      notifyListeners: true,
-      // Try again reads the choice as it lands, so it never re-adds an agent turned off meanwhile.
-      deriveUpdates: (current) =>
-        retry && !isAgentStatusHooksEnabledForAgent(current, agent)
-          ? {}
-          : prepared.deriveUpdates(current)
-    }
-  )
-  await prepared.finish(result, 'runtime').hookResult
-  publishAgentHookResult(store)
+  const retry = field(args, 'retry') === true
+  await (
+    await saveAgentHookEdit(store, {}, { agent, enabled, retry })
+  ).hookResult
 }

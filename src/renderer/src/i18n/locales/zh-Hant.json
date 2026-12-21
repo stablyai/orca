@@ -36052,6 +36052,7 @@
   "agentHooks": {
     "disabledAll": "已停用 CLI 掛鉤",
     "installFailedTitle": "無法為 {{agent}} 安裝 CLI 掛鉤",
+    "removeFailedTitle": "無法移除 {{agent}} 的 CLI 掛鉤",
     "syntaxErrorLine": "其設定檔有語法錯誤。",
     "syntaxErrorShort": "語法錯誤",
     "fixThenRetry": "請修正該檔案，然後重試。",

@@ -20,6 +20,7 @@ import {
   withEffectiveSharedCodexServersSetting
 } from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
+import { onAgentHookOutcomes } from '../../agent-hooks/installation/agent-hook-outcomes'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -37,6 +38,14 @@ export function registerSettingsHandlers(
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
         window.webContents.send('agentAwake:changed', status)
+      }
+    }
+  })
+
+  onAgentHookOutcomes((agents) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send('agentHooks:outcomes', agents)
       }
     }
   })
@@ -128,21 +137,13 @@ export function registerSettingsHandlers(
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
     const { handleSettingsSet } = await import('./settings-set-handler')
-    const { sanitizedArgs, before, result, hookResult } = await handleSettingsSet(
+    const { sanitizedArgs, before, result } = await handleSettingsSet(
       store,
       agentAwakeService,
       event,
       args,
       pendingRailSaves
     )
-    if (hookResult) {
-      void import('../../agent-hooks/installation/agent-hook-enable-result').then(
-        async ({ publishAgentHookResult }) => {
-          await hookResult
-          publishAgentHookResult(store)
-        }
-      )
-    }
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
       applyAppIcon(result.appIcon)
@@ -161,10 +162,10 @@ export function registerSettingsHandlers(
     await setAgentHookRow(store, args)
   })
 
-  ipcMain.handle('settings:get-agent-hook-install-failures', async () => {
-    const { readAgentHookInstallFailures } =
+  ipcMain.handle('settings:get-agent-hook-rows', async (_event, agents: unknown) => {
+    const { readAgentHookRows } =
       await import('../../agent-hooks/installation/agent-hook-enable-result')
-    return readAgentHookInstallFailures(store)
+    return readAgentHookRows(store, agents)
   })
 
   ipcMain.handle(

@@ -53,7 +53,7 @@ export function startCodexHooks({
   pathReady: Promise<unknown>
   /** Hold background work for host readiness or first paint; launches never wait on it. */
   startAfter?: Promise<unknown>
-}): void {
+}): Promise<void> {
   const pathReady = hydrating.catch(() => {})
   config = appConfig
   const released = Promise.withResolvers<void>()
@@ -66,7 +66,7 @@ export function startCodexHooks({
   // Warm the hash cache before the first managed launch.
   void ready.then(() => (appConfig.isEnabled() ? resolveCodexHookAnswer() : undefined))
   // Early launches must join this run and wait for PATH hydration.
-  void reconcileAfter(ready, { convertOlderForms: true })
+  return reconcileAfter(ready, { convertOlderForms: true })
 }
 
 /** Concurrent calls request another pass; reconciliation failures are logged. */

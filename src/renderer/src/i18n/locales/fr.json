@@ -36729,6 +36729,7 @@
   "agentHooks": {
     "disabledAll": "Hooks CLI désactivés",
     "installFailedTitle": "Impossible d’installer les hooks CLI pour {{agent}}",
+    "removeFailedTitle": "Impossible de supprimer les hooks CLI pour {{agent}}",
     "syntaxErrorLine": "Son fichier de paramètres contient une erreur de syntaxe.",
     "syntaxErrorShort": "Erreur de syntaxe",
     "fixThenRetry": "Corrigez le fichier, puis réessayez.",

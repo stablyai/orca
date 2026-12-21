@@ -11,7 +11,7 @@ import type {
   WarpThemeImportSource
 } from '../../../shared/terminal-themes/terminal-custom-themes'
 import type { PreloadApi } from '../../api-types'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookRowState } from './settings-api'
 
 export const settingsApi = {
   get: () => ipcRenderer.invoke('settings:get'),
@@ -29,15 +29,12 @@ export const settingsApi = {
     retry?: boolean
   }): Promise<void> => ipcRenderer.invoke('settings:set-agent-hook-enabled', args),
 
-  getAgentHookInstallFailures: (): Promise<AgentHookInstallStatus[]> =>
-    ipcRenderer.invoke('settings:get-agent-hook-install-failures'),
+  getAgentHookRows: (agents: string[]): Promise<AgentHookRowState[]> =>
+    ipcRenderer.invoke('settings:get-agent-hook-rows', agents),
 
-  onAgentHookInstallFailures: (
-    callback: (failures: AgentHookInstallStatus[]) => void
-  ): (() => void) =>
-    subscribeToIpc(
-      'agentHooks:installFailures',
-      (_event: Electron.IpcRendererEvent, failures: AgentHookInstallStatus[]) => callback(failures)
+  onAgentHookOutcomes: (callback: (agents: string[]) => void): (() => void) =>
+    subscribeToIpc('agentHooks:outcomes', (_event: Electron.IpcRendererEvent, agents: string[]) =>
+      callback(agents)
     ),
 
   setActiveRuntimeEnvironmentPreference: (args: { environmentId: string | null }) =>
