@@ -66,6 +66,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     const state = cdpPointerStateFor(wc, activeRpcBrowserPagePicker())
     // Restore tracked state if dispatch fails, or later events report phantom held buttons.
     const preDispatch = { ...state }
+    let moved = false
     let releaseDebugger = (): void => {}
     let releaseFocusGuard = (): void => {}
     try {
@@ -82,20 +83,16 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
           prepareGuestCdpInput(wc, 'Input.dispatchMouseEvent', params)
         }
         await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', preMoveParams)
-        if (params.type === 'mouseWheel') {
-          Object.assign(preDispatch, { x: preMoveParams.x, y: preMoveParams.y })
-        }
+        Object.assign(preDispatch, { x: preMoveParams.x, y: preMoveParams.y })
+        moved = true
       }
       await this.browserManager.showAgentPointer(wc, params)
       if (press) {
         releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
       }
       assertExpectedPageUrlForStep()
-      if (
-        params.button === 'right' &&
-        (params.type === 'mousePressed' || params.type === 'mouseReleased')
-      ) {
-        noteInjectedRightPress(wc, params.type)
+      if (params.button === 'right' && (press || params.type === 'mouseReleased')) {
+        noteInjectedRightPress(wc, press ? 'mousePressed' : 'mouseReleased')
       }
       return await runPreparedViewerClipboardCapture(wc, clip, async () => {
         await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', params)
@@ -105,6 +102,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       Object.assign(state, preDispatch)
       // Browser error codes let the pane recognize and reclaim a dead page.
       if (error instanceof BrowserError) {
+        error.message += moved ? ` Pointer moved to (${state.x}, ${state.y}).` : ''
         throw error
       }
       if (!this.getWebContents(target.webContentsId)) {
@@ -158,7 +156,8 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       async (sessionName, target) =>
         this.dispatchPointerEvent(sessionName, target, 'move the pointer', (state) => {
           assertFinitePointerValues({ x, y })
-          Object.assign(state, { x, y })
+          state.x = x
+          state.y = y
           return {
             params: {
               type: 'mouseMoved',
@@ -196,7 +195,8 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       button: state.button,
       buttons: state.buttons
     }
-    Object.assign(state, { x, y })
+    state.x = x
+    state.y = y
     return { positioned: true, preMoveParams }
   }
 
