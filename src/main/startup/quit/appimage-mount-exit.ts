@@ -184,7 +184,6 @@ export function installAppImageMountExit(): Promise<void> {
   let keepaliveFd: number | null = null
   let sessionId: string | null = null
   let fdClosingExec: string | undefined
-  let guarded = false
 
   const onExit = (): void => {
     if (ownMount === false) {
@@ -213,7 +212,6 @@ export function installAppImageMountExit(): Promise<void> {
           // The handler may already have exited.
         }
       } else if (
-        !guarded &&
         keepaliveFd !== null &&
         sessionId !== null &&
         pid !== process.pid &&
@@ -281,12 +279,8 @@ export function installAppImageMountExit(): Promise<void> {
           detached: true,
           stdio: [keepaliveFd, 'ignore', 'ignore']
         })
-        guarded = true
-        const fallback = (): void => {
-          guarded = false
-        }
-        guard.once('error', fallback)
-        guard.once('exit', fallback)
+        // Keep the exit hook independent. A failed guard's events can arrive after Quit.
+        guard.once('error', () => {})
         guard.unref()
       } catch {
         // The exit hook still covers clean shutdown.

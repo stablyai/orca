@@ -2182,6 +2182,7 @@ static int hold_appimage_mount(const char *parent, const char *session, const ch
         }
         char path[40], exe[PATH_MAX + 1];
         snprintf(path, sizeof path, "/proc/%u/exe", child);
+        const int before = ticks;
         while (ticks) {
             ssize_t n = readlink(path, exe, PATH_MAX);
             if (n <= 0 || (size_t)n <= root_length || memcmp(exe, crashpad, root_length) != 0) {
@@ -2194,6 +2195,10 @@ static int hold_appimage_mount(const char *parent, const char *session, const ch
             }
             (void)poll(NULL, 0, 100);
             --ticks;
+        }
+        // A helper may have started a successor after readdir buffered this batch.
+        if (ticks != before) {
+            rewinddir(procs);
         }
     }
     closedir(procs);
