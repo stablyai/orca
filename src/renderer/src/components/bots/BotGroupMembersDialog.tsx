@@ -184,7 +184,7 @@ export function BotGroupMembersDialog({
       const saved = await saveBotGroupRoster({ group, name: name.trim(), order, allBots, canMix })
       onClose()
       if (!group) {
-        openCreatedBotGroup(saved)
+        void openCreatedBotGroup(saved)
       }
     } catch (error) {
       setError(botErrorText(error))

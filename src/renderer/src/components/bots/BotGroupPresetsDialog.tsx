@@ -37,7 +37,9 @@ import {
 export function BotGroupPresetsDialog({ onClose }: { onClose: () => void }): React.JSX.Element {
   const t = useTranslate()
   const presets = useBotGroupPresets()
-  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editId, setEditingId] = useState<string | null>(null)
+  // Another window can delete the preset under the editor.
+  const editingId = presets.some((preset) => preset.id === editId) ? editId : null
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent

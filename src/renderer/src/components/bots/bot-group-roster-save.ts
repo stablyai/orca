@@ -75,7 +75,7 @@ export async function startBotGroupPreset(
     }
   }
   try {
-    openCreatedBotGroup(await saveBotGroupRoster({ name, order, allBots: bots, canMix }))
+    await openCreatedBotGroup(await saveBotGroupRoster({ name, order, allBots: bots, canMix }))
   } catch (error) {
     toast.error(botErrorText(error))
   }

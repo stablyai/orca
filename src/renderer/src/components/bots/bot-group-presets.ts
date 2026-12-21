@@ -89,14 +89,25 @@ export function hasBotGroupPreset(
 }
 
 export function saveBotGroupPreset(name: string, botKeys: string[]): boolean {
-  return write([...read(), { id: createNonSecureContextUuid(), name, botKeys }])
+  const presets = read()
+  if (hasBotGroupPreset(presets, name, botKeys)) {
+    return true
+  }
+  return write([...presets, { id: createNonSecureContextUuid(), name, botKeys }])
 }
 
 export function updateBotGroupPreset(
   id: string,
   change: Partial<Pick<BotGroupPreset, 'name' | 'botKeys'>>
 ): boolean {
-  return write(read().map((preset) => (preset.id === id ? { ...preset, ...change } : preset)))
+  const presets = read()
+  const next = presets.map((preset) => (preset.id === id ? { ...preset, ...change } : preset))
+  const changed = next.find((preset) => preset.id === id)
+  const others = next.filter((preset) => preset.id !== id)
+  if (changed && hasBotGroupPreset(others, changed.name, changed.botKeys)) {
+    return false
+  }
+  return write(next)
 }
 
 export function deleteBotGroupPreset(id: string): boolean {
