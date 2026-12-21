@@ -7384,7 +7384,12 @@
         "SkillDetailDialog": {
           "agents": "智能体",
           "updated": "已更新",
-          "copy": "复制"
+          "copy": "复制",
+          "file": "预览文件",
+          "limited": "部分文件未能列出。",
+          "loading": "正在加载预览…",
+          "empty": "空文件",
+          "unavailable": "无法预览。仅支持不超过 1 MiB 的 UTF-8 文本文件。"
         },
         "SkillFreshnessNudge": {
           "titleOne": "已安装的 Orca 技能已过期",

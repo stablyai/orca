@@ -368,6 +368,7 @@ export default function SkillsPage(): React.JSX.Element {
                 <SkillsListSkeleton />
               ) : visibleSkills.length > 0 ? (
                 <SkillsList
+                  runtimeTarget={runtimeTarget}
                   skills={visibleSkills}
                   allSkills={skills}
                   local={local}

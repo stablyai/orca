@@ -966,7 +966,8 @@ import { SessionReadTerminalScrollbackParams } from './session-tabs/session-term
 import {
   SkillsCancelInstallParams,
   SkillsDiscoverParams,
-  SkillsGetInstallProgressParams
+  SkillsGetInstallProgressParams,
+  SkillsPreviewFileParams
 } from './skills/skills-params'
 import { BitbucketConnectParams } from './source-control/bitbucket-params'
 import {
@@ -2501,6 +2502,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'skills.listManagedInstalls': null,
   'skills.planBundledOrca': BundledSkillPlanRequestSchema,
   'skills.previewDelete': SkillDeleteRequestSchema,
+  'skills.previewFile': SkillsPreviewFileParams,
   'skills.previewInstall': SkillInstallPreviewRequestSchema,
   'skills.removeInstall': SkillRemoveRequestSchema,
   'skills.share': AgentSkillShareRequestSchema,

@@ -1,3 +1,5 @@
+import { SkillFilePreviewPanel } from './SkillFilePreviewPanel'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { FolderOpen, Share2, Trash2 } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Badge } from '@/components/ui/badge'
@@ -65,6 +67,7 @@ export function SkillDetailDialog({
   onShare,
   onDelete,
   onReveal,
+  runtimeTarget,
   ownerHostId
 }: {
   skill: DiscoveredSkill | null
@@ -79,6 +82,7 @@ export function SkillDetailDialog({
   onShare: () => void
   onDelete: () => void
   onReveal: () => void
+  runtimeTarget: RuntimeClientTarget | null
   /** Host the skill file lives on. */
   ownerHostId: ExecutionHostId
 }): React.JSX.Element | null {
@@ -141,6 +145,13 @@ export function SkillDetailDialog({
               </span>
             </DetailRow>
           </dl>
+          {skill.installed && runtimeTarget ? (
+            <SkillFilePreviewPanel
+              key={JSON.stringify([ownerHostId, skill.id])}
+              skillId={skill.id}
+              target={runtimeTarget}
+            />
+          ) : null}
         </div>
 
         <DialogFooter className="border-t border-border px-5 py-3">

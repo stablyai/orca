@@ -145,3 +145,9 @@ export type SkillFrontmatterSummary = {
   name: string | null
   description: string | null
 }
+
+export type SkillFilePreview = {
+  files?: string[]
+  limited?: boolean
+  content: string | null
+}

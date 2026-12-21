@@ -1285,6 +1285,7 @@
     "skills.listManagedInstalls",
     "skills.planBundledOrca",
     "skills.previewDelete",
+    "skills.previewFile",
     "skills.previewInstall",
     "skills.removeInstall",
     "skills.share",
