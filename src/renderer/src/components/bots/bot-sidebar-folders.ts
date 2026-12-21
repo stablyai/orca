@@ -98,6 +98,41 @@ function rootOrder(layout: FolderLayout, unplaced: readonly string[]): string[] 
   ]
 }
 
+// Seed manual order from the current non-Manual display order before applying a positional drop.
+export function snapshotVisibleOrder(
+  layout: FolderLayout,
+  visibleOrder: readonly string[]
+): FolderLayout {
+  const rank = new Map(visibleOrder.map((key, index) => [key, index]))
+  const sortVisible = (keys: readonly string[]): string[] => {
+    const visible: string[] = []
+    const hidden: string[] = []
+    for (const key of keys) {
+      if (rank.has(key)) {
+        visible.push(key)
+      } else {
+        hidden.push(key)
+      }
+    }
+    visible.sort((left, right) => rank.get(left)! - rank.get(right)!)
+    return [...visible, ...hidden]
+  }
+  const folders = layout.folders.map((folder) => ({
+    ...folder,
+    keys: sortVisible(folder.keys)
+  }))
+  const filed = new Set(folders.flatMap((folder) => folder.keys))
+  const visibleLoose = visibleOrder.filter((key) => !filed.has(key))
+  const hiddenLoose = layout.loose.filter(
+    (key) => !isFolderKey(key) && !filed.has(key) && !rank.has(key)
+  )
+  return withFolderSlots(folders, [
+    ...folders.map((folder) => `folder:${folder.id}`),
+    ...visibleLoose,
+    ...hiddenLoose
+  ])
+}
+
 // Only explicit moves remove keys. A missing entry may be filtered or on an offline host.
 export function moveToFolder(
   layout: FolderLayout,
@@ -185,6 +220,32 @@ export function reorderFolder(
   }
   folders.splice(index, 0, ...folders.splice(from, 1))
   return withFolderSlots(folders, layout.loose)
+}
+
+// Reordering a folder among folders stays in the active sort; placing it among loose bots switches to Manual.
+export function applyFolderReorderDrop(
+  layout: FolderLayout,
+  id: string,
+  target: string,
+  after: boolean,
+  options: {
+    manual: boolean
+    savedOrder: readonly string[]
+    visibleOrder: readonly string[]
+  }
+): { layout: FolderLayout; switchesToManual: boolean } {
+  const switchesToManual = !options.manual && !target.startsWith('folder:')
+  const base = switchesToManual ? snapshotVisibleOrder(layout, options.visibleOrder) : layout
+  const order = options.manual
+    ? options.savedOrder
+    : switchesToManual
+      ? options.visibleOrder
+      : undefined
+  const moved = reorderFolder(base, id, target, after, order)
+  if (moved === base) {
+    return { layout, switchesToManual: false }
+  }
+  return { layout: moved, switchesToManual }
 }
 
 export type FolderRow<T> = { kind: 'folder'; id: string; folder: BotFolder; members: T[] }

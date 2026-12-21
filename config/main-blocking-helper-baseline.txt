@@ -76,9 +76,12 @@
 1 src/main/automations/external-managers/external-manager-discovery.ts
 1 src/main/automations/external-managers/scoped-external-automations.ts
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
+1 src/main/backend-desktop/backend-bootstrap.ts # one-shot pre-Store startup resolution of desktop-core-owner.json
+1 src/main/backend-desktop/backend-supervisor.ts # re-exports one-shot startup captureBackendBootstrap
 5 src/main/backend/backend-catalog-ipc-registration.ts # five lazy handlers from ipc/repos.ts plus Git router and Windows shell PATH setup at backend utility startup
 5 src/main/backend/backend-entry.ts
-3 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime, acquireProfileStateRuntimeAdmission and catalog Git router registration
+1 src/main/backend/backend-ipc-rows.ts # one-shot catalog Git router registration moved from backend-runtime-host.ts (3 -> 2)
+2 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime and acquireProfileStateRuntimeAdmission
 2 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation
 11 src/main/backend/core-runtime-activation.ts
 2 src/main/backend/core-runtime.ts
@@ -497,7 +500,7 @@
 2 src/main/google/google-drive-read.ts
 1 src/main/google/google-pdf-text-client.ts
 1 src/main/google/google-pdf-text-worker-entry.ts
-2 src/main/google/google-setup-runs.ts
+1 src/main/google/google-setup-runs.ts
 1 src/main/google/google-trigger-state.ts
 1 src/main/grok-accounts/status.ts
 1 src/main/grok/grok-text-task.ts
@@ -522,7 +525,7 @@
 3 src/main/ipc/accounts/zcode-plan-credentials.ts
 1 src/main/ipc/ai-vault/ai-vault-search.ts
 1 src/main/ipc/ai-vault/ai-vault-subagent-list.ts
-3 src/main/ipc/app.ts
+1 src/main/ipc/app.ts
 1 src/main/ipc/automations.ts
 1 src/main/ipc/browser/browser-extensions.ts
 1 src/main/ipc/browser/browser-passwords-import-ipc.ts
@@ -533,6 +536,7 @@
 1 src/main/ipc/command-path/command-path-directory-worker-client.ts
 2 src/main/ipc/computer-use-permissions.ts
 2 src/main/ipc/custom-app-icon.ts
+1 src/main/ipc/desktop-core-owner-setting-ipc.ts # explicit user toggle of hidden experimental desktop-core-owner.json setting
 22 src/main/ipc/diagnostics.ts
 1 src/main/ipc/emulator/emulator-video-stream.ts
 4 src/main/ipc/ephemeral-vm/ephemeral-vm-provision-handler.ts # split out of ephemeral-vm.ts; runs only on invoked provisions, never at boot
@@ -789,7 +793,7 @@
 2 src/main/orca-profiles/storage/new-profile-state.ts
 3 src/main/orca-profiles/storage/profile-legacy-state-import.ts
 3 src/main/orcad/account-launch/orcad-account-services.ts
-4 src/main/orcad/account-launch/orcad-codex-account-homes.ts
+2 src/main/orcad/account-launch/orcad-codex-account-homes.ts
 4 src/main/orcad/account-launch/orcad-host-account-launch-env-store.ts
 2 src/main/orcad/account-launch/orcad-wsl-host-claude-profile-refresh.ts
 3 src/main/orcad/artifact-slots/orcad-artifact-cache-retention.ts
@@ -1234,6 +1238,7 @@
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
 9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
+10 src/main/startup/desktop-core-owner-store.ts # pre-Store startup read/crash-loop guard, one-shot ready/quit clear, and explicit user toggle for desktop-core-owner.json
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 2 src/main/startup/diagnostics/startup-diagnostics.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
@@ -1246,8 +1251,8 @@
 1 src/main/startup/main-process-ipc-bootstrap.ts
 2 src/main/startup/main-process-observers.ts
 1 src/main/startup/main-process-preflight-failure.ts
-23 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe
-7 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard for backend-owned desktop mode
+24 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution
+11 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
 13 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 2 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady, initializeMainProcessI18nAndMenu, and Windows signing-bridge one-hop startup (#66318)

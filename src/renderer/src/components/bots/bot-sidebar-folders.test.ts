@@ -6,11 +6,13 @@ import {
   isPinnedBotSidebarEntry
 } from '../../../../shared/bots/bot-sidebar-view'
 import {
+  applyFolderReorderDrop,
   arrangeFolders,
   deleteBotFolder,
   moveToFolder,
   readFolderLayout,
-  reorderFolder
+  reorderFolder,
+  snapshotVisibleOrder
 } from './bot-sidebar-folders'
 
 it('keeps a disconnected host’s placement through a partial roster move and reload', () => {
@@ -209,4 +211,78 @@ it('leads with a pinned bot and a pinned group above the folders in every sort',
     expect(members.map((entry) => entry.id)).toEqual(['filed'])
     expect(visible.map((entry) => entry.id).toSorted()).toEqual(['loose', 'pin', 'room'])
   }
+})
+
+it('snapshots visible non-Manual order before a positional drop while keeping hidden rows', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [{ id: 'work', name: 'Work', keys: ['peer/hidden', 'local/a', 'local/b'] }],
+      loose: ['local/c', 'local/d']
+    })
+  )
+  const visible = ['local/b', 'local/a', 'local/d', 'local/c']
+  const seeded = snapshotVisibleOrder(layout, visible)
+  const moved = moveToFolder(
+    seeded,
+    ['local/c'],
+    { folder: null, relativeTo: 'local/d', after: false },
+    visible
+  )
+  expect(moved.folders[0]?.keys).toEqual(['local/b', 'local/a', 'peer/hidden'])
+  expect(
+    arrangeFolders(
+      visible.map((id) => ({ id })),
+      moved,
+      true
+    ).rows.map((row) => row.id)
+  ).toEqual(['folder:work', 'local/b', 'local/a', 'local/c', 'local/d'])
+})
+
+it('reorders a folder past another folder in non-Manual without switching to Manual', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        { id: 'work', name: 'Work', keys: ['local/a'] },
+        { id: 'home', name: 'Home', keys: ['local/b'] }
+      ],
+      loose: []
+    })
+  )
+  const savedOrder = ['local/a', 'local/b', 'local/c', 'local/d']
+  const visibleOrder = ['local/b', 'local/a', 'local/d', 'local/c']
+  const result = applyFolderReorderDrop(layout, 'folder:home', 'folder:work', false, {
+    manual: false,
+    savedOrder,
+    visibleOrder
+  })
+  expect(result.switchesToManual).toBe(false)
+  expect(result.layout.folders.map((f) => f.id)).toEqual(['home', 'work'])
+  expect(result.layout.loose).toEqual([])
+})
+
+it('snapshots visible order and switches to Manual when dragging a folder among loose bots', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        { id: 'work', name: 'Work', keys: ['local/a'] },
+        { id: 'home', name: 'Home', keys: ['local/b'] }
+      ],
+      loose: []
+    })
+  )
+  const savedOrder = ['local/a', 'local/b', 'local/c', 'local/d']
+  const visibleOrder = ['local/b', 'local/a', 'local/d', 'local/c']
+  const result = applyFolderReorderDrop(layout, 'folder:work', 'local/d', true, {
+    manual: false,
+    savedOrder,
+    visibleOrder
+  })
+  expect(result.switchesToManual).toBe(true)
+  expect(
+    arrangeFolders(
+      visibleOrder.map((id) => ({ id })),
+      result.layout,
+      true
+    ).rows.map((row) => row.id)
+  ).toEqual(['folder:home', 'local/b', 'local/d', 'folder:work', 'local/a', 'local/c'])
 })

@@ -454,7 +454,8 @@
       "removeFile": "移除 {{name}}",
       "uploadingImage": "正在上傳圖片",
       "removeImage": "移除圖片",
-      "uploadingFile": "正在上傳 {{name}}"
+      "uploadingFile": "正在上傳 {{name}}",
+      "imageNumber": "圖片 #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "等待終端機…"

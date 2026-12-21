@@ -33,14 +33,21 @@ it('files nothing into a folder when a drag ends on a pinned row', async () => {
   let under: Element | null = null
   document.elementFromPoint = () => under
   const cleared = vi.fn()
-  const drop = (manual: boolean) =>
+  const drop = (canReorder: boolean) =>
     dropInBotFolders(
       new PointerEvent('pointerup'),
       'loose',
       list,
-      { layout: saved(), savedEntries: [], selectedEntries: [], clearSelection: cleared },
+      {
+        layout: saved(),
+        savedEntries: [],
+        visibleEntries: [],
+        selectedEntries: [],
+        clearSelection: cleared
+      },
       ['loose'],
-      manual
+      canReorder,
+      true
     )
 
   under = list.querySelector('[data-bot-sidebar-entry="pin"]')

@@ -23,6 +23,11 @@ import {
 import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
+import {
+  isSharedBotHost,
+  setSharedBotSidebarOrder
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
 import { botErrorMessage } from './bot-presentation'
 import { PINNED_BOTS_BUCKET, PINNED_BOTS_PARENT } from './bot-sidebar-pinned-bucket'
 import type { BotSidebarEntryDrag } from './BotSidebarDragFrame'
@@ -35,6 +40,7 @@ export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
   listRef: React.RefObject<HTMLDivElement | null>,
   canReorder: boolean,
+  manual: boolean,
   folderDrag?: FolderDrag
 ) {
   const pinnedCount = useMemo(() => {
@@ -52,12 +58,14 @@ export function useBotSidebarReorder(
   const folders = folderDrag?.layout.folders
   const dragItemById = useMemo(() => {
     const items = new Map<string, ProjectGroupHeaderDragItem>(
-      // An entry never placed takes no order, so the first drop writes one for every entry.
+      // Outside Manual, emit every entry on a real move so switching to Manual stays in sync even if old slots match.
       entries.map((entry, index) => [
         entry.id,
         {
           parentGroupId: index < pinnedCount ? PINNED_BOTS_PARENT : null,
-          tabOrder: (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1
+          tabOrder: manual
+            ? ((entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1)
+            : -1
         }
       ])
     )
@@ -67,7 +75,7 @@ export function useBotSidebarReorder(
       items.set(`folder:${folder.id}`, { parentGroupId: null, tabOrder: -1 })
     }
     return items
-  }, [entries, folders, pinnedCount])
+  }, [entries, folders, manual, pinnedCount])
   // Which rows were pinned when the drag began: a pin or unpin landing mid-drag (another device) moves
   // rows between the parts, so that drop writes nothing rather than a part's order into the other.
   const pinnedIds = entries
@@ -78,29 +86,100 @@ export function useBotSidebarReorder(
   const pinnedAtDragStart = useRef<string | null>(null)
   const isPinnedId = (id: string): boolean =>
     entries.slice(0, pinnedCount).some((entry) => entry.id === id)
+  const draggedIdRef = useRef<string | null>(null)
+  const pendingWritesRef = useRef<Promise<unknown>[] | null>(null)
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
       if (pinnedAtDragStart.current !== pinnedIds) {
         return
       }
+      const draggedId = draggedIdRef.current
+      if (draggedId) {
+        const dragged = entries.find((candidate) => candidate.id === draggedId)
+        if (!dragged) {
+          return
+        }
+        const draggedOwner = dragged.kind === 'bot' ? dragged.bot : dragged.group
+        const draggedShared = dragged.kind === 'bot' && isSharedBotHost(dragged.bot.hostId)
+        if (!draggedShared && readBotHostState(draggedOwner.hostId) !== 'live') {
+          return
+        }
+      }
       const entry = entries.find((candidate) => candidate.id === id)
-      // A disconnected server's rows keep their place; a first drop doesn't write to them.
-      if (
-        !entry ||
-        readBotHostState((entry.kind === 'bot' ? entry.bot : entry.group).hostId) !== 'live'
-      ) {
+      if (!entry) {
         return
       }
-      const saved =
-        entry.kind === 'group'
-          ? callBotRpc(entry.group, 'bots.groups.reorder', {
-              groupId: entry.group.id,
-              sidebarOrder
+      // A disconnected server's rows keep their place; a first drop doesn't write to them.
+      const writable = (target: BotSidebarSelectionEntry): boolean => {
+        const hostId = (target.kind === 'bot' ? target.bot : target.group).hostId
+        return (
+          (target.kind === 'bot' && isSharedBotHost(target.bot.hostId)) ||
+          readBotHostState(hostId) === 'live'
+        )
+      }
+      if (!writable(entry)) {
+        return
+      }
+      const write = (target: BotSidebarSelectionEntry, order: number): Promise<unknown> | null => {
+        const owner = target.kind === 'bot' ? target.bot : target.group
+        const isShared = target.kind === 'bot' && isSharedBotHost(target.bot.hostId)
+        if (!writable(target) || owner.sidebarOrder === order) {
+          return null
+        }
+        if (isShared) {
+          return setSharedBotSidebarOrder(owner.hostId, order)
+        }
+        return target.kind === 'group'
+          ? callBotRpc(target.group, 'bots.groups.reorder', {
+              groupId: target.group.id,
+              sidebarOrder: order
             })
-          : updateBot(entry.bot, { sidebarOrder })
-      saved.catch((error: unknown) => toast.error(botErrorMessage(error)))
+          : updateBot(target.bot, { sidebarOrder: order })
+      }
+      let writes = pendingWritesRef.current
+      if (!writes) {
+        writes = []
+        pendingWritesRef.current = writes
+        const batchWrites = writes
+        const sortGuard = captureBotSortSwitchGuard()
+        queueMicrotask(() => {
+          if (pendingWritesRef.current === batchWrites) {
+            pendingWritesRef.current = null
+          }
+          Promise.all(batchWrites).then(
+            () => {
+              const canSwitch = sortGuard.shouldSwitch()
+              sortGuard.release()
+              if (canSwitch) {
+                switchBotSortToManualAfterDrop()
+              }
+            },
+            (error: unknown) => {
+              sortGuard.release()
+              toast.error(botErrorMessage(error))
+            }
+          )
+        })
+        if (!manual && !folderDrag) {
+          // The drop switches to Manual, where the part not dragged would fall back to its old order.
+          const pinnedDragged = entries
+            .slice(0, pinnedCount)
+            .some(({ id: key }) => key === draggedId)
+          const rest = pinnedDragged ? entries.slice(pinnedCount) : entries.slice(0, pinnedCount)
+          rest.forEach((other, index) => {
+            const saved = write(other, index)
+            if (saved) {
+              batchWrites.push(saved)
+            }
+          })
+        }
+      }
+      const saved = write(entry, sidebarOrder)
+      if (saved) {
+        writes.push(saved)
+      }
     },
-    [entries, pinnedIds]
+    [entries, folderDrag, manual, pinnedCount, pinnedIds]
   )
   function outside(event: PointerEvent, id: string) {
     return dropOutsideWindow(event, (target, dropPoint) => {
@@ -160,7 +239,8 @@ export function useBotSidebarReorder(
                   listRef.current,
                   { ...folderDrag, clearSelection: batch.clearSelection },
                   keys,
-                  canReorder
+                  canReorder,
+                  manual
                 )
               }
               return true
@@ -183,6 +263,7 @@ export function useBotSidebarReorder(
     pinnedAtDragStart.current = pinnedIds
     const session = drag.onHandlePointerDown(event, id, keys.length, listRef.current)
     if (session) {
+      draggedIdRef.current = id
       setBatch({ keys, clearSelection: folderDrag?.clearSelection })
     }
   }
