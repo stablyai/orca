@@ -41,6 +41,7 @@ export function codexMirrorSourceDeclaring(codexHome: string, server: string): s
   }
   if (
     config.kind === 'absent' ||
+    baseline.baseline.pendingSourceChange ||
     (baseline.baseline.sourceHomeKey ?? '') !== codexHomeStateKey(source)
   ) {
     return null

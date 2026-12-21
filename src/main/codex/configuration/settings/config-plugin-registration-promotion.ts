@@ -137,7 +137,7 @@ export function readCodexRegistrationBaseline(
 }
 
 function getBaselineFields(root: CodexRegistrationRoot): readonly string[] {
-  return root === 'plugins' ? PLUGIN_BASELINE_FIELDS : []
+  return root === 'plugins' ? PLUGIN_BASELINE_FIELDS : MARKETPLACE_METADATA_FIELDS
 }
 
 /** The fields that name what a registration points at; a change makes it a different registration. */

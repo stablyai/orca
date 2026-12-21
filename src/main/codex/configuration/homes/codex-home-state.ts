@@ -14,3 +14,10 @@ export function codexHomeStateFile(home: string, name: string): string {
   const key = codexHomeStateKey(home)
   return key ? `${name}-${key}.json` : `${name}.json`
 }
+
+export function codexRuntimeHomePath(userData: string, systemHome: string): string {
+  // Keep the legacy suffix used to identify shared homes and limit socket path growth.
+  const key = codexHomeStateKey(systemHome)
+  const root = key ? join(userData, 'codex-homes', key.slice(0, 24)) : userData
+  return join(root, 'codex-runtime-home', 'home')
+}

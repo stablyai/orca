@@ -1,6 +1,10 @@
 /* Vitest support module for the runtime-home specs, not shipped code.
    setupRuntimeHomeTest() stubs the Windows registry so the PowerShell profile probe reads only the fake
    home; inlining that stub into every spec that routes a launch would duplicate it many times. */
+import {
+  codexHomeStateFile,
+  codexRuntimeHomePath
+} from '../../codex/configuration/homes/codex-home-state'
 import { expect, vi } from 'vitest'
 import {
   existsSync,
@@ -41,7 +45,10 @@ export function getSystemCodexAuthPath(): string {
 }
 
 export function getRuntimeCodexHomePath(): string {
-  return join(testState.userDataDir, 'codex-runtime-home', 'home')
+  return codexRuntimeHomePath(
+    testState.userDataDir,
+    process.env.CODEX_HOME ?? getSystemCodexHomePath()
+  )
 }
 
 export function getRuntimeCodexAuthPath(): string {
@@ -49,7 +56,14 @@ export function getRuntimeCodexAuthPath(): string {
 }
 
 export function getSharedRuntimeAuthProvenancePath(): string {
-  return join(testState.userDataDir, 'codex-runtime-home', 'shared-runtime-auth-provenance.json')
+  return join(
+    testState.userDataDir,
+    'codex-runtime-home',
+    codexHomeStateFile(
+      process.env.CODEX_HOME ?? getSystemCodexHomePath(),
+      'shared-runtime-auth-provenance'
+    )
+  )
 }
 
 export function writePaneRegistry(
@@ -180,6 +194,7 @@ export function setupRuntimeHomeTest(): void {
   testState.previousUserDataPath = process.env.ORCA_USER_DATA_PATH
   process.env.ORCA_USER_DATA_PATH = testState.userDataDir
   mkdirSync(getSystemCodexHomePath(), { recursive: true })
+  mkdirSync(join(testState.userDataDir, 'codex-runtime-home'), { recursive: true })
   mkdirSync(getRuntimeCodexHomePath(), { recursive: true })
   writePaneRegistry({
     'retained-shared-pane': {

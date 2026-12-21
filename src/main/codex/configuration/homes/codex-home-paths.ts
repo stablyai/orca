@@ -13,6 +13,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { codexRuntimeHomePath } from './codex-home-state'
 import { resolveCustomCodexHome } from './codex-home-override'
 import {
   clearCopiedResourceMarker,
@@ -49,7 +50,7 @@ export function getSystemCodexHomePath(home = homedir(), env = process.env): str
 
 /** Path only; use when a read-only caller must not materialize the mirror. */
 export function resolveOrcaManagedCodexHomePath(): string {
-  return join(getOrcaUserDataPath(), 'codex-runtime-home', 'home')
+  return codexRuntimeHomePath(getOrcaUserDataPath(), getSystemCodexHomePath())
 }
 
 export function getOrcaManagedCodexHomePath(): string {

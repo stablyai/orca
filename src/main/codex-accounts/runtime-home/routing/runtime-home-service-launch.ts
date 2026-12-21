@@ -11,7 +11,10 @@ import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configurati
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
+import {
+  assertMatchingCodexLaunchHome,
+  hasCustomCodexHomeOverrideForLaunch
+} from '../../../codex/configuration/homes/codex-real-home-path'
 import {
   markCodexSessionBackfillMarkerNeedsFullScan,
   markCodexSessionBackfillMarkerPending
@@ -62,6 +65,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
         return perAccountHome
       }
     }
+    assertMatchingCodexLaunchHome(launchEnv)
     if (this.isHostSystemDefaultRealHomeSelected(launchEnv)) {
       // Null leaves CODEX_HOME uninjected; refresh the retired mirror only for retained panes.
       this.copyMirrorLoginIntoEmptySystemHome()
@@ -104,11 +108,13 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
         // Keep reads under the selected account; an unreadable home cannot imply system default.
         throw new ManagedCodexHomeTemporarilyUnavailableError()
       }
+      assertMatchingCodexLaunchHome(launchEnv)
       // Predict launch's route after deselection while leaving the selection untouched.
       return !hasCustomCodexHomeOverrideForLaunch(launchEnv)
         ? null
         : resolveOrcaManagedCodexHomePath()
     }
+    assertMatchingCodexLaunchHome(launchEnv)
     // Avoid getRuntimeHomePath(), which creates the mirror directory.
     return this.isHostSystemDefaultRealHomeSelected(launchEnv)
       ? null

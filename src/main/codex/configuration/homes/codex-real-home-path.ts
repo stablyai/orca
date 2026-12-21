@@ -12,19 +12,32 @@ export function hasCustomCodexHomeOverride(
   return Boolean(resolveCustomCodexHome(env, platform))
 }
 
+function launchHomeEnv(launchEnv: NodeJS.ProcessEnv | undefined, platform: NodeJS.Platform) {
+  return {
+    CODEX_HOME: getLaunchEnvValue(launchEnv, 'CODEX_HOME', platform),
+    ORCA_CODEX_HOME: getLaunchEnvValue(launchEnv, 'ORCA_CODEX_HOME', platform)
+  }
+}
+
+export function assertMatchingCodexLaunchHome(launchEnv?: NodeJS.ProcessEnv): void {
+  if (!launchEnv) {
+    return
+  }
+  const requested = resolveCustomCodexHome(launchHomeEnv(launchEnv, process.platform))
+  const inherited = resolveCustomCodexHome(process.env)
+  const normalize = (path?: string) => (process.platform === 'win32' ? path?.toLowerCase() : path)
+  if (normalize(requested) !== normalize(inherited)) {
+    throw new Error(
+      'Launch CODEX_HOME differs from Orca’s. Restart Orca with the requested CODEX_HOME.'
+    )
+  }
+}
+
 export function hasCustomCodexHomeOverrideForLaunch(
   launchEnv?: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  if (
-    hasCustomCodexHomeOverride(
-      {
-        CODEX_HOME: getLaunchEnvValue(launchEnv, 'CODEX_HOME', platform),
-        ORCA_CODEX_HOME: getLaunchEnvValue(launchEnv, 'ORCA_CODEX_HOME', platform)
-      },
-      platform
-    )
-  ) {
+  if (hasCustomCodexHomeOverride(launchHomeEnv(launchEnv, platform), platform)) {
     return true
   }
   // PowerShell profiles use USERPROFILE, which Windows supplies even without HOME.

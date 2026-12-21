@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync
 } from 'node:fs'
@@ -27,8 +28,7 @@ it('imports into each home once and preserves deletions when returning to a home
       indexPendingDir: () => join(root, 'pending'),
       publish: (job) => job(),
       waitForLaunches: async () => {},
-      requestIndexHeal: () => {},
-      imported: () => {}
+      requestIndexHeal: () => {}
     })
     const run = (home: string, settingChanged = false) => {
       vi.stubEnv('CODEX_HOME', home)
@@ -41,6 +41,10 @@ it('imports into each home once and preserves deletions when returning to a home
     await run(second)
     expect(readFileSync(file(second), 'utf8')).toBe('history\n')
     utimesSync(join(source, 'archived_sessions'), 1, 1)
+    const alias = join(root, 'alias')
+    symlinkSync(first, alias, process.platform === 'win32' ? 'junction' : 'dir')
+    await run(alias, true)
+    expect(existsSync(file(first))).toBe(false)
     await run(first, true)
     expect(existsSync(file(first))).toBe(false)
   } finally {

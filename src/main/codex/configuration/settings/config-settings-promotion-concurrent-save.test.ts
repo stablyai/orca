@@ -6,12 +6,17 @@ import { expect, it, vi } from 'vitest'
 import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 import { snapshotCodexRuntimeSettingsBaseline } from './config-settings-promotion'
 
+const beforeWrite = vi.hoisted(() => vi.fn<(path: unknown) => void>())
 const beforeMkdir = vi.hoisted(() => vi.fn<(path: unknown) => void>())
 
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof NodeFs>()
   return {
     ...fs,
+    writeFileSync(...args: Parameters<typeof fs.writeFileSync>) {
+      beforeWrite(args[0])
+      return fs.writeFileSync(...args)
+    },
     mkdirSync(...args: Parameters<typeof fs.mkdirSync>) {
       beforeMkdir(args[0])
       return fs.mkdirSync(...args)
@@ -49,14 +54,18 @@ it('keeps a system setting saved after promotion planned a different value', () 
   }
 })
 
-it('keeps a pending approval edit with its original home across a source switch', () => {
+it.each([
+  ['approval_policy = "on-request"\n', 'approval_policy = "never"\n'],
+  [
+    '[marketplaces.example]\nlast_updated = "2026-01-01T00:00:00Z"\nlast_revision = "old"\n',
+    '[marketplaces.example]\nlast_updated = "2026-02-01T00:00:00Z"\nlast_revision = "new"\n'
+  ]
+])('keeps pending edits with the original home for %s', (original, edited) => {
   const root = mkdtempSync(join(tmpdir(), 'orca-codex-source-'))
   try {
     const runtimeHomePath = join(root, 'managed')
     const first = join(root, 'first')
     const second = join(root, 'second')
-    const original = 'approval_policy = "on-request"\n'
-    const edited = 'approval_policy = "never"\n'
     const sync = (systemHomePath: string) =>
       syncSystemConfigIntoManagedCodexHome({ runtimeHomePath, systemHomePath })
     mkdirSync(runtimeHomePath)
@@ -76,3 +85,46 @@ it('keeps a pending approval edit with its original home across a source switch'
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it.each(['first', 'second'])(
+  'recovers interrupted baseline publication on return to %s',
+  (retry) => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-codex-handoff-'))
+    try {
+      const runtimeHomePath = join(root, 'managed')
+      const runtime = join(runtimeHomePath, 'config.toml')
+      const first = join(root, 'first')
+      const second = join(root, 'second')
+      const sync = (systemHomePath: string) =>
+        syncSystemConfigIntoManagedCodexHome({ runtimeHomePath, systemHomePath })
+      for (const home of [runtimeHomePath, first, second]) {
+        mkdirSync(home)
+      }
+      writeFileSync(join(first, 'config.toml'), 'approval_policy = "on-request"\n')
+      writeFileSync(join(second, 'config.toml'), 'approval_policy = "never"\n')
+      expect(sync(first)).toBe(true)
+      beforeWrite.mockImplementation((path) => {
+        if (
+          String(path).includes('.orca-config-settings-baseline.json') &&
+          readFileSync(runtime, 'utf8').includes('"never"')
+        ) {
+          throw new Error('interrupted baseline write')
+        }
+      })
+      expect(sync(second)).toBe(false)
+      beforeWrite.mockReset()
+      expect(readFileSync(runtime, 'utf8')).toContain('approval_policy = "never"')
+      if (retry === 'second') {
+        expect(sync(second)).toBe(true)
+      }
+      expect(sync(first)).toBe(true)
+      expect(readFileSync(join(first, 'config.toml'), 'utf8')).toBe(
+        'approval_policy = "on-request"\n'
+      )
+      expect(readFileSync(runtime, 'utf8')).toContain('approval_policy = "on-request"')
+    } finally {
+      beforeWrite.mockReset()
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)

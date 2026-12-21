@@ -123,13 +123,46 @@ describe('CodexRuntimeHomeService', () => {
     const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
     const auth = createCodexAuthJson('first@example.com', 'acct-1', 'first')
     writeFileSync(getSystemCodexAuthPath(), auth)
-    new CodexRuntimeHomeService(store)
+    writeFileSync(join(getSystemCodexHomePath(), 'config.toml'), 'approval_policy = "never"\n')
+    const service = new CodexRuntimeHomeService(store)
+    const first = service.prepareForCodexLaunch()
     expect(readFileSync(getRuntimeCodexAuthPath(), 'utf8')).toBe(auth)
+    const config = join(getRuntimeCodexHomePath(), 'config.toml')
+    writeFileSync(config, 'approval_policy = "on-request"\n')
+    const second = join(testState.fakeHomeDir, 'second')
+    const env = { CODEX_HOME: second }
+    expect(() => service.prepareForCodexLaunch(undefined, env)).toThrow(/CODEX_HOME/)
+    expect(() => service.resolveHostCodexHomePathForLaunchReadOnly(env)).toThrow(/CODEX_HOME/)
 
+    process.env.CODEX_HOME = second
+    mkdirSync(second)
+    const next = new CodexRuntimeHomeService(store).prepareForCodexLaunch()
+    expect(next).toBe(getRuntimeCodexHomePath())
+    expect(next).not.toBe(first)
+    expect(existsSync(getRuntimeCodexAuthPath())).toBe(false)
+    const nextConfig = join(getRuntimeCodexHomePath(), 'config.toml')
+    if (existsSync(nextConfig)) {
+      expect(readFileSync(nextConfig, 'utf8')).not.toContain('approval_policy')
+    }
+    expect(readFileSync(config, 'utf8')).toBe('approval_policy = "on-request"\n')
+  })
+
+  it('keeps a runtime logout with its home when two homes have identical logins', async () => {
+    const store = asStore(createStore(createSettings()))
+    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
+    const auth = createCodexAuthJson('same@example.com', 'acct-1', 'same')
+    writeFileSync(getSystemCodexAuthPath(), auth)
+    const service = new CodexRuntimeHomeService(store)
     rmSync(getRuntimeCodexAuthPath())
-    process.env.CODEX_HOME = join(testState.fakeHomeDir, 'second')
-    mkdirSync(process.env.CODEX_HOME)
-    new CodexRuntimeHomeService(store)
+    service.syncForCurrentSelection()
+    const second = join(testState.fakeHomeDir, 'second')
+    mkdirSync(second)
+    writeFileSync(join(second, 'auth.json'), auth)
+    process.env.CODEX_HOME = second
+    service.syncForCurrentSelection()
+    expect(readFileSync(getRuntimeCodexAuthPath(), 'utf8')).toBe(auth)
+    process.env.CODEX_HOME = getSystemCodexHomePath()
+    service.syncForCurrentSelection()
     expect(existsSync(getRuntimeCodexAuthPath())).toBe(false)
   })
 

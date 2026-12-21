@@ -42,6 +42,14 @@ export type CodexSettingsConflict = {
   system: string | null
 }
 
+type PendingSourceChange = {
+  before: string | null
+  after: string
+  sourceHomeKey: string
+  mcpServers: string[]
+  mcpServerRoot: boolean
+}
+
 export type CodexSettingsBaseline = {
   settings: ReadonlyMap<string, string | null>
   conflicts: ReadonlyMap<string, CodexSettingsConflict>
@@ -57,6 +65,7 @@ export type CodexSettingsBaseline = {
   /** Set once a pass found ~/.codex outside any WSL distro, so clean passes need not resolve it again. */
   nativeSource?: boolean
   sourceHomeKey?: string
+  pendingSourceChange?: PendingSourceChange
 }
 
 type StoredGuestCarryForward = {
@@ -74,6 +83,7 @@ type StoredSettingsBaseline = {
   guestCarryForward?: StoredGuestCarryForward
   nativeSource?: boolean
   sourceHomeKey?: string
+  pendingSourceChange?: PendingSourceChange
 }
 
 /** Unreadable baselines stall the mirror; absent or invalid baselines can be rebuilt. */
@@ -132,6 +142,7 @@ function readParsedCodexSettingsBaseline(
       // Version 3 came with registration tracking.
       tracksRegistrations: parsed.version === 3,
       sourceHomeKey: parsed.sourceHomeKey,
+      pendingSourceChange: parsed.pendingSourceChange,
       nativeSource: parsed.nativeSource === true,
       ...(parsed.guestCarryForward !== undefined && {
         guestCarryForward: readStoredGuestCarryForward(parsed.guestCarryForward)
@@ -222,6 +233,7 @@ export function writeCodexSettingsBaseline(
   const file: StoredSettingsBaseline = {
     version: 3,
     sourceHomeKey: baseline.sourceHomeKey,
+    pendingSourceChange: baseline.pendingSourceChange,
     settings: Object.fromEntries(baseline.settings),
     mcpServers: [...baseline.mcpServers]
   }

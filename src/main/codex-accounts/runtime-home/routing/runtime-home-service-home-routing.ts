@@ -21,7 +21,10 @@ import {
   getWslSelectionKey,
   type CodexAccountSelectionTarget
 } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
+import {
+  assertMatchingCodexLaunchHome,
+  hasCustomCodexHomeOverrideForLaunch
+} from '../../../codex/configuration/homes/codex-real-home-path'
 import {
   hasRecordedLegacySharedCodexPane,
   getCodexPaneAccount
@@ -307,6 +310,7 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
     ) {
       return
     }
+    assertMatchingCodexLaunchHome(launchEnv)
     this.syncForCurrentSelection(undefined, launchEnv)
     syncSystemCodexResourcesIntoManagedHome()
     // Launch preparation already mirrored these exact files; repeating it costs a full TOML merge.

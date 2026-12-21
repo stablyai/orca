@@ -1,3 +1,4 @@
+import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { existsSync } from 'node:fs'
 import { normalizeCodexRuntimeSelection } from '../account-management/runtime-selection'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -7,6 +8,8 @@ import { codexAuthIsMonotonicallyFresher } from './credentials/runtime-home-serv
 import { CodexRuntimeHomeWsl } from './wsl/runtime-home-service-wsl'
 
 export abstract class CodexRuntimeHomeSync extends CodexRuntimeHomeWsl {
+  private lastSystemHome = getSystemCodexHomePath()
+
   syncForCurrentSelection(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv
@@ -16,6 +19,13 @@ export abstract class CodexRuntimeHomeSync extends CodexRuntimeHomeWsl {
       return
     }
 
+    const systemHome = getSystemCodexHomePath()
+    if (this.lastSystemHome !== systemHome) {
+      this.lastSystemHome = systemHome
+      this.lastWrittenAuthJson = null
+      this.lastSyncedAccountId = null
+      this.sharedAuthRefreshBlockedByManagedTransition = false
+    }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
       // Per-account auth must bypass the shared mirror's snapshot and read-back machinery.

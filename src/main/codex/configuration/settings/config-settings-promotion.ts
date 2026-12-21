@@ -1,7 +1,13 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { codexHomeStateKey } from '../homes/codex-home-state'
-import { emptyPromotionPlan, planCodexSourceChange } from './config-settings-source-change'
+import {
+  baselineSettings,
+  emptyPromotionPlan,
+  planCodexSourceChange,
+  recoverSourceChange,
+  type CodexSettingsPromotionPlan
+} from './config-settings-source-change'
 import { observeAgentStateFile } from '../codex-path-observation'
 import { resolvePromotionWriteTarget } from './config-settings-promotion-write-target'
 import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
@@ -9,10 +15,7 @@ import { writeTomlConfigAtomically } from '../toml/config-toml-atomic-write'
 import { resolvesIntoWslShare } from '../../../wsl/filesystem/wsl-share-path-resolution'
 import { getOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/codex-home-paths'
 import { upsertPromotedSettingsInContent } from './codex-config-settings-upsert'
-import {
-  PROMOTED_STRUCTURED_KEYS,
-  readPromotedSettingValuesFromContent
-} from '../toml/config-toml-promoted-setting-values'
+import { readPromotedSettingValuesFromContent } from '../toml/config-toml-promoted-setting-values'
 import { recoverInterruptedGuardedFileOperation } from '../../../filesystem/atomic-file-publication'
 import {
   getCodexSettingsBaselinePath,
@@ -62,17 +65,8 @@ export function snapshotCodexRuntimeSettingsBaseline(
     }
     const runtimeConfig = observation.kind === 'present' ? observation.value : ''
     const conflicts = options.conflicts ?? new Map<string, CodexSettingsConflict>()
-    const runtimeValues = readPromotedSettingValuesFromContent(runtimeConfig)
-    const settings = new Map<string, string | null>()
-    for (const key of PROMOTED_STRUCTURED_KEYS) {
-      const value = runtimeValues.get(key)
-      if (!conflicts.has(key) && !value?.multiline) {
-        // Null distinguishes known absence from keys added by a later schema.
-        settings.set(key, value?.raw ?? null)
-      }
-    }
     writeCodexSettingsBaseline(runtimeHomePath, {
-      settings,
+      settings: baselineSettings(runtimeConfig, conflicts),
       conflicts,
       registrations: options.mirroredRegistrations
         ? readCodexRegistrationBaseline(runtimeConfig)
@@ -97,20 +91,6 @@ export type CodexSettingsPromotionHomes = {
   systemHomePath: string
   /** A WSL distro's managed home, synced inside the distro; it receives no host resource links. */
   guestHome?: boolean
-}
-
-export type CodexSettingsPromotionPlan = {
-  conflicts: ReadonlyMap<string, CodexSettingsConflict>
-  runtimeValuesToPreserve: ReadonlyMap<string, string | null>
-  /** MCP names the previous mirror copied from the canonical source. */
-  mirroredMcpServers: ReadonlySet<string>
-  mirroredMcpServerRoot: boolean
-  /** A pass found ~/.codex outside any WSL distro; the baseline records it to skip that check later. */
-  nativeSource?: boolean
-  systemHomePath?: string
-  confirmNativeSource?: string
-  /** Raw runtime config observed when this promotion plan was computed (null when absent). */
-  observedRuntimeConfig?: string | null
 }
 
 function getHostPromotionHomes(): CodexSettingsPromotionHomes {
@@ -164,7 +144,13 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     recoverInterruptedGuardedFileOperation(getCodexSettingsBaselinePath(runtimeHomePath))
     baselineObservation = observeCodexSettingsBaseline(runtimeHomePath)
   }
-  const baseline = baselineObservation.kind === 'present' ? baselineObservation.baseline : null
+  const baseline =
+    baselineObservation.kind === 'present'
+      ? recoverSourceChange(
+          baselineObservation.baseline,
+          runtimeTomlObservation.kind === 'present' ? runtimeTomlObservation.value : null
+        )
+      : null
   const changedSource =
     baseline && (baseline.sourceHomeKey ?? '') !== codexHomeStateKey(systemHomePath)
   const knownNative =
@@ -186,7 +172,11 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     throw new CodexConfigLinkedIntoWslError(systemTomlPath)
   }
   if (runtimeTomlObservation.kind === 'absent') {
-    const absentPlan = { ...emptyPromotionPlan(), observedRuntimeConfig: null }
+    const absentPlan = {
+      ...emptyPromotionPlan(),
+      observedRuntimeConfig: null,
+      previousSource: changedSource ? baseline : undefined
+    }
     return hostSource
       ? { ...absentPlan, nativeSource: 'path' in hostSource.writeTarget }
       : { ...absentPlan, nativeSource: true, confirmNativeSource: systemTomlPath }
