@@ -1,8 +1,5 @@
 import type { WebContents } from 'electron'
-import {
-  DEBUGGER_COMMAND_TIMEOUT_MS,
-  runDebuggerCommandWithTimeout
-} from '../screencast/browser-screencast-debugger-command'
+import { BrowserError } from '../../browser-error'
 
 const wheelFits = new WeakMap<WebContents, number>()
 
@@ -14,65 +11,97 @@ export function setGuestCdpWheelFitScale(guest: WebContents, scale: number): voi
   }
 }
 
-const scales = new WeakMap<WebContents, { scale: number; detach: () => void }>()
-const writes = new WeakMap<WebContents, Promise<void>>()
+type InputScale = { scale: number; confirmed: boolean; failed?: InputScale; detach?: () => void }
+const scales = new WeakMap<WebContents, InputScale>()
 
-export function runGuestCdpViewportOperation<T>(
+export async function submitGuestCdpInputScale<T>(
   guest: WebContents,
-  write: () => Promise<T>
+  scale: number,
+  send: () => Promise<T>
 ): Promise<T> {
-  const previous = writes.get(guest) ?? Promise.resolve()
-  const pending = previous.then(write)
-  const forget = (): void => {
-    if (writes.get(guest) === settled) {
-      writes.delete(guest)
+  const before = scales.get(guest) ?? { scale: 1, confirmed: true }
+  const attempt = { scale, confirmed: before.confirmed && before.scale === scale }
+  rememberScale(guest, attempt)
+  try {
+    const result = await send()
+    attempt.confirmed = true
+    if (scales.get(guest) === attempt && scale === 1) {
+      clearGuestCdpInputScale(guest)
     }
+    return result
+  } catch (error) {
+    Object.assign(attempt, { failed: before })
+    if (scales.get(guest) === attempt) {
+      rememberScale(guest, previousScale(before))
+    }
+    throw error
   }
-  const settled = pending.then(forget, forget)
-  writes.set(guest, settled)
-  return pending
 }
 
-export function afterGuestCdpViewportWrites(
-  guest: WebContents,
-  send: () => Promise<unknown>,
-  deadlineAt = Date.now() + DEBUGGER_COMMAND_TIMEOUT_MS
-): Promise<unknown> {
-  const waiting = writes.has(guest)
-  const pending = runGuestCdpViewportOperation(guest, () => {
-    if (Date.now() >= deadlineAt) {
-      throw new Error('Timed out waiting for the browser viewport before input.')
-    }
-    return send()
-  })
-  return waiting
-    ? runDebuggerCommandWithTimeout(
-        'Input waiting for viewport',
-        () => pending,
-        deadlineAt - Date.now()
-      )
-    : pending
+function previousScale(state: InputScale): InputScale {
+  while (state.failed) {
+    state = state.failed
+  }
+  return state
 }
 
-export function readGuestCdpInputScale(guest: WebContents): number {
-  return scales.get(guest)?.scale ?? 1
-}
-
-export function setGuestCdpInputScale(guest: WebContents, scale: number): void {
+function rememberScale(guest: WebContents, state: InputScale): void {
   clearGuestCdpInputScale(guest)
-  if (scale !== 1) {
-    const detach = (): void => clearGuestCdpInputScale(guest)
-    scales.set(guest, { scale, detach })
-    guest.debugger.once('detach', detach)
+  if (state.scale !== 1 || !state.confirmed) {
+    state.detach = (): void => clearGuestCdpInputScale(guest)
+    scales.set(guest, state)
+    guest.debugger.once('detach', state.detach)
   }
 }
 
 export function clearGuestCdpInputScale(guest: WebContents): void {
   const current = scales.get(guest)
-  if (current) {
+  if (current?.detach) {
     guest.debugger.removeListener('detach', current.detach)
   }
   scales.delete(guest)
+}
+
+export function prepareGuestCdpInput(
+  guest: WebContents,
+  method: string,
+  params: Record<string, unknown> | undefined,
+  sessionId?: string
+): Record<string, unknown> | undefined {
+  if (!params || !method.startsWith('Input.')) {
+    return params
+  }
+  const current = !sessionId ? scales.get(guest) : undefined
+  if (
+    current?.confirmed === false &&
+    ('x' in params ||
+      'y' in params ||
+      (Array.isArray(params.touchPoints) && params.touchPoints.length > 0))
+  ) {
+    if (method === 'Input.dispatchMouseEvent' && params.type === 'mouseReleased') {
+      return {
+        ...params,
+        x: -1,
+        y: -1,
+        button: 'none',
+        buttons: params.buttons ?? 0,
+        clickCount: 0
+      }
+    }
+    if (!(
+      method === 'Input.dispatchMouseEvent' &&
+      typeof params.x === 'number' &&
+      params.x < 0 &&
+      typeof params.y === 'number' &&
+      params.y < 0
+    )) {
+      throw new BrowserError(
+        'browser_cdp_error',
+        'The browser viewport is changing; retry the pointer input.'
+      )
+    }
+  }
+  return params
 }
 
 export function scaleGuestCdpInput(
@@ -84,7 +113,9 @@ export function scaleGuestCdpInput(
   if (!params || !method.startsWith('Input.')) {
     return params
   }
-  const scale = !sessionId ? readGuestCdpInputScale(guest) : 1
+  params = prepareGuestCdpInput(guest, method, params, sessionId)!
+  const current = !sessionId ? scales.get(guest) : undefined
+  const scale = current?.confirmed ? current.scale : 1
   const wheelFit =
     method === 'Input.dispatchMouseEvent' && params.type === 'mouseWheel'
       ? (wheelFits.get(guest) ?? 1)

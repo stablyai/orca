@@ -1,4 +1,4 @@
-import { clearGuestCdpInputScale, readGuestCdpInputScale } from '../debugger/guest-cdp-input-scale'
+import { clearGuestCdpInputScale } from '../debugger/guest-cdp-input-scale'
 import type { Debugger, WebContents } from 'electron'
 import {
   DEBUGGER_COMMAND_TIMEOUT_MS,
@@ -45,6 +45,7 @@ export type BrowserScreencastDeviceMetrics = {
 }
 
 type AppliedDeviceMetrics = {
+  hostViewportScale: number
   hostDeviceScaleFactor: number
   width: number
   height: number
@@ -150,7 +151,6 @@ export function createBrowserScreencastDeviceMetrics(
     }
     deviceMetricsOverridden = false
     mobileEmulated = false
-    clearGuestCdpInputScale(webContents)
     return true
   }
 
@@ -248,6 +248,7 @@ export function createBrowserScreencastDeviceMetrics(
     if (confirmed) {
       appliedEpoch = epochAfter
       appliedMetrics = {
+        hostViewportScale,
         hostDeviceScaleFactor,
         width: viewportWidth,
         height: viewportHeight,
@@ -284,6 +285,6 @@ export function createBrowserScreencastDeviceMetrics(
     isOverridden: () => deviceMetricsOverridden,
     isApplied,
     emulatesMobile: () => mobileEmulated,
-    hostViewportScale: () => readGuestCdpInputScale(webContents)
+    hostViewportScale: () => appliedMetrics?.hostViewportScale ?? 1
   }
 }

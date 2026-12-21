@@ -1,64 +1,60 @@
 import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import { expect, it } from 'vitest'
-import {
-  afterGuestCdpViewportWrites,
-  runGuestCdpViewportOperation,
-  scaleGuestCdpInput,
-  setGuestCdpInputScale
-} from './guest-cdp-input-scale'
+import { scaleGuestCdpInput, submitGuestCdpInputScale } from './guest-cdp-input-scale'
 
-it('uses the last successful viewport transform after pending and rejected writes settle', async () => {
+it('preserves the submitted transform across rejection and out-of-order replies', async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only identity and debugger event subscriptions are used.
   const guest = { debugger: new EventEmitter() } as unknown as WebContents
-  setGuestCdpInputScale(guest, 2)
-  const input = () =>
-    afterGuestCdpViewportWrites(guest, async () =>
-      scaleGuestCdpInput(guest, 'Input.dispatchMouseEvent', { x: 10, y: 20 }, undefined)
+  const write = (scale: number) => {
+    const reply = Promise.withResolvers<void>()
+    return { ...reply, result: submitGuestCdpInputScale(guest, scale, () => reply.promise) }
+  }
+  const point = () =>
+    scaleGuestCdpInput(guest, 'Input.dispatchMouseEvent', { x: 10, y: 20 }, undefined)
+  await submitGuestCdpInputScale(guest, 2, async () => {})
+  const rejected = write(-1)
+  expect(point).toThrow('viewport is changing')
+  expect(
+    scaleGuestCdpInput(
+      guest,
+      'Input.dispatchMouseEvent',
+      {
+        type: 'mouseReleased',
+        x: 10,
+        y: 20,
+        buttons: 2
+      },
+      undefined
     )
-  let rejectWrite: (reason: Error) => void = () => {}
-  const failed = runGuestCdpViewportOperation(
-    guest,
-    () => new Promise<void>((_resolve, reject) => (rejectWrite = reject))
-  )
-  await Promise.resolve()
-  const first = input()
-  const failure = expect(failed).rejects.toThrow('rejected viewport')
-  rejectWrite(new Error('rejected viewport'))
+  ).toEqual({ type: 'mouseReleased', x: -1, y: -1, button: 'none', buttons: 2, clickCount: 0 })
+  const failure = expect(rejected.result).rejects.toThrow('rejected viewport')
+  rejected.reject(new Error('rejected viewport'))
   await failure
-  expect(await first).toEqual({ x: 20, y: 40 })
+  expect(point()).toEqual({ x: 20, y: 40 })
 
-  let finishWrite: () => void = () => {}
-  const successful = runGuestCdpViewportOperation(
-    guest,
-    () =>
-      new Promise<void>((resolve) => {
-        finishWrite = () => {
-          setGuestCdpInputScale(guest, 1)
-          resolve()
-        }
-      })
-  )
-  await Promise.resolve()
-  const second = input()
-  finishWrite()
-  await successful
-  expect(await second).toEqual({ x: 10, y: 20 })
+  const stale = write(3)
+  await submitGuestCdpInputScale(guest, 1, async () => {})
+  stale.resolve()
+  await stale.result
+  expect(point()).toEqual({ x: 10, y: 20 })
+  const staleFailure = write(3)
+  const failedLate = expect(staleFailure.result).rejects.toThrow('late rejection')
+  await submitGuestCdpInputScale(guest, 2, async () => {})
+  staleFailure.reject(new Error('late rejection'))
+  await failedLate
+  expect(point()).toEqual({ x: 20, y: 40 })
 
-  const order: string[] = []
-  let release: () => void = () => {}
-  const write = runGuestCdpViewportOperation(guest, () => new Promise<void>((r) => (release = r)))
-  await Promise.resolve()
-  const a = afterGuestCdpViewportWrites(guest, async () => {
-    order.push('press')
-  })
-  const nextWrite = runGuestCdpViewportOperation(guest, async () => {
-    order.push('viewport')
-  })
-  const b = afterGuestCdpViewportWrites(guest, async () => {
-    order.push('release')
-  })
-  release()
-  await Promise.all([write, a, nextWrite, b])
-  expect(order).toEqual(['press', 'viewport', 'release'])
+  const parent = write(3),
+    middle = write(4),
+    latest = write(5)
+  const middleFailure = expect(middle.result).rejects.toThrow('middle')
+  const latestFailure = expect(latest.result).rejects.toThrow('latest')
+  middle.reject(new Error('middle'))
+  await middleFailure
+  parent.resolve()
+  await parent.result
+  latest.reject(new Error('latest'))
+  await latestFailure
+  expect(point()).toEqual({ x: 30, y: 60 })
 })
