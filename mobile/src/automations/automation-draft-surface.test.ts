@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { automationCreateParams, newAutomationDraft } from './automation-draft'
 import { automationSetupKey, type AutomationTargets } from './automation-target-inventory'
+import type { MobileAutomation } from './automation-reply-schema'
 
 const SETUP: AutomationTargets['setups'][number] = {
   id: 'setup-1',
@@ -21,20 +22,47 @@ const TARGETS: AutomationTargets = {
 }
 
 describe('mobile automation create surface', () => {
-  it('sends an explicit picked surface on create and omits launchSetupPatch when none is picked', () => {
-    const base = {
-      ...newAutomationDraft(),
+  it('leaves the surface unset for a new draft and serializes a saved surface when present', () => {
+    const unpicked = automationCreateParams(
+      {
+        ...newAutomationDraft(),
+        name: 'Daily',
+        prompt: 'Check',
+        agentId: 'claude',
+        setupId: automationSetupKey(SETUP),
+        extraAgentArgs: '--model opus'
+      },
+      TARGETS
+    )
+    expect(unpicked.launchSetupPatch).toBeUndefined()
+    expect(unpicked.extraAgentArgs).toBe('--model opus')
+
+    const saved: MobileAutomation = {
+      id: 'automation-1',
       name: 'Daily',
       prompt: 'Check',
       agentId: 'claude',
-      setupId: automationSetupKey(SETUP)
+      surface: 'terminal',
+      projectId: SETUP.projectId,
+      workspaceMode: 'new_per_run',
+      workspaceId: null,
+      enabled: true,
+      timezone: 'UTC',
+      rrule: '0 9 * * *',
+      dtstart: 0,
+      nextRunAt: 0,
+      baseBranch: null,
+      reuseSession: false,
+      precheck: null,
+      extraAgentArgs: '--model opus',
+      missedRunGraceMinutes: 720,
+      runContext: unpicked.runContext
     }
-
-    const pickedTerminal = automationCreateParams({ ...base, surface: 'terminal' }, TARGETS)
-    expect(pickedTerminal.launchSetupPatch).toEqual({ surface: 'terminal' })
-    expect(pickedTerminal.extraAgentArgs).toBeUndefined()
-
-    const unpicked = automationCreateParams(base, TARGETS)
-    expect(unpicked.launchSetupPatch).toBeUndefined()
+    const explicit = automationCreateParams(newAutomationDraft(saved), TARGETS)
+    expect(explicit.launchSetupPatch).toEqual({
+      surface: 'terminal',
+      arguments: { kind: 'legacy-extras', value: '--model opus' }
+    })
+    expect(explicit.extraAgentArgs).toBeUndefined()
   })
 })

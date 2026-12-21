@@ -33,7 +33,6 @@ import {
 } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 
 export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport extends OrcaRuntimeWithStructuredResumeFolderCheck {
   protected abstract restoreStructuredAgentSessionTabsOnce(
@@ -46,7 +45,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
 
   /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does. */
   async getStructuredAgentSessionCreateSupport(
-    place: string | { repo: RuntimeRepoSelector },
+    place: string | { repo: string },
     agent: StructuredAgentId,
     options?: StructuredAgentCreateSupportOptions
   ): ReturnType<typeof structuredAgentCreateSupportAt> {

@@ -1,7 +1,11 @@
+import { execFile } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { promisify } from 'node:util'
+import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   closeTestStores,
   createStore,
@@ -24,17 +28,20 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-  vi.restoreAllMocks()
   await closeTestStores()
   rmSync(testState.dir, { recursive: true, force: true })
 })
 
 function setupRuntime(agentDefaultSurface: 'chat' | 'terminal') {
   const store = createStore()
-  store.updateSettings({ agentDefaultSurface, botsEnabled: true })
+  store.updateSettings({
+    agentDefaultSurface,
+    botsEnabled: true,
+    agentCmdOverrides: { claude: process.execPath }
+  })
   store.addRepo({
     id: 'local-repo',
-    path: '/tmp/local-repo',
+    path: testState.dir,
     displayName: 'Local',
     badgeColor: '#fff',
     addedAt: 1
@@ -61,10 +68,6 @@ function setupRuntime(agentDefaultSurface: 'chat' | 'terminal') {
 describe('default automation launch surface on create', () => {
   it('saves chat for a new local repo automation with no surface when the setting is Chat', async () => {
     const { runtime } = setupRuntime('chat')
-    vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
-      supported: true
-    })
-
     const created = await runtime.createAutomation({
       ...BASE_INPUT,
       repo: 'id:local-repo'
@@ -81,6 +84,50 @@ describe('default automation launch surface on create', () => {
     expect(withEmptyExtras.surface).toBe('chat')
   })
 
+  it('saves chat for a local workspace with a same-id SSH workspace', async () => {
+    const { store, runtime } = setupRuntime('chat')
+    const path = testState.dir
+    await promisify(execFile)('git', ['init', '-q', path])
+    store.addRepo({
+      id: 'local-repo',
+      path,
+      displayName: 'SSH twin',
+      badgeColor: '#fff',
+      addedAt: 3,
+      connectionId: 'ssh-1'
+    })
+    const workspaceId = composeWorktreeId('local-repo', path)
+    store.setWorktreeMeta(hostWorktreeTarget({ id: workspaceId, hostId: 'ssh:ssh-1' }), {})
+
+    const created = await runtime.createAutomation({
+      ...BASE_INPUT,
+      workspace: `id:${workspaceId}`,
+      runContext: {
+        kind: 'workspace-run',
+        hostId: 'local',
+        repoId: 'local-repo',
+        path,
+        projectId: 'local-repo',
+        projectHostSetupId: 'local-setup'
+      }
+    })
+    expect(created.surface).toBe('chat')
+  })
+
+  it('saves chat when a patch clears its copied arguments', async () => {
+    const { runtime } = setupRuntime('chat')
+    const created = await runtime.createAutomation({
+      ...BASE_INPUT,
+      repo: 'id:local-repo',
+      launchSetupPatch: {
+        copy: { agentArgs: '--model opus' },
+        arguments: { kind: 'inherit' }
+      }
+    })
+    expect(created.surface).toBe('chat')
+    expect(created.agentArgs).toBeUndefined()
+  })
+
   it('saves terminal for a new SSH repo automation with no surface when the setting is Chat', async () => {
     const { runtime } = setupRuntime('chat')
 
@@ -93,17 +140,12 @@ describe('default automation launch surface on create', () => {
 
   it('keeps an explicit terminal surface, terminal arguments, Terminal default, and bot automations on their own surface', async () => {
     const { store, runtime } = setupRuntime('chat')
-    const supportSpy = vi
-      .spyOn(runtime, 'getStructuredAgentSessionCreateSupport')
-      .mockResolvedValue({ supported: true })
-
     const explicitTerminal = await runtime.createAutomation({
       ...BASE_INPUT,
       repo: 'id:local-repo',
       launchSetupPatch: { surface: 'terminal' }
     })
     expect(explicitTerminal.surface).toBe('terminal')
-    expect(supportSpy).not.toHaveBeenCalled()
 
     const withArgs = await runtime.createAutomation({
       ...BASE_INPUT,
@@ -127,12 +169,11 @@ describe('default automation launch surface on create', () => {
       folderWorkspaceId: 'folder-1',
       chatSessionId: 'chat-1'
     })
-    vi.spyOn(store, 'getBots').mockReturnValue([bot])
+    store.saveBot(bot)
     const botAutomation = await runtime.createAutomation({
       ...BASE_INPUT,
       bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' }
     })
     expect(botAutomation.surface).toBeUndefined()
-    expect(supportSpy).not.toHaveBeenCalled()
   })
 })

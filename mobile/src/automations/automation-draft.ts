@@ -1,6 +1,7 @@
+import { automationCreateLaunchFields, type UpdateFields } from './automation-draft-launch'
 import { translate } from '../i18n/mobile-i18n'
 import { isTuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { assertKnownExtraAgentArgs, automationCreateLaunchFields } from './automation-draft-launch'
+import { assertAutomationExtraAgentArgs } from '../../../src/shared/automations/launch/automation-extra-agent-args-record'
 import type { RpcSendParams } from '../../../src/shared/rpc-contract/rpc-send-params'
 import type { MobileAutomation } from './automation-reply-schema'
 import type { AutomationTargets } from './automation-target-inventory'
@@ -76,6 +77,17 @@ export function automationDraftEdits(
 
 export function automationDraftChanged(original: AutomationDraft, draft: AutomationDraft): boolean {
   return automationDraftEdits(original, draft) !== null
+}
+
+// The host checks arguments for an agent or surface this build doesn't know.
+function assertKnownExtraAgentArgs(draft: AutomationDraft): void {
+  const { agentId, surface } = draft
+  if (
+    isTuiAgent(agentId) &&
+    (surface === undefined || surface === 'chat' || surface === 'terminal')
+  ) {
+    assertAutomationExtraAgentArgs({ ...draft, agentId, surface })
+  }
 }
 
 export function validateAutomationDraft(
@@ -163,7 +175,6 @@ export function validateAutomationDraft(
   return null
 }
 
-type UpdateFields = RpcSendParams<'automation.update'>['updates']
 function editableFields(draft: AutomationDraft): UpdateFields {
   return {
     name: draft.name.trim(),
@@ -261,10 +272,8 @@ export function automationCreateParams(
   if (!isTuiAgent(draft.agentId)) {
     throw new AutomationDraftValidationError('project')
   }
-  const { extraAgentArgs, ...fields } = editableFields(draft)
   return {
-    ...fields,
-    ...automationCreateLaunchFields(draft.surface, extraAgentArgs),
+    ...automationCreateLaunchFields(draft.surface, editableFields(draft)),
     baseBranch: draft.baseBranch || undefined,
     name: draft.name.trim(),
     prompt: draft.prompt.trim(),
