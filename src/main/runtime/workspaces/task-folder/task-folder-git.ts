@@ -13,14 +13,22 @@ export type TaskFolderRollbackItem = {
   sourcePath: string
   checkoutPath: string
   createdBranch?: string
+  nested?: boolean
+}
+
+/** Orders paths deepest first (ties keep their order) so a nested checkout goes before the checkout containing it. */
+export function sortDeepestFirst<T>(items: readonly T[], getPath: (item: T) => string): T[] {
+  const depth = (item: T): number => path.resolve(getPath(item)).split(path.sep).length
+  return items.toSorted((left, right) => depth(right) - depth(left))
 }
 
 export async function rollbackTaskFolderItems(
   items: readonly TaskFolderRollbackItem[],
   taskRootPath?: string
-): Promise<void> {
+): Promise<{ failedNested: boolean }> {
   const normalizedRoot = taskRootPath ? path.resolve(taskRootPath) : null
-  for (const item of items.toReversed()) {
+  let failedNested = false
+  for (const item of sortDeepestFirst(items.toReversed(), (entry) => entry.checkoutPath)) {
     try {
       if (item.kind === 'folder') {
         await removeSymlinkOrJunction(item.checkoutPath)
@@ -46,9 +54,12 @@ export async function rollbackTaskFolderItems(
         }
       }
     } catch {
-      // Best-effort rollback for partial failures.
+      if (item.nested) {
+        failedNested = true
+      }
     }
   }
+  return { failedNested }
 }
 
 export async function runTaskFolderGit(cwd: string, args: readonly string[]): Promise<string> {

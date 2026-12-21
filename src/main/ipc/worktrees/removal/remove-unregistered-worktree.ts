@@ -40,6 +40,9 @@ import {
 } from './worktree-removal-ownership'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
+import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import { isTaskFolderNestedMember } from '../../../../shared/project/task-folder/task-folder-nested-members'
+import { assertCompanionMembersCleanForRemoval } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanliness'
 
 export async function removeUnregisteredWorktree(
   context: WorktreeIpcContext,
@@ -92,6 +95,22 @@ export async function removeUnregisteredWorktree(
     try {
       await stopPtysForDestructiveWorktreeRemoval(runtime, args.worktreeId, {
         allowUnverifiedStop: args.allowUnverifiedPtyStop
+      })
+      const nestedMembers = store
+        ? (
+            readWorktreeMetaForHost(store, args.worktreeId, removalHostId)?.taskFolderMembers ?? []
+          ).filter((member) => isTaskFolderNestedMember(worktreePath, member))
+        : []
+      await assertCompanionMembersCleanForRemoval({
+        members: nestedMembers,
+        anchorCheckoutPath: worktreePath,
+        force: args.force
+      })
+      await cleanupStoredWorktreeCompanions(store, args.worktreeId, worktreePath, {
+        force: args.force,
+        deleteBranch: removedMeta?.preserveBranchOnDelete !== true,
+        hostId: removalHostId,
+        nestedOnly: true
       })
       await (usesNativeWindowsRemoval(worktreePath, localWorktreeGitOptions)
         ? removeWorktree(repo.path, worktreePath, args.force ?? false, {

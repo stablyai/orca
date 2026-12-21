@@ -227,6 +227,7 @@ async function writeRealManifestFile(
   await fs.writeFile(manifestPath, content, 'utf8')
 }
 
+/** Unlinks loose top-level symlinks and removes empty real intermediate directories inside `identity`. */
 /** Merges `fields` into a real (non-symlink) JSON-object manifest and stamps `updatedAt`; a missing or non-object manifest is left alone. */
 export async function patchRealManifestFile(
   identity: TaskFolderRootIdentity,

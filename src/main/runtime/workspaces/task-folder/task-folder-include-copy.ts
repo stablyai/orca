@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { normalizeWorktreeIncludeRelativePath } from '../../../../shared/file-access/worktree-include-relative-path'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
 import { resolveWorktreeIncludePaths } from '../../../git/worktrees/content-paths/worktree-include-file'
 import { formatWorktreeIncludeCopyWarning } from '../../../ipc/worktrees/linked-paths/worktree-include-copy-budget'
@@ -26,7 +27,8 @@ function isPathInsideRoot(rootDir: string, candidatePath: string): boolean {
 export async function copyWorktreeIncludedFiles(
   sourceRepoPath: string,
   checkoutPath: string,
-  includePaths: readonly string[] | undefined
+  includePaths: readonly string[] | undefined,
+  skipRelativePaths: readonly string[] = []
 ): Promise<string[]> {
   if (!includePaths || includePaths.length === 0) {
     return []
@@ -36,7 +38,7 @@ export async function copyWorktreeIncludedFiles(
   const copied: string[] = []
 
   for (const rawRel of includePaths) {
-    const normalized = rawRel.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+    const normalized = normalizeWorktreeIncludeRelativePath(rawRel)
     if (
       !normalized ||
       normalized.startsWith('/') ||
@@ -44,6 +46,16 @@ export async function copyWorktreeIncludedFiles(
       normalized
         .split('/')
         .some((seg) => seg === '' || seg === '.' || seg === '..' || seg === '.git')
+    ) {
+      continue
+    }
+
+    const folded = normalized.toLowerCase()
+    if (
+      skipRelativePaths.some((skip) => {
+        const foldedSkip = skip.toLowerCase()
+        return folded === foldedSkip || folded.startsWith(`${foldedSkip}/`)
+      })
     ) {
       continue
     }

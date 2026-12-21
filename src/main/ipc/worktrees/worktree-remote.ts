@@ -1,6 +1,7 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
+import { normalizeWorktreeIncludeRelativePath } from '../../../shared/file-access/worktree-include-relative-path'
 /* eslint-disable max-lines */
 
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
@@ -12,14 +13,16 @@ import {
 } from '../../host/full-window-broadcast-port'
 import { existsSync } from 'node:fs'
 import { rmdir } from 'node:fs/promises'
-import { join as joinPath } from 'node:path'
+import { join as joinPath, relative as relativePath } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
-  cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree,
+  rollbackCreatedCompanionMembers,
   resolveProjectPrimaryMembersForWorktree
 } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
+import { isTaskFolderNestedMember } from '../../../shared/project/task-folder/task-folder-nested-members'
 import { taskFolderAnchorBases } from '../../runtime/workspaces/task-folder/task-folder-git'
+import { isTaskFolderNestedRollbackFailure } from '../../runtime/workspaces/task-folder/task-folder-rollback-state'
 import {
   buildChainedTaskFolderSetupScript,
   resolveTrustedCompanionSetupSteps
@@ -1905,13 +1908,15 @@ async function performLocalWorktreeCreate(
         memberBaseBranches: args.memberBaseBranches
       })
     } catch (error) {
-      // Roll back the anchor worktree so failed companion creation never orphans it on disk.
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch,
-        forceBranchDelete: !checkoutExistingBranch
-      }).catch(() => undefined)
-      await rmdir(taskFolderRootPath).catch(() => undefined)
+      if (!isTaskFolderNestedRollbackFailure(error)) {
+        // Roll back the anchor worktree so failed companion creation never orphans it on disk.
+        await removeWorktree(repo.path, created.path, true, {
+          ...localWorktreeGitOptions,
+          deleteBranch: !checkoutExistingBranch,
+          forceBranchDelete: !checkoutExistingBranch
+        }).catch(() => undefined)
+        await rmdir(taskFolderRootPath).catch(() => undefined)
+      }
       throw error
     }
   }
@@ -2001,19 +2006,20 @@ async function performLocalWorktreeCreate(
     worktree = persisted.worktree
   } catch (error) {
     if (materializedTaskFolder) {
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch,
-        forceBranchDelete: !checkoutExistingBranch
-      }).catch(() => undefined)
-      await cleanupCompanionMembersForWorktree({
+      await rollbackCreatedCompanionMembers({
         taskFolderRoot: materializedTaskFolder.taskFolderRoot,
         members: materializedTaskFolder.members,
         anchorCheckoutPath: created.path,
         force: true,
         forceBranchDelete: !checkoutExistingBranch,
-        deleteBranch: !checkoutExistingBranch
-      }).catch(() => undefined)
+        deleteBranch: !checkoutExistingBranch,
+        removeAnchor: () =>
+          removeWorktree(repo.path, created.path, true, {
+            ...localWorktreeGitOptions,
+            deleteBranch: !checkoutExistingBranch,
+            forceBranchDelete: !checkoutExistingBranch
+          })
+      })
     }
     throw error
   }
@@ -2072,10 +2078,23 @@ async function performLocalWorktreeCreate(
   let includeCopyWarning: string | undefined
   if (includePaths.length > 0) {
     await timing.time('copy_worktreeinclude', async () => {
+      const skipRelativePaths = (materializedTaskFolder?.members ?? [])
+        .filter((member) => isTaskFolderNestedMember(created.path, member))
+        .map((member) => relativePath(created.path, member.checkoutPath))
       const skippedIncludePaths = await createWorktreeCopiedPaths(
         repo.path,
         created.path,
-        includePaths
+        includePaths.filter(
+          (entry) =>
+            !skipRelativePaths.some(
+              (skip) =>
+                normalizeWorktreeIncludeRelativePath(entry) ===
+                  normalizeWorktreeIncludeRelativePath(skip) ||
+                normalizeWorktreeIncludeRelativePath(entry)?.startsWith(
+                  `${normalizeWorktreeIncludeRelativePath(skip)}/`
+                ) === true
+            )
+        )
       )
       includeCopyWarning = formatWorktreeIncludeCopyWarning(skippedIncludePaths)
       if (includeCopyWarning) {

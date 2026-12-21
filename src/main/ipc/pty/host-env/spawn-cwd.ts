@@ -6,6 +6,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { resolveTaskFolderStartCwd } from '../../../../shared/project/task-folder/task-folder-nested-members'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { stat } from 'node:fs/promises'
@@ -193,9 +194,15 @@ export function resolvePtySpawnStartupCwd(
       const worktreeCheckoutPath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
       if (
         !effectiveCwd ||
+        (worktreeCheckoutPath &&
+          path.resolve(effectiveCwd) === path.resolve(meta.taskFolderRoot)) ||
         (worktreeCheckoutPath && path.resolve(effectiveCwd) === path.resolve(worktreeCheckoutPath))
       ) {
-        effectiveCwd = meta.taskFolderRoot
+        effectiveCwd = resolveTaskFolderStartCwd(
+          meta.taskFolderRoot,
+          meta.taskFolderMembers,
+          worktreeCheckoutPath
+        )
       }
     }
   }

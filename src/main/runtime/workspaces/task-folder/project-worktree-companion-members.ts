@@ -7,22 +7,18 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type {
-  TaskFolderMemberCheckout,
-  TaskFolderRecord
-} from '../../../../shared/project/task-folder/task-folder-types'
-import {
-  copyCompanionIncludedFiles,
-  copyWorktreeIncludedFiles,
-  readWorktreeIncludeFromOrcaYaml
-} from './task-folder-include-copy'
+import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import { copyCompanionIncludedFiles } from './task-folder-include-copy'
 import {
   addTaskFolderGitMember,
-  rollbackTaskFolderItems,
   runTaskFolderGit,
   type TaskFolderRollbackItem
 } from './task-folder-git'
-import { linkNestedCompanion } from './link-nested-companion'
+import {
+  buildTaskFolderRecord,
+  rollbackTaskFolderCreationFailure
+} from './task-folder-rollback-state'
+import { copyAnchorIncludedFiles } from './nested-companion-members'
 
 export type ResolvedWorktreeMember = {
   memberId: string
@@ -199,12 +195,14 @@ export async function materializeCompanionMembersForWorktree(args: {
   const rollbacks: TaskFolderRollbackItem[] = []
 
   try {
-    // Also copy anchor repo's orca.yaml worktree.include files if configured.
-    const anchorInclude = await readWorktreeIncludeFromOrcaYaml(plan.anchor.sourcePath)
-    await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, anchorInclude)
+    const nestedPaths = await copyAnchorIncludedFiles(plan, anchorCheckoutPath)
 
     for (const companion of plan.companions) {
-      const checkoutPath = path.join(taskRootPath, companion.segment)
+      const nestedPath = nestedPaths.get(companion.memberId)
+      const relativePath = nestedPath ? `${plan.anchor.segment}/${nestedPath}` : companion.segment
+      const checkoutPath = nestedPath
+        ? path.join(anchorCheckoutPath, ...nestedPath.split('/'))
+        : path.join(taskRootPath, companion.segment)
       await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
 
       if (companion.kind === 'folder') {
@@ -217,7 +215,12 @@ export async function materializeCompanionMembersForWorktree(args: {
           .then(() => true)
           .catch(() => false)
         if (linked) {
-          rollbacks.push({ kind: 'folder', sourcePath: companion.sourcePath, checkoutPath })
+          rollbacks.push({
+            kind: 'folder',
+            sourcePath: companion.sourcePath,
+            checkoutPath,
+            nested: Boolean(nestedPath)
+          })
         }
         members.push({
           memberId: companion.memberId,
@@ -225,7 +228,7 @@ export async function materializeCompanionMembersForWorktree(args: {
           kind: 'folder',
           sourcePath: companion.sourcePath,
           checkoutPath: linked ? checkoutPath : companion.sourcePath,
-          relativePath: companion.segment
+          relativePath
         })
         extraRoots.push(companion.sourcePath)
         continue
@@ -246,16 +249,11 @@ export async function materializeCompanionMembersForWorktree(args: {
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        createdBranch: branchName
+        createdBranch: branchName,
+        nested: Boolean(nestedPath)
       })
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
-      await linkNestedCompanion(
-        plan.anchor.sourcePath,
-        anchorCheckoutPath,
-        companion.sourcePath,
-        checkoutPath
-      )
 
       const rawGitDir = (
         await runTaskFolderGit(checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
@@ -270,7 +268,7 @@ export async function materializeCompanionMembersForWorktree(args: {
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        relativePath: companion.segment,
+        relativePath,
         ...(companion.repoId ? { repoId: companion.repoId } : {}),
         branch: branchName,
         ...(gitdirPath ? { gitdirPath } : {}),
@@ -280,7 +278,7 @@ export async function materializeCompanionMembersForWorktree(args: {
     }
 
     const now = Date.now()
-    const record: TaskFolderRecord = {
+    const record = buildTaskFolderRecord({
       id: taskFolderId,
       projectId: plan.projectId,
       taskRootPath,
@@ -289,7 +287,7 @@ export async function materializeCompanionMembersForWorktree(args: {
       extraRoots,
       createdAt: now,
       updatedAt: now
-    }
+    })
     await fs.writeFile(
       path.join(taskRootPath, '.orca-task-folder.json'),
       JSON.stringify(record, null, 2),
@@ -302,14 +300,22 @@ export async function materializeCompanionMembersForWorktree(args: {
       members
     }
   } catch (error) {
-    await rollbackTaskFolderItems(rollbacks, taskRootPath)
+    await rollbackTaskFolderCreationFailure({
+      items: rollbacks,
+      taskRootPath,
+      error,
+      record: buildTaskFolderRecord({
+        id: taskFolderId,
+        projectId: plan.projectId,
+        taskRootPath,
+        branchName,
+        members,
+        extraRoots
+      })
+    })
     throw error
   }
 }
 
-export {
-  assertCompanionMembersCleanForRemoval,
-  assertStoredWorktreeCompanionsClean,
-  cleanupCompanionMembersForWorktree,
-  cleanupStoredWorktreeCompanions
-} from './project-worktree-companion-cleanup'
+export * from './project-worktree-companion-cleanup'
+export { rollbackCreatedCompanionMembers } from './project-worktree-companion-rollback'

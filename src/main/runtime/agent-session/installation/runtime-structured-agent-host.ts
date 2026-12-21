@@ -28,6 +28,7 @@ import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../sess
 import type { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from '../../session-tabs/chat/structured-session-create-support'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { resolveTaskFolderStartCwd } from '../../../../shared/project/task-folder/task-folder-nested-members'
 import { OrcaRuntimeWithStartTuiIdleVisibleReadProbe } from '../../terminal/wait/terminal-wait-visible-probe'
 import {
   hostShellEnvironment,
@@ -98,7 +99,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       // Resolve plain folder workspaces as well as git worktrees (using TaskFolder root for multi-repo workspaces).
       resolveWorkspacePath: async (workspaceId) => {
         const resolved = await this.resolveRuntimeFileTarget(`id:${workspaceId}`)
-        return resolved.worktree.taskFolderRoot ?? resolved.worktree.path
+        const { taskFolderRoot, taskFolderMembers, path: checkoutPath } = resolved.worktree
+        return taskFolderRoot
+          ? resolveTaskFolderStartCwd(taskFolderRoot, taskFolderMembers, checkoutPath)
+          : checkoutPath
       },
       resolveClaudeCommand: (options) =>
         resolveStructuredAgentCommandAsync('claude', this.requireStore().getSettings(), options),
@@ -298,9 +302,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     repoId: string,
     oldWorktreeId: string,
     newWorktreeId: string
-  ): void
-
-  declare getCommitMessageAgentEnvironmentResolvers: RuntimeAccountController['getCommitMessageAgentEnvironment']
+  ): void; declare getCommitMessageAgentEnvironmentResolvers: RuntimeAccountController['getCommitMessageAgentEnvironment']
   abstract refreshStructuredConversationTabTitle(
     ...args: Parameters<TabGroupLayout['refreshStructuredConversationTabTitle']>
   ): ReturnType<TabGroupLayout['refreshStructuredConversationTabTitle']>
@@ -316,8 +318,5 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   abstract prepareSelectedCodexHomeForChat(
     ...args: Parameters<CreateSupport['prepareSelectedCodexHomeForChat']>
   ): ReturnType<CreateSupport['prepareSelectedCodexHomeForChat']>
-  abstract codexSystemDefaultHomeSelected(): boolean
-  protected abstract assertStructuredChatAcquireAdmissible(
-    record: AgentSessionRecord
-  ): Promise<void>
+  abstract codexSystemDefaultHomeSelected(): boolean; protected abstract assertStructuredChatAcquireAdmissible(record: AgentSessionRecord): Promise<void>
 }
