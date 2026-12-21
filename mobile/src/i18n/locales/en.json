@@ -1106,7 +1106,6 @@
       "moreInSessions": "{{count}} more in Sessions",
       "ask": {
         "question": "Has a question for you",
-        "waiting": "Waiting for you",
         "plan": "Plan ready for your review",
         "runProgram": "Wants to run {{program}}",
         "runCommand": "Wants to run a command",
@@ -1118,7 +1117,8 @@
         "webSearch": "Wants to search the web",
         "openSite": "Wants to open {{site}}",
         "useTool": "Wants to use {{tool}}"
-      }
+      },
+      "moreWaiting": "{{count}} more waiting"
     }
   },
   "hooks": {

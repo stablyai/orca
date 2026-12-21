@@ -3171,7 +3171,6 @@
       "moreInSessions": "“会话”中还有 {{count}} 个",
       "ask": {
         "question": "有问题要问你",
-        "waiting": "正在等你",
         "plan": "计划等待你审阅",
         "runProgram": "想运行 {{program}}",
         "runCommand": "想运行命令",
@@ -3183,7 +3182,8 @@
         "webSearch": "想搜索网络",
         "openSite": "想打开 {{site}}",
         "useTool": "想使用 {{tool}}"
-      }
+      },
+      "moreWaiting": "还有 {{count}} 个在等你"
     }
   },
   "hooks": {

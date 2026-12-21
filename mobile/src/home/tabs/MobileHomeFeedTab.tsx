@@ -31,6 +31,7 @@ import { MobileHomeHostList } from '../MobileHomeHostList'
 import { MobileHomeAppMoveBanner } from '../MobileHomeAppMoveBanner'
 import { FEED_WORKING_SHOWN, MobileHomeFeedAgents } from '../MobileHomeFeedAgents'
 import { MobileHomeBotStrip } from '../bots/MobileHomeBotStrip'
+import { useFeedAsks } from '../use-feed-asks'
 import {
   recordFeedPreviewLayout,
   useDelayedReveal,
@@ -49,6 +50,7 @@ export function MobileHomeFeedTab(
     bottomInset: number
     onSeeAllAgents: () => void
     onSeeAllBots: () => void
+    onSeeAllAsks: () => void
     onOpenHost: (host: HostCatalogEntry) => void
     onOpenHostActions: (host: HostCatalogEntry) => void
     onPairDesktop: () => void
@@ -93,6 +95,13 @@ export function MobileHomeFeedTab(
     }
   }, [botsDone, botsTotal])
   const pulse = revealed && props.active
+  const { asks, askingBotIds } = useFeedAsks({
+    agents: data.activeAgents,
+    bots: data.bots.rows,
+    clients: data.allClients,
+    active: props.active,
+    now: data.agentList.now
+  })
   // Bots not read yet keep the strip's room, as many as the last launch had.
   const botPlaceholders = botsDone
     ? 0
@@ -163,6 +172,7 @@ export function MobileHomeFeedTab(
               <MobileHomeBotStrip
                 rows={data.bots.rows}
                 placeholders={revealed ? botPlaceholders : 0}
+                askingBotIds={askingBotIds}
                 onOpen={props.onOpenBot}
               />
             </FeedSection>
@@ -175,8 +185,9 @@ export function MobileHomeFeedTab(
                 handlers={props.agentHandlers}
                 first={!hasBots}
                 onSeeAll={props.onSeeAllAgents}
-                bots={data.bots.rows}
-                onOpenBot={props.onOpenBot}
+                asks={asks}
+                now={data.agentList.now}
+                onSeeAllAsks={props.onSeeAllAsks}
               />
             </FeedSection>
             <FeedSection bleed>

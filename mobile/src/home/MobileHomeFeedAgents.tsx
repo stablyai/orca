@@ -1,20 +1,22 @@
 import { ChevronRight } from 'lucide-react-native'
 import { memo, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
+import { botItemPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
 import { rowNeedsYou, type AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRow, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
 import type { FeedLine } from '../agents/MobileAgentSimpleRowContent'
-import { feedAskLine } from './feed-ask-line'
-import { MobileHomeBotAskRow } from './bots/MobileHomeBotAskRow'
-import { botTileState } from './bots/MobileHomeBotStrip'
-import type { HomeBotRow } from './bots/home-bot-row-views'
+import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
+import { MobileHomeBotAskRow } from './bots/MobileHomeBotAskRow'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
+import type { FeedAsk } from './use-feed-asks'
 
 // Enough to see what's running without pushing Computers off the first screen; Sessions has the rest.
 export const FEED_WORKING_SHOWN = 3
@@ -22,11 +24,13 @@ const FEED_ASKS_SHOWN = 5
 const noToggle = () => {}
 
 /**
- * Feed's agents: what waits on you, with what it asks, then what's working and where. Bots' chats are
- * among them as any agent is, and a bot waiting on you for anything else gets its own row. With nothing waiting, one line says so; finished work is in Sessions.
+ * Feed's agents: one row per thing waiting on you, each saying what (a chat's ask, an item's question,
+ * someone asking to use a bot), then what's working and where. With nothing waiting, one line says so;
+ * finished work is in Sessions.
  */
 export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   rows: readonly AgentListRow[]
+  asks: readonly FeedAsk[]
   hosts: readonly HostProfile[]
   handlers: AgentListRowHandlers
   /** A computer's first read is still out. */
@@ -35,23 +39,15 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   placeholder: ReactNode
   /** No section sits above it. */
   first: boolean
+  now: number
   onSeeAll: () => void
-  /** Bots that need you; one whose own chat already asks is shown by that chat's row. */
-  bots: readonly HomeBotRow[]
-  onOpenBot: (row: HomeBotRow) => void
+  /** Activity lists every ask; Feed shows the newest few. */
+  onSeeAllAsks: () => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const asks = props.rows.filter(rowNeedsYou)
-  const askingBots = new Set(asks.flatMap((agent) => (agent.entry.bot ? [agent.entry.bot.id] : [])))
-  // Every orange bot in the strip has a row here: its items or access requests, when its chat isn't asking.
-  const botAsks = props.bots.filter(
-    (bot) => botTileState(bot) === 'ask' && !(bot.kind === 'bot' && askingBots.has(bot.bot.id))
-  )
-  const waiting = [
-    ...asks.map((agent) => ({ at: agent.timeAt, agent, bot: null })),
-    ...botAsks.map((bot) => ({ at: bot.activityAt, agent: null, bot }))
-  ].sort((a, b) => b.at - a.at)
+  const openBotHome = useOpenBotHome({ standalone: true })
+  const { asks } = props
   const working = props.rows.filter((row) => !rowNeedsYou(row))
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   const nameDesktop = props.hosts.length > 1
@@ -70,38 +66,76 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
       feedLine={feedLine}
     />
   )
-  const hidden =
-    Math.max(0, waiting.length - FEED_ASKS_SHOWN) + Math.max(0, working.length - FEED_WORKING_SHOWN)
-  if (props.pending && props.rows.length === 0) {
+  const askRow = (ask: FeedAsk) => {
+    if (ask.kind === 'agent') {
+      return row(ask.row, { ask: ask.ask })
+    }
+    const age = formatTimeAgo(ask.at, props.now, t)
+    return ask.kind === 'item' ? (
+      <MobileHomeBotAskRow
+        key={ask.key}
+        row={ask.bot}
+        title={ask.item.title}
+        line={ask.question}
+        age={age}
+        onPress={() =>
+          openBotHome(ask.bot, ask.bot.bot, {
+            paneKey: botItemPaneKey(ask.item.uid),
+            itemOnly: true
+          })
+        }
+      />
+    ) : (
+      <MobileHomeBotAskRow
+        key={ask.key}
+        row={ask.bot}
+        title={t('activity.access.title', '{{person}} wants to ask {{bot}}', {
+          person: accessRequestPerson(ask.request),
+          bot: ask.bot.title
+        })}
+        line={[ask.request.source === 'slack' ? 'Slack' : 'Linear', ask.request.workspaceName]
+          .filter(Boolean)
+          .join(' · ')}
+        age={age}
+        onPress={() =>
+          openBotHome(ask.bot, ask.bot.bot, {
+            accessRequestId: ask.request.requestId,
+            itemOnly: true
+          })
+        }
+      />
+    )
+  }
+  const moreAsks = asks.length - FEED_ASKS_SHOWN
+  const moreWorking = working.length - FEED_WORKING_SHOWN
+  if (props.pending && props.rows.length === 0 && asks.length === 0) {
     return <>{props.placeholder}</>
   }
   return (
     <>
-      {waiting.length > 0 ? (
+      {asks.length > 0 ? (
         <>
           <MobileHomeSectionHeading
             prominent
             title={t('agents.sections.needsYou', 'Needs you')}
             badge={{
-              count: waiting.length,
+              count: asks.length,
               label:
-                waiting.length === 1
+                asks.length === 1
                   ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
                   : t('agents.sections.needYouCount_other', '{{count}} need you', {
-                      count: waiting.length
+                      count: asks.length
                     })
             }}
             first={props.first}
           />
-          {waiting
-            .slice(0, FEED_ASKS_SHOWN)
-            .map((entry) =>
-              entry.agent ? (
-                row(entry.agent, { ask: feedAskLine(entry.agent.entry.agent, t) })
-              ) : (
-                <MobileHomeBotAskRow key={entry.bot.key} row={entry.bot} onOpen={props.onOpenBot} />
-              )
-            )}
+          {asks.slice(0, FEED_ASKS_SHOWN).map(askRow)}
+          {moreAsks > 0 ? (
+            <MoreRow
+              label={t('home.feed.moreWaiting', '{{count}} more waiting', { count: moreAsks })}
+              onPress={props.onSeeAllAsks}
+            />
+          ) : null}
         </>
       ) : props.pending ? null : (
         <View style={styles.calm}>
@@ -121,16 +155,22 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             first={false}
           />
           {working.slice(0, FEED_WORKING_SHOWN).map((agent) => row(agent, 'place'))}
+          {moreWorking > 0 ? (
+            <MoreRow
+              label={t('home.feed.moreInSessions', '{{count}} more in Sessions', {
+                count: moreWorking
+              })}
+              onPress={props.onSeeAll}
+            />
+          ) : null}
         </>
       ) : null}
-      {hidden > 0 ? <MoreInSessions count={hidden} onPress={props.onSeeAll} /> : null}
       {props.pending ? props.placeholder : null}
     </>
   )
 })
 
-function MoreInSessions(props: { count: number; onPress: () => void }) {
-  const t = useMobileTranslation()
+function MoreRow(props: { label: string; onPress: () => void }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   return (
@@ -142,9 +182,7 @@ function MoreInSessions(props: { count: number; onPress: () => void }) {
       <View style={styles.lane}>
         <ChevronRight size={16} color={colors.textMuted} />
       </View>
-      <Text style={styles.moreText}>
-        {t('home.feed.moreInSessions', '{{count}} more in Sessions', { count: props.count })}
-      </Text>
+      <Text style={styles.moreText}>{props.label}</Text>
     </Pressable>
   )
 }

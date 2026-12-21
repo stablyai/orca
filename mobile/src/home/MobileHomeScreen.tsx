@@ -117,6 +117,7 @@ export function MobileHomeScreen() {
   const { router, setHostCatalog, bots, allClients } = data
   const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
+  const seeAllAsks = useCallback(() => selectTab('activity'), [selectTab])
   const openHost = useCallback(
     (host: HostCatalogEntry) => {
       if (host.credentialStatus === 'missing') {
@@ -234,6 +235,7 @@ export function MobileHomeScreen() {
                     onSeeAllAgents={sessionsTab.seeAllAgents}
                     onOpenBot={openBot}
                     onSeeAllBots={seeAllBots}
+                    onSeeAllAsks={seeAllAsks}
                     onOpenHost={openHost}
                     onOpenHostActions={openHostActions}
                     onPairDesktop={pairDesktop}

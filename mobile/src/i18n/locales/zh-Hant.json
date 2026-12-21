@@ -3171,7 +3171,6 @@
       "moreInSessions": "「工作階段」中還有 {{count}} 個",
       "ask": {
         "question": "有問題要問你",
-        "waiting": "正在等你",
         "plan": "計畫等待你審閱",
         "runProgram": "想執行 {{program}}",
         "runCommand": "想執行指令",
@@ -3183,7 +3182,8 @@
         "webSearch": "想搜尋網路",
         "openSite": "想開啟 {{site}}",
         "useTool": "想使用 {{tool}}"
-      }
+      },
+      "moreWaiting": "還有 {{count}} 個在等你"
     }
   },
   "hooks": {

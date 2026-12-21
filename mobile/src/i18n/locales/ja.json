@@ -3171,7 +3171,6 @@
       "moreInSessions": "セッションにあと {{count}} 件",
       "ask": {
         "question": "質問があります",
-        "waiting": "あなたを待っています",
         "plan": "プランの確認待ち",
         "runProgram": "{{program}} を実行しようとしています",
         "runCommand": "コマンドを実行しようとしています",
@@ -3183,7 +3182,8 @@
         "webSearch": "ウェブを検索しようとしています",
         "openSite": "{{site}} を開こうとしています",
         "useTool": "{{tool}} を使おうとしています"
-      }
+      },
+      "moreWaiting": "あと {{count}} 件が待機中"
     }
   },
   "hooks": {

@@ -3175,7 +3175,6 @@
       "moreInSessions": "Oturumlar'da {{count}} tane daha",
       "ask": {
         "question": "Size bir sorusu var",
-        "waiting": "Sizi bekliyor",
         "plan": "Plan incelemenizi bekliyor",
         "runProgram": "{{program}} çalıştırmak istiyor",
         "runCommand": "Bir komut çalıştırmak istiyor",
@@ -3187,7 +3186,8 @@
         "webSearch": "Web'de arama yapmak istiyor",
         "openSite": "{{site}} adresini açmak istiyor",
         "useTool": "{{tool}} kullanmak istiyor"
-      }
+      },
+      "moreWaiting": "{{count}} tane daha bekliyor"
     }
   },
   "hooks": {

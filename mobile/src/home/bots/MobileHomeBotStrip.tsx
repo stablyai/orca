@@ -20,9 +20,10 @@ const PLACEHOLDER_KEYS = ['a', 'b', 'c', 'd', 'e', 'f']
 
 type TileState = 'ask' | 'work' | 'new' | 'asleep' | 'idle'
 
-/** What a bot's avatar says at a glance: it asks you something, it works, it finished, it sleeps. */
-export function botTileState(row: HomeBotRow): TileState {
-  if (row.needsYou > 0 || row.dot === 'permission' || (row.kind === 'bot' && row.asking)) {
+/** What a bot's avatar says at a glance: it asks you something (it has a Needs you row), it works, it
+ *  finished, it sleeps. A room asks when one of its members' chats does. */
+export function botTileState(row: HomeBotRow, askingBotIds: ReadonlySet<string>): TileState {
+  if (row.kind === 'bot' ? askingBotIds.has(row.bot.id) : row.dot === 'permission') {
     return 'ask'
   }
   if (row.dot === 'working') {
@@ -40,6 +41,8 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
   onOpen: (row: HomeBotRow) => void
   /** Bots not read yet: grey circles keep the strip's room. */
   placeholders: number
+  /** Bots with a row in Needs you: only these show the ask. */
+  askingBotIds: ReadonlySet<string>
 }) {
   const styles = useThemedStyles(stylesSheet)
   if (props.rows.length === 0 && props.placeholders === 0) {
@@ -52,7 +55,12 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
       contentContainerStyle={styles.strip}
     >
       {props.rows.map((row) => (
-        <BotTile key={row.key} row={row} onOpen={props.onOpen} />
+        <BotTile
+          key={row.key}
+          row={row}
+          state={botTileState(row, props.askingBotIds)}
+          onOpen={props.onOpen}
+        />
       ))}
       {PLACEHOLDER_KEYS.slice(0, props.placeholders).map((key) => (
         <View key={key} style={styles.tile}>
@@ -68,13 +76,14 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
 
 const BotTile = memo(function BotTile(props: {
   row: HomeBotRow
+  state: TileState
   onOpen: (row: HomeBotRow) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const { row } = props
-  const state = botTileState(row)
+  const { state } = props
   const avatar =
     row.kind === 'group' ? (
       <MobileBotFaceStack faces={row.faces} slot={AVATAR} ringColor={colors.groupedPage} />

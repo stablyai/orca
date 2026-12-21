@@ -40,16 +40,18 @@ const fileName = (path: string) =>
 
 /**
  * What a waiting agent wants, in a few plain words for Feed, never the raw command or patch: "Wants to
- * run pnpm", "Wants to edit auth.ts", the question it asks, or the first line of what it said.
+ * run pnpm", "Wants to edit auth.ts", the question it asks, or the first line of what it said. Null when
+ * it has nothing to say.
  */
-export function feedAskLine(agent: AskSource, t: Translate): string {
+export function feedAskLine(agent: AskSource, t: Translate): string | null {
   const toolName = agent.toolName?.trim() || undefined
   const said = oneLine(agent.lastAssistantMessage?.split('\n').find((line) => line.trim()))
   if (isQuestionTool(toolName)) {
     return said || t('home.feed.ask.question', 'Has a question for you')
   }
+  // No tool and nothing said: its turn just ended, which is your turn, not an ask.
   if (!toolName) {
-    return said || t('home.feed.ask.waiting', 'Waiting for you')
+    return said || null
   }
   if (toolName === 'ExitPlanMode') {
     return t('home.feed.ask.plan', 'Plan ready for your review')

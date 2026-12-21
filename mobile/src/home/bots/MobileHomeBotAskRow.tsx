@@ -11,12 +11,15 @@ import { homeListStylesSheet } from '../home-list-styles'
 import type { HomeBotRow } from './home-bot-row-views'
 
 /**
- * A bot that needs you for something its chat isn't asking (its items, someone's access request), in
- * Needs you's row shape: the waiting mark, its name, what waits, its face and age. Tapping opens it.
+ * Something a bot waits on you for outside its chat (an item's question, someone asking to use it), in
+ * Needs you's row shape: the waiting mark, what it's about, the ask, the bot's face and the age.
  */
 export const MobileHomeBotAskRow = memo(function MobileHomeBotAskRow(props: {
   row: HomeBotRow
-  onOpen: (row: HomeBotRow) => void
+  title: string
+  line: string
+  age: string | null
+  onPress: () => void
 }) {
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
@@ -35,8 +38,10 @@ export const MobileHomeBotAskRow = memo(function MobileHomeBotAskRow(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[row.title, row.preview, row.age].filter(Boolean).join(', ')}
-      onPress={() => props.onOpen(row)}
+      accessibilityLabel={[props.title, props.line, row.title, props.age]
+        .filter(Boolean)
+        .join(', ')}
+      onPress={props.onPress}
       style={({ pressed }) => [homeListStyles.row, styles.row, pressed && styles.pressed]}
     >
       <View style={homeListStyles.status}>
@@ -45,17 +50,15 @@ export const MobileHomeBotAskRow = memo(function MobileHomeBotAskRow(props: {
       <View style={styles.text}>
         <View style={styles.titleLine}>
           <Text style={styles.title} numberOfLines={1}>
-            {row.title}
+            {props.title}
           </Text>
           {face}
         </View>
         <View style={styles.whereLine}>
-          {row.preview ? (
-            <Text style={styles.where} numberOfLines={1}>
-              {row.preview}
-            </Text>
-          ) : null}
-          {row.age ? <Text style={styles.age}>{row.age}</Text> : null}
+          <Text style={styles.where} numberOfLines={1}>
+            {props.line}
+          </Text>
+          {props.age ? <Text style={styles.age}>{props.age}</Text> : null}
         </View>
       </View>
     </Pressable>

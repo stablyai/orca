@@ -3175,7 +3175,6 @@
       "moreInSessions": "{{count}} weitere unter Sitzungen",
       "ask": {
         "question": "Hat eine Frage an dich",
-        "waiting": "Wartet auf dich",
         "plan": "Plan wartet auf deine Prüfung",
         "runProgram": "Möchte {{program}} ausführen",
         "runCommand": "Möchte einen Befehl ausführen",
@@ -3187,7 +3186,8 @@
         "webSearch": "Möchte im Web suchen",
         "openSite": "Möchte {{site}} öffnen",
         "useTool": "Möchte {{tool}} verwenden"
-      }
+      },
+      "moreWaiting": "{{count}} weitere warten"
     }
   },
   "hooks": {

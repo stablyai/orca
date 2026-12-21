@@ -3254,7 +3254,6 @@
       "moreInSessions": "{{count}} más en Sesiones",
       "ask": {
         "question": "Tiene una pregunta para ti",
-        "waiting": "Te está esperando",
         "plan": "Plan listo para tu revisión",
         "runProgram": "Quiere ejecutar {{program}}",
         "runCommand": "Quiere ejecutar un comando",
@@ -3266,7 +3265,8 @@
         "webSearch": "Quiere buscar en la web",
         "openSite": "Quiere abrir {{site}}",
         "useTool": "Quiere usar {{tool}}"
-      }
+      },
+      "moreWaiting": "{{count}} más esperando"
     }
   },
   "hooks": {
