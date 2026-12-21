@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { modelPickerSections } from './legacy-agent-models'
+import { classifyAgentModels, modelPickerSections } from './legacy-agent-models'
 import {
   searchAgentPickerModels,
   searchAgentPickerSetups
@@ -282,5 +282,76 @@ describe('modelPickerSections', () => {
       'codex:gpt-6-sol',
       'cursor:gpt-5.3-codex'
     ])
+  })
+})
+
+function listed(...ids: string[]): { id: string; isDefault?: boolean }[] {
+  return ids.map((id) => ({ id, isDefault: false }))
+}
+
+describe('classifyAgentModels on Claude', () => {
+  it('keeps only the highest versioned Claude model of each family', () => {
+    const models = listed(
+      'claude-opus-5-5',
+      'claude-opus-5',
+      'claude-opus-4-8',
+      'claude-sonnet-5-5',
+      'claude-sonnet-5',
+      'claude-haiku-5-5',
+      'claude-haiku-4-5',
+      'claude-fable-5-2',
+      'claude-fable-5-1'
+    )
+    const { legacy, hidden } = classifyAgentModels('claude', models)
+    expect([...legacy].sort()).toEqual([
+      'claude-fable-5-1',
+      'claude-haiku-4-5',
+      'claude-opus-4-8',
+      'claude-opus-5',
+      'claude-sonnet-5'
+    ])
+    expect([...hidden]).toEqual([])
+  })
+
+  it('compares a [1m] row with its base family', () => {
+    const models = listed(
+      'claude-opus-5-5',
+      'claude-opus-5-5[1m]',
+      'claude-opus-4-8[1m]',
+      'claude-sonnet-5-5',
+      'claude-sonnet-4-6[1m]'
+    )
+    const { legacy } = classifyAgentModels('claude', models)
+    expect([...legacy].sort()).toEqual(['claude-opus-4-8[1m]', 'claude-sonnet-4-6[1m]'])
+  })
+
+  it('folds superseded gpt-* ids a gateway-backed Claude catalog lists', () => {
+    const models = [
+      { id: 'gpt-6.2-sol', isDefault: true },
+      ...listed('gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'claude-opus-5-5')
+    ]
+    const { legacy } = classifyAgentModels('claude', models)
+    expect([...legacy].sort()).toEqual(['gpt-6-astra', 'gpt-6.2-astra'])
+  })
+
+  it('never folds the default, and leaves other providers ids alone', () => {
+    const models = [
+      { id: 'claude-opus-4-8', isDefault: true },
+      ...listed('claude-opus-5-5', 'glm-4.6', 'glm-5', 'qwen4-35b', 'deepseek-3.2')
+    ]
+    const { legacy, hidden } = classifyAgentModels('claude', models)
+    expect([...legacy]).toEqual([])
+    expect([...hidden]).toEqual([])
+  })
+
+  it('still hides the covered alias of the newest model', () => {
+    const models = [
+      { id: 'opus', resolvedModel: 'claude-opus-5-5', isDefault: false },
+      { id: 'claude-opus-5-5', resolvedModel: 'claude-opus-5-5', isDefault: false },
+      { id: 'claude-opus-4-8', resolvedModel: 'claude-opus-4-8', isDefault: false }
+    ]
+    const { legacy, hidden } = classifyAgentModels('claude', models)
+    expect([...hidden]).toEqual(['opus'])
+    expect([...legacy]).toEqual(['claude-opus-4-8'])
   })
 })
