@@ -3,9 +3,13 @@ import type { ProjectGroup } from '../../../../shared/project/groups/project-gro
 import type {
   Project,
   ProjectCreateArgs,
+  ProjectHostSetup,
   ProjectHostSetupCreateArgs,
+  ProjectHostSetupCreateResult,
   ProjectHostSetupDeleteArgs,
+  ProjectHostSetupDeleteResult,
   ProjectHostSetupUpdateArgs,
+  ProjectHostSetupUpdateResult,
   ProjectUpdateArgs
 } from '../../../../shared/project/project-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -117,19 +121,19 @@ export class ProjectCollectionOperations {
     return result
   }
 
-  getProjectHostSetups() {
+  getProjectHostSetups(): ProjectHostSetup[] {
     return getProjectHostOperations(this).getProjectHostSetups()
   }
 
-  createProjectHostSetup(args: ProjectHostSetupCreateArgs) {
+  createProjectHostSetup(args: ProjectHostSetupCreateArgs): ProjectHostSetupCreateResult | null {
     return getProjectHostOperations(this).createProjectHostSetup(args)
   }
 
-  updateProjectHostSetup(args: ProjectHostSetupUpdateArgs) {
+  updateProjectHostSetup(args: ProjectHostSetupUpdateArgs): ProjectHostSetupUpdateResult | null {
     return getProjectHostOperations(this).updateProjectHostSetup(args)
   }
 
-  deleteProjectHostSetup(args: ProjectHostSetupDeleteArgs) {
+  deleteProjectHostSetup(args: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult | null {
     return getProjectHostOperations(this).deleteProjectHostSetup(args)
   }
 
@@ -267,28 +271,19 @@ export function getProjectHostOperations(
 function createProjectHostOperations(
   owner: ProjectCollectionOperations
 ): ProjectHostPersistenceOperations {
+  const { runtime, repos, scheduling } = owner[projectCollectionOperationsContext]
   return new ProjectHostPersistenceOperations({
-    state: owner[projectCollectionOperationsContext].runtime.state,
-    gitUsernameCache: owner[projectCollectionOperationsContext].runtime.gitUsernameCache,
+    state: runtime.state,
+    gitUsernameCache: runtime.gitUsernameCache,
     bumpLocalWorktreeScanGeneration,
-    hydrateRepo: (repo) => hydrateRepo(owner[projectCollectionOperationsContext].repos, repo),
+    hydrateRepo: (repo) => hydrateRepo(repos, repo),
     updateRepoBackedProjectHostSetup: (setup, repo, updates) =>
-      updateRepoBackedProjectHostSetup(
-        owner[projectCollectionOperationsContext].repos,
-        setup,
-        repo,
-        updates
-      ),
+      updateRepoBackedProjectHostSetup(repos, setup, repo, updates),
     updateIndependentProjectHostSetup: (setup, updates) =>
-      updateIndependentProjectHostSetup(
-        owner[projectCollectionOperationsContext].repos,
-        setup,
-        updates
-      ),
-    removeProjectForHost: (target) =>
-      owner[projectCollectionOperationsContext].repos.removeProjectForHost(target),
-    scheduleSave: (domains) =>
-      scheduleSave(owner[projectCollectionOperationsContext].scheduling, domains)
+      updateIndependentProjectHostSetup(repos, setup, updates),
+    removeProjectForHost: (target) => repos.removeProjectForHost(target),
+    scheduleSave: (domains, options) =>
+      scheduleSave(scheduling, domains, undefined, undefined, options)
   })
 }
 

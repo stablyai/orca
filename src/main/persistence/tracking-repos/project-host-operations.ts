@@ -49,7 +49,10 @@ export type ProjectHostMutationOperations = {
     updates: ProjectHostSetupUpdateArgs['updates']
   ) => ProjectHostSetup
   removeProjectForHost: (target: RepoHostTarget) => void
-  scheduleSave: (domains: ProfileSaveDomains) => void
+  scheduleSave: (
+    domains: ProfileSaveDomains,
+    options?: { preservesRoutingCatalog?: boolean }
+  ) => void
 }
 
 export class ProjectHostPersistenceOperations {
@@ -101,7 +104,7 @@ export class ProjectHostPersistenceOperations {
       Object.assign(repo, update)
       this.operations.bumpLocalWorktreeScanGeneration(repo.id)
     }
-    this.scheduleSave(['repos'])
+    this.operations.scheduleSave(['repos'], { preservesRoutingCatalog: true })
     return true
   }
 
