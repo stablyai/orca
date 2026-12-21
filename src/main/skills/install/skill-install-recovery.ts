@@ -47,10 +47,8 @@ export async function skillInstallPathExists(
   filesystem: SkillInstallFilesystem = nativeSkillInstallFilesystem
 ): Promise<boolean> {
   if (filesystem.inspectPaths) {
-    return await filesystem
-      .inspectPaths([path])
-      .then((inspections) => (inspections.get(path)?.kind ?? 'missing') !== 'missing')
-      .catch(() => false)
+    const inspections = await filesystem.inspectPaths([path])
+    return (inspections.get(path)?.kind ?? 'missing') !== 'missing'
   }
   return Boolean(await lstat(path).catch(() => null))
 }

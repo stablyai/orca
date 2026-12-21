@@ -378,4 +378,20 @@ describe('skill install recovery', () => {
     expect(await skillInstallPathExists(remotePath, remoteFilesystem)).toBe(true)
     expect(await skillInstallPathExists(`${remotePath}-other`, remoteFilesystem)).toBe(false)
   })
+
+  it('propagates filesystem.inspectPaths failures instead of returning false', async () => {
+    const failingFilesystem: SkillInstallFilesystem = {
+      ...nativeSkillInstallFilesystem,
+      inspectPaths: async () => {
+        throw new Error('wsl-inspect-timeout')
+      }
+    }
+
+    await expect(
+      skillInstallPathExists(
+        '/nonexistent-wsl-root/.agents/skills/recovery-skill',
+        failingFilesystem
+      )
+    ).rejects.toThrow('wsl-inspect-timeout')
+  })
 })
