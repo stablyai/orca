@@ -32,11 +32,12 @@ type NativeChatEffortSliderProps = {
   className?: string
 }
 
-/** The pill thumb rides inside the track with INSET_PX on every side; the fill wraps it by the same. */
-const THUMB_W_PX = 30
-const INSET_PX = 3
-/** Track width the thumb cannot travel: the first and last stops sit under its centre at each end. */
-const TRAVEL_PX = THUMB_W_PX + 2 * INSET_PX
+/**
+ * Geometry in `--spacing` units, so it follows the chat UI size like the track's h-7: the pill thumb
+ * (7.5 wide) rides 0.75 in from the track on every side, and the fill wraps it by the same.
+ * TRAVEL is the width the thumb cannot travel; the first and last stops sit under its centre.
+ */
+const TRAVEL = 'var(--spacing) * 9'
 const KEY_STEPS: Readonly<Record<string, number>> = {
   ArrowRight: 1,
   ArrowUp: 1,
@@ -48,10 +49,10 @@ const KEY_STEPS: Readonly<Record<string, number>> = {
 
 // Thumb and fill glide on the compositor, so a busy main thread (a level being applied) cannot stall them.
 const GLIDE =
-  'pointer-events-none absolute inset-y-0 left-[3px] w-[calc(100%-36px)] transition-transform duration-180 ease-[cubic-bezier(.22,.8,.3,1)] group-data-[dragging]/effort:transition-none motion-reduce:transition-none'
+  'pointer-events-none absolute inset-y-0 left-0.75 w-[calc(100%-var(--spacing)*9)] transition-transform duration-180 ease-[cubic-bezier(.22,.8,.3,1)] group-data-[dragging]/effort:transition-none motion-reduce:transition-none'
 
 const along = (fraction: number): string =>
-  `calc(${TRAVEL_PX / 2}px + ${fraction} * (100% - ${TRAVEL_PX}px))`
+  `calc((${TRAVEL}) / 2 + ${fraction} * (100% - ${TRAVEL}))`
 
 export function NativeChatEffortSlider({
   stops,
@@ -70,6 +71,14 @@ export function NativeChatEffortSlider({
 }: NativeChatEffortSliderProps): React.JSX.Element {
   const track = useRef<HTMLDivElement>(null)
   const thumb = useRef<HTMLSpanElement>(null)
+  // The tab follows the thumb across and sits on the track's top edge, at any chat UI size.
+  const tabAnchor = useRef({
+    getBoundingClientRect: (): DOMRect => {
+      const at = thumb.current?.getBoundingClientRect()
+      const edge = track.current?.getBoundingClientRect()
+      return new DOMRect(at?.left ?? 0, edge?.top ?? 0, at?.width ?? 0, edge?.height ?? 0)
+    }
+  })
   const portalContainer = usePortalContainer()
   const [keyFocus, setKeyFocus] = useState(false)
   const [drag, setDrag] = useState<{
@@ -116,10 +125,13 @@ export function NativeChatEffortSlider({
   }
   const pointAt = (clientX: number): { f: number; index: number } => {
     const rect = track.current?.getBoundingClientRect()
-    if (!rect || rect.width <= TRAVEL_PX) {
+    // Measured, since the thumb and its inset scale with the chat UI size.
+    const knob = thumb.current
+    const travel = knob ? knob.offsetWidth + 2 * knob.offsetTop : 0
+    if (!rect || rect.width <= travel) {
       return { f: 0, index: 0 }
     }
-    const raw = (clientX - rect.left - TRAVEL_PX / 2) / (rect.width - TRAVEL_PX)
+    const raw = (clientX - rect.left - travel / 2) / (rect.width - travel)
     const fraction = Math.min(1, Math.max(0, raw))
     return { f: fraction, index: Math.round(fraction * (count - 1)) }
   }
@@ -248,6 +260,8 @@ export function NativeChatEffortSlider({
             return
           }
           event.preventDefault()
+          // A pointer may have focused the track; keys now drive it, so the tab names the level.
+          setKeyFocus(true)
           commit(next)
         }}
       >
@@ -261,7 +275,7 @@ export function NativeChatEffortSlider({
         >
           <span className={cn(GLIDE, unplaced && 'invisible')} style={glide}>
             {/* Wraps the thumb by the inset at its right end; the track clips its far-left overhang. */}
-            <span className="absolute inset-y-0 right-[calc(100%-33px)] w-[1000%] rounded-full bg-primary" />
+            <span className="absolute inset-y-0 right-[calc(100%-var(--spacing)*8.25)] w-[1000%] rounded-full bg-primary" />
           </span>
         </span>
         {stops.map((stop, stopIndex) => (
@@ -279,7 +293,7 @@ export function NativeChatEffortSlider({
             ref={thumb}
             data-effort-thumb=""
             className={cn(
-              'absolute left-0 top-[3px] grid h-[22px] w-[30px] place-items-center rounded-full bg-primary-foreground shadow-sm',
+              'absolute left-0 top-0.75 grid h-5.5 w-7.5 place-items-center rounded-full bg-primary-foreground shadow-sm',
               'transition-shadow duration-180 ease-out motion-reduce:transition-none',
               !off && 'group-hover/effort:shadow-md group-data-[dragging]/effort:shadow-md'
             )}
@@ -289,14 +303,14 @@ export function NativeChatEffortSlider({
         </span>
       </div>
       <Popper.Root>
-        <Popper.Anchor virtualRef={thumb} />
+        <Popper.Anchor virtualRef={tabAnchor} />
         {createPortal(
           <Presence.Presence present={tabOpen}>
             <Popper.Content
               side="top"
               align="center"
-              // Its foot covers the ring's top edge, so the tab and the ring read as one outline.
-              sideOffset={INSET_PX + 2}
+              // Its foot covers the ring's top edge (2px out), so the tab and the ring read as one outline.
+              sideOffset={2}
               collisionPadding={8}
               updatePositionStrategy="always"
               aria-hidden
