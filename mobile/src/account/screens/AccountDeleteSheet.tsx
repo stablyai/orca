@@ -57,7 +57,11 @@ export function AccountDeleteSheet(props: {
       confirmDisabled={normalized(typed) !== normalized(preview.email)}
       destructive
       onConfirm={() => props.onDelete(typed.trim())}
-      onCancel={onClose}
+      onCancel={() => {
+        // Typed again each time, so a second visit can't delete with one tap.
+        setTyped('')
+        onClose()
+      }}
     />
   )
 }
