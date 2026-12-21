@@ -53,28 +53,39 @@ function hasNonEmptyFieldValue(value: ProjectFieldValue | undefined): boolean {
 // Finite sentinels avoid Infinity - Infinity yielding NaN and skipping sort tie-breaks.
 const UNKNOWN_INDEX_SENTINEL = Number.MAX_SAFE_INTEGER
 
-function createFieldOrderIndex(field: GitHubProjectField): ReadonlyMap<string, number> {
-  const entries =
-    field.kind === 'iteration'
-      ? (field.iterations ?? [])
-      : field.kind === 'single-select'
-        ? (field.options ?? [])
-        : []
-  const indices = new Map<string, number>()
+type FieldOrderIndex = {
+  ids: ReadonlyMap<string, number>
+  names: ReadonlyMap<string, number>
+}
+
+function createFieldOrderIndex(field: GitHubProjectField): FieldOrderIndex {
+  const ids = new Map<string, number>()
+  const names = new Map<string, number>()
+  const options = field.kind === 'single-select' ? field.options : []
+  const entries = field.kind === 'iteration' ? field.iterations : options
   entries.forEach((entry, index) => {
-    const id = entry.id
-    if (!indices.has(id)) {
-      indices.set(id, index)
+    if (!ids.has(entry.id)) {
+      ids.set(entry.id, index)
     }
   })
-  return indices
+  // Issue-field values store a relay id, not the project option id.
+  options.forEach((option, index) => {
+    if (option.name && !names.has(option.name)) {
+      names.set(option.name, index)
+    }
+  })
+  return { ids, names }
+}
+
+function rankInFieldOrder(order: FieldOrderIndex, id: string, name = ''): number {
+  return order.ids.get(id) ?? (name ? (order.names.get(name) ?? -1) : -1)
 }
 
 // Preserve the mobile mirror's fallback for partial ordering metadata.
 function getFieldValueForGrouping(
   row: GitHubProjectRow,
   field: GitHubProjectField,
-  orderIndex: ReadonlyMap<string, number>
+  orderIndex: FieldOrderIndex
 ): { key: string; label: string; orderHint: number; iteration: ProjectGroup['iteration'] } {
   const contentValue = projectContentField(row.content, field.dataType)
   if (contentValue && contentValue.kind !== 'linked') {
@@ -98,7 +109,7 @@ function getFieldValueForGrouping(
   }
   if (field.kind === 'iteration' && value.kind === 'iteration') {
     const iterations = field.iterations ?? []
-    const idx = orderIndex.get(value.iterationId) ?? -1
+    const idx = rankInFieldOrder(orderIndex, value.iterationId)
     const meta = iterations[idx]
     return {
       key: value.iterationId,
@@ -110,7 +121,7 @@ function getFieldValueForGrouping(
     }
   }
   if (field.kind === 'single-select' && value.kind === 'single-select') {
-    const idx = orderIndex.get(value.optionId) ?? -1
+    const idx = rankInFieldOrder(orderIndex, value.optionId, value.name)
     return {
       key: value.optionId,
       label: value.name,
@@ -222,7 +233,7 @@ function compareSort(
   a: GitHubProjectRow,
   b: GitHubProjectRow,
   sort: GitHubProjectSort,
-  orderIndex: ReadonlyMap<string, number>
+  orderIndex: FieldOrderIndex
 ): number {
   const field = sort.field
   const aContent = projectContentField(a.content, field.dataType)
@@ -254,8 +265,8 @@ function compareSort(
     aValue.kind === 'single-select' &&
     bValue.kind === 'single-select'
   ) {
-    const aIdx = orderIndex.get(aValue.optionId) ?? -1
-    const bIdx = orderIndex.get(bValue.optionId) ?? -1
+    const aIdx = rankInFieldOrder(orderIndex, aValue.optionId, aValue.name)
+    const bIdx = rankInFieldOrder(orderIndex, bValue.optionId, bValue.name)
     cmp =
       (aIdx === -1 ? UNKNOWN_INDEX_SENTINEL : aIdx) - (bIdx === -1 ? UNKNOWN_INDEX_SENTINEL : bIdx)
   } else if (
@@ -263,8 +274,8 @@ function compareSort(
     aValue.kind === 'iteration' &&
     bValue.kind === 'iteration'
   ) {
-    const aIdx = orderIndex.get(aValue.iterationId) ?? -1
-    const bIdx = orderIndex.get(bValue.iterationId) ?? -1
+    const aIdx = rankInFieldOrder(orderIndex, aValue.iterationId)
+    const bIdx = rankInFieldOrder(orderIndex, bValue.iterationId)
     cmp =
       (aIdx === -1 ? UNKNOWN_INDEX_SENTINEL : aIdx) - (bIdx === -1 ? UNKNOWN_INDEX_SENTINEL : bIdx)
   } else if (aValue.kind === 'number' && bValue.kind === 'number') {
