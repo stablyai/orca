@@ -93,15 +93,19 @@ export function getWindowsClaudeHookEntry(): string {
 export async function refreshWindowsClaudeHookFiles(
   entryPath: string,
   payload: string
-): Promise<void> {
-  await publishBundledWindowsNativeHookExecutable(getWindowsClaudeHookExecutablePath(entryPath), {
-    createMissing: false
-  })
+): Promise<{ scriptExists: boolean; exePath: string | null }> {
+  const exePath = getWindowsClaudeHookExecutablePath(entryPath)
+  await publishBundledWindowsNativeHookExecutable(exePath, { createMissing: false })
+  const exeExists = await scriptStillExists(exePath)
+  const entryExists = await scriptStillExists(entryPath)
   // Refresh only surviving entries; creating a missing entry requires installation.
-  if (!(await scriptStillExists(entryPath))) {
-    return
+  if (entryExists) {
+    // Publish payload first so a failed migration preserves the old single-file hook.
+    await restoreManagedScript(getWindowsClaudeHookPayloadPath(entryPath), payload)
+    await restoreManagedScript(entryPath, getWindowsClaudeHookEntry())
   }
-  // Publish payload first so a failed migration preserves the old single-file hook.
-  await restoreManagedScript(getWindowsClaudeHookPayloadPath(entryPath), payload)
-  await restoreManagedScript(entryPath, getWindowsClaudeHookEntry())
+  return {
+    scriptExists: entryExists || exeExists,
+    exePath: exeExists ? exePath : null
+  }
 }

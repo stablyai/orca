@@ -57,6 +57,13 @@ export type ManagedPathOwnershipContext = {
   agentName: string
   nativeExeSuffix: RegExp
   isManagedScriptPathValue: (pathValue: string, scriptNames: ReadonlySet<string>) => boolean
+  isManagedNativeExePath?: (exePath: string) => boolean
+}
+
+function matchesNativeExe(exePath: string, ctx: ManagedPathOwnershipContext): boolean {
+  return ctx.isManagedNativeExePath
+    ? ctx.isManagedNativeExePath(exePath)
+    : ctx.nativeExeSuffix.test(exePath.replaceAll('\\', '/'))
 }
 
 /** Case-sensitive check that a neutral/historical reply belongs to this agent and invocation. */
@@ -218,7 +225,7 @@ function matchManagedPowerShellScript(
     if (!matchedTail) {
       return null
     }
-    if (ctx.nativeExeSuffix.test(firstPath.replaceAll('\\', '/'))) {
+    if (matchesNativeExe(firstPath, ctx)) {
       return firstPath === secondPath && arg === ctx.agentName ? matchedTail : null
     }
     return ctx.isManagedScriptPathValue(firstPath, ctx.scriptNames) &&
@@ -301,7 +308,7 @@ export function isManagedWindowsCmdCommand(
     if (guarded.hasFallback && !isAllowedManagedHookReply('{}', ctx, { allowHistorical: true })) {
       return false
     }
-    if (ctx.nativeExeSuffix.test(guarded.scriptPath.replaceAll('\\', '/'))) {
+    if (matchesNativeExe(guarded.scriptPath, ctx)) {
       return guarded.args.length === 1 && guarded.args[0] === ctx.agentName
     }
     return (

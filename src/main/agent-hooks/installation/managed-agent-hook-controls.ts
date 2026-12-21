@@ -22,7 +22,8 @@ import {
   MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS,
   MANAGED_AGENT_HOOK_STATUS_READERS,
   type ManagedAgentHookInstaller,
-  type ManagedAgentHookInstallOptions
+  type ManagedAgentHookInstallOptions,
+  type ManagedAgentHookScriptRefreshOptions
 } from './managed-agent-hook-registry'
 
 type ManagedHookSettings =
@@ -70,13 +71,8 @@ export function shouldContinueManagedHookStartup(
 }
 
 function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallStatus {
-  return {
-    agent,
-    state: 'error',
-    configPath: '',
-    managedHooksPresent: false,
-    detail: error instanceof Error ? error.message : String(error)
-  }
+  const detail = error instanceof Error ? error.message : String(error)
+  return { agent, state: 'error', configPath: '', managedHooksPresent: false, detail }
 }
 
 function skippedStatus(
@@ -84,14 +80,7 @@ function skippedStatus(
   skipReason: NonNullable<AgentHookInstallStatus['skipReason']>,
   detail: string
 ): AgentHookInstallStatus {
-  return {
-    agent,
-    state: 'skipped',
-    configPath: '',
-    managedHooksPresent: false,
-    detail,
-    skipReason
-  }
+  return { agent, state: 'skipped', configPath: '', managedHooksPresent: false, detail, skipReason }
 }
 
 function selectedInstallers(options: InstallOptions): readonly ManagedAgentHookInstaller[] {
@@ -121,40 +110,77 @@ async function runInstaller(
   }
 }
 
-// Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
-async function refreshExistingManagedScripts(options: InstallOptions): Promise<void> {
-  const allowed = options.agents ? new Set(options.agents) : null
+type RefreshOptions = Pick<InstallOptions, 'agents'> &
+  Pick<ManagedAgentHookScriptRefreshOptions, 'resolveWindowsRuntimePath'>
+
+async function runManagedScriptRefreshers(
+  agents: InstallOptions['agents'],
+  optionsForAgent: (agent: AgentHookTarget) => ManagedAgentHookScriptRefreshOptions
+): Promise<void> {
+  const allowed = agents ? new Set(agents) : null
   for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
     if (allowed !== null && !allowed.has(agent)) {
       continue
     }
     try {
-      await refresh()
+      await refresh(optionsForAgent(agent))
     } catch (error) {
       console.error(`[agent-hooks] Failed to refresh ${agent} managed script:`, error)
     }
   }
 }
 
+// Script-only refresh used when hooks are globally off; never edits agent settings.
+export async function refreshManagedAgentHookScripts(options: RefreshOptions = {}): Promise<void> {
+  const scriptOnly: ManagedAgentHookScriptRefreshOptions = {
+    resolveWindowsRuntimePath: options.resolveWindowsRuntimePath,
+    refreshOwnedEntries: false
+  }
+  await runManagedScriptRefreshers(options.agents, () => scriptOnly)
+}
+
 export async function installManagedAgentHooks(
   settings: ManagedHookSettings = null,
   options: InstallOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
-  await refreshExistingManagedScripts(options)
   const installers = selectedInstallers(options)
+  if (!isAgentStatusHooksEnabled(settings)) {
+    return installers.map(([agent]) =>
+      skippedStatus(agent, 'hooks_disabled', 'Agent status hooks are disabled in Settings.')
+    )
+  }
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
-  const enabledInstallers = installers.filter(([agent]) => !disabled.has(agent))
-  const targets = enabledInstallers.flatMap(([agent]) => {
-    const target = getManagedAgentHookTarget(agent)
+  const targets = installers.flatMap(([agent]) => {
+    const target = disabled.has(agent) ? undefined : getManagedAgentHookTarget(agent)
     return target ? [target] : []
   })
-  let presenceByAgent
+  let presenceByAgent: Awaited<ReturnType<typeof detectLocalManagedAgentCliPresence>> | null = null
+  let presenceError: unknown = null
   try {
     presenceByAgent = await detectLocalManagedAgentCliPresence(targets, settings, {
       shouldHydrateShellPath: options.shouldHydrateShellPath
     })
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
+    presenceError = error
+  }
+
+  const { shouldContinue } = options
+  await runManagedScriptRefreshers(options.agents, (agent) =>
+    disabled.has(agent) || (shouldContinue && !shouldContinue(agent))
+      ? { refreshOwnedEntries: false }
+      : {
+          refreshOwnedEntries:
+            presenceByAgent?.[agent]?.state === 'found'
+              ? agent === 'claude'
+                ? 'profiles-only'
+                : false
+              : 'all',
+          ...(shouldContinue ? { shouldContinue: () => shouldContinue(agent) } : {})
+        }
+  )
+
+  if (presenceError !== null || !presenceByAgent) {
+    const detail = presenceError instanceof Error ? presenceError.message : String(presenceError)
     return installers.map(([agent]) =>
       disabled.has(agent)
         ? skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.')
@@ -162,7 +188,6 @@ export async function installManagedAgentHooks(
     )
   }
 
-  const { shouldContinue } = options
   const results: AgentHookInstallStatus[] = []
   for (const entry of installers) {
     const [agent] = entry

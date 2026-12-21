@@ -1,6 +1,7 @@
 import { getWindowsNativeHookAgent } from './windows-native-hook-executable'
 import { parseWindowsNativeHookGuard } from './windows-native-hook-guard-command'
 import {
+  isManagedNativeExePathValue,
   isManagedScriptPathValue,
   isOwnedManagedHookCommand,
   NATIVE_EXE_SUFFIX
@@ -16,11 +17,15 @@ const POWERSHELL_EXECUTABLE = /(?:^|\/)(?:powershell(?:\.exe)?|pwsh(?:\.exe)?)$/
 /** `execForm` matches an exec-form native exe entry's argv, which must not be re-split. */
 export type ManagedCommandPredicate = ((command: string | undefined) => boolean) & {
   readonly execForm?: (nativeExecutableArgs: readonly string[]) => boolean
+  readonly isManagedNativeExe?: (exePath: string) => boolean
 }
 
 // Match only commands whose ownership by Orca is established, so user-maintained or composite
 // commands that merely reference an Orca hook are never removed.
-export function createManagedCommandMatcher(scriptFileName: string): ManagedCommandPredicate {
+export function createManagedCommandMatcher(
+  scriptFileName: string,
+  options?: { managedDir?: string }
+): ManagedCommandPredicate {
   const scriptStem = scriptFileName.replace(/\.(?:cmd|ps1|sh)$/, '')
   // Sweep every platform suffix after a platform switch.
   const scriptNames = new Set([
@@ -30,17 +35,20 @@ export function createManagedCommandMatcher(scriptFileName: string): ManagedComm
     `${scriptStem}.sh`
   ])
   const agentName = getWindowsNativeHookAgent(scriptFileName)
+  const managedDir = options?.managedDir
   // hooks.json is user-editable, so a command may not be a string.
   const matches = (command: unknown): boolean =>
     typeof command === 'string' &&
     command.trim().length > 0 &&
-    isOwnedManagedHookCommand(command, scriptNames, agentName)
+    isOwnedManagedHookCommand(command, scriptNames, agentName, managedDir)
   // Kept off the call signature so point-free `.filter(matcher)` never passes an index as argv.
   const execForm = ([agent, scriptPath, ...extra]: readonly string[]): boolean =>
     agent === agentName &&
     extra.length === 0 &&
-    (scriptPath === undefined || isManagedScriptPathValue(scriptPath, scriptNames))
-  return Object.assign(matches, { execForm })
+    (scriptPath === undefined || isManagedScriptPathValue(scriptPath, scriptNames, managedDir))
+  const isManagedNativeExe = (exePath: string): boolean =>
+    isManagedNativeExePathValue(exePath, managedDir)
+  return Object.assign(matches, { execForm, isManagedNativeExe })
 }
 
 export function removeManagedCommands(
@@ -90,7 +98,10 @@ export function removeManagedCommands(
   })
 }
 
-function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandPredicate) {
+export function hookHasManagedCommand(
+  hook: HookCommandConfig,
+  matches: ManagedCommandPredicate
+): boolean {
   if (!isPlainObject(hook) || typeof hook.command !== 'string') {
     return false
   }
@@ -101,12 +112,13 @@ function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandP
   if (!args.every((arg): arg is string => typeof arg === 'string')) {
     return false
   }
+  const matchesNativeExe = (exePath: string): boolean =>
+    matches.isManagedNativeExe
+      ? matches.isManagedNativeExe(exePath)
+      : NATIVE_EXE_SUFFIX.test(exePath.replaceAll('\\', '/'))
   const guard = parseWindowsNativeHookGuard(hook.command, args)
   if (guard) {
-    return (
-      NATIVE_EXE_SUFFIX.test(guard.exePath.replaceAll('\\', '/')) &&
-      matches.execForm?.([guard.agent]) === true
-    )
+    return matchesNativeExe(guard.exePath) && matches.execForm?.([guard.agent]) === true
   }
   const normalizedCommand = hook.command.trim().replaceAll('\\', '/')
   if (POSIX_SIMPLE_SHELL_EXECUTABLE.test(normalizedCommand)) {
@@ -122,7 +134,7 @@ function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandP
     }
     return false
   }
-  const isNativeExecutable = NATIVE_EXE_SUFFIX.test(normalizedCommand)
+  const isNativeExecutable = matchesNativeExe(normalizedCommand)
   if (isNativeExecutable && matches.execForm) {
     // A spaced exe or script path cannot survive joining and re-splitting.
     return matches.execForm(args)

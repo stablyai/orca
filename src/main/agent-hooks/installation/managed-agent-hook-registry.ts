@@ -38,7 +38,18 @@ export type ManagedAgentHookInstaller = readonly [
     options?: ManagedAgentHookInstallOptions
   ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
-export type ManagedAgentHookScriptRefresher = readonly [HookInstallAgent, () => Promise<void>]
+export type ManagedAgentHookScriptRefreshOptions = {
+  /** Whether to resolve the relocated Windows daemon host path when refreshing scripts; defaults to true. */
+  resolveWindowsRuntimePath?: boolean
+  /** Update already-owned settings entries in place when hooks are enabled and full install will not own the target. */
+  refreshOwnedEntries?: 'all' | 'profiles-only' | false
+  /** Re-checked per target and at write publication so a mid-refresh disable wins. */
+  shouldContinue?: () => boolean
+}
+export type ManagedAgentHookScriptRefresher = readonly [
+  HookInstallAgent,
+  (options?: ManagedAgentHookScriptRefreshOptions) => Promise<void>
+]
 export type ManagedAgentHookRemover = readonly [
   HookInstallAgent,
   (
@@ -82,14 +93,14 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
 
 // Refresh shared launchers even after CLI removal; Amp/Hermes manage provider-native plugins separately.
 export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScriptRefresher[] = [
-  ['claude', () => claudeHookService.refreshManagedScripts()],
-  ['openclaude', () => openClaudeHookService.refreshManagedScripts()],
+  ['claude', (options) => claudeHookService.refreshManagedScripts(options)],
+  ['openclaude', (options) => openClaudeHookService.refreshManagedScripts(options)],
   ['codex', () => codexHookService.refreshManagedScripts()],
-  ['gemini', () => geminiHookService.refreshManagedScripts()],
-  ['qoder', () => qoderHookService.refreshManagedScripts()],
-  ['qoder-cn', () => qoderCnHookService.refreshManagedScripts()],
-  ['qwen-code', () => qwenCodeHookService.refreshManagedScripts()],
-  ['codebuddy', () => codebuddyHookService.refreshManagedScripts()],
+  ['gemini', (options) => geminiHookService.refreshManagedScripts(options)],
+  ['qoder', (options) => qoderHookService.refreshManagedScripts(options)],
+  ['qoder-cn', (options) => qoderCnHookService.refreshManagedScripts(options)],
+  ['qwen-code', (options) => qwenCodeHookService.refreshManagedScripts(options)],
+  ['codebuddy', (options) => codebuddyHookService.refreshManagedScripts(options)],
   ['antigravity', () => antigravityHookService.refreshManagedScripts()],
   ['cursor', () => cursorHookService.refreshManagedScripts()],
   ['droid', () => droidHookService.refreshManagedScripts()],

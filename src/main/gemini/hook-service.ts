@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookInstallState,
@@ -18,11 +18,16 @@ import {
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  refreshOwnedHookEntriesInFile,
+  replaceHookInvocation
+} from '../agent-hooks/installation/configuration/refresh-owned-hook-entries'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import type { ManagedAgentHookScriptRefreshOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
 import {
   readHooksJsonRemoteWithRaw,
   writeHooksJsonRemote
@@ -39,6 +44,7 @@ import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scrip
 // Gemini has no permission-prompt hook, so approvals cannot produce an Orca waiting state.
 // Gemini uses BeforeTool; remove stale Claude-style PreToolUse registrations below.
 const GEMINI_EVENTS = ['BeforeAgent', 'AfterAgent', 'AfterTool', 'BeforeTool'] as const
+const GEMINI_KNOWN_EVENTS: ReadonlySet<string> = new Set(GEMINI_EVENTS)
 
 function getConfigPath(): string {
   return join(homedir(), '.gemini', 'settings.json')
@@ -155,8 +161,26 @@ function remoteError(configPath: string, detail: string): AgentHookInstallStatus
 }
 
 export class GeminiHookService {
-  async refreshManagedScripts(): Promise<void> {
-    await refreshManagedScriptIfPresent(getManagedScriptPath(), getManagedScript())
+  async refreshManagedScripts(options?: ManagedAgentHookScriptRefreshOptions): Promise<void> {
+    const scriptPath = getManagedScriptPath()
+    const scriptExists = await refreshManagedScriptIfPresent(scriptPath, getManagedScript())
+    if (!options?.refreshOwnedEntries || !scriptExists) {
+      return
+    }
+    const command = getManagedCommand(scriptPath)
+    const isManaged = createManagedCommandMatcher(getManagedScriptFileName(), {
+      managedDir: dirname(scriptPath)
+    })
+    await refreshOwnedHookEntriesInFile({
+      configPath: getConfigPath(),
+      knownEvents: GEMINI_KNOWN_EVENTS,
+      isManaged,
+      replaceHook: (_eventName, existing) =>
+        existing.command === command && existing.args === undefined && existing.shell === undefined
+          ? null
+          : replaceHookInvocation(existing, { command }),
+      shouldContinue: options.shouldContinue
+    })
   }
 
   getStatus(): AgentHookInstallStatus {
