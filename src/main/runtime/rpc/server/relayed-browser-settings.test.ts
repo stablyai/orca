@@ -48,6 +48,8 @@ const written = {
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
+  orchestrationWorkerNoProgressMinutes: 45,
+  orchestrationWorkerToolQuietMinutes: 60,
   orchestrationCoordinatorApprovalsEnabled: true
 }
 

@@ -5,9 +5,30 @@ import {
   type WorkerModelWaitNotice
 } from './worker-model-wait-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import { resolveHostOwnedSetting } from '../../../../../shared/settings/host-owned-settings'
+import type { WorkerInactivitySettings } from '../../../../../shared/orchestration/workers/worker-inactivity-settings'
 
 export type ChatWorkerModelWaitDeps = WorkerTurnStopReportDeps & {
   isWaitingForQuestion?: (dispatchId: string) => boolean
+  getWaitLimits?: () => { modelWaitMs: number; quietToolWaitMs: number }
+}
+
+export function withWaitLimits(
+  deps: WorkerTurnStopReportDeps,
+  getSettings: () => WorkerInactivitySettings | undefined
+): ChatWorkerModelWaitDeps {
+  return {
+    ...deps,
+    getWaitLimits: () => {
+      const settings = getSettings() ?? {}
+      return {
+        modelWaitMs:
+          resolveHostOwnedSetting(settings, 'orchestrationWorkerNoProgressMinutes') * 60_000,
+        quietToolWaitMs:
+          resolveHostOwnedSetting(settings, 'orchestrationWorkerToolQuietMinutes') * 60_000
+      }
+    }
+  }
 }
 
 export type ChatWorkerModelWaitReportState = {

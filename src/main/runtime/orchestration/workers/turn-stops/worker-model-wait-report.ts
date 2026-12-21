@@ -13,6 +13,10 @@ import {
 import { redactFailure } from './worker-turn-stop-wording'
 import { recordWorkerModelWaitStall } from './worker-model-wait-stalls'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import {
+  DEFAULT_WORKER_NO_PROGRESS_MINUTES,
+  DEFAULT_WORKER_TOOL_QUIET_MINUTES
+} from '../../../../../shared/orchestration/workers/worker-inactivity-settings'
 
 /** A worker's turn is still open. These notices leave it running. */
 export type WorkerModelWaitNotice = {
@@ -32,9 +36,9 @@ export type WorkerModelWaitNotice = {
   onStallRecorded?: (clear: () => void) => void
 }
 
-export const WORKER_MODEL_WAIT_MS = 10 * 60_000
+export const WORKER_MODEL_WAIT_MS = DEFAULT_WORKER_NO_PROGRESS_MINUTES * 60_000
 export const WORKER_MODEL_WAIT_FOLLOWUP_MS = 2 * 60 * 60_000
-export const WORKER_QUIET_TOOL_WAIT_MS = 15 * 60_000
+export const WORKER_QUIET_TOOL_WAIT_MS = DEFAULT_WORKER_TOOL_QUIET_MINUTES * 60_000
 
 const LAST_SEEN_MAX_CHARS = 300
 

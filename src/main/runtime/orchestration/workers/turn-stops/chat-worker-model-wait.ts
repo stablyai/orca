@@ -20,6 +20,7 @@ type Watch = ChatWorkerModelWaitReportState & {
   turnKey: string
   turnItemId?: string
   activityAt: number
+  waitLimits?: ReturnType<NonNullable<ChatWorkerModelWaitDeps['getWaitLimits']>>
   tools: Map<string, RunningTool>
   paused: Set<string>
   pausedAt?: number
@@ -85,6 +86,7 @@ export class ChatWorkerModelWait {
     const watch: Watch = {
       turnKey: `${sessionId}:${startedAt}`,
       activityAt: startedAt,
+      waitLimits: this.deps.getWaitLimits?.(),
       tools: new Map(),
       paused: new Set(),
       attention: false,
@@ -286,7 +288,9 @@ export class ChatWorkerModelWait {
   }
 
   private waitLimit(watch: Watch): number {
-    return watch.tools.size > 0 ? WORKER_QUIET_TOOL_WAIT_MS : WORKER_MODEL_WAIT_MS
+    return watch.tools.size > 0
+      ? (watch.waitLimits?.quietToolWaitMs ?? WORKER_QUIET_TOOL_WAIT_MS)
+      : (watch.waitLimits?.modelWaitMs ?? WORKER_MODEL_WAIT_MS)
   }
 
   private arm(sessionId: string, watch: Watch, delayMs: number): void {
