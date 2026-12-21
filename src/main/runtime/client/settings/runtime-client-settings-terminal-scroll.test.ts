@@ -31,7 +31,11 @@ describe('settings.get terminalScrollOnUserInput', () => {
   })
 
   it('leaves it out of settings.update replies so paired browsers keep their own', async () => {
-    let stored: GlobalSettings = { ...defaults, terminalScrollOnUserInput: false }
+    let stored: GlobalSettings = {
+      ...defaults,
+      terminalScrollOnUserInput: false,
+      terminalAgentExitResumePrompt: true
+    }
     const controller = new RuntimeClientSettingsController({
       getSettings: () => stored,
       updateSettings: (updates: Partial<GlobalSettings>) => {
@@ -43,6 +47,8 @@ describe('settings.get terminalScrollOnUserInput', () => {
     const reply = await controller.update({ machineName: 'server' })
     expect(reply.machineName).toBe('server')
     expect(Object.hasOwn(reply, 'terminalScrollOnUserInput')).toBe(false)
+    // A browser that turned the exit offer off keeps it off whatever this host's value.
+    expect(Object.hasOwn(reply, 'terminalAgentExitResumePrompt')).toBe(false)
     expect(controller.get().terminalScrollOnUserInput).toBe(false)
   })
 })
