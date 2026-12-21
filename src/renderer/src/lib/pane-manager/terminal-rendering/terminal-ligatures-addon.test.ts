@@ -4,6 +4,24 @@ import { Terminal } from '@xterm/xterm'
 import { afterEach, expect, it, vi } from 'vitest'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
 import { TerminalLigaturesAddon } from './terminal-ligatures-addon'
+import {
+  buildClassDefFormat1,
+  buildClassDefFormat2,
+  buildCoverageFormat1,
+  buildCoverageFormat2,
+  buildExtensionSubtable,
+  buildGsubTable,
+  buildType1Format1Subtable,
+  buildType1Subtable,
+  buildType4Subtable,
+  buildType6Format1Subtable,
+  buildType6Format2Subtable,
+  buildType6Format3Subtable,
+  buildType8Subtable,
+  concatBytes,
+  fontFaceWithGsub,
+  packU16
+} from './terminal-ligatures-gsub-test-fixture'
 
 const disposers = new Set<() => void>()
 
@@ -255,186 +273,6 @@ it('applies a loaded face when fontFamily transiently leaves and returns before 
   expect(leaving.join('->')).toEqual([[0, 2]])
 })
 
-function packU16(values: readonly number[]): Uint8Array {
-  const out = new Uint8Array(values.length * 2)
-  const view = new DataView(out.buffer)
-  values.forEach((value, index) => view.setUint16(index * 2, value))
-  return out
-}
-
-function concatBytes(...chunks: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0))
-  let offset = 0
-  for (const chunk of chunks) {
-    out.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return out
-}
-
-function buildCoverageFormat1(glyphs: readonly number[]): Uint8Array {
-  return packU16([1, glyphs.length, ...glyphs])
-}
-
-function buildCoverageFormat2(
-  ranges: readonly { start: number; end: number; index: number }[]
-): Uint8Array {
-  return packU16([2, ranges.length, ...ranges.flatMap((r) => [r.start, r.end, r.index])])
-}
-
-function buildType4Subtable(
-  coverage: Uint8Array,
-  ligatureSets: readonly (readonly { ligGlyph: number; components: readonly number[] }[])[]
-): Uint8Array {
-  const headerSize = 2 * (3 + ligatureSets.length)
-  const coverageOffset = headerSize
-  let cursor = coverageOffset + coverage.byteLength
-  const setOffsets: number[] = []
-  const setChunks: Uint8Array[] = []
-
-  for (const ligs of ligatureSets) {
-    const ligChunks = ligs.map((lig) =>
-      packU16([lig.ligGlyph, 1 + lig.components.length, ...lig.components])
-    )
-    let ligCursor = 2 * (1 + ligs.length)
-    const ligOffsets: number[] = []
-    for (const chunk of ligChunks) {
-      ligOffsets.push(ligCursor)
-      ligCursor += chunk.byteLength
-    }
-    const setBytes = concatBytes(packU16([ligs.length, ...ligOffsets]), ...ligChunks)
-    setOffsets.push(cursor)
-    cursor += setBytes.byteLength
-    setChunks.push(setBytes)
-  }
-
-  return concatBytes(
-    packU16([1, coverageOffset, ligatureSets.length, ...setOffsets]),
-    coverage,
-    ...setChunks
-  )
-}
-
-function buildType1Format1Subtable(glyphId: number, deltaGlyphId: number): Uint8Array {
-  return concatBytes(packU16([1, 6, deltaGlyphId & 0xffff]), buildCoverageFormat1([glyphId]))
-}
-
-function buildType1Subtable(glyphId: number, substituteId: number): Uint8Array {
-  return concatBytes(packU16([2, 8, 1, substituteId]), buildCoverageFormat1([glyphId]))
-}
-
-function buildType6Format3Subtable(
-  inputGlyphs: readonly number[],
-  lookupRecords: readonly [number, number][]
-): Uint8Array {
-  const firstCoverageOffset = 2 * (5 + inputGlyphs.length + 2 * lookupRecords.length)
-  const coverageOffsets = inputGlyphs.map((_, index) => firstCoverageOffset + 6 * index)
-  return concatBytes(
-    packU16([
-      3,
-      0,
-      inputGlyphs.length,
-      ...coverageOffsets,
-      0,
-      lookupRecords.length,
-      ...lookupRecords.flatMap(([seqIndex, lookupIndex]) => [seqIndex, lookupIndex])
-    ]),
-    ...inputGlyphs.map((glyphId) => buildCoverageFormat1([glyphId]))
-  )
-}
-
-function buildType8Subtable(
-  glyphId: number,
-  lookaheadGlyphId: number,
-  substituteId: number
-): Uint8Array {
-  return concatBytes(
-    packU16([1, 14, 0, 1, 20, 1, substituteId]),
-    buildCoverageFormat1([glyphId]),
-    buildCoverageFormat1([lookaheadGlyphId])
-  )
-}
-
-function buildExtensionSubtable(innerLookupType: number, innerSubtable: Uint8Array): Uint8Array {
-  const header = new Uint8Array(8)
-  const view = new DataView(header.buffer)
-  view.setUint16(0, 1)
-  view.setUint16(2, innerLookupType)
-  view.setUint32(4, 8)
-  return concatBytes(header, innerSubtable)
-}
-
-function buildGsubTable(
-  lookups: readonly { lookupType: number; subtables: readonly Uint8Array[] }[],
-  caltLookupIndices: readonly number[]
-): Uint8Array {
-  const featureList = packU16([
-    1,
-    0x6361,
-    0x6c74,
-    8,
-    0,
-    caltLookupIndices.length,
-    ...caltLookupIndices
-  ])
-  const lookupListOffset = 12 + featureList.byteLength
-
-  const lookupChunks = lookups.map((lookup) => {
-    let subCursor = 2 * (3 + lookup.subtables.length)
-    const subOffsets: number[] = []
-    for (const sub of lookup.subtables) {
-      subOffsets.push(subCursor)
-      subCursor += sub.byteLength
-    }
-    return concatBytes(
-      packU16([lookup.lookupType, 0, lookup.subtables.length, ...subOffsets]),
-      ...lookup.subtables
-    )
-  })
-
-  let lookupCursor = 2 * (1 + lookupChunks.length)
-  const lookupOffsets: number[] = []
-  for (const chunk of lookupChunks) {
-    lookupOffsets.push(lookupCursor)
-    lookupCursor += chunk.byteLength
-  }
-
-  return concatBytes(
-    packU16([1, 0, 10, 12, lookupListOffset]),
-    packU16([0]),
-    featureList,
-    packU16([lookupChunks.length, ...lookupOffsets]),
-    ...lookupChunks
-  )
-}
-
-function fontFaceWithGsub(gsub: Uint8Array) {
-  const base = new Uint8Array(readFileSync('docs/site/src/assets/fonts/Geist-Regular.ttf'))
-  const baseView = new DataView(base.buffer, base.byteOffset, base.byteLength)
-  const numTables = baseView.getUint16(4)
-  const newOffset = (base.byteLength + 3) & ~3
-  const patched = new Uint8Array(newOffset + gsub.byteLength)
-  patched.set(base, 0)
-  patched.set(gsub, newOffset)
-  const patchedView = new DataView(patched.buffer)
-  for (let i = 0; i < numTables; i++) {
-    const rec = 12 + i * 16
-    const tag = String.fromCharCode(
-      patched[rec],
-      patched[rec + 1],
-      patched[rec + 2],
-      patched[rec + 3]
-    )
-    if (tag === 'GSUB') {
-      patchedView.setUint32(rec + 8, newOffset)
-      patchedView.setUint32(rec + 12, gsub.byteLength)
-      break
-    }
-  }
-  const data = new Blob([patched])
-  return fontFace(async () => data)
-}
-
 // Geist-Regular glyph IDs: '!' = 749, '-' = 773, '=' = 848, '>' = 850, '<' = 851
 it('joins calt ligatures encoded directly as GSUB lookup type 4', async () => {
   const excl = 749
@@ -565,55 +403,6 @@ it('applies direct GSUB type-1 calt lookups before downstream ligature lookups',
   // '->' joins via type-1 alternates, while unpaired '-' and '>' emit no 1-cell ranges.
   expect(pane.join('-> -x >x =>')).toEqual([[0, 2]])
 })
-
-function buildType6Format1Subtable(
-  coverage: Uint8Array,
-  ruleSets: readonly (readonly {
-    backtrack?: readonly number[]
-    input: readonly number[]
-    lookahead?: readonly number[]
-    lookupRecords: readonly [number, number][]
-  }[])[]
-): Uint8Array {
-  const headerSize = 2 * (3 + ruleSets.length)
-  const coverageOffset = headerSize
-  let cursor = coverageOffset + coverage.byteLength
-  const setOffsets: number[] = []
-  const setChunks: Uint8Array[] = []
-
-  for (const rules of ruleSets) {
-    const ruleChunks = rules.map((rule) => {
-      const backtrack = rule.backtrack ?? []
-      const lookahead = rule.lookahead ?? []
-      return packU16([
-        backtrack.length,
-        ...backtrack,
-        1 + rule.input.length,
-        ...rule.input,
-        lookahead.length,
-        ...lookahead,
-        rule.lookupRecords.length,
-        ...rule.lookupRecords.flatMap(([seqIndex, lookupIndex]) => [seqIndex, lookupIndex])
-      ])
-    })
-    let ruleCursor = 2 * (1 + rules.length)
-    const ruleOffsets: number[] = []
-    for (const chunk of ruleChunks) {
-      ruleOffsets.push(ruleCursor)
-      ruleCursor += chunk.byteLength
-    }
-    const setBytes = concatBytes(packU16([rules.length, ...ruleOffsets]), ...ruleChunks)
-    setOffsets.push(cursor)
-    cursor += setBytes.byteLength
-    setChunks.push(setBytes)
-  }
-
-  return concatBytes(
-    packU16([1, coverageOffset, ruleSets.length, ...setOffsets]),
-    coverage,
-    ...setChunks
-  )
-}
 
 it('selects distinct type-6 format-1 rule sets across multi-glyph format-2 coverage ranges', async () => {
   const hyphen = 773 // range 0: [773..774] -> coverage index 0 (773), 1 (774)
@@ -761,4 +550,195 @@ it('retains fallback joining without repeated blob reads for unsupported calt co
   await setImmediate()
   expect(second.join('->')).toEqual([[0, 2]])
   expect(blobSpy).toHaveBeenCalledTimes(1)
+})
+
+it('keeps every type-6 format-1 rule that shares a first glyph', async () => {
+  const hyphen = 773
+  const eq = 848
+  const gt = 850
+  const face = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        { lookupType: 1, subtables: [buildType1Subtable(hyphen, 910)] },
+        {
+          lookupType: 6,
+          subtables: [
+            buildType6Format1Subtable(buildCoverageFormat1([hyphen]), [
+              [
+                { input: [gt], lookupRecords: [[0, 0]] },
+                { input: [eq], lookupRecords: [[0, 0]] }
+              ]
+            ])
+          ]
+        }
+      ],
+      [1]
+    )
+  )
+  vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
+
+  const pane = renderPane()
+  await setImmediate()
+  expect(pane.join('->')).toEqual([[0, 2]])
+  expect(pane.join('-=')).toEqual([[0, 2]])
+})
+
+it('matches type-6 format-2 rules by format-1, format-2, and implicit class 0', async () => {
+  const colon = 746
+  const semi = 747
+  const gt = 850
+
+  const rangeFace = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        { lookupType: 1, subtables: [buildType1Subtable(semi, 910)] },
+        {
+          lookupType: 6,
+          subtables: [
+            buildType6Format2Subtable(
+              buildCoverageFormat2([{ start: colon, end: semi, index: 0 }]),
+              buildClassDefFormat2([
+                { start: colon, end: colon, classId: 1 },
+                { start: semi, end: semi, classId: 2 },
+                { start: gt, end: gt, classId: 3 }
+              ]),
+              [null, null, [{ input: [3], lookupRecords: [[0, 0]] }]]
+            )
+          ]
+        }
+      ],
+      [1]
+    )
+  )
+  vi.stubGlobal('window', { queryLocalFonts: async () => [rangeFace] })
+  const rangePane = renderPane()
+  await setImmediate()
+  expect(rangePane.join(';>')).toEqual([[0, 2]])
+  expect(rangePane.join(':>')).toEqual([])
+  rangePane.dispose()
+
+  const class0Face = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        { lookupType: 1, subtables: [buildType1Subtable(semi, 910)] },
+        {
+          lookupType: 6,
+          subtables: [
+            buildType6Format2Subtable(
+              buildCoverageFormat1([semi]),
+              buildClassDefFormat2([{ start: gt, end: gt, classId: 1 }]),
+              [[{ input: [1], lookupRecords: [[0, 0]] }], null]
+            )
+          ]
+        }
+      ],
+      [1]
+    )
+  )
+  vi.stubGlobal('window', { queryLocalFonts: async () => [class0Face] })
+  const class0Pane = renderPane()
+  await setImmediate()
+  expect(class0Pane.join(';>')).toEqual([[0, 2]])
+  class0Pane.dispose()
+
+  const format1Face = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        { lookupType: 1, subtables: [buildType1Subtable(semi, 910)] },
+        {
+          lookupType: 6,
+          subtables: [
+            buildType6Format2Subtable(
+              buildCoverageFormat1([semi]),
+              buildClassDefFormat1(semi, [2]),
+              [null, null, [{ input: [0], lookupRecords: [[0, 0]] }]]
+            )
+          ]
+        }
+      ],
+      [1]
+    )
+  )
+  vi.stubGlobal('window', { queryLocalFonts: async () => [format1Face] })
+  const format1Pane = renderPane()
+  await setImmediate()
+  expect(format1Pane.join(';x')).toEqual([[0, 2]])
+  expect(format1Pane.join(':>')).toEqual([])
+})
+
+it('applies every type-1 substitution recorded at one type-6 input position', async () => {
+  const eq = 848
+  const gt = 850
+  const face = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        { lookupType: 1, subtables: [buildType1Subtable(eq, 910)] },
+        { lookupType: 1, subtables: [buildType1Subtable(910, 911)] },
+        {
+          lookupType: 6,
+          subtables: [
+            buildType6Format1Subtable(buildCoverageFormat1([eq]), [
+              [
+                {
+                  input: [gt],
+                  lookupRecords: [
+                    [0, 0],
+                    [0, 1]
+                  ]
+                }
+              ]
+            ])
+          ]
+        },
+        {
+          lookupType: 4,
+          subtables: [
+            buildType4Subtable(buildCoverageFormat1([911]), [
+              [{ ligGlyph: 920, components: [gt, eq] }]
+            ])
+          ]
+        }
+      ],
+      [2, 3]
+    )
+  )
+  vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
+
+  const pane = renderPane()
+  await setImmediate()
+  expect(pane.join('=>=')).toEqual([[0, 3]])
+})
+
+it('rejects calt lookups whose flags require mark filtering', async () => {
+  const { loadBuffer } = await import('@xterm/addon-ligatures')
+  const hyphen = 773
+  const gt = 850
+  const rule = buildType6Format1Subtable(buildCoverageFormat1([hyphen]), [
+    [{ input: [gt], lookupRecords: [[0, 0]] }]
+  ])
+  const flagged = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        { lookupType: 1, lookupFlag: 0x0008, subtables: [buildType1Subtable(hyphen, 910)] },
+        { lookupType: 6, subtables: [rule] }
+      ],
+      [1]
+    )
+  )
+  const plain = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        { lookupType: 1, subtables: [buildType1Subtable(hyphen, 910)] },
+        { lookupType: 6, subtables: [rule] }
+      ],
+      [1]
+    )
+  )
+
+  expect(loadBuffer(await (await flagged.blob!()).arrayBuffer())).toBeNull()
+
+  vi.stubGlobal('window', { queryLocalFonts: async () => [plain] })
+  const pane = renderPane()
+  await setImmediate()
+  expect(pane.join('->')).toEqual([[0, 2]])
 })
