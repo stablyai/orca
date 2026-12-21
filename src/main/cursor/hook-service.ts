@@ -18,7 +18,10 @@ import {
   parseHooksJsonText,
   readHooksJson
 } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import {
+  removeManagedHooksJson,
+  writeHooksJson
+} from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import {
   refreshManagedScriptIfPresent,
@@ -280,10 +283,7 @@ export class CursorHookService {
       return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json')
     }
 
-    const nextHooks = { ...config.hooks }
-    stripManagedCursorHookEntries(nextHooks)
-    const nextConfig = { ...config, hooks: nextHooks }
-    writeHooksJson(configPath, nextConfig)
+    removeManagedHooksJson(configPath, config, isCursorManagedCommand)
     return this.getStatus()
   }
 }

@@ -13,6 +13,22 @@ import { resolveHooksJsonWritePath } from './hook-config-write-path'
 import { writeRollingFileBackup } from '../../../filesystem/rolling-file-backup'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
 import { isBlankFileContent } from '../../../../shared/file-content/blank-file-content'
+import type { HooksConfig } from './hook-config-schema'
+import {
+  stripManagedHookEntries,
+  type ManagedCommandPredicate
+} from '../commands/managed-hook-command-matching'
+
+export function removeManagedHooksJson(
+  configPath: string,
+  config: HooksConfig,
+  matches: ManagedCommandPredicate
+): void {
+  const hooks = { ...config.hooks }
+  if (stripManagedHookEntries(hooks, matches)) {
+    writeHooksJson(configPath, { ...config, hooks })
+  }
+}
 
 export function writeHooksJson(
   configPath: string,
