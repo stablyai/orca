@@ -144,17 +144,21 @@ function parseOrcaPowerShellTail(tail: string): { valid: boolean; reply: string 
     reply = leadingWrite[1]
     rest = rest.slice(leadingWrite[0].length)
   }
-  if (rest.startsWith(WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD)) {
+  const hasEnvGuard = rest.startsWith(WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD)
+  if (hasEnvGuard) {
     rest = rest.slice(WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD.length).trimStart()
     if (rest.startsWith(';')) {
       rest = rest.slice(1).trimStart()
     }
   }
-  rest = rest.replace(/^\[Console\]::In\.ReadToEnd\(\)\s*\|\s*Out-Null(?:;\s*)?/i, '')
-  if (reply === undefined) {
-    const trailingWrite = rest.match(POWERSHELL_WRITE_OUTPUT_PREFIX)
+  const drain = rest.match(/^\[Console\]::In\.ReadToEnd\(\)\s*\|\s*Out-Null(?:;\s*)?/i)
+  if (drain) {
+    rest = rest.slice(drain[0].length)
+    // Only the historical/runtime-home `{}` spelling ever appeared after stdin drain.
+    const trailingWrite =
+      reply === undefined && !hasEnvGuard ? rest.match(/^Write-Output\s+'\{\}';\s*/i) : null
     if (trailingWrite) {
-      reply = trailingWrite[1]
+      reply = '{}'
       rest = rest.slice(trailingWrite[0].length)
     }
   }
