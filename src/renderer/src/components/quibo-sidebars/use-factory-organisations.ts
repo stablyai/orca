@@ -5,6 +5,7 @@ import type { OrgSwitcherProps } from './OrgSwitcher'
 
 const PLUGIN_COMMAND = { pluginKey: 'quibo.quibo-factory', commandId: 'switch-organisation' }
 const POLL_MS = 5000
+const DEFAULT_ORG = 'Default org'
 
 type Organisations = Pick<OrgSwitcherProps, 'names' | 'active' | 'sample'>
 
@@ -69,8 +70,9 @@ export function useFactoryOrganisations(enabled: boolean): OrgSwitcherProps | un
     })
   }, [])
 
-  if (!enabled || !current?.names.length) {
+  if (!enabled || !current) {
     return undefined
   }
-  return { ...current, onSwitch, onAddOrg: appStoreActions.openPluginsPage }
+  const active = current.active || DEFAULT_ORG
+  return { ...current, active, onSwitch, onAddOrg: appStoreActions.openPluginsPage }
 }

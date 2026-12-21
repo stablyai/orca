@@ -2,6 +2,7 @@ import { listOrganisations } from './organisations.mjs'
 import { sampleMode } from './sample-mode.mjs'
 
 const REPAINT_MS = 5000
+const SAMPLE_ORGS = ['sample.example', 'sample.labs']
 
 /**
  * Org switching for the panels and the `organisation` status bar pill. Only names leave the worker.
@@ -9,11 +10,15 @@ const REPAINT_MS = 5000
  * @param {ReturnType<import('./engine.mjs').createEngineSource>} engine
  */
 export function registerOrganisationSwitcher(orca, engine) {
+  let sampleActive = SAMPLE_ORGS[0]
   async function view() {
+    if (await sampleMode(orca)) {
+      return { names: SAMPLE_ORGS, active: sampleActive, sample: true }
+    }
     return {
       names: (await listOrganisations(orca)).map((entry) => entry.name),
       active: (await engine.active())?.name ?? '',
-      sample: await sampleMode(orca)
+      sample: false
     }
   }
 
@@ -46,6 +51,10 @@ export function registerOrganisationSwitcher(orca, engine) {
   const repaint = () => void paint().catch(() => {})
 
   async function switchTo(name) {
+    if (await sampleMode(orca)) {
+      sampleActive = SAMPLE_ORGS.includes(name) ? name : sampleActive
+      return true
+    }
     const switched = await engine.switchTo(name)
     repaint()
     return switched
