@@ -26,6 +26,8 @@ export function pullRequest(entry) {
   return { label: `PR #${number}`, href }
 }
 
+const oneOf = (value, allowed) => (allowed.includes(text(value)) ? text(value) : null)
+
 function usageLabel(body) {
   const tokens = count(body.tokens)
   const cost = count(body.costUsd)
@@ -77,6 +79,9 @@ export function toTicketCard(row, rules) {
     needsHuman:
       (Array.isArray(body.humanGates) && body.humanGates.length > 0) ||
       waitsFor(body, rules.waiters),
-    canary: rules.canary?.test(row.id) ?? false
+    canary: rules.canary?.test(row.id) ?? false,
+    ci: oneOf(body.ci, ['passing', 'failing', 'pending']),
+    review: oneOf(body.review, ['approved', 'changes', 'pending']),
+    merged: body.merged === true
   }
 }

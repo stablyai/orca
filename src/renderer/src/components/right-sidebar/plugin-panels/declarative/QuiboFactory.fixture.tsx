@@ -8,7 +8,7 @@ import {
 import { useFactoryDefaultLanding } from '@/components/factory-page/use-factory-default-landing'
 import { Button } from '@/components/ui/button'
 import { PluginDeclarativeView } from '@/components/plugins/declarative/PluginDeclarativeView'
-import { MAIL, PANELS, PANEL_CONTENT, reviewTicket } from './quibo-factory.mocks'
+import { MAIL, PANELS, PANEL_CONTENT, PIPELINE, reviewTicket } from './quibo-factory.mocks'
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -68,7 +68,8 @@ const columns = Object.fromEntries(
         morePrs: id === 'DEMO-113' ? 1 : 0,
         reason: '',
         needsHuman: id === 'DEMO-110',
-        canary: false
+        canary: false,
+        ...PIPELINE[id]
       })
     )
   ])
@@ -281,6 +282,12 @@ export const board = defineFixture({
   interact: async (frame) => {
     await until(() => Boolean(frame.textContent?.includes('DEMO-115')))
   }
+})
+
+export const pipeline = defineFixture({
+  width: 1280,
+  render: () => <FactoryScreen />,
+  interact: (frame) => openTab(frame, 'Pipeline', 'DEMO-115')
 })
 
 export const org = defineFixture({
