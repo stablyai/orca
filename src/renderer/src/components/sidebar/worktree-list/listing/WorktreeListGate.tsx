@@ -16,6 +16,7 @@ import { WorktreeListShortcutKeyboard } from '../navigation/WorktreeListShortcut
 import { focusProjects } from '../navigation/focus-workspace-surface'
 import { watchHeldRename, watchSidebarInput } from '../navigation/watch-pending-sidebar-rename'
 import { useHeldWorkspaceRevealRequest } from '../navigation/use-workspace-reveal-body-redirect'
+import { LiveHostsTree } from '@/components/quibo-hosts/LiveHostsTree'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
 import { useSidebarListFilters } from './use-sidebar-list-filters'
 import { setVisibleWorktreeShortcutTargets } from './visible-worktrees'
@@ -262,6 +263,7 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
       {showLoading ? (
         <SidebarLoadingStatus section="workspaces" delayMs={showStartupLoading ? undefined : 350} />
       ) : null}
+      {visible ? <LiveHostsTree /> : null}
       <WorktreeListShortcutKeyboard
         onPendingFocus={waitingForFocus ? focusPendingProjects : undefined}
       >
