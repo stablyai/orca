@@ -10,7 +10,7 @@ type WriterDeletedSessions = {
   /** Session IDs of tombstones committed before this writer wrote any, read once on first use. */
   committed?: Set<string>
   /** Session ID to the keys of tombstones this writer wrote, checked in the asking transaction. */
-  written: Map<string, string[]>
+  written: Map<string, Set<string>>
 }
 const writers = new WeakMap<Database.Database, WriterDeletedSessions>()
 
@@ -30,9 +30,23 @@ export function journalDeletedSession(db: Database.Database, sessionId: string):
   if (sessions.committed.has(sessionId)) {
     return true
   }
-  // A rolled-back write leaves no row; a committed or still-open one does.
-  const exists = db.prepare('SELECT 1 FROM agent_session_store_meta WHERE key = ?')
-  return sessions.written.get(sessionId)?.some((key) => exists.get(key) !== undefined) ?? false
+  const keys = sessions.written.get(sessionId)
+  if (!keys) {
+    return false
+  }
+  // A rolled-back write may leave no row or another lineage's row, so ask the visible tombstone.
+  const read = db.prepare(
+    `SELECT CASE WHEN json_valid(value) THEN value -> '$.sessionIds' END AS ids
+    FROM agent_session_store_meta WHERE key = ?`
+  )
+  for (const key of keys) {
+    const ids = read.get(key)?.ids
+    const value: unknown = typeof ids === 'string' ? JSON.parse(ids) : null
+    if (isStringArray(value) && value.includes(sessionId)) {
+      return true
+    }
+  }
+  return false
 }
 
 export function writeDeletedChat(db: Database.Database, chat: DeletedChat): void {
@@ -43,16 +57,17 @@ export function writeDeletedChat(db: Database.Database, chat: DeletedChat): void
   )
   const { written } = writerSessions(db)
   for (const sessionId of chat.sessionIds) {
-    written.set(sessionId, [...(written.get(sessionId) ?? []), key])
+    const keys = written.get(sessionId) ?? new Set<string>()
+    written.set(sessionId, keys.add(key))
   }
 }
 
 // Only session IDs; tombstones this writer wrote may yet roll back, so they are checked by key.
 function readDeletedSessionIds(
   db: Database.Database,
-  written: ReadonlyMap<string, readonly string[]>
+  written: ReadonlyMap<string, ReadonlySet<string>>
 ): Set<string> {
-  const writtenKeys = new Set([...written.values()].flat())
+  const writtenKeys = new Set([...written.values()].flatMap((keys) => [...keys]))
   const ids = new Set<string>()
   for (const row of db
     .prepare(

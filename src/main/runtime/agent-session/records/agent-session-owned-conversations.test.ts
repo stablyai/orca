@@ -7,7 +7,13 @@ import {
   assertLegacyAiVaultResumeAllowed,
   findResumeOwnership
 } from '../../../ai-vault/structured-sessions/structured-session-ownership'
-import { writeDeletedChat } from '../../../native-chat/agent-session-journal/journal-deleted-chats'
+import { openJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
+import { runJournalTransaction } from '../../../native-chat/agent-session-journal/database/journal-database'
+import {
+  journalDeletedSession,
+  writeDeletedChat
+} from '../../../native-chat/agent-session-journal/journal-deleted-chats'
+import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { buildProviderSwitchHandoff } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
 import {
@@ -16,8 +22,11 @@ import {
   ownedLinks,
   releasedChat
 } from './agent-session-owned-conversations.test-fixture'
+import { writeAgentSessionOwnedConversations } from './agent-session-owned-conversations-table'
+import type { AgentSessionStoreCommand } from './agent-session-store-command'
 import {
   seedTestAgentSessionRecordStore,
+  storedTestAgentSessionRecord,
   withTestAgentSessionDatabase
 } from './agent-session-record-store-persistence.test-fixture'
 import {
@@ -228,5 +237,75 @@ describe('displaced conversation ownership', () => {
       displaced: true,
       key: { home: HOMES.claude }
     })
+  })
+
+  it('trusts only the committed tombstone after a rolled-back delete of a longer lineage', () => {
+    const { db } = openJournalDomainDatabase(join(tempDir(), 'domain.db'))
+    cleanup.push(() => db.close())
+    const save = db.prepare(
+      'INSERT INTO agent_session_records (session_id, record_json) VALUES (?, ?)'
+    )
+    const root = releasedChat('chat-root', 'claude', [], {
+      conversationCommand: {
+        command: 'clear',
+        phase: 'committed',
+        state: 'completed',
+        replacementSessionId: 'chat-child',
+        operationId: 'clear-root',
+        callerKey: 'c'
+      }
+    })
+    const child = releasedChat('chat-child', 'claude', ['child-1'])
+    for (const record of [root, child]) {
+      save.run(record.sessionId, JSON.stringify(storedTestAgentSessionRecord(record)))
+    }
+    const apply = (command: AgentSessionStoreCommand) =>
+      applyJournalWriterStoreEffect(db, {
+        kind: 'store',
+        mutation: { input: { kind: 'command', command } }
+      }).value
+    const forget = (sessionIds: string[]) =>
+      apply({
+        kind: 'forget-chat',
+        chatId: 'chat-root',
+        sessionIds,
+        conversations: [],
+        legacyTabIds: []
+      })
+    expect(() =>
+      runJournalTransaction(db, () => {
+        forget(['chat-root', 'chat-child'])
+        throw new Error('abort')
+      })
+    ).toThrow('abort')
+    const idle = {
+      kind: 'forget-idle',
+      sessionId: 'chat-child',
+      location: child.location,
+      idleBefore: NOW,
+      legacyTabIds: [],
+      tabless: true
+    } as const
+    expect(runJournalTransaction(db, () => apply(idle))).toBe(true)
+    expect(runJournalTransaction(db, () => forget(['chat-root']))).toBe(true)
+    const handoff = (nativeId: string, prior: string) =>
+      runJournalTransaction(db, () => {
+        db.prepare(
+          'INSERT OR REPLACE INTO agent_session_owned_conversations VALUES (?, ?, ?, NULL)'
+        ).run('claude', nativeId, prior)
+        return writeAgentSessionOwnedConversations(db, {
+          upsert: [],
+          upsertOverAbsent: [
+            { provider: 'claude', nativeId, sessionId: 'new-owner', accountHomeJson: null }
+          ],
+          removeBySessionIds: []
+        }).upsertOverAbsent.length
+      })
+    expect([
+      journalDeletedSession(db, 'chat-root'),
+      journalDeletedSession(db, 'chat-child'),
+      handoff('child-1', 'chat-child'),
+      handoff('root-1', 'chat-root')
+    ]).toEqual([true, false, 1, 0])
   })
 })
