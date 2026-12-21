@@ -14,6 +14,7 @@ import {
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { webviewRegistry } from '@/components/browser-pane/host-guest/webview-registry'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { installSetWindowSelectionSync } from './set-window-selection-sync'
@@ -86,7 +87,7 @@ function stubWindowIdentity(windowKey: string, windowKind: 'workspace' | 'tab' |
   })
 }
 
-describe('window selection preservation across local workspace migration', () => {
+describe('window selection across ownership changes', () => {
   const unsubs: (() => void)[] = []
 
   beforeEach(() => {
@@ -101,6 +102,137 @@ describe('window selection preservation across local workspace migration', () =>
     useAppStore.setState(initialStoreState, true)
     setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
     vi.unstubAllGlobals()
+  })
+
+  it('blurs the focused guest before clearing the last owned workspace', () => {
+    vi.stubGlobal('api', { ownership: { windowKey: 'main', windowKind: 'main' } })
+    const hostId = LOCAL_EXECUTION_HOST_ID
+    const moved = 'repo::/projects/moved'
+    useAppStore.setState({
+      workspaceSessionReady: true,
+      activeView: 'terminal',
+      activeWorktreeId: moved,
+      activeWorkspaceKey: worktreeWorkspaceKey(moved),
+      activeWorkspaceExecutionHostId: hostId,
+      worktreesByRepo: { repo: [makeWorktree(moved, 'repo')] }
+    })
+    installWindowOwnershipSelectionSync(unsubs)
+    const guest = document.createElement('webview')
+    const isWebview = (element: HTMLElement): element is Electron.WebviewTag =>
+      element.localName === 'webview'
+    if (!isWebview(guest)) {
+      throw new Error('Expected a webview guest')
+    }
+    guest.tabIndex = 0
+    document.body.append(guest)
+    webviewRegistry.set('moved', guest)
+    unsubs.push(() => {
+      webviewRegistry.delete('moved')
+      guest.remove()
+    })
+    guest.focus()
+    let selectionAtBlur: string | null = null
+    guest.addEventListener('blur', () => {
+      selectionAtBlur = useAppStore.getState().activeWorktreeId
+    })
+    setWindowOwnershipSnapshot(
+      { claims: [], ownerByWorkspace: { [workspaceIdentityOf(hostId, moved)]: 'other' } },
+      { hydrated: true }
+    )
+    expect([selectionAtBlur, useAppStore.getState().activeWorktreeId]).toEqual([moved, null])
+  })
+
+  it.each(['away', 'retired'])('skips the %s checkout after Tasks', async (status) => {
+    stubWindowIdentity('main', 'main')
+    const hostId = LOCAL_EXECUTION_HOST_ID
+    const moved = 'repo::/projects/moved'
+    const sibling = 'repo::/projects/sibling'
+    useAppStore.setState({
+      workspaceSessionReady: true,
+      activeView: 'terminal',
+      activeWorktreeId: moved,
+      activeWorkspaceKey: worktreeWorkspaceKey(moved),
+      activeWorkspaceExecutionHostId: hostId,
+      worktreesByRepo: { repo: [makeWorktree(moved, 'repo'), makeWorktree(sibling, 'repo')] }
+    })
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+    installWindowOwnershipSelectionSync(unsubs)
+    const selection = () => {
+      const state = useAppStore.getState()
+      return [
+        state.activeView,
+        state.activeWorktreeId,
+        state.activeWorkspaceKey,
+        state.activeWorkspaceExecutionHostId
+      ]
+    }
+    useAppStore.getState().setActiveView('tasks')
+    setWindowOwnershipSnapshot(
+      {
+        claims: [
+          { windowKey: 'other', claims: [{ kind: 'workspace', hostId, workspaceKey: moved }] }
+        ],
+        ownerByWorkspace: { [workspaceIdentityOf(hostId, moved)]: 'other' }
+      },
+      { hydrated: true }
+    )
+    const onPage = selection()
+    if (status === 'retired') {
+      const retired: Worktree = {
+        ...makeWorktree(moved, 'repo'),
+        removing: true,
+        removalRecorded: true
+      }
+      useAppStore.setState({
+        worktreesByRepo: { repo: [retired, makeWorktree(sibling, 'repo')] }
+      })
+      setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+    }
+    useAppStore.getState().closeTaskPage()
+    await Promise.resolve()
+    expect([onPage, selection()]).toEqual([
+      ['tasks', null, null, null],
+      ['terminal', sibling, worktreeWorkspaceKey(sibling), hostId]
+    ])
+  })
+
+  it('restores a returned folder by its upgraded worktree id after Tasks', async () => {
+    stubWindowIdentity('main', 'main')
+    const hostId = LOCAL_EXECUTION_HOST_ID
+    useAppStore.setState({
+      workspaceSessionReady: true,
+      activeView: 'tasks',
+      activeWorktreeId: OLD_FOLDER_KEY,
+      activeWorkspaceKey: OLD_FOLDER_KEY,
+      activeWorkspaceExecutionHostId: hostId,
+      folderWorkspaces: [makeFolderWorkspace(FOLDER_ID)]
+    })
+    setWindowOwnershipSnapshot(
+      { claims: [], ownerByWorkspace: { [workspaceIdentityOf(hostId, OLD_FOLDER_KEY)]: 'other' } },
+      { hydrated: true }
+    )
+    installWindowOwnershipSelectionSync(unsubs)
+    useAppStore.setState({
+      folderWorkspaces: [],
+      worktreesByRepo: {
+        'repo-sibling': [makeWorktree(SIBLING_WORKTREE_KEY, 'repo-sibling')],
+        'repo-anchor': [makeWorktree(NEW_WORKTREE_KEY, 'repo-anchor')]
+      },
+      lastVisitedAtByWorktreeId: { [SIBLING_WORKTREE_KEY]: 100 }
+    })
+    setWindowOwnershipSnapshot(
+      {
+        claims: [],
+        ownerByWorkspace: { [workspaceIdentityOf(hostId, NEW_WORKTREE_KEY)]: 'other' },
+        migratedLocalWorktreeIds: [[OLD_FOLDER_KEY, NEW_WORKTREE_KEY]]
+      },
+      { hydrated: true }
+    )
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+    useAppStore.getState().closeTaskPage()
+    await Promise.resolve()
+    expect(useAppStore.getState().activeWorktreeId).toBe(NEW_WORKTREE_KEY)
   })
 
   it('keeps active selection on the upgraded workspace (not null and not a second claimed sibling) while catalog refresh is still pending behind a held profile flush', () => {

@@ -1,4 +1,7 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { buildLocalWorkspaceIdMigrationMap } from '../../../../shared/window-ownership/window-claim-workspace-migration'
 import { workspaceKeyOfRow } from '../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -7,15 +10,18 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 
-/** Rekey this window's active local workspace selection from an ownership migration broadcast before ownership reconciliation runs. */
+/** Rekey active and deferred local selections before ownership reconciliation. */
 export function rekeyActiveSelectionForMigratedLocalWorktrees(
-  migratedLocalWorktreeIds:
-    | readonly (readonly [string, string])[]
-    | undefined = getWindowOwnershipSnapshot().migratedLocalWorktreeIds
+  deferred?: { id: string; hostId: ExecutionHostId } | null
 ): boolean {
-  const oldToNew = buildLocalWorkspaceIdMigrationMap(migratedLocalWorktreeIds)
+  const oldToNew = buildLocalWorkspaceIdMigrationMap(
+    getWindowOwnershipSnapshot().migratedLocalWorktreeIds
+  )
   if (oldToNew.size === 0) {
     return false
+  }
+  if (deferred?.hostId === LOCAL_EXECUTION_HOST_ID) {
+    deferred.id = oldToNew.get(deferred.id) ?? deferred.id
   }
   const state = useAppStore.getState()
   const activeId = state.activeWorktreeId
