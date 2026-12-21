@@ -6,7 +6,6 @@ import type { RuntimeDesktopSurface } from '../runtime/construction/runtime-desk
 import { electronRendererWindows } from './electron-renderer-windows'
 import { translateMain } from '../i18n/main-i18n'
 import { encodeRepoIconPng } from './electron-repo-icon-png'
-import { fetchWithElectronManualRedirects } from './electron-manual-redirect-fetch'
 import { electronBrowserTabFaviconFetch } from './electron-browser-tab-favicon-fetch'
 import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
 import {
@@ -15,15 +14,18 @@ import {
 } from './electron-notification-chosen-sound'
 import { retainNotificationUntilRelease } from '../ipc/notifications/native-notification-lifecycle'
 import {
-  type NotificationClickRoute,
+  type OwnerNoticeClickTarget,
   openNotificationClickRoute,
-  resolveChatNoticeClickRoute
+  resolveOwnerNoticeClickTarget
 } from '../ipc/notifications/notification-click-route'
+import { routeBotOpenInMain } from '../window/ownership/bot-open-routing'
 
-function openOnClick(notification: Notification, route: NotificationClickRoute): void {
+function openOnClick(notification: Notification, target: OwnerNoticeClickTarget): void {
   const click = (): void => {
     release()
-    openNotificationClickRoute(route)
+    void (target.kind === 'bot'
+      ? routeBotOpenInMain(target.request)
+      : openNotificationClickRoute(target.route))
   }
   // Retained so the click listener outlives garbage collection until the banner leaves.
   const release = retainNotificationUntilRelease(notification, () => {
@@ -37,15 +39,15 @@ function openOnClick(notification: Notification, route: NotificationClickRoute):
 export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   translateNotification: translateMain,
   isAwayForMobileNotifications: () => readDesktopAwayState(powerMonitor),
-  showNotification: ({ title, body, sound, worktreeId, paneKey }) => {
+  showNotification: ({ title, body, sound, worktreeId, paneKey, botId }) => {
     if (!Notification.isSupported()) {
       return false
     }
-    const clickRoute = resolveChatNoticeClickRoute(worktreeId, paneKey)
+    const clickTarget = resolveOwnerNoticeClickTarget({ worktreeId, paneKey, botId })
     const show = ({ silent, play }: ChosenNotificationSound): void => {
       const notification = new Notification({ title, body, silent })
-      if (clickRoute) {
-        openOnClick(notification, clickRoute)
+      if (clickTarget) {
+        openOnClick(notification, clickTarget)
       }
       showDesktopNotification(notification)
       play?.()
@@ -87,6 +89,5 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   },
   // Phone icons (repo icons, browser tab favicons) are fetched and shrunk to data URLs here.
   encodeRepoIconPng,
-  fetchRepoIcon: (url, init) => fetchWithElectronManualRedirects(url, init),
   browserTabFaviconFetch: electronBrowserTabFaviconFetch
 }

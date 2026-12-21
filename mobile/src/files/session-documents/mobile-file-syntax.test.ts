@@ -7,7 +7,7 @@ import {
   createMobileFilePreviewDocument,
   PREVIEW_HIGHLIGHT_BLOCK_LINES
 } from '../preview/mobile-file-preview-syntax'
-import { highlightMobileCode } from './mobile-file-syntax'
+import { highlightMobileCode, resolveMobileSyntaxLanguage } from './mobile-file-syntax'
 import {
   clipMobileCodeLineSegments,
   computeExpandedCodeColumns,
@@ -17,6 +17,33 @@ import {
 } from './mobile-code-line-display'
 
 describe('mobile file syntax highlighting and display clipping', () => {
+  it.each([
+    ['View.m', '@interface Foo : NSObject\n@end\n', { text: '@interface', kind: 'keyword' }],
+    [
+      'App.vue',
+      '<template><div class="card"></div></template>\n',
+      { text: '"card"', kind: 'string' }
+    ],
+    ['Card.svelte', '<div class="card"></div>\n', { text: '"card"', kind: 'string' }],
+    ['Page.astro', '<div class="card"></div>\n', { text: '"card"', kind: 'string' }],
+    ['Index.cshtml', '<div class="card"></div>\n', { text: '"card"', kind: 'string' }],
+    ['row.hbs', '<div class="card"></div>\n', { text: '"card"', kind: 'string' }],
+    ['page.liquid', '<div class="card"></div>\n', { text: '"card"', kind: 'string' }],
+    ['base.twig', '<div class="card"></div>\n', { text: '"card"', kind: 'string' }],
+    ['Index.ets', 'export const count: number = 1\n', { text: 'export', kind: 'keyword' }],
+    ['types.d.ets', 'export type Name = string\n', { text: 'export', kind: 'keyword' }],
+    ['page.j2', '<div class="card">{{ name }}</div>\n', { text: '"card"', kind: 'string' }],
+    ['page.jinja', '<div class="card">{{ name }}</div>\n', { text: '"card"', kind: 'string' }],
+    ['page.jinja2', '<div class="card">{{ name }}</div>\n', { text: '"card"', kind: 'string' }],
+    ['Dockerfile', '# base\nRUN echo "ready"\n', { text: '# base', kind: 'comment' }],
+    ['Dockerfile.dev', '# base\nRUN echo "ready"\n', { text: '# base', kind: 'comment' }]
+  ] as const)('highlights %s', (filePath, source, token) => {
+    const result = highlightMobileCode(source, resolveMobileSyntaxLanguage(filePath))
+    expect(result.highlighted).toBe(true)
+    expect(result.segments.map((segment) => segment.text).join('')).toBe(source)
+    expect(result.segments).toContainEqual(token)
+  })
+
   it('preserves prefix highlighting up to a newline boundary when a file exceeds the segment budget', () => {
     const denseTs = Array.from(
       { length: 1_200 },

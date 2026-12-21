@@ -7,6 +7,10 @@ import { readdir, readFile, readlink, realpath, stat } from 'node:fs/promises'
 // posix: /proc paths are Linux-only, and tests run this matcher on every host.
 import { posix } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
+import {
+  FD_CLOSING_EXEC_ARGS,
+  resolveLinuxFdClosingExec
+} from '../../daemon/launch/daemon-fd-closing-exec'
 import { resolveAppImageRuntimeIdentity } from '../../updater/linux-package/appimage-runtime-identity'
 
 // Chromium children and Node helpers exit within ms of main; 10s bounds a wedged one's mount hold.
@@ -181,6 +185,7 @@ export function installAppImageMountExit(): Promise<void> {
   let ownMount: boolean | null = null
   let keepaliveFd: number | null = null
   let sessionId: string | null = null
+  let fdClosingExec: string | undefined
 
   const onExit = (): void => {
     if (ownMount === false) {
@@ -223,20 +228,28 @@ export function installAppImageMountExit(): Promise<void> {
       return
     }
     try {
+      // Move the keepalive pipe off stdin before running the loop so nothing can read from it.
+      const script = fdClosingExec
+        ? `exec 3<&0 </dev/null\n${MOUNT_KEEPALIVE_SCRIPT}`
+        : MOUNT_KEEPALIVE_SCRIPT
+      const shArgs = [
+        '-c',
+        script,
+        'orca-appimage-mount-keepalive',
+        String(HELPER_EXIT_DEADLINE_TICKS),
+        ...helpers
+      ]
       const watcher = spawnProcess({
-        program: '/bin/sh',
-        args: [
-          '-c',
-          MOUNT_KEEPALIVE_SCRIPT,
-          'orca-appimage-mount-keepalive',
-          String(HELPER_EXIT_DEADLINE_TICKS),
-          ...helpers
-        ],
+        program: fdClosingExec ?? '/bin/sh',
+        args: fdClosingExec ? [...FD_CLOSING_EXEC_ARGS, '/bin/sh', ...shArgs] : shArgs,
         cwd: '/',
         // AppRun points PATH and LD_LIBRARY_PATH into the mount this watcher must not depend on.
         env: { PATH: '/usr/bin:/bin' },
         detached: true,
-        stdio: ['ignore', 'ignore', 'ignore', keepaliveFd]
+        // Keepalive pipe on fd 0 when wrapped so --exec-without-inherited-fds closes all fds >= 3.
+        stdio: fdClosingExec
+          ? [keepaliveFd, 'ignore', 'ignore']
+          : ['ignore', 'ignore', 'ignore', keepaliveFd]
       })
       watcher.once('error', () => {})
       watcher.unref()
@@ -253,9 +266,10 @@ export function installAppImageMountExit(): Promise<void> {
       process.off('exit', onExit)
       return
     }
-    ;[keepaliveFd, sessionId] = await Promise.all([
+    ;[keepaliveFd, sessionId, fdClosingExec] = await Promise.all([
       findKeepaliveFd(identity.appImagePath).catch(() => null),
-      readSelfSessionId()
+      readSelfSessionId(),
+      resolveLinuxFdClosingExec().catch(() => undefined)
     ])
   })()
 }

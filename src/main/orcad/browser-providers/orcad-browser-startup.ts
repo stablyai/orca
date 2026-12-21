@@ -44,9 +44,19 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
             const engine = (commands ??= provider.factory(host))
             return explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
           }
+          const getDefaultProfile = () =>
+            engineAvailable() && provider?.getEngineDefaultProfileId
+              ? provider.getEngineDefaultProfileId()
+              : Promise.resolve(null)
           return (
-            orcadClientPageCommand(host, property, forward, engineAvailable, engineCanStream) ??
-            ((...args: unknown[]) => forward(args))
+            orcadClientPageCommand(
+              host,
+              property,
+              forward,
+              engineAvailable,
+              engineCanStream,
+              getDefaultProfile
+            ) ?? ((...args: unknown[]) => forward(args))
           )
         }
       })
@@ -54,7 +64,22 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
     {
       supportsEngineCapability: (capability) =>
         provider?.supportsEngineCapability?.(capability) === true,
-      listEngineSessionTabs: (worktreeId) => provider?.listEngineSessionTabs?.(worktreeId) ?? [],
+      listEngineSessionTabs: (worktreeId) =>
+        !controller.signal.aborted && provider?.listEngineSessionTabs
+          ? provider.listEngineSessionTabs(worktreeId)
+          : [],
+      createEngineSessionTabsReader: () => {
+        const activeProvider = provider
+        if (controller.signal.aborted || !activeProvider) {
+          return () => []
+        }
+        if (activeProvider.createEngineSessionTabsReader) {
+          return activeProvider.createEngineSessionTabsReader()
+        }
+        return activeProvider.listEngineSessionTabs && activeProvider.isAvailable()
+          ? (worktreeId) => activeProvider.listEngineSessionTabs!(worktreeId)
+          : () => []
+      },
       identity: () => provider?.identity?.() ?? null,
       headless: true,
       clientHostingWithoutEngine: true,

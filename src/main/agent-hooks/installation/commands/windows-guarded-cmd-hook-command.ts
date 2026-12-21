@@ -10,46 +10,41 @@ const SAFE_ORCA_MANAGED_WINDOWS_CMD_PATH =
   /^[A-Za-z]:\\(?:[A-Za-z0-9_.~-]+\\)*\.orca\\agent-hooks\\[A-Za-z0-9_.~-]+$/i
 const ORCA_AGENT_HOOKS_SEGMENT = /(?:^|[\\/])\.orca[\\/]agent-hooks[\\/][^\\/\s"']+$/i
 
-const GUARDED_CMD_PATTERN =
-  /^([^\s;&|<>\r\n"']+)\s+\/d\s+\/v:off\s+\/c\s+if exist ([^\s;&|<>\r\n"'()^%!]+) \(call ([^\s;&|<>\r\n"'()^%!]+) 2\^>nul \^\|\^\| exit \/b 0\)(?: else \(echo \{\}\))?$/i
 // Quoted form from #56312: still Orca-owned, but always repaired (see the builder below).
-const LEGACY_QUOTED_GUARDED_CMD_PATTERN =
+const GUARDED_CMD_PATTERN =
   /^([^\s;&|<>\r\n"']+)\s+\/d\s+\/v:off\s+\/c\s+"if exist ([^\s;&|<>\r\n"'()^%!]+) \(call ([^\s;&|<>\r\n"'()^%!]+) 2>nul \|\| exit \/b 0\)(?: else \(echo \{\}\))?"$/i
+const UNQUOTED_GUARDED_CMD_PATTERN =
+  /^([^\s;&|<>\r\n"']+)\s+\/d\s+\/v:off\s+\/c\s+if exist ([^\s;&|<>\r\n"'()^%!]+) \(call ([^\s;&|<>\r\n"'()^%!]+) 2\^>nul \^\|\^\| exit \/b 0\)(?: else \(echo \{\}\))?$/i
 
 const ENCODED_POWERSHELL_PAYLOAD = /-EncodedCommand\s+([A-Za-z0-9+/=]+)"?$/i
-
 const SAFE_ARGV_PATH = /^[A-Za-z]:\\(?:[^\\/"'%&|^()<>!;,=\p{Cc}]+\\)*[^\\/"'%&|^()<>!;,=\p{Cc}]+$/u
-const SAFE_FWD_CMD_EXE = /^[A-Za-z]:\/(?:[A-Za-z0-9_.~-]+\/)*System32\/cmd\.exe$/i
-const SAFE_ORCA_ARGV_PATH =
-  /^[A-Za-z]:\\(?:[^\\/"'%&|^()<>!;,=\p{Cc}]+\\)*\.orca\\agent-hooks\\[^\\/"'%&|^()<>!;,=\p{Cc}]+$/iu
 const SAFE_CMD_ARG = /^[A-Za-z0-9_.-]+$/
-const CURSOR_PROMPT_FB = '{"continue":true}'
-const CURSOR_PROMPT_SUFFIX = '\\cursor-before-submit-prompt-hook.cmd'
-const PANE_CHECK = `if not defined ORCA_PANE_KEY if not defined ${ORCA_SCRUB_SAFE_PANE_ENV}`
-const PATH_TOK = '([^\\s;&|<>\\r\\n"\'()^%!]+)'
-const ARGV_TOK = "'([^'\"%&|^()<>!;,=\\r\\n]+)'"
-const FB_TOK = '(\\{\\}|\\{"continue":true\\})'
-const EXE_PRE = '([^\\s;&|<>\\r\\n"\']+)\\s+\\/d\\s+\\/v:off\\s+\\/c\\s+'
-const mkPaneRe = (p: string, q: string, a: string, g: string, o: string, path: string) =>
+const SAFE_WINDOWS_CMD_EXE_FORWARD_PATH = /^[A-Za-z]:\/(?:[A-Za-z0-9_.~-]+\/)*System32\/cmd\.exe$/i
+const SAFE_ORCA_MANAGED_WINDOWS_ARGV_PATH =
+  /^[A-Za-z]:\\(?:[^\\/"'%&|^()<>!;,=\p{Cc}]+\\)*\.orca\\agent-hooks\\[^\\/"'%&|^()<>!;,=\p{Cc}]+$/iu
+const CURSOR_PROMPT_FALLBACK = '{"continue":true}'
+const CURSOR_PROMPT_WRAPPER_SUFFIX = '\\cursor-before-submit-prompt-hook.cmd'
+const PANE_CHECK_SOURCE = `if not defined ORCA_PANE_KEY if not defined ${ORCA_SCRUB_SAFE_PANE_ENV}`
+const PATH_TOKEN = '([^\\s;&|<>\\r\\n"\'()^%!]+)'
+const ARGV_PATH_TOKEN = "'([^'\"%&|^()<>!;,=\\r\\n]+)'"
+const FALLBACK_TOKEN = '(\\{\\}|\\{"continue":true\\})'
+const EXE_PREFIX = '([^\\s;&|<>\\r\\n"\']+)\\s+\\/d\\s+\\/v:off\\s+\\/c\\s+'
+const SN_EXE = '([^\\s;&|<>\\r\\n"\']+)\\s+\\/d\\/v:off\\/c\\s+'
+const ARGV_EXE = "'([^\\s;&|<>\\r\\n\"']+)'\\s+\\/d\\s+\\/v:off\\s+\\/c\\s+"
+
+const buildPanePattern = (p: string, q: string, a: string, g: string, o: string, path: string) =>
   new RegExp(
-    `^${p}${q}\\(${PANE_CHECK} (?:exit 0|\\(echo ${FB_TOK}${a} exit 0\\))\\) ${a} if exist ${path} \\(call ${path}(?:\\s+([A-Za-z0-9_.-]+))? 2${g}nul ${o} exit /b 0\\)(?: else \\(echo ${FB_TOK}\\))?${q}$`,
+    `^${p}${q}\\(${PANE_CHECK_SOURCE} (?:exit 0|\\(echo ${FALLBACK_TOKEN}${a} exit 0\\))\\) ${a} if exist ${path} \\(call ${path}(?:\\s+([A-Za-z0-9_.-]+))? 2${g}nul ${o} exit /b 0\\)(?: else \\(echo ${FALLBACK_TOKEN}\\))?${q}$`,
     'i'
   )
-const ARGV_PRE = "'([^\\s;&|<>\\r\\n\"']+)'\\s+\\/d\\s+\\/v:off\\s+\\/c\\s+"
-const SN_PRE = '([^\\s;&|<>\\r\\n"\']+)\\s+\\/d\\/v:off\\/c\\s+'
-const PANE_PATTERNS: readonly [WindowsGuardedCmdQuoting, RegExp][] = [
-  ['unquoted', mkPaneRe(EXE_PRE, '', '\\^&', '\\^>', '\\^\\|\\^\\|', PATH_TOK)],
-  ['quoted', mkPaneRe(EXE_PRE, '"', '&', '>', '\\|\\|', PATH_TOK)],
-  ['shell-neutral', mkPaneRe(SN_PRE, '"', '&', '>', '\\|\\|', PATH_TOK)],
-  ['argv', mkPaneRe(ARGV_PRE, '', '&', '>', '\\|\\|', ARGV_TOK)],
-  ['cmd-inline', mkPaneRe('()', '', '&', '>', '\\|\\|', PATH_TOK)]
-]
+
 export type WindowsGuardedCmdQuoting =
   | 'unquoted'
   | 'quoted'
   | 'shell-neutral'
   | 'argv'
   | 'cmd-inline'
+
 export type ParsedWindowsGuardedCmd = {
   scriptPath: string
   args: string[]
@@ -57,15 +52,27 @@ export type ParsedWindowsGuardedCmd = {
   hasPaneGuard: boolean
 }
 
+const PANE_GUARDED_PATTERNS: readonly [WindowsGuardedCmdQuoting, RegExp][] = [
+  ['unquoted', buildPanePattern(EXE_PREFIX, '', '\\^&', '\\^>', '\\^\\|\\^\\|', PATH_TOKEN)],
+  ['quoted', buildPanePattern(EXE_PREFIX, '"', '&', '>', '\\|\\|', PATH_TOKEN)],
+  ['shell-neutral', buildPanePattern(SN_EXE, '"', '&', '>', '\\|\\|', PATH_TOKEN)],
+  ['argv', buildPanePattern(ARGV_EXE, '', '&', '>', '\\|\\|', ARGV_PATH_TOKEN)],
+  ['cmd-inline', buildPanePattern('()', '', '&', '>', '\\|\\|', PATH_TOKEN)]
+]
+
 function resolveSafeWindowsCmdExe(env: NodeJS.ProcessEnv = process.env): string | null {
   const candidate = getSystem32ExePath('cmd.exe', env)
   return SAFE_WINDOWS_CMD_EXE_PATH.test(candidate) ? candidate : null
 }
 
-const isPromptFb = (q: WindowsGuardedCmdQuoting, p: string, fb: string) =>
+const isAllowedNonEmptyJsonFallback = (
+  q: WindowsGuardedCmdQuoting,
+  p: string,
+  fb: string
+): boolean =>
   (q === 'quoted' || q === 'cmd-inline') &&
-  fb === CURSOR_PROMPT_FB &&
-  p.toLowerCase().endsWith(CURSOR_PROMPT_SUFFIX)
+  fb === CURSOR_PROMPT_FALLBACK &&
+  p.toLowerCase().endsWith(CURSOR_PROMPT_WRAPPER_SUFFIX)
 
 export type CmdGuardOptions = {
   args?: readonly string[]
@@ -95,7 +102,11 @@ const resolveCmdFb = (q: WindowsGuardedCmdQuoting, p: string, o: CmdGuardOptions
   if (f === undefined) {
     return o.fallbackJsonObject ? '{}' : undefined
   }
-  return f === '{}' || isPromptFb(q, p, f) ? f : o.allowJsonObjectFallback ? '{}' : null
+  return f === '{}' || isAllowedNonEmptyJsonFallback(q, p, f)
+    ? f
+    : o.allowJsonObjectFallback
+      ? '{}'
+      : null
 }
 
 /** Wraps a cmd-safe drive-letter `.cmd`/`.exe` path in a pane-and-existence guard. */
@@ -119,13 +130,13 @@ export function buildWindowsGuardedCmdHookCommand(
   }
   const exe = resolveSafeWindowsCmdExe(options.env)
   const uExit = cmdFb ? `(echo ${cmdFb}^& exit 0)` : 'exit 0'
-  const uIn = `(${PANE_CHECK} ${uExit}) ^& if exist ${scriptPath} (call ${target} 2^>nul ^|^| exit /b 0)${els}`
+  const uIn = `(${PANE_CHECK_SOURCE} ${uExit}) ^& if exist ${scriptPath} (call ${target} 2^>nul ^|^| exit /b 0)${els}`
   return exe ? fmtCmd(exe, q, inner, uIn) : null
 }
 
 /** Prefixes a PowerShell fallback with an outer `cmd.exe` pane guard so non-pane calls never spawn PowerShell. */
 export const buildCmdInlinePaneGuardPrefix = (fb?: string): string =>
-  `(${PANE_CHECK} ${fb === '{}' || fb === CURSOR_PROMPT_FB ? `(echo ${fb}& exit 0)` : 'exit 0'}) & `
+  `(${PANE_CHECK_SOURCE} ${fb === '{}' || fb === CURSOR_PROMPT_FALLBACK ? `(echo ${fb}& exit 0)` : 'exit 0'}) & `
 
 /** Registers a fail-open Windows batch hook command with encoded PowerShell fallback for unsafe paths. */
 export function wrapWindowsGuardedBatchHookCommand(
@@ -160,42 +171,51 @@ export function wrapWindowsGuardedBatchHookCommand(
   if (!exe || (fb !== undefined && fb !== '{}') || !enc.toLowerCase().startsWith(psPre)) {
     return enc
   }
-  const uIn = `(${PANE_CHECK} ${fb ? `(echo ${fb}^& exit 0)` : 'exit 0'}) ^& ${enc}`
+  const uIn = `(${PANE_CHECK_SOURCE} ${fb ? `(echo ${fb}^& exit 0)` : 'exit 0'}) ^& ${enc}`
   return fmtCmd(exe, q, `${buildCmdInlinePaneGuardPrefix(fb)}${enc}`, uIn)
 }
 
 function matchGuardedCmdScriptPath(command: string, pattern: RegExp): string | null {
-  const m = command.match(pattern)
-  return m &&
-    SAFE_WINDOWS_CMD_EXE_PATH.test(m[1]) &&
-    m[2] === m[3] &&
-    SAFE_ORCA_MANAGED_WINDOWS_CMD_PATH.test(m[2])
-    ? m[2]
-    : null
-}
-
-function matchPaneCmd(
-  cmd: string,
-  re: RegExp,
-  q: WindowsGuardedCmdQuoting
-): ParsedWindowsGuardedCmd | null {
-  const m = cmd.match(re)
-  if (!m) {
+  const match = command.match(pattern)
+  if (!match) {
     return null
   }
-  const [, exe, paneFb, checkPath, callPath, arg, elseFb] = m
-  const exeRe = q === 'shell-neutral' ? SAFE_FWD_CMD_EXE : SAFE_WINDOWS_CMD_EXE_PATH
-  const pathRe = q === 'argv' ? SAFE_ORCA_ARGV_PATH : SAFE_ORCA_MANAGED_WINDOWS_CMD_PATH
+  const [, cmdExe, checkPath, callPath] = match
+  if (
+    !SAFE_WINDOWS_CMD_EXE_PATH.test(cmdExe) ||
+    checkPath !== callPath ||
+    !SAFE_ORCA_MANAGED_WINDOWS_CMD_PATH.test(checkPath)
+  ) {
+    return null
+  }
+  return checkPath
+}
+
+function matchPaneGuardedCmd(
+  command: string,
+  pattern: RegExp,
+  quoting: WindowsGuardedCmdQuoting
+): ParsedWindowsGuardedCmd | null {
+  const match = command.match(pattern)
+  if (!match) {
+    return null
+  }
+  const [, cmdExe, paneFb, checkPath, callPath, arg, elseFb] = match
+  const exeRe =
+    quoting === 'shell-neutral' ? SAFE_WINDOWS_CMD_EXE_FORWARD_PATH : SAFE_WINDOWS_CMD_EXE_PATH
+  const pathRe =
+    quoting === 'argv' ? SAFE_ORCA_MANAGED_WINDOWS_ARGV_PATH : SAFE_ORCA_MANAGED_WINDOWS_CMD_PATH
+  const isPrompt = checkPath.toLowerCase().endsWith(CURSOR_PROMPT_WRAPPER_SUFFIX)
   const fbOk =
     paneFb === elseFb &&
-    (checkPath.toLowerCase().endsWith(CURSOR_PROMPT_SUFFIX)
-      ? isPromptFb(q, checkPath, paneFb ?? '')
+    (isPrompt
+      ? isAllowedNonEmptyJsonFallback(quoting, checkPath, paneFb ?? '')
       : paneFb === undefined || paneFb === '{}')
-  return (q === 'cmd-inline' ? exe === '' : exeRe.test(exe)) &&
+  return (quoting === 'cmd-inline' ? cmdExe === '' : exeRe.test(cmdExe)) &&
     fbOk &&
     checkPath === callPath &&
     pathRe.test(checkPath)
-    ? { scriptPath: checkPath, args: arg ? [arg] : [], quoting: q, hasPaneGuard: true }
+    ? { scriptPath: checkPath, args: arg ? [arg] : [], quoting, hasPaneGuard: true }
     : null
 }
 
@@ -203,17 +223,23 @@ function matchPaneCmd(
 export function parseWindowsGuardedCmdHookCommandDetails(
   command: string
 ): ParsedWindowsGuardedCmd | null {
-  const t = command.trim()
-  const pane = PANE_PATTERNS.map(([q, re]) => matchPaneCmd(t, re, q)).find(Boolean)
-  if (pane) {
-    return pane
+  const trimmed = command.trim()
+  for (const [quoting, pattern] of PANE_GUARDED_PATTERNS) {
+    const parsed = matchPaneGuardedCmd(trimmed, pattern, quoting)
+    if (parsed !== null) {
+      return parsed
+    }
   }
-  const u = matchGuardedCmdScriptPath(t, GUARDED_CMD_PATTERN)
-  const q = u ? null : matchGuardedCmdScriptPath(t, LEGACY_QUOTED_GUARDED_CMD_PATTERN)
-  const sp = u ?? q
-  return sp
-    ? { scriptPath: sp, args: [], quoting: u ? 'unquoted' : 'quoted', hasPaneGuard: false }
-    : null
+  for (const [quoting, pattern] of [
+    ['unquoted', UNQUOTED_GUARDED_CMD_PATTERN],
+    ['quoted', GUARDED_CMD_PATTERN]
+  ] as const) {
+    const path = matchGuardedCmdScriptPath(trimmed, pattern)
+    if (path !== null) {
+      return { scriptPath: path, args: [], quoting, hasPaneGuard: false }
+    }
+  }
+  return null
 }
 
 /** Recovers the guarded script path only when the entire command is Orca's guarded cmd wrapper. */

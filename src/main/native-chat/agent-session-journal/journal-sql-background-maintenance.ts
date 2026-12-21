@@ -21,7 +21,6 @@ export class JournalSqlBackgroundMaintenance {
   private discover = false
   private sweep = false
   private periodic = false
-  private reclaim = 0
   /** Resumed when compressed writes turn back on. */
   readonly storedOutput = new JournalStoredOutputPass()
   private readonly derivedJsonCleanup = new JournalDerivedJsonCleanupPass()
@@ -85,7 +84,6 @@ export class JournalSqlBackgroundMaintenance {
       this.periodic = true
       // Conversion a storage backoff stopped resumes once it ends, without comparing chats again.
       this.resume ||= this.conversions.resumed()
-      this.reclaim = 1024
       this.wake.abort()
       this.wake = new AbortController()
       this.armPeriodic()
@@ -109,6 +107,10 @@ export class JournalSqlBackgroundMaintenance {
     this.stopped.abort()
     clearTimeout(this.timer)
     this.timer = undefined
+  }
+
+  get active(): boolean {
+    return this.running !== undefined
   }
 
   async settled(): Promise<void> {
@@ -154,25 +156,28 @@ export class JournalSqlBackgroundMaintenance {
   private async runOrdinaryWork(): Promise<void> {
     if (this.periodic && !this.stopped.signal.aborted) {
       this.periodic = false
-      this.idleGate.syncMutationGeneration(this.writer.mutationGeneration)
-      if (this.idleGate.needsSweep) {
-        this.sweep = true
-      }
+      const generation = this.writer.mutationGeneration
+      this.idleGate.syncMutationGeneration(generation)
+      let periodicSweep = this.idleGate.needsSweep
       try {
-        await this.idleGate.runCompactionIfDue(
+        const empty = await this.idleGate.runPeriodicPages(
           this.writer,
-          (op) => this.pages(op),
+          (op, limit, onPage) => this.pages(op, limit, onPage),
           () => this.stopped.signal.aborted
         )
-        if (this.idleGate.needsReclaim && this.reclaim > 0) {
-          this.idleGate.recordReclaim(await this.pages({ kind: 'page-reclaim' }, this.reclaim))
-        }
         await this.storedOutput.tick(this)
         await this.derivedJsonCleanup.tick((page, limit) => this.pages(page, limit))
+        // Reuse the writer's empty snapshot only for this tick, with no intervening writes.
+        const unchanged = generation !== undefined && generation === this.writer.mutationGeneration
+        if (empty && unchanged && this.retiredThrough === null) {
+          this.idleGate.recordSweep(false)
+          periodicSweep = false
+        }
       } catch (error) {
         this.idleGate.markDirty()
         this.report(error)
       }
+      this.sweep ||= periodicSweep
     }
     if (this.sweep && !this.stopped.signal.aborted) {
       this.sweep = false
@@ -253,9 +258,6 @@ export class JournalSqlBackgroundMaintenance {
   ): Promise<boolean> {
     // True while pages remain past `limit` or a stop cut the run short.
     for (let unit = 0; unit < limit && !this.stopped.signal.aborted; unit++) {
-      if (operation.kind !== 'page-reclaim' && this.reclaim > 0) {
-        await this.pages({ kind: 'page-reclaim' }, 1)
-      }
       await setImmediate()
       if (this.stopped.signal.aborted) {
         return true
@@ -266,9 +268,6 @@ export class JournalSqlBackgroundMaintenance {
         throw new Error('journal writer returned no maintenance page')
       }
       onPage?.(result)
-      if (operation.kind === 'page-reclaim') {
-        this.reclaim = result.more ? Math.max(0, this.reclaim - 1) : 0
-      }
       await this.rest(started)
       if (!result.more || ('oversizedRowId' in result && result.oversizedRowId !== undefined)) {
         return Boolean(result.more)

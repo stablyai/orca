@@ -11,7 +11,9 @@ import {
 } from './session-scanner-antigravity-history'
 import {
   antigravityConversationIdFromTranscriptPath,
-  antigravityHistoryPathForBrainDir
+  antigravityHistoryPathForBrainDir,
+  antigravityHistoryPathFromTranscriptPath,
+  isAntigravitySessionSlotHistoryPath
 } from './session-scanner-antigravity-paths'
 import { readAntigravityOpeningPrompt } from './session-scanner-antigravity-parser'
 import { antigravitySummariesDbPath } from './session-scanner-antigravity-metadata'
@@ -83,19 +85,44 @@ export function collectAntigravityCandidateIds(
     if (discovery.agent !== 'antigravity' || discovery.orcaJournal) {
       continue
     }
-    const historyPath = antigravityHistoryPathForBrainDir(discovery.rootDir)
-    let ids = byHistoryPath.get(historyPath)
+    const fallbackHistoryPath = antigravityHistoryPathForBrainDir(discovery.rootDir)
     for (const list of [discovery.files, discovery.scopeFiles ?? []]) {
       for (const file of list) {
         const conversationId = antigravityConversationIdFromTranscriptPath(file.path)
         if (!conversationId) {
           continue
         }
+        const historyPath =
+          antigravityHistoryPathFromTranscriptPath(file.path) ?? fallbackHistoryPath
+        let ids = byHistoryPath.get(historyPath)
         if (!ids) {
           ids = new Set()
           byHistoryPath.set(historyPath, ids)
         }
         ids.add(conversationId)
+      }
+    }
+  }
+  return byHistoryPath
+}
+
+function collectAntigravitySlotJournalCwds(
+  discoveries: readonly SessionFileDiscovery[]
+): Map<string, Map<string, string>> | null {
+  let byHistoryPath: Map<string, Map<string, string>> | null = null
+  for (const discovery of discoveries) {
+    if (!discovery.antigravitySlotJournalCwds?.size) {
+      continue
+    }
+    byHistoryPath ??= new Map()
+    for (const [historyPath, convCwds] of discovery.antigravitySlotJournalCwds) {
+      let merged = byHistoryPath.get(historyPath)
+      if (!merged) {
+        merged = new Map()
+        byHistoryPath.set(historyPath, merged)
+      }
+      for (const [convId, cwd] of convCwds) {
+        merged.set(convId, cwd)
       }
     }
   }
@@ -135,6 +162,7 @@ export async function withAntigravityWorkspaceScan<T>(
     onIssue: args.onIssue
   })
   const failedMetadataRoots = new Set<string>()
+  const slotJournalCwds = collectAntigravitySlotJournalCwds(args.discoveries)
   let lazyCandidateIds: Map<string, Set<string>> | null = null
   const getCandidateIds =
     args.candidateIds ??
@@ -173,6 +201,12 @@ export async function withAntigravityWorkspaceScan<T>(
                 readOpeningPrompt: (filePath: string, onError?: () => void) =>
                   readAntigravityOpeningPrompt(filePath, args.signal, onError)
               }
+            : {}),
+          ...(slotJournalCwds
+            ? {
+                slotJournalCwd: (historyPath: string, sessionId: string) =>
+                  slotJournalCwds.get(historyPath)?.get(sessionId) ?? null
+              }
             : {})
         }
       )
@@ -186,7 +220,7 @@ export async function withAntigravityWorkspaceScan<T>(
           EMPTY_ALREADY_RESOLVED,
           historyPath
         )
-        if (fromSummary) {
+        if (fromSummary || isAntigravitySessionSlotHistoryPath(historyPath)) {
           return fromSummary
         }
         return (await resolver.metadataTitle?.(historyPath, sessionId)) ?? null

@@ -121,12 +121,12 @@ const WINDOWS_BRANCH_MARKERS = [
   '; fi ;; *) ',
   ' ;; esac; else '
 ] as const
-const WINDOWS_SCRIPT_OPERAND = /^"\$\{HOME-\}\/\.orca\/agent-hooks\/[A-Za-z0-9_-]+\.cmd"$/
+const WINDOWS_SCRIPT_OPERAND = /^"\$\{HOME-\}\/\.orca\/agent-hooks\/([A-Za-z0-9_-]+)\.cmd"$/
 
 /** Monotonic O(N) parser for Orca's runtime-home shell wrapper; avoids backtracking on malformed input. */
 export function parseOrcaRuntimeHomeCommand(
   command: string
-): [string, string, string, string, string, string] | null {
+): [string, string, string, string, string, string, string] | null {
   const pre = 'if [ -z "${HOME-}" ]; then '
   const mid = '; else case "${OSTYPE-}" in msys*|cygwin*|win32*) '
   const suf = ' ;; esac; fi'
@@ -157,12 +157,23 @@ export function parseOrcaRuntimeHomeCommand(
     pos = idx + marker.length
   }
   parts.push(body.slice(pos))
-  if (parts[0] !== parts[4] || !parts[3].trim() || !WINDOWS_SCRIPT_OPERAND.test(parts[0])) {
+  const scriptMatch = parts[0].match(WINDOWS_SCRIPT_OPERAND)
+  if (
+    parts[0] !== parts[4] ||
+    parts[1] !== WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE ||
+    !parts[3].trim() ||
+    !scriptMatch
+  ) {
     return null
   }
   const missing = command.slice(pre.length, ostypeIdx)
-  if (parts[1] !== WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE) {
-    return null
-  }
-  return [missing, parts[0], parts[2], parts[3], parts[5], command.slice(posixIdx + 7, end)]
+  return [
+    missing,
+    parts[0],
+    parts[2],
+    parts[3],
+    parts[5],
+    command.slice(posixIdx + 7, end),
+    scriptMatch[1]
+  ]
 }

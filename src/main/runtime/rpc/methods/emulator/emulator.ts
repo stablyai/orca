@@ -122,7 +122,11 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     params: ShutdownParams,
     handler: async (params, context) =>
-      context.runtime.emulatorShutdown(params, emulatorViewerOf(context))
+      context.runtime.emulatorShutdown(
+        params,
+        emulatorViewerOf(context),
+        context.windowKey ? { callerWindowKey: context.windowKey } : undefined
+      )
   }),
   defineMethod({
     name: 'emulator.listSimulators',

@@ -1,23 +1,30 @@
 import { useContext } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight } from 'lucide-react-native'
+import {
+  Activity,
+  Brain,
+  ChevronRight,
+  CircleStop,
+  Clock,
+  Hourglass,
+  RotateCw,
+  type LucideIcon
+} from 'lucide-react-native'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { formatMobileNativeChatActiveTurnLabel } from './native-chat-turn-status-copy'
 import { MobileNativeChatDivider } from '../MobileNativeChatDivider'
 import { describeNativeChatActiveTurnLabel } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
+import { MobileNativeChatBreathing } from './MobileNativeChatBreathing'
 import { feedback, layout } from '../../../../theme/mobile-theme'
 import {
-  HALF_RULE_GAP,
+  chatRowType,
   scaledTranscriptGlyphSize,
-  scaledType,
-  TEXT_SIZE,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
-  TURN_LINE_HEIGHT,
-  turnLineHit
+  turnLineHit,
+  TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -25,20 +32,22 @@ import { MobileNativeChatReasoningBody } from '../message-content/MobileNativeCh
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mobile-native-chat-turn-disclosure'
 import { useMobileRetryCountdownSeconds } from './use-mobile-retry-countdown-seconds'
-import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 
 // Keep the clock in the turn bar; the live line may disclose reasoning whose standalone row is hidden.
 export function MobileNativeChatLiveLine({
   line,
   waitingOn,
   onToggleReasoning,
-  fontScale
+  fontScale,
+  gapAbove
 }: {
   line: LiveLine
   /** The chat's agent, named on the line until the turn's first output. */
   waitingOn: string | null
   onToggleReasoning: (key: string) => void
   fontScale: number
+  /** The list's gap under the last row it draws. */
+  gapAbove: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -49,35 +58,44 @@ export function MobileNativeChatLiveLine({
   const resolved = describeNativeChatActiveTurnLabel({ ...line, waitingFor })
   const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
   const remainingRetrySeconds = useMobileRetryCountdownSeconds(retryAt)
-  const label = formatMobileNativeChatActiveTurnLabel(
-    { ...line, waitingFor },
-    t,
-    remainingRetrySeconds
-  )
+  const waitingOnTasks = line.waitingOnTasks
+  const label = waitingOnTasks
+    ? waitingOnTasks.commands
+      ? t('chat.liveLine.waitingOnCommands', 'Waiting on {{count}} commands', {
+          count: waitingOnTasks.count,
+          defaultValue_one: 'Waiting on {{count}} command'
+        })
+      : t('chat.liveLine.waitingOnTasks', 'Waiting on {{count}} background tasks', {
+          count: waitingOnTasks.count,
+          defaultValue_one: 'Waiting on {{count}} background task'
+        })
+    : formatMobileNativeChatActiveTurnLabel({ ...line, waitingFor }, t, remainingRetrySeconds)
+  const Glyph: LucideIcon = waitingOnTasks
+    ? Clock
+    : resolved.source === 'retry'
+      ? RotateCw
+      : resolved.source === 'waiting'
+        ? Hourglass
+        : resolved.source === 'status' && resolved.key === 'stopping'
+          ? CircleStop
+          : reasoning || (resolved.source === 'status' && resolved.key === 'thinking')
+            ? Brain
+            : Activity
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
-  const bot = useContext(MobileNativeChatBotIdentityContext)
-  const { hidden, underTurnBar } = line
-  const labelType = scaledType(TEXT_SIZE, fontScale, 5)
+  const { hidden } = line
+  const labelType = chatRowType(fontScale)
   const glyphSize = scaledTranscriptGlyphSize(fontScale)
-  // Keeps the 10 pt gap from the turn line to the live label text across text zoom levels.
-  const underTurnBarStyle = underTurnBar
-    ? {
-        marginTop: Math.max(
-          0,
-          HALF_RULE_GAP - Math.max(0, TURN_LINE_HEIGHT - labelType.lineHeight) / 2
-        )
-      }
-    : undefined
+  const apart = gapAbove > 0 ? { paddingTop: gapAbove } : undefined
   if (resolved.source === 'compacting') {
     return (
-      <View style={[styles.body, underTurnBarStyle]}>
-        <MobileNativeChatDivider label={label} state="running" />
+      <View style={[styles.body, apart]}>
+        <MobileNativeChatDivider label={label} fontScale={fontScale} state="running" />
       </View>
     )
   }
   return (
-    <View style={!hidden ? underTurnBarStyle : undefined}>
+    <View style={!hidden ? apart : undefined}>
       {/* One element for every state of the line, so TalkBack hears each new label; the body
           sits outside it. Hidden, it stays mounted and empty, so the first step it fills is heard. */}
       <Pressable
@@ -96,16 +114,22 @@ export function MobileNativeChatLiveLine({
       >
         {hidden ? null : (
           <>
-            {/* Under the turn line of a chat with no face, the spinner starts on the text edge. */}
-            <View style={[styles.glyph, underTurnBar && !bot && styles.glyphOnEdge]}>
-              <LoadingSpinner size={glyphSize} color={colors.textSecondary} />
-            </View>
-            <Text style={[styles.label, labelType]} numberOfLines={1}>
-              {label}
-            </Text>
+            {/* Waiting on its background work, the agent does nothing: the words hold still. */}
+            <MobileNativeChatBreathing active={!waitingOnTasks} style={styles.lead}>
+              <View style={styles.glyph}>
+                <Glyph size={glyphSize} color={colors.textMuted} strokeWidth={2} />
+              </View>
+              <Text style={[styles.label, labelType]} numberOfLines={1}>
+                {label}
+              </Text>
+            </MobileNativeChatBreathing>
             {reasoning ? (
-              <View style={open ? styles.caretOpen : undefined}>
-                <ChevronRight size={16 * fontScale} color={colors.textMuted} strokeWidth={2} />
+              <View style={[styles.rowEnd, open && styles.caretOpen]}>
+                <ChevronRight
+                  size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+                  color={colors.textMuted}
+                  strokeWidth={2}
+                />
               </View>
             ) : null}
           </>
@@ -132,15 +156,19 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: 0,
     overflow: 'hidden'
   },
-  glyphOnEdge: {
-    alignItems: 'flex-start'
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT,
     paddingHorizontal: layout.screenInset,
     ...turnLineHit
+  },
+  // Glyph and words breathe as one.
+  lead: {
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT
   },
   glyph: {
     width: TRANSCRIPT_GLYPH_SLOT,
@@ -151,9 +179,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   label: {
-    color: colors.textSecondary,
+    color: colors.textMuted,
     flexShrink: 1
   },
+  rowEnd: { marginLeft: 'auto' },
   caretOpen: {
     transform: [{ rotate: '90deg' }]
   },
