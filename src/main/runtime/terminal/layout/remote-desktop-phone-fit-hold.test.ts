@@ -150,6 +150,18 @@ describe('phone fit hold with a remote desktop viewer attached', () => {
     })
   })
 
+  it('does not revive a released grid if a measurement arrives before the desktop resize is saved', async () => {
+    const { runtime, session } = await restartedPhoneFit()
+    runtime.onExternalPtyResize(PTY_A, 45, 20)
+    runtime.recordRendererGeometry(PTY_A, 130, 40)
+    await runtime.flushPaneGrids()
+    expect(session().terminalLayoutsByTabId[TAB_ID].lastGridsByLeafId?.[LEAF_A]).toEqual({
+      cols: 45,
+      rows: 20
+    })
+    expect(await runtime.reclaimTerminalForDesktop(PTY_A)).toBe(false)
+  })
+
   it('keeps an equal-size desktop takeover when the pane sleeps before the save', async () => {
     const { runtime, session } = await restartedPhoneFit()
     await runtime.updateDesktopViewport(PTY_A, { cols: 45, rows: 20 })

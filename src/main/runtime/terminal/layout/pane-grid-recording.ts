@@ -48,8 +48,8 @@ type PendingGrid = { grid: TerminalGrid; timer: NodeJS.Timeout; keepSaved: boole
 
 export class PaneGridRecorder {
   private readonly pending = new Map<string, PendingGrid>()
-  /** Terminals a resize reached: their start grid is stale, whatever order the two arrive in. */
-  private readonly resized = new Set<string>()
+  /** A resize supersedes both a late start grid and any saved hold still waiting to be cleared. */
+  private readonly resized = new Map<string, 'held' | 'released'>()
 
   constructor(
     private readonly ports: PaneGridRecordingPorts,
@@ -60,8 +60,12 @@ export class PaneGridRecorder {
     if (grid.cols <= 0 || grid.rows <= 0) {
       return
     }
-    this.resized.add(ptyId)
+    this.resized.set(ptyId, grid.desktopBeforePhone ? 'held' : 'released')
     this.schedule(ptyId, grid, false)
+  }
+
+  hasReleasedPhoneFit(ptyId: string): boolean {
+    return this.resized.get(ptyId) === 'released'
   }
 
   /** A terminal's starting grid; never replaces a resize. `keepSaved`: a pane's saved grid outranks it. */

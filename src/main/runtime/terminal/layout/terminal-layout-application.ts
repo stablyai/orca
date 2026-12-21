@@ -240,6 +240,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     if (
       !this.store?.getWorkspaceSession ||
       this.layouts.has(ptyId) ||
+      this.paneGrids?.hasReleasedPhoneFit(ptyId) ||
       this.getAutoRestoreFitMs() != null
     ) {
       return
