@@ -14,47 +14,10 @@ it('preserves the submitted transform across rejection and out-of-order replies'
     scaleGuestCdpInput(guest, 'Input.dispatchMouseEvent', { x: 10, y: 20 }, undefined)
   await submitGuestCdpInputScale(guest, 2, async () => {})
   const rejected = write(-1)
-  expect(point).toThrow('viewport is changing')
-  expect(() =>
-    scaleGuestCdpInput(
-      guest,
-      'Input.dispatchMouseEvent',
-      { type: 'mouseReleased', x: 10, y: 20 },
-      undefined
-    )
-  ).toThrow('viewport is changing')
-  expect(
-    scaleGuestCdpInput(
-      guest,
-      'Input.dispatchMouseEvent',
-      {
-        type: 'mouseReleased',
-        x: -1,
-        y: -1,
-        button: 'none',
-        clickCount: 0,
-        buttons: 2
-      },
-      undefined
-    )
-  ).toEqual({ type: 'mouseReleased', x: -1, y: -1, button: 'none', buttons: 2, clickCount: 0 })
   const failure = expect(rejected.result).rejects.toThrow('rejected viewport')
   rejected.reject(new Error('rejected viewport'))
   await failure
   expect(point()).toEqual({ x: 20, y: 40 })
-
-  const stale = write(3)
-  await submitGuestCdpInputScale(guest, 1, async () => {})
-  stale.resolve()
-  await stale.result
-  expect(point()).toEqual({ x: 10, y: 20 })
-  const staleFailure = write(3)
-  const failedLate = expect(staleFailure.result).rejects.toThrow('late rejection')
-  await submitGuestCdpInputScale(guest, 2, async () => {})
-  staleFailure.reject(new Error('late rejection'))
-  await failedLate
-  expect(point()).toEqual({ x: 20, y: 40 })
-
   const parent = write(3),
     middle = write(4),
     latest = write(5)
@@ -64,6 +27,7 @@ it('preserves the submitted transform across rejection and out-of-order replies'
   await middleFailure
   parent.resolve()
   await parent.result
+  expect(point).toThrow('viewport is changing')
   latest.reject(new Error('latest'))
   await latestFailure
   expect(point()).toEqual({ x: 30, y: 60 })

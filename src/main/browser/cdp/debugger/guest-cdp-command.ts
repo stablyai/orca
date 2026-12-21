@@ -67,9 +67,26 @@ export function sendGuestCdpCommand(
     ): Promise<unknown> => {
       const ready = prepareGuestCdpInput(guest, rawMethod, rawParams, sessionId)
       const scaled = scaleGuestCdpInput(guest, rawMethod, ready, rawSessionId)
-      return rawSessionId === undefined
-        ? guest.debugger.sendCommand(rawMethod, scaled)
-        : guest.debugger.sendCommand(rawMethod, scaled, rawSessionId)
+      const result =
+        rawSessionId === undefined
+          ? guest.debugger.sendCommand(rawMethod, scaled)
+          : guest.debugger.sendCommand(rawMethod, scaled, rawSessionId)
+      if (
+        rawMethod === 'Input.dispatchMouseEvent' &&
+        params?.button !== 'none' &&
+        scaled?.type === 'mouseReleased' &&
+        ready?.x === -1 &&
+        ready.y === -1 &&
+        !scaled.buttons
+      ) {
+        const cleanup = sendRaw(
+          rawMethod,
+          { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 },
+          rawSessionId
+        ).catch(() => {})
+        return Promise.all([result, cleanup]).then(([reply]) => reply)
+      }
+      return result
     }
     const inputParams = prepareGuestCdpInput(guest, method, params, sessionId)
     return trackRemoteCliInput(guest.id, method, params, () => {

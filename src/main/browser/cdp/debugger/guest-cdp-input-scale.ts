@@ -87,6 +87,15 @@ export function prepareGuestCdpInput(
       'The browser pane is fitting; retry the wheel input.'
     )
   }
+  const offPage =
+    method === 'Input.dispatchMouseEvent' &&
+    typeof params.x === 'number' &&
+    params.x < 0 &&
+    typeof params.y === 'number' &&
+    params.y < 0
+  if (offPage && params.type === 'mouseReleased') {
+    return { ...params, x: -1, y: -1, button: 'none', clickCount: 0 }
+  }
   const current = !sessionId ? scales.get(guest) : undefined
   if (
     current?.confirmed === false &&
@@ -95,11 +104,10 @@ export function prepareGuestCdpInput(
       (Array.isArray(params.touchPoints) && params.touchPoints.length > 0))
   ) {
     if (!(
-      method === 'Input.dispatchMouseEvent' &&
-      typeof params.x === 'number' &&
-      params.x < 0 &&
-      typeof params.y === 'number' &&
-      params.y < 0
+      offPage &&
+      (params.button ?? 'none') === 'none' &&
+      params.type === 'mouseMoved' &&
+      !params.buttons
     )) {
       throw new BrowserError(
         'browser_cdp_error',

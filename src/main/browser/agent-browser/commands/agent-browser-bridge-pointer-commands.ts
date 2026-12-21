@@ -11,7 +11,7 @@ import {
   cdpPointerStateFor,
   pressCdpPointerButton,
   releaseCdpPointerButton,
-  resolveCdpPointerReleaseButton,
+  resolveCdpPointerReleaseButton as releaseButton,
   type CdpPointerState
 } from '../../cdp/input/cdp-pointer-input'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
@@ -247,13 +247,12 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       async (sessionName, target) =>
         this.dispatchPointerEvent(sessionName, target, 'release the pointer', (state) => {
           const { positioned, preMoveParams } = this.preparePositionedPreMove(state, x, y)
-          const cdpButton = normalizeCdpPointerButton(
-            button ?? resolveCdpPointerReleaseButton(state)
-          )
+          const cancelled = state.x < 0 && state.y < 0
+          const cdpButton = normalizeCdpPointerButton(button ?? releaseButton(state))
           releaseCdpPointerButton(state, cdpButton)
           return {
             captureClipboard,
-            preMoveParams,
+            preMoveParams: cancelled ? undefined : preMoveParams,
             params: {
               type: 'mouseReleased',
               x: state.x,
@@ -263,7 +262,10 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
               clickCount: state.clickCount,
               modifiers: cdpMouseModifierMask(modifiers)
             },
-            result: { released: true, ...(positioned ? { positioned: true } : {}) }
+            result: {
+              released: true,
+              ...(cancelled ? { cancelled: true } : positioned ? { positioned: true } : {})
+            }
           }
         }),
       { ensureSession: false }
