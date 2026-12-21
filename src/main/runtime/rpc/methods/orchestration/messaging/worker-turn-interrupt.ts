@@ -127,6 +127,7 @@ export function interruptWorkerTurnAndNudge(
         const currentTurnId = host.publishedWork(sessionId)?.activeTurn?.turnId ?? undefined
         if (
           outcome.cancelled &&
+          !outcome.requestOnly &&
           outcome.turnId &&
           (currentTurnId === undefined || currentTurnId === outcome.turnId)
         ) {

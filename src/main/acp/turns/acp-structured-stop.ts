@@ -77,11 +77,10 @@ export function acpTurnInterrupt(
 ): NonNullable<StructuredAgentSessionAdapter['interruptTurn']> {
   return async (input) => {
     const session = live(input.sessionId)
-    if (session.fence !== input.fence || session.turns.liveTurnId !== input.turnId) {
+    if (session.fence !== input.fence || !session.turns.interruptActiveTurn(input.turnId)) {
       return { cancelled: false, refusal: { turnNotRunning: true } }
     }
-    session.turns.interruptActiveTurn()
-    return { cancelled: true, turnId: input.turnId }
+    return { cancelled: true, requestOnly: true, turnId: input.turnId }
   }
 }
 

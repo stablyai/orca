@@ -189,7 +189,7 @@ async function openAntigravityChat() {
 }
 
 describe('Antigravity ACP idle confirmation', () => {
-  it('interrupts an unprompted turn with a running tool and no pending request', async () => {
+  it('keeps an unprompted tool turn running when ACP cannot confirm its cancellation', async () => {
     const chat = await openAntigravityChat()
     await chat.finish()
     chat.toolCall('active-tool', 'run_command', 'execute', 'in_progress')
@@ -203,9 +203,9 @@ describe('Antigravity ACP idle confirmation', () => {
         chat.rig.host.currentWork,
         turnId ?? undefined
       )
-    ).resolves.toEqual({ cancelled: true, turnId })
-    await chat.waitForItem({ kind: 'turn', turnId, state: 'interrupted' })
-    expect((await chat.request(CANCEL)).params).toEqual({ sessionId: SESSION })
+    ).resolves.toEqual({ cancelled: false, refusal: { turnNotRunning: true } })
+    await chat.waitForItem({ kind: 'turn', turnId, state: 'running' })
+    expect(chat.agent.frames.some((frame) => frame.method === CANCEL)).toBe(false)
     expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
   })
 

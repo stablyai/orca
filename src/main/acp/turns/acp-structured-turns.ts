@@ -1,16 +1,12 @@
 // Steers wait for cancellation, inject via extension, or overlap on dialects that yield in place.
 
-import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import type {
   AgentSessionCommandAdmission,
   StructuredAgentSessionCommandRun
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
-import {
-  acpPromptRequestedRenameTitle,
-  type AcpRequestedRename
-} from '../timeline/acp-session-title'
+import { acpActivePromptTurnId, acpRequestedRename } from './acp-turn-flight-context'
 import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { stoppedSteerMarker } from './acp-steer-group'
@@ -125,39 +121,15 @@ export class AcpStructuredTurns {
 
   /** A prompt can be active before an injected-identity dialect opens its journal turn. */
   get liveTurnId(): string | null {
-    const prompt = this.flight.active
-    return (
-      this.deps.lane.openTurnId ??
-      (prompt
-        ? spellProviderTimelineKey(this.deps.lane.translator.providerSessionId, {
-            source: 'provider',
-            value: acpPromptTurnId(prompt.send.clientMessageId)
-          })
-        : null)
-    )
+    return this.deps.lane.openTurnId ?? this.activePromptTurnId()
   }
 
-  /** Newest first, with the steers released into the active turn until that turn ends. Runs per
-   *  update, so it walks the lists in place. */
-  requestedRename(availableCommands?: readonly { name: string }[]): AcpRequestedRename | null {
-    const { steering, joined, active } = this.flight
-    for (let index = steering.length + joined.length - 1; index >= -1; index -= 1) {
-      const flight =
-        index >= joined.length
-          ? steering[index - joined.length]
-          : index >= 0
-            ? joined[index]
-            : active
-      if (!flight) {
-        continue
-      }
-      const title = acpPromptRequestedRenameTitle(flight.send.prompt, availableCommands)
-      if (title !== null) {
-        return { requestId: flight.send.clientMessageId, title }
-      }
-    }
-    return null
+  private activePromptTurnId(): string | null {
+    return acpActivePromptTurnId(this.flight.active, this.deps.lane.translator.providerSessionId)
   }
+
+  requestedRename = (commands?: readonly { name: string }[]) =>
+    acpRequestedRename(this.flight, commands)
 
   /** The running prompt is this command as the person sent it, whatever follows its name. */
   typed(command: string): boolean {
@@ -237,18 +209,19 @@ export class AcpStructuredTurns {
     return withdrawn
   }
 
-  interruptActiveTurn(): void {
-    if (this.flight.active) {
-      this.flight.cancelForSteer('stop')
-    } else {
-      interruptAcpUnpromptedTurn(this.deps, 'interrupt')
+  interruptActiveTurn(turnId: string): boolean {
+    // Session-scoped cancellation cannot distinguish overlapping prompts.
+    if (this.flight.steering.length > 0 || this.activePromptTurnId() !== turnId) {
+      return false
     }
+    this.flight.cancelForSteer('stop')
+    return true
   }
 
   /** Earlier admitted steers retain their native queue and settlement while the host holds new input. */
   interruptForPermissionTransition(): void {
     if (!this.flight.active) {
-      interruptAcpUnpromptedTurn(this.deps, 'preempt')
+      interruptAcpUnpromptedTurn(this.deps)
       return
     }
     this.flight.interruptActive('stop')

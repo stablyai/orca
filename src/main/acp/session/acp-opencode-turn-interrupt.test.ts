@@ -171,7 +171,7 @@ describe('ACP turn-only interrupt', () => {
       turnId
     )
 
-    expect(outcome).toEqual({ cancelled: true, turnId })
+    expect(outcome).toEqual({ cancelled: true, requestOnly: true, turnId })
     await chat.request(CANCEL)
 
     chat.agent.reply(prompt, { stopReason: 'cancelled' })
@@ -233,7 +233,7 @@ describe('ACP turn-only interrupt', () => {
         turnId: liveTurnId,
         fence: 1
       })
-    ).resolves.toEqual({ cancelled: true, turnId: liveTurnId })
+    ).resolves.toEqual({ cancelled: true, requestOnly: true, turnId: liveTurnId })
     await chat.request(CANCEL)
     chat.agent.reply(secondPrompt, { stopReason: 'cancelled' })
   })
@@ -251,7 +251,7 @@ describe('ACP turn-only interrupt', () => {
     expect(turnId).toBeDefined()
     await expect(
       chat.rig.host.mutations.interruptTurn(HOST_TEST_SESSION, chat.rig.host.currentWork, turnId)
-    ).resolves.toEqual({ cancelled: true, turnId })
+    ).resolves.toEqual({ cancelled: true, requestOnly: true, turnId })
     await chat.request(CANCEL)
     expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'pending' }])
 

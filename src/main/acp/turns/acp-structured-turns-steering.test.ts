@@ -184,9 +184,9 @@ it.each(['already armed', 'later retry'])(
       send('active')
       if (order === 'already armed') {
         send('next')
-        turns.interruptActiveTurn()
+        expect(turns.interruptActiveTurn('p:agy-session:prompt%3Aactive')).toBe(true)
       } else {
-        turns.interruptActiveTurn()
+        expect(turns.interruptActiveTurn('p:agy-session:prompt%3Aactive')).toBe(true)
         send('next')
       }
       await vi.advanceTimersByTimeAsync(100)

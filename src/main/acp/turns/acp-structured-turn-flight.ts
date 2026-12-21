@@ -84,18 +84,18 @@ export class AcpTurnFlight {
   }
 
   startCompact(send: AcpTurnSend, promptId: string, answered?: AcpEarlierPromptAnswer): void {
-    const entry = this.begin(send)
+    const entry = this.begin(send, promptId)
     this.send(entry, promptId, answered)
     this.advanceActive(entry)
   }
 
-  private begin(send: AcpTurnSend): AcpInFlightTurn {
+  private begin(send: AcpTurnSend, commandTurnId?: string): AcpInFlightTurn {
     this.ctx.clearStop()
     this.queueBoundary.clear()
     this.cancelPromoted = null
     this.joined = []
     this.readPoint.promptStarted()
-    this.active = { send, sent: false }
+    this.active = { send, sent: false, commandTurnId }
     return this.active
   }
 
