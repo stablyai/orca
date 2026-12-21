@@ -41,9 +41,11 @@ it('matches a repeated request once per recorded turn when agy omitted the inter
         prompts++
         return text
       },
-      boundedText: text
+      boundedText: text,
+      finalReply: false
     },
     assistants: [],
+    finalReply: false,
     hasAssistText: false,
     fullAssistDigest: null,
     boundedAssistDigest: null

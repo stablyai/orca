@@ -11,10 +11,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 import { activeProviderContext } from '../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { createAtRestHistorySink } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { runHistoryCatchUp } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
-import type {
-  StructuredAgentSessionGoneRun,
-  StructuredAgentSessionExternalHistoryAdvanceInput as Advance
-} from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import type { StructuredAgentSessionGoneRun } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import type { StructuredAgentSessionExternalHistoryAdvanceInput as Advance } from '../native-chat/agent-session-wire/host/structured-agent-session-idle-child-history-refresh'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { readAntigravityJournalView } from './antigravity-transcript-journal-view'
 import {

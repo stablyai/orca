@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises'
-import type { StructuredAgentSessionExternalHistoryAdvanceInput as Advance } from '../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import type { StructuredAgentSessionExternalHistoryAdvanceInput as Advance } from '../native-chat/agent-session-wire/host/structured-agent-session-idle-child-history-refresh'
 import { readAntigravityJournalView } from './antigravity-transcript-journal-view'
 import {
   storeReconcileSuccess,
@@ -9,11 +9,10 @@ import {
   type AntigravityTranscriptSource,
   revalidateAntigravitySourceStamp
 } from './antigravity-transcript-source-discovery'
+import { matchAntigravityTranscript } from './antigravity-transcript-steers'
 import {
   antigravityAssistantsMatch,
-  antigravityUserPromptsMatch,
-  findAntigravityReconcileMatchedPrefix,
-  withoutUnrecordedAntigravitySteers
+  antigravityUserPromptsMatch
 } from './antigravity-transcript-turn-matching'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
@@ -79,7 +78,12 @@ export async function hasAntigravityAdvance(
     storeReconcileBoundary(record.sessionId, identityKey, source, input.boundary, 'busy')
     return false
   }
-  const saved = withoutUnrecordedAntigravitySteers(baseline.journalTurns, read.turns)
+  const matched = matchAntigravityTranscript(baseline.journalTurns, read.turns)
+  if (matched.alignmentBudgetExceeded) {
+    remember()
+    return false
+  }
+  const saved = matched.journalTurns
   const last = saved.at(-1)
   const suffix = read.turns.slice(saved.length)
   if (
@@ -90,7 +94,7 @@ export async function hasAntigravityAdvance(
         last.turnItemIds.has(turn.itemId) &&
         (!turn.userItemId || turn.userItemId === last.userItemId)
     ) ||
-    findAntigravityReconcileMatchedPrefix(saved, read.turns) !== saved.length ||
+    matched.matchedPrefix !== saved.length ||
     !saved.every((turn, index) => antigravityAssistantsMatch(turn, read.turns[index]!)) ||
     suffix.some(
       (turn) =>

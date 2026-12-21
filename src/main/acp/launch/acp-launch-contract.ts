@@ -12,7 +12,6 @@ import type { AcpInstructionsDelivery } from './acp-instructions'
 import type * as cliConversations from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 import type { StructuredAgentSessionAdapterAccount } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-account'
-import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { AcpSignInWatch } from '../process/acp-agent-connection'
 import type { AcpLaunchGate } from './acp-launch-gate'
 import type { SharedToolProcessConfig } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
@@ -243,8 +242,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   historyCatchUp?: AcpHistoryTurnIdentity
   /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
   proveExternalHistoryAdvance?: StructuredAgentSessionAdapterAccount['proveExternalHistoryAdvance']
-  reconcileAtRestHistory?: (input: StructuredAgentSessionGoneRun) => Promise<void>
-  forgetAtRestHistory?: (sessionId: string) => void
+  reconcileAtRestHistory?: StructuredAgentSessionAdapterAccount['reconcileAtRestHistory']
+  forgetAtRestHistory?: StructuredAgentSessionAdapterAccount['forgetAtRestHistory']
   modelDiscovery: discoveryPolicy.AcpModelDiscovery
   /** Config files whose edits can change what a listing in `directory` returns; read only when
    *  the model catalog resolves. */
