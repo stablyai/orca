@@ -1,3 +1,4 @@
+import type { ChatWorkerRelease } from '../../terminal/records/runtime-terminal-state-records'
 import {
   holdOpenUntilUp,
   pendingVmWake,
@@ -88,7 +89,7 @@ function needsWindowToast(outcome: WorkspaceSleepOutcome): boolean {
   )
 }
 
-export type LocalSleepRequest = WorkspaceSleepRequest & { workerRelease?: true }
+export type LocalSleepRequest = WorkspaceSleepRequest & { workerRelease?: ChatWorkerRelease }
 
 export class WorkspaceSleepCoordinator {
   /** Reopening during sleep prevents subsequent VM suspension. */
@@ -281,7 +282,7 @@ export class WorkspaceSleepCoordinator {
     })
   }
 
-  private deps(workerRelease = false): WorkspaceSleepDeps {
+  private deps(workerRelease?: ChatWorkerRelease): WorkspaceSleepDeps {
     const { runtime } = this
     const platform = runtime.workspaceSleepPlatform
     return {

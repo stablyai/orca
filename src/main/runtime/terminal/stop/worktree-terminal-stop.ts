@@ -30,13 +30,13 @@ import {
   resolveSleepScope
 } from './worktree-terminal-sleep-key'
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
-import type { PtyList } from '../records/runtime-terminal-state-records'
+import type { ChatWorkerRelease, PtyList } from '../records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntimeWithResolveTerminalSplitSourceAuthority {
   protected abstract sleepResolvedWorktreeTerminals(
     worktree: ResolvedWorktree,
     scope: WorktreeSleepScope,
-    options?: { soleLivePtyId?: string; workerRelease?: boolean }
+    options?: { soleLivePtyId?: string; workerRelease?: ChatWorkerRelease }
   ): Promise<RuntimeWorktreeTerminalSleepResult>
 
   private getWorktreeHostFence(
@@ -239,7 +239,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
    *  `list`: whose terminals (the host list's by default). */
   async sleepTerminalsForWorktree(
     worktreeSelector: string,
-    options: { soleLivePtyId?: string; workerRelease?: boolean; list?: PtyList } = {}
+    options: { soleLivePtyId?: string; workerRelease?: ChatWorkerRelease; list?: PtyList } = {}
   ): Promise<RuntimeWorktreeTerminalSleepResult> {
     const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
     const scope = resolveSleepScope(this.store?.getRepos() ?? [], worktree, options.list)
@@ -273,7 +273,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
       return anySleepKeyNames(this.terminalSleepStateByHostWorktree.keys(), worktreeId)
     }
     const state = this.terminalSleepStateByHostWorktree.get(hostSleepKey(hostId, worktreeId))
-    return !!state && !(state.workerRelease && awake)
+    return !!state && !(state.workerRelease?.stopped && awake)
   }
 
   /** Resolves once a sleep of the worktree in flight has finished stopping its terminals. */

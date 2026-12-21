@@ -146,12 +146,13 @@ export async function sleepChatWorkerForRelease(args: {
       return ok
     })
   const self = { kind: 'self' } as const
+  const workerRelease = { stopped: false }
   const [outcome] = await sleepWorkspaces.call(
     runtime,
     {
       targets: [{ worktreeId, terminalHost: self, chatHosts: [self] }],
       markChatsAsleep: true,
-      workerRelease: true
+      workerRelease
     },
     admit
   )
@@ -164,6 +165,7 @@ export async function sleepChatWorkerForRelease(args: {
       receipt.stoppedSessionIds.includes(sessionId)
   )
   if (stopped) {
+    workerRelease.stopped = true
     return 'slept'
   }
   return admitted ? 'unproven' : 'not_applicable'
