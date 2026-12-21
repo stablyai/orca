@@ -161,7 +161,7 @@ it('keeps a legacy signed-in document eligible for unpinned routes and refuses a
       }
     })
     expect(host.readSessionBack().workspacePeerRoutes).toBeUndefined()
-    expect(refusals).toEqual(['workspace-peer-routes-unsupported'])
+    expect(refusals).toEqual(['workspace-peer-open-unsupported'])
   } finally {
     host.dispose()
   }
