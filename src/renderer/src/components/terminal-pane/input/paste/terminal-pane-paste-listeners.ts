@@ -1,3 +1,5 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { openTerminalUploads } from '@/components/terminal-pane/input/uploads/terminal-uploads'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import { useAppStore } from '../../../../store/index'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
@@ -84,7 +86,10 @@ export function registerTerminalPanePasteListeners({
       }
       return
     }
-    if (isClipboardEventPasteRequired() && firesNativePasteEvent(event, isMac)) {
+    if (
+      (isPairedWebClientWindow() || isClipboardEventPasteRequired()) &&
+      firesNativePasteEvent(event, isMac)
+    ) {
       return
     }
     event.preventDefault()
@@ -134,6 +139,10 @@ export function registerTerminalPanePasteListeners({
     }
     const pane = resolveTerminalKeyboardPane(manager, target)
     if (!pane) {
+      return
+    }
+    if (isPairedWebClientWindow() && event.clipboardData?.files.length) {
+      openTerminalUploads(worktreeId, Array.from(event.clipboardData.files))
       return
     }
     const isUnreadWindowsClipboardFallback = consumeUnreadWindowsClipboardNativePaste(pane)

@@ -306,6 +306,7 @@ export const EXECUTION_HOST_METHODS = [
   'terminal.send',
   'terminal.setDisplayMode',
   'terminal.subscribe',
+  'terminal.temporaryUpload',
   'terminal.unsubscribe',
   'terminal.updateViewport',
   'terminal.wait',

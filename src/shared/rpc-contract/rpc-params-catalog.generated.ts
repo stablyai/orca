@@ -1068,7 +1068,8 @@ import {
   AttachmentTextReadParams,
   AttachmentUploadAppendParams,
   AttachmentUploadIdParams,
-  AttachmentUploadStartParams
+  AttachmentUploadStartParams,
+  TerminalUploadParams
 } from './structured-agent-session/agent-session-attachment-params'
 import { CurrentRequestsParams } from './structured-agent-session/agent-session-current-requests-params'
 import {
@@ -2571,6 +2572,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.stopExact': TerminalStopExact,
   'terminal.subscribe': TerminalSubscribe,
   'terminal.subscribeClaudeAgentViews': null,
+  'terminal.temporaryUpload': TerminalUploadParams,
   'terminal.unsubscribe': TerminalUnsubscribe,
   'terminal.updateViewport': TerminalUpdateViewport,
   'terminal.viewClaudeAgent': TerminalViewClaudeAgent,

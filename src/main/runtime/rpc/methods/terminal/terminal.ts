@@ -1,3 +1,4 @@
+import { TERMINAL_UPLOAD_METHODS } from './terminal-upload-method'
 import { TERMINAL_LIFECYCLE_METHODS } from './terminal-lifecycle-methods'
 import { TERMINAL_MULTIPLEX_METHODS } from './terminal-multiplex-method'
 import { TERMINAL_QUERY_METHODS } from './terminal-query-methods'
@@ -22,5 +23,6 @@ export const TERMINAL_METHODS = [
   ...TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS,
   ...TERMINAL_VIEWER_COLORS_METHODS,
   ...TERMINAL_CLAUDE_AGENT_VIEW_METHODS,
-  ...TERMINAL_CODEX_QUESTION_SKIP_METHODS
+  ...TERMINAL_CODEX_QUESTION_SKIP_METHODS,
+  ...TERMINAL_UPLOAD_METHODS
 ]

@@ -1,4 +1,18 @@
 {
+  "terminalUploads": {
+    "title": "临时文件",
+    "help": "可在此拖放或粘贴文件。文件保存在已配对的服务器上，24 小时后过期，每个文件最大 50 MB。",
+    "choose": "选择文件",
+    "copy": "复制路径",
+    "all": "复制全部路径",
+    "delete": "删除",
+    "close": "关闭",
+    "dismiss": "移除",
+    "copied": "已复制到剪贴板",
+    "manual": "请手动选择并复制路径。",
+    "large": "文件超过 50 MB。",
+    "host": "请先打开已配对服务器上的终端。"
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",

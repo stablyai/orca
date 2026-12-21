@@ -1,3 +1,5 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { openTerminalUploads } from '@/components/terminal-pane/input/uploads/terminal-uploads'
 import { useRef, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
@@ -55,42 +57,52 @@ export function useTerminalPaneFileDropOwner(
   const rootRef = useRef<HTMLElement | null>(null)
   const paneKey = makePaneKey(tabId, pane.leafId)
   const [sequence] = useState(() => sequenceForPane(pane, paneKey))
-  return useOsFileDropOwner(rootRef, {
-    consumer: 'agent',
-    sequence,
-    canAccept: () =>
-      Boolean(
-        rootRef.current?.isConnected &&
-        !rootRef.current.closest('[inert]') &&
-        !isElementDisplayNone(rootRef.current) &&
-        paneIsCurrent(managerRef.current, pane) &&
-        paneTransportsRef.current.get(pane.id)?.isConnected()
-      ),
-    captureDestination: () => {
-      const manager = managerRef.current
-      const paneTransports = paneTransportsRef.current
-      if (!manager) {
-        return undefined
-      }
-      const deliver = captureNativeTerminalFileDrop({ ...args, manager, paneTransports })
-      return async (paths: string[]) => {
-        if (
-          managerRef.current !== manager ||
-          paneTransportsRef.current !== paneTransports ||
-          makePaneKey(tabId, pane.leafId) !== paneKey ||
-          !paneIsCurrent(manager, pane)
-        ) {
-          return
+  const canAccept = () =>
+    Boolean(
+      rootRef.current?.isConnected &&
+      !rootRef.current.closest('[inert]') &&
+      !isElementDisplayNone(rootRef.current) &&
+      paneIsCurrent(managerRef.current, pane) &&
+      paneTransportsRef.current.get(pane.id)?.isConnected()
+    )
+  return useOsFileDropOwner(
+    rootRef,
+    isPairedWebClientWindow()
+      ? {
+          kind: 'files',
+          canAccept,
+          onFiles: (files) => openTerminalUploads(args.worktreeId, files)
         }
-        await deliver(paths)
-      }
-    },
-    onDrop: async (prepared, { destination }) => {
-      for (const failure of prepared.failures) {
-        const message = getNativeFileDropRejectionMessage(failure)
-        toast.error(message.title, { description: message.description })
-      }
-      await destination?.(prepared.paths)
-    }
-  })
+      : {
+          consumer: 'agent',
+          sequence,
+          canAccept,
+          captureDestination: () => {
+            const manager = managerRef.current
+            const paneTransports = paneTransportsRef.current
+            if (!manager) {
+              return undefined
+            }
+            const deliver = captureNativeTerminalFileDrop({ ...args, manager, paneTransports })
+            return async (paths: string[]) => {
+              if (
+                managerRef.current !== manager ||
+                paneTransportsRef.current !== paneTransports ||
+                makePaneKey(tabId, pane.leafId) !== paneKey ||
+                !paneIsCurrent(manager, pane)
+              ) {
+                return
+              }
+              await deliver(paths)
+            }
+          },
+          onDrop: async (prepared, { destination }) => {
+            for (const failure of prepared.failures) {
+              const message = getNativeFileDropRejectionMessage(failure)
+              toast.error(message.title, { description: message.description })
+            }
+            await destination?.(prepared.paths)
+          }
+        }
+  )
 }
