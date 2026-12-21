@@ -9,7 +9,7 @@ export type ClaudeSessionMoveRefusal =
   | 'not_supported'
   /** The terminal names no Claude conversation to resume. */
   | 'no_session'
-  /** The terminal runs another conversation than the one the caller chose to move. */
+  /** Another terminal holds the pane, or it runs another conversation, than the caller chose. */
   | 'session_changed'
   /** Claude is mid-turn: a move stops that work, so the caller must ask with `stopWork`. */
   | 'working'
@@ -33,6 +33,9 @@ export type ClaudeSessionMoveRefusal =
    *  and the pane resumes the conversation when it is started again. */
   | 'restart_failed'
 
+/** One terminal of a pane: a restart replaces it, so a consent given for it ends there. */
+export type ClaudeSessionTerminal = { ptyId: string; incarnationId: string | null }
+
 export type ClaudeSessionMoveResult = { ok: true } | { ok: false; reason: ClaudeSessionMoveRefusal }
 
 /** `accounts.claudeSessionAccount`: the account a Claude terminal's conversation runs on, as its
@@ -43,6 +46,8 @@ export type ClaudeSessionAccount = {
   folder: ClaudePaneFolder | null
   /** The conversation a move would act on; null when the terminal names none. */
   sessionId: string | null
+  /** The terminal that runs it; null with `sessionId`. */
+  terminal: ClaudeSessionTerminal | null
   /** Accounts (null: System default) in another organization than the conversation's. */
   otherOrganization: (string | null)[]
   /** System default's login is missing or expired, so a move there is refused. */

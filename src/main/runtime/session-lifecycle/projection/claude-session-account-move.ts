@@ -4,12 +4,14 @@ import { isBusyAgentStatusRow } from './mcp-stale-terminal-pane-state'
 import { canReadClaudeTranscript } from './claude-transcript-access'
 import { readAgentPaneForeground, readOtherProgramInFront } from './agent-pane-foreground-read'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeSystemDefaultHasOtherLogin } from '../../../claude-accounts/selection/claude-system-default-sign-in'
 import {
-  claudeSystemDefaultHasOtherLogin,
-  readClaudeSystemDefaultSignInIssue
-} from '../../../claude-accounts/selection/claude-system-default-sign-in'
+  claudePinLostSignIn,
+  claudeSystemDefaultNeedsSignIn,
+  type PinnedAccount,
+  type SystemDefaultCheck
+} from './claude-session-move-sign-in'
 import {
-  claudeLaunchAccountId,
   claudeMoveCrossesOrganization,
   isClaudePaneOnAccount,
   type ClaudeHostFolders,
@@ -17,23 +19,20 @@ import {
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   CLAUDE_ACCOUNT_PIN_ENV,
-  encodeClaudeAccountPin,
-  type ClaudeAccountPin
+  encodeClaudeAccountPin
 } from '../../../../shared/agent-accounts/claude/claude-account-pin'
 import { carriesClaudeEnvLogin } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import type {
   ClaudeSessionAccount,
   ClaudeSessionMoveRefusal,
-  ClaudeSessionMoveResult
+  ClaudeSessionMoveResult,
+  ClaudeSessionTerminal
 } from '../../../../shared/agent-accounts/claude/claude-session-move'
 import type { AgentPaneRestartRefusal } from './restart-agent-pane-in-place'
 import type { PaneRestartSession } from './restart-agent-pane-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-type PinnedAccount = { pin: ClaudeAccountPin; accountId: string | null }
 type PinChoice = PinnedAccount | { refusal: ClaudeSessionMoveRefusal }
-/** What System default's last awaited sign-in check found. */
-type SystemDefaultCheck = { email: string | undefined; otherLogin: boolean }
 
 const RESTART_REFUSALS: Record<AgentPaneRestartRefusal, ClaudeSessionMoveRefusal> = {
   not_local: 'not_found',
@@ -50,58 +49,34 @@ const refused = (reason: ClaudeSessionMoveRefusal): ClaudeSessionMoveResult => (
   reason
 })
 
-/** A missing or expired System default login; one Orca cannot read, or a login in the terminal's
- *  recorded launch env, which a System default pin keeps, is not refused. */
-async function claudeSystemDefaultNeedsSignIn(
-  home: string | undefined,
-  email: string | undefined,
-  launchEnv: Record<string, string> | undefined
-): Promise<boolean> {
-  return (
-    !carriesClaudeEnvLogin(launchEnv, process.platform) &&
-    !!home &&
-    !!(await readClaudeSystemDefaultSignInIssue(home, email).catch(() => undefined))
-  )
-}
+const terminalOf = (pty: RuntimePtyWorktreeRecord): ClaudeSessionTerminal => ({
+  ptyId: pty.ptyId,
+  incarnationId: pty.incarnationId ?? null
+})
 
-/** A pin that lost its login meanwhile. A folder whose account signed out would launch signed out
- *  and read as System default's organization; System default lost the account an earlier check
- *  found, unless another login stands in for it. */
-function claudePinLostSignIn(
-  { pin, accountId }: PinnedAccount,
-  host: ClaudeHostFolders,
-  checked: SystemDefaultCheck | undefined
-): boolean {
-  if (pin.kind === 'system-default') {
-    return (
-      !!checked &&
-      !checked.otherLogin &&
-      checked.email !== undefined &&
-      host.systemDefaultEmail === undefined
-    )
-  }
-  return (
-    accountId !== null &&
-    (claudeLaunchAccountId(host, accountId) !== accountId ||
-      !getClaudeProfileRouter()?.accountLogin(accountId))
-  )
-}
+const sameTerminal = (a: ClaudeSessionTerminal, pty: RuntimePtyWorktreeRecord): boolean =>
+  a.ptyId === pty.ptyId && a.incarnationId === (pty.incarnationId ?? null)
 
 /** Moves one Claude terminal to another account without touching the host's selection. */
 export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntimeWithClaudeRunningPaneAccountMove {
   /** accounts.moveClaudeSession: restarts the terminal in `paneKey` and resumes its conversation
    *  pinned to `accountId` (null: System default), so later launches there stay on it too. Every
    *  other terminal and the selection stay as they are. A mid-turn Claude moves only with `stopWork`,
-   *  and with `sessionId` only while the pane still runs that conversation. */
+   *  with `sessionId` only while the pane still runs that conversation, and with `terminal` only
+   *  while that terminal still holds the pane. */
   async moveClaudeSessionToAccount(args: {
     paneKey: string
     accountId: string | null
     stopWork?: boolean
     sessionId?: string
+    terminal?: ClaudeSessionTerminal
   }): Promise<ClaudeSessionMoveResult> {
     const pty = this.getPtyRecordForPaneKey(args.paneKey)
     if (!pty?.connected) {
       return refused('not_found')
+    }
+    if (args.terminal && !sameTerminal(args.terminal, pty)) {
+      return refused('session_changed')
     }
     const pane = this.claudePaneOf(pty)
     const handle = this.handleByPtyId.get(pty.ptyId)
@@ -254,6 +229,7 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       return {
         folder: null,
         sessionId: null,
+        terminal: null,
         otherOrganization: [],
         systemDefaultNeedsSignIn: false
       }
@@ -263,6 +239,7 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     return {
       folder: folder ?? null,
       sessionId: session.id,
+      terminal: terminalOf(pty),
       otherOrganization: [null, ...host.accounts.map((account) => account.id)].filter((accountId) =>
         claudeMoveCrossesOrganization(folder, accountId, host)
       ),
