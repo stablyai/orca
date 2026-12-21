@@ -125,7 +125,7 @@ export function createCmdJTaskSearchRequests(args: {
             return items
               .filter((issue) => issue.type === 'issue')
               .map((issue) =>
-                makeCmdJTaskSearchResult({ provider, issue }, source, repo.id, hostLabel)
+                makeCmdJTaskSearchResult({ provider, issue }, source, repo.id, hostLabel, repo.path)
               )
           }
           const result = await gitLabApiFor({
@@ -159,7 +159,8 @@ export function createCmdJTaskSearchRequests(args: {
                 { provider, issue: item },
                 itemSource,
                 repo.id,
-                hostLabel
+                hostLabel,
+                repo.path
               )
             })
         }

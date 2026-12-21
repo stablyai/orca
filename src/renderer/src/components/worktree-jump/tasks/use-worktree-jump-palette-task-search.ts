@@ -255,7 +255,6 @@ export function useWorktreeJumpPaletteTaskSearch({
     [current?.results]
   )
   const projected = useGitHubTaskItems(githubItems)
-  const repoPaths = useMemo(() => new Map(repos.map((repo) => [repo.id, repo.path])), [repos])
   const taskItems = useMemo(() => {
     let index = 0
     return (current?.results ?? EMPTY_RESULTS).flatMap((raw) => {
@@ -269,7 +268,8 @@ export function useWorktreeJumpPaletteTaskSearch({
               { provider: 'github', issue },
               raw.sourceContext,
               raw.initialRepoId,
-              raw.hostLabel
+              raw.hostLabel,
+              raw.repoPath
             )
           : raw
       return [
@@ -278,12 +278,12 @@ export function useWorktreeJumpPaletteTaskSearch({
           type: 'task' as const,
           result: {
             ...result,
-            hostLabel: taskResultHostLabel(result, repoPaths, hostLabels)
+            hostLabel: taskResultHostLabel(result, hostLabels)
           }
         }
       ]
     })
-  }, [current?.results, projected, hostLabels, repoPaths])
+  }, [current?.results, projected, hostLabels])
   const taskSearchFailures = useMemo(
     () => (current ? taskSourceFailureLabels(current.failures, hostLabels) : EMPTY_FAILURES),
     [current, hostLabels]

@@ -38,11 +38,11 @@ export function taskSourceFailureLabels(
   return [...new Set(labels)]
 }
 
+/** A result's host as its source read it: only a repo-backed result names a WSL distro. */
 export function taskResultHostLabel(
-  result: { sourceContext: { hostId: string }; initialRepoId: string | null; hostLabel: string },
-  repoPaths: ReadonlyMap<string, string>,
+  result: { sourceContext: { hostId: string }; hostLabel: string; repoPath?: string },
   hostLabels: ReadonlyMap<string, string>
 ): string {
-  const repoPath = result.initialRepoId ? repoPaths.get(result.initialRepoId) : undefined
-  return taskSourceHostLabel(result.sourceContext.hostId, repoPath, hostLabels, result.hostLabel)
+  const { sourceContext, repoPath, hostLabel } = result
+  return taskSourceHostLabel(sourceContext.hostId, repoPath, hostLabels, hostLabel)
 }
