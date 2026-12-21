@@ -10,6 +10,7 @@ import {
   Trash2
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -82,15 +83,29 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   )
 }
 
-function FolderSize({ members, className }: { members: Entry[]; className?: string }) {
+function FolderSize({
+  members,
+  compact = false
+}: {
+  members: Entry[]
+  /** At the narrowest widths the words give way, never the digits; the full text stays readable to assistive tech. */
+  compact?: boolean
+}) {
   const count = members.length
   const t = useTranslate()
+  const text = members.some((entry) => entry.kind === 'group')
+    ? t('bots.folders.items', '{{count}} items', { count, defaultValue_one: '{{count}} item' })
+    : t('bots.folders.size', '{{count}} bots', { count, defaultValue_one: '{{count}} bot' })
+  if (!compact) {
+    return <span className="truncate">{text}</span>
+  }
   return (
-    <span className={cn('truncate', className)}>
-      {members.some((entry) => entry.kind === 'group')
-        ? t('bots.folders.items', '{{count}} items', { count, defaultValue_one: '{{count}} item' })
-        : t('bots.folders.size', '{{count}} bots', { count, defaultValue_one: '{{count}} bot' })}
-    </span>
+    <>
+      <span className="min-w-0 truncate @max-[7rem]:sr-only">{text}</span>
+      <span aria-hidden className="hidden shrink-0 tabular-nums @max-[7rem]:inline">
+        {count}
+      </span>
+    </>
   )
 }
 
@@ -106,22 +121,35 @@ function FoldedLine({
 }) {
   const t = useTranslate()
   const { count, waiting } = useFolderAttention(members, permissions)
+  const attention =
+    count === 0
+      ? ''
+      : count === 1
+        ? t('bots.folders.one', '1 needs you')
+        : t('bots.folders.many', '{{count}} need you', { count })
   return (
     <>
-      <FolderSize members={members} className="shrink-0" />
+      <FolderSize members={members} compact={count > 0} />
       {count > 0 && (
-        <button
-          type="button"
-          className="min-w-0 cursor-pointer truncate rounded-full bg-status-warning px-1.5 text-3xs leading-4 font-semibold text-black tabular-nums outline-none hover:bg-status-warning/90 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          onClick={(event) => {
-            event.stopPropagation()
-            onReview(waiting())
-          }}
-        >
-          {count === 1
-            ? t('bots.folders.one', '1 needs you')
-            : t('bots.folders.many', '{{count}} need you', { count })}
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={attention}
+              className="flex shrink-0 cursor-pointer items-center rounded-full bg-status-warning px-1.5 text-3xs leading-4 font-semibold text-black tabular-nums outline-none hover:bg-status-warning/90 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              onClick={(event) => {
+                event.stopPropagation()
+                onReview(waiting())
+              }}
+            >
+              <span className="truncate @max-[7rem]:hidden">{attention}</span>
+              <span aria-hidden className="hidden @max-[7rem]:inline">
+                {count}
+              </span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{attention}</TooltipContent>
+        </Tooltip>
       )}
     </>
   )
@@ -203,7 +231,7 @@ export function BotFolderRow({
                 {folder.name}
                 {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}
               </button>
-              <div className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
+              <div className="@container flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
                 {folder.folded ? (
                   <FoldedLine members={members} permissions={permissions} onReview={onReview} />
                 ) : (

@@ -1,4 +1,5 @@
 import { botRefKey } from '@/lib/bot-hosts'
+import { setRendererUiLanguage } from '@/i18n/i18n'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { mascotAvatar } from '../../../../shared/bot-avatar'
@@ -179,43 +180,84 @@ export const rows = defineFixture({
 })
 
 const askingBots = Array.from({ length: 120 }, (_, i) => makeTestBot({ id: `asking-${i}` }))
-const asking = (open: boolean) =>
+const askingMembers = (count: number) =>
+  askingBots.slice(0, count).map((bot) => ({
+    id: bot.id,
+    kind: 'bot' as const,
+    bot,
+    home: makeFolderWorkspace({ id: `home-${bot.id}` })
+  }))
+const askingRows = () => (
+  <div className="bg-worktree-sidebar p-1">
+    {[1, 57, 120, 0].map((count, index) => (
+      <BotFolderRow
+        key={count}
+        row={{
+          kind: 'folder',
+          id: `asking-${count}`,
+          folder: { ...folders[index]!, folded: true },
+          members: askingMembers(count)
+        }}
+        permissions={new Set(askingBots.map(botRefKey))}
+        onReview={noop}
+        dragging={false}
+        filtered={false}
+      />
+    ))}
+  </div>
+)
+// The 120-bot row is third, so its menu or pill can be the state under test.
+const asking = ({ menu = false, pill = false, russian = false, width = 220 } = {}) =>
   defineFixture({
-    width: 220,
+    width,
     setup: () => stubBots(askingBots),
-    render: () => (
-      <div className="bg-worktree-sidebar p-1">
-        {[1, 57, 120, 0].map((count, index) => (
-          <BotFolderRow
-            key={count}
-            row={{
-              kind: 'folder',
-              id: `asking-${count}`,
-              folder: { ...folders[index]!, folded: true },
-              members: askingBots.slice(0, count).map((bot) => ({
-                id: bot.id,
-                kind: 'bot' as const,
-                bot,
-                home: makeFolderWorkspace({ id: `home-${bot.id}` })
-              }))
-            }}
-            permissions={new Set(askingBots.map(botRefKey))}
-            onReview={noop}
-            dragging={false}
-            filtered={false}
-          />
-        ))}
-      </div>
-    ),
-    interact: () => {
-      if (open) {
-        document.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
+    render: askingRows,
+    interact: async () => {
+      if (russian) {
+        await setRendererUiLanguage('ru')
+      }
+      const row = document.querySelectorAll<HTMLElement>('[data-bot-folder]')[2]
+      if (menu) {
+        row?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
+      }
+      if (pill) {
+        row?.querySelectorAll<HTMLElement>('button')[1]?.focus()
       }
     }
   })
 
-export const needsYou = asking(false)
-export const needsYouActions = asking(true)
+export const needsYou = asking()
+export const needsYouActions = asking({ menu: true })
+export const needsYouPillFocus = asking({ pill: true })
+export const needsYouRussian = asking({ russian: true })
+export const needsYouRussianActions = asking({ russian: true, menu: true })
+export const needsYouRussianWide = asking({ russian: true, width: 320 })
+
+const labels = (russian: boolean) =>
+  defineFixture({
+    width: 320,
+    setup: () => stubBots(askingBots),
+    render: askingRows,
+    interact: async (frame) => {
+      if (russian) {
+        await setRendererUiLanguage('ru')
+      }
+      const readout = document.createElement('pre')
+      readout.className = 'whitespace-pre-wrap bg-sidebar p-2 text-2xs'
+      readout.textContent = [...frame.querySelectorAll('[aria-label], [aria-expanded]')]
+        .map((element) => {
+          const label = element.getAttribute('aria-label')
+          return label
+            ? `${element.tagName}: ${label}`
+            : `${element.tagName}: expanded=${element.getAttribute('aria-expanded')}`
+        })
+        .join('\n')
+      frame.append(readout)
+    }
+  })
+
+export const needsYouLabels = labels(false)
+export const needsYouLabelsRussian = labels(true)
 
 const mixedBots = Array.from({ length: 4 }, (_, i) => makeTestBot({ id: `mixed-${i}` }))
 export const needsYouMixed = defineFixture({
