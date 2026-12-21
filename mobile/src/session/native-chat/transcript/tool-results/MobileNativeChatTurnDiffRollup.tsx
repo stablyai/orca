@@ -110,7 +110,7 @@ function FileBody({
             fontScale={fontScale}
             disclosureKey={key}
             rootIdentity={key}
-            flush
+            variant="flush"
           />
         ) : null
       )}
