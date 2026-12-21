@@ -96,6 +96,10 @@ export function useReviewerPeople(target: Target): ReviewerPeople & { demanded: 
       noteUserOpen(gitlabSearchKey)
     }
     void activeQuery.refetch()
+    if (isGitLab) {
+      // A refetch that joined a read already out never ran the queryFn; end the open so a later read stays passive.
+      takeUserOpen(gitlabSearchKey)
+    }
   }
   return {
     users,
