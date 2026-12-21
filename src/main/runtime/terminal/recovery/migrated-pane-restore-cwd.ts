@@ -1,5 +1,6 @@
 import { constants } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
+import { sharedPromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 type RestoreHintSource = Pick<
@@ -10,7 +11,7 @@ type RestoreHintSource = Pick<
 type RestoreHintWorkspace = { id: string; connectionId?: string | null }
 
 export type MigratedPaneRestoreHint = {
-  peekCwd: (requestedCwd: string | null | undefined) => Promise<string | null>
+  peekCwd: (requestedCwd: string | null | undefined, signal?: AbortSignal) => Promise<string | null>
   consume: () => void
   consumeThen: (onCommitted?: () => void) => () => void
 }
@@ -22,7 +23,16 @@ export function migratedPaneRestoreHint(
 ): MigratedPaneRestoreHint {
   const consume = (): void => consumeMigratedPaneRestoreHint(store, paneKey)
   return {
-    peekCwd: (requestedCwd) => peekMigratedPaneRestoreCwd(store, workspace, paneKey, requestedCwd),
+    peekCwd: (requestedCwd, signal) => {
+      const pending = peekMigratedPaneRestoreCwd(store, workspace, paneKey, requestedCwd)
+      if (!signal) {
+        return pending
+      }
+      return sharedPromiseSettlementWaiters(pending).wait({
+        signal,
+        createAbortError: () => new Error('client_disconnected')
+      })
+    },
     consume,
     consumeThen: (onCommitted) => () => {
       consume()

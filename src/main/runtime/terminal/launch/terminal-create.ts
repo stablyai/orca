@@ -1,3 +1,4 @@
+import { assertClientConnected } from '../../client/runtime-client-disconnect'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 import { heldTerminalCreate } from '../../session-tabs/person/teammate-workspace-surfaces'
 import type { TerminalWorkspaceCreationEvidence } from './terminal-workspace-scope'
@@ -23,7 +24,6 @@ import {
   materializedStablePaneReply
 } from '../identity/runtime-terminal-pane-identity'
 import { randomUUID } from 'node:crypto'
-import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { mergeTerminalEnvDeletionKeys } from './runtime-agent-launch-resolution'
 import { terminalSpawnOptions } from './terminal-spawn-options'
@@ -83,20 +83,25 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
       })
       let { tabId, leafId, paneKey } = allocateTerminalPaneIdentity(launchOpts)
       let preAllocatedHandle = launchOpts.preAllocatedHandle ?? this.handleForPaneSpawn(paneKey)
+      const requestedPane = {
+        tabId,
+        leafId,
+        preAllocatedHandle,
+        worktreeId: list,
+        connectionId: workspace.connectionId
+      }
+      const { agentSessionClaim: claim, signal } = launchOpts
       const hint = migratedPaneRestoreHint(this.store, workspace, paneKey)
       const commit = createIdempotentCallback(hint.consumeThen(launchOpts.onPtySpawnCommitted))
       // Claimed before any await, so a concurrent create of this pane cannot slip in between.
-      const claimedStablePaneCreate = ptyController.claimStablePaneCreate?.({
-        worktreeId: list,
-        connectionId: workspace.connectionId,
-        tabId,
-        leafId
-      })
-      const releaseStablePaneCreate = createIdempotentCallback(claimedStablePaneCreate)
+      const claimPane = () => ptyController.claimStablePaneCreate?.(requestedPane)
+      let paneClaim = claimPane()
+      const releaseStablePaneCreate = createIdempotentCallback(() => paneClaim?.())
       const launchToken = agentLaunchTokenFor(launchOpts, randomUUID)
       const teamAllocation = terminalCreateTeamAllocation(this.claudeAgentTeams)
+      let releaseRegistration: (() => void) | undefined
       let effectiveLaunchConfig = launchOpts.launchConfig
-      let result!: Awaited<ReturnType<NonNullable<RuntimePtyController['spawn']>>>
+      let result!: Awaited<ReturnType<typeof spawnInAdmittedPane>>
       const spawnFresh = async (operation: PaneSpawnOperation) => {
         const baseEnv = withAgentLaunchToken(launchOpts.env, launchToken)
         const agentTeams = await teamAllocation
@@ -124,9 +129,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             : baseEnv,
           agentTeamsPlan?.env
         )
-        if (launchOpts.signal?.aborted) {
-          throw new Error('client_disconnected')
-        }
+        assertClientConnected(signal)
         try {
           launchOpts.onPtySpawnDispatched?.({
             launchConfig: effectiveLaunchConfig,
@@ -155,18 +158,12 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             resumeProviderSession: launchOpts.resumeProviderSession,
             ...(launchOpts.resumeOrigin ? { resumeOrigin: launchOpts.resumeOrigin } : {}),
             telemetry: launchOpts.telemetry,
-            connectionId: workspace.connectionId,
-            worktreeId: list,
             resolvedWorkspace: workspace,
-            preAllocatedHandle,
-            tabId,
-            leafId,
+            ...requestedPane,
             ...terminalSpawnOptions({
               launchOpts,
               workspace,
-              preAllocatedHandle,
-              tabId,
-              leafId,
+              ...requestedPane,
               terminalColorQueryReplies: getTerminalViewerColors(),
               launcherSpawnArgs,
               commit,
@@ -175,30 +172,32 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             ...this.paneStartStatusArgs(launchOpts)
           })
         } finally {
-          releaseStablePaneCreate?.()
+          releaseStablePaneCreate()
         }
         return result
       }
       try {
         // A pane moved from another host reopens where it last was, until a spawn commits.
-        cwd = (await hint.peekCwd(launchOpts.cwd)) ?? cwd
-        if (launchOpts.signal?.aborted) {
-          throw new Error('client_disconnected')
+        cwd = (await hint.peekCwd(launchOpts.cwd, signal)) ?? cwd
+        if (claim) {
+          releaseRegistration = await this.acquireSessionRegistration(claim, signal, () => {
+            // A queued resume must not block a desktop create or replacement of this pane.
+            paneClaim?.()
+            paneClaim = undefined
+          })
         }
+        assertClientConnected(signal)
+        paneClaim ??= claimPane()
         const adoptedBeforeLaunch = await ptyController.adoptStablePane?.({
           ...initialSize,
           cwd,
-          connectionId: workspace.connectionId,
-          worktreeId: list,
-          preAllocatedHandle,
-          tabId,
-          leafId,
+          ...requestedPane,
           spawnFresh,
           onOutcome: (outcome, operation) => {
-            claimedStablePaneCreate?.acceptOutcome?.(outcome, operation)
+            paneClaim?.acceptOutcome?.(outcome, operation)
             teamAllocation.acceptOutcome(outcome)
           },
-          signal: launchOpts.signal
+          signal
         })
         if (adoptedBeforeLaunch) {
           result = materializedStablePaneReply(adoptedBeforeLaunch, preAllocatedHandle)
@@ -264,6 +263,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             ...(savedStartupCwd !== workspace.path ? { startupCwd: savedStartupCwd } : {})
           })
         }
+        releaseRegistration?.()
         const { surface, warning } = await revealCreatedTerminal({
           notifier: this.windowNotifierFor(list),
           workspace,
@@ -301,6 +301,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         }
         return this.deliverTerminalStartupFollowup(terminal, launchOpts, launch.adoptedStablePane)
       } finally {
+        releaseRegistration?.()
         teamAllocation.release()
         releaseStablePaneCreate()
       }
