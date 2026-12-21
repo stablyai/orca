@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { normalizeWorktreeIncludeRelativePath } from '../../../../shared/file-access/worktree-include-relative-path'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import { randomUUID } from 'node:crypto'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -27,6 +28,7 @@ import { attributedSparsePresetId } from '../../../ipc/repos/sparse-preset-attri
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import { isTaskFolderNestedRollbackFailure } from '../task-folder/task-folder-rollback-state'
 import { pushTargetWithLocalBranch } from '../../../git/remotes/worktree-push-target-ownership'
 import {
   materializeCompanionMembersForWorktree,
@@ -100,12 +102,14 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         memberBaseBranches: request.memberBaseBranches
       })
     } catch (error) {
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch,
-        forceBranchDelete: !checkoutExistingBranch
-      }).catch(() => undefined)
-      await fs.rmdir(args.taskFolderRootPath).catch(() => undefined)
+      if (!isTaskFolderNestedRollbackFailure(error)) {
+        await removeWorktree(repo.path, created.path, true, {
+          ...localWorktreeGitOptions,
+          deleteBranch: !checkoutExistingBranch,
+          forceBranchDelete: !checkoutExistingBranch
+        }).catch(() => undefined)
+        await fs.rmdir(args.taskFolderRootPath).catch(() => undefined)
+      }
       throw error
     }
   }
@@ -282,11 +286,11 @@ export async function materializeWorktreeContentPaths(
         (entry) =>
           !skipRelativePaths.some(
             (skip) =>
-              entry.replaceAll('\\', '/').replace(/\/$/, '') ===
-                skip.replaceAll('\\', '/').replace(/\/$/, '') ||
-              entry
-                .replaceAll('\\', '/')
-                .startsWith(`${skip.replaceAll('\\', '/').replace(/\/$/, '')}/`)
+              normalizeWorktreeIncludeRelativePath(entry) ===
+                normalizeWorktreeIncludeRelativePath(skip) ||
+              normalizeWorktreeIncludeRelativePath(entry)?.startsWith(
+                `${normalizeWorktreeIncludeRelativePath(skip)}/`
+              ) === true
           )
       )
     )

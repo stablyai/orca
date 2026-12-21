@@ -7,17 +7,17 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type {
-  TaskFolderMemberCheckout,
-  TaskFolderRecord
-} from '../../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { copyCompanionIncludedFiles } from './task-folder-include-copy'
 import {
   addTaskFolderGitMember,
-  rollbackTaskFolderItems,
   runTaskFolderGit,
   type TaskFolderRollbackItem
 } from './task-folder-git'
+import {
+  buildTaskFolderRecord,
+  rollbackTaskFolderCreationFailure
+} from './task-folder-rollback-state'
 import { copyAnchorIncludedFiles } from './nested-companion-members'
 
 export type ResolvedWorktreeMember = {
@@ -278,7 +278,7 @@ export async function materializeCompanionMembersForWorktree(args: {
     }
 
     const now = Date.now()
-    const record: TaskFolderRecord = {
+    const record = buildTaskFolderRecord({
       id: taskFolderId,
       projectId: plan.projectId,
       taskRootPath,
@@ -287,7 +287,7 @@ export async function materializeCompanionMembersForWorktree(args: {
       extraRoots,
       createdAt: now,
       updatedAt: now
-    }
+    })
     await fs.writeFile(
       path.join(taskRootPath, '.orca-task-folder.json'),
       JSON.stringify(record, null, 2),
@@ -300,15 +300,22 @@ export async function materializeCompanionMembersForWorktree(args: {
       members
     }
   } catch (error) {
-    await rollbackTaskFolderItems(rollbacks, taskRootPath)
+    await rollbackTaskFolderCreationFailure({
+      items: rollbacks,
+      taskRootPath,
+      error,
+      record: buildTaskFolderRecord({
+        id: taskFolderId,
+        projectId: plan.projectId,
+        taskRootPath,
+        branchName,
+        members,
+        extraRoots
+      })
+    })
     throw error
   }
 }
 
-export {
-  assertCompanionMembersCleanForRemoval,
-  assertStoredWorktreeCompanionsClean,
-  cleanupCompanionMembersForWorktree,
-  cleanupStoredWorktreeCompanions
-} from './project-worktree-companion-cleanup'
+export * from './project-worktree-companion-cleanup'
 export { rollbackCreatedCompanionMembers } from './project-worktree-companion-rollback'

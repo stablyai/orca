@@ -220,7 +220,7 @@ describe('nested companion members (meta repo layout)', () => {
     await initRepo(apiPath, { '.env': 'KEY=1\n' })
     await fs.writeFile(
       path.join(ctx.metaPath, 'orca.yaml'),
-      'worktree:\n  include:\n    - repos/api/.env\n',
+      'worktree:\n  include:\n    - repos/./api/.env\n',
       'utf8'
     )
 
@@ -230,6 +230,28 @@ describe('nested companion members (meta repo layout)', () => {
       fs.lstat(path.join(ctx.anchorCheckout, 'repos', 'api', '.env'))
     ).rejects.toMatchObject({
       code: 'ENOENT'
+    })
+  })
+
+  it('does not stage candidate .gitignore includes into a future nested checkout', async () => {
+    const ctx = await setup('repos/\n')
+    const apiPath = path.join(ctx.metaPath, 'repos', 'api')
+    await initRepo(apiPath, {})
+    await fs.mkdir(path.join(ctx.metaPath, 'repos', 'api'), { recursive: true })
+    await fs.writeFile(path.join(ctx.metaPath, 'repos', 'api', '.gitignore'), 'blocked/\n', 'utf8')
+    await fs.writeFile(
+      path.join(ctx.metaPath, 'orca.yaml'),
+      'worktree:\n  include:\n    - repos/api/.gitignore\n',
+      'utf8'
+    )
+
+    await expect(materialize(ctx, [member('api', apiPath)])).resolves.toMatchObject({
+      members: expect.arrayContaining([
+        expect.objectContaining({
+          memberId: 'api',
+          checkoutPath: path.join(ctx.anchorCheckout, 'repos', 'api')
+        })
+      ])
     })
   })
 

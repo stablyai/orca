@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { normalizeWorktreeIncludeRelativePath } from '../../../../shared/file-access/worktree-include-relative-path'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
 import { resolveWorktreeIncludePaths } from '../../../git/worktrees/content-paths/worktree-include-file'
 import { formatWorktreeIncludeCopyWarning } from '../../../ipc/worktrees/linked-paths/worktree-include-copy-budget'
@@ -37,7 +38,7 @@ export async function copyWorktreeIncludedFiles(
   const copied: string[] = []
 
   for (const rawRel of includePaths) {
-    const normalized = rawRel.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+    const normalized = normalizeWorktreeIncludeRelativePath(rawRel)
     if (
       !normalized ||
       normalized.startsWith('/') ||

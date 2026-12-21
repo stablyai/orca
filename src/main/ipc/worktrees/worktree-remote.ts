@@ -1,6 +1,7 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
+import { normalizeWorktreeIncludeRelativePath } from '../../../shared/file-access/worktree-include-relative-path'
 /* eslint-disable max-lines */
 
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
@@ -21,6 +22,7 @@ import {
 } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
 import { isTaskFolderNestedMember } from '../../../shared/project/task-folder/task-folder-nested-members'
 import { taskFolderAnchorBases } from '../../runtime/workspaces/task-folder/task-folder-git'
+import { isTaskFolderNestedRollbackFailure } from '../../runtime/workspaces/task-folder/task-folder-rollback-state'
 import {
   buildChainedTaskFolderSetupScript,
   resolveTrustedCompanionSetupSteps
@@ -1906,13 +1908,15 @@ async function performLocalWorktreeCreate(
         memberBaseBranches: args.memberBaseBranches
       })
     } catch (error) {
-      // Roll back the anchor worktree so failed companion creation never orphans it on disk.
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch,
-        forceBranchDelete: !checkoutExistingBranch
-      }).catch(() => undefined)
-      await rmdir(taskFolderRootPath).catch(() => undefined)
+      if (!isTaskFolderNestedRollbackFailure(error)) {
+        // Roll back the anchor worktree so failed companion creation never orphans it on disk.
+        await removeWorktree(repo.path, created.path, true, {
+          ...localWorktreeGitOptions,
+          deleteBranch: !checkoutExistingBranch,
+          forceBranchDelete: !checkoutExistingBranch
+        }).catch(() => undefined)
+        await rmdir(taskFolderRootPath).catch(() => undefined)
+      }
       throw error
     }
   }
@@ -2084,11 +2088,11 @@ async function performLocalWorktreeCreate(
           (entry) =>
             !skipRelativePaths.some(
               (skip) =>
-                entry.replaceAll('\\', '/').replace(/\/$/, '') ===
-                  skip.replaceAll('\\', '/').replace(/\/$/, '') ||
-                entry
-                  .replaceAll('\\', '/')
-                  .startsWith(`${skip.replaceAll('\\', '/').replace(/\/$/, '')}/`)
+                normalizeWorktreeIncludeRelativePath(entry) ===
+                  normalizeWorktreeIncludeRelativePath(skip) ||
+                normalizeWorktreeIncludeRelativePath(entry)?.startsWith(
+                  `${normalizeWorktreeIncludeRelativePath(skip)}/`
+                ) === true
             )
         )
       )

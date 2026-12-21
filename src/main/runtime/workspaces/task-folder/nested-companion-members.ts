@@ -1,4 +1,5 @@
 import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeWorktreeIncludeRelativePath } from '../../../../shared/file-access/worktree-include-relative-path'
 import type { ProjectMultiMemberWorktreePlan } from './project-worktree-companion-members'
 import { runTaskFolderGit } from './task-folder-git'
 import {
@@ -17,6 +18,42 @@ async function isIgnoredByAnchor(
   } catch {
     return false
   }
+}
+
+function resolveNestedCandidatePaths(plan: ProjectMultiMemberWorktreePlan): string[] {
+  if (plan.anchor.kind !== 'git') {
+    return []
+  }
+  const candidates = plan.companions.flatMap((companion) => {
+    const relativePath =
+      companion.kind === 'git'
+        ? relativePathInsideRoot(plan.anchor.sourcePath, companion.sourcePath)
+        : null
+    const unsafe = relativePath
+      ?.split('/')
+      .some((segment) => segment === '.' || segment === '..' || segment.toLowerCase() === '.git')
+    return relativePath && !unsafe ? [{ companion, relativePath }] : []
+  })
+  return candidates
+    .filter(
+      ({ companion }) =>
+        !candidates.some(
+          (other) =>
+            other.companion !== companion &&
+            (relativePathInsideRoot(other.companion.sourcePath, companion.sourcePath) !== null ||
+              relativePathInsideRoot(companion.sourcePath, other.companion.sourcePath) !== null)
+        )
+    )
+    .map(({ relativePath }) => relativePath)
+}
+
+function isPathInsideRelativePath(candidate: string | null, root: string): boolean {
+  if (!candidate) {
+    return false
+  }
+  const foldedCandidate = candidate.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase()
+  const foldedRoot = root.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase()
+  return foldedCandidate === foldedRoot || foldedCandidate.startsWith(`${foldedRoot}/`)
 }
 
 /** Meta-repo layout: git companions whose source sits inside the anchor source at a path the anchor checkout ignores keep that relative path (memberId -> relative path). */
@@ -60,15 +97,20 @@ export async function copyAnchorIncludedFiles(
 ): Promise<Map<string, string>> {
   const include = (await readWorktreeIncludeFromOrcaYaml(plan.anchor.sourcePath)) ?? []
   const ignoreFiles = include.filter(
-    (entry) =>
-      entry.replaceAll('\\', '/').endsWith('/.gitignore') ||
-      entry.replaceAll('\\', '/').endsWith('.gitignore')
+    (entry) => normalizeWorktreeIncludeRelativePath(entry)?.endsWith('.gitignore') === true
   )
-  if (ignoreFiles.length > 0) {
-    await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, ignoreFiles)
+  const candidateNestedPaths = resolveNestedCandidatePaths(plan)
+  const stagedIgnoreFiles = ignoreFiles.filter(
+    (entry) =>
+      !candidateNestedPaths.some((candidate) =>
+        isPathInsideRelativePath(normalizeWorktreeIncludeRelativePath(entry), candidate)
+      )
+  )
+  if (stagedIgnoreFiles.length > 0) {
+    await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, stagedIgnoreFiles)
   }
   const nestedPaths = await resolveNestedCompanionPaths(plan, anchorCheckoutPath)
-  const remaining = include.filter((entry) => !ignoreFiles.includes(entry))
+  const remaining = include.filter((entry) => !stagedIgnoreFiles.includes(entry))
   await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, remaining, [
     ...nestedPaths.values()
   ])
