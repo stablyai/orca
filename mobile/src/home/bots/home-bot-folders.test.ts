@@ -11,7 +11,7 @@ import {
 import { hostBotsKey } from '../../bots/host-bots-read'
 import { phoneBotSchema } from '../../bots/host-bots-operations'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { homeBotFolders } from './home-bot-folders'
+import { homeBotFolders, placeHomeBotRows } from './home-bot-folders'
 import { homeBotRows } from './home-bot-rows'
 import type { HomeComputerBots } from './home-bots-query'
 
@@ -28,7 +28,8 @@ function computer(
   executionHost: ExecutionHostId,
   installationId: string,
   botIds: readonly string[],
-  folders?: Folders
+  folders?: Folders,
+  pinned: readonly string[] = []
 ) {
   const key = hostBotsKey(pairedHostId, executionHost)
   return {
@@ -53,7 +54,8 @@ function computer(
           slack: null,
           linear: null,
           github: null,
-          google: false
+          google: false,
+          ...(pinned.includes(id) ? { pinnedAt: 5 } : {})
         })
       ),
       hideBotCreated: false,
@@ -157,4 +159,44 @@ it("prefers the bot's own computer, and leaves it loose when two others disagree
       loose: ['deploy']
     })
   }
+})
+
+it('lists a pinned bot once, above the folders, and back in its folder when unpinned', () => {
+  const list = (pinned: readonly string[]) => {
+    const bots = home(
+      ['studio'],
+      [
+        computer(
+          'studio',
+          LOCAL_EXECUTION_HOST_ID,
+          'install-studio',
+          ['chief', 'notes', 'deploy'],
+          { Work: ['local/chief', 'local/notes'] },
+          pinned
+        )
+      ]
+    )
+    const folders = homeBotFolders(bots.folderSource)
+    const titles = (rows: readonly { title: string }[]) => rows.map((row) => row.title)
+    const place = placeHomeBotRows(bots.rows, folders)
+    return {
+      pinned: titles(place.pinned),
+      folders: place.folders.map((folder) => [folder.name, ...titles(folder.rows)]),
+      loose: titles(place.loose),
+      // What the desktop filed, which a search by folder name still reads.
+      filed: folders.map((folder) => folder.keys.length)
+    }
+  }
+  expect(list(['chief', 'deploy'])).toEqual({
+    pinned: ['chief', 'deploy'],
+    folders: [['Work', 'notes']],
+    loose: [],
+    filed: [2]
+  })
+  expect(list([])).toEqual({
+    pinned: [],
+    folders: [['Work', 'chief', 'notes']],
+    loose: ['deploy'],
+    filed: [2]
+  })
 })

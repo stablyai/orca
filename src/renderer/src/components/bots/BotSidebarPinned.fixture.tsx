@@ -9,6 +9,8 @@ import { mascotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
 import type { BotSidebarSortBy } from '../../../../shared/bots/bot-sidebar-view'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from './SidebarBotsSection'
+import { BOT_FOLDER_KEY, notifyBotFolders } from './bot-folder-preference'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
 // Created times stand in for activity, so Recent ranks the rows apart from their saved order.
 function bot(
@@ -62,7 +64,22 @@ const COUNCIL: BotGroup = {
   replyMode: { kind: 'mentions' }
 }
 
-function scene(sortBy: BotSidebarSortBy) {
+// Triage bot is pinned and filed: it leads above the folders, and its folded folder counts the rest.
+const FOLDERS = {
+  folders: [
+    {
+      id: 'ops',
+      name: 'Ops',
+      icon: 'Wrench',
+      folded: true,
+      keys: [BOTS[1]!, BOTS[3]!].map(botSidebarEntryKey)
+    },
+    { id: 'infra', name: 'Infra', icon: 'Box', folded: false, keys: [botSidebarEntryKey(BOTS[0]!)] }
+  ],
+  loose: []
+}
+
+function scene(sortBy: BotSidebarSortBy, folders = false) {
   return {
     width: 300,
     store: {
@@ -85,6 +102,12 @@ function scene(sortBy: BotSidebarSortBy) {
       )
     },
     setup: () => {
+      if (folders) {
+        localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(FOLDERS))
+      } else {
+        localStorage.removeItem(BOT_FOLDER_KEY)
+      }
+      notifyBotFolders()
       setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
       stubBots(BOTS, undefined, { results: { 'bots.groups.list': { groups: [COUNCIL] } } })
       publishBotGroups([COUNCIL])
@@ -120,6 +143,8 @@ function openMenuOn(name: string) {
 export const manual = defineFixture(scene('manual'))
 /** Recent: pinned rows still lead, each part ranked by Recent. */
 export const recent = defineFixture(scene('recent'))
+/** With folders: pinned rows lead above them, a filed one too, and its folder lists the rest. */
+export const aboveFolders = defineFixture(scene('recent', true))
 /** A pinned row's menu offers Unpin next to Rename. */
 export const pinnedRowMenu = defineFixture({
   ...scene('manual'),

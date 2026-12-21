@@ -8,7 +8,6 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue
 } from 'react-native-reanimated'
-import { sortBotsBySidebarOrder, type BotHomeOwner } from '../../../src/shared/bots/bot-homes'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import {
@@ -28,44 +27,17 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botUpdate } from './bot-sheet-operations'
 import { groupReorder } from './bot-group-operations'
+import {
+  botsReorderEntries,
+  pinnedFirst,
+  type BotsReorderEntry as Entry
+} from './bots-reorder-entries'
 import type { ListedHostBots } from './host-bot-listing'
-import { mobileBotAvatarSource, mobileBotGroupFaces } from './host-bot-row-facts'
 import { MobileBotAvatar } from './MobileBotAvatar'
 import { MobileBotFaceStack } from './MobileBotFaceStack'
 
 const ROW_HEIGHT = 60
 const FACE = LIST_FACE_SLOT
-
-type Entry = Pick<BotHomeOwner, 'sidebarOrder' | 'createdAt'> & {
-  key: string
-  id: string
-  name: string
-  kind: 'bot' | 'group'
-  pinned: boolean
-  faces: { id: string; avatar: ReturnType<typeof mobileBotAvatarSource> }[]
-}
-
-/** The listing's bots and groups in their saved order, pinned ones first, as the Bots section
- *  lists them in Manual. */
-export function botsReorderEntries(listing: ListedHostBots): Entry[] {
-  const saved = sortBotsBySidebarOrder<Entry>([
-    ...listing.bots.map((bot) => ({
-      ...bot,
-      key: `bot:${bot.id}`,
-      kind: 'bot' as const,
-      pinned: bot.pinnedAt !== undefined,
-      faces: [{ id: bot.id, avatar: mobileBotAvatarSource(bot) }]
-    })),
-    ...(listing.groups ?? []).map((group) => ({
-      ...group,
-      key: `group:${group.id}`,
-      kind: 'group' as const,
-      pinned: group.pinnedAt !== undefined,
-      faces: mobileBotGroupFaces(group, listing.bots)
-    }))
-  ])
-  return pinnedFirst(saved)
-}
 
 /** Which rows are pinned, whatever their order. */
 function pinnedKeys(entries: readonly Entry[]): string {
@@ -74,10 +46,6 @@ function pinnedKeys(entries: readonly Entry[]): string {
     .map((entry) => entry.key)
     .toSorted()
     .join('\n')
-}
-
-function pinnedFirst(entries: readonly Entry[]): Entry[] {
-  return [...entries.filter((entry) => entry.pinned), ...entries.filter((entry) => !entry.pinned)]
 }
 
 /** `entries` in the order of `keys`; a row not in it (made since) leads, as a new row does. */

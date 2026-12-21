@@ -17,11 +17,10 @@ import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useWindowDimensions, View } from 'react-native'
-import { arrangeByFolders } from '../../../../src/shared/bots/bot-folder-mirror'
 import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { homeListStylesSheet } from '../home-list-styles'
-import type { HomeBotFolder } from './home-bot-folders'
+import { isPinnedHomeBotRow, placeHomeBotRows, type HomeBotFolder } from './home-bot-folders'
 import type { HomeBots, HomeBotRow } from './home-bot-rows'
 import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
 
@@ -96,6 +95,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       dimmed={row.kind === 'bot' && row.bot.paused}
       divider={props.divider}
       onPress={() => props.onOpen(row, previewPaneKey)}
+      pinned={isPinnedHomeBotRow(row)}
       titleMark={
         row.kind === 'shared' ? (
           <Users size={14} color={colors.textSecondary} accessibilityLabel={row.preview} />
@@ -151,7 +151,7 @@ function waiting(row: HomeBotRow): number {
   return row.kind === 'bot' && !row.bot.paused ? row.needsYou : 0
 }
 
-/** Every computer's bots as one list: loose rows that need you, the desktops' folders, then the rest. */
+/** Every computer's bots as one list: the pinned, loose rows that need you, the desktops' folders, then the rest. */
 export function MobileHomeBotList({
   rows,
   listedRows,
@@ -171,11 +171,7 @@ export function MobileHomeBotList({
   const t = useMobileTranslation()
   const { fontScale } = useWindowDimensions()
   const arranged = useMemo(() => {
-    const { loose, folders: filed } = arrangeByFolders(
-      listedRows,
-      { folders: [...folders] },
-      (row) => row.key
-    )
+    const { pinned, loose, folders: filed } = placeHomeBotRows(listedRows, folders)
     const hostLabels = new Map(folders.map((folder) => [folder.id, folder.hostLabel]))
     const names = new Map<string, number>()
     for (const { name } of filed) {
@@ -183,6 +179,7 @@ export function MobileHomeBotList({
     }
     const needsYou = (row: HomeBotRow) => row.needsYou > 0 || waiting(row) > 0
     return {
+      pinned,
       first: loose.filter(needsYou),
       rest: loose.filter((row) => !needsYou(row)),
       folders: filed.map((folder) => ({
@@ -229,6 +226,7 @@ export function MobileHomeBotList({
         plainRows(rows)
       ) : (
         <>
+          {plainRows(arranged.pinned)}
           {plainRows(arranged.first)}
           {arranged.folders.map((folder) => {
             const folded = folds.get(folder.id) ?? folder.folded
