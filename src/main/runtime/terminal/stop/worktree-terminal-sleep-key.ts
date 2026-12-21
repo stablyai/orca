@@ -62,11 +62,12 @@ export function resolveSleepScope(
 /** Host-blind match, for readers that only know the bare workspace id. */
 export function anySleepKeyNames(
   keys: Iterable<HostScopedWorktreeKey>,
-  worktreeId: string
+  worktreeId: string,
+  holds?: (key: HostScopedWorktreeKey) => boolean
 ): boolean {
   const wanted = worktreeIdentityKey(worktreeId)
   for (const key of keys) {
-    if (getWorktreeIdFromHostIdentity(key) === wanted) {
+    if (getWorktreeIdFromHostIdentity(key) === wanted && (!holds || holds(key))) {
       return true
     }
   }

@@ -91,8 +91,11 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   catchUpGoneRun = codexGoneRun.catchUpCodexGoneRun
   proveGoneRunUsageLimit = codexGoneRun.proveCodexGoneRunUsageLimit
 
-  readCommands: NonNullable<SessionAdapter['readCommands']> = (sessionId) =>
-    this.sessions.get(sessionId)?.skillReport?.read()
+  readCommands = (id: string) => this.sessions.get(id)?.skillReport?.read()
+
+  commandsPending = (id: string, includeRecovery?: boolean) =>
+    this.sessions.get(id)?.skillReport?.pending(includeRecovery)
+  refreshCommands = async (id: string) => this.sessions.get(id)?.skillReport?.refreshMenu()
 
   readonly atRestCommands: CodexStructuredSessionAdapterDeps['atRestCommands']
 
@@ -161,7 +164,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     if (event.type === 'notification') {
       turnEnd.noteCodexTurnOpened(session, event.method, event.params)
       if (event.method === CODEX_SKILLS_CHANGED_METHOD) {
-        session.skillReport?.refresh(true)
+        session.skillReport?.invalidate()
       }
       cliFreshness.observeCodexNotificationModelNotFound(session, event.method, event.params)
     }
