@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Bot } from '../../../../shared/bot-types'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   AvatarGenerationFailure,
   AvatarImageAgent,
@@ -79,7 +80,7 @@ export function useAvatarGeneration(
   choiceKey: string
 } {
   const agents = useAvatarCapability() ?? NO_AGENTS
-  const remembered = useAppStore((store) => store.settings?.avatarGenerationAgent)
+  const remembered = useAppStoreKey('settings', (settings) => settings?.avatarGenerationAgent)
   const [chosen, setChosen] = useState<AvatarImageAgent | null>(null)
   const agent = pickAvatarAgent(agents, chosen, remembered)
   const [run, setRun] = useState<AvatarGenerationRun>({ kind: 'idle' })

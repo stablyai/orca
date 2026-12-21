@@ -48,11 +48,12 @@ export function startPane(
   }
   // A running agent’s resume record does not make a live terminal asleep.
   const live = leaf?.ptyId && (context.isBindingLive?.(command.paneKey, leaf.ptyId) ?? true)
-  // A settled start's exited terminal stays exited: a view's miss never runs its startup again.
-  const consumed =
-    !hasResumeRecord(leaf) && context.isStartConsumed?.(command.paneKey, leaf?.ptyId) === true
-  if (live || consumed || context.isStarting?.(pane.leafId)) {
+  if (live || context.isStarting?.(pane.leafId)) {
     return applied(model)
+  }
+  // A settled start's exited terminal stays exited: a view's miss never runs its startup again.
+  if (!hasResumeRecord(leaf) && context.isStartConsumed?.(command.paneKey, leaf?.ptyId) === true) {
+    return applied(model, { exited: true })
   }
   return applied(model, {}, { startPaneKeys: [command.paneKey] }, { [pane.leafId]: null })
 }
@@ -82,26 +83,33 @@ export function restartPane(
 
 /** Stops the terminals (unless `recordOnly`) and records how to resume each agent; panes and bindings stay. */
 export function sleep(model: WorkspaceLayoutModel, command: CommandOf<'sleep'>): Applied {
-  let workspace = model.workspaces[command.workspace]!
+  const workspace = model.workspaces[command.workspace]!
   const panes = workspacePanes(workspace)
-  const targets = command.paneKeys
-    ? panes.filter((pane) => command.paneKeys!.includes(pane.paneKey))
-    : panes
+  const keys = command.paneKeys && new Set(command.paneKeys)
+  const targets = keys ? panes.filter((pane) => keys.has(pane.paneKey)) : panes
   const stopPtyIds = command.recordOnly
     ? []
     : targets.flatMap((pane) => workspace.leaves?.[pane.leafId]?.ptyId ?? [])
+  const records = new Map<string, (typeof command.records)[number]>()
+  for (const record of command.records) {
+    if (!records.has(record.paneKey)) {
+      records.set(record.paneKey, record)
+    }
+  }
+  let leaves: Record<string, LayoutLeaf> | undefined
   for (const { paneKey, leafId } of targets) {
-    const record = command.records.find((entry) => entry.paneKey === paneKey)
+    const record = records.get(paneKey)
     if (record) {
-      const kept = omitStoredFields(workspace.leaves?.[leafId] ?? {}, ['sleeping', 'resume'])
+      leaves ??= { ...workspace.leaves }
+      const kept = omitStoredFields(leaves[leafId] ?? {}, ['sleeping', 'resume'])
       const stored = omitStoredFields(record, ['paneKey', 'tabId', 'worktreeId'])
       // A recordOnly capture of a running agent ('live'/'quit') is a resume record, not a sleep.
       const next = isPaneSleepRecord(stored) ? { sleeping: stored } : { resume: stored }
-      workspace = setLeaf(workspace, leafId, { ...kept, ...next })
+      leaves[leafId] = { ...kept, ...next }
     }
   }
   return applied(
-    withWorkspace(model, command.workspace, workspace),
+    withWorkspace(model, command.workspace, leaves ? { ...workspace, leaves } : workspace),
     { slept: targets.map((pane) => pane.paneKey) },
     { stopPtyIds }
   )

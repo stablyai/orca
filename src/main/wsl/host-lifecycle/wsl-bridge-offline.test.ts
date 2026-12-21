@@ -30,6 +30,8 @@ const {
   wslBridgeOfflineProjectRoots
 } = await import('./wsl-bridge-offline')
 const { wslBridgeOfflineQaOverride } = await import('./wsl-bridge-offline-qa-override')
+const { wslBridgeOfflineRefusal } =
+  await import('../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal')
 
 const REPO = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app'
 const WORKTREE = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\workspaces\\app-feature'
@@ -92,6 +94,7 @@ describe('the offline end state for leftover bridge projects', () => {
     it('the chokepoint answers offline before any WSL probe, user act or not', async () => {
       await expect(blockedWslDistroForPath(`${REPO}\\src`)).resolves.toEqual({
         distro: 'Ubuntu',
+        drive: false,
         state: 'offline'
       })
       await expect(assertWslUncPathRunning(WORKTREE)).rejects.toBeInstanceOf(WslBridgeOfflineError)
@@ -147,9 +150,43 @@ describe('the offline end state for leftover bridge projects', () => {
       expect(() => gitIn(CODEX_HOME)).not.toThrow()
       expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Ubuntu\\srv\\ssh')).toBeNull()
       expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Ubuntu\\home\\dev\\app2')).toBeNull()
-      // A Windows drive seen through the distro is a C:\ project's, not the bridge's.
+      // A Windows drive seen through the distro is covered only as a saved project.
       expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src')).toBeNull()
       expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Debian\\notes\\a.md')).toBe('Debian')
+    })
+
+    it('covers a project saved as a Windows drive seen through the distro, offering its drive path', async () => {
+      const DRIVE_ROW = '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app'
+      setWslBridgeOfflineProjectRoots(() => [DRIVE_ROW])
+      await expect(blockedWslDistroForPath(`${DRIVE_ROW}\\lib`)).resolves.toEqual({
+        distro: 'Ubuntu',
+        drive: true,
+        state: 'offline'
+      })
+      const error = (() => {
+        try {
+          gitIn(DRIVE_ROW)
+        } catch (caught) {
+          return caught
+        }
+        return null
+      })()
+      expect(error).toBeInstanceOf(WslBridgeOfflineError)
+      expect(wslBridgeOfflineRefusal(error)).toEqual({ distro: 'Ubuntu', drive: true })
+      await expect(
+        Promise.resolve(assertWorkspaceAcceptsNewPty(undefined, undefined, 's1', DRIVE_ROW))
+      ).rejects.toBeInstanceOf(WslBridgeOfflineError)
+      expect(wslBridgeOfflineDistroOfPath('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src')).toBeNull()
+      expect(probe).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app', '\\\\wsl$\\Ubuntu\\mnt\\c\\src\\app\\lib'],
+      ['\\\\wsl$\\Ubuntu\\mnt\\c\\src\\app', '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app\\lib'],
+      ['//WSL$/Ubuntu/mnt/c/src/app', '\\\\Wsl.LocalHost\\Ubuntu\\mnt\\c\\src\\app']
+    ])('covers a project saved as %s when reached as %s', (saved, requested) => {
+      setWslBridgeOfflineProjectRoots(() => [saved])
+      expect(wslBridgeOfflineDistroOfPath(requested)).toBe('Ubuntu')
     })
 
     it('covers a bridge project saved under a drive letter mapped into the distro', async () => {

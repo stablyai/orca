@@ -317,3 +317,5 @@ export function openBotToolsSettings(botId: string, options: { browse?: boolean 
   browseRequested = options.browse ? botId : null
   openBotSettings(botId, 'tools')
 }
+
+export const readComposioBot = (bot: BotRef) => entries.get(botRefKey(bot))?.view ?? EMPTY

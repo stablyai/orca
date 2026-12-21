@@ -1,6 +1,6 @@
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 /** Relay pairing also offers a Wi‑Fi/Tailscale path unless the user turned it off. */
 export function useMobilePairingRelayLocalPath(): boolean {
-  return useAppStore((state) => state.settings?.mobilePairingRelayLocalPath !== false)
+  return useAppStoreKey('settings', (settings) => settings?.mobilePairingRelayLocalPath !== false)
 }

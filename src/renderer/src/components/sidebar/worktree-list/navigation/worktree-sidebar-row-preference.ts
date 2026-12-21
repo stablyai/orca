@@ -1,8 +1,11 @@
-import {
-  getFolderWorkspaceHostIdentity,
-  getFolderWorkspaceWorktree
-} from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import {
+  isPinnedWorktreeRow,
+  isWorkspaceItemRow,
+  workspaceRowIdentity,
+  workspaceRowKey
+} from '../listing/renderable-rows'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type {
@@ -62,7 +65,7 @@ export function forEachRenderedWorkspaceRow(
   if (pinnedDisplayPolicy !== 'single-location') {
     let hasPinned = false
     for (const row of rows) {
-      if (row.type === 'item' && row.sectionKey === PINNED_GROUP_KEY) {
+      if (isWorkspaceItemRow(row) && isPinnedWorktreeRow(row)) {
         hasPinned = true
         break
       }
@@ -70,8 +73,8 @@ export function forEachRenderedWorkspaceRow(
     if (hasPinned) {
       nonPinnedIdentities = new Set<string>()
       for (const row of rows) {
-        if (row.type === 'item' && row.sectionKey !== PINNED_GROUP_KEY) {
-          nonPinnedIdentities.add(getWorktreeHostIdentity(row.worktree))
+        if (isWorkspaceItemRow(row) && !isPinnedWorktreeRow(row)) {
+          nonPinnedIdentities.add(workspaceRowIdentity(row))
         }
       }
     }
@@ -79,11 +82,11 @@ export function forEachRenderedWorkspaceRow(
 
   const emitted = new Set<string>()
   for (const row of rows) {
-    if (row.type === 'item') {
-      const identity = getWorktreeHostIdentity(row.worktree)
+    if (isWorkspaceItemRow(row)) {
+      const identity = workspaceRowIdentity(row)
       if (
         nonPinnedIdentities !== null &&
-        row.sectionKey === PINNED_GROUP_KEY &&
+        isPinnedWorktreeRow(row) &&
         nonPinnedIdentities.has(identity)
       ) {
         continue
@@ -92,9 +95,11 @@ export function forEachRenderedWorkspaceRow(
         continue
       }
       emitted.add(identity)
-      visitItem(row)
-    } else if (row.type === 'folder-workspace') {
-      visitFolderWorkspace(row)
+      if (row.type === 'item') {
+        visitItem(row)
+      } else {
+        visitFolderWorkspace(row)
+      }
     } else if (row.type === 'project-window-marker' && visitProjectMarker) {
       visitProjectMarker(row)
     }
@@ -116,7 +121,7 @@ export function getRenderedWorkspaceRowsInSidebarOrder(
       renderedRows.push({
         worktree: getFolderWorkspaceWorktree(row.folderWorkspace),
         repo: undefined,
-        rowKey: getFolderWorkspaceHostIdentity(row.folderWorkspace)
+        rowKey: workspaceRowKey(row)
       })
     }
   )
