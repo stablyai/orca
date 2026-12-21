@@ -123,7 +123,7 @@ export class PushDispatcher {
       })
   }
 
-  /** Of these phones, the ones a push the gateway took already holds the subject's slot for. */
+  /** Of these phones, the ones a push the gateway took covers for the subject within the coverage window. */
   async coveredTokenDigests(request: PushCoverageRequest): Promise<string[]> {
     return !this.stopped && this.deliveryMode !== 'disabled'
       ? this.slots.coveredDigests(this.registry.listDevices(), request, Date.now())
@@ -148,7 +148,8 @@ export class PushDispatcher {
             0
           )
           for (const { slot, registration } of batch) {
-            if (slot) {
+            // Coverage is asked by token digest, so a legacy row's push covers nothing.
+            if (slot && registration.tokenDigest) {
               this.slots.recordDelivery(
                 slot,
                 queued.then((ids) =>

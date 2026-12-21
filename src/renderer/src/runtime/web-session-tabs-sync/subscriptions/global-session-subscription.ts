@@ -22,10 +22,8 @@ import type {
 } from '../visibility-resume/visibility-resume-types'
 import { isSessionTabsStreamEnd, WEB_SESSION_TABS_VISIBILITY_RESUME_STAGGER_MS } from '../state'
 import { subscribeRuntimeEnvironment } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
-import {
-  registerSessionMirrorAttentionWaker,
-  SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS
-} from './session-mirror-attention-wake'
+import { registerSessionMirrorAttentionWaker } from './session-mirror-attention-wake'
+import { SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS } from '../../../../../shared/notifications/terminal-notification-timing'
 
 type Ref<T> = { current: T }
 
