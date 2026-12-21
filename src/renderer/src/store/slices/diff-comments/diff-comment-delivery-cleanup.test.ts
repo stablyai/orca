@@ -167,6 +167,54 @@ describe('removing delivered review notes', () => {
     expect(kept(shown(store))).toEqual([['a', 'Edited after send', undefined, []]])
     expect(kept(host.notes)).toEqual(kept(shown(store)))
   })
+  it.each([
+    ['joined only on the host', false],
+    ['joined before the cleanup was asked, then handed over', true]
+  ])('keeps a note edited while the cleanup waited with a finding %s, once', async (_, early) => {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't'
+    }
+    const z = {
+      reviewerId: 'z',
+      reviewerLabel: 'Z',
+      severity: 'nit',
+      title: 'u',
+      body: 'Joined'
+    } as const
+    const sent = { ...note('a'), aiReview: tag }
+    const store = createStore([early ? { ...sent, aiReview: { ...tag, also: [z] } } : sent])
+    const release = Promise.withResolvers<void>()
+    host.gate = async (updates) => {
+      if (updates.deliveredDiffCommentSnapshots) {
+        if (!early) {
+          host.notes = [
+            { ...sent, body: 'Edited elsewhere', updatedAt: 1, aiReview: { ...tag, also: [z] } }
+          ]
+        }
+        await release.promise
+      }
+    }
+    const clearing = store.getState().clearDeliveredDiffComments(OWNER, [sent])
+    const editing = store.getState().updateDiffComment(OWNER, 'a', 'Edited here')
+    release.resolve()
+    await clearing
+    expect(await editing).toBe(true)
+
+    const kept = (notes: typeof host.notes) =>
+      notes.map((n) => [n.id, n.body, n.aiReview?.also?.map((entry) => entry.body) ?? []]).sort()
+    const expected = early
+      ? [
+          ['a', 'Edited here', []],
+          ['a:1', 'Joined', []]
+        ]
+      : [['a', 'Edited here', ['Joined']]]
+    expect(kept(shown(store))).toEqual(expected)
+    expect(kept(host.notes)).toEqual(expected)
+  })
   it('shows the finding the host handed over from a note a reviewer joined after capture', async () => {
     const tag: AiReviewNoteTag = {
       runId: 'r',

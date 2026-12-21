@@ -6,7 +6,12 @@ import {
   sameNoteText,
   type DiffCommentDeliverySnapshot
 } from '../../../../../shared/file-review/diff-comment-mutation'
-import { createDeliveredCleanup } from '../../../../../shared/file-review/diff-comment-delivered-hand-over'
+import {
+  contributionKey,
+  contributionKeys,
+  createDeliveredCleanup
+} from '../../../../../shared/file-review/diff-comment-delivered-hand-over'
+import { withAlso } from '../../../../../shared/ai-review/ai-review-note-merge'
 import { readOwnedDiffComments, type DiffCommentOwner } from './diff-comment-owner'
 import { writeDiffCommentsToHost } from './diff-comment-host-write'
 import {
@@ -51,35 +56,81 @@ export function enqueueDeliveredDiffCommentCleanup(
     const listedThen = new Set(chainNotes.length > 0 ? askedWith.map((note) => note.id) : [])
     const unlisted = chainNotes.filter((note) => !listedThen.has(note.id))
     const askedById = new Map(askedWith.map((note) => [note.id, note]))
+    const sentIds = new Set(
+      snapshots.flatMap((snapshot) => [
+        snapshot.id,
+        snapshot.aiReview?.handOver?.root ?? snapshot.id
+      ])
+    )
     const reconcile = (notes: DiffComment[]): DiffComment[] | null => {
       const listed = new Set(notes.map((note) => note.id))
       const takenIds = new Set([...listed, ...authoritative.keys()])
       let changed = false
       const next = notes.flatMap((note) => {
-        if (!cleanup.touches(note)) {
+        const asked = askedById.get(note.id)
+        // An edit made after the cleanup was asked reaches the host after it, so the host's answer is of
+        // an older revision: the local text stays, with the joined findings of both, less the delivered
+        // ones and those the host's later notes of the chain now hold.
+        const root = note.aiReview?.handOver?.root ?? note.id
+        const edited =
+          asked !== undefined &&
+          !sameNoteText(note, asked) &&
+          (sentIds.has(note.id) || sentIds.has(root))
+        if (!edited && !cleanup.touches(note)) {
+          return [note]
+        }
+        const count = note.aiReview?.handOver?.count ?? 0
+        const isLater = (other: DiffComment): boolean =>
+          other.aiReview?.handOver?.root === root && other.aiReview.handOver.count > count
+        const current = edited
+          ? withoutKeys(
+              cleanup.cleaned(withHostJoined(note, authoritative.get(note.id), asked), takenIds),
+              chainNotes.filter(isLater).flatMap(contributionKeys)
+            )
+          : authoritative.get(note.id)
+        const later = unlisted.filter((other) => !listed.has(other.id) && isLater(other))
+        if (current === note && later.length === 0) {
           return [note]
         }
         changed = true
-        const root = note.aiReview?.handOver?.root ?? note.id
-        const count = note.aiReview?.handOver?.count ?? 0
-        const later = unlisted.filter(
-          (other) =>
-            !listed.has(other.id) &&
-            other.aiReview?.handOver?.root === root &&
-            other.aiReview.handOver.count > count
-        )
         later.forEach((other) => listed.add(other.id))
-        const asked = askedById.get(note.id)
-        // An edit made after the cleanup was asked reaches the host after it, so the host's answer is of
-        // an older revision: the delivered findings leave the newer local one instead.
-        const current =
-          asked && !sameNoteText(note, asked)
-            ? cleanup.cleaned(note, takenIds)
-            : authoritative.get(note.id)
         return [...(current ? [current] : []), ...later]
       })
       return changed ? next : null
     }
     reconcileDiffCommentQueueFloor(set, owner, reconcile)
   })
+}
+
+// Joined findings only the host holds; one listed when the cleanup was asked and gone here was removed here.
+function withHostJoined(
+  note: DiffComment,
+  answered: DiffComment | undefined,
+  asked: DiffComment
+): DiffComment {
+  const tag = note.aiReview
+  if (!tag || !answered?.aiReview?.also) {
+    return note
+  }
+  const known = new Set(
+    [...(tag.also ?? []), ...(asked.aiReview?.also ?? [])].map((entry) =>
+      contributionKey(entry, note)
+    )
+  )
+  const hostOnly = answered.aiReview.also.filter(
+    (entry) => !known.has(contributionKey(entry, answered))
+  )
+  return hostOnly.length === 0
+    ? note
+    : { ...note, aiReview: withAlso(tag, [...(tag.also ?? []), ...hostOnly]) }
+}
+
+function withoutKeys(note: DiffComment | null, keys: string[]): DiffComment | null {
+  const tag = note?.aiReview
+  if (!note || !tag?.also || keys.length === 0) {
+    return note
+  }
+  const drop = new Set(keys)
+  const also = tag.also.filter((entry) => !drop.has(contributionKey(entry, note)))
+  return also.length === tag.also.length ? note : { ...note, aiReview: withAlso(tag, also) }
 }
