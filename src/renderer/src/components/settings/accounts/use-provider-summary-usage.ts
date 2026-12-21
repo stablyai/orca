@@ -1,4 +1,4 @@
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isSameRateLimitTarget } from './use-accounts-pane-roster'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
@@ -8,12 +8,19 @@ export function useProviderSummaryUsage(
   isRemoteAccountScope: boolean,
   remoteRateLimits: RateLimitState | null
 ) {
-  const localAgy = useAppStore((s) => s.rateLimits.antigravity)
-  const localAgyTarget = useAppStore((s) => s.rateLimits.antigravityTarget)
-  const localAgyUsage = useAppStore((s) => s.rateLimits.antigravityAccounts)
-  const geminiUsage = useAppStore((s) => s.rateLimits.gemini)
-  const openCodeUsage = useAppStore((s) => s.rateLimits.opencodeGo)
-  const openCodeConfigured = useAppStore((s) => s.rateLimits.opencodeGoApiKeyConfigured)
+  const localAgy = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.antigravity)
+  const localAgyTarget = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.antigravityTarget)
+  const localAgyUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.antigravityAccounts)
+  const localAgyReads = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) => rateLimits.inactiveAntigravityReads
+  )
+  const geminiUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.gemini)
+  const openCodeUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.opencodeGo)
+  const openCodeConfigured = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) => rateLimits.opencodeGoApiKeyConfigured
+  )
   const agyTarget = isRemoteAccountScope ? remoteRateLimits?.antigravityTarget : localAgyTarget
   const matchesAgyRuntime = isSameRateLimitTarget(
     agyTarget ?? { runtime: 'host', wslDistro: null },
@@ -37,6 +44,11 @@ export function useProviderSummaryUsage(
         ? isRemoteAccountScope
           ? remoteRateLimits?.antigravityAccounts
           : localAgyUsage
+        : undefined,
+      inactiveReads: matchesAgyRuntime
+        ? isRemoteAccountScope
+          ? remoteRateLimits?.inactiveAntigravityReads
+          : localAgyReads
         : undefined
     }
   }

@@ -13,6 +13,8 @@ import {
   type GatedUsageProvider,
   type ProviderUsagePolicy
 } from './service-types'
+import * as sibling from './service-sibling-provider-result'
+import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
@@ -156,12 +158,35 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     )
   }
 
-  // Claude's Retry-After and Antigravity's interactive sign-in hold bind automated checks; user refreshes may pass.
+  // User refreshes can bypass automated Retry-After and interactive sign-in holds.
   protected shouldSkipAutomatedFetch(
     provider: ActiveRateLimitProvider,
     limits: ProviderRateLimits | null
   ): boolean {
-    return (provider === 'claude' || provider === 'antigravity') && this.isRetryAfterActive(limits)
+    return (
+      (provider === 'claude' || provider === 'antigravity' || provider === 'mistral-vibe') &&
+      this.isRetryAfterActive(limits)
+    )
+  }
+
+  protected resolveMistralVibeFetch(
+    settled: sibling.SettledProviderResult | null,
+    cycle: FetchAllCyclePrepared
+  ): ProviderRateLimits | null {
+    if (!this.isProviderUsageEnabled('mistral-vibe')) {
+      return providerDisabledUsageSnapshot('mistral-vibe')
+    }
+    if (cycle.providerSignals['mistral-vibe'].aborted) {
+      return this.state.mistralVibe
+    }
+    const previous = cycle.previousState.mistralVibe
+    if (!settled) {
+      // A Retry-After hold can outlast the monthly window.
+      return previous && withoutResetWindows(previous, Date.now())
+    }
+    const fresh = sibling.settleSiblingProviderResult('mistral-vibe', settled)
+    this.trackActiveFailureStreak('mistral-vibe', fresh)
+    return this.applyStalePolicy(fresh, previous)
   }
 
   protected resolveClaudeFetchApply(
@@ -278,6 +303,11 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     ) {
       return
     }
+    if (authPreparation?.provenance === 'profile:unavailable' || authPreparation?.usageError) {
+      this.liveClaudeUsage = null
+      this.lastClaudeAuthSnapshot = null
+      return
+    }
     const snapshot = {
       // System Default uses the user config folder without injecting a managed one.
       configDir: normalizeClaudeConfigDir(
@@ -296,5 +326,13 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
       this.liveClaudeUsage = null
     }
     this.lastClaudeAuthSnapshot = snapshot
+  }
+
+  protected claudeWatchConfigDir(
+    authPreparation?: ClaudeRuntimeAuthPreparation
+  ): string | null | undefined {
+    return this.lastClaudeAuthSnapshot
+      ? this.lastClaudeAuthSnapshot.configDir
+      : authPreparation?.configDir
   }
 }

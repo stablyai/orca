@@ -13,6 +13,7 @@ import {
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { WorkerGone } from '../../orchestration/workers/turn-stops/worker-presence-report'
 import { retireCoordinatorPaneRuns } from '../../orchestration/db/runs/retired-coordinator-runs'
+import { matchesProcessIncarnation } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 import type { TerminalSurfaceCloseTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
@@ -46,6 +47,8 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
       paneRespawning?: boolean
       replacedWithResume?: boolean
       processDeathCertified?: boolean
+      /** The terminal that ended, which its handle may no longer name. */
+      exited?: { ptyId: string; incarnationId: string | null | undefined }
     } = {}
   ): void {
     const db = this._orchestrationDb
@@ -63,6 +66,23 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
         lastOutput,
         options.processDeathCertified === true
       )
+    const { exited } = options
+    // Without an incarnation (an older relay) the exited process cannot be told apart: fail as before.
+    if (exited?.incarnationId) {
+      const exitedProcess = `${exited.ptyId}:${exited.incarnationId}`
+      if (this.terminalWorkerRestartResume.takeLostProcessExit(exitedProcess, fail)) {
+        return
+      }
+      // A live terminal took the handle over (a restart reusing it) and the Dispatch moved to it.
+      const named = this.handles.get(handle)?.ptyId
+      const taker = named && named !== exited.ptyId ? this.ptysById.get(named) : undefined
+      const moved =
+        taker?.connected &&
+        db.getActiveDispatchForTerminal(handle, paneKey ?? undefined)?.process_incarnation
+      if (taker && moved && matchesProcessIncarnation(taker.ptyId, taker.incarnationId, moved)) {
+        return
+      }
+    }
     // Its pane is starting again in place (daemon loss or restart-with-resume): the Dispatch waits for it.
     const respawning = (options.paneRespawning || options.replacedWithResume) && paneKey
     const dispatch = respawning ? db.getActiveDispatchForTerminal(handle, paneKey) : undefined

@@ -48,9 +48,10 @@ export class WslMoveOrchestratorTimers {
     return this.away.takeRecheck(key)
   }
 
+  /** A dropped record: its timers, and what its away waits kept of the distro. */
   cancel(key: string): void {
     this.cancelState(key)
-    this.away.cancel(key)
+    this.away.forget(key)
   }
 
   cancelAll(): void {

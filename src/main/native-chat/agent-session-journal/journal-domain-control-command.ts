@@ -36,6 +36,7 @@ import {
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
+import { queueWaitingPersonalSteers } from './journal-domain-stop-steers'
 import { readJournalDomainVisibleItem } from './journal-domain-visible-item'
 import {
   journalDomainEditLeaseDeadline,
@@ -128,7 +129,10 @@ export function applyJournalDomainControlCommand(
         }
       }
       result.value = writeMark(db, target, operation.fence, savedAt, result, (sequence) => {
-        db.prepare(`UPDATE journal_chat_state SET queue_resumed_sequence=?
+        const mark = operation.onlyRestarted
+          ? 'queue_restart_released_sequence'
+          : 'queue_resumed_sequence'
+        db.prepare(`UPDATE journal_chat_state SET ${mark}=?
           WHERE session_id=? AND epoch=?`).run(sequence, target.sessionId, target.epoch)
       })
       return result
@@ -177,6 +181,7 @@ function acceptStop(
     const cards = withdrawStopTakenBackReplies(db, target, withdrawn, savedAt, {
       covers: operation.coversConnectorFollowUps === true
     })
+    cards.push(...queueWaitingPersonalSteers(db, target))
     const ids = cards.map((card) => card.messageId)
     // A card the Stop's own withdrawal returned is published once, as the Stop left it.
     result.cards = [...result.cards.filter((card) => !ids.includes(card.messageId)), ...cards]

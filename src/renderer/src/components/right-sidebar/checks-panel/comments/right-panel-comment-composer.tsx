@@ -21,6 +21,7 @@ import {
 } from './right-panel-comment-focus-timers'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { useActiveEditorTransientDraft } from '../../../diff-comments/active-diff-comment-drafts'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -97,6 +98,7 @@ export function RightPanelCommentComposer({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  useActiveEditorTransientDraft(body.trim().length > 0 || imagePending.pending, textareaRef)
   const images = useGitHubTextareaImages(textareaRef, body, setBody, {
     address: imageUploadAddress,
     onPending: imagePending.onPending,
@@ -189,7 +191,8 @@ export function RightPanelCommentComposer({
     await runWithFinally(
       async () => {
         try {
-          const result = await onSubmit(bodyState.body)
+          // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
+          const result = await onSubmit(body)
           if (result.ok) {
             setBody('')
             onCancel?.()

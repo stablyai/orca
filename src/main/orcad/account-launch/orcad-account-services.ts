@@ -21,6 +21,8 @@ import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-dr
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 
 type StructuredLaunchInput = {
+  assertHome?: (home: string | null) => void | Promise<void>
+  reusePreparedLaunch?: boolean
   launchEnv: NodeJS.ProcessEnv
   pollWindowsSandboxMarker?: boolean
 }
@@ -42,7 +44,9 @@ type OrcadAccountServices = {
   attachToRuntime: (
     runtime: Pick<
       OrcaRuntimeService,
-      'setAccountServices' | 'setCommitMessageAgentEnvironmentResolvers'
+      | 'setAccountServices'
+      | 'setCommitMessageAgentEnvironmentResolvers'
+      | 'getAutomaticSwitchRuntime'
     >
   ) => void
 }
@@ -79,9 +83,16 @@ export function createOrcadAccountServices(args: {
   })
   const prepareClaudeAuth: PrepareClaudeAuth = (target) =>
     services.claudeRuntimeAuth.prepareForClaudeLaunch(target)
+  let attachedRuntime: Pick<OrcaRuntimeService, 'getAutomaticSwitchRuntime'> | null = null
   const resumeLaunch = createCodexSessionResumeLaunchPreparation({
     getRuntimeHome: () => codexRuntimeHome,
-    getSettings: () => store.getSettings()
+    getSettings: () => store.getSettings(),
+    getRateLimits: () => services.rateLimits,
+    advanceBlockedSelection: async (input) =>
+      (await attachedRuntime
+        ?.getAutomaticSwitchRuntime()
+        .adapters.get('codex')
+        ?.advanceBlockedSelectionForResume?.(input)) ?? false
   })
   return {
     prepareCodexHome,
@@ -92,13 +103,21 @@ export function createOrcadAccountServices(args: {
         ? null
         : resumeLaunch.prepareCodexSessionResumeForLaunch(resumeArgs),
     runtimeDeps: {
-      prepareCodexStructuredLaunch: async ({ launchEnv, pollWindowsSandboxMarker }) =>
-        (await clientCodexHomes.selectLaunchHome(undefined, launchEnv)) ??
-        prepareCodexHome(
-          undefined,
-          launchEnv,
-          pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker }
-        ),
+      prepareCodexStructuredLaunch: async ({
+        launchEnv,
+        pollWindowsSandboxMarker,
+        assertHome,
+        reusePreparedLaunch
+      }) =>
+        (await clientCodexHomes.selectLaunchHome(undefined, launchEnv, {
+          assertHome,
+          reusePreparedLaunch
+        })) ??
+        prepareCodexHome(undefined, launchEnv, {
+          pollWindowsSandboxMarker,
+          assertHome,
+          reusePreparedLaunch
+        }),
       resolveCodexStructuredLaunchHome: ({ launchEnv }) =>
         clientCodexHomes.readLaunchHome(launchEnv) ??
         codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv),
@@ -116,6 +135,7 @@ export function createOrcadAccountServices(args: {
     },
     listCodexSessionHomes: () => codexRuntimeHome.getHostCodexHomePathsForSessionDiscovery(),
     attachToRuntime: (runtime) => {
+      attachedRuntime = runtime
       runtime.setAccountServices({
         claudeAccounts: services.claudeAccounts,
         codexAccounts: services.codexAccounts,

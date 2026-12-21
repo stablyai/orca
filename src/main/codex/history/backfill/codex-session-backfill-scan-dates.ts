@@ -100,7 +100,10 @@ export function resolveCodexSessionBackfillScanPlan(
   return {
     boundedScan: true,
     scanFrom:
-      options.fullScanRequired || !baseline.hasBaseline || !baseline.scanFrom
+      options.fullScanRequired ||
+      !baseline.hasBaseline ||
+      !baseline.scanFrom ||
+      baseline.compressedRolloutWalkOwed
         ? undefined
         : scanFrom,
     scanCursor: baseline.scanCursor

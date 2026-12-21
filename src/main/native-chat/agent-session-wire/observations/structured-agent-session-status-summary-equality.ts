@@ -5,6 +5,7 @@ import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-statu
 import { structuredAgentSessionAgentStatus } from '../../../../shared/agent-session/view/structured-agent-session-agent-status'
 import { structuredStatusChildrenEqual } from './structured-agent-session-status-child-work'
 import { agentSessionForkNamingEqual } from '../../../../shared/agent-session/conversation-naming/agent-session-fork-name'
+import { stagedTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 
 export function structuredStatusSummariesEqual(
   a: AgentSessionStatusSummary,
@@ -34,6 +35,7 @@ export function structuredStatusSummariesEqual(
     a.latestPrompt === b.latestPrompt &&
     a.model === b.model &&
     a.fallbackModel === b.fallbackModel &&
+    a.steering === b.steering &&
     a.permissionMode === b.permissionMode &&
     a.launchPermissionMode === b.launchPermissionMode &&
     a.runningPermissionMode === b.runningPermissionMode &&
@@ -44,9 +46,11 @@ export function structuredStatusSummariesEqual(
     a.fastMode === b.fastMode &&
     a.serviceTier === b.serviceTier &&
     a.interactionMode === b.interactionMode &&
+    stagedTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
     a.toolName === b.toolName &&
     a.toolInput === b.toolInput &&
     a.lastAssistantMessage === b.lastAssistantMessage &&
+    botLatestRequestsEqual(a.botLatestRequest, b.botLatestRequest) &&
     a.launchDirectory === b.launchDirectory &&
     a.hostProgram === b.hostProgram &&
     a.ownLogin === b.ownLogin &&
@@ -96,9 +100,22 @@ export function permissionReportOnly(
       {
         ...previous,
         runtimePermission: summary.runtimePermission,
-        usageLimitSwitch: summary.usageLimitSwitch
+        usageLimitSwitch: summary.usageLimitSwitch,
+        steering: summary.steering
       },
       summary
     )
   )
+}
+
+function botLatestRequestsEqual(
+  a: AgentSessionStatusSummary['botLatestRequest'],
+  b: AgentSessionStatusSummary['botLatestRequest']
+): boolean {
+  if (!a || !b) {
+    return a === b
+  }
+  return a.from === 'automation'
+    ? b.from === 'automation' && a.name === b.name
+    : b.from === 'person' && a.text === b.text && a.name === b.name
 }
