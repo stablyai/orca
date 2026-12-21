@@ -2476,6 +2476,7 @@
         "someOff": "{{count}} agents désactivés",
         "none": "Aucun agent",
         "some": "{{on}} agents sur {{total}}",
+        "chatOnly": "MCP est disponible uniquement dans le chat Unharnessed. Le terminal ne prend pas en charge les serveurs MCP d’Orca.",
         "blocked": "Bloqué par les paramètres Claude de votre organisation",
         "someOff_one": "{{count}} agent désactivé",
         "someOff_other": "{{count}} agents désactivés",

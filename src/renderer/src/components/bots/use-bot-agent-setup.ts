@@ -111,6 +111,7 @@ export function useBotAgentSetup(
   const setup = intent === undefined ? followed : withIntent(followed, intent)
   return {
     setup,
+    available: choices.includes(setup.agent),
     initial,
     chatDefault: {
       /** Nothing chosen: the computer's default agent on the owner's chat defaults. An agent a

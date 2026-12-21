@@ -348,16 +348,18 @@ function BotAgentLaunchPickerInner({
     !chatDefault && !inherit ? botAgentSetupOnDefaults(value, withPermission) : undefined
   const chatDefaultLabel = t('bots.new.chatDefault', 'Chat default')
   const chatDefaultChosen = Boolean(chatDefault?.chosen)
-  const chatDefaultChoice = chatDefault
-    ? {
-        id: 'chat-default',
-        label: chatDefaultLabel,
-        icon: chatDefaultDot,
-        checked: chatDefaultChosen,
-        leading: true,
-        onSelect: chatDefault.onChoose
-      }
-    : undefined
+  const needsPick = chatDefault && !choices.includes(value.agent)
+  const chatDefaultChoice =
+    chatDefault && !needsPick
+      ? {
+          id: 'chat-default',
+          label: chatDefaultLabel,
+          icon: chatDefaultDot,
+          checked: chatDefaultChosen,
+          leading: true,
+          onSelect: chatDefault.onChoose
+        }
+      : undefined
   const extraChoice = inherit
     ? {
         id: 'inherit',
@@ -373,16 +375,20 @@ function BotAgentLaunchPickerInner({
         variant={variant}
         entries={entries}
         defaultModelLabel={hintedModel?.label}
-        agent={inherit?.chosen ? (inherit.agent ?? null) : value.agent}
+        agent={needsPick ? null : inherit?.chosen ? (inherit.agent ?? null) : value.agent}
         {...(inherit?.chosen
           ? {
               triggerLabel: inherit.label,
               emptyLabel: inherit.label,
               triggerDetail: inherit.detail
             }
-          : chatDefaultChosen
-            ? { triggerLabel: chatDefaultLabel, triggerIcon: chatDefaultFieldDot }
-            : {})}
+          : needsPick
+            ? {
+                triggerLabel: t('components.tabGroup.splitPaneLanding.chooseAgent', 'Choose agent')
+              }
+            : chatDefaultChosen
+              ? { triggerLabel: chatDefaultLabel, triggerIcon: chatDefaultFieldDot }
+              : {})}
         draftScope={scope}
         draftForEntry={draftForEntry}
         disabled={disabled}

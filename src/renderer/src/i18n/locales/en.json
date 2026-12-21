@@ -2844,6 +2844,7 @@
         "someOff": "{{count}} agents off",
         "none": "No agents",
         "some": "{{on}} of {{total}} agents",
+        "chatOnly": "MCP is available in Chat only, not in Unharnessed terminals.",
         "blocked": "Blocked by your organization’s Claude settings",
         "someOff_one": "{{count}} agent off",
         "someOff_other": "{{count}} agents off"
