@@ -362,6 +362,7 @@ export function MobileBotItemPage({
             {/* Kept mounted under the card, so its draft and photos stay put. */}
             <View style={askShown ? styles.hidden : undefined}>
               <MobileBotItemCommentBox
+                hidden={askShown}
                 {...{
                   client,
                   item,

@@ -59,6 +59,28 @@ function makeServerMessage(id: string, text: string, images: string[]): BotGroup
   }
 }
 
+it('passes leading paths through but refuses commands with path arguments', async () => {
+  const { result } = renderHook(() =>
+    useBotGroupComposerTransport({
+      roomId: remoteGroup.id,
+      threadId: undefined,
+      group: remoteGroup,
+      bots: [],
+      chosen: undefined,
+      onSent: vi.fn(),
+      onError: vi.fn()
+    })
+  )
+  const { dispatchCommand } = result.current.transport
+  expect(await dispatchCommand('/Users/example/notes.md summarize this')).toMatchObject({
+    handled: false
+  })
+  expect(await dispatchCommand('/compact /tmp/notes.md')).toMatchObject({
+    handled: true,
+    accepted: false
+  })
+})
+
 describe('useBotGroupComposerTransport staged remote uploads', () => {
   beforeEach(() => {
     callBotRpcMock.mockReset()

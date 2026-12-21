@@ -1,3 +1,4 @@
+import { structuredQuestionStatusObserver } from './structured-agent-session-question-status-observer'
 import { pruneSharedCodexProofs } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
 // Loaded on first host install: the host, router and every provider adapter stay out of startup.
 
@@ -39,6 +40,7 @@ import { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } from './structured-agent-runti
 import { createStructuredAgentSessionLifecycleDelivery } from '../lifecycle/structured-agent-session-lifecycle-delivery'
 import { createStructuredAgentSessionDispatchFollowUps } from '../lifecycle/structured-agent-session-dispatch-followups'
 import type { CatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
+import { providerEndHooks } from './structured-agent-session-provider-end-hooks'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
@@ -48,7 +50,6 @@ export async function installOnJournal(
   { journalDatabase, store }: OpenedAgentSessionRecordStore,
   catalogOwner: CatalogOwner
 ): Promise<InstalledRuntime> {
-  const envResolvers = catalogOwner.environment
   let host: StructuredAgentSessionHost | null = null
   let chatFileCleanup: ChatFileCleanup | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({
@@ -66,7 +67,7 @@ export async function installOnJournal(
     deps,
     store,
     journalDatabase,
-    environment: envResolvers,
+    environment: catalogOwner.environment,
     deliverLifecycle: lifecycle.deliver,
     followUps: createStructuredAgentSessionDispatchFollowUps({
       host: () => host,
@@ -121,10 +122,7 @@ export async function installOnJournal(
       ? { canSwitchAntigravityAccount: deps.canSwitchAntigravityAccount }
       : {}),
     logger: deps.logger,
-    ...(deps.onRequestFailure ? { onRequestFailure: deps.onRequestFailure } : {}),
-    ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
-    ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
-    ...(deps.onLaunchEnded ? { onLaunchEnded: deps.onLaunchEnded } : {}),
+    ...providerEndHooks(deps),
     ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
     ...(deps.resolveDefaultTargetSelection
       ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
@@ -137,7 +135,7 @@ export async function installOnJournal(
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
     },
     observeCommittedRows: observePRWatchCommittedRows,
-    ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
+    onSessionStatusChanged: structuredQuestionStatusObserver(deps, store),
     bindWorkerRuntime: deps.bindWorkerRuntime,
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
     ...(deps.sessionMembershipCurrent
@@ -192,7 +190,8 @@ export async function installOnJournal(
           event.type === 'prompt' ? event.prompt.sessionId : event.completion.sessionId
         delivery.deliver(event, installed.readStatusSummary(sessionId))
       },
-      onState: delivery.reconcile
+      onState: delivery.reconcile,
+      onClosed: delivery.forget
     })
   }
   const turnContextHost = host
@@ -276,6 +275,7 @@ export async function installOnJournal(
     stopCommands?.()
     stopChatFileSweep?.()
     deps.turnContext?.dispose?.()
+    deps.attentionDelivery?.clear()
     await providerNaming.stop()
     throw error
   }
@@ -299,6 +299,7 @@ export async function installOnJournal(
       stopCommands?.()
       stopChatFileSweep?.()
       deps.turnContext?.dispose?.()
+      deps.attentionDelivery?.clear()
       return namingStopped
     }
   }
