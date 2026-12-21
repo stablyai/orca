@@ -1,3 +1,5 @@
+import { findIndexedProjectGroupOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { repoOwnsWorktreeHost } from '@/store/repos/repo-host-identity'
 import type { AppState } from '@/store/types'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import {
@@ -26,6 +28,8 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
 export type ActiveDashboardWorkspace = {
+  executionHostId: ExecutionHostId
+  ownerHostId: ExecutionHostId
   projectId: string
   projectName: string
   repo: AppState['repos'][number] | null
@@ -98,9 +102,23 @@ export function collectActiveDashboardOwnerIds(state: DashboardWorkspaceState): 
 export function collectActiveDashboardWorkspaces(
   state: DashboardWorkspaceState,
   includeMapMetadata = true
-): ActiveDashboardWorkspace[] {
-  const workspaces: ActiveDashboardWorkspace[] = []
-  const seenWorkspaceIds = new Set<string>()
+) {
+  const activeWorktrees: ActiveDashboardWorkspace[] = []
+  const workspacesById = new Map<string, ActiveDashboardWorkspace[]>()
+  const collect = (workspace: ActiveDashboardWorkspace) => {
+    const { worktree, executionHostId, ownerHostId } = workspace
+    const matches = workspacesById.get(worktree.id) ?? []
+    if (
+      matches.some(
+        (other) => other.executionHostId === executionHostId && other.ownerHostId === ownerHostId
+      )
+    ) {
+      return
+    }
+    matches.push(workspace)
+    workspacesById.set(worktree.id, matches)
+    activeWorktrees.push(workspace)
+  }
   let hostLabels: ReadonlyMap<ExecutionHostId, string> | null = null
   const resolveHostLabel = (executionHostId: ExecutionHostId): string | undefined => {
     const parsed = includeMapMetadata ? parseExecutionHostId(executionHostId) : null
@@ -114,16 +132,23 @@ export function collectActiveDashboardWorkspaces(
     return sliceAtCodeUnitLimit(label, DASHBOARD_MAX_LABEL_LENGTH)
   }
 
-  for (const repo of state.repos ?? []) {
-    for (const worktree of selectWorktreesByRepo(state)?.[repo.id] ?? []) {
+  // The worktree list already includes every host registered for this project.
+  for (const [id, registrations] of Map.groupBy(state.repos ?? [], (repo) => repo.id)) {
+    for (const worktree of selectWorktreesByRepo(state)?.[id] ?? []) {
       if (worktree.isArchived) {
         continue
       }
-      seenWorkspaceIds.add(worktree.id)
-      const workspaceHostLabel = includeMapMetadata
-        ? resolveHostLabel(getWorktreeExecutionHostId(worktree, repo))
-        : undefined
-      workspaces.push({
+      const repo =
+        registrations.length === 1
+          ? registrations[0]
+          : (registrations.find((candidate) => repoOwnsWorktreeHost(candidate, worktree)) ??
+            registrations[0])
+      const executionHostId = getWorktreeExecutionHostId(worktree, repo)
+      const runtime = worktree.runtimeOwnerEnvironmentId?.trim()
+      collect({
+        executionHostId,
+        ownerHostId: runtime ? toRuntimeExecutionHostId(runtime) : executionHostId,
+        hostLabel: resolveHostLabel(executionHostId),
         projectId: repo.id,
         projectName: repo.displayName,
         repo,
@@ -132,26 +157,28 @@ export function collectActiveDashboardWorkspaces(
         workspaceKind: includeMapMetadata && isFolderRepo(repo) ? 'folder' : 'worktree',
         remoteHostKind: includeMapMetadata
           ? remoteHostKind(repo.connectionId, worktree.hostId ?? repo.executionHostId)
-          : null,
-        ...(workspaceHostLabel ? { hostLabel: workspaceHostLabel } : {})
+          : null
       })
     }
   }
 
-  const projectGroupsById = new Map(
-    (state.projectGroups ?? []).map((projectGroup) => [projectGroup.id, projectGroup])
-  )
   for (const folderWorkspace of state.folderWorkspaces ?? []) {
     const worktree = folderWorkspaceToWorktree(folderWorkspace)
-    if (folderWorkspace.isArchived || seenWorkspaceIds.has(worktree.id)) {
+    if (folderWorkspace.isArchived) {
       continue
     }
-    const projectGroup = projectGroupsById.get(folderWorkspace.projectGroupId)
-    const workspaceHostLabel = includeMapMetadata
-      ? resolveHostLabel(getWorktreeExecutionHostId(worktree, undefined))
-      : undefined
-    workspaces.push({
-      projectId: `folder-workspace:${folderWorkspace.projectGroupId}`,
+    const projectGroup =
+      findIndexedProjectGroupOwner(
+        state.projectGroups,
+        folderWorkspace.projectGroupId,
+        worktree.hostId
+      ) ?? findIndexedProjectGroupOwner(state.projectGroups, folderWorkspace.projectGroupId)
+    const executionHostId = getWorktreeExecutionHostId(worktree, undefined)
+    collect({
+      executionHostId,
+      ownerHostId: executionHostId,
+      hostLabel: resolveHostLabel(executionHostId),
+      projectId: worktree.repoId,
       projectName: projectGroup?.name ?? folderWorkspace.name,
       repo: null,
       repoIcon: null,
@@ -162,11 +189,10 @@ export function collectActiveDashboardWorkspaces(
             folderWorkspace.connectionId ?? projectGroup?.connectionId,
             worktree.hostId ?? projectGroup?.executionHostId
           )
-        : null,
-      ...(workspaceHostLabel ? { hostLabel: workspaceHostLabel } : {})
+        : null
     })
   }
-  return workspaces
+  return { activeWorktrees, workspacesById }
 }
 
 export function dashboardCardHostKind(
@@ -200,7 +226,7 @@ export function dashboardCardMapWorkspaceMetadata(
 } {
   return {
     hostKind: dashboardCardHostKind(workspace, ptyId, terminalInput, clientPlatform),
-    executionHostId: getWorktreeExecutionHostId(workspace.worktree, workspace.repo ?? undefined),
+    executionHostId: workspace.executionHostId,
     workspaceKind: workspace.workspaceKind,
     ...(workspace.hostLabel ? { hostLabel: workspace.hostLabel } : {})
   }
