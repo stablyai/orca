@@ -210,6 +210,7 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
   /** Manual ranks by host identity, as board lanes key their cards. */
   allWorktreeKeys: readonly string[]
   rankByKey: ReadonlyMap<string, number>
+  effectiveRankByKey: ReadonlyMap<string, number>
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   sortBy: string
   now: number
@@ -253,7 +254,7 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
         orderedIds: order.orderedIds,
         draggedIds,
         targetGroupIds: args.groups.find((group) => group.key === args.status)?.worktreeIds ?? [],
-        rankByWorktreeId: args.rankByKey,
+        rankByWorktreeId: args.effectiveRankByKey,
         now: args.now,
         updates: order.updates
       })

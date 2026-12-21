@@ -10,6 +10,7 @@ import {
   buildManualOrderUpdatesForVisibleGroups
 } from './worktree-manual-order'
 import { rankUpdatesForStatusDrop } from './status-drop-rank-updates'
+import { buildWorktreeManualOrderCatalog } from './worktree-manual-order-catalog'
 
 const REPO = {
   id: 'repo',
@@ -684,5 +685,107 @@ describe('pinned duplicate drag groups', () => {
     }
     expect(next.get(idH)!).toBeGreaterThan(next.get(idA)!)
     expect(next.get(idA)!).toBeGreaterThan(next.get(idX)!)
+  })
+
+  it('keeps destination order when retained ranks conflict with the visible order', () => {
+    const ranks = new Map([
+      ['U', 1000],
+      ['A', 5000],
+      ['H', 6000],
+      ['B', 4000]
+    ])
+    const dropRes = buildManualOrderUpdatesForGroupDrop({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: ['U', 'A', 'H', 'B'] },
+        { key: 'status:todo', worktreeIds: ['A', 'B'] },
+        { key: 'status:doing', worktreeIds: ['X'] },
+        { key: 'status:done', worktreeIds: ['U', 'H'] }
+      ],
+      targetGroupKey: 'status:todo',
+      sourceGroupKey: 'status:doing',
+      draggedIds: ['X'],
+      dropIndex: 1,
+      now: 10000,
+      rankByWorktreeId: ranks,
+      allWorktreeIds: ['U', 'A', 'H', 'B', 'X']
+    })
+    const bounded = rankUpdatesForStatusDrop({
+      orderedIds: dropRes.orderedIds,
+      draggedIds: ['X'],
+      targetGroupIds: ['A', 'B'],
+      rankByWorktreeId: ranks,
+      now: 10000,
+      updates: dropRes.updates
+    })
+    expect(bounded.has('U')).toBe(false)
+    expect(bounded.has('H')).toBe(false)
+    const next = new Map(ranks)
+    for (const [id, update] of bounded) {
+      next.set(id, update.manualOrder)
+    }
+    const rankOf = (id: string): number => next.get(id) ?? Number.NEGATIVE_INFINITY
+    expect(rankOf('A')).toBeGreaterThan(rankOf('X'))
+    expect(rankOf('X')).toBeGreaterThan(rankOf('B'))
+    expect(rankOf('H')).toBeGreaterThan(rankOf('U'))
+  })
+
+  it('keeps untouched pinned order when retained cards only have fallback ranks', () => {
+    const cardA = makeWorktree({
+      id: 'wt-a',
+      repoId: REPO.id,
+      instanceId: 'wt-a#1',
+      sortOrder: 5000
+    })
+    const cardB = makeWorktree({
+      id: 'wt-b',
+      repoId: REPO.id,
+      instanceId: 'wt-b#1',
+      sortOrder: 4000
+    })
+    const cardX = makeWorktree({
+      id: 'wt-x',
+      repoId: REPO.id,
+      instanceId: 'wt-x#1',
+      sortOrder: 0
+    })
+    const catalog = buildWorktreeManualOrderCatalog({
+      worktrees: [cardA, cardB, cardX],
+      folderWorkspaces: []
+    })
+    const idA = getWorktreeHostIdentity(cardA)
+    const idB = getWorktreeHostIdentity(cardB)
+    const idX = getWorktreeHostIdentity(cardX)
+    expect(catalog.rankByKey.has(idA)).toBe(false)
+    const dropRes = buildManualOrderUpdatesForGroupDrop({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idA, idB] },
+        { key: 'status:todo', worktreeIds: [idB] },
+        { key: 'status:doing', worktreeIds: [idX] },
+        { key: 'status:done', worktreeIds: [idA] }
+      ],
+      targetGroupKey: 'status:todo',
+      sourceGroupKey: 'status:doing',
+      draggedIds: [idX],
+      dropIndex: 1,
+      now: 10000,
+      rankByWorktreeId: catalog.rankByKey,
+      allWorktreeIds: catalog.orderedKeys
+    })
+    const bounded = rankUpdatesForStatusDrop({
+      orderedIds: dropRes.orderedIds,
+      draggedIds: [idX],
+      targetGroupIds: [idB],
+      rankByWorktreeId: catalog.effectiveRankByKey,
+      now: 10000,
+      updates: dropRes.updates
+    })
+    expect(bounded.has(idA)).toBe(false)
+    const next = new Map(catalog.effectiveRankByKey)
+    for (const [id, update] of bounded) {
+      next.set(id, update.manualOrder)
+    }
+    const rankOf = (id: string): number => next.get(id) ?? Number.NEGATIVE_INFINITY
+    expect(rankOf(idA)).toBeGreaterThan(rankOf(idB))
+    expect(rankOf(idB)).toBeGreaterThan(rankOf(idX))
   })
 })

@@ -158,7 +158,7 @@ export function useWorkspaceKanbanWorktreeActions(args: {
         draggedIds: worktreeKeys,
         targetGroupIds:
           args.boardDragGroups.find((group) => group.key === drop.status)?.worktreeIds ?? [],
-        rankByWorktreeId: args.manualOrderCatalog.rankByKey,
+        rankByWorktreeId: args.manualOrderCatalog.effectiveRankByKey,
         now,
         updates: order.updates
       })

@@ -14,7 +14,8 @@ function nextRetainedRank(
   orderedIds: readonly string[],
   start: number,
   writable: ReadonlySet<string>,
-  rankByWorktreeId: ReadonlyMap<string, number> | undefined
+  rankByWorktreeId: ReadonlyMap<string, number> | undefined,
+  previous: number
 ): number | null {
   for (let index = start; index < orderedIds.length; index++) {
     const id = orderedIds[index]
@@ -22,7 +23,8 @@ function nextRetainedRank(
       continue
     }
     const rank = currentRank(rankByWorktreeId, id)
-    if (rank !== null) {
+    // A retained rank above the ceiling sorts earlier, so it is not a floor.
+    if (rank !== null && rank < previous) {
       return rank
     }
   }
@@ -33,7 +35,8 @@ function writableCountUntilRetained(
   orderedIds: readonly string[],
   start: number,
   writable: ReadonlySet<string>,
-  rankByWorktreeId: ReadonlyMap<string, number> | undefined
+  rankByWorktreeId: ReadonlyMap<string, number> | undefined,
+  previous: number
 ): number {
   let count = 0
   for (let index = start; index < orderedIds.length; index++) {
@@ -41,7 +44,8 @@ function writableCountUntilRetained(
     if (id === undefined) {
       continue
     }
-    if (!writable.has(id) && currentRank(rankByWorktreeId, id) !== null) {
+    const rank = currentRank(rankByWorktreeId, id)
+    if (!writable.has(id) && rank !== null && rank < previous) {
       break
     }
     if (writable.has(id)) {
@@ -49,6 +53,26 @@ function writableCountUntilRetained(
     }
   }
   return count
+}
+
+function leadsLaterWritableRanks(
+  orderedIds: readonly string[],
+  start: number,
+  writable: ReadonlySet<string>,
+  rankByWorktreeId: ReadonlyMap<string, number> | undefined,
+  rank: number
+): boolean {
+  for (let index = start; index < orderedIds.length; index++) {
+    const id = orderedIds[index]
+    if (id === undefined || !writable.has(id)) {
+      continue
+    }
+    const later = currentRank(rankByWorktreeId, id)
+    if (later !== null && later >= rank) {
+      return false
+    }
+  }
+  return true
 }
 
 /** Keep fallback ranks comparable with rows this drop does not rewrite. */
@@ -63,6 +87,7 @@ export function rankUpdatesForStatusDrop(args: {
   if (args.updates.size === 0) {
     return new Map()
   }
+  const dragged = new Set(args.draggedIds)
   const writable = new Set(args.draggedIds)
   for (const id of args.targetGroupIds) {
     writable.add(id)
@@ -84,6 +109,7 @@ export function rankUpdatesForStatusDrop(args: {
 
   const bounded = new Map<string, WorktreeManualOrderUpdate>()
   let previous = Number.POSITIVE_INFINITY
+  let placedWritable = false
   for (let index = 0; index < orderedIds.length; index++) {
     const id = orderedIds[index]
     if (id === undefined) {
@@ -91,18 +117,36 @@ export function rankUpdatesForStatusDrop(args: {
     }
     if (!writable.has(id)) {
       const retained = currentRank(args.rankByWorktreeId, id)
-      if (retained !== null) {
+      if (retained !== null && retained < previous) {
         previous = retained
       }
       continue
     }
     const existing = currentRank(args.rankByWorktreeId, id)
-    const floor = nextRetainedRank(orderedIds, index + 1, writable, args.rankByWorktreeId)
+    const floor = nextRetainedRank(orderedIds, index + 1, writable, args.rankByWorktreeId, previous)
     if (existing !== null && existing < previous && (floor === null || existing > floor)) {
       previous = existing
+      placedWritable = true
       continue
     }
-    const remaining = writableCountUntilRetained(orderedIds, index, writable, args.rankByWorktreeId)
+    // Visible order can disagree with stored ranks; keep a destination rank that still leads the lane.
+    if (
+      !dragged.has(id) &&
+      !placedWritable &&
+      existing !== null &&
+      leadsLaterWritableRanks(orderedIds, index + 1, writable, args.rankByWorktreeId, existing)
+    ) {
+      previous = existing
+      placedWritable = true
+      continue
+    }
+    const remaining = writableCountUntilRetained(
+      orderedIds,
+      index,
+      writable,
+      args.rankByWorktreeId,
+      previous
+    )
     let rank: number
     if (floor === null) {
       const ceiling = Number.isFinite(previous) ? previous : args.now + MANUAL_ORDER_STRIDE
@@ -116,6 +160,7 @@ export function rankUpdatesForStatusDrop(args: {
     }
     bounded.set(id, { manualOrder: rank })
     previous = rank
+    placedWritable = true
   }
   return bounded
 }

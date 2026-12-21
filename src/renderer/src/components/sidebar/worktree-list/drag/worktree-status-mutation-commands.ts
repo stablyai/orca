@@ -135,7 +135,7 @@ export function moveWorktreesToStatusAtIndex(
       draggedIds: draggedKeys,
       targetGroupIds:
         dropArgs.groups.find((group) => group.key === targetGroupKey)?.worktreeIds ?? [],
-      rankByWorktreeId: manualOrderCatalog.rankByKey,
+      rankByWorktreeId: manualOrderCatalog.effectiveRankByKey,
       now,
       updates: order.updates
     })
@@ -222,7 +222,8 @@ export function dropWorktreesOnWorkspaceBoard(
     sortBy,
     now: Date.now(),
     allWorktreeKeys: manualOrderCatalog.orderedKeys,
-    rankByKey: manualOrderCatalog.rankByKey
+    rankByKey: manualOrderCatalog.rankByKey,
+    effectiveRankByKey: manualOrderCatalog.effectiveRankByKey
   })
   if (result.updates.length === 0) {
     return
