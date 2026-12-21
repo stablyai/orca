@@ -9,6 +9,8 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
   assertRuntimeEnvironmentCapability: vi.fn(async () => {})
 }))
 
+const { setFrameDrawnServerWorkspaces } =
+  await import('@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set')
 const { useAppStore } = await import('@/store/index')
 const { makeWorktree } = await import('@/store/slices/worktrees/worktree.test-fixture')
 const { markHydratedBrowserPageHandles } =
@@ -149,6 +151,53 @@ describe('remote browser pending initial open', () => {
     )
     vi.useRealTimers()
   })
+
+  it.each(['missing', 'superseded'] as const)(
+    'keeps an interrupted server row when its retry is %s',
+    async (outcome) => {
+      const pending = Promise.withResolvers<unknown>()
+      const methods: string[] = []
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the probe returns the tab metadata read by the pane.
+      const callRpc = (async (_target, method) => {
+        methods.push(method)
+        if (methods.length === 1) {
+          throw rpcError('runtime_unavailable', 'offline')
+        }
+        if (methods.length === 2) {
+          return pending.promise
+        }
+        return { tab: { title: 'Restored' } }
+      }) as RemoteBrowserRpcCall
+      const harness = createHarness({ supportsScreencast: () => true, callRpc })
+      const { lifecycle, identity } = harness
+      mirrorRow(identity.tabId)
+      setFrameDrawnServerWorkspaces(ENV, new Set([WT]))
+      try {
+        const park = lifecycle.open()
+        await vi.advanceTimersByTimeAsync(0)
+        lifecycle.contactRegained()
+        await vi.advanceTimersByTimeAsync(0)
+        if (outcome === 'superseded') {
+          park()
+          lifecycle.open()
+          await vi.advanceTimersByTimeAsync(0)
+          harness.streams[0].emitReady()
+          pending.reject(rpcError('runtime_unavailable', 'stale'))
+          await vi.advanceTimersByTimeAsync(0)
+          expect(lifecycle.tokens.remotePage).toBe(identity.tabId)
+        } else {
+          pending.reject(rpcError('browser_tab_not_found', 'absent'))
+          await vi.advanceTimersByTimeAsync(0)
+          expect(harness.reconnectOffered).toBe(true)
+        }
+        expect(harness.closedPages).toEqual([])
+        expect(methods).not.toContain('browser.tabCreate')
+      } finally {
+        lifecycle.dispose()
+        setFrameDrawnServerWorkspaces(ENV, new Set())
+      }
+    }
+  )
 
   it('only marks http(s) addresses and never throws on input that fails to normalize or parse', () => {
     expect(isRemoteBrowserInitialOpenUrl('https://example.com/docs')).toBe(true)

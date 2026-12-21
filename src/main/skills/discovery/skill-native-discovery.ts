@@ -28,6 +28,8 @@ import {
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { buildRemoteRepoSkillSources } from './skill-remote-repo-sources'
 import { discoverPluginSkillSources } from './skill-plugin-sources'
+import { resolveClaudeConfigDir } from './claude-plugin-skill-sources'
+import { resolveEnvironmentSkillProviderRoots } from '../providers/skill-provider-runtime-roots'
 import { findSkillFiles } from './skill-root-file-walk'
 import { skillRootExists } from './skill-root-unreadable'
 import { runSkillCandidateTasks } from '../filesystem/skill-candidate-concurrency'
@@ -242,18 +244,16 @@ export async function discoverSkills(args: {
   const startedAt = Date.now()
   const homeDir = args.homeDir ?? homedir()
   const refresh = args.refresh === true
-  // Plugin inventory belongs to explicit workspaces; untargeted Settings scans retain their existing scope/cost.
-  const pluginCwd =
-    args.cwd &&
-    args.includeCwd !== false &&
-    (!args.sourceKinds?.length || args.sourceKinds.includes('plugin'))
-      ? args.cwd
-      : undefined
+  const includePlugins = !args.sourceKinds?.length || args.sourceKinds.includes('plugin')
+  // Project/local plugin installs belong to explicit workspaces; global user plugins still scan without cwd.
+  const pluginCwd = args.cwd && args.includeCwd !== false && includePlugins ? args.cwd : undefined
   const gateStopped = args.readStoppedWslRootsFor !== 'all'
   const mayReadStopped = stoppedRootReader(args.readStoppedWslRootsFor)
-  const includePlugins = !args.sourceKinds?.length || args.sourceKinds.includes('plugin')
+  const providerRootOverrides = args.providerRootOverrides ?? resolveEnvironmentSkillProviderRoots()
   const pluginDiscovery = await discoverPluginSkillSources({
     homeDir,
+    // CLAUDE_CONFIG_DIR may relocate Claude's plugin metadata into a WSL distro.
+    claudeConfigDir: resolveClaudeConfigDir(homeDir, providerRootOverrides.claude),
     pluginCwd,
     gateStopped,
     mayReadStopped,
@@ -262,7 +262,7 @@ export async function discoverSkills(args: {
   })
   // Filter before the WSL gate: a home-only scan must not ask wsl.exe about repo roots it drops.
   const candidateRoots = [
-    ...buildSkillDiscoverySources({ ...args, homeDir }),
+    ...buildSkillDiscoverySources({ ...args, homeDir, providerRootOverrides }),
     ...pluginDiscovery.roots
   ].filter((root) => rootMayContainSourceKind(root, args.sourceKinds))
   // Host-only root sets never await the WSL gate.

@@ -113,6 +113,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       defaultHostId: props.defaultHostId,
       ownershipIndex: args.ownershipIndex,
       groupBy: props.groupBy,
+      multipleProjects: props.multipleProjects,
       groupKeyByRowKey: session.groupKeyByRowKey,
       groupIndexByRowKey: session.groupIndexByRowKey,
       agentSendTargetWorktreeId: props.agentSendTargetWorktreeId,
@@ -136,6 +137,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       onCardDragEnd: runtime.clearWorktreeDrag
     },
     folderWorkspace: {
+      getActiveSurfaceVariant: primaryActive.getActiveSurfaceVariant,
       groupBy: props.groupBy,
       newCardStyle: args.newCardStyle,
       settings: args.settings,

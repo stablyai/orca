@@ -40,7 +40,7 @@ let cachedStamped: {
   rows: readonly Worktree[]
 } | null = null
 
-/** All worktree and folder rows carrying a durable `botOwner` stamp, cached per store snapshot. */
+/** All worktree and folder rows carrying a live durable `botOwner` stamp, cached per store snapshot. */
 export function selectStampedBotWorktrees(state: AppState): readonly Worktree[] {
   const byRepo = selectWorktreesByRepo(state)
   const folders = selectFolderWorkspaces(state)

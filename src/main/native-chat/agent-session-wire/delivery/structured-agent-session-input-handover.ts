@@ -7,8 +7,11 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { continuingStructuredAgentSessionInput } from './structured-agent-session-handing-over'
-import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
-import { awaitToolsRefresh } from './structured-agent-session-delivery-loop-deps'
+import {
+  awaitToolsRefresh,
+  launchRefreshDue,
+  type StructuredAgentSessionDeliveryLoopDeps
+} from './structured-agent-session-delivery-loop-deps'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
@@ -17,7 +20,11 @@ import {
   beginSubmissionHandover,
   type StructuredAgentSessionPendingHandover
 } from './structured-agent-session-handover'
-import { assertStructuredAgentSessionInputReady } from './structured-agent-session-input-readiness'
+import {
+  assertStructuredAgentSessionInputReady,
+  rejectUnreadyInput,
+  settleRestartSelection
+} from './structured-agent-session-input-readiness'
 import { providerStartupFailureFact } from '../startup/structured-agent-session-failure-text'
 import {
   refusedStructuredAgentSessionStart,
@@ -40,7 +47,7 @@ export async function beginStructuredAgentSessionInputHandover(
   sessionId: string,
   session: StructuredAgentSessionHostSession,
   awaitedChild: StructuredAgentSessionProviderChild,
-  next: AgentJournalSubmission,
+  next: AgentJournalSubmission & { liveTurnId?: string },
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   let binding = awaitedChild
@@ -48,8 +55,7 @@ export async function beginStructuredAgentSessionInputHandover(
   const ownsInput = () => deps.sessions.get(sessionId) === session
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
   const isCurrent = () => isBound() && !binding.close
-  const toolsRefresh = async () =>
-    (await deps.launchToolsRefreshDue?.(sessionId, next.clientMessageId)) ?? 'not-due'
+  const toolsRefresh = () => launchRefreshDue(deps, sessionId, next.clientMessageId)
   const toolsDue = async () => (await toolsRefresh()) === 'due'
   const accountDue = (signal?: AbortSignal) =>
     accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
@@ -69,11 +75,7 @@ export async function beginStructuredAgentSessionInputHandover(
     if (!(error instanceof StructuredAgentSessionInputNotAdmitted) || !error.outcome) {
       throw error
     }
-    await session.journal.resolveDispatch({
-      clientMessageId: next.clientMessageId,
-      fence: binding.fence,
-      ...error.outcome
-    })
+    await rejectUnreadyInput(session, next.clientMessageId, binding.fence, error.outcome)
     return null
   }
   const failureTextContext = await deps.failureTextContext(sessionId)
@@ -203,7 +205,7 @@ export async function beginStructuredAgentSessionInputHandover(
               ) {
                 throw new Error('input continuation lost its provider binding')
               }
-              return deps.startProviderChild(sessionId, next.clientMessageId)
+              return deps.startProviderChild(sessionId, next)
             }),
             signal
           )
@@ -293,6 +295,7 @@ export async function beginStructuredAgentSessionInputHandover(
       workChanged: () => deps.workChanged?.(sessionId),
       holdClosedInput: (id, fence, cause) =>
         deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),
+      settled: (id) => settleRestartSelection(session, id),
       settleEndedInput: async (owner) => {
         if (session.lastEndedChild && sameProviderChild(session.lastEndedChild, binding)) {
           await deps.settleLeftovers?.(sessionId, owner)

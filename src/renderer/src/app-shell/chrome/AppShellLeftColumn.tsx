@@ -111,7 +111,8 @@ export function AppShellLeftColumn({
                         ? ' w-0 overflow-hidden'
                         : ' w-0'
                   }`
-                : 'flex min-h-0 flex-1'
+                : // The list fills the column, which grows past the saved width when the header needs more room.
+                  'flex min-h-0 flex-1 *:grow'
             }
           >
             {list}

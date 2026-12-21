@@ -29,6 +29,7 @@ import type {
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
   OwnershipReleaseRequest,
+  WindowDropPoint,
   WindowBoundsRect
 } from '../../../shared/window-ownership/window-ownership-contracts'
 
@@ -44,6 +45,7 @@ export type OpenOwnedWindowRequest = {
   readonly primaryClaim: WindowClaim
   /** Full claim list for multi-claim windows so initial titles include the +N suffix. */
   readonly claims?: readonly WindowClaim[]
+  readonly dropPoint?: WindowDropPoint
   readonly bounds?: WindowBoundsRect | null
 }
 
@@ -141,8 +143,12 @@ export type WindowOwnershipPersistencePort = {
 }
 
 /** Catalog and membership facts supplied by OrcaRuntimeService. */
+export type WindowMembershipInput = ProjectMembershipInput & {
+  readonly unavailableWorktrees?: ReadonlySet<WorkspaceIdentity>
+}
+
 export type WindowOwnershipCatalogPort = {
-  getMembershipInput(): ProjectMembershipInput
+  getMembershipInput(): WindowMembershipInput
   getRestoreCatalogSnapshot(): RestoreCatalogSnapshot
   hasProject(hostId: ExecutionHostId, repoId: string): boolean
   hasBot?(hostId: ExecutionHostId, homeWorkspaceKey: string, botId: string): boolean

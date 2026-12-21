@@ -5,7 +5,11 @@ import { discoverPiPackageSkillSources } from './pi-package-skill-sources'
 import { resolvePiAgentDir } from './pi-package-source-path'
 import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
-import { isOnStoppedWslDistro, stoppedPluginRoot } from './skill-discovery-stopped-wsl-roots'
+import {
+  isOnStoppedWslDistro,
+  stoppedPluginMetadataDirs,
+  stoppedPluginRoot
+} from './skill-discovery-stopped-wsl-roots'
 
 function stoppedPiPackageRoot(pathValue: string): SkillScanRoot {
   return {
@@ -20,6 +24,7 @@ function stoppedPiPackageRoot(pathValue: string): SkillScanRoot {
 
 export async function discoverPluginSkillSources(args: {
   homeDir: string
+  claudeConfigDir: string
   pluginCwd?: string
   gateStopped: boolean
   mayReadStopped: (path: string) => boolean
@@ -36,11 +41,14 @@ export async function discoverPluginSkillSources(args: {
     (await isOnStoppedWslDistro(pathValue))
 
   const unavailable: SkillScanRoot[] = []
-  const pluginCwdStopped =
-    args.pluginCwd !== undefined &&
-    (await waitForPromiseWithSignal(isPathStopped(args.pluginCwd), args.signal))
+  const stoppedMetadata = await waitForPromiseWithSignal(
+    stoppedPluginMetadataDirs([args.pluginCwd, args.claudeConfigDir], args.mayReadStopped),
+    args.signal
+  )
+  unavailable.push(...[...stoppedMetadata].map(stoppedPluginRoot))
+  const pluginCwdStopped = args.pluginCwd !== undefined && stoppedMetadata.has(args.pluginCwd)
   if (args.pluginCwd && pluginCwdStopped) {
-    unavailable.push(stoppedPluginRoot(args.pluginCwd), stoppedPiPackageRoot(args.pluginCwd))
+    unavailable.push(stoppedPiPackageRoot(args.pluginCwd))
   }
   args.signal?.throwIfAborted()
   const piAgentDir = resolvePiAgentDir({ homeDir: args.homeDir })
@@ -51,13 +59,12 @@ export async function discoverPluginSkillSources(args: {
   const activeCwd = args.pluginCwd && !pluginCwdStopped ? args.pluginCwd : undefined
   const [workspacePluginRoots, piRoots] = await waitForPromiseWithSignal(
     Promise.all([
-      activeCwd
-        ? discoverWorkspacePluginSkillSources({
-            homeDir: args.homeDir,
-            cwd: activeCwd,
-            signal: args.signal
-          })
-        : Promise.resolve<SkillScanRoot[]>([]),
+      discoverWorkspacePluginSkillSources({
+        homeDir: args.homeDir,
+        claudeConfigDir: stoppedMetadata.has(args.claudeConfigDir) ? null : args.claudeConfigDir,
+        ...(activeCwd ? { cwd: activeCwd } : {}),
+        signal: args.signal
+      }),
       discoverPiPackageSkillSources({
         homeDir: args.homeDir,
         ...(activeCwd ? { cwd: activeCwd } : {}),

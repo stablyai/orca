@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMac } from '@/app-shell/chrome/app-window-chrome'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -282,7 +283,7 @@ export function BrowserPageContextMenuItems(
   props: BrowserPageContextMenuItemsProps
 ): React.JSX.Element {
   const t = useTranslate()
-  const searchEngine = useAppStore((s) => s.browserDefaultSearchEngine) ?? DEFAULT_SEARCH_ENGINE
+  const searchEngine = useAppStoreKey('browserDefaultSearchEngine') ?? DEFAULT_SEARCH_ENGINE
   const sections = buildMenuSections({ ...props, searchEngine }, t)
   const { extensionMenu } = props.menu
   return (

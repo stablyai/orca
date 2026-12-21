@@ -52,16 +52,18 @@ export function placeMobileSessionTabEntries(
 
 /**
  * Agent tabs that finished and were read: done (an idle state can be a working one gone quiet),
- * still the agent's tab rather than a shell it returned to, not pinned, and not the open tab.
+ * still the agent's tab rather than a shell it returned to, not pinned, not a bot's Home
+ * (botAvatar), and not the open tab.
  */
 export function finishedMobileSessionTabs<T extends MobileSessionTabSummary>(
   rows: readonly T[],
   activeTabId: string | null
 ): T[] {
   return rows.filter(
-    ({ tab, dotState, unread }) =>
+    ({ tab, dotState, unread, botAvatar }) =>
       dotState === 'done' &&
       !unread &&
+      !botAvatar &&
       tab.id !== activeTabId &&
       tab.type !== 'markdown' &&
       tab.type !== 'file' &&

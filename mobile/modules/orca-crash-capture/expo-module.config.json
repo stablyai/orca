@@ -1,0 +1,10 @@
+{
+  "platforms": ["android", "apple"],
+  "android": {
+    "modules": ["expo.modules.orcacrashcapture.OrcaCrashCaptureModule"]
+  },
+  "apple": {
+    "modules": ["OrcaCrashCaptureModule"],
+    "appDelegateSubscribers": ["OrcaCrashCaptureSubscriber"]
+  }
+}
