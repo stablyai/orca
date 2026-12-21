@@ -22,16 +22,8 @@ import {
 } from '../../wsl/filesystem/wsl-drive-project-windows-git'
 import {
   classifyDriveLetters,
-  createLocalDriveAdvisory,
   settledDriveLetterKinds
 } from '../../wsl/filesystem/drive-letter-kinds'
-import { driveLetterToLookUp } from '../../wsl/filesystem/wsl-drive-project-drive-locality'
-import {
-  agentsMdBinding,
-  agentsMdEligibility,
-  BotProjectAgentsMdSchema,
-  matchesAgentsMdBinding
-} from '../../../shared/bots/bot-project-agents-md'
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
 import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
@@ -50,45 +42,6 @@ export function registerWslDriveProjectHandlers(
   }
   registerWslDriveUncConversionHandlers(store, runtime, ipc)
   registerWindowsTargetHandlers(store, ipc)
-  const localDrive = createLocalDriveAdvisory()
-  // Settings needs one bit for this bot's current eligible checkout. Never expose a share or
-  // let the caller select a drive. Grants and reads still ask independently for fresh evidence.
-  ipc.handle('wslDriveProject:botDriveLocal', async (_event, botId: unknown, input: unknown) => {
-    if (process.platform !== 'win32' || typeof botId !== 'string' || !runtime.bots.enabled()) {
-      return false
-    }
-    const parsed = BotProjectAgentsMdSchema.safeParse(input)
-    if (!parsed.success || !parsed.data) {
-      return false
-    }
-    const binding = parsed.data
-    const letter = driveLetterToLookUp(binding.path)
-    if (!letter) {
-      return false
-    }
-    const eligible = () => {
-      // A remembered WSL mapping may be stale. Use only the private locality probe below.
-      const bot = store.getBots().find((entry) => entry.id === botId)
-      if (bot?.projectId !== binding.projectId) {
-        return false
-      }
-      const repo = agentsMdEligibility(
-        binding.projectId,
-        store.getProjects(),
-        store.getRepos(),
-        store.getProjectHostSetups(),
-        store.getSettings().agentWorkspaceTrustEnabled
-      )
-      return (
-        typeof repo !== 'string' &&
-        matchesAgentsMdBinding(binding, agentsMdBinding(binding.projectId, repo))
-      )
-    }
-    if (!eligible()) {
-      return false
-    }
-    return (await localDrive(letter)) && runtime.bots.enabled() && !!eligible()
-  })
   ipc.handle('wslDriveProject:preview', async (_event, projectId: unknown, target: unknown) => {
     const parsedTarget = readTarget(target)
     return previewWslDriveProjectWindowsGit(

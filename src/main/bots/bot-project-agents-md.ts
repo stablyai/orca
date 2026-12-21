@@ -12,7 +12,8 @@ import type { Repo } from '../../shared/repository/repo-types'
 import { loadWindowsSecurityAsync } from '../../shared/secure-storage/windows-security-addon'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { isCanonicalPathContained } from '../runtime/workspaces/task-folder/task-folder-symlink'
-import { probeLocalDrive } from '../wsl/filesystem/drive-letter-kinds'
+import { filesystemTypeIsLocalDisk } from '../orcad/instance-lock/orcad-data-root-locality'
+import { createLocalDriveAdvisory, probeLocalDrive } from '../wsl/filesystem/drive-letter-kinds'
 import {
   driveLetterToLookUp,
   knownDriveLocality
@@ -76,10 +77,16 @@ function supportsDiscovery(): boolean {
   )
 }
 
-async function windowsAgentsMd(root: string, expected: string | null): Promise<string | null> {
+type CheckDrive = (letter: string) => Promise<boolean>
+
+async function windowsAgentsMd(
+  root: string,
+  expected: string | null,
+  checkDrive: CheckDrive
+): Promise<string | null> {
   if (knownDriveLocality(root) !== 'windows') {
     const letter = driveLetterToLookUp(root)
-    if (!letter || !(await probeLocalDrive(letter))) {
+    if (!letter || !(await checkDrive(letter))) {
       return null
     }
   }
@@ -131,7 +138,11 @@ async function readText(handle: fs.FileHandle) {
 
 // Null requests a grant identity. A read must match that identity on the very directory
 // used for the relative open. Do not substitute the registered path for an unavailable ID.
-async function discovery(root: string, expected: string | null): Promise<string | null> {
+async function discovery(
+  root: string,
+  expected: string | null,
+  checkDrive: CheckDrive = probeLocalDrive
+): Promise<string | null> {
   if (
     !supportsDiscovery() ||
     !path.isAbsolute(root) ||
@@ -141,7 +152,7 @@ async function discovery(root: string, expected: string | null): Promise<string 
     return null
   }
   if (process.platform === 'win32') {
-    return windowsAgentsMd(root, expected)
+    return windowsAgentsMd(root, expected, checkDrive)
   }
   if (process.platform === 'darwin') {
     return macAgentsMd(root, expected)
@@ -167,6 +178,15 @@ async function discovery(root: string, expected: string | null): Promise<string 
       parent = await fs.open(`${descriptors}/${previous.fd}/${part}`, directoryFlags)
       await previous.close()
     }
+    // Inspect the held checkout itself. Overlay and eCryptfs can hide a remote lower filesystem.
+    const { type } = await fs.statfs(`${descriptors}/${parent.fd}`)
+    if (
+      type === 0x794c7630 ||
+      type === 0xf15f ||
+      !filesystemTypeIsLocalDisk('linux', type, () => null)
+    ) {
+      return null
+    }
     const dir = await parent.stat({ bigint: true })
     if (!dir.isDirectory() || dir.dev <= 0n || dir.ino <= 0n || !(dir.birthtimeNs > 0n)) {
       return null
@@ -190,6 +210,23 @@ async function discovery(root: string, expected: string | null): Promise<string 
     }
   } finally {
     await parent.close()
+  }
+}
+
+// Only Settings can reuse a drive hint. Each grant and read makes a separate fresh check.
+export function createCheckoutAdvisory() {
+  const driveHint = createLocalDriveAdvisory()
+  const pending = new Map<string, Promise<string | null>>()
+  return (root: string) => {
+    const active = pending.get(root)
+    if (active) {
+      return active
+    }
+    const check = discovery(root, null, driveHint)
+      .catch(() => null)
+      .finally(() => pending.delete(root))
+    pending.set(root, check)
+    return check
   }
 }
 

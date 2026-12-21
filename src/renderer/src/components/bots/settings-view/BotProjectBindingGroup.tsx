@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FileText, FolderKanban, KeyRound } from 'lucide-react'
 import { BOTS_PROJECT_AGENTS_MD_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { callBotRpc } from '@/lib/bot-hosts'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import {
+  type AgentsMdCheckoutStatus,
   agentsMdBinding,
   agentsMdEligibility,
   matchesAgentsMdBinding
@@ -30,31 +32,44 @@ type BotProjectBindingGroupProps = {
 
 const STANDALONE_VALUE = '__standalone__'
 
-function useLocalCheckout(
+function useCheckoutStatus(
   botId: string,
-  binding: ReturnType<typeof agentsMdBinding> | undefined
-): boolean {
-  const letter = binding?.path.match(/^([A-Za-z]):[\\/]/)?.[1]?.toUpperCase()
-  const [verified, setVerified] = useState<typeof binding>()
-  const windows = window.api.platform.get().platform === 'win32'
+  binding: ReturnType<typeof agentsMdBinding> | undefined,
+  saved: boolean
+) {
+  const [result, setResult] = useState<{
+    botId: string
+    binding: typeof binding
+    saved: boolean
+    status: AgentsMdCheckoutStatus
+  }>()
   useEffect(() => {
-    if (!windows || !binding || !letter || letter === 'C') {
+    if (!binding) {
       return
     }
-    let active = true
-    void window.api.wslDriveProject
-      ?.botDriveLocal?.(botId, binding)
-      .catch(() => false)
-      .then((local) => {
-        if (active) {
-          setVerified(local === true ? binding : undefined)
-        }
-      })
-    return () => {
-      active = false
+    let generation = 0
+    const refresh = async () => {
+      generation += 1
+      const request = generation
+      const status = await callBotRpc<AgentsMdCheckoutStatus>(
+        { hostId: LOCAL_EXECUTION_HOST_ID },
+        'bots.projectAgentsMd.status',
+        { botId, binding }
+      ).catch(() => 'unavailable' as const)
+      if (generation === request) {
+        setResult({ botId, binding, saved, status })
+      }
     }
-  }, [binding, botId, letter, windows])
-  return !!binding && (windows ? !!letter && (letter === 'C' || verified === binding) : !letter)
+    void refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      generation += 1
+      window.removeEventListener('focus', refresh)
+    }
+  }, [binding, botId, saved])
+  return result?.botId === botId && result.binding === binding && result.saved === saved
+    ? result.status
+    : undefined
 }
 
 export function BotProjectBindingGroup({
@@ -90,8 +105,12 @@ export function BotProjectBindingGroup({
     () => (boundProject && repo ? agentsMdBinding(boundProject.id, repo) : undefined),
     [boundProject, repo]
   )
-  const binding = useLocalCheckout(bot.id, candidate) ? candidate : undefined
-  const stale = bot.loadProjectAgentsMd && !matchesAgentsMdBinding(bot.loadProjectAgentsMd, binding)
+  const status = useCheckoutStatus(bot.id, candidate, !!bot.loadProjectAgentsMd)
+  const binding =
+    status === 'available' || status === 'approved' || status === 'stale' ? candidate : undefined
+  const stale =
+    bot.loadProjectAgentsMd &&
+    (status !== 'approved' || !matchesAgentsMdBinding(bot.loadProjectAgentsMd, binding))
   const detail = !local
     ? t(
         'bots.settingsView.agentsMdHost',
@@ -107,20 +126,22 @@ export function BotProjectBindingGroup({
             'bots.settingsView.agentsMdTrust',
             'Automatic loading is unavailable because workspace trust is off for this repository or all agents.'
           )
-        : !binding
-          ? t(
-              'bots.settingsView.agentsMdCheckout',
-              'Automatic loading requires one ready local Git checkout outside WSL with no conflicting host or folder bindings.'
-            )
-          : stale
+        : candidate && !status
+          ? t('common.loading', 'Loading…')
+          : !binding
             ? t(
-                'bots.settingsView.agentsMdStale',
-                'The approved checkout changed. Turn this off and back on to approve the current checkout.'
+                'bots.settingsView.agentsMdCheckout',
+                'Automatic loading requires one ready local Git checkout outside WSL with no conflicting host or folder bindings.'
               )
-            : t(
-                'bots.settingsView.loadProjectAgentsMdDetail',
-                'Only the owner’s new Home Chats use the root file of a single trusted local repository. A configured instructions path takes priority.'
-              )
+            : stale
+              ? t(
+                  'bots.settingsView.agentsMdStale',
+                  'The approved checkout changed. Turn this off and back on to approve the current checkout.'
+                )
+              : t(
+                  'bots.settingsView.loadProjectAgentsMdDetail',
+                  'Only the owner’s new Home Chats use the root file of a single trusted local repository. A configured instructions path takes priority.'
+                )
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 

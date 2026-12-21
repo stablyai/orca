@@ -34,6 +34,8 @@ export const BotProjectAgentsMdGrantSchema = lazyZodSchema(() =>
   ])
 )
 
+export type AgentsMdCheckoutStatus = 'available' | 'approved' | 'stale' | 'unavailable'
+
 type Choice = z.infer<typeof BotProjectAgentsMdSchema>
 
 export function agentsMdBinding(projectId: string, repo: Repo) {

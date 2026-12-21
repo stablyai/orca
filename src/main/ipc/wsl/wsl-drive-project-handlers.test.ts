@@ -25,8 +25,7 @@ vi.mock('../../wsl/filesystem/wsl-drive-project-worktree-repair', () => ({
   repairWslDriveProjectWorktrees: state.repair
 }))
 // This session's classifier named N: another machine's share, which the saved answers keep as null.
-vi.mock('../../wsl/filesystem/drive-letter-kinds', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../../wsl/filesystem/drive-letter-kinds', () => ({
   classifyDriveLetters: state.classify,
   settledDriveLetterKinds: () => [{ letter: 'N', share: '\\\\nas\\projects' }]
 }))

@@ -836,6 +836,7 @@
     "bots.offer.reservation",
     "bots.offer.reserve",
     "bots.offer.settle",
+    "bots.projectAgentsMd.status",
     "bots.request.outcome",
     "bots.sendRunAgain",
     "bots.share.prepare",

@@ -9,7 +9,6 @@ export const WSL_DRIVE_PROJECT_HANDLER_CHANNELS = [
   'wslDriveProject:repairWorktrees',
   'wslDriveProject:alignLineEndings',
   'wslDriveProject:mappedDrives',
-  'wslDriveProject:botDriveLocal',
   'wslDriveProject:ackRetiredNotices'
 ] as const
 

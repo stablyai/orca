@@ -130,6 +130,7 @@ it.runIf(process.platform === 'linux')(
     await writeFile(join(root, 'AGENTS.md'), 'configured guidance')
     const checkoutId = await projectCheckoutIdentity(root)
     expect(checkoutId).toBeTruthy()
+    const statfs = fs.statfs
     const probe = vi.spyOn(fs, 'statfs').mockRejectedValueOnce(new Error('unavailable'))
     onTestFinished(() => {
       probe.mockRestore()
@@ -137,6 +138,18 @@ it.runIf(process.platform === 'linux')(
     expect(
       await readBoundedProjectInstructions(root, 'AGENTS.md', true, checkoutId ?? undefined)
     ).toBeNull()
+    const descriptorFs = await statfs('/proc/self/fd')
+    const checkoutFs = await statfs(root)
+    // Procfs is healthy, but the directory handle reports NFS, FUSE, a layered or unknown mount.
+    for (const type of [0x6969, 0x65735546, 0x794c7630, 0]) {
+      probe.mockImplementation(async (path) =>
+        path === '/proc/self/fd' ? descriptorFs : { ...checkoutFs, type }
+      )
+      expect(await projectCheckoutIdentity(root)).toBeNull()
+      expect(
+        await readBoundedProjectInstructions(root, 'AGENTS.md', true, checkoutId ?? undefined)
+      ).toBeNull()
+    }
     expect(await readBoundedProjectInstructions(root, 'AGENTS.md', false)).toBe(
       'configured guidance'
     )

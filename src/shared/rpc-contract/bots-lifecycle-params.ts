@@ -168,6 +168,10 @@ export const BotSetupEditSchema = lazyZodSchema(() =>
 )
 export type BotSetupEdit = z.infer<typeof BotSetupEditSchema>
 
+export const BotCheckoutStatus = lazyZodSchema(() =>
+  z.object({ botId: requiredString('Missing bot id'), binding: BotProjectAgentsMdSchema })
+)
+
 export const BotUpdate = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),

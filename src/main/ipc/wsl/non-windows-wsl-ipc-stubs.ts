@@ -8,11 +8,7 @@ const NON_WINDOWS_EMPTY_ARRAY_CHANNELS = [
   'wslDriveProject:mappedDrives'
 ] as const
 
-const NON_WINDOWS_FALSE_CHANNELS = [
-  'wslMove:isRunning',
-  'wslMove:cancel',
-  'wslDriveProject:botDriveLocal'
-] as const
+const NON_WINDOWS_FALSE_CHANNELS = ['wslMove:isRunning', 'wslMove:cancel'] as const
 const NON_WINDOWS_VOID_CHANNELS = [
   'wslMoveOrchestrator:projectOpened',
   'wslMoveOrchestrator:answerSleptPanes',
