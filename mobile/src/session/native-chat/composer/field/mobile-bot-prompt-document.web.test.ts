@@ -1,6 +1,10 @@
+// @vitest-environment happy-dom
 import { getSchema } from '@tiptap/core'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
+import { EditorView } from '@tiptap/pm/view'
 import { describe, expect, it } from 'vitest'
+import { nativeChatPromptPillKey } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
+import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   BOT_MENTION_NODE,
   promptDocument
@@ -11,10 +15,18 @@ const schema = getSchema(
   promptDoc.mobileBotPromptExtensions(promptDoc.createBotPillViews().nodeView)
 )
 const docOf = (text: string) => schema.nodeFromJSON(promptDocument(text))
-const pills = (doc: ReturnType<typeof docOf>) => {
+const pills = (doc: ReturnType<typeof docOf>, type = BOT_MENTION_NODE) => {
   let count = 0
-  doc.descendants((node) => void (node.type.name === BOT_MENTION_NODE && count++))
+  doc.descendants((node) => void (node.type.name === type && count++))
   return count
+}
+const images = (doc: ReturnType<typeof docOf>) => {
+  const numbers: unknown[] = []
+  doc.descendants(
+    (node) =>
+      void (node.type.name === promptDoc.IMAGE_REFERENCE_NODE && numbers.push(node.attrs.number))
+  )
+  return numbers
 }
 
 const TOKENS = [
@@ -84,5 +96,46 @@ describe('mobile bot prompt document', () => {
     expect(promptDoc.promptText(state.apply(promptDoc.draftSyncTransaction(state, '')!).doc)).toBe(
       ''
     )
+  })
+
+  it('shows only the [Image #N] of attached photos as pills, and reads them back as the draft', () => {
+    const draft = `${TOKENS[0]}[Image #1] see [Image #2]\n[Image #3] [Image #0] [Image #01]`
+    const doc = schema.nodeFromJSON(promptDoc.mobilePromptDocument(draft, 2))
+    expect([images(doc), pills(doc)]).toEqual([[1, 2], 1])
+    expect(promptDoc.promptText(doc)).toBe(draft)
+    expect(promptDoc.promptSliceText(doc.slice(0, doc.content.size))).toBe(draft)
+    const pasted = promptDoc.promptSlice(schema, draft, 2)
+    expect(promptDoc.promptSliceText(pasted)).toBe(draft)
+    expect(images(schema.nodeFromJSON(promptDoc.mobilePromptDocument(draft)))).toEqual([])
+    const markerEnd = draft.indexOf(' see')
+    expect(promptDoc.promptTextOffset(doc, promptDoc.promptTextPosition(doc, markerEnd - 3))).toBe(
+      TOKENS[0].length
+    )
+  })
+
+  it('deletes an image pill whole and follows a thumbnail removal that renumbers', () => {
+    const draft = 'look [Image #1] and [Image #2]'
+    const doc = schema.nodeFromJSON(promptDoc.mobilePromptDocument(draft, 2))
+    const view = new EditorView(document.createElement('div'), {
+      state: EditorState.create({ schema, doc, selection: TextSelection.atEnd(doc) })
+    })
+    expect(nativeChatPromptPillKey(view, 'Backspace')).toBe(true)
+    expect([promptDoc.promptText(view.state.doc), images(view.state.doc)]).toEqual([
+      'look [Image #1] and ',
+      [1]
+    ])
+    view.destroy()
+
+    let state = EditorState.create({
+      schema,
+      doc: schema.nodeFromJSON(promptDoc.mobilePromptDocument(draft, 2))
+    })
+    const kept = queuedEditTextForKeptImages(draft, ['a', 'b'], ['b'])
+    state = state.apply(promptDoc.draftSyncTransaction(state, kept, 1)!)
+    expect([promptDoc.promptText(state.doc), images(state.doc)]).toEqual([kept, [1]])
+    expect(promptDoc.draftSyncTransaction(state, kept, 1)).toBeNull()
+    const none = queuedEditTextForKeptImages(kept, ['b'], [])
+    state = state.apply(promptDoc.draftSyncTransaction(state, none, 0)!)
+    expect([promptDoc.promptText(state.doc), images(state.doc)]).toEqual([none, []])
   })
 })

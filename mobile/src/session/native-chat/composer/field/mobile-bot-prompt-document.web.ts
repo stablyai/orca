@@ -1,19 +1,56 @@
-import { Extension, Node, type NodeViewRendererProps } from '@tiptap/core'
+import { Extension, Node, type JSONContent, type NodeViewRendererProps } from '@tiptap/core'
 import { closeHistory, history, redo, undo } from '@tiptap/pm/history'
 import { Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
 import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import { botMentionsAt } from '../../../../../../src/shared/bots/bot-mention-context'
 import * as botMention from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
 import { createPromptTextMapping } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-text'
 import { NativeChatPromptPillKeys } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
 
 export const DRAFT_SYNC = 'mobileDraftSync'
+export const IMAGE_REFERENCE_NODE = 'mobileImageReference'
+
+const imageMarker = (number: unknown): string => `[Image #${String(number)}]`
+
+/** Each `[Image #N]` in `text` that names one of the `imageCount` attached photos. */
+export function imageMarkersAt(text: string, imageCount: number) {
+  return [...text.matchAll(/\[Image #([1-9]\d*)\]/g)].flatMap((found) => {
+    const number = Number(found[1])
+    return number <= imageCount
+      ? [{ number, start: found.index, end: found.index + found[0].length }]
+      : []
+  })
+}
+
+/** A line's bot tokens and the `[Image #N]` of its attached photos as pills; the rest stays text. */
+export const promptInline =
+  (imageCount: number) =>
+  (line: string): JSONContent[] =>
+    botMention.botMentionContent(line).flatMap((part) => {
+      const text = part.type === 'text' ? (part.text ?? '') : ''
+      const parts: JSONContent[] = []
+      let at = 0
+      for (const { number, start, end } of imageMarkersAt(text, imageCount)) {
+        parts.push(...(start > at ? [{ type: 'text', text: text.slice(at, start) }] : []), {
+          type: IMAGE_REFERENCE_NODE,
+          attrs: { number }
+        })
+        at = end
+      }
+      return at === 0
+        ? [part]
+        : [...parts, ...(at < text.length ? [{ type: 'text', text: text.slice(at) }] : [])]
+    })
+
+export const mobilePromptDocument = (text: string, imageCount = 0): JSONContent =>
+  botMention.promptDocument(text, promptInline(imageCount))
 
 const leafText = (node: ProseMirrorNode): string =>
   node.type.name === botMention.BOT_MENTION_NODE
     ? botMention.botMentionText(node.attrs)
-    : (node.text ?? '')
+    : node.type.name === IMAGE_REFERENCE_NODE
+      ? imageMarker(node.attrs.number)
+      : (node.text ?? '')
 
 export const { promptText, promptTextOffset, promptTextPosition } =
   createPromptTextMapping(leafText)
@@ -23,6 +60,7 @@ export const promptSliceText = (slice: Slice): string =>
 
 type Pill = {
   key: number
+  kind: string
   dom: HTMLElement
   attrs: Readonly<Record<string, unknown>>
   selected: boolean
@@ -41,11 +79,16 @@ export function createBotPillViews() {
     subscribe: (fn: () => void) => (listeners.add(fn), () => void listeners.delete(fn)),
     nodeView: ({ node }: NodeViewRendererProps) => {
       const dom = Object.assign(document.createElement('span'), { contentEditable: 'false' })
-      dom.dataset.mobileBotMention = String(node.attrs.id)
+      const kind = node.type.name
+      if (kind === IMAGE_REFERENCE_NODE) {
+        dom.dataset.mobileImageReference = String(node.attrs.number)
+      } else {
+        dom.dataset.mobileBotMention = String(node.attrs.id)
+      }
       const key = nextKey++
       const patch = (change: Partial<Pill>) =>
         set(views.map((view) => (view.key === key ? { ...view, ...change } : view)))
-      set([...views, { key, dom, attrs: node.attrs, selected: false }])
+      set([...views, { key, kind, dom, attrs: node.attrs, selected: false }])
       return {
         dom,
         update: (next: ProseMirrorNode) =>
@@ -112,7 +155,25 @@ const BaseExtensions = [
 
 export const mobileBotPromptExtensions = (
   pillView: ReturnType<typeof createBotPillViews>['nodeView']
-) => [...BaseExtensions, Node.create({ ...botMention.botMentionSpec, addNodeView: () => pillView })]
+) => [
+  ...BaseExtensions,
+  Node.create({ ...botMention.botMentionSpec, addNodeView: () => pillView }),
+  Node.create({
+    name: IMAGE_REFERENCE_NODE,
+    group: 'inline',
+    inline: true,
+    atom: true,
+    selectable: true,
+    addAttributes: () => ({ number: { default: 0 } }),
+    renderText: ({ node }) => imageMarker(node.attrs.number),
+    renderHTML: ({ node }) => [
+      'span',
+      { 'data-mobile-image-reference': node.attrs.number },
+      imageMarker(node.attrs.number)
+    ],
+    addNodeView: () => pillView
+  })
+]
 
 export function syncFieldState(view: EditorView, token: string | null, locked: boolean): void {
   const skill = token ?? ''
@@ -122,15 +183,15 @@ export function syncFieldState(view: EditorView, token: string | null, locked: b
   }
 }
 
-export const promptSlice = (schema: Schema, text: string): Slice =>
-  new Slice(schema.nodeFromJSON(botMention.promptDocument(text)).content, 1, 1)
+export const promptSlice = (schema: Schema, text: string, imageCount = 0): Slice =>
+  new Slice(schema.nodeFromJSON(mobilePromptDocument(text, imageCount)).content, 1, 1)
 
-const sameLine = (block: ProseMirrorNode, line: string): boolean => {
+const sameLine = (block: ProseMirrorNode, line: string, imageCount: number): boolean => {
   let pills = 0
   block.forEach((child) => void (child.isText || pills++))
   return (
     block.textBetween(0, block.content.size, '\n', leafText) === line &&
-    pills === botMentionsAt(line).length
+    pills === promptInline(imageCount)(line).filter((part) => part.type !== 'text').length
   )
 }
 
@@ -143,13 +204,17 @@ const commonRun = (a: number, b: number, eq: (i: number) => boolean): number => 
 }
 
 /** Replace only the lines that differ in text or pills, preserving caret; null when already synced. */
-export function draftSyncTransaction(state: EditorState, text: string): Transaction | null {
+export function draftSyncTransaction(
+  state: EditorState,
+  text: string,
+  imageCount = 0
+): Transaction | null {
   const { doc, schema, selection } = state
   const lines = text.split('\n')
   const blocks = doc.childCount
-  const head = commonRun(blocks, lines.length, (i) => sameLine(doc.child(i), lines[i]))
+  const head = commonRun(blocks, lines.length, (i) => sameLine(doc.child(i), lines[i], imageCount))
   const tail = commonRun(blocks - head, lines.length - head, (i) =>
-    sameLine(doc.child(blocks - 1 - i), lines[lines.length - 1 - i])
+    sameLine(doc.child(blocks - 1 - i), lines[lines.length - 1 - i], imageCount)
   )
   if (head + tail === blocks && head + tail === lines.length) {
     return null
@@ -174,7 +239,7 @@ export function draftSyncTransaction(state: EditorState, text: string): Transact
   })
   const nodes = lines
     .slice(head, lines.length - tail)
-    .map((line) => schema.nodeFromJSON(botMention.promptDocument(line)).child(0))
+    .map((line) => schema.nodeFromJSON(mobilePromptDocument(line, imageCount)).child(0))
   const tr = closeHistory(state.tr).replaceWith(from, to, nodes)
   const [a, h] = [anchor, caretHead].map((o) => promptTextPosition(tr.doc, o, 'after'))
   return tr.setSelection(TextSelection.create(tr.doc, a, h)).setMeta(DRAFT_SYNC, true)
