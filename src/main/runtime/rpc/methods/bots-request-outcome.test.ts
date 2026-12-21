@@ -3,6 +3,7 @@ import type { RpcContext } from '../core'
 import type { RpcCallerIdentity } from '../callers/rpc-caller-identity'
 import type { RpcCallerScope } from '../callers/rpc-caller-scope'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { botAnswerPayload } from './orchestration/messaging/bot-request-answer'
 import { BOT_REQUEST_OUTCOME_METHOD } from './bots-request-outcome'
 
 // A handoff the receiving bot has answered, as the host's orchestration record holds it.
@@ -42,6 +43,63 @@ function readAs(
 }
 
 describe('bots.request.outcome', () => {
+  it('attributes only the latest direct reply to the receiving chat when requests share a thread', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const ctx = contextFor(db, { kind: 'desktop' })
+      const from = 'orca_session_id:11111111-1111-4111-8111-111111111111'
+      const to = 'orca_session_id:22222222-2222-4222-8222-222222222222'
+      const ask = (id: string, worker = false) => {
+        const request = { fromBotId: 'a', toBotId: 'b', purpose: 'handoff', depth: 1 } as const
+        db.admitBotRequest({
+          ...request,
+          rootKey: id,
+          record: JSON.stringify({
+            ...request,
+            fromWorker: worker,
+            askers: [{ kind: 'owner' }],
+            conversation: null
+          }),
+          message: { id, from, to, threadId: 'shared', subject: 'Review', body: id }
+        })
+      }
+      const reply = (id: string, body: string, sender = to) =>
+        db.insertMessage({
+          from: sender,
+          to: from,
+          subject: 'Review',
+          body,
+          threadId: 'shared',
+          replyTo: id,
+          payload: botAnswerPayload(db, db.getMessageById(id)!)
+        })
+      const read = (messageId: string) => BOT_REQUEST_OUTCOME_METHOD.handler({ messageId }, ctx)
+      ask('first')
+      ask('second')
+      expect(read('first').answer).toBeNull()
+      reply('first', 'Accepted')
+      reply('second', 'Index done')
+      reply('first', 'Draft done')
+      expect(read('second')).toMatchObject({ answer: 'Index done', homeReplyBotId: 'b' })
+      expect(read('first')).toMatchObject({
+        answer: 'Draft done',
+        homeReplyBotId: 'b',
+        chatId: '22222222-2222-4222-8222-222222222222'
+      })
+      reply(
+        'first',
+        'From a different chat',
+        'orca_session_id:33333333-3333-4333-8333-333333333333'
+      )
+      expect(read('first').homeReplyBotId).toBeUndefined()
+      ask('worker', true)
+      reply('worker', 'For the worker')
+      expect(read('worker').homeReplyBotId).toBeUndefined()
+    } finally {
+      db.close()
+    }
+  })
+
   it("reads the answered request in a person's Orca, a paired desktop's or phone's, and the host CLI", () => {
     const desktop = readAs(
       { kind: 'paired-device', deviceId: 'desktop_b' },

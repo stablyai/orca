@@ -8,6 +8,9 @@ import { translate } from '@/i18n/i18n'
 import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
 import { openBotSession } from '../bots/bot-session-open'
 import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
+import { useWorkspaceAgent } from '@/components/bots/bot-workspace'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useNativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
 import {
@@ -47,7 +50,8 @@ function useOutcome(
   bot: Bot,
   messageId: string | undefined,
   status: string,
-  sentAt: number | null
+  sentAt: number | null,
+  side: 'sender' | 'recipient'
 ): BotRequestCardReading {
   const [reading, setReading] = useState<BotRequestCardReading>({
     outcome: null,
@@ -66,7 +70,9 @@ function useOutcome(
       messageId
     })
       .then((result) => {
-        foldBotRequestMail(result.mailIds ?? [])
+        if (side === 'sender') {
+          foldBotRequestMail(result.mailIds ?? [])
+        }
         if (live) {
           setReading(result)
         }
@@ -75,8 +81,59 @@ function useOutcome(
     return () => {
       live = false
     }
-  }, [hostId, messageId, settled, sentAt, status, bot.paused, bot.chatSessionId])
+  }, [hostId, messageId, settled, sentAt, side, status, bot.paused, bot.chatSessionId])
   return reading
+}
+
+export function NativeChatIncomingBotReply({
+  messageId,
+  timestamp
+}: {
+  messageId: string
+  timestamp: number | null
+}): React.JSX.Element | null {
+  const owner = useNativeChatVisualOwner()
+  const home = useWorkspaceAgent(
+    owner?.worktreeId ?? null,
+    owner ? getRuntimeTargetHostId(owner.target) : undefined
+  )
+  if (!owner || !home?.isOwnWorkspace || home.agent.chatSessionId !== owner.sessionId) {
+    return null
+  }
+  return (
+    <HomeReply
+      key={JSON.stringify([home.agent.hostId, owner.sessionId, messageId])}
+      bot={home.agent}
+      messageId={messageId}
+      timestamp={timestamp}
+    />
+  )
+}
+
+function HomeReply({
+  bot,
+  messageId,
+  timestamp
+}: {
+  bot: Bot
+  messageId: string
+  timestamp: number | null
+}): React.JSX.Element | null {
+  const status = useWorktreeActivityStatus(folderWorkspaceKey(bot.folderWorkspaceId))
+  const reading = useOutcome(bot, messageId, status, timestamp, 'recipient')
+  if (
+    !reading.answer ||
+    reading.homeReplyBotId !== bot.id ||
+    reading.chatId !== bot.chatSessionId
+  ) {
+    return null
+  }
+  return (
+    <p className="border-t border-border pt-1.5 whitespace-pre-wrap wrap-anywhere">
+      <span className="mr-2 font-medium">{bot.name}</span>
+      {reading.answer}
+    </p>
+  )
 }
 
 export function NativeChatBotRequestCard({
@@ -131,7 +188,7 @@ function KnownBotRequestCard({
   timestamp: number | null
 }): React.JSX.Element {
   const status = useWorktreeActivityStatus(folderWorkspaceKey(bot.folderWorkspaceId))
-  const reading = useOutcome(bot, card.messageId, status, timestamp)
+  const reading = useOutcome(bot, card.messageId, status, timestamp, 'sender')
   // The chat the request went to, unless that is Home now; Home until it's known.
   const { chatId } = reading
   const openChat = () =>
