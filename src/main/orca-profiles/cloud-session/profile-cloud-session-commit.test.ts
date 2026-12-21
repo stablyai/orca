@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -72,7 +72,6 @@ import {
   readStoredTeamPolicySession,
   saveOrcaCloudSession
 } from './profile-cloud-session-store'
-import { existsSync } from 'node:fs'
 import {
   initializeActiveTeamProfile,
   isTeamFeatureBlocked,

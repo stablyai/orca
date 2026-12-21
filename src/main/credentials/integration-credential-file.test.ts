@@ -183,7 +183,9 @@ describe('integration-credential-file async secret sealing', () => {
     await expect(
       writeEncryptedCredential('Jira', tokenPath, 'jira_new_token')
     ).rejects.toBeInstanceOf(CredentialProtectionRefusedError)
-    expect(readFileSync(tokenPath)).toEqual(before)
+    const afterRefusal = readFileSync(tokenPath)
+    expect(afterRefusal.length).toBe(before.length)
+    expect(afterRefusal.equals(before)).toBe(true)
 
     setRequireOsBackedCredentialProtectionResolver(() => false)
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -219,7 +221,9 @@ describe('integration-credential-file async secret sealing', () => {
       'keyring went away'
     )
     expect(probes).toBe(1)
-    expect(readFileSync(tokenPath)).toEqual(before)
+    const afterFailure = readFileSync(tokenPath)
+    expect(afterFailure.length).toBe(before.length)
+    expect(afterFailure.equals(before)).toBe(true)
     expect(warnSpy).not.toHaveBeenCalled()
     warnSpy.mockRestore()
   })

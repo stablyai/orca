@@ -6,7 +6,11 @@ import {
 } from '../../shared/secure-storage/credential-protection-requirement'
 import { PROTECTED_SECRET_SLOT } from './protected-secret-persistence'
 
-const cipherState = { available: true, sealing: 'os-keychain' as string, encryptCalls: 0 }
+const cipherState: { available: boolean; sealing: string; encryptCalls: number } = {
+  available: true,
+  sealing: 'os-keychain',
+  encryptCalls: 0
+}
 
 describe('ProtectedSecretPersistence', () => {
   beforeEach(() => {

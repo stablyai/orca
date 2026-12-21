@@ -8,10 +8,10 @@ import {
 } from '../../shared/secure-storage/credential-protection-requirement'
 import type { Store } from '../persistence/loading-store/store'
 
-const { calls, requiredDuringActivation } = vi.hoisted(() => ({
-  calls: [] as string[],
-  requiredDuringActivation: { value: false }
-}))
+const { calls, requiredDuringActivation } = vi.hoisted(() => {
+  const calls: string[] = []
+  return { calls, requiredDuringActivation: { value: false } }
+})
 
 vi.mock('../wsl/host-lifecycle/wsl-host-gate', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -42,8 +42,10 @@ vi.mock('./core-runtime-activation', () => ({
     prepareFirstRunEducation?: (store: Store) => Promise<void>
   }) => {
     calls.push('activate')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial Store fake; only getSettings and onSettingsChanged are exercised, activation is mocked
     const fakeStore = {
       getSettings: () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial GlobalSettings fake; only the fields below are read on this path
         ({
           requireOsBackedCredentialProtection: true,
           terminalWindowsShell: 'powershell.exe',
@@ -52,7 +54,6 @@ vi.mock('./core-runtime-activation', () => ({
       // Windows preparation subscribes to settings changes; supply it so the fixture reaches
       // the expected activation error instead of failing during unrelated preparation.
       onSettingsChanged: () => () => {}
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Activation is mocked, so no control call is made.
     } as unknown as Store
     await host.prepareFirstRunEducation?.(fakeStore)
     // Still inside activation: RPC start, connector/relay, and readiness publication happen

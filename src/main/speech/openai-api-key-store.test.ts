@@ -86,7 +86,9 @@ describe('saveOpenAiSpeechApiKey OS-backed requirement', () => {
     await expect(saveOpenAiSpeechApiKey('fixture-key-speech-replacement-002')).rejects.toThrow(
       'OS-backed protection is required'
     )
-    expect(readFileSync(getOpenAiKeyPath())).toEqual(before)
+    const afterRefusal = readFileSync(getOpenAiKeyPath())
+    expect(afterRefusal.length).toBe(before.length)
+    expect(afterRefusal.equals(before)).toBe(true)
 
     setRequireOsBackedCredentialProtectionResolver(() => false)
     await saveOpenAiSpeechApiKey('fixture-key-speech-plain-001')

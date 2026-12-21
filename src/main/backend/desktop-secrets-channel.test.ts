@@ -36,6 +36,7 @@ import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 
 const safeStorage = vi.hoisted(() => ({
   isEncryptionAvailable: () => true,
+  getSelectedStorageBackend: () => 'gnome_libsecret',
   isAsyncEncryptionAvailable: async () => true,
   encryptString: vi.fn<(value: string) => Buffer>(),
   decryptString: vi.fn<(cipher: Buffer) => string>(),

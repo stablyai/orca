@@ -24,9 +24,8 @@ describe('opencodeGoCredentialsApi refusal unwrapping', () => {
     expect(isCredentialProtectionRefusal(error)).toBe(true)
     expect(error).toBeInstanceOf(Error)
     expect(
-      (error as Error).message.startsWith(
-        'Cannot save credential: OS-backed protection is required'
-      )
+      error instanceof Error &&
+        error.message.startsWith('Cannot save credential: OS-backed protection is required')
     ).toBe(true)
   })
 

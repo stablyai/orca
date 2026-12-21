@@ -140,7 +140,7 @@ function OpenCodeSessionCookieField({
   const t = useTranslate()
   const [refusal, setRefusal] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const attemptedRef = useRef<string | null>(null)
+  const [attempted, setAttempted] = useState<string | null>(null)
   // The live cookie from before the attempt, so Cancel can discard the pending
   // replacement in storage instead of merely dismissing the warning.
   const attemptedFromRef = useRef<string | null>(null)
@@ -156,25 +156,23 @@ function OpenCodeSessionCookieField({
     setBusy(true)
     try {
       await saveCookie(opencodeSessionCookie)
-      if (attempt !== attemptRef.current) {
-        return
-      }
-      attemptedRef.current = null
-      attemptedFromRef.current = null
-      setRefusal(null)
-    } catch (error) {
-      if (attempt !== attemptRef.current) {
-        return
-      }
-      // Keep the attempted draft available for Retry once sealing is available again.
-      attemptedRef.current = opencodeSessionCookie
-      setRefusal(
-        getCredentialSaveRefusal(error) ?? (error instanceof Error ? error.message : String(error))
-      )
-    } finally {
       if (attempt === attemptRef.current) {
-        setBusy(false)
+        setAttempted(null)
+        attemptedFromRef.current = null
+        setRefusal(null)
       }
+    } catch (error) {
+      if (attempt === attemptRef.current) {
+        // Keep the attempted draft available for Retry once sealing is available again.
+        setAttempted(opencodeSessionCookie)
+        setRefusal(
+          getCredentialSaveRefusal(error) ??
+            (error instanceof Error ? error.message : String(error))
+        )
+      }
+    }
+    if (attempt === attemptRef.current) {
+      setBusy(false)
     }
   }
 
@@ -189,7 +187,7 @@ function OpenCodeSessionCookieField({
           value={value}
           onEdit={() => {
             attemptRef.current += 1
-            attemptedRef.current = null
+            setAttempted(null)
             attemptedFromRef.current = null
             setRefusal(null)
             onEdit()
@@ -209,7 +207,7 @@ function OpenCodeSessionCookieField({
             onClick={() => {
               attemptRef.current += 1
               setRefusal(null)
-              attemptedRef.current = null
+              setAttempted(null)
               attemptedFromRef.current = null
               onClear()
             }}
@@ -231,10 +229,10 @@ function OpenCodeSessionCookieField({
               <Button
                 size="xs"
                 variant="outline"
-                disabled={busy || attemptedRef.current === null}
+                disabled={busy || attempted === null}
                 onClick={() => {
-                  if (attemptedRef.current !== null) {
-                    void commitCookie(attemptedRef.current, attemptedFromRef.current ?? value)
+                  if (attempted !== null) {
+                    void commitCookie(attempted, attemptedFromRef.current ?? value)
                   }
                 }}
               >
@@ -247,13 +245,13 @@ function OpenCodeSessionCookieField({
                 onClick={() => {
                   attemptRef.current += 1
                   const restore = attemptedFromRef.current
-                  const attempted = attemptedRef.current
+                  const attemptedCookie = attempted
                   setRefusal(null)
-                  attemptedRef.current = null
+                  setAttempted(null)
                   attemptedFromRef.current = null
                   // Discard the pending replacement in storage, not just the warning:
                   // restore the cookie that was live before the rejected attempt.
-                  if (attempted !== null && restore !== null && restore !== attempted) {
+                  if (attemptedCookie !== null && restore !== null && restore !== attemptedCookie) {
                     void commitCookie(restore, restore)
                   }
                 }}

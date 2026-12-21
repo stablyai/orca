@@ -9,6 +9,10 @@ export function envelopeHash(raw: Buffer): string {
   return createHash('sha256').update(raw).digest('hex')
 }
 
+function isRecordValue(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 /** Save-time provenance from the sidecar, only when it hash-matches the exact saved envelope. */
 export async function readSavedProvenance(
   provenancePath: string,
@@ -18,10 +22,9 @@ export async function readSavedProvenance(
     return null
   }
   try {
-    const parsed = JSON.parse(await readFile(provenancePath, 'utf8')) as {
-      version?: unknown
-      sha256?: unknown
-      provenance?: unknown
+    const parsed: unknown = JSON.parse(await readFile(provenancePath, 'utf8'))
+    if (!isRecordValue(parsed)) {
+      return null
     }
     if (parsed.version !== 1 || parsed.sha256 !== rawHash) {
       return null

@@ -30,7 +30,9 @@ import { writeEncryptedCredential } from '../credentials/integration-credential-
 import type { Store } from '../persistence/loading-store/store'
 
 function fakeStore(required: () => boolean): Store {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial Store fake; only getSettings is read when registering the resolver
   return {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial GlobalSettings fake; only requireOsBackedCredentialProtection is read
     getSettings: () => ({ requireOsBackedCredentialProtection: required() }) as GlobalSettings
   } as Store
 }

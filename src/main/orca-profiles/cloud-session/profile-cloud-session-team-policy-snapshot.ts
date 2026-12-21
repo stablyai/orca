@@ -1,4 +1,5 @@
-import { readFileSync, rmSync } from 'node:fs'
+import { rmSync } from 'node:fs'
+import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeSecureJsonFile } from '../../../shared/secure-storage/secure-file'
 import { getGoverningTeamCapabilities } from '../../../shared/orca-profiles/orca-cloud-team-policy'
@@ -60,13 +61,13 @@ function isRecordValue(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function readTeamPolicySnapshotSession(
+export async function readTeamPolicySnapshotSession(
   profileId: string,
   userDataPath: string
-): OrcaCloudSession | undefined {
+): Promise<OrcaCloudSession | undefined> {
   try {
     const parsed: unknown = JSON.parse(
-      readFileSync(getTeamPolicySnapshotPath(profileId, userDataPath), 'utf-8')
+      await readFile(getTeamPolicySnapshotPath(profileId, userDataPath), 'utf-8')
     )
     if (!isRecordValue(parsed) || parsed.version !== 1 || parsed.profileId !== profileId) {
       return undefined
@@ -81,7 +82,7 @@ export function readTeamPolicySnapshotSession(
       !Number.isFinite(expiresAt) ||
       expiresAt <= Date.now()
     ) {
-      removeTeamPolicySnapshot(profileId, userDataPath)
+      await rm(getTeamPolicySnapshotPath(profileId, userDataPath), { force: true })
       return undefined
     }
     if (

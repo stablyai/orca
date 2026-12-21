@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const backendState = vi.hoisted(() => ({
-  available: true,
-  backend: null as string | null,
-  throwOnProbe: false
-}))
+const backendState = vi.hoisted(
+  (): { available: boolean; backend: string | null; throwOnProbe: boolean } => ({
+    available: true,
+    backend: null,
+    throwOnProbe: false
+  })
+)
 
 vi.mock('electron', () => ({
   app: { commandLine: { hasSwitch: () => false } },

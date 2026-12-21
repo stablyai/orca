@@ -19,11 +19,13 @@ import {
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 
 const homeState = vi.hoisted(() => ({ dir: '' }))
-const readState = vi.hoisted(() => ({
-  keyReads: 0,
-  afterRead: null as null | (() => void),
-  failReadsWithEacces: false
-}))
+const readState = vi.hoisted(
+  (): { keyReads: number; afterRead: null | (() => void); failReadsWithEacces: boolean } => ({
+    keyReads: 0,
+    afterRead: null,
+    failReadsWithEacces: false
+  })
+)
 
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof Os>()
@@ -178,6 +180,7 @@ describe('encrypted API key status single-read snapshot', () => {
       settled = true
     })
     // Give the save every chance to (incorrectly) stage while the lock is held.
+    // ast-grep-ignore: test-no-real-time-wait -- proving the save stays blocked needs a window; no condition settles while correctly blocked
     await new Promise((resolve) => setTimeout(resolve, 150))
     expect(settled).toBe(false)
     expect(readFileSync(path, 'utf8')).toBe(before)

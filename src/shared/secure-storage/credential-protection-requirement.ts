@@ -11,6 +11,7 @@ const SLOT = Symbol.for('orca.host.requireOsBackedCredentialProtection')
 type Slot = { [SLOT]?: (() => boolean) | null }
 
 function slot(): Slot {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Symbol.for slot owned by this module; only slot() reads or writes it
   return globalThis as unknown as Slot
 }
 

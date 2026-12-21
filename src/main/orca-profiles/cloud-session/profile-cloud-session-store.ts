@@ -279,7 +279,7 @@ export async function readStoredTeamPolicySession(
   } catch {
     // Fall through to the policy snapshot a refused rotation left behind.
   }
-  return readTeamPolicySnapshotSession(profileId, userDataPath)
+  return await readTeamPolicySnapshotSession(profileId, userDataPath)
 }
 
 export function clearOrcaCloudSession(profileId: string, userDataPath: string): void {

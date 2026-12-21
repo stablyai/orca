@@ -119,6 +119,7 @@ function createFakeStore(initial: Partial<GlobalSettings> = {}): FakeStoreHarnes
   >()
   const storeDouble = {
     getSettings: () => current,
+    getRetainedOpencodeSessionCookiePlaintext: () => undefined,
     onSettingsChanged: (
       listener: (
         updates: Partial<GlobalSettings>,

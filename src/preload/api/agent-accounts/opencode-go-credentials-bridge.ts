@@ -9,6 +9,7 @@ async function invokeStatus(
   ...args: unknown[]
 ): Promise<OpenCodeGoCredentialsStatus> {
   try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: invoke resolves this module's own handlers, which return OpenCodeGoCredentialsStatus
     return (await ipcRenderer.invoke(channel, ...args)) as OpenCodeGoCredentialsStatus
   } catch (error) {
     const cause = credentialProtectionRefusalCause(error)
