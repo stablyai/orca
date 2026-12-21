@@ -1,151 +1,147 @@
-import {
-  chmodSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { copyAntigravityUserSkills } from './antigravity-private-skills-copy'
+import { MAX_QUARANTINE_SIBLINGS } from './antigravity-private-skills-dest'
 
 const FOLDERS = [[['skills'], ['skills']]] as const
-const roots: string[] = []
-const locked: string[] = []
-
-function makePair() {
-  const root = mkdtempSync(join(tmpdir(), 'orca-agy-skills-copy-'))
+const CFG = ['config', 'skills'] as const
+const POSIX = process.platform !== 'win32' && process.getuid?.() !== 0
+const [roots, locked]: [string[], string[]] = [[], []]
+const qList = (d: string) => fs.readdirSync(d).filter((n) => n.includes('.quarantine.'))
+const read = (p: string) => fs.readFileSync(p, 'utf8')
+const run = (d: string, s: string) => copyAntigravityUserSkills(d, s, FOLDERS)
+const lock = (p: string, m: number) => (fs.chmodSync(p, m), locked.push(p))
+const rmrf = (p: string) => fs.rmSync(p, { recursive: true, force: true })
+const writeAt = (p: string, body: string | Buffer) => {
+  fs.mkdirSync(dirname(p), { recursive: true })
+  fs.writeFileSync(p, body)
+}
+const seed = (dir: string, n: number, prefix: string, body: string | Buffer) => {
+  fs.mkdirSync(dir, { recursive: true })
+  for (let i = 0; i < n; i += 1) {
+    fs.writeFileSync(join(dir, `${prefix}-${String(i).padStart(4, '0')}.md`), body)
+  }
+}
+const makePair = () => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'orca-agy-skills-copy-'))
   roots.push(root)
-  const dest = join(root, 'dest')
-  const source = join(root, 'source')
-  mkdirSync(dest, { recursive: true })
-  mkdirSync(join(source, 'skills'), { recursive: true })
+  const [dest, source] = [join(root, 'dest'), join(root, 'source')]
+  fs.mkdirSync(dest, { recursive: true })
+  fs.mkdirSync(join(source, 'skills'), { recursive: true })
   return { dest, source }
 }
 
-function writeAt(path: string, content: string | Buffer) {
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, content)
-}
-
 afterEach(() => {
-  for (const dir of locked.splice(0)) {
+  locked.splice(0).forEach((d) => {
     try {
-      chmodSync(dir, 0o700)
+      fs.chmodSync(d, 0o700)
     } catch {
-      // Ignore already-removed paths.
+      /* removed */
     }
-  }
-  for (const root of roots.splice(0)) {
-    rmSync(root, { recursive: true, force: true })
-  }
+  })
+  roots.splice(0).forEach(rmrf)
 })
 
 describe('copyAntigravityUserSkills', () => {
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'quarantines unreadable mode-0300 destinations and fails closed when quarantine is blocked',
-    async () => {
-      const { dest, source } = makePair()
-      const srcSkill = join(source, 'skills', 'review', 'SKILL.md')
-      writeAt(srcSkill, 'old')
-      await copyAntigravityUserSkills(dest, source, FOLDERS)
-      const destReview = join(dest, 'skills', 'review')
-      expect(readFileSync(join(destReview, 'SKILL.md'), 'utf8')).toBe('old')
-
-      rmSync(srcSkill)
-      chmodSync(destReview, 0o300)
-      locked.push(destReview)
-      await copyAntigravityUserSkills(dest, source, FOLDERS)
-      expect(existsSync(join(destReview, 'SKILL.md'))).toBe(false)
-      expect(readdirSync(dest).some((name) => name.includes('.quarantine.'))).toBe(false)
-
-      const blocked = makePair()
-      const folders = [
-        [
-          ['config', 'skills'],
-          ['config', 'skills']
-        ]
-      ] as const
-      const cfgSkill = join(blocked.source, 'config', 'skills', 'review', 'SKILL.md')
-      writeAt(cfgSkill, 'old')
-      await copyAntigravityUserSkills(blocked.dest, blocked.source, folders)
-      rmSync(cfgSkill)
-      const destConfig = join(blocked.dest, 'config')
-      const blockedReview = join(destConfig, 'skills', 'review')
-      chmodSync(blockedReview, 0o300)
-      chmodSync(destConfig, 0o500)
-      locked.push(destConfig, blockedReview)
-      await expect(
-        copyAntigravityUserSkills(blocked.dest, blocked.source, folders)
-      ).rejects.toThrow()
-    }
-  )
-
-  it('stops before depth 7 on a 10-level source tree', async () => {
+  it.skipIf(!POSIX)('quarantines mode-0300 dest and fails closed when blocked', async () => {
     const { dest, source } = makePair()
-    let cur = join(source, 'skills')
-    for (let level = 1; level <= 10; level += 1) {
-      cur = join(cur, `d${level}`)
-      writeAt(join(cur, `f${level}.md`), `level-${level}`)
-    }
-    await copyAntigravityUserSkills(dest, source, FOLDERS)
-    let destCur = join(dest, 'skills')
-    for (let level = 1; level <= 6; level += 1) {
-      destCur = join(destCur, `d${level}`)
-      expect(lstatSync(destCur).isDirectory()).toBe(true)
-      expect(readFileSync(join(destCur, `f${level}.md`), 'utf8')).toBe(`level-${level}`)
-    }
-    expect(existsSync(join(destCur, 'd7'))).toBe(false)
+    const srcSkill = join(source, 'skills', 'review', 'SKILL.md')
+    writeAt(srcSkill, 'old')
+    await run(dest, source)
+    const destReview = join(dest, 'skills', 'review')
+    expect(read(join(destReview, 'SKILL.md'))).toBe('old')
+    fs.rmSync(srcSkill)
+    lock(destReview, 0o300)
+    await run(dest, source)
+    expect([fs.existsSync(join(destReview, 'SKILL.md')), qList(dest)]).toEqual([false, []])
+
+    const b = makePair()
+    const cfgFolders = [[CFG, CFG]] as const
+    const cfgSkill = join(b.source, 'config', 'skills', 'review', 'SKILL.md')
+    writeAt(cfgSkill, 'old')
+    await copyAntigravityUserSkills(b.dest, b.source, cfgFolders)
+    fs.rmSync(cfgSkill)
+    lock(join(b.dest, 'config', 'skills', 'review'), 0o300)
+    lock(join(b.dest, 'config'), 0o500)
+    await expect(copyAntigravityUserSkills(b.dest, b.source, cfgFolders)).rejects.toThrow()
   })
 
-  it('charges rejected oversized files against the visited cap and skips entry 311', async () => {
+  it('stops before depth 7 and deterministically enforces the 256-entry cap', async () => {
     const { dest, source } = makePair()
-    const oversized = Buffer.alloc(256 * 1024 + 1, 0x61)
-    for (let i = 0; i < 310; i += 1) {
-      writeAt(join(source, 'skills', 'a', `big-${String(i).padStart(3, '0')}.md`), oversized)
+    let [srcCur, destCur] = [join(source, 'skills'), join(dest, 'skills')]
+    for (let l = 1; l <= 10; l += 1) {
+      writeAt(join((srcCur = join(srcCur, `d${l}`)), `f${l}.md`), `level-${l}`)
     }
-    writeAt(join(source, 'skills', 'b', 'zzz.md'), 'tail')
-    await copyAntigravityUserSkills(dest, source, FOLDERS)
-    expect(existsSync(join(dest, 'skills', 'b', 'zzz.md'))).toBe(false)
-    expect(readdirSync(join(dest, 'skills', 'a'))).toEqual([])
+    await run(dest, source)
+    for (let l = 1; l <= 6; l += 1) {
+      destCur = join(destCur, `d${l}`)
+      expect(fs.lstatSync(destCur).isDirectory()).toBe(true)
+      expect(read(join(destCur, `f${l}.md`))).toBe(`level-${l}`)
+    }
+    expect(fs.existsSync(join(destCur, 'd7'))).toBe(false)
+
+    const ov = makePair()
+    seed(join(ov.source, 'skills', 'a'), 310, 'big', Buffer.alloc(256 * 1024 + 1, 0x61))
+    writeAt(join(ov.source, 'skills', 'b', 'zzz.md'), 'tail')
+    await run(ov.dest, ov.source)
+    expect(fs.existsSync(join(ov.dest, 'skills', 'b', 'zzz.md'))).toBe(false)
+    expect(fs.readdirSync(join(ov.dest, 'skills', 'a'))).toEqual([])
 
     const flat = makePair()
-    writeAt(join(flat.source, 'skills', 'aaa.md'), 'head')
-    for (let i = 0; i < 310; i += 1) {
-      writeAt(join(flat.source, 'skills', `big-${String(i).padStart(3, '0')}.md`), oversized)
-    }
-    writeAt(join(flat.source, 'skills', 'zzz.md'), 'tail')
-    await copyAntigravityUserSkills(flat.dest, flat.source, FOLDERS)
-    expect(
-      existsSync(join(flat.dest, 'skills', 'aaa.md')) &&
-        existsSync(join(flat.dest, 'skills', 'zzz.md'))
-    ).toBe(false)
+    seed(join(flat.source, 'skills'), 270, 'f', 'x')
+    await run(flat.dest, flat.source)
+    expect(fs.readdirSync(join(flat.dest, 'skills')).length).toBe(256)
   })
 
-  it('does not prune existing skills on overflow and recovers once back under cap', async () => {
+  it('preserves skills on overflow, write failure, and unreadable source subdirs', async () => {
     const { dest, source } = makePair()
     const skills = join(source, 'skills')
-    writeAt(join(skills, 'zzz-keep', 'SKILL.md'), 'keep-v1')
-    await copyAntigravityUserSkills(dest, source, FOLDERS)
-    expect(readFileSync(join(dest, 'skills', 'zzz-keep', 'SKILL.md'), 'utf8')).toBe('keep-v1')
-
-    for (let i = 0; i < 270; i += 1) {
-      writeAt(join(skills, 'a-overflow', `e-${String(i).padStart(3, '0')}.md`), 'x')
+    const [destKeep, destAfter] = [
+      join(dest, 'skills', 'zzz-keep', 'SKILL.md'),
+      join(dest, 'skills', 'zzz-after', 'SKILL.md')
+    ]
+    writeAt(join(skills, 'zzz-keep', 'SKILL.md'), 'keep')
+    await run(dest, source)
+    seed(join(skills, 'a'), 270, 'e', 'x')
+    writeAt(join(skills, 'zzz-after', 'SKILL.md'), 'after')
+    await run(dest, source)
+    expect([read(destKeep), fs.existsSync(destAfter)]).toEqual(['keep', false])
+    if (POSIX) {
+      const [destA, srcKeep] = [join(dest, 'skills', 'a'), join(skills, 'zzz-keep')]
+      lock(destA, 0o500)
+      seed(join(skills, 'a'), 270, 'e', 'y')
+      await expect(run(dest, source)).rejects.toThrow()
+      expect(read(destKeep)).toBe('keep')
+      fs.chmodSync(destA, 0o700)
+      rmrf(join(skills, 'a'))
+      lock(srcKeep, 0o300)
+      await run(dest, source)
+      expect(read(destKeep)).toBe('keep')
+      fs.chmodSync(srcKeep, 0o700)
+    } else {
+      rmrf(join(skills, 'a'))
     }
-    writeAt(join(skills, 'zzz-after', 'SKILL.md'), 'after-v1')
-    await copyAntigravityUserSkills(dest, source, FOLDERS)
-    expect(readFileSync(join(dest, 'skills', 'zzz-keep', 'SKILL.md'), 'utf8')).toBe('keep-v1')
-    expect(existsSync(join(dest, 'skills', 'zzz-after', 'SKILL.md'))).toBe(false)
+    await run(dest, source)
+    expect([read(destAfter), fs.existsSync(join(dest, 'skills', 'a'))]).toEqual(['after', false])
+  })
 
-    rmSync(join(skills, 'a-overflow'), { recursive: true, force: true })
-    await copyAntigravityUserSkills(dest, source, FOLDERS)
-    expect(readFileSync(join(dest, 'skills', 'zzz-keep', 'SKILL.md'), 'utf8')).toBe('keep-v1')
-    expect(readFileSync(join(dest, 'skills', 'zzz-after', 'SKILL.md'), 'utf8')).toBe('after-v1')
-    expect(existsSync(join(dest, 'skills', 'a-overflow'))).toBe(false)
+  it('bounds quarantine siblings and incrementally drains retired files back to zero', async () => {
+    const { dest, source } = makePair()
+    const srcSkills = join(source, 'skills')
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      for (const tag of ['a', 'b']) {
+        rmrf(srcSkills)
+        seed(srcSkills, 270, `c${cycle}${tag}`, 'x')
+        await run(dest, source)
+      }
+      rmrf(srcSkills)
+      fs.mkdirSync(srcSkills, { recursive: true })
+      await run(dest, source)
+      expect(qList(dest).length).toBeLessThanOrEqual(MAX_QUARANTINE_SIBLINGS)
+    }
+    await run(dest, source)
+    expect([qList(dest), fs.readdirSync(join(dest, 'skills'))]).toEqual([[], []])
   })
 })

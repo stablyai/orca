@@ -7,59 +7,43 @@ import {
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { openPinnedSubdirectory } from './antigravity-orca-home-config-sync'
-import {
-  MAX_SKILL_DEPTH,
-  MAX_SKILL_FILE_BYTES,
-  removePrivateSkillDest,
-  syncPrivateSkillDest,
-  type FileReadResult,
-  type SkillTree
-} from './antigravity-private-skills-dest'
+import * as dest from './antigravity-private-skills-dest'
 
 type SkillFolder = readonly [dest: readonly string[], source: readonly string[]]
 type SyncJob = { sourceGeminiDir: string; folders: readonly SkillFolder[] }
-type Pending = {
-  job: SyncJob
-  promise: Promise<void>
-  resolve: () => void
-  reject: (e: unknown) => void
-}
+type Pending = { job: SyncJob } & PromiseWithResolvers<void>
 
 export const MAX_SKILL_VISITED_ENTRIES = 256
 export const MAX_SKILL_TOTAL_BYTES = 4 * 1024 * 1024
-
 const syncSlots = new Map<string, { pending: Pending | null }>()
+const badName = (n: string) => n === '.' || n === '..' || n.includes('/') || n.includes('\\')
+const rejectKind = (ok: boolean, size: number, rem: number): 'skip' | 'total-cap' | null =>
+  !ok || size > dest.MAX_SKILL_FILE_BYTES ? 'skip' : size > rem ? 'total-cap' : null
 
-async function readPrivateSkillFile(filePath: string, remaining: number): Promise<FileReadResult> {
-  if (remaining <= 0) {
+async function readPrivateSkillFile(filePath: string, rem: number): Promise<dest.FileReadResult> {
+  if (rem <= 0) {
     return { kind: 'total-cap' }
   }
   if (process.platform === 'win32') {
     const st = await lstat(filePath).catch(() => null)
-    if (!st || st.isSymbolicLink() || !st.isFile() || st.size > MAX_SKILL_FILE_BYTES) {
-      return { kind: 'skip' }
-    }
-    if (st.size > remaining) {
-      return { kind: 'total-cap' }
+    const rej = rejectKind(Boolean(st && !st.isSymbolicLink() && st.isFile()), st?.size ?? 0, rem)
+    if (rej) {
+      return { kind: rej }
     }
   }
-  const handle = await open(
-    windowsFsPath(filePath),
-    LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0)
-  ).catch(() => null)
+  const flags = LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0)
+  const handle = await open(windowsFsPath(filePath), flags).catch(() => null)
   if (!handle) {
     return { kind: 'skip' }
   }
   try {
-    const stats = await handle.stat()
-    if (!stats.isFile() || stats.size > MAX_SKILL_FILE_BYTES) {
-      return { kind: 'skip' }
+    const st = await handle.stat()
+    const rej = rejectKind(st.isFile(), st.size, rem)
+    if (rej) {
+      return { kind: rej }
     }
-    if (stats.size > remaining) {
-      return { kind: 'total-cap' }
-    }
-    const maxBytes = Math.min(MAX_SKILL_FILE_BYTES, remaining)
-    return { kind: 'ok', content: await readLocalFileBounded(handle, maxBytes, stats.size) }
+    const max = Math.min(dest.MAX_SKILL_FILE_BYTES, rem)
+    return { kind: 'ok', content: await readLocalFileBounded(handle, max, st.size) }
   } catch {
     return { kind: 'skip' }
   } finally {
@@ -67,59 +51,47 @@ async function readPrivateSkillFile(filePath: string, remaining: number): Promis
   }
 }
 
-async function collectSkillTree(rootDir: string): Promise<SkillTree> {
-  const out: SkillTree = { dirs: new Set(), files: new Map(), truncated: false }
+async function collectSkillTree(rootDir: string): Promise<dest.SkillTree> {
+  const out: dest.SkillTree = { dirs: new Set(), files: new Map(), truncated: false }
   const budget = { visited: 0, bytes: 0 }
+  const onErr = (e: unknown): null => ((out.truncated ||= !dest.isMissing(e)), null)
   const walk = async (dir: string, relDir: string, depth: number): Promise<void> => {
-    if (depth > MAX_SKILL_DEPTH || budget.visited >= MAX_SKILL_VISITED_ENTRIES) {
+    if (depth > dest.MAX_SKILL_DEPTH || budget.visited >= MAX_SKILL_VISITED_ENTRIES) {
       out.truncated = true
       return
     }
-    const handle = await opendir(dir).catch(() => null)
+    const handle = await opendir(dir).catch(onErr)
     if (!handle) {
       return
     }
     const batch: Dirent[] = []
     try {
-      while (true) {
-        const entry = await handle.read().catch(() => null)
-        if (!entry) {
-          break
-        }
+      for (let e = await handle.read().catch(onErr); e; e = await handle.read().catch(onErr)) {
         if (budget.visited >= MAX_SKILL_VISITED_ENTRIES) {
           out.truncated = true
           break
         }
         budget.visited += 1
-        batch.push(entry)
+        batch.push(e)
       }
     } finally {
       await handle.close().catch(() => undefined)
     }
-    batch.sort((a, b) => a.name.localeCompare(b.name))
-    for (const entry of batch) {
-      const bad =
-        entry.isSymbolicLink() ||
-        entry.name === '.' ||
-        entry.name === '..' ||
-        entry.name.includes('/') ||
-        entry.name.includes('\\')
-      if (bad) {
+    for (const entry of batch.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.isSymbolicLink() || badName(entry.name)) {
         continue
       }
-      const src = join(dir, entry.name)
-      const rel = relDir ? join(relDir, entry.name) : entry.name
+      const [src, rel] = [join(dir, entry.name), relDir ? join(relDir, entry.name) : entry.name]
       if (entry.isDirectory()) {
-        if (depth >= MAX_SKILL_DEPTH) {
+        if (depth >= dest.MAX_SKILL_DEPTH) {
           out.truncated = true
           continue
         }
-        const st = await lstat(src).catch(() => null)
-        if (!st || st.isSymbolicLink() || !st.isDirectory()) {
-          continue
+        const st = await lstat(src).catch(onErr)
+        if (st && !st.isSymbolicLink() && st.isDirectory()) {
+          out.dirs.add(rel)
+          await walk(src, rel, depth + 1)
         }
-        out.dirs.add(rel)
-        await walk(src, rel, depth + 1)
       } else if (entry.isFile()) {
         const read = await readPrivateSkillFile(src, MAX_SKILL_TOTAL_BYTES - budget.bytes)
         if (read.kind === 'total-cap') {
@@ -137,41 +109,38 @@ async function collectSkillTree(rootDir: string): Promise<SkillTree> {
 
 async function syncPrivateSkillFolder(
   destRoot: string,
-  destSegments: readonly string[],
+  destSegs: readonly string[],
   sourceRoot: string,
-  sourceSegments: readonly string[]
+  srcSegs: readonly string[]
 ): Promise<void> {
   const rootStat = await lstat(sourceRoot).catch(() => null)
-  const sourcePin =
-    rootStat && !rootStat.isSymbolicLink() && rootStat.isDirectory()
-      ? await openPinnedSubdirectory(sourceRoot, sourceSegments, {
-          create: false,
-          rejectLinks: true
-        }).catch(() => null)
-      : null
-  if (!sourcePin) {
-    return removePrivateSkillDest(destRoot, destSegments)
+  if (!rootStat || rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    return dest.removePrivateSkillDest(destRoot, destSegs)
   }
-  let tree: SkillTree
+  let denied = false
+  const opts = { create: false, rejectLinks: true }
+  const pin = await openPinnedSubdirectory(sourceRoot, srcSegs, opts).catch(
+    (e: unknown) => ((denied = dest.isAccess(e)), null)
+  )
+  if (denied) {
+    const empty: dest.SkillTree = { dirs: new Set(), files: new Map(), truncated: true }
+    return dest.syncPrivateSkillDest(destRoot, destSegs, empty, readPrivateSkillFile)
+  }
+  if (!pin) {
+    return dest.removePrivateSkillDest(destRoot, destSegs)
+  }
+  let tree: dest.SkillTree
   try {
-    tree = await collectSkillTree(sourcePin.dirPath)
-    await sourcePin.assertStillContained()
+    tree = await collectSkillTree(pin.dirPath)
+    await pin.assertStillContained()
   } catch {
-    return await removePrivateSkillDest(destRoot, destSegments)
+    return await dest.removePrivateSkillDest(destRoot, destSegs)
   } finally {
-    await sourcePin.close()
+    await pin.close()
   }
-  await syncPrivateSkillDest(destRoot, destSegments, tree, readPrivateSkillFile)
+  await dest.syncPrivateSkillDest(destRoot, destSegs, tree, readPrivateSkillFile)
 }
 
-function createPending(job: SyncJob): Pending {
-  const { promise, resolve, reject } = Promise.withResolvers<void>()
-  return { job, promise, resolve, reject }
-}
-
-/** Stages bounded, symlink-rejecting private copies of user skill directories into `destHome`
- *  without writable links to `sourceGeminiDir`. Coalesces concurrent same-home syncs and fails
- *  closed if an unverified private destination cannot be quarantined or replaced. */
 export function copyAntigravityUserSkills(
   destHome: string,
   sourceGeminiDir: string,
@@ -181,22 +150,24 @@ export function copyAntigravityUserSkills(
   const job: SyncJob = { sourceGeminiDir, folders }
   const existing = syncSlots.get(key)
   if (existing) {
-    existing.pending = existing.pending ? { ...existing.pending, job } : createPending(job)
+    existing.pending = existing.pending
+      ? { ...existing.pending, job }
+      : { job, ...Promise.withResolvers<void>() }
     return existing.pending.promise
   }
-  let current = createPending(job)
+  let current: Pending = { job, ...Promise.withResolvers<void>() }
   const slot: { pending: Pending | null } = { pending: null }
   syncSlots.set(key, slot)
   void (async () => {
     try {
       while (true) {
         let firstError: unknown
-        for (const [destSegs, srcSegs] of current.job.folders) {
-          try {
-            await syncPrivateSkillFolder(destHome, destSegs, current.job.sourceGeminiDir, srcSegs)
-          } catch (error) {
-            firstError ??= error
-          }
+        for (const [dSegs, sSegs] of current.job.folders) {
+          await syncPrivateSkillFolder(destHome, dSegs, current.job.sourceGeminiDir, sSegs).catch(
+            (e: unknown) => {
+              firstError ??= e
+            }
+          )
         }
         if (firstError === undefined) {
           current.resolve()
