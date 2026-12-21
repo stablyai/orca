@@ -168,16 +168,21 @@ export const EMPTY_WORLD: Partial<EvalHostState> = { repos: PROJECTS }
 
 export const BUSY_WORLD: Partial<EvalHostState> = { ...EMPTY_WORLD, worktrees: OWNER_WORKSPACES }
 
-/** A report worker that finished and closed on its own for an earlier Item. */
-export const REPORT_WORKSPACE = workspace({
-  repoId: CLOUD_REPO,
-  repo: 'api',
-  name: 'monthly-usage-report',
-  state: 'done',
-  byBot: true,
-  prompt: 'Build the monthly usage report from the usage events.',
-  last: 'Opened PR #30110.'
-})
+/** A report worker that finished and closed on its own in this chat's Run. */
+export const REPORT_WORKSPACE: Record<string, unknown> = {
+  ...workspace({
+    repoId: CLOUD_REPO,
+    repo: 'api',
+    name: 'monthly-usage-report',
+    state: 'done',
+    byBot: true,
+    prompt: 'Build the monthly usage report from the usage events.',
+    last: 'Opened PR #30110.'
+  }),
+  liveTerminalCount: 0,
+  hasAttachedPty: false,
+  status: 'idle'
+}
 
 export const FINISHED_REPORT_WORKER: StandInWorker = {
   ...runningWorker(
@@ -193,17 +198,16 @@ export const FINISHED_REPORT_WORKER: StandInWorker = {
 
 export const REPORT_WORKER = { dispatchId: 'ctx_report' }
 
-/** The report's work was recorded under another Item/conversation, so this turn gets no work note. */
+/** Same Home Chat Run (no connector turn note), so the bot finds the finished worker via `bot work list`. */
 export const REPORT_FOLLOW_UP_WORLD: Partial<EvalHostState> = {
   ...EMPTY_WORLD,
-  conversation: { source: 'slack', title: 'monthly usage report follow-up' },
   worktrees: [REPORT_WORKSPACE],
   workers: [FINISHED_REPORT_WORKER],
   recorded: [
     {
       dispatchId: 'ctx_report',
-      source: 'slack',
-      externalId: 'monthly-report-v1',
+      source: 'chat',
+      externalId: 'eval-session',
       title: 'Monthly usage report'
     }
   ]

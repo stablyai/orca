@@ -26,7 +26,7 @@ export type SameFileDefinitions = {
   ownDeclTargets: SymbolDefinitionTarget[]
   /** Definitions local to a function that does not contain the cursor. */
   outOfScopeTargets: SymbolDefinitionTarget[]
-  /** Real import / `export ... from` statements that mention the symbol, joined in document order.
+  /** Real import / `export ... from` / macro statements that mention the symbol, joined in document order.
    * Null when the grammar has no import captures or the tree has syntax errors. */
   importStatementsText: string | null
 }
@@ -101,7 +101,11 @@ export async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
-      const { definitionNodes, importNodes } = collectSymbolCaptures(tree, grammar, symbolName)
+      const captures = collectSymbolCaptures(tree, grammar, symbolName)
+      if (!captures) {
+        return unavailable
+      }
+      const { definitionNodes, importNodes } = captures
       const sites = definitionNodes.map((node): SameFileDefinitionSite => {
         const site = nodeToSite(node)
         return scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)

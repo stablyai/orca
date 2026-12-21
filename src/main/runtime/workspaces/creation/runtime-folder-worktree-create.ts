@@ -125,6 +125,7 @@ export async function createRuntimeFolderWorktree(args: {
       },
       automationProvenance: request.automationProvenance,
       cliProvenance: request.cliProvenance,
+      orchestrationProvenance: request.orchestrationProvenance,
       botOwner: request.botOwner,
       creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
       ...(request.linkedIssue !== undefined ? { linkedIssue: request.linkedIssue } : {}),
@@ -177,8 +178,8 @@ export async function createRuntimeFolderWorktree(args: {
         repo,
         worktree,
         settings,
-        runtimeTarget: deps.setup.runtimeTarget,
-        shouldUseSetupRunner: deps.setup.shouldUseSetupRunner
+        ...deps.setup,
+        store: deps.store
       })
     : undefined
   const preparedSetup = isPreparedFolderSetup(setupResult) ? setupResult : undefined
@@ -220,6 +221,7 @@ export async function createRuntimeFolderWorktree(args: {
         ...paneIdentity(request.startupPaneKey),
         env: args.startup.env,
         ...(args.startup.launchConfig ? { launchConfig: args.startup.launchConfig } : {}),
+        appliedSessionOptions: args.startup.sessionOptions,
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
         ...(launchRuntime instanceof Error
           ? { startFailure: launchRuntime }

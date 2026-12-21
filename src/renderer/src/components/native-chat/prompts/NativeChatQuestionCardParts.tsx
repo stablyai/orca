@@ -1,6 +1,7 @@
-// Pieces of the question card: another surface's look and draft for it, Enter on the card, and Escape to fold it.
+// Pieces of the question card: another surface's look and draft for it, Enter on the card, Escape to fold it, and its box classes.
 import { useEffect, useEffectEvent, type RefObject } from 'react'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { cn } from '@/lib/class-names'
 import type { AgentJournalFreeTextInput } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
@@ -106,4 +107,27 @@ export function confirmNativeChatQuestionOnCardEnter(
     confirm()
   }
   return true
+}
+
+/** The bordered body under the band. */
+export function nativeChatQuestionSurfaceClassName(
+  joined: boolean,
+  typedOnly: boolean,
+  look?: NativeChatQuestionCardLook
+): string {
+  return cn(
+    'native-chat-question-card-surface scrollbar-sleek relative z-[1] flex min-h-0 flex-col rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
+    joined ? 'rounded-t-none' : 'shadow-sm',
+    // Not a scroller without options: a short dock gives up transcript room before it hides the answer.
+    typedOnly ? 'overflow-hidden' : 'overflow-y-auto',
+    look?.surfaceClassName
+  )
+}
+
+export function nativeChatQuestionFooterClassName(typedOnly: boolean, hasBack: boolean): string {
+  return cn(
+    'native-chat-question-card-footer relative flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1',
+    typedOnly ? 'p-1.5' : 'px-3.5 pt-3 pb-3.5',
+    hasBack && '@container/question-footer'
+  )
 }
