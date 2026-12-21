@@ -1,6 +1,6 @@
 import { fileStatSignature } from '../../../filesystem/file-stat-signature'
 import { join } from 'node:path'
-import { observeResolvedPathEntry } from '../../configuration/codex-path-observation'
+import { openSync, fstatSync, closeSync, constants } from 'node:fs'
 import type { RuntimeConstructionDependencies } from '../../../runtime/construction/runtime-construction-dependencies'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
@@ -19,7 +19,7 @@ import type {
   CodexLaunchAccountBinding
 } from '../../app-server/codex-app-server-connection-types'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import { codexAuthEpochForHome, codexAuthIdentityCurrent } from './codex-auth-epoch'
+import { codexReplayAuthEpochForHome, codexAuthIdentityCurrent } from './codex-auth-epoch'
 import {
   bindReplayAccountIdentity,
   replayAccountIdentityCurrent
@@ -108,11 +108,18 @@ export function codexRunAccount(
 }
 
 function authFileVersion(home: string): string | null {
-  const file = observeResolvedPathEntry(join(home, 'auth.json'), true)
-  if (file.kind !== 'present' || !file.value.isFile()) {
+  let descriptor: number | undefined
+  try {
+    descriptor = openSync(join(home, 'auth.json'), constants.O_RDONLY | constants.O_NONBLOCK)
+    const file = fstatSync(descriptor, { bigint: true })
+    return file.isFile() ? fileStatSignature(file) : null
+  } catch {
     return null
+  } finally {
+    if (descriptor !== undefined) {
+      closeSync(descriptor)
+    }
   }
-  return fileStatSignature(file.value)
 }
 
 type ReplayLaunch = { codexHome: string | null; env?: NodeJS.ProcessEnv }
@@ -120,7 +127,7 @@ const replayHome = (launch: ReplayLaunch) =>
   launch.codexHome || launch.env?.CODEX_HOME || getSystemCodexHomePath()
 export function codexReplayAccount(launch: ReplayLaunch): AgentSessionAccountHome {
   const path = replayHome(launch)
-  const epoch = codexAuthEpochForHome(path)
+  const epoch = codexReplayAuthEpochForHome(path)
   const version = authFileVersion(path)
   return bindReplayAccountIdentity(
     agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path),
@@ -153,13 +160,17 @@ export function fencedCodexLaunchPreparer(
   if (!prepare) {
     throw launchAccountFencedError()
   }
-  return (input) =>
-    prepare({
+  const assertHome = (path: string | null) => {
+    if (!codexReplayAccountMatches(fence, { codexHome: path })) {
+      throw launchAccountFencedError()
+    }
+  }
+  return async (input) => {
+    const home = await prepare({
       ...input,
-      assertHome: (path) => {
-        if (!codexReplayAccountMatches(fence, { codexHome: path })) {
-          throw launchAccountFencedError()
-        }
-      }
+      assertHome
     })
+    assertHome(home)
+    return home
+  }
 }

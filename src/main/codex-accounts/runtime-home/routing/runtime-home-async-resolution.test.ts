@@ -3,10 +3,11 @@ import {
   codexReplayAccountMatches
 } from '../../../codex/structured/launch/codex-structured-launch-account'
 import { CodexAccountRegistration } from '../../account-management/codex-account-registration'
+import { codexAuthEpochForHome } from '../../../codex/structured/launch/codex-auth-epoch'
 import {
-  codexAuthEpochForHome,
-  codexAuthIdentityCurrent
-} from '../../../codex/structured/launch/codex-auth-epoch'
+  isCodexHomeAuthRetired,
+  retireCodexAuthForHome
+} from '../../../codex/structured/launch/codex-auth-retirement'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { chmodSync, rmSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
@@ -20,6 +21,8 @@ import {
   createManagedAuth,
   createStore,
   setupRuntimeHomeTest,
+  setRealHomeRoutableForTest,
+  getRuntimeCodexHomePath,
   teardownRuntimeHomeTest,
   testState
 } from '../runtime-home-service-test-harness'
@@ -83,9 +86,9 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     mkdirSync(join(a, 'rules'), { recursive: true })
     writeFileSync(join(a, 'rules', 'default.rules'), 'synthetic-local')
     writeFileSync(join(systemRules, 'global.rules'), 'synthetic-restriction')
-    const epoch = codexAuthEpochForHome(a)
+    const original = codexReplayAccount({ codexHome: a })
     const assertHome = (home: string | null) => {
-      if (home !== a || codexAuthEpochForHome(a) !== epoch) {
+      if (!codexReplayAccountMatches(original, { codexHome: home })) {
         throw new Error('synthetic identity fence')
       }
     }
@@ -111,29 +114,73 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
       'synthetic identity fence'
     )
     expect(readFileSync(join(b, 'config.toml'), 'utf8')).toBe(beforeB)
-    await Reflect.apply(
-      Reflect.get(CodexAccountRegistration.prototype, 'loginThroughStagingHome'),
-      {
-        dependencies: {
-          managedHomes: {
-            importAuthFromHome: async () => {
-              expect(codexAuthEpochForHome(a)).toBe(1)
-              expect(codexAuthIdentityCurrent(a, 1)).toBe(false)
-              expect(() => assertHome(a)).toThrow('synthetic identity fence')
+    const beforeImport = codexReplayAccount({ codexHome: a })
+    await expect(
+      Reflect.apply(
+        Reflect.get(CodexAccountRegistration.prototype, 'loginThroughStagingHome'),
+        {
+          dependencies: {
+            managedHomes: {
+              importAuthFromHome: async () => {
+                expect(codexAuthEpochForHome(a)).toBe(0)
+                expect(
+                  codexReplayAccountMatches(codexReplayAccount({ codexHome: a }), { codexHome: a })
+                ).toBe(false)
+                throw new Error('synthetic import failure')
+              }
             }
           }
+        },
+        [
+          a,
+          'A',
+          async (staging: string) => {
+            writeFileSync(join(staging, 'auth.json'), 'synthetic-replacement')
+          }
+        ]
+      )
+    ).rejects.toThrow('synthetic import failure')
+    expect(codexAuthEpochForHome(a)).toBe(0)
+    expect(isCodexHomeAuthRetired(a, 0)).toBe(false)
+    expect(codexReplayAccountMatches(beforeImport, { codexHome: a })).toBe(false)
+    retireCodexAuthForHome(a)
+    expect(isCodexHomeAuthRetired(a, 0)).toBe(true)
+  })
+
+  it('refuses unreadable replay credentials and a mirror replaced during canonical preparation', async () => {
+    setRealHomeRoutableForTest(false)
+    const system = join(testState.fakeHomeDir, '.codex')
+    const mirror = getRuntimeCodexHomePath()
+    writeFileSync(join(system, 'auth.json'), createCodexAuthJson('a@synthetic.test', 'A', 'a'))
+    writeFileSync(join(system, 'config.toml'), 'model = "synthetic-a"\n')
+    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
+    const service = new CodexRuntimeHomeService(asStore(createStore(createSettings())))
+    await service.prepareForCodexLaunchAsync()
+    if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+      chmodSync(join(mirror, 'auth.json'), 0o000)
+      try {
+        const unreadable = codexReplayAccount({ codexHome: mirror })
+        expect(codexReplayAccountMatches(unreadable, { codexHome: mirror })).toBe(false)
+      } finally {
+        chmodSync(join(mirror, 'auth.json'), 0o600)
+      }
+    }
+    const original = codexReplayAccount({ codexHome: mirror })
+    const config = readFileSync(join(mirror, 'config.toml'), 'utf8')
+    writeFileSync(join(system, 'auth.json'), createCodexAuthJson('b@synthetic.test', 'B', 'b'))
+    writeFileSync(join(system, 'config.toml'), 'model = "synthetic-b"\n')
+    await expect(
+      service.prepareForCodexLaunchAsync(undefined, undefined, {
+        assertHome: (home) => {
+          if (!codexReplayAccountMatches(original, { codexHome: home })) {
+            throw new Error('synthetic mirror fence')
+          }
         }
-      },
-      [
-        a,
-        'A',
-        async (staging: string) => {
-          writeFileSync(join(staging, 'auth.json'), 'synthetic-replacement')
-        }
-      ]
-    )
-    expect(codexAuthEpochForHome(a)).toBe(2)
-    expect(codexAuthIdentityCurrent(a, 1)).toBe(false)
+      })
+    ).rejects.toThrow('synthetic mirror fence')
+    expect(readFileSync(join(mirror, 'config.toml'), 'utf8')).toBe(config)
+    await service.prepareForCodexLaunchAsync()
+    expect(readFileSync(join(mirror, 'config.toml'), 'utf8')).toContain('synthetic-b')
   })
 
   it('resolves polled rate-limit, inactive, and status homes asynchronously without sync verdict calls', async () => {

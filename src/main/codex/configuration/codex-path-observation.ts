@@ -1,4 +1,4 @@
-import { statSync, type Stats, type BigIntStats } from 'node:fs'
+import { statSync, type Stats } from 'node:fs'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { readAgentStateFileSync } from './agent-state-file-reader'
 
@@ -23,14 +23,6 @@ export function observeAgentStateFile(filePath: string): CodexPathObservation<st
 }
 
 /** Follow symlinks while preserving unreadable-versus-absent outcomes. */
-export function observeResolvedPathEntry(entryPath: string): CodexPathObservation<Stats>
-export function observeResolvedPathEntry(
-  entryPath: string,
-  bigint: true
-): CodexPathObservation<BigIntStats>
-export function observeResolvedPathEntry(
-  entryPath: string,
-  bigint?: true
-): CodexPathObservation<Stats | BigIntStats> {
-  return observe(() => statSync(entryPath, { bigint, throwIfNoEntry: true })!)
+export function observeResolvedPathEntry(entryPath: string): CodexPathObservation<Stats> {
+  return observe(() => statSync(entryPath))
 }

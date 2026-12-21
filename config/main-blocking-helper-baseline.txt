@@ -1467,4 +1467,4 @@
 10 src/shared/shell/command-resolution/node-cli-command-resolution.ts
 1 src/shared/shell/command-resolution/nvm-version-directories.ts
 1 src/shared/shell/launch/startup-command-staging.ts
-3 src/main/codex/structured/launch/codex-structured-launch-account.ts # exact auth.json metadata at capture and guarded replay boundaries; detects cross-process replacement without reading credentials; no idle work
+5 src/main/codex/structured/launch/codex-structured-launch-account.ts # exact auth.json read-only open/fstat/close and metadata at capture and guarded replay boundaries; detects cross-process replacement without reading credentials; no idle work
