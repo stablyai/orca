@@ -1,5 +1,6 @@
 import { WorkerDockEntry } from '../../../../shared/orchestration/dock/worker-dock'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { REMOTE_WORKER_DOCK_ROWS_SQL } from '../db/remote-owned/remote-worker-dock-candidate'
 import { epoch } from './worker-dock-row-values'
 import { workerDockSourceSessions } from './worker-dock-source'
 
@@ -20,14 +21,7 @@ export function readRemoteWorkerDockRows(
         WHEN 'stop_unknown' THEN 'unavailable'
         ELSE CASE WHEN rd.status = 'pending' THEN 'starting' ELSE 'running' END
       END AS state
-    FROM json_each(?) AS sessions
-    CROSS JOIN remote_dispatches rd ON rd.creator_orca_session_id = sessions.value
-    JOIN remote_run_links link ON link.conversation_id = rd.conversation_id
-    JOIN tasks t ON t.id = rd.task_id AND t.run_id = rd.run_id
-    WHERE NOT EXISTS (SELECT 1 FROM dispatch_contexts d WHERE d.id = rd.dispatch_id)
-      AND link.state = 'open' AND rd.status IN ('pending', 'dispatched')
-      AND rd.task_settled_here = 0
-      AND (rd.worker_state IS NULL OR rd.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'))
+    ${REMOTE_WORKER_DOCK_ROWS_SQL}
   `)
     .all(JSON.stringify(workerDockSourceSessions(source)))
 

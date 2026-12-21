@@ -1,4 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
+import { remoteWorkerDockCandidateSql } from './remote-owned/remote-worker-dock-candidate'
 import { sharedTaskResultSql } from './dispatch-context/dispatch-worker-result'
 
 const NOTICE_FUNCTION = 'orca_worker_status_changed'
@@ -18,11 +19,6 @@ const REMOTE_DOCK_CHANGED = [
 ]
   .map((column) => `OLD.${column} IS NOT NEW.${column}`)
   .join(' OR ')
-function remoteDockCandidate(row: 'OLD' | 'NEW'): string {
-  return `(${row}.status IN ('pending', 'dispatched') AND ${row}.task_settled_here = 0
-    AND (${row}.worker_state IS NULL
-      OR ${row}.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned')))`
-}
 
 const SHARED_RESULT_CHANGED = `(${sharedTaskResultSql('OLD.result')}) IS NOT (${sharedTaskResultSql('NEW.result')})`
 const TASK_DISPLAY_CHANGED = `OLD.spec IS NOT NEW.spec OR OLD.task_title IS NOT NEW.task_title
@@ -76,13 +72,21 @@ export function installWorkerStatusNotice(
   db.exec(`
     CREATE TEMP TRIGGER IF NOT EXISTS orca_dispatch_insert_notice
     AFTER INSERT ON main.dispatch_contexts
-    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.id, 'inserted'); END;
+    BEGIN
+      SELECT ${NOTICE_FUNCTION}(NEW.id, 'inserted');
+      SELECT ${REMOTE_DOCK_FUNCTION}(creator_orca_session_id, 2)
+        FROM main.remote_dispatches WHERE dispatch_id = NEW.id;
+    END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_dispatch_update_notice
     AFTER UPDATE ON main.dispatch_contexts
     BEGIN SELECT ${NOTICE_FUNCTION}(NEW.id, 'written'); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_dispatch_delete_notice
     AFTER DELETE ON main.dispatch_contexts
-    BEGIN SELECT ${NOTICE_FUNCTION}(OLD.id, 'deleted'); END;
+    BEGIN
+      SELECT ${NOTICE_FUNCTION}(OLD.id, 'deleted');
+      SELECT ${REMOTE_DOCK_FUNCTION}(creator_orca_session_id, 2)
+        FROM main.remote_dispatches WHERE dispatch_id = OLD.id;
+    END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_insert_notice
     AFTER INSERT ON main.worker_dispatches
     BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
@@ -143,7 +147,7 @@ export function installWorkerStatusNotice(
     BEGIN
       SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written');
       SELECT ${REMOTE_DOCK_FUNCTION}(NEW.creator_orca_session_id, 0);
-      SELECT ${REMOTE_DOCK_FUNCTION}(NEW.creator_orca_session_id, 2) WHERE ${remoteDockCandidate('NEW')};
+      SELECT ${REMOTE_DOCK_FUNCTION}(NEW.creator_orca_session_id, 2) WHERE ${remoteWorkerDockCandidateSql('NEW')};
     END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_dispatch_update_notice
     AFTER UPDATE ON main.remote_dispatches
@@ -157,17 +161,17 @@ export function installWorkerStatusNotice(
           WHEN OLD.status IS NOT NEW.status OR OLD.worker_state IS NOT NEW.worker_state
             OR OLD.task_settled_here IS NOT NEW.task_settled_here
             OR OLD.creator_orca_session_id IS NOT NEW.creator_orca_session_id THEN 2 ELSE 1 END)
-        WHERE (${REMOTE_DOCK_CHANGED}) AND (${remoteDockCandidate('NEW')}
-          OR (${remoteDockCandidate('OLD')} AND OLD.creator_orca_session_id IS NEW.creator_orca_session_id));
+        WHERE (${REMOTE_DOCK_CHANGED}) AND (${remoteWorkerDockCandidateSql('NEW')}
+          OR (${remoteWorkerDockCandidateSql('OLD')} AND OLD.creator_orca_session_id IS NEW.creator_orca_session_id));
       SELECT ${REMOTE_DOCK_FUNCTION}(OLD.creator_orca_session_id, 2)
-        WHERE ${remoteDockCandidate('OLD')} AND OLD.creator_orca_session_id IS NOT NEW.creator_orca_session_id;
+        WHERE ${remoteWorkerDockCandidateSql('OLD')} AND OLD.creator_orca_session_id IS NOT NEW.creator_orca_session_id;
     END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_dispatch_delete_notice
     AFTER DELETE ON main.remote_dispatches
     BEGIN
       SELECT ${NOTICE_FUNCTION}(OLD.dispatch_id, 'deleted');
       SELECT ${REMOTE_DOCK_FUNCTION}(OLD.creator_orca_session_id, 0);
-      SELECT ${REMOTE_DOCK_FUNCTION}(OLD.creator_orca_session_id, 2) WHERE ${remoteDockCandidate('OLD')};
+      SELECT ${REMOTE_DOCK_FUNCTION}(OLD.creator_orca_session_id, 2) WHERE ${remoteWorkerDockCandidateSql('OLD')};
     END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_question_insert_notice
     AFTER INSERT ON main.remote_owned_questions
@@ -206,7 +210,7 @@ export function installWorkerStatusNotice(
       SELECT ${REMOTE_DOCK_FUNCTION}(rd.creator_orca_session_id, 0) FROM main.remote_dispatches rd
       WHERE rd.task_id = NEW.id;
       SELECT ${REMOTE_DOCK_FUNCTION}(rd.creator_orca_session_id, 1) FROM main.remote_dispatches rd
-      WHERE rd.task_id = NEW.id AND rd.status IN ('pending', 'dispatched');
+      WHERE rd.task_id = NEW.id AND ${remoteWorkerDockCandidateSql('rd')};
     END;
     -- A settled Dispatch owns its lifecycle. The Dispatch write that settles an attempt already notifies it.
     CREATE TEMP TRIGGER IF NOT EXISTS orca_task_lifecycle_update_notice

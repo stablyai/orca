@@ -147,22 +147,19 @@ export function projectRemoteSessionWorker(
   const reporting =
     record.linkState === 'open' &&
     !['start_unknown', 'stop_unknown'].includes(record.workerState ?? '')
-  const state: OrchestrationSessionWorker['state'] =
-    record.taskSettledHere !== 0
-      ? 'stopped'
-      : !terminal
-        ? reporting
-          ? 'working'
-          : 'unverifiable'
-        : record.workerState === null
-          ? record.status === 'completed'
-            ? 'completed'
-            : 'failed'
-          : record.workerState === 'succeeded'
-            ? 'completed'
-            : record.workerState === 'failed'
-              ? 'failed'
-              : 'stopped'
+  const state: OrchestrationSessionWorker['state'] = !terminal
+    ? reporting && record.taskSettledHere === 0
+      ? 'working'
+      : 'unverifiable'
+    : record.workerState === null
+      ? record.status === 'completed'
+        ? 'completed'
+        : 'failed'
+      : record.workerState === 'succeeded'
+        ? 'completed'
+        : record.workerState === 'failed'
+          ? 'failed'
+          : 'stopped'
   const progress =
     record.status === 'dispatched' && !record.taskSettledHere && !terminal && record.progressNote
       ? { note: record.progressNote, updatedAt: record.progressUpdatedAt }
@@ -191,7 +188,7 @@ export function projectRemoteSessionWorker(
         }
       : {}),
     startedAt: epochMs(record.createdAt) ?? Date.now(),
-    settledAt: terminal || record.taskSettledHere !== 0 ? epochMs(record.updatedAt) : null
+    settledAt: terminal ? epochMs(record.updatedAt) : null
   }
 }
 
