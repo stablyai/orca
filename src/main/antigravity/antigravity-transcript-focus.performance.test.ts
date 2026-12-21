@@ -2,10 +2,11 @@
 import { randomUUID } from 'node:crypto'
 import type * as Fs from 'node:fs'
 import type * as Promises from 'node:fs/promises'
-import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, rm, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type * as OpenDirectory from '../../shared/open-directory'
 import { ReaderSlot } from '../native-chat/agent-session-journal/journal-sql-reader-slot'
 import { scheduleOpenStructuredAgentSessionAtRestHistory } from '../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-refresh'
 import { StructuredAgentSessionTaskQueue } from '../native-chat/agent-session-wire/host/structured-agent-session-task-queue'
@@ -20,10 +21,63 @@ import {
   TEST_PROVIDER_SESSION_ID as provider
 } from './antigravity-transcript-reconcile.test-fixture'
 
-const { calls, count, stall, freezeDir } = vi.hoisted(() => {
+const { calls, count, stall, freezeDir, dirStats, wrapDirectoryHandle } = vi.hoisted(() => {
   const calls: string[] = []
   const stall = { stat: false }
   const freezeDir = { active: false }
+  const dirStats = { entriesRead: 0, openDirs: 0, inOpenDirectory: 0 }
+  const wrapDirectoryHandle = (
+    handle: OpenDirectory.DirectoryHandle
+  ): OpenDirectory.DirectoryHandle => {
+    dirStats.openDirs += 1
+    let closed = false
+    const markClosed = () => {
+      if (!closed) {
+        closed = true
+        dirStats.openDirs -= 1
+      }
+    }
+    const read = async () => {
+      const entry = await handle.read()
+      if (entry) {
+        dirStats.entriesRead += 1
+      }
+      return entry
+    }
+    const readSync = () => {
+      const entry = handle.readSync()
+      if (entry) {
+        dirStats.entriesRead += 1
+      }
+      return entry
+    }
+    const close = async () => {
+      await handle.close()
+      markClosed()
+    }
+    const closeSync = () => {
+      handle.closeSync()
+      markClosed()
+    }
+    return {
+      get path() {
+        return handle.path
+      },
+      read,
+      readSync,
+      close,
+      closeSync,
+      async *[Symbol.asyncIterator]() {
+        try {
+          for (let entry = await read(); entry; entry = await read()) {
+            yield entry
+          }
+        } finally {
+          await close()
+        }
+      }
+    }
+  }
   const count =
     (name: string, fn: (...args: never[]) => unknown) =>
     (...args: never[]) => {
@@ -31,7 +85,24 @@ const { calls, count, stall, freezeDir } = vi.hoisted(() => {
       if (name === 'stat' && stall.stat) {
         return new Promise(() => {})
       }
+      const insideOpenDirectory = dirStats.inOpenDirectory > 0
       const result = fn(...args)
+      if (name === 'readdir') {
+        return Promise.resolve(result).then((entries) => {
+          if (!insideOpenDirectory && Array.isArray(entries)) {
+            dirStats.entriesRead += entries.length
+          }
+          return entries
+        })
+      }
+      if (name === 'opendir') {
+        return Promise.resolve(result).then((handle) =>
+          insideOpenDirectory
+            ? handle
+            : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fs.opendir resolves to a Dir satisfying DirectoryHandle.
+              wrapDirectoryHandle(handle as OpenDirectory.DirectoryHandle)
+        )
+      }
       if (name === 'stat' && freezeDir.active) {
         return Promise.resolve(result).then((info) => {
           if (
@@ -54,7 +125,21 @@ const { calls, count, stall, freezeDir } = vi.hoisted(() => {
       }
       return result
     }
-  return { calls, count, stall, freezeDir }
+  return { calls, count, stall, freezeDir, dirStats, wrapDirectoryHandle }
+})
+vi.mock('../../shared/open-directory', async (importOriginal) => {
+  const mod = await importOriginal<typeof OpenDirectory>()
+  return {
+    ...mod,
+    openDirectory: async (...args: Parameters<typeof mod.openDirectory>) => {
+      dirStats.inOpenDirectory += 1
+      try {
+        return wrapDirectoryHandle(await mod.openDirectory(...args))
+      } finally {
+        dirStats.inOpenDirectory -= 1
+      }
+    }
+  }
 })
 vi.mock('node:fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof Promises>()
@@ -78,6 +163,9 @@ vi.mock('node:fs', async (importOriginal) => {
 afterEach(async () => {
   stall.stat = false
   freezeDir.active = false
+  dirStats.entriesRead = 0
+  dirStats.openDirs = 0
+  dirStats.inOpenDirectory = 0
   vi.useRealTimers()
   vi.restoreAllMocks()
   await cleanupAntigravityReconcileHarnesses()
@@ -211,6 +299,7 @@ async function setup(name: string, warm: boolean) {
     flight = Promise.withResolvers<void>()
     await vi.advanceTimersByTimeAsync(31000)
     calls.length = 0
+    dirStats.entriesRead = 0
     if (reveal) {
       shown(false)
     }
@@ -236,6 +325,7 @@ async function setup(name: string, warm: boolean) {
 }
 
 const mono = 'transcript_full.jsonl'
+const dirListCall = process.platform === 'win32' ? 'readdir' : 'opendir'
 const chunk = (n: number) =>
   join('chunks', 'transcript_full', `${String(n).padStart(5, '0')}.jsonl`)
 
@@ -286,15 +376,15 @@ it('checks chunk membership, earlier file edits and full transcript promotion be
     await write('transcript.jsonl', base)
     expect(await focus()).toContain('open')
     const compact = await focus()
-    expect(compact.every((call) => call === 'stat' || call === 'readdir')).toBe(true)
+    expect(compact.every((call) => call === 'stat' || call === dirListCall)).toBe(true)
     await write(chunk(1), base)
-    expect(await focus()).toContain('readdir')
-    expect(await focus()).toEqual(['stat', 'readdir', 'stat'])
+    expect(await focus()).toContain(dirListCall)
+    expect(await focus()).toEqual(['stat', dirListCall, 'stat'])
     await write(chunk(2), [outside[0]!, reply(3, 'Partial', 'RUNNING')])
     const partial = await focus()
     expect(partial).toContain('open')
     expect(partial).not.toContain('retire')
-    expect(await focus()).toEqual(['stat', 'readdir', 'stat', 'stat'])
+    expect(await focus()).toEqual(['stat', dirListCall, 'stat', 'stat'])
     await write(chunk(2), [prompt(2, 'Start'), reply(3, 'Answer')])
     expect(await focus()).not.toContain('retire')
     await write(chunk(1), [base[0]!, reply(1, 'Correction')])
@@ -473,21 +563,76 @@ it('re-checks skipped oversized chunk directories with frozen stamps when 257 ch
     expect(unchanged).not.toContain('readFile')
     expect(unchanged).not.toContain('journal')
     expect(unchanged).not.toContain('retire')
-    expect(unchanged.filter((call) => call === 'readdir')).toHaveLength(1)
-    expect(unchanged.every((call) => call === 'stat' || call === 'readdir')).toBe(true)
+    expect(unchanged.filter((call) => call === dirListCall)).toHaveLength(1)
+    expect(unchanged.every((call) => call === 'stat' || call === dirListCall)).toBe(true)
+    expect(dirStats.openDirs).toBe(0)
 
     await unlink(join(logs, chunk(257)))
     const promoted = await focus()
     expect(promoted).toContain('open')
     expect(promoted).toContain('retire')
+    expect(dirStats.openDirs).toBe(0)
 
     const steady = await focus()
     expect(steady).not.toContain('open')
     expect(steady).not.toContain('readFile')
     expect(steady).not.toContain('journal')
-    expect(steady.filter((call) => call === 'readdir')).toHaveLength(1)
+    expect(steady.filter((call) => call === dirListCall)).toHaveLength(1)
     expect(steady.at(-1)).toBe('retire')
+    expect(dirStats.openDirs).toBe(0)
   } finally {
     close()
   }
 })
+
+// Creating and removing 25,700 chunk files on Windows NTFS runners can exceed the 30s default.
+it('bounds entries read per unchanged focus on oversized chunk folders across 257, 2,570 and 25,700 entries', async () => {
+  const { focus, writeAccount, logs, close } = await setup('focus-oversized-scale', true)
+  const chunksDir = join(logs, 'chunks', 'transcript_full')
+  let created = 0
+  const growChunksTo = async (target: number) => {
+    const batch = 64
+    for (let start = created + 1; start <= target; start += batch) {
+      const end = Math.min(target, start + batch - 1)
+      const jobs: Promise<void>[] = []
+      for (let i = start; i <= end; i++) {
+        jobs.push(writeFile(join(chunksDir, `${String(i).padStart(5, '0')}.jsonl`), ''))
+      }
+      await Promise.all(jobs)
+    }
+    created = target
+  }
+  try {
+    freezeDir.active = true
+    await writeAccount(mono, base)
+    await growChunksTo(257)
+
+    const initial = await focus()
+    expect(initial).toContain('open')
+    expect(initial).not.toContain('retire')
+    expect(dirStats.openDirs).toBe(0)
+
+    const entriesBySize: number[] = []
+    const unchangedCallsBySize: string[][] = []
+    for (const size of [257, 2_570, 25_700]) {
+      await growChunksTo(size)
+      const unchanged = await focus()
+      entriesBySize.push(dirStats.entriesRead)
+      unchangedCallsBySize.push(unchanged)
+      expect(dirStats.openDirs).toBe(0)
+    }
+    expect(entriesBySize).toEqual([257, 257, 257])
+    for (const unchanged of unchangedCallsBySize) {
+      expect(unchanged).not.toContain('open')
+      expect(unchanged).not.toContain('readFile')
+      expect(unchanged).not.toContain('journal')
+      expect(unchanged).not.toContain('retire')
+      expect(unchanged.filter((call) => call === dirListCall)).toHaveLength(1)
+      expect(unchanged.every((call) => call === 'stat' || call === dirListCall)).toBe(true)
+    }
+  } finally {
+    close()
+    vi.useRealTimers()
+    await rm(logs, { recursive: true, force: true })
+  }
+}, 120_000)

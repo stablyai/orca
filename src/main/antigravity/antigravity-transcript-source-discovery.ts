@@ -2,8 +2,9 @@
 
 import { isMissingTranscriptPathError } from '../ai-vault/discovery/session-path-absence'
 import type { BigIntStats } from 'node:fs'
-import { readdir, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { openDirectory, type DirectoryHandle } from '../../shared/open-directory'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
@@ -24,6 +25,7 @@ const AGY_CLI_HOME = 'antigravity-cli'
 const FULL_TRANSCRIPT = 'transcript_full.jsonl'
 const COMPACT_TRANSCRIPT = 'transcript.jsonl'
 const MAX_TRANSCRIPT_CHUNKS = 256
+const CHUNK_DIR_READ_BUFFER_SIZE = 64
 
 export type AntigravityTranscriptSource = {
   files: readonly string[]
@@ -54,25 +56,56 @@ async function statWithSignal(filePath: string, signal: AbortSignal) {
   )
 }
 
+const closeDirectoryQuietly = (dir: DirectoryHandle) => dir.close().catch(() => {})
+
 async function listChunkNames(
   chunkDir: string,
   signal: AbortSignal
 ): Promise<string[] | 'too-large' | null> {
   signal.throwIfAborted()
-  const entries = await waitForPromiseWithSignal(readdir(chunkDir, { withFileTypes: true }), signal)
+  const openPromise = openDirectory(chunkDir, { bufferSize: CHUNK_DIR_READ_BUFFER_SIZE })
+  let dir: DirectoryHandle
+  try {
+    dir = await waitForPromiseWithSignal(openPromise, signal)
+  } catch (error) {
+    void openPromise.then(closeDirectoryQuietly, () => {})
+    throw error
+  }
   const names: string[] = []
-  for (const entry of entries) {
-    if (entry.isFile() && isAntigravityChunkFileName(entry.name)) {
-      names.push(entry.name)
-      if (names.length > MAX_TRANSCRIPT_CHUNKS) {
-        return 'too-large'
+  let readSettled = true
+  let pendingRead: Promise<unknown> | null = null
+  const markSettled = () => {
+    readSettled = true
+  }
+  try {
+    for (;;) {
+      signal.throwIfAborted()
+      readSettled = false
+      const readPromise = dir.read()
+      pendingRead = readPromise
+      void readPromise.then(markSettled, markSettled)
+      const entry = await waitForPromiseWithSignal(readPromise, signal)
+      pendingRead = null
+      if (!entry) {
+        break
+      }
+      if (entry.isFile() && isAntigravityChunkFileName(entry.name)) {
+        names.push(entry.name)
+        if (names.length > MAX_TRANSCRIPT_CHUNKS) {
+          return 'too-large'
+        }
       }
     }
+  } finally {
+    const close = () => closeDirectoryQuietly(dir)
+    if (pendingRead && !readSettled) {
+      // Wait for an in-flight read before closing so Node does not reject with ERR_DIR_CONCURRENT_OPERATION.
+      void pendingRead.then(close, close)
+    } else {
+      await close()
+    }
   }
-  if (names.length === 0) {
-    return null
-  }
-  return names.sort(compareAntigravityChunkFileNames)
+  return names.length === 0 ? null : names.sort(compareAntigravityChunkFileNames)
 }
 
 async function listChunkNamesOrChanged(
@@ -119,7 +152,7 @@ export async function revalidateAntigravitySourceStamp(
       return null
     }
   }
-  // NTFS directory stats keep size=0 and coarse mtime ticks, so check chunk membership via readdir.
+  // NTFS directory stats keep size=0 and coarse mtime ticks, so check chunk membership via directory listing.
   if (source.skippedChunkDirs) {
     for (const [dir, expected] of source.skippedChunkDirs) {
       const names = await listChunkNamesOrChanged(dir, signal)
@@ -252,45 +285,29 @@ export async function findAntigravityTranscriptSource(
 
   // Prefer full transcripts across all candidate dirs; keep probing past an oversized full candidate
   // before falling back, and never let a compact source override an oversized full transcript.
-  let oversizedFull: Extract<FindAntigravityTranscriptResult, { kind: 'too-large' }> | null = null
   const selection = new Map<string, string | null>()
   const skippedChunkDirs = new Map<string, 'empty' | 'too-large'>()
-  for (const logs of logDirs) {
-    const result = await probeLogsDir(
-      logs,
-      providerSessionId,
-      true,
-      selection,
-      skippedChunkDirs,
-      signal
-    )
-    if (result?.kind === 'found' || result?.kind === 'changed') {
-      return result
+  for (const isFullTranscript of [true, false]) {
+    let oversized: Extract<FindAntigravityTranscriptResult, { kind: 'too-large' }> | null = null
+    for (const logs of logDirs) {
+      const result = await probeLogsDir(
+        logs,
+        providerSessionId,
+        isFullTranscript,
+        selection,
+        skippedChunkDirs,
+        signal
+      )
+      if (result?.kind === 'found' || result?.kind === 'changed') {
+        return result
+      }
+      if (result?.kind === 'too-large' && !oversized) {
+        oversized = result
+      }
     }
-    if (result?.kind === 'too-large' && !oversizedFull) {
-      oversizedFull = result
-    }
-  }
-  if (oversizedFull) {
-    return oversizedFull
-  }
-  let oversizedCompact: Extract<FindAntigravityTranscriptResult, { kind: 'too-large' }> | null =
-    null
-  for (const logs of logDirs) {
-    const result = await probeLogsDir(
-      logs,
-      providerSessionId,
-      false,
-      selection,
-      skippedChunkDirs,
-      signal
-    )
-    if (result?.kind === 'found' || result?.kind === 'changed') {
-      return result
-    }
-    if (result?.kind === 'too-large' && !oversizedCompact) {
-      oversizedCompact = result
+    if (oversized) {
+      return oversized
     }
   }
-  return oversizedCompact ?? { kind: 'missing' }
+  return { kind: 'missing' }
 }
