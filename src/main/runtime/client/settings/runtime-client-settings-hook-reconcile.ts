@@ -13,7 +13,8 @@ import { recordManagedHookInstallFailure } from '../../../agent-hooks/installati
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import {
   claimHeldHermesRepair,
-  hermesLaunchNeedsPlugin
+  hermesLaunchNeedsPlugin,
+  releaseHeldHermesRepair
 } from '../../../hermes/hermes-arguments-profile'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
@@ -41,23 +42,23 @@ export async function runManagedHookReconcile(args: {
   }
   const enabled = settings.agentStatusHooksEnabled !== false
   const cleanupOnly = Boolean(heldProof && isHookStartupQuitting(store ?? undefined))
+  const claimOwner = store ?? owner
   if (
     heldProof &&
-    ((enabled && cleanupOnly) || !claimHeldHermesRepair(heldProof, owner, settings)) &&
-    hermesOnly
+    hermesOnly &&
+    ((enabled && cleanupOnly) || !claimHeldHermesRepair(heldProof, claimOwner, settings))
   ) {
     return
   }
   const { applyAgentStatusHooksEnabled } =
     await import('../../../agent-hooks/installation/managed-agent-hook-controls')
-  await applyAgentStatusHooksEnabled(enabled, settings, {
+  const statuses = await applyAgentStatusHooksEnabled(enabled, settings, {
     cleanupOnly,
     agents: hermesOnly ? ['hermes'] : undefined,
     // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
     keepSharedEntries: isWslHostOrcadProcess(),
     shouldHydrateShellPath: getAppEnvironment().isPackaged(),
     onInstallError: recordManagedHookInstallFailure,
-    getSettings: () => store?.getSettings?.() ?? null,
     shouldContinue: (agent) => {
       const current = store?.getSettings?.()
       return (
@@ -67,6 +68,9 @@ export async function runManagedHookReconcile(args: {
       )
     }
   })
+  if (heldProof && hermesOnly) {
+    releaseHeldHermesRepair(heldProof, claimOwner, statuses)
+  }
 }
 
 export function reconcileAgentView(

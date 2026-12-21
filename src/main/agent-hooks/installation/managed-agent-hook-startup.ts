@@ -1,7 +1,4 @@
-import {
-  isAgentHookWriteAllowed,
-  readAgentHookAdmissionPhase
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
@@ -32,15 +29,11 @@ export function reconcileStartupManagedAgentHooks(host: {
       const settings = host.getSettings()
       if (!isAgentStatusHooksEnabled(settings)) {
         if (readAgentHookAdmissionPhase(settings) === null) {
-          await refreshManagedAgentHookScripts(settings, {
-            getSettings: host.getSettings,
-            resolveWindowsRuntimePath: false
-          })
+          await refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false })
         }
         return
       }
       await installHooks(settings, {
-        getSettings: host.getSettings,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
@@ -67,21 +60,33 @@ export function startDesktopAgentHooks(host: {
     const settings = host.store.getSettings()
     return (
       isAgentStatusHooksEnabledForAgent(settings, 'codex') &&
-      isAgentHookWriteAllowed(settings, 'codex')
+      (readAgentHookAdmissionPhase(settings) === null || !host.isQuitting())
     )
   }
   startCodexHooks({
     startAfter: host.providerMaintenanceReady,
-    birthProof,
     // pathReady is not releasable by early pane spawns, so Codex reconcile never outraces birthProof.
     pathReady: birthProof ? Promise.all([birthProof, pathReady]) : pathReady,
-    isWriteAllowed:
-      !birthProof && readAgentHookAdmissionPhase(host.store.getSettings()) === null
-        ? undefined
-        : () => isAgentHookWriteAllowed(host.store.getSettings(), 'codex'),
     isEnabled: birthProof
       ? () => !isHookStartupQuitting(host.store) && isCodexEnabled()
       : isCodexEnabled,
+    prepareManagedHome: (home) => {
+      if (readAgentHookAdmissionPhase(host.store.getSettings()) === null) {
+        return undefined
+      }
+      return import('../../codex/hooks/installation/hook-service').then(
+        async ({ codexHookService }) => {
+          if (!host.isQuitting() && isCodexEnabled() && host.resolveCodexLaunchHome() === home) {
+            await codexHookService.prepareRuntimeHomeForLaunch(
+              home,
+              undefined,
+              isCodexEnabled,
+              false
+            )
+          }
+        }
+      )
+    },
     resolveLaunchHome: host.resolveCodexLaunchHome
   })
   if (host.installManagedHooks) {

@@ -24,6 +24,7 @@ import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/cr
 import { haveSameDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
   claimHeldHermesRepair,
+  releaseHeldHermesRepair,
   hermesSettingsNamedProfile,
   hermesLaunchNeedsPlugin,
   hermesSettingsHome
@@ -137,17 +138,23 @@ export async function applySettingsUpdateSideEffects(args: {
           import('../../agent-hooks/installation/managed-agent-hook-controls'),
           import('../../agent-hooks/installation/install-telemetry')
         ])
-      await applyAgentStatusHooksEnabled(latestSettings.agentStatusHooksEnabled, latestSettings, {
-        agents: hermesOnly ? ['hermes'] : undefined,
-        cleanupOnly: quittingAfterProof,
-        userInitiated: true,
-        shouldHydrateShellPath: app.isPackaged,
-        onInstallError: recordManagedHookInstallFailure,
-        getSettings: () => store.getSettings(),
-        shouldContinue: (agent) =>
-          (!birthProof || quittingAfterProof || !isHookStartupQuitting(store)) &&
-          isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
-      })
+      const statuses = await applyAgentStatusHooksEnabled(
+        latestSettings.agentStatusHooksEnabled,
+        latestSettings,
+        {
+          agents: hermesOnly ? ['hermes'] : undefined,
+          cleanupOnly: quittingAfterProof,
+          userInitiated: true,
+          shouldHydrateShellPath: app.isPackaged,
+          onInstallError: recordManagedHookInstallFailure,
+          shouldContinue: (agent) =>
+            (!birthProof || quittingAfterProof || !isHookStartupQuitting(store)) &&
+            isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
+        }
+      )
+      if (birthProof && hermesOnly) {
+        releaseHeldHermesRepair(birthProof, store, statuses)
+      }
     } catch (error) {
       console.warn('[settings] failed to reconcile managed agent hooks:', error)
     }

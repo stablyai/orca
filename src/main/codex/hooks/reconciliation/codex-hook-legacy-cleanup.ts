@@ -1,5 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
-import { isCodexLegacyWriteAllowed } from './codex-hook-reconcile'
 import {
   readObservedFileSync as readFileSync,
   observedExistsSync as existsSync,
@@ -41,27 +39,16 @@ export function getLegacyCodexProfileTomlPath(): string {
   return join(getSystemCodexHomePath(), `${LEGACY_ORCA_PROFILE_NAME}.config.toml`)
 }
 
-// A launch owns its permission across the worker await and nested system-home queue.
-const legacyPermission = new AsyncLocalStorage<() => boolean>()
-
-export function withCodexLegacyWritePermission<T>(allowed: () => boolean, run: () => T): T {
-  return legacyPermission.run(allowed, run)
-}
-
-export function cleanupLegacySystemManagedHooks(
-  shouldContinue = legacyPermission.getStore() ?? isCodexLegacyWriteAllowed
-): Promise<void> {
+export function cleanupLegacySystemManagedHooks(): Promise<void> {
   // Serialize with reconciliation: both write real-home hooks and trust.
-  return runExclusivelyForCodexTrustConfig(getSystemCodexConfigTomlPath(), () =>
-    sweepLegacySystemManagedHooks(shouldContinue)
+  return runExclusivelyForCodexTrustConfig(
+    getSystemCodexConfigTomlPath(),
+    sweepLegacySystemManagedHooks
   )
 }
 
 // Current hooks are shared across builds; remove them only on explicit opt-out.
-async function sweepLegacySystemManagedHooks(shouldContinue?: () => boolean): Promise<void> {
-  if (shouldContinue && !shouldContinue()) {
-    return
-  }
+async function sweepLegacySystemManagedHooks(): Promise<void> {
   const legacyConfigPath = getSystemConfigPath()
   const runtimeConfigPath = getConfigPath()
   if (legacyConfigPath === runtimeConfigPath) {
@@ -180,17 +167,9 @@ function cleanupLegacyCodexProfileHooks(): void {
   observeFilePublication(profilePath, null)
 }
 
-export async function cleanupLegacyManagedHookRepresentations(
-  shouldContinue = legacyPermission.getStore() ?? isCodexLegacyWriteAllowed
-): Promise<boolean> {
+export async function cleanupLegacyManagedHookRepresentations(): Promise<boolean> {
   try {
-    if (!shouldContinue()) {
-      return false
-    }
-    await cleanupLegacySystemManagedHooks(shouldContinue)
-    if (!shouldContinue()) {
-      return false
-    }
+    await cleanupLegacySystemManagedHooks()
     cleanupLegacyCodexProfileHooks()
     return true
   } catch (error) {

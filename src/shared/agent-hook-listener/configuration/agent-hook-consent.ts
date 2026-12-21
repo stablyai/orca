@@ -4,15 +4,6 @@ import {
   type AgentHookInstallStatus,
   type AgentHookTarget
 } from './agent-hook-types'
-import {
-  isAgentStatusHooksEnabledForAgent,
-  type AgentStatusHooksSettings
-} from './agent-status-hooks-setting'
-import {
-  nativeChatPreferenceFor,
-  type NativeChatDefaultSettings
-} from '../../agent-launch/choices/structured-native-chat-launch-route'
-import { isLocalStructuredChatAgent } from '../../agent-session/capabilities/local-structured-agent-ids'
 
 export const PLUGIN_AGENT_HOOK_TARGETS = [
   'opencode',
@@ -45,25 +36,50 @@ export const AGENT_HOOK_CONSENT_ACTIVE = false
 
 export type AgentHookAdmissionPhase = 'waiting' | 'awaiting_launch' | 'settled'
 
-/** Versions 1 and 2 came from earlier builds and follow main's automatic behavior. */
+export type LocalAgentHookAdmission = {
+  version: 3
+  phase: AgentHookAdmissionPhase
+  selectedHookIds?: AgentHookWriteTarget[]
+  autoOff?: true
+}
+
 export type AgentHookAdmission =
   | { version: 1; state: 'candidate' | 'new' }
   | { version: 2; state: 'new' }
-  | { version: 3; phase: AgentHookAdmissionPhase }
+  | LocalAgentHookAdmission
 
 export const AGENT_HOOK_BIRTH_ADMISSION = { version: 3, phase: 'waiting' } as const
 
 export function parseAgentHookAdmission(
-  value: unknown
-): { version: 3; phase: AgentHookAdmissionPhase } | undefined {
-  if (value === null || typeof value !== 'object') {
+  value: unknown,
+  masterEnabled?: boolean
+): LocalAgentHookAdmission | undefined {
+  if (value === null || typeof value !== 'object' || Reflect.get(value, 'version') !== 3) {
     return undefined
   }
   const phase: unknown = Reflect.get(value, 'phase')
-  return Reflect.get(value, 'version') === 3 &&
-    (phase === 'waiting' || phase === 'awaiting_launch' || phase === 'settled')
-    ? { version: 3, phase }
-    : undefined
+  if (phase !== 'waiting' && phase !== 'awaiting_launch' && phase !== 'settled') {
+    return undefined
+  }
+  const admission: LocalAgentHookAdmission = { version: 3, phase }
+  const selected: unknown = Reflect.get(value, 'selectedHookIds')
+  if (selected !== undefined) {
+    // A malformed subset must never turn into permission for every agent.
+    const ids = new Set<AgentHookWriteTarget>()
+    if (Array.isArray(selected)) {
+      for (const id of selected) {
+        const target = typeof id === 'string' && normalizeAgentHookWriteTarget(id)
+        if (target) {
+          ids.add(target)
+        }
+      }
+    }
+    admission.selectedHookIds = [...ids]
+  }
+  if (masterEnabled === false && Reflect.get(value, 'autoOff') === true) {
+    admission.autoOff = true
+  }
+  return admission
 }
 
 export function readAgentHookAdmissionPhase(
@@ -83,25 +99,6 @@ export type AgentHookConsentGlobalSettings = {
 }
 
 type ConsentSettings = AgentHookConsentGlobalSettings | null | undefined
-
-export type AgentHookWriteSettings =
-  | (AgentStatusHooksSettings & AgentHookConsentGlobalSettings & NativeChatDefaultSettings)
-  | null
-  | undefined
-
-/** Shared write gate for native v3 profiles; old, absent, malformed, and other-host records follow main. */
-export function isAgentHookWriteAllowed(settings: AgentHookWriteSettings, agent: string): boolean {
-  const phase = readAgentHookAdmissionPhase(settings)
-  const target = phase === null ? null : normalizeAgentHookWriteTarget(agent)
-  if (phase === null || !target) {
-    return true
-  }
-  return (
-    phase !== 'waiting' &&
-    isAgentStatusHooksEnabledForAgent(settings, target) &&
-    (!isLocalStructuredChatAgent(target) || !nativeChatPreferenceFor(settings, target))
-  )
-}
 
 /** Only a profile born on a clean computer under a consent build is asked; every other profile keeps installing by default. */
 export function isAgentHookConsentProfile(
@@ -227,9 +224,10 @@ export function isAgentHookInstallFailure(status: AgentHookInstallStatus): boole
 export function parseAgentHookRoute(
   value: unknown
 ): Pick<AgentHookConsentGlobalSettings, 'agentHookAdmission' | 'agentHookPrompt'> {
-  const settings: ConsentSettings = value !== null && typeof value === 'object' ? value : null
+  const settings: (AgentHookConsentGlobalSettings & { agentStatusHooksEnabled?: boolean }) | null =
+    value !== null && typeof value === 'object' ? value : null
   const admission = settings?.agentHookAdmission
-  const v3Admission = parseAgentHookAdmission(admission)
+  const v3Admission = parseAgentHookAdmission(admission, settings?.agentStatusHooksEnabled)
   const prompt = readAgentHookPrompt(settings)
   return {
     ...(v3Admission
