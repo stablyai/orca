@@ -145,13 +145,8 @@ export const ORCHESTRATION_SEND_METHODS = [
 
       const sendWarnings: SendRecipientWarning[] = []
       let messageRunId = routing.run?.id
-      const { capture, planFollowUp } = sentSessionRequestRouting(
-        runtime,
-        to,
-        orchestrationCaller,
-        params
-      )
-      const sentSessionRequest = capture && (await capture)
+      const request = sentSessionRequestRouting(runtime, to, orchestrationCaller, params)
+      const sentSessionRequest = request.capture && (await request.capture)
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
@@ -207,9 +202,11 @@ export const ORCHESTRATION_SEND_METHODS = [
             from,
             params,
             forItem,
-            planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp
+            planFollowUp: params.delivery === 'immediate' ? () => undefined : request.planFollowUp
           }
-          targetArgs.forItem = await dropWorkingWorkerSameItem(targetArgs)
+          if (targetArgs.forItem !== undefined) {
+            targetArgs.forItem = await dropWorkingWorkerSameItem(targetArgs)
+          }
           const target = resolveLocalDispatchSendTarget(targetArgs)
           const resolved = target instanceof Promise ? await target : target
           if (resolved.kind === 'started') {
