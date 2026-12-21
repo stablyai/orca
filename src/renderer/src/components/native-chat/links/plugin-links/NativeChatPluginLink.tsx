@@ -11,6 +11,7 @@ import type {
   PluginChatLinkAction,
   PluginChatLinkCard
 } from '../../../../../../shared/plugins/contributions/plugin-chat-link-contribution'
+import { filesystemPathToFileUri } from '../../../../../../shared/file-links/file-uri-path'
 import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
 import { useNativeChatLinkClick } from '../actions/native-chat-link-click-context'
 import { CARD_OFFSET, WINDOW_MARGIN } from '../previews/link-peek-side'
@@ -21,8 +22,7 @@ type CardState =
   | { status: 'ready'; card: PluginChatLinkCard | null }
 
 function fileHref(path: string, line: number | undefined): string {
-  const posix = path.replace(/\\/g, '/')
-  const url = `file://${encodeURI(posix.startsWith('/') ? posix : `/${posix}`)}`
+  const url = filesystemPathToFileUri(path)
   return line ? `${url}#L${line}` : url
 }
 
