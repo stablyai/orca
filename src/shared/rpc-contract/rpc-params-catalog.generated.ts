@@ -285,6 +285,7 @@ import {
   BotTidyUpUndo,
   BotUpNextSeen
 } from './bots-look-around-params'
+import { BotMachineGroupsSet } from './bots-machine-groups-params'
 import {
   BotActivityRead,
   BotAsks,
@@ -1603,6 +1604,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.list': null,
   'bots.lookAround.lookNow': BotLookNow,
   'bots.lookAround.set': BotLookAroundSet,
+  'bots.machineGroups.set': BotMachineGroupsSet,
   'bots.memory.edit': BotMemoryEdit,
   'bots.memory.forget': BotMemoryForget,
   'bots.memory.history': BotChat,

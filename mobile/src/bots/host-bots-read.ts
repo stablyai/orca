@@ -24,6 +24,7 @@ import { botsListRead, type PhoneBot } from './host-bots-operations'
 import { mobileAgentSessionRefusalText } from '../session/native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
 import type { BotFolderMirror } from '../../../src/shared/bots/bot-folder-mirror'
+import type { BotMachineGroups } from '../../../src/shared/bots/bot-machine-groups'
 import type { BotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import type { BotListWaits } from '../../../src/shared/bots/bot-list-waits'
 import { translate } from '../i18n/mobile-i18n'
@@ -44,6 +45,10 @@ export type HostBotsRead =
       hideBotCreated: boolean
       view: BotSidebarView
       folders?: BotFolderMirror
+      /** The computer as a Bots section; absent from an older host. */
+      machine?: { id: string; name: string }
+      /** This person's layout by machine, when the computer keeps one for them. */
+      machineGroups?: BotMachineGroups
       /** The host's Bots switch: off, it lists none and takes no new bot. */
       enabled: boolean
       /** The host is new enough to take bots.create from a phone. */

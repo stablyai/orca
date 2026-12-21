@@ -26,6 +26,7 @@ import { clientAskCallerBotId } from '../../orchestration/federation/client-asks
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
 import { BOT_LIST_METHOD } from './bots-list'
+import { BOT_MACHINE_GROUPS_METHODS } from './bots-machine-groups'
 import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
@@ -67,6 +68,7 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
 export const BOT_METHODS = [
   BOT_LIST_METHOD,
+  ...BOT_MACHINE_GROUPS_METHODS,
   defineMethod({
     name: 'bots.roster',
     permission: 'workspace',

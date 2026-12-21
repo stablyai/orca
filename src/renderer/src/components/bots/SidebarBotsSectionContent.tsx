@@ -1,7 +1,7 @@
 import { FolderMinus } from 'lucide-react'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
-import { BotFolderRow } from './BotFolderRow'
+import { BotSidebarHeadingRow } from './BotSidebarHeadingRow'
 import { BotFolderProvider } from './BotFolderProvider'
 import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useReviewFolder } from './use-review-folder'
@@ -197,6 +197,7 @@ export function SidebarBotsSectionContent({
     // The sidebar's SidebarBotsSplit owns this section's height cap.
     // While searching it fills the held split, so the search area can center an empty result.
     <BotFolderProvider
+      machines={list.machines}
       startWithFolder={startWithFolder}
       enabled={foldersEnabled}
       listRef={listRef}
@@ -294,13 +295,13 @@ export function SidebarBotsSectionContent({
                       renderEntry={(entry, index, fallback, previewRef) => {
                         const onPointerDown = (event: React.PointerEvent<HTMLElement>) =>
                           drag.onHandlePointerDown(event, entry.id)
-                        if (entry.kind === 'folder') {
+                        if (entry.kind === 'machine' || entry.kind === 'folder') {
                           return (
-                            <BotFolderRow
+                            <BotSidebarHeadingRow
                               row={entry}
                               permissions={list.permissions}
                               onReview={review}
-                              filtered={entry.folder.keys.some((key) => list.savedIds.has(key))}
+                              savedIds={list.savedIds}
                               showFilterHint={arranged.length > 0}
                               dragging={draggingId === entry.id}
                               onPointerDown={canDragFolders ? onPointerDown : undefined}

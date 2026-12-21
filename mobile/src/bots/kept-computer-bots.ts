@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { normalizeBotFolderMirror } from '../../../src/shared/bots/bot-folder-mirror'
+import { normalizeBotMachineGroups } from '../../../src/shared/bots/bot-machine-groups'
 import { normalizeBotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { BotComputerAnswer } from './bot-link-host-reads'
@@ -46,6 +47,14 @@ const keptAnswerSchema = z.object({
       hideBotCreated: z.boolean(),
       view: z.unknown().transform(normalizeBotSidebarView),
       folders: z.unknown().optional().transform(normalizeBotFolderMirror),
+      machine: z
+        .object({ id: z.string().min(1), name: z.string() })
+        .optional()
+        .catch(undefined),
+      machineGroups: z
+        .unknown()
+        .optional()
+        .transform((value) => (value === undefined ? undefined : normalizeBotMachineGroups(value))),
       enabled: z.boolean(),
       takesCreate: z.boolean(),
       takesTemplates: z.boolean()
@@ -75,6 +84,8 @@ function serializeComputer(pairedHostId: string, kept: KeptComputerBots): string
                 hideBotCreated: entry.answer.hideBotCreated,
                 view: entry.answer.view,
                 folders: entry.answer.folders,
+                machine: entry.answer.machine,
+                machineGroups: entry.answer.machineGroups,
                 enabled: entry.answer.enabled,
                 takesCreate: entry.answer.takesCreate,
                 takesTemplates: entry.answer.takesTemplates

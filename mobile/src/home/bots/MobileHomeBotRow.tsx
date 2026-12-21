@@ -21,7 +21,10 @@ import { arrangeByFolders } from '../../../../src/shared/bots/bot-folder-mirror'
 import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { homeListStylesSheet } from '../home-list-styles'
-import type { HomeBotFolder } from './home-bot-folders'
+import type { HomeBotFolder, HomeBotFolderSource } from './home-bot-folders'
+import { homeBotMachineLayout } from './home-bot-machines'
+import { useHomeBotMachineFolds } from './use-home-bot-machine-folds'
+import { MobileHomeBotMachineRow } from './MobileHomeBotMachineRow'
 import type { HomeBots, HomeBotRow } from './home-bot-rows'
 import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
 
@@ -144,6 +147,8 @@ export function sameNameKeys(rows: readonly HomeBotRow[]): Set<string> {
   return new Set(rows.filter((row) => placeOf.get(row.title) === null).map((row) => row.key))
 }
 
+const needsYou = (row: HomeBotRow): boolean => row.needsYou > 0 || waiting(row) > 0
+
 function waiting(row: HomeBotRow): number {
   if (row.kind === 'group') {
     return Number(row.dot === 'permission')
@@ -156,6 +161,7 @@ export function MobileHomeBotList({
   rows,
   listedRows,
   folders,
+  machineSource,
   query,
   narrowed,
   onOpen
@@ -163,6 +169,8 @@ export function MobileHomeBotList({
   rows: HomeBots['rows']
   listedRows: HomeBots['rows']
   folders: readonly HomeBotFolder[]
+  /** Each computer's answer, which says what machine it is and holds this person's layout. */
+  machineSource: Pick<HomeBotFolderSource, 'routes'>
   query: string
   narrowed: boolean
   onOpen: (row: HomeBotRow, paneKey?: string) => void
@@ -181,10 +189,8 @@ export function MobileHomeBotList({
     for (const { name } of filed) {
       names.set(name, (names.get(name) ?? 0) + 1)
     }
-    const needsYou = (row: HomeBotRow) => row.needsYou > 0 || waiting(row) > 0
     return {
-      first: loose.filter(needsYou),
-      rest: loose.filter((row) => !needsYou(row)),
+      loose,
       folders: filed.map((folder) => ({
         ...folder,
         waiting: folder.rows.reduce((sum, row) => sum + waiting(row), 0),
@@ -205,8 +211,29 @@ export function MobileHomeBotList({
     }
     return keys
   }, [narrowed, rows, listedRows, query])
+  const otherTitle = t('bots.machines.other', 'Other')
+  const [targets, setTargets] = useState<ReturnType<typeof homeBotMachineLayout>['targets']>([])
+  const machineFolds = useHomeBotMachineFolds(targets)
+  const layout = useMemo(
+    () =>
+      homeBotMachineLayout(
+        machineSource,
+        arranged.loose,
+        arranged.folders.map((folder) => ({ folder, rows: folder.rows })),
+        otherTitle,
+        machineFolds.unsaved
+      ),
+    [arranged, machineSource, otherTitle, machineFolds.unsaved]
+  )
+  // The computers that keep the layout, by the copy each holds, for the next save.
+  const targetsKey = (list: typeof targets) =>
+    list.map((target) => `${target.key}:${target.baseUpdatedAt}`).join('|')
+  if (targetsKey(layout.targets) !== targetsKey(targets)) {
+    setTargets(layout.targets)
+  }
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(() => new Map())
-  // Seed once per folder so a refresh cannot change the phone's disclosure state.
+  // Seed once per folder so a refresh cannot change the phone's disclosure state. A machine's fold
+  // is the saved layout's, so a change on the desktop shows here.
   let seeded: Map<string, boolean> | undefined
   for (const folder of arranged.folders) {
     if (!folds.has(folder.id)) {
@@ -225,31 +252,55 @@ export function MobileHomeBotList({
   )
   return (
     <View style={[list.group, { marginTop: spacing.sm }]}>
-      {narrowed ? (
-        plainRows(rows)
-      ) : (
-        <>
-          {plainRows(arranged.first)}
-          {arranged.folders.map((folder) => {
-            const folded = folds.get(folder.id) ?? folder.folded
+      {machineFolds.writers}
+      {narrowed
+        ? plainRows(rows)
+        : layout.sections.map((section) => {
+            const loose = section.rows.flatMap((unit) => (unit.kind === 'row' ? [unit.row] : []))
             return (
-              <Fragment key={folder.id}>
-                <MobileHomeBotFolderRow
-                  {...folder}
+              <Fragment key={section.id}>
+                <MobileHomeBotMachineRow
+                  title={section.title}
+                  running={section.running}
+                  idle={section.idle}
+                  folded={section.folded}
                   t={t}
-                  fontScale={fontScale}
-                  folded={folded}
-                  onToggle={() => setFolds((prev) => new Map(prev).set(folder.id, !folded))}
+                  onToggle={() => machineFolds.toggle(layout.groups, section.id, !section.folded)}
                 />
-                {folded ? null : (
-                  <View style={{ paddingLeft: spacing.md }}>{plainRows(folder.rows)}</View>
+                {section.folded ? null : (
+                  <>
+                    {plainRows(loose.filter(needsYou))}
+                    {section.rows.map((unit) => {
+                      if (unit.kind === 'row') {
+                        return null
+                      }
+                      const { folder } = unit
+                      const folded = folds.get(folder.id) ?? folder.folded
+                      return (
+                        <Fragment key={unit.key}>
+                          <MobileHomeBotFolderRow
+                            {...folder}
+                            rows={unit.rows}
+                            waiting={unit.rows.reduce((sum, row) => sum + waiting(row), 0)}
+                            t={t}
+                            fontScale={fontScale}
+                            folded={folded}
+                            onToggle={() =>
+                              setFolds((prev) => new Map(prev).set(folder.id, !folded))
+                            }
+                          />
+                          {folded ? null : (
+                            <View style={{ paddingLeft: spacing.md }}>{plainRows(unit.rows)}</View>
+                          )}
+                        </Fragment>
+                      )
+                    })}
+                    {plainRows(loose.filter((row) => !needsYou(row)))}
+                  </>
                 )}
               </Fragment>
             )
           })}
-          {plainRows(arranged.rest)}
-        </>
-      )}
     </View>
   )
 }

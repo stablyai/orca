@@ -6,6 +6,11 @@ import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotFolders } from './bot-folder-storage'
 import { arrangeFolders } from './bot-sidebar-folders'
+import { arrangeMachineRows } from './bot-sidebar-machines'
+import { useBotHostMachines } from './use-bot-host-machines'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { useBotMachineGroups } from '@/lib/bot-machine-groups-client'
+import { useTranslate } from '@/i18n/use-translate'
 import { botSidebarEntryKey, poppedOutBotEntryKeys } from './bot-sidebar-entry-keys'
 import {
   botPreviewSignal,
@@ -89,8 +94,41 @@ export function useBotSidebarList(
     [arranged, layout, manual]
   )
   const all = grouped?.all ?? arranged
-  const entries = grouped?.visible ?? arranged
-  const rows = grouped?.rows ?? entries
+  const t = useTranslate()
+  const machineView = useBotMachineGroups()
+  const hostKey = [
+    ...new Set(savedEntries.map((e) => (e.kind === 'bot' ? e.bot.hostId : e.group.hostId)))
+  ].join('\n')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the parts are the entries' own host ids, joined above.
+  const hostIds = useMemo(
+    () => (hostKey ? hostKey.split('\n') : []) as ExecutionHostId[],
+    [hostKey]
+  )
+  const hostMachines = useBotHostMachines(hostIds, machineView.machines)
+  // A string, so the sections rebuild when a bot starts or stops, not on every render.
+  const runningKeys = all
+    .filter((entry) => {
+      const status = factById.get(entry.id)?.status
+      return status === 'working' || status === 'monitoring'
+    })
+    .map((entry) => entry.id)
+    .join('\n')
+  // A bot's own window lists that bot alone, so it has nothing to tell apart.
+  const machines = useMemo(() => {
+    if (!foldersEnabled) {
+      return null
+    }
+    const running = new Set(runningKeys ? runningKeys.split('\n') : [])
+    return arrangeMachineRows(grouped?.rows ?? arranged, machineView.groups, {
+      bareId: (entry) => (entry.kind === 'bot' ? entry.bot.id : entry.group.id),
+      machineOf: (entry) =>
+        hostMachines.get(entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId),
+      running: (entry) => running.has(entry.id),
+      otherTitle: t('bots.machines.other', 'Other')
+    })
+  }, [foldersEnabled, grouped, arranged, machineView.groups, hostMachines, runningKeys, t])
+  const entries = machines?.visible ?? grouped?.visible ?? arranged
+  const rows = machines?.rows ?? grouped?.rows ?? entries
   const facts = all.flatMap((entry) => factById.get(entry.id) ?? [])
   const savedIds = useMemo(
     () => (layout.folders.length ? new Set(savedEntries.map((e) => e.id)) : emptyIds),
@@ -103,6 +141,7 @@ export function useBotSidebarList(
     entries,
     rows,
     grouped,
+    machines,
     manual,
     facts,
     permissions: useShallow((keys: ReadonlySet<string>) => keys)(permissions ?? emptyIds),

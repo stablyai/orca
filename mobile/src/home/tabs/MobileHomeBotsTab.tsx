@@ -336,6 +336,7 @@ export function MobileHomeBotsTab(props: {
               rows={shown}
               listedRows={listedRows}
               folders={folders}
+              machineSource={folderSource}
               query={query}
               narrowed={narrowed}
               onOpen={props.onOpenBot}

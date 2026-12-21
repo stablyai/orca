@@ -23,6 +23,7 @@ import {
   type BotHostConnectorStatus
 } from './bot-catalog-snapshot'
 import { botHostTarget } from './bot-hosts'
+import { noteBotMachineGroupsRead } from './bot-machine-groups-client'
 import {
   botHostLinkReadCurrent,
   noteBotHostLinkRead,
@@ -90,6 +91,9 @@ type BotsListAnswer = {
   needsYouOthersLast?: unknown
   connectorNeedsSignIn?: boolean
   connectorStatus?: BotHostConnectorStatus
+  // Read loosely: a paired host of another version may send anything, or neither.
+  botMachine?: unknown
+  botMachineGroups?: unknown
 }
 
 async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise<void> {
@@ -133,6 +137,7 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
       },
       hostId
     )
+    noteBotMachineGroupsRead(hostId, result)
     noteBotHostLinkRead(hostId, true, ticket)
     readWhenNeedsYouGoesStale(hostId, state)
   } catch (error) {

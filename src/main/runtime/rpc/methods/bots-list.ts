@@ -7,6 +7,11 @@ import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bo
 import { normalizeBotFolderMirror } from '../../../../shared/bots/bot-folder-mirror'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { hostname } from 'node:os'
+import {
+  botMachineGroupsSlotOf,
+  readBotMachineGroups
+} from '../../../bots/bot-machine-groups-store'
 
 export const BOT_LIST_METHOD = defineMethod({
   name: 'bots.list',
@@ -24,6 +29,8 @@ export const BOT_LIST_METHOD = defineMethod({
   // can't reach Orca Cloud, refused (connectorMessage says why), or ok; absent without Orca Cloud.
   // signInServer: this host's name when it is a headless server, whose signed-out copy names it;
   // null with a window (an older host omits it, so the CLI can't tell which).
+  // botMachine: this host as a Bots section; botMachineGroups: the caller's own layout by machine,
+  // absent for a caller with no slot here (bot-machine-groups-store.ts).
   handler: async (_params, context) => {
     const { runtime } = context
     const listing = runtime.bots.listing()
@@ -42,6 +49,8 @@ export const BOT_LIST_METHOD = defineMethod({
     const viewer = itemsViewerOf(context)
     const webhooks = runtime.getWebhooks()
     const signInServer = orcaSignInServer(runtime)
+    const machineId = await runtime.readStoreInstallationId().catch(() => undefined)
+    const slot = botMachineGroupsSlotOf(context)
     return {
       ...listing,
       // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
@@ -53,6 +62,8 @@ export const BOT_LIST_METHOD = defineMethod({
       // The host's Bot options, so a phone lists its bots as this sidebar does.
       botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
       botSidebarFolders: normalizeBotFolderMirror(ui.botSidebarFolders),
+      ...(machineId ? { botMachine: { id: machineId, name: hostname().slice(0, 256) } } : {}),
+      ...(slot ? { botMachineGroups: readBotMachineGroups(ui, slot) } : {}),
       ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
       ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
       ...(runtime.getConnectorCloud()?.botListFacts() ?? {

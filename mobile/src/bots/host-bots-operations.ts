@@ -7,6 +7,7 @@ import { workspaceKeyOfRow } from '../../../src/shared/workspace/identity/worksp
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import { normalizeBotFolderMirror } from '../../../src/shared/bots/bot-folder-mirror'
+import { normalizeBotMachineGroups } from '../../../src/shared/bots/bot-machine-groups'
 import { normalizeBotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import { CONNECTOR_SOURCES } from '../../../src/shared/connectors/external-conversation-link'
 import { CONNECTOR_CLOUD_STATUSES } from '../../../src/shared/bots/connector-cloud-status'
@@ -99,6 +100,12 @@ export const botsListRead = bindDeferredRpcOperation(
           // The host's Bot options; a host from before them lists in its saved order.
           botSidebarView: z.unknown().optional(),
           botSidebarFolders: z.unknown().optional(),
+          // This computer as a Bots section, and this person's layout by machine when it keeps one.
+          botMachine: z
+            .object({ id: z.string().min(1), name: z.string() })
+            .optional()
+            .catch(undefined),
+          botMachineGroups: z.unknown().optional(),
           // Each bot's waits still waiting, for its row's line; older hosts send none.
           waits: z.unknown().optional(),
           // Each bot's visible Needs you count; hosts before items on phones send none.
@@ -117,6 +124,10 @@ export const botsListRead = bindDeferredRpcOperation(
           hideBotCreated: listing.hideBotCreatedWorkspaces,
           view: normalizeBotSidebarView(listing.botSidebarView),
           folders: normalizeBotFolderMirror(listing.botSidebarFolders),
+          ...(listing.botMachine ? { machine: listing.botMachine } : {}),
+          ...(listing.botMachineGroups !== undefined
+            ? { machineGroups: normalizeBotMachineGroups(listing.botMachineGroups) }
+            : {}),
           waits: botWaitsSchema.catch({}).parse(listing.waits ?? {}),
           needsYou: botNeedsYouSchema.catch({}).parse(listing.needsYou ?? {}),
           connectorStatus: listing.connectorStatus,

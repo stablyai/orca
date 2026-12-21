@@ -34991,6 +34991,19 @@
       "usePrevious": "Use previous",
       "keepNew": "Keep new default"
     },
+    "machines": {
+      "other": "Other",
+      "move": "Move to machine",
+      "reset": "Reset to automatic",
+      "rename": "Rename machine",
+      "name": "Machine name",
+      "resetName": "Use the machine’s own name",
+      "counts": "{{running}} running · {{idle}} idle",
+      "options": "Options for {{name}}",
+      "saveUnavailable": "Sign in to Orca to save this layout.",
+      "saveFailed": "Could not save the Bots layout.",
+      "newer": "This layout was changed on another device. Showing the newer one."
+    },
     "folders": {
       "none": "No folder",
       "invalid": "Invalid bot folder",

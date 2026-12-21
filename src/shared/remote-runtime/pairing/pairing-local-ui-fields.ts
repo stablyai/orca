@@ -34,6 +34,8 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'hideBotCreatedWorkspaces',
   'botSidebarView',
   'botSidebarFolders',
+  // Every account's layout slot; a client gets only its own, through bots.list.
+  'botMachineGroupsByAccount',
   'botsVisibleHostIds',
   'botChatFolds',
   'botItemActivityMarks',

@@ -5,12 +5,14 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
   type RefObject
 } from 'react'
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { FolderMenuContext, type FolderAction } from './BotFolderMenu'
+import { BotMachineMenuContext } from './BotMachineMenu'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { saveFolders } from './bot-folder-storage'
@@ -31,8 +33,10 @@ export function BotFolderProvider({
   savedEntries,
   selectionForEntry,
   listRef,
-  endForReveal
+  endForReveal,
+  machines = null
 }: {
+  machines?: ComponentProps<typeof BotMachineMenuContext.Provider>['value']
   startWithFolder?: boolean
   children: ReactNode
   enabled: boolean
@@ -127,7 +131,7 @@ export function BotFolderProvider({
   )
   return (
     <FolderMenuContext.Provider value={menu}>
-      {children}
+      <BotMachineMenuContext.Provider value={machines}>{children}</BotMachineMenuContext.Provider>
       {folderAction && (
         <Suspense fallback={null}>
           <FolderDialog

@@ -1,5 +1,6 @@
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { MoveToBotFolder } from './BotFolderMenu'
+import { MoveToBotMachine } from './BotMachineMenu'
 import React from 'react'
 import {
   AppWindow,
@@ -179,6 +180,7 @@ function BotSidebarRowMenuItems({
         {t('bots.row.rename', 'Rename')}
       </ContextMenuItem>
       <MoveToBotFolder keys={[entryKey]} />
+      <MoveToBotMachine keys={[entryKey]} />
       {menuItems}
       <ContextMenuItem disabled={actionsDisabled} onSelect={toggleUnread}>
         {isUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}

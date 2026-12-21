@@ -7,6 +7,8 @@ import type { AssertNoMissingKeys, AssertNoMissingValues } from './ui-state-sche
 // Main-only UI fields never arrive from clients; parity checks enforce their deliberate omission from the strict schema.
 type MainOwnedUIState =
   | 'botSidebarFolders'
+  // Written only through bots.machineGroups.set, into the caller's own slot.
+  | 'botMachineGroupsByAccount'
   | 'jiraSavedFilterState'
   | 'jiraQuickFilterState'
   | '_explorerDisplayRootMigrated'

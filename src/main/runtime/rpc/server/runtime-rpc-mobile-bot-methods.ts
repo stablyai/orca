@@ -75,6 +75,7 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.list',
   'bots.lookAround.lookNow',
   'bots.lookAround.set',
+  'bots.machineGroups.set',
   'bots.memory.edit',
   'bots.memory.forget',
   'bots.memory.history',
