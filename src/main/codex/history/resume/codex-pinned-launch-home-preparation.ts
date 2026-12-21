@@ -36,6 +36,27 @@ export async function prepareCodexPinnedLaunchHome(
       await codexHookService.installForLaunchPrep(home, true, isHooksEnabled)
     } else if (readAgentHookAdmissionPhase(settings) === null) {
       await codexHookService.refreshRuntimeUserHooksForLaunchPrep(home)
+    } else {
+      const homes = { runtimeHomePath: home, systemHomePath }
+      let mirrored: boolean | undefined
+      await codexHookService.prepareRuntimeHomeForLaunch(
+        home,
+        undefined,
+        isHooksEnabled,
+        true,
+        {
+          pendingMirror: () => (mirrored === undefined ? homes : null),
+          settle(result) {
+            if ('error' in result) {
+              throw result.error
+            }
+            mirrored = result.value
+          },
+          run: () => mirrored ?? false,
+          complete: () => {}
+        },
+        true
+      )
     }
   } catch (error) {
     console.warn('[codex-hook-service] failed to prepare automatic resume home:', error)

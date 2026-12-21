@@ -83,20 +83,7 @@ vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () 
     if (request.mode === 'install' && installGate) {
       await installGate.pause()
     }
-    const result = await runCodexHookPassRequest(request)
-    return {
-      effects: result.effects,
-      observation: result.observation,
-      ...(result.effectsError ? { effectsError: new Error(result.effectsError.message) } : {}),
-      ...(result.config
-        ? {
-            config:
-              'error' in result.config
-                ? { error: new Error(result.config.error.message) }
-                : result.config
-          }
-        : {})
-    }
+    return runCodexHookPassRequest(request)
   }
 }))
 
@@ -414,9 +401,10 @@ describe('managed hook selection', () => {
     expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
   })
 
-  it('preserves unselected pinned homes and still prepares their history', async () => {
+  it('mirrors config and prepares history without changing unselected pinned hooks', async () => {
     const { runtimeHomePath, runtimeHooks, systemHomePath, systemHooks, retired } = codexHomes()
     writeFileSync(runtimeHooks, retired)
+    writeFileSync(join(systemHomePath, 'config.toml'), 'model = "pinned"')
     const history = join(runtimeHomePath, 'history')
     await prepareCodexPinnedLaunchHome(
       {
@@ -431,6 +419,7 @@ describe('managed hook selection', () => {
       runtimeHomePath,
       systemHomePath
     )
+    expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain('model = "pinned"')
     expect(readFileSync(history, 'utf8')).toBe('ready')
     expect(readFileSync(runtimeHooks, 'utf8')).toBe(retired)
     expect(readFileSync(systemHooks, 'utf8')).toBe(retired)
