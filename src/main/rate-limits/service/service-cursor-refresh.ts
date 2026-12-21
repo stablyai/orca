@@ -13,9 +13,10 @@ export abstract class RateLimitServiceCursorRefresh extends RateLimitServiceInac
       import('../providers/cursor/cursor-auth'),
       import('../../cursor-accounts/status')
     ])
-    // Opening Accounts is passive. Only a manual refresh can populate a hidden meter.
-    if (!this.isProviderUsageEnabled('cursor')) {
-      return this.state.cursor ? (this.cursorStatuses.get(this.state.cursor) ?? null) : null
+    // All windows share the status of this reading, even when usage polling is enabled.
+    const cached = this.state.cursor && this.cursorStatuses.get(this.state.cursor)
+    if (cached || !this.isProviderUsageEnabled('cursor')) {
+      return cached ?? null
     }
     return cursorAccountStatus(await readCursorAuthSession())
   }

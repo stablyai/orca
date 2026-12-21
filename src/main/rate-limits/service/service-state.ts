@@ -57,6 +57,7 @@ export abstract class RateLimitServiceState {
   protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
   // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
   protected readonly cursorStatuses = new WeakMap<ProviderRateLimits, CursorAccountStatus>()
+  protected cursorStatusRevision = 0
   protected cursorAuthConfigured = false
   protected copilotAuthConfigured = false
   protected openCodeGoApiKeyConfigured = false

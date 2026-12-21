@@ -47,6 +47,7 @@ export function CursorAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const refreshCursorRateLimits = appStoreActions.refreshCursorRateLimits
   const cursorUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.cursor)
+  const statusRevision = useAppStoreKey('rateLimits', (state) => state.cursorStatusRevision ?? 0)
   const [status, setStatus] = useState<CursorAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -80,12 +81,11 @@ export function CursorAccountsSection(): React.JSX.Element {
     }
   }, [])
 
-  // A stale reading can keep its timestamp even when a manual refresh changes sign-in status.
+  // Another window can refresh sign-in while the usage timestamp stays unchanged.
+  const usageUpdatedAt = cursorUsage?.updatedAt ?? 0
   useEffect(() => {
-    if (!refreshing) {
-      void loadStatus()
-    }
-  }, [loadStatus, cursorUsage?.updatedAt, refreshing])
+    void loadStatus()
+  }, [loadStatus, usageUpdatedAt, statusRevision])
 
   const handleRefreshUsage = async (): Promise<void> => {
     setRefreshing(true)

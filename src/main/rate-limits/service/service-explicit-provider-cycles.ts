@@ -84,6 +84,7 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
       ? cursor
       : this.applyStalePolicy(cursor, previousState.cursor)
     this.cursorStatuses.set(reading, accountStatus)
+    this.cursorStatusRevision += 1
     this.updateState({ ...this.state, cursor: reading })
   }
 
