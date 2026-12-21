@@ -1,7 +1,7 @@
 // Keeps keyboard focus inside a BotItemRowsWindow when a commit moves or removes the focused row:
 // restores the exact control if a live reorder dropped focus to the document, and in plain-list mode
 // moves focus to the next surviving row (or preceding row) when the focused row leaves.
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { revealFocusBelowBotPanelHeader } from '../BotPanelStickyHeader'
 import { focusFellToNothing } from '../use-needs-you-focus'
@@ -47,42 +47,78 @@ function pickSurvivingUid(
   return items[Math.min(held.at, items.length - 1)]?.uid ?? null
 }
 
-export function useBotItemRowFocusRecovery({
-  container,
-  items,
-  all,
-  disabled
-}: {
-  container: React.RefObject<HTMLDivElement | null>
-  items: readonly BotItem[]
-  all: boolean
+export function useBotItemRowFocusRecovery(
+  container: React.RefObject<HTMLDivElement | null>,
+  items: readonly BotItem[],
+  enabled: boolean,
   disabled: boolean
-}): {
+): {
   onFocus: (event: React.FocusEvent<HTMLDivElement>) => void
   onBlur: (event: React.FocusEvent<HTMLDivElement>) => void
 } {
   const heldRef = useRef<HeldRowControl | null>(null)
   const prevUidsRef = useRef<readonly string[]>([])
+  const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const focusedAtRender = typeof document === 'undefined' ? null : document.activeElement
 
+  const clearLeaveTimer = (): void => {
+    if (leaveTimerRef.current !== null) {
+      clearTimeout(leaveTimerRef.current)
+      leaveTimerRef.current = null
+    }
+  }
+
+  const forget = (): void => {
+    clearLeaveTimer()
+    heldRef.current = null
+    prevUidsRef.current = []
+  }
+
+  useEffect(() => {
+    if (!enabled) {
+      forget()
+    }
+    return clearLeaveTimer
+  }, [enabled])
+
   const onFocus = (event: React.FocusEvent<HTMLDivElement>): void => {
+    if (!enabled) {
+      return
+    }
+    clearLeaveTimer()
     const next = readRowControl(event.target instanceof Element ? event.target : null)
     if (next) {
       heldRef.current = next
-      if (all) {
-        prevUidsRef.current = items.map((item) => item.uid)
-      }
+      prevUidsRef.current = items.map((item) => item.uid)
     }
   }
 
   const onBlur = (event: React.FocusEvent<HTMLDivElement>): void => {
-    if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
-      heldRef.current = null
-      prevUidsRef.current = []
+    if (!enabled) {
+      return
     }
+    if (event.relatedTarget instanceof Node) {
+      if (!event.currentTarget.contains(event.relatedTarget)) {
+        forget()
+      }
+      return
+    }
+    // Null relatedTarget (click on blank space, window blur, or removing the focused node): decide
+    // after this commit's layout effect has had a chance to recover genuine removal/reorder drops.
+    clearLeaveTimer()
+    leaveTimerRef.current = setTimeout(() => {
+      leaveTimerRef.current = null
+      if (!container.current?.contains(document.activeElement)) {
+        heldRef.current = null
+        prevUidsRef.current = []
+      }
+    }, 0)
   }
 
   useLayoutEffect(() => {
+    if (!enabled) {
+      return
+    }
     const held = heldRef.current
     const el = container.current
     if (!held || !el) {
@@ -90,15 +126,12 @@ export function useBotItemRowFocusRecovery({
     }
     if (el.contains(document.activeElement)) {
       heldRef.current = readRowControl(document.activeElement) ?? held
-      if (all) {
-        prevUidsRef.current = items.map((item) => item.uid)
-      }
+      prevUidsRef.current = items.map((item) => item.uid)
       return
     }
     const dropped =
-      focusedAtRender !== null &&
+      focusedAtRender === held.control &&
       focusedAtRender !== document.activeElement &&
-      (focusedAtRender === held.control || !focusedAtRender.isConnected) &&
       focusFellToNothing()
     if (!dropped) {
       return
@@ -113,25 +146,18 @@ export function useBotItemRowFocusRecovery({
       held.control.focus({ preventScroll: true })
       if (document.activeElement === held.control) {
         heldRef.current = readRowControl(held.control) ?? held
-        if (all) {
-          prevUidsRef.current = items.map((item) => item.uid)
-        }
+        prevUidsRef.current = items.map((item) => item.uid)
         return
       }
     }
-    if (!all) {
-      return
-    }
     if (disabled) {
-      heldRef.current = null
-      prevUidsRef.current = []
+      forget()
       return
     }
     const targetUid = pickSurvivingUid(items, prevUidsRef.current, held)
     const targetRow = targetUid ? findRowNode(el, targetUid) : null
     if (!targetRow) {
-      heldRef.current = null
-      prevUidsRef.current = []
+      forget()
       return
     }
     focusBotItemRow(targetRow, undefined, false, true)

@@ -60,7 +60,8 @@ export function BotItemRowsWindow({
   renderRow,
   backUid,
   onBackFocused,
-  disabled = false
+  disabled = false,
+  recoverFocus = false
 }: {
   /** The group's shown rows, in order. */
   items: readonly BotItem[]
@@ -77,6 +78,8 @@ export function BotItemRowsWindow({
   /** The rows' controls are off (the host is offline): rows themselves take focus, so the keys still
    *  reach every row and a screen reader reads each one. */
   disabled?: boolean
+  /** Recovers keyboard focus on removal or live reorder in plain-list mode (active Needs you search). */
+  recoverFocus?: boolean
 }): React.JSX.Element {
   const container = useRef<HTMLDivElement | null>(null)
   const count = items.length
@@ -266,7 +269,7 @@ export function BotItemRowsWindow({
   // The row an arrow moved to: drawn, then focused as it mounts (scrolled to, unless `quiet`).
   // Focus somewhere in the group: the end's Shift+Tab entry steps aside.
   const [focusWithin, setFocusWithin] = useState(false)
-  const focusRecovery = useBotItemRowFocusRecovery({ container, items, all, disabled })
+  const focusRecovery = useBotItemRowFocusRecovery(container, items, recoverFocus && all, disabled)
   const [target, setTarget] = useState<
     (RowPick & { quiet?: boolean; edge?: BotItemRowEdge }) | null
   >(null)
@@ -467,8 +470,5 @@ export function BotItemRowsWindow({
 }
 
 /** Rows not drawn, as their height. Never what the browser keeps in view: it keeps a drawn row. */
-function BotItemRowsGap({ height }: { height: number }): React.JSX.Element | null {
-  return height > 0 ? (
-    <div aria-hidden className="[overflow-anchor:none]" style={{ height }} />
-  ) : null
-}
+const BotItemRowsGap = ({ height }: { height: number }): React.JSX.Element | null =>
+  height > 0 ? <div aria-hidden className="[overflow-anchor:none]" style={{ height }} /> : null

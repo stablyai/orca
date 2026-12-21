@@ -330,6 +330,70 @@ describe('BotItemsSearch', () => {
     expect(document.activeElement).toBe(document.body)
   })
 
+  it('leaves non-search plain lists unchanged and prevents cross-group focus stealing after null-target blur', async () => {
+    const working = [10, 11, 12].map((num, idx) =>
+      makeTestBotItem(num, {
+        status: 'working',
+        title: `Review worker task ${num}`,
+        lastActivityAt: NOW - (idx + 1) * 1000
+      })
+    )
+    const view = render(<Harness items={working} />, { wrapper: TooltipProvider })
+
+    // Outside search, completing a focused Working row in a plain list leaves focus to the browser.
+    const workingDone10 = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="10"] button[aria-label="Done"]'
+    )!
+    workingDone10.focus()
+    expect(document.activeElement).toBe(workingDone10)
+    view.rerender(<Harness items={working.slice(1)} />)
+    expect(document.activeElement).toBe(document.body)
+
+    // Cross-group null-target blur: Needs you must not steal focus when a later group removes its focused row.
+    const mixed = [
+      makeTestBotItem(1, {
+        status: 'needs_you',
+        title: 'Review need 1',
+        lastActivityAt: NOW - 100
+      }),
+      makeTestBotItem(2, {
+        status: 'needs_you',
+        title: 'Review need 2',
+        lastActivityAt: NOW - 200
+      }),
+      ...working
+    ]
+    view.rerender(<Harness items={mixed} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search items' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search items' }), {
+      target: { value: 'review' }
+    })
+
+    const needDone1 = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="1"] button[aria-label="Done"]'
+    )!
+    needDone1.focus()
+    // Simulate clicking nonfocusable blank space (blur with null relatedTarget), then immediately
+    // focusing and completing a row in In progress before the post-blur timer runs.
+    needDone1.blur()
+    expect(document.activeElement).toBe(document.body)
+    const searchWorkingDone10 = document.querySelector<HTMLButtonElement>(
+      '[data-bot-item="10"] button[aria-label="Done"]'
+    )!
+    searchWorkingDone10.focus()
+    view.rerender(<Harness items={mixed.filter((item) => item.number !== 10)} />)
+    expect(document.activeElement).not.toBe(needDone1)
+    expect(document.activeElement).toBe(document.body)
+
+    // After a null-target blur settles, the stale held control is cleared.
+    needDone1.focus()
+    needDone1.blur()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(document.activeElement).toBe(document.body)
+  })
+
   it('keeps a deep Back search hit visible after clearing the search', async () => {
     const ten = Array.from({ length: 10 }, (_, i) =>
       makeTestBotItem(i + 1, {
