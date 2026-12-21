@@ -32978,7 +32978,12 @@
         "pick": "Responsável: {{name}}",
         "paused": "Pausado"
       },
-      "commentTextLimit": "Um comentário aceita até {{max}} caracteres. Encurte-o e tente novamente."
+      "commentTextLimit": "Um comentário aceita até {{max}} caracteres. Encurte-o e tente novamente.",
+      "search": {
+        "label": "Buscar itens",
+        "placeholder": "Buscar itens…",
+        "noMatches": "Nenhum item corresponde a “{{query}}”."
+      }
     },
     "hover": {
       "asksQuestion": "Aguardando sua resposta",

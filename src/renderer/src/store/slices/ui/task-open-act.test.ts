@@ -33,6 +33,13 @@ it('records the source Back to the Tasks list shows', () => {
   expect(consume()).toBe('jira')
 })
 
+it('keeps the entry a Back/Forward replay of Tasks records from another view', () => {
+  useAppStore.setState({ activeView: 'terminal', taskPageData: { taskSource: 'jira' } })
+  applyWorktreeNavViewEntry('tasks')
+  expect(useAppStore.getState().activeView).toBe('tasks')
+  expect(consume()).toBe('jira')
+})
+
 it('records GitHub for a GitLab detail replayed while GitLab is not installed', () => {
   applyWorktreeNavViewEntry({
     kind: 'task-detail',
@@ -74,3 +81,29 @@ it.each([
     expect(consume()).toBeNull()
   }
 )
+
+it("ends a GitHub item's open when Tasks is left before its dialog spent it", () => {
+  useAppStore.setState({ consumedGitHubOpenAct: 0 })
+  useAppStore.getState().openTaskPage(
+    {
+      taskSource: 'github',
+      openGitHubWorkItem: {
+        id: 'issue-7',
+        type: 'issue',
+        number: 7,
+        title: 'Seven',
+        state: 'open',
+        url: 'https://github.com/o/r/issues/7',
+        labels: [],
+        updatedAt: '2026-01-01T00:00:00Z',
+        author: null,
+        repoId: 'repo-a'
+      }
+    },
+    { recordTasksInteraction: false }
+  )
+  const act = useAppStore.getState().taskPageData.openGitHubOpenAct?.act
+  expect(act).toBeGreaterThan(0)
+  useAppStore.getState().setActiveView('terminal')
+  expect(useAppStore.getState().consumeGitHubOpenAct(act!)).toBe(false)
+})

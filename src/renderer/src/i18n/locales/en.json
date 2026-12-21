@@ -34261,7 +34261,12 @@
         "pick": "Assignee: {{name}}",
         "paused": "Paused"
       },
-      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again.",
+      "search": {
+        "label": "Search items",
+        "placeholder": "Search items…",
+        "noMatches": "No items match “{{query}}”."
+      }
     },
     "search": {
       "open": "Search bots",

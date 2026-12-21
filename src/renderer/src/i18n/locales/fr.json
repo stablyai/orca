@@ -33055,7 +33055,12 @@
         "pick": "Responsable : {{name}}",
         "paused": "En pause"
       },
-      "commentTextLimit": "Un commentaire peut contenir jusqu’à {{max}} caractères. Raccourcissez-le et réessayez."
+      "commentTextLimit": "Un commentaire peut contenir jusqu’à {{max}} caractères. Raccourcissez-le et réessayez.",
+      "search": {
+        "label": "Rechercher des éléments",
+        "placeholder": "Rechercher des éléments…",
+        "noMatches": "Aucun élément ne correspond à « {{query}} »."
+      }
     },
     "search": {
       "open": "Rechercher des bots",
