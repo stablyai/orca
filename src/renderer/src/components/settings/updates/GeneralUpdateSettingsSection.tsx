@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
@@ -95,6 +96,7 @@ export function GeneralUpdateSettingsSection({
   }, [])
 
   const handleRestartToUpdate = (): void => {
+    appStoreActions.setUpdateStartedInSettings(true)
     void window.api.updater.quitAndInstall().catch((error: unknown) => {
       setFailedRestartTarget(installTarget)
       // Read the status now, not when the click happened: macOS may have staged it meanwhile.
@@ -111,6 +113,7 @@ export function GeneralUpdateSettingsSection({
   }
 
   const handleDownload = (): void => {
+    appStoreActions.setUpdateStartedInSettings(true)
     void window.api.updater.download().catch((error) => {
       toast.error(
         t(
