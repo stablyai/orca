@@ -3143,7 +3143,7 @@
     },
     "tabs": {
       "automations": "Automações",
-      "feed": "Atividade",
+      "feed": "Feed",
       "usage": "Uso",
       "agents": "Agentes",
       "bots": "Bots",
@@ -3201,8 +3201,8 @@
       "new": "Novo bot ou grupo",
       "loading": "Carregando bots…",
       "unavailable": "Bots indisponíveis",
-      "checkComputers": "Verifique a conexão dos computadores em Atividade.",
-      "openFeed": "Abrir Atividade",
+      "checkComputers": "Verifique a conexão dos computadores na aba Feed.",
+      "openFeed": "Abrir Feed",
       "pairTitle": "Bots no celular",
       "firstBody": "Escolha um modelo ou descreva o que você quer que o bot faça.",
       "discoveryFailed": "Não foi possível carregar os servidores de {{host}}.",
@@ -10543,6 +10543,13 @@
     "notSent": "O relatório de falha não foi enviado. Verifique sua conexão e tente novamente.",
     "details": "Detalhes",
     "sendReport": "Enviar relatório",
+    "test": {
+      "title": "Teste de falha",
+      "message": "Para verificar os relatórios de falhas. Cada teste provoca uma falha intencional no aplicativo.",
+      "screen": "Provocar uma falha nesta tela",
+      "native": "Provocar uma falha no código nativo",
+      "app": "Provocar uma falha fatal no aplicativo"
+    },
     "dontSend": "Não enviar"
   }
 }

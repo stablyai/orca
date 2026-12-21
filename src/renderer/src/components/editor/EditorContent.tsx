@@ -185,7 +185,7 @@ export function EditorContent({
         openUrl={details?.detailsUrl ?? details?.url ?? checkRunDetails.check.url}
         worktreeId={activeFile.worktreeId}
         onRefresh={() => {
-          void reloadOpenCheckRunDetailsTab(activeFile.id)
+          void reloadOpenCheckRunDetailsTab(activeFile.id, { wakeWslDistro: true })
         }}
       />
     )

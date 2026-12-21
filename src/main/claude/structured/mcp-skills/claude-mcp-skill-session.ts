@@ -49,10 +49,10 @@ export function resolveClaudeStdioServer(
   return { name: row.name, transport: 'stdio', command: cfg.command, args, env, cwd }
 }
 
-export async function readClaudePlanTypeForConfigDir(
+export async function readClaudeOAuthMetadataForConfigDir(
   dir: string,
   options?: { managed?: boolean; systemConfigDir?: string }
-): Promise<string | undefined> {
+): Promise<S.ClaudeOAuthMetadata> {
   const managed = options?.managed === true
   const sysDir = options?.systemConfigDir
   const creds = await readClaudeOAuthCredentials({
@@ -60,15 +60,15 @@ export async function readClaudePlanTypeForConfigDir(
     keychainConfigDir: managed ? dir : sysDir,
     unsuffixedKeychainFallback: !managed && !sysDir
   }).catch(() => null)
-  return creds?.planType
+  return { planType: creds?.planType, mcpOAuthServers: creds?.mcpOAuthServers }
 }
 
-async function readSessionPlanType(session: ClaudeSession): Promise<string | undefined> {
+async function readSessionOAuthMetadata(session: ClaudeSession): Promise<S.ClaudeOAuthMetadata> {
   const { claudeConfigDir: dir, account, accountRecipe: recipe } = session.initialization ?? {}
   if (!dir) {
-    return undefined
+    return {}
   }
-  return readClaudePlanTypeForConfigDir(dir, {
+  return readClaudeOAuthMetadataForConfigDir(dir, {
     managed: account === 'managed',
     systemConfigDir: recipe?.route === 'system' ? (recipe.configDir ?? undefined) : undefined
   })
@@ -118,7 +118,7 @@ export async function refreshClaudeMcpSkills(
       status: () => claudeMcpToolIndex(mcp).refresh(),
       settings: () => conn.getSettings({ timeoutMs: SETTINGS_TIMEOUT_MS }).catch(() => null),
       account: async () => meta.account,
-      planType: () => readSessionPlanType(session),
+      oauthMetadata: () => readSessionOAuthMetadata(session),
       list: options?.list ?? L.mcpSkillsListings.list.bind(L.mcpSkillsListings),
       resolveStdio: (row) => resolveClaudeStdioServer(session, row),
       ...(options?.probeStdioServer ? { probeStdioServer: options.probeStdioServer } : {})

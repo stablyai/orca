@@ -3149,7 +3149,7 @@
     },
     "tabs": {
       "automations": "Automatisations",
-      "feed": "Activité",
+      "feed": "Fil",
       "usage": "Utilisation",
       "agents": "Agents",
       "bots": "Bots",
@@ -3207,8 +3207,8 @@
       "new": "Nouveau bot ou groupe",
       "loading": "Chargement des bots…",
       "unavailable": "Bots indisponibles",
-      "checkComputers": "Vérifiez les connexions de vos ordinateurs dans Activité.",
-      "openFeed": "Ouvrir Activité",
+      "checkComputers": "Vérifiez les connexions de vos ordinateurs dans l’onglet Fil.",
+      "openFeed": "Ouvrir le fil",
       "pairTitle": "Vos bots sur mobile",
       "firstBody": "Choisissez un modèle ou décrivez ce que votre bot doit faire.",
       "discoveryFailed": "Impossible de charger les serveurs de {{host}}.",
@@ -10543,6 +10543,13 @@
     "notSent": "Le rapport de plantage n'a pas été envoyé. Vérifiez votre connexion et réessayez.",
     "details": "Détails",
     "sendReport": "Envoyer le rapport",
+    "test": {
+      "title": "Test de plantage",
+      "message": "Pour vérifier les rapports de plantage. Chaque test provoque volontairement une défaillance de l’application.",
+      "screen": "Provoquer une erreur sur cet écran",
+      "native": "Faire planter le code natif",
+      "app": "Faire planter l’application"
+    },
     "dontSend": "Ne pas envoyer"
   }
 }

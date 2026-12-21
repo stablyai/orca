@@ -90,6 +90,7 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
       externalWorktreeVisibilityPromptDismissedAt: z.number().finite().optional(),
       externalWorktreeInboxBaselinePaths: z.array(z.string()).optional(),
       importedExternalWorktreePaths: z.array(z.string()).optional(),
+      importedExternalWorktreePathsBase: z.array(z.string()).optional(),
       agentWorktreeVisibility: z.enum(['hide', 'show']).nullable().optional(),
       customWorktreeVisibilitySources: z
         .unknown()

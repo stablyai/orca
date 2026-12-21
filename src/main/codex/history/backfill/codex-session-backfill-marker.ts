@@ -5,9 +5,11 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { publishSessionMarker } from '../codex-session-marker-publication'
 import {
-  isCodexSessionBackfillDate,
+  CODEX_SESSION_BACKFILL_MARKER_VERSION,
+  parseCodexSessionBackfillMarkerRecord
+} from './codex-session-backfill-marker-record'
+import {
   mergeCodexSessionBackfillDates,
-  parseCodexSessionBackfillDates,
   subtractCodexSessionBackfillDates
 } from './codex-session-backfill-scan-dates'
 import type {
@@ -17,10 +19,6 @@ import type {
   CodexSessionBackfillScanProgress,
   CodexSessionBackfillSummary
 } from './codex-session-backfill-types'
-
-const CODEX_SESSION_BACKFILL_MARKER_VERSION = 4
-// v3 certified a full walk; accept it as a baseline to avoid rescanning after upgrade.
-const MARKER_BASELINE_VERSIONS: ReadonlySet<number> = new Set([3, 4])
 
 let markerInvalidationGeneration = 0
 
@@ -54,8 +52,10 @@ function baselineForRoot(
     scanCursor: record.scanCursor,
     scanCursorFrom: record.scanCursorFrom,
     scanCheckpoint: record.scanCheckpoint,
+    compressedRolloutWalkOwed: record.compressedRolloutWalkOwed,
     needsScan:
       record.needsFullScan ||
+      record.compressedRolloutWalkOwed ||
       record.launchActive ||
       record.pendingScanDates.length > 0 ||
       !!record.scanCursor
@@ -133,6 +133,10 @@ export async function writeCodexSessionBackfillMarker(
       : current?.scanCursorFrom,
     fullScanReplayRequired:
       generationCurrent && options.coverage === 'full' ? false : current?.fullScanReplayRequired,
+    // Only a walk over all dates that reached the end visits every `.jsonl.zst` legacy walks skipped.
+    compressedRolloutWalkOwed:
+      current?.compressedRolloutWalkOwed === true &&
+      !(generationCurrent && !options.progress.truncated && !options.scanFrom),
     // Empty bounded scans must not erase the count from the full-history baseline.
     baselineScannedFiles:
       options.coverage === 'full' ? summary.scannedFiles : current?.baselineScannedFiles,
@@ -228,7 +232,7 @@ export function markCodexSessionBackfillMarkerNeedsFullScan(
 
 function readMarkerRecord(markerPath: string): CodexSessionBackfillMarkerRecord | null {
   try {
-    return parseMarkerRecord(readFileSync(markerPath, 'utf-8'))
+    return parseCodexSessionBackfillMarkerRecord(readFileSync(markerPath, 'utf-8'))
   } catch {
     return null
   }
@@ -238,74 +242,12 @@ async function readBackgroundMarker(
   markerPath: string
 ): Promise<CodexSessionBackfillMarkerRecord | null> {
   try {
-    return parseMarkerRecord(await readFile(markerPath, 'utf-8'))
+    return parseCodexSessionBackfillMarkerRecord(await readFile(markerPath, 'utf-8'))
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return null
     }
     throw error
-  }
-}
-
-function parseMarkerRecord(text: string): CodexSessionBackfillMarkerRecord | null {
-  try {
-    const parsed: unknown = JSON.parse(text)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return null
-    }
-    const marker: {
-      version?: unknown
-      systemSessionsRoot?: unknown
-      coverage?: unknown
-      pendingScanDates?: unknown
-      needsFullScan?: unknown
-      fullScanReplayRequired?: unknown
-      scanFrom?: unknown
-      scanCheckpoint?: unknown
-      scanCursorFrom?: unknown
-      scanCursor?: unknown
-      launchActive?: unknown
-      baselineScannedFiles?: unknown
-      summary?: { scannedFiles?: unknown }
-    } = parsed
-    if (
-      typeof marker.version !== 'number' ||
-      !MARKER_BASELINE_VERSIONS.has(marker.version) ||
-      typeof marker.systemSessionsRoot !== 'string'
-    ) {
-      return null
-    }
-    const baselineScannedFiles = marker.baselineScannedFiles ?? marker.summary?.scannedFiles
-    return {
-      raw: parsed as Record<string, unknown>,
-      systemSessionsRoot: marker.systemSessionsRoot,
-      // v3 has an implicit full-history baseline.
-      hasBaseline: marker.version === 3 || marker.coverage === 'full',
-      pendingScanDates: parseCodexSessionBackfillDates(marker.pendingScanDates),
-      needsFullScan: marker.needsFullScan === true,
-      fullScanReplayRequired: marker.fullScanReplayRequired === true,
-      launchActive: marker.launchActive === true,
-      scanFrom: isCodexSessionBackfillDate(marker.scanFrom) ? marker.scanFrom : undefined,
-      scanCursorFrom: isCodexSessionBackfillDate(marker.scanCursorFrom)
-        ? marker.scanCursorFrom
-        : undefined,
-      scanCheckpoint: isCodexSessionBackfillDate(marker.scanCheckpoint)
-        ? marker.scanCheckpoint
-        : undefined,
-      scanCursor:
-        Array.isArray(marker.scanCursor) &&
-        marker.scanCursor.length <= 3 &&
-        marker.scanCursor.every(
-          (part, index) =>
-            typeof part === 'string' && (index === 0 ? /^\d{4}$/ : /^\d{2}$/).test(part)
-        )
-          ? marker.scanCursor
-          : undefined,
-      baselineScannedFiles:
-        typeof baselineScannedFiles === 'number' ? baselineScannedFiles : undefined
-    }
-  } catch {
-    return null
   }
 }
 

@@ -268,4 +268,30 @@ describe('MCP skills manifest & listing invariants', () => {
     await Promise.all([bg1, bg2, bgPromoted, live1, promotedJoin])
     expect(started).not.toContain('bg-aborted')
   })
+
+  it('does not re-probe an unauthorized server until it is invalidated', async () => {
+    let now = 0
+    let calls = 0
+    const listings = new McpSkillsListings(
+      async (server) => {
+        if (server.transport !== 'http') {
+          throw new Error('expected http server')
+        }
+        return httpSkillsConnection(server, async () => {
+          calls += 1
+          return new Response('', { status: 401 })
+        })
+      },
+      () => now
+    )
+
+    expect(await listings.list(HTTP)).toEqual({ status: 'unauthorized' })
+    now = 10_000_000_000
+    expect(await listings.list(HTTP)).toEqual({ status: 'unauthorized' })
+    expect(calls).toBe(1)
+
+    listings.invalidateServer(HTTP.name)
+    expect(await listings.list(HTTP)).toEqual({ status: 'unauthorized' })
+    expect(calls).toBe(2)
+  })
 })
