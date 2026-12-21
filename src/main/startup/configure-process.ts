@@ -11,6 +11,7 @@ import { getMainE2EConfig } from './testing/e2e-config'
 import { DISABLED_CHROMIUM_FEATURES } from './chromium-policy/disabled-chromium-features'
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { checkServeUserDataPath } from './serve-launch/serve-user-data-path-guard'
+import { migrateOrcaDataToQuiboUserData } from './quibo-orca-data-migration'
 import { stampRuntimeSourceEnv } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { hasSingleI915Gpu } from './linux-display/single-i915-gpu'
 import { isCurrentLinuxWaylandSession } from './linux-display/current-linux-wayland-session'
@@ -246,6 +247,8 @@ export function configureOrcaUserDataPathEnv(): void {
   if (serveProfileRefusal) {
     throw new Error(serveProfileRefusal)
   }
+  // Why: runs before any Quibo state is written so the copy never overwrites fresh files.
+  migrateOrcaDataToQuiboUserData({ appDataPath: app.getPath('appData'), userDataPath })
   // Canonicalize stale inherited profile overrides before CLI modules derive runtime-home paths.
   process.env.ORCA_USER_DATA_PATH = userDataPath
   // An Orca launched from another Orca terminal must own its CLI children.
