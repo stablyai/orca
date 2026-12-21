@@ -156,9 +156,11 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
       string,
       {
         snapshot?: boolean
+        previousSnapshot?: boolean
         divergent?: boolean
         pending?: boolean
         uncertain?: boolean
+        unsent?: boolean
         pairingRevision?: number
       }
     >

@@ -215,6 +215,66 @@ describe('ChatNamingSetting host scope', () => {
     expect(rpcCallMock).not.toHaveBeenCalled()
   })
 
+  it('shows a not-sent naming change separately from an unconfirmed update', async () => {
+    rpcCallMock.mockResolvedValue({ settings: { nativeChatAutoName: true } })
+    Reflect.set(window, 'api', {
+      runtimeEnvironments: { reconcileChatNamingPush: vi.fn(async () => {}) }
+    })
+
+    render(
+      <ChatNamingSetting
+        settings={{
+          ...baseSettings(),
+          remoteHostChatNamingPushState: {
+            'ssh-berlin': { snapshot: true, unsent: true, pairingRevision: 7 }
+          }
+        }}
+        updateSettings={vi.fn()}
+        writeSourceControlAiSettings={async () => {}}
+        hostScope={{
+          target: { kind: 'environment', environmentId: 'ssh-berlin' },
+          available: true
+        }}
+        forceVisible
+      />
+    )
+
+    expect(await screen.findByText('Naming change not sent')).toBeDefined()
+    expect(
+      screen.getByText(/still has its previous setting\. Resync tries sending the change again/)
+    ).toBeDefined()
+    expect(screen.queryByText('Naming sync paused')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Resync now' })).toBeDefined()
+  })
+
+  it('shows the unconfirmed-update row when a host is both unsent and uncertain', async () => {
+    rpcCallMock.mockResolvedValue({ settings: { nativeChatAutoName: true } })
+    Reflect.set(window, 'api', {
+      runtimeEnvironments: { reconcileChatNamingPush: vi.fn(async () => {}) }
+    })
+
+    render(
+      <ChatNamingSetting
+        settings={{
+          ...baseSettings(),
+          remoteHostChatNamingPushState: {
+            'ssh-berlin': { snapshot: true, unsent: true, uncertain: true, pairingRevision: 7 }
+          }
+        }}
+        updateSettings={vi.fn()}
+        writeSourceControlAiSettings={async () => {}}
+        hostScope={{
+          target: { kind: 'environment', environmentId: 'ssh-berlin' },
+          available: true
+        }}
+        forceVisible
+      />
+    )
+
+    expect(await screen.findByText('Naming sync paused')).toBeDefined()
+    expect(screen.queryByText('Naming change not sent')).toBeNull()
+  })
+
   it('updates local settings and shows local naming recipe controls when scoped to this machine', () => {
     const updateLocalSettings = vi.fn()
 

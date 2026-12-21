@@ -337,7 +337,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     await host.pushWith(after)()
     expect(host.call).not.toHaveBeenCalled()
     expect(serializeRemoteRuntimeHostChatNamingPushState(after)).toEqual({
-      'remote-restart-per-host-false': { snapshot: false, divergent: true }
+      'remote-restart-per-host-false': { snapshot: false, divergent: true, uncertain: true }
     })
 
     const revived = createRemoteRuntimeHostChatNamingPushState(
@@ -452,7 +452,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     await host.pushWith(after)()
     expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: true })
     expect(serializeRemoteRuntimeHostChatNamingPushState(after)).toEqual({
-      'remote-timeout-applied': { snapshot: true }
+      'remote-timeout-applied': { snapshot: true, previousSnapshot: false }
     })
     warn.mockRestore()
   })
@@ -473,7 +473,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
       antigravityChatNaming: true
     })
     expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
-      'remote-timeout-not-applied': { snapshot: true }
+      'remote-timeout-not-applied': { snapshot: true, previousSnapshot: false }
     })
     warn.mockRestore()
   })
@@ -551,8 +551,10 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     )
 
     expect(call).not.toHaveBeenCalled()
-    // No update was sent, so no intent may linger for a later retry to mistake for one.
-    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({})
+    // No update was sent, so no intent may linger; the unsent change is surfaced for retry instead.
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-unpersisted': { unsent: true }
+    })
     expect(warn).toHaveBeenCalledWith(
       '[remote-hosts] Could not copy chat naming to remote-unpersisted:',
       expect.any(Error)
@@ -736,7 +738,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     )
     expect(call).not.toHaveBeenCalled()
     expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
-      'remote-ack-flush': { snapshot: true }
+      'remote-ack-flush': { snapshot: true, previousSnapshot: false }
     })
     warn.mockRestore()
   })
@@ -762,7 +764,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     )
     expect(host.call).not.toHaveBeenCalled()
     expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
-      'remote-reconcile-accept': { snapshot: true }
+      'remote-reconcile-accept': { snapshot: true, previousSnapshot: false }
     })
 
     host.setDesktop(false)
@@ -792,7 +794,7 @@ describe('pushRemoteRuntimeHostChatNaming', () => {
     )
     expect(host.call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: true })
     expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
-      'remote-reconcile-resume': { snapshot: true }
+      'remote-reconcile-resume': { snapshot: true, previousSnapshot: false }
     })
     warn.mockRestore()
   })

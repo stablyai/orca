@@ -1163,6 +1163,8 @@
         "resyncFailed": "Could not resync chat naming.",
         "uncertainLabel": "Naming sync paused",
         "uncertainDescription": "The last Antigravity naming update to {{host}} was not confirmed, so this computer is not overwriting its setting. Resync re-reads the host: this computer then keeps the host value or resumes pushing.",
+        "unsentLabel": "Naming change not sent",
+        "unsentDescription": "This computer could not save the Antigravity naming change for {{host}} before sending it, so {{host}} still has its previous setting. Resync tries sending the change again.",
         "resync": "Resync now"
       },
       "providers": {

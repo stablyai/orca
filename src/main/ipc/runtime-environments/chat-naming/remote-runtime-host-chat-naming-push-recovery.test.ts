@@ -49,7 +49,9 @@ describe('chat naming push recovery and pairing binding', () => {
       )
 
     await push()
-    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({})
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-pre-rpc-flush': { unsent: true }
+    })
 
     hostValue = true // independent per-host edit to the target that never became durable
     canPersist = true
@@ -160,7 +162,7 @@ describe('chat naming push recovery and pairing binding', () => {
 
     expect(call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: true })
     expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
-      'remote-repaired-divergent': { snapshot: true, pairingRevision: 2 }
+      'remote-repaired-divergent': { snapshot: true, previousSnapshot: false, pairingRevision: 2 }
     })
   })
 
@@ -221,7 +223,7 @@ describe('chat naming push recovery and pairing binding', () => {
     expect(serializeRemoteRuntimeHostChatNamingPushState(restarted)).toEqual(persisted)
     await reconcileRemoteRuntimeHostChatNamingPush(push, read, restarted)
     expect(serializeRemoteRuntimeHostChatNamingPushState(restarted)).toEqual({
-      host: { snapshot: true, divergent: true, pairingRevision: 3 }
+      host: { snapshot: true, previousSnapshot: false, divergent: true, pairingRevision: 3 }
     })
   })
 
@@ -508,7 +510,10 @@ describe('chat naming push recovery and pairing binding', () => {
       }
     }
     await reconcile()
-    expect(durable).toEqual({ a: { snapshot: true }, b: { snapshot: true } })
+    expect(durable).toEqual({
+      a: { snapshot: true, previousSnapshot: false },
+      b: { snapshot: true }
+    })
   })
 
   it('retries when another host publishes and rolls back during settlement', async () => {
@@ -530,7 +535,7 @@ describe('chat naming push recovery and pairing binding', () => {
       }
     }
     await reconcile()
-    expect(durable).toEqual({ a: { snapshot: true } })
+    expect(durable).toEqual({ a: { snapshot: true, previousSnapshot: false } })
   })
 
   it('sends only the newer value when a push is superseded during its intent flush', async () => {
@@ -605,5 +610,169 @@ describe('chat naming push recovery and pairing binding', () => {
     expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
       a: { snapshot: false, uncertain: true }
     })
+  })
+
+  it('pauses a host that returns to the pre-push value after an acknowledged flip, until resync', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let hostValue = true
+    let desktop = true
+    const call = vi.fn(async (_method: string, params: unknown) => {
+      hostValue = namingTarget(params)
+      return { id: 'push', ok: true as const, result: {}, _meta: { runtimeId: 'remote-rollback' } }
+    })
+    const pushWith = (forState: ReturnType<typeof createRemoteRuntimeHostChatNamingPushState>) =>
+      pushRemoteRuntimeHostChatNaming(
+        {
+          environmentId: 'remote-rollback',
+          call,
+          readHostNaming: async () => hostValue,
+          hostSupports: async () => 'supported' as const
+        },
+        () => ({ antigravityChatNaming: desktop }),
+        [],
+        forState
+      )
+    const before = createRemoteRuntimeHostChatNamingPushState({
+      'remote-rollback': { snapshot: true }
+    })
+    desktop = false
+    await pushWith(before)
+    expect(serializeRemoteRuntimeHostChatNamingPushState(before)).toEqual({
+      'remote-rollback': { snapshot: false, previousSnapshot: true }
+    })
+
+    // The host restarts from its older saved value; this desktop also restarts.
+    const after = createRemoteRuntimeHostChatNamingPushState(
+      serializeRemoteRuntimeHostChatNamingPushState(before)
+    )
+    hostValue = true
+    call.mockClear()
+    await pushWith(after)
+    expect(call).not.toHaveBeenCalled()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(after)).toEqual({
+      'remote-rollback': { snapshot: true, divergent: true, uncertain: true }
+    })
+
+    await reconcileRemoteRuntimeHostChatNamingPush(
+      {
+        environmentId: 'remote-rollback',
+        call,
+        readHostNaming: async () => hostValue,
+        hostSupports: async () => 'supported' as const
+      },
+      () => ({ antigravityChatNaming: desktop }),
+      after
+    )
+    // Resync acknowledges the pause by accepting the host value; it never overwrites a divergent host.
+    expect(call).not.toHaveBeenCalled()
+    expect(hostValue).toBe(true)
+    expect(serializeRemoteRuntimeHostChatNamingPushState(after)).toEqual({
+      'remote-rollback': { snapshot: true, divergent: true }
+    })
+    warn.mockRestore()
+  })
+
+  it('surfaces an unsent desktop opt-out separately from an uncertain outcome, and resync sends it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let hostValue = true
+    let canPersist = false
+    const call = vi.fn(async (_method: string, params: unknown) => {
+      hostValue = namingTarget(params)
+      return { id: 'push', ok: true as const, result: {}, _meta: { runtimeId: 'remote-unsent' } }
+    })
+    const state = createRemoteRuntimeHostChatNamingPushState({
+      'remote-unsent': { snapshot: true }
+    })
+    state.persist = async () => {
+      if (!canPersist) {
+        throw new Error('intent refused')
+      }
+    }
+    const push = {
+      environmentId: 'remote-unsent',
+      call,
+      readHostNaming: async () => hostValue,
+      hostSupports: async () => 'supported' as const
+    }
+    const read = () => ({ antigravityChatNaming: false })
+
+    await pushRemoteRuntimeHostChatNaming(push, read, [], state)
+    expect(call).not.toHaveBeenCalled()
+    expect(state.uncertainHosts.has('remote-unsent')).toBe(false)
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-unsent': { snapshot: true, unsent: true }
+    })
+
+    // The unsent marker survives a restart of this desktop's journal.
+    const restarted = createRemoteRuntimeHostChatNamingPushState(
+      serializeRemoteRuntimeHostChatNamingPushState(state)
+    )
+    expect(restarted.unsentHosts.has('remote-unsent')).toBe(true)
+    expect(serializeRemoteRuntimeHostChatNamingPushState(restarted)).toEqual({
+      'remote-unsent': { snapshot: true, unsent: true }
+    })
+
+    canPersist = true
+    await reconcileRemoteRuntimeHostChatNamingPush(push, read, restarted)
+    expect(call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: false })
+    expect(hostValue).toBe(false)
+    expect(serializeRemoteRuntimeHostChatNamingPushState(restarted)).toEqual({
+      'remote-unsent': { snapshot: false, previousSnapshot: true }
+    })
+    warn.mockRestore()
+  })
+
+  it('pauses a pending-intent host read at the pre-flip value instead of settling it as an edit', async () => {
+    const call = vi.fn(async () => ({
+      id: 'push',
+      ok: true as const,
+      result: {},
+      _meta: { runtimeId: 'remote-pending-rollback' }
+    }))
+    const state = createRemoteRuntimeHostChatNamingPushState({
+      'remote-pending-rollback': { snapshot: false, previousSnapshot: true, pending: false }
+    })
+    await pushRemoteRuntimeHostChatNaming(
+      {
+        environmentId: 'remote-pending-rollback',
+        call,
+        readHostNaming: async () => true,
+        hostSupports: async () => 'supported' as const
+      },
+      () => ({ antigravityChatNaming: true }),
+      [],
+      state
+    )
+    expect(call).not.toHaveBeenCalled()
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-pending-rollback': { snapshot: true, divergent: true, uncertain: true }
+    })
+  })
+
+  it('pauses when the host reads back at the pre-push value right after an acknowledged flip', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const call = vi.fn(async () => ({
+      id: 'push',
+      ok: true as const,
+      result: {},
+      _meta: { runtimeId: 'remote-readback-rollback' }
+    }))
+    const state = createRemoteRuntimeHostChatNamingPushState()
+    await pushRemoteRuntimeHostChatNaming(
+      {
+        environmentId: 'remote-readback-rollback',
+        call,
+        readHostNaming: async () => false,
+        hostSupports: async () => 'supported' as const
+      },
+      () => ({ antigravityChatNaming: true }),
+      [],
+      state
+    )
+    expect(call).toHaveBeenCalledWith('settings.update', { antigravityChatNaming: true })
+    expect(serializeRemoteRuntimeHostChatNamingPushState(state)).toEqual({
+      'remote-readback-rollback': { snapshot: false, divergent: true, uncertain: true }
+    })
+    warn.mockRestore()
   })
 })

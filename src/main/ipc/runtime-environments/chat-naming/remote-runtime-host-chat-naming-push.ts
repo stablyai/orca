@@ -66,13 +66,31 @@ function recordSnapshot(
   state.onChange?.()
 }
 
+function clearUnsent(state: RemoteRuntimeHostChatNamingPushState, environmentId: string): void {
+  if (state.unsentHosts.delete(environmentId)) {
+    state.onChange?.()
+  }
+}
+
+/**
+ * Returns true when the host value is the one before our last flipping settlement: the host
+ * may have rolled back an acknowledged but unsaved update, which no read can tell from an edit.
+ * Checking previousSnapshot before deleting it, then pausing keeps Resync available for that case.
+ */
 function adoptDivergent(
   state: RemoteRuntimeHostChatNamingPushState,
   environmentId: string,
   hostValue: boolean
-): void {
+): boolean {
+  const rollbackSuspect = state.previousSnapshots.get(environmentId) === hostValue
+  state.previousSnapshots.delete(environmentId)
   state.divergentHosts.add(environmentId)
   recordSnapshot(state, environmentId, hostValue)
+  clearUnsent(state, environmentId)
+  if (rollbackSuspect) {
+    markUncertain(state, environmentId)
+  }
+  return rollbackSuspect
 }
 
 function recordPending(
@@ -81,6 +99,7 @@ function recordPending(
   target: boolean
 ): void {
   state.pendingIntents.set(environmentId, target)
+  state.unsentHosts.delete(environmentId)
   state.onChange?.()
 }
 
@@ -98,6 +117,17 @@ function markUncertain(state: RemoteRuntimeHostChatNamingPushState, environmentI
 function clearUncertain(state: RemoteRuntimeHostChatNamingPushState, environmentId: string): void {
   if (state.uncertainHosts.delete(environmentId)) {
     state.onChange?.()
+  }
+}
+
+function clearPendingAfterDivergence(
+  state: RemoteRuntimeHostChatNamingPushState,
+  environmentId: string,
+  rollbackSuspect: boolean
+): void {
+  clearPending(state, environmentId)
+  if (!rollbackSuspect) {
+    clearUncertain(state, environmentId)
   }
 }
 
@@ -158,15 +188,13 @@ function createPushAttempt(
         markUncertain(state, push.environmentId)
         return
       }
-      adoptDivergent(state, push.environmentId, hostValue)
-      clearPending(state, push.environmentId)
-      clearUncertain(state, push.environmentId)
+      const rollbackSuspect = adoptDivergent(state, push.environmentId, hostValue)
+      clearPendingAfterDivergence(state, push.environmentId, rollbackSuspect)
       return
     }
     if (isDivergent(state, push.environmentId, hostValue)) {
-      adoptDivergent(state, push.environmentId, hostValue)
-      clearPending(state, push.environmentId)
-      clearUncertain(state, push.environmentId)
+      const rollbackSuspect = adoptDivergent(state, push.environmentId, hostValue)
+      clearPendingAfterDivergence(state, push.environmentId, rollbackSuspect)
       return
     }
     // settings.update has no conditional/revision write, so re-read right before sending and
@@ -175,13 +203,14 @@ function createPushAttempt(
     // only later mismatches are detected. No atomicity is claimed for that narrow window.
     const recheck = await readKnownHostValue(push)
     if (recheck !== hostValue) {
+      let rollbackSuspect = false
       if (isDivergent(state, push.environmentId, recheck)) {
-        adoptDivergent(state, push.environmentId, recheck)
+        rollbackSuspect = adoptDivergent(state, push.environmentId, recheck)
       } else {
         recordSnapshot(state, push.environmentId, recheck)
+        clearUnsent(state, push.environmentId)
       }
-      clearPending(state, push.environmentId)
-      clearUncertain(state, push.environmentId)
+      clearPendingAfterDivergence(state, push.environmentId, rollbackSuspect)
       return
     }
     const antigravityChatNaming = readNaming().antigravityChatNaming
@@ -202,6 +231,11 @@ function createPushAttempt(
         hostStateMatches(state, push.environmentId, stagedPending)
       ) {
         restoreHostState(state, push.environmentId, beforePending)
+        // Nothing reached the host; surface a retry unless the restored row already pauses sync.
+        if (!beforePending.uncertain && beforePending.pending === undefined) {
+          state.unsentHosts.add(push.environmentId)
+          state.onChange?.()
+        }
       }
       throw error
     }
@@ -229,7 +263,7 @@ function createPushAttempt(
     }
     const beforeSettlement = captureHostState(state, push.environmentId)
     try {
-      await settleHostState(state, push.environmentId, antigravityChatNaming, false)
+      await settleHostState(state, push.environmentId, antigravityChatNaming, false, false, agreed)
     } catch (error) {
       if (
         state.isCurrent?.() !== false &&
@@ -273,6 +307,8 @@ export function pushRemoteRuntimeHostChatNaming(
  * pending target is accepted as agreed (the host value is kept, never overwritten); any other
  * host value is a divergent per-host edit and is adopted sticky. Nothing here confirms a
  * timed-out push by value equality alone — only this deliberate action settles the ambiguity.
+ * A divergent host paused as a possible rollback of an acknowledged update settles here too:
+ * it is accepted as settled, never overwritten by the resumed push.
  */
 export function reconcileRemoteRuntimeHostChatNamingPush(
   push: RemoteRuntimeHostChatNamingPush,
@@ -286,12 +322,14 @@ export function reconcileRemoteRuntimeHostChatNamingPush(
       throw new Error('Select a connected remote host to resync chat naming.')
     }
     bindPushStateToPairing(state, environmentId, push.pairingRevision)
-    if (state.divergentHosts.has(environmentId)) {
-      return
-    }
     const pending = state.pendingIntents.get(environmentId)
     const uncertain = state.uncertainHosts.has(environmentId)
-    if (pending === undefined && !uncertain) {
+    const divergent = state.divergentHosts.has(environmentId)
+    const unsent = state.unsentHosts.has(environmentId)
+    if (divergent && !uncertain && !unsent) {
+      return
+    }
+    if (pending === undefined && !uncertain && !divergent) {
       return createPushAttempt(push, readNaming, state)()
     }
     const verdict = await push.hostSupports(HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY)
@@ -307,10 +345,11 @@ export function reconcileRemoteRuntimeHostChatNamingPush(
       state,
       environmentId,
       hostValue === agreed ? state.snapshots.get(environmentId) : hostValue,
-      hostValue !== agreed && hostValue !== pending,
-      hostValue === agreed
+      divergent || (hostValue !== agreed && hostValue !== pending),
+      hostValue === agreed && !divergent,
+      agreed
     )
-    if (hostValue === agreed) {
+    if (hostValue === agreed && !divergent) {
       await createPushAttempt(push, readNaming, state, true)()
     }
   })
