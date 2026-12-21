@@ -97,6 +97,30 @@ async function resolveAccess(
 
 const UNMAPPED = 'No Notion database is mapped. Choose one in Settings.'
 
+/** Title search and the mapping's assignee filter, combined when both apply. */
+export function notionTaskFilter(
+  source: NotionTaskSource,
+  query: string | undefined
+): { filter?: Record<string, unknown> } {
+  const parts: Record<string, unknown>[] = []
+  if (query) {
+    // 'title' is the fixed id of every database's title property.
+    parts.push({ property: 'title', title: { contains: query } })
+  }
+  const userIds = source.assigneePropertyId ? (source.assigneeUserIds ?? []) : []
+  if (userIds.length > 0) {
+    const byUser = userIds.map((id) => ({
+      property: source.assigneePropertyId,
+      people: { contains: id }
+    }))
+    parts.push(byUser.length === 1 ? byUser[0] : { or: byUser })
+  }
+  if (parts.length === 0) {
+    return {}
+  }
+  return { filter: parts.length === 1 ? parts[0] : { and: parts } }
+}
+
 export async function listTasks(args: NotionListTasksArgs): Promise<NotionListTasksResult> {
   try {
     const { token, source } = await resolveAccess(args.repoId)
@@ -113,7 +137,7 @@ export async function listTasks(args: NotionListTasksArgs): Promise<NotionListTa
           page_size: NOTION_TASK_PAGE_SIZE,
           sorts: [{ timestamp: 'last_edited_time', direction: 'descending' }],
           // 'title' is the fixed id of every database's title property.
-          ...(query ? { filter: { property: 'title', title: { contains: query } } } : {}),
+          ...notionTaskFilter(source, query),
           ...(args.cursor ? { start_cursor: args.cursor } : {})
         }
       }

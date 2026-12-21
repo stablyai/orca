@@ -9,6 +9,8 @@ export type NotionTaskSource = {
   statusPropertyId: string | null
   assigneePropertyId: string | null
   priorityPropertyId: string | null
+  /** Only tasks whose assignee (people) property contains one of these Notion user ids; empty means all. */
+  assigneeUserIds?: string[]
   /** Keyed by status option id, so renaming an option in Notion keeps its bucket. */
   statusBuckets: Record<string, NotionStatusBucket>
 }
@@ -74,6 +76,13 @@ function isStatusBucket(value: unknown): value is NotionStatusBucket {
 }
 
 /** Null means cleared and undefined means invalid. */
+function assigneeUserIdsOf(value: unknown): { assigneeUserIds?: string[] } {
+  const ids = Array.isArray(value)
+    ? value.filter((id): id is string => typeof id === 'string' && isNotionObjectId(id))
+    : []
+  return ids.length > 0 ? { assigneeUserIds: ids } : {}
+}
+
 export function normalizeNotionTaskSource(value: unknown): NotionTaskSource | null | undefined {
   if (value === null) {
     return null
@@ -97,6 +106,7 @@ export function normalizeNotionTaskSource(value: unknown): NotionTaskSource | nu
     statusPropertyId,
     assigneePropertyId: optionalId(value.assigneePropertyId),
     priorityPropertyId: optionalId(value.priorityPropertyId),
+    ...assigneeUserIdsOf(value.assigneeUserIds),
     statusBuckets: Object.fromEntries(
       buckets.filter((entry): entry is [string, NotionStatusBucket] => isStatusBucket(entry[1]))
     )

@@ -75,3 +75,34 @@ describe('Notion task detail', () => {
     expect(api.requests).toHaveLength(10)
   })
 })
+
+describe('notionTaskFilter', () => {
+  const base = {
+    dataSourceId: '2efbd3bd-193b-80c5-8fed-000b400e4cd8',
+    dataSourceName: 'Engineering Tasks',
+    statusPropertyId: null,
+    assigneePropertyId: 'ONTd',
+    priorityPropertyId: null,
+    statusBuckets: {}
+  }
+  const omar = '176d872b-594c-8182-b23b-0002b022c95d'
+  it('adds no filter without query or assignees', async () => {
+    const { notionTaskFilter } = await import('./tasks')
+    expect(notionTaskFilter(base, undefined)).toEqual({})
+  })
+  it('filters by assignee and combines with the title query', async () => {
+    const { notionTaskFilter } = await import('./tasks')
+    const source = { ...base, assigneeUserIds: [omar] }
+    expect(notionTaskFilter(source, undefined)).toEqual({
+      filter: { property: 'ONTd', people: { contains: omar } }
+    })
+    expect(notionTaskFilter(source, 'pay')).toEqual({
+      filter: {
+        and: [
+          { property: 'title', title: { contains: 'pay' } },
+          { property: 'ONTd', people: { contains: omar } }
+        ]
+      }
+    })
+  })
+})
