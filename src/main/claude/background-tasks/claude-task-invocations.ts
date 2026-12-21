@@ -20,6 +20,8 @@ export type ClaudeTaskInvocation = {
   subagent?: boolean
   monitor: boolean
   ended?: { status: string; toolUseId?: string }
+  /** A confirmed wake can reopen a run after its launcher was notified. */
+  notified?: true
   /** Only accepted current evidence proves an alias is historical after replacement. */
   observed: boolean
 }
@@ -104,7 +106,9 @@ export class ClaudeTaskInvocations {
           !invocation.forkedCommand && (frame.ambient === true || frame.skip_transcript === true)
         invocation.monitor ||= run !== undefined && this.isMonitorCall?.(run) === true
         if (start && acceptsStart) {
-          invocation.subagent ||= agentStart
+          if (agentStart || frame.task_type != null) {
+            invocation.subagent ||= agentStart
+          }
           invocation.ended = undefined
         }
       }
@@ -112,11 +116,13 @@ export class ClaudeTaskInvocations {
         if (
           !selection.current &&
           invocation.observed &&
+          !invocation.notified &&
           !invocation.ended &&
           !invocation.excluded
         ) {
           selection.earlierEnding = true
         }
+        invocation.notified = true
         invocation.ended = { status: String(frame.status), toolUseId: invocation.toolUseId }
       }
       if (invocation.toolUseId) {
