@@ -1,5 +1,8 @@
 import { CodexAccountRegistration } from '../../account-management/codex-account-registration'
-import { codexAuthEpochForHome } from '../../../codex/structured/launch/codex-auth-epoch'
+import {
+  codexAuthEpochForHome,
+  codexAuthIdentityCurrent
+} from '../../../codex/structured/launch/codex-auth-epoch'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { chmodSync, rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -103,6 +106,7 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
           managedHomes: {
             importAuthFromHome: async () => {
               expect(codexAuthEpochForHome(a)).toBe(1)
+              expect(codexAuthIdentityCurrent(a, 1)).toBe(false)
               expect(() => assertHome(a)).toThrow('synthetic identity fence')
             }
           }
@@ -116,6 +120,8 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
         }
       ]
     )
+    expect(codexAuthEpochForHome(a)).toBe(2)
+    expect(codexAuthIdentityCurrent(a, 1)).toBe(false)
   })
 
   it('resolves polled rate-limit, inactive, and status homes asynchronously without sync verdict calls', async () => {

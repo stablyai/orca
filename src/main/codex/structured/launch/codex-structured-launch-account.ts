@@ -15,7 +15,7 @@ import type {
   CodexLaunchAccountBinding
 } from '../../app-server/codex-app-server-connection-types'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import { codexAuthEpochForHome } from './codex-auth-epoch'
+import { codexAuthEpochForHome, codexAuthIdentityCurrent } from './codex-auth-epoch'
 import {
   bindReplayAccountIdentity,
   replayAccountIdentityCurrent
@@ -109,9 +109,8 @@ export function codexReplayAccount(launch: {
 }): AgentSessionAccountHome {
   const path = launch.codexHome || launch.env?.CODEX_HOME || getSystemCodexHomePath()
   const epoch = codexAuthEpochForHome(path)
-  return bindReplayAccountIdentity(
-    agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path),
-    () => codexAuthEpochForHome(path) === epoch
+  return bindReplayAccountIdentity(agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path), () =>
+    codexAuthIdentityCurrent(path, epoch)
   )
 }
 
