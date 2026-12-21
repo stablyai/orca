@@ -1,6 +1,6 @@
 # Phase 2 design: Slack Socket Mode ingress in quibo-engine
 
-> **Status: planning design doc only.** Do not create a Slack app or external accounts without Omar's explicit action.
+> **Status: implemented behind feature flag (\`QUIBO_SLACK_SOCKET_MODE=1\`, merged in PR #425).** Disabled by default with no tokens; awaits Omar creating the Slack app and providing \`SLACK_APP_TOKEN\` + \`SLACK_BOT_TOKEN\`.
 
 ## Why
 

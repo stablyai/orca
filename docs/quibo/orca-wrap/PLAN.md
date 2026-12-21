@@ -21,8 +21,8 @@ flowchart LR
 | ID (proposed) | Goal | Paths | Acceptance check | Estimate | Depends on |
 |---|---|---|---|---|---|
 | Q-402 | Cloud-relay spike: verify running Orca Bots & `orcad` over Tailscale without Orca cloud | `docs/quibo/orca-wrap/CLOUD-RELAY-SPIKE.md` | Written findings with code paths and Slack Socket Mode vs `connector-cloud` options (**done**) | 0.5 d | — |
-| Q-403 | Create thin RPC adapter + org-to-profile registry + least-privilege RBAC guard in `quibo-engine` | `src/packages/quibo-engine/src/orca-adapter/` | Typed adapter covers bots, automations, workspaces, agent-launch, accounts, orchestration; default-deny RBAC enforced | 1.5 d | Q-402 |
-| Q-404 | Add contract & isolation tests (Org A cannot see/act on Org B's bots or automations; RBAC blocks unprivileged callers) | `src/packages/quibo-engine/src/orca-adapter/*.test.ts` | `pnpm test` passes in CI and guards `upstream/main` syncs | 0.5 d | Q-403 |
+| Q-403 (done, PR #398) | Create thin RPC adapter + org-to-profile registry + least-privilege RBAC guard in `quibo-engine` | `src/packages/quibo-engine/src/orca-adapter/` | Typed adapter covers bots, automations, workspaces, agent-launch, accounts, orchestration; default-deny RBAC enforced | 1.5 d | Q-402 |
+| Q-404 (done, PR #398) | Add contract & isolation tests (Org A cannot see/act on Org B's bots or automations; RBAC blocks unprivileged callers) | `src/packages/quibo-engine/src/orca-adapter/*.test.ts` | `pnpm test` passes in CI and guards `upstream/main` syncs | 0.5 d | Q-403 |
 | Q-405 | Run `orcad` headless as a `launchd` service per profile on the Mac mini pinned to Tailscale | `src/main/orcad/host-runtime/orcad-runtime-rpc.ts`, `docs/quibo/ENGINE-SETUP.md` | WebSocket RPC answers on `100.110.82.11` with no Electron open; 0 Orca core edits | 1 d | Q-400, Q-403 |
 | Q-406 | Wire `quibo-engine` dispatcher/runner + `agent-hooks` to execute tickets via the adapter | `src/packages/quibo-engine/src/dispatcher/`, `src/packages/quibo-engine/src/runner/` | Canary `ET-99xx` creates worktree, runs agent via `orcad`, updates state via `agent-hooks` in < 2 s | 1.5 d | Q-405 |
 
@@ -32,9 +32,9 @@ flowchart LR
 
 | ID (proposed) | Goal | Paths | Acceptance check | Estimate | Depends on |
 |---|---|---|---|---|---|
-| Q-407 | Configure isolated Orca profiles `lh-prod` (LH Lead Bot + LH Claude) and `qb-personal` | `src/main/orca-profiles/`, `src/packages/quibo-engine/src/org-config/` | LH and QB bots, automations, memory and Claude accounts stay strictly isolated | 1 d | Q-406 |
-| Q-408 | Layer per-org usage limits & Postgres ticket budgets on top of Orca's quota auto-switch | `src/packages/quibo-engine/src/budget/`, `orca-adapter/accounts.ts` | Chores pause at 85% weekly quota; Omar notified at 90%; per-ticket caps enforced | 1 d | Q-407 |
-| Q-409 | Wire Notion task trigger (30 s) and GitHub PR/CI ingress in `quibo-engine` (GitHub App / `gh` + Tailscale webhook endpoint — no Orca Cloud) | `src/packages/quibo/src/tickets/notion-sync.ts`, `src/packages/quibo-engine/src/reconciler/` | Green CI starts tester/review in < 5 s; Notion status written back; Orca stays signed out of Orca Cloud | 1.5 d | Q-407 |
+| Q-407 (engine done, PR #421) | Configure isolated Orca profiles `lh-prod` (LH Lead Bot + LH Claude) and `qb-personal` | `src/main/orca-profiles/`, `src/packages/quibo-engine/src/org-config/` | LH and QB bots, automations, memory and Claude accounts stay strictly isolated | 1 d | Q-406 |
+| Q-408 (engine done, PR #421) | Layer per-org usage limits & Postgres ticket budgets on top of Orca's quota auto-switch | `src/packages/quibo-engine/src/budget/`, `orca-adapter/accounts.ts` | Chores pause at 85% weekly quota; Omar notified at 90%; per-ticket caps enforced | 1 d | Q-407 |
+| Q-409 (Notion trigger done, PR #422) | Wire Notion task trigger (30 s) and GitHub PR/CI ingress in `quibo-engine` (GitHub App / `gh` + Tailscale webhook endpoint — no Orca Cloud) | `src/packages/quibo/src/tickets/notion-sync.ts`, `src/packages/quibo-engine/src/reconciler/` | Green CI starts tester/review in < 5 s; Notion status written back; Orca stays signed out of Orca Cloud | 1.5 d | Q-407 |
 | Q-410 | Enable `orcad` agent browser for LH testers and expose `ai-vault-search` next to the KB | `src/main/orcad/browser-providers/`, `src/main/ai-vault-search/` | Tester runs headless E2E in worktree and queries past recipes in < 2 s | 1 d | Q-407 |
 
 ## Phase 3: Quibo UI as Orca plugin + Needs-you Slack routing + E2E (shrunk)
@@ -44,7 +44,7 @@ flowchart LR
 | ID (proposed) | Goal | Paths | Acceptance check | Estimate | Depends on |
 |---|---|---|---|---|---|
 | Q-411 | Package Home (Command Deck), Needs you, Tasks, Fleet Tree and Accounts as a bundled Orca plugin | `src/packages/quibo/src/panels/`, `src/main/plugins/` | `Quibo.app` loads Quibo UI from the plugin with 0 Orca core edits; org rail always visible | 2.5 d | Q-408 |
-| Q-412 | Implement `quibo-engine` Slack Socket Mode ingress (see `SLACK-SOCKET-MODE.md`) mirroring Needs-you gates to `#lh-factory-alerts` with deny-by-default RBAC | `src/packages/quibo-engine/src/slack/`, `src/packages/quibo-engine/src/approvals/` | New gate reaches Slack in < 5 s over Socket Mode (zero Orca Cloud); approving requires Omar's signed RBAC check | 1.5 d | Q-411 |
+| Q-412 (code done behind flag, PR #425) | Implement `quibo-engine` Slack Socket Mode ingress (see `SLACK-SOCKET-MODE.md`) mirroring Needs-you gates to `#lh-factory-alerts` with deny-by-default RBAC | `src/packages/quibo-engine/src/slack/`, `src/packages/quibo-engine/src/approvals/` | New gate reaches Slack in < 5 s over Socket Mode (zero Orca Cloud); approving requires Omar's signed RBAC check | 1.5 d | Q-411 |
 | Q-413 | Full E2E flow test with 3 LH canaries (`feature`, `bugfix`, `chore`) via LH Lead Bot in `lh-prod` | `docs/quibo/VALIDATION-E2E.md` | All 3 types reach merge gate unaided; mini <= 5 workers, free RAM > 30% | 1 d | Q-412 |
 
 ## Phase 4: Multi-machine and mobile
