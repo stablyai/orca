@@ -6,6 +6,7 @@ import {
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
+import { WorkerApprovalPayloadSchema } from '../../../shared/orchestration/approvals/worker-approval-payload'
 import {
   formatMessageReadOnlyTag,
   type OrchestrationMessageSummary as MessageSummary
@@ -136,7 +137,7 @@ function inboxRowView(view: MessageView): MessageView {
     ...rest,
     ...(body
       ? {
-          body: previewBody(body)
+          body: previewBody(body, view)
         }
       : {}),
     ...(ids.length ? { payload: Object.fromEntries(ids) } : {})
@@ -144,9 +145,25 @@ function inboxRowView(view: MessageView): MessageView {
 }
 
 // Code points, not UTF-16 units, so a cut never leaves half of a surrogate pair.
-function previewBody(body: string): string {
-  const characters = Array.from(body)
+function previewBody(body: string, { id, payload }: MessageView): string {
+  // The preview omits the approval payload. Older notices already quote the action.
+  let text = body
+  if (id.startsWith('msg_stop_') && payload && typeof payload === 'object') {
+    const approval = WorkerApprovalPayloadSchema.safeParse(payload.approval)
+    if (approval.success && approval.data.summary.title) {
+      const {
+        state,
+        summary: { title }
+      } = approval.data
+      if (state === 'open' && !body.includes(`: ${title} (requested by the worker's agent;`)) {
+        text = `Requested action (untrusted): ${title}\n${body}`
+      } else if (state !== 'open' && !body.includes(` (${title}).`)) {
+        text = body.replace(/^[^\n]*/, (line) => `${line} Action: ${title}`)
+      }
+    }
+  }
+  const characters = Array.from(text)
   return characters.length > INBOX_BODY_PREVIEW_CHARS
     ? `${characters.slice(0, INBOX_BODY_PREVIEW_CHARS).join('')}… (truncated; --full)`
-    : body
+    : text
 }
