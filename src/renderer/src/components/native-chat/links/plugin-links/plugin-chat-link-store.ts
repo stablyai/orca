@@ -60,7 +60,9 @@ export async function requestPluginChatLink(
 // ---- Which matched texts name something real (`resolve`), batched per link and workspace ----
 
 type Known = 'yes' | 'no' | 'pending'
+/** How long an answer serves new links; a link already drawn keeps its answer while mounted. */
 const RESOLVE_MAX_AGE_MS = 60_000
+const RESOLVE_MAX_RETRIES = 5
 const known = new Map<string, { state: Known; at: number }>()
 const queued = new Map<
   string,
@@ -69,6 +71,8 @@ const queued = new Map<
 const listeners = new Set<() => void>()
 let flushTimer: ReturnType<typeof setTimeout> | undefined
 const failures = new Map<string, number>()
+/** Mounted links per resolve key: a retry asks only for texts someone still shows. */
+const wanted = new Map<string, number>()
 
 type Scope = { pluginKey: string; linkId: string; workspaceId: string | null }
 
@@ -105,7 +109,21 @@ function ask(scope: Scope, texts: readonly string[]): void {
       const failed = (failures.get(key) ?? 0) + 1
       failures.set(key, failed)
       settle(key, texts, () => 'no')
-      setTimeout(() => ask(scope, texts), Math.min(2_000 * 2 ** failed, RESOLVE_MAX_AGE_MS))
+      if (failed > RESOLVE_MAX_RETRIES) {
+        failures.delete(key)
+        return
+      }
+      setTimeout(
+        () => {
+          const shown = texts.filter((text) => wanted.has(`${key}\u0000${text}`))
+          if (shown.length > 0) {
+            ask(scope, shown)
+          } else {
+            failures.delete(key)
+          }
+        },
+        Math.min(2_000 * 2 ** failed, RESOLVE_MAX_AGE_MS)
+      )
     })
 }
 
@@ -152,7 +170,16 @@ export function usePluginChatLinkKnown(
   const key = `${scopeKey({ pluginKey, linkId, workspaceId })}\u0000${text}`
   const state = useSyncExternalStore(subscribe, () => known.get(key)?.state ?? 'pending')
   useEffect(() => {
+    wanted.set(key, (wanted.get(key) ?? 0) + 1)
     request({ pluginKey, linkId, workspaceId }, text)
-  }, [pluginKey, linkId, workspaceId, text])
+    return () => {
+      const left = (wanted.get(key) ?? 1) - 1
+      if (left > 0) {
+        wanted.set(key, left)
+      } else {
+        wanted.delete(key)
+      }
+    }
+  }, [key, pluginKey, linkId, workspaceId, text])
   return state
 }
