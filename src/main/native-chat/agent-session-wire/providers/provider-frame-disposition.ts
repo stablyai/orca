@@ -245,8 +245,10 @@ const PROVIDER_FRAME_CATALOGS: ReadonlyMap<
     'claude',
     (kind, payload) => {
       if (kind === 'message:result') {
-        const subtype = isProviderRecord(payload) ? payload.subtype : undefined
-        return subtype === 'success' ? 'status-chrome' : 'error-surface'
+        const record = isProviderRecord(payload) ? payload : null
+        return record?.subtype === 'success' && record.is_error !== true
+          ? 'status-chrome'
+          : 'error-surface'
       }
       if (isUnmodeledClaudeSystemFrame(kind)) {
         return 'suppressed-benign'
