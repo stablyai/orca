@@ -252,6 +252,7 @@ export async function launchAgentInWebHostTab(args: {
   if (created.outcome.status === 'failed' && receipt?.createUnconfirmed) {
     return { delivered: false, failureNotified: false, outcome: created.outcome }
   }
+  let blindPaste = false
   const canDeliver = (): boolean => !args.isCancelled?.()
   const promptDelivered =
     hasPrompt &&
@@ -259,10 +260,16 @@ export async function launchAgentInWebHostTab(args: {
     (await deliverCreatedWebRuntimeAgentSessionPrompt(created, {
       agent,
       beforePaste: canDeliver,
-      onUnconfirmedDelivery: args.onPromptDeliveryUnconfirmed,
+      onUnconfirmedDelivery: () => {
+        blindPaste = true
+        args.onPromptDeliveryUnconfirmed?.()
+      },
       ...hostedAgentPromptDelivery(startup, prompt, promptDelivery)
     }))
   if (args.isCancelled?.()) {
+    if (receipt && promptDelivered && blindPaste) {
+      onPromptDelivered?.()
+    }
     // A hook can lose permission to press Enter after the draft was already pasted.
     if (
       receipt &&

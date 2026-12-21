@@ -12,6 +12,26 @@ import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import type { SpawnIntent } from '../../../terminal/pty/admission/spawn-admission-contract'
 import type { TerminalOscColorQueryReplyColors } from '../../../terminal/protocol/queries/terminal-osc-color-reply'
 
+// A disconnect can hide a create receipt. A refusal before dispatch has no such marker.
+export function isUnconfirmedAgentCreateFailure({
+  code,
+  data
+}: {
+  code: string
+  data?: unknown
+}): boolean {
+  return (
+    code === 'runtime_timeout' ||
+    code === 'remote_runtime_unavailable' ||
+    code === 'agent_session_operation_unknown' ||
+    (code === 'runtime_manually_disconnected' &&
+      typeof data === 'object' &&
+      data !== null &&
+      'createUnconfirmed' in data &&
+      data.createUnconfirmed === true)
+  )
+}
+
 export const AGENT_SESSION_RPC_ERROR_CODES = [
   'agent_session_identity_required',
   'agent_session_conflict',

@@ -4,10 +4,11 @@ import {
   AGENT_SESSION_TRUST_WORKTREE_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_OPTIONS_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type {
-  AgentLaunchPreferences,
-  AgentPromptDelivery,
-  RuntimeCreateAgentSessionRequest
+import {
+  isUnconfirmedAgentCreateFailure,
+  type AgentLaunchPreferences,
+  type AgentPromptDelivery,
+  type RuntimeCreateAgentSessionRequest
 } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { SessionOptionValue } from '../../../../../../shared/native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -28,15 +29,6 @@ type AgentCreateCall =
   | { method: 'terminal.createAgentSession'; params: RuntimeCreateAgentSessionRequest }
   | { method: 'session.tabs.createTerminal'; params: object }
 
-// A transport failure can arrive as an RPC envelope even after the host accepted the create.
-function isUnconfirmedCreate(code: string): boolean {
-  return (
-    code === 'runtime_timeout' ||
-    code === 'remote_runtime_unavailable' ||
-    code === 'agent_session_operation_unknown'
-  )
-}
-
 export function guardAgentCreate(
   call: ReturnType<typeof captureRuntimeEnvironmentCall>,
   environmentId: string,
@@ -55,7 +47,7 @@ export function guardAgentCreate(
         const response = await call(request)
         if (handoffReceipt) {
           handoffReceipt.createUnconfirmed =
-            !response.ok && isUnconfirmedCreate(response.error.code)
+            !response.ok && isUnconfirmedAgentCreateFailure(response.error)
         }
         return response
       } catch (error) {
@@ -66,7 +58,8 @@ export function guardAgentCreate(
           !(error instanceof Error && error.name === 'AbortError')
         ) {
           handoffReceipt.createUnconfirmed =
-            !(error instanceof RuntimeRpcCallError) || isUnconfirmedCreate(error.code)
+            !(error instanceof RuntimeRpcCallError) ||
+            isUnconfirmedAgentCreateFailure(error.response.error)
         }
         throw error
       }

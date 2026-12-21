@@ -227,6 +227,9 @@ export type UISliceCore = {
     source?: TaskProvider,
     shownProviders?: readonly TaskProvider[]
   ) => TaskProvider | null
+  /** Bumped only by the user's Tasks project pick, so a repo set changed elsewhere is no list act (E9). */
+  taskRepoPickNonce: number
+  recordTaskRepoPick: () => void
   closeTaskPage: () => void
   openActivityPage: () => void
   closeActivityPage: () => void

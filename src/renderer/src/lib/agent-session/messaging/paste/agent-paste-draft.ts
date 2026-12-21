@@ -218,7 +218,8 @@ async function sendBracketedPasteToAgent(args: {
         resolvePasteIngestHostPlatform(remotePtyOwnerMachineForPtyId(ptyId)),
         pastedBytes
       )
-      if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
+      const confirmSubmit = evaluated.confirmSubmit ?? args.beforePaste
+      if (confirmSubmit && !(await confirmSubmit())) {
         return pasted
       }
       const submitted = await write('\r')
@@ -226,7 +227,7 @@ async function sendBracketedPasteToAgent(args: {
       if (submitRetryDelayMs !== undefined) {
         // Some composers render before accepting Enter; retry best-effort without downgrading the first submission verdict.
         await new Promise<void>((resolve) => window.setTimeout(resolve, submitRetryDelayMs))
-        if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
+        if (confirmSubmit && !(await confirmSubmit())) {
           return submitted
         }
         try {

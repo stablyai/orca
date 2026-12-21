@@ -1,4 +1,5 @@
 // A window's call to a paired host, once no share answered it first.
+import { isUnconfirmedAgentCreateFailure } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   manuallyDisconnectedResponse,
   runtimeEnvironmentCallFailure
@@ -156,7 +157,13 @@ export async function callFromWindow(
   }
   observeWslOrcadHostResponse(environment.id, args.method, response)
   recordAnswer?.(environment, args.method, response)
-  return isRuntimeEnvironmentManuallyDisconnected(environment.id)
-    ? manuallyDisconnectedResponse(environment)
-    : response
+  if (!isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+    return response
+  }
+  // A one-shot request can finish after disconnect. Do not expose the stale host's payload.
+  const createUnconfirmed =
+    (args.method === 'terminal.createAgentSession' ||
+      args.method === 'session.tabs.createTerminal') &&
+    (response.ok || isUnconfirmedAgentCreateFailure(response.error))
+  return manuallyDisconnectedResponse(environment, createUnconfirmed)
 }

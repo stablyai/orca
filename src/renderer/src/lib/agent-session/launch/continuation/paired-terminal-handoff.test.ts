@@ -52,6 +52,8 @@ it.each([
   ['available with runtime_timeout', 'unconfirmed', 1],
   ['available with legacy remote_runtime_unavailable', 'unconfirmed', 1],
   ['available with agent_session_operation_unknown', 'unconfirmed', 1],
+  ['available with a masked create', 'unconfirmed', 1],
+  ['available but disconnected before dispatch', false, 0],
   ['available but refused', false, 0],
   ['still available', true, 1]
 ] as const)(
@@ -112,6 +114,12 @@ it.each([
         return { ok: true, result: entry.status }
       }
       if (method === 'terminal.createAgentSession') {
+        if (destination === 'available but disconnected before dispatch') {
+          return {
+            ok: false,
+            error: { code: 'runtime_manually_disconnected', message: 'Disconnected' }
+          }
+        }
         if (destination.includes('legacy') || destination.includes('refused')) {
           const code = destination.includes('legacy') ? 'method_not_found' : 'permission_denied'
           return { ok: false, error: { code, message: code } }
@@ -130,6 +138,16 @@ it.each([
           }
         }
         terminals.add(id)
+        if (destination === 'available with a masked create') {
+          return {
+            ok: false,
+            error: {
+              code: 'runtime_manually_disconnected',
+              message: 'Disconnected',
+              data: { createUnconfirmed: true }
+            }
+          }
+        }
         if (destination === 'lost after creation') {
           available = false
         }
