@@ -1,16 +1,29 @@
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import {
   reportWorkerModelWait,
+  WORKER_MODEL_WAIT_MS,
   WORKER_MODEL_WAIT_FOLLOWUP_MS,
+  WORKER_QUIET_TOOL_WAIT_MS,
   type WorkerModelWaitNotice
 } from './worker-model-wait-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { resolveHostOwnedSetting } from '../../../../../shared/settings/host-owned-settings'
 import type { WorkerInactivitySettings } from '../../../../../shared/orchestration/workers/worker-inactivity-settings'
 
+export type ChatWorkerWaitLimits = { modelWaitMs: number; quietToolWaitMs: number }
+
 export type ChatWorkerModelWaitDeps = WorkerTurnStopReportDeps & {
   isWaitingForQuestion?: (dispatchId: string) => boolean
-  getWaitLimits?: () => { modelWaitMs: number; quietToolWaitMs: number }
+  getWaitLimits?: () => ChatWorkerWaitLimits
+}
+
+export function initialWaitLimit(
+  toolRunning: boolean,
+  limits: ChatWorkerWaitLimits | undefined
+): number {
+  return toolRunning
+    ? (limits?.quietToolWaitMs ?? WORKER_QUIET_TOOL_WAIT_MS)
+    : (limits?.modelWaitMs ?? WORKER_MODEL_WAIT_MS)
 }
 
 export function withWaitLimits(
@@ -51,6 +64,20 @@ export type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
   lastRetry?: string
   earlyWaitingReported: boolean
   quietReported: boolean
+}
+
+export function nextChatWorkerWaitCheck(
+  state: ChatWorkerModelWaitElapsedState,
+  toolName: string | undefined,
+  waitedMs: number
+): number {
+  const untilFollowup = WORKER_MODEL_WAIT_FOLLOWUP_MS - waitedMs
+  return !toolName &&
+    state.turnItemId !== undefined &&
+    state.earlyWaitingReported &&
+    untilFollowup > 0
+    ? Math.min(WORKER_MODEL_WAIT_MS, untilFollowup)
+    : WORKER_MODEL_WAIT_MS
 }
 
 export function reportChatWorkerModelWaitElapsed(
