@@ -2,7 +2,7 @@
 
 Phased, PR-sized task backlog for building **Quibo** (`https://github.com/omarjesusperezortiz/quibo`), a public fork of `stablyai/orca` (MIT, v1.4.214) acting as the control app for Omar's multi-agent software factory (`Learning-Heroes/learning-heroes-ai`).
 
-- **Total tasks:** 118 across 13 phases (0–12), plus Phase 13 (Q-322, Q-330–Q-339) and Phase 14 (Q-340–Q-347)
+- **Total tasks:** 118 across 13 phases (0–12), plus Phase 13 (Q-322, Q-330–Q-339), Phase 14 (Q-340–Q-363) and Phase 15 (Q-364–Q-373)
 - **Usable MVP (~21 Dec):** 26 tasks (`Q-001, Q-002, Q-003, Q-004, Q-005, Q-006, Q-008, Q-012, Q-013, Q-014, Q-015, Q-016, Q-018, Q-022, Q-023, Q-024, Q-025, Q-026, Q-032, Q-033, Q-034, Q-035, Q-036, Q-043, Q-044, Q-045`)
 - **Autonomous tasks:** 110
 - **Tasks needing Omar:** 8 (`Q-004, Q-027, Q-058, Q-086, Q-093, Q-094, Q-103, Q-118`)
@@ -330,18 +330,51 @@ Merged PRs: Q-336 #318, Q-338 #319, Q-335 #320, Q-337 #321, Q-339 #322.
 
 ## Phase 14 — Quibo Self-Build Backlog
 
-Quibo self-build tickets, managed natively in the Quibo engine. Titles and sizing are pending definition.
+Quibo self-build tickets, managed natively in the Quibo engine. Titles come from the engine; Q-361 and Q-363 may still be in flight.
 
-| ID    | Task | Done when | Depends on | Size |
-| ----- | ---- | --------- | ---------- | ---- |
-| Q-340 | TBD  | TBD       | TBD        | TBD  |
-| Q-341 | TBD  | TBD       | TBD        | TBD  |
-| Q-342 | TBD  | TBD       | TBD        | TBD  |
-| Q-343 | TBD  | TBD       | TBD        | TBD  |
-| Q-344 | TBD  | TBD       | TBD        | TBD  |
-| Q-345 | TBD  | TBD       | TBD        | TBD  |
-| Q-346 | TBD  | TBD       | TBD        | TBD  |
-| Q-347 | TBD  | TBD       | TBD        | TBD  |
+| ID    | Task                                                                                   | Done when      | Depends on | Size |
+| ----- | -------------------------------------------------------------------------------------- | -------------- | ---------- | ---- |
+| Q-340 | Fix local workspace-record-read-ratchet failure on live-hosts.ts                       | Merged on main | -          | -    |
+| Q-341 | Sync QUIBO_BACKLOG.md with Phase 13 merges and Phase 14 self-build backlog             | Merged on main | -          | -    |
+| Q-342 | Add fixture and headless render tests for the mounted Insights tab                     | Merged on main | -          | -    |
+| Q-343 | Add fixture tests for LibraryPage with libraryFolders and OrgSwitcher with real orgs   | Merged on main | -          | -    |
+| Q-344 | Engine CLI status/runs summary command for self-build visibility                       | Merged on main | -          | -    |
+| Q-345 | Wire live local OTel JSONL trace and cost reader into InsightsPanel                    | Merged on main | -          | -    |
+| Q-346 | Per-organisation workflows, skills and agents management UI wiring                     | Merged on main | -          | -    |
+| Q-347 | Insights tab Issues sub-tab from ticket events and traces                              | Merged on main | -          | -    |
+| Q-348 | Add Pipeline tab filter by status and ticket search box                                | Merged on main | -          | -    |
+| Q-349 | Show active Herdr runner branch and worktree link on Factory ticket detail             | Merged on main | -          | -    |
+| Q-350 | Add Engine connection status tooltip with URL and machine run-agents badge             | Merged on main | -          | -    |
+| Q-351 | Add keyboard shortcut and quick filter for Done tickets on Factory Kanban              | Merged on main | -          | -    |
+| Q-352 | Integration tests for offline dual-machine claim contention and expired lease takeBack | Merged on main | -          | -    |
+| Q-353 | Recovery tests for half-finished runs and orphan sessions across engine restart        | Merged on main | -          | -    |
+| Q-354 | Graceful SIGTERM shutdown and restart resilience for quibo-engine-service              | Merged on main | -          | -    |
+| Q-355 | Wire live engine events and runs into ticket detail Timeline and Trace tabs            | Merged on main | -          | -    |
+| Q-356 | Repeatable CDP smoke verification script for Quibo Factory UI                          | Merged on main | -          | -    |
+| Q-357 | Give Quibo its own userData folder and app identity                                    | Merged on main | -          | -    |
+| Q-358 | Fix blank Insights and Org Members tabs when connected to Quibo Engine                 | Merged on main | -          | -    |
+| Q-359 | Fix Needs you tab 'No database configured' message and duplicate Engine status dots    | Merged on main | -          | -    |
+| Q-360 | Fix clicking T-N ticket links in the Pipeline tab                                      | Merged on main | -          | -    |
+| Q-361 | Show live orca-runner and Engine agents in Workers tab and HostsTree working count     | Merged on main | -          | -    |
+| Q-362 | Fix More tab blank render and add Library navigation entry                             | Merged on main | -          | -    |
+| Q-363 | Merge upstream stablyai/orca main into Quibo (excluding .github/workflows)             | Merged on main | -          | -    |
+
+## Phase 15 — Open and Unverified Follow-ups
+
+Filed in the Quibo engine from items left open or unverified in earlier phases.
+
+| ID    | Task                                                                                                  | Done when      | Depends on | Size |
+| ----- | ----------------------------------------------------------------------------------------------------- | -------------- | ---------- | ---- |
+| Q-364 | Notion read-only mode toggle and onboarding polish on top of assigneeUserIds                          | Open in engine | -          | -    |
+| Q-365 | Real-app check of horizontal Kanban (Q-279) via CDP smoke script                                      | Open in engine | -          | -    |
+| Q-366 | Real-app check of remote hosts, folder workspaces and light theme (Q-278/Q-281/Q-283)                 | Open in engine | -          | -    |
+| Q-367 | Offline lease handling: late offline runs and dropped claim-lost replay (Q-307)                       | Open in engine | -          | -    |
+| Q-368 | Surface sync conflict flag in the app UI (Q-303/Q-304)                                                | Open in engine | -          | -    |
+| Q-369 | Herdr runner: capture real run summary and cost (Q-313)                                               | Open in engine | -          | -    |
+| Q-370 | Wire org-config loader, ticket type/size and vault key source into engine runtime (Q-324/Q-325/Q-326) | Open in engine | -          | -    |
+| Q-371 | Test DB hygiene: drop leaked temp DBs and fix SIGINT leak (Q-308)                                     | Open in engine | -          | -    |
+| Q-372 | Ticket detail 'CI and tests' real data and mail thread bodies (Q-314)                                 | Open in engine | -          | -    |
+| Q-373 | Limit-reset time zone handling (Q-306)                                                                | Open in engine | -          | -    |
 
 ## Out of Scope for Now (Future Notes)
 
