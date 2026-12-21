@@ -1,5 +1,4 @@
 import { atom, Badge, Box, Button, Heading, Link, plugin, read, Row, set, Stack, Text } from 'orca'
-import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { watchOrganisation } from './org-switch'
 import { COLUMNS, type ColumnId } from './columns'
 import type { Board, TicketCard } from './protocol'
@@ -28,7 +27,6 @@ async function load(): Promise<void> {
 }
 
 export function setup(): void {
-  watchOrgSwitcher()
   watchOrganisation(() => {
     set(board, null)
     return load()
@@ -147,7 +145,6 @@ export default function Panel() {
   const rows = current?.columns ? rowsOf(current.columns) : []
   return (
     <Stack gap="md">
-      <OrgSwitcher />
       <Row justify="between">
         <Heading>Pipeline</Heading>
         <Row gap="xs">

@@ -13,7 +13,6 @@ import {
   Stack,
   Text
 } from 'orca'
-import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { SessionFilterBar, useSessionMatcher } from './session-filter'
 import { AuditLog, WorkerControls } from './worker-controls'
 import type {
@@ -141,7 +140,6 @@ async function loadHere(): Promise<void> {
 }
 
 export function setup(): void {
-  watchOrgSwitcher()
   void loadHere()
   void load()
   setInterval(() => void load(), POLL_MS)
@@ -375,7 +373,6 @@ export default function Panel() {
     : []
   return (
     <Stack gap="md">
-      <OrgSwitcher />
       <Row justify="between">
         <Heading>Workers</Heading>
         {list ? <Badge>{`${list.total}/${current!.max}`}</Badge> : null}

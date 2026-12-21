@@ -3,7 +3,6 @@ import { COLUMNS } from './columns'
 import { startLiveReload } from './live-reload'
 import type { NeedsOmar } from './needs-omar-protocol'
 import { watchOrganisation } from './org-switch'
-import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { OutageBanner, watchOutage } from './outage-banner'
 import type { Board } from './protocol'
 import { SampleNotice } from './sample-notice'
@@ -28,7 +27,6 @@ async function load(): Promise<void> {
 }
 
 export function setup(): void {
-  watchOrgSwitcher()
   watchOrganisation(() => {
     set(board, null)
     set(queue, null)
@@ -82,7 +80,6 @@ export default function FactoryGlancePanel() {
   const needs = read(queue)
   return (
     <Stack gap="md">
-      {current?.sample ? null : <OrgSwitcher />}
       <OutageBanner />
       <SampleNotice sample={current?.sample} error={current?.error} reload={load} />
       {current?.error ? <Text muted>{current.error}</Text> : null}

@@ -7,7 +7,6 @@ import * as health from './health-panel'
 import * as inbox from './inbox-panel'
 import * as machines from './machines-panel'
 import * as members from './members-panel'
-import { hostOrgSwitcher } from './org-switcher'
 import * as board from './panel'
 import * as panels from './panels-panel'
 import * as pipeline from './pipeline-panel'
@@ -40,7 +39,6 @@ const moreView = atom<View>('health')
 
 const READABLE_WIDTH = 960
 const started = new Set<View>()
-let pill: ReturnType<typeof hostOrgSwitcher> | null = null
 
 /** A view starts polling the first time it is opened. */
 function start(view: View): void {
@@ -69,7 +67,6 @@ function openSub(group: typeof orgView, value: string): void {
 }
 
 export function setup(): void {
-  pill = hostOrgSwitcher()
   start('board')
   // The tab's count is needed before the tab is opened.
   start('inbox')
@@ -91,13 +88,11 @@ function content(view: View, active: string) {
 }
 
 export default function FactoryPanel() {
-  const Pill = pill
   const active = read(top)
   const org = read(orgView)
   const more = read(moreView)
   return (
     <Stack gap="md">
-      {Pill ? <Pill /> : null}
       <Tabs label="Factory" value={active} onChange={openTop}>
         <Tab value="inbox" label="Needs you" count={inbox.waitingCount()}>
           {content('inbox', active)}

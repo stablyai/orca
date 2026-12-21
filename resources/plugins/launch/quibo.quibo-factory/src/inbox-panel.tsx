@@ -12,7 +12,6 @@ import {
   Switch,
   Text
 } from 'orca'
-import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { watchOrganisation } from './org-switch'
 import { type Budget, BudgetBanner } from './budget-banner'
 import { Compose } from './inbox-compose'
@@ -69,7 +68,6 @@ async function load(): Promise<void> {
 }
 
 export function setup(): void {
-  watchOrgSwitcher()
   watchOrganisation(() => {
     closeTicket()
     forgetTicketActions()
@@ -110,7 +108,6 @@ export default function InboxPanel() {
   }
   return (
     <Stack gap="md">
-      <OrgSwitcher />
       <Row justify="between" wrap>
         <Row gap="xs" align="center" wrap>
           <Heading>Inbox</Heading>

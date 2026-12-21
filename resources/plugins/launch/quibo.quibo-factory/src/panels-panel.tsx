@@ -16,7 +16,6 @@ import {
   Table,
   Text
 } from 'orca'
-import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { Inspector } from './panel-inspector'
 import { PanelActions, resetActions } from './panel-actions'
 import { panelTable, type TableSort } from './panel-table'
@@ -84,7 +83,6 @@ async function discover(): Promise<void> {
 
 // Hidden component panels are closed, which ends the polling.
 export function setup(): void {
-  watchOrgSwitcher()
   void discover()
   setInterval(() => {
     const panel = read(list)?.panels.find((entry) => entry.name === read(selected))
@@ -235,7 +233,6 @@ export default function Panel() {
   const panel = found.panels.find((entry) => entry.name === read(selected))
   return (
     <Stack gap="md">
-      <OrgSwitcher />
       <Row justify="between" gap="sm" wrap>
         <Heading>Panels</Heading>
         <Button onPress={() => void discover()}>Refresh</Button>

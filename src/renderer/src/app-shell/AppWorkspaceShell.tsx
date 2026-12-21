@@ -9,6 +9,7 @@ import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 import Sidebar from '../components/sidebar/index'
 import { ContextSidebar } from '../components/quibo-sidebars/ContextSidebar'
+import { useFactoryOrganisations } from '../components/quibo-sidebars/use-factory-organisations'
 import {
   contextSidebarKindForView,
   moreEntryIdForView
@@ -175,6 +176,7 @@ export function AppWorkspaceShell(props: {
     layout.showRightSidebarControls && (layout.rightSidebarOpen || hasOpenedRightSidebar)
 
   const contextKind = contextSidebarKindForView(layout.activeView)
+  const organisations = useFactoryOrganisations(contextKind === 'factory')
   return (
     // Avoid active-worktree reset keys that remount whole surfaces during wake.
     <RecoverableRenderErrorBoundary
@@ -236,6 +238,7 @@ export function AppWorkspaceShell(props: {
                   <ContextSidebar
                     kind={contextKind}
                     activeMoreId={moreEntryIdForView(layout.activeView)}
+                    organisations={organisations}
                   />
                 ) : null
               }

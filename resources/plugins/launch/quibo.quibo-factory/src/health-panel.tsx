@@ -1,5 +1,4 @@
 import { atom, Badge, Button, Card, Heading, plugin, read, Row, set, Stack, Text } from 'orca'
-import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import type { Component, Health, HealthStatus } from './health-protocol'
 import { OutageBanner, watchOutage } from './outage-banner'
 
@@ -31,7 +30,6 @@ async function load(): Promise<void> {
 
 // Hidden component panels are closed, which ends the polling.
 export function setup(): void {
-  watchOrgSwitcher()
   watchOutage()
   void load()
   setInterval(() => void load(), POLL_MS)
@@ -70,7 +68,6 @@ export default function Panel() {
   const healthy = components.filter((entry) => entry.status === 'ok').length
   return (
     <Stack gap="md">
-      <OrgSwitcher />
       <Row justify="between">
         <Heading>Health</Heading>
         {components.length > 0 ? <Badge>{`${healthy}/${components.length} ok`}</Badge> : null}

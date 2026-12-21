@@ -51,12 +51,15 @@ export function registerOrganisationSwitcher(orca, engine) {
     return switched
   }
 
-  orca.panels.handle('organisations', view)
-  orca.panels.handle('switch-organisation', async (input) => {
-    await switchTo(String(input?.name ?? ''))
-    return view()
-  })
-  orca.commands.register('switch-organisation', async () => {
+  orca.commands.register('switch-organisation', async (args) => {
+    // The host's org switcher reads and sets the organisation through these ops.
+    if (args?.op === 'list') {
+      return view()
+    }
+    if (args?.op === 'switch') {
+      await switchTo(String(args.name ?? ''))
+      return view()
+    }
     const { names, active, sample } = await view()
     if (!sample && names.length > 1) {
       await switchTo(names[(names.indexOf(active) + 1) % names.length])

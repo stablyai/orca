@@ -15,7 +15,6 @@ import {
   Table,
   Text
 } from 'orca'
-import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { watchOrganisation } from './org-switch'
 import type { GoalChange, GoalSummary, GoalsView } from './goals-protocol'
 import { SampleNotice } from './sample-notice'
@@ -61,7 +60,6 @@ async function save(change: GoalChange, used: string[]): Promise<void> {
 }
 
 export function setup(): void {
-  watchOrgSwitcher()
   watchOrganisation(() => {
     set(view, null)
     set(fields, {})
@@ -212,7 +210,6 @@ export default function Panel() {
   const current = read(view)
   return (
     <Stack gap="md">
-      <OrgSwitcher />
       <Row justify="between">
         <Heading>Goals</Heading>
         <Button variant="ghost" onPress={() => void load()}>

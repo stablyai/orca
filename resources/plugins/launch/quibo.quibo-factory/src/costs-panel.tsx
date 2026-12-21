@@ -1,5 +1,4 @@
 import { atom, Button, files, Heading, plugin, read, Row, Select, set, Stack, Table, Text } from 'orca'
-import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import type { CostGroup, CostRow, Costs } from './costs-protocol'
 import { SampleNotice } from './sample-notice'
 
@@ -42,7 +41,6 @@ async function exportCsv(): Promise<void> {
 }
 
 export function setup(): void {
-  watchOrgSwitcher()
   void load()
 }
 
@@ -81,7 +79,6 @@ export default function Panel() {
   const rows = current?.[selected] ?? []
   return (
     <Stack gap="md">
-      <OrgSwitcher />
       <Row justify="between">
         <Heading>Costs</Heading>
         <Row gap="xs">

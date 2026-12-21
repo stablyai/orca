@@ -13,7 +13,6 @@ import {
   Stack,
   Text
 } from 'orca'
-import { OrgSwitcher, watchOrgSwitcher } from './org-switcher'
 import { watchOrganisation } from './org-switch'
 import { SampleNotice } from './sample-notice'
 import type { BudgetChange, BudgetSummary, BudgetsView, DoctorCap } from './budgets-protocol'
@@ -209,7 +208,6 @@ function doctorCard(cap: DoctorCap, sample?: boolean) {
 }
 
 export function setup(): void {
-  watchOrgSwitcher()
   watchOrganisation(() => {
     set(view, null)
     set(fields, {})
@@ -224,7 +222,6 @@ export default function Panel() {
   const current = read(view)
   return (
     <Stack gap="md">
-      <OrgSwitcher />
       <Row justify="between">
         <Heading>Budgets</Heading>
         <Button variant="ghost" onPress={refresh}>
