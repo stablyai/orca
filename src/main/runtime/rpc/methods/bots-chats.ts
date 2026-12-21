@@ -24,11 +24,18 @@ import {
   clearedInto,
   createLineageRunningSessionResolver,
   readAgentSessionRecordStore,
-  type AgentSessionRecordReader
+  type AgentSessionRecordReader,
+  type LineageRunningSession
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
-import { readSessionParties } from '../../orchestration/addressing/session-party-reader'
+import {
+  readSessionParties,
+  type SessionPartyReader
+} from '../../orchestration/addressing/session-party-reader'
 import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
-import { createStructuredSessionReachContext } from '../../orchestration/mailbox/routing/structured-session-mail-address'
+import {
+  addressableSessionParty,
+  createStructuredSessionReachContext
+} from '../../orchestration/mailbox/routing/structured-session-mail-address'
 import {
   botChatForOpen,
   botChatMailReach,
@@ -261,6 +268,17 @@ export function botChatRecordRow(
   }
 }
 
+// A lost worker has no addressable party. Don't consult this host for a foreign or unverifiable chat.
+export function botChatRowParty(
+  running: LineageRunningSession,
+  parties: SessionPartyReader,
+  store: AgentSessionRecordReader
+) {
+  return running.kind === 'here' && isOrcaSessionId(running.sessionId)
+    ? addressableSessionParty(running.sessionId, parties, store)
+    : undefined
+}
+
 /** The rows of `bots.chats`: the bot's home chats from the store's workspace index, each lineage walked
  *  once and every chat's party read in one query. */
 export function listBotChats(
@@ -299,6 +317,10 @@ export function listBotChats(
   )
   const context = { ...createStructuredSessionReachContext(store, parties), running }
   return rows
+    .filter(({ sessionId }) => {
+      const party = botChatRowParty(running(sessionId), parties, store)
+      return party === undefined || party?.terminalHandle === null
+    })
     .map(({ row, sessionId }): BotChatRow => {
       const recipient = { sessionId, address: formatOrcaSessionAddress(sessionId) }
       // The delivery check itself, so a picker lists exactly the chats mail would reach.

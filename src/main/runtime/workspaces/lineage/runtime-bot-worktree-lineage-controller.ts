@@ -1,3 +1,4 @@
+import { structuredWorkerProcessIncarnation } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
 import { readActingSessionWorkspaceKey } from '../../rpc/orchestration/callers/orchestration-session-caller'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
@@ -105,8 +106,11 @@ function resolveVisibleOriginChatSessionId(
     if (pendingPaneKey === null) {
       const sessions = chatClearChainSessionIds(current, hop === 0 ? sessionId : undefined)
       const panes = sessions.map(chatPaneKey)
-      // `partitionWorkerChats` keeps a worker chat visible once it starts a non-deleted dispatch.
-      if (isStarter(sessions, panes)) {
+      // A structured worker stays under its parent even when it starts a nested dispatch.
+      if (
+        isStarter(sessions, panes) &&
+        !db.hasRecordedStructuredWorkerSession(current, structuredWorkerProcessIncarnation(current))
+      ) {
         return current
       }
       row = db.db
