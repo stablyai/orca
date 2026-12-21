@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { createElement, useLayoutEffect, useRef, type ReactElement, type RefObject } from 'react'
 import { Platform, type HostInstance, type ViewStyle } from 'react-native'
 import {
+  hasChatDismissZonePublisher,
   isInteractiveKeyboardDragActive,
   LIVE_KEYBOARD_INSET_CSS_VAR,
   LIVE_KEYBOARD_TRANSITION_CSS_VAR,
@@ -10,7 +11,6 @@ import {
 } from '../../../mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
 import { useKeyboardOcclusion } from '../../../platform/keyboard/keyboard-occlusion'
 
-/** Binds chat root bottom padding to the native live inset CSS var on web so drags never trigger React re-renders. */
 export function liveKeyboardBottomPadStyle(
   settledBottomPad: number,
   floorBottomInset: number,
@@ -18,32 +18,26 @@ export function liveKeyboardBottomPadStyle(
 ): ViewStyle {
   const settled = Math.max(0, settledBottomPad)
   const top = paddingTop === undefined ? {} : { paddingTop }
-  if (Platform.OS !== 'web') {
+  if (Platform.OS !== 'web' || !hasChatDismissZonePublisher()) {
     return { ...top, paddingBottom: settled }
   }
   const floor = Math.max(0, floorBottomInset)
-  const paddingBottom =
-    floor > 0
-      ? `max(var(${LIVE_KEYBOARD_INSET_CSS_VAR}, ${settled}px), ${floor}px)`
-      : `var(${LIVE_KEYBOARD_INSET_CSS_VAR}, ${settled}px)`
+  const varExpr = `var(${LIVE_KEYBOARD_INSET_CSS_VAR}, ${settled}px)`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web forwards CSS var() and transition strings directly to inline styles.
   return {
     ...top,
-    paddingBottom,
+    paddingBottom: floor > 0 ? `max(${varExpr}, ${floor}px)` : varExpr,
     transitionProperty: 'padding-bottom',
     transitionDuration: `var(${LIVE_KEYBOARD_TRANSITION_CSS_VAR}, 0ms)`,
     transitionTimingFunction: 'cubic-bezier(0.38, 0.7, 0.125, 1)'
   } as unknown as ViewStyle
 }
 
-/** Null-returning leaf component mounted inside the web composer allocation so keyboard changes never re-render the composer. */
-export function ChatDismissZoneReporter({
-  anchorRef
-}: {
-  readonly anchorRef: RefObject<HostInstance | null>
-}): null {
+type ReporterProps = { readonly anchorRef: RefObject<HostInstance | null> }
+
+function ActiveChatDismissZoneReporter({ anchorRef }: ReporterProps): null {
   const keyboardHeight = useKeyboardOcclusion()
-  const active = Platform.OS === 'web' && keyboardHeight > 0
+  const active = keyboardHeight > 0
   const ownerRef = useRef<symbol | null>(null)
   const scheduleRef = useRef<(() => void) | null>(null)
   ownerRef.current ??= Symbol('chat-dismiss-zone')
@@ -51,26 +45,22 @@ export function ChatDismissZoneReporter({
   useLayoutEffect(() => {
     const owner = ownerRef.current!
     const anchor: unknown = active ? anchorRef.current : null
-    if (
-      typeof window === 'undefined' ||
-      typeof document === 'undefined' ||
-      !(anchor instanceof HTMLElement) ||
-      anchor.closest('[data-testid="queued-card-editor"]')
-    ) {
+    const anchorEl =
+      typeof HTMLElement !== 'undefined' &&
+      anchor instanceof HTMLElement &&
+      !anchor.closest('[data-testid="queued-card-editor"]')
+        ? anchor
+        : null
+    const bar = anchorEl?.querySelector<HTMLElement>('[data-testid="native-chat-composer"]') ?? null
+    if (!anchorEl || !bar) {
       reportChatDismissZone(owner, null)
       return
     }
-    const bar = anchor.querySelector<HTMLElement>('[data-testid="native-chat-composer"]')
-    if (!bar) {
-      reportChatDismissZone(owner, null)
-      return
-    }
-    const inset = anchor.querySelector<HTMLElement>('[data-testid="native-chat-composer-inset"]')
-    const lowerScroll = anchor.closest<HTMLElement>('[data-testid="native-chat-lower-scroll"]')
-    const chatRoot = anchor.closest<HTMLElement>('[data-testid="native-chat-view"]')
+    const inset = anchorEl.querySelector<HTMLElement>('[data-testid="native-chat-composer-inset"]')
+    const lowerScroll = bar.closest<HTMLElement>('[data-testid="native-chat-lower-scroll"]')
+    const chatRoot = bar.closest<HTMLElement>('[data-testid="native-chat-view"]')
     let frame: number | null = null
     let disposed = false
-
     const publish = (): void => {
       if (disposed || isInteractiveKeyboardDragActive()) {
         return
@@ -96,7 +86,7 @@ export function ChatDismissZoneReporter({
       )
     }
     const schedule = (): void => {
-      if (disposed || frame !== null) {
+      if (disposed || frame !== null || isInteractiveKeyboardDragActive()) {
         return
       }
       frame =
@@ -107,16 +97,11 @@ export function ChatDismissZoneReporter({
             })
           : (publish(), null)
     }
-
     scheduleRef.current = schedule
     publish()
-    const unsubscribeDragSettled = subscribeInteractiveKeyboardDragSettled(publish)
+    const offSettled = subscribeInteractiveKeyboardDragSettled(publish)
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
-    for (const el of [bar, inset, lowerScroll, chatRoot]) {
-      if (el) {
-        observer?.observe(el)
-      }
-    }
+    ;[bar, inset, lowerScroll, chatRoot].forEach((el) => el && observer?.observe(el))
     lowerScroll?.addEventListener('scroll', schedule, { passive: true })
     bar.addEventListener('transitionend', schedule)
     window.addEventListener('resize', schedule)
@@ -128,7 +113,7 @@ export function ChatDismissZoneReporter({
       if (frame !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(frame)
       }
-      unsubscribeDragSettled()
+      offSettled()
       observer?.disconnect()
       lowerScroll?.removeEventListener('scroll', schedule)
       bar.removeEventListener('transitionend', schedule)
@@ -146,4 +131,11 @@ export function ChatDismissZoneReporter({
   }, [active, keyboardHeight])
 
   return null
+}
+
+/** Zero-cost gate on Android and ungranted web: mounts observers and keyboard hooks only when granted. */
+export function ChatDismissZoneReporter({ anchorRef }: ReporterProps): ReactElement | null {
+  return Platform.OS === 'web' && hasChatDismissZonePublisher()
+    ? createElement(ActiveChatDismissZoneReporter, { anchorRef })
+    : null
 }

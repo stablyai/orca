@@ -45,7 +45,6 @@ import {
   type MobileNativeChatHeldSnap
 } from './mobile-native-chat-growth-hold'
 import { useMobileNativeChatScrollHold } from './use-mobile-native-chat-scroll-hold'
-import { isInteractiveKeyboardDragActive } from '../../../../mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
 
 type Row = { item: NativeChatMessage; index: number }
 type Scroller = MobileNativeChatScrollNode & MobileNativeChatScrollEventTarget
@@ -331,7 +330,7 @@ export function MobileNativeChatPageList({
       scroll.current?.getInnerViewNode(),
       roots,
       (width) => chatWindow.syncViewportWidth(scrollMotion.current, width, latest.current, redraw),
-      () => !isInteractiveKeyboardDragActive() && drawAndFetch(s, keepPlace(s))
+      () => drawAndFetch(s, keepPlace(s))
     )
   }, [scroller, roots, keepPlace, drawAndFetch, redraw])
 

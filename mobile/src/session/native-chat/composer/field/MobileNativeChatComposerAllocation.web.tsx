@@ -21,6 +21,7 @@ import type {
   ComposerAllocation,
   ComposerAllocationProps
 } from './MobileNativeChatComposerAllocation'
+import { hasChatDismissZonePublisher } from '../../../../mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
 import { ChatDismissZoneReporter } from '../use-chat-dismiss-zone'
 
 const AllocationContext = createContext<ComposerAllocation | null>(null)
@@ -96,7 +97,7 @@ export function MobileNativeChatComposerAllocation({
   return (
     <AllocationContext value={value}>
       {children}
-      <ChatDismissZoneReporter anchorRef={anchorRef} />
+      {hasChatDismissZonePublisher() ? <ChatDismissZoneReporter anchorRef={anchorRef} /> : null}
     </AllocationContext>
   )
 }

@@ -8,6 +8,7 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
   let onBridgeMessage = EventDispatcher()
   let onExternalNavigation = EventDispatcher()
   let onBackEdgeSwipe = EventDispatcher()
+  let onInteractiveKeyboardDragChange = EventDispatcher()
 
   // The page's own Back: the stack's swipe is off while the page claims Back, and a strip overlay would eat taps.
   private let backEdgePan = UIPanGestureRecognizer()
@@ -35,6 +36,9 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
     backEdgePan.addTarget(self, action: #selector(handleBackEdgePan(_:)))
     backEdgePan.delegate = self
     addGestureRecognizer(backEdgePan)
+    interactiveKeyboardDismiss.onDragActiveChange = { [weak self] active in
+      self?.onInteractiveKeyboardDragChange(["active": active])
+    }
     interactiveKeyboardDismiss.install(in: self, backEdgePan: backEdgePan)
   }
 

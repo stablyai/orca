@@ -6,10 +6,7 @@ import { createNativeVerbServer } from '../native-capabilities/bridge-host-nativ
 import { BridgeHostRequests } from './bridge-host-requests'
 import { BridgeHostSubscriptions } from '../host-streams/bridge-host-subscriptions'
 import { createBridgeHostStreamFrames } from '../host-streams/bridge-host-stream-frames'
-import {
-  BRIDGE_PROTOCOL_VERSION,
-  BRIDGE_SHELL_GRANTS
-} from '../bridge/protocol/bridge-frame-fields'
+import { BRIDGE_PROTOCOL_VERSION, bridgeShellGrants } from '../bridge/protocol/bridge-frame-fields'
 import {
   readBridgeClientMessage,
   type BridgeClientMessage
@@ -30,7 +27,11 @@ import type { BridgeHost, BridgeHostOptions } from './bridge-host-contract'
 // Bind the host structurally to one RPC client; the protocol lets pages name no other host. Native origin checks reject expired sessions, and init caps are enforced here.
 export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const { client, buildId, sessionId, pageRoutes, host, readHostStatus, bypassesVerdict } = options
-  const granted: readonly string[] = [...BRIDGE_SHELL_GRANTS, ...options.routeGrants]
+  // Grant chatDismissZone only when the host provides a consumer (iOS shell).
+  const granted: readonly string[] = [
+    ...bridgeShellGrants(options.onChatDismissZone !== undefined),
+    ...options.routeGrants
+  ]
   // Validate manifest pairs like the route: a pair refused by the page would invalidate the entire init.
   const parsedRouteGrants =
     options.pageRouteGrants === undefined
@@ -232,16 +233,12 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       // Dropped like the Back claim: a page still showing a terminal claims again on this `init`.
       terminalKeyRail.readClaim(false)
       options.onChatDismissZone?.(null)
-      // Every time it is asked, not once: the page re-asks on a backoff, and each ask is answered
-      // with the route the shell holds now. That is the whole repair path for a frame that never
-      // arrived (ruling 34) — nothing here waits on one, and nothing retries one.
       sendInit()
       options.onPageReady()
       return
     }
     if (!serving) {
-      options.onDiagnostic?.({ kind: 'frame-after-close' })
-      return
+      return void options.onDiagnostic?.({ kind: 'frame-after-close' })
     }
     // A session with no handshake has no grants/caps; refuse requests and streams too. Inherited handshake state keeps client-rebuilt hosts serving live pages.
     if (!initSent && isDesktopBound(message)) {

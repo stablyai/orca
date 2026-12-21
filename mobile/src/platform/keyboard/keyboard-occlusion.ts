@@ -9,10 +9,9 @@ const CLOSED: SoftKeyboardState = { height: 0, visible: false }
 
 // Computes true iOS window overlap instead of raw endCoordinates.height (which stays full height while dragged down).
 export function iosKeyboardWindowOverlap(
-  endCoordinates: { readonly screenY?: number; readonly height: number },
+  { screenY, height }: { readonly screenY?: number; readonly height: number },
   windowHeight: number
 ): number {
-  const { screenY, height } = endCoordinates
   if (!Number.isFinite(height) || height <= 0) {
     return 0
   }
@@ -23,9 +22,6 @@ export function iosKeyboardWindowOverlap(
     windowHeight <= 0
   ) {
     return height
-  }
-  if (screenY >= windowHeight || screenY + height <= 0) {
-    return 0
   }
   return Math.max(0, Math.min(windowHeight, screenY + height) - Math.max(0, screenY))
 }
@@ -57,6 +53,18 @@ type KeyboardSubscriber = {
 }
 const subscribers = new Set<KeyboardSubscriber>()
 let observing = false
+let interactiveDragActive = false
+let flushInteractiveDrag: (() => void) | null = null
+
+export function setInteractiveKeyboardDragActive(active: boolean): void {
+  const next = hostOs() === 'ios' && active
+  if (interactiveDragActive !== next) {
+    interactiveDragActive = next
+    if (!next) {
+      flushInteractiveDrag?.()
+    }
+  }
+}
 
 function observeSoftKeyboard(): void {
   if (observing) {
@@ -67,30 +75,45 @@ function observeSoftKeyboard(): void {
   const hideEvent = hostOs() === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
   let hiding = false
   let visible = false
-  let transientDrag = false
+  let pending: (() => void) | null = null
   const reportHeight = (height: number, duration: number) => {
+    if (interactiveDragActive) {
+      pending = () => reportHeight(height, duration)
+      return
+    }
     for (const subscriber of subscribers) {
       subscriber.onShow(height, duration)
     }
+  }
+  const reportHide = (duration: number) => {
+    if (interactiveDragActive) {
+      pending = () => reportHide(duration)
+      return
+    }
+    for (const subscriber of subscribers) {
+      subscriber.onHide(duration)
+    }
+  }
+  flushInteractiveDrag = () => {
+    const next = pending
+    pending = null
+    next?.()
   }
   // App-lifetime observation preserves explicit hide even between subscriber mounts.
   Keyboard.addListener(showEvent, (event) => {
     hiding = false
     visible = true
-    transientDrag = false
-    const height =
+    reportHeight(
       hostOs() === 'ios'
         ? iosKeyboardWindowOverlap(event.endCoordinates, Dimensions.get('window').height)
-        : event.endCoordinates.height
-    reportHeight(height, event.duration)
+        : event.endCoordinates.height,
+      event.duration
+    )
   })
   Keyboard.addListener(hideEvent, (event) => {
     hiding = true
     visible = false
-    transientDrag = false
-    for (const subscriber of subscribers) {
-      subscriber.onHide(event.duration)
-    }
+    reportHide(event.duration)
   })
   if (hostOs() === 'ios') {
     Keyboard.addListener('keyboardWillChangeFrame', (event) => {
@@ -102,16 +125,10 @@ function observeSoftKeyboard(): void {
       if (hiding || overlap <= 0) {
         return
       }
-      // Keep duration-0 partial drag overlap frames off the settled React/bridge path.
-      if (visible && event.duration <= 0) {
-        transientDrag = true
-        return
-      }
-      transientDrag = false
       reportHeight(overlap, event.duration)
     })
     subscribeReservedRegionChanges(({ keyboardInset }) => {
-      if (visible && !transientDrag && keyboardInset !== undefined && keyboardInset > 0) {
+      if (visible && keyboardInset !== undefined && keyboardInset > 0) {
         reportHeight(keyboardInset, 0)
       }
     })
@@ -132,13 +149,12 @@ export function subscribeSoftKeyboard(
 
 // Seed late subscribers from metrics; iOS can still report open between willHide and didHide.
 export function currentSoftKeyboardHeight(): number {
-  const metrics = Keyboard.metrics()
-  if (!metrics) {
-    return 0
-  }
-  return hostOs() === 'ios'
-    ? iosKeyboardWindowOverlap(metrics, Dimensions.get('window').height)
-    : metrics.height
+  const m = Keyboard.metrics()
+  return !m
+    ? 0
+    : hostOs() === 'ios'
+      ? iosKeyboardWindowOverlap(m, Dimensions.get('window').height)
+      : m.height
 }
 
 // Native keyboard events always report a height; the web sibling returns null when zoom hides it.

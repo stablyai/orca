@@ -33,6 +33,8 @@ export type OrcaMobileWebShellViewProps = ViewProps & {
   onBackEdgeSwipe?: () => void
   // Active chat composer bar bounds in shell CSS px for native interactive drag-down keyboard dismissal, or null when inactive.
   chatDismissZone?: { readonly composerTop: number; readonly composerHeight: number } | null
+  // iOS only: true while native interactive keyboard drag or its settle transition is active.
+  onInteractiveKeyboardDragChange?: (event: NativeSyntheticEvent<{ active: boolean }>) => void
 }
 
 /** What a ref on the view carries. Expo puts the view's functions on the component prototype. */

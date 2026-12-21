@@ -103,6 +103,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   })
 
   const handshake = createBridgeInitHandshake(() => {
+    dismissZone.noteReady()
     sendFrame(createPageReadyFrame())
   })
 
@@ -156,7 +157,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
       back.reassert()
       terminalKeys.reassert()
       connectorReturnClaims.reassert()
-      chatDismissZoneClaims.reassert()
+      dismissZone.acceptInit(message.sessionId)
     },
     acceptState: (connection) => acceptState(cache.apply(connection)),
     acceptConnectionPath: (connection) => acceptState(cache.applyPath(connection)),
@@ -260,7 +261,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     handshake.stop()
     back.clear()
     connectorReturnClaims.clear()
-    chatDismissZoneClaims.clear()
+    dismissZone.clear()
     appPresence.disarm()
     subscriptions.closeAll()
     sendFrame({ v: BRIDGE_PROTOCOL_VERSION, type: 'close' })
@@ -280,7 +281,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   const connectorReturnClaims = createPageConnectorReturnClaims(
     notifications.notifyConnectorReturnClaim
   )
-  const chatDismissZoneClaims = createPageChatDismissZoneClaims(notifications.notifyChatDismissZone)
+  const dismissZone = createPageChatDismissZoneClaims(notifications.notifyChatDismissZone, hasGrant)
 
   const unsubscribeFromMessages = options.onMessage(receive)
   handshake.start()
@@ -332,7 +333,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     },
     claimBack: back.claim,
     claimConnectorReturns: connectorReturnClaims.set,
-    publishChatDismissZone: chatDismissZoneClaims.set,
+    publishChatDismissZone: dismissZone.set,
     close,
     ...shellSessionListeners(shellSession),
     claimTerminalKeyRail: terminalKeys.claim,

@@ -10,10 +10,13 @@ import type {
 } from '../bridge/native-capabilities/bridge-terminal-key'
 import type { BridgePageGeometry } from '../bridge/page-geometry/bridge-page-geometry'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Platform } from 'react-native'
 import type {
   MobileWebShellBridgeMessagePayload,
-  OrcaMobileWebShellViewHandle
+  OrcaMobileWebShellViewHandle,
+  OrcaMobileWebShellViewProps
 } from '../../../modules/orca-mobile-web-shell/src/index'
+import { setInteractiveKeyboardDragActive } from '../../platform/keyboard/keyboard-occlusion'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { createBridgeDiagnosticReporter } from '../diagnostics/bridge-diagnostic-log'
 import { bridgeDiagnosticLine } from '../diagnostics/shell-bridge-log-lines'
@@ -86,8 +89,7 @@ export type MobileWebShellBridgeView = {
   readonly sendBack: () => boolean
   /** Hands the mounted host one "Open Orca" connector return link. False with no host or an older page. */
   readonly sendConnectorReturn: (link: ConnectorLinkDeepLink) => boolean
-  /** Active chat composer bar bounds for native interactive keyboard dismissal, cleared on session change. */
-  readonly chatDismissZone: BridgeChatDismissZone | null
+  readonly chatDismissProps?: Partial<OrcaMobileWebShellViewProps>
 }
 
 export type MobileWebShellBridgeArgs = {
@@ -158,10 +160,8 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
   const clientIdRef = useRef(clientId)
   const clientRef = useRef(client)
   const [framesWithoutHost] = useState(createPageFramesWithoutHost)
-  const [chatDismissState, setChatDismissState] = useState<{
-    sessionId: string | null
-    zone: BridgeChatDismissZone | null
-  }>({ sessionId: null, zone: null })
+  const [dismiss, setDismiss] = useState<[string, BridgeChatDismissZone | null] | null>(null)
+  const interactiveDragRef = useRef(false)
   // Update refs on every commit before host construction; native frames may arrive before passive effects.
   useLayoutEffect(() => {
     argsRef.current = args
@@ -220,19 +220,23 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
         }
       }),
       ...latestBridgeCallbacks(argsRef),
-      onChatDismissZone: (zone) => {
-        setChatDismissState((current) =>
-          current.sessionId === sessionId && sameChatDismissZone(current.zone, zone)
-            ? current
-            : { sessionId, zone }
-        )
-      }
+      onChatDismissZone:
+        Platform.OS === 'ios'
+          ? (z) =>
+              setDismiss((c) =>
+                c?.[0] === sessionId && sameChatDismissZone(c[1], z) ? c : [sessionId, z]
+              )
+          : undefined
     })
     hostRef.current = { sessionId, host }
     // Reset host-owned drop totals on rebuild so a new lower count cannot look like frames being recovered.
     latest.onBinaryFramesDropped(0)
     framesWithoutHost.replayReady(sessionId, host)
     return () => {
+      if (interactiveDragRef.current) {
+        interactiveDragRef.current = false
+        setInteractiveKeyboardDragActive(false)
+      }
       // Capture Back before disposal so the next host for this document inherits it.
       establishedBackRef.current = { sessionId, back: host.readSessionBack() }
       hostRef.current = null
@@ -339,6 +343,15 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       const mounted = hostRef.current
       return mounted !== null && mounted.sessionId === sessionId && mounted.host.sendBack()
     }, [sessionId]),
-    chatDismissZone: chatDismissState.sessionId === sessionId ? chatDismissState.zone : null
+    chatDismissProps:
+      Platform.OS === 'ios'
+        ? {
+            chatDismissZone: dismiss?.[0] === sessionId ? dismiss[1] : null,
+            onInteractiveKeyboardDragChange: (e) => {
+              interactiveDragRef.current = e.nativeEvent.active
+              setInteractiveKeyboardDragActive(e.nativeEvent.active)
+            }
+          }
+        : undefined
   }
 }
