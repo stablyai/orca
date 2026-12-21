@@ -99,6 +99,37 @@ it('knows a prompt answered before its dispatch arrived, but not one raised afte
   ).toBe(false)
 })
 
+it('does not resurrect an answered prompt when an older journal snapshot arrives late', () => {
+  const registry = createAnnouncedNotificationRegistry()
+  const dispatch = {
+    source: 'agent-task-complete',
+    viewedPrompt: true,
+    structuredOrigin: origin
+  } as const
+  const snapshot = (epoch: string, sequence: number, pendingPromptIds: string[]) =>
+    registry.takeSettledPrompts({
+      scope,
+      sessionId: 's1',
+      pendingPromptIds,
+      journalCursor: { epoch, sequence }
+    })
+
+  snapshot('e1', 5, ['p1'])
+  snapshot('e1', 8, [])
+  snapshot('e1', 6, ['p1'])
+  expect(registry.promptWasSettled(dispatch)).toBe(true)
+
+  // A restarted journal may start at a lower sequence.
+  snapshot('e2', 2, [])
+  expect(registry.promptWasSettled(dispatch)).toBe(false)
+  expect(
+    registry.promptWasSettled({
+      ...dispatch,
+      structuredOrigin: { ...origin, journalCursor: { epoch: 'e2', sequence: 1 } }
+    })
+  ).toBe(true)
+})
+
 it("settles only the settling session's kept banners, and forgets those already gone", () => {
   const registry = createAnnouncedNotificationRegistry({ maxSubjects: 2, maxIdsPerSubject: 1 })
   const settled = (sessionId: string) =>

@@ -224,6 +224,13 @@ export function createAnnouncedNotificationRegistry(limits?: {
       // Only a positioned state can judge a prompt dispatched after it.
       if (state.journalCursor) {
         const key = sessionKey(state.scope, state.sessionId, state.executionHost)
+        const previous = settledBySession.get(key)?.journalCursor
+        if (
+          previous?.epoch === state.journalCursor.epoch &&
+          previous.sequence > state.journalCursor.sequence
+        ) {
+          return []
+        }
         settledBySession.delete(key)
         settledBySession.set(key, state)
         const oldest = settledBySession.keys().next().value
