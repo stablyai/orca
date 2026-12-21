@@ -13,11 +13,11 @@ import { getPRLaneKey } from '../../workspace-view/workspace-pr-groups'
 import { compareCodePoints, compareSidebarText } from '../sorting/text-order'
 import type { WorktreeGroupBy } from '../row-types'
 
-/** Carry the owning ProjectGroup through emission: FolderWorkspaceRow requires it and emitters cannot resolve owners. */
+/** The group can still be loading on a host that has already listed the folder. */
 export type RenderableFolderWorkspace = {
   folderWorkspace: FolderWorkspace
-  projectGroup: ProjectGroup
-  placementGroupId?: string
+  projectGroup: ProjectGroup | undefined
+  placementGroupId: string | null
 }
 
 /** Resolve membership before grouping so every mode renders the same folder workspaces (#15362); modes choose lanes only. */
@@ -34,12 +34,11 @@ export function getRenderableFolderWorkspaces(
     const placementGroupId = groupIndex
       ? groupIndex.folderGroupId(folderWorkspace)
       : folderWorkspace.projectGroupId
-    if (!placementGroupId) {
-      continue
-    }
-    const projectGroup = projectGroupsById.get(placementGroupId)
-    // A group filtered out for host visibility legitimately hides its workspaces.
-    if (!projectGroup) {
+    const projectGroup = placementGroupId ? projectGroupsById.get(placementGroupId) : undefined
+    // A visible same-ID group on another host cannot own this folder. Keep it at the root.
+    const waitingForOwner =
+      placementGroupId === null && (folderWorkspace.executionHostId || folderWorkspace.connectionId)
+    if (!projectGroup && !waitingForOwner) {
       continue
     }
     // Stamp an unstamped folder the way catalog adoption does, so its card, label and section name
@@ -52,8 +51,8 @@ export function getRenderableFolderWorkspaces(
         hostId && hostId !== LOCAL_EXECUTION_HOST_ID
           ? { ...folderWorkspace, executionHostId: hostId }
           : folderWorkspace,
-      projectGroup: groupIndex?.source(projectGroup) ?? projectGroup,
-      ...(placementGroupId !== folderWorkspace.projectGroupId ? { placementGroupId } : {})
+      projectGroup: projectGroup && (groupIndex?.source(projectGroup) ?? projectGroup),
+      placementGroupId
     })
   }
   return renderable
@@ -61,13 +60,13 @@ export function getRenderableFolderWorkspaces(
 
 /** Switch exhaustively so new grouping modes cannot silently hide folder workspaces again. */
 export function getFolderWorkspaceLaneKey(
-  pair: RenderableFolderWorkspace,
+  folderWorkspace: FolderWorkspace,
   groupBy: Exclude<WorktreeGroupBy, 'repo'>,
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
 ): string {
   switch (groupBy) {
     case 'workspace-status':
-      return getWorkspaceStatusGroupKey(getWorkspaceStatus(pair.folderWorkspace, workspaceStatuses))
+      return getWorkspaceStatusGroupKey(getWorkspaceStatus(folderWorkspace, workspaceStatuses))
     case 'pr-status':
       // Folders cannot resolve a PR; match worktrees without one in the in-progress lane.
       return getPRLaneKey('in-progress')

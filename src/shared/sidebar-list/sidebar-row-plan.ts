@@ -39,6 +39,7 @@ import {
 } from './sections/row-builders'
 import { getRenderableFolderWorkspaces } from './folders/folder-workspace-lanes'
 import {
+  getFolderLaneSectionKey,
   getNaturalFolderOccurrences,
   getSidebarFolderOccurrences
 } from './folders/folder-workspace-occurrences'
@@ -215,10 +216,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     // Project ambiguity is independent of section/host filters; repoMap decides it, candidate maps gate notice eligibility.
     let noticeHostContextLabelByRepoId: ReturnType<typeof getNoticeHostContextLabels>
     if (importedWorktreesByRepo.size > 0 || newExternalWorktreesInboxByRepo.size > 0) {
-      const noticeRepoIds = new Set<string>()
-      for (const repoId of importedWorktreesByRepo.keys()) {
-        noticeRepoIds.add(repoId)
-      }
+      const noticeRepoIds = new Set(importedWorktreesByRepo.keys())
       for (const repoId of newExternalWorktreesInboxByRepo.keys()) {
         noticeRepoIds.add(repoId)
       }
@@ -229,6 +227,17 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         projectIndex,
         hostLabelById
       )
+    }
+    const appendRootRows = (sectionKey: string): void =>
+      appendWorktreeRows(result, repoOf, occurrencePlan, {
+        collapsedGroups,
+        groupDepth: 0,
+        sectionKey,
+        hostContextLabelByWorktreeIdentity: mixedWorktreeHostContextLabels,
+        folderPairByIdentity: folders.pairByIdentity
+      })
+    if (groupBy === 'repo' && naturalFolders.renderable.length > 0) {
+      appendRootRows(getFolderLaneSectionKey(null))
     }
     emitPinnedGroup(
       pinnedSectionWorktrees,
@@ -265,13 +274,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
           worktreeIds: naturalWorktrees.map((worktree) => worktree.id)
         })
         if (!collapsedGroups.has(ALL_GROUP_KEY)) {
-          appendWorktreeRows(result, repoOf, occurrencePlan, {
-            collapsedGroups,
-            groupDepth: 0,
-            sectionKey: ALL_GROUP_KEY,
-            hostContextLabelByWorktreeIdentity: mixedWorktreeHostContextLabels,
-            folderPairByIdentity: folders.pairByIdentity
-          })
+          appendRootRows(ALL_GROUP_KEY)
         }
       }
       return withImportedLines(result)

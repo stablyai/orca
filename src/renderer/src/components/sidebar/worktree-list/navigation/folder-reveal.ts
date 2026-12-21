@@ -119,13 +119,20 @@ export function getFolderWorkspaceRevealGroupKeys(
     const occurrence =
       host &&
       options.occurrencePlan.preferredByIdentity.get(composeWorktreeHostIdentity(host, worktreeId))
-    if (occurrence && isFolderLaneSectionKey(occurrence.sectionKey)) {
+    if (occurrence) {
       const keys: string[] = []
+      if (!isFolderLaneSectionKey(occurrence.sectionKey)) {
+        keys.push(
+          options.hostScopedGroups
+            ? getHostSectionCollapseKey(occurrence.sectionKey, host)
+            : occurrence.sectionKey
+        )
+      }
       for (let path = occurrence.sectionPath.parent; path; path = path.parent) {
         keys.unshift(path.key)
       }
       if (options.defaultHostId) {
-        keys.push(`host:${occurrence.row.hostId ?? options.defaultHostId}`)
+        keys.push(`host:${host}`)
       }
       return keys
     }
@@ -161,7 +168,6 @@ export function getFolderWorkspaceRevealGroupKeys(
   }
   const index = indexHostProjectGroups({
     projectGroups,
-    groupBy: options?.groupBy ?? 'repo',
     defaultHostId: options?.defaultHostId ?? 'local',
     hostGroupCatalog: options?.hostScopedGroups ? projectGroups : undefined
   })
@@ -184,7 +190,7 @@ export function getFolderWorkspaceRevealGroupKeys(
   // Non-repo modes hide folders behind lane/host headers; derive their reveal keys from the grouping function.
   if (options?.groupBy && options.groupBy !== 'repo' && owningGroup) {
     const laneKey = getFolderWorkspaceLaneKey(
-      { folderWorkspace, projectGroup: owningGroup },
+      folderWorkspace,
       options.groupBy,
       options.workspaceStatuses ?? []
     )

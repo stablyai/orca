@@ -132,7 +132,7 @@ export function renderFolderWorkspaceOption(args: {
   const geometry = getFolderWorkspaceRowGeometry({
     experimentalNewWorktreeCardStyle: ctx.newCardStyle,
     isFolderBackedWorkspaceChild:
-      !pinned && ctx.groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
+      !pinned && ctx.groupBy === 'repo' && row.projectGroup?.createdFrom === 'folder-scan',
     isGrouped: ctx.groupBy !== 'none',
     groupDepth: row.groupDepth,
     lineageDepth: row.depth
@@ -184,7 +184,7 @@ export function renderFolderWorkspaceOption(args: {
           activationRowKey={rowKey}
           renameRowKey={rowKey}
           inPinnedSection={pinned}
-          pinnedFolderGroupName={pinned ? row.projectGroup.name : undefined}
+          pinnedFolderGroupName={pinned ? row.projectGroup?.name : undefined}
           activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(row) : 'primary'}
           onSelectionGesture={(event) => ctx.onSelectionGesture(event, folderWorktree)}
           onContextMenuSelect={ctx.onContextMenuSelect}

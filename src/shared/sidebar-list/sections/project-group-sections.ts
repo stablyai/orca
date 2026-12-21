@@ -27,8 +27,10 @@ export function appendProjectGroupSections(
   // Folder membership is already resolved above grouping; only count here (#15362).
   const folderCountByGroupId = new Map<string, number>()
   for (const pair of args.folderWorkspaces) {
-    const groupId = pair.placementGroupId ?? pair.projectGroup.id
-    folderCountByGroupId.set(groupId, (folderCountByGroupId.get(groupId) ?? 0) + 1)
+    const groupId = pair.placementGroupId
+    if (groupId !== null) {
+      folderCountByGroupId.set(groupId, (folderCountByGroupId.get(groupId) ?? 0) + 1)
+    }
   }
   walkProjectGroupTree(
     {

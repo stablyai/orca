@@ -227,7 +227,7 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
         const { row: drawn, hostContext } = itemOf(
           worktree,
           hostId,
-          row.projectGroup.name,
+          row.projectGroup?.name,
           'folder-workspace'
         )
         current().data.push({
@@ -243,7 +243,7 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
             sectionListKey: row.key,
             lineageDepth: row.depth,
             ...(row.groupDepth ? { projectGroupDepth: row.groupDepth } : {}),
-            ...(row.projectGroup.createdFrom === 'folder-scan' ? { inFolderScanGroup: true } : {}),
+            ...(row.projectGroup?.createdFrom === 'folder-scan' ? { inFolderScanGroup: true } : {}),
             lineageChildCount: row.lineageChildCount ?? 0,
             lineageCollapsed: row.lineageCollapsed === true,
             ...(row.lineageGroupKey ? { lineageGroupKey: row.lineageGroupKey } : {})

@@ -7,14 +7,11 @@ import { getFolderWorkspaceHostId } from '../../folder-workspaces/folder-workspa
 
 // An orcad migration can leave two independent host catalogs with the same group id.
 export function indexHostProjectGroups(
-  inputs: Pick<
-    SidebarRowPlanInputs,
-    'projectGroups' | 'hostGroupCatalog' | 'defaultHostId' | 'groupBy'
-  >
+  inputs: Pick<SidebarRowPlanInputs, 'projectGroups' | 'hostGroupCatalog' | 'defaultHostId'>
 ) {
   const { projectGroups, defaultHostId } = inputs
   const owners = new Map<string, Set<ExecutionHostId>>()
-  if (inputs.hostGroupCatalog && inputs.groupBy === 'repo') {
+  if (inputs.hostGroupCatalog) {
     for (const group of inputs.hostGroupCatalog) {
       const hosts = owners.get(group.id) ?? new Set<ExecutionHostId>()
       hosts.add(getProjectGroupExecutionHostIdForRows(group, defaultHostId))
