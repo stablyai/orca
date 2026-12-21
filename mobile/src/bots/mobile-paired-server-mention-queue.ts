@@ -41,10 +41,14 @@ export function createBoundedMentionQueue() {
   const attempted = new Set<string>()
   const inFlight = new Set<string>()
   const pending = new Map<string, Job>()
+  const pendingActive: { v: [string, Job] | null } = { v: null }
   const pump = () => {
-    while (active && inFlight.size < 4 && pending.size > 0) {
-      const [key, run] = pending.entries().next().value!
-      pending.delete(key)
+    while (active && inFlight.size < 4 && (pendingActive.v || pending.size > 0)) {
+      const [key, run] = pendingActive.v ?? pending.entries().next().value!
+      if (!pendingActive.v) {
+        pending.delete(key)
+      }
+      pendingActive.v = null
       if (!attempted.has(key)) {
         attempted.add(key)
         const g = gen
@@ -62,12 +66,13 @@ export function createBoundedMentionQueue() {
   const setActive = (next: boolean) => {
     active = next
     gen += 1
+    pendingActive.v = null
     pending.clear()
     if (next) {
       attempted.clear()
     }
   }
-  return { attempted, pending, pump, setActive }
+  return { attempted, pending, pendingActive, pump, setActive }
 }
 
 const admit = (t: HostTarget, feed: RelayHostsFeed | null) =>
@@ -85,12 +90,13 @@ export function syncBoundedMentionQueue(
 ): void {
   const box: { d: Map<string, Job> | null } = { d: null }
   const add = (k: string, run: Job) => (box.d ??= new Map()).set(k, run)
-  if (active) {
-    add(
-      `a:${active.hostKey}\0${botListSource(active.client)}\0${hostConnectionEpoch(active.client)}`,
-      (wanted) => readHostBots(active.client, active.hostKey, undefined, wanted).then(() => {})
-    )
-  }
+  const actKey =
+    active &&
+    `a:${active.hostKey}\0${botListSource(active.client)}\0${hostConnectionEpoch(active.client)}`
+  q.pendingActive.v =
+    active && actKey && !q.attempted.has(actKey)
+      ? [actKey, (w) => readHostBots(active.client, active.hostKey, undefined, w).then(() => {})]
+      : null
   const enqueue = <T>(
     pre: string,
     targets: readonly HostTarget[],
@@ -146,10 +152,8 @@ export function syncBoundedMentionQueue(
   })
   enqueue('r', purposes, botPurposesQuery, purposeInputOf, () => 60_000)
   const desired = box.d
-  q.pending.clear()
-  if (desired) {
-    desired.forEach((run, k) => !q.attempted.has(k) && q.pending.set(k, run))
-  }
+  q.pending.forEach((_, k) => !desired?.has(k) && q.pending.delete(k))
+  desired?.forEach((run, k) => !q.attempted.has(k) && !q.pending.has(k) && q.pending.set(k, run))
   q.pump()
 }
 
