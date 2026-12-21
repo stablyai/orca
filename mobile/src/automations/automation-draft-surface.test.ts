@@ -11,14 +11,21 @@ const SETUP: AutomationTargets['setups'][number] = {
   path: '/repo',
   displayName: 'Repo',
   label: 'Repo',
-  setupState: 'ready'
+  setupState: 'ready',
+  kind: undefined,
+  folderUpgradeGitRootPath: undefined
 }
 
 const TARGETS: AutomationTargets = {
   setups: [SETUP],
   workspaces: [],
   sshTargets: [],
-  coverage: { totalCount: 0, truncated: false }
+  coverage: {
+    limit: 0,
+    totalCount: 0,
+    truncated: false,
+    hostScope: { hostIds: [], omittedHostIds: [] }
+  }
 }
 
 describe('mobile automation create surface', () => {
