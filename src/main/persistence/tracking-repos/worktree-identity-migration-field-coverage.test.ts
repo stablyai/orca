@@ -41,6 +41,40 @@ function persistedState(session: WorkspaceSessionState): PersistedState {
 }
 
 describe('migrateWorktreeIdentity worktree-reference coverage', () => {
+  it('preserves unsaved files when Windows startup merges two spellings of a checkout', () => {
+    const oldId = 'repo::C:\\work\\app'
+    const newId = 'repo::C:/work/app'
+    const file = (worktreeId: string, name: string) => ({
+      worktreeId,
+      filePath: `C:/work/app/${name}`,
+      relativePath: name,
+      language: 'typescript'
+    })
+    const state = persistedState({
+      ...getDefaultWorkspaceSession(),
+      openFilesByWorktree: {
+        [newId]: [
+          { ...file(newId, 'main.ts'), dirtyDraftContent: '' },
+          file(newId, 'main.ts'),
+          file(newId, 'shared.ts')
+        ],
+        [oldId]: [
+          { ...file(oldId, 'shared.ts'), dirtyDraftContent: 'edited' },
+          { ...file(oldId, 'notes.ts'), dirtyDraftContent: 'unsaved' }
+        ]
+      }
+    })
+
+    migrateWorktreeIdentity(state, oldId, newId, true)
+    expect(state.workspaceSession.openFilesByWorktree).toEqual({
+      [newId]: [
+        { ...file(newId, 'main.ts'), dirtyDraftContent: '' },
+        { ...file(newId, 'shared.ts'), dirtyDraftContent: 'edited' },
+        { ...file(newId, 'notes.ts'), dirtyDraftContent: 'unsaved' }
+      ]
+    })
+  })
+
   // Collector checks keys only; rehydration also requires each row's workspaceId to match.
   it('re-points the workspaceId inside each client-hosted browser page row', () => {
     const session: WorkspaceSessionState = {
