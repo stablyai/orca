@@ -2,7 +2,7 @@ import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { FlatList, View, Text, Pressable, Platform, type ListRenderItem } from 'react-native'
-import { Copy, MessageSquare, Send } from 'lucide-react-native'
+import { Check, Copy, MessageSquare, Send } from 'lucide-react-native'
 import {
   buildPlainMobileDiffSyntaxLines,
   highlightMobileDiffLines,
@@ -18,6 +18,7 @@ import {
 } from '../preview/documents/MobilePreviewSourceTabs'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useMobileCopyResult } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { stylesSheet } from '../../session/mobile-session-styles'
 import type { DiffComment } from '../../../../src/shared/file-review/diff-comment-types'
@@ -63,6 +64,9 @@ function FileReaderDocument({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(
+    t('session.useDiffComments.notesCopied', 'Notes copied')
+  )
   const diffLanguage = useMemo(
     () =>
       doc?.status === 'ready' && doc.kind === 'diff'
@@ -195,11 +199,13 @@ function FileReaderDocument({
       : 0
     const commentsBusy = diffCommentActions?.busy === true
     const canCopyNotes = count > 0 && !commentsBusy
+    const copied = copiedKey === relativePath
     const canSendNotes = unsentCommentCount > 0 && !commentsBusy
     return (
       <View style={styles.markdownEditor}>
         {diffCommentActions ? (
           <View style={styles.diffNotesToolbar}>
+            {copyAnnouncement}
             <View style={styles.diffNotesTitleRow}>
               <MessageSquare size={14} color={colors.textSecondary} strokeWidth={2.2} />
               <Text style={styles.diffNotesTitle}>
@@ -220,11 +226,17 @@ function FileReaderDocument({
                   pressed && pressedStyle
                 ]}
                 disabled={!canCopyNotes}
-                onPress={() => void diffCommentActions.onCopyAll()}
+                onPress={() => void runCopy(relativePath, diffCommentActions.onCopyAll)}
                 accessibilityLabel={t('session.fileReader.copyReviewNotes', 'Copy review notes')}
               >
-                <Copy size={13} color={colors.textSecondary} strokeWidth={2.2} />
-                <Text style={styles.diffNotesActionText}>{t('common.copy', 'Copy')}</Text>
+                {copied ? (
+                  <Check size={13} color={colors.textSecondary} strokeWidth={2.2} />
+                ) : (
+                  <Copy size={13} color={colors.textSecondary} strokeWidth={2.2} />
+                )}
+                <Text style={styles.diffNotesActionText}>
+                  {copied ? copiedLabel : t('common.copy', 'Copy')}
+                </Text>
               </Pressable>
               <Pressable
                 style={({ pressed }) => [

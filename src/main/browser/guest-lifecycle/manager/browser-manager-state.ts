@@ -176,11 +176,14 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   // Guests an agent command targeted since the desktop user last gave them input.
   protected readonly agentLedGuestIds = new Set<number>()
   protected readonly offscreenGuestIds = new Set<number>()
+  // Popups opened by a paired viewer on a desktop-hosted streamed page stay hidden here and stream as tabs.
+  protected readonly viewerStreamedPopupGuestIds = new Set<number>()
   protected readonly devToolsDock = new BrowserGuestDevToolsDock()
   protected readonly policyCleanupByGuestId = new Map<number, () => void>()
   protected readonly loadErrorsByGuestId = new Map<number, BrowserLoadError>()
   // Restore the optimistically hidden error if navigation aborts.
   protected readonly clearedLoadErrorsByGuestId = new Map<number, BrowserLoadError>()
+  protected readonly httpStatusByGuestId = new Map<number, { status: number; pathKey: string }>()
   // Offscreen pages have no renderer to hold their icon for session-tab rows.
   protected readonly remoteTabFaviconUrlByGuestId = new Map<number, string>()
   // A viewer's mute outlives the page's guest, as a desktop tab re-mutes each new guest.
@@ -282,15 +285,15 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     guestWebContentsId: number
   ): { browserPageId: string; renderer: Electron.WebContents } | null {
     const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
-    if (!browserPageId) {
-      return null
-    }
-    const renderer = this.resolveRendererForBrowserTab(browserPageId)
-    return renderer ? { browserPageId, renderer } : null
+    const renderer = browserPageId ? this.resolveRendererForBrowserTab(browserPageId) : null
+    return browserPageId && renderer ? { browserPageId, renderer } : null
   }
 
   resolvePagePromptTarget(guest: Electron.WebContents): BrowserPagePromptTarget | null {
-    const context = this.getRendererContextForGuest(guest.id)
+    // Hidden viewer-streamed popups must route prompts to the stream, never the host window.
+    const context = this.viewerStreamedPopupGuestIds.has(guest.id)
+      ? null
+      : this.getRendererContextForGuest(guest.id)
     if (context) {
       return { ...context, standaloneWindow: !this.tabIdByWebContentsId.has(guest.id) }
     }

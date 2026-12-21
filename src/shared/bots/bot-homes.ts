@@ -120,13 +120,18 @@ export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
   }
 }
 
+/** True when a stamped workspace was created top-level without a parent lineage link. */
+export function isTopLevelBotWorkspace(row: Pick<Worktree, 'botOwner'>): boolean {
+  return row.botOwner?.placement === 'top-level'
+}
+
 export type BotWorkerStampedInput = {
   rows: readonly Worktree[]
   owner: BotOwnerMatchTarget
 }
 
-/** One bot's sidebar workspaces: direct home children plus every row stamped for this bot,
- *  deduplicating stamped descendants beneath their owning parent. */
+/** One bot's sidebar workspaces: direct home children plus every row stamped for this bot
+ *  (including top-level creates), deduplicating stamped descendants beneath their owning parent. */
 export function getBotWorkerWorktrees(
   home: BotHomeWorkspace,
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
@@ -191,8 +196,8 @@ export function getBotWorkerWorktrees(
   return buildWorktreeLineageTree(roots, childrenOf)
 }
 
-/** Host identities of the worktrees the Bots section lists: stamped owners first, then the legacy chain walk. */
-export function getBotListedWorktreeIdentities(
+/** Host identities hidden from Projects while Hide bot workspaces is on: bot-listed rows plus top-level creates. */
+export function getBotHiddenWorktreeIdentities(
   homes: readonly BotHomeWorkspace[],
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
   stamped?: { rows: readonly Worktree[]; owners: readonly BotOwnerMatchTarget[] }

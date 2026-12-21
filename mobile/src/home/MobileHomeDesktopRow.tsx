@@ -2,6 +2,7 @@ import { ChevronRight, Laptop, Monitor, Server, type LucideIcon } from 'lucide-r
 import { Pressable, Text, View } from 'react-native'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { CountBadge } from '../components/feedback/CountBadge'
 import { statusDotColor } from '../components/feedback/StatusDot'
 import type { ConnectionVerdict } from '../transport/connection/connection-health'
 import { verdictDisplayLabel } from '../transport/connection/connection-health'
@@ -45,14 +46,14 @@ const PROBLEM_VERDICTS: ReadonlySet<ConnectionVerdict['kind']> = new Set([
 ])
 
 function worktreeSummaries(info: HostWorktreeInfo | undefined, t: Translate) {
-  const visual = homeHostWorktreeSummary(info)
+  const visual = homeHostWorktreeSummary(info, t)
   const accessibility =
     info && info.activeCount > 0 && (!info.catalogUnavailable || info.staleCounts)
       ? t(
           'components.hostCard.worktreeAccessibilitySummary',
           '{{summary}}, {{activeCount}} active',
           {
-            summary: homeHostWorktreeSummary({ ...info, activeCount: 0 }),
+            summary: homeHostWorktreeSummary({ ...info, activeCount: 0 }, t),
             activeCount: info.activeCount
           }
         )
@@ -182,11 +183,7 @@ export function MobileHomeDesktopRow(props: {
         ))}
       </View>
       <View style={styles.trailing}>
-        {needsYou > 0 ? (
-          <View style={styles.countBadge}>
-            <Text style={styles.countBadgeText}>{needsYou}</Text>
-          </View>
-        ) : null}
+        <CountBadge count={needsYou} />
         <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
       </View>
     </Pressable>

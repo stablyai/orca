@@ -1,10 +1,13 @@
+import { codePointWidthAt } from '../../../shared/text/surrogate-safe-text-slice'
+
 // CJK bigram + boundary-preserving shadow tokenization so unicode61 FTS5 matches substrings across Chinese, Japanese, and Korean.
 
 const CJK_CHAR =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3005\u30FC\uFF70]/u
 const CJK_RUN =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3005\u30FC\uFF70]+/gu
-const MIXED_TOKEN = /[\p{L}\p{N}\p{M}\p{Co}_./+-]+/gu
+const MIXED_TOKEN_POINT = /[\p{L}\p{N}\p{M}\p{Co}_./+-]/u
+const MIXED_TOKEN = new RegExp(`${MIXED_TOKEN_POINT.source}+`, 'gu')
 const HAS_UNICODE61_TOKEN_CHAR = /[\p{L}\p{N}\p{Co}_./+-]/u
 
 // Private-use barrier token indexed by unicode61 so adjacent shadow tokens cannot bridge punctuation/spaces.
@@ -21,6 +24,42 @@ export type CjkQueryParts =
 
 export function hasCjk(text: string): boolean {
   return CJK_CHAR.test(text)
+}
+
+function codePointStart(text: string, offset: number): number {
+  return offset > 0 && codePointWidthAt(text, offset - 1) === 2 ? offset - 1 : offset
+}
+
+function isNonCjkShadowPointAt(text: string, offset: number): boolean {
+  const codePoint = text.codePointAt(offset)
+  if (codePoint === undefined) {
+    return false
+  }
+  const point = String.fromCodePoint(codePoint)
+  return MIXED_TOKEN_POINT.test(point) && !hasCjk(point)
+}
+
+function cutsNonCjkShadowSegment(text: string, offset: number): boolean {
+  return (
+    isNonCjkShadowPointAt(text, codePointStart(text, offset - 1)) &&
+    isNonCjkShadowPointAt(text, offset)
+  )
+}
+
+/** Add only the bridge text whose edges preserve the original non-CJK token boundaries. */
+export function cjkChunkBridge(text: string, cut: number, overlap: number): string | undefined {
+  let start = codePointStart(text, Math.max(0, cut - overlap))
+  let end = codePointStart(text, Math.min(text.length, cut + overlap))
+  if (!hasCjk(text.slice(start, end))) {
+    return undefined
+  }
+  while (start < cut && cutsNonCjkShadowSegment(text, start)) {
+    start += codePointWidthAt(text, start)
+  }
+  while (end > cut && cutsNonCjkShadowSegment(text, end)) {
+    end = codePointStart(text, end - 1)
+  }
+  return start < cut && end > cut ? text.slice(start, end) : undefined
 }
 
 function splitCjkSegments(token: string): CjkSegment[] {

@@ -47,13 +47,11 @@ import {
   runAsWslUserAct
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
-export async function registerFilesystemGitStatusHandlers(
+export function registerFilesystemGitStatusHandlers(
   context: FilesystemHandlerContext,
   ipc: IpcHandleRegistrar = ipcMain
-): Promise<void> {
+): void {
   const { store, gitStatusCancellations } = context
-  const { registerFilesystemGitHistoryHandlers } = await import('./filesystem-git-history-handlers')
-  registerFilesystemGitHistoryHandlers(context, ipc)
   ipc.handle(
     'git:status',
     async (
@@ -64,6 +62,7 @@ export async function registerFilesystemGitStatusHandlers(
         admissionTier?: GitAdmissionTier
         includeIgnored?: boolean
         includeLineStats?: boolean
+        includeUpstreamStatus?: boolean
         bypassEffectiveUpstreamNegativeCache?: boolean
         reuseLineStats?: boolean
         branchLineTotalMergeBase?: string
@@ -77,6 +76,7 @@ export async function registerFilesystemGitStatusHandlers(
         includeIgnored: args.includeIgnored ?? false,
         admissionTier: args.admissionTier ?? ('status' as const),
         ...(args.includeLineStats === false ? { includeLineStats: false } : {}),
+        ...(args.includeUpstreamStatus === false ? { includeUpstreamStatus: false } : {}),
         ...(args.reuseLineStats === true ? { reuseLineStats: true } : {}),
         ...(args.branchLineTotalMergeBase === undefined
           ? {}

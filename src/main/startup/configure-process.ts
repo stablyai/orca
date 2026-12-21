@@ -12,6 +12,7 @@ import { DISABLED_CHROMIUM_FEATURES } from './chromium-policy/disabled-chromium-
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { checkServeUserDataPath } from './serve-launch/serve-user-data-path-guard'
 import { stampRuntimeSourceEnv } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
+import { hasSingleI915Gpu } from './linux-display/single-i915-gpu'
 import { isCurrentLinuxWaylandSession } from './linux-display/current-linux-wayland-session'
 import {
   hasMissingProfileStateDatabaseWithRetainedAuthority,
@@ -82,23 +83,17 @@ export function configureElectronNetworkCompatibility(
   app.commandLine.appendSwitch('disable-http2')
 }
 
-export function disableUnsupportedChromiumFeatures(): void {
-  appendDisabledChromiumFeatures([...DISABLED_CHROMIUM_FEATURES])
-}
-
-// Hidden-page timers otherwise clamp to once/minute after five minutes, delaying agent notifications on every platform.
-export function optOutOfHiddenPageWakeUpThrottling(): void {
-  appendDisabledChromiumFeatures(['IntensiveWakeUpThrottling'])
-}
-
-function appendDisabledChromiumFeatures(features: string[]): void {
-  const existingFeatures = app.commandLine
-    .getSwitchValue('disable-features')
-    .split(',')
-    .map((feature) => feature.trim())
-    .filter(Boolean)
-  const disabledFeatures = Array.from(new Set([...features, ...existingFeatures])).join(',')
-  app.commandLine.appendSwitch('disable-features', disabledFeatures)
+export function configureDisabledChromiumFeatures(): void {
+  const existing = app.commandLine.getSwitchValue('disable-features')
+  let features: readonly string[] = DISABLED_CHROMIUM_FEATURES
+  if (existing) {
+    const extra = existing
+      .split(',')
+      .map((feature) => feature.trim())
+      .filter(Boolean)
+    features = [...new Set([...features, ...extra])]
+  }
+  app.commandLine.appendSwitch('disable-features', features.join(','))
 }
 
 function getProcessPathDelimiter(): string {
@@ -345,8 +340,8 @@ export function enableMainProcessGpuFeatures(): void {
   app.commandLine.appendSwitch('max-active-webgl-contexts', '128')
 
   const waylandSession = isCurrentLinuxWaylandSession()
-  if (waylandSession) {
-    // #5319: drop the Wayland GPU sandbox so Chromium opens the lost eager channel lazily.
+  // Only i915 has been verified to share the GPU zygote without the #5319 workaround.
+  if (waylandSession && !hasSingleI915Gpu()) {
     app.commandLine.appendSwitch('disable-gpu-sandbox')
   }
 

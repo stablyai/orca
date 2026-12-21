@@ -22,6 +22,7 @@ import {
   agentStateLabel,
   type AgentDotState
 } from '../../worktree/agent-lineage/agent-row-display'
+import type { MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { MobileSessionTab } from './mobile-session-tabs'
 
 export type MobileSessionTabGroup = 'needs-you' | 'working' | 'other'
@@ -32,6 +33,8 @@ export type MobileSessionTabSummary = {
   title: string
   /** The agent whose icon marks the tab; null draws the tab kind's icon. */
   agentId: string | null
+  /** The bot's avatar when this tab is its Home chat, which has no close; replaces `agentId` in the tab mark. */
+  botAvatar?: MobileBotAvatarSource
   dotState: AgentDotState | undefined
   group: MobileSessionTabGroup
   /** The desktop Agents list holds this tab's agent unread; hosts with no verdict never set it. */
@@ -40,8 +43,10 @@ export type MobileSessionTabSummary = {
 
 /** A row of the all-tabs sheet: the summary plus what only the open sheet shows. */
 export type MobileSessionTabRow = MobileSessionTabSummary & {
-  /** The agent's state, drawn in its colour before the content; empty with no live state. */
+  /** The agent's state, spoken before the content; empty with no live state. */
   stateWord: string
+  /** The parsed ask's lead ("Asks", "Allow Bash?"), drawn before the content; empty for a bare state. */
+  askWord: string
   /** What the tab is doing or showing; empty when the title already says it. */
   content: string
   timeAt: number | null
@@ -140,7 +145,10 @@ export function buildMobileSessionTabSummary(
 }
 
 // A path keeps its end in view, as the sidebar's rows do.
-export const isPathTitle = (title: string) => /[\\/]/.test(title)
+// A path starts like one or is one unbroken token; a page title such as
+// "Pull Request #1 · owner/repo" only contains a slash and must keep its head.
+export const isPathTitle = (title: string) =>
+  /[\\/]/.test(title) && (/^(~|\.{0,2}[\\/]|[A-Za-z]:\\)/.test(title) || !/\s/.test(title))
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
@@ -209,7 +217,7 @@ export function buildMobileSessionTabRow(
       : tab.type === 'agent-session' && tab.chatStatus
         ? tab.chatStatus.updatedAt
         : null
-  return { ...summary, stateWord, content, timeAt }
+  return { ...summary, stateWord, askWord: ask?.stateWord ?? '', content, timeAt }
 }
 
 // The phone gets one tab per split pane; panes of one desktop tab share its id as parentTabId.

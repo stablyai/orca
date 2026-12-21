@@ -232,6 +232,11 @@ export class CodexAccountHistoryPasses {
     getSettings: () => CodexHistoryImportSettings,
     options: { settingChanged?: boolean } = {}
   ): Promise<void> {
+    // Let settings changes clear staging caches even if the source was just removed.
+    const coldStart = !this.importsPromise && !options.settingChanged
+    if (coldStart && !getSettings().codexSessionSourceHome?.host) {
+      return
+    }
     const imports = await this.loadImports()
     return imports.importHistory(getSettings, options)
   }

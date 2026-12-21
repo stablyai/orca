@@ -1,9 +1,12 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { TranscriptMessage } from '../../ai-vault/transcripts/session-transcript-consumers'
 import { identifierShadowText } from './session-search-identifier-split'
-import { cjkShadowText, combineShadowText } from './session-search-cjk'
+import { cjkChunkBridge, cjkShadowText, combineShadowText } from './session-search-cjk'
+import { SESSION_SEARCH_QUERY_MAX_LENGTH } from '../query/session-search-engine-types'
 
 const CHUNK_TARGET_CHARS = 8000
+// Canonical equivalents can use four UTF-16 units for one query unit.
+const CJK_CHUNK_OVERLAP = 4 * SESSION_SEARCH_QUERY_MAX_LENGTH
 
 // Folded diacritics remain inside tokens; see sqlite3Fts5UnicodeIsdiacritic in fts5_unicode2.c.
 const FOLDED_DIACRITIC =
@@ -28,14 +31,21 @@ function* textChunks(text: string): Generator<string> {
   let start = 0
   while (start < text.length) {
     let end = Math.min(text.length, start + CHUNK_TARGET_CHARS)
+    let bridge: string | undefined
     if (end < text.length) {
       // Search only the latter half to avoid tiny chunks; hard-cut if no boundary exists there.
       const split = lastTokenBoundaryEnd(text, start + CHUNK_TARGET_CHARS / 2, end)
       if (split > start) {
         end = split
+      } else {
+        bridge = cjkChunkBridge(text, end, CJK_CHUNK_OVERLAP)
       }
     }
     yield text.slice(start, end)
+    // A separate bridge preserves later primary cut points and their existing matches.
+    if (bridge !== undefined) {
+      yield bridge
+    }
     start = end
   }
 }

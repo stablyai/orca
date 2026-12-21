@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { bumpIndexGeneration } from '../storage/session-search-index-generation'
-import { insertSearchMessage } from '../storage/session-search-message-rows'
+import { insertSearchMessage, searchMessageRows } from '../storage/session-search-message-rows'
 import { openSessionSearchDatabase } from '../storage/session-search-schema'
 import { addSyntheticSession, openSessionSearchHarness } from './session-search-engine-test-fixture'
 
@@ -90,6 +90,42 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
     expect(
       engine.search({ query: '𠮷野家' }).hits.map((h) => [h.sessionId, h.evidence?.snippet])
     ).toEqual([['4', '神田[[𠮷野家]]ランチ']])
+  })
+
+  it('bridges hard CJK cuts while preserving mixed-token boundaries and later ASCII matches', async () => {
+    const { db, engine } = await createHarness('orca-cjk-chunk-boundaries')
+    const source = `${'甲'.repeat(7999)}𠮷岡町`
+    const cases = [
+      [1, source],
+      [2, `${'a'.repeat(5952)}react浙${'甲'.repeat(2075)}`],
+      [3, `${'甲'.repeat(13946)}浙reactors${'甲'.repeat(3000)}`],
+      [4, `${'甲'.repeat(8000)}${'a'.repeat(5946)}😀unmistakable😀${'z'.repeat(3000)}`]
+    ] as const
+    for (const [id, text] of cases) {
+      addSyntheticSession(db, { id, rows: 0 })
+      const rows = Array.from(searchMessageRows([{ role: 'user', text, timestamp: null }]))
+      for (const row of rows) {
+        expect(row.text.length).toBeLessThanOrEqual(8000)
+        insertSearchMessage(db, id, row)
+      }
+      if (id === 1) {
+        expect(rows).toHaveLength(3)
+        expect(rows[0]?.text).toBe(source.slice(0, 8000))
+        expect(rows[2]?.text).toBe(source.slice(8000))
+      }
+    }
+    bumpIndexGeneration(db)
+
+    for (const scope of ['all', 'conversation'] as const) {
+      const hits = engine.search({ query: '𠮷岡町', scope }).hits
+      expect(hits.map((hit) => hit.sessionId)).toEqual(['1'])
+      expect(hits[0]?.evidence?.snippet).toContain('[[𠮷岡町]]')
+      expect(engine.search({ query: 'react浙', scope }).hits).toEqual([])
+      expect(engine.search({ query: '浙react', scope }).hits).toEqual([])
+      expect(
+        engine.search({ query: 'unmistakable', scope }).hits.map((hit) => hit.sessionId)
+      ).toEqual(['4'])
+    }
   })
 
   it('matches mixed CJK + ASCII/path queries and prioritizes exact mixed phrase over OR hits', async () => {

@@ -8,13 +8,14 @@ import { withResolvedNextCommands } from '../recovery/orchestration-mutation-rec
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   INTERRUPT_UNAVAILABLE,
   SEND_FOR_QUESTION_EMPTY_ERROR,
@@ -66,6 +67,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const threadId = getPresentStringFlag(flags, 'thread-id')
     const on = getPresentStringFlag(flags, 'on')
     const onClient = getPresentStringFlag(flags, 'on-client')
+    const files = attachedFiles(flags, cwd)
     const body = await readTextOrFileFlag(flags, cwd, 'body', false)
     // Older runtimes read '' as no body and complete the Task without its report.
     if (type === 'worker_done' && body?.trim() === '') {
@@ -76,6 +78,15 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if (rawForQuestion !== undefined && forQuestion === '') {
       throw new RuntimeClientError('invalid_argument', SEND_FOR_QUESTION_EMPTY_ERROR)
     }
+    const outcome = getOptionalStringFlag(flags, 'outcome')
+    if (type !== 'worker_done' && outcome !== undefined) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--outcome is only valid with --type worker_done.'
+      )
+    }
+    // Read before any runtime call so a blank or shell-mangled --payload fails without touching the host.
+    const payload = getOptionalStructuredMessagePayload(flags)
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
     // With --on the recipient lives on that server, so this Orca's tabs cannot name it.
@@ -86,13 +97,6 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       : toFlag
     if (to) {
       rejectLifecycleGroupRecipient(type, to)
-    }
-    const outcome = getOptionalStringFlag(flags, 'outcome')
-    if (type !== 'worker_done' && outcome !== undefined) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        '--outcome is only valid with --type worker_done.'
-      )
     }
     if (
       (type === 'worker_done' || type === 'heartbeat') &&
@@ -122,7 +126,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       chat,
       item,
       ...(forQuestion !== undefined ? { forQuestion } : {}),
-      ...attachedFiles(flags, cwd),
+      ...files,
       run,
       on,
       onClient,
@@ -131,12 +135,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       type,
       priority: getOptionalStringFlag(flags, 'priority'),
       threadId,
-      payload: getOptionalStructuredMessagePayload(flags),
+      payload,
       // Pane keys survive remints; sessions instead authenticate by injected id, never inherited pane keys.
       senderPaneKey:
         from === undefined || readInjectedAgentSessionId()
           ? undefined
-          : process.env.ORCA_PANE_KEY || undefined,
+          : readCallerPaneKey(process.env),
       waitForLifecycleSettlement: type === 'worker_done' ? true : undefined,
       ...(interrupt ? { interrupt: true } : {}),
       ...(delivery ? { delivery } : {}),
@@ -312,6 +316,8 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
 
 /** `--file`, each by its full path from the caller's folder. */
 function attachedFiles(flags: Map<string, string | boolean>, cwd: string): { files?: string[] } {
-  const files = getRepeatedStringFlag(flags, 'file').map((path) => resolveCallerFilePath(path, cwd))
+  const files = getPresentNonBlankRepeatedStringFlag(flags, 'file').map((path) =>
+    resolveCallerFilePath(path, cwd)
+  )
   return files.length > 0 ? { files } : {}
 }

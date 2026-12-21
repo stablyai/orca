@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveStatusBarUsageTemplate } from '../../../../../shared/status-bar/status-bar-usage-format'
 import {
   buildUsageFormatValues,
@@ -6,6 +6,7 @@ import {
   renderUsageFormatTemplate
 } from './usage-format-template'
 import { AlertTriangle } from 'lucide-react'
+import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import React from 'react'
 import { useSectionOnScreen } from '../../right-sidebar/source-control/panel/section-viewport-presence'
 import type {
@@ -18,8 +19,11 @@ import {
   getDisplayedUsagePercentage
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { ProviderIcon } from './provider-usage-panel'
+import {
+  getProviderDisplayName,
+  hasUsageData
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { ProviderIcon } from './provider-usage-labels'
 import { USAGE_WARNING_PERCENT } from './usage-health-tone'
 import { UsageBar } from './usage-meter'
 import { UsageErrorAlert, getUsageChipDescription } from './UsageErrorAlert'
@@ -246,7 +250,7 @@ export function ProviderSegment({
 }: ProviderSegmentProps): React.JSX.Element {
   const t = useTranslate()
   const provider = p?.provider ?? 'claude'
-  const usageFormat = useAppStore((state) => state.statusBarUsageFormat)
+  const usageFormat = useAppStoreKey('statusBarUsageFormat')
   const template = resolveStatusBarUsageTemplate(usageFormat, provider)
   const statusLabel = p ? getProviderUsageStatusLabel(p, t) : ''
   // Why: not a problem; the CLI updates its own login the next time it runs.
@@ -268,7 +272,8 @@ export function ProviderSegment({
     countdownActive
   )
   const activeNow = countdownActive ? now : undefined
-  const sections = getStatusBarUsageSections(p, mode, t, activeNow)
+  // Why: measuring copies have no clock, so they measure the widest form a lifting block returns to.
+  const sections = getStatusBarUsageSections(p, mode, t, activeNow, !measuring)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
 
   const compactBar = barMode === 'compact'
@@ -303,6 +308,17 @@ export function ProviderSegment({
         hostLabel={hostLabel}
         measuring={measuring}
       />
+    )
+  }
+
+  const chatBilling = antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)
+  if (chatBilling) {
+    const title = [`${getProviderDisplayName(provider)} · ${chatBilling.label}`, hostLabel]
+    return (
+      <span className={chipClass} title={measuring ? undefined : title.filter(Boolean).join('\n')}>
+        <ProviderIcon provider={provider} size={12} />
+        <span>{compact ? chatBilling.short : chatBilling.name}</span>
+      </span>
     )
   }
 

@@ -86,11 +86,9 @@ export class AgentSessionAttachmentStore {
     byteLength: number
   }): Promise<{ uploadId: string }> {
     const name = sanitizeAgentSessionAttachmentName(args.name)
-    const uploadId = this.uploads.create((id) =>
+    const { uploadId, upload } = this.uploads.createWorking((id) =>
       createInFlightUpload({ ...args, name, uploadDir: join(this.rootDir, id) })
     )
-    const upload = this.uploads.peek(uploadId)!
-    this.uploads.begin(uploadId)
     try {
       await createUploadFolder(this.rootDir, upload.uploadDir)
       upload.owned = true

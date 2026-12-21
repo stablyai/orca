@@ -100,3 +100,17 @@ it('ranks the Home from the reader’s own rows, keeping their finished or faile
   // With none of hers there, the workspace's own status stands.
   expect(readersWorktreeStatus([row('mine', 'done')], scope, 'active')).toBeNull()
 })
+
+it('keeps live working status over a recent failed chat in the same bot home', () => {
+  const scope = botOthersWorkScope(others({ paneKeys: ['hers'] }))
+  const failedChat = {
+    paneKey: 'mine-failed',
+    state: 'done' as const,
+    mainAgent: { state: 'done' as const, outcome: 'failure' as const }
+  }
+  const workingChat = { paneKey: 'mine-working', state: 'working' as const }
+  const hers = { paneKey: 'hers', state: 'done' as const }
+
+  expect(readersWorktreeStatus([failedChat, workingChat, hers], scope, 'active')).toBe('working')
+  expect(readersWorktreeStatus([failedChat, hers], scope, 'active')).toBe('active')
+})
