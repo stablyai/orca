@@ -30,6 +30,8 @@ import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electr
 import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
 
+declare const __ORCA_DESKTOP_AOT_USAGE_ONLY__: boolean | undefined
+
 // A fatal V8 trap must crash, never spin on a JS fault-signal listener.
 installFatalSignalListenerGuard()
 stripElectronJsFlagsFromExecArgv()
@@ -79,6 +81,7 @@ const bootstrapDeadline =
 
 function stop(): Promise<void> {
   stopping ??= (async () => {
+    clearTimeout(bootstrapDeadline)
     const deadline = setTimeout(() => process.exit(1), ORCAD_SHUTDOWN_DEADLINE_MS)
     abort.abort(new Error('Backend is stopping.'))
     documents.closeAll()
@@ -95,6 +98,7 @@ function stop(): Promise<void> {
   })()
   return stopping
 }
+const requestStop = (): void => void stop()
 
 async function acquireServiceLock(userDataPath: string) {
   // Room for an orphaned holder to notice its desktop is gone and finish stopping.
@@ -105,9 +109,7 @@ async function acquireServiceLock(userDataPath: string) {
       return acquireOrcadInstanceLock(join(userDataPath, 'backend-service'), {
         role: 'orcad',
         enforcePrivateDataRoot: false,
-        onExclusivityLost: () => {
-          void stop()
-        }
+        onExclusivityLost: requestStop
       })
     } catch (error) {
       if (
@@ -178,9 +180,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
       }
       return usage.invoke(method, params, true, signal)
     },
-    () => {
-      void stop()
-    },
+    requestStop,
     undefined,
     isRuntime ? { limits: BACKEND_RUNTIME_RPC_LIMITS } : undefined
   )
@@ -202,23 +202,27 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
     registerCleanup: (cleanup) => lifetime.add(cleanup),
     activate: async (registerCleanup) => {
       if (isRuntime) {
-        const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
-        runtimeHost = await startDesktopBackendRuntimeHost({
-          config,
-          control: control!,
-          abortSignal: abort.signal,
-          progress,
-          registerCleanup,
-          runQuitHandlers: () => host.runQuitHandlers()
-        })
-        return
+        if (
+          typeof __ORCA_DESKTOP_AOT_USAGE_ONLY__ !== 'boolean' ||
+          !__ORCA_DESKTOP_AOT_USAGE_ONLY__
+        ) {
+          const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
+          runtimeHost = await startDesktopBackendRuntimeHost({
+            config,
+            control: control!,
+            abortSignal: abort.signal,
+            progress,
+            registerCleanup,
+            runQuitHandlers: () => host.runQuitHandlers()
+          })
+          return
+        }
+        throw new Error('Desktop Bun AOT backend-entry supports only the usage role.')
       }
       const { createUsageService } = await import('./usage-service')
       abort.signal.throwIfAborted()
-      const call = async (method: string, params?: unknown): Promise<unknown> => {
-        // Stopping cancels reads main is still serving instead of holding shutdown on them.
-        return control!.call(method, params, abort.signal)
-      }
+      // Stopping cancels reads main is still serving instead of holding shutdown on them.
+      const call = (method: string, params?: unknown) => control!.call(method, params, abort.signal)
       usage = createUsageService({
         signal: abort.signal,
         userDataPath: config.paths.userData,
@@ -265,7 +269,12 @@ parent.on('message', (event) => {
   for (const extra of surplus) {
     extra.close()
   }
-  if (message?.type === 'bootstrap' && port) {
+  if (message?.type === 'stop') {
+    port?.close()
+    void stop()
+    return
+  }
+  if (message?.type === 'bootstrap' && port && !stopping) {
     startup = bootstrap(message.config, port)
     void startup.catch((error: unknown) => {
       const code = error instanceof Error && 'code' in error ? ` (${String(error.code)})` : ''
@@ -291,9 +300,5 @@ parent.on('message', (event) => {
   }
   port?.close()
 })
-process.on('SIGTERM', () => {
-  void stop()
-})
-process.on('SIGINT', () => {
-  void stop()
-})
+process.on('SIGTERM', requestStop)
+process.on('SIGINT', requestStop)

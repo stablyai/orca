@@ -86,7 +86,7 @@ export function UsageRosterRowSummary({
           </span>
         ) : (
           <span data-usage-not-checked className="text-[11px] text-muted-foreground">
-            {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')}
+            {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
           </span>
         )}
       </span>

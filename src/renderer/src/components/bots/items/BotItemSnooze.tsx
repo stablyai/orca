@@ -1,6 +1,6 @@
 // Snoozing items from a menu: a Snooze submenu with Later today, Tomorrow, Monday and Pick a time…,
 // Unsnooze while snoozed, and the Snooze until dialog. The item keeps its status; the bot isn't mailed.
-import { useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import { AlarmClock, AlarmClockOff, CalendarDays } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -22,7 +22,7 @@ import {
 import { botErrorMessage } from '../bot-presentation'
 import { botItemsByBot, snoozeBotItems } from './use-bot-items'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import { BotItemSnoozeDialog } from './BotItemSnoozeDialog'
+import { BotItemSnoozeDialog, initialSnoozePicker, type SnoozePicker } from './BotItemSnoozeDialog'
 
 export type BotItemSnoozing = {
   snooze: (items: readonly BotItem[], until: number | null) => void
@@ -32,13 +32,27 @@ export type BotItemSnoozing = {
   dialog: React.ReactNode
 }
 
+type SnoozeDraft = { items: readonly BotItem[] | null; picker: SnoozePicker }
+
+function initialDraft(): SnoozeDraft {
+  return { items: null, picker: initialSnoozePicker() }
+}
+
+const Draft = createContext<[SnoozeDraft, (draft: SnoozeDraft) => void] | null>(null)
+
+export function BotItemSnoozeScope({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const draft = useState(initialDraft)
+  return <Draft value={draft}>{children}</Draft>
+}
+
 /** Snooze writes for one bot's items; `done` runs once the host took one (a list clears its checks). */
 /** `bot`: the items' bot, or each item's own in a group's merged list. */
 export function useBotItemSnoozing(
   bot: BotRef | ((item: BotItem) => BotRef),
   done?: () => void
 ): BotItemSnoozing {
-  const [picking, setPicking] = useState<readonly BotItem[] | null>(null)
+  const local = useState(initialDraft)
+  const [{ items, picker }, setDraft] = useContext(Draft) ?? local
   // Stable across renders, so the rows it's handed to stay memoized.
   const snooze = useLatestHandler((items: readonly BotItem[], until: number | null): void => {
     void Promise.all(
@@ -50,21 +64,23 @@ export function useBotItemSnoozing(
   return useMemo(
     () => ({
       snooze,
-      pick: setPicking,
+      pick: (items: readonly BotItem[]) => setDraft({ items, picker: initialSnoozePicker() }),
       dialog: (
         <BotItemSnoozeDialog
-          open={picking !== null}
+          open={items !== null}
+          picker={picker}
+          onChange={(picker) => setDraft({ items, picker })}
           onSnooze={(until) => {
-            if (picking) {
-              snooze(picking, until)
+            if (items) {
+              snooze(items, until)
             }
-            setPicking(null)
+            setDraft({ items: null, picker })
           }}
-          onClose={() => setPicking(null)}
+          onClose={() => setDraft({ items: null, picker })}
         />
       )
     }),
-    [snooze, picking]
+    [snooze, items, picker, setDraft]
   )
 }
 

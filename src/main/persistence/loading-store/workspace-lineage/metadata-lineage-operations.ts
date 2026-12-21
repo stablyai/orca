@@ -1,3 +1,4 @@
+import { hasWorktreeConversationLinks } from '../worktree-metadata/worktree-host-meta-projection'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 
@@ -89,6 +90,13 @@ export class MetadataLineageOperations {
       this[metadataLineageOperationsContext].runtime,
       hostId,
       repoId
+    )
+  }
+
+  hasWorktreeConversationLinks(getHosts: () => ReadonlySet<ExecutionHostId>): boolean {
+    return hasWorktreeConversationLinks(
+      this[metadataLineageOperationsContext].runtime.state,
+      getHosts
     )
   }
 

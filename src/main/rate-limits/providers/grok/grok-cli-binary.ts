@@ -10,6 +10,7 @@ import {
   launchReleasesPending
 } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
+import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { getGrokHome } from './grok-auth'
 import { grokHelpListsSubcommand } from './grok-usage-result'
 
@@ -136,6 +137,7 @@ export async function resolveGrokBinary(
     return { kind: 'probe-failed' }
   }
   const env: NodeJS.ProcessEnv = { ...baseEnv, GROK_HOME: getGrokHome() }
+  inheritWindowsDiscoveryPath(baseEnv, env, options.platform ?? process.platform)
   const program =
     (await (options.resolveCommand ?? resolveCommandOnLocalPath)('grok', {
       platform: options.platform ?? process.platform,

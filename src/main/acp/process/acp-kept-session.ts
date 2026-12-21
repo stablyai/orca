@@ -8,12 +8,8 @@ import {
   type InitializeResponse,
   type PromptResponse
 } from '../generated/acp-protocol.generated'
-import {
-  acpKeptAgent,
-  restorableAcpSession,
-  type AcpKeptAgent,
-  type AcpRelayedProcess
-} from './acp-kept-agent'
+import { acpKeptAgent, restorableAcpSession, type AcpKeptAgent } from './acp-kept-agent-state'
+import type { AcpRelayedProcess } from './acp-kept-agent'
 import type { AcpRelayTurns } from './acp-relay-turns'
 import type { KeptAcpAdoptedPrompt } from './acp-structured-connection'
 

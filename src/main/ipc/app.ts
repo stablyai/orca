@@ -234,8 +234,8 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     return isWindowsPwshInstalledAsync()
   })
   ipcMain.handle('gitBash:isAvailable', async (): Promise<boolean> => {
-    const { isGitBashAvailable } = await import('../pty/shell-startup/git-bash')
-    return isGitBashAvailable()
+    const { refreshGitBashAvailabilityAsync } = await import('../pty/shell-startup/git-bash')
+    return refreshGitBashAvailabilityAsync()
   })
 
   // The selected IME identity must win over its US-shaped backing keyboard layout.

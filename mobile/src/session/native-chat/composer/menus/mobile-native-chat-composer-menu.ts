@@ -38,7 +38,8 @@ export const MENU_ROWS_PER_GROUP = 10
 export type MobileComposerStructuredCatalog = {
   /** What the session reported for its `/` menu; undefined until read or on an older host. */
   reported: readonly AgentSessionSlashCommand[] | undefined
-  conversationCommands: readonly AgentSessionConversationCommand[]
+  /** Undefined until the host reports which conversation commands it runs. */
+  conversationCommands: readonly AgentSessionConversationCommand[] | undefined
   compactInstructions?: boolean
   /** `/mcp` opens the chat's MCP tray. */
   mcpPanel?: boolean
@@ -76,24 +77,32 @@ export function mobileComposerCatalog({
     return { profile: null, commands: [], discovery: NO_DISCOVERY, sessionSkills: [] }
   }
   const reported = structured?.reported
+  const classified = nativeChatPickerCommands(
+    agent,
+    structured
+      ? structuredSessionSlashCommands(agent, structured.conversationCommands, reported, {
+          compactInstructions: structured.compactInstructions,
+          interactionModeSupported,
+          mcpPanel: structured.mcpPanel
+        })
+      : getAgentAnsweredNativeChatCommands(agent),
+    discovery.skills
+  )
   const commands = structured
     ? withMobileOrcaCommands(
         localizeMobileStructuredSlashCommands(
-          structuredSessionSlashCommands(agent, structured.conversationCommands, reported, {
-            compactInstructions: structured.compactInstructions,
-            interactionModeSupported,
-            mcpPanel: structured.mcpPanel
-          }),
+          classified,
           t,
-          structured.conversationCommands
+          structured.conversationCommands,
+          agent
         ),
         structured,
         t
       )
-    : getAgentAnsweredNativeChatCommands(agent)
+    : classified
   return {
     profile: getNativeChatAgentProfile(agent),
-    commands: nativeChatPickerCommands(agent, commands, discovery.skills),
+    commands,
     discovery,
     sessionSkills: nativeChatSessionSkills(agent, reported)
   }

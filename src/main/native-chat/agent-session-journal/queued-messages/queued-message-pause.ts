@@ -101,6 +101,7 @@ export type QueuePauseFacts = {
   marks: JournalQueuePauseMarks
   latestAcceptedTurnSequence: number
   latestPersonAcceptedTurnSequence?: number
+  mailHeldSequence?: number
   failedAt?: number
   /** Whether the failed turn itself stopped at a usage limit, command turns included. */
   failedAtUsageLimit?: boolean
@@ -143,7 +144,11 @@ export function createQueuePauseContext(
   }
   const sequence = journalQueueReopenBoundary(epoch, marks, input.reopenFloor)
   if (sequence > 0) {
-    pauses.push({ reason: 'restarted', since: { epoch, sequence } })
+    pauses.push({
+      reason: 'restarted',
+      since: { epoch, sequence },
+      ...(sequence === input.mailHeldSequence ? { mailRuns: true as const } : {})
+    })
   }
   return { ...input, pauses, clearMembers }
 }
@@ -196,17 +201,9 @@ export function deriveQueuePauses(
   })
 }
 
-function heldSince(
-  sequence: number,
-  card: QueueCard,
-  input: {
-    marks: JournalQueuePauseMarks
-    latestAcceptedTurnSequence: number
-    latestPersonAcceptedTurnSequence?: number
-  }
-): boolean {
+function heldSince(sequence: number, card: QueueCard, input: QueuePauseFacts): boolean {
   const accepted =
-    card.unattended === false
+    card.unattended === false || card.body?.origin === 'automation-run'
       ? (input.latestPersonAcceptedTurnSequence ?? input.latestAcceptedTurnSequence)
       : input.latestAcceptedTurnSequence
   return sequence > Math.max(accepted, input.marks.resumedSequence)
@@ -291,7 +288,7 @@ export function resumableQueuePause(
 }
 
 /** A clear hides the queue-wide pause banner. A newer reopen outranks Stop and failure, and shows
- *  only while it holds a card the person queued: held mail alone waits silently, as before. */
+ *  for held personal messages or automation runs. Held mail alone waits silently. */
 export function visibleResumableQueuePause(
   pauses: readonly DerivedQueuePause[],
   cards: readonly QueueCard[]
@@ -313,14 +310,14 @@ export function visibleResumableQueuePause(
   if (pause?.reason !== 'restarted') {
     return pause
   }
-  return cards.some((card) => queuePauseHoldsPersonalCard(pause, card)) ? pause : null
+  return cards.some((card) => queuePauseHoldsVisibleCard(pause, card)) ? pause : null
 }
 
-function queuePauseHoldsPersonalCard(pause: DerivedQueuePause, card: QueueCard): boolean {
+function queuePauseHoldsVisibleCard(pause: DerivedQueuePause, card: QueueCard): boolean {
   return (
     card.state === 'waiting' &&
     card.holdReason === null &&
-    card.unattended !== true &&
+    (card.unattended !== true || card.body?.origin === 'automation-run') &&
     card.body?.from === undefined &&
     queuedBefore(pause, card)
   )

@@ -75,6 +75,26 @@ describe('a pane whose localized POSIX shell refused the agent command', () => {
     expect(judgeStatusFreePane([line, '$'])).toEqual({ kind: 'completed', interrupted: false })
   })
 
+  it('fails when a two-line prompt follows the refusal', () => {
+    const refusal = 'bash: claude: Kommando nicht gefunden'
+    expect(judgeStatusFreePane(['$ claude "fix the build"', refusal, 'repo on main', '❯'])).toEqual(
+      { kind: 'failed', missingCommandLine: refusal }
+    )
+  })
+
+  it('still completes when the agent quoted a refusal above its own output', () => {
+    expect(
+      judgeStatusFreePane([
+        'The CI runner printed:',
+        'bash: claude: Kommando nicht gefunden',
+        'so claude is not on that PATH.',
+        '────────────────────',
+        '>',
+        '────────────────────'
+      ])
+    ).toEqual({ kind: 'completed', interrupted: false })
+  })
+
   it('lets a fresh done report win over a refusal-shaped tail line', () => {
     expect(
       judgeIdleAgentTurn(
@@ -87,6 +107,60 @@ describe('a pane whose localized POSIX shell refused the agent command', () => {
         SENT_AT + 1
       )
     ).toEqual({ kind: 'completed', interrupted: false })
+  })
+})
+
+describe('a pane whose localized fish refused the agent command', () => {
+  it.each([
+    // Default handler: zh_CN 4.1 (ASCII colon), zh_CN 4.2+, zh_TW 4.2+, ja 4.6+.
+    'fish: 未知的命令:claude',
+    'fish: 未知的命令：claude',
+    'fish：未知命令：claude',
+    'fish: 不明なコマンド: claude',
+    // No-handler form; stock de and pt_BR print the English handler line.
+    'fish: Befehl nicht gefunden: claude',
+    'fish: Comando desconhecido: claude'
+  ])('fails on %s', (refusal) => {
+    expect(judgeStatusFreePane(['$ claude "fix the build"', refusal, '$'])).toEqual({
+      kind: 'failed',
+      missingCommandLine: refusal
+    })
+  })
+
+  it('fails when fish printed a backtrace for a staged launch', () => {
+    const refusal = 'fish：未知命令：claude'
+    expect(
+      judgeStatusFreePane([
+        "eval (string collect < '/tmp/orca-launch-0123456789abcdef.sh')",
+        refusal,
+        'fish：',
+        "claude 'fix the build",
+        '^~~~~^',
+        'repo on main',
+        '❯'
+      ])
+    ).toEqual({ kind: 'failed', missingCommandLine: refusal })
+  })
+
+  it.each(['fish: 未知的命令：rg', 'fish: 未知的命令：claude-work', 'fish: x: foo claude'])(
+    'still completes on %s',
+    (line) => {
+      expect(judgeStatusFreePane([line, '$'])).toEqual({ kind: 'completed', interrupted: false })
+    }
+  )
+
+  it.each([
+    [
+      'The CI runner printed:',
+      'fish: 未知的命令：claude',
+      'so claude is not on that PATH.',
+      '──',
+      '>',
+      '──'
+    ],
+    ['fish: 未知的命令：claude', 'fish:', 'claude example', 'Fixed the PATH.', 'Tests pass.', '$']
+  ])('still completes when the agent quoted a refusal above its own output', (...tail) => {
+    expect(judgeStatusFreePane(tail)).toEqual({ kind: 'completed', interrupted: false })
   })
 })
 

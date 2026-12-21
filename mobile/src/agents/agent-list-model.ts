@@ -121,7 +121,7 @@ export function buildAgentList(
 
   // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them
   // would claim they were read. A coordinator stays for its unread worker.
-  const isUnread = (row: AgentListRow) => (row.unread ?? row.hostUnread) === true
+  const isUnread = (row: AgentListRow) => row.unread === true
   const shown = (row: AgentListRow) =>
     !view.unreadOnly ||
     isUnread(row) ||

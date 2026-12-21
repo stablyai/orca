@@ -1,7 +1,5 @@
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
-import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import type {
   AgentHookInstallState,
   AgentHookInstallStatus
@@ -40,10 +38,7 @@ import {
   type DroidHookEvents,
   type DroidHooksFile
 } from './droid-hook-config-files'
-
-function getFactoryDir(): string {
-  return join(resolveAbsoluteDirOverride(process.env.FACTORY_HOME_OVERRIDE, homedir()), '.factory')
-}
+import { droidFactoryDir } from './droid-factory-dir'
 
 function getManagedScriptFileName(): string {
   return process.platform === 'win32' ? 'droid-hook.cmd' : 'droid-hook.sh'
@@ -116,12 +111,12 @@ type DroidConfigFiles = {
 }
 
 function readDroidConfigFiles(): DroidConfigFiles | AgentHookInstallStatus {
-  const settingsPath = join(getFactoryDir(), 'settings.json')
+  const settingsPath = join(droidFactoryDir(), 'settings.json')
   const { raw: settingsRaw, config: settings } = readHooksJsonWithRaw(settingsPath)
   if (!settings) {
     return droidHookError(settingsPath, 'Could not parse Factory settings.json')
   }
-  return { hooksFile: readDroidHooksFile(getFactoryDir()), settingsPath, settings, settingsRaw }
+  return { hooksFile: readDroidHooksFile(droidFactoryDir()), settingsPath, settings, settingsRaw }
 }
 
 type DroidConfigUpdate = {

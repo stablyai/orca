@@ -91,15 +91,16 @@ export async function stopMacDaemonJob(service: string): Promise<void> {
 /** Release only missing or confirmed-stopped jobs so no process can still start under this label. */
 export async function releaseMacDaemonJob(
   service: string,
-  waitUntilMs = Date.now()
+  waitUntilMs = Date.now(),
+  isCanceled?: () => boolean
 ): Promise<boolean> {
-  let state = await readMacDaemonJobState(service)
+  let state = await readMacDaemonStartupJobState(service)
   // Endpoint retirement can precede process exit; never boot out a running or unreadable job.
-  while (state === 'running' && Date.now() < waitUntilMs) {
+  while ((state === 'running' || state === 'starting') && Date.now() < waitUntilMs) {
     await delay(Math.max(1, Math.min(JOB_RETIREMENT_POLL_MS, waitUntilMs - Date.now())))
-    state = await readMacDaemonJobState(service)
+    state = await readMacDaemonStartupJobState(service)
   }
-  if (state !== 'stopped') {
+  if (isCanceled?.() || state !== 'stopped') {
     return state === 'missing'
   }
   return stopMacDaemonJob(service).then(
@@ -122,8 +123,8 @@ export async function pickStagedMacDaemonLabelSuffix(
   const primaryService = `${domain}/${macDaemonJobLabel(userDataPath, protocolVersion, primarySuffix)}`
   const standbyService = `${domain}/${macDaemonJobLabel(userDataPath, protocolVersion, standbySuffix)}`
   const [primaryState, standbyState] = await Promise.all([
-    readMacDaemonJobState(primaryService),
-    readMacDaemonJobState(standbyService)
+    readMacDaemonStartupJobState(primaryService),
+    readMacDaemonStartupJobState(standbyService)
   ])
   if (primaryState === 'missing' || primaryState === 'stopped') {
     return { suffix: primarySuffix }
