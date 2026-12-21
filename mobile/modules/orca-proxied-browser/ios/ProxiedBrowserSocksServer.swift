@@ -13,6 +13,12 @@ protocol ProxiedBrowserSocksServerDelegate: AnyObject {
 
 /// A loopback SOCKS5 listener for one host's web views. A per-launch credential keeps other apps out.
 final class ProxiedBrowserSocksServer {
+  // Matches the tunnel's stream cap (MAX_STREAMS in mobile-browser-tunnel-client.ts): more could never open upstream.
+  static let maxConnections = 128
+  // Connections still before CONNECT. Another app on the phone can reach a loopback port; past this many, one stalled
+  // for over 500 ms is dropped for the newcomer, else the newcomer is refused. Page handshakes take milliseconds.
+  static let maxHandshaking = 32
+
   let proxyKey: String
   let username = ProxiedBrowserSocksServer.randomToken()
   let password = ProxiedBrowserSocksServer.randomToken()
@@ -93,6 +99,22 @@ final class ProxiedBrowserSocksServer {
   }
 
   private func adopt(_ nwConnection: NWConnection) {
+    // A handshake stalled past half a second gives way, so clients without the credential cannot hold slots;
+    // a newcomer never displaces one that may still be a page finishing its handshake.
+    let handshaking = connections.filter { $0.value.handshaking }
+    if handshaking.count >= Self.maxHandshaking || connections.count >= Self.maxConnections {
+      let stalledBefore = DispatchTime.now().uptimeNanoseconds - 500_000_000
+      if let oldest = handshaking.filter({ $0.value.startedAt < stalledBefore }).keys.min(),
+        let stalled = connections.removeValue(forKey: oldest)
+      {
+        stalled.close()
+      }
+    }
+    guard connections.count < Self.maxConnections, connections.values.filter(\.handshaking).count < Self.maxHandshaking
+    else {
+      nwConnection.cancel()
+      return
+    }
     let id = nextConnectionId()
     let connection = ProxiedBrowserSocksConnection(
       id: id,
@@ -128,6 +150,11 @@ final class ProxiedBrowserSocksServer {
 
 /// One web view connection: the SOCKS handshake, then raw bytes both ways.
 final class ProxiedBrowserSocksConnection {
+  // A SOCKS5 greeting, login and CONNECT fit in about 1 KiB; the rest covers a TLS hello sent before the host answers.
+  static let maxPendingBytes = 64 * 1024
+  // Loopback handshakes finish in milliseconds; a client that stalls before CONNECT is dropped.
+  static let handshakeTimeout: DispatchTimeInterval = .seconds(5)
+
   let id: Int
   private let connection: NWConnection
   private let queue: DispatchQueue
@@ -137,6 +164,9 @@ final class ProxiedBrowserSocksConnection {
   private var closed = false
   private var paused = false
   private var receiving = false
+  private var connectRequested = false
+  var handshaking: Bool { !connectRequested && !closed }
+  let startedAt = DispatchTime.now().uptimeNanoseconds
 
   var onConnect: ((String, Int) -> Void)?
   var onData: ((Data) -> Void)?
@@ -161,6 +191,10 @@ final class ProxiedBrowserSocksConnection {
       }
     }
     connection.start(queue: queue)
+    queue.asyncAfter(deadline: .now() + Self.handshakeTimeout) { [weak self] in
+      guard let self, !self.connectRequested, !self.closed else { return }
+      self.close()
+    }
     receive()
   }
 
@@ -264,6 +298,10 @@ final class ProxiedBrowserSocksConnection {
       return
     }
     buffer.append(data)
+    guard buffer.count <= Self.maxPendingBytes else {
+      close()
+      return
+    }
     while !tunneling && !closed {
       let (step, consumed) = handshake.advance(buffer)
       buffer.removeFirst(consumed)
@@ -273,6 +311,7 @@ final class ProxiedBrowserSocksConnection {
       case .reply(let reply):
         send(reply)
       case .connect(let host, let port):
+        connectRequested = true
         onConnect?(host, port)
         return
       case .fail(let reply):
