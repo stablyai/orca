@@ -144,13 +144,14 @@ export function selectAfterLimit(group: Group, now: () => number, revision?: str
       accountId,
       async (current, ledger) => {
         const stale = new selection.AntigravitySelectionSuperseded()
-        const settings = runtime.requireStore?.()?.getSettings()
-        assert(
-          resolvedSig !== null &&
-            settings &&
-            antigravityLaunchSettingsSignature(settings) === resolvedSig,
-          stale
-        )
+        const sameLaunch = () => {
+          const settings = runtime.requireStore?.()?.getSettings()
+          return (
+            resolvedSig !== null &&
+            Boolean(settings && antigravityLaunchSettingsSignature(settings) === resolvedSig)
+          )
+        }
+        assert(sameLaunch(), stale)
         const { revision: rev, selectedAccountId: id } = current
         assert(guard && rev === revision && id === guard.source, stale)
         const [row, unavailable] = [saved(current, accountId), await rejected(ledger)]
@@ -158,7 +159,7 @@ export function selectAfterLimit(group: Group, now: () => number, revision?: str
           quota.agyReadingVetoesGroup(profileReading(row), group, now(), STALE_THRESHOLD_MS) ||
           unavailable(row)
         const commit = !blocked() && (await guard.prepare())
-        assert(commit && !blocked(), stale)
+        assert(commit && !blocked() && sameLaunch(), stale)
         commit()
       },
       async () => {

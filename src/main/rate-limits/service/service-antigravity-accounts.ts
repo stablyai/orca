@@ -19,7 +19,8 @@ type AntigravityTargetFilter = { runtime: 'host' | 'wsl'; wslDistro?: string | n
 
 export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServiceFetchPolicy {
   private readonly displayNames = new AntigravityDisplayNameTracker()
-  private antigravityAccountRowGeneration = 0
+  private antigravityRowReadSeq = 0
+  private antigravityRowPublishedSeq = 0
 
   protected abstract fetchAntigravityOnly(
     options?: readingFetch.AntigravityFetchOptions
@@ -46,16 +47,16 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     targetKey: string,
     nameGen = this.displayNames.capture(),
     readGen?: number,
-    rowGen?: number
+    readSeq?: number
   ): void {
     const staleSnap = readGen !== undefined && readGen !== this.antigravitySnapshotGeneration
-    const staleRow = rowGen !== undefined && rowGen !== this.antigravityAccountRowGeneration
+    const staleRow = readSeq !== undefined && readSeq < this.antigravityRowPublishedSeq
     if (staleSnap || staleRow) {
       return
     }
     const push = readGen === undefined
-    if (push) {
-      this.antigravityAccountRowGeneration += 1
+    if (readSeq !== undefined || push) {
+      this.antigravityRowPublishedSeq = readSeq ?? ++this.antigravityRowReadSeq
     }
     const next = this.displayNames.reconcile(accounts, targetKey, nameGen)
     if (push && readingFetch.sameAntigravityAccountList(this.antigravityAccounts, next)) {
@@ -83,7 +84,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     }
     const targetKey = localAccountRuntimeTargetKey(target)
     const snapshotGen = this.antigravitySnapshotGeneration
-    const rowGen = this.antigravityAccountRowGeneration
+    const readSeq = ++this.antigravityRowReadSeq
     const nameGen = this.displayNames.capture()
     const activeId = readingFetch.activeAntigravityAccountId
     const prevActive = activeId(this.state.antigravity, this.antigravityAccounts)
@@ -102,7 +103,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
         const opts = { outgoingAccountId: prevActive, origin: options.origin }
         await this.refreshForAntigravityAccountChange(target, opts)
       } else {
-        this.publishReconciledAccounts(snap.accounts, targetKey, nameGen, undefined, rowGen)
+        this.publishReconciledAccounts(snap.accounts, targetKey, nameGen, undefined, readSeq)
       }
     } catch {
       // Keep the last snapshot when a vault or stopped WSL target cannot be read quietly.
@@ -144,7 +145,8 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     this.abortAntigravityUsageFetch()
     const generation = (this.antigravityFetchGeneration += 1)
     const snapshotGeneration = (this.antigravitySnapshotGeneration += 1)
-    this.antigravityAccountRowGeneration += 1
+    const readSeq = ++this.antigravityRowReadSeq
+    this.antigravityRowPublishedSeq = readSeq
     this.activeFailureStreakByProvider.antigravity = 0
     this.providerUsageGate.clearSuspendedReading('antigravity')
     const enabled = this.isProviderUsageEnabled('antigravity')
@@ -163,7 +165,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
         return this.getState()
       }
       if (switched) {
-        this.publishReconciledAccounts(switched, targetKey, nameGen)
+        this.publishReconciledAccounts(switched, targetKey, nameGen, undefined, readSeq)
       }
     }
     if (!this.isProviderUsageEnabled('antigravity')) {
@@ -262,13 +264,13 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const targetKey = localAccountRuntimeTargetKey(target)
     const nameGen = this.displayNames.capture()
     const snapshotGen = this.antigravitySnapshotGeneration
-    const rowGen = this.antigravityAccountRowGeneration
+    const readSeq = ++this.antigravityRowReadSeq
     try {
       const snap = await recorder.readSnapshot(target, signal)
       if (!isStillValid()) {
         return null
       }
-      this.publishReconciledAccounts(snap.accounts, targetKey, nameGen, snapshotGen, rowGen)
+      this.publishReconciledAccounts(snap.accounts, targetKey, nameGen, snapshotGen, readSeq)
       return { ...snap, target, targetKey, signal, isStillValid, recorder, snapshotGen }
     } catch {
       return null
@@ -284,14 +286,14 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       return limits
     }
     const { signal, isStillValid, targetKey, snapshotGen } = read
-    const [nameGen, rowGen] = [this.displayNames.capture(), this.antigravityAccountRowGeneration]
+    const [nameGen, readSeq] = [this.displayNames.capture(), ++this.antigravityRowReadSeq]
     const finish = await readingFetch
       .finishAccountRead(read, read.target, limits, signal)
       .catch(() => null)
     if (!isStillValid() || !finish) {
       return isStillValid() ? limits : null
     }
-    this.publishReconciledAccounts(finish.accounts, targetKey, nameGen, snapshotGen, rowGen)
+    this.publishReconciledAccounts(finish.accounts, targetKey, nameGen, snapshotGen, readSeq)
     if (finish.switched) {
       // Login changed mid-fetch; drop the stale reading and queue one fresh read for the new login.
       this.antigravityFetchGeneration += 1

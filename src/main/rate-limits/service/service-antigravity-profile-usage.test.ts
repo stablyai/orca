@@ -254,6 +254,88 @@ it('publishes inactive reauth without reading active tokens or prompt-free exter
   expect(promptFreeSpy).not.toHaveBeenCalled()
 })
 
+it.each([
+  ['older-first', false],
+  ['older-first', true],
+  ['newer-first', false],
+  ['newer-first', true]
+] as const)(
+  'orders overlapping account syncs by request sequence (%s, otherRowChanged=%s)',
+  async (order, otherRowChanged) => {
+    const { runner, data } = await profiles(2)
+    const store = profileAccounts(data)
+    await store.edit((state) => ({
+      accounts: state.accounts.map((a) => (a.id === 'a1' ? { ...a, needsReauth: true } : a))
+    }))
+    vi.spyOn(program, 'prepareHostAntigravityRunner').mockResolvedValue(runner)
+    const service = new Service()
+    const recorder = createAntigravityAccountUsageRecorder()
+    service.setAntigravityAccountUsageRecorder(recorder)
+    await service.syncAntigravityAccountsSnapshot(host)
+    expect((await service.getState()).antigravityAccounts?.[1]?.needsReauth).toBe(true)
+
+    if (otherRowChanged) {
+      await store.edit((state) => ({
+        accounts: state.accounts.map((a) =>
+          a.id === 'a0' ? { ...a, displayName: 'OlderName' } : a
+        )
+      }))
+    }
+
+    const readList = recorder.readAccountListSnapshot!.bind(recorder)
+    const olderRead = Promise.withResolvers<void>()
+    const releaseOlder = Promise.withResolvers<void>()
+    const newerRead = Promise.withResolvers<void>()
+    const releaseNewer = Promise.withResolvers<void>()
+    vi.spyOn(recorder, 'readAccountListSnapshot')
+      .mockImplementationOnce(async (target) => {
+        const rows = await readList(target)
+        olderRead.resolve()
+        await releaseOlder.promise
+        return rows
+      })
+      .mockImplementationOnce(async (target) => {
+        const rows = await readList(target)
+        newerRead.resolve()
+        await releaseNewer.promise
+        return rows
+      })
+
+    const olderSync = service.syncAntigravityAccountsSnapshot(host)
+    await olderRead.promise
+
+    await store.edit((state) => ({
+      accounts: state.accounts.map((a) =>
+        a.id === 'a1'
+          ? { ...a, needsReauth: false }
+          : otherRowChanged
+            ? { ...a, displayName: 'NewerName' }
+            : a
+      )
+    }))
+    const newerSync = service.syncAntigravityAccountsSnapshot(host, { accountListOnly: true })
+    await newerRead.promise
+
+    if (order === 'older-first') {
+      releaseOlder.resolve()
+      await olderSync
+      releaseNewer.resolve()
+      await newerSync
+    } else {
+      releaseNewer.resolve()
+      await newerSync
+      releaseOlder.resolve()
+      await olderSync
+    }
+
+    const rows = (await service.getState()).antigravityAccounts
+    expect(rows?.find((row) => row.accountId === 'a1')?.needsReauth).toBeUndefined()
+    if (otherRowChanged) {
+      expect(rows?.find((row) => row.accountId === 'a0')?.displayName).toBe('NewerName')
+    }
+  }
+)
+
 it('suppresses mixed billed usage and blocks future polls', async () => {
   const { service, run, recorder } = await setup()
   run.mockResolvedValue(output(`${output().stdout}\n{"num_turns":1}`))

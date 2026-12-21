@@ -602,3 +602,25 @@ it('verifies the configured host agy command during automatic switching in both 
   expect((await profileAccounts().read()).selectedAccountId).toBe('a')
   expect(await read(pointer())).toBe(a)
 })
+
+it('rolls back automatic switching if agentCmdOverrides.antigravity changes during guard preparation', async () => {
+  const [a] = [await add('a', 1), await add('b', 2)]
+  await profileAccounts().select('a')
+  const missingBin = join(data, 'missing', process.platform === 'win32' ? 'agy.exe' : 'agy')
+  let mutated = false
+  const h = await createAgyHarness(home, {
+    onFlushState: () => {
+      if (!mutated) {
+        mutated = true
+        h.settings().agentCmdOverrides = { antigravity: missingBin }
+      }
+    }
+  })
+
+  await h.runSwitch([await cutFor(h, 'a', a)])
+  expect(mutated).toBe(true)
+  expect(h.settings().agentCmdOverrides?.antigravity).toBe(missingBin)
+  expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
+  expect((await profileAccounts().read()).selectedAccountId).toBe('a')
+  expect(await read(pointer())).toBe(a)
+})
