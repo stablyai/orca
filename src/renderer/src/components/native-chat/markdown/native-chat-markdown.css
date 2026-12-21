@@ -1,4 +1,38 @@
 /* Shared markdown also renders sidebar comments, so chat styling stays opt-in. */
+/* English-only prose keeps Unicode direction; Persian/Arabic prose explicitly prefers RTL. */
+.native-chat-markdown :is(p, li, h1, h2, h3, h4, h5, h6, th, td, .comment-md-p, .comment-md-h) {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+
+.native-chat-markdown
+  :is(p, li, h1, h2, h3, h4, h5, h6, th, td, .comment-md-p, .comment-md-h)[dir='rtl'] {
+  direction: rtl;
+  unicode-bidi: isolate;
+}
+
+.native-chat-markdown
+  :is(p, li, h1, h2, h3, h4, h5, h6, th, td, .comment-md-p, .comment-md-h)[dir='ltr'] {
+  unicode-bidi: isolate;
+}
+
+.native-chat-markdown :is(.comment-md-p, .comment-md-h)[dir='rtl'] {
+  display: block;
+}
+
+/* A list's direction is on the list, not its items, so the marker stays on its edge; an item that starts with an
+   English word must follow that direction instead of reading its own first letter. Opposing items isolate in a span. */
+.native-chat-markdown :is(ul, ol)[dir] > li {
+  unicode-bidi: normal;
+}
+
+/* Literal runs must not reorder punctuation or determine the surrounding paragraph's direction. */
+.native-chat-markdown :is(pre, code) {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+}
+
 /* Bold and headings stand out by weight alone, in the text color around them (body text in
    replies, the bubble's color in user messages); a theme may still color bold. :where keeps this
    below the link-label rule, so bold link text takes the link color. */

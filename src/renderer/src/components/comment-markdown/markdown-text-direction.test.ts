@@ -145,11 +145,7 @@ describe('markdown-text-direction', () => {
         '3. أعد تشغيل التطبيق بعد الحفظ.'
       ].join('\n')
     )
-    expect(ordered.map((li) => isolates(li))).toEqual([
-      [],
-      ['ltr: مرحبا is the Arabic greeting used in many examples.'],
-      []
-    ])
+    expect(ordered.map((li) => isolates(li))).toEqual([[], [], []])
     expectListOwnsItems(ordered)
   })
 
@@ -179,9 +175,7 @@ describe('markdown-text-direction', () => {
       ])
     )
     expect(english.childNodes[1].textContent).toBe(' ')
-    expect(isolates(english, true)).toEqual([
-      'ltr: مرحبا is the Arabic greeting used in many examples.'
-    ])
+    expect(isolates(english, true)).toEqual([])
   })
 
   it('ends runs at line breaks and structural blocks, but keeps media in the reading-order run', () => {

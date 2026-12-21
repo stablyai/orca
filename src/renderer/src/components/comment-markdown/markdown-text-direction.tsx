@@ -8,6 +8,11 @@ import {
   RTL_LETTER_PATTERN,
   type TextDirection
 } from '../../../../shared/text/first-strong-text-direction'
+import {
+  ARABIC_SCRIPT_LETTER,
+  hasProseLetter,
+  withoutQuotedSpans
+} from '@/lib/text/prose-direction'
 import { orderedListWideNumberIndent } from './markdown-ordered-list-indent'
 
 const URL_OR_PATH_PATTERN = /^(?:https?:\/\/|file:\/\/|\/|\.\.?\/|[A-Za-z]:\\)/i
@@ -143,20 +148,34 @@ function collectProseText(
   return budget
 }
 
+/** Prose blocks take RTL when any Persian/Arabic letter appears; lists keep the majority rule so
+ *  item-versus-list isolation stays meaningful. */
 export function markdownNodeDirection(
   node?: Element,
-  options?: { skipNestedLists?: boolean }
+  options?: { skipNestedLists?: boolean; majority?: boolean }
 ): TextDirection | undefined {
   if (!node) {
     return undefined
   }
   const only = node.children.length === 1 ? node.children[0] : undefined
+  let text: string
   if (only?.type === 'text') {
-    return detectMarkdownTextDirection(only.value.slice(0, DIRECTION_SAMPLE_CHARS))
+    text = only.value.slice(0, DIRECTION_SAMPLE_CHARS)
+  } else {
+    const parts: string[] = []
+    collectProseText(node, parts, options?.skipNestedLists === true, DIRECTION_SAMPLE_CHARS)
+    if (parts.length === 0) {
+      return undefined
+    }
+    text = parts.join('')
   }
-  const parts: string[] = []
-  collectProseText(node, parts, options?.skipNestedLists === true, DIRECTION_SAMPLE_CHARS)
-  return parts.length === 0 ? undefined : detectMarkdownTextDirection(parts.join(''))
+  if (options?.majority) {
+    return detectMarkdownTextDirection(text)
+  }
+  if (hasProseLetter(text, ARABIC_SCRIPT_LETTER)) {
+    return 'rtl'
+  }
+  return detectMarkdownTextDirection(withoutQuotedSpans(text)) ?? detectMarkdownTextDirection(text)
 }
 
 const MarkdownListDirectionContext = createContext<TextDirection | undefined>(undefined)
@@ -315,7 +334,7 @@ export function MarkdownList({
   className: string
   children?: React.ReactNode
 }): React.JSX.Element {
-  const dir = markdownNodeDirection(node)
+  const dir = markdownNodeDirection(node, { majority: true })
   const content = (
     <MarkdownListDirectionContext.Provider value={dir}>
       {children}
