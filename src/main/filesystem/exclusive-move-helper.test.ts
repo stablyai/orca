@@ -1,4 +1,5 @@
 import { ChildProcess } from 'node:child_process'
+import { getEventListeners } from 'node:events'
 import { mkdirSync, promises as fsPromises, writeFileSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, rm, statfs, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -156,17 +157,20 @@ describe('exclusive-move helper protocol & probe (unit)', () => {
     await s4.close()
     expect([f4.killedByTest, f4.writes]).toEqual([true, []])
 
-    // 5. Abort during spawn still cancels startup, and stuck-pipe timeout honors grace bound.
-    const ac = new AbortController()
-    const [f5, f6] = [new FakeChild(), new FakeChild(false, false)]
-    await expect(
-      open({ ...base, signal: ac.signal, spawn: () => (ac.abort(), f5) })
-    ).rejects.toMatchObject({ kind: 'aborted' })
-    await expect(open({ ...base, commandTimeoutMs: 30, spawn: () => f6 })).rejects.toMatchObject({
-      kind: 'timeout'
-    })
-    expect([f5.killedByTest, f6.killedByTest]).toEqual([true, true])
-    f6.emit('close', null)
+    // 5. Abort during spawn cancels startup; stuck-pipe timeout detaches abort and bounds close.
+    const [ac, live] = [new AbortController(), new AbortController()]
+    const [f5, f6, f7] = [new FakeChild(), new FakeChild(false, false), new FakeChild(false)]
+    const timed = { ...base, commandTimeoutMs: 30, signal: live.signal }
+    const aborted = open({ ...base, signal: ac.signal, spawn: () => (ac.abort(), f5) })
+    await expect(aborted).rejects.toMatchObject({ kind: 'aborted' })
+    await expect(open({ ...timed, spawn: () => f6 })).rejects.toMatchObject({ kind: 'timeout' })
+    expect(getEventListeners(live.signal, 'abort').length).toBe(0)
+    const s7 = await open({ ...timed, spawn: () => f7 })
+    await expect(s7.move(a, b)).rejects.toMatchObject({ kind: 'timeout' })
+    expect(getEventListeners(live.signal, 'abort').length).toBe(0)
+    await s7.close()
+    expect([f5.killedByTest, f6.killedByTest, f7.killedByTest]).toEqual([true, true, true])
+    ;[f6, f7].forEach((f) => f.emit('close', null))
   })
 
   it('preserves pre-existing EEXIST dir/file sentinels and reports cleanup failure', async () => {

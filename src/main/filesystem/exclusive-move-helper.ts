@@ -92,8 +92,9 @@ export async function openExclusiveMoveSession(
   child.stderr.on('error', () => {})
   child.stderr.resume()
   let state: 'starting' | 'ready' | 'closed' = 'starting'
-  let exited = false
+  let [exited, forced] = [false, false]
   let closing: Promise<void> | undefined
+  let grace: Promise<void> | undefined
   let fatal: Error | undefined
   let buf = ''
   let lastFail: { step: string; code: string } | undefined
@@ -131,20 +132,23 @@ export async function openExclusiveMoveSession(
       res()
     })
   })
-  const close = (force = false): Promise<void> =>
-    (closing ??= (() => {
+  const close = (force = false): Promise<void> => {
+    forced ||= force
+    signal?.removeEventListener('abort', onAbort)
+    return (closing ??= (() => {
       state = 'closed'
       child.stdin.end()
       const t = force ? (kill(), undefined) : setTimeout(kill, 1_000)
       return done.finally(() => (clearTimeout(t), signal?.removeEventListener('abort', onAbort)))
     })())
+  }
   const closeGrace = (): Promise<void> =>
-    new Promise((res) => {
+    (grace ??= new Promise((res) => {
       const g = setTimeout(res, 250)
       g.unref?.()
       const settle = () => (clearTimeout(g), res())
       void close(true).then(settle, settle)
-    })
+    }))
   const abortWith = (error: Error) => (failAll(error), void close(true))
   const onAbort = (): void => abortWith(err('aborted', 'session aborted'))
   const onPipe = (e: Error) => state !== 'closed' && abortWith(err('failed', e.message || 'pipe'))
@@ -210,7 +214,7 @@ export async function openExclusiveMoveSession(
   const held = (): boolean => state === 'ready' && !exited && !signal?.aborted
   return {
     held,
-    close: () => close(false),
+    close: () => (forced ? closeGrace() : close(false)),
     move: async (fromPath: string, toPath: string): Promise<ExclusiveMoveResult> => {
       const [fi, ti] = [indexByPath.get(fromPath), indexByPath.get(toPath)]
       if (!held() || pending || fi === undefined || ti === undefined || fi === ti) {
