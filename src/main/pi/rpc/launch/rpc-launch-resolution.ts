@@ -21,6 +21,7 @@ import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation,
   resolveStructuredAgentCommand,
+  resolveStructuredAgentCommandAsync,
   type StructuredAgentCommand,
   type StructuredAgentCommandSettings
 } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -54,7 +55,7 @@ import {
   inheritWindowsDiscoveryPath,
   readWindowsDiscoveryPath
 } from '../../../pty/environment/windows-app-path'
-import { resolveDiscoveryWindowsPiShim } from './rpc-windows-shim-resolution'
+import { resolveDiscoveryWindowsPiShimAsync } from './rpc-windows-shim-resolution'
 
 export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   previous: AgentSessionProviderHandleLink | null
@@ -82,21 +83,18 @@ export const PI_RPC_MINIMUM_VERSIONS = ['0.84.0'] as const
 // Before 1.5.1 Pi shrinks prompt images but sends steered and follow-up ones as given.
 const PI_SHRINKS_EVERY_IMAGE_VERSION = '1.5.1'
 
-export function resolvePiRpcCommand(
+export async function resolvePiRpcCommandAsync(
   env: Readonly<Record<string, string>>,
   commandSettings: StructuredAgentCommandSettings = {},
   resolve?: typeof resolveCliCommand
-): StructuredAgentCommand {
+): Promise<StructuredAgentCommand> {
   const homePath = env.HOME ?? env.USERPROFILE
   const pathEnv = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
   const opts = { pathEnv, ...(homePath ? { homePath } : {}) }
-  const resolved = resolveStructuredAgentCommand(
-    'pi',
-    commandSettings,
-    opts,
-    resolve ? { resolve } : {}
-  )
-  return resolveDiscoveryWindowsPiShim(resolved, env, commandSettings)
+  const resolved = resolve
+    ? resolveStructuredAgentCommand('pi', commandSettings, opts, { resolve })
+    : await resolveStructuredAgentCommandAsync('pi', commandSettings, opts)
+  return resolveDiscoveryWindowsPiShimAsync(resolved, env, commandSettings)
 }
 
 export function checkPiRpcVersion(
@@ -139,7 +137,8 @@ export function resolvePiRpcInvocation(deps: {
       inheritWindowsDiscoveryPath(sourceEnv, env)
       assertStructuredAgentResolutionCurrent(deps.operation)
       env.PI_CODING_AGENT_DIR = deps.accountDir
-      return { env, ...resolvePiRpcCommand(env, deps.commandSettings, deps.resolveCommand) }
+      const command = await resolvePiRpcCommandAsync(env, deps.commandSettings, deps.resolveCommand)
+      return { env, ...command }
     },
     deps.refreshEnvironmentAfterMiss,
     { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory },
