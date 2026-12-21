@@ -6,7 +6,10 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import {
+  parseRemoteRuntimePtyId,
+  type RemoteRuntimePtyIdParts
+} from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
@@ -39,6 +42,23 @@ import type { DashboardSnapshotInput } from './build-dashboard-snapshot'
 import type { selectTerminalLayoutsForWorktree } from '../../sidebar/workspace-card/activity/worktree-agent-row-selectors'
 import type { selectRuntimePaneTitlesForWorktree } from '../../sidebar/workspace-card/activity/worktree-card-status-inputs'
 
+function sshTargetForRemotePane(
+  remote: RemoteRuntimePtyIdParts,
+  entry: DashboardAgentRow['entry']
+): string | undefined {
+  const direct = parseAppSshPtyId(remote.handle)?.connectionId ?? entry.connectionId
+  if (direct || !entry.terminalHandle) {
+    return direct ?? undefined
+  }
+  // A restored layout can have just the relay id. Only trust the matching live handle.
+  const live = parseRemoteRuntimePtyId(entry.terminalHandle)
+  if (live?.environmentId && live.environmentId !== remote.environmentId) {
+    return undefined
+  }
+  const ssh = parseAppSshPtyId(live?.handle ?? entry.terminalHandle)
+  return ssh?.relayPtyId === remote.handle ? ssh.connectionId : undefined
+}
+
 /** The status projection groups by raw worktree id, which two hosts can share. */
 export function dashboardRowWorkspaceResolver(
   state: DashboardSnapshotInput,
@@ -65,30 +85,28 @@ export function dashboardRowWorkspaceResolver(
         ? getAgentPanePtyId(state, key, entry, tab.ptyId)
         : null
     const remote = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
-    const target = remote
-      ? (parseAppSshPtyId(remote.handle)?.connectionId ?? entry.connectionId)
-      : null
-    const ssh = target ? toSshExecutionHostId(target) : null
-    const matched =
-      choices.find((w) => w.ownerHostId === owner && w.executionHostId === (ssh ?? owner)) ??
-      choices.find((w) => w.ownerHostId === owner || w.executionHostId === owner)
-    if (matched) {
-      return matched
-    }
+    const target = remote && sshTargetForRemotePane(remote, entry)
     // Old remote:ssh:<target>@@<pty> ids put the SSH host in the owner slot.
     const legacySsh = remote?.environmentId?.startsWith('ssh:') ? remote.environmentId : null
-    const checkout = ssh ?? legacySsh
-    if (checkout && (owner === 'foreign' || legacySsh)) {
+    const checkout = target ? toSshExecutionHostId(target) : legacySsh
+    if (checkout) {
       const candidates = choices.filter((w) => w.executionHostId === checkout)
       const candidate =
+        candidates.find((w) => w.ownerHostId === owner) ??
         candidates.find((w) => w.ownerHostId === stamp) ??
-        candidates.find((w) => w.ownerHostId.startsWith('runtime:')) ??
+        (owner === 'foreign' || legacySsh
+          ? candidates.find((w) => w.ownerHostId.startsWith('runtime:'))
+          : candidates.find((w) => w.ownerHostId === checkout)) ??
         candidates[0]
       if (candidate) {
         return candidate
       }
     }
+    const stampedCheckout = stamp?.startsWith('ssh:') ? stamp : owner
     return (
+      choices.find((w) => w.ownerHostId === owner && w.executionHostId === stampedCheckout) ??
+      choices.find((w) => w.executionHostId === owner) ??
+      choices.find((w) => w.ownerHostId === owner) ??
       choices.find((w) => w.executionHostId === stamp && stamp !== 'local') ??
       choices.find((w) => w.ownerHostId === stamp && stamp !== 'local') ??
       (remote && owner === 'foreign'
