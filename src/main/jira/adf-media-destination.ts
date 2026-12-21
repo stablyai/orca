@@ -17,8 +17,20 @@ function percentEncodeUtf8Char(char: string): string {
   ).join('')
 }
 
-/** Percent-encode markdown-hostile destination chars without double-encoding `%HH`. */
 function encodeMarkdownDestination(url: string): string | null {
+  // IPv6 host brackets delimit the address. Keep escaping brackets in paths and queries.
+  const ipv6 =
+    /^(https?:\/\/(?:[^/?#\\]*@)?)(\[[\da-f:.]+\])(?=(?::\d*)?(?:[/?#]|$))/i.exec(url)
+  if (!ipv6 || !URL.canParse(url)) {
+    return encodeDestinationPart(url)
+  }
+  const prefix = encodeDestinationPart(ipv6[1])
+  const suffix = encodeDestinationPart(url.slice(ipv6[0].length))
+  return prefix === null || suffix === null ? null : prefix + ipv6[2] + suffix
+}
+
+/** Percent-encode markdown-hostile destination chars without double-encoding `%HH`. */
+function encodeDestinationPart(url: string): string | null {
   let encoded = ''
   for (let i = 0; i < url.length;) {
     const char = url[i] ?? ''
