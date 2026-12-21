@@ -81,7 +81,7 @@ export class PaneGridRecorder {
 
   private schedule(ptyId: string, grid: TerminalGrid, keepSaved: boolean): void {
     clearTimeout(this.pending.get(ptyId)?.timer)
-    const timer = setTimeout(() => void this.write(ptyId), this.delayMs)
+    const timer = setTimeout(() => void this.flushPane(ptyId), this.delayMs)
     timer.unref?.()
     this.pending.set(ptyId, { grid, timer, keepSaved })
   }
@@ -93,7 +93,7 @@ export class PaneGridRecorder {
     }
     let timer: NodeJS.Timeout | undefined
     // A grid that cannot be written must never cost the quit its final save.
-    const writes = Promise.all([...this.pending.keys()].map((ptyId) => this.write(ptyId))).then(
+    const writes = Promise.all([...this.pending.keys()].map((ptyId) => this.flushPane(ptyId))).then(
       () => {},
       () => {}
     )
@@ -103,7 +103,7 @@ export class PaneGridRecorder {
     return Promise.race([writes, budget]).finally(() => clearTimeout(timer))
   }
 
-  private async write(ptyId: string): Promise<void> {
+  async flushPane(ptyId: string): Promise<void> {
     const entry = this.pending.get(ptyId)
     if (!entry) {
       return

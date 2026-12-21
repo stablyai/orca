@@ -150,6 +150,30 @@ describe('phone fit hold with a remote desktop viewer attached', () => {
     })
   })
 
+  it('keeps an equal-size desktop takeover when the pane sleeps before the save', async () => {
+    const { runtime, session } = await restartedPhoneFit()
+    await runtime.updateDesktopViewport(PTY_A, { cols: 45, rows: 20 })
+    runtime.intentionalPtyStops.mark(PTY_A, 'reversible', null)
+    await runtime.onPtyExit(PTY_A, 0)
+    expect(session().terminalLayoutsByTabId[TAB_ID].lastGridsByLeafId?.[LEAF_A]).toEqual({
+      cols: 45,
+      rows: 20
+    })
+  })
+
+  it('saves the latest desktop measurement on sleep', async () => {
+    const { runtime, session } = await heldPhoneFitWithDesktopViewer()
+    await runtime.flushPaneGrids()
+    runtime.recordRendererGeometry(PTY_A, 130, 40)
+    runtime.intentionalPtyStops.mark(PTY_A, 'reversible', null)
+    await runtime.onPtyExit(PTY_A, 0)
+    expect(session().terminalLayoutsByTabId[TAB_ID].lastGridsByLeafId?.[LEAF_A]).toEqual({
+      cols: 45,
+      rows: 20,
+      desktopBeforePhone: { cols: 130, rows: 40 }
+    })
+  })
+
   it('ignores a departing socket after another phone has taken control', async () => {
     const { runtime, size } = await heldPhoneFitWithDesktopViewer(5_000)
     runtime.handleMobileUnsubscribe(PTY_A, 'phone')
