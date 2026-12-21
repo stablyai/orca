@@ -21,6 +21,8 @@ type CardState =
   | { status: 'idle' | 'loading' | 'failed' }
   | { status: 'ready'; card: PluginChatLinkCard | null }
 
+const IDLE: CardState = { status: 'idle' }
+
 function fileHref(path: string, line: number | undefined): string {
   const url = filesystemPathToFileUri(path)
   return line ? `${url}#L${line}` : url
@@ -112,7 +114,17 @@ export function NativeChatPluginLink({
   const workspaceId = useChatWorkspaceId()
   const known = usePluginChatLinkKnown(pluginKey, linkId, workspaceId, text)
   const onLinkClick = useNativeChatLinkClick()
-  const [cardState, setCardState] = useState<CardState>({ status: 'idle' })
+  // Why keyed: a streamed match can grow ("Q1" → "Q12") in the same span, and its card must follow.
+  const cardKey = `${workspaceId ?? ''}\u0000${text}`
+  const [keyedCard, setKeyedCard] = useState<{ key: string; state: CardState }>({
+    key: cardKey,
+    state: IDLE
+  })
+  const cardState = keyedCard.key === cardKey ? keyedCard.state : IDLE
+  const setCardFor = (key: string, state: CardState): void =>
+    setKeyedCard((previous) =>
+      previous.key === key || state.status === 'loading' ? { key, state } : previous
+    )
   const [busy, setBusy] = useState<string | null>(null)
   const anchor = useRef<HTMLAnchorElement>(null)
   const [side, setSide] = useState<'top' | 'bottom'>('bottom')
@@ -121,15 +133,17 @@ export function NativeChatPluginLink({
   }
 
   const loadCard = (): void => {
-    setCardState({ status: 'loading' })
+    const key = cardKey
+    setCardFor(key, { status: 'loading' })
     requestPluginChatLink(pluginKey, { link: linkId, kind: 'card', text, workspaceId })
       .then((answer) =>
-        setCardState({ status: 'ready', card: answer.kind === 'card' ? answer.card : null })
+        setCardFor(key, { status: 'ready', card: answer.kind === 'card' ? answer.card : null })
       )
-      .catch(() => setCardState({ status: 'failed' }))
+      .catch(() => setCardFor(key, { status: 'failed' }))
   }
 
   const press = (button: string): void => {
+    const key = cardKey
     setBusy(button)
     requestPluginChatLink(pluginKey, { link: linkId, kind: 'press', text, button, workspaceId })
       .then((answer) => {
@@ -137,7 +151,7 @@ export function NativeChatPluginLink({
           return
         }
         if (answer.result.card !== undefined) {
-          setCardState({ status: 'ready', card: answer.result.card })
+          setCardFor(key, { status: 'ready', card: answer.result.card })
         }
         if (answer.result.message) {
           toast.success(answer.result.message)
