@@ -80,6 +80,19 @@ export async function handleDesktopHostAction(
     await shell.trashItem(parsed.path)
     return null
   }
+  if (parsed.op === 'jiraOAuthOpen') {
+    const url = new URL(parsed.url)
+    if (
+      url.origin !== 'https://auth.atlassian.com' ||
+      url.pathname !== '/authorize' ||
+      url.username ||
+      url.password
+    ) {
+      throw new Error('Invalid Jira authorization URL.')
+    }
+    await shell.openExternal(url.href)
+    return null
+  }
   if (parsed.op === 'jiraGrant') {
     onJiraGrants?.(parsed.grants)
     return null

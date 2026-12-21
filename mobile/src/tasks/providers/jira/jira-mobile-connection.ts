@@ -103,9 +103,15 @@ export async function readJiraConnection(
 }
 
 export function jiraSiteLabel(site: JiraSite): string {
-  const name = site.displayName.trim()
-  if (name) {
-    return name
+  const label =
+    site.displayName.trim() || site.siteUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '')
+  if (site.oauthStatus === 'sign-in-again') {
+    return translate('tasks.jira.oauth.signInAgain', '{{site}} · Sign in again', { site: label })
   }
-  return site.siteUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '')
+  if (site.oauthStatus === 'inaccessible') {
+    return translate('tasks.jira.oauth.inaccessible', '{{site}} · Site no longer accessible', {
+      site: label
+    })
+  }
+  return label
 }

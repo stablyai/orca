@@ -1,3 +1,4 @@
+import { jiraOAuthBackendEnvironment } from '../jira/oauth-environment'
 import { spawnProcess } from '@orca/process-host'
 import { dirname } from 'node:path'
 import { MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron'
@@ -67,6 +68,8 @@ export function spawnBackendChild(args: {
     currentWorkerEntryLayout(__dirname),
     'backend-entry.js'
   )
+  const jiraEnv = args.role === 'runtime' ? jiraOAuthBackendEnvironment() : {}
+  const workerEnv = withInheritedWorkerCompileCacheEnv({ ...process.env, ...jiraEnv })
   const bridge = desktopAotRuntime
     ? (() => {
         try {
@@ -111,7 +114,7 @@ export function spawnBackendChild(args: {
             ? '--js-flags=--max-semi-space-size=4'
             : '--js-flags=--max-semi-space-size=8'
         ],
-        ...withInheritedWorkerCompileCacheEnv(),
+        env: workerEnv.env ?? { ...process.env, ...jiraEnv },
         stdio: ['ignore', 'ignore', 'pipe']
       })
   const healthProbe = startBunAotHelperHealthProbe('backend', bridge !== null)

@@ -17,6 +17,10 @@ const JIRA_API_USER_AGENT = 'Orca'
 export type JiraClientForSite = {
   site: JiraSite
   authorization: string
+  tokenProvider?: {
+    authorization: (failedAuthorization?: string) => Promise<string>
+    markEnded?: (authorization: string) => Promise<void>
+  }
 }
 
 // Server/DC needs REST v2; Cloud uses v3.
@@ -30,6 +34,9 @@ export function apiBaseUrl(site: JiraSite): string {
       throw new JiraApiError('Invalid Jira gateway URL. Reconnect this Jira site.')
     }
     return site.apiBaseUrl
+  }
+  if (site.authType === 'oauth') {
+    throw new JiraApiError('Missing Jira OAuth gateway URL.')
   }
   return site.siteUrl
 }
@@ -149,6 +156,54 @@ export async function requestWithCredentials(
   return response.json()
 }
 
+async function fetchForJiraClient(
+  client: JiraClientForSite,
+  url: string,
+  headers: Headers,
+  init?: RequestInit,
+  maxBytes?: number
+): Promise<Response> {
+  const base = apiBaseUrl(client.site)
+  const provider = client.tokenProvider
+  if (
+    client.site.authType === 'oauth' &&
+    (!provider || !isJiraGatewayBaseUrl(base) || !new URL(url).href.startsWith(`${base}/`))
+  ) {
+    throw new JiraApiError('Jira OAuth requests must use the configured gateway.')
+  }
+  const request = (authorization: string) => {
+    headers.set('Authorization', authorization)
+    return jiraFetch(
+      url,
+      {
+        ...init,
+        headers,
+        ...(isJiraGatewayBaseUrl(base) ? { redirect: 'error' as const } : {})
+      },
+      maxBytes
+    )
+  }
+  const authorization = provider ? await provider.authorization() : client.authorization
+  let response = await request(authorization)
+  if (provider && response.status === 401) {
+    const error = await toJiraApiError(response, url, maxBytes, true)
+    if (error.scopeMismatch || !provider.markEnded) {
+      throw error
+    }
+    const refreshed = await provider.authorization(authorization)
+    response = await request(refreshed)
+    if (response.status === 401) {
+      const retryError = await toJiraApiError(response, url, maxBytes, true)
+      if (!retryError.scopeMismatch) {
+        await provider.markEnded(refreshed)
+        throw new JiraApiError('Sign in again to Jira.', 401)
+      }
+      throw retryError
+    }
+  }
+  return response
+}
+
 export async function jiraRequest<T>(
   client: JiraClientForSite,
   path: string,
@@ -159,15 +214,10 @@ export async function jiraRequest<T>(
   headers.set('Accept', 'application/json')
   headers.set('Content-Type', 'application/json')
   headers.set('User-Agent', JIRA_API_USER_AGENT)
-  headers.set('Authorization', client.authorization)
   const url = `${apiBaseUrl(client.site)}${path}`
-  const response = await jiraFetch(url, {
-    ...init,
-    headers,
-    ...(isJiraGatewayBaseUrl(apiBaseUrl(client.site)) ? { redirect: 'error' as const } : {})
-  })
+  const response = await fetchForJiraClient(client, url, headers, init, maxResponseBytes)
   if (!response.ok) {
-    throw await toJiraApiError(response, url, maxResponseBytes)
+    throw await toJiraApiError(response, url, maxResponseBytes, client.site.authType === 'oauth')
   }
   if (response.status === 204) {
     return null as T
@@ -212,24 +262,26 @@ export async function jiraRequestBinary(
   // Binary attachments must not inherit JSON content negotiation.
   headers.set('Accept', '*/*')
   headers.set('User-Agent', JIRA_API_USER_AGENT)
-  headers.set('Authorization', client.authorization)
   const controller = new AbortController()
   const signal = options.signal
     ? AbortSignal.any([options.signal, controller.signal])
     : controller.signal
   try {
     const maxBytes = options.maxBytes ?? 2 * 1024 * 1024
-    const response = await jiraFetch(
+    const response = await fetchForJiraClient(
+      client,
       requestUrl.toString(),
-      {
-        headers,
-        signal,
-        ...(isJiraGatewayBaseUrl(apiBaseUrl(client.site)) ? { redirect: 'error' as const } : {})
-      },
+      headers,
+      { signal },
       maxBytes
     )
     if (!response.ok) {
-      throw await toJiraApiError(response, requestUrl.toString())
+      throw await toJiraApiError(
+        response,
+        requestUrl.toString(),
+        maxBytes,
+        client.site.authType === 'oauth'
+      )
     }
     const contentType = response.headers.get('content-type') || 'application/octet-stream'
     const bytes = await readFetchResponseBytesWithinLimit(response, maxBytes)

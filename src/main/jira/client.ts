@@ -1,3 +1,4 @@
+import { getDesktopJiraOAuth } from './oauth-desktop'
 import { taskProviderFailure } from '../../shared/work-items/task-provider-failure'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import type {
@@ -42,10 +43,28 @@ export async function getClients(
   return inSiteRegistryOrder(() => readClients(selection))
 }
 
+async function getMergedSiteFile() {
+  const file = await getSiteFile()
+  const oauth = getDesktopJiraOAuth()
+  if (!oauth) {
+    return file
+  }
+  const [oauthSites, selection] = await Promise.all([oauth.sites(), oauth.selection()])
+  const sites = [...file.sites, ...oauthSites]
+  const activeSiteId =
+    sites.find((site) => site.id === selection)?.id ??
+    file.activeSiteId ??
+    oauthSites[0]?.id ??
+    null
+  const selectedSiteId =
+    selection === 'all' || (!selection && file.selectedSiteId === 'all') ? 'all' : activeSiteId
+  return { ...file, sites, activeSiteId, selectedSiteId }
+}
+
 async function readClients(
   selection: JiraSiteSelection | null | undefined
 ): Promise<JiraClientForSite[]> {
-  const file = await getSiteFile()
+  const file = await getMergedSiteFile()
   const selected = selection ?? file.selectedSiteId ?? file.activeSiteId
   const isAllSelection = selected === 'all'
   const sites = isAllSelection
@@ -54,6 +73,22 @@ async function readClients(
 
   const clients = await Promise.all(
     sites.map(async (site) => {
+      const oauth = getDesktopJiraOAuth()
+      if (site.authType === 'oauth' && oauth) {
+        if (isAllSelection && site.oauthStatus) {
+          return []
+        }
+        return [
+          {
+            site,
+            authorization: '',
+            tokenProvider: {
+              authorization: (failed?: string) => oauth.authorization(site, failed),
+              markEnded: (authorization: string) => oauth.markEnded(site, authorization)
+            }
+          }
+        ]
+      }
       let token: string | null
       try {
         token = await readToken(site.id)
@@ -71,8 +106,7 @@ async function readClients(
 }
 
 export async function getStatus(): Promise<JiraConnectionStatus> {
-  const file = await getSiteFile()
-  // getSiteFile already filters out sites without a stored token.
+  const file = await getMergedSiteFile()
   const sites = file.sites
   const activeSite = sites.find((site) => site.id === file.activeSiteId) ?? sites[0] ?? null
   const credentialError = sites.length
@@ -95,7 +129,8 @@ export async function getStatus(): Promise<JiraConnectionStatus> {
     selectedSiteId: file.selectedSiteId ?? activeSite?.id ?? null,
     ...(credentialError ? { credentialError } : {}),
     credentialProtection,
-    supportsScopedTokens: true
+    supportsScopedTokens: true,
+    ...(getDesktopJiraOAuth() ? { supportsOAuth: true } : {})
   }
 }
 
@@ -141,6 +176,7 @@ export async function connect(
     await inSiteRegistryOrder(async () => {
       clearAttachmentImagesForSite(id)
       await saveToken(id, apiToken)
+      await getDesktopJiraOAuth()?.select(id)
       const file = await getSiteFile()
       await writeSiteFile({
         version: 1,
@@ -159,9 +195,24 @@ export async function connect(
   }
 }
 
-export async function disconnect(siteId?: string): Promise<void> {
+export async function disconnect(siteId?: string, account = false): Promise<void> {
   await inSiteRegistryOrder(async () => {
     const file = await getSiteFile()
+    const oauth = getDesktopJiraOAuth()
+    const oauthSites = (await oauth?.sites()) ?? []
+    const accountId = account ? oauthSites.find((site) => site.id === siteId)?.accountId : undefined
+    for (const site of oauthSites) {
+      if (
+        site.oauthGrantId &&
+        (!siteId || siteId === site.id || (accountId && site.accountId === accountId))
+      ) {
+        await oauth?.remove(site.oauthGrantId, siteId && !account ? site.id : undefined)
+        clearAttachmentImagesForSite(account ? undefined : site.id)
+      }
+    }
+    if (oauthSites.some((site) => site.id === siteId)) {
+      return
+    }
     const ids = siteId ? [siteId] : file.sites.map((site) => site.id)
     for (const id of ids) {
       await deleteToken(id)
@@ -178,10 +229,15 @@ export async function disconnect(siteId?: string): Promise<void> {
 
 export async function selectSite(siteId: JiraSiteSelection): Promise<JiraConnectionStatus> {
   return inSiteRegistryOrder(async () => {
-    const file = await getSiteFile()
-    if (siteId !== 'all' && !file.sites.some((site) => site.id === siteId)) {
+    const merged = await getMergedSiteFile()
+    if (siteId !== 'all' && !merged.sites.some((site) => site.id === siteId)) {
       return getStatus()
     }
+    await getDesktopJiraOAuth()?.select(siteId)
+    if (merged.sites.some((site) => site.id === siteId && site.authType === 'oauth')) {
+      return getStatus()
+    }
+    const file = await getSiteFile()
     await writeSiteFile({
       ...file,
       activeSiteId: siteId === 'all' ? file.activeSiteId : siteId,
@@ -222,6 +278,9 @@ export async function testConnection(
 }
 
 export async function clearToken(failedClient: JiraClientForSite): Promise<void> {
+  if (failedClient.site.authType === 'oauth') {
+    return
+  }
   await inSiteRegistryOrder(async () => {
     const siteId = failedClient.site.id
     let currentClient: JiraClientForSite | undefined

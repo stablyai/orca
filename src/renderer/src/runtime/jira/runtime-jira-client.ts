@@ -64,13 +64,14 @@ export async function jiraConnectForTarget(
   pin?: IntegrationHostWritePin
 ): Promise<JiraConnectResult> {
   const revision = captureJiraTargetRevision(target, pin)
+  const credentials = { ...args, authType: args.authType === 'oauth' ? undefined : args.authType }
   const result =
     target.kind === 'environment'
-      ? await callRuntimeRpc<JiraConnectResult>(target, 'jira.connect', args, {
+      ? await callRuntimeRpc<JiraConnectResult>(target, 'jira.connect', credentials, {
           timeoutMs: 30_000,
           ...pin
         })
-      : await window.api.jira.connect(args)
+      : await window.api.jira.connect(credentials)
   if (result.ok && isSameJiraTargetRevision(target, revision)) {
     invalidateInFlightJiraStatus(target)
   }

@@ -208,6 +208,7 @@ export function usePickedHostJiraConnection(
   return toPickedCardConnection(hostScope, host, {
     label: host.hostLabel,
     remote: host.remote,
+    supportsOAuth: !host.remote && host.status.supportsOAuth === true,
     supportsScopedTokens: !host.remote || host.status.supportsScopedTokens === true,
     connect: host.connect
   })

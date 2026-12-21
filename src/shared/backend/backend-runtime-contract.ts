@@ -270,6 +270,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       args: z.array(z.unknown()).max(4)
     }),
     z.object({ op: z.literal('trash'), path: z.string().min(1) }),
+    z.object({ op: z.literal('jiraOAuthOpen'), url: z.string().max(4096) }),
     z.object({
       op: z.literal('jiraGrant'),
       grants: z.array(JiraImageGrantSnapshotSchema).max(2048)

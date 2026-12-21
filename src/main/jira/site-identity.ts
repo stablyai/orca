@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { isJiraCloudHostname } from '../../shared/jira/jira-issue-url'
-import type { JiraAuthType, JiraSite, JiraViewer } from '../../shared/jira/jira-types'
+import type { JiraTokenAuthType, JiraSite, JiraViewer } from '../../shared/jira/jira-types'
 
 export function normalizeJiraSiteUrl(siteUrl: string): string {
   const trimmed = siteUrl.trim()
@@ -16,7 +16,7 @@ export function normalizeJiraSiteUrl(siteUrl: string): string {
 }
 
 // Atlassian-hosted sites are always Cloud; Server-only REST paths such as /rest/api/2/search return 410 there.
-export function resolveJiraAuthType(siteUrl: string, requested: unknown): JiraAuthType {
+export function resolveJiraAuthType(siteUrl: string, requested: unknown): JiraTokenAuthType {
   if (requested !== 'server') {
     return 'cloud'
   }

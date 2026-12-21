@@ -1,3 +1,4 @@
+import { readDesktopJiraOAuthConfig } from '../jira/oauth-environment'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
@@ -78,6 +79,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   let profileSaveDelayed = false
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
+  const jiraOAuthConfig = readDesktopJiraOAuthConfig(config.isPackaged)
   // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
   await configureBackendWslHostsGate(config)
   // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
@@ -165,7 +167,13 @@ export async function startDesktopBackendRuntimeHost(args: {
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   setNetworkProxySettingsSource(() => store.getSettings())
   registerCleanup(() => setNetworkProxySettingsSource(null))
-  registerCleanup(installBackendJiraBridge(control, abortSignal))
+  registerCleanup(
+    installBackendJiraBridge(control, abortSignal, {
+      profile: config.paths.userData,
+      config: jiraOAuthConfig,
+      enabled: () => store.getSettings().experimentalJiraOAuth
+    })
+  )
   terminalIpcHost.attachRuntime(runtime)
   const previews = new BackendTerminalPreview(runtime)
   registerCleanup(() => previews.dispose())

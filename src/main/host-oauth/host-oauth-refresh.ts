@@ -48,6 +48,7 @@ export type HostOAuthRefusal = { error: string; subtype?: string; description?: 
 
 export type HostOAuthRefresherConfig<TLogin> = {
   tokenUrl: string
+  requestRefresh?: (id: string, grant: HostOAuthGrant, signal: AbortSignal) => Promise<Response>
   refreshAheadMs: number
   /** Errors that mean the grant is gone for good (always includes `invalid_grant`). */
   endedErrors?: readonly string[]
@@ -117,17 +118,19 @@ export function createHostOAuthRefresher<TLogin>(
     }
     let response: Response
     try {
-      response = await deps.request(config.tokenUrl, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          grant_type: 'refresh_token',
-          refresh_token: grant.refreshToken,
-          client_id: grant.clientId,
-          ...(grant.clientSecret ? { client_secret: grant.clientSecret } : {})
-        }).toString(),
-        signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS)
-      })
+      response = config.requestRefresh
+        ? await config.requestRefresh(id, grant, AbortSignal.timeout(REFRESH_TIMEOUT_MS))
+        : await deps.request(config.tokenUrl, {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+              grant_type: 'refresh_token',
+              refresh_token: grant.refreshToken,
+              client_id: grant.clientId,
+              ...(grant.clientSecret ? { client_secret: grant.clientSecret } : {})
+            }).toString(),
+            signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS)
+          })
     } catch {
       return 'offline'
     }

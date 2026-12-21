@@ -41,7 +41,8 @@ async function readJiraError(response: Response, maxResponseBytes?: number): Pro
 export async function toJiraApiError(
   response: Response,
   url: string,
-  maxResponseBytes?: number
+  maxResponseBytes?: number,
+  oauth = false
 ): Promise<JiraApiError> {
   const message = await readJiraError(response, maxResponseBytes)
   const target = new URL(url)
@@ -51,6 +52,13 @@ export async function toJiraApiError(
     /scope does not match|insufficient_scope|scope mismatch/i.test(
       `${message} ${response.headers.get('www-authenticate') ?? ''}`
     )
+  if (scopeMismatch && oauth) {
+    return new JiraApiError(
+      'Atlassian did not grant the Jira permissions for this action. Sign in again to review access.',
+      response.status,
+      true
+    )
+  }
   if (scopeMismatch) {
     const scope = /\/(myself|user|users)(\/|$)/.test(target.pathname)
       ? 'read:jira-user'

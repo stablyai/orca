@@ -13,6 +13,7 @@ import type {
   JiraIssue,
   JiraIssueFilter,
   JiraIssueListFilters,
+  JiraOAuthSitePicker,
   JiraIssueType,
   JiraIssueUpdate,
   JiraPriority,
@@ -25,6 +26,9 @@ import type {
 } from '../../../shared/jira/jira-types'
 
 export type JiraApi = {
+  oauthStart?: () => Promise<JiraOAuthSitePicker>
+  oauthFinish?: (ticket: string, siteIds: string[]) => Promise<JiraConnectionStatus>
+  oauthDisconnect?: (siteId: string) => Promise<void>
   connect: (args: {
     siteUrl: string
     email: string

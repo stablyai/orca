@@ -61,7 +61,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
       [
         ...(status.sites ?? []).map(
           (site) =>
-            `${site.id}\t${site.siteUrl}${status.selectedSiteId === site.id ? '\t(selected)' : ''}`
+            `${site.id}\t${site.siteUrl}${status.selectedSiteId === site.id ? '\t(selected)' : ''}${site.oauthStatus === 'sign-in-again' ? '\tSign in again' : site.oauthStatus === 'inaccessible' ? '\tSite no longer accessible' : ''}`
         ),
         ...(status.credentialError ? [status.credentialError] : []),
         'Saved Orca Jira connections; this does not verify access or agent MCP authentication.'

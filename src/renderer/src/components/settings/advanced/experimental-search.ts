@@ -21,6 +21,14 @@ export function bunAotRuntimeSettingAvailable(): boolean {
 export const getExperimentalSearchEntry = createLocalizedCatalog(
   () =>
     ({
+      jiraOAuth: {
+        title: translate('settings.experimental.jiraOAuth', 'Jira OAuth'),
+        description: translate(
+          'settings.experimental.jiraOAuth.description',
+          'Allow Atlassian sign-in for Jira Cloud in configured development builds.'
+        ),
+        targetSectionId: 'experimental-jira-oauth'
+      },
       pet: {
         title: translate('auto.components.settings.experimental.search.87d99e634b', 'Pet'),
         description: translate(

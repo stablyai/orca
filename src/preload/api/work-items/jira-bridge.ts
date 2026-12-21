@@ -4,10 +4,21 @@ import type {
   JiraIssueSummaryGenerationCancellation
 } from '../../../shared/jira/jira-issue-summary-generation'
 import { ipcRenderer } from 'electron'
-import type { JiraIssueListFilters, JiraProjectStatusOrder } from '../../../shared/jira/jira-types'
+import type {
+  JiraConnectionStatus,
+  JiraIssueListFilters,
+  JiraOAuthSitePicker,
+  JiraProjectStatusOrder
+} from '../../../shared/jira/jira-types'
 import type { PreloadApi } from '../../api-types'
 
 export const jiraApi = {
+  oauthStart: (): Promise<JiraOAuthSitePicker> => ipcRenderer.invoke('jira:oauthStart'),
+  oauthFinish: (ticket: string, siteIds: string[]): Promise<JiraConnectionStatus> =>
+    ipcRenderer.invoke('jira:oauthFinish', { ticket, siteIds }),
+  oauthDisconnect: (siteId: string): Promise<void> =>
+    ipcRenderer.invoke('jira:oauthDisconnect', { siteId }),
+
   connect: (args: {
     siteUrl: string
     email: string

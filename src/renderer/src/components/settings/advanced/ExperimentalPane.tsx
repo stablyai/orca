@@ -56,6 +56,8 @@ export function ExperimentalPane({
 }: ExperimentalPaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const jiraOAuthEntry = getExperimentalSearchEntry().jiraOAuth
+  const showJiraOAuth = matchesSettingsSearch(searchQuery, [jiraOAuthEntry])
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
   const showAgentDashboard =
     optInOnlyExperimentRows.agentDashboard &&
@@ -115,6 +117,27 @@ export function ExperimentalPane({
           <AgentDashboardExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
+        {showJiraOAuth ? (
+          <SearchableSetting
+            keywords={[]}
+            title={jiraOAuthEntry.title}
+            description={jiraOAuthEntry.description}
+            id="experimental-jira-oauth"
+            className="py-3"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="experimental-jira-oauth-switch">{jiraOAuthEntry.title}</Label>
+                <p className="text-xs text-muted-foreground">{jiraOAuthEntry.description}</p>
+              </div>
+              <Switch
+                id="experimental-jira-oauth-switch"
+                checked={settings.experimentalJiraOAuth}
+                onCheckedChange={(checked) => updateSettings({ experimentalJiraOAuth: checked })}
+              />
+            </div>
+          </SearchableSetting>
+        ) : null}
         {showPet ? (
           <SearchableSetting
             title={t('auto.components.settings.ExperimentalPane.dd6f0a1d45', 'Pet')}

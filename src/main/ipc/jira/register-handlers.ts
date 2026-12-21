@@ -1,3 +1,4 @@
+import { finishJiraOAuth, startJiraOAuth } from '../../jira/oauth-connection'
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
 import { JiraIssueListFiltersParam } from '../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import { JiraFavouriteFilterParams } from '../../../shared/rpc-contract/jira/jira-favourite-filter-params'
@@ -55,6 +56,28 @@ export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
       _resetPreflightCache()
     }
     return result
+  })
+
+  ipc.handle('jira:oauthStart', () => startJiraOAuth())
+  ipc.handle('jira:oauthFinish', async (_event, args?: { ticket?: unknown; siteIds?: unknown }) => {
+    if (
+      typeof args?.ticket !== 'string' ||
+      !Array.isArray(args.siteIds) ||
+      args.siteIds.length > 100 ||
+      !args.siteIds.every((id): id is string => typeof id === 'string')
+    ) {
+      throw new Error('Invalid Jira OAuth selection.')
+    }
+    await finishJiraOAuth(args.ticket, args.siteIds)
+    _resetPreflightCache()
+    return getStatus()
+  })
+  ipc.handle('jira:oauthDisconnect', async (_event, args?: { siteId?: string }) => {
+    const siteId = normalizeJiraSiteId(args?.siteId)
+    if (siteId?.startsWith('oauth-')) {
+      await disconnect(siteId, true)
+      _resetPreflightCache()
+    }
   })
 
   ipc.handle('jira:disconnect', async (_event, args?: { siteId?: string }) => {

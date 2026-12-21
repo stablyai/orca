@@ -1,3 +1,5 @@
+import { installDesktopJiraOAuth } from '../jira/oauth-desktop'
+import type { JiraOAuthConfig } from '../jira/oauth-environment'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
@@ -16,7 +18,8 @@ import { createDesktopHttpRelayFetch } from './desktop-http-relay-client'
 /** Sends backend Jira HTTP through main and mirrors image grants to main; returns the cleanup. */
 export function installBackendJiraBridge(
   control: Pick<BackendPortRpc, 'call'>,
-  abortSignal: AbortSignal
+  abortSignal: AbortSignal,
+  oauth: { profile: string; config: JiraOAuthConfig | null; enabled: () => boolean }
 ): () => void {
   setJiraFetchTransport(
     createDesktopHttpRelayFetch(
@@ -24,6 +27,19 @@ export function installBackendJiraBridge(
       DESKTOP_JIRA_HTTP_FETCH_METHOD,
       abortSignal
     )
+  )
+  const removeOAuth = installDesktopJiraOAuth(
+    oauth.profile,
+    oauth.config,
+    oauth.enabled,
+    async (url) => {
+      await control.call(
+        BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+        { op: 'jiraOAuthOpen', url },
+        abortSignal
+      )
+    },
+    abortSignal
   )
   let pending: AttachmentImageGrantSnapshot[] | null = null
   setAttachmentImageGrantListener((grant) => {
@@ -41,6 +57,7 @@ export function installBackendJiraBridge(
     })
   })
   return () => {
+    removeOAuth()
     setAttachmentImageGrantListener(null)
     setJiraFetchTransport(null)
   }
