@@ -1,4 +1,5 @@
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
+import { primeWindowsEnvironmentRegistryBaseline } from '../../../pty/environment/windows-environment-registry'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { inheritOmpLaunchEnvironment } from '../host-env/omp-launch-environment'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -50,6 +51,7 @@ export function configureLocalPtyProvider(args: {
   if (!(localProvider instanceof LocalPtyProvider)) {
     return
   }
+  primeWindowsEnvironmentRegistryBaseline()
   const { runtime, getSettings, getSelectedCodexHomePath, trustedTerminalHandleEnv } = args
   const buildLocalSpawnEnv: NonNullable<LocalPtyProviderOptions['buildSpawnEnv']> = async (
     id,

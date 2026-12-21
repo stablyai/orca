@@ -19,17 +19,8 @@ const DEFAULT_VOLATILE_PROTECTED_KEYS = new Set(['USERNAME'])
 
 type RegistryLoader = () => WindowsNativeRegistryModule
 
-type RegistryEnvEntry = {
-  name: string
-  upper: string
-  value: string
-  expand: boolean
-}
-
-type HiveReadResult = {
-  ok: boolean
-  entries: RegistryEnvEntry[]
-}
+type RegistryEnvEntry = { name: string; upper: string; value: string; expand: boolean }
+type HiveReadResult = { ok: boolean; entries: RegistryEnvEntry[] }
 
 export type WindowsRegistryEnvironmentOptions = {
   platform?: NodeJS.Platform
@@ -39,6 +30,7 @@ export type WindowsRegistryEnvironmentOptions = {
 
 let registryLoaderOverride: RegistryLoader | null | undefined
 let moduleKnownPersistedKeys: Set<string> | undefined
+let moduleBaselineValues: Map<string, string> | undefined
 let moduleVolatileKeys: Set<string> | undefined
 
 // Require the worker global too: leaked VITEST=true must not disable reads in real apps.
@@ -46,20 +38,26 @@ function isVitestWorker(): boolean {
   return process.env.VITEST === 'true' && '__vitest_worker__' in globalThis
 }
 
-function resolveRegistryLoader(options?: { loader?: RegistryLoader }): {
-  loader: RegistryLoader | null
+function loadRegistry(options?: { loader?: RegistryLoader }): {
+  registry: WindowsNativeRegistryModule
   useModuleState: boolean
-} {
-  if (options?.loader !== undefined) {
-    return { loader: options.loader, useModuleState: false }
+} | null {
+  const useModuleState = options?.loader === undefined
+  const loader = !useModuleState
+    ? options.loader
+    : registryLoaderOverride !== undefined
+      ? registryLoaderOverride
+      : isVitestWorker()
+        ? null
+        : loadWindowsNativeRegistry
+  if (!loader) {
+    return null
   }
-  if (registryLoaderOverride !== undefined) {
-    return { loader: registryLoaderOverride, useModuleState: true }
+  try {
+    return { registry: loader(), useModuleState }
+  } catch {
+    return null
   }
-  if (isVitestWorker()) {
-    return { loader: null, useModuleState: true }
-  }
-  return { loader: loadWindowsNativeRegistry, useModuleState: true }
 }
 
 function isReadableStringEntry(
@@ -150,40 +148,89 @@ function readMergedRegistrySnapshot(
   return { hklmOk: hklm.ok, hkcuOk: hkcu.ok, volatileKeys, merged }
 }
 
-function tryLoadRegistry(options?: { loader?: RegistryLoader }): {
-  registry: WindowsNativeRegistryModule
-  useModuleState: boolean
-} | null {
-  const { loader, useModuleState } = resolveRegistryLoader(options)
-  if (!loader) {
-    return null
+function resolveMergedRegistryValues(
+  merged: Map<string, RegistryEnvEntry>,
+  baseEnv: NodeJS.ProcessEnv
+): Map<string, string> {
+  const inheritedLookup = new Map<string, string>()
+  for (const key of Object.keys(baseEnv)) {
+    const upper = key.toUpperCase()
+    const value = baseEnv[key]
+    if (typeof value === 'string' && !inheritedLookup.has(upper)) {
+      inheritedLookup.set(upper, value)
+    }
   }
-  try {
-    return { registry: loader(), useModuleState }
-  } catch {
-    return null
+
+  const expandedCache = new Map<string, string>()
+  const visiting = new Set<string>()
+  const resolveValue = (upper: string): { value: string | undefined; cyclic: boolean } => {
+    const entry = merged.get(upper)
+    if (!entry) {
+      return { value: inheritedLookup.get(upper), cyclic: false }
+    }
+    if (!entry.expand) {
+      return { value: entry.value, cyclic: false }
+    }
+    const cached = expandedCache.get(upper)
+    if (cached !== undefined) {
+      return { value: cached, cyclic: false }
+    }
+    if (visiting.has(upper)) {
+      return { value: undefined, cyclic: true }
+    }
+    visiting.add(upper)
+    let cyclic = false
+    const expanded = expandWindowsEnvironmentVariablesWithLookup(entry.value, (ref) => {
+      const resolved = resolveValue(ref.toUpperCase())
+      if (resolved.cyclic) {
+        cyclic = true
+      }
+      return resolved.value
+    })
+    visiting.delete(upper)
+    if (!cyclic) {
+      expandedCache.set(upper, expanded)
+    }
+    return { value: expanded, cyclic }
   }
+
+  const resolvedValues = new Map<string, string>()
+  for (const [upper, entry] of merged) {
+    resolvedValues.set(upper, resolveValue(upper).value ?? entry.value)
+  }
+  return resolvedValues
 }
 
-/** Captures the persisted registry key set before the first spawn so later deletions are detected. */
+function recordKnownPersistedKeys(merged: Map<string, RegistryEnvEntry>): void {
+  // Retain every key ever seen so subsequent spawns copying frozen process.env still delete removed ones.
+  const known = moduleKnownPersistedKeys ?? new Set<string>()
+  for (const upper of merged.keys()) {
+    known.add(upper)
+  }
+  moduleKnownPersistedKeys = known
+}
+
+/** Captures startup registry keys and expanded values so later additions, changes, and deletions are detected. */
 export function primeWindowsEnvironmentRegistryBaseline(options?: {
   platform?: NodeJS.Platform
   loader?: RegistryLoader
+  env?: NodeJS.ProcessEnv
 }): void {
   if ((options?.platform ?? process.platform) !== 'win32') {
     return
   }
-  const loaded = tryLoadRegistry(options)
+  const loaded = loadRegistry(options)
   if (!loaded) {
     return
   }
   const snapshot = readMergedRegistrySnapshot(loaded.registry, loaded.useModuleState)
   if (loaded.useModuleState && snapshot.hklmOk && snapshot.hkcuOk) {
-    moduleKnownPersistedKeys = new Set(snapshot.merged.keys())
+    moduleBaselineValues = resolveMergedRegistryValues(snapshot.merged, options?.env ?? process.env)
+    recordKnownPersistedKeys(snapshot.merged)
   }
 }
 
-/** Refreshes added, modified, and deleted Windows registry env vars onto an inherited env block. */
+/** Refreshes added, changed, and deleted Windows registry env vars onto an inherited env block. */
 export function applyWindowsRegistryEnvironment(
   env: NodeJS.ProcessEnv,
   options?: WindowsRegistryEnvironmentOptions
@@ -191,7 +238,7 @@ export function applyWindowsRegistryEnvironment(
   if ((options?.platform ?? process.platform) !== 'win32') {
     return
   }
-  const loaded = tryLoadRegistry(options)
+  const loaded = loadRegistry(options)
   if (!loaded) {
     return
   }
@@ -216,10 +263,9 @@ export function applyWindowsRegistryEnvironment(
           }
         }
       }
-      moduleKnownPersistedKeys = new Set(merged.keys())
+      recordKnownPersistedKeys(merged)
     }
 
-    const inheritedLookup = new Map<string, string>()
     const existingKeysByUpper = new Map<string, string[]>()
     for (const key of Object.keys(env)) {
       const upper = key.toUpperCase()
@@ -228,10 +274,6 @@ export function applyWindowsRegistryEnvironment(
         keys.push(key)
       } else {
         existingKeysByUpper.set(upper, [key])
-      }
-      const value = env[key]
-      if (typeof value === 'string' && !inheritedLookup.has(upper)) {
-        inheritedLookup.set(upper, value)
       }
     }
 
@@ -243,47 +285,32 @@ export function applyWindowsRegistryEnvironment(
       }
     }
 
-    const expandedCache = new Map<string, string>()
-    const visiting = new Set<string>()
-    const resolveValue = (upper: string): { value: string | undefined; cyclic: boolean } => {
-      const entry = merged.get(upper)
-      if (!entry) {
-        return { value: inheritedLookup.get(upper), cyclic: false }
-      }
-      if (!entry.expand) {
-        return { value: entry.value, cyclic: false }
-      }
-      const cached = expandedCache.get(upper)
-      if (cached !== undefined) {
-        return { value: cached, cyclic: false }
-      }
-      if (visiting.has(upper)) {
-        return { value: undefined, cyclic: true }
-      }
-      visiting.add(upper)
-      let cyclic = false
-      const expanded = expandWindowsEnvironmentVariablesWithLookup(entry.value, (ref) => {
-        const resolved = resolveValue(ref.toUpperCase())
-        if (resolved.cyclic) {
-          cyclic = true
-        }
-        return resolved.value
-      })
-      visiting.delete(upper)
-      if (!cyclic) {
-        expandedCache.set(upper, expanded)
-      }
-      return { value: expanded, cyclic }
-    }
-
+    const resolvedValues = resolveMergedRegistryValues(merged, env)
     for (const [upper, entry] of merged) {
-      const finalValue = resolveValue(upper).value ?? entry.value
+      // Never let HKLM replace an inherited value when HKCU could not be read.
+      if (!hkcuOk && existingKeysByUpper.has(upper)) {
+        continue
+      }
+      const finalValue = resolvedValues.get(upper) ?? entry.value
+      // Keep launch-time inherited overrides while the persisted value matches startup baseline.
+      if (
+        loaded.useModuleState &&
+        existingKeysByUpper.has(upper) &&
+        moduleBaselineValues !== undefined &&
+        moduleBaselineValues.get(upper) === finalValue
+      ) {
+        continue
+      }
       const existingKeys = existingKeysByUpper.get(upper) ?? []
       const targetKey = explicitKeysByUpper.get(upper) ?? existingKeys[0] ?? entry.name
       for (const key of existingKeys) {
         delete env[key]
       }
       env[targetKey] = finalValue
+    }
+
+    if (loaded.useModuleState && hklmOk && hkcuOk && moduleBaselineValues === undefined) {
+      moduleBaselineValues = resolvedValues
     }
   } catch {
     // Registry refresh is best-effort and must never abort PTY creation.
@@ -295,5 +322,6 @@ export function __setWindowsEnvironmentRegistryLoaderForTests(
 ): void {
   registryLoaderOverride = loader
   moduleKnownPersistedKeys = undefined
+  moduleBaselineValues = undefined
   moduleVolatileKeys = undefined
 }

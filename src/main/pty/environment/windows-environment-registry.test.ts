@@ -330,4 +330,79 @@ describe('windows-environment-registry', () => {
       expect(env.Path ?? env.PATH).toBe(originalPath)
     }
   )
+
+  it('retains deletion knowledge across repeated spawns copying frozen process.env and restores on re-add', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    let hkcu: MockHive = { USER_DROP: regSz('USER_DROP', 'old') }
+    __setWindowsEnvironmentRegistryLoaderForTests(() => makeRegistry({ hkcu }))
+
+    primeWindowsEnvironmentRegistryBaseline()
+
+    hkcu = {}
+    const spawn1: NodeJS.ProcessEnv = { USER_DROP: 'old', KEEP: '1' }
+    applyWindowsRegistryEnvironment(spawn1)
+    expect(spawn1).toEqual({ KEEP: '1' })
+
+    // Second spawn copies the same frozen process.env containing USER_DROP='old'.
+    const spawn2: NodeJS.ProcessEnv = { USER_DROP: 'old', KEEP: '1' }
+    applyWindowsRegistryEnvironment(spawn2)
+    expect(spawn2).toEqual({ KEEP: '1' })
+
+    // Re-adding the variable in the registry restores it on subsequent spawns.
+    hkcu = { USER_DROP: regSz('USER_DROP', 'restored') }
+    const spawn3: NodeJS.ProcessEnv = { USER_DROP: 'old', KEEP: '1' }
+    applyWindowsRegistryEnvironment(spawn3)
+    expect(spawn3).toEqual({ USER_DROP: 'restored', KEEP: '1' })
+  })
+
+  it('does not let HKLM overwrite inherited values when HKCU cannot be read', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    __setWindowsEnvironmentRegistryLoaderForTests(() =>
+      makeRegistry({
+        hklm: {
+          SHARED: regSz('SHARED', 'machine'),
+          ABSENT_MACHINE: regSz('ABSENT_MACHINE', 'added')
+        },
+        hkcu: new Error('ERROR_ACCESS_DENIED')
+      })
+    )
+
+    const env: NodeJS.ProcessEnv = { SHARED: 'from-user-inherited' }
+    applyWindowsRegistryEnvironment(env)
+
+    expect(env).toEqual({ SHARED: 'from-user-inherited', ABSENT_MACHINE: 'added' })
+  })
+
+  it('preserves launch-time inherited values until the persisted baseline value changes, including REG_EXPAND_SZ chains', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    let hkcu: MockHive = {
+      HTTP_PROXY: regSz('HTTP_PROXY', 'persistent'),
+      BASE: regSz('BASE', 'v1'),
+      DERIVED: regExpandSz('DERIVED', '%BASE%\\bin')
+    }
+    __setWindowsEnvironmentRegistryLoaderForTests(() => makeRegistry({ hkcu }))
+
+    primeWindowsEnvironmentRegistryBaseline({ env: { BASE: 'v1' } })
+
+    const unchangedSpawn: NodeJS.ProcessEnv = {
+      HTTP_PROXY: 'session',
+      BASE: 'v1',
+      DERIVED: 'v1\\bin'
+    }
+    applyWindowsRegistryEnvironment(unchangedSpawn)
+    expect(unchangedSpawn).toEqual({ HTTP_PROXY: 'session', BASE: 'v1', DERIVED: 'v1\\bin' })
+
+    hkcu = {
+      HTTP_PROXY: regSz('HTTP_PROXY', 'corp-v2'),
+      BASE: regSz('BASE', 'v2'),
+      DERIVED: regExpandSz('DERIVED', '%BASE%\\bin')
+    }
+    const changedSpawn: NodeJS.ProcessEnv = {
+      HTTP_PROXY: 'session',
+      BASE: 'v1',
+      DERIVED: 'v1\\bin'
+    }
+    applyWindowsRegistryEnvironment(changedSpawn)
+    expect(changedSpawn).toEqual({ HTTP_PROXY: 'corp-v2', BASE: 'v2', DERIVED: 'v2\\bin' })
+  })
 })
