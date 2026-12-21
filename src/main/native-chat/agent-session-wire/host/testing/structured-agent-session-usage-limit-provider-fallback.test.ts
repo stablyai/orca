@@ -106,14 +106,31 @@ async function limitedPersonTurn(send: Parameters<QueuedMessageTestRig['workingS
   return chat
 }
 
-it('leaves a turn whose agent a person picked in its message to wait for its reset', async () => {
-  const { host, store, journal, events } = await limitedPersonTurn({
+it.each([
+  ['another agent', { agent: 'codex' }, 'codex'],
+  [
+    'the same agent with its own model',
+    { agent: 'claude', options: { model: 'claude-opus-4-1' } },
+    'claude'
+  ]
+] as const)(
+  'leaves a turn whose message picked %s to wait for its reset',
+  async (_name, targetSelection, provider) => {
+    const { host, store, journal, events } = await limitedPersonTurn({ targetSelection })
+    expect(await journal.reads.usageLimitCut()).toMatchObject({ explicitPick: true })
+    await host.usageLimitContinue.tick()
+    expect(events).toEqual([])
+    expect(store.getRecord(SESSION)?.provider).toBe(provider)
+  }
+)
+
+it('moves a person’s turn whose target only pinned the agent the chat runs', async () => {
+  const { host, journal, events } = await limitedPersonTurn({
     targetSelection: { agent: 'claude' }
   })
-  expect(await journal.reads.usageLimitCut()).toMatchObject({ explicitPick: true })
+  expect(await journal.reads.usageLimitCut()).not.toHaveProperty('explicitPick')
   await host.usageLimitContinue.tick()
-  expect(events).toEqual([])
-  expect(store.getRecord(SESSION)?.provider).toBe('claude')
+  expect(events).toEqual([`begin ${SESSION} codex`])
 })
 
 it('moves a person’s turn that carried only the chat’s own model', async () => {
