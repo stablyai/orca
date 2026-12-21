@@ -162,6 +162,49 @@ it('wakes for the opening tap and Reload, not a remount, reconnect or settings c
   expect(wakes()).toEqual([true, false, false, false, true])
 })
 
+it("a commit review's Retry cut short by a disconnect leaves the reconnect read passive", async () => {
+  const client = createFakeRpcClient()
+  const queryClient = new QueryClient()
+  const sha = 'c'.repeat(40)
+  let reload: () => Promise<void> = async () => {}
+  function Review({ connected }: { connected: boolean }) {
+    reload = useMobileDiffReviewSnapshot({
+      client,
+      connState: connected ? 'connected' : 'disconnected',
+      hostId: 'host-1',
+      worktreeId: 'repo-1::/src/app',
+      commitOid: sha,
+      filter: 'commit',
+      setActionError: () => {}
+    }).loadReviewData
+    return null
+  }
+  const review = (connected: boolean) =>
+    createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      createElement(Review, { connected })
+    )
+  const wakes = () =>
+    client.requests
+      .filter((request) => request.method === 'git.commitCompare')
+      .map((request) => {
+        const params = request.args[1]
+        return typeof params === 'object' && params !== null && 'wakeWslDistro' in params
+      })
+
+  await act(async () => {
+    renderer = create(review(true))
+  })
+  await act(async () => {
+    void reload()
+    renderer!.update(review(false))
+  })
+  await act(async () => renderer!.update(review(true)))
+
+  await vi.waitFor(() => expect(wakes()).toEqual([false, false]))
+})
+
 it('a shell remount, the compare setting arriving and a reconnect all read status passively', async () => {
   const client = createFakeRpcClient()
   const queryClient = new QueryClient()

@@ -16,8 +16,9 @@ import { useMobileSourceControlSettings } from '../../settings/mobile-source-con
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import {
-  commitReviewOpenKey,
-  loadMobileDiffReviewCommitSnapshot
+  loadMobileDiffReviewCommitSnapshot,
+  markCommitReviewReloadRead,
+  useCommitReviewOpenRead
 } from './mobile-diff-review-commit-loader'
 import type { BranchCompareLoadResult } from './mobile-diff-review-loaders'
 import {
@@ -142,6 +143,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
         }
       }
       if (!client || connState !== 'connected') {
+        markCommitReviewReloadRead(worktreeId, commitOid, reloadNonce)
         setScreenState(
           keepReady({
             kind: 'error',
@@ -263,10 +265,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
       worktreeReview ? queryClient.getQueryData<GitStatusRead>(statusKey) : undefined
     )
   }, [client, commitOid, connState, queryClient, reloadNonce, statusKey, worktreeReview])
-  useUserOpenRead(
-    commitReviewOpenKey(worktreeId, commitOid ?? ''),
-    commitOid !== null && client !== null && connState === 'connected'
-  )
+  useCommitReviewOpenRead(worktreeId, commitOid, client !== null && connState === 'connected')
 
   // Closing Review ends its build, so a compare it is still reading is not read again for later git changes.
   useEffect(

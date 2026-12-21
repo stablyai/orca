@@ -81,14 +81,13 @@ function harness() {
       hostId: 'host-1',
       bottomInset: 0
     })
+  const reads = () => client.requests.filter((request) => request.method === 'git.history')
   const wakes = () =>
-    client.requests
-      .filter((request) => request.method === 'git.history')
-      .map((request) => {
-        const params = request.args[1]
-        return typeof params === 'object' && params !== null && 'wakeWslDistro' in params
-      })
-  return { list, wakes }
+    reads().map((request) => {
+      const params = request.args[1]
+      return typeof params === 'object' && params !== null && 'wakeWslDistro' in params
+    })
+  return { list, wakes, reads }
 }
 
 it('wakes the distro for the tap that opened Commits, not a remount or a reconnect', async () => {
@@ -120,4 +119,19 @@ it('ends an open whose list closed before it could read, so a later remount stay
   })
 
   expect(wakes()).toEqual([false])
+})
+
+it('a Retry cut short by a disconnect leaves the reconnect read passive', async () => {
+  const { list, wakes, reads } = harness()
+  await act(async () => {
+    renderer = create(list('connected'))
+  })
+  await act(async () => reads()[0].reject(new Error('stopped')))
+  await act(async () => {
+    renderer!.root.find((node) => String(node.type) === 'MobileLoadErrorState').props.onRetry()
+    renderer!.update(list('disconnected'))
+  })
+  await act(async () => renderer!.update(list('connected')))
+
+  expect(wakes()).toEqual([false, false])
 })

@@ -93,6 +93,8 @@ export function MobileCommitDetailPage({
 
   useEffect(() => {
     if (!client || connState !== 'connected') {
+      // A Retry made offline is spent, so the reconnect's read stays passive.
+      filesReloadReadRef.current = filesReload
       return
     }
     let stale = false

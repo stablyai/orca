@@ -114,7 +114,8 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
 
   useEffect(() => {
     if (!client || connState !== 'connected' || !worktreeId) {
-      // Keep loaded rows visible through disconnection.
+      // Keep loaded rows visible through disconnection; a reload made offline is spent so the reconnect stays passive.
+      retryReadRef.current = reloadNonce + refreshNonce
       return
     }
     const current = ++generation.current

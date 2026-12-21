@@ -99,3 +99,37 @@ it('wakes the distro for the tap that opened the commit, not a remount or a reco
   expect(wakes('git.commitCompare')).toEqual([true, false, false])
   expect(wakes('git.remoteCommitUrl')).toEqual([true, false, false])
 })
+
+it('a files Retry cut short by a disconnect leaves the reconnect read passive', async () => {
+  const client = createFakeRpcClient()
+  const worktreeId = 'repo-1::/src/app'
+  const sha = 'c'.repeat(40)
+  const page = (connState: ConnectionState) =>
+    createElement(MobileCommitDetailPage, {
+      client,
+      connState,
+      worktreeId,
+      commit: { id: sha, parentIds: [] },
+      bottomInset: 0,
+      onBack: () => {}
+    })
+  const compareReads = () =>
+    client.requests.filter((request) => request.method === 'git.commitCompare')
+
+  await act(async () => {
+    renderer = create(page('connected'))
+  })
+  await act(async () => compareReads()[0].reject(new Error('stopped')))
+  await act(async () => {
+    renderer!.root.findByProps({ accessibilityLabel: 'Retry commit files' }).props.onPress()
+    renderer!.update(page('disconnected'))
+  })
+  await act(async () => renderer!.update(page('connected')))
+
+  expect(
+    compareReads().map((request) => {
+      const params = request.args[1]
+      return typeof params === 'object' && params !== null && 'wakeWslDistro' in params
+    })
+  ).toEqual([false, false])
+})
