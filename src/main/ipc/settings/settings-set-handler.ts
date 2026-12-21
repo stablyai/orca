@@ -204,7 +204,8 @@ export async function handleSettingsSet(
     store,
     sanitizedArgs,
     before,
-    result
+    result,
+    originWebContentsId: event.sender.id
   })
   return { sanitizedArgs, before, result }
 }

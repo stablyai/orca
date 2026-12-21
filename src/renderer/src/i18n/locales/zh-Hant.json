@@ -36048,5 +36048,17 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",
     "startAndRetry": "啟動並重試"
+  },
+  "agentHooks": {
+    "enabledFor": "已為 {{agent}} 啟用 CLI 掛鉤",
+    "disabledFor": "已為 {{agent}} 停用 CLI 掛鉤",
+    "disabledAll": "已停用 CLI 掛鉤",
+    "installFailedTitle": "無法為 {{agent}} 安裝 CLI 掛鉤",
+    "syntaxErrorLine": "其設定檔有語法錯誤。",
+    "syntaxErrorShort": "語法錯誤",
+    "fixThenRetry": "請修正該檔案，然後重試。",
+    "details": "詳細資料",
+    "tryAgain": "重試",
+    "copyPath": "複製路徑"
   }
 }

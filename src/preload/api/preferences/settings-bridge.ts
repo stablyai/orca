@@ -11,6 +11,7 @@ import type {
   WarpThemeImportSource
 } from '../../../shared/terminal-themes/terminal-custom-themes'
 import type { PreloadApi } from '../../api-types'
+import type { AgentHookEnableResult } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 
 export const settingsApi = {
   get: () => ipcRenderer.invoke('settings:get'),
@@ -21,6 +22,15 @@ export const settingsApi = {
 
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) =>
     ipcRenderer.invoke('settings:set-perf-notice-off', args),
+
+  setAgentHookEnabled: (args: { agent: string; enabled: boolean }): Promise<void> =>
+    ipcRenderer.invoke('settings:set-agent-hook-enabled', args),
+
+  onAgentHookEnableResult: (callback: (result: AgentHookEnableResult) => void): (() => void) =>
+    subscribeToIpc(
+      'agentHooks:enableResult',
+      (_event: Electron.IpcRendererEvent, result: AgentHookEnableResult) => callback(result)
+    ),
 
   setActiveRuntimeEnvironmentPreference: (args: { environmentId: string | null }) =>
     ipcRenderer.invoke('settings:set-active-runtime-environment-preference', args),

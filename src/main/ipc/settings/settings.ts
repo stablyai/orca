@@ -147,6 +147,12 @@ export function registerSettingsHandlers(
     return readSettledSettings()
   })
 
+  ipcMain.handle('settings:set-agent-hook-enabled', async (event, args: unknown) => {
+    const { setAgentHookRow } =
+      await import('../../agent-hooks/installation/agent-hook-enable-result')
+    await setAgentHookRow(store, args, event.sender.id)
+  })
+
   ipcMain.handle(
     'settings:set-active-runtime-environment-preference',
     async (event, args: { environmentId?: unknown }): Promise<GlobalSettings> => {

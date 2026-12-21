@@ -232,6 +232,19 @@ export function parseAgentHookConsent(value: unknown): AgentHookConsent {
   return consent
 }
 
+/** One Settings hook edit's outcome; every window records failures, only the initiating one shows it. */
+export type AgentHookEnableResult = {
+  agents: AgentHookWriteTarget[]
+  enabled: boolean
+  failures: AgentHookInstallStatus[]
+  initiatedHere: boolean
+}
+
+// Hook services report an unreadable config file as an error whose detail starts this way.
+export const isAgentHookParseFailure = (status: AgentHookInstallStatus): boolean =>
+  status.failureKind === 'parse' ||
+  (status.state === 'error' && Boolean(status.detail?.startsWith('Could not parse ')))
+
 export function isAgentHookInstallFailure(status: AgentHookInstallStatus): boolean {
   return (
     Boolean(status.failureKind) ||

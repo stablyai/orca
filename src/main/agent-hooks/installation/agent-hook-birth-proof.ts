@@ -1,6 +1,5 @@
 import {
   AGENT_HOOK_BIRTH_ADMISSION,
-  AGENT_HOOK_CONSENT_ACTIVE,
   type AgentHookAdmission
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
@@ -105,7 +104,7 @@ export function startAgentHookBirthProof(
   options: BirthProofOptions = {}
 ): Promise<void> | null {
   if (
-    !(options.active ?? AGENT_HOOK_CONSENT_ACTIVE) ||
+    options.active === false ||
     (options.isServeMode ?? process.argv.includes('--serve')) ||
     !store.profileBornThisLoad ||
     (options.rootTrace ?? orcaRootTraceAtEntry()) !== 'absent'
