@@ -85,6 +85,8 @@ export type RepoUpdate = Partial<
   browserProfileId?: string | null
   /** The import list the write started from, so main applies only its change. */
   importedExternalWorktreePathsBase?: string[]
+  /** Forgotten paths a rolled-back import released, forgotten again if it un-imports them. */
+  forgottenWorktreePathsRestore?: string[]
 }
 
 export type ProjectUpdate = ProjectUpdateArgs['updates']
