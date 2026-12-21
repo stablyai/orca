@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+import type { Nodes } from 'mdast'
+import { parseMobileMarkdownTree } from './mobile-markdown-tree'
+
+function drawn(source: string, growing: boolean): { types: string[]; text: string } {
+  const types: string[] = []
+  let text = ''
+  const walk = (node: Nodes): void => {
+    types.push(node.type)
+    if ('value' in node && typeof node.value === 'string') {
+      text += `${node.value}\n`
+    }
+    if ('children' in node) {
+      node.children.forEach(walk)
+    }
+  }
+  walk(parseMobileMarkdownTree(source, growing))
+  return { types, text }
+}
+
+describe('forming tail while a reply grows', () => {
+  it('holds back pipe rows until the delimiter row makes them a table', () => {
+    const forming = drawn('Intro\n\n| File | Change |', true)
+    expect(forming.types).not.toContain('table')
+    expect(forming.text).not.toContain('|')
+
+    expect(drawn('Intro\n\n| File | Change |\n| --- | --- |\n| a.ts | b |', true).types).toContain(
+      'table'
+    )
+  })
+
+  it('holds back a marker that has no word yet', () => {
+    expect(drawn('Done:\n\n- one\n- ', true).text).toBe('Done:\none\n')
+    expect(drawn('Done:\n\n##', true).types).not.toContain('heading')
+  })
+
+  it('never drops text from a settled reply', () => {
+    expect(drawn('Intro\n\n| File | Change |', false).text).toContain('| File | Change |')
+    expect(
+      drawn('Done:\n\n- one\n-', false).types.filter((type) => type === 'listItem')
+    ).toHaveLength(2)
+  })
+})
