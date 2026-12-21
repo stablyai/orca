@@ -115,9 +115,9 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
   protected hookPaneAgent: HookServerStartOptions['hookPaneAgent']
 
   // OpenClaude shares Claude's route. Replay can precede restoration of the terminal title.
-  private isOpenClaude(body: unknown, paneKey?: string): boolean {
+  private claudeHookAgent(body: unknown, paneKey?: string) {
     if (!isRecord(body)) {
-      return false
+      return undefined
     }
     const payload =
       typeof body.payload === 'string'
@@ -128,22 +128,31 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
         payload.transcript_path
       )
       if (home) {
-        return home[1].toLowerCase() === 'openclaude'
+        return home[1].toLowerCase() === 'openclaude' ? 'openclaude' : 'claude'
       }
     }
-    return !!paneKey && this.hookPaneAgent?.(paneKey) === 'openclaude'
+    return paneKey ? this.hookPaneAgent?.(paneKey) : undefined
+  }
+
+  private hookPaneKey(body: unknown) {
+    return isRecord(body) && typeof body.paneKey === 'string'
+      ? this.resolvePaneKeyAlias(body.paneKey.trim())
+      : undefined
+  }
+
+  protected acceptsClaudeRoute(body: unknown): boolean {
+    return this.allowLocalHook?.('claude', this.hookPaneKey(body)) !== false
   }
 
   protected acceptsHook(source: AgentHookSource, body: unknown): boolean {
     if (!this.allowLocalHook) {
       return true
     }
-    const paneKey =
-      body && typeof body === 'object' && 'paneKey' in body && typeof body.paneKey === 'string'
-        ? this.resolvePaneKeyAlias(body.paneKey.trim())
-        : undefined
-    const agent = source === 'claude' && this.isOpenClaude(body, paneKey) ? 'openclaude' : source
-    return this.allowLocalHook(agent, paneKey)
+    const paneKey = this.hookPaneKey(body)
+    const agent = source === 'claude' ? this.claudeHookAgent(body, paneKey) : source
+    return agent
+      ? this.allowLocalHook(agent, paneKey)
+      : this.allowLocalHook('claude', paneKey) || this.allowLocalHook('openclaude', paneKey)
   }
 
   protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> {

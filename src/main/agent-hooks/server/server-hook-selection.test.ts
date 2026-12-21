@@ -97,6 +97,29 @@ it('blocks cached local hooks after deselection while accepting the selected sib
   }
 })
 
+it('admits unattributed shared posts when either Claude agent is selected', async () => {
+  server = new FixtureServer()
+  await server.start({ allowLocalHook: select('pi') })
+  const body = buildBody({
+    hook_event_name: 'UserPromptSubmit',
+    session_id: 'unknown',
+    prompt: 'live'
+  })
+  await postHookEvent(server, body)
+  expect(server.getStatusSnapshotForPane(PANE)).toEqual([])
+  server.setStatusHooksEnabled(true, select('openclaude'))
+  await postHookEvent(server, body)
+  expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('live')
+  server.setStatusHooksEnabled(true, select('claude'))
+  await server.replay({
+    ...body,
+    payload: { ...body.payload, prompt: 'replay' },
+    source: 'claude',
+    receivedAt: Date.now()
+  })
+  expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('replay')
+})
+
 it('separates OpenClaude and Claude on their shared live and replay route', async () => {
   server = new FixtureServer()
   await server.start({
@@ -179,12 +202,18 @@ it('drops a tmux post deselected while resolving its managed PTY', async () => {
   expect(server.innerStatus(tmuxInnerSubject(scope, PANE, tmux))).toBeUndefined()
 })
 
-it('stops Claude view and usage updates without disabling other agents', async () => {
+const paneAgents = [undefined, 'openclaude'] as const
+it.each(paneAgents)('checks only Claude for view and usage on a %s pane', async (agent) => {
   server = new FixtureServer()
-  await server.start({ allowLocalHook: select('claude', 'pi') })
+  await server.start({ allowLocalHook: select('claude', 'pi'), hookPaneAgent: () => agent })
   await postHookEvent(
     server,
-    buildBody({ session_id: 'session', hook_event_name: 'UserPromptSubmit', prompt: 'launch' })
+    buildBody({
+      session_id: 'session',
+      hook_event_name: 'UserPromptSubmit',
+      prompt: 'launch',
+      transcript_path: '/fixture/.claude/projects/p/s.jsonl'
+    })
   )
   const usage: number[] = []
   server.setClaudeStatusLineListener((event) => usage.push(event.fiveHour?.used_percentage ?? 0))
@@ -217,7 +246,7 @@ it('stops Claude view and usage updates without disabling other agents', async (
   })
   await status(25)
   expect(server.claudeAgentViews.subagentViewSessions.get(PANE)).toBe('session')
-  server.setStatusHooksEnabled(true, select('pi'))
+  server.setStatusHooksEnabled(true, select('pi', 'openclaude'))
   await post('/claude/agent-view', { ...identity, action: 'observe', view: { revision: 2 } })
   await status(75)
   expect(server.claudeAgentViews.subagentViewSessions.get(PANE)).toBe('session')

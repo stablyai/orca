@@ -110,7 +110,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           res.end()
           return
         }
-        if (pathname === CLAUDE_AGENT_VIEW_PATH && this.acceptsHook('claude', body)) {
+        if (pathname === CLAUDE_AGENT_VIEW_PATH && this.acceptsClaudeRoute(body)) {
           const { durable, observed, ...reply } = this.claudeAgentViews.receive(body, {
             sameMachine: this.claudeViewMayGoQuiet(body)
           })
@@ -128,7 +128,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           return
         }
         if (pathname === CLAUDE_STATUSLINE_PATHNAME) {
-          const form = this.acceptsHook('claude', body) ? readClaudeStatusLineForm(body) : null
+          const form = this.acceptsClaudeRoute(body) ? readClaudeStatusLineForm(body) : null
           if (form) {
             const statusLineEvent = readClaudeStatusLineRateLimits(form)
             if (statusLineEvent) {
