@@ -132,7 +132,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    paddingBottom: 4
+    // Room before Needs you, so the strip and the list read as two things.
+    paddingBottom: spacing.lg
   },
   tile: { width: RING + 4, alignItems: 'center' },
   pressed: { opacity: 0.6 },

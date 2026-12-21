@@ -186,7 +186,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   needYou: { color: colors.agentQuestionText }
 }))
 
-/** Feed's grey line: what a waiting row asks, in Feed's own words, or `place`: its project before the chat. */
+/** Feed's grey line: what a waiting row asks, in Feed's own words, or `place`: its project. */
 export type FeedLine = { ask: string } | 'place'
 
 export type SimpleSessionLines = {
@@ -210,7 +210,7 @@ export function simpleSessionLines(
   feedLine?: FeedLine
 ): SimpleSessionLines {
   const place = [row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') || null
-  // On Feed a waiting row's grey line is what it asks; on a working row it leads with the project.
+  // On Feed a waiting row's grey line is what it asks; a working row's names its project only.
   const ask = typeof feedLine === 'object' ? feedLine.ask : ''
   if (row.entry.bot) {
     const detail = ask || botLatestRequestLine(row.entry.agent) || null
@@ -219,10 +219,7 @@ export function simpleSessionLines(
   const workspace = row.entry.workspaceName.trim()
   if (footer === 'workspace' && row.depth === 0 && workspace) {
     const chat = row.title === workspace ? null : row.title
-    const detail =
-      ask ||
-      (feedLine === 'place' ? [row.entry.repo, chat].filter(Boolean).join(' · ') : chat) ||
-      null
+    const detail = ask || (feedLine === 'place' ? row.entry.repo : chat) || null
     return { title: workspace, chatTitle: false, detail, place }
   }
   return { title: row.title, chatTitle: true, detail: null, place }
