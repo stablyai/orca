@@ -87,6 +87,113 @@ index 49fdf5b1bb4d6c1f602e36470248a10a690a3479..0d9f9d96d7f7e8dbfd549e3624381c55
  
      // Convert any overrides from rgba to the fg/bg packed format. This resolves the inverse flag
      // ahead of time in order to use the correct cache key
+diff --git a/src/CursorBlinkStateManager.ts b/src/CursorBlinkStateManager.ts
+index 688aee7b74b0275a11f52e6c55ed6d9df6a4191d..7a767ad1e9ed0f348c8240766453f08b0c427802 100644
+--- a/src/CursorBlinkStateManager.ts
++++ b/src/CursorBlinkStateManager.ts
+@@ -17,6 +17,7 @@ export class CursorBlinkStateManager {
+   public isCursorVisible: boolean;
+ 
+   private _animationFrame: number | undefined;
++  private _animationWindow: Window | undefined;
+   private _blinkStartTimeout: number | undefined;
+   private _blinkInterval: number | undefined;
+   private _idleTimeout: number | undefined;
+@@ -51,10 +52,7 @@ export class CursorBlinkStateManager {
+       this._coreBrowserService.window.clearTimeout(this._blinkStartTimeout);
+       this._blinkStartTimeout = undefined;
+     }
+-    if (this._animationFrame) {
+-      this._coreBrowserService.window.cancelAnimationFrame(this._animationFrame);
+-      this._animationFrame = undefined;
+-    }
++    this._cancelFrame();
+     if (this._idleTimeout) {
+       this._coreBrowserService.window.clearTimeout(this._idleTimeout);
+       this._idleTimeout = undefined;
+@@ -72,11 +70,29 @@ export class CursorBlinkStateManager {
+     this._animationTimeRestarted = Date.now();
+     // Force a cursor render to ensure it's visible and in the correct position
+     this.isCursorVisible = true;
+-    if (!this._animationFrame) {
+-      this._animationFrame = this._coreBrowserService.window.requestAnimationFrame(() => {
+-        this._renderCallback();
+-        this._animationFrame = undefined;
+-      });
++    this._requestFrame();
++  }
++
++  private _requestFrame(): void {
++    const window = this._coreBrowserService.window;
++    // Hidden windows stop delivering frames while blink timers can still fire.
++    if (this._animationWindow === window) {
++      return;
++    }
++    this._cancelFrame();
++    this._animationWindow = window;
++    this._animationFrame = window.requestAnimationFrame(() => {
++      this._animationFrame = undefined;
++      this._animationWindow = undefined;
++      this._renderCallback();
++    });
++  }
++
++  private _cancelFrame(): void {
++    if (this._animationFrame !== undefined) {
++      this._animationWindow?.cancelAnimationFrame(this._animationFrame);
++      this._animationFrame = undefined;
++      this._animationWindow = undefined;
+     }
+   }
+ 
+@@ -105,10 +121,7 @@ export class CursorBlinkStateManager {
+ 
+       // Hide the cursor
+       this.isCursorVisible = false;
+-      this._animationFrame = this._coreBrowserService.window.requestAnimationFrame(() => {
+-        this._renderCallback();
+-        this._animationFrame = undefined;
+-      });
++      this._requestFrame();
+ 
+       // Setup the blink interval
+       this._blinkInterval = this._coreBrowserService.window.setInterval(() => {
+@@ -124,10 +137,7 @@ export class CursorBlinkStateManager {
+ 
+         // Invert visibility and render
+         this.isCursorVisible = !this.isCursorVisible;
+-        this._animationFrame = this._coreBrowserService.window.requestAnimationFrame(() => {
+-          this._renderCallback();
+-          this._animationFrame = undefined;
+-        });
++        this._requestFrame();
+       }, Constants.BLINK_INTERVAL);
+     }, timeToStart);
+   }
+@@ -143,10 +153,7 @@ export class CursorBlinkStateManager {
+       this._coreBrowserService.window.clearTimeout(this._blinkStartTimeout);
+       this._blinkStartTimeout = undefined;
+     }
+-    if (this._animationFrame) {
+-      this._coreBrowserService.window.cancelAnimationFrame(this._animationFrame);
+-      this._animationFrame = undefined;
+-    }
++    this._cancelFrame();
+     if (this._idleTimeout) {
+       this._coreBrowserService.window.clearTimeout(this._idleTimeout);
+       this._idleTimeout = undefined;
+@@ -192,10 +199,7 @@ export class CursorBlinkStateManager {
+       this._coreBrowserService.window.clearTimeout(this._blinkStartTimeout);
+       this._blinkStartTimeout = undefined;
+     }
+-    if (this._animationFrame) {
+-      this._coreBrowserService.window.cancelAnimationFrame(this._animationFrame);
+-      this._animationFrame = undefined;
+-    }
++    this._cancelFrame();
+     // Clear the idle timeout as we've already acted on it
+     this._coreBrowserService.window.clearTimeout(this._idleTimeout);
+     this._idleTimeout = undefined;
 diff --git a/src/GlyphRenderer.ts b/src/GlyphRenderer.ts
 index 1e8e5247eacaf55b42d1c93d28dc136a6ca09422..59304420bdec10430e9948108e26fdfc815b1bf8 100644
 --- a/src/GlyphRenderer.ts
