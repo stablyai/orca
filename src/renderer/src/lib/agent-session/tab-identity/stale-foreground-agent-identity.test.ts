@@ -180,6 +180,9 @@ describe('stale foreground agent identity (#16540)', () => {
       routingTrusted: true,
       shellForeground: false
     })
+    const projection = new AgentStatusProjectionState()
+    stageTerminalLeafAgentTypes(projection, useAppStore.getState(), new Set([PANE_KEY]))()
+    expect(readTerminalLeafAgentTypes(projection, TAB_ID)).toEqual({ [LEAF_ID]: 'pi' })
     store.setAgentStatus(
       PANE_KEY,
       { state: 'working', prompt: 'task', agentType: 'codex' },
@@ -210,7 +213,6 @@ describe('stale foreground agent identity (#16540)', () => {
     // Dropping the hook row must not resurrect a displaySuperseded entry in sidebar or leaf-type readers.
     store.dropAgentStatus(PANE_KEY)
     expect(processReadAgent(supersededPi, 'Terminal 1')).toBeNull()
-    const projection = new AgentStatusProjectionState()
     stageTerminalLeafAgentTypes(projection, useAppStore.getState(), new Set([PANE_KEY]))()
     expect(readTerminalLeafAgentTypes(projection, TAB_ID)).toEqual({})
     expect(resolveWindowsShiftEnterEncoding({ foreground: supersededPi })).toBe('csi-u')
