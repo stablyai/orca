@@ -44,7 +44,7 @@ let findingCodexAnswer = false
 // Leave room in the launch's 3s budget to write stopgap approvals.
 const ANSWER_WAIT_MS = 500
 
-/** Start app-main hash lookup and reconciliation after shell PATH hydration and `startAfter`; resolves when that pass ends. */
+/** Start app-main hash lookup and reconciliation after shell PATH hydration and `startAfter`. */
 export function startCodexHooks({
   pathReady: hydrating,
   startAfter = Promise.resolve(),
