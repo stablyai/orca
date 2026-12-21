@@ -15,12 +15,8 @@ private final class InteractiveKeyboardDismissScrollView: UIScrollView {
   }
 
   @objc(gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:)
-  func gestureRecognizer(
-    _ gestureRecognizer: UIGestureRecognizer,
-    shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-  ) -> Bool {
-    gestureRecognizer === panGestureRecognizer
-      && (shouldRecognizeSimultaneously?(gestureRecognizer, otherGestureRecognizer) ?? false)
+  func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+    g === panGestureRecognizer && (shouldRecognizeSimultaneously?(g, other) ?? false)
   }
 }
 
@@ -35,25 +31,18 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
   private struct ChatDismissZone: Equatable { let composerTop, composerHeight: CGFloat }
   private struct WillChangeKey: Equatable { let overlapPx: Double; let durationMs: Int }
 
-  private static let maxZonePx: Double = 4096
-  private static let backEdgeExclusionPx: CGFloat = 20
-  private static let floatingWidthSlopPx: CGFloat = 40
+  private static let maxZonePx: Double = 4096, backEdgeExclusionPx: CGFloat = 20, floatingWidthSlopPx: CGFloat = 40
 
-  private weak var hostView: UIView?
-  private weak var backEdgePan: UIPanGestureRecognizer?
-  private weak var webView: WKWebView?
+  private weak var hostView: UIView?, backEdgePan: UIPanGestureRecognizer?, webView: WKWebView?
   private let helperScrollView = InteractiveKeyboardDismissScrollView()
   private let displayLinkProxy = DisplayLinkProxy()
   private var displayLink: CADisplayLink?
   private var keyboardObservers: [NSObjectProtocol] = []
   private var dismissZone: ChatDismissZone?
-  private var isInteractivePanActive = false
-  private var isSettlingAfterPan = false
-  private var hasPushedLiveInset = false
-  private var lastPushedInsetPx: Double?
-  private var lastWillChangeKey: WillChangeKey?
-  private var didHideHandled = false
-  private var settleWorkItem: DispatchWorkItem?
+  private var isKeyboardVisible: Bool?
+  private var isInteractivePanActive = false, isSettlingAfterPan = false
+  private var hasPushedLiveInset = false, didHideHandled = false
+  private var lastPushedInsetPx: Double?, lastWillChangeKey: WillChangeKey?, settleWorkItem: DispatchWorkItem?
 
   override init() {
     super.init()
@@ -94,8 +83,8 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
       clearLiveInsetAndFlag()
     }
     self.webView = webView
-    // Required so a hidden keyboard reads 0pt instead of the bottom safe area inset.
-    webView.keyboardLayoutGuide.usesBottomSafeArea = false
+    // Required on iOS 17+ so a hidden keyboard reads 0pt instead of the bottom safe area inset.
+    if #available(iOS 17.0, *) { webView.keyboardLayoutGuide.usesBottomSafeArea = false }
     setKeyboardDismissPadding(dismissZone?.composerHeight ?? 0)
   }
 
@@ -120,9 +109,9 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
     setKeyboardDismissPadding(next?.composerHeight ?? 0)
   }
 
-  func viewDidDetach() {
-    clearLiveInsetAndFlag()
-    setKeyboardDismissPadding(0)
+  func windowAttachmentDidChange(attached: Bool) {
+    if attached { setKeyboardDismissPadding(dismissZone?.composerHeight ?? 0) }
+    else { clearLiveInsetAndFlag(); setKeyboardDismissPadding(0) }
   }
 
   /// Property-only update on iOS 17+; never attach Auto Layout constraints to keyboardLayoutGuide.
@@ -168,7 +157,11 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
       return 0
     }
     let intersection = frame.intersection(webView.bounds)
-    return (intersection.isNull || intersection.isEmpty) ? 0 : max(0, webView.bounds.maxY - intersection.minY)
+    guard !intersection.isNull, !intersection.isEmpty else { return 0 }
+    let overlap = max(0, webView.bounds.maxY - intersection.minY)
+    if #available(iOS 17.0, *) { return overlap }
+    // iOS 16.x includes bottom safe area in keyboardLayoutGuide when the keyboard is hidden.
+    return (isKeyboardVisible == false || overlap <= webView.safeAreaInsets.bottom + 1) ? 0 : overlap
   }
 
   @objc private func handleHelperPan(_ pan: UIPanGestureRecognizer) {
@@ -191,8 +184,7 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
     lastPushedInsetPx = overlapPx
     hasPushedLiveInset = true
     evaluatePageScript(
-      "(function(){var r=document.documentElement.style;"
-        + "globalThis.__orcaInteractiveKeyboardDrag=true;"
+      "(function(){var r=document.documentElement.style;globalThis.__orcaInteractiveKeyboardDrag=true;"
         + "r.removeProperty('--orca-live-kb-transition-duration');"
         + "r.setProperty('--orca-live-kb-inset','\(Self.formatPx(overlapPx))px');})()"
     )
@@ -218,10 +210,7 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
     displayLink = link
   }
 
-  private func stopDisplayLink() {
-    displayLink?.invalidate()
-    displayLink = nil
-  }
+  private func stopDisplayLink() { displayLink?.invalidate(); displayLink = nil }
 
   fileprivate func displayLinkTick() {
     guard isInteractivePanActive else { stopDisplayLink(); return }
@@ -237,14 +226,15 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
   private func registerKeyboardObservers() {
     let center = NotificationCenter.default
     keyboardObservers = [
-      center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) {
-        [weak self] _ in self?.didHideHandled = false
+      center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.isKeyboardVisible = true
+        self?.didHideHandled = false
       },
-      center.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) {
-        [weak self] note in self?.handleKeyboardWillChangeFrame(note)
+      center.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
+        self?.handleKeyboardWillChangeFrame(note)
       },
-      center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) {
-        [weak self] _ in self?.handleKeyboardDidHide()
+      center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
+        self?.handleKeyboardDidHide()
       }
     ]
   }
@@ -283,9 +273,8 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
     // iOS fires keyboardDidHide twice on commit; dedupe cleanup.
     guard !didHideHandled else { return }
     didHideHandled = true
-    if isInteractivePanActive || isSettlingAfterPan || hasPushedLiveInset {
-      clearLiveInsetAndFlag()
-    }
+    isKeyboardVisible = false
+    if isInteractivePanActive || isSettlingAfterPan || hasPushedLiveInset { clearLiveInsetAndFlag() }
   }
 
   private func scheduleSettleCleanup(after delay: TimeInterval) {
@@ -300,31 +289,20 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
     settleWorkItem?.cancel()
     settleWorkItem = nil
     let needsDomCleanup = isInteractivePanActive || isSettlingAfterPan || hasPushedLiveInset
-    isInteractivePanActive = false
-    isSettlingAfterPan = false
-    hasPushedLiveInset = false
-    lastPushedInsetPx = nil
-    lastWillChangeKey = nil
+    isInteractivePanActive = false; isSettlingAfterPan = false; hasPushedLiveInset = false
+    lastPushedInsetPx = nil; lastWillChangeKey = nil
     if needsDomCleanup {
       recenterHelperOffset()
       evaluatePageScript(
-        "(function(){var r=document.documentElement.style;"
-          + "r.removeProperty('--orca-live-kb-transition-duration');"
-          + "r.removeProperty('--orca-live-kb-inset');"
-          + "globalThis.__orcaInteractiveKeyboardDrag=false;})()"
+        "(function(){var r=document.documentElement.style;r.removeProperty('--orca-live-kb-transition-duration');"
+          + "r.removeProperty('--orca-live-kb-inset');globalThis.__orcaInteractiveKeyboardDrag=false;"
+          + "if(typeof globalThis.__orcaInteractiveKeyboardDragSettled==='function')"
+          + "{globalThis.__orcaInteractiveKeyboardDragSettled();}})()"
       )
     }
   }
 
-  private func evaluatePageScript(_ script: String) {
-    webView?.evaluateJavaScript(script, completionHandler: nil)
-  }
-
-  private static func roundHalf(_ value: CGFloat) -> Double {
-    (max(0, Double(value)) * 2.0).rounded() / 2.0
-  }
-
-  private static func formatPx(_ value: Double) -> String {
-    value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
-  }
+  private func evaluatePageScript(_ script: String) { webView?.evaluateJavaScript(script, completionHandler: nil) }
+  private static func roundHalf(_ value: CGFloat) -> Double { (max(0, Double(value)) * 2.0).rounded() / 2.0 }
+  private static func formatPx(_ value: Double) -> String { value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value) }
 }

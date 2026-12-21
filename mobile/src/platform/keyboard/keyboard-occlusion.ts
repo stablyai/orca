@@ -67,6 +67,7 @@ function observeSoftKeyboard(): void {
   const hideEvent = hostOs() === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
   let hiding = false
   let visible = false
+  let transientDrag = false
   const reportHeight = (height: number, duration: number) => {
     for (const subscriber of subscribers) {
       subscriber.onShow(height, duration)
@@ -76,6 +77,7 @@ function observeSoftKeyboard(): void {
   Keyboard.addListener(showEvent, (event) => {
     hiding = false
     visible = true
+    transientDrag = false
     const height =
       hostOs() === 'ios'
         ? iosKeyboardWindowOverlap(event.endCoordinates, Dimensions.get('window').height)
@@ -85,6 +87,7 @@ function observeSoftKeyboard(): void {
   Keyboard.addListener(hideEvent, (event) => {
     hiding = true
     visible = false
+    transientDrag = false
     for (const subscriber of subscribers) {
       subscriber.onHide(event.duration)
     }
@@ -99,10 +102,16 @@ function observeSoftKeyboard(): void {
       if (hiding || overlap <= 0) {
         return
       }
+      // Keep duration-0 partial drag overlap frames off the settled React/bridge path.
+      if (visible && event.duration <= 0) {
+        transientDrag = true
+        return
+      }
+      transientDrag = false
       reportHeight(overlap, event.duration)
     })
     subscribeReservedRegionChanges(({ keyboardInset }) => {
-      if (visible && keyboardInset !== undefined && keyboardInset > 0) {
+      if (visible && !transientDrag && keyboardInset !== undefined && keyboardInset > 0) {
         reportHeight(keyboardInset, 0)
       }
     })

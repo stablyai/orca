@@ -21,9 +21,7 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
   override func didMoveToWindow() {
     super.didMoveToWindow()
     document?.loadWhenIsolated()
-    if window == nil {
-      interactiveKeyboardDismiss.viewDidDetach()
-    }
+    interactiveKeyboardDismiss.windowAttachmentDidChange(attached: window != nil)
   }
 
   override func layoutSubviews() {

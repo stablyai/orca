@@ -5,7 +5,8 @@ import {
   LIVE_KEYBOARD_INSET_CSS_VAR,
   LIVE_KEYBOARD_TRANSITION_CSS_VAR,
   measureChatDismissZone,
-  reportChatDismissZone
+  reportChatDismissZone,
+  subscribeInteractiveKeyboardDragSettled
 } from '../../../mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
 import { useKeyboardOcclusion } from '../../../platform/keyboard/keyboard-occlusion'
 
@@ -44,6 +45,7 @@ export function ChatDismissZoneReporter({
   const keyboardHeight = useKeyboardOcclusion()
   const active = Platform.OS === 'web' && keyboardHeight > 0
   const ownerRef = useRef<symbol | null>(null)
+  const scheduleRef = useRef<(() => void) | null>(null)
   ownerRef.current ??= Symbol('chat-dismiss-zone')
 
   useLayoutEffect(() => {
@@ -106,7 +108,9 @@ export function ChatDismissZoneReporter({
           : (publish(), null)
     }
 
+    scheduleRef.current = schedule
     publish()
+    const unsubscribeDragSettled = subscribeInteractiveKeyboardDragSettled(publish)
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
     for (const el of [bar, inset, lowerScroll, chatRoot]) {
       if (el) {
@@ -120,9 +124,11 @@ export function ChatDismissZoneReporter({
     document.addEventListener('focusout', schedule, true)
     return () => {
       disposed = true
+      scheduleRef.current = null
       if (frame !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(frame)
       }
+      unsubscribeDragSettled()
       observer?.disconnect()
       lowerScroll?.removeEventListener('scroll', schedule)
       bar.removeEventListener('transitionend', schedule)
@@ -131,7 +137,13 @@ export function ChatDismissZoneReporter({
       document.removeEventListener('focusout', schedule, true)
       reportChatDismissZone(owner, null)
     }
-  }, [active, anchorRef, keyboardHeight])
+  }, [active, anchorRef])
+
+  useLayoutEffect(() => {
+    if (active) {
+      scheduleRef.current?.()
+    }
+  }, [active, keyboardHeight])
 
   return null
 }

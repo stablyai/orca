@@ -91,6 +91,25 @@ export function isInteractiveKeyboardDragActive(): boolean {
   return Reflect.get(globalThis, '__orcaInteractiveKeyboardDrag') === true
 }
 
+const dragSettledListeners = new Set<() => void>()
+
+export function subscribeInteractiveKeyboardDragSettled(listener: () => void): () => void {
+  dragSettledListeners.add(listener)
+  if (dragSettledListeners.size === 1) {
+    Reflect.set(globalThis, '__orcaInteractiveKeyboardDragSettled', () => {
+      for (const notify of dragSettledListeners) {
+        notify()
+      }
+    })
+  }
+  return () => {
+    dragSettledListeners.delete(listener)
+    if (dragSettledListeners.size === 0) {
+      Reflect.deleteProperty(globalThis, '__orcaInteractiveKeyboardDragSettled')
+    }
+  }
+}
+
 export type PageChatDismissZoneClaims = {
   readonly set: (zone: BridgeChatDismissZone | null) => void
   readonly reassert: () => void
