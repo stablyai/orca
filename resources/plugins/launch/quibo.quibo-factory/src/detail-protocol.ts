@@ -12,6 +12,14 @@ export type TicketEvent = {
   text: string
 }
 
+/** One agent claim: starts when claimed and ends when released; null end means still running. */
+export type TicketRun = {
+  claimNumber: number | null
+  machine: string
+  startedAt: number
+  endedAt: number | null
+}
+
 export type TicketDetail = {
   id: string
   title: string
@@ -22,6 +30,7 @@ export type TicketDetail = {
   reason: string
   spec: string
   prs: TicketPr[]
+  runs: TicketRun[]
   /** The Herdr runner's branch, `quibo/ticket-<N>-<id8>`; empty when no run recorded one. */
   branch: string
   events: TicketEvent[]

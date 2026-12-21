@@ -112,25 +112,64 @@ function Events({ ticket }: { ticket: TicketDetail }) {
   )
 }
 
-function Trace({ ticket }: { ticket: TicketDetail }) {
-  const steps = ticket.events.filter((event) => event.at > 0)
-  if (steps.length === 0) {
-    return <Text muted>No agent activity recorded</Text>
+function Runs({ runs }: { runs: TicketDetail['runs'] }) {
+  if (runs.length === 0) {
+    return <Text muted>No runs recorded</Text>
   }
   return (
     <Stack gap="xs">
-      {steps.map((event, index) => {
-        const next = steps[index + 1]
-        const seconds = next ? Math.max(0, Math.round((next.at - event.at) / 1000)) : null
-        return (
-          <Row key={event.id} justify="between" wrap gap="xs">
-            <Text size="sm">{[event.kind || 'event', event.cmd, event.by].filter(Boolean).join(' · ')}</Text>
-            <Text size="xs" muted>
-              {seconds === null ? 'latest' : `${seconds}s`}
+      {runs.map((run) => (
+        <Row key={`${run.claimNumber}-${run.startedAt}`} justify="between" wrap gap="xs">
+          <Row wrap gap="xs">
+            <Text size="sm" weight="semibold">
+              {run.claimNumber === null ? 'Run' : `Run ${run.claimNumber}`}
             </Text>
+            <Badge>{run.machine || 'Unknown machine'}</Badge>
+            {run.startedAt ? <RelativeTime at={run.startedAt} muted /> : null}
           </Row>
-        )
-      })}
+          <Text size="xs" muted>
+            {run.endedAt === null ? 'running' : `${durationSeconds(run.startedAt, run.endedAt)}s`}
+          </Text>
+        </Row>
+      ))}
+    </Stack>
+  )
+}
+
+function durationSeconds(from: number, to: number): number {
+  return Math.max(0, Math.round((to - from) / 1000))
+}
+
+function Trace({ ticket }: { ticket: TicketDetail }) {
+  const steps = ticket.events.filter((event) => event.at > 0)
+  if (ticket.runs.length === 0 && steps.length === 0) {
+    return <Text muted>No runs or agent activity recorded</Text>
+  }
+  return (
+    <Stack gap="md">
+      <Stack gap="xs">
+        <Heading level={3}>Runs</Heading>
+        <Runs runs={ticket.runs} />
+      </Stack>
+      {steps.length > 0 ? (
+        <Stack gap="xs">
+          <Heading level={3}>Steps</Heading>
+          {steps.map((event, index) => {
+            const next = steps[index + 1]
+            const seconds = next ? durationSeconds(event.at, next.at) : null
+            return (
+              <Row key={event.id} justify="between" wrap gap="xs">
+                <Text size="sm">
+                  {[event.kind || 'event', event.cmd, event.by].filter(Boolean).join(' · ')}
+                </Text>
+                <Text size="xs" muted>
+                  {seconds === null ? 'latest' : `${seconds}s`}
+                </Text>
+              </Row>
+            )
+          })}
+        </Stack>
+      ) : null}
     </Stack>
   )
 }

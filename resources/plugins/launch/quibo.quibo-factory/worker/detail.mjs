@@ -11,6 +11,7 @@ const EVENT_LIMIT = 200
 const EVENT_TEXT_LIMIT = 500
 const SPEC_LIMIT = 8000
 const PR_LIMIT = 20
+const RUN_LIMIT = 50
 const LABEL_LIMIT = 200
 
 const uniqueByLink = (prs) => [...new Map(prs.map((pr) => [pr.href ?? pr.label, pr])).values()]
@@ -40,10 +41,34 @@ function eventText(body) {
   return text(body.text) || text(body.message) || text(body.summary) || text(body.note)
 }
 
+const eventAt = (row) => Date.parse(row.ts ?? '') || Date.parse(row.inserted_at) || 0
+
+// A claim is one agent run on one machine; its release ends the run.
+function runsFromRows(rows) {
+  const runs = []
+  let open = null
+  for (const row of [...rows].sort((a, b) => eventAt(a) - eventAt(b) || a.id - b.id)) {
+    const body = isRecord(row.body) ? row.body : {}
+    if (row.kind === 'claim.claimed') {
+      open = {
+        claimNumber: Number.isInteger(body.claimNumber) ? body.claimNumber : null,
+        machine: clip(text(body.machineId), LABEL_LIMIT),
+        startedAt: eventAt(row),
+        endedAt: null
+      }
+      runs.push(open)
+    } else if (row.kind === 'claim.released' && open) {
+      open.endedAt = eventAt(row)
+      open = null
+    }
+  }
+  return runs.slice(-RUN_LIMIT)
+}
+
 function toEvent(row) {
   return {
     id: row.id,
-    at: Date.parse(row.ts ?? '') || Date.parse(row.inserted_at) || 0,
+    at: eventAt(row),
     kind: clip(text(row.kind), LABEL_LIMIT),
     cmd: clip(text(row.cmd), LABEL_LIMIT),
     by: clip(text(row.by), LABEL_LIMIT),
@@ -75,6 +100,7 @@ function toDetail(row, rows) {
     reason: clip(text(body.reason), LABEL_LIMIT),
     spec: clip(specSummary(body), SPEC_LIMIT),
     prs: uniqueByLink(prs.map(toPr).filter(Boolean)).slice(0, PR_LIMIT),
+    runs: runsFromRows(rows.slice(0, EVENT_LIMIT)),
     branch: branchName(body, rows.slice(0, EVENT_LIMIT)),
     events: rows
       .slice(0, EVENT_LIMIT)
