@@ -22,13 +22,15 @@ const REQUEST_TIMEOUT_MS = 60_000
 // Grants come in launch bursts; release the idle V8 isolate promptly.
 const IDLE_TEARDOWN_MS = 10_000
 
-let queue: WorkerThreadRequestQueue<
+type Queue = WorkerThreadRequestQueue<
   CodexProjectTrustWorkerRequest,
   CodexProjectTrustWorkerResponse
-> | null = null
+>
+let queue: Queue | undefined
+let mirrorQueue: Queue | undefined
 
-function getQueue(): NonNullable<typeof queue> {
-  queue ??= new WorkerThreadRequestQueue({
+function createQueue(): Queue {
+  return new WorkerThreadRequestQueue({
     factory: spawnCodexProjectTrustWorker,
     idleTeardownMs: IDLE_TEARDOWN_MS,
     maxConsecutiveDeaths: 2,
@@ -42,7 +44,6 @@ function getQueue(): NonNullable<typeof queue> {
     onUnavailable: (error) =>
       console.warn('[codex-config] Project trust worker unavailable:', error)
   })
-  return queue
 }
 
 function toError(failure: CodexProjectTrustWorkerFailure): Error {
@@ -55,10 +56,12 @@ function toError(failure: CodexProjectTrustWorkerFailure): Error {
 }
 
 async function request(
-  build: (id: number, ledgerPath: string) => CodexProjectTrustWorkerRequest
+  build: (id: number, ledgerPath: string) => CodexProjectTrustWorkerRequest,
+  mirrorOnly = false
 ): Promise<Extract<CodexProjectTrustWorkerResponse, { ok: true }>> {
   const ledgerPath = join(getOrcaUserDataPath(), LEDGER_FILE_NAME)
-  const active = getQueue()
+  // Config-only passes use guarded writes and must not queue behind unrelated trust grants.
+  const active = mirrorOnly ? (mirrorQueue ??= createQueue()) : (queue ??= createQueue())
   let response: CodexProjectTrustWorkerResponse
   try {
     response = await active.dispatch((id) => build(id, ledgerPath), REQUEST_TIMEOUT_MS)
@@ -81,13 +84,17 @@ export type CodexHookPassOutcome = {
 }
 
 /**
- * Runs a hook pass's file effects on the same queue as trust grants, so they never overlap.
- * Call with the runtime-before-system lanes held; rejects only after a failed worker has exited.
+ * Hook mutations share the trust queue. Independent config mirrors have no trust work.
+ * Hold runtime-before-system lanes for hook mutations; rejects only after a failed worker has exited.
  */
 export async function runCodexHookPassOnTrustWorker(
-  pass: CodexHookPassWorkerRequest
+  pass: CodexHookPassWorkerRequest,
+  independentMirror = false
 ): Promise<CodexHookPassOutcome> {
-  const response = await request((id) => ({ id, kind: 'hookPass', ...pass }))
+  const response = await request(
+    (id) => ({ id, kind: 'hookPass', ...pass }),
+    independentMirror && pass.mode === 'mirror'
+  )
   const result: CodexHookPassWorkerResult = response.hookPass ?? {}
   return {
     effects: result.effects,

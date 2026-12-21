@@ -29,11 +29,7 @@ import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/termin
 import { reconcileCodexPaneAccountsWithLivePtys } from '../../codex/configuration/homes/codex-pane-account-registry'
 import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
-import { isAgentHookWriteAllowed } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import {
-  isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentStatusHooksEnabled } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createLocalTmuxManagedPtyResolver } from '../../agent-hooks/observations/local-tmux-managed-pty'
@@ -178,6 +174,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       const livePtyIds = await listLiveDaemonPtyIds()
       if (livePtyIds) {
         reconcileCodexPaneAccountsWithLivePtys(livePtyIds)
+        const settings = state.store?.getSettings()
         // #16441: retained homes may each need an app-server grant; awaiting N sessions delays first paint, while shells cannot invoke Codex before provider readiness.
         if (hasRetainedManagedHostPane) {
           const runtimeHomePaths =
@@ -194,9 +191,8 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
             .then(([{ reconcileRetainedCodexHookHomes }, { codexHookService }]) =>
               reconcileRetainedCodexHookHomes({
                 hookService: codexHookService,
-                isHooksEnabled: () =>
-                  isAgentStatusHooksEnabledForAgent(state.store?.getSettings(), 'codex'),
-                isWriteAllowed: () => isAgentHookWriteAllowed(state.store?.getSettings(), 'codex'),
+                settings: birthProof ? state.store?.getSettings() : settings,
+                getSettings: () => state.store?.getSettings(),
                 runtimeHomePaths
               })
             )

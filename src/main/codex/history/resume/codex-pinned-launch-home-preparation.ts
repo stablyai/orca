@@ -1,5 +1,8 @@
 import { runSyncOrAfterAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
-import { isAgentHookWriteAllowed } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  isAgentHookWriteAllowed,
+  readAgentHookAdmissionPhase
+} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -24,8 +27,11 @@ export function prepareCodexPinnedLaunchHome(
     const isSystemHome =
       normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(systemHomePath)
     const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
-    const isWriteAllowed = () => isAgentHookWriteAllowed(deps.getSettings(), 'codex')
-    if (isWriteAllowed()) {
+    const isWriteAllowed =
+      readAgentHookAdmissionPhase(deps.getSettings()) === null
+        ? undefined
+        : () => isAgentHookWriteAllowed(deps.getSettings(), 'codex')
+    if (!isWriteAllowed || isWriteAllowed()) {
       const work = isSystemHome
         ? reconcileCodexHooksForLaunch()
         : isHooksEnabled()

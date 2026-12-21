@@ -11,7 +11,10 @@ import { tmpdir } from 'node:os'
 import type * as NodeOs from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_HOOK_BIRTH_ADMISSION } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  AGENT_HOOK_BIRTH_ADMISSION,
+  type AgentHookWriteSettings
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
@@ -22,6 +25,31 @@ import {
 } from '../../../shared/agent-session/capabilities/local-structured-agent-ids'
 import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
 
+import * as presence from './local-agent-cli-presence'
+import * as versions from '../../claude/cli-capabilities/claude-hook-event-versions'
+import { claudeHookService } from '../../claude/hook-service'
+import { codexHookService } from '../../codex/hooks/installation/hook-service'
+import { reconcileRetainedCodexHookHomes } from '../../codex/hooks/installation/retained-codex-hook-state'
+import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
+import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
+import { cleanupLegacyManagedHookRepresentations } from '../../codex/hooks/reconciliation/codex-hook-legacy-cleanup'
+
+function suspension() {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  return {
+    entered: entered.promise,
+    release: release.resolve,
+    pause: () => {
+      entered.resolve()
+      return release.promise
+    }
+  }
+}
+
+let installGate: ReturnType<typeof suspension> | undefined
 const mockedHome = vi.hoisted(() => ({ current: '' }))
 
 vi.mock('node:os', async (importOriginal) => {
@@ -34,6 +62,9 @@ vi.mock('node:os', async (importOriginal) => {
 
 vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
   runCodexHookPassOnTrustWorker: async (request: Parameters<typeof runCodexHookPassRequest>[0]) => {
+    if (request.mode === 'install' && installGate) {
+      await installGate.pause()
+    }
     const result = await runCodexHookPassRequest(request)
     return {
       effects: result.effects,
@@ -52,6 +83,7 @@ vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () 
 }))
 
 import {
+  applyAgentStatusHooksEnabled,
   installManagedAgentHooks,
   refreshManagedAgentHookScripts
 } from './managed-agent-hook-controls'
@@ -66,8 +98,6 @@ import {
   updateAgentHookSettingsFromProfileState
 } from '../../persistence/profile-state/offline-access/profile-state-offline-settings'
 import { readProfileStateDomains } from '../../persistence/profile-state/documents/profile-state-domain-reader'
-import { CodexHookLaunchPreparation } from '../../codex/hooks/installation/codex-hook-launch-preparation'
-import { _internals as codexHashLookupInternals } from '../../codex/trust/hooks/codex-hook-hash-lookup'
 
 const TEST_AGENTS: readonly AgentHookTarget[] = ['cursor', 'kimi', 'openclaude']
 
@@ -123,9 +153,10 @@ describe('v3 managed hook write predicate, live rechecks, Codex mode veto, and o
 
   beforeEach(() => {
     clearManagedAgentHookOutcomes()
-    codexHashLookupInternals.resetForTesting()
+    hashes._internals.resetForTesting()
     testHome = mkdtempSync(join(tmpdir(), 'orca-hook-controls-v3-'))
     mockedHome.current = testHome
+    vi.stubEnv('CLAUDE_CONFIG_DIR', join(testHome, '.claude'))
     vi.stubEnv('KIMI_CODE_HOME', '')
     vi.stubEnv('CODEX_HOME', join(testHome, '.codex'))
     vi.stubEnv('XDG_CONFIG_HOME', join(testHome, '.config'))
@@ -134,6 +165,7 @@ describe('v3 managed hook write predicate, live rechecks, Codex mode veto, and o
     const binDir = join(testHome, 'bin')
     mkdirSync(binDir, { recursive: true })
     overrides = {
+      claude: createFakeBin(binDir, 'claude'),
       cursor: createFakeBin(binDir, 'cursor'),
       kimi: createFakeBin(binDir, 'kimi'),
       openclaude: createFakeBin(binDir, 'openclaude')
@@ -141,7 +173,9 @@ describe('v3 managed hook write predicate, live rechecks, Codex mode veto, and o
   })
 
   afterEach(() => {
-    codexHashLookupInternals.resetForTesting()
+    hashes._internals.resetForTesting()
+    installGate = undefined
+    vi.restoreAllMocks()
     vi.unstubAllEnvs()
     const resolvedTmp = resolve(tmpdir())
     const resolvedHome = resolve(testHome)
@@ -227,86 +261,272 @@ describe('v3 managed hook write predicate, live rechecks, Codex mode veto, and o
     expect(readFileSync(scriptPath, 'utf8')).not.toBe(stale)
   })
 
-  it('re-reads live permission across async script refresh and install suspension (finding 2)', async () => {
-    const scriptsDir = join(testHome, '.orca', 'agent-hooks')
-    mkdirSync(scriptsDir, { recursive: true })
-    const claudeScript = join(scriptsDir, managedScriptFileName('claude'))
-    const cursorScript = join(scriptsDir, managedScriptFileName('cursor'))
-    const stale =
-      process.platform === 'win32' ? '@echo off\r\nREM stale\r\n' : '#!/bin/sh\n# stale\n'
-    writeFileSync(claudeScript, stale, 'utf8')
-    writeFileSync(cursorScript, stale, 'utf8')
+  const admitted: NonNullable<AgentHookWriteSettings> = {
+    agentHookAdmission: { version: 3, phase: 'settled' },
+    agentDefaultSurface: 'terminal'
+  }
 
-    // Switch cursor to Chat after claude's script refresh begins; cursor's stale script must stay untouched.
-    const base = {
-      agentHookAdmission: { version: 3, phase: 'settled' } as const,
-      agentDefaultSurface: 'terminal' as const,
-      agentCmdOverrides: overrides
-    }
-    let refreshReads = 0
-    await refreshManagedAgentHookScripts(base, {
+  it('leaves the next script untouched when Chat is selected during a refresh', async () => {
+    const dir = join(testHome, '.orca', 'agent-hooks')
+    mkdirSync(dir, { recursive: true })
+    const cursor = join(dir, managedScriptFileName('cursor'))
+    writeFileSync(cursor, 'stale')
+    const gate = suspension()
+    vi.spyOn(claudeHookService, 'refreshManagedScripts').mockImplementationOnce(gate.pause)
+    let settings = admitted
+    const refresh = refreshManagedAgentHookScripts(settings, {
       agents: ['claude', 'cursor'],
-      getSettings: () =>
-        ++refreshReads <= 1 ? base : { ...base, nativeChatProviders: { cursor: true } }
+      getSettings: () => settings
     })
-    expect(readFileSync(claudeScript, 'utf8')).not.toBe(stale)
-    expect(readFileSync(cursorScript, 'utf8')).toBe(stale)
+    await gate.entered
+    settings = { ...admitted, nativeChatProviders: { cursor: true } }
+    gate.release()
+    await refresh
+    expect(readFileSync(cursor, 'utf8')).toBe('stale')
+  })
 
-    // Switch kimi to Chat after detection suspends; kimi config must not be written.
-    let installReads = 0
-    const results = await installManagedAgentHooks(base, {
+  it('skips Kimi when Chat is selected during CLI detection', async () => {
+    const gate = suspension()
+    const detect = presence.detectLocalManagedAgentCliPresence
+    vi.spyOn(presence, 'detectLocalManagedAgentCliPresence').mockImplementationOnce(
+      async (...args) => {
+        const found = await detect(...args)
+        await gate.pause()
+        return found
+      }
+    )
+    let settings = { ...admitted, agentCmdOverrides: overrides }
+    const install = installManagedAgentHooks(settings, {
       agents: ['kimi'],
-      getSettings: () =>
-        ++installReads <= 3 ? base : { ...base, nativeChatProviders: { kimi: true } }
+      getSettings: () => settings
     })
-    expect(results).toEqual([])
+    await gate.entered
+    settings = { ...settings, nativeChatProviders: { kimi: true } }
+    gate.release()
+    expect(await install).toEqual([])
     expect(existsSync(join(testHome, '.kimi-code', 'config.toml'))).toBe(false)
   })
 
-  it('skips Codex refresh and strip on a mid-launch Chat switch while keeping disable strip (finding 1)', async () => {
-    const systemHome = join(testHome, '.codex')
-    const runtimeHome = join(testHome, 'managed-codex-home')
-    mkdirSync(systemHome, { recursive: true })
-    mkdirSync(runtimeHome, { recursive: true })
-    writeFileSync(join(systemHome, 'hooks.json'), JSON.stringify({ hooks: {} }), 'utf8')
-    const sentinel = JSON.stringify({
-      hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo sentinel' }] }] }
+  it('uses the original CLI and disabled list for old-profile repair across script refresh', async () => {
+    const gate = suspension()
+    vi.spyOn(claudeHookService, 'refreshManagedScripts').mockImplementationOnce(gate.pause)
+    const original = { agentCmdOverrides: overrides, agentStatusHooksEnabled: true }
+    let changed = false
+    const install = applyAgentStatusHooksEnabled(true, original, {
+      agents: ['claude', 'kimi'],
+      userInitiated: true,
+      getSettings: () =>
+        changed
+          ? {
+              agentStatusHooksEnabled: false,
+              disabledTuiAgents: ['kimi'],
+              agentCmdOverrides: { claude: join(testHome, 'missing') }
+            }
+          : original
     })
-    const runtimeHooksPath = join(runtimeHome, 'hooks.json')
-    writeFileSync(runtimeHooksPath, sentinel, 'utf8')
-
-    const prep = new CodexHookLaunchPreparation()
-    // Mode switches to Chat before the pass runs while hooks stay enabled -> skip (no refresh overwrite).
-    await prep.installForLaunchPrep(
-      runtimeHome,
-      false,
-      () => true,
-      undefined,
-      () => false
+    await gate.entered
+    changed = true
+    gate.release()
+    expect((await install).map((row) => row.state)).toEqual(['installed', 'installed'])
+    expect(readFileSync(join(testHome, '.kimi-code', 'config.toml'), 'utf8')).toContain(
+      'orca-managed-kimi-hooks'
     )
-    expect(readFileSync(runtimeHooksPath, 'utf8')).toBe(sentinel)
+  })
 
-    // Mode switches to Chat during the install worker while hooks stay enabled -> keep installed hooks (no strip).
-    let writeChecks = 0
-    await prep.installForLaunchPrep(
-      runtimeHome,
-      false,
-      () => true,
-      undefined,
-      () => ++writeChecks === 1
-    )
-    expect(readFileSync(runtimeHooksPath, 'utf8')).toContain('codex-hook')
+  it.each([true, false])(
+    'checks permission after the Claude version probe only for admitted profiles (%s)',
+    async (hasAdmission) => {
+      const gate = suspension()
+      vi.spyOn(versions, 'probeClaudeCliVersion').mockImplementationOnce(async () => {
+        await gate.pause()
+        return '2.1.100'
+      })
+      const initial = { ...(hasAdmission ? admitted : {}), agentCmdOverrides: overrides }
+      let enabled = true
+      const install = installManagedAgentHooks(initial, {
+        agents: ['claude'],
+        shouldContinue: () => enabled,
+        getSettings: () => ({ ...initial, agentStatusHooksEnabled: enabled })
+      })
+      await gate.entered
+      enabled = false
+      gate.release()
+      await install
+      expect(existsSync(join(testHome, '.claude', 'settings.json'))).toBe(!hasAdmission)
+    }
+  )
 
-    // Master/agent disable during install worker still strips Orca hooks before launch.
-    let enabledChecks = 0
-    await prep.installForLaunchPrep(
-      runtimeHome,
-      false,
-      () => ++enabledChecks === 1,
-      undefined,
-      () => true
+  it('removes explicitly disabled Kimi hooks in Chat and preserves user settings', async () => {
+    const dir = join(testHome, '.kimi-code')
+    mkdirSync(dir)
+    const path = join(dir, 'config.toml')
+    writeFileSync(path, 'model = "keep"\n')
+    await installManagedAgentHooks(
+      { ...admitted, agentCmdOverrides: overrides },
+      { agents: ['kimi'] }
     )
-    expect(readFileSync(runtimeHooksPath, 'utf8')).not.toContain('codex-hook')
+    expect(readFileSync(path, 'utf8')).toContain('orca-managed-kimi-hooks')
+    await applyAgentStatusHooksEnabled(
+      true,
+      {
+        ...admitted,
+        agentDefaultSurface: 'chat',
+        disabledTuiAgents: ['kimi']
+      },
+      { agents: ['kimi'], shouldContinue: () => false }
+    )
+    expect(readFileSync(path, 'utf8').trim()).toBe('model = "keep"')
+  })
+
+  function codexHomes() {
+    const systemHomePath = join(testHome, '.codex')
+    const runtimeHomePath = join(testHome, 'managed')
+    mkdirSync(systemHomePath)
+    mkdirSync(runtimeHomePath)
+    const retired = JSON.stringify({
+      hooks: {
+        Stop: [
+          { hooks: [{ type: 'command', command: '/bin/sh "/old/agent-hooks/codex-hook.sh"' }] }
+        ]
+      }
+    })
+    const systemHooks = join(systemHomePath, 'hooks.json')
+    const runtimeHooks = join(runtimeHomePath, 'hooks.json')
+    writeFileSync(systemHooks, retired)
+    return { systemHomePath, runtimeHomePath, retired, systemHooks, runtimeHooks }
+  }
+
+  it.each([true, false])(
+    'retained homes use live permission only on admitted profiles (%s)',
+    async (hasAdmission) => {
+      const { runtimeHomePath, runtimeHooks } = codexHomes()
+      const other = join(testHome, 'other')
+      mkdirSync(other)
+      let settings = { ...(hasAdmission ? admitted : {}), agentStatusHooksEnabled: true }
+      const gate = suspension()
+      installGate = gate
+      const work = reconcileRetainedCodexHookHomes({
+        hookService: codexHookService,
+        settings,
+        getSettings: () => settings,
+        runtimeHomePaths: [runtimeHomePath, other]
+      })
+      await gate.entered
+      settings = { ...settings, agentStatusHooksEnabled: false }
+      gate.release()
+      await work
+      if (hasAdmission) {
+        expect(existsSync(join(other, 'hooks.json'))).toBe(false)
+      } else {
+        expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
+        expect(readFileSync(join(other, 'hooks.json'), 'utf8')).toContain('codex-hook')
+      }
+    }
+  )
+
+  function launchHome(
+    home: string,
+    getSettings: () => ReturnType<typeof getDefaultSettings>,
+    systemHomePath?: string
+  ) {
+    return createCodexRuntimeHomeLaunchPreparation({
+      getSettings,
+      getRuntimeHome: () => ({
+        async prepareForCodexLaunchAsync(_target, _env, options) {
+          if (systemHomePath) {
+            options?.deferConfigSync?.({ runtimeHomePath: home, systemHomePath })
+          }
+          return home
+        }
+      })
+    })()
+  }
+
+  it('leaves the runtime file intact when Chat is selected during hash lookup', async () => {
+    const { runtimeHomePath, runtimeHooks } = codexHomes()
+    writeFileSync(runtimeHooks, '{"hooks":{}}')
+    const gate = suspension()
+    vi.spyOn(hashes, 'resolveCodexHookAnswerForLaunch').mockImplementationOnce(async () => {
+      await gate.pause()
+      return null
+    })
+    const settings = { ...getDefaultSettings(testHome), ...admitted, agentStatusHooksEnabled: true }
+    const work = launchHome(runtimeHomePath, () => settings)
+    await gate.entered
+    settings.agentDefaultSurface = 'chat'
+    gate.release()
+    await work
+    expect(readFileSync(runtimeHooks, 'utf8')).toBe('{"hooks":{}}')
+  })
+
+  it.each(['chat', 'disable', 'old'])(
+    'respects %s changes during the install worker',
+    async (action) => {
+      const { runtimeHomePath, runtimeHooks, systemHooks, retired } = codexHomes()
+      const settings = {
+        ...getDefaultSettings(testHome),
+        ...(action === 'old' ? {} : admitted),
+        agentStatusHooksEnabled: true
+      }
+      const gate = suspension()
+      installGate = gate
+      const work = launchHome(runtimeHomePath, () => settings)
+      await gate.entered
+      settings.agentDefaultSurface = 'chat'
+      settings.agentStatusHooksEnabled = action === 'chat'
+      gate.release()
+      await work
+      if (action === 'chat') {
+        expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
+        expect(readFileSync(systemHooks, 'utf8')).toBe(retired)
+      } else {
+        expect(readFileSync(runtimeHooks, 'utf8')).not.toContain(managedScriptFileName('codex'))
+        if (action === 'old') {
+          expect(readFileSync(systemHooks, 'utf8')).not.toContain('/old/agent-hooks')
+        } else {
+          expect(readFileSync(systemHooks, 'utf8')).toBe(retired)
+        }
+      }
+    }
+  )
+
+  it('rechecks conversion after waiting for the real-home trust lane', async () => {
+    const { systemHomePath, systemHooks, retired } = codexHomes()
+    const gate = suspension()
+    const held = runExclusivelyForCodexTrustConfig(join(systemHomePath, 'config.toml'), gate.pause)
+    await gate.entered
+    let allowed = true
+    const cleanup = cleanupLegacyManagedHookRepresentations(() => allowed)
+    allowed = false
+    gate.release()
+    await held
+    expect(await cleanup).toBe(false)
+    expect(readFileSync(systemHooks, 'utf8')).toBe(retired)
+  })
+
+  it('mirrors and reuses Chat config without a managed script while the trust lane is held', async () => {
+    const { systemHomePath, runtimeHomePath, runtimeHooks } = codexHomes()
+    const source = join(systemHomePath, 'config.toml')
+    writeFileSync(source, 'model = "one"\n')
+    const settings = { ...getDefaultSettings(testHome), ...admitted }
+    settings.agentDefaultSurface = 'chat'
+    const launch = () => launchHome(runtimeHomePath, () => settings, systemHomePath)
+    const gate = suspension()
+    const held = runExclusivelyForCodexTrustConfig(source, gate.pause)
+    await gate.entered
+    try {
+      await launch()
+      await launch()
+      expect(await codexHookService.isConfigPreparationCurrent(runtimeHomePath)).toBe(true)
+      writeFileSync(source, 'model = "two"\n')
+      expect(await codexHookService.isConfigPreparationCurrent(runtimeHomePath)).toBe(false)
+      await launch()
+      expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain('model = "two"')
+      expect(existsSync(runtimeHooks)).toBe(false)
+    } finally {
+      gate.release()
+      await held
+    }
   })
 
   it('round-trips v3 admission, mode, overrides, enabled state, disabled agents, and cmd overrides across offline JSON and SQLite', () => {
