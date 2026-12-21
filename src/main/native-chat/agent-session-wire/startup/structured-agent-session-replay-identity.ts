@@ -2,9 +2,12 @@ import type { AgentSessionAccountHome as Home } from '../../../../shared/agent-s
 // Replay pins are in-process objects, retained unchanged for the lifetime of the journaled send.
 const identities = new WeakMap<Home, () => boolean>()
 export function bindReplayAccountIdentity(home: Home, current: () => boolean): Home {
+  // Keep clones fail-closed while ordinary provider retry homes remain unmarked.
+  Object.defineProperty(home, 'replayIdentityRequired', { value: true, enumerable: true })
   identities.set(home, current)
   return home
 }
 export function replayAccountIdentityCurrent(home: Home, required = false): boolean {
-  return identities.get(home)?.() ?? !required
+  const marked = 'replayIdentityRequired' in home && home.replayIdentityRequired === true
+  return identities.get(home)?.() ?? !(required || marked)
 }
