@@ -3,8 +3,14 @@ import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { UsageHistoryRecorder } from '../../rate-limits/usage-history/usage-history-recorder'
 import { UsageLastGoodStore } from '../../rate-limits/usage-last-good/usage-last-good-store'
+import { configureExternalUsageProviders } from './external-usage-provider-config'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
+import {
+  ensureAgentHookBirthProof,
+  pendingAgentHookBirthProof
+} from '../../agent-hooks/installation/agent-hook-birth-proof'
+import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
@@ -53,7 +59,8 @@ export function createProviderAccountServices(
   }
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
-  void agentView.reconcile(store.getSettings())
+  const reconcileAgentView = createAgentViewReconciler(store, agentView)
+  reconcileAgentView(ensureAgentHookBirthProof(store))
   const rateLimits = new RateLimitService()
   if (options.readingsFilePath) {
     rateLimits.setReadingsStore(new UsageReadingsStore(options.readingsFilePath))
@@ -77,12 +84,38 @@ export function createProviderAccountServices(
   }, onAntigravityChatAuthChanged)
   setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
-  const codexAccounts = new CodexAccountService(
-    store,
-    rateLimits,
-    codexRuntimeHome,
-    options.codexAccountLifecycle
-  )
+  const codexAccounts = new CodexAccountService(store, rateLimits, codexRuntimeHome, {
+    ...options.codexAccountLifecycle,
+    // Reauthenticating a managed Codex account rewrites auth.json in place; recycle stale app-servers.
+    onAccountReauthenticated: async (account) => {
+      try {
+        await options.codexAccountLifecycle?.onAccountReauthenticated?.(account)
+      } catch (error: unknown) {
+        console.warn('[accounts] Codex reauthentication lifecycle hook failed:', error)
+      }
+      try {
+        const [
+          { retireCodexAuthForHome },
+          { releaseIdleChatsOnOtherAccount },
+          { normalizeRuntimePathForComparison }
+        ] = await Promise.all([
+          import('../../codex/structured/launch/codex-auth-retirement'),
+          import('../../native-chat/agent-session-wire/host/structured-agent-session-account-switch'),
+          import('../../../shared/file-access/cross-platform-path')
+        ])
+        retireCodexAuthForHome(account.codexHome, account.accountId)
+        const targetHome = normalizeRuntimePathForComparison(account.codexHome)
+        await releaseIdleChatsOnOtherAccount(
+          getStructuredAgentSessionHost(),
+          'codex',
+          () => true,
+          (homePath) => normalizeRuntimePathForComparison(homePath) === targetHome
+        )
+      } catch (error: unknown) {
+        console.warn('[accounts] Failed to recycle Codex chats after reauthentication:', error)
+      }
+    }
+  })
   const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
   const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
   // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on the new one.
@@ -147,7 +180,14 @@ export function createProviderAccountServices(
     store.getSettings()
   )
   store.onSettingsChanged((updates, settings) => {
-    void agentView.reconcile(settings)
+    reconcileAgentView(pendingAgentHookBirthProof(), settings)
+    if (
+      'agentHookAdmission' in updates ||
+      'agentStatusHooksEnabled' in updates ||
+      'disabledTuiAgents' in updates
+    ) {
+      claudeRuntimeAuth.router.resumeDeferredHooks()
+    }
     if (
       'disabledTuiAgents' in updates ||
       'claudeManagedAccounts' in updates ||
@@ -227,45 +267,7 @@ export function createProviderAccountServices(
   options.setClaudeStatusLineListener((event) => {
     rateLimits.ingestLiveClaudeRateLimits(event)
   })
-  rateLimits.setOpenCodeGoConfigResolver(
-    () => {
-      const settings = store.getSettings()
-      return {
-        sessionCookie: settings.opencodeSessionCookie,
-        workspaceIdOverride: settings.opencodeWorkspaceId
-      }
-    },
-    async () =>
-      (await import('../../opencode/accounts/opencode-go-api-key-store')).readOpenCodeGoApiKey()
-  )
-  rateLimits.setMiniMaxConfigResolver(async () => {
-    const settings = store.getSettings()
-    const { readMiniMaxApiKey } = await import('../../minimax/minimax-api-key-store')
-    const apiKey = (await readMiniMaxApiKey()) ?? ''
-    const sessionCookie = apiKey
-      ? ''
-      : ((await (await import('../../minimax/minimax-cookie-store')).readMiniMaxSessionCookie()) ??
-        '')
-    return {
-      sessionCookie,
-      groupId: settings.minimaxGroupId,
-      models: settings.minimaxUsageModels,
-      endpoint: settings.minimaxEndpoint,
-      apiKey
-    }
-  })
-  rateLimits.setZcodePlanConfigResolver(async () => {
-    const { readZcodePlanApiKey } = await import('../../zcode/zcode-plan-api-key-store')
-    return {
-      site: store.getSettings().zcodePlanSite ?? 'zai',
-      apiKey: (await readZcodePlanApiKey()) ?? ''
-    }
-  })
-  rateLimits.setDeepSeekConfigResolver(async () => {
-    const { readDeepSeekApiKey } = await import('../../deepseek/deepseek-api-key-store')
-    const resolved = await readDeepSeekApiKey()
-    return { apiKey: resolved.apiKey ?? '', source: resolved.source }
-  })
+  configureExternalUsageProviders(rateLimits, () => store.getSettings())
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)

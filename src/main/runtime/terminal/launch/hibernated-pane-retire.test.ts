@@ -90,4 +90,50 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
   it('replaces a bare shell no Orca launch holds', async () => {
     expect(await startSleptPane('bare-shell')).toBe('pty-replacement')
   })
+
+  it('starts a pane whose previous PTY was stop-requested by sleep before session-killed lands (#73893)', async () => {
+    const fixture = await setupMainOwnedWorkspace()
+    const { runtime } = fixture
+    runtime.setPtyController({
+      spawn: async () => {
+        fixture.bindPane(TAB, LEAF, 'pty-woken')
+        return { id: 'pty-woken' }
+      },
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null
+    })
+    vi.spyOn(runtime, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+      id: WORKTREE_ID,
+      path: REPO.path,
+      connectionId: null,
+      repo: null,
+      folderWorkspace: null
+    })
+    await runtime.applyLayoutCommand({
+      type: 'createTerminalTab',
+      workspace: WORKTREE_ID,
+      tabId: TAB,
+      leafId: LEAF
+    })
+    fixture.bindPane(TAB, LEAF, 'pty-dying')
+    runtime.registerPty('pty-dying', WORKTREE_ID, null, { tabId: TAB, leafId: LEAF })
+    // Whole-workspace sleep with no resume record (agent already exited to shell prompt) stops pty-dying.
+    await runtime.applyLayoutCommand({
+      type: 'sleep',
+      workspace: WORKTREE_ID,
+      tabId: TAB,
+      records: []
+    })
+    // Before session-killed clears pty-dying.connected, startPane must not treat pty-dying as live.
+    const reply = await runtime.applyLayoutCommand({
+      type: 'startPane',
+      workspace: WORKTREE_ID,
+      tabId: TAB,
+      paneKey: PANE
+    })
+    expect(reply.ok).toBe(true)
+    await runtime.settledPaneForAttach({ worktreeId: WORKTREE_ID, tabId: TAB, leafId: LEAF })
+    expect(fixture.session().terminalLayoutsByTabId[TAB]?.ptyIdsByLeafId?.[LEAF]).toBe('pty-woken')
+  })
 })

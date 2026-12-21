@@ -1,6 +1,12 @@
 import { OrcaRuntimeWithHandleMobileSubscribeInternal } from './mobile-terminal-subscribe-internal'
+import { MOBILE_SOFT_LEAVE_GRACE_MS } from './mobile-terminal-presence-timing'
 
 export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntimeWithHandleMobileSubscribeInternal {
+  canReleaseMobilePresence(ptyId: string, clientId: string, owner: AbortSignal): boolean {
+    const subscriber = this.mobileSubscribers.get(ptyId)?.get(clientId)
+    return !subscriber || subscriber.presenceOwner === owner
+  }
+
   // Only the last subscriber schedules restore; surviving peers retain the floor and elect their most recent actor. Debounce avoids tab-switch resize thrashing.
   handleMobileUnsubscribe(ptyId: string, clientId: string): void {
     const inner = this.mobileSubscribers.get(ptyId)
@@ -17,6 +23,10 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
     this.notifyRemoteTerminalViewPresenceChanged(ptyId)
 
     if (inner.size > 0) {
+      const survivor = inner.values().next().value
+      if (survivor) {
+        survivor.reportFocusLost ??= subscriber.reportFocusLost
+      }
       // Donate the departing baseline to the earliest surviving subscriber; peer joiners against phone-fit dimensions have none.
       if (
         subscriber.previousCols != null &&
@@ -55,13 +65,13 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
     const mode = this.getMobileDisplayMode(ptyId)
 
     // Hold mobile ownership ~250ms to avoid banner flashes on older-client resubscribe (docs/mobile-presence-lock.md).
-    const SOFT_LEAVE_GRACE_MS = 250
     const existingSoft = this.pendingSoftLeavers.get(ptyId)
     if (existingSoft) {
       clearTimeout(existingSoft.timer)
       this.pendingSoftLeavers.delete(ptyId)
     }
     const softTimer = setTimeout(() => {
+      const soft = this.pendingSoftLeavers.get(ptyId)
       this.pendingSoftLeavers.delete(ptyId)
       if (!this.mobileSubscribers.has(ptyId)) {
         this.setDriver(ptyId, { kind: 'idle' })
@@ -72,13 +82,20 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
           void this.applyRemoteDesktopLayout(ptyId, takeBack)
         }
       }
-    }, SOFT_LEAVE_GRACE_MS)
+      const survivor = this.mobileSubscribers.get(ptyId)?.values().next().value
+      if (survivor) {
+        survivor.reportFocusLost ??= soft?.reportFocusLost
+      } else {
+        soft?.reportFocusLost?.()
+      }
+    }, MOBILE_SOFT_LEAVE_GRACE_MS)
     if (typeof softTimer.unref === 'function') {
       softTimer.unref()
     }
     this.pendingSoftLeavers.set(ptyId, {
       clientId,
       timer: softTimer,
+      reportFocusLost: existingSoft?.reportFocusLost ?? subscriber.reportFocusLost,
       record: {
         clientId: subscriber.clientId,
         viewport: subscriber.viewport,

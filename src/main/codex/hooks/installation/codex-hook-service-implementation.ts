@@ -8,13 +8,17 @@ import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-hom
 import { getManagedScriptPath } from '../definitions/codex-hook-definition'
 import {
   refreshCodexRuntimeUserHooksExclusively,
-  removeCodexHooksExclusively
+  removeCodexHooksExclusively,
+  removeCodexAccountHooks
 } from './codex-hook-local-maintenance'
 import { installCodexHooksRemote } from './codex-hook-remote-install'
 import { getManagedScript } from '../definitions/codex-hook-script'
 import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
 import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
-import { reconcileCodexHooks } from '../reconciliation/codex-hook-reconcile'
+import {
+  reconcileCodexHooks,
+  resolveCodexHookAccountHomes
+} from '../reconciliation/codex-hook-reconcile'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
 import { removeStaleWslRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
@@ -167,8 +171,12 @@ export class CodexHookService {
     target: CodexWslRuntimeHookTarget | undefined,
     isHooksEnabled: () => boolean,
     launchesCodex: boolean,
-    configPreparation?: CodexLaunchConfigPreparation
+    configPreparation?: CodexLaunchConfigPreparation,
+    configOnly = false
   ): Promise<AgentHookInstallStatus> {
+    if (configOnly) {
+      return this.localLaunchPreparation.mirrorConfigForLaunchPrep(configPreparation)
+    }
     if (isHooksEnabled()) {
       // Install hooks into the managed account's launch home, where its Codex reads trust.
       const wslStatus = await this.installForRuntimeHomeSerialized(runtimeHomePath, target)
@@ -286,6 +294,14 @@ export class CodexHookService {
 
   remove(): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
+    const accounts = resolveCodexHookAccountHomes()
+    if (accounts.length) {
+      return removeCodexAccountHooks(accounts, () => this.removeSharedHooks())
+    }
+    return this.removeSharedHooks()
+  }
+
+  private removeSharedHooks(): Promise<AgentHookInstallStatus> {
     return runExclusivelyForRuntimeAndSystemTrustConfig(getOrcaManagedCodexHomePath(), () =>
       this.removeExclusively()
     )

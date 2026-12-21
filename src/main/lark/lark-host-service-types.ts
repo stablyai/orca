@@ -15,6 +15,7 @@ export type LarkAppRuntimeState = Omit<
 > & {
   wsState: LarkWsConnectionState
   wsFailureReason?: LarkWsFailureReason
+  wsFailureDetail?: string
   wsHistory: LarkWsHistoryEntry[]
   apiErrors: LarkApiErrorRecord[]
   pairingCode?: string

@@ -40,8 +40,8 @@ export async function completedGroupReplies(
       read.set(operationId, stretch)
     }
   }
-  // Each message as it stands now: the reads above may have let an answer, error or reply land on it.
-  const current = messages.map(({ id }) => groups.store.message(id))
+  // Only awaiting a chat read lets an answer, error or reply land since the page was read.
+  const current = unsaved.size === 0 ? messages : messages.map(({ id }) => groups.store.message(id))
   const answers = new Map(
     current
       .flatMap((message) => message?.turns ?? [])

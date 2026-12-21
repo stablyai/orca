@@ -165,7 +165,7 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind): string[]
   ]
 }
 
-export function getPiSubagentRosterEventSourceLines(): string[] {
+export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind): string[] {
   return [
     // Runner exit can precede self-reported completion by ~150ms; allow that path and its wake turn first.
     '  const RUNNER_EXIT_GRACE_MS = 2000',
@@ -183,6 +183,7 @@ export function getPiSubagentRosterEventSourceLines(): string[] {
     '  }',
     // A child-held turn posts nothing of its own, so keep restating it with the live roster.
     '  function syncHeldTurnRepostCheck(): void {',
+    ...(kind === 'pi' ? ['    if (rosterOnly) return'] : []),
     '    if (!isHeldByChildren()) {',
     '      clearHeldTurnRepostCheck()',
     '      return',
