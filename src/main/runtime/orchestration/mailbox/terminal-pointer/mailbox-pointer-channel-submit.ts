@@ -39,22 +39,23 @@ type PointerReleaseArgs = {
 /** Releases a pointer's reservation, retrying while that fails; only then does a current flight
  *  clear its watermark, settle and offer the mail again after `redriveDelayMs` (a refusal pauses
  *  so a refusing hook cannot spin). Until the release lands the flight holds: settled first, a
- *  working edge or recovery would mark the mail delivered. A retired flight releases only mail no
- *  newer flight on its PTY has restaged. */
+ *  working edge or recovery would mark the mail delivered. A retired flight releases only the mail
+ *  it still claims (see `MailboxPointerClaimHolds`). */
 export function releasePointerReservation(
   args: PointerReleaseArgs,
   releasePhases: readonly number[],
   redriveDelayMs = REFUSED_PROMPT_RETRY_MS
 ): void {
   const { ptyId, flight, mailboxHandle, newestSequence, state } = args
-  const current = state.isCurrentFlight(ptyId, flight)
-  const restaged = current ? [] : state.stagedMessageIds(ptyId)
+  state.claims.hold(ptyId, flight)
   try {
-    args.getDb()?.releaseMailboxPointerEnter(
-      flight.stagedMessageIds.filter((id) => !restaged.includes(id)),
-      { ptyId, processIncarnation: args.processIncarnation },
-      releasePhases
-    )
+    args
+      .getDb()
+      ?.releaseMailboxPointerEnter(
+        flight.stagedMessageIds,
+        { ptyId, processIncarnation: args.processIncarnation },
+        releasePhases
+      )
   } catch {
     setTimeout(
       () => releasePointerReservation(args, releasePhases, redriveDelayMs),
@@ -62,7 +63,8 @@ export function releasePointerReservation(
     ).unref?.()
     return
   }
-  if (!current) {
+  state.claims.drop(ptyId, flight)
+  if (!state.isCurrentFlight(ptyId, flight)) {
     try {
       args.redrive(mailboxHandle, true)
     } catch {
@@ -78,7 +80,7 @@ export function releasePointerReservation(
         excluded = mailboxHandle
         setTimeout(() => args.redrive(mailboxHandle, true), redriveDelayMs).unref?.()
       } else {
-        args.redrive(mailboxHandle)
+        args.redrive(mailboxHandle, true)
       }
     }
   } catch {
@@ -103,6 +105,7 @@ export function submitPointerThroughChannel(
   const { ptyId, flight, mailboxHandle, newestSequence, state } = args
   const ids = flight.stagedMessageIds
   const target = { ptyId, processIncarnation: args.processIncarnation }
+  state.claims.hold(ptyId, flight)
   const ownsMailboxNow = (): boolean => {
     try {
       return args.ownsMailbox()
@@ -119,6 +122,7 @@ export function submitPointerThroughChannel(
       return
     }
     if (!state.isCurrentFlight(ptyId, flight)) {
+      state.claims.drop(ptyId, flight)
       return
     }
     if (outcome === 'submitted' && !ownsMailboxNow()) {
@@ -127,18 +131,25 @@ export function submitPointerThroughChannel(
       releasePointerReservation(args, [MAILBOX_POINTER_ENTER_ATTEMPTED], 0)
       return
     }
-    try {
-      if (outcome === 'submitted') {
+    if (outcome === 'submitted') {
+      try {
         args.getDb()?.settleMailboxPointerEnter(ids, target, [MAILBOX_POINTER_ENTER_ATTEMPTED], {
           kind: 'terminal',
           handle: args.terminalHandle
         })
-        if (state.clearWatermark(mailboxHandle, newestSequence, ptyId, flight)) {
-          args.redrive(mailboxHandle)
-        }
-      } else {
+      } catch {
+        // Held like a failed release: the watermark clears only once the mail is marked delivered.
+        setTimeout(() => settleWith(outcome), REFUSED_PROMPT_RETRY_MS).unref?.()
+        return
+      }
+    }
+    state.claims.drop(ptyId, flight)
+    try {
+      if (outcome === 'unverifiable') {
         // Like an unverifiable Enter: neither delivery nor a safe resend is proven.
         state.deactivateWatermark(mailboxHandle, newestSequence, ptyId, flight)
+      } else if (state.clearWatermark(mailboxHandle, newestSequence, ptyId, flight)) {
+        args.redrive(mailboxHandle)
       }
     } catch {
       // Runtime teardown can close the DB while a submission is settling.

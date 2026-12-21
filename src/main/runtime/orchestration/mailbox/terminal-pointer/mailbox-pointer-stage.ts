@@ -91,6 +91,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
       args.redrive(args.mailboxHandle)
       return
     }
+    args.state.claims.staged(ptyId, flight)
   } catch {
     // The reservation may already be durable; recovery decides whether redrive is safe.
     args.settle(ptyId, flight)

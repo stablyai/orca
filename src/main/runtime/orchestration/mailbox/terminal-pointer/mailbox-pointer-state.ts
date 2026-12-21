@@ -1,5 +1,8 @@
+import { MailboxPointerClaimHolds } from './mailbox-pointer-claim-holds'
+
 export type OrchestrationMailboxDeliveryFlight = {
   enterTimer: ReturnType<typeof setTimeout> | null
+  /** The mail this flight's reservation claims; a later flight's stage takes what it restages. */
   stagedMessageIds: string[]
   submitEnter: ((options?: { deferred?: boolean }) => void) | null
   deferredUntilIdle: boolean
@@ -68,6 +71,7 @@ export class OrchestrationMailboxPointerState {
   private readonly watermarkByMailbox = new Map<string, MailboxWatermark>()
   private readonly watermarkMailboxesByPtyId = new Map<string, Set<string>>()
   private readonly parkedTypesByMailbox = new Map<string, ReadonlySet<string> | null>()
+  readonly claims = new MailboxPointerClaimHolds()
 
   hasFlight(ptyId: string): boolean {
     return this.flightsByPtyId.has(ptyId)
@@ -97,8 +101,6 @@ export class OrchestrationMailboxPointerState {
   isCurrentFlight(ptyId: string, flight: OrchestrationMailboxDeliveryFlight): boolean {
     return this.flightsByPtyId.get(ptyId) === flight
   }
-
-  stagedMessageIds = (ptyId: string) => this.flightsByPtyId.get(ptyId)?.stagedMessageIds ?? []
 
   deferFlightUntilIdle(ptyId: string): boolean {
     const flight = this.flightsByPtyId.get(ptyId)

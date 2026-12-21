@@ -166,7 +166,7 @@ it('leaves mail undelivered when its mailbox moved before the notice was acknowl
   await vi.advanceTimersByTimeAsync(REFUSED_PROMPT_RETRY_MS)
   expect(state.hasFlight('pty-1')).toBe(false)
   expect(state.hasActiveWatermark('term-1')).toBe(false)
-  expect(redrive).toHaveBeenCalledWith('term-1')
+  expect(redrive).toHaveBeenCalledWith('term-1', true)
   const row = db.getMessageById(message.id)!
   expect(row.delivered_at).toBeNull()
   expect(row.pointer_enter_pending).toBe(0)
@@ -174,7 +174,7 @@ it('leaves mail undelivered when its mailbox moved before the notice was acknowl
 })
 
 // A retired flight's late refusal must not release the reservation a newer flight on the same PTY
-// incarnation took when it restaged the mail.
+// incarnation took when it restaged the mail, even once that newer flight settled unverifiable.
 it('leaves a newer flight its restaged mail when a retired flight is refused', async () => {
   const db = new OrchestrationDb(':memory:')
   const message = db.insertMessage({
@@ -211,7 +211,9 @@ it('leaves a newer flight its restaged mail when a retired flight is refused', a
   newer.stagedMessageIds.push(message.id)
   expect(db.stageMailboxPointerEnter([message.id], target)).toBe(true)
   expect(db.markMailboxPointerWriteAttempted([message.id], target)).toBe(true)
+  state.claims.staged('pty-1', newer)
   expect(db.markMailboxPointerEnterAttempted([message.id], target)).toBe(true)
+  state.settleFlight('pty-1', newer)
   refuse('refused')
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(db.getMessageById(message.id)!.pointer_enter_pending).toBe(MAILBOX_POINTER_ENTER_ATTEMPTED)
