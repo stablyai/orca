@@ -1,4 +1,8 @@
 import type { PluginBlockNotice } from '../../../shared/plugins/catalog/plugin-kill-list'
+import type {
+  PluginChatLinkAnswer,
+  PluginChatLinkRequest
+} from '../../../shared/plugins/contributions/plugin-chat-link-contribution'
 import type { PluginHostImages } from '../../../shared/plugins/images/plugin-image-url'
 import type { EditorSaveHookDecision } from '../../../shared/plugins/events/plugin-editor-save-hook'
 import type { PluginUpdateAccessGrowth } from '../../../shared/plugins/approval/plugin-update-access-growth'
@@ -190,6 +194,11 @@ export type PluginsApi = {
     /** Refused unless the worker can start it within this many ms; older hosts ignore it. */
     timeoutMs?: number
   }) => Promise<unknown>
+  /** A chat link's resolve, card, open or press; absent on hosts without `contributes.chatLinks`. */
+  chatLink?: (args: {
+    pluginKey: string
+    request: PluginChatLinkRequest
+  }) => Promise<PluginChatLinkAnswer>
   /** One frame host call; main enforces consented capabilities and the frame's surface. */
   panelAction: (args: {
     sessionToken: string

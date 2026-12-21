@@ -41,8 +41,12 @@ import {
 
 type PushChannel = {
   pluginKey: string
+  contributionId: string
   deliver: (push: PluginPanelPush) => void
 }
+
+/** How long a chat link's reveal waits for its panel to open. */
+const PENDING_REVEAL_MS = 15_000
 
 export type PluginPanelBridgeDependencies = {
   findApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
@@ -78,14 +82,24 @@ export class PluginPanelBridge {
   private readonly subscriptions = new Map<string, Set<PluginEventName>>()
   // Subscriptions still owed their current state, delivered once the panel's channel is open.
   private readonly replays = new Map<string, Set<PluginEventName>>()
+  // By `<pluginKey> <panel>`: the reveal a chat link asked for before its panel was open.
+  private readonly pendingReveals = new Map<string, { payload: unknown; at: number }>()
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
   /** A renderer listens to one open panel; the returned function stops it. */
   open(caller: PluginPanelCaller, pluginKey: string, deliver: PushChannel['deliver']): () => void {
-    const channel: PushChannel = { pluginKey, deliver }
+    const channel: PushChannel = { pluginKey, contributionId: caller.contributionId, deliver }
     this.channels.set(caller.id, channel)
     void this.replay(caller.id)
+    const revealKey = `${pluginKey} ${caller.contributionId}`
+    const reveal = this.pendingReveals.get(revealKey)
+    if (reveal && caller.surface === 'panel') {
+      this.pendingReveals.delete(revealKey)
+      if (this.now() - reveal.at < PENDING_REVEAL_MS) {
+        deliver({ kind: 'reveal', payload: reveal.payload })
+      }
+    }
     return () => {
       if (this.channels.get(caller.id) === channel) {
         this.channels.delete(caller.id)
@@ -191,6 +205,27 @@ export class PluginPanelBridge {
       )
     }
     return json.data
+  }
+
+  /** A chat link's reveal for one of the plugin's panels: now if it is open, else once it opens. */
+  reveal(pluginKey: string, panelId: string, payload: unknown): void {
+    let delivered = false
+    for (const channel of this.channels.values()) {
+      if (channel.pluginKey === pluginKey && channel.contributionId === panelId) {
+        channel.deliver({ kind: 'reveal', payload: payload ?? null })
+        delivered = true
+      }
+    }
+    if (!delivered) {
+      this.pendingReveals.set(`${pluginKey} ${panelId}`, {
+        payload: payload ?? null,
+        at: this.now()
+      })
+    }
+  }
+
+  private now(): number {
+    return this.deps.now?.() ?? Date.now()
   }
 
   /** `orca.panels.post`: dropped (and logged) past the plugin's size and rate budget. */

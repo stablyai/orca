@@ -6,6 +6,7 @@ declare module 'orca/frame' {
     Disposable,
     HostApi,
     HostApiVersion,
+    JsonValue,
     PluginBridgeApi,
     PluginEvents,
     SecretsApi,
@@ -88,6 +89,11 @@ declare module 'orca/frame' {
     readonly locale: string
     /** Your plugin's own worker: `request` its handlers, hear what it `post`s. */
     readonly plugin: PluginBridgeApi
+    /** A chat link opened this panel at something: the `reveal` its worker answered. A reveal
+     *  that arrives before the panel listens is held for 15 s. Orca 1.4.317; absent before. */
+    readonly chatLinks?: {
+      onReveal(handler: (payload: JsonValue) => unknown): Disposable
+    }
     /** The plugin's own storage, the same its worker uses (`storage:own`). */
     readonly storage: StorageApi
     /** The plugin's settings, declared ones with their defaults (`settings:own`). */

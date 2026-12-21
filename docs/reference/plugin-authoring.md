@@ -484,6 +484,36 @@ ones the user added themselves. Each one has a `name` and either a `url` (a remo
   update again. Disabling or uninstalling the plugin removes them and signs them out.
 - When a name is already taken on that host, Orca gives yours a free one (`acme-2`).
 
+### Chat links
+
+`contributes.chatLinks` turns ids your plugin knows (`Q112`, `JIRA-42`) into links in agent chat messages. Orca matches each `pattern` as a whole word, outside code and existing links, and asks your worker about every match; nothing about a link is drawn by plugin code:
+
+```json
+"execution": "trusted-worker",
+"main": "worker/main.mjs",
+"contributes": {
+  "chatLinks": [{ "id": "question", "pattern": "Q\\d{1,5}", "title": "Questions" }]
+}
+```
+
+```js
+orca.chatLinks.handle('question', {
+  // Only the texts that name something real become links; leave it out to link every match.
+  resolve: (texts, { workspaceId }) => texts.filter((text) => questions.has(text)),
+  // A hover card Orca draws: title, subtitle, text, items, up to 6 buttons.
+  card: (text) => ({
+    title: 'Ship it?',
+    text: questions.get(text),
+    buttons: [{ id: 'yes', label: 'Yes', primary: true }]
+  }),
+  press: (text, button) => ({ message: `Answered ${text}`, card: null }),
+  // A click: open a panel at the entry, a URL, a file at a line, or nothing.
+  open: (text) => ({ kind: 'panel', panel: 'status', reveal: { id: text } })
+})
+```
+
+The panel gets `reveal` from `orca.chatLinks.onReveal(payload => …)` once it is open; a reveal that arrives before the panel's script listens is held for 15 s. Patterns may not use anchors, lookaround, backreferences, or repeat a group that holds a quantifier or an alternation, so they cannot backtrack catastrophically; at most 100 links are drawn per block of text. Chat links run where the chat's window runs plugins (the desktop app); elsewhere the text stays plain.
+
 ## 2. Load it while you work
 
 From the plugin folder, run:
