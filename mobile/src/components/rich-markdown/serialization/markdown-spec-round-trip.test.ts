@@ -193,3 +193,29 @@ it.each([
 ])('keeps the authored break in %j when saving', (markdown, saved) => {
   expect(currentMarkdown(load(markdown).scope)).toBe(saved)
 })
+
+it('preserves lazy quote paragraphs without pulling outside blocks into the quote on save', () => {
+  const cases = [
+    [
+      '> To be, or not to be,\nthat is the question.',
+      '> To be, or not to be,\n> that is the question.'
+    ],
+    [
+      '> [!WARNING]\n> Back up your data\nbefore you upgrade.',
+      '> [!WARNING]\n> Back up your data\n> before you upgrade.'
+    ],
+    ['> > Original message\nwrapped line', '> > Original message\n> > wrapped line'],
+    ['> > > a\n> b\nc', '> > > a\n> > > b\n> > > c'],
+    ['> - item one\ncontinued', '> - item one\n> continued'],
+    ['> foo\nbar\n===', '> foo\n> bar\n> &#61;=='],
+    ['> a\n2. b', '> a\n\n2. b'],
+    ['> a\n*', '> a\n\n*'],
+    ['> [foo]: /url\noutside', '> [foo]: /url\n\noutside'],
+    ['> - ```\n>   code\noutside', '> - ```\n>   code\n>   ```\n\noutside'],
+    ['> a\n#', '> a\n\n#'],
+    ['> a\n\noutside', '> a\n\noutside']
+  ] as const
+  for (const [markdown, saved] of cases) {
+    expect(currentMarkdown(load(markdown).scope), markdown).toBe(saved)
+  }
+})

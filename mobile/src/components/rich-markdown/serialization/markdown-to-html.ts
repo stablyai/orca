@@ -4,6 +4,7 @@ import { renderItemInline, renderListItems } from './markdown-list-render'
 import { HEADING_LINE, isBlockStart, isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { readIndentedCode } from './markdown-indented-code'
+import { explicitQuoteLines } from './markdown-lazy-quote-lines'
 import { literalCorruptsCodeEntity } from './markdown-quote-escape'
 import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
@@ -50,6 +51,11 @@ function resolveQuoteBlocks(probe: () => Element, quote: string[], entries: Quot
   if (entries.length === 0) {
     return '<p><br /></p>'
   }
+  const only = entries.length === 1 ? entries[0] : undefined
+  // The child already checked its source; wrapping it again only adds one quote marker per line.
+  if (only?.start === 0 && only.end === quote.length && only.html.startsWith('<blockquote>')) {
+    return only.html
+  }
   const resolved: string[] = []
   let runStart = -1
   let runEnd = -1
@@ -86,7 +92,7 @@ export function markdownToHtml(
   markdown: string,
   insideListItem = false
 ): string {
-  let lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  let lines = explicitQuoteLines(markdown.replace(/\r\n?/g, '\n'))
   // The note's final newline ends its last line; a list item's trailing blank line is content, as in CommonMark.
   if (!insideListItem && lines.length > 1 && lines.at(-1) === '') {
     lines.pop()
