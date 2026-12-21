@@ -75,7 +75,7 @@
 1 src/main/automations/external-managers/external-manager-discovery.ts
 1 src/main/automations/external-managers/scoped-external-automations.ts
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
-7 src/main/backend/backend-catalog-ipc-registration.ts # five lazy handlers from ipc/repos.ts plus Git router and Windows shell PATH setup at backend utility startup
+5 src/main/backend/backend-catalog-ipc-registration.ts # five lazy handlers from ipc/repos.ts plus Git router and Windows shell PATH setup at backend utility startup
 5 src/main/backend/backend-entry.ts
 3 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime, acquireProfileStateRuntimeAdmission and catalog Git router registration
 2 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation
@@ -618,7 +618,7 @@
 2 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
 3 src/main/ipc/worktrees/listing/detected-worktree-scan-cache.ts
-11 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
+1 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
 1 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
 1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
@@ -1336,7 +1336,7 @@
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
 4 src/main/workspace-hooks/hooks.ts
 4 src/main/workspace-hooks/issue-command-file.ts
-8 src/main/workspaces/catalog/folder-repo-git-conversion.ts
+6 src/main/workspaces/catalog/folder-repo-git-conversion.ts
 1 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts
 2 src/main/workspaces/catalog/repo-worktree-catalog-owner.ts
