@@ -11,7 +11,7 @@ export type Exec = (
   cwd?: string,
   env?: Record<string, string>,
   timeoutMs?: number
-) => Promise<{ code: number | null; stdout: string }>
+) => Promise<{ code: number | null; stdout: string; stderr?: string }>
 
 export const execProcess: Exec = async (program, args, cwd, env, timeoutMs = 120_000) => {
   const result = await runProcess({
@@ -24,7 +24,11 @@ export const execProcess: Exec = async (program, args, cwd, env, timeoutMs = 120
     killOnOutputLimit: true
   })
   const complete = !result.timedOut && !result.outputTruncated
-  return { code: complete ? result.code : null, stdout: result.stdout }
+  return {
+    code: complete ? result.code : null,
+    stdout: result.stdout,
+    stderr: result.stderr
+  }
 }
 
 export function defaultOrcaCli(platform: NodeJS.Platform = process.platform): string {

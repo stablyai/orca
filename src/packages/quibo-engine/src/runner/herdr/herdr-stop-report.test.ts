@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -55,6 +56,8 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('what a stopped Herdr run tells its 
   let root: string
   let temp: TemporaryDatabase
   let context: EngineContext
+  /** Set to make every `git push` fail with this text, after pushing this commit for real. */
+  let failingPush: { commit: string; stderr: string } | null
 
   const herdr = (agentStatus: string | null, output: string) =>
     writeFile(
@@ -70,6 +73,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('what a stopped Herdr run tells its 
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'herdr-stop-report-'))
+    failingPush = null
     const folder = join(root, 'folder')
     await mkdir(folder)
     await mkdir(join(root, 'claude', 'projects', 'any'), { recursive: true })
@@ -109,11 +113,19 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('what a stopped Herdr run tells its 
     context.approvals = createApprovalService(context)
     context.budget = createBudgetService(context)
     // Run through node, so the stub needs no shebang on Windows.
-    context.runner = createHerdrRunnerWith(context, (program, args, cwd) =>
-      program === 'herdr'
-        ? execProcess(process.execPath, [join(root, 'herdr.cjs'), ...args], cwd)
-        : execProcess(program, args, cwd)
-    )
+    context.runner = createHerdrRunnerWith(context, async (program, args, cwd) => {
+      if (program === 'herdr') {
+        return execProcess(process.execPath, [join(root, 'herdr.cjs'), ...args], cwd)
+      }
+      if (program === 'git' && args[0] === 'push' && failingPush) {
+        const { commit, stderr } = failingPush
+        const refspec = args[2].replace(/^HEAD:/, `${commit}:`)
+        const pushed = await execProcess('git', ['push', args[1], refspec], cwd)
+        expect(pushed.code).toBe(0)
+        return { code: 1, stdout: '', stderr }
+      }
+      return execProcess(program, args, cwd)
+    })
     context.dispatcher = createDispatcher(context)
   })
 
@@ -128,8 +140,8 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('what a stopped Herdr run tells its 
   const transcript = (...lines: string[]) =>
     writeFile(join(root, 'claude', 'projects', 'any', 'session-1.jsonl'), lines.join('\n'))
 
-  const launch = async () => {
-    const ticket = await context.tickets.create(owner, { projectId: 'p', title: 'T' })
+  const launch = async (projectId = 'p') => {
+    const ticket = await context.tickets.create(owner, { projectId, title: 'T' })
     await context.dispatcher.launch(owner, ticket.id)
     return ticket.id
   }
@@ -192,5 +204,62 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('what a stopped Herdr run tells its 
         'Last output:\n\n    Do you want to proceed?'
       ].join('\n\n')
     )
+  })
+
+  describe('when git push fails', () => {
+    beforeEach(async () => {
+      const repo = join(root, 'repo')
+      const remote = join(root, 'remote.git')
+      const git = (...args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'pipe' })
+      git('init', '--bare', '-b', 'main', remote)
+      git('init', '-b', 'main', repo)
+      const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid']
+      for (const message of ['first', 'second']) {
+        git('-C', repo, ...identity, 'commit', '--allow-empty', '-m', message)
+      }
+      git('-C', repo, 'remote', 'add', 'origin', remote)
+      git('-C', repo, 'push', 'origin', 'main')
+      await temp.db.query("INSERT INTO projects (id, name, repo) VALUES ('r', 'R', $1)", [repo])
+      await transcript(says({ type: 'text', text: 'All built' }))
+      await herdr('done', '')
+    })
+
+    it('counts the work as delivered when the remote branch already has it', async () => {
+      failingPush = { commit: 'HEAD', stderr: 'error: the hook failed' }
+      const ticketId = await launch('r')
+      await vi.waitFor(
+        async () => expect((await context.tickets.get(owner, ticketId)).status).toBe('done'),
+        { timeout: 15_000 }
+      )
+      const comments = await context.tickets.comments(owner, ticketId)
+      expect(comments.map((comment) => comment.body)).toEqual(['All built'])
+    })
+
+    it('gives the cleaned git error when the remote branch has something else', async () => {
+      failingPush = {
+        commit: 'HEAD~1',
+        stderr: [
+          'remote: hint for password=hunter2',
+          ' ! [rejected] HEAD -> ticket (non-fast-forward)',
+          "error: failed to push some refs to 'https://me:hunter2@example.invalid/app.git'"
+        ].join('\n')
+      }
+      const ticketId = await launch('r')
+      expect(await report(ticketId)).toBe(
+        [
+          'The run stopped: the ticket branch could not be pushed',
+          [
+            'Error output:\n',
+            '    remote: hint for password=[redacted]',
+            '     ! [rejected] HEAD -> ticket (non-fast-forward)',
+            "    error: failed to push some refs to 'https://[redacted]@example.invalid/app.git'"
+          ].join('\n'),
+          'Last agent message:\n\nAll built'
+        ].join('\n\n')
+      )
+      expect((await context.tickets.get(owner, ticketId)).reason).toBe(
+        'the ticket branch could not be pushed'
+      )
+    })
   })
 })

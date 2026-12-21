@@ -13,7 +13,8 @@ export const DEFAULT_GENERATE_SCRIPTS = ['generate:quibo-factory-core']
 export type PullRequestRef = { number: number; url: string }
 
 export type Delivery = {
-  pushed: boolean
+  /** What git printed when the branch could not be pushed; null once it is on the remote. */
+  pushError: string | null
   pullRequest: PullRequestRef | null
   /** Things a person should know about, in the order they happened. */
   notes: string[]
@@ -58,15 +59,16 @@ export async function deliverBranch(exec: Exec, input: DeliveryInput): Promise<D
   }
   await regenerate(exec, input, notes)
 
-  if (!(await pushBranch(exec, workspacePath, remote, branch))) {
-    return { pushed: false, pullRequest: null, notes }
+  const pushError = await pushBranch(exec, workspacePath, remote, branch)
+  if (pushError !== null) {
+    return { pushError, pullRequest: null, notes }
   }
   const ahead = await git('rev-list', '--count', `${upstream}..HEAD`)
   if (fetched !== 0 || ahead.code !== 0 || ahead.stdout.trim() === '0') {
-    return { pushed: true, pullRequest: null, notes }
+    return { pushError, pullRequest: null, notes }
   }
   const pullRequest = await openPullRequest(exec, input, notes)
-  return { pushed: true, pullRequest, notes }
+  return { pushError, pullRequest, notes }
 }
 
 async function regenerate(exec: Exec, input: DeliveryInput, notes: string[]): Promise<void> {
@@ -212,9 +214,16 @@ export async function deliverRun(
     title: pullRequestTitle(input.ticket),
     summary
   })
-  return delivery.pushed
-    ? { kind: 'done', cost, summary: summaryWithDelivery(summary, delivery) }
-    : { kind: 'blocked', cost, reason: 'the ticket branch could not be pushed', message: summary }
+  if (delivery.pushError === null) {
+    return { kind: 'done', cost, summary: summaryWithDelivery(summary, delivery) }
+  }
+  return {
+    kind: 'blocked',
+    cost,
+    reason: 'the ticket branch could not be pushed',
+    message: summary,
+    errorOutput: delivery.pushError
+  }
 }
 
 /** Finished work that stays local, because pushing needs a claim this engine can prove. */

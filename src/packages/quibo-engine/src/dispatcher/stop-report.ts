@@ -44,12 +44,14 @@ export function stopReport(
 ): { reason: string; comment: string } {
   const question = outcome.kind === 'blocked' ? clean(outcome.question ?? '', MESSAGE_CHARS) : ''
   const message = clean(outcome.message ?? '', MESSAGE_CHARS)
+  const error = outcome.kind === 'blocked' ? lastLines(outcome.errorOutput ?? '') : ''
   const tail = lastLines(output ?? '')
   const reason = reasonLine(question || outcome.reason) || 'The run stopped without saying why'
   const sections = [
     question
       ? `The agent needs input:\n\n${question}`
       : `The run stopped: ${clean(outcome.reason, MESSAGE_CHARS) || reason}`,
+    ...(error ? [`Error output:\n\n${indented(error)}`] : []),
     ...(message && message !== question ? [`Last agent message:\n\n${message}`] : []),
     ...(tail ? [`Last output:\n\n${indented(tail)}`] : [])
   ]

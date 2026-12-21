@@ -39,14 +39,39 @@ export async function unsavedWork(
   }
 }
 
+/** Null once the remote branch has HEAD; otherwise everything the failed push printed. */
 export async function pushBranch(
   exec: Exec,
   workspacePath: string,
   remote: string,
   branch: string
+): Promise<string | null> {
+  const ref = `refs/heads/${branch}`
+  const push = await exec('git', ['push', remote, `HEAD:${ref}`], workspacePath)
+  if (push.code === 0 || (await remoteHasHead(exec, workspacePath, remote, ref))) {
+    return null
+  }
+  const printed = [push.stdout, push.stderr ?? '']
+  if (push.code === null) {
+    printed.push('git push did not finish: it timed out, was killed or printed too much')
+  }
+  return printed.filter((text) => text.trim()).join('\n') || `git push failed (exit ${push.code})`
+}
+
+/** A push can fail after the remote took it, or when the agent had already pushed. */
+async function remoteHasHead(
+  exec: Exec,
+  workspacePath: string,
+  remote: string,
+  ref: string
 ): Promise<boolean> {
-  const push = await exec('git', ['push', remote, `HEAD:refs/heads/${branch}`], workspacePath)
-  return push.code === 0
+  const head = await exec('git', ['rev-parse', '--verify', 'HEAD'], workspacePath)
+  const listed = await exec('git', ['ls-remote', remote, ref], workspacePath)
+  if (head.code !== 0 || listed.code !== 0) {
+    return false
+  }
+  // ls-remote matches the end of a ref, so other refs can be listed too.
+  return listed.stdout.split(/\r?\n/).includes(`${head.stdout.trim()}\t${ref}`)
 }
 
 /** The ref a ticket's earlier work lives on, local first, so a relaunch can continue it. */

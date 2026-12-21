@@ -30,7 +30,15 @@ export type SessionInspection = {
 export type RunOutcome =
   | { kind: 'done'; cost: number; summary: string }
   /** `question` is what the agent asks its owner; without one, `reason` says what blocked it. */
-  | { kind: 'blocked'; cost: number; reason: string; question?: string; message?: string }
+  | {
+      kind: 'blocked'
+      cost: number
+      reason: string
+      question?: string
+      message?: string
+      /** What the command that blocked it printed, uncleaned. */
+      errorOutput?: string
+    }
   | { kind: 'crash'; cost: number; reason: string; message?: string }
   /** The runner's account is out of subscription usage. Null reset when it did not say. */
   | {
