@@ -14,6 +14,7 @@ import type { WorkspaceSource } from '../../../../../shared/workspace/creation/w
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
 import {
+  currentWindowBotClaims,
   currentWindowProjectClaim,
   currentWindowWorkspaceClaims,
   isSecondarySidebarWindow,
@@ -100,12 +101,22 @@ export function buildWorkspaceWindowComposerModalData(
     return null
   }
   const claims = currentWindowWorkspaceClaims()
-  const activeKey =
-    getActiveSidebarWorkspaceId(state.activeWorkspaceKey ?? null, state.activeWorktreeId ?? null) ??
-    claims[0]?.workspaceKey ??
-    null
+  const botClaims = currentWindowBotClaims()
+  const rawActiveKey = getActiveSidebarWorkspaceId(
+    state.activeWorkspaceKey ?? null,
+    state.activeWorktreeId ?? null
+  )
+  const rawActiveHostId = normalizeExecutionHostId(state.activeWorkspaceExecutionHostId ?? null)
+  const activeIsBotHome =
+    rawActiveKey !== null &&
+    botClaims.some(
+      (claim) =>
+        claim.homeWorkspaceKey === rawActiveKey &&
+        (!rawActiveHostId || claim.hostId === rawActiveHostId)
+    )
+  const activeKey = (!activeIsBotHome ? rawActiveKey : null) ?? claims[0]?.workspaceKey ?? null
   const activeHostId =
-    normalizeExecutionHostId(state.activeWorkspaceExecutionHostId ?? null) ??
+    (!activeIsBotHome ? rawActiveHostId : null) ??
     claims.find((claim) => claim.workspaceKey === activeKey)?.hostId ??
     claims[0]?.hostId ??
     null
@@ -122,7 +133,8 @@ export function buildWorkspaceWindowComposerModalData(
         return { initialProjectGroupId: folder.projectGroupId, telemetrySource }
       }
     }
-    const repoId = getRepoIdFromWorktreeId(activeKey) ?? state.activeRepoId ?? null
+    const repoId =
+      getRepoIdFromWorktreeId(activeKey) ?? (activeIsBotHome ? null : state.activeRepoId) ?? null
     if (repoId) {
       const repo =
         (activeHostId
