@@ -183,7 +183,7 @@ function* inspectGitRepoForRegistrationCommands(
         rootPath = rootPathFromMarker(path)
       }
     } catch (error) {
-      console.warn('[isGitRepo] git rev-parse --show-toplevel failed; using .git marker root', {
+      console.warn('[isGitRepo] git could not resolve the repo root; using .git marker root', {
         path,
         error: extractExecError(error).stderr
       })
