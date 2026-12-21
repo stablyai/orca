@@ -7,7 +7,6 @@ import type {
 } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
   AntigravitySummaryTitlesRequest,
-  MarkdownReadArgs,
   AntigravitySummaryWorkspacesRequest,
   OpenCodeForkCoverageRequest,
   OpenCodeNativeChatReadRequest,
@@ -200,7 +199,10 @@ export class OpenCodeSqliteWorkerClient {
     }
   }
 
-  async conversationMarkdown(args: MarkdownReadArgs, signal?: AbortSignal): Promise<string> {
+  async conversationMarkdown(
+    args: Parameters<typeof markdownReadRequest>[0],
+    signal?: AbortSignal
+  ): Promise<string> {
     const timeoutMs = this.requestTimeoutMs ?? CAPTURE_TIMEOUT_MS
     const response = await this.exports.dispatch(
       (id) => markdownReadRequest(args, id, timeoutMs),

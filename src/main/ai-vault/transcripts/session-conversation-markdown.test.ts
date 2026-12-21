@@ -1,8 +1,9 @@
-import { appendFile, copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { appendFile, copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { verifiedCodexHistorySources } from '../../native-chat/transcript-history/codex/codex-rollout-history-source'
 import { readCodexMarkdownTurns } from './codex-markdown-turns'
+import { readCodexConversationMarkdown } from './codex-conversation-markdown'
 import { importedOpenCodeTail } from './imported-opencode-tail'
 import { parseAgentSessionFile } from '../parsing/session-scanner-agent-parser'
 import { afterEach, it, expect } from 'vitest'
@@ -109,6 +110,13 @@ it('uses OpenCode2 sequence order through a revert and refuses corrupt active me
       CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, data TEXT, time_updated INTEGER);
       INSERT INTO session_part VALUES ('end','opencode2-session',1,'{',1)`)
     expect(read).toThrow('The full conversation is unavailable.')
+    db.exec(`UPDATE session_part SET ordinal = 7;
+      INSERT INTO session_part VALUES ('end','opencode2-session',3,'{"id":"keep","type":"text","text":"retained"}',1),
+        ('end','opencode2-session',5,'{"id":"boundary","type":"text","text":"discarded"}',1);
+      UPDATE session_v2 SET revert = '{"messageID":"end","partID":"boundary"}'`)
+    expect(read()).toBe('## User\n\nOpenCode 2 title\n\n## Assistant\n\nretained')
+    db.exec('UPDATE session_part SET ordinal = 4 WHERE ordinal = 7')
+    expect(read).toThrow('The full conversation is unavailable.')
   } finally {
     db.close()
   }
@@ -214,16 +222,17 @@ it('rejects a competing archived Codex ancestor and changes to a pinned prefix',
   )
   const sources = await verifiedCodexHistorySources(child.filePath, [sessions])
   const source = { agent: 'codex' as const, filePath: parent.filePath }
-  await expect(
-    readSessionConversationMarkdown(source, [sessions], child.filePath)
-  ).resolves.toContain('last answer')
-  await expect(
-    readSessionConversationMarkdown(
-      source,
-      [sessions],
-      join(sessions, 'different-date', basename(child.filePath))
-    )
-  ).rejects.toThrow()
+  const readIndexed = (suffix: string) =>
+    readCodexConversationMarkdown(source.filePath, [sessions], {
+      sessionsRoot: sessions,
+      read: async () => ({ status: 'found', suffix })
+    })
+  await expect(readIndexed(basename(child.filePath))).resolves.toContain('last answer')
+  // A directory alias would make realpath of the index-derived name equal the admitted rollout.
+  await symlink(sessions, join(sessions, 'different-date'), 'junction')
+  await expect(readIndexed(join('different-date', basename(child.filePath)))).rejects.toThrow(
+    'The full conversation is unavailable.'
+  )
   await readCodexMarkdownTurns(child.filePath, [sessions], sources)
   await sources.verify()
   const twin = join(archive, basename(parent.filePath))

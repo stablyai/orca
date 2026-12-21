@@ -51,6 +51,16 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
           value.beforeMessageRowId >= 0))
     )
   }
+  if (value.kind === 'codex-conversation-markdown') {
+    return (
+      'sessionsRoot' in value &&
+      typeof value.sessionsRoot === 'string' &&
+      'filePath' in value &&
+      typeof value.filePath === 'string' &&
+      'sessionId' in value &&
+      typeof value.sessionId === 'string'
+    )
+  }
   if (value.kind === 'stored-session-ids') {
     return (
       'dbPath' in value &&
@@ -131,6 +141,7 @@ if (!isMainThread) {
       try {
         if (
           (request.kind === 'conversation-markdown' ||
+            request.kind === 'codex-conversation-markdown' ||
             request.kind === 'imported-conversation-markdown') &&
           response.ok &&
           typeof response.value === 'string'

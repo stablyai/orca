@@ -108,7 +108,14 @@ function openCode2Turns(db: SyncDatabase, id: string): ConversationMarkdownTurn[
     if (revert?.messageId === row.id && !revert.partId) {
       return turns
     }
-    const [message] = withOpenCode2SessionParts(db, id, [row], undefined, incompleteConversation)
+    const [message] = withOpenCode2SessionParts(
+      db,
+      id,
+      [row],
+      undefined,
+      incompleteConversation,
+      revert
+    )
     if (revert?.messageId === row.id && revert.partId) {
       const data = parseJsonObject(message.data)
       if (!Array.isArray(data?.content)) {

@@ -8,7 +8,14 @@ import { readSessionConversationMarkdown } from './session-conversation-markdown
 import { wakeNativeChatTranscriptDistro } from '../../native-chat/transcript-discovery/native-chat-open-wake'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { readCodexGoneRunRolloutFromWorker } from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
+import { wslUncPathToLinux } from '../../../shared/file-access/wsl-paths'
+import { readCodexConversationMarkdown } from './codex-conversation-markdown'
+import { prepareOpenCodeWslReaders } from '../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation'
+import {
+  mergeOpenCodeWslReaders,
+  openCodeWslClient
+} from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
 import { incompleteConversation } from './conversation-markdown-sink'
 
 export async function exportHistoryConversationMarkdown(
@@ -33,30 +40,47 @@ export async function exportHistoryConversationMarkdown(
       throw new Error('The Codex session store is unavailable.')
     }
     const home = row.codexHome
-    if (home && !wslDistroForPath(row.filePath)) {
-      const readIndex = () =>
-        readCodexGoneRunRolloutFromWorker(
-          home,
-          process.env.CODEX_SQLITE_HOME ?? null,
-          row.sessionId
+    const owner = wslDistroForPath(row.filePath)
+    if (owner) {
+      const filePath = wslUncPathToLinux(row.filePath, owner)!
+      const guestHome = home && wslUncPathToLinux(home, owner)
+      const matches = roots
+        .map((root) => wslUncPathToLinux(root, owner))
+        .filter(
+          (root) =>
+            root &&
+            posix.basename(root) === 'sessions' &&
+            (!home || posix.dirname(root) === guestHome) &&
+            [root, posix.join(posix.dirname(root), 'archived_sessions')].some((store) =>
+              filePath.startsWith(`${store}/`)
+            )
         )
-      const index = await readIndex()
-      if (index.status === 'unavailable') {
-        throw new Error('The current Codex rollout is unavailable.')
-      }
-      const markdown = await readSessionConversationMarkdown(
-        row,
-        roots,
-        index.status === 'found' ? join(home, 'sessions', index.suffix) : undefined
-      )
-      const after = await readIndex()
-      if (
-        after.status !== index.status ||
-        (after.status === 'found' && index.status === 'found' && after.suffix !== index.suffix)
-      ) {
+      const [sessionsRoot] = matches
+      if (matches.length !== 1 || !sessionsRoot || filePath !== posix.normalize(filePath)) {
         return incompleteConversation()
       }
-      return markdown
+      // The guest reader uses Linux account containment and the guest's own thread index.
+      mergeOpenCodeWslReaders(
+        await prepareOpenCodeWslReaders([...options.wslHomeDirs, row.filePath], [row.filePath])
+      )
+      const client = await openCodeWslClient(owner, row.filePath)
+      return client.conversationMarkdown({
+        kind: 'codex-conversation-markdown',
+        sessionsRoot,
+        filePath,
+        sessionId: row.sessionId
+      })
+    }
+    if (home) {
+      return readCodexConversationMarkdown(row.filePath, roots, {
+        sessionsRoot: join(home, 'sessions'),
+        read: () =>
+          readCodexGoneRunRolloutFromWorker(
+            home,
+            process.env.CODEX_SQLITE_HOME ?? null,
+            row.sessionId
+          )
+      })
     }
     return readSessionConversationMarkdown(row, roots)
   }

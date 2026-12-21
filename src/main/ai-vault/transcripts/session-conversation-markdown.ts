@@ -1,9 +1,5 @@
 import { createInterface } from 'node:readline'
-import { realpath } from 'node:fs/promises'
-import {
-  codexPhysicalRolloutId,
-  verifiedCodexHistorySources
-} from '../../native-chat/transcript-history/codex/codex-rollout-history-source'
+import { readCodexConversationMarkdown } from './codex-conversation-markdown'
 import { geminiSessionContext } from '../scanners/gemini/session-scanner-gemini-parsers'
 import { sessionIdFromFileName } from '../parsing/session-scanner-accumulator'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -24,7 +20,6 @@ import {
   isClaudeInjectedUserMessage
 } from '../../claude/structured/journal/claude-internal-message-content'
 import { decodeClaudeTranscriptRecord } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
-import { readCodexMarkdownTurns } from './codex-markdown-turns'
 import { isKnownHarnessInjectedUserTurnText } from '../../../shared/agent-session/journal/harness-injected-user-turns'
 import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import {
@@ -227,8 +222,7 @@ async function readProviderTurns({
 
 export async function readSessionConversationMarkdown(
   args: SessionSource,
-  codexRoots?: readonly string[],
-  indexedRolloutPath?: string
+  codexRoots?: readonly string[]
 ): Promise<string> {
   const { agent, sessionId, filePath } = args
   if (isAiVaultDatabaseAgent(agent) || agent === 'devin') {
@@ -253,22 +247,7 @@ export async function readSessionConversationMarkdown(
     return formatConversationMarkdown(await readClaudeMarkdownTurns(filePath))
   }
   if (agent === 'codex') {
-    const sources = codexRoots && (await verifiedCodexHistorySources(filePath, codexRoots))
-    let path = sources?.path ?? filePath
-    if (indexedRolloutPath) {
-      const id = codexPhysicalRolloutId(indexedRolloutPath)
-      if (!id || !sources) {
-        return incompleteConversation()
-      }
-      path = await sources.resolve(id)
-      const expected = path.endsWith('.zst') ? `${indexedRolloutPath}.zst` : indexedRolloutPath
-      if ((await realpath(expected)) !== path) {
-        return incompleteConversation()
-      }
-    }
-    const turns = await readCodexMarkdownTurns(path, codexRoots, sources && { ...sources, path })
-    await sources?.verify()
-    return formatConversationMarkdown(turns)
+    return readCodexConversationMarkdown(filePath, codexRoots)
   }
   if (agent === 'gemini' && filePath.endsWith('.jsonl')) {
     return formatConversationMarkdown(await readGeminiJsonlTurns(args))

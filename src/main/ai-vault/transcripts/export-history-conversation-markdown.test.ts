@@ -1,9 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { mkdtemp, mkdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
+import { writeCodexHistoryFixture } from '../../native-chat/agent-session-journal/history-import/codex-history-test-fixture'
+import { handleOpenCodeSqliteRequest } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-dispatch'
+import type { CodexMarkdownReadArgs } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-protocol'
 import { aiVaultSessionAt } from '../../../shared/ai-vault/session-display/ai-vault-session-test-fixture'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import {
   listAiVaultSessions,
+  invalidateAiVaultSessionListCache,
   resetAiVaultSessionListCacheForTests
 } from '../listing/cached-session-list'
 import { exportHistoryConversationMarkdown } from './export-history-conversation-markdown'
@@ -16,9 +23,15 @@ vi.mock('../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', () => ({
 const home = String.raw`\\wsl.localhost\Ubuntu\home\me`
 let running = true
 let pages: AiVaultSession[] = []
+let finishScan: (() => Promise<void>) | undefined
+let account: string | undefined
+let guestHome = home
 vi.mock('../discovery/ai-vault-scan-roots', () => ({
   resetAiVaultSessionSourcesForTests() {},
-  localAiVaultScanRoots: async () => ({ wslHomeDirs: [home] }),
+  localAiVaultScanRoots: async () => ({
+    codexSessionsDir: account && join(account, 'sessions'),
+    wslHomeDirs: [guestHome, home.replace('Ubuntu', 'Debian')]
+  }),
   resolveLocalAiVaultScanRoots: async () => ({
     roots: { wslHomeDirs: [...(running ? [home] : []), home.replace('Ubuntu', 'Debian')] },
     wslConfirmed: true
@@ -27,11 +40,11 @@ vi.mock('../discovery/ai-vault-scan-roots', () => ({
 vi.mock('../scan-service/session-scanner-background', () => ({
   clearAiVaultBackgroundRestartCircuit() {},
   resetAiVaultScannerBackgroundForTests() {},
-  scanAiVaultSessionsInBackground: async () => ({
-    sessions: pages.filter((row) => running || !row.filePath.includes('Ubuntu')),
-    scannedAt: '',
-    issues: []
-  })
+  scanAiVaultSessionsInBackground: async () => {
+    const sessions = pages.filter((row) => running || !row.filePath.includes('Ubuntu'))
+    await finishScan?.()
+    return { sessions, scannedAt: '', issues: [] }
+  }
 }))
 vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async (original) => ({
   ...(await original<object>()),
@@ -44,30 +57,120 @@ vi.mock('../../native-chat/transcript-discovery/native-chat-open-wake', () => ({
     }
   }
 }))
-vi.mock('./session-conversation-markdown', () => ({
-  readSessionConversationMarkdown: async (row: AiVaultSession) => row.filePath
+vi.mock(
+  '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client',
+  async (original) => ({
+    ...(await original<object>()),
+    openCodeWslClient: async (distro: string) => ({
+      conversationMarkdown: async (args: CodexMarkdownReadArgs) => {
+        if (guestHome === home) {
+          return toWindowsWslUncPath(args.filePath, distro)
+        }
+        const result = await handleOpenCodeSqliteRequest({ ...args, id: 1 })
+        if (!result.ok) {
+          throw new Error(result.error)
+        }
+        return result.value
+      }
+    })
+  })
+)
+vi.mock('../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation', () => ({
+  prepareOpenCodeWslReaders: async () => []
 }))
 
-afterEach(() => {
+afterEach(async () => {
   resetAiVaultSessionListCacheForTests()
   vi.useRealTimers()
+  finishScan = undefined
+  running = true
+  guestHome = home
+  if (account) {
+    await rm(account, { recursive: true, force: true })
+  }
+  account = undefined
 })
 
 it('refuses an indexed Codex export when the native thread moves during the read', async () => {
+  account = await mkdtemp(join(tmpdir(), 'orca-md-account-'))
+  const sessions = join(account, 'sessions')
+  await mkdir(sessions)
+  const sessionId = '01a17c81-30d1-72f0-b84e-002ddfe6fd47'
+  const { filePath } = await writeCodexHistoryFixture(sessions, sessionId, ['native'])
   const row = {
     ...aiVaultSessionAt('/repo'),
     agent: 'codex' as const,
-    codexHome: '/account',
-    filePath: '/account/sessions/thread.jsonl'
+    codexHome: account,
+    filePath,
+    sessionId
   }
   pages = [row]
   vi.mocked(readCodexGoneRunRolloutFromWorker)
-    .mockResolvedValueOnce({ status: 'found', suffix: '2026/12/01/first.jsonl' })
+    .mockResolvedValueOnce({ status: 'found', suffix: basename(filePath) })
     .mockResolvedValueOnce({ status: 'found', suffix: '2026/12/02/next.jsonl' })
   await expect(exportHistoryConversationMarkdown(row)).rejects.toThrow(
     'The full conversation is unavailable.'
   )
 })
+
+it('does not restore WSL wake permission when a scan finishes after deletion', async () => {
+  const row = { ...aiVaultSessionAt('/repo'), filePath: `${home}\\deleted.jsonl` }
+  pages = [row]
+  await listAiVaultSessions()
+  const captured = Promise.withResolvers<void>(),
+    release = Promise.withResolvers<void>()
+  finishScan = () => {
+    captured.resolve()
+    return release.promise
+  }
+  const late = listAiVaultSessions({ force: true })
+  await captured.promise
+  invalidateAiVaultSessionListCache()
+  pages = []
+  running = false
+  release.resolve()
+  expect((await late).sessions).toContainEqual(row)
+  await expect(exportHistoryConversationMarkdown(row)).rejects.toThrow('unavailable')
+  expect(running).toBe(false)
+})
+
+it.skipIf(process.platform === 'win32')(
+  'exports a Windows UNC row through the owning guest reader with its inherited prefix',
+  async () => {
+    account = await mkdtemp(join(tmpdir(), 'orca-md-guest-'))
+    guestHome = toWindowsWslUncPath(account, 'Ubuntu')
+    const sessions = join(account, '.codex', 'sessions')
+    await mkdir(sessions, { recursive: true })
+    const sessionId = '01a17c81-30d1-72f0-b84e-002ddfe6fd47'
+    const parent = await writeCodexHistoryFixture(
+      sessions,
+      '01a17c7f-6f58-7a73-b87a-a8702ff2da17',
+      ['first']
+    )
+    const child = await writeCodexHistoryFixture(sessions, sessionId, ['last'], parent.position)
+    const row = {
+      ...aiVaultSessionAt('/repo'),
+      agent: 'codex' as const,
+      sessionId,
+      filePath: toWindowsWslUncPath(child.filePath, 'Ubuntu'),
+      codexHome: toWindowsWslUncPath(join(account, '.codex'), 'Ubuntu')
+    }
+    pages = [row]
+    expect(await exportHistoryConversationMarkdown(row)).toBe(
+      '## User\n\nfirst\n\n## Assistant\n\nfirst answer\n\n## User\n\nlast\n\n## Assistant\n\nlast answer'
+    )
+    await writeCodexHistoryFixture(
+      sessions,
+      '01a23f6f-9eb9-7cc3-b286-eeb08a45e5fb',
+      ['competing'],
+      undefined,
+      sessionId
+    )
+    await expect(exportHistoryConversationMarkdown(row)).rejects.toThrow('ambiguous')
+    guestHome = guestHome.replace('Ubuntu', 'Fedora')
+    await expect(exportHistoryConversationMarkdown(row)).rejects.toThrow('unavailable')
+  }
+)
 
 it('reads the latest page from a fresh scan after waking the exact displayed WSL row', async () => {
   vi.useFakeTimers()

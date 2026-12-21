@@ -137,42 +137,44 @@ export async function listAiVaultSessions(
         scanSignal,
         scanProgressWithAliases
       )
+      const snapshot = { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId }
+      // An old waiter can receive its snapshot, but cannot restore a deleted row's wake permission.
+      if (
+        scanSignal.aborted ||
+        startGeneration !== cacheGeneration ||
+        startForcedRefresh !== forcedRefreshEpoch
+      ) {
+        return snapshot
+      }
       const result = carryOverUnconfirmedWslSessions(
         key,
-        { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
+        snapshot,
         wslConfirmed,
         roots.wslHomeDirs ?? []
       )
-      // Return pre-invalidation results to their caller, but never repopulate the cache with them.
       const preparingWslReader =
         result.wslReaderPreparing === true ||
         result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
+      const current = cachedLists.get(key)
       if (
-        !scanSignal.aborted &&
-        startGeneration === cacheGeneration &&
-        startForcedRefresh === forcedRefreshEpoch
+        args?.force === true ||
+        !current ||
+        current.expiresAt <= Date.now() ||
+        !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths)
       ) {
-        const current = cachedLists.get(key)
-        if (
-          args?.force === true ||
-          !current ||
-          current.expiresAt <= Date.now() ||
-          !aiVaultCachedDepthServes(current.depth, depth, args?.scopePaths)
-        ) {
-          // A forced refresh supersedes every list: an older one for another scope (the
-          // scope-only view a full list also serves) must not be served after it.
-          if (args?.force === true) {
-            forgetAllCachedLists()
-            forcedRefreshEpoch++
-          }
-          if (!preparingWslReader) {
-            rememberCachedList({
-              key,
-              depth,
-              result,
-              expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
-            })
-          }
+        // A forced refresh supersedes every list: an older one for another scope (the
+        // scope-only view a full list also serves) must not be served after it.
+        if (args?.force === true) {
+          forgetAllCachedLists()
+          forcedRefreshEpoch++
+        }
+        if (!preparingWslReader) {
+          rememberCachedList({
+            key,
+            depth,
+            result,
+            expiresAt: Date.now() + AI_VAULT_CACHE_TTL_MS
+          })
         }
       }
       return result

@@ -27,11 +27,21 @@ export type MarkdownReadArgs = {
   imported?: ImportedOpenCodePrefix
 }
 
+export type CodexMarkdownReadArgs = {
+  kind: 'codex-conversation-markdown'
+  sessionsRoot: string
+  filePath: string
+  sessionId: string
+}
+
 export function markdownReadRequest(
-  args: MarkdownReadArgs,
+  args: MarkdownReadArgs | CodexMarkdownReadArgs,
   id: number,
   timeoutMs: number
 ): OpenCodeSqliteWorkerRequest {
+  if ('kind' in args) {
+    return { ...args, id, timeoutMs }
+  }
   const base = { ...args, id, timeoutMs, platform: process.platform }
   return args.imported
     ? { ...base, kind: 'imported-conversation-markdown', imported: args.imported }
@@ -127,6 +137,7 @@ export type OpenCodeSqliteWorkerRequest = (
   | OpenCodeSqliteListRequest
   | OpenCodeSqliteParseRequest
   | OpenCodeSqliteCaptureRequest
+  | (CodexMarkdownReadArgs & { id: number })
   | (Omit<OpenCodeSqliteCaptureRequest, 'kind'> & { kind: 'conversation-markdown' })
   | (Omit<OpenCodeSqliteCaptureRequest, 'kind'> & {
       kind: 'imported-conversation-markdown'

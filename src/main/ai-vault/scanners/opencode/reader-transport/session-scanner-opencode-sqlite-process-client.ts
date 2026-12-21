@@ -109,6 +109,7 @@ function createProcessTransport(options: OpenCodeSqliteProcessOptions): WorkerRe
         typeof request === 'object' &&
         'kind' in request &&
         (request.kind === 'conversation-markdown' ||
+          request.kind === 'codex-conversation-markdown' ||
           request.kind === 'imported-conversation-markdown') &&
         'id' in request
       ) {

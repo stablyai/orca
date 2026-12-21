@@ -8,6 +8,7 @@ import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-si
 import { openCodeTranscriptPageLimit } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-transcript-page-limit'
 import type { SessionFileCandidate } from '../../../session-scanner-types'
 import type {
+  MarkdownReadArgs,
   OpenCodeNativeChatReadRequest,
   OpenCodeSqliteCaptureValue
 } from './session-scanner-opencode-sqlite-worker-protocol'
@@ -278,7 +279,7 @@ async function openCodeClientForDb(dbPath: string, signal?: AbortSignal) {
 }
 
 export async function readSqliteConversationMarkdownForHost(
-  args: Parameters<OpenCodeSqliteWorkerClient['conversationMarkdown']>[0],
+  args: MarkdownReadArgs,
   signal?: AbortSignal
 ) {
   const { client, readerDbPath } = await openCodeClientForDb(args.dbPath, signal)

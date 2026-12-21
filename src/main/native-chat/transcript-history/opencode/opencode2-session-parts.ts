@@ -33,7 +33,8 @@ export function withOpenCode2SessionParts<T extends OpenCode2MessageRow | null>(
   sessionId: string,
   rows: readonly T[],
   maxDataBytes?: number,
-  onInvalid?: () => void
+  onInvalid?: () => void,
+  revert?: { messageId: string; partId?: string } | null
 ): T[] {
   const records = new Map<string, Record<string, unknown>>()
   for (const row of rows) {
@@ -60,11 +61,16 @@ export function withOpenCode2SessionParts<T extends OpenCode2MessageRow | null>(
     const statement = db.prepare(`SELECT message_id, ${partData} FROM session_part
       WHERE session_id = ? AND message_id IN (${batch.map(() => '?').join(',')})
       ORDER BY message_id, ordinal`)
+    let revertedMessage: string | undefined
     for (const value of statement.iterate(sessionId, ...batch)) {
       const row = asRecord(value)
       const messageId = row?.message_id
       const data = row?.data
-      if (typeof messageId !== 'string' || parts.get(messageId) === null) {
+      if (
+        typeof messageId !== 'string' ||
+        messageId === revertedMessage ||
+        parts.get(messageId) === null
+      ) {
         continue
       }
       const size =
@@ -80,6 +86,10 @@ export function withOpenCode2SessionParts<T extends OpenCode2MessageRow | null>(
         const list = parts.get(messageId) ?? []
         list.push(part)
         parts.set(messageId, list)
+        // Rows arrive in ordinal order. Keep the boundary for the caller and skip decoding its suffix.
+        if (revert?.messageId === messageId && revert.partId && part.id === revert.partId) {
+          revertedMessage = messageId
+        }
       } else {
         onInvalid?.()
       }
