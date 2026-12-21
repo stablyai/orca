@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CLAIM_HEARTBEAT_MS,
@@ -31,7 +34,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
   let started: number
   let finishRun: (outcome: RunOutcome) => void
 
-  let hostOptions: Record<string, string | number>
+  let hostOptions: Record<string, string | number | object>
 
   beforeEach(async () => {
     hostOptions = {
@@ -105,6 +108,28 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     expect
       .poll(async () => (await context.tickets.get(owner, ticketId)).status, { timeout: 5_000 })
       .toBe(status)
+
+  it('routes a ticket with no workflow, then runs it through that workflow', async () => {
+    const org = await mkdtemp(join(tmpdir(), 'dispatcher-org-'))
+    try {
+      await mkdir(join(org, 'workflows'))
+      await writeFile(
+        join(org, 'workflows', 'bugfix.yaml'),
+        'name: bugfix\nsteps:\n  - { id: fix, role: worker }\n'
+      )
+      hostOptions.routing = { orgConfig: { org } }
+      finishRun({ kind: 'done', cost: 0, summary: '' })
+      const ticket = await context.tickets.create(owner, {
+        projectId: 'p',
+        title: 'Crash on save'
+      })
+      await dispatcher.start()
+      await reaches(ticket.id, 'done')
+      expect((await context.tickets.get(owner, ticket.id)).workflowName).toBe('bugfix')
+    } finally {
+      await rm(org, { recursive: true, force: true })
+    }
+  })
 
   it('claims nothing while the machine is out of room, and resumes after', async () => {
     hostOptions.minFreeDiskBytes = Number.MAX_SAFE_INTEGER

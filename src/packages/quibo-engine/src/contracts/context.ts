@@ -1,3 +1,4 @@
+import type { EnvironmentService } from '../environments'
 import type { ApprovalService } from './approvals'
 import type { BudgetService } from './budget'
 import type { DoctorSettingsService } from './doctor'
@@ -31,6 +32,8 @@ export type EngineContext = {
   workflows: WorkflowService
   definitions: DefinitionService
   runner: RunnerHost
+  /** Present only when a vault key is configured. */
+  environments?: EnvironmentService
   approvals: ApprovalService
   budget: BudgetService
   doctor: DoctorSettingsService

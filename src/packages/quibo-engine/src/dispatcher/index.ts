@@ -13,6 +13,7 @@ import { findHost } from './host-room'
 import { useMachineAllowance as consumeAllowance } from '../approvals'
 import { followRun, type ClaimedTicket, type InFlight } from './follow-run'
 import { SINGLE_STEP, takeBackRun } from './resume-point'
+import { routeWorkflowless, routingSchema } from './routing'
 
 const optionsSchema = z.strictObject({
   /** The machine this engine starts agents on; without it nothing runs. */
@@ -29,7 +30,9 @@ const optionsSchema = z.strictObject({
   minFreeMemoryBytes: z
     .number()
     .nonnegative()
-    .default(512 * 1024 ** 2)
+    .default(512 * 1024 ** 2),
+  /** Without it, tickets keep the workflow they were given and never get routed. */
+  routing: routingSchema.optional()
 })
 
 const PICKABLE: Ticket['status'][] = ['open', 'waiting', 'needs-approval']
@@ -62,8 +65,9 @@ export function createDispatcher(context: EngineContext): Dispatcher {
     role: 'owner'
   })
 
-  const dispatch = async (ticket: Ticket, host: Machine | undefined, machines: Machine[]) => {
+  const dispatch = async (picked: Ticket, host: Machine | undefined, machines: Machine[]) => {
     const actor = engineActor(host)
+    let ticket = picked
     // A paused run keeps its status; only queued tickets get a new reason.
     const hold = async (status: 'waiting' | 'needs-owner', reason: string) => {
       const unchanged = ticket.status === status && ticket.reason === reason
@@ -78,6 +82,15 @@ export function createDispatcher(context: EngineContext): Dispatcher {
           throw error
         }
       }
+    }
+    const { routing } = options()
+    if (routing && !ticket.workflowName) {
+      const routed = await routeWorkflowless(context, actor, ticket, routing)
+      if (routed.kind === 'held') {
+        await hold('needs-owner', routed.reason)
+        return
+      }
+      ticket = routed.ticket
     }
     let steps = SINGLE_STEP
     if (ticket.workflowName) {
