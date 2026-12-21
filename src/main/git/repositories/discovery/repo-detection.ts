@@ -1,5 +1,5 @@
 import { existsSync, statSync } from 'node:fs'
-import { basename, dirname, resolve } from 'node:path'
+import { basename, dirname, parse, resolve } from 'node:path'
 import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
 import {
   isWslUncPath,
@@ -172,7 +172,11 @@ function* inspectGitRepoForRegistrationCommands(
       } else {
         rootPath = rootPathFromMarker(path)
       }
-    } catch {
+    } catch (error) {
+      console.warn('[isGitRepo] git rev-parse --show-toplevel failed; using .git marker root', {
+        path,
+        error: extractExecError(error).stderr
+      })
       rootPath = rootPathFromMarker(path)
     }
   } else if (isRepo) {
@@ -210,10 +214,19 @@ function* readGitRepoDirectories(
 
 function rootPathFromMarker(path: string): string {
   const markerScan = scanGitMarkerSync(path)
-  if (markerScan.status === 'valid') {
-    return normalizeGitRepoRootForInputPath(path, markerScan.rootPath)
+  const rootPath =
+    markerScan.status === 'valid'
+      ? normalizeGitRepoRootForInputPath(path, markerScan.rootPath)
+      : path
+  // Why: Git reports long names, so an 8.3 root (C:\Users\RUNNER~1) never matches later long-form paths.
+  if (process.platform !== 'win32' || !rootPath.includes('~') || isWslUncPath(rootPath)) {
+    return rootPath
   }
-  return path
+  const longPath = canonicalizeGitDirPath(rootPath)
+  // realpath also unwraps subst and mapped drives; keep the drive the user picked.
+  return parse(longPath).root.toLowerCase() === parse(rootPath).root.toLowerCase()
+    ? longPath
+    : rootPath
 }
 
 function canonicalizeGitDirPath(path: string): string {
