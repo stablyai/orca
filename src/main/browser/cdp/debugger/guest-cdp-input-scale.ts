@@ -4,28 +4,23 @@ import { rendererPublicationThrottle } from '../../../window/visibility/renderer
 export class GuestCdpInputPendingError extends BrowserError {}
 const wheelFits = new WeakMap<WebContents, number>()
 export function setGuestCdpWheelFitScale(guest: WebContents, scale: number): void {
-  if (scale === 1) {
-    wheelFits.delete(guest)
-  } else {
-    wheelFits.set(guest, scale)
-  }
+  wheelFits.set(guest, scale)
 }
-type InputScale = { scale: number; confirmed: boolean; failed?: InputScale; detach?: () => void }
-const scales = new WeakMap<WebContents, InputScale>()
+type Scale = { scale: number; ready: boolean; failed?: Scale; detach?: () => void; owner?: object }
+const scales = new WeakMap<WebContents, Scale>()
 export async function submitGuestCdpInputScale<T>(
   guest: WebContents,
   scale: number,
-  send: () => Promise<T>
+  send: () => Promise<T>,
+  owner?: (isCurrent: () => boolean) => void
 ): Promise<T> {
-  let before = scales.get(guest) ?? { scale: 1, confirmed: true }
-  const attempt = { scale, confirmed: before.confirmed && before.scale === scale }
+  let before = scales.get(guest) ?? { scale: 1, ready: true }
+  const attempt = { scale, ready: before.ready && before.scale === scale, owner }
   rememberScale(guest, attempt)
   try {
+    owner?.(() => scales.get(guest)?.owner === owner)
     const result = await send()
-    attempt.confirmed = true
-    if (scales.get(guest) === attempt && scale === 1) {
-      clearGuestCdpInputScale(guest)
-    }
+    attempt.ready = true
     return result
   } catch (error) {
     Object.assign(attempt, { failed: before })
@@ -38,13 +33,11 @@ export async function submitGuestCdpInputScale<T>(
     throw error
   }
 }
-function rememberScale(guest: WebContents, state: InputScale): void {
+function rememberScale(guest: WebContents, state: Scale): void {
   clearGuestCdpInputScale(guest)
-  if (state.scale !== 1 || !state.confirmed) {
-    state.detach = (): void => clearGuestCdpInputScale(guest)
-    scales.set(guest, state)
-    guest.debugger.once('detach', state.detach)
-  }
+  state.detach = (): void => clearGuestCdpInputScale(guest)
+  scales.set(guest, state)
+  guest.debugger.once('detach', state.detach)
 }
 export function clearGuestCdpInputScale(guest: WebContents): void {
   const current = scales.get(guest)
@@ -89,7 +82,7 @@ export function prepareGuestCdpInput(
   }
   const current = !sessionId ? scales.get(guest) : undefined
   if (
-    current?.confirmed === false &&
+    current?.ready === false &&
     ('x' in params ||
       'y' in params ||
       (Array.isArray(params.touchPoints) && params.touchPoints.length > 0)) &&
@@ -118,7 +111,7 @@ export function scaleGuestCdpInput(
   }
   params = prepareGuestCdpInput(guest, method, params, sessionId)!
   const current = !sessionId ? scales.get(guest) : undefined
-  const scale = current?.confirmed ? current.scale : 1
+  const scale = current?.ready ? current.scale : 1
   const wheelFit =
     method === 'Input.dispatchMouseEvent' && params.type === 'mouseWheel'
       ? (wheelFits.get(guest) ?? 1)

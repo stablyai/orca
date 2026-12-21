@@ -127,8 +127,15 @@ export function sendGuestCdpCommand(
 }
 
 /** Trusted viewport teardown retains its cleanup path even after caller admission ends. */
-export function clearGuestViewportMetrics(guest: WebContents, deadlineAt?: number): Promise<void> {
+export function clearGuestViewportMetrics(
+  guest: WebContents,
+  deadlineAt?: number,
+  isCurrent = (): boolean => true
+): Promise<void> {
   return changeOffscreenPageViewport(guest, async () => {
+    if (!isCurrent()) {
+      return
+    }
     if (deadlineAt !== undefined && Date.now() >= deadlineAt) {
       throw new Error('Timed out while running Emulation.clearDeviceMetricsOverride.')
     }
@@ -143,7 +150,8 @@ async function submitViewportCommand<T>(
   method: string,
   params: Record<string, unknown> | undefined,
   send: () => Promise<T>,
-  sessionId?: string
+  sessionId?: string,
+  onSubmitted?: (isCurrent: () => boolean) => void
 ): Promise<T> {
   invalidateWheelRouteCache(guest, true)
   try {
@@ -157,7 +165,8 @@ async function submitViewportCommand<T>(
             : typeof params?.scale === 'number'
               ? params.scale
               : 1,
-          send
+          send,
+          onSubmitted
         )
       : await send()
   } finally {
@@ -174,7 +183,8 @@ export function sendGuestViewportMetricsCommands(
   guest: WebContents,
   metricsParams: Record<string, unknown>,
   visibleSizeParams: Record<string, unknown>,
-  deadlineAt?: number
+  deadlineAt?: number,
+  onSubmitted?: (isCurrent: () => boolean) => void
 ): Promise<void> {
   bumpGuestDeviceMetricsEpoch(guest)
   return readRemoteCliAdmittedPage(guest.id, () =>
@@ -197,7 +207,9 @@ export function sendGuestViewportMetricsCommands(
         guest,
         'Emulation.setDeviceMetricsOverride',
         metricsParams,
-        () => guest.debugger.sendCommand('Emulation.setDeviceMetricsOverride', metricsParams)
+        () => guest.debugger.sendCommand('Emulation.setDeviceMetricsOverride', metricsParams),
+        undefined,
+        onSubmitted
       )
       const visibleSizeTimeoutMs =
         deadlineAt === undefined

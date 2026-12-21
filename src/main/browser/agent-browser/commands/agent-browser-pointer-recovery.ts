@@ -14,19 +14,14 @@ export async function restoreFailedPointerInput(
     release &&
     release.buttons !== before.buttons &&
     activeRpcBrowserPagePicker() === 'person' &&
-    error instanceof GuestCdpInputPendingError &&
-    (await send(guest, 'Input.dispatchMouseEvent', {
-      ...release,
-      x: -1,
-      y: -1
-    }).then(
-      () => true,
-      () => false
-    ))
+    error instanceof GuestCdpInputPendingError
   ) {
-    Object.assign(state, { x: -1, y: -1 })
-    error.message = 'The viewport changed; the released pointer was cancelled.'
-  } else {
-    Object.assign(state, before)
+    try {
+      await send(guest, 'Input.dispatchMouseEvent', { ...release, x: -1, y: -1 })
+      Object.assign(state, { x: -1, y: -1, lastClick: null })
+      error.message = 'The viewport changed; the released pointer was cancelled.'
+      return
+    } catch {}
   }
+  Object.assign(state, before)
 }
