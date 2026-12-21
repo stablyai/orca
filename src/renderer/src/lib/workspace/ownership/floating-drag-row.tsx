@@ -69,11 +69,22 @@ function copyPageStyles(target: Document): Promise<unknown> {
   return Promise.all(loading)
 }
 
+/** Null when the copy can't be made: the drag goes on with the page's own row. */
 function openRowCopy(preview: FloatingDragRowPreview): RowCopy | null {
   const copyWindow = window.open('about:blank', FLOATING_DRAG_ROW_FRAME_NAME)
   if (!copyWindow) {
     return null
   }
+  try {
+    return fillRowCopy(copyWindow, preview)
+  } catch (error) {
+    console.warn('[floating-row] could not copy the dragged row:', error)
+    copyWindow.close()
+    return null
+  }
+}
+
+function fillRowCopy(copyWindow: Window, preview: FloatingDragRowPreview): RowCopy {
   const target = copyWindow.document
   const stylesLoaded = copyPageStyles(target)
   target.body.inert = true
