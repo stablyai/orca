@@ -295,9 +295,10 @@ export function startOffscreenPageLoad(args: {
   win: BrowserWindow
   requestedUrl: string
   freed: OffscreenFreedPage | undefined
+  httpReferrer?: Electron.Referrer
   requestedUrlByWindow: WeakMap<BrowserWindow, string>
 }): void {
-  const { win, requestedUrl, freed, requestedUrlByWindow } = args
+  const { win, requestedUrl, freed, httpReferrer, requestedUrlByWindow } = args
   const url = requestedUrl || 'about:blank'
   // A woken page comes back with its back/forward list; a failed or superseded restore still
   // left that history, so only an empty page needs the saved URL.
@@ -310,7 +311,7 @@ export function startOffscreenPageLoad(args: {
               ? undefined
               : loadOffscreenPageUrl(win, url)
           )
-      : loadOffscreenPageUrl(win, url)
+      : loadOffscreenPageUrl(win, url, httpReferrer)
   void load()
     .catch((error) => {
       console.warn(

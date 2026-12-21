@@ -9,7 +9,10 @@ import {
   isCursorLauncherExecutable,
   isVsCodeLauncherExecutable
 } from '../../shared/editor/launch/remote-ssh-editor-launcher'
-import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  expandLeadingHome,
+  resolveCliCommand
+} from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { envWithoutAppImageRuntime } from '../pty/shell-startup/appimage-terminal-env'
 import {
   getLauncherBaseName,
@@ -138,6 +141,10 @@ function resolveEditorCliCommand(
   platform: NodeJS.Platform,
   fileExists: (path: string) => boolean
 ): string {
+  const expanded = expandLeadingHome(command, platform)
+  if (expanded !== command) {
+    return expanded
+  }
   const resolved = resolveCliCommand(command, { platform })
   return resolved === command
     ? (findBundledEditorCli(command, platform, fileExists) ?? command)

@@ -1,4 +1,5 @@
 import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
+import { countScopedBreakdownSessions } from '../usage/rollups/scoped-breakdown-session-counts'
 import type {
   MuseUsageBreakdownKind,
   MuseUsageBreakdownRow,
@@ -90,22 +91,7 @@ export function buildMuseUsageBreakdownRows(
     rows.set(key, existing)
   }
 
-  for (const session of filteredSessions) {
-    const keys =
-      kind === 'model'
-        ? session.locationModelBreakdown
-            .filter((entry) => scope === 'all' || entry.worktreeId !== null)
-            .map((entry) => entry.modelKey)
-        : session.locationBreakdown
-            .filter((entry) => scope === 'all' || entry.worktreeId !== null)
-            .map((entry) => entry.locationKey)
-    for (const key of new Set(keys)) {
-      const row = rows.get(key)
-      if (row) {
-        row.sessions++
-      }
-    }
-  }
+  countScopedBreakdownSessions(rows, kind, scope, filteredSessions)
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)
 }

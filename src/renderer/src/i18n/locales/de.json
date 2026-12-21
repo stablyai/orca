@@ -386,6 +386,9 @@
       "botRemoved": "Bot gelöscht",
       "botUnavailable": "Bot konnte nicht geladen werden",
       "workspaceRemoved": "Quell-Arbeitsbereich entfernt"
+    },
+    "threadsSplit": {
+      "resize": "Höhe des Thread-Bereichs ändern"
     }
   },
   "app": {
@@ -1834,8 +1837,7 @@
         "automation": "Löschen einer Automatisierung",
         "title": "Bestätigungen",
         "running": "Schließen eines laufenden Chats oder Terminals",
-        "chat": "Löschen eines Chats",
-        "forcePush": "Erzwungener Push eines Branches"
+        "chat": "Löschen eines Chats"
       },
       "pages": {
         "folder": "Arbeitsbereichsordner",
@@ -1880,8 +1882,7 @@
           "orcaUpdates": "Orca-Updates",
           "aboutTitle": "Info",
           "nest": "verschachteln",
-          "nonOrca": "Nicht-Orca",
-          "force_push": "Push erzwingen"
+          "nonOrca": "Nicht-Orca"
         }
       },
       "cli": {
@@ -3195,6 +3196,8 @@
         "notSetUp": "Nicht eingerichtet",
         "manage": "Verwalten",
         "setUp": "Einrichten",
+        "saveFailed": "Die Anbietereinstellungen konnten nicht gespeichert werden. Versuche es erneut.",
+        "disconnectFailed": "Die Verbindung zum Anbieter konnte nicht getrennt werden. Versuche es erneut.",
         "cloudSandboxesConnect": "Cloud-Sandboxes:"
       },
       "env": {
@@ -3370,6 +3373,7 @@
           "disableTitle": "Neu starten, um Standard-Laufzeit wiederherzustellen",
           "readyTitle": "Bun-AOT-Laufzeit bereit",
           "downloadTitle": "Bun-AOT-Laufzeit wird heruntergeladen",
+          "pausedTitle": "Bun-AOT-Laufzeit pausiert",
           "disableDesc": "Orca wechselt beim Neustart zurück zur Standard-Electron-Hilfslaufzeit.",
           "readyDesc": "Starte Orca neu, um Hintergrund-Hilfsprozesse mit der kompilierten Bun-AOT-Laufzeit zu starten.",
           "downloadDesc": "Die native Bun-AOT-Hilfsdatei für dein System wird geladen. Du kannst jederzeit abbrechen, um bei der Standard-Laufzeit zu bleiben."
@@ -3382,6 +3386,10 @@
         "later": "Später neu starten",
         "escapeHatch": "Abbrechen & Standard-Laufzeit nutzen",
         "retry": "Download erneut versuchen",
+        "bundledCopy": "Mit der mitgelieferten nativen Bun-AOT-Laufzeit starten die Hintergrund-Hilfsprozesse schneller und benötigen weniger Speicher. Zum Anwenden neu starten. Deaktivieren, um wieder Electron zu verwenden.",
+        "killSwitched": "Durch eine Sicherheitsrichtlinie aus der Ferne vorübergehend pausiert. Orca verwendet die Standard-Laufzeit von Electron.",
+        "disabledAfterFailure": "Nach einem Fehler beim Start eines Hilfsprozesses für diese Version automatisch pausiert. Zum erneuten Versuch wieder aktivieren.",
+        "stayOnStandard": "Standard-Laufzeit beibehalten",
         "kw": {
           "bun": "bun",
           "aot": "aot",
@@ -3401,6 +3409,10 @@
           "bots": "bots",
           "items": "Einträge"
         }
+      },
+      "threadsView": {
+        "title": "Thread-Ansicht",
+        "description": "Agentengespräche aus allen Arbeitsbereichen in der Seitenleiste anzeigen."
       }
     },
     "recoverServer": {
@@ -5099,7 +5111,6 @@
         "ba8e329d92": "Markierung „Angesehen“ aufheben",
         "3f79ffc8b7": "Die PR-Details öffnen, um die aktuellen Prüfer anzuzeigen.",
         "5c1c973855": "Prüfer entfernen",
-        "commentTooLarge": "Der Kommentar ist zu groß, um ihn sicher zu senden.",
         "timeline": {
           "someone": "jemand",
           "activity": "Aktivität",
@@ -5211,7 +5222,6 @@
         "3a051b8ade": "Arbeitselement",
         "32f8bef818": "Keine Protokollausgabe.",
         "4168eb2c51": "Erledigen",
-        "commentTooLarge": "Der Kommentar ist zu groß, um ihn sicher zu senden.",
         "gitlabActionFailed": "Die GitLab-Aktion ist fehlgeschlagen.",
         "approvalsRemainingOfRequired_one": "Noch {{count}} Genehmigung ausstehend, {{required}} erforderlich",
         "approvalsRemainingOfRequired_other": "Noch {{count}} Genehmigungen ausstehend, {{required}} erforderlich",
@@ -5242,8 +5252,7 @@
         "fa132c8aed": "Der Kommentar konnte nicht hinzugefügt werden.",
         "ea21952aa3": "Das Jira-Issue konnte nicht aktualisiert werden.",
         "666cfdd835": "Unbekannt",
-        "ef21405c6d": "Jira-Issue",
-        "commentTooLarge": "Der Kommentar ist zu groß, um ihn sicher zu senden."
+        "ef21405c6d": "Jira-Issue"
       },
       "Landing": {
         "f9eaa9e12d": "Projekt hinzufügen",
@@ -5365,7 +5374,6 @@
         "39883467f4": "Linear-Issue",
         "fda549766e": "Mit {{value0}} kommentieren",
         "d71cd3003e": "+ Person zuweisen",
-        "commentTooLarge": "Der Kommentar ist zu groß, um ihn sicher zu senden.",
         "openAttachedWorkspace": "Mit dem Issue verknüpften Arbeitsbereich öffnen",
         "openWorkspace": "Arbeitsbereich öffnen",
         "moreWorkspaceActions": "Weitere Aktionen für den Issue-Arbeitsbereich",
@@ -5591,7 +5599,6 @@
         "19628e058d": "Der Review-Kommentar konnte nicht hinzugefügt werden.",
         "56ec6eafb7": "Die PR-Details öffnen, um die aktuellen Prüfer anzuzeigen.",
         "7f964a365a": "Prüfer entfernen",
-        "commentTooLarge": "Der Kommentar ist zu groß, um ihn sicher zu senden.",
         "checkActionRequiredHint": "Erfordert eine manuelle Aktion auf GitHub (z. B. die Genehmigung der Ausführung), um das Mergen zu ermöglichen.",
         "6b1d5ee3e4": "Für diesen Check sind keine eingebetteten Details verfügbar.",
         "e04c027d98": "Die Check-Details konnten nicht geladen werden.",
@@ -6303,8 +6310,7 @@
                 "c3e829b4d9": "Speichern",
                 "463d030ae4": "Löschen",
                 "8564f58542": "Bearbeiten",
-                "5f104bf855": "Noch keine Kommentare.",
-                "commentTooLarge": "Der Kommentar ist zu groß, um ihn sicher zu senden."
+                "5f104bf855": "Noch keine Kommentare."
               },
               "LabelsEditor": {
                 "34dd57d6c8": "Wird geladen…",
@@ -10571,7 +10577,7 @@
           "24560fe830": "DevTools öffnen.",
           "4cab0fa42d": "Zum Tab „Network“ wechseln und „Preserve log“ aktivieren.",
           "bee4e63e1c": "Seite neu laden.",
-          "87f814af6f": "Nach remains filtern und die Anfrage coding_plan/remains auswählen.",
+          "87f814af6f": "Nach remains filtern und die Anfrage coding_plan/remains oder token_plan/remains_percent auswählen.",
           "435df0ee51": "Unter „Request Headers“ den Wert von „Cookie“ kopieren.",
           "7492fb3bba": "Hier einfügen und auf „Speichern“ klicken.",
           "9fec52de4b": "Anleitung zum Kopieren des Cookies",
@@ -10592,7 +10598,7 @@
           "7c5d8a4e1b": "MiniMax-API-Schlüssel wurde nicht gespeichert.",
           "4d2c7b9e83": "MiniMax-API-Schlüssel gespeichert.",
           "f8a4b9d210": "MiniMax-Endpunkt",
-          "0b3a9f6c2e": "Wähle deine Region. International (platform.minimax.io) und China (platform.minimaxi.com) akzeptieren Cookies oder API-Schlüssel.",
+          "0b3a9f6c2e": "Wähle deine Region. International (platform.minimax.io) und China akzeptieren Cookies oder API-Schlüssel.",
           "83b6a1f7c4": "MiniMax-API-Schlüssel",
           "4f2c8a7e1b": "MiniMax-API-Schlüssel einfügen",
           "a7b1e3c5d2": "Schlüssel entfernen",
@@ -10600,7 +10606,7 @@
           "credentialsNotSet": "Anmeldedaten nicht festgelegt",
           "selectedEndpointStorage": "Wird lokal gespeichert und zur Aktualisierung der Nutzungsdaten an den ausgewählten MiniMax-Endpunkt gesendet.",
           "endpointOverseas": "International (platform.minimax.io)",
-          "endpointChina": "China (platform.minimaxi.com)",
+          "endpointChina": "China (platform.minimax.cn / minimaxi.com)",
           "openSelectedConsole": "{{url}} im Browser öffnen und anmelden.",
           "cookieSelectedEndpoint": "Wird lokal gespeichert und zur Aktualisierung der Nutzungsdaten an den ausgewählten MiniMax-Endpunkt gesendet.",
           "copySelectedConsoleCookie": "Die ausgewählte Konsole öffnen, anmelden und dann den Cookie-Anfrageheader aus den DevTools kopieren (Network → beliebige remains-Anfrage → Cookie).",
@@ -15060,6 +15066,10 @@
           "plainClickLabel": "Normaler Klick",
           "plainClickDescriptionV2": "Wähle, was ein Klick bewirkt. Cmd/Ctrl-Klick öffnet den Link immer direkt.",
           "plainClickAriaLabelV2": "Link-Verhalten bei normalem Klick",
+          "requireCmdClickForFilesLabel": "Für Dateien ⌘-Klick erfordern",
+          "requireCtrlClickForFilesLabel": "Für Dateien Ctrl-Klick erfordern",
+          "plainClickNoneWebLinkHintMac": "Auch Weblinks im Terminal erfordern einen ⌘-Klick. In Chats lassen sich Weblinks weiterhin mit einem normalen Klick öffnen.",
+          "plainClickNoneWebLinkHintNonMac": "Auch Weblinks im Terminal erfordern einen Ctrl-Klick. In Chats lassen sich Weblinks weiterhin mit einem normalen Klick öffnen.",
           "middleClickLabel": "Mittelklick",
           "middleClickDescription": "Festlegen, was ein Mausradklick auf eine erkannte Terminal-URL bewirkt.",
           "middleClickAriaLabel": "Mittelklick",
@@ -19622,7 +19632,6 @@
                 "agent": {
                   "setup": {
                     "state": {
-                      "35dea1ae12": "Die Agentensteuerung ist bereit.",
                       "skillNotInstalled": "Der Skill für die Orca CLI ist noch nicht installiert.",
                       "c94ff11e91": "Einrichtungsstatus konnte nicht erneut geprüft werden."
                     }
@@ -20567,7 +20576,6 @@
             "2b3ce6d394": "Abbrechen",
             "e05063cfc1": "Zeile {{value0}}",
             "c845170b3b": "Zeilen {{value0}}-{{value1}}",
-            "commentTooLarge": "Der Kommentar ist zu groß, um ihn sicher zu senden.",
             "f6c449191e": "Notiz für die KI hinzufügen",
             "5fa4bfebaa": "Notiz hinzufügen",
             "5e9b3d0c2e": "Wird hinzugefügt…"
@@ -25580,7 +25588,8 @@
           "botWorkActiveBlocker": "Bot-Arbeit aktiv",
           "botWorkspaceSharedBlocker": "Von einem Bot benötigt",
           "botStorageUnverifiedBlocker": "Bot-Status nicht überprüft",
-          "openPrBlocker": "Offener Pull Request"
+          "openPrBlocker": "Offener Pull Request",
+          "wslStoppedBlocker": "WSL-Distribution nicht verfügbar"
         },
         "confirm": {
           "title_one": "{{count}} Arbeitsbereich löschen?",
@@ -25614,7 +25623,8 @@
           "uncommittedFiles_one": "{{count}} nicht committete Datei",
           "uncommittedFiles_other": "{{count}} nicht committete Dateien",
           "couldntCheck": "Änderungen konnten nicht geprüft werden",
-          "unreachableReconnectOnly": "{{host}} ist nicht erreichbar. Zum Löschen erneut verbinden."
+          "unreachableReconnectOnly": "{{host}} ist nicht erreichbar. Zum Löschen erneut verbinden.",
+          "wslStopped": "Der Git-Status kann nicht geprüft werden, solange die WSL-Distribution nicht verfügbar ist."
         },
         "group": {
           "nothingLocal": "Nichts lokal"
@@ -25872,7 +25882,7 @@
         "promptSuggestionsSearchGhost": "Geistertext",
         "linkPreviewsToggleLabel": "Linkvorschauen ein-/ausschalten",
         "linkPreviewsTitle": "Linkvorschauen",
-        "linkPreviewsCopy": "Mauszeiger für eine Linkvorschau darüber bewegen. Die Website kann Orcas Anfrage sehen.",
+        "linkPreviewsCopy": "Bewege den Mauszeiger über Weblinks im Chat oder Terminal, um eine Vorschau zu sehen. Die Website kann Orcas Anfrage sehen.",
         "linkPreviewsSearchUnfurl": "Vorschau",
         "linkPreviewsSearchHover": "Hover-Karte",
         "composerSpellcheckTitle": "Rechtschreibprüfung und Autokorrektur",
@@ -26083,7 +26093,9 @@
             "save": "Speichern"
           },
           "saveFailed": "Die KI-Nachbearbeitung konnte nicht gespeichert werden.",
-          "noAgent": "Kein Agent kann die KI-Nachbearbeitung ausführen. Unten einen auswählen.",
+          "noAgent": "Wähle unten einen verfügbaren Agenten aus.",
+          "defaultUnavailable": "Der Standardagent ist nicht verfügbar. Deine Auswahl bleibt unverändert.",
+          "missingCommand": "Gib einen eigenen Befehl ein oder wähle einen anderen Agenten aus.",
           "title": "Nachbearbeitung",
           "label": "KI-Nachbearbeitung",
           "description": "Text, niemals Audio, an {{agent}} senden, um Zeichensetzung, Zahlen und gesprochene Korrekturen zu berichtigen.",
@@ -27552,6 +27564,8 @@
       },
       "enableSourceControlAi": "KI für die Quellcodeverwaltung unter Einstellungen -> Git aktivieren.",
       "chooseBaseBranch": "Vor dem Generieren einen Basis-Branch auswählen.",
+      "savedDraftRepo": "Der frühere Entwurf wurde für dieses Repository gespeichert.",
+      "savedDraftGlobal": "Der frühere Entwurf wurde als globaler Standard gespeichert.",
       "savedCommitRecipeRepo": "Rezept für Commit-Nachrichten für dieses Repository gespeichert.",
       "savedCommitRecipeGlobal": "Rezept für Commit-Nachrichten als globalen Standard gespeichert.",
       "savedReviewRecipeRepo": "Rezept für gehostete Reviews für dieses Repository gespeichert.",
@@ -27670,11 +27684,6 @@
       "failedTitle": "{{count}} erforderliche(s) Secret(s) konnten nicht aufgelöst werden",
       "attentionTitle": "{{count}} erforderliche(s) Secret(s) erfordern Aufmerksamkeit",
       "configure": "Konfigurieren"
-    },
-    "forcePushConfirm": {
-      "title": "Push erzwingen",
-      "description": "Dadurch können Commits anderer auf {{upstream}} überschrieben werden.",
-      "descriptionRemote": "Dadurch können Commits anderer auf dem Remote überschrieben werden."
     }
   },
   "agentsSidebarIntro": {
@@ -30018,6 +30027,7 @@
   "wslDriveProject": {
     "label": "Git",
     "converted": "Orca führt Git für dieses Projekt unter Windows aus. Terminals und Agenten laufen weiterhin in {{distro}}.",
+    "convertedWslWorktrees": "Git for Windows kann diese Arbeitsbereiche nicht lesen, weil WSL-Git sie verknüpft hat: {{paths}}. Wähle „Reparieren“, um sie auf Windows-Pfade umzustellen: Arbeitsbereiche auf demselben Laufwerk wie das Projekt funktionieren weiter mit git in WSL-Terminals, solche auf einem anderen Laufwerk danach nur noch mit Git for Windows. Die eigene Worktree-Bereinigung von WSL-Git kann sie danach entfernen. Oder entferne einen mit git worktree remove in einem WSL-Terminal.",
     "checkFailed": "Orca konnte dieses Projekt nicht prüfen.",
     "convertFailed": "Orca konnte Git nicht umstellen.",
     "description": "Dieses Projekt liegt auf einem Windows-Laufwerk, auf dem Git in WSL langsam ist und unter Windows vorgenommene Änderungen übersieht. Verwende stattdessen Git for Windows; Terminals und Agenten bleiben in {{distro}}.",
@@ -30103,7 +30113,8 @@
     },
     "offline": {
       "wslWorktrees": "WSL Git hat diese Workspaces außerhalb eines Windows-Laufwerks erstellt, daher kann Git für Windows sie nicht verwenden: {{paths}}. Du kannst dieses Projekt aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
-      "projectSplit": "Dieses Projekt enthält auch ein Repository, das nicht auf einem Windows-Laufwerk liegt, daher kann Orca es nicht unter {{drivePath}} öffnen. Du kannst es aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
+      "projectSplit": "Dieses Projekt enthält auch ein weiteres Repository, das Orca nicht zusammen damit unter {{drivePath}} öffnen kann. Du kannst das Projekt aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
+      "projectSplitNamed": "Orca kann dieses Projekt nicht vollständig unter {{drivePath}} öffnen. Es enthält auch {{paths}}, das Orca nicht über {{distro}} öffnet. Entferne zuerst das Aufgeführte aus Orca, um den Rest unter {{drivePath}} zu öffnen, oder entferne dieses Projekt. Deine Dateien bleiben, wo sie sind.",
       "mixed": "Einige Ordner dieses Projekts liegen in WSL, nicht auf einem Windows-Laufwerk, daher kann Orca es nicht unter {{drivePath}} öffnen. Du kannst es aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
       "notDriveMount": "In {{distro}} ist dieser Ordner nicht von {{drivePath}} eingebunden, daher kann Orca ihn dort nicht öffnen. Du kannst ihn aus Orca entfernen. Deine Dateien bleiben, wo sie sind."
     },
@@ -32144,7 +32155,6 @@
         "previous": "Vorheriges Element",
         "place": "{{index}} / {{total}}",
         "next": "Nächstes Element",
-        "subWhere": "Element {{number}} · {{chat}}",
         "showEarlier": "Frühere anzeigen"
       },
       "activity": {
@@ -33375,7 +33385,7 @@
       "renameThreadNeedsHostUpdate": "Aktualisiere Orca auf {{host}}, um Threads umzubenennen.",
       "claimWindowFailed": "Diese Gruppe konnte diesem Fenster nicht hinzugefügt werden.",
       "attachmentsHostUnreachable": "{{host}} ist nicht erreichbar. Prüfe, ob der Host online und verbunden ist, und versuche es erneut.",
-      "needsTwo": "Erstelle mindestens zwei Bots für eine Gruppe."
+      "needsTwoBots": "Eine Gruppe braucht mindestens zwei Bots."
     },
     "googleSetup": {
       "receipt": {
@@ -35991,7 +36001,59 @@
     "folderLinkUpdateRequired": "Aktualisiere Orca auf diesem Host, um Ordnerprojekte zu verknüpfen."
   },
   "forms": {
+    "commentLeadingWhitespace": "Entferne überflüssige Leerzeichen oder Leerzeilen am Anfang des Kommentars.",
+    "positiveInteger": "Gib eine ganze Zahl größer als null ein.",
     "required": "Dieses Feld ist erforderlich.",
     "port": "Gib einen Port zwischen 1 und 65535 ein."
+  },
+  "threads": {
+    "untitled": "Neuer Thread",
+    "error": "Thread konnte nicht gestartet werden",
+    "reopenError": "Thread konnte nicht erneut geöffnet werden",
+    "new": "Neuer Thread",
+    "title": "Threads",
+    "expand": "Threads ausklappen",
+    "collapse": "Threads einklappen",
+    "reopen": "Thread erneut öffnen",
+    "markDone": "Als erledigt markieren",
+    "delete": "Thread löschen",
+    "deleteTitle": "Thread „{{title}}“ löschen?",
+    "deleteClosed": "Der Thread wird aus der Seitenleiste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",
+    "deleteOpen": "Der Bereich wird geschlossen, laufende Agenten werden gestoppt und der Thread wird aus der Seitenleiste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",
+    "changed": "Der Thread hat sich geändert. Versuche es erneut.",
+    "stopUnconfirmed": "Der Stopp des Agenten konnte nicht bestätigt werden. Versuche erneut, den Thread zu löschen.",
+    "closeError": "Der Thread konnte nicht geschlossen werden.",
+    "deleteError": "Der Thread konnte nicht gelöscht werden.",
+    "doneError": "Der Thread-Status konnte nicht gespeichert werden.",
+    "closed": "Geschlossen",
+    "open": "Offen",
+    "done": "Erledigt",
+    "location": "Neuer Thread in…",
+    "search": "Arbeitsbereiche suchen…",
+    "noMatch": "Keine passenden Arbeitsbereiche",
+    "home": "Startseite",
+    "currentLabel": "Aktuell",
+    "noResume": "Dieser Terminal-Agent hat kein fortsetzbares Gespräch bereitgestellt.",
+    "findOlder": "Den gesamten Sitzungsverlauf durchsuchen?",
+    "findOlderDescription": "Dieser Thread war nicht in den letzten Ergebnissen. Die Suche in allen Sitzungen auf dem zugehörigen Host kann eine Weile dauern.",
+    "findAll": "Alle Sitzungen durchsuchen",
+    "missing": "Dieses Gespräch ist im Sitzungsverlauf nicht verfügbar.",
+    "unavailable": "Dieser Arbeitsbereich ist nicht verfügbar. Wähle einen anderen aus.",
+    "loading": "Warte, bis die Einstellungen geladen sind, und versuche es erneut.",
+    "host": "Die Startseite ist auf diesem Host nicht verfügbar. Starte den Thread in einem geöffneten Arbeitsbereich.",
+    "homeError": "Die Startseite konnte nicht geöffnet werden.",
+    "noAgent": "Wähle in den Einstellungen einen verfügbaren Standard-Agenten aus, um einen Thread zu starten.",
+    "moved": "Der Host des Arbeitsbereichs hat sich geändert. Versuche es erneut.",
+    "display": "Thread-Anzeige",
+    "projectBadge": "Projektabzeichen",
+    "workspaceName": "Arbeitsbereichsname",
+    "projectName": "Projektname",
+    "agentIcon": "Agentensymbol",
+    "timestamp": "Letzte Aktivität",
+    "status": "Statusanzeige"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL-Distribution '{{distro}}' läuft nicht.",
+    "startAndRetry": "Starten und erneut versuchen"
   }
 }

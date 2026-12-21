@@ -2830,7 +2830,6 @@
       "add": "添加"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} 在移动端不可用",
       "ignored": "被 .gitignore 忽略",
       "loadFolderFailed": "无法加载文件夹",
       "loadedOfTotal": "{{loaded}} / {{total}}",
@@ -10327,6 +10326,13 @@
     "notSent": "错误报告未发送。请检查网络连接，然后重试",
     "details": "详情",
     "sendReport": "发送报告",
-    "dontSend": "不发送"
+    "dontSend": "不发送",
+    "test": {
+      "title": "崩溃测试",
+      "message": "用于检查错误报告。每一项都会故意让应用出错。",
+      "screen": "让此页面出错",
+      "app": "让应用崩溃",
+      "native": "让原生代码崩溃"
+    }
   }
 }

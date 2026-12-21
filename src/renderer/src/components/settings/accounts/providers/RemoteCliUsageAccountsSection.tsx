@@ -44,8 +44,8 @@ function formatResetDate(resetsAt: number | null, locale: string): string | null
   }
 }
 
-async function refreshRemoteCliUsage(args: {
-  provider: RemoteCliUsageProvider
+export async function refreshRemoteCliUsage(args: {
+  provider?: RemoteCliUsageProvider
   environmentId: string
   isActive: () => boolean
   onRefreshed: (rateLimits: RateLimitState | null) => void

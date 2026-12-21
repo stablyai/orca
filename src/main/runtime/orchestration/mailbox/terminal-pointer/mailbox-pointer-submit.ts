@@ -234,8 +234,9 @@ export function submitOrchestrationMailboxPointer(
             deps
               .getDb()
               ?.settleMailboxPointerEnter(messageIds, reservationTarget, [expectedPhase], {
-                kind: 'terminal',
-                handle: input.expectedTarget.terminal.handle
+                taker: { kind: 'terminal', handle: input.expectedTarget.terminal.handle },
+                // A refused Enter, or one left in the prompt, starts no turn.
+                inTurn: submitted && !releaseWithoutRedrive
               })
           } catch {
             // A surviving pending row is revalidated against live agent state after restart.
