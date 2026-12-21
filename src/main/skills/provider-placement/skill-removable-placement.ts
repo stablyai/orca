@@ -6,7 +6,10 @@ import {
   skillPathInside
 } from '../../../shared/skills/paths/skill-path-containment'
 import type { SkillPlacementResult } from '../../../shared/skills/installation/skill-install-contract'
-import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
+import type {
+  SkillFilesystemEntryKind,
+  SkillInstallFilesystem
+} from '../filesystem/skill-install-filesystem'
 import type { SkillInstallReceiptV1 } from '../transaction-state/skill-install-provenance'
 
 // Native-only call site: these placements are always the process's own paths.
@@ -23,6 +26,24 @@ async function aliasTargetsCanonical(path: string, canonicalPath: string): Promi
   return Boolean(
     target && normalizedPath(resolve(dirname(path), target)) === normalizedPath(canonicalPath)
   )
+}
+
+async function inspectPlacementKind(
+  path: string,
+  filesystem: SkillInstallFilesystem
+): Promise<SkillFilesystemEntryKind> {
+  if (filesystem.inspectPaths) {
+    const inspections = await filesystem.inspectPaths([path])
+    return inspections.get(path)?.kind ?? 'missing'
+  }
+  const stat = await lstat(path).catch(() => null)
+  if (!stat) {
+    return 'missing'
+  }
+  if (stat.isSymbolicLink()) {
+    return 'symlink'
+  }
+  return stat.isDirectory() ? 'directory' : 'other'
 }
 
 export async function isRemovableSkillPlacement(input: {
@@ -51,17 +72,17 @@ export async function isRemovableSkillPlacement(input: {
   if (input.placement.topology === 'provider-alias' && input.filesystem.aliasTargets) {
     return input.filesystem.aliasTargets(input.receipt.canonicalPath, input.placement.path)
   }
-  const stat = await lstat(input.placement.path).catch(() => null)
-  if (!stat) {
+  const kind = await inspectPlacementKind(input.placement.path, input.filesystem)
+  if (kind === 'missing') {
     return false
   }
   if (input.placement.topology === 'provider-alias') {
     return (
-      stat.isSymbolicLink() &&
+      kind === 'symlink' &&
       aliasTargetsCanonical(input.placement.path, input.receipt.canonicalPath)
     )
   }
-  if (!stat.isDirectory()) {
+  if (kind !== 'directory') {
     return false
   }
   const observed = await input.filesystem

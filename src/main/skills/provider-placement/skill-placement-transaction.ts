@@ -37,7 +37,7 @@ async function settleDeselectedAction(
   filesystem: SkillInstallFilesystem,
   allowedProviderRoots: readonly string[]
 ): Promise<SkillPlacementResult | null> {
-  if (await placementPathExists(action.backupPath)) {
+  if (await placementPathExists(action.backupPath, filesystem)) {
     if (!(await placementBackupMatchesPrevious(journal, action, filesystem))) {
       throw new Error('skill-placement-recovery-conflict')
     }
@@ -46,7 +46,7 @@ async function settleDeselectedAction(
   const previous = journal.previousReceipt?.placements.find(
     (placement) => normalizedPath(placement.path) === normalizedPath(action.destinationPath)
   )
-  if (!previous || !(await placementPathExists(action.destinationPath))) {
+  if (!previous || !(await placementPathExists(action.destinationPath, filesystem))) {
     return null
   }
   const removable = await isRemovableSkillPlacement({
@@ -103,12 +103,12 @@ export async function recoverSkillPlacementTransaction(
     }
     if (
       !journal.previousReceipt &&
-      !(await placementPathExists(canonicalPath)) &&
+      !(await placementPathExists(canonicalPath, filesystem)) &&
       !(
         await Promise.all(
           journal.actions.flatMap((action) => [
-            placementPathExists(action.stagingPath),
-            placementPathExists(action.backupPath)
+            placementPathExists(action.stagingPath, filesystem),
+            placementPathExists(action.backupPath, filesystem)
           ])
         )
       ).some(Boolean)
@@ -158,7 +158,7 @@ export async function recoverSkillPlacementTransaction(
     const recoveredArtifacts = await settleDesiredPlacementArtifacts(journal, action, filesystem)
     if (
       recoveredArtifacts &&
-      (await placementPathExists(action.destinationPath)) &&
+      (await placementPathExists(action.destinationPath, filesystem)) &&
       (await placementMatchesDigest(
         action.destinationPath,
         journal.packageDigest,
@@ -223,7 +223,7 @@ export async function finishSkillPlacementTransaction(
         await settleDesiredPlacementArtifacts(journal, action, filesystem)
       }
       await filesystem.remove(action.stagingPath)
-      if (await placementPathExists(action.backupPath)) {
+      if (await placementPathExists(action.backupPath, filesystem)) {
         if (!(await placementBackupMatchesPrevious(journal, action, filesystem))) {
           throw new Error('skill-placement-recovery-conflict')
         }

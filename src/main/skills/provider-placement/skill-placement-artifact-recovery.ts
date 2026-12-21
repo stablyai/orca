@@ -1,8 +1,9 @@
 import { lstat, readlink } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import type {
-  SkillInstalledFileMode,
-  SkillInstallFilesystem
+import {
+  nativeSkillInstallFilesystem,
+  type SkillInstalledFileMode,
+  type SkillInstallFilesystem
 } from '../filesystem/skill-install-filesystem'
 import type {
   SkillPlacementJournalActionV1,
@@ -14,7 +15,15 @@ function normalizedPath(path: string): string {
   return process.platform === 'win32' ? normalized.toLocaleLowerCase('en-US') : normalized
 }
 
-export async function placementPathExists(path: string): Promise<boolean> {
+export async function placementPathExists(
+  path: string,
+  filesystem: SkillInstallFilesystem = nativeSkillInstallFilesystem
+): Promise<boolean> {
+  if (filesystem.inspectPaths) {
+    const inspections = await filesystem.inspectPaths([path])
+    const kind = inspections.get(path)?.kind
+    return Boolean(kind && kind !== 'missing')
+  }
   return Boolean(await lstat(path).catch(() => null))
 }
 
@@ -78,9 +87,9 @@ export async function settleDesiredPlacementArtifacts(
   filesystem: SkillInstallFilesystem
 ): Promise<boolean> {
   const [destinationExists, stagingExists, backupExists] = await Promise.all([
-    placementPathExists(action.destinationPath),
-    placementPathExists(action.stagingPath),
-    placementPathExists(action.backupPath)
+    placementPathExists(action.destinationPath, filesystem),
+    placementPathExists(action.stagingPath, filesystem),
+    placementPathExists(action.backupPath, filesystem)
   ])
   if (backupExists) {
     if (!(await placementBackupMatchesPrevious(journal, action, filesystem))) {
@@ -112,7 +121,7 @@ export async function settleDesiredPlacementArtifacts(
       await filesystem.rename(action.backupPath, action.destinationPath)
     }
   }
-  if (await placementPathExists(action.stagingPath)) {
+  if (await placementPathExists(action.stagingPath, filesystem)) {
     if (
       !(await placementMatchesDigest(
         action.stagingPath,
@@ -124,7 +133,7 @@ export async function settleDesiredPlacementArtifacts(
       await filesystem.remove(action.stagingPath)
       return true
     }
-    await ((await placementPathExists(action.destinationPath))
+    await ((await placementPathExists(action.destinationPath, filesystem))
       ? filesystem.remove(action.stagingPath)
       : filesystem.rename(action.stagingPath, action.destinationPath))
   }
