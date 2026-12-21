@@ -325,3 +325,40 @@ it('keeps Undo active when folder restore fails and skips switching sort if sort
     'home'
   ])
 })
+
+it('saves a drop below an expanded bot by the midpoint of its header', () => {
+  const layout = { folders: [], loose: ['local/a', 'local/b'] }
+  localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+  const entries = layout.loose.map(makeEntry)
+  const list = document.createElement('div')
+  list.innerHTML = `<div data-bot-sidebar-entry="local/b"><div>
+    <div data-project-group-header-drag-handle></div><div>Workers</div>
+  </div></div>`
+  document.body.append(list)
+  const frame = list.firstElementChild!
+  const header = frame.querySelector('[data-project-group-header-drag-handle]')!
+  frame.getBoundingClientRect = () => DOMRect.fromRect({ y: 48, height: 192 })
+  header.getBoundingClientRect = () => DOMRect.fromRect({ y: 48, height: 48 })
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(header)
+
+  dropInBotFolders(
+    new PointerEvent('pointerup', { clientY: 84 }),
+    'local/a',
+    list,
+    {
+      layout,
+      savedEntries: entries,
+      visibleEntries: entries,
+      selectedEntries: [],
+      clearSelection: () => {}
+    },
+    ['local/a'],
+    true,
+    true
+  )
+
+  expect(readFolderLayout(localStorage.getItem(BOT_FOLDER_KEY)).loose).toEqual([
+    'local/b',
+    'local/a'
+  ])
+})

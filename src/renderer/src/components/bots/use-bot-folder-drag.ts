@@ -1,3 +1,4 @@
+import { botHeaderRect } from '@/components/sidebar/worktree-list/drag/sidebar-header-drag-geometry'
 import { useLayoutEffect, type RefObject } from 'react'
 import {
   matchesDragPointerEnd,
@@ -40,8 +41,10 @@ function targetAt(list: HTMLElement, point: PointerEvent, dragId: string, manual
     return null
   }
   const folder = element.dataset.botFolder
-  const header = folder ? element.querySelector<HTMLElement>('[data-bot-folder-header]') : null
-  const rect = (header ?? element).getBoundingClientRect()
+  const header = folder
+    ? element.querySelector<HTMLElement>('[data-bot-folder-header]')?.getBoundingClientRect()
+    : botHeaderRect(element)
+  const rect = header ?? element.getBoundingClientRect()
   const fraction = (point.clientY - rect.top) / rect.height
   const center = fraction >= 0.25 && fraction <= 0.75
   const parent = element.closest<HTMLElement>('[data-bot-parent-folder]')?.dataset.botParentFolder
