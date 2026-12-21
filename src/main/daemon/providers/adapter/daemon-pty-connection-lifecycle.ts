@@ -175,6 +175,11 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
     }
   }
 
+  getLatestObservedDaemonIdentity = (): DaemonEndpointIdentity | null =>
+    this.client.getDaemonIdentity() ??
+    this.client.getLastHelloDaemonIdentity() ??
+    this.getLastAuthenticatedDaemonIdentity()
+
   protected flushOwedProducerResumes(): void {
     if (this.producerResumesOwedOnReconnect.size === 0) {
       return
