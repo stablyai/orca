@@ -248,20 +248,26 @@ export function registerGitHubWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         status: GitHubPRFile['status']
         headSha: string
         baseSha: string
+        /** A Reload or expand click may start a stopped WSL distro; a section scrolled in may not (E9). */
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
-      return getPRFileContents({
-        repoPath: repo.path,
-        connectionId: getGitHubRepoConnectionId(repo),
-        localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0],
-        prRepo: args.prRepo ?? null,
-        prNumber: args.prNumber,
-        path: args.path,
-        oldPath: args.oldPath,
-        status: args.status,
-        headSha: args.headSha,
-        baseSha: args.baseSha
+      const read = (): ReturnType<typeof getPRFileContents> =>
+        getPRFileContents({
+          repoPath: repo.path,
+          connectionId: getGitHubRepoConnectionId(repo),
+          localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0],
+          prRepo: args.prRepo ?? null,
+          prNumber: args.prNumber,
+          path: args.path,
+          oldPath: args.oldPath,
+          status: args.status,
+          headSha: args.headSha,
+          baseSha: args.baseSha
+        })
+      return readGitHubRepoUnlessWslStopped(store, repo, read, {
+        wake: args.wakeWslDistro === true
       })
     }
   )
