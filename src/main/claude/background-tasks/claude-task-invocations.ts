@@ -1,5 +1,8 @@
 import { record, taskAliasId, taskId } from './claude-background-task-frames'
-import { isClaudeForkedCommandTask } from '../subagents/claude-subagent-task-frames'
+import {
+  isClaudeForkedCommandTask,
+  isClaudeSubagentTask
+} from '../subagents/claude-subagent-task-frames'
 import type { ClaudeBackgroundTaskDescriptor } from './claude-background-task-identity'
 
 export type ClaudeTaskInvocation = {
@@ -10,6 +13,7 @@ export type ClaudeTaskInvocation = {
   excluded: boolean
   /** Its later frames repeat the ambient flags without saying what started it. */
   forkedCommand?: boolean
+  subagent?: boolean
   monitor: boolean
   ended?: { status: string; toolUseId?: string }
   /** Only accepted current evidence proves an alias is historical after replacement. */
@@ -31,6 +35,7 @@ export class ClaudeTaskInvocations {
       isSubagent?: (id: string) => boolean
       isBackgroundSubagent?: (id: string) => boolean
       launchOf?: (id: string) => string | undefined
+      canonical?: (toolUseId: string) => string | null
     },
     /** Claude announces a top-level Monitor as a shell task before its tool result names the task. */
     private readonly isMonitorCall?: (toolUseId: string) => boolean
@@ -52,7 +57,12 @@ export class ClaudeTaskInvocations {
       }
       const run = taskAliasId(frame.tool_use_id) ?? taskAliasId(record(frame.patch)?.tool_use_id)
       const start = message.subtype === 'task_started'
-      const selection = this.select(id, run, start)
+      const agentStart = start && isClaudeSubagentTask(frame)
+      const mayResume =
+        (agentStart || message.subtype === 'task_notification') &&
+        frame.ambient !== true &&
+        frame.skip_transcript !== true
+      const selection = this.select(id, run, start, mayResume)
       const { invocation, acceptsStart } = selection
       if ((!start && !roster) || acceptsStart) {
         invocation.observed ||= selection.current
@@ -65,6 +75,7 @@ export class ClaudeTaskInvocations {
           !invocation.forkedCommand && (frame.ambient === true || frame.skip_transcript === true)
         invocation.monitor ||= run !== undefined && this.isMonitorCall?.(run) === true
         if (start && acceptsStart) {
+          invocation.subagent ||= agentStart
           invocation.ended = undefined
         }
       }
@@ -142,7 +153,12 @@ export class ClaudeTaskInvocations {
     this.tasks.clear()
   }
 
-  private select(id: string, run: string | undefined, start: boolean): Selection {
+  private select(
+    id: string,
+    run: string | undefined,
+    start: boolean,
+    mayResume = false
+  ): Selection {
     let task = this.tasks.get(id)
     if (!task) {
       const latest = this.saved?.background(id)
@@ -157,14 +173,23 @@ export class ClaudeTaskInvocations {
     if (run !== undefined && invocation.toolUseId !== undefined && invocation.toolUseId !== run) {
       const saved = this.saved?.background(id, run)
       invocation = task.aliases.get(run) ?? this.recover(id, run)
-      // A known historical alias cannot replace the current invocation; a pending tool result can.
-      if (
-        start &&
-        !invocation.observed &&
-        saved?.toolUseId !== run &&
-        (task.current.ended !== undefined || !task.current.observed)
-      ) {
-        task.current = invocation
+      if (!invocation.observed && saved?.toolUseId !== run) {
+        // SendMessage rotates the tool ID before the prior ending, and a reattach can miss the start.
+        const resume =
+          mayResume &&
+          task.current.subagent &&
+          !task.current.excluded &&
+          !task.current.ended &&
+          !invocation.ended &&
+          !invocation.excluded &&
+          !this.saved?.canonical?.(run)
+        if (resume) {
+          invocation.parentTaskId ??= task.current.parentTaskId
+          invocation.subagent = true
+        }
+        if (resume || (start && (task.current.ended !== undefined || !task.current.observed))) {
+          task.current = invocation
+        }
       }
       task.aliases.set(run, invocation)
     }

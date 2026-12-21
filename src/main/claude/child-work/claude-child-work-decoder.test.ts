@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ClaudeTaskInvocations } from '../background-tasks/claude-task-invocations'
 import { ClaudeChildWorkDecoder } from './claude-child-work-decoder'
 import { CLAUDE_CHILD_WAKE_LEASE_MS } from './claude-child-wake-lease'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
@@ -173,5 +174,33 @@ describe('a child ending wakes a finished subagent it was launched from', () => 
       'agent',
       'explorer'
     ])
+  })
+})
+
+describe('SendMessage resumes under the same task ID', () => {
+  it('keeps the resumed agent alive through a late ending of the original run', () => {
+    const decoder = new ClaudeChildWorkDecoder()
+    observe(decoder, start(OWNER, 'launch'))
+    observe(decoder, start(OWNER, 'resume'))
+    observe(decoder, notification(OWNER, 'launch', 'completed'))
+    expect(decoder.live.get(OWNER)?.toolUseId).toBe('resume')
+    observe(decoder, notification(OWNER, 'resume', 'completed'))
+    expect(decoder.live.has(OWNER)).toBe(false)
+  })
+
+  it('accepts a missed resume ending after progress but ignores a saved earlier alias', () => {
+    const saved = new ClaudeTaskInvocations({
+      background: () => undefined,
+      parent: () => undefined,
+      canonical: (run) => (run === 'previous' ? OWNER : null)
+    })
+    const decoder = new ClaudeChildWorkDecoder(saved)
+    observe(decoder, start(OWNER, 'launch'))
+    expect(observe(decoder, notification(OWNER, 'previous', 'completed'))).toEqual([])
+    observe(decoder, { ...start(OWNER, 'resume'), subtype: 'task_progress' })
+    expect(observe(decoder, notification(OWNER, 'resume', 'completed'))).toMatchObject([
+      { type: 'ended', handle: { id: OWNER, runId: 'resume' }, outcome: 'succeeded' }
+    ])
+    expect(decoder.live.has(OWNER)).toBe(false)
   })
 })
