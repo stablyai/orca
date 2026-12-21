@@ -176,6 +176,8 @@ export type StructuredAgentSessionHostSession = {
   /** Read-only conversations own no child and prove neither child exit nor lease release. */
   child: StructuredAgentSessionProviderChild | null
   lastEndedChild?: StructuredAgentSessionEndedChild
+  /** A pick made during startup wins even if the user picks the launch value again. */
+  permissionPickedAtFence?: number
   /** Invalidates cached current work when generation ends without a row or lease write. */
   operationalRevision?: number
   restartSelection?: Provider.RestartSelection

@@ -14,17 +14,22 @@ export const botMentionServer = (hostId: ExecutionHostId): string | null => {
 
 export const botMentionServerHost = toRuntimeExecutionHostId
 
-export const resolveBotMentionTargetHost = <K extends string>(
+export function resolveBotMentionTargetHost<K extends string>(
   activeHost: K | null,
   clientHosts: ReadonlyMap<K, string>,
   mention: { server?: string; client?: string },
   hostForServer: (server: string) => K
-): K | null =>
-  mention.client
-    ? ([...clientHosts].find(([, inst]) => inst === mention.client)?.[0] ?? null)
-    : mention.server
-      ? hostForServer(mention.server)
-      : activeHost
+): K | null {
+  if (mention.client) {
+    for (const [host, inst] of clientHosts) {
+      if (inst === mention.client) {
+        return host
+      }
+    }
+    return null
+  }
+  return mention.server ? hostForServer(mention.server) : activeHost
+}
 
 export const crossHostBotMentionToken = (
   bot: Pick<Bot, 'id' | 'name'>,

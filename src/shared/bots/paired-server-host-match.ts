@@ -15,22 +15,32 @@ export const pairedServerKeyOf = (
   return s?.supported === true ? s.serverKey : null
 }
 
-export const hostsPairedToServer = <HostKey extends string = ExecutionHostId>(
+export function hostsPairedToServer<HostKey extends string = ExecutionHostId>(
   reads: ReadonlyMap<HostKey, PairedServerHostRead>,
   serverKey: string,
   serverHostId: HostKey
-): ReadonlyMap<HostKey, string> =>
-  new Map(
-    [...reads].flatMap(([id, r]) =>
+): ReadonlyMap<HostKey, string> {
+  const matched = new Map<HostKey, string>()
+  for (const [id, r] of reads) {
+    if (
       id !== serverHostId &&
       r.installationId &&
       r.servers.some((e) => e.serverKey === serverKey && e.supported === true)
-        ? [[id, r.installationId] as const]
-        : []
-    )
-  )
+    ) {
+      matched.set(id, r.installationId)
+    }
+  }
+  return matched
+}
 
-export const hostWithInstallation = <HostKey extends string = ExecutionHostId>(
+export function hostWithInstallation<HostKey extends string = ExecutionHostId>(
   reads: ReadonlyMap<HostKey, PairedServerHostRead>,
   installationId: string
-): HostKey | null => [...reads].find(([, r]) => r.installationId === installationId)?.[0] ?? null
+): HostKey | null {
+  for (const [id, r] of reads) {
+    if (r.installationId === installationId) {
+      return id
+    }
+  }
+  return null
+}

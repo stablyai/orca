@@ -60,6 +60,8 @@ describe('shared cross-host bot mention targets', () => {
     expect(doesBotNoticeAffectCatalog({ kinds: ['automations'] })).toBe(true)
     expect(doesBotNoticeAffectCatalog({ kinds: ['status', 'items'] })).toBe(false)
     expect(doesBotNoticeAffectPurposes(undefined)).toBe(true)
+    expect(doesBotNoticeAffectPurposes({})).toBe(true)
+    expect(doesBotNoticeAffectPurposes({ kinds: [] })).toBe(false)
     expect(doesBotNoticeAffectPurposes({ kinds: ['bot'] })).toBe(true)
     expect(doesBotNoticeAffectPurposes({ kinds: ['settings'] })).toBe(true)
     expect(doesBotNoticeAffectPurposes({ kinds: ['automations'] })).toBe(false)
