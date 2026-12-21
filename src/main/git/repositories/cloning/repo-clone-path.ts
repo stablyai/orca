@@ -98,7 +98,9 @@ export async function getSavedProjectPathKeys(path: string): Promise<string[]> {
   return [...new Set([getClonePathComparisonKey(path), getClonePathComparisonKey(resolved)])]
 }
 
-export function getClonePathComparisonKey(clonePath: string): string {
+export function getClonePathComparisonKey(rawClonePath: string): string {
+  // A project saved namespaced before create/clone canonicalisation still matches its plain spelling.
+  const clonePath = withoutWin32Namespace(rawClonePath)
   const resolvedClonePath = isWindowsAbsolutePathLike(clonePath) ? clonePath : resolve(clonePath)
   const normalized = normalizeRuntimePathSeparators(resolvedClonePath)
   const wslUncMatch = normalized.match(/^\/\/(?:wsl\.localhost|wsl\$)\/([^/]+)(\/.*)?$/i)

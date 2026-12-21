@@ -30,7 +30,6 @@ import {
 import { migrateExistingHostsRemoteCliControl } from '../../leasing-ssh-ptys/ssh-remote-cli-control-migration'
 import { migrateBitbucketSshProjectIds } from './bitbucket-ssh-project-id-migration'
 import { migrateExistingReposAgentWorkspaceTrust } from '../../tracking-repos/agent-workspace-trust-existing-repos-migration'
-import { withoutWin32NamespacedGitRepoPaths } from '../../../runtime/repositories/win32-namespaced-project-path'
 import {
   normalizeLegacyPaneKeyAliasEntries,
   normalizeMigrationUnsupportedPtyEntries
@@ -168,7 +167,7 @@ export function normalizeLoadedProfileState(
     ),
     projectGroups: normalizedProjectGroups,
     repos: migrateExistingReposAgentWorkspaceTrust(
-      withoutWin32NamespacedGitRepoPaths(migratedExternalVisibility.repos),
+      migratedExternalVisibility.repos,
       parsed.settings,
       markNeedsSave
     ),
