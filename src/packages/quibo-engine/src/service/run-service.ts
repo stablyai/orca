@@ -17,6 +17,7 @@ import { followRunAgentsOff, prepareHostMachine } from './host-machine'
 import { rotateLog } from './log-rotation'
 import { stateFileFor } from './paths'
 import { redeemInvite } from './redeem-invite'
+import { resolveVaultKey } from './vault-key'
 
 const ROTATE_CHECK_MS = 60 * 60 * 1000
 
@@ -44,6 +45,7 @@ export async function runService(files: {
   const dispatcher = z.record(z.string(), z.unknown()).parse(config.options.dispatcher ?? {})
   dispatcher.unsentDir ??= path.join(path.dirname(files.envFile), 'unsent')
   config.options.dispatcher = dispatcher
+  config.options.vaultKey = resolveVaultKey(config.options, serviceEnv, files.envFile)
   if (config.centralDsn) {
     config.centralDsn = await redeemInvite(config.centralDsn, (dsn) => {
       writeEnvFile(files.envFile, { ...readEnvFile(files.envFile), [ENV_KEYS.centralDsn]: dsn })

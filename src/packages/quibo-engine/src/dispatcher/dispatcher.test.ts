@@ -117,15 +117,29 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
         join(org, 'workflows', 'bugfix.yaml'),
         'name: bugfix\nsteps:\n  - { id: fix, role: worker }\n'
       )
-      hostOptions.routing = { orgConfig: { org } }
+      await writeFile(
+        join(org, 'workflows', 'quick.yaml'),
+        'name: quick\nsteps:\n  - { id: fix, role: worker }\n'
+      )
+      hostOptions.routing = {
+        orgConfig: { org },
+        router: { rules: [{ layer: 'org', sizes: ['small'], workflow: 'quick' }] }
+      }
       finishRun({ kind: 'done', cost: 0, summary: '' })
       const ticket = await context.tickets.create(owner, {
         projectId: 'p',
         title: 'Crash on save'
       })
+      const small = await context.tickets.create(owner, {
+        projectId: 'p',
+        title: 'Rename a label',
+        body: 'Type: feature\nSize: small'
+      })
       await dispatcher.start()
       await reaches(ticket.id, 'done')
+      await reaches(small.id, 'done')
       expect((await context.tickets.get(owner, ticket.id)).workflowName).toBe('bugfix')
+      expect((await context.tickets.get(owner, small.id)).workflowName).toBe('quick')
     } finally {
       await rm(org, { recursive: true, force: true })
     }

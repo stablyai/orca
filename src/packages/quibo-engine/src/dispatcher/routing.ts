@@ -1,7 +1,14 @@
 import { z } from 'zod'
 import { EngineError, type Actor, type EngineContext, type Ticket } from '../contracts'
-import { loadMergedConfig } from '../org-config'
-import { routeTicket, type TicketType } from '../router'
+import { loadMergedConfig, workflowRegistry } from '../org-config'
+import {
+  routeTicket,
+  TICKET_SIZES,
+  TICKET_TYPES,
+  type RouteInput,
+  type TicketSize,
+  type TicketType
+} from '../router'
 
 export const routingSchema = z.strictObject({
   orgConfig: z.strictObject({
@@ -32,9 +39,23 @@ export type Routing = z.infer<typeof routingSchema>
 
 const BUG_WORDS = /\b(bug|fix|crash|error|broken|regression|fails?|failing)\b/i
 
-/** Tickets carry no type, so it is read from the words the author used. */
-export const ticketType = (ticket: Pick<Ticket, 'title' | 'body'>): TicketType =>
-  BUG_WORDS.test(`${ticket.title}\n${ticket.body}`) ? 'bugfix' : 'feature'
+const field = <T extends string>(
+  text: string,
+  key: string,
+  allowed: readonly T[]
+): T | undefined => {
+  const value = new RegExp(`^\\s*${key}\\s*:\\s*([a-z]+)\\s*$`, 'im').exec(text)?.[1]?.toLowerCase()
+  return allowed.find((item) => item === value)
+}
+
+/** Tickets carry no type or size columns: an explicit `Type:`/`Size:` line wins, else type comes from the author's words. */
+export function ticketRoute(ticket: Pick<Ticket, 'title' | 'body'>): RouteInput {
+  const text = `${ticket.title}\n${ticket.body}`
+  const type: TicketType =
+    field(text, 'type', TICKET_TYPES) ?? (BUG_WORDS.test(text) ? 'bugfix' : 'feature')
+  const size: TicketSize | undefined = field(text, 'size', TICKET_SIZES)
+  return size ? { type, size } : { type }
+}
 
 export type Routed = { kind: 'routed'; ticket: Ticket } | { kind: 'held'; reason: string }
 
@@ -54,10 +75,7 @@ async function route(
       requiredSecrets: []
     })
   }
-  const names = new Set(config.workflows.map((workflow) => workflow.name))
-  const decision = routeTicket({ type: ticketType(ticket) }, routing.router, {
-    has: (name) => names.has(name)
-  })
+  const decision = routeTicket(ticketRoute(ticket), routing.router, workflowRegistry(config))
   if (decision.kind === 'unroutable') {
     return { kind: 'held', reason: decision.reason }
   }

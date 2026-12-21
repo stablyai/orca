@@ -12,7 +12,8 @@ export const ENV_KEYS = {
   port: 'QUIBO_ENGINE_PORT',
   runner: 'QUIBO_ENGINE_RUNNER',
   secretNames: 'QUIBO_ENGINE_SECRET_NAMES',
-  options: 'QUIBO_ENGINE_OPTIONS'
+  options: 'QUIBO_ENGINE_OPTIONS',
+  vaultKey: 'QUIBO_ENGINE_VAULT_KEY'
 } as const
 
 export const DEFAULT_PORT = 7741
@@ -80,7 +81,8 @@ const envSchema = z.object({
   [ENV_KEYS.port]: z.coerce.number().int().min(0).max(65535).default(DEFAULT_PORT),
   [ENV_KEYS.runner]: z.enum(['fake', 'orca', 'herdr']).default('orca'),
   [ENV_KEYS.secretNames]: z.string().optional(),
-  [ENV_KEYS.options]: z.string().default('{}')
+  [ENV_KEYS.options]: z.string().default('{}'),
+  [ENV_KEYS.vaultKey]: z.string().optional()
 })
 
 /** The host (localhost or Tailscale) is enforced by the API, the database name by the database. */

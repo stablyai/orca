@@ -27243,10 +27243,15 @@ async function loadMergedConfig(roots) {
   const dirs = [roots.org, roots.repo, roots.personal].filter((dir) => !!dir);
   return mergeConfigLayers(...await Promise.all(dirs.map(loadConfigLayer)));
 }
+function workflowRegistry(config2) {
+  const names = new Set(config2.workflows.map((workflow) => workflow.name));
+  return { has: (name) => names.has(name) };
+}
 export {
   loadConfigLayer,
   loadMergedConfig,
   mergeConfigLayers,
   rolePackSchema,
+  workflowRegistry,
   workflowSchema
 };
