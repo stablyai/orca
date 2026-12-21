@@ -160,6 +160,7 @@ const DECLARED_PAGE_ROUTES = [
       'native.media.skipped',
       'native.image.act',
       'native.speech.act',
+      'native.voice.act',
       DEVICE_STORE_GRANT
     ]
   },

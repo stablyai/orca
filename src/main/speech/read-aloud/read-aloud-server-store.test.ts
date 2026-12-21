@@ -20,7 +20,9 @@ vi.mock('../../credentials/encrypted-api-key-file-store', () => ({
 import { readReadAloudServer, saveVerifiedReadAloudServer } from './read-aloud-server-store'
 
 const mp3 = (): Response =>
-  new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'audio/mpeg' } })
+  new Response(new Uint8Array([0xff, 0xf3, 0x84, 0xc4]), {
+    headers: { 'content-type': 'audio/mpeg' }
+  })
 
 describe('saveVerifiedReadAloudServer', () => {
   const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
@@ -36,7 +38,7 @@ describe('saveVerifiedReadAloudServer', () => {
     fetchMock.mockImplementation(async () => mp3())
     const base = { model: 'tts-1', voice: 'alloy' }
     await saveVerifiedReadAloudServer({ ...base, baseUrl: 'https://a.example/v1', apiKey: 'sk-a' })
-    await saveVerifiedReadAloudServer({ ...base, baseUrl: 'https://a.example/v1/' })
+    await saveVerifiedReadAloudServer({ ...base, baseUrl: 'https://a.example/v1/#studio' })
     expect((await readReadAloudServer())?.apiKey).toBe('sk-a')
 
     await saveVerifiedReadAloudServer({ ...base, baseUrl: 'https://b.example/v1' })
@@ -55,6 +57,12 @@ describe('saveVerifiedReadAloudServer', () => {
       new Response(new Uint8Array([1]), { headers: { 'content-type': 'audio/wav' } })
     )
     await expect(saveVerifiedReadAloudServer(input)).rejects.toThrow('mp3')
+    for (const body of [[], [1, 2, 3], [0xff, 0xf1, 0x50]]) {
+      fetchMock.mockResolvedValueOnce(
+        new Response(new Uint8Array(body), { headers: { 'content-type': 'audio/mpeg' } })
+      )
+      await expect(saveVerifiedReadAloudServer(input)).rejects.toThrow('mp3')
+    }
     expect(saved.value).toBeNull()
   })
 

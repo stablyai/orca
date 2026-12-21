@@ -79,10 +79,22 @@ export async function synthesizeReadAloudClip(
     const bytes = await readLimited(response, READ_ALOUD_CLIP_MAX_BYTES).catch((error: unknown) => {
       throw failure(error, controller.signal, provider.apiKey)
     })
+    if (!startsLikeMp3(bytes)) {
+      throw new ReadAloudSynthesisError(
+        'not_audio',
+        bytes.length === 0 ? 'Expected mp3 audio, got an empty reply' : 'The reply is not mp3 audio'
+      )
+    }
     return { mimeType: 'audio/mpeg', audioBase64: Buffer.from(bytes).toString('base64') }
   } finally {
     clearTimeout(timer)
   }
+}
+
+/** An ID3 tag or an MPEG Layer III frame header; the content type alone can be wrong. */
+function startsLikeMp3(bytes: Uint8Array): boolean {
+  const id3 = bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33
+  return id3 || (bytes[0] === 0xff && (bytes[1] & 0xe6) === 0xe2)
 }
 
 function failure(error: unknown, signal: AbortSignal, apiKey: string): ReadAloudSynthesisError {
