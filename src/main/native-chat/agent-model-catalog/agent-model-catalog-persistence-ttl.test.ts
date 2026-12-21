@@ -179,7 +179,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
   const clock = { now: 1_000_000 }
 
   const first = createHarness({
-    agent: 'claude',
+    agent: 'antigravity',
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
@@ -190,7 +190,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
 
   clock.now += AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS - 1
   const second = createHarness({
-    agent: 'claude',
+    agent: 'antigravity',
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
@@ -205,7 +205,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
   await second.service.prewarm()
   expect(second.runs).toHaveLength(0)
 
-  const read = await second.service.read({ agent: 'claude', waitForListing: true })
+  const read = await second.service.read({ agent: 'antigravity', waitForListing: true })
   expect(read.origin).toBe('probe')
   expect(read.origin !== 'unknown' ? read.models.map((m) => m.id) : []).toEqual([
     'model-a',
@@ -213,7 +213,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
   ])
   expect(second.runs).toHaveLength(0)
 
-  const unobserved = createHarness({ agent: 'claude', now: () => clock.now })
+  const unobserved = createHarness({ agent: 'antigravity', now: () => clock.now })
   await unobserved.store.attachPersistence(openTestPersistence(dir))
   await unobserved.service.prewarm()
   expect(unobserved.runs).toHaveLength(1)
@@ -460,9 +460,10 @@ it('renews persisted verification after half the TTL despite frequent unchanged 
   const clock = { now: 1_000_000 }
 
   const first = createHarness({
-    agent: 'claude',
+    agent: 'antigravity',
     now: () => clock.now,
-    inputStamp: () => 'stamp-v1'
+    inputStamp: () => 'stamp-v1',
+    complete: () => true
   })
   await first.store.attachPersistence(openTestPersistence(dir))
   await first.service.prewarm()
@@ -477,11 +478,15 @@ it('renews persisted verification after half the TTL despite frequent unchanged 
   } as const
   for (let elapsed = 1; elapsed <= 3; elapsed += 1) {
     clock.now += hour
-    await first.store.refresh(first.fingerprint, 'claude', async (_targets, _owner, publish) => {
-      publish?.(success, true)
-      await first.store.flushPersistence()
-      return success
-    })
+    await first.store.refresh(
+      first.fingerprint,
+      'antigravity',
+      async (_targets, _owner, publish) => {
+        publish?.(success, true)
+        await first.store.flushPersistence()
+        return success
+      }
+    )
     await first.store.flushPersistence()
     const saved = await openTestPersistence(dir).load()
     expect(saved.find((entry) => entry.fingerprint === first.fingerprint)?.verifiedAt).toBe(
@@ -492,7 +497,7 @@ it('renews persisted verification after half the TTL despite frequent unchanged 
 
   clock.now += 4 * hour
   const third = createHarness({
-    agent: 'claude',
+    agent: 'antigravity',
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
