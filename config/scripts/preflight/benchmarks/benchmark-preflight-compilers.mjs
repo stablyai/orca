@@ -239,22 +239,27 @@ for (const { config } of TYPECHECK_PROJECTS) {
       if (result.code !== 0) {
         throw new Error(`Could not enumerate ${arm} ${config}: ${result.stderr}`)
       }
+      const rawLines = result.stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => path.isAbsolute(line) || line.startsWith('bundled:///libs/'))
+      const isStdlib = (line) =>
+        line.startsWith('bundled:///libs/') ||
+        /\/(?:@typescript\/typescript-[^/]+|typescript)\/lib\/lib\.[^/]+\.d\.ts$/.test(
+          line.replaceAll('\\', '/')
+        )
+      // Bun embeds its own TypeScript stdlib (e.g. ES2026 lib splits in Bun 1.5); assert both load stdlib and compare every project/dependency file strictly.
+      const stdlibCount = rawLines.filter(isStdlib).length
+      if (stdlibCount === 0) {
+        throw new Error(`No TypeScript standard library files selected: ${arm} ${config}`)
+      }
       return {
         config,
         arm,
-        files: result.stdout
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter((line) => path.isAbsolute(line) || line.startsWith('bundled:///libs/'))
-          // Bun embeds the standard library; compare its names with native TypeScript's disk paths.
-          .map((line) =>
-            line.startsWith('bundled:///libs/') ||
-            /\/(?:@typescript\/typescript-[^/]+|typescript)\/lib\/lib\.[^/]+\.d\.ts$/.test(
-              line.replaceAll('\\', '/')
-            )
-              ? `typescript-lib:${path.basename(line)}`
-              : path.normalize(line)
-          )
+        stdlibCount,
+        files: rawLines
+          .filter((line) => !isStdlib(line))
+          .map((line) => path.normalize(line))
           .sort()
       }
     })

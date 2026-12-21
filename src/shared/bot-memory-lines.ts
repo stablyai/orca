@@ -40,10 +40,31 @@ export function loadedBotMemoryLines(
   return { lines: lines.slice(0, cap), omitted: Math.max(0, lines.length - cap) }
 }
 
+/** How a notice says the lines past the cap it did not load. */
+export function botMemoryOmittedNote(omitted: number): string {
+  return `(${omitted} more ${omitted === 1 ? 'line' : 'lines'} in MEMORY.md not loaded)`
+}
+
+/** Lines of `text` past the cap that `known` does not state: what an agent knowing `known` has not
+ *  been given. A fact it knows is known wherever it sits now. */
+export function unknownBotMemoryLineCount(text: string, known: string): number {
+  const knownFacts = botMemoryFactKeys(known)
+  return lineKeys(text.trimEnd().split(/\r?\n/))
+    .slice(BOT_MEMORY_INDEX_LINE_CAP)
+    .filter((key) => key === null || !knownFacts.has(key)).length
+}
+
 /** Counted as the session loader counts them, so the gauge matches what the bot sees. */
 export function countBotMemoryLines(text: string): number {
   const trimmed = text.trimEnd()
-  return trimmed === '' ? 0 : trimmed.split(/\r?\n/).length
+  if (trimmed === '') {
+    return 0
+  }
+  let count = 1
+  for (let lf = trimmed.indexOf('\n'); lf !== -1; lf = trimmed.indexOf('\n', lf + 1)) {
+    count++
+  }
+  return count
 }
 
 type FactParts = Omit<BotMemoryFact, 'line'> & { prefix: string }

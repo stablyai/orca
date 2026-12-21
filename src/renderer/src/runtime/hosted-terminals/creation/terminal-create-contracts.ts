@@ -1,3 +1,4 @@
+import type { SettleMenuTerminalCreate } from '@/components/terminal-pane/input/focus/terminal-menu-handoff'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -55,6 +56,9 @@ export type CreateWebRuntimeSessionTerminalArgs = {
   providerSession?: AgentProviderSessionMetadata
   viewMode?: 'terminal' | 'chat'
   activate?: boolean
+  /** A menu may select the tab while deferring DOM focus until its own close. */
+  autoFocus?: boolean
+  settleMenuFocus?: SettleMenuTerminalCreate
   selectWorktree?: boolean
 }
 

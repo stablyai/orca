@@ -28,9 +28,11 @@ describe('Stage 2’s rollout in code', () => {
     vi.unstubAllEnvs()
     resetWslMoveAutoMoveForTests()
   })
+  // Shared-worker files keep this module's state: leave it as the next file expects.
   afterEach(() => {
     rmSync(userDataPath, { recursive: true, force: true })
     vi.unstubAllEnvs()
+    resetWslMoveAutoMoveForTests()
   })
 
   const cachePolicy = (fields: Record<string, unknown>): void =>
@@ -39,8 +41,8 @@ describe('Stage 2’s rollout in code', () => {
       JSON.stringify({ version: 1, revision: 1, wslHosts: 'allow', ...fields })
     )
 
-  it('ships at 10 percent', () => {
-    expect(WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT).toBe(10)
+  it('ships at 25 percent', () => {
+    expect(WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT).toBe(25)
   })
 
   it('is on, with no policy and no download, for an install whose bucket is under the percent', async () => {

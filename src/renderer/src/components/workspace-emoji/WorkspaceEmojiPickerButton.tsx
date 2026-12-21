@@ -6,16 +6,27 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { insertWorkspaceEmojiAtSelection } from '@/lib/workspace/display/workspace-emoji-shortcodes'
+import {
+  isWorkspaceEmojiShortcodeDatasetLoaded,
+  loadWorkspaceEmojiShortcodeDataset
+} from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
 import { cn } from '@/lib/class-names'
 
-// Why: keeps the picker out of the boot bundle; preloaded on hover/focus so the first open is instant.
+// Why: keeps the picker and its shortcode table out of the boot bundle; preloaded on hover/focus so the first open is instant.
 const WorkspaceEmojiPickerPanel = lazyWithPreload(
   () =>
-    import('./WorkspaceEmojiPickerPanel').then((module) => ({
-      default: module.WorkspaceEmojiPickerPanel
-    })),
+    Promise.all([import('./WorkspaceEmojiPickerPanel'), loadWorkspaceEmojiShortcodeDataset()]).then(
+      ([module]) => ({ default: module.WorkspaceEmojiPickerPanel })
+    ),
   { reloadKey: 'workspace-emoji-picker-panel' }
 )
+
+const preloadWorkspaceEmojiPicker = (): void => {
+  WorkspaceEmojiPickerPanel.preload()
+  if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
+    void loadWorkspaceEmojiShortcodeDataset()
+  }
+}
 
 type WorkspaceEmojiPickerButtonProps = {
   className?: string
@@ -57,6 +68,9 @@ export const WorkspaceEmojiPickerButton = memo(function WorkspaceEmojiPickerButt
         start: input?.selectionStart ?? length,
         end: input?.selectionEnd ?? length
       }
+      if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
+        void loadWorkspaceEmojiShortcodeDataset()
+      }
       pendingCursorRef.current = null
     }
     setOpen(nextOpen)
@@ -90,8 +104,8 @@ export const WorkspaceEmojiPickerButton = memo(function WorkspaceEmojiPickerButt
               aria-label={label}
               disabled={disabled}
               tabIndex={skipTabStop ? -1 : undefined}
-              onPointerEnter={WorkspaceEmojiPickerPanel.preload}
-              onFocus={WorkspaceEmojiPickerPanel.preload}
+              onPointerEnter={preloadWorkspaceEmojiPicker}
+              onFocus={preloadWorkspaceEmojiPicker}
               onKeyDown={(event) => event.stopPropagation()}
               className={cn(
                 'flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-accent data-[state=open]:text-foreground',
@@ -113,11 +127,11 @@ export const WorkspaceEmojiPickerButton = memo(function WorkspaceEmojiPickerButt
         onKeyDown={(event) => event.stopPropagation()}
         onCloseAutoFocus={(event) => {
           const cursor = pendingCursorRef.current
-          if (cursor === null) {
+          pendingCursorRef.current = null
+          if (event.defaultPrevented || cursor === null) {
             return
           }
-          // Why: after a pick, return focus to the name field (not the trigger) so typing continues.
-          pendingCursorRef.current = null
+          // After a pick, return to the name field so typing continues.
           event.preventDefault()
           inputRef.current?.focus({ preventScroll: true })
           inputRef.current?.setSelectionRange(cursor, cursor)

@@ -62,6 +62,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
 
   /** Whether the pane is held on `boundPtyId` (layout-owner build). */
   protected abstract isRestoredPaneHeld(paneKey: string, boundPtyId: string | undefined): boolean
+  protected abstract isRestoredPaneExited(paneKey: string, boundPtyId: string | undefined): boolean
 
   /** Start once if no terminal exists; all workspace wakes and non-window restore triggers use this in main-owned layouts. Null if main no longer holds the pane. */
   ensureRestoredPaneStarted(
@@ -102,6 +103,8 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       hasResumeRecord: (target) =>
         storedPaneResumeRecordIn(this.getWorkspaceSessionForWorktree(target.worktreeId), target),
       isHeld: (target, bound) => this.isRestoredPaneHeld(`${target.tabId}:${target.leafId}`, bound),
+      isExited: (target, bound) =>
+        this.isRestoredPaneExited(`${target.tabId}:${target.leafId}`, bound),
       starting: (target) =>
         this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, 'starting'),
       failed: (target, error) =>
@@ -234,8 +237,8 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         ? session?.sleepingAgentSessionsByPaneKey?.[paneKey]
         : undefined
     let agentStartup: MobileTerminalCommand | MobileTerminalResumeCommand = resumeStartup ?? {}
-    const resumeClaim =
-      resumeStartup && 'resumeClaim' in resumeStartup ? resumeStartup.resumeClaim : null
+    const resuming = resumeStartup && 'resumeClaim' in resumeStartup ? resumeStartup : null
+    const resumeClaim = resuming?.resumeClaim ?? null
     const home = `id:${holderOfTabList(worktreeId).home}`
     const resolveLaunchScope = () =>
       this.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct })
@@ -255,6 +258,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     }
     const hostId = this.getWorkspaceSessionHostIdForWorktree(worktreeId)
     let dispatched = false
+    let resumedSessionId: string | null = null
     try {
       const claim = await claimMovedPaneHistorySession({
         worktreeId,
@@ -300,6 +304,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
                     resumeClaim.settleFailure(false)
                   } else {
                     resumeClaim.bind(ptyId)
+                    resumedSessionId = resuming?.resumeProviderSession.id ?? null
                   }
                 }
               }
@@ -311,6 +316,8 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
           ...(resumedRecord ? { resumesSleepingRecord: true as const } : {})
         }
       )
+      // A worker held across this pane's restart comes back only in the conversation this start resumed.
+      this.terminalWorkerRestartResume.releaseReplacedPane(paneKey, resumedSessionId)
       if (created.tab.ptyId) {
         await claim.persistSiblingRestoreBindings()
         if (resumedRecord) {

@@ -262,6 +262,20 @@ function isCsvSniffWhitespace(codeUnit: number): boolean {
   )
 }
 
+export function isBlankCsvSniffText(text: string): boolean {
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index)
+    if (
+      code !== LINE_FEED_CODE_UNIT &&
+      code !== CARRIAGE_RETURN_CODE_UNIT &&
+      !isCsvSniffWhitespace(code)
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 function isAsciiDigit(codeUnit: number): boolean {
   return codeUnit >= 0x30 && codeUnit <= 0x39
 }

@@ -1,5 +1,9 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import {
+  isWindowAnimationSuppressed,
+  subscribeWindowParkVisibility
+} from '@/lib/window-activity/window-park-visibility'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
 import {
@@ -23,6 +27,7 @@ import {
 export function NativeChatUsageLimitDock({
   messages,
   agentName,
+  model,
   joinTo,
   scopeKey = 'default',
   focusController,
@@ -30,6 +35,8 @@ export function NativeChatUsageLimitDock({
 }: {
   messages: readonly NativeChatMessage[]
   agentName?: string
+  /** The chat's current model, which names a per-model limit. */
+  model?: string
   joinTo: NativeChatDockJoinTarget
   /** Identifies the chat scope (`host:session:epoch`); changes clear any fading snapshot immediately. */
   scopeKey?: string
@@ -117,6 +124,20 @@ export function NativeChatUsageLimitDock({
     setDockState((prev) => finishUsageLimitDockLeave(prev))
   }, [])
 
+  // A hidden window suppresses the fade, including an exit already in progress.
+  useLayoutEffect(() => {
+    if (!leaving) {
+      return
+    }
+    const finishIfHidden = (): void => {
+      if (isWindowAnimationSuppressed()) {
+        onAnimationEnd()
+      }
+    }
+    finishIfHidden()
+    return subscribeWindowParkVisibility(finishIfHidden)
+  }, [leaving, onAnimationEnd])
+
   const card = useMemo(
     () =>
       shown ? (
@@ -137,6 +158,7 @@ export function NativeChatUsageLimitDock({
             failure={shown.failure}
             detail={shown.detail}
             agentName={agentName}
+            model={model}
             actionable={nextState.actionable}
             closing={leaving}
             portalOwnerId={focusController?.instanceId}
@@ -149,6 +171,7 @@ export function NativeChatUsageLimitDock({
       leaving,
       inertApplied,
       agentName,
+      model,
       nextState.actionable,
       focusController,
       onAnimationEnd,

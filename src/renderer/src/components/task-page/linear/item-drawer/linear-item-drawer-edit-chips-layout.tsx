@@ -10,6 +10,7 @@ import {
   getLinearStatePillStyle
 } from '@/components/task-page/linear/issues/linear-state-pill-style'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
+import { LinearIssueDueDate } from '../issues/linear-issue-due-date'
 import { getLinearPriorityLabel } from '@/components/task-page/task-page-localized-options'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -263,6 +264,8 @@ export function renderLinearIssueChipsLayout(
           </div>
         </PopoverContent>
       </Popover>
+
+      <LinearIssueDueDate dueDate={controller.dueDate} stateType={localState.type} />
 
       <Popover open={labelPopoverOpen} onOpenChange={setLabelPopoverOpen}>
         <PopoverTrigger asChild>

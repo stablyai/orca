@@ -96,6 +96,10 @@ export type RuntimeStatus = {
   hostPlatform?: NodeJS.Platform
   /** Optional display name reported by the answering runtime. */
   machineName?: string
+  /** Set by headless Orca servers, fixed at startup; absent on desktops and older hosts. */
+  headlessServer?: true
+  /** Orchestration peer fingerprint of this runtime's persistent E2EE key, when available. */
+  peerFingerprint?: string
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
   terminalWindowsShell?: string | null

@@ -110,13 +110,44 @@
   );
 }
 
-[data-native-chat-scroll] {
-  container: native-chat-scroll / inline-size;
+/* Registered so 100cqi resolves to px against the scroller's parent container and inherits as that width. */
+@property --native-chat-scroll-outer {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
 }
 
+/* One side gutter for the transcript and the composer lane, set on both so unscoped hosts get it too. */
+:is(.native-chat-transcript-inset, .native-chat-composer-gutter) {
+  --chat-lane-gutter: calc(var(--spacing) * 3);
+}
+
+[data-native-chat-scroll] {
+  container: native-chat-scroll / inline-size;
+  --native-chat-scroll-outer: 100cqi;
+}
+
+/* Only the inset needs the outer width. Inheriting each change restyles every message. */
+[data-native-chat-transcript-column] {
+  --native-chat-scroll-outer: initial;
+}
+
+/* Text starts at the composer's edge: the lane gutter minus the scroller's own gutter (outer - 100%). */
+.native-chat-transcript-inset {
+  --chat-lane-half: calc((100% - var(--chat-content-max-width)) / 2);
+  --chat-lane-start: max(
+    0px,
+    calc(var(--chat-lane-gutter) - max(0px, (var(--native-chat-scroll-outer) - 100%) / 2)),
+    var(--chat-lane-half)
+  );
+  padding-left: var(--chat-lane-start);
+  padding-right: var(--chat-lane-start);
+}
+
+/* The message rail overlays the physical right edge, so only that side keeps its clearance. */
 @container native-chat-scroll (width >= 512px) {
   .native-chat-transcript-inset {
-    padding-inline: calc(var(--spacing) * 9);
+    padding-right: max(calc(var(--spacing) * 9), var(--chat-lane-half));
   }
 }
 
@@ -125,11 +156,10 @@
 }
 
 .native-chat-composer-gutter {
-  --composer-gutter: calc(var(--spacing) * 3);
   padding-inline: clamp(
     0px,
     calc((100cqi - var(--composer-atomic-width) - 2px - var(--spacing) * 3) / 2),
-    var(--composer-gutter)
+    var(--chat-lane-gutter)
   );
 }
 
@@ -142,8 +172,8 @@
 }
 
 @media (width >= 40rem) {
-  .native-chat-composer-gutter {
-    --composer-gutter: calc(var(--spacing) * 4);
+  :is(.native-chat-transcript-inset, .native-chat-composer-gutter) {
+    --chat-lane-gutter: calc(var(--spacing) * 4);
   }
 }
 

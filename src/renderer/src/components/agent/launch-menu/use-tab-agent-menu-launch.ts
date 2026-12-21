@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import { claimMenuTerminalCreate } from '@/components/terminal-pane/input/focus/terminal-menu-handoff'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
@@ -36,6 +37,7 @@ export type QuickLaunchAgentMenuItemsProps = {
   canSendPrompt?: () => boolean
   /** Called after a prompt is queued into the agent, or immediately for argv prompt launches. */
   onPromptDelivered?: () => void
+  onPromptDeliveryUnconfirmed?: () => void
   /** Given the launch's own delivery result while the prompt is still on its way. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
   /** Nothing to send: e.g. every note is already on its way, so no agent is started. */
@@ -55,6 +57,7 @@ export function useTabAgentMenuLaunch({
   launchSource,
   canSendPrompt,
   onPromptDelivered,
+  onPromptDeliveryUnconfirmed,
   onPromptHandedOff,
   disabled,
   onFocusHostTerminal,
@@ -85,6 +88,7 @@ export function useTabAgentMenuLaunch({
       const result = launchAgentInNewTabWithOutcome({
         requestId: createNonSecureContextUuid(),
         focusIntent: captureNativeChatComposerFocusIntent(),
+        ...(onFocusHostTerminal ? { autoFocus: false } : {}),
         ...(row.kind === 'chat' || row.kind === 'cli'
           ? {
               requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
@@ -109,6 +113,7 @@ export function useTabAgentMenuLaunch({
         ...(promptDelivery !== undefined ? { promptDelivery } : {}),
         ...(launchSource !== undefined ? { launchSource } : {}),
         ...(onPromptDelivered !== undefined ? { onPromptDelivered } : {}),
+        ...(onPromptDeliveryUnconfirmed ? { onPromptDeliveryUnconfirmed } : {}),
         // Notes keep their text until it goes out, so the new chat's composer never gets a copy.
         ...(onPromptHandedOff ? { promptKeptByCaller: true as const } : {})
       })
@@ -139,6 +144,13 @@ export function useTabAgentMenuLaunch({
         onFocusChat?.(result.surface.tabId)
       } else if (result.surface.kind !== 'local-terminal') {
         onFocusHostTerminal?.()
+        if (onFocusHostTerminal && result.terminalCompletion) {
+          const settle = claimMenuTerminalCreate(worktreeId)
+          void result.terminalCompletion.then(
+            ({ outcome, tabId }) => settle?.(outcome.status === 'created' ? (tabId ?? null) : null),
+            () => settle?.(null)
+          )
+        }
       } else {
         onFocusTerminal(result.surface.tabId)
       }
@@ -154,6 +166,7 @@ export function useTabAgentMenuLaunch({
       launchSource,
       canSendPrompt,
       onPromptDelivered,
+      onPromptDeliveryUnconfirmed,
       onPromptHandedOff,
       disabled,
       onFocusHostTerminal,

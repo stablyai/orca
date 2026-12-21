@@ -19,17 +19,20 @@ type IssueNode = {
   number: number
   title: string
   state: string
+  stateReason?: string | null
   url: string
   createdAt: string
   updatedAt: string
   author: Actor | null
-  labels: { nodes: { name: string }[]; pageInfo: { hasNextPage: boolean } }
+  labels: { nodes: { name: string; color?: string | null }[]; pageInfo: { hasNextPage: boolean } }
   assignees: { nodes: Actor[]; pageInfo: { hasNextPage: boolean } }
+  issueDependenciesSummary?: { blockedBy: number } | null
 }
 const ISSUE_NODE_SELECTION = `__typename ... on Issue {
-  number title state url createdAt updatedAt
+  number title state stateReason url createdAt updatedAt
   author { __typename login avatarUrl }
-  labels(first: 100) { nodes { name } pageInfo { hasNextPage } }
+  issueDependenciesSummary { blockedBy }
+  labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
   assignees(first: 100) { nodes { __typename login avatarUrl } pageInfo { hasNextPage } }
 }`
 

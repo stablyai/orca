@@ -3,6 +3,7 @@ import {
   PROVIDER_FRAME_PAYLOAD_LIMITS
 } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import {
+  ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND,
   agentSessionFailureFact,
   providerDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
@@ -197,7 +198,8 @@ export class AcpTurnFailures {
       written.modelNotSelected === evidence.modelNotSelected &&
       written.usageLimited === usageLimited &&
       written.usageLimit?.resetsAt === limit?.resetsAt &&
-      written.usageLimit?.window === limit?.window
+      written.usageLimit?.window === limit?.window &&
+      written.predictionPermissionDenied === evidence.predictionPermissionDenied
     ) {
       return []
     }
@@ -230,11 +232,16 @@ export class AcpTurnFailures {
                   this.dialect.failedTurnText?.(stopReason) ??
                   `${this.agentName ?? 'The agent'} ended this turn with an error.`,
                 // The agent's own line, under Details, behind the sentence drawn from it.
-                ...(evidence.frame && {
+                ...((evidence.frame || evidence.predictionPermissionDenied) && {
                   providerFrame: {
                     provider: this.agentName ?? 'agent',
-                    kind: 'failure-notice',
-                    payload: boundPayload(evidence.frame, PROVIDER_FRAME_PAYLOAD_LIMITS)
+                    kind: evidence.predictionPermissionDenied
+                      ? ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND
+                      : 'failure-notice',
+                    payload: boundPayload(
+                      evidence.frame ?? diagnostic?.text ?? '',
+                      PROVIDER_FRAME_PAYLOAD_LIMITS
+                    )
                   }
                 })
               })
