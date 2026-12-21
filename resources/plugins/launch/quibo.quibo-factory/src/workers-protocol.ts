@@ -70,6 +70,8 @@ export type Workers = {
     /** Idle or done agents, outside the cap. */
     idle: number
     hidden: number
+    /** Workers whose organisation cannot be told; in no other count. */
+    unassigned: Worker[]
   } | null
   /** The cap working agents count against; `capSource` says where it came from. */
   max: number

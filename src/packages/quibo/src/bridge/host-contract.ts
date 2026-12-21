@@ -17,6 +17,8 @@ export type HostAgent = {
   alive: boolean
   /** The agent CLI's own conversation, when the host reports it. */
   session?: HostAgentSession
+  /** The pane's execution host; absent when the multiplexer only runs on this machine. */
+  host?: string
 }
 
 export type HostAgentSession = { kind: 'id' | 'path'; value: string }

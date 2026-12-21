@@ -13,6 +13,9 @@ mail within the latest 100 messages. In sample data the ack stays in memory.
 The Inbox and the status bar count reload every 5 seconds, and within a second when the database sends
 `NOTIFY messages`; as for tickets below, Quibo only listens.
 The Workers panel lists herdr agents named `<role>[-<ticket>[-<suffix>]]`; `herdr` must be on `PATH`.
+With an organisation active, a worker is its own when its folder is inside a project's, its `origin` remote is a
+project's repo, or its ticket is one the engine knows (`T-19`, or the `Q-387:` that starts a title). Workers known to
+be elsewhere are left out; any others are listed under **Unassigned** and do not count against the cap.
 Its top card is for the agent named `architect` (or `architect-*`): unread messages to `architect` are the
 queue depth, the newest `read_at` is the last wake, and the button focuses that pane in herdr.
 Each row also shows the session's context size, amber from 120k tokens and red from 150k, where a

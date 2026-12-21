@@ -14,6 +14,7 @@ import {
   OrcaError,
   parseOrcaAgents,
   parseOrcaResult,
+  repoListSchema,
   terminalListSchema,
   worktreeHost,
   worktreeListSchema
@@ -41,6 +42,8 @@ export type OrcaSpawnRequest = {
 export type OrcaAdapter = HostAdapter & {
   /** The choices for `host`: this machine and the saved SSH runners. */
   hosts: () => Promise<HostRunner[]>
+  /** Origin URL by repo id (the part of a seat id before `::`), SSH hosts included. */
+  repoRemotes: () => Promise<ReadonlyMap<string, string>>
   /** Opens a new daemon-backed pane running the agent; returns its pane ID. */
   spawn: (request: OrcaSpawnRequest) => Promise<string>
 }
@@ -136,6 +139,17 @@ export function createOrcaAdapter(options: OrcaAdapterOptions = {}): OrcaAdapter
       return kind === 'ssh' ? [{ id: `ssh:${encodeURIComponent(id)}`, label: name }] : []
     })
 
+  const repoRemotes = async (): Promise<ReadonlyMap<string, string>> => {
+    const stdout = await run(['repo', 'list'])
+    const { repos } = parseOrcaResult('orca repo list', stdout, repoListSchema)
+    return new Map(
+      repos.flatMap(({ id, gitRemoteIdentity: remote }) =>
+        // The app prefers `upstream`, which says nothing about whose fork this is.
+        remote?.remoteName === 'origin' ? [[id, remote.remoteUrl] as const] : []
+      )
+    )
+  }
+
   // Why: a terminal runs where its worktree lives, so placement must never fall back to another row.
   async function seatSelector(seatId: string, host: HostPlacement): Promise<string> {
     const match = (await worktreeRows()).find(
@@ -223,6 +237,7 @@ export function createOrcaAdapter(options: OrcaAdapterOptions = {}): OrcaAdapter
     agents,
     seats,
     hosts,
+    repoRemotes,
     spawn: async ({ name, seatId, args = [], host }) => {
       requireName(name)
       if (!seatId) {

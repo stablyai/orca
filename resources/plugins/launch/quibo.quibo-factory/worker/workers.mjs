@@ -9,10 +9,12 @@ import {
   createContextReader,
   createFixtureContextReader,
   createIdleTracker,
+  createRemoteReader,
   engineTicketSlug,
   HostError,
   isListedWorker,
-  MAX_WORKERS
+  MAX_WORKERS,
+  orgTicketIds
 } from './quibo-herdr.mjs'
 import { isFixtureMode } from './quibo-core.mjs'
 
@@ -30,20 +32,16 @@ export function reportedCap(machines, selfId) {
 }
 
 /**
- * The active org's scope (its Engine tickets and project folders) and its cap, with where the cap
- * came from: an engine machine's dispatcher, the org's `maxConcurrent` setting, or the default.
+ * What the active org's Engine knows, and its cap, with where the cap came from: an engine
+ * machine's dispatcher, the org's `maxConcurrent` setting, or the default.
  * @param {Pick<ReturnType<typeof import('./engine.mjs').createEngineSource>, 'active' | 'client'>} [engine]
  */
-async function engineScope(engine) {
+async function readOrg(engine) {
   const org = engine ? await engine.active() : null
   if (!org) {
-    return {
-      scope: { engineTickets: new Set(), projectFolders: [] },
-      max: MAX_WORKERS,
-      capSource: { kind: 'default' }
-    }
+    return { org: null, max: MAX_WORKERS, capSource: { kind: 'default' } }
   }
-  // An unreachable engine leaves its agents unattributed rather than failing the list.
+  // An unreachable engine leaves workers unassigned rather than failing the list.
   const client = await engine.client().catch(() => null)
   const [tickets, projects, machines, actor] = client
     ? await Promise.all([
@@ -56,14 +54,26 @@ async function engineScope(engine) {
   const reported = reportedCap(machines, actor?.machineId ?? null)
   const fromOrg = org.maxConcurrent !== undefined
   return {
-    scope: {
-      engineTickets: new Set(tickets.map(engineTicketSlug)),
-      projectFolders: projects.map((project) => project.folder).filter(Boolean)
-    },
+    org: { tickets, projects },
     max: reported?.max ?? org.maxConcurrent ?? MAX_WORKERS,
     capSource: reported
       ? { kind: 'engine', machine: reported.machine }
       : { kind: fromOrg ? 'org' : 'default' }
+  }
+}
+
+/** The list scope: without an org every seat-named worker is listed, as there is no org cap. */
+async function listScope(org, remotes, host, agents) {
+  if (!org) {
+    return {}
+  }
+  const [projects, agentRemotes] = await Promise.all([
+    remotes.projects(org.projects),
+    remotes.agents(agents, host.repoRemotes)
+  ])
+  return {
+    engineTickets: new Set(org.tickets.map(engineTicketSlug)),
+    org: { ticketIds: orgTicketIds(org.tickets), projects, remotes: agentRemotes }
   }
 }
 
@@ -75,15 +85,18 @@ export function registerWorkerHandlers(orca, selectedProject, engine) {
   const contextMeter = createContextMeter(read)
   const idleTracker = createIdleTracker({ activityAt: read.activityAt })
 
+  const remotes = createRemoteReader()
   const actions = createWorkerActions(orca)
   const reaper = createOrphanReaper(orca, selectedProject)
 
   orca.panels.handle('workers', async () => {
     const inbox = await architectInbox()
     const audit = await actions.recent()
-    const { scope, max, capSource } = fixtures ? await engineScope() : await engineScope(engine)
+    const { org, max, capSource } = await readOrg(fixtures ? undefined : engine)
     try {
-      const agents = await (await factoryHost(orca)).agents()
+      const host = await factoryHost(orca)
+      const agents = await host.agents()
+      const scope = await listScope(org, remotes, host, agents)
       const found = findArchitect(agents)
       const architect = { agent: found && { name: found.name, status: found.status }, ...inbox }
       const list = buildWorkerList(agents, { max, ...scope })

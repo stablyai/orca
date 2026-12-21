@@ -21,6 +21,7 @@ export const terminalListSchema = z.looseObject({
       title: z.string().nullish(),
       paneTitle: z.string().nullish(),
       connected: z.boolean(),
+      executionHostId: z.string().nullish(),
       agentIdentity: z.string().nullish().catch(null)
     })
   )
@@ -45,6 +46,18 @@ export const worktreeListSchema = z.looseObject({
           })
         )
         .catch([])
+    })
+  )
+})
+
+export const repoListSchema = z.looseObject({
+  repos: z.array(
+    z.looseObject({
+      id: z.string(),
+      gitRemoteIdentity: z
+        .looseObject({ remoteName: z.string(), remoteUrl: z.string() })
+        .nullish()
+        .catch(null)
     })
   )
 })
@@ -144,7 +157,8 @@ export function parseOrcaAgents(
         kind: row?.agentType ?? terminal.agentIdentity ?? null,
         cwd: terminal.worktreePath,
         status: agentStatus(row?.state),
-        alive: terminal.connected
+        alive: terminal.connected,
+        ...(terminal.executionHostId && { host: terminal.executionHostId })
       }
     ]
   })

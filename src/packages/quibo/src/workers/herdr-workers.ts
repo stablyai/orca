@@ -10,6 +10,8 @@ export {
   MAX_WORKERS,
   parseWorkerName
 } from './worker-list'
+export { orgTicketIds } from './worker-org'
+export { createRemoteReader } from './worker-remotes'
 export {
   compactBlockedReason,
   compactTargetError,

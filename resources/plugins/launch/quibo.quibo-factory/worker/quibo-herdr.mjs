@@ -21812,6 +21812,80 @@ function replaceFile(from, to) {
   }
 }
 
+// src/packages/quibo/src/workers/worker-org.ts
+function remoteKey(url2) {
+  const trimmed = url2.trim();
+  if (/^[a-z]:[\\/]/i.test(trimmed)) {
+    return null;
+  }
+  let host;
+  let path2;
+  if (trimmed.includes("://")) {
+    try {
+      ;
+      ({ hostname: host, pathname: path2 } = new URL(trimmed));
+    } catch {
+      return null;
+    }
+  } else {
+    ;
+    [, host, path2] = /^(?:[^@\s:/\\]+@)?([^:\s/\\]+):(.+)$/.exec(trimmed) ?? [];
+  }
+  const server = host?.toLowerCase().replace(/^(?:alt)?ssh\.(github\.com|gitlab\.com|bitbucket\.org)$/, "$1").replace(/^(github\.com|gitlab\.com|bitbucket\.org)-.+$/, "$1");
+  const repository = path2?.toLowerCase().replace(/^\/+|\/+$/g, "").replace(/\.git$/, "");
+  return server && repository ? `${server}/${repository}` : null;
+}
+function maybeSameRemote(left, right) {
+  const [leftHost, leftPath] = split(left);
+  const [rightHost, rightPath] = split(right);
+  const alias = !leftHost.includes(".") || !rightHost.includes(".");
+  return leftPath === rightPath && (leftHost === rightHost || alias);
+}
+function split(key) {
+  const slash = key.indexOf("/");
+  return [key.slice(0, slash), key.slice(slash)];
+}
+function normalizePath(path2) {
+  const slashed = path2.replace(/\\/g, "/").replace(/\/+$/, "");
+  return /^(?:[a-z]:(?:\/|$)|\/\/)/i.test(slashed) ? slashed.toLowerCase() : slashed;
+}
+function isInside(cwd, folder) {
+  const path2 = normalizePath(cwd);
+  const root = normalizePath(folder);
+  return root !== "" && (path2 === root || path2.startsWith(`${root}/`));
+}
+function orgTicketIds(tickets) {
+  return new Set(
+    tickets.flatMap(({ number: number4, title }) => {
+      const titled = /^\s*([a-z][a-z0-9]*-\d+):/i.exec(title)?.[1];
+      return [String(number4), `T-${number4}`, ...titled ? [titled.toUpperCase()] : []];
+    })
+  );
+}
+function placeWorker(agent, ticketId, { ticketIds, projects, remotes }) {
+  const { cwd } = agent;
+  const roots = projects.flatMap(({ repo, folder }) => [folder, repo && !remoteKey(repo) && repo]);
+  if (cwd && roots.some((root) => root && isInside(cwd, root))) {
+    return "org";
+  }
+  const key = remoteKey(remotes.get(agent.paneId) ?? "");
+  const orgKeys = projects.map(({ remoteUrl }) => remoteKey(remoteUrl ?? ""));
+  if (key && orgKeys.includes(key)) {
+    return "org";
+  }
+  const foreignRemote = key !== null && !orgKeys.some((orgKey) => orgKey && maybeSameRemote(key, orgKey));
+  const known2 = projects.length > 0;
+  if (known2 && foreignRemote && !orgKeys.includes(null)) {
+    return "other";
+  }
+  if (ticketId && ticketIds.has(ticketId)) {
+    return "org";
+  }
+  const repos = projects.filter(({ repo }) => repo);
+  const outside = repos.length === 0 ? cwd !== null : foreignRemote && repos.every(({ remoteUrl }) => remoteUrl);
+  return known2 && outside ? "other" : "unassigned";
+}
+
 // src/packages/quibo/src/workers/worker-list.ts
 var MAX_WORKERS = 10;
 var WORKER_ROLES = ["worker", "tester", "coordinator", "retro"];
@@ -21845,33 +21919,20 @@ function parseWorkerName(name) {
   const ticket = /^([a-z][a-z0-9]*-\d+|\d+)(?:-|$)/.exec(rest.join("-"))?.[1];
   return { role, ticketId: ticket?.toUpperCase() ?? null };
 }
-function normalizePath(path2) {
-  const slashed = path2.replace(/\\/g, "/").replace(/\/+$/, "");
-  return /^[a-z]:\//i.test(slashed) ? slashed.toLowerCase() : slashed;
-}
-function insideFolders(cwd, folders) {
-  if (!cwd) {
-    return false;
-  }
-  const path2 = normalizePath(cwd);
-  return folders.some((folder) => {
-    const root = normalizePath(folder);
-    return root !== "" && (path2 === root || path2.startsWith(`${root}/`));
-  });
-}
 function roleOf(agent, scope) {
   if (!agent.name) {
     return null;
   }
   const engine = parseEngineWorkspace(agent.name);
   if (engine) {
-    return scope.engineTickets?.has(engine.slug) ? { role: "engine", ticketId: engine.ticketId } : null;
+    return scope.engineTickets?.has(engine.slug) ? { role: "engine", ticketId: engine.ticketId, assigned: true } : null;
   }
-  const folders = scope.projectFolders ?? [];
-  if (folders.length > 0 && !insideFolders(agent.cwd, folders)) {
+  const parsed = parseWorkerName(agent.name);
+  if (!parsed) {
     return null;
   }
-  return parseWorkerName(agent.name);
+  const placement = scope.org ? placeWorker(agent, parsed.ticketId, scope.org) : "org";
+  return placement === "other" ? null : { ...parsed, assigned: placement === "org" };
 }
 function isListedWorker(agent, scope = {}) {
   return roleOf(agent, scope) !== null;
@@ -21881,23 +21942,26 @@ function toWorker(agent, scope) {
   if (!agent.name || !parsed) {
     return null;
   }
-  return {
+  const { assigned, ...role } = parsed;
+  const worker = {
     paneId: agent.paneId,
     seatId: agent.seatId,
     name: agent.name,
-    ...parsed,
+    ...role,
     runtime: agent.kind,
     provider: PROVIDER_BY_RUNTIME.get(agent.kind ?? "") ?? null,
     model: null,
     status: agent.alive ? STATUS_BY_HOST_STATUS[agent.status] : "error",
     cwd: agent.cwd
   };
+  return { worker, assigned };
 }
 function buildWorkerList(agents, options = {}) {
   const max = options.max ?? MAX_WORKERS;
-  const workers = agents.map((agent) => toWorker(agent, options)).filter((worker) => worker !== null).sort(
-    (a, b) => WORKER_STATUSES.indexOf(a.status) - WORKER_STATUSES.indexOf(b.status) || a.name.localeCompare(b.name)
+  const listed = agents.map((agent) => toWorker(agent, options)).filter((entry) => entry !== null).sort(
+    ({ worker: a }, { worker: b }) => WORKER_STATUSES.indexOf(a.status) - WORKER_STATUSES.indexOf(b.status) || a.name.localeCompare(b.name)
   );
+  const workers = listed.filter((entry) => entry.assigned).map((entry) => entry.worker);
   const working = workers.filter((worker) => worker.status === "running").length;
   const shown = Math.max(max, working);
   const groups = { running: [], waiting: [], error: [], idle: [] };
@@ -21909,7 +21973,8 @@ function buildWorkerList(agents, options = {}) {
     total: workers.length,
     working,
     idle: workers.filter((worker) => worker.status === "idle").length,
-    hidden: Math.max(0, workers.length - shown)
+    hidden: Math.max(0, workers.length - shown),
+    unassigned: listed.filter((entry) => !entry.assigned).map((entry) => entry.worker)
   };
 }
 
@@ -21927,6 +21992,7 @@ var terminalListSchema = external_exports.looseObject({
       title: external_exports.string().nullish(),
       paneTitle: external_exports.string().nullish(),
       connected: external_exports.boolean(),
+      executionHostId: external_exports.string().nullish(),
       agentIdentity: external_exports.string().nullish().catch(null)
     })
   )
@@ -21948,6 +22014,14 @@ var worktreeListSchema = external_exports.looseObject({
           agentType: external_exports.string().nullish()
         })
       ).catch([])
+    })
+  )
+});
+var repoListSchema = external_exports.looseObject({
+  repos: external_exports.array(
+    external_exports.looseObject({
+      id: external_exports.string(),
+      gitRemoteIdentity: external_exports.looseObject({ remoteName: external_exports.string(), remoteUrl: external_exports.string() }).nullish().catch(null)
     })
   )
 });
@@ -22025,7 +22099,8 @@ function parseOrcaAgents(terminalsStdout, worktreesStdout, namesByPtyId = /* @__
         kind: row?.agentType ?? terminal.agentIdentity ?? null,
         cwd: terminal.worktreePath,
         status: agentStatus(row?.state),
-        alive: terminal.connected
+        alive: terminal.connected,
+        ...terminal.executionHostId && { host: terminal.executionHostId }
       }
     ];
   });
@@ -22102,6 +22177,18 @@ function createOrcaAdapter(options = {}) {
     }
     return kind === "ssh" ? [{ id: `ssh:${encodeURIComponent(id)}`, label: name }] : [];
   });
+  const repoRemotes = async () => {
+    const stdout = await run(["repo", "list"]);
+    const { repos } = parseOrcaResult("orca repo list", stdout, repoListSchema);
+    return new Map(
+      repos.flatMap(
+        ({ id, gitRemoteIdentity: remote }) => (
+          // The app prefers `upstream`, which says nothing about whose fork this is.
+          remote?.remoteName === "origin" ? [[id, remote.remoteUrl]] : []
+        )
+      )
+    );
+  };
   async function seatSelector(seatId, host) {
     const match = (await worktreeRows()).find(
       (worktree) => worktree.worktreeId === seatId && worktreeHost(worktree) === host
@@ -22178,6 +22265,7 @@ function createOrcaAdapter(options = {}) {
     agents,
     seats,
     hosts,
+    repoRemotes,
     spawn: async ({ name, seatId, args = [], host }) => {
       requireName(name);
       if (!seatId) {
@@ -22281,6 +22369,7 @@ function createTransitionAdapter(daemon, legacy) {
     kind: "orca",
     where: daemon.where,
     agents,
+    repoRemotes: daemon.repoRemotes,
     seats: () => merge2(daemon.seats, legacy.seats),
     spawn: async (request) => {
       if ((await agents()).some((agent) => agent.name === request.name)) {
@@ -22295,6 +22384,72 @@ function createTransitionAdapter(daemon, legacy) {
     focus: async (target) => (await owner(target)).focus(target),
     // Pane IDs alone say which host they belong to, so an exited pane still closes.
     close: (paneId2) => (isOrcaPaneId(paneId2) ? daemon : legacy).close(paneId2)
+  };
+}
+
+// src/packages/quibo/src/workers/worker-remotes.ts
+import { isAbsolute } from "node:path";
+var TTL_MS = 6e4;
+var TIMEOUT_MS = 5e3;
+function ttlCache(now) {
+  const cache = /* @__PURE__ */ new Map();
+  return (key, load) => {
+    for (const [stale, { at }] of cache) {
+      if (now() - at >= TTL_MS) {
+        cache.delete(stale);
+      }
+    }
+    const hit = cache.get(key);
+    if (hit) {
+      return hit.value;
+    }
+    const value = load();
+    cache.set(key, { at: now(), value });
+    return value;
+  };
+}
+function createRemoteReader({ run = runProcess, now = Date.now } = {}) {
+  const folders = ttlCache(now);
+  const repoMaps = ttlCache(now);
+  async function readOrigin(folder) {
+    try {
+      const result = await run({
+        program: "git",
+        // The configured URL: an insteadOf rewrite must not hide which repository it is.
+        args: ["-C", folder, "config", "--get", "remote.origin.url"],
+        timeoutMs: TIMEOUT_MS
+      });
+      return result.code === 0 && !result.timedOut ? result.stdout.trim() || null : null;
+    } catch {
+      return null;
+    }
+  }
+  const origin = async (folder) => isAbsolute(folder) ? folders(folder, () => readOrigin(folder)) : null;
+  return {
+    /** Remote URL by pane id, for seat-named workers whose folder has one. */
+    async agents(agents, repoRemotes) {
+      const found = await Promise.all(
+        agents.filter((agent) => agent.name && parseWorkerName(agent.name)).map(async ({ paneId: paneId2, seatId, cwd, host }) => {
+          if (host && host !== "local") {
+            const repos = await repoMaps(
+              "repos",
+              () => repoRemotes().catch(() => /* @__PURE__ */ new Map())
+            );
+            return [paneId2, repos.get(seatId.split("::")[0]) ?? null];
+          }
+          return [paneId2, cwd ? await origin(cwd) : null];
+        })
+      );
+      return new Map(found.flatMap(([paneId2, url2]) => url2 ? [[paneId2, url2]] : []));
+    },
+    /** The Engine's projects with the remote behind each repo. */
+    projects: (projects) => Promise.all(
+      projects.map(async ({ repo, folder }) => ({
+        repo,
+        folder,
+        remoteUrl: repo && (remoteKey(repo) ? repo : await origin(repo))
+      }))
+    )
   };
 }
 
@@ -22698,10 +22853,12 @@ export {
   createHerdrAdapter,
   createIdleTracker,
   createOrcaAdapter,
+  createRemoteReader,
   createTransitionAdapter,
   engineTicketSlug,
   findStaleSessions,
   isListedWorker,
+  orgTicketIds,
   parseWorkerName,
   runWorkerAction,
   sessionTicketIds,

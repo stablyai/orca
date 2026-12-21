@@ -1,7 +1,7 @@
 import { HostError, type HostAdapter, type HostAgent } from '../bridge/host-contract'
 import { isOrcaPaneId, type OrcaAdapter, type OrcaSpawnRequest } from './orca'
 
-export type TransitionAdapter = HostAdapter & Pick<OrcaAdapter, 'spawn'>
+export type TransitionAdapter = HostAdapter & Pick<OrcaAdapter, 'spawn' | 'repoRemotes'>
 
 /** A host that is not installed or not running has no panes; any other failure is real. */
 async function listIfAvailable<T>(list: () => Promise<T[]>): Promise<T[] | HostError> {
@@ -52,6 +52,7 @@ export function createTransitionAdapter(
     kind: 'orca',
     where: daemon.where,
     agents,
+    repoRemotes: daemon.repoRemotes,
     seats: () => merge(daemon.seats, legacy.seats),
     spawn: async (request: OrcaSpawnRequest) => {
       if ((await agents()).some((agent) => agent.name === request.name)) {
