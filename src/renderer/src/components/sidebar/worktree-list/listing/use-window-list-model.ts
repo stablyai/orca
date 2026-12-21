@@ -52,7 +52,10 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     ignoreBotListed: isTabScope,
     ignoreHiddenProjects: isTabScope
   })
-  const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
+  const repoOf = useMemo(
+    () => createHostScopedRepoOf(repos, repoMap, defaultHostId),
+    [repos, repoMap, defaultHostId]
+  )
   const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
   const visibleWorktrees = useMemo(
     () =>
@@ -74,8 +77,11 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     ]
   )
   const scopedRepos = useMemo(
-    () => (projectWindowScope ? filterReposForProjectWindow(repos, projectWindowScope) : repos),
-    [projectWindowScope, repos]
+    () =>
+      projectWindowScope
+        ? filterReposForProjectWindow(repos, projectWindowScope, defaultHostId)
+        : repos,
+    [projectWindowScope, repos, defaultHostId]
   )
   const { scopedFolderWorkspaces, scopedProjectGroups } = useMemo(
     () =>

@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { appStoreActions } from '@/store/actions'
-import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   canHidePoppedOut,
@@ -50,7 +49,7 @@ import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { withWindowCreations } from './window-worktree-creations'
 export { withWindowCreations } from './window-worktree-creations'
-import { selectPendingWorktreeCreationKeys as creationKeys } from './pending-worktree-creation-keys'
+import { usePendingWorktreeCreationKeys } from './use-pending-worktree-creation-keys'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
@@ -74,11 +73,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   const pending = useSyncExternalStore(subscribeSidebarPendingLayer, readSidebarPendingLayer)
   const endedCreationIds = useSyncExternalStore(subscribeEndedCreations, readEndedCreations)
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
-  const pendingCreationKeys = useAppStoreKey('pendingWorktreeCreations', useShallow(creationKeys))
-  const hiddenCreationKeys = useAppStoreKey(
-    'pendingWorktreeCreations',
-    useShallow((s) => creationKeys(s, 'hidden'))
-  )
+  const pendingCreationKeys = usePendingWorktreeCreationKeys()
+  const hiddenCreationKeys = usePendingWorktreeCreationKeys('hidden')
   const workspaceHostOrder = useAppStoreKey('workspaceHostOrder')
   const domains = useMemo(
     () =>
@@ -137,7 +133,10 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       workspaceHostOrder
     ]
   )
-  const liveIndex = useMemo(() => indexSidebarFeed(domains, repos), [domains, repos])
+  const liveIndex = useMemo(
+    () => indexSidebarFeed(domains, repos, defaultHostId),
+    [domains, repos, defaultHostId]
+  )
   const ranked = useMemo(() => rankSidebarFeedWorktrees(liveIndex, sortBy), [liveIndex, sortBy])
   const rankedIds = useOrderHeldWhileEngaged(useReusedArrayIdentity(ranked), sortBy)
   const index = useProjectRecencyHeldWhileEngaged(liveIndex, args.projectOrderBy)

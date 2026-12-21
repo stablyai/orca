@@ -1,5 +1,5 @@
 import {
-  getRepoExecutionHostId,
+  getRepoExecutionHostIdOrDefault,
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../execution-host/execution-host'
@@ -164,7 +164,8 @@ export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
 /** Scope repo-keyed notice maps to the (hostId, repoId) target(s) claimed by a scoped window. */
 export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo: Repo }>(
   map: ReadonlyMap<string, T> | undefined,
-  scope: ProjectWindowScope | undefined
+  scope: ProjectWindowScope | undefined,
+  defaultHostId: ExecutionHostId
 ): ReadonlyMap<string, T> {
   if (!map) {
     return new Map()
@@ -177,7 +178,13 @@ export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo
   }
   const next = new Map<string, T>()
   for (const [repoId, candidate] of map) {
-    if (matchesScopedRepoTarget(repoId, getRepoExecutionHostId(candidate.repo), scope)) {
+    if (
+      matchesScopedRepoTarget(
+        repoId,
+        getRepoExecutionHostIdOrDefault(candidate.repo, defaultHostId),
+        scope
+      )
+    ) {
       next.set(repoId, candidate)
     }
   }
@@ -187,13 +194,14 @@ export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo
 /** Filter repos to the exact (hostId, repoId) target(s) claimed by a scoped window. */
 export function filterReposForProjectWindow(
   repos: readonly Repo[],
-  scope: ProjectWindowScope
+  scope: ProjectWindowScope,
+  defaultHostId: ExecutionHostId
 ): Repo[] {
   if (scope.kind === 'pending') {
     return []
   }
   return repos.filter((repo) =>
-    matchesScopedRepoTarget(repo.id, getRepoExecutionHostId(repo), scope)
+    matchesScopedRepoTarget(repo.id, getRepoExecutionHostIdOrDefault(repo, defaultHostId), scope)
   )
 }
 

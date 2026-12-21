@@ -132,7 +132,12 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const projectIndex = buildProjectGroupingIndex(projectGrouping)
   const repoOf: RepoOfWorktree =
     repoOfWorktree ?? ((worktree) => inputs.repoMap.get(worktree.repoId))
-  const repoMap = projectWindowRepoMap(inputs.repoMap, repoOf, inputs.projectWindowScope)
+  const repoMap = projectWindowRepoMap(
+    inputs.repoMap,
+    repoOf,
+    inputs.projectWindowScope,
+    defaultHostId
+  )
   // Resolve folder membership before groupBy; every mode renders the same set (#15362).
   const renderableFolderWorkspaces = getRenderableFolderWorkspaces(folderWorkspaces, projectGroups)
   const { pendingByRepo, standalone } = planPendingCreations(inputs, repoMap, repoOf)

@@ -1,5 +1,5 @@
 import {
-  getRepoExecutionHostId,
+  getRepoExecutionHostIdOrDefault,
   getSshTargetIdForExecutionHost,
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -139,7 +139,6 @@ function repoOfWorktree(
   return reposByHost.get(hostId)?.get(worktree.repoId) ?? repoMap.get(worktree.repoId)
 }
 
-/** Each row's own host's registration, for lists whose repoMap keeps one registration per id. */
 /** A registered feed workspace's host (its stamp, else its registration's, else the focused host); null when its project is not registered. */
 export function feedWorktreeHostId(
   index: Pick<SidebarFeedIndex, 'repoOf'>,
@@ -150,9 +149,11 @@ export function feedWorktreeHostId(
   return repo ? getWorktreeExecutionHostId(worktree, repo, defaultHostId) : null
 }
 
+/** Resolve the registration for a row's host even when several hosts share a repo ID. */
 export function createHostScopedRepoOf(
   repos: readonly Repo[],
-  repoMap: ReadonlyMap<string, Repo>
+  repoMap: ReadonlyMap<string, Repo>,
+  defaultHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 ): SidebarFeedIndex['repoOf'] {
   let needsHostMap = false
   for (const repo of repos) {
@@ -166,7 +167,7 @@ export function createHostScopedRepoOf(
   }
   const reposByHost = new Map<ExecutionHostId, Map<string, Repo>>()
   for (const repo of repos) {
-    const hostId = getRepoExecutionHostId(repo)
+    const hostId = getRepoExecutionHostIdOrDefault(repo, defaultHostId)
     let byId = reposByHost.get(hostId)
     if (!byId) {
       byId = new Map()
@@ -180,6 +181,7 @@ export function createHostScopedRepoOf(
 export function indexSidebarFeed(
   domains: SidebarFeedDomains,
   repos: readonly Repo[],
+  defaultHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
   lineagePolicy: FeedLineagePolicy = {}
 ): SidebarFeedIndex {
   const workspaces = readFeedWorkspaces(domains)
@@ -189,7 +191,7 @@ export function indexSidebarFeed(
     worktrees: workspaces.flatMap((entry) => (entry.folderWorkspace ? [] : [entry.worktree])),
     folderWorkspaces: workspaces.flatMap((entry) => entry.folderWorkspace ?? []),
     repoMap,
-    repoOf: createHostScopedRepoOf(repos, repoMap),
+    repoOf: createHostScopedRepoOf(repos, repoMap, defaultHostId),
     lineageParentIdentities: resolveFeedLineageParentIdentities(domains, workspaces, lineagePolicy)
   }
 }

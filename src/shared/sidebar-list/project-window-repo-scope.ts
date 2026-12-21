@@ -1,4 +1,7 @@
-import { getRepoExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
+import {
+  getRepoExecutionHostIdOrDefault,
+  type ExecutionHostId
+} from '../execution-host/execution-host'
 import type { Repo } from '../repository/repo-types'
 import type { ProjectWindowScope, ScopedRepoTarget } from './project-window-scope'
 import type { RepoOfWorktree } from './row-types'
@@ -26,7 +29,8 @@ export function matchesScopedRepoTarget(
 export function projectWindowRepoMap(
   repoMap: Map<string, Repo>,
   repoOf: RepoOfWorktree,
-  scope?: ProjectWindowScope
+  scope: ProjectWindowScope | undefined,
+  defaultHostId: ExecutionHostId
 ): Map<string, Repo> {
   if (!scope || scope.kind === 'pending') {
     return repoMap
@@ -37,14 +41,21 @@ export function projectWindowRepoMap(
       continue
     }
     const current = scoped.get(repoId)
-    if (current && matchesScopedRepoTarget(repoId, getRepoExecutionHostId(current), scope)) {
+    if (
+      current &&
+      matchesScopedRepoTarget(
+        repoId,
+        getRepoExecutionHostIdOrDefault(current, defaultHostId),
+        scope
+      )
+    ) {
       continue
     }
     if (scoped === repoMap) {
       scoped = new Map(repoMap)
     }
     const repo = repoOf({ repoId, hostId })
-    if (repo && getRepoExecutionHostId(repo) === hostId) {
+    if (repo && getRepoExecutionHostIdOrDefault(repo, defaultHostId) === hostId) {
       scoped.set(repoId, repo)
     } else {
       scoped.delete(repoId)

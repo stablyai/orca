@@ -132,7 +132,7 @@ function computeUnmountedVisibleWorktrees(
   return scopeWorktreesForProjectWindow({
     scope: projectWindowScope,
     allWorktrees: withoutHidden,
-    repoOf: createHostScopedRepoOf(state.repos, repoMap),
+    repoOf: createHostScopedRepoOf(state.repos, repoMap, defaultHostId),
     worktreeLineageById: options.worktreeLineageById,
     lineageParentIdentities: options.lineageParentIdentities,
     defaultHostId

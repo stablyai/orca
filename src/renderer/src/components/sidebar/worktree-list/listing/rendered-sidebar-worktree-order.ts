@@ -103,7 +103,7 @@ export function computeRenderedSidebarRows(
       ? NO_HIDDEN_PROJECTS
       : indexHiddenProjects(state.repos, defaultHostId)
   const effectiveRepos = projectWindowScope
-    ? filterReposForProjectWindow(state.repos, projectWindowScope)
+    ? filterReposForProjectWindow(state.repos, projectWindowScope, defaultHostId)
     : state.repos
   const effectiveFilterRepoIds = projectWindowScope ? [] : state.filterRepoIds
   const effectiveCollapsedGroups = projectWindowScope
@@ -178,7 +178,7 @@ export function computeRenderedSidebarRows(
     projectWindowScope,
     visibleHostIds: visibleHostIdSet,
     repos: state.repos,
-    repoOfWorktree: createHostScopedRepoOf(state.repos, repoMap),
+    repoOfWorktree: createHostScopedRepoOf(state.repos, repoMap, defaultHostId),
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
     repoOrder: getLogicalRepoOrderRankById(state.repos.map((repo) => repo.id)),
     workspaceStatuses: selectWorkspaceBoardStatuses(state),

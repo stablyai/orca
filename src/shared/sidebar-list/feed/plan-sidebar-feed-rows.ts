@@ -213,7 +213,7 @@ export function planSidebarFeedRows(
   )
   const visibleRepos = ownershipFilter.filterRepos(
     projectWindowScope
-      ? filterReposForProjectWindow(repos, projectWindowScope)
+      ? filterReposForProjectWindow(repos, projectWindowScope, defaultHostId)
       : filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId),
     defaultHostId
   )
@@ -279,11 +279,13 @@ export function planSidebarFeedRows(
     placeholderRepoIds,
     importedWorktreesByRepo: filterRepoCandidateMapForProjectWindow(
       extras.importedWorktreesByRepo,
-      projectWindowScope
+      projectWindowScope,
+      defaultHostId
     ),
     newExternalWorktreesInboxByRepo: filterRepoCandidateMapForProjectWindow(
       extras.newExternalWorktreesInboxByRepo,
-      projectWindowScope
+      projectWindowScope,
+      defaultHostId
     ),
     pendingCreations,
     projectGrouping: catalog.projectGrouping,

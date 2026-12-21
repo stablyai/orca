@@ -76,7 +76,7 @@ export function buildSidebarFeedRows(
   view: SidebarFeedView,
   extras: SidebarFeedWindowExtras & FeedLineagePolicy = {}
 ): SidebarFeedRows {
-  const index = indexSidebarFeed(domains, catalog.repos, extras)
+  const index = indexSidebarFeed(domains, catalog.repos, view.defaultHostId, extras)
   const ranked = rankSidebarFeedWorktrees(index, view.sortBy)
   const planned = planSidebarFeedRows(domains, index, catalog, view, ranked, extras)
   const { rows, sectionRows } = renderSidebarFeedRows(planned, view, view.collapsedGroups)
