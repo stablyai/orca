@@ -11,7 +11,9 @@ import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-instal
 
 type ReconcileConfig = {
   isEnabled: () => boolean
-  prepareManagedHome?: (home: string) => Promise<void> | undefined
+  isAdmitted?: () => boolean
+  resolveAccountHomes?: () => string[]
+  prepareManagedHome?: (home: string) => Promise<void>
   /** Next native pane's CODEX_HOME; null for ~/.codex, throws while unknown. */
   resolveLaunchHome: () => string | null
 }
@@ -100,6 +102,10 @@ export function reconcileCodexHooksForLaunch(): Promise<void> {
   )
 }
 
+export function resolveCodexHookAccountHomes(): string[] {
+  return config?.isAdmitted?.() ? (config.resolveAccountHomes?.() ?? []) : []
+}
+
 /** Status follows the next native pane's home; CLI processes default to ~/.codex. */
 export function resolveCodexHookStatusHome(): CodexHookHomeChoice {
   return resolveHome(config)
@@ -124,39 +130,43 @@ function resolveHome(current: ReconcileConfig | null): CodexHookHomeChoice {
 }
 
 async function runUntilSettled(): Promise<void> {
+  let managedOnly = false
   for (;;) {
     rerun = false
     const realHomeLaunch = realHomeLaunchRequested
     realHomeLaunchRequested = false
     try {
-      await reconcileOnce(realHomeLaunch)
+      await reconcileOnce(realHomeLaunch, managedOnly)
     } catch (error) {
       console.warn('[codex-hook-reconcile] Codex hook reconcile failed:', error)
     }
+    // Service the launch first, even if the selected account needs a separate repair.
+    managedOnly = !rerun && realHomeLaunch && prepareManagedRequested && !!config?.isAdmitted?.()
     // Clear running without yielding so new requests cannot join a finished run.
-    if (!rerun) {
+    if (!rerun && !managedOnly) {
       running = null
       return
     }
   }
 }
 
-async function reconcileOnce(realHomeLaunch: boolean): Promise<void> {
+async function reconcileOnce(realHomeLaunch: boolean, managedOnly: boolean): Promise<void> {
   const current = config
-  const prepareManaged = prepareManagedRequested
-  prepareManagedRequested = false
   if (!current?.isEnabled()) {
     return
   }
   if (!realHomeLaunch) {
     const home = resolveHome(current)
-    if (home.kind === 'managed' && prepareManaged) {
-      const preparation = current.prepareManagedHome?.(home.path)
-      if (preparation) {
-        await preparation
-      }
+    if (
+      home.kind === 'managed' &&
+      prepareManagedRequested &&
+      current.isAdmitted?.() &&
+      current.prepareManagedHome
+    ) {
+      prepareManagedRequested = false
+      await current.prepareManagedHome(home.path)
     }
-    if (home.kind !== 'real') {
+    if (managedOnly || home.kind !== 'real') {
       return
     }
   }

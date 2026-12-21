@@ -295,6 +295,8 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged,
     installManagedHooks: shouldInstallManagedHooks(!paths.isPackaged),
     isQuitting: native.isQuitting,
+    resolveCodexAccountHomes: () =>
+      core.codexRuntimeHome?.getManagedHostAccountHomesForSessionDiscovery() ?? [],
     resolveCodexLaunchHome: () => {
       if (!core.codexRuntimeHome) {
         throw new Error('Codex runtime home service is not initialized')
