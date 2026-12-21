@@ -101,7 +101,11 @@ export function createActivityThreadActions({
 
   const markThreadUnread = (thread: AgentPaneThread): void => markThreadsUnread([thread])
 
-  const activateThreadTarget = (thread: AgentPaneThread): ExecutionHostId | undefined => {
+  const selectThread = (thread: AgentPaneThread): ExecutionHostId | undefined => {
+    // A chat still opening from an earlier row must not take focus from this one, even one already shown.
+    cancelPendingChatOpen()
+    cancelPendingBotThreadOpen()
+    setSelectedPaneKey?.(thread.paneKey)
     const isFloatingTerminal = thread.worktree.id === FLOATING_TERMINAL_WORKTREE_ID
     const executionHostId = getActivityThreadExecutionHostId(
       thread,
@@ -136,7 +140,11 @@ export function createActivityThreadActions({
         revealFloatingWorkspacePanel(useAppStore.getState())
         return
       }
-      return executionHostId
+      const owner = useAppStore.getState().activeWorkspaceExecutionHostId
+      if (owner !== executionHostId) {
+        return
+      }
+      return owner
     }
     // Read post-activation: the tab this thread points at may have only just been revived.
     const activated = useAppStore.getState()
@@ -167,14 +175,6 @@ export function createActivityThreadActions({
       { flashFocusedPane: true, scrollToBottomIfOutputSinceLastView: true }
     )
     return undefined
-  }
-
-  const selectThread = (thread: AgentPaneThread) => {
-    // A chat still opening from an earlier row must not take focus from this one, even one already shown.
-    cancelPendingChatOpen()
-    cancelPendingBotThreadOpen()
-    setSelectedPaneKey?.(thread.paneKey)
-    return activateThreadTarget(thread)
   }
 
   const jumpToWorkspace = (thread: AgentPaneThread): void => {

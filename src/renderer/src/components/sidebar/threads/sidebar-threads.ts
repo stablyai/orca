@@ -167,12 +167,13 @@ export function placeUntitledChat(
   const sessionId = chatPaneKeySessionId(thread.paneKey)
   const initial = useAppStore.getState()
   const profile = initial.activeOrcaProfileId
-  const groupId = initial.groupsByWorktree[worktreeId]?.find((group) => group.activeTabId)?.id
+  const destination = initial.groupsByWorktree[worktreeId]?.find((group) => group.activeTabId)
   const source = initial.activeGroupIdByWorktree[worktreeId]
-  if (!source || !groupId || source === groupId) {
+  if (!source || !destination?.activeTabId || source === destination.id) {
     return
   }
 
+  const { id: groupId, activeTabId, tabOrder } = destination
   const stale = createThreadOwnerChangeCheck(host)
   const current = () => {
     const state = useAppStore.getState()
@@ -197,7 +198,8 @@ export function placeUntitledChat(
     return
   }
   const key = JSON.stringify([profile, host, worktreeId, sessionId, tabId, source, groupId])
-  const drop = { kind: 'move', tabId, groupId } as const
+  const index = tabOrder.indexOf(activeTabId) + 1
+  const drop = { kind: 'move', tabId, groupId, index } as const
   if (!dropTabThroughLayoutOwner(worktreeId, drop, undefined, { moves, key, current })) {
     applyTabDropAsToday(worktreeId, drop)
   }
