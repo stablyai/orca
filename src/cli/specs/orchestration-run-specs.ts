@@ -29,26 +29,6 @@ export const ORCHESTRATION_RUN_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
-    path: ['orchestration', 'run-grant-sender'],
-    summary: 'Let a headless sender start workers in your Run',
-    usage:
-      'orca orchestration run-grant-sender --sender bot:<name> [--run <run_id>] [--from <handle|bot:name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'sender', 'run', 'from'],
-    identityFlagRoles: { from: 'caller' },
-    notes: [
-      'The sender runs worker-start --from bot:<name> --run <run_id>, and follows up its workers with send. It never coordinates the Run: check does not hand it the Run inbox, and worker reports still reach you.',
-      'The grant lapses when you stop coordinating the Run (run-use elsewhere, or another coordinator takes it over). Granting again replaces it.'
-    ]
-  },
-  {
-    path: ['orchestration', 'run-revoke-sender'],
-    summary: "Revoke a headless sender's access to your Run",
-    usage:
-      'orca orchestration run-revoke-sender --sender bot:<name> [--run <run_id>] [--from <handle|bot:name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'sender', 'run', 'from'],
-    identityFlagRoles: { from: 'caller' }
-  },
-  {
     path: ['orchestration', 'run-current'],
     summary: 'Show the Run bound to this coordinator',
     usage: 'orca orchestration run-current [--from <handle>] [--json]',
