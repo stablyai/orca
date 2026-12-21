@@ -3,7 +3,10 @@ import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
-import { normalizeWorkerFallbackAgents } from '../../../../../../../shared/orchestration/workers/worker-agent-fallback'
+import {
+  normalizeWorkerFallbackAgents,
+  resolveWorkerFallbackAgents
+} from '../../../../../../../shared/orchestration/workers/worker-agent-fallback'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
 import { startingDispatchCreator } from '../../runs/dispatch-creator'
@@ -16,13 +19,24 @@ import type { WorkerEffect } from './placement/worker-placement-topology'
 /** The agents still to try after this one, and, on a Dispatch started by a switch, where it came from.
  *  A launcher alias counts as the agent it starts, so it is never tried twice. */
 function fallbackStartOptions(
-  runtime: Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher'>,
+  runtime: Pick<
+    OrcaRuntimeService,
+    'resolveOrchestrationAgentLauncher' | 'getSharedFallbackAgents'
+  >,
   params: WorkerStartInput,
   agent: string | undefined
 ) {
+  const list = resolveWorkerFallbackAgents({
+    requested: params.fallbackAgents,
+    shared: params.fallbackAgents === undefined ? runtime.getSharedFallbackAgents() : [],
+    movedByFallback: params.agentFallbackFrom !== undefined,
+    modelPinned: params.model !== undefined,
+    reusedTerminal: Boolean(params.terminal),
+    onServer: Boolean(params.on)
+  })
   const fallbackAgents = normalizeWorkerFallbackAgents(
     agent,
-    params.fallbackAgents?.map((selector) => resolvedAgent(runtime, selector))
+    list.map((selector) => resolvedAgent(runtime, selector))
   )
   return {
     ...(fallbackAgents.length > 0 ? { fallbackAgents } : {}),

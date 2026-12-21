@@ -3,6 +3,7 @@ import { getRepoSshConnectionId, type ExecutionHostId } from '#shared/execution-
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '#shared/repository/repo-types'
+import { readSharedFallbackAgents } from '#shared/settings/shared-fallback-agents'
 import type { RuntimeReferenceFindParams } from '#shared/workspace-attachments/runtime-reference-contracts'
 import { executionHostOfPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import { floatingWorkspaceToWorktree } from '#shared/workspace/identity/floating-workspace-worktree'
@@ -114,6 +115,11 @@ export class WorkspaceLookupsPart implements Lookups {
   // Repositories.
   listRepos(): Repo[] {
     return this.deps.host.store?.getRepos() ?? []
+  }
+
+  /** The host's shared fallback-agent list, which workers started without `--fallback-agent` use. */
+  getSharedFallbackAgents(): string[] {
+    return readSharedFallbackAgents(this.deps.host.store?.getSettings?.())
   }
 
   /** Exclude retained migration sources from client listings. */

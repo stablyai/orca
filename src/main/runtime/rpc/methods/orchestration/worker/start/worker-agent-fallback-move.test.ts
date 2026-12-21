@@ -146,6 +146,52 @@ describe('worker fallback agents', () => {
     })
   })
 
+  it('starts a flagless worker on the shared list, and never reapplies it on a move', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    vi.spyOn(fixture.runtime, 'getSharedFallbackAgents').mockReturnValue([
+      'codex',
+      'claude',
+      'gemini'
+    ])
+    const moveOn = async (dispatchId: string, from: string, taskId: string) => {
+      const deps = {
+        getDb: () => fixture.db,
+        isWaitingForMail: () => false,
+        notify: () => {},
+        agentFallback: workerAgentFallbackHandOff(fixture.runtime)
+      }
+      sendWorkerReport(
+        fixture.db,
+        { kind: 'local', dispatch: fixture.db.getDispatchContextById(dispatchId)! },
+        { from, lastOutput: undefined, ...usageLimit },
+        stopReportId(dispatchId, 'usage-limit'),
+        deps
+      )
+      await vi.waitFor(() => expect(fixture.db.getDispatchContext(taskId)?.id).not.toBe(dispatchId))
+      return fixture.db.getDispatchContext(taskId)!.id
+    }
+
+    const first = await startWithFallback(fixture, {})
+    expect(startOptions(fixture.db, first.dispatchId).fallbackAgents).toEqual(['claude', 'gemini'])
+    const second = await moveOn(first.dispatchId, 'term_worker_1', first.taskId)
+    expect(startOptions(fixture.db, second)).toMatchObject({
+      agent: 'claude',
+      fallbackAgents: ['gemini']
+    })
+    const third = await moveOn(second, 'term_worker_2', first.taskId)
+    expect(startOptions(fixture.db, third).agent).toBe('gemini')
+    expect(startOptions(fixture.db, third).fallbackAgents).toBeUndefined()
+
+    const flagged = await startWithFallback(fixture, { fallbackAgents: ['gemini'] })
+    expect(startOptions(fixture.db, flagged.dispatchId).fallbackAgents).toEqual(['gemini'])
+    const none = await startWithFallback(fixture, { fallbackAgents: [] })
+    expect(startOptions(fixture.db, none.dispatchId).fallbackAgents).toBeUndefined()
+    const pinned = await startWithFallback(fixture, { model: 'gpt-5.5' })
+    expect(startOptions(fixture.db, pinned.dispatchId).fallbackAgents).toBeUndefined()
+  })
+
   it('leaves an ordinary error, an empty list and a named model to the usual report', async () => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db

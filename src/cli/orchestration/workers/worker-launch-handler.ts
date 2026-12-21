@@ -99,7 +99,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       agent: getOptionalStringFlag(flags, 'agent'),
       model,
       effort,
-      ...(fallbackAgents.length > 0 ? { fallbackAgents } : {}),
+      ...(fallbackAgents !== undefined ? { fallbackAgents } : {}),
       terminal,
       retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
@@ -172,27 +172,32 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
   }
 }
 
+/** The flag's list, `[]` for `none` so the host skips its shared list, or undefined with no flag. */
 async function readFallbackAgents(
   flags: Map<string, string | boolean>,
   client: RuntimeClient
-): Promise<string[]> {
-  const parsed = parseWorkerFallbackAgents(
-    getPresentNonBlankRepeatedStringFlag(flags, 'fallback-agent')
-  )
+): Promise<string[] | undefined> {
+  const values = getPresentNonBlankRepeatedStringFlag(flags, 'fallback-agent')
+  if (values.length === 0) {
+    return undefined
+  }
+  const parsed = parseWorkerFallbackAgents(values)
   if ('invalid' in parsed) {
     throw new RuntimeClientError(
       'invalid_argument',
       `--fallback-agent takes agent ids separated by commas, or none; "${parsed.invalid}" is not one.`
     )
   }
-  if (parsed.agents.length === 0) {
-    return []
-  }
   const status = await client.call<RuntimeStatus>('status.get')
+  const supported = status.result.capabilities?.includes(
+    ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY
+  )
+  if (parsed.agents.length === 0) {
+    // An older host has no shared list to turn off.
+    return supported ? [] : undefined
+  }
   // An older host drops the field and would run the worker with no fallback, which this flag promised.
-  if (
-    !status.result.capabilities?.includes(ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY)
-  ) {
+  if (!supported) {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'The connected Orca runtime does not support worker fallback agents. Update or restart Orca and try again.'
