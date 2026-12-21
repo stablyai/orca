@@ -25532,6 +25532,9 @@
           "hostUnreachable": "Orca, bu sohbetin ana makinesinin adları kaydedebildiğini doğrulayamadı. Bağlantı kurulduğunda yeniden deneyin.",
           "windowOnly": "Yalnızca bu pencerede yeniden adlandırıldı",
           "windowOnlyUnavailable": "Bu ana makinede sohbet adları kaydedilemiyor veya Orca sürümleri uyumsuz; bu nedenle diğer pencereler ve cihazlar eski adı korur."
+        },
+        "chatTab": {
+          "newChat": "Yeni sohbet"
         }
       }
     },
@@ -26872,7 +26875,8 @@
         "ghostHostLine": "{{host}} artık kayıtlı bir ana makine değil. Dosyalar orada kalır.",
         "disconnectedHostLine": "{{host}} bağlı değil. Dosyalar ana makinede kalır.",
         "filesStayLine": "Dosyalar {{host}} üzerinde kalır.",
-        "removing": "Kaldırılıyor…"
+        "removing": "Kaldırılıyor…",
+        "wslOfflineLine": "{{name}}, Orca'nın artık Windows'tan açmadığı {{distro}} içinde dosyalar içeriyor. Orca terminallerini durdurur ve onu unutur; tüm dosyalar olduğu yerde kalır."
       }
     },
     "terminal": {
@@ -30229,9 +30233,10 @@
       "remove": "Orca'dan kaldır…",
       "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
       "driveRefusal": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
-      "driveProjectRefusal": "Bu çalışma alanı {{distro}} içinde ve Orca bunu artık Windows'tan açmıyor. Çalışma alanını kaldırın ya da değişikliklerini korumak için bir WSL terminalinden açın.",
+      "driveProjectRefusal": "Bu çalışma alanı {{distro}} içinde ve Orca onu artık Windows'tan açmıyor. Onu Orca'dan kaldırın (dosyaları {{distro}} içinde kalır) veya bir WSL terminalinden açın.",
+      "hostRefusal": "{{distro}} ana bilgisayarda çevrimdışıyken oradaki Orca bu çalışma alanını açamaz. Onu o bilgisayardaki Orca'dan kaldırın.",
       "workspaceTitle": "Çevrimdışı: {{distro}} içinde",
-      "workspaceWhy": "Orca artık WSL içindeki klasörleri Windows'tan açmıyor. Bu çalışma alanını kaldırın ya da değişikliklerini korumak için bir WSL terminalinden açın.",
+      "workspaceWhy": "Orca artık WSL içindeki klasörleri Windows'tan açmıyor. Onu Orca'dan kaldırın (dosyaları WSL'de kalır) veya bir WSL terminalinden açın.",
       "folderRestartWhy": "WSL ana bilgisayarları kapalı. Bu klasör çalışma alanlarını yeniden Windows’tan açmak için Orca’yı yeniden başlatın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "restartWhy": "WSL ana bilgisayarları kapalı. Bu projeyi yeniden Windows’tan açmak için Orca’yı yeniden başlatın veya Orca’dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "folderWsl1": "{{distro}}, Orca ana bilgisayarı çalıştıramayan WSL 1’i kullanıyor. {{command}} ile dönüştürün, ardından bu klasör çalışma alanlarını ana bilgisayarına taşıyın veya Orca’dan kaldırın.",
@@ -31951,7 +31956,12 @@
         "pick": "Atanan: {{name}}",
         "paused": "Duraklatıldı"
       },
-      "commentTextLimit": "Bir yorum en fazla {{max}} karakter olabilir. Kısaltıp yeniden deneyin."
+      "commentTextLimit": "Bir yorum en fazla {{max}} karakter olabilir. Kısaltıp yeniden deneyin.",
+      "search": {
+        "label": "Öğelerde ara",
+        "placeholder": "Öğelerde ara…",
+        "noMatches": "“{{query}}” ile eşleşen öğe yok."
+      }
     },
     "hover": {
       "asksQuestion": "Yanıtınızı bekliyor",
@@ -33381,7 +33391,7 @@
         "copyLink": "Bağlantıyı kopyala",
         "linkUntil": "({{time}} saatine kadar yalnızca bir kez kullanılabilir).",
         "linkOnce": "(tek kullanımlıktır).",
-        "tryIt": "Herhangi bir kanalda veya doğrudan mesajda deneyin",
+        "tryIt": "Herhangi bir kanalda veya doğrudan mesajda @{{name}} etiketleyin",
         "preview": {
           "label": "Slack’te soru sormak için @{{name}} yazarak bottan bahsedin.",
           "now": "şimdi",
@@ -35731,7 +35741,7 @@
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
     },
-    "wslMemberOnWindowsDrive": "“{{member}}” WSL içinde ({{distro}}), ancak bu çalışma alanının klasörü bir Windows sürücüsünde ve orada checkout’u çalışmaz. Bu projenin ayarlarında {{distro}} içinde bir çalışma alanı klasörü seçin ya da “{{member}}” öğesini dışarıda bırakın, sonra yeniden deneyin."
+    "memberOnOtherFilesystem": "“{{member}}” {{memberPlace}} üzerinde, ancak bu çalışma alanının klasörü {{rootPlace}} üzerinde ve orada checkout’u çalışmaz. Bu projenin ayarlarında {{memberPlace}} üzerinde bir çalışma alanı klasörü seçin ya da “{{member}}” öğesini dışarıda bırakın, sonra yeniden deneyin."
   },
   "orchestration": {
     "progressNote": {

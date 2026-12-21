@@ -12,6 +12,7 @@ import { selectOpenCodeHookAgent } from '../../../../shared/agent-launch/startup
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { resolveOpenCodeConfigDirectory } from '../../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { readSessionShellStartupEnvVar } from '../../../pty/shell-startup/shell-startup-env'
+import type { PtyHookSelection } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { BuildPtyHostEnvOptions } from './types'
 
 type OpenCodeSourceConfig = {
@@ -22,7 +23,7 @@ type OpenCodeSourceConfig = {
 export function captureOpenCodeSourceConfig(
   env: Record<string, string>,
   userDataPath: string,
-  isAgentHookAllowed?: BuildPtyHostEnvOptions['allowLocalHook']
+  isAgentHookAllowed?: PtyHookSelection['allowLocalHook']
 ): OpenCodeSourceConfig {
   const isLegacyDirectory = (dir: string | undefined): boolean =>
     isOpenCodeLegacySharedConfigDir(dir, userDataPath)
@@ -51,7 +52,7 @@ export function applyOpenCodeStatusPluginEnv(
   env: Record<string, string>,
   config: OpenCodeSourceConfig,
   options: Pick<
-    BuildPtyHostEnvOptions,
+    BuildPtyHostEnvOptions & PtyHookSelection,
     | 'allowLocalHook'
     | 'launchAgent'
     | 'agentStatusHooksEnabled'

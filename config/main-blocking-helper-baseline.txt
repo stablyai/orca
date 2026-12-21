@@ -288,6 +288,7 @@
 2 src/main/codex/history/index/codex-state-db-backfill-recovery.ts
 1 src/main/codex/history/journal-views/codex-cli-conversations.ts
 2 src/main/codex/history/resume/codex-legacy-session-resume.ts
+1 src/main/codex/history/resume/codex-pinned-launch-home-preparation.ts # main-thread config mirror only after both trust-worker attempts fail, as account launch preparation does
 3 src/main/codex/history/resume/codex-session-resume-launch-preparation.ts
 2 src/main/codex/history/shared-store/wsl-codex-account-history.ts
 3 src/main/codex/hooks/definitions/codex-hook-definition.ts
@@ -486,7 +487,7 @@
 2 src/main/git/command-runner/process-capture/windows-abandoned-root-retirement.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds) and the async snapshot runs only after ESRCH or a proven pid reuse
 3 src/main/git/command-runner/process-capture/windows-pid-signal-admission.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds)
 1 src/main/git/command-runner/process-capture/wsl-process-group-termination.ts
-17 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1
+18 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1; +1 Windows 8.3 root expansion, only for win32 "~" paths after Git fails
 16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 2 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
 17 src/main/github/pr-watch/pr-head-evaluation.ts

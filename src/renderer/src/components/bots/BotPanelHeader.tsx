@@ -157,6 +157,7 @@ export function BotPanelHeader({
   picture,
   offline = false,
   readOnly = false,
+  search = null,
   filter = null
 }: {
   bot: Bot
@@ -168,6 +169,8 @@ export function BotPanelHeader({
   offline?: boolean
   /** A shared agent seen by a teammate: its settings and actions stay with its owner. */
   readOnly?: boolean
+  /** The Items search toggle, before the filter. */
+  search?: React.ReactNode
   /** The Items filter, before the gear. */
   filter?: React.ReactNode
 }): React.JSX.Element {
@@ -222,8 +225,9 @@ export function BotPanelHeader({
           </BotPanelHostLine>
         )}
       </div>
-      {filter || !readOnly ? (
+      {search || filter || !readOnly ? (
         <div className="flex shrink-0 items-center gap-1">
+          {search}
           {filter}
           {readOnly ? null : (
             <BotPanelHeaderActions

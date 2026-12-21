@@ -1,3 +1,4 @@
+import { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -296,6 +297,33 @@ describe('local plugin selection', () => {
     expect(plugin(disabled, enabled)).toBeUndefined()
     expect(plugin(enabled, disabled)).toBeUndefined()
     assertInsideRoot(plugin(enabled, enabled))
+  })
+
+  it('keeps a cached WSL agent view out of a Claude launch enabled after preparation', () => {
+    class GuestRelay extends WslHookRelayManager {
+      override ensureForDistro() {
+        return Promise.resolve()
+      }
+      override getClaudeAgentView() {
+        return { pluginDir: '/guest/plugin', configDir: '/guest/config' }
+      }
+    }
+    let current: GlobalSettings = { ...selected('pi'), disabledTuiAgents: ['claude'] }
+    const prepare = () => ptyHookSettings(() => current, true)
+    const launchGuest = (hooks: ReturnType<typeof prepare>) =>
+      launch(current, {
+        isWsl: true,
+        launchAgent: 'claude',
+        launchCommand: 'claude',
+        wslHookRelay: new GuestRelay(),
+        claudeSideloadRefused: false,
+        ...hooks.options()
+      }).ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
+    const hooks = prepare()
+    expect(hooks.claudeEnabled).toBe(false)
+    current = { ...current, disabledTuiAgents: [] }
+    expect(launchGuest(hooks)).toBeUndefined()
+    expect(launchGuest(prepare())).toBe('/guest/plugin')
   })
 
   it('uses the same selection for daemon and in-process launches', async () => {

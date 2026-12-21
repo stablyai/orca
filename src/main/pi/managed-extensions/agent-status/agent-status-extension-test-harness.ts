@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { createContext, runInContext } from 'node:vm'
 // TypeScript 7 is a native CLI; transpile tests still need the legacy JavaScript API.
 import ts from 'typescript-api'
-import { vi } from 'vitest'
+import { assert, vi } from 'vitest'
 
 import { getPiAgentStatusExtensionSource } from './agent-status-extension-source'
 
@@ -63,8 +63,10 @@ export type AgentStatusExtensionHarness = {
   // /new, resume and fork replace registration and bus while retaining module state.
   replacePiSession: (reason: 'new' | 'resume' | 'fork', targetSessionFile?: string) => Promise<void>
   // /reload also reevaluates the module, preserving globalThis.
-  reloadPi: (sources?: string[]) => Promise<void>
+  reloadPi: (sources?: string[], afterShutdown?: () => void) => Promise<void>
   rosterSizes: () => number[]
+  rosterActive: (key?: 'active' | 'nativeCandidates') => Set<string> | undefined
+  rosterDetails: () => Map<string, unknown> | undefined
   // OMP task children share the module factory but use independent event buses.
   registerTaskChild: () => (name: string, event: unknown) => void
 }
@@ -193,6 +195,7 @@ export function createAgentStatusExtensionHarness(args: {
   const context: Record<string, unknown> & {
     __orcaPiSubagents?: {
       active: Set<string>
+      nativeCandidates?: Set<string>
       details?: Map<string, unknown>
       exited?: Set<string>
     }
@@ -213,9 +216,8 @@ export function createAgentStatusExtensionHarness(args: {
   }
   context.globalThis = context
 
-  const outputs = (args.extensionSources ?? [getPiAgentStatusExtensionSource(args.kind)]).map(
-    transpileExtensionSource
-  )
+  const sources = args.extensionSources ?? [getPiAgentStatusExtensionSource(args.kind)]
+  const outputs = sources.map(transpileExtensionSource)
   createContext(context)
   // Wrap evaluations so reload can reuse the same VM realm.
   const evaluateModule = (output: string): NonNullable<typeof module.exports.default> => {
@@ -269,11 +271,11 @@ export function createAgentStatusExtensionHarness(args: {
       piEvents.off(name, listener)
     }
     busSubscriptions = []
-    const bus = piEvents
     registerInto(handlers, () => ({
       on(name: string, listener: (event: unknown) => void) {
-        bus.on(name, listener)
+        piEvents.on(name, listener)
         busSubscriptions.push([name, listener])
+        return () => piEvents.off(name, listener)
       }
     }))
   }
@@ -297,9 +299,7 @@ export function createAgentStatusExtensionHarness(args: {
     callHook,
     emitPiEvent: (name, event) => piEvents.emit(name, event),
     piEventListenerCount: (name) => piEvents.listenerCount(name),
-    reload: () => {
-      registerInto(handlers)
-    },
+    reload: () => registerInto(handlers),
     replacePiSession: async (reason, targetSessionFile) => {
       await callHook('session_shutdown', { reason, targetSessionFile })
       piEvents = new EventEmitter()
@@ -312,15 +312,16 @@ export function createAgentStatusExtensionHarness(args: {
       handlerLists = leadHandlerLists
       return (name, event) => childBus.emit(name, event)
     },
+    rosterActive: (key = 'active') => context.__orcaPiSubagents?.[key],
+    rosterDetails: () => context.__orcaPiSubagents?.details,
     rosterSizes: () => {
       const roster = context.__orcaPiSubagents
-      if (!roster) {
-        throw new Error('Missing Pi roster')
-      }
+      assert.isDefined(roster, 'Missing Pi roster')
       return [roster.active.size, roster.details?.size ?? 0, roster.exited?.size ?? 0]
     },
-    reloadPi: async (sources) => {
+    reloadPi: async (sources, afterShutdown) => {
       await callHook('session_shutdown', { reason: 'reload' })
+      afterShutdown?.()
       extensions = (sources?.map(transpileExtensionSource) ?? outputs).map(evaluateModule)
       registerLikePi()
     }

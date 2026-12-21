@@ -63,6 +63,11 @@ export function localAgentHookFilter(
   }
 }
 
+export type PtyHookSelection = {
+  allowLocalHook?: (agent: TuiAgent) => boolean
+  wslClaudePreparation?: Pick<GlobalSettings, 'disabledTuiAgents'>
+}
+
 export function ptyHookSettings(
   getSettings: (() => GlobalSettings | undefined) | undefined,
   isWsl: boolean
@@ -88,6 +93,8 @@ export function ptyHookSettings(
           ? (agent: TuiAgent) =>
               !held && (agent !== 'claude' || claudeEnabled) && allow?.(agent) !== false
           : undefined,
+        wslClaudePreparation:
+          isWsl && settings ? { disabledTuiAgents: settings.disabledTuiAgents } : undefined,
         disabledTuiAgents: current?.disabledTuiAgents
       }
     }
