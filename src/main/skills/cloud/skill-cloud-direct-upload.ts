@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
-import { Readable } from 'node:stream'
+import { readFile, stat } from 'node:fs/promises'
+import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import { createSkillCloudDeadline } from './skill-cloud-deadline'
 
 type SignedPostPolicy = {
@@ -46,7 +46,6 @@ export async function uploadSkillPackageToSignedPolicy(input: {
   archivePath: string
   expectedBytes: number
   signal?: AbortSignal
-  onProgress?: (bytesSent: number) => void
   fetcher?: typeof fetch
   timeoutMs?: number
 }): Promise<void> {
@@ -67,49 +66,27 @@ export async function uploadSkillPackageToSignedPolicy(input: {
     'utf8'
   )
   const ending = Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8')
-  const contentLength =
-    fields.reduce((total, field) => total + field.length, 0) +
-    fileHeader.length +
-    archive.size +
-    ending.length
   const deadline = createSkillCloudDeadline({
     signal: input.signal,
     timeoutMs: resolveUploadTimeoutMs(input.policy, input.timeoutMs),
     timeoutMessage: 'skill-cloud-upload-timeout'
   })
-  async function* body() {
-    for (const field of fields) {
-      yield field
-    }
-    yield fileHeader
-    let bytesSent = 0
-    for await (const chunk of createReadStream(input.archivePath, { signal: deadline.signal })) {
-      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-      bytesSent += bytes.length
-      if (bytesSent > input.expectedBytes) {
-        throw new Error('skill-cloud-upload-source-changed')
-      }
-      input.onProgress?.(bytesSent)
-      yield bytes
-    }
-    if (bytesSent !== input.expectedBytes) {
+  try {
+    const archiveBytes = await readFile(input.archivePath, { signal: deadline.signal })
+    if (archiveBytes.length !== input.expectedBytes) {
       throw new Error('skill-cloud-upload-source-changed')
     }
-    yield ending
-  }
-  try {
-    const response = await (input.fetcher ?? fetch)(policyUrl, {
+    // Byte body (writeSkillTarGzip caps archives at the package limit) so every transport sends Content-Length, never chunked.
+    const body = Buffer.concat([...fields, fileHeader, archiveBytes, ending])
+    const response = await (input.fetcher ?? mainSessionFetch)(policyUrl, {
       method: 'POST',
-      headers: {
-        'content-type': `multipart/form-data; boundary=${boundary}`,
-        'content-length': String(contentLength)
-      },
-      body: Readable.from(body()) as unknown as BodyInit,
-      duplex: 'half',
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+      body,
       redirect: 'error',
       signal: deadline.signal
-    } as RequestInit & { duplex: 'half' })
-    if (!response.ok && response.status !== 201 && response.status !== 204) {
+    })
+    await cancelUnreadResponseBody(response)
+    if (!response.ok) {
       throw new Error('skill-cloud-upload-failed')
     }
   } finally {
