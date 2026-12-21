@@ -12,6 +12,7 @@ import {
   type OrcaUninstallPlan,
   type OrcaUninstallRunStepArgs
 } from '../../shared/uninstall/orca-uninstall-types'
+import { pendingAgentHookBirthProof } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { getClaudeAgentViewService } from '../claude/agent-view/agent-view-service'
 import type { Store } from '../persistence/loading-store/store'
 import { isHostUninstallFenced } from '../startup/quit/host-shutdown-state'
@@ -64,6 +65,10 @@ function createHost(
         { agentStatusHooksEnabled: false },
         { notifyListeners: true }
       )
+      const birthProof = pendingAgentHookBirthProof()
+      if (birthProof) {
+        await birthProof
+      }
       // Settle the agent-view disable so it can't rewrite the marker after cleanup deletes it.
       await getClaudeAgentViewService().reconcile(store.getSettings())
     },

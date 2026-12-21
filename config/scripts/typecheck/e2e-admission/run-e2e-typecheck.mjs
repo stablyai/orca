@@ -3,6 +3,7 @@ import { runProcessSync } from '@orca/process-host'
 import { describeProcessFailure } from '../../tool-invocation/process-failure-message.mjs'
 import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 import {
+  executeTypecheckSync,
   resolveTypecheckBunExecutable,
   resolveTypecheckCommand,
   selectTypecheckCompiler
@@ -22,12 +23,15 @@ export function runE2eTypecheck({
     root,
     bunThreads: Math.min(16, availableParallelism())
   })
-  const result = execute({
-    ...command,
-    args: [...command.args, ...(compiler === 'native' ? ['--pretty', 'false'] : [])],
-    timeoutMs: null,
-    maxOutputBytes: 64 * 1024 * 1024
-  })
+  const result = executeTypecheckSync(
+    {
+      ...command,
+      args: [...command.args, ...(compiler === 'native' ? ['--pretty', 'false'] : [])],
+      timeoutMs: null,
+      maxOutputBytes: 64 * 1024 * 1024
+    },
+    execute
+  )
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
   const diagnosticExit = result.code === 1 || (compiler === 'native' && result.code === 2)
   // Incomplete diagnostics must never look like fixes when pruning the baseline.

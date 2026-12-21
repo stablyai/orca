@@ -43,6 +43,8 @@ export type GitHubWorkItem = {
   stateReason?: GitHubIssueStateReason | null
   url: string
   labels: string[]
+  /** 6-digit hex color per label name; absent on older hosts or uncolored labels. */
+  labelColors?: Record<string, string>
   updatedAt: string
   /** Cross-repo lists merge on it; older hosts omit it. */
   createdAt?: string

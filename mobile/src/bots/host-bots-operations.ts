@@ -6,9 +6,11 @@ import { salvagedOptional, salvagingArray } from '../../../src/shared/validation
 import { workspaceKeyOfRow } from '../../../src/shared/workspace/identity/workspace-scope'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
+import { normalizeBotFolderMirror } from '../../../src/shared/bots/bot-folder-mirror'
 import { normalizeBotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import { CONNECTOR_SOURCES } from '../../../src/shared/connectors/external-conversation-link'
 import { CONNECTOR_CLOUD_STATUSES } from '../../../src/shared/bots/connector-cloud-status'
+import { PairedServerServersResult } from '../../../src/shared/rpc-contract/paired-server-asks-params'
 
 // The phone's one bot shape, for the list, links and sheet. `agent` and `permissionMode` follow
 // public agent lists that grow with each release, so a host's new one never drops a bot.
@@ -97,6 +99,7 @@ export const botsListRead = bindDeferredRpcOperation(
           hideBotCreatedWorkspaces: z.boolean(),
           // The host's Bot options; a host from before them lists in its saved order.
           botSidebarView: z.unknown().optional(),
+          botSidebarFolders: z.unknown().optional(),
           // Each bot's waits still waiting, for its row's line; older hosts send none.
           waits: z.unknown().optional(),
           // Each bot's visible Needs you count; hosts before items on phones send none.
@@ -114,6 +117,7 @@ export const botsListRead = bindDeferredRpcOperation(
           bots: listing.botsEnabled ? listing.bots : [],
           hideBotCreated: listing.hideBotCreatedWorkspaces,
           view: normalizeBotSidebarView(listing.botSidebarView),
+          folders: normalizeBotFolderMirror(listing.botSidebarFolders),
           waits: botWaitsSchema.catch({}).parse(listing.waits ?? {}),
           needsYou: botNeedsYouSchema.catch({}).parse(listing.needsYou ?? {}),
           connectorStatus: listing.connectorStatus,
@@ -249,6 +253,17 @@ export const botChatsRead = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('bot-chats', z.looseObject({ chats: salvagingArray(botChatRowSchema) }))
+  })
+)
+
+/** Paired servers known to a host, for cross-host `@` mentions; older hosts skip it. */
+export const pairedServerAsksServersRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'paired-server-asks.servers-or-skip',
+    method: 'pairedServerAsks.servers',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('paired-server-asks-servers', PairedServerServersResult)
   })
 )
 
