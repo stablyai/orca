@@ -219,6 +219,7 @@ export function installPluginDesktopFrameServices(
       await admit(callingWindow(scope), pluginId)
       await copiesCleared
       return openPluginAttachment(file, {
+        pluginId,
         copiesDir: attachmentCopiesDir(),
         readerFor: async (host) => {
           if (host.kind === 'runtime') {

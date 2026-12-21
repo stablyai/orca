@@ -25,8 +25,9 @@ let opened: string[]
 let reads: string[]
 let revoked: boolean
 
-function deps(): PluginAttachmentOpenDeps {
+function deps(pluginId = 'acme.files'): PluginAttachmentOpenDeps {
   return {
+    pluginId,
     copiesDir: join(base, 'userData', 'plugin-attachment-open'),
     // Each host reads its own store, as the desktop's and the server's stores do.
     readerFor: async (host) => {
@@ -103,6 +104,16 @@ describe('attachment.open', () => {
     )
     expect(opened).toHaveLength(1)
     expect(await readdir(dir).catch(() => [])).toEqual([])
+  })
+
+  it("never removes another plugin's copy when one plugin is refused", async () => {
+    const path = await stored(stores.local, 'report.pdf')
+    await openPluginAttachment({ hostId: 'local', path }, deps('acme.files'))
+    revoked = true
+    await expect(
+      openPluginAttachment({ hostId: 'local', path }, deps('other.plugin'))
+    ).rejects.toThrow('plugin is no longer approved')
+    expectBytes(await readFile(opened[0]!), PDF)
   })
 
   it("reads a paired server's file through that server's store, in ranges", async () => {

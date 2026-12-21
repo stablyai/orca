@@ -23,6 +23,8 @@ import {
 export type AttachmentRangeRead = (request: AttachmentTextRequest) => Promise<unknown>
 
 export type PluginAttachmentOpenDeps = {
+  /** The calling plugin: each keeps copies of its own. */
+  pluginId: string
   /** Where the copies go; Orca empties it when it starts. */
   copiesDir: string
   /** The store read of the host that holds the file; it refuses paths outside its store. */
@@ -86,20 +88,24 @@ export async function openPluginAttachment(
   const bytes = Buffer.from(content, 'base64')
   // The read may have taken a while: nothing is kept for a plugin that lost its approval.
   deps.assertActive()
-  // Why per host and upload: two files of one name, or one id on two hosts, never share a copy.
-  const hostDir = createHash('sha256').update(host.id).digest('hex').slice(0, 16)
-  const dir = join(deps.copiesDir, hostDir, file.uploadId)
+  // Why per plugin, host and upload: two files of one name, one id on two hosts, or one file
+  // opened by two plugins never share a copy, so one plugin's refusal never removes another's.
+  const owner = createHash('sha256').update(`${deps.pluginId}\0${host.id}`).digest('hex')
+  const dir = join(deps.copiesDir, owner.slice(0, 16), file.uploadId)
   const target = join(dir, file.name)
   await mkdir(dir, { recursive: true, mode: 0o700 })
   // An app may still hold the earlier copy open; the same bytes need no new write.
   const earlier = await readFile(target).catch(() => null)
-  if (!earlier?.equals(bytes)) {
+  const wrote = !earlier?.equals(bytes)
+  if (wrote) {
     await publish(target, bytes, deps.markDownloaded)
   }
   try {
     deps.assertActive()
   } catch (error) {
-    await rm(target, { force: true })
+    if (wrote) {
+      await rm(target, { force: true })
+    }
     throw error
   }
   const failure = await deps.open(target)
