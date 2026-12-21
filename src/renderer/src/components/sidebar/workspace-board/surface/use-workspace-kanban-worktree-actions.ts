@@ -121,17 +121,26 @@ export function useWorkspaceKanbanWorktreeActions(args: {
       const worktreeKeys = rows.map(getWorktreeHostIdentity)
       const writeManualOrder =
         drop.writeManualOrder ?? shouldWriteDropManualOrder(worktreeKeys, drop.status)
-      const order = writeManualOrder
+      const now = Date.now()
+      const order: {
+        changed: boolean
+        orderedIds: readonly string[]
+        updates: Map<string, { manualOrder: number }>
+      } = writeManualOrder
         ? buildManualOrderUpdatesForGroupDrop({
             groups: args.boardDragGroups,
             targetGroupKey: drop.status,
             draggedIds: worktreeKeys,
             dropIndex: drop.dropIndex,
-            now: Date.now(),
+            now,
             rankByWorktreeId: args.manualOrderCatalog.rankByKey,
             allWorktreeIds: args.manualOrderCatalog.orderedKeys
           })
-        : { changed: false, updates: new Map<string, { manualOrder: number }>() }
+        : {
+            changed: false,
+            orderedIds: [],
+            updates: new Map<string, { manualOrder: number }>()
+          }
       const updatesByKey = new Map<string, WorktreeMetaBatchUpdate>()
       for (const current of rows) {
         const next: Partial<WorktreeMeta> = {}
@@ -144,11 +153,15 @@ export function useWorkspaceKanbanWorktreeActions(args: {
           executionHostId: current.hostId ?? 'local'
         })
       }
-      const rankUpdates = rankUpdatesForStatusDrop(
-        order.updates,
-        worktreeKeys,
-        args.boardDragGroups.find((group) => group.key === drop.status)?.worktreeIds ?? []
-      )
+      const rankUpdates = rankUpdatesForStatusDrop({
+        orderedIds: order.orderedIds,
+        draggedIds: worktreeKeys,
+        targetGroupIds:
+          args.boardDragGroups.find((group) => group.key === drop.status)?.worktreeIds ?? [],
+        rankByWorktreeId: args.manualOrderCatalog.rankByKey,
+        now,
+        updates: order.updates
+      })
       for (const [key, manualOrder] of rankUpdates) {
         const entry = updatesByKey.get(key)
         if (entry) {

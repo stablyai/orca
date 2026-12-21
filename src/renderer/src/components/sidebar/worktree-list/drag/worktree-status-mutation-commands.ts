@@ -114,13 +114,14 @@ export function moveWorktreesToStatusAtIndex(
     getWorkspaceStatusGroupKey(dropArgs.status),
     dropArgs.sourceGroupKey ? getDragGroupHostHeaderKey(dropArgs.sourceGroupKey) : null
   )
+  const now = Date.now()
   const order = buildManualOrderUpdatesForGroupDrop({
     groups: dropArgs.groups,
     targetGroupKey,
     sourceGroupKey: dropArgs.sourceGroupKey,
     draggedIds: draggedKeys,
     dropIndex: dropArgs.dropIndex,
-    now: Date.now(),
+    now,
     rankByWorktreeId: manualOrderCatalog.rankByKey,
     allWorktreeIds: manualOrderCatalog.orderedKeys
   })
@@ -129,11 +130,15 @@ export function moveWorktreesToStatusAtIndex(
     statusIds: dropArgs.worktreeIds,
     status: dropArgs.status,
     workspaceStatuses,
-    orderUpdatesByKey: rankUpdatesForStatusDrop(
-      order.updates,
-      draggedKeys,
-      dropArgs.groups.find((group) => group.key === targetGroupKey)?.worktreeIds ?? []
-    )
+    orderUpdatesByKey: rankUpdatesForStatusDrop({
+      orderedIds: order.orderedIds,
+      draggedIds: draggedKeys,
+      targetGroupIds:
+        dropArgs.groups.find((group) => group.key === targetGroupKey)?.worktreeIds ?? [],
+      rankByWorktreeId: manualOrderCatalog.rankByKey,
+      now,
+      updates: order.updates
+    })
   })
   if (updates.length === 0) {
     return

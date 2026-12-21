@@ -226,7 +226,11 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
     targetGroupKey: args.status
   })
   const draggedIds = uniqueDraggedKeys(args.worktreeIds.flatMap(args.rowsFor.status))
-  const order = writeManualOrder
+  const order: {
+    changed: boolean
+    orderedIds: readonly string[]
+    updates: Map<string, { manualOrder: number }>
+  } = writeManualOrder
     ? buildManualOrderUpdatesForGroupDrop({
         groups: args.groups,
         targetGroupKey: args.status,
@@ -237,7 +241,7 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
         rankByWorktreeId: args.rankByKey,
         allWorktreeIds: args.allWorktreeKeys
       })
-    : { changed: false, updates: new Map<string, { manualOrder: number }>() }
+    : { changed: false, orderedIds: [], updates: new Map<string, { manualOrder: number }>() }
 
   return {
     updates: collectDropWrites({
@@ -245,11 +249,14 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
       statusIds: args.worktreeIds,
       status: args.status,
       workspaceStatuses: args.workspaceStatuses,
-      orderUpdatesByKey: rankUpdatesForStatusDrop(
-        order.updates,
+      orderUpdatesByKey: rankUpdatesForStatusDrop({
+        orderedIds: order.orderedIds,
         draggedIds,
-        args.groups.find((group) => group.key === args.status)?.worktreeIds ?? []
-      )
+        targetGroupIds: args.groups.find((group) => group.key === args.status)?.worktreeIds ?? [],
+        rankByWorktreeId: args.rankByKey,
+        now: args.now,
+        updates: order.updates
+      })
     }),
     shouldSwitchToManual: writeManualOrder && order.changed
   }

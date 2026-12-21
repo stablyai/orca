@@ -646,17 +646,43 @@ describe('pinned duplicate drag groups', () => {
     expect(next.get(idA)!).toBeGreaterThan(next.get(idB)!)
   })
 
-  it('drops fallback ranks for rows outside the status-drop destination', () => {
-    const bounded = rankUpdatesForStatusDrop(
-      new Map([
-        ['local:wt-x#1', { manualOrder: 10000 }],
-        ['local:wt-a#1', { manualOrder: 9000 }],
-        ['local:wt-h#1', { manualOrder: 8000 }],
-        ['ssh:wt-r#1', { manualOrder: 7000 }]
-      ]),
-      ['local:wt-x#1'],
-      ['local:wt-a#1']
-    )
-    expect([...bounded.keys()]).toEqual(['local:wt-x#1', 'local:wt-a#1'])
+  it('keeps untouched pinned order when a status drop reindexes ranks', () => {
+    const idH = 'local:wt-h#1'
+    const idA = 'local:wt-a#1'
+    const idX = 'local:wt-x#1'
+    const ranks = new Map([
+      [idH, 6000],
+      [idA, 5000]
+    ])
+    const dropRes = buildManualOrderUpdatesForGroupDrop({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idH, idA] },
+        { key: 'status:todo', worktreeIds: [idA] },
+        { key: 'status:doing', worktreeIds: [idX] },
+        { key: 'status:done', worktreeIds: [idH] }
+      ],
+      targetGroupKey: 'status:todo',
+      sourceGroupKey: 'status:doing',
+      draggedIds: [idX],
+      dropIndex: 1,
+      now: 10000,
+      rankByWorktreeId: ranks,
+      allWorktreeIds: [idH, idA, idX]
+    })
+    const bounded = rankUpdatesForStatusDrop({
+      orderedIds: dropRes.orderedIds,
+      draggedIds: [idX],
+      targetGroupIds: [idA],
+      rankByWorktreeId: ranks,
+      now: 10000,
+      updates: dropRes.updates
+    })
+    expect(bounded.has(idH)).toBe(false)
+    const next = new Map(ranks)
+    for (const [id, update] of bounded) {
+      next.set(id, update.manualOrder)
+    }
+    expect(next.get(idH)!).toBeGreaterThan(next.get(idA)!)
+    expect(next.get(idA)!).toBeGreaterThan(next.get(idX)!)
   })
 })
