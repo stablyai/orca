@@ -23,4 +23,3 @@ export function isJournalSqlSkippedRequestRow(
     (agentJournalSubmissionReturnedToCard(send) || send.answeredInTurn?.via === 'steer')
   )
 }
-

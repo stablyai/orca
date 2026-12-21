@@ -205,7 +205,7 @@ it('keeps the usage-limit cut through a wake turn that holds only its task notic
     body: { kind: 'message', role, blocks: [{ type: 'text', text: 'task finished' }] }
   })
   const items = [limitedTurn, ...tail(usageLimitRow), wakeTurn, inWake('system', 202)]
-  const cut = { turnItemId: TURN, resetsAt: 9000, turnEndedAt: 1500 }
+  const cut = { turnItemId: TURN, resetsAt: 9000, turnEndedAt: 1500, window: 'session' }
   expect(latestNativeChatUsageLimitCut(items, [])).toEqual(cut)
   expect(latestUnresolvedNativeChatUsageLimitCut(items, [])).toEqual(cut)
   expect(latestNativeChatTurnItemIdSinceSend(items, [])).toBe(TURN)
