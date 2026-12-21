@@ -78,7 +78,8 @@ export async function resolveMobilePairedRedirectTarget(
   hop: MobilePairedRedirectHop,
   options: { current: () => boolean; deadline: number }
 ): Promise<MobilePairedRedirectTarget | null> {
-  if (!hop.peerFingerprint) {
+  const expectedPeer = hop.peerFingerprint
+  if (!expectedPeer) {
     return null
   }
   const current = () => options.current() && Date.now() < options.deadline
@@ -87,14 +88,20 @@ export async function resolveMobilePairedRedirectTarget(
   const cached = direct.find(
     (entry) =>
       !(entry.hostId === origin.hostId && originLocal) &&
-      connectionHostStatus(entry.client)?.status.peerFingerprint === hop.peerFingerprint
+      connectionHostStatus(entry.client)?.status.peerFingerprint === expectedPeer
   )
   if (cached && current()) {
     return { ...cached, generation: cached.client.getGeneration?.() }
   }
-  let found: MobilePairedRedirectTarget | null = null
-  const match = await new Promise<MobilePairedRedirectTarget | null>((resolve) => {
-    void mapWithConcurrency(direct, 4, async (entry) => {
+  return new Promise((resolve) => {
+    let found: MobilePairedRedirectTarget | null = null
+    const choose = (target: MobilePairedRedirectTarget) => {
+      if (!found) {
+        found = target
+        resolve(target)
+      }
+    }
+    const directWork = mapWithConcurrency(direct, 4, async (entry) => {
       if (found || !current() || (entry.hostId === origin.hostId && originLocal)) {
         return
       }
@@ -103,81 +110,75 @@ export async function resolveMobilePairedRedirectTarget(
         await readMobileRedirectHostStatus(entry.client, current, options.deadline)
       )?.peerFingerprint
       if (
-        !found &&
-        fingerprint === hop.peerFingerprint &&
+        fingerprint === expectedPeer &&
         current() &&
         entry.client.getGeneration?.() === generation
       ) {
-        found = { ...entry, generation }
-        resolve(found)
+        choose({ ...entry, generation })
       }
-    }).then(
-      () => resolve(null),
-      () => resolve(null)
-    )
-  })
-  if (match) {
-    return match
-  }
-  for (const entry of direct.sort(
-    (a, b) => Number(b.hostId === origin.hostId) - Number(a.hostId === origin.hostId)
-  )) {
-    if (!current()) {
-      return null
-    }
-    const generation = entry.client.getGeneration?.()
-    const sameConnection = () =>
-      current() &&
-      entry.client.getState() === 'connected' &&
-      entry.client.getGeneration?.() === generation
-    const feed = relayHostsFeed(entry.client)
-    const hosts = await readWhileBotLinkConnected(entry.client, () => feed.readAll(), {
-      timeoutMs: Math.min(3_000, options.deadline - Date.now())
-    }).catch(() => null)
-    if (
-      !hosts?.length ||
-      !sameConnection() ||
-      !(await supportsMobileRedirectRelay(entry.client, sameConnection, options.deadline))
-    ) {
-      continue
-    }
-    for (const host of hosts) {
-      if (!sameConnection()) {
-        break
-      }
-      if (
-        host.relay !== 'ready' ||
-        (entry.hostId === origin.hostId && host.hostId === origin.executionHost)
-      ) {
-        continue
-      }
-      const routed = serverRouteRpcClient(entry.client, host.hostId)
-      const routedGeneration = routed.getGeneration?.()
-      const bound = await bindMobileRedirectRelay(
-        routed,
-        hop.peerFingerprint,
-        sameConnection,
-        options.deadline
-      )
-      if (!bound) {
-        continue
-      }
-      if (
-        sameConnection() &&
-        routed.getState() === 'connected' &&
-        routed.getGeneration?.() === routedGeneration
-      ) {
-        return {
-          hostId: entry.hostId,
-          executionHost: host.hostId,
-          expectedPeerFingerprint: hop.peerFingerprint,
-          client: bound,
-          generation: routedGeneration
+    })
+    const relayed = (async () => {
+      for (const entry of direct.toSorted(
+        (a, b) => Number(b.hostId === origin.hostId) - Number(a.hostId === origin.hostId)
+      )) {
+        if (found || !current()) {
+          return
         }
+        const generation = entry.client.getGeneration?.()
+        const sameConnection = () =>
+          !found &&
+          current() &&
+          entry.client.getState() === 'connected' &&
+          entry.client.getGeneration?.() === generation
+        const hosts = await readWhileBotLinkConnected(
+          entry.client,
+          () => relayHostsFeed(entry.client).readAll(),
+          {
+            timeoutMs: Math.min(3_000, options.deadline - Date.now())
+          }
+        ).catch(() => null)
+        if (
+          !hosts?.length ||
+          !sameConnection() ||
+          !(await supportsMobileRedirectRelay(entry.client, sameConnection, options.deadline))
+        ) {
+          continue
+        }
+        await mapWithConcurrency(hosts, 4, async (host) => {
+          if (
+            !sameConnection() ||
+            host.relay !== 'ready' ||
+            (entry.hostId === origin.hostId && host.hostId === origin.executionHost)
+          ) {
+            return
+          }
+          const routed = serverRouteRpcClient(entry.client, host.hostId)
+          const routedGeneration = routed.getGeneration?.()
+          const bound = await bindMobileRedirectRelay(
+            routed,
+            expectedPeer,
+            sameConnection,
+            options.deadline
+          )
+          if (
+            bound &&
+            sameConnection() &&
+            routed.getState() === 'connected' &&
+            routed.getGeneration?.() === routedGeneration
+          ) {
+            choose({
+              hostId: entry.hostId,
+              executionHost: host.hostId,
+              expectedPeerFingerprint: expectedPeer,
+              client: bound,
+              generation: routedGeneration
+            })
+          }
+        })
       }
-    }
-  }
-  return null
+    })()
+    void Promise.allSettled([directWork, relayed]).then(() => resolve(found))
+  })
 }
 
 export async function openMobileStructuredSessionWithRedirect(args: {
@@ -237,11 +238,10 @@ export async function openMobileStructuredSessionWithRedirect(args: {
     executionHost: target.executionHost,
     expectedPeerFingerprint: target.expectedPeerFingerprint
   }
-  const targetGeneration = target.generation
   const targetCurrent = () =>
     originCurrent() &&
     target.client.getState() === 'connected' &&
-    target.client.getGeneration?.() === targetGeneration
+    target.client.getGeneration?.() === target.generation
   if (hop.kind === 'terminal') {
     const terminal = await openMobileAgentMessageTerminal(
       target.client,
