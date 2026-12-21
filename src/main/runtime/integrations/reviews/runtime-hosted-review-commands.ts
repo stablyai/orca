@@ -59,7 +59,10 @@ export type RuntimeHostedReviewCommandsDeps = {
 export class RuntimeHostedReviewCommands {
   constructor(private readonly deps: RuntimeHostedReviewCommandsDeps) {}
 
-  async getRepoSlug(repoSelector: string): Promise<GitHubOwnerRepo | null> {
+  async getRepoSlug(
+    repoSelector: string,
+    _options?: { wakeWslDistro?: boolean }
+  ): Promise<GitHubOwnerRepo | null> {
     const repo = await this.deps.resolveRepo(repoSelector)
     const options = this.deps.getExecutionOptions(repo)
     const connectionId = hostedReviewSshConnectionId(getStoredRepoExecutionHostId(repo))
@@ -68,7 +71,10 @@ export class RuntimeHostedReviewCommands {
       : getRepoSlug(repo.path, connectionId)
   }
 
-  async getRepoUpstream(repoSelector: string): Promise<GitHubOwnerRepo | null> {
+  async getRepoUpstream(
+    repoSelector: string,
+    _options?: { wakeWslDistro?: boolean }
+  ): Promise<GitHubOwnerRepo | null> {
     const repo = await this.deps.resolveRepo(repoSelector)
     const options = this.deps.getExecutionOptions(repo)
     const connectionId = hostedReviewSshConnectionId(getStoredRepoExecutionHostId(repo))
@@ -90,7 +96,8 @@ export class RuntimeHostedReviewCommands {
     signal?: AbortSignal,
     acceptRevalidationOnly = false,
     selected = false,
-    linkedPRUrl?: string
+    linkedPRUrl?: string,
+    _wakeWslDistro = false
   ): Promise<PRSnapshotReply> {
     const deadline = Date.now() + HOSTED_PR_COMPLETION_WAIT_MS
     const repo = await this.deps.resolveRepo(repoSelector)
