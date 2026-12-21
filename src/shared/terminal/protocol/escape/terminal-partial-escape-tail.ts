@@ -318,8 +318,8 @@ export function advancePartialEscapeTailWithState(
   }
   const result = scanPartialEscapeTailWithState(pendingTail ? pendingTail + chunk : chunk)
   if (result.tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH) {
-    // A split escape can keep an entire redraw alive until the PTY writes again.
-    if (result.tail.length > 0 && chunk.length >= 100 * result.tail.length) {
+    // Budget 100× per retained tail across three trackers, including their object overhead.
+    if (result.tail.length >= 15 && chunk.length >= 300 * (result.tail.length + 80)) {
       return { tail: ownRetainedString(result.tail), statePrefix: result.statePrefix }
     }
     return result
