@@ -152,6 +152,10 @@ function FoldedLine({
     const observer = new ResizeObserver(update)
     observer.observe(line)
     observer.observe(measure)
+    // A language or font change can widen the pill while the total text stays the same.
+    if (pillRef.current) {
+      observer.observe(pillRef.current)
+    }
     return () => observer.disconnect()
   }, [total, count])
   if (count === 0) {
@@ -189,14 +193,10 @@ function FoldedLine({
       <span ref={measureRef} aria-hidden className="invisible absolute whitespace-nowrap">
         {total}
       </span>
-      {showsTotal ? (
-        pill
-      ) : (
-        <Tooltip>
-          <TooltipTrigger asChild>{pill}</TooltipTrigger>
-          <TooltipContent side="bottom">{total}</TooltipContent>
-        </Tooltip>
-      )}
+      <Tooltip>
+        <TooltipTrigger asChild>{pill}</TooltipTrigger>
+        {!showsTotal && <TooltipContent side="bottom">{total}</TooltipContent>}
+      </Tooltip>
       {/* Stays in the tree for assistive tech (the folder's description) while it is hidden. */}
       <span id={totalId} className={cn('min-w-0 truncate', !showsTotal && 'sr-only')}>
         {total}

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -20,7 +20,7 @@ const members: BotSidebarSelectionEntry[] = bots.map((bot) => ({
 
 function renderRow(onReview: () => void) {
   publishBots(bots)
-  render(
+  return render(
     <TooltipProvider>
       <BotFolderRow
         row={{
@@ -64,5 +64,60 @@ describe('BotFolderRow counts', () => {
     expect(described).toBeTruthy()
     expect(document.getElementById(described!)?.textContent).toBe('4 bots')
     expect(screen.getByRole('button', { name: '2 need you' })).toBeTruthy()
+  })
+
+  it('re-measures when the pill widens, so the total hides instead of clipping', async () => {
+    const callbacks: ResizeObserverCallback[] = []
+    const observed: Element[][] = []
+    class FakeResizeObserver {
+      targets: Element[] = []
+      constructor(callback: ResizeObserverCallback) {
+        callbacks.push(callback)
+        observed.push(this.targets)
+      }
+      observe(target: Element): void {
+        this.targets.push(target)
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    const original = globalThis.ResizeObserver
+    Reflect.set(globalThis, 'ResizeObserver', FakeResizeObserver)
+    try {
+      const { container } = renderRow(vi.fn())
+      const line = container.querySelector<HTMLElement>('span.relative')!
+      const measure = container.querySelector<HTMLElement>('span.invisible.absolute')!
+      const pill = screen.getByRole('button', { name: '2 need you' })
+      const total = container.querySelector<HTMLElement>('span[id]')!
+      Object.defineProperty(line, 'clientWidth', { configurable: true, value: 100 })
+      Object.defineProperty(pill, 'offsetWidth', { configurable: true, value: 20 })
+      measure.getBoundingClientRect = (): DOMRect => ({
+        x: 0,
+        y: 0,
+        width: 30,
+        height: 16,
+        top: 0,
+        right: 30,
+        bottom: 16,
+        left: 0,
+        toJSON: () => ({})
+      })
+      const observerArg: ResizeObserver = {
+        observe: () => {},
+        unobserve: () => {},
+        disconnect: () => {}
+      }
+      // The pill's own width changes are what a language or font switch moves.
+      expect(observed[0]).toContain(pill)
+
+      await act(async () => callbacks[0]([], observerArg))
+      expect(total.className).not.toContain('sr-only')
+
+      Object.defineProperty(pill, 'offsetWidth', { configurable: true, value: 90 })
+      await act(async () => callbacks[0]([], observerArg))
+      expect(total.className).toContain('sr-only')
+    } finally {
+      Reflect.set(globalThis, 'ResizeObserver', original)
+    }
   })
 })
