@@ -98,7 +98,6 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     // Keep large history scans off the launch path.
     if (
-      !options?.reusePreparedLaunch &&
       isCodexHistorySharedAcrossAccounts(this.store.getSettings()) &&
       !this.isHostHistorySourceInWsl()
     ) {
