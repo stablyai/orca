@@ -237,7 +237,8 @@ it.each(modes.split(' '))('replays only a proven unsent start: %s', async (mode)
     expect((await rig.submission(queued.id))?.dispatchState).toBe('pending')
     expect(sendReplayAccount(state.sessions.get(SESSION)!.journal, queued.id)).toEqual({
       variable: 'CODEX_HOME',
-      path: selected
+      path: selected,
+      replayIdentityRequired: true
     })
     if (mode === 'next-flight') {
       selected = join(accountRoot, 'b')
