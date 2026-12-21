@@ -12,10 +12,8 @@ import * as io from './claude-profile-cleanup-io'
 import * as flt from './claude-profile-legacy-filter'
 
 const roots: string[] = []
-const makeRoot = (p: string) => {
-  const dir = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), p)))
-  return (roots.push(dir), dir)
-}
+const makeRoot = (p: string) =>
+  ((d) => (roots.push(d), d))(fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), p))))
 const rm = (p: string) => fs.rmSync(p, { recursive: true, force: true })
 afterEach(() => void roots.splice(0).toReversed().forEach(rm))
 const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex')
@@ -28,10 +26,10 @@ const rej = (p: Promise<unknown>, m: string) => expect(p).rejects.toThrow(m)
 const rejC = (p: Promise<unknown>, code: string) => expect(p).rejects.toMatchObject({ code })
 const idOf = (p: string) => ((s) => `${s.dev}:${s.ino}`)(fs.lstatSync(p, { bigint: true }))
 type Hook = (a: string, b: string) => MvRes | void
-const once = (hit: (a: string, b: string) => boolean, fn: () => void): Hook => {
-  let d = false
-  return (a, b) => void (!d && hit(a, b) && ((d = true), fn()))
-}
+const once =
+  (hit: (a: string, b: string) => boolean, fn: () => void, d = false): Hook =>
+  (a, b) =>
+    void (!d && hit(a, b) && ((d = true), fn()))
 type EK = 'other' | 'occupied' | 'unsupported'
 const errM = (kind: EK, code: string) => ({ ok: false as const, kind, code })
 const doMv = (a: string, b: string): MvRes =>
@@ -177,10 +175,8 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
       (a) => a === txPath,
       () => fs.renameSync(repl, txPath)
     )
-    eq(
-      [await ret(txId2, { ...baseCtx, ...mkMv(rDir, hTx) }), rd(txPath)],
-      ['refused', 'replacement-tx']
-    )
+    const r2 = await ret(txId2, { ...baseCtx, ...mkMv(rDir, hTx) })
+    eq([r2, rd(txPath)], ['refused', 'replacement-tx'])
     const txId3 = await io.writePrivateJsonAtomic(mvCtx, txPath, baseRec())
     const qItem = join(rDir, 'item')
     wr(qItem, 'occupied-quarantine')
@@ -235,6 +231,15 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
       const o = { profile, cleanupVersion: cv, expectedHomeIdentity: id, ...mkMv(rDir, hook) }
       return io.publishClaudeProfileMarker(o)
     }
+    const onStg = (a: string, b: string) => a === sp && b === mp
+    for (const [init, cv] of [v4, v2, null].map((x, i) => [x, [5, 3, 2][i]] as const)) {
+      void (init ? wrJ(mp, init) : rm(mp))
+      const [origId, sub] = [init ? idOf(mp) : null, join(root, `sub-${cv}.json`)]
+      const [subId, h] = [(wrJ(sub, v1), idOf(sub)), once(onStg, () => fs.renameSync(sub, sp))]
+      await rejC(pub(cv, h), 'retained-conflict')
+      eq(init ? [rdJ(mp), idOf(mp)] : [ex(mp)], init ? [init, origId] : [false])
+      void (eq([ex(hp), rdJ(sp), idOf(sp)], [false, v1, subId]), rm(sp))
+    }
     for (const liveRec of [unv, v1]) {
       void (wrJ(mp, liveRec), wr(lp, 'FOREIGN'), fs.utimesSync(lp, 0, 0))
       const fId = idOf(lp)
@@ -262,6 +267,23 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     await rejC(io.publishClaudeProfileMarker({ ...noBin, cleanupVersion: 3 }), 'cross-filesystem')
     const fast = await io.publishClaudeProfileMarker({ ...noBin, cleanupVersion: 2 })
     eq([rdJ(mp), fast], [v2, 'unchanged'])
+    const [spSib, spn] = [join(dirname(mp), 'foreign-stage.link'), vi.fn()]
+    void (wrJ(mp, v2), wr(sp, 'FOREIGN'), fs.linkSync(sp, spSib))
+    const [spId, noSpn] = [idOf(sp), { ...noBin, openMove: { ...noBin.openMove, spawn: spn } }]
+    {
+      using rs = vi.spyOn(fsp, 'readdir')
+      for (const cv of [2, 1]) {
+        const exp = cv === 2 ? 'unchanged' : 'preserved-higher'
+        for (const n of [10, 100]) {
+          for (let i = 0; i < n; i++) {
+            eq(await io.publishClaudeProfileMarker({ ...noSpn, cleanupVersion: cv }), exp)
+          }
+        }
+      }
+      const got = [spn.mock.calls.length, rs.mock.calls.length, rd(sp), idOf(sp), rdJ(mp)]
+      eq(got, [0, 0, 'FOREIGN', spId, v2])
+    }
+    void (rm(sp), rm(spSib))
     for (const before of [true, false]) {
       wrJ(mp, v1)
       const r4 = join(root, `v4-${String(before)}.json`)
@@ -278,10 +300,8 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     const syncW = paths.prepareClaudeProfileDirectory(dataRoot, profile, userHome)
     const chkLk = once(onPark, () => expect(() => syncW.markSetUp(2)).toThrow('locked'))
     eq(await pub(1, chkLk), 'written')
-    for (const [cv, res, obj] of [
-      [2, 'unchanged', v2],
-      [3, 'written', v3]
-    ] as const) {
+    for (const cv of [2, 3]) {
+      const [res, obj] = cv === 2 ? ['unchanged', v2] : ['written', v3]
       void (wrJ(mp, v2), wrJ(hp, v1), fs.linkSync(mp, sp))
       const got = await pub(cv)
       eq([got, rdJ(mp), fs.lstatSync(mp).nlink, ex(sp), ex(hp)], [res, obj, 1, false, false])
@@ -316,58 +336,39 @@ describe('identity-bound cleanup IO, retirement & strict TxRecord schema', () =>
     await rej(pub(3, undefined, '999:999'), 'Home changed')
   })
   it('strictly validates TxRecord schema, canonical dev:ino, and 4 MiB caps', () => {
-    const mkOp = (p: Partial<io.ActiveOp> = {}): io.ActiveOp => ({
-      surface: 'settings.json',
-      kind: 'replace',
-      step: 'target',
-      stage: 'armed',
-      expectedTarget: vSnap,
-      expectedSync: 'absent',
-      stageSnap: vStage,
-      nextSync: { theme: sha('dark') },
-      ...p
-    })
-    const [rep, del] = [
-      mkOp(),
-      mkOp({ kind: 'delete', stageSnap: undefined, validationDecision: 'pending', nextSync: {} })
+    const [ns, o1] = [
+      { theme: sha('dark') },
+      { surface: 'settings.json', kind: 'replace', step: 'target', stage: 'armed' } as const
     ]
+    const o2 = { expectedTarget: vSnap, expectedSync: 'absent', stageSnap: vStage, nextSync: ns }
+    const mkOp = (p: Partial<io.ActiveOp> = {}): io.ActiveOp => ({ ...o1, ...o2, ...p })
+    const d0 = { kind: 'delete', stageSnap: undefined, nextSync: {} } as const
+    const [rep, del] = [mkOp(), mkOp({ ...d0, validationDecision: 'pending' })]
     const both = { 'settings.json': 'pending', 'settings.local.json': 'pending' } as const
     const done = { 'settings.json': 'done', 'settings.local.json': 'done' } as const
     const [s1, s2] = [snap('1:1'), snap('1:2', 10, 'c')]
     const [s9, s10] = [snap('1:9', 10, 'd'), snap('1:10', 12, 'e')]
     const two = (op: io.ActiveOp) => baseRec({ baseline: mkBase(s1, s2), surfaces: both, op })
     const gSync = two(mkOp({ step: 'sync', expectedTarget: s9, stageSnap: s10 }))
-    const gs = [
-      baseRec({ op: rep }),
-      baseRec({ op: del }),
-      baseRec({ status: 'done', surfaces: done }),
-      gSync
-    ]
-    gs.forEach((g) => expect(parseTx(g)).not.toBeNull())
+    const gd = baseRec({ status: 'done', surfaces: done })
+    const ok = (g: unknown) => expect(parseTx(g)).not.toBeNull()
+    const bad = (b: unknown) => eq(parseTx(b), null)
+    ;[baseRec({ op: rep }), baseRec({ op: del }), gd, gSync].forEach(ok)
     ;['10:020', '010:20'].forEach((id) => eq(parseTx(baseRec({ homeIdentity: id }), id), null))
-    const badOp = (op: io.ActiveOp, p: object) => ({ ...baseRec(), op: { ...op, ...p } })
-    const bads: unknown[] = [
-      baseRec({ status: 'done', surfaces: done, op: rep }),
-      baseRec({ status: 'done', op: null }),
-      { ...baseRec(), txId: '' },
-      baseRec({ homeIdentity: '99:99' }),
-      baseRec({ surfaces: done, op: rep }),
-      badOp(rep, { kind: 'bogus' }),
-      badOp(rep, { stage: 'weird' }),
-      badOp(rep, { stageSnap: undefined }),
-      badOp(rep, { stageSnap: snap('1:02') }),
-      badOp(rep, { nextSync: { bad: { nested: 1 } } }),
-      badOp(rep, { expectedTarget: 'absent', expectedSync: vSnap, stageSnap: vSnap }),
-      badOp(del, { validationDecision: undefined }),
-      badOp(del, { stage: 'committed', validationDecision: 'pending' }),
-      badOp(del, { expectedTarget: 'absent' }),
-      badOp(del, { stageSnap: vStage }),
-      two(mkOp({ expectedTarget: s1, stageSnap: s2 })),
-      two(mkOp({ step: 'sync', expectedTarget: s1, stageSnap: s9 })),
-      baseRec({ baseline: mkBase(snap('1:2', io.CLEANUP_MAX_BYTES + 1)) }),
-      { ...baseRec(), extra: true }
-    ]
-    bads.forEach((b) => eq(parseTx(b), null))
+    const bOp = (op: io.ActiveOp, p: object) => bad({ ...baseRec(), op: { ...op, ...p } })
+    ;[{ kind: 'bogus' }, { stage: 'weird' }, { stageSnap: undefined }].forEach((p) => bOp(rep, p))
+    ;[{ stageSnap: snap('1:02') }, { nextSync: { bad: { nested: 1 } } }].forEach((p) => bOp(rep, p))
+    bOp(rep, { expectedTarget: 'absent', expectedSync: vSnap, stageSnap: vSnap })
+    ;[{ validationDecision: undefined }, { expectedTarget: 'absent' }].forEach((p) => bOp(del, p))
+    bOp(del, { stage: 'committed', validationDecision: 'pending' })
+    bOp(del, { stageSnap: vStage })
+    bad(baseRec({ status: 'done', surfaces: done, op: rep }))
+    bad(baseRec({ status: 'done', op: null }))
+    void (bad({ ...baseRec(), txId: '' }), bad(baseRec({ homeIdentity: '99:99' })))
+    void (bad(baseRec({ surfaces: done, op: rep })), bad({ ...baseRec(), extra: true }))
+    bad(two(mkOp({ expectedTarget: s1, stageSnap: s2 })))
+    bad(two(mkOp({ step: 'sync', expectedTarget: s1, stageSnap: s9 })))
+    bad(baseRec({ baseline: mkBase(snap('1:2', io.CLEANUP_MAX_BYTES + 1)) }))
   })
 })
 describe('Claude global config lock ordering and non-reentrancy', () => {
@@ -380,10 +381,7 @@ describe('Claude global config lock ordering and non-reentrancy', () => {
       rej(ser(f, fn), 'deadlock')
     void (wr(p, '{}'), wr(l, '{}'))
     await reSer(p, () => glk(join(root, '.', '.claude.json'), async () => 1))
-    for (const [held, other] of [
-      [p, l],
-      [l, p]
-    ]) {
+    for (const [held, other] of [p, l].map((a, i) => [a, i ? p : l])) {
       const rel = await lock(held, { lockfilePath: `${held}.lock`, realpath: false })
       try {
         eq([await both(p, l, async () => 'ran'), ex(`${other}.lock`)], ['locked', false])

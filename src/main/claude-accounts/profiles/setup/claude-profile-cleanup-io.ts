@@ -25,9 +25,10 @@ type OpenOpts = { program?: string; spawn?: PipedProcessSpawner }
 type MvOpt = Ret & { openMove?: OpenOpts }
 type PubOpts = MvOpt & { profile: Prof; cleanupVersion: number; expectedHomeIdentity?: string }
 type VFn = (q: string) => Promise<boolean>
-type StageFn<T> = (t: string, id: string) => Promise<T>
+type StageFn<T> = (t: string, id: string, snap: string) => Promise<T>
 const { isFile: isF, idOf, errCode, validateProfileMarkerObject: valMk } = mk
 const req: typeof mk.req = mk.req
+const isAlias = (s: St, m: St) => isF(s) && isF(m) && idOf(s) === idOf(m) && s.nlink >= 2n
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 const isReg = (s: BigIntStats) => isF(s) && s.nlink === 1n
 const meta = (s: BigIntStats) => `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`
@@ -48,10 +49,8 @@ const mv = async (s: TxSes, a: string, b: string, enoent = true) => {
   const ok = r.ok || r.kind === 'occupied' || (enoent && r.code === 'ENOENT')
   return (req(ok, r.ok ? 'failed' : exCode(r.kind), r.ok ? '' : `Move (${r.code})`), r.ok)
 }
-export async function assertRealDir(dir: string): Promise<string> {
-  const st = await lstat(dir)
-  return (req(mk.isDir(st), 'retained-conflict', 'Not a real directory'), idOf(st))
-}
+export const assertRealDir = (dir: string) =>
+  lstat(dir).then((s) => (req(mk.isDir(s), 'retained-conflict', 'Not a real directory'), idOf(s)))
 export async function verifyOwnedTxPaths(c: OwnedTxIdentity): Promise<boolean> {
   const { parentDir: pd, dir: d, parentId: pi, dirId: di } = c
   const ok = isCanon(pd) && isCanon(d) && d !== pd && dirname(d) === pd
@@ -115,8 +114,7 @@ export async function readVerifiedFile(p: string, max = sch.CLEANUP_MAX_BYTES) {
   const [lim, nm] = [Math.min(Math.max(0, max), sch.CLEANUP_MAX_BYTES), basename(p)]
   let fh: fsp.FileHandle | undefined
   try {
-    await assertRealDir(dirname(p))
-    const st = await statNull(p)
+    const st = (await assertRealDir(dirname(p)), await statNull(p))
     if (!st) {
       return { snap: 'absent' as const }
     }
@@ -173,10 +171,9 @@ async function stageSlot<T>(b: string, d: Buffer, fn: StageFn<T>, c?: MvCtx) {
     }
     throw e
   }
-  const { fileId } = await writeExclusiveFile(tmp, d, c).catch(retry)
-  return Promise.resolve(!isWin && fsp.chmod(tmp, 0o600))
-    .then(() => fn(tmp, fileId))
-    .finally(() => unlinkOwn(tmp, fileId, c))
+  const { fileId, snap } = await writeExclusiveFile(tmp, d, c).catch(retry)
+  const go = async () => (!isWin && (await fsp.chmod(tmp, 0o600)), fn(tmp, fileId, snap))
+  return go().finally(() => unlinkOwn(tmp, fileId, c))
 }
 export async function writePrivateJsonAtomic(c: TxId, p: string, val: unknown) {
   const ok = () =>
@@ -193,9 +190,8 @@ export async function publishClaudeProfileMarker(opts: PubOpts) {
   const [mp, pd, hm] = [paths.claudeProfileMarkerPath(prof), dirname(prof.home), prof.home]
   const [hp, sp] = [`${mp}.held`, `${mp}.stage`]
   const check = async () => {
-    const pid = await assertRealDir(pd)
-    req(!exp || (await assertRealDir(hm)) === exp, 'retained-conflict', 'Home changed')
-    return pid
+    const [pid, hid] = [await assertRealDir(pd), exp ? await assertRealDir(hm) : exp]
+    return (req(!exp || hid === exp, 'retained-conflict', 'Home changed'), pid)
   }
   const body = (await check(), Buffer.from(`${mk.formatProfileMarkerRecord(prof, cv)}\n`, 'utf8'))
   const readVer = async (p: string) => {
@@ -207,9 +203,8 @@ export async function publishClaudeProfileMarker(opts: PubOpts) {
     for (let i = 0; ; i++) {
       req(i < 6, 'retained-conflict', 'Claude profile marker kept changing')
       const [hs, ss, ms] = await Promise.all([hp, sp, mp].map(statNull))
-      const isA = (s: St) => isF(s) && isF(ms) && idOf(s) === idOf(ms) && s.nlink >= 2n
-      if (isA(ss) || isA(hs)) {
-        const [ap, id] = [isA(ss) ? sp : hp, idOf(ms!)]
+      if (isAlias(ss, ms) || isAlias(hs, ms)) {
+        const [ap, id] = [isAlias(ss, ms) ? sp : hp, idOf(ms!)]
         const eq = () => statNull(mp).then((s) => isF(s) && idOf(s) === id)
         req((await isoUnlink(ap, id, mc, eq, true)) !== 'mismatch', 'retained-conflict', 'Alias')
       } else if (!hs) {
@@ -221,35 +216,42 @@ export async function publishClaudeProfileMarker(opts: PubOpts) {
           const r = h.cur.fileId ? await isoUnlink(hp, h.cur.fileId, mc) : 'absent'
           return req(r !== 'mismatch', 'retained-conflict', 'Failed to retire held marker')
         }
-        const drop = () => isoUnlink(mp, cur.fileId!, mc, slotEq(cur.snap))
-        await (!cur.raw ? mv(mc.session!, hp, mp) : drop())
+        await (cur.raw ? isoUnlink(mp, cur.fileId!, mc, slotEq(cur.snap)) : mv(mc.session!, hp, mp))
       }
     }
   }
-  const swap = async (src: string, mc: MvCtx) => {
+  const swap = (mc: MvCtx) => async (src: string, _: string, stageSnap: string) => {
     const [s, onErr] = [mc.session!, async (e: unknown) => (await recover(mc), Promise.reject(e))]
+    const put = async (hId?: string) => {
+      if (!(await mv(s, src, mp, false).catch(onErr))) {
+        return null
+      }
+      const ok = (await verifySlot(mp, stageSnap)) === 'match'
+      const out = ok ? ('written' as const) : await verOf().catch(() => null)
+      if (ok || out === 'preserved-higher') {
+        return (await (hId && (ok ? unlinkOwn(hp, hId, mc) : recover(mc))), out)
+      }
+      await (await mv(s, mp, src).catch(swallow), hId && recover(mc))
+      throw mk.err('retained-conflict', 'Staged marker changed')
+    }
     for (let i = 0; ; i++) {
       req(i < 4, 'retained-conflict', 'Claude profile marker kept changing')
-      await check().then(() => recover(mc))
-      const { cur, live } = await readVer(mp)
-      const done = verDone(live?.cleanupVersion, cv)
-      if (done || (!cur.raw && (await mv(s, src, mp, false)))) {
-        return done ?? ('written' as const)
+      const { cur, live } = (await check().then(() => recover(mc)), await readVer(mp))
+      let res = verDone(live?.cleanupVersion, cv) ?? (!cur.raw ? await put() : null)
+      if (!res && cur.raw && (await mv(s, mp, hp))) {
+        const ok = (await verifySlot(hp, cur.snap)) === 'match'
+        res = ok ? await put(cur.fileId!) : (await mv(s, hp, mp), null)
       }
-      if (cur.raw && (await mv(s, mp, hp))) {
-        if ((await verifySlot(hp, cur.snap)) !== 'match') {
-          await mv(s, hp, mp)
-        } else if (await mv(s, src, mp, false).catch(onErr)) {
-          return (await unlinkOwn(hp, cur.fileId!, mc), 'written' as const)
-        }
+      if (res) {
+        return res
       }
     }
   }
   const run = () =>
     mk.withMarkerLockAsync(mp, async () => {
       const parentId = await check()
-      const [hs0, ss0] = await Promise.all([statNull(hp), statNull(sp)])
-      const fast = !hs0 && !(isF(ss0) && ss0.nlink >= 2n) ? await verOf() : null
+      const [hs0, ss0, ms0] = await Promise.all([hp, sp, mp].map(statNull))
+      const fast = !hs0 && !isAlias(ss0, ms0) ? await verOf() : null
       if (fast) {
         return fast
       }
@@ -257,12 +259,10 @@ export async function publishClaudeProfileMarker(opts: PubOpts) {
       const ps = [mp, hp, sp, join(rd, 'item')]
       const o = s ? null : await initMove([rd], join(rd, 'move.lock'), ps, opts.openMove)
       const [rid, session] = [o ? o.ids[0] : (opts.retireDirId ?? ''), o?.session ?? s]
-      if (s) {
-        const ok = (req(s.held(), 'locked', 'Move'), Boolean(s.move && opts.retireDir && rid))
-        req(ok && (await assertRealDir(rd)) === rid, 'retained-conflict', 'Move session')
-      }
+      const ok = !s || (req(s.held(), 'locked', 'Move'), Boolean(s.move && opts.retireDir && rid))
+      req(ok && (!s || (await assertRealDir(rd)) === rid), 'retained-conflict', 'Move session')
       const mc: MvCtx = { parentDir: pd, parentId, retireDir: rd, retireDirId: rid, session }
-      const pub = async () => (await verOf()) ?? stageSlot(mp, body, (t) => swap(t, mc), mc)
+      const pub = async () => (await verOf()) ?? stageSlot(mp, body, swap(mc), mc)
       return recover(mc).then(pub).finally(o?.session.close)
     })
   return runKeyed(mQueues, isWin ? resolve(mp).toLowerCase() : resolve(mp), run)
