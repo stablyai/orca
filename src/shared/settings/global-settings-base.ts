@@ -136,6 +136,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalBunAotRuntime?: boolean
     /** Recorded when a user explicitly disables Bun AOT so staged rollouts never re-enable it. */
     experimentalBunAotRuntimeOptOut?: boolean
+    /** Channel-scoped flag set once a remote rollout policy enrolls this install so disabled profiles skip boot disk I/O. */
+    bunAotRolloutEnrolledChannels?: Partial<Record<'next' | 'stable', boolean>>
     /** Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off. */
     experimentalSlackQuestionCards?: boolean
   } & WslDriveRuntimeAskSetting &
@@ -151,8 +153,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     pausedAccounts?: PausedAccounts
     /** Why: a Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits. */
     skipClaudeRateLimitResetConfirm: boolean
-    /** Why: Force Push can overwrite others' commits on the remote; keep this skip separate from local confirmations. */
-    skipForcePushConfirm: boolean
     /** When true, Orca requests local awake assertions while hook-reported agents are working. */
     keepComputerAwakeWhileAgentsRun: boolean
     /** Optional for mixed-version compatibility; the legacy boolean maps true to Auto. */

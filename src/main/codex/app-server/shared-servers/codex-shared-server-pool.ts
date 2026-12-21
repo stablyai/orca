@@ -36,6 +36,8 @@ import { cleanKept, preparePlacedRun, type KeptChat } from './codex-shared-serve
 import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
 import { codexSharedServerProblemFacts } from './codex-shared-server-problem-facts'
 import { openCodexSharedServer } from './codex-shared-server-open'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 
 /** A server with no chats waits this long for the next one before it stops. */
 const IDLE_SERVER_STOP_MS = 60_000
@@ -124,6 +126,40 @@ export class CodexSharedServerPool {
     root: string | null
   ): Promise<boolean> {
     return preparePlacedRun(this.cleanupHost, sessionId, target, start, root)
+  }
+
+  /** Marks pooled servers for `codexHome` (or `accountId`) as auth-retired so no chat joins them
+   *  and idle non-relayed ones stop immediately. */
+  retireAuthForHome(codexHome: string, accountId?: string): void {
+    const normalizedHome = normalizeRuntimePathForComparison(codexHome)
+    for (const server of [...this.servers.values()].flat()) {
+      if (!this.serverMatchesAuth(server, normalizedHome, accountId)) {
+        continue
+      }
+      server.draining = true
+      server.authRetired = true
+      if (!server.exited && server.leases.size === 0) {
+        this.onServerFreed(server)
+      }
+    }
+  }
+
+  private serverMatchesAuth(
+    server: CodexSharedServer,
+    normalizedHome: string,
+    accountId?: string
+  ): boolean {
+    if (server.relayed?.attach) {
+      return false
+    }
+    if (accountId && server.spec.launchAccount?.accountId === accountId) {
+      return true
+    }
+    const home =
+      server.spec.launchAccount?.codexHome ??
+      server.spec.launch.env?.CODEX_HOME ??
+      (!server.spec.launch.envToDelete?.includes('CODEX_HOME') ? getSystemCodexHomePath() : null)
+    return home !== null && normalizeRuntimePathForComparison(home) === normalizedHome
   }
 
   private readonly cleanupHost = {
@@ -302,4 +338,8 @@ export function pruneSharedCodexProofs(sessionIds: readonly string[]): void {
   for (const id of sessionIds) {
     pool?.kept.prune(id)
   }
+}
+
+export function retireSharedCodexServersForAuth(codexHome: string, accountId?: string): void {
+  pool?.retireAuthForHome(codexHome, accountId)
 }
