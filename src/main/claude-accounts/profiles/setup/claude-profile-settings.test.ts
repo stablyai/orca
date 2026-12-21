@@ -186,18 +186,14 @@ function accountFixture() {
 }
 
 it('keeps account edits when an unchanged personal source becomes eligible', async () => {
-  const { home, profile, source, target, setup } = accountFixture()
+  const { source, target, setup } = accountFixture()
   const user = command('user-stop')
   writeFileSync(
     source,
     JSON.stringify({ hooks: { Stop: [{ hooks: [managed, user] }] }, statusLine })
   )
-  writeFileSync(join(home, 'keybindings.json'), '{}')
-  writeFileSync(join(home, 'orca-agent-view.json'), '{}')
   await setup(true)
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ hooks: { Stop: [{ hooks: [user] }] } })
-  expect(existsSync(join(profile.home, 'keybindings.json'))).toBe(false)
-  expect(existsSync(join(profile.home, 'orca-agent-view.json'))).toBe(false)
   const edited = {
     hooks: { Stop: [{ hooks: [user, command('account-stop')] }] },
     statusLine: command('personal')
@@ -205,7 +201,34 @@ it('keeps account edits when an unchanged personal source becomes eligible', asy
   writeFileSync(target, JSON.stringify(edited))
   await setup(false)
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(edited)
-  expect(existsSync(join(profile.home, 'keybindings.json'))).toBe(true)
+})
+
+it('copies personal shortcuts while withholding only the owned Agent View chord', async () => {
+  const { home, profile, setup } = accountFixture()
+  const file = join(home, 'keybindings.json')
+  const target = join(profile.home, 'keybindings.json')
+  const personal = { 'ctrl+k': 'chat:clear' }
+  const bindings = (keys: Record<string, string>) => ({
+    bindings: [{ context: 'Chat', bindings: keys }]
+  })
+  writeFileSync(file, JSON.stringify(bindings(personal)))
+  await setup(true)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(bindings(personal))
+  const user = { ...personal, 'ctrl+j': 'command:orca-agent-view' }
+  writeFileSync(
+    file,
+    JSON.stringify(bindings({ ...user, 'ctrl+alt+g': 'command:orca-agent-view' }))
+  )
+  writeFileSync(
+    join(home, 'orca-agent-view.json'),
+    JSON.stringify({
+      owner: 'stablyai/orca/claude-agent-view',
+      binding: { context: 'Chat', chord: 'ctrl+alt+g' }
+    })
+  )
+  await setup(true)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(bindings(user))
+  expect(existsSync(join(profile.home, 'orca-agent-view.json'))).toBe(false)
 })
 
 it('updates mixed user hooks while deferred and retains only the existing managed commands', async () => {
@@ -254,7 +277,7 @@ it('inherits the deferred status line and installs hooks on enable with unchange
   expect(settings.hooks.Stop.length).toBeGreaterThan(0)
 })
 
-it('publishes the selected account and syncs ordinary config while hook startup is held', async () => {
+function selectedAccountFixture() {
   const { userHome, profile, source, target } = accountFixture()
   vi.stubEnv('HOME', userHome)
   vi.stubEnv('USERPROFILE', userHome)
@@ -288,7 +311,7 @@ it('publishes the selected account and syncs ordinary config while hook startup 
     disabledTuiAgents: [],
     agentStatusHooksEnabled: true
   }
-  const installed = Promise.withResolvers<void>()
+  const installed = Promise.withResolvers<string[]>()
   const router = new ClaudeProfileRouter({
     dataRoot: dir,
     userHome,
@@ -300,11 +323,16 @@ it('publishes the selected account and syncs ordinary config while hook startup 
         installHooks: job.hooks ? (options) => new ClaudeHookService().install(options) : null
       })
       if (report.surfaces.hooks === 'merged') {
-        installed.resolve()
+        installed.resolve(Object.keys(report.surfaces))
       }
       return report
     }
   })
+  return { router, settings, installed, userHome, profile, source, target }
+}
+
+it('publishes the selected account and syncs ordinary config while hook startup is held', async () => {
+  const { router, settings, profile, target } = selectedAccountFixture()
   const footprint = Promise.withResolvers<'absent'>()
   const proof = startAgentHookBirthProof(
     {
@@ -332,12 +360,36 @@ it('publishes the selected account and syncs ordinary config while hook startup 
   settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['codex'] }
   await router.prepareAccount('account')
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(expected)
+})
+
+it('resumes only deferred hook work for the selected account', async () => {
+  const { router, settings, installed, userHome, profile, source, target } =
+    selectedAccountFixture()
+  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['codex'] }
+  writeFileSync(join(userHome, '.claude', 'Sample.txt'), 'unchanged')
+  await router.prepareAccount('account')
+  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['claude'] }
+  expect(readFileSync(join(profile.home, 'Sample.txt'), 'utf8')).toBe('unchanged')
+  writeFileSync(source, JSON.stringify({ model: 'sonnet', statusLine }))
+  router.resumeDeferredHooks()
+  expect(await installed.promise).toEqual(['settings.json', 'hooks'])
+  const enabled = JSON.parse(readFileSync(target, 'utf8'))
+  expect(enabled).toMatchObject({ model: 'opus', statusLine })
+  expect(enabled.hooks.Stop.length).toBeGreaterThan(0)
+})
+
+it('refreshes ordinary files when setup arrives during deferred hook installation', async () => {
+  const { router, settings, userHome, profile } = selectedAccountFixture()
+  const source = join(userHome, '.claude', 'Current.txt')
+  settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['codex'] }
+  writeFileSync(source, 'before')
+  await router.prepareAccount('account')
+
+  writeFileSync(source, 'after')
   settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['claude'] }
   router.resumeDeferredHooks()
-  await installed.promise
-  const enabled = JSON.parse(readFileSync(target, 'utf8'))
-  expect(enabled).toMatchObject({ ...expected, statusLine })
-  expect(enabled.hooks.Stop.length).toBeGreaterThan(0)
+  await router.prepareAccount('account')
+  expect(readFileSync(join(profile.home, 'Current.txt'), 'utf8')).toBe('after')
 })
 
 it('preserves an account status line through personal removal and replacement while deferred', async () => {

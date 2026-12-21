@@ -1,8 +1,11 @@
 import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { syncClaudeProfileSettings } from './claude-profile-settings'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { shareClaudeProfileHistory } from './claude-profile-history'
 import {
   claudeProfileMarkerPath,
+  resolveClaudeDefaultHome,
   prepareClaudeProfileDirectory,
   type ClaudeProfileDescriptor
 } from '../claude-profile-paths'
@@ -28,6 +31,7 @@ export async function provisionClaudeAccountProfile(args: {
   /** Runs after settings are copied so hook entries survive; null disables installation. */
   installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
   skipManagedHooks?: boolean
+  resumeHooksOnly?: boolean
   platform?: NodeJS.Platform
 }): Promise<ClaudeProfileSetupReport> {
   const platform = args.platform ?? process.platform
@@ -36,6 +40,12 @@ export async function provisionClaudeAccountProfile(args: {
   try {
     if (args.profile.target.runtime === 'wsl' && platform === 'win32') {
       throw new ClaudeProfileSurfaceError('invalid-profile', 'WSL profiles are set up in the guest')
+    }
+    if (
+      args.resumeHooksOnly &&
+      (!existsSync(claudeProfileMarkerPath(args.profile)) || !existsSync(args.profile.home))
+    ) {
+      throw new ClaudeProfileSurfaceError('invalid-profile', 'Claude profile is no longer prepared')
     }
     markSetUp = prepareClaudeProfileDirectory(
       args.dataRoot,
@@ -48,25 +58,36 @@ export async function provisionClaudeAccountProfile(args: {
     warnClaudeProfile(report, 'profile', error)
     return { outcome: 'refused', ...report }
   }
-  const firstSetup = !existsSync(claudeProfileMarkerPath(args.profile))
   const home = args.profile.home
   const shared = { profileHome: home, userHome: args.userHome, userConfigDir: args.userConfigDir }
-  for (const step of [
-    () => shareClaudeProfileHistory({ ...shared, platform }),
-    () =>
-      provisionClaudeProfile({
-        ...shared,
-        platform,
-        firstSetup,
-        skipManagedHooks: args.skipManagedHooks
-      })
-  ]) {
-    try {
-      const part = await step()
-      Object.assign(report.surfaces, part.surfaces)
-      report.warnings.push(...part.warnings)
-    } catch (error) {
-      warnClaudeProfile(report, 'profile', error)
+  if (args.resumeHooksOnly) {
+    await runClaudeProfileSurface(report, 'settings.json', () =>
+      syncClaudeProfileSettings(
+        join(resolveClaudeDefaultHome(args.userHome, args.userConfigDir), 'settings.json'),
+        join(home, 'settings.json'),
+        join(dirname(home), 'settings-sync.json'),
+        'resume'
+      )
+    )
+  } else {
+    const firstSetup = !existsSync(claudeProfileMarkerPath(args.profile))
+    for (const step of [
+      () => shareClaudeProfileHistory({ ...shared, platform }),
+      () =>
+        provisionClaudeProfile({
+          ...shared,
+          platform,
+          firstSetup,
+          skipManagedHooks: args.skipManagedHooks
+        })
+    ]) {
+      try {
+        const part = await step()
+        Object.assign(report.surfaces, part.surfaces)
+        report.warnings.push(...part.warnings)
+      } catch (error) {
+        warnClaudeProfile(report, 'profile', error)
+      }
     }
   }
   const installHooks = args.installHooks
@@ -81,6 +102,8 @@ export async function provisionClaudeAccountProfile(args: {
     return 'merged'
   })
   // Mark last so interrupted setup is retried before the next launch.
-  markSetUp()
+  if (!args.resumeHooksOnly) {
+    markSetUp()
+  }
   return { outcome: 'prepared', ...report }
 }

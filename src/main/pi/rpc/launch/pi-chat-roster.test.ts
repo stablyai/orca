@@ -12,6 +12,7 @@ import {
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import { composeStructuredLaunch } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { structuredAgentSettingGates } from '../../../runtime/agent-session/launch/structured-agent-setting-gates'
+import { getPiAgentStatusExtensionSource } from '../../managed-extensions/agent-status/agent-status-extension-source'
 import { createAgentStatusExtensionHarness } from '../../managed-extensions/agent-status/agent-status-extension-test-harness'
 import {
   complete,
@@ -185,12 +186,40 @@ it.each(['clean', 'managed first', 'roster first'])(
   }
 )
 
-it('retires exited workflow children and accepts late outcomes and reused IDs', async () => {
+it('keeps managed completions live until Pi removes subscriptions on reload', async () => {
   using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
   const { rosterExtension } = await launch(dir.path, false, admission)
   if (!rosterExtension) {
     throw new Error('Missing roster extension')
   }
+  const pi = createAgentStatusExtensionHarness({
+    kind: 'pi',
+    extensionSources: [
+      await readFile(rosterExtension, 'utf8'),
+      getPiAgentStatusExtensionSource('pi')
+    ],
+    env: { ORCA_STRUCTURED_SESSION: '1', ORCA_PANE_KEY: undefined }
+  })
+  await pi.callHook('session_start', {})
+  startChild(pi, 'a')
+  expect(pi.rosterSizes()).toEqual([1, 1, 0])
+  await pi.callHook('session_shutdown', { reason: 'reload' })
+  complete(pi, 'a')
+  expect(pi.rosterSizes()).toEqual([0, 0, 0])
+})
+
+it('retires exited workflow children and accepts late outcomes and reused IDs', async ({
+  onTestFinished
+}) => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+  const { rosterExtension } = await launch(dir.path, false, admission)
+  if (!rosterExtension) {
+    throw new Error('Missing roster extension')
+  }
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
   const pi = createAgentStatusExtensionHarness({
     kind: 'pi',
     extensionSources: [await readFile(rosterExtension, 'utf8')],
@@ -215,10 +244,14 @@ it('retires exited workflow children and accepts late outcomes and reused IDs', 
     startChild(pi, `c${i}`, id)
     await Promise.resolve()
     exitRunner(pi, `c${i}`)
+    if (i === 100 || i === 1000) {
+      expect(vi.getTimerCount()).toBe(1)
+    }
     complete(pi, id)
     await Promise.resolve()
     if (i === 100 || i === 1000) {
       expect(pi.rosterSizes()).toEqual([0, 0, 0])
+      expect(vi.getTimerCount()).toBe(0)
     }
   }
   complete(pi, 'c1')

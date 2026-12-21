@@ -199,7 +199,7 @@ export function syncClaudeProfileSettings(
   source: string,
   target: string,
   record: string,
-  skipManagedHooks = false
+  mode: 'normal' | 'defer' | 'resume' = 'normal'
 ): ClaudeProfileSurfaceOutcome {
   if (lstatIfPresent(target)?.isSymbolicLink()) {
     return 'user-owned'
@@ -208,15 +208,27 @@ export function syncClaudeProfileSettings(
   if (input.kind === 'unavailable') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
-  const defaults = input.kind === 'present' ? selectSharedSettings(input.value) : {}
+  const skipManagedHooks = mode === 'defer'
+  const defaults =
+    input.kind !== 'present'
+      ? {}
+      : mode === 'resume'
+        ? { statusLine: input.value.statusLine }
+        : selectSharedSettings(input.value)
   const legacyEnvDigest =
-    input.kind === 'present' && Object.hasOwn(input.value, 'env')
+    mode !== 'resume' && input.kind === 'present' && Object.hasOwn(input.value, 'env')
       ? digestValue(input.value.env)
       : undefined
   const lastSync = readClaudeProfileObject(record)
+  if (mode === 'resume' && getStatusLineSlotState(defaults) !== 'managed') {
+    return 'unchanged'
+  }
   const digests = digestSettings(defaults)
   const deferred = `deferred:${digests.statusLine}`
   const retryStatusLine = lastSync.kind === 'present' && lastSync.value.statusLine === deferred
+  if (mode === 'resume' && !retryStatusLine) {
+    return 'unchanged'
+  }
   // Hooks have their own installer. Only the inherited status line needs a deferred retry.
   if (skipManagedHooks && retryStatusLine) {
     digests.statusLine = deferred
@@ -227,7 +239,10 @@ export function syncClaudeProfileSettings(
   for (let reads = 0; reads < 4 && !outcome; reads++) {
     const current = readClaudeProfileObject(target)
     // Replace a copy that does not parse, but never one that could not be read.
-    if (current.kind === 'unavailable' && !(current.error instanceof SyntaxError)) {
+    if (
+      current.kind === 'unavailable' &&
+      (mode === 'resume' || !(current.error instanceof SyntaxError))
+    ) {
       throw new ClaudeProfileSurfaceError('unreadable', 'Profile Claude settings are unreadable')
     }
     const read =
@@ -243,8 +258,11 @@ export function syncClaudeProfileSettings(
       outcome = 'synced'
       continue
     }
-    const settings = mergeSettings(defaults, digests, current, lastSync, legacyEnvDigest)
     const account = current.kind === 'present' ? current.value : {}
+    const settings =
+      mode === 'resume'
+        ? { ...account, statusLine: defaults.statusLine }
+        : mergeSettings(defaults, digests, current, lastSync, legacyEnvDigest)
     if (skipManagedHooks && settings.hooks !== account.hooks) {
       syncUserHooks(settings, account)
     }
@@ -271,7 +289,13 @@ export function syncClaudeProfileSettings(
   if (!outcome) {
     throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')
   }
-  if (
+  if (mode === 'resume' && lastSync.kind === 'present') {
+    writeFileAtomically(
+      record,
+      `${JSON.stringify({ ...lastSync.value, statusLine: digests.statusLine })}\n`,
+      { mode: 0o600 }
+    )
+  } else if (
     JSON.stringify(digests) !== JSON.stringify(lastSync.kind === 'present' ? lastSync.value : null)
   ) {
     writeFileAtomically(record, `${JSON.stringify(digests)}\n`, { mode: 0o600 })

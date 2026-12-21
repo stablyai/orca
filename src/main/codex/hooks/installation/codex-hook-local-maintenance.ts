@@ -1,3 +1,7 @@
+import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
+import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
+import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
+import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
 import { existsSync } from 'node:fs'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getConfigPath } from '../definitions/codex-hook-definition'
@@ -50,4 +54,30 @@ export async function removeCodexHooksExclusively(
   await cleanupLegacyManagedHookRepresentations()
 
   return getStatus()
+}
+
+export async function removeCodexAccountHooks(
+  accounts: string[],
+  removeShared: () => Promise<AgentHookInstallStatus>
+): Promise<AgentHookInstallStatus> {
+  let failure: AgentHookInstallStatus | undefined
+  for (const runtimeHomePath of accounts) {
+    const result = await runExclusivelyForRuntimeAndSystemTrustConfig(runtimeHomePath, async () => {
+      const status = readCurrentCodexHookStatus(runtimeHomePath)
+      if (!status.managedHooksPresent) {
+        return status
+      }
+      const effects = await runCodexHookPassEffectsOffMain({
+        mode: 'strip',
+        runtimeHomePath,
+        codexHashes: readEveryKnownCodexHookHashes()
+      })
+      return finishCodexHookPass(runtimeHomePath, effects, readCurrentCodexHookStatus)
+    }).catch((error: unknown) => errorStatus('codex', error))
+    if (result.state === 'error') {
+      failure ??= result
+    }
+  }
+  const shared = await removeShared()
+  return failure ?? shared
 }

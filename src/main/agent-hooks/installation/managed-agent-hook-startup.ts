@@ -1,3 +1,4 @@
+import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
@@ -20,8 +21,8 @@ export function reconcileStartupManagedAgentHooks(host: {
   getSettings: () => StartupHookSettings
   isQuitting: () => boolean
   shouldHydrateShellPath: boolean
-}): void {
-  void import('./managed-agent-hook-controls')
+}): Promise<void> {
+  return import('./managed-agent-hook-controls')
     .then(async ({ installManagedAgentHooks: installHooks, refreshManagedAgentHookScripts }) => {
       if (host.isQuitting()) {
         return
@@ -33,7 +34,12 @@ export function reconcileStartupManagedAgentHooks(host: {
         }
         return
       }
+      // Desktop Codex has its own startup pass, including the selected account.
       await installHooks(settings, {
+        agents:
+          readAgentHookAdmissionPhase(settings) === null
+            ? undefined
+            : AGENT_HOOK_TARGETS.filter((agent) => agent !== 'codex'),
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
@@ -52,6 +58,7 @@ export function startDesktopAgentHooks(host: {
   isPackaged: boolean
   installManagedHooks: boolean
   isQuitting: () => boolean
+  resolveCodexAccountHomes: () => string[]
   resolveCodexLaunchHome: () => string | null
 }): void {
   const birthProof = ensureAgentHookBirthProof(host.store)
@@ -70,10 +77,9 @@ export function startDesktopAgentHooks(host: {
     isEnabled: birthProof
       ? () => !isHookStartupQuitting(host.store) && isCodexEnabled()
       : isCodexEnabled,
+    isAdmitted: () => readAgentHookAdmissionPhase(host.store.getSettings()) !== null,
+    resolveAccountHomes: host.resolveCodexAccountHomes,
     prepareManagedHome: (home) => {
-      if (readAgentHookAdmissionPhase(host.store.getSettings()) === null) {
-        return undefined
-      }
       return import('../../codex/hooks/installation/hook-service').then(
         async ({ codexHookService }) => {
           if (!host.isQuitting() && isCodexEnabled() && host.resolveCodexLaunchHome() === home) {
@@ -90,12 +96,12 @@ export function startDesktopAgentHooks(host: {
     resolveLaunchHome: host.resolveCodexLaunchHome
   })
   if (host.installManagedHooks) {
-    runAfterAgentHookBirthProof(birthProof, () =>
-      reconcileStartupManagedAgentHooks({
+    runAfterAgentHookBirthProof(birthProof, () => {
+      void reconcileStartupManagedAgentHooks({
         getSettings: () => host.store.getSettings(),
         isQuitting: birthProof ? () => isHookStartupQuitting(host.store) : host.isQuitting,
         shouldHydrateShellPath: host.isPackaged
       })
-    )
+    })
   }
 }
