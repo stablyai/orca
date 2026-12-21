@@ -106,7 +106,7 @@ export async function answerGoogleSetupCard(
   actor: GoogleSetupActor,
   card: GoogleSetupCard,
   values: string[],
-  runId = googleSetupRuns().get(botId)?.id,
+  runId: string,
   copy?: number
 ): Promise<GoogleSetupRun> {
   // A run an older build started has no Home: refused before the answer changes it.
@@ -156,9 +156,14 @@ export async function withBlocker(context: RpcContext, botId: string, read: Goog
 export async function recordGoogleSetupKeyMissed(
   runtime: OrcaRuntimeService,
   botId: string,
+  runId: string,
   reason: string
 ): Promise<void> {
   await requireSetupHome('google', botId)
+  const current = googleSetupRuns().get(botId)
+  if (current?.id !== runId || !googleSetupAwaitsKey(current)) {
+    return
+  }
   const { prev, run } = applied(botId, 'owner', { action: 'key-missed', reason })
   writeGoogleSetupCards(chatOf(runtime, botId), prev, run)
   await tellSetupHome(runtime, 'google', botId, googleSetupKeyRefusedLine(reason), run.id)
@@ -315,13 +320,8 @@ export const GOOGLE_SETUP_METHODS = [
         newApp,
         home
       })
-      await tellSetupHome(
-        context.runtime,
-        'google',
-        botId,
-        googleSetupStartLine(from, newApp),
-        run.id
-      )
+      const line = googleSetupStartLine(from, newApp)
+      await tellSetupHome(context.runtime, 'google', botId, line, run.id)
       const latest = googleSetupRuns().get(botId)
       // An import chained to this start must never use a replacement run's ID.
       if (latest?.id !== run.id) {

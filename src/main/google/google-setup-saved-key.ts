@@ -93,12 +93,13 @@ async function candidates(folder: string): Promise<SavedKeyCandidate[]> {
 
 export async function importGoogleSetupKeySavedHere(
   bot: Pick<Bot, 'id' | 'folder' | 'folderWorkspaceId'>,
+  runId: string,
   keyArrived: () => Promise<unknown>,
   pick?: { name: string; id: string }
 ): Promise<SavedKeyImport> {
   const run = googleSetupRuns().get(bot.id)
   const connect = await resolveGoogleConnect()
-  if (!run || !googleSetupAwaitsKey(run) || !connect) {
+  if (run?.id !== runId || !googleSetupAwaitsKey(run) || !connect) {
     return { found: false, candidates: [] }
   }
   const folder = join(botHomeFolder(bot), BROWSER_CLIENT_DOWNLOAD_WORKSPACE_DIRECTORY)

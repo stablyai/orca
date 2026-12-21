@@ -66,7 +66,7 @@ export function MobileGoogleSetupBlockerPanel({
       // Asks Google again; once it answers, the bot hears and runs done again.
       return async (live) => {
         googleStatusRead.interpret(await googleStatusRead.request(live, { check: true }))
-        await answerMobileGoogleSetup(live, hostKey, botId, 'step', ['resume'], scope.run)
+        await answerMobileGoogleSetup(live, hostKey, botId, 'step', ['resume'], scope.run.id)
       }
     }
     return null

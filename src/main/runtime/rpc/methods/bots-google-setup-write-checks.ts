@@ -178,7 +178,7 @@ export async function startedIn(
 
 export function requireCurrentAnswer(
   run: GoogleSetupRun | null,
-  runId: string | undefined,
+  runId: string,
   card: GoogleSetupCard,
   values: string[],
   copy?: number
@@ -189,7 +189,7 @@ export function requireCurrentAnswer(
   }
   const connected = card === 'step' && values[0] === 'done' && values[1] === 'connect'
   if (
-    (runId && runId !== run?.id) ||
+    runId !== run?.id ||
     (copy !== undefined && copy !== latest) ||
     (connected && run && googleSetupAwaitsKey(run))
   ) {

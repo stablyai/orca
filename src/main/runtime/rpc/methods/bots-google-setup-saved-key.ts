@@ -26,6 +26,7 @@ export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
       const imported = bot
         ? await importGoogleSetupKeySavedHere(
             bot,
+            expected,
             () =>
               answerGoogleSetupCard(
                 context.runtime,

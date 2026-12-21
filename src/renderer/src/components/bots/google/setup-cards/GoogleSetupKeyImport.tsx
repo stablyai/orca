@@ -25,7 +25,7 @@ export async function saveGoogleSetupKey(
       googleKeyRefusalHeadline(error instanceof Error ? error.message : String(error))
     )
   })
-  await answerGoogleSetup(bot, 'step', ['done', 'client'], run)
+  await answerGoogleSetup(bot, 'step', ['done', 'client'], run.id)
 }
 
 const NO_CANDIDATES: readonly GoogleSetupKeyCandidate[] = []
