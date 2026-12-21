@@ -10,6 +10,8 @@ const BASH: readonly (readonly [string, string])[] = [
   ['orca bot item show 3', ALLOW],
   ['orca bot chats --bot ranger', ALLOW],
   ['orca bot chats open chat:1 --bot ranger --focus', 'changes which tabs are open'],
+  ['orca bot chat close chat:1 --bot ranger', "isn't a read"],
+  ['orca bot chat-policy set --auto-close off', "isn't a read"],
   ['orca bot chats --bot ranger open chat:1 --focus', 'changes which tabs are open'],
   ['orca bot chats --json open chat:1', 'changes which tabs are open'],
   ['orca bot chats --bot open', ALLOW],

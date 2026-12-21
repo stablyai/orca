@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useNativeChatHarnessSwitch } from './use-native-chat-harness-switch'
 import {
+  clearNativeChatComposerDraftIfUnchanged,
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../../drafts/native-chat-composer-draft-store'
@@ -234,7 +235,7 @@ it('keeps switching unavailable when the gate is off', async () => {
   expect(hook.result.current?.targetSelection).toBeUndefined()
 })
 
-it('drops a pick saved with switching on once it is off, so a cleared draft is deleted as before', async () => {
+it('keeps a saved pick in storage when the gate is off, while an ordinary chat ignores it', async () => {
   ;(await pickCodex()).unmount()
   updateNativeChatComposerDraft(scope, { text: 'Hello' }, 'immediate')
   await nativeChatComposerDraftWritesSettled()
@@ -252,11 +253,28 @@ it('drops a pick saved with switching on once it is off, so a cleared draft is d
   const store = await import('../../../drafts/native-chat-composer-draft-store')
   const draft = store.readNativeChatComposerDraft(scope)
   expect(draft).toMatchObject({ text: 'Hello' })
+  expect(draft.targetSelection).toMatchObject({ agent: 'codex' })
+})
+
+it('drops a saved pick from an ordinary chat once the gate is off, so a cleared draft is deleted', async () => {
+  ;(await pickCodex()).unmount()
+  updateNativeChatComposerDraft(scope, { text: 'Hello' }, 'immediate')
+  await nativeChatComposerDraftWritesSettled()
+  released.mockReturnValue(false)
+  renderHook(() => useNativeChatHarnessSwitch(args))
+  const draft = readNativeChatComposerDraft(scope)
+  expect(draft).toMatchObject({ text: 'Hello' })
   expect(draft.targetSelection).toBeUndefined()
-  expect(store.clearNativeChatComposerDraftIfUnchanged(scope, draft)).toBe(true)
-  const persistence = await import('../../../drafts/native-chat-composer-draft-persistence')
-  await persistence.nativeChatComposerDraftWritesSettled()
-  expect(restarted.drafts.has(scope)).toBe(false)
+  expect(clearNativeChatComposerDraftIfUnchanged(scope, draft)).toBe(true)
+  await nativeChatComposerDraftWritesSettled()
+  expect(disk.drafts.has(scope)).toBe(false)
+})
+
+it('keeps a bot chat pick once the gate is off', async () => {
+  ;(await pickCodex()).unmount()
+  released.mockReturnValue(false)
+  renderHook(() => useNativeChatHarnessSwitch({ ...args, allowProviderSwitch: true }))
+  expect(readNativeChatComposerDraft(scope).targetSelection).toMatchObject({ agent: 'codex' })
 })
 
 const remoteArgs = {

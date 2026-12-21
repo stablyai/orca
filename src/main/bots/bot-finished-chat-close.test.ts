@@ -1,24 +1,18 @@
-import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { Automation } from '../../shared/automations/automation-definition'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  createQueuedMessageTestRig,
-  type QueuedMessageTestRig
-} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import type { QueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_NOW,
   HOST_TEST_THREAD
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
-import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { BOT_CHATS_METHODS } from '../runtime/rpc/methods/bots-chats'
@@ -32,29 +26,24 @@ import {
   QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
 } from './bot-finished-chat-sweeps'
 import { StructuredAgentSessionIdleSweep } from '../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
-import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsStore } from './bot-items-store'
-import type { TabPerson } from './team-share/teammate-rules'
 import {
   addDoneItem,
   addOpenItem,
-  asRuntime,
   asStub,
   asyncItemsRemote,
   attachChat,
   BG_TASK_CHAT,
   BOT_ACTOR,
-  botLoc,
   HOME,
-  HOME_FOLDER_ID,
   MAIL,
   makeAuto,
-  makeBot,
   newerChats,
   NO_TASK_CHAT,
   TASK_CHAT,
   testChatId
 } from './bot-finished-chat-close.test-fixture'
+import { createFinishedChatHarness } from './bot-finished-chat-close-harness.test-fixture'
 
 // The chat opens on the host clock and the journal stamps sends with Date.now, hours later.
 function stampJournalSendsHoursAfterHostClock(): void {
@@ -65,116 +54,10 @@ function stampJournalSendsHoursAfterHostClock(): void {
 }
 
 describe('closeFinishedBotChat', () => {
-  let rig: QueuedMessageTestRig | undefined
-  let db: OrchestrationDb | undefined
-  let itemsStore: BotItemsStore | undefined
-  let tmpDir: string | undefined
+  const harness = createFinishedChatHarness()
+  const { setup, background } = harness
 
-  afterEach(async () => {
-    setStructuredAgentSessionHost(null)
-    await rig?.dispose()
-    db?.close()
-    itemsStore?.dispose()
-    void (tmpDir && rmSync(tmpDir, { recursive: true, force: true }))
-    rig = db = itemsStore = tmpDir = undefined
-  })
-
-  async function setup(sessionId: OrcaSessionId = TASK_CHAT, now?: () => number) {
-    tmpDir = mkdtempSync(join(tmpdir(), 'orca-finished-chat-'))
-    const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
-    const store = (itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite')))
-    const r = (rig = await createQueuedMessageTestRig({
-      sessionId,
-      location: botLoc(),
-      now,
-      restartable: true
-    }))
-    setStructuredAgentSessionHost(r.host)
-    await eventually(() =>
-      expect(r.host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase).toBe('ready')
-    )
-    await r.host.setSessionTabVisibility(sessionId, true)
-    expect(await attachChat(r.host, HOME, 'thread-home')).toMatchObject({ ok: true })
-    await r.host.setSessionTabVisibility(HOME, true)
-    const bot = makeBot(HOME)
-    const automations: Automation[] = []
-    const itemWrites = new BotItemWriteRevisions()
-    let onItemsRead: (() => void) | undefined
-    let linkedSessions = new Set<string>()
-    const tabPeople = new Map<string, TabPerson[]>()
-    let lookSessions = new Set<string>()
-    const emptyRuns = (): { sessionId: string; startedAt: number; endedAt?: number }[] => []
-    const bg = {
-      tidy: new Set<string>(),
-      lookRuns: emptyRuns(),
-      tidyRuns: emptyRuns(),
-      bots: [bot],
-      folders: [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }]
-    }
-    const runtime = asRuntime({
-      ensureStructuredAgentSessionHost: async () => {},
-      bots: { list: () => bg.bots, assertEnabled: () => {} },
-      requireStore: () => ({
-        getFolderWorkspaces: () => bg.folders,
-        getBots: () => bg.bots,
-        getBotsIncludingPending: () => bg.bots
-      }),
-      chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
-      chatTabPersonOf: () => 'owner' as const,
-      closeChatTabs: async () => ({ hostList: true }),
-      captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
-      currentLocalStructuredSessionPresentation: () => null,
-      retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
-      removeCapturedStructuredSessionSavedTabs: vi.fn(),
-      publishStructuredAgentSessionTab: async ({ sessionId: sid }: { sessionId: string }) => {
-        await r.host.setSessionTabVisibility(sid, true)
-      },
-      focusLaunchedChatInHostWindow: vi.fn(),
-      getExistingOrchestrationDb: () => d,
-      getOrchestrationDb: () => d,
-      listAutomations: () => automations,
-      lookAround: {
-        botOfLook: (id: string) => (lookSessions.has(id) ? bot.id : null),
-        botOfTidyUp: (id: string) => (bg.tidy.has(id) ? bot.id : null),
-        get: () => ({
-          runs: bg.lookRuns,
-          suggestions: [],
-          dismissals: [],
-          tidyUp: { runs: bg.tidyRuns }
-        })
-      },
-      getExternalConversationSeam: () => ({
-        linkForSession: (id: string) => (linkedSessions.has(id) ? { sessionId: id } : undefined)
-      }),
-      botItems: {
-        itemWrites,
-        existingStore: async () => asyncItemsRemote(store, () => onItemsRead?.())
-      }
-    })
-    return {
-      tabPeople,
-      rig: r,
-      db: d,
-      store,
-      bot,
-      runtime,
-      automations,
-      itemWrites,
-      bg,
-      setOnItemsRead: (fn: (() => void) | undefined) => {
-        onItemsRead = fn
-      },
-      setLinked: (ids: string[]) => {
-        linkedSessions = new Set(ids)
-      },
-      setLook: (ids: string[]) => {
-        lookSessions = new Set(ids)
-      }
-    }
-  }
-
-  const background = (r: QueuedMessageTestRig, id = TASK_CHAT) =>
-    r.host.setSessionTabVisibility(id, false, undefined, { background: true })
+  afterEach(() => harness.dispose())
 
   type Scenario = Awaited<ReturnType<typeof setup>> & { advance: () => number }
 
@@ -246,11 +129,11 @@ describe('closeFinishedBotChat', () => {
           addDoneItem(store, bot.id, id)
         }
 
-        const path = join(tmpDir!, 'bot-items.sqlite')
+        const path = join(harness.state.tmpDir!, 'bot-items.sqlite')
         await r.quitRestartHostProcess()
         store.dispose()
-        itemsStore = BotItemsStore.open(path)
-        vi.spyOn(runtime.botItems, 'existingStore').mockResolvedValue(asyncItemsRemote(itemsStore))
+        const reopened = (harness.state.itemsStore = BotItemsStore.open(path))
+        vi.spyOn(runtime.botItems, 'existingStore').mockResolvedValue(asyncItemsRemote(reopened))
         setStructuredAgentSessionHost(r.host)
 
         expect(r.host.reads.subscriberCount(TASK_CHAT)).toBe(0)
@@ -351,6 +234,53 @@ describe('closeFinishedBotChat', () => {
     const scenario = await setup(TASK_CHAT, () => clock)
     const advance = () => (clock = Math.max(clock + 60_000, Date.now() + 60_000))
     await run({ ...scenario, advance })
+  })
+
+  it('leaves a finished task chat open while its bot has auto-close off', async () => {
+    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
+    await background(r)
+    addDoneItem(store, bot.id, TASK_CHAT)
+    bot.chatAutoClose = 'off'
+
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('background')
+
+    bot.chatAutoClose = 'on-item-done'
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
+  })
+
+  it('closes a chat that reported done even when it never held an item', async () => {
+    const { rig: r, bot, runtime } = await setup(TASK_CHAT)
+    await background(r)
+
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'report')).toBe(true)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('closed')
+  })
+
+  it('keeps a chat that reported done open while an item of it is open or auto-close is off', async () => {
+    const { store, bot, runtime } = await setup(TASK_CHAT)
+    addOpenItem(store, bot.id, TASK_CHAT)
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'report')).toBe(false)
+
+    const { bot: other, runtime: otherRuntime } = await setup(TASK_CHAT)
+    other.chatAutoClose = 'off'
+    expect(await closeFinishedBotChat(otherRuntime, other.id, TASK_CHAT, 'report')).toBe(false)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
+  })
+
+  it('commits retirement cleanly for a tabless background task chat', async () => {
+    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
+    expect(await attachChat(r.host, BG_TASK_CHAT, 'thread-bg')).toMatchObject({ ok: true })
+    await r.host.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
+    const reader = readAgentSessionRecordStore()!
+    expect(sessionTabPlaceCheck(reader)(BG_TASK_CHAT)).toBe('background')
+    addDoneItem(store, bot.id, BG_TASK_CHAT)
+
+    expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'task')).toBe(true)
+
+    expect(r.store.isSessionInBackground(BG_TASK_CHAT)).toBe(false)
+    expect(sessionTabPlaceCheck(reader)(BG_TASK_CHAT)).toBe('closed')
   })
 
   it('keeps a finished task chat reopened while its close reads the journal', async () => {
@@ -619,6 +549,15 @@ describe('closeFinishedBotChat', () => {
       })
     }
   )
+
+  it('leaves finished chats open in the host-start pass while auto-close is off', async () => {
+    const { store, bot, runtime } = await setup(TASK_CHAT)
+    addDoneItem(store, bot.id, TASK_CHAT)
+    bot.chatAutoClose = 'off'
+
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(0)
+    expect(sessionTabPlaceCheck(readAgentSessionRecordStore()!)(TASK_CHAT)).toBe('tab')
+  })
 
   it('closes quiet background chats after 7 quiet days, never quiet-closes tabbed chats, guards owed work, and restarts the clock on reopen', async () => {
     let clock = HOST_TEST_NOW

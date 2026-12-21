@@ -182,9 +182,11 @@ export function useAgentActivityWrites(
                   upToTimestamp
                 })
               } catch (error) {
-                if (!(
-                  error instanceof Error && error.message.includes('agent_activity_not_clearable')
-                )) {
+                if (
+                  !(
+                    error instanceof Error && error.message.includes('agent_activity_not_clearable')
+                  )
+                ) {
                   throw error
                 }
                 refused = true

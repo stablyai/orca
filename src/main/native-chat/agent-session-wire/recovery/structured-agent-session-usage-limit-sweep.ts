@@ -11,7 +11,6 @@ import {
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import {
   attemptIdentity,
-  usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
@@ -54,32 +53,6 @@ export function resolveUsageLimitReadState(args: {
     record,
     auto: deps.host.usageLimitAutoContinue,
     now
-  })
-}
-
-export async function updateUsageLimitCancel(args: {
-  deps: UsageLimitSweepDeps
-  holds: UsageLimitAccountHolds
-  cold: UsageLimitColdCuts
-  activeCut: (id: string, read: HostUsageLimitCut | null) => HostUsageLimitCut | null
-  input: { sessionId: string; turnItemId: string; resetsAt: number }
-  write: (id: string, cut: { turnItemId: string; resetsAt: number }) => Promise<unknown>
-  allowSwitch: boolean
-}): Promise<void> {
-  const { deps, holds, cold, activeCut, input, write, allowSwitch } = args
-  await deps.serialize(input.sessionId, async () => {
-    const read = activeCut(input.sessionId, await cold.read(input.sessionId, true))
-    const cut = read && holds.withSwitchReset(input.sessionId, read)
-    const switched = allowSwitch && cut?.resetFromSwitch && cut.turnItemId === input.turnItemId
-    if (!cut || (identity(cut) !== identity(input) && !switched)) {
-      return
-    }
-    await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt: input.resetsAt })
-    if (allowSwitch) {
-      const provider = deps.host.store.getRecord(input.sessionId)?.provider
-      deps.host.usageLimitAutoContinue?.allowSwitchForCut?.(provider, cut.turnEndedAt)
-    }
-    deps.publish(input.sessionId)
   })
 }
 
@@ -179,6 +152,8 @@ export async function runUsageLimitContinueSweep(args: {
   continuable: (id: string, cut: HostUsageLimitCut) => boolean
   eligible: (id: string, cut: HostUsageLimitCut) => cut is Cut
   publishScheduled: () => Promise<void>
+  /** The pass's bot fallback switches, run after the account moves and before the publish. */
+  botFallback?: (input: { deferred: boolean }) => Promise<ReadonlySet<string>>
 }): Promise<'moved' | 'stale' | undefined> {
   const {
     deps,
@@ -193,7 +168,8 @@ export async function runUsageLimitContinueSweep(args: {
     noteLimitedCut,
     continuable,
     eligible,
-    publishScheduled
+    publishScheduled,
+    botFallback
   } = args
   holds.beginPass(deps.now())
   let stale = false
@@ -285,6 +261,7 @@ export async function runUsageLimitContinueSweep(args: {
     }
   }
   const movedAny = (await automatic?.apply()) === true
+  const switched = (await botFallback?.({ deferred: movedAny })) ?? new Set<string>()
   if (scopedIds) {
     for (const id of scopedIds) {
       if (deps.sessions.has(id)) {
@@ -297,6 +274,7 @@ export async function runUsageLimitContinueSweep(args: {
   await sendDueUsageLimitContinues({
     due,
     deps,
+    switched,
     restarts,
     send: (id, cut) =>
       sendSwitchedUsageLimitContinue({ deps, holds, cold, attempts, eligible, id, cut })

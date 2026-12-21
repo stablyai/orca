@@ -76,6 +76,16 @@ export function claudeAndCodexDeclared(): StructuredAgentRegistry {
   })
 }
 
+/** Claude and Codex plus one more declared agent id, declared as Codex is. */
+export function claudeCodexAndDeclared(agent: string): StructuredAgentRegistry {
+  const declared = claudeAndCodexDeclared().registrations()
+  const codex = declared.find((registration) => registration.definition.agent === 'codex')!
+  return new StructuredAgentRegistry([
+    ...declared,
+    { ...codex, definition: { ...codex.definition, agent } }
+  ])
+}
+
 export function claudeAndCodexRouter(
   adapters: { claude: StructuredAgentSessionAdapter; codex: StructuredAgentSessionAdapter },
   closeAdapters: () => Promise<void>

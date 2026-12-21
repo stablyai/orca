@@ -14,7 +14,7 @@ import {
 } from './structured-agent-session-usage-limit-disposition'
 
 /** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
-const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
+export const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
 /** Restarts counted at once before the next stopped chat waits. Work Orca did not restart never
  *  counts: a host busier than this would hold a stopped chat for good. */
 const USAGE_LIMIT_CONTINUE_MAX_RESTARTS = 12
@@ -159,8 +159,10 @@ export async function sendDueUsageLimitContinues(args: {
   deps: Pick<UsageLimitContinueDeps, 'agentBusy' | 'hasLiveAgent' | 'now'>
   restarts: Map<string, UsageLimitRestart>
   send: (id: string, cut: UsageLimitContinueSendCut) => Promise<void>
+  /** Chats a bot fallback already continued this pass. */
+  switched?: ReadonlySet<string>
 }): Promise<void> {
-  const { due, deps, restarts, send } = args
+  const { due, deps, restarts, send, switched } = args
   due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
   const now = deps.now()
   for (const [id, restart] of restarts) {
@@ -174,10 +176,13 @@ export async function sendDueUsageLimitContinues(args: {
       restart.idleSince = idleSince
     }
   }
-  let sent = 0
+  let sent = switched?.size ?? 0
   for (const next of due) {
     if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
       break
+    }
+    if (switched?.has(next.id)) {
+      continue
     }
     if (deps.agentBusy && !deps.hasLiveAgent?.(next.id) && !restarts.has(next.id)) {
       if (restarts.size >= USAGE_LIMIT_CONTINUE_MAX_RESTARTS) {

@@ -9,7 +9,11 @@ import {
   structuredAgentSessionPayloadFingerprint
 } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { StructuredAgentSessionStagedTargetSelection } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  harnessSwitchModelLabel,
+  type AgentSessionChangeSurface,
+  type StructuredAgentSessionStagedTargetSelection
+} from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatComposerPickedSwitch } from '../controls/native-chat-harness-switcher-options'
 import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
@@ -103,5 +107,44 @@ export function sendableTargetSelection(
     agent: picked.agent,
     ...(picked.options ? { options: picked.options } : {}),
     ...(picked.permissionMode ? { permissionMode: picked.permissionMode } : {})
+  }
+}
+
+/** The pick fields of the switch control: what the composer shows and what each send carries. */
+export function harnessSwitchPickFields(args: {
+  activeAgent: string
+  current:
+    | (NativeChatComposerTargetSelection & StructuredAgentSessionStagedTargetSelection)
+    | undefined
+  sendReleased: boolean
+}): {
+  pendingSwitch:
+    | (NativeChatComposerPickedSwitch & { changedVia?: AgentSessionChangeSurface })
+    | null
+  targetSelection?: StructuredAgentSessionTargetSelection
+  pickedTargetSelection?: StructuredAgentSessionTargetSelection
+  targetModelLabel?: string
+} {
+  const { activeAgent, current, sendReleased } = args
+  return {
+    pendingSwitch: current
+      ? {
+          ...pickedSwitchSummary(current),
+          ...(current.changedBy?.via ? { changedVia: current.changedBy.via } : {})
+        }
+      : null,
+    ...(sendReleased
+      ? { targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent } }
+      : {}),
+    ...(current
+      ? {
+          pickedTargetSelection: sendableTargetSelection(current),
+          targetModelLabel:
+            current.modelLabel ??
+            (current.options?.model
+              ? harnessSwitchModelLabel(current.agent, current.options.model)
+              : undefined)
+        }
+      : {})
   }
 }

@@ -169,6 +169,9 @@ export const BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY = 'bots.item-clear-cursor
 // Host accepts `projectId` on `bots.create` and remote offer creation (`bots.offer.reserve`/`bots.offer.create`).
 export const BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY = 'bots.project-binding.v1' as const
 
+// Host lets a client switch an existing bot chat's agent (bots.chat.setAgent) and propose bot default agent updates (bots.agent.setOffer).
+export const BOTS_CHAT_SET_AGENT_RUNTIME_CAPABILITY = 'bots.chat-set-agent.v1' as const
+
 // Host stores a custom Memory upkeep start time (`bots.update` `tidyUp.at`); an older host strips it,
 // so clients enable the time picker only where this is advertised.
 export const BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY = 'bots.tidy-up-time.v1' as const
@@ -196,6 +199,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY,
   BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY,
+  BOTS_CHAT_SET_AGENT_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY,

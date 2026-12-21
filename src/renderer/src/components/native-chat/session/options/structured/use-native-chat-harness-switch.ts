@@ -1,27 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
-  harnessSwitchModelLabel,
   structuredTargetSelectionsEqual,
   type AgentSessionChangeSurface,
   type StructuredAgentSessionStagedTargetSelection
 } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
-  useHarnessSwitchAvailability,
-  type NativeChatHarnessSwitchUnavailable,
-  type NativeChatHarnessSwitchUnavailableReason
-} from './use-harness-switch-availability'
-
-export type { NativeChatHarnessSwitchUnavailable, NativeChatHarnessSwitchUnavailableReason }
-import {
-  pickedSwitchSummary,
+  harnessSwitchPickFields,
   resolveHarnessSwitchCurrent,
-  sendableTargetSelection,
   setStructuredSessionStagedTarget,
   type OptimisticHarnessSwitchState
 } from './native-chat-harness-switch-rpc'
+import type { BotRef } from '@/lib/bot-hosts'
+import { useNativeChatBotAgentSwitch } from './use-native-chat-bot-agent-switch'
+import {
+  useNativeChatHarnessSwitchHost,
+  type NativeChatHarnessSwitchUnavailable
+} from './use-native-chat-harness-switch-host'
+import { useClearStaleHarnessPick } from './use-native-chat-stale-harness-pick'
 import type { NativeChatComposerPickedSwitch } from '../controls/native-chat-harness-switcher-options'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -36,6 +31,11 @@ import {
   queuedAgentSwitch,
   type QueuedMessageCard
 } from '../../../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+
+export type {
+  NativeChatHarnessSwitchUnavailable,
+  NativeChatHarnessSwitchUnavailableReason
+} from './use-native-chat-harness-switch-host'
 
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
@@ -67,6 +67,8 @@ export type NativeChatHarnessSwitchControl = {
   /** Set only while the pick names another agent than the chat runs. */
   pickedTargetSelection?: StructuredAgentSessionTargetSelection
   targetModelLabel?: string
+  /** True when this session is a bot chat whose UI switcher is enabled ahead of general release. */
+  allowProviderSwitch?: boolean
   /** Why another agent can't be picked here; absent when it can. */
   unavailable?: NativeChatHarnessSwitchUnavailable
   /** Suppress pre-work switch banners/tooltips when no turn has started yet. */
@@ -81,6 +83,12 @@ export function useNativeChatHarnessSwitch(args: {
   stagedTargetSelection?: StructuredAgentSessionStagedTargetSelection | null
   worktreeId?: string
   transportEnabled: boolean
+  /** Bot owning this chat; when idle, switches apply immediately via `bots.chat.setAgent`. */
+  bot?: BotRef | null
+  /** True for bot chats so the agent switcher is enabled even when global switch release is off. */
+  allowProviderSwitch?: boolean
+  /** A turn is running: a pick then waits for the queue to carry it instead of switching at once. */
+  turnRunning?: boolean
   queuedCards?: readonly QueuedMessageCard[]
   hidePendingSwitchNotice?: boolean
   onSwitched?: () => void
@@ -93,26 +101,30 @@ export function useNativeChatHarnessSwitch(args: {
     stagedTargetSelection,
     worktreeId,
     transportEnabled,
-    queuedCards,
-    hidePendingSwitchNotice
+    bot,
+    allowProviderSwitch,
+    turnRunning,
+    hidePendingSwitchNotice,
+    queuedCards
   } = args
-  const { released, supported, unavailable } = useHarnessSwitchAvailability(target)
-  const stagedTargetCapability = useStructuredAgentSessionHostCapabilityState(
-    target.kind === 'local' ? null : target,
-    AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
-    true
-  )
-  const stagedTargetSupported =
-    supported && (target.kind === 'local' || stagedTargetCapability === 'supported')
+  const { switchAllowed, supported, stagedTargetSupported, unavailable, botSwitchSupported } =
+    useNativeChatHarnessSwitchHost(target, allowProviderSwitch)
   // Why the draft: the pick must outlive remounts and restarts until a send carries it.
   const scopeKey = structuredAgentSessionDraftScopeKey(sessionId)
   // Unreleased or unsupported, nothing reads a pick, so typing never wakes this hook.
-  const watchesPick = supported && released
+  const watchesPick = supported && switchAllowed
   const subscribe = useCallback(
     (listener: () => void) =>
       watchesPick ? subscribeToNativeChatComposerDraft(scopeKey, listener) : () => {},
     [scopeKey, watchesPick]
   )
+  const { applyingAgent, isApplying, applyNow } = useNativeChatBotAgentSwitch({
+    // An older paired host lacks bots.chat.setAgent: its bot chat stages the pick instead.
+    bot: botSwitchSupported ? bot : null,
+    sessionId,
+    scopeKey,
+    turnRunning
+  })
   const picked = useSyncExternalStore(subscribe, () =>
     watchesPick ? readNativeChatComposerDraft(scopeKey).targetSelection : undefined
   )
@@ -142,28 +154,16 @@ export function useNativeChatHarnessSwitch(args: {
   }
   const activeOptimistic = optimisticValid ? optimistic : null
 
-  useEffect(() => {
-    if (!watchesPick || !picked) {
-      return
-    }
-    const staleForAgent = picked.agent === activeAgent || picked.pickedFromAgent !== activeAgent
-    const clearedByHost =
-      stagedTargetSupported && stagedTargetSelection === null && !activeOptimistic
-    if (
-      (staleForAgent || clearedByHost) &&
-      readNativeChatComposerDraft(scopeKey).targetSelection === picked
-    ) {
-      setNativeChatComposerTargetSelection(scopeKey, undefined)
-    }
-  }, [
+  useClearStaleHarnessPick({
+    switchAllowed,
+    watchesPick,
+    picked,
     activeAgent,
     activeOptimistic,
-    picked,
     scopeKey,
     stagedTargetSelection,
-    stagedTargetSupported,
-    watchesPick
-  ])
+    stagedTargetSupported
+  })
 
   const switchTo = useCallback(
     async (
@@ -174,8 +174,18 @@ export function useNativeChatHarnessSwitch(args: {
       if (unavailable) {
         return agent === activeAgent
       }
-      if (!transportEnabled || !isAgentSessionProviderSwitchReleased()) {
+      // An applying bot switch would race a second pick, so it waits for that one to settle.
+      if (!transportEnabled || !switchAllowed || isApplying()) {
         return false
+      }
+      const callScope = scopeKey
+      const botSwitch = applyNow(agent, activeAgent, options)
+      if (botSwitch !== 'skipped') {
+        const outcome = await botSwitch
+        // Another chat is shown now: a refused switch must not stage this chat's pick there.
+        if (outcome === 'applied' || activeScopeRef.current !== callScope) {
+          return outcome === 'applied'
+        }
       }
       const previousPicked = readNativeChatComposerDraft(scopeKey).targetSelection
       const nextDraft =
@@ -194,7 +204,6 @@ export function useNativeChatHarnessSwitch(args: {
         return true
       }
       const seq = ++requestSeqRef.current
-      const callScope = scopeKey
       setOptimistic({
         scopeKey: callScope,
         fromAgent: activeAgent,
@@ -234,10 +243,13 @@ export function useNativeChatHarnessSwitch(args: {
     },
     [
       activeAgent,
+      applyNow,
       fence,
+      isApplying,
       scopeKey,
       sessionId,
       stagedTargetSupported,
+      switchAllowed,
       target,
       transportEnabled,
       unavailable
@@ -270,43 +282,28 @@ export function useNativeChatHarnessSwitch(args: {
       stagedTargetSelection,
       stagedTargetSupported
     })
-    const sendReleased = transportEnabled && released
     return {
       activeAgent,
-      pendingSwitch: current
-        ? {
-            ...pickedSwitchSummary(current),
-            ...(current.changedBy?.via ? { changedVia: current.changedBy.via } : {})
-          }
-        : null,
       queuedSwitch: queuedSwitchAgent ? { agent: queuedSwitchAgent } : null,
-      selectedAgent: current?.agent ?? activeAgent,
-      switching: false,
+      selectedAgent: applyingAgent ?? current?.agent ?? activeAgent,
+      switching: applyingAgent !== null,
       target,
       ...(worktreeId ? { worktreeId } : {}),
       switchTo,
-      ...(sendReleased
-        ? {
-            targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent }
-          }
-        : {}),
-      ...(current
-        ? {
-            pickedTargetSelection: sendableTargetSelection(current),
-            targetModelLabel:
-              current.modelLabel ??
-              (current.options?.model
-                ? harnessSwitchModelLabel(current.agent, current.options.model)
-                : undefined)
-          }
-        : {}),
+      ...(allowProviderSwitch ? { allowProviderSwitch: true } : {}),
+      ...harnessSwitchPickFields({
+        activeAgent,
+        current,
+        sendReleased: transportEnabled && switchAllowed
+      }),
       ...(hidePendingSwitchNotice ? { hidePendingSwitchNotice: true } : {})
     }
   }, [
     unavailable,
     supported,
-    released,
+    applyingAgent,
     activeAgent,
+    allowProviderSwitch,
     picked,
     activeOptimistic,
     stagedTargetSelection,
@@ -314,6 +311,7 @@ export function useNativeChatHarnessSwitch(args: {
     queuedSwitchAgent,
     target,
     worktreeId,
+    switchAllowed,
     switchTo,
     transportEnabled,
     hidePendingSwitchNotice

@@ -7,7 +7,6 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { createIndexedDbNativeChatComposerDraftStorage } from './native-chat-composer-draft-indexeddb'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-skill-offset'
 
@@ -215,10 +214,9 @@ export function parseStoredNativeChatComposerDraft(
     rawSkillOrigin && isNativeChatDocumentPickedSkill(rawSkillOrigin, text, parsedDocument)
       ? rawSkillOrigin
       : undefined
-  // Unreleased, a pick saved by a build with switching on is dropped, as builds before picks did.
-  const targetSelection = isAgentSessionProviderSwitchReleased()
-    ? parseTargetSelection(value.targetSelection)
-    : undefined
+  // Kept whether or not switching is released everywhere: a bot chat switches before release, and
+  // the switcher only reads a pick in chats where switching is allowed, so ordinary chats ignore it.
+  const targetSelection = parseTargetSelection(value.targetSelection)
   return {
     text,
     ...(pastedTextFiles ? { pastedTextFiles } : {}),

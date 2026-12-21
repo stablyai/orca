@@ -1,5 +1,5 @@
+import { isProviderSwitchAllowedForRecord } from '../operations/structured-agent-session-direct-switch'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   refuse,
   refuseUnclassified,
@@ -67,7 +67,8 @@ async function queuedSendWaits(
         work,
         child: context.sessions.get(sessionId)?.child,
         stopping: await context.readStopping(sessionId),
-        adapter: context.deps.adapter
+        adapter: context.deps.adapter,
+        picksApply: isProviderSwitchAllowedForRecord(context.deps, record)
       },
       row
     )
@@ -203,8 +204,7 @@ export async function prepareQueuedSendDispatch(args: {
     }
 > {
   const { context, caller, sessionId, record, row, work, journal } = args
-  const picksApply =
-    context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+  const picksApply = isProviderSwitchAllowedForRecord(context.deps, record)
   const returned = row.state === 'returned'
   const retargeted =
     picksApply && returned && record?.stagedTargetSelection

@@ -12,7 +12,7 @@ import {
   requireStructuredSessionHost,
   structuredCallerFor
 } from '../creation/structured-agent-session-gate'
-import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isProviderSwitchAllowedForRecord } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-direct-switch'
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
 import { recordMobileChatSend } from '../../../../../telemetry/mobile-client-telemetry'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
@@ -30,7 +30,13 @@ export async function sendStructuredAgentSessionForClient(
   }
   const host = requireStructuredSessionHost(context, params.envelope.sessionId)
   // A pick names the agent the chat will run next, so this client must be able to use it.
-  if (params.targetSelection && isAgentSessionProviderSwitchReleased()) {
+  if (
+    params.targetSelection &&
+    isProviderSwitchAllowedForRecord(
+      host.deps,
+      host.deps.store.getRecord(params.envelope.sessionId)
+    )
+  ) {
     requireStructuredAgentAudience(context, params.targetSelection.agent)
   }
   // Person provenance lets undelivered text recover as an ordinary queued card.

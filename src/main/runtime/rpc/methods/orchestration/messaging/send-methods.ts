@@ -21,6 +21,7 @@ import { prepareSessionRecipient } from './session-recipient'
 import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
 import { sendGroupMessage } from './send-group'
+import { noteBotWorkerDone } from '../../../../../bots/bot-worker-done-mark'
 import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { unlinkedOnPairedComputer, withQuestionLink } from '../worker/start/worker-question-link'
@@ -144,13 +145,8 @@ export const ORCHESTRATION_SEND_METHODS = [
 
       const sendWarnings: SendRecipientWarning[] = []
       let messageRunId = routing.run?.id
-      const { capture, planFollowUp } = sentSessionRequestRouting(
-        runtime,
-        to,
-        orchestrationCaller,
-        params
-      )
-      const sentSessionRequest = capture && (await capture)
+      const request = sentSessionRequestRouting(runtime, to, orchestrationCaller, params)
+      const sentSessionRequest = request.capture && (await request.capture)
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
@@ -206,7 +202,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             from,
             params,
             forItem,
-            planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp
+            planFollowUp: params.delivery === 'immediate' ? () => undefined : request.planFollowUp
           }
           if (targetArgs.forItem !== undefined) {
             targetArgs.forItem = await dropWorkingWorkerSameItem(targetArgs)
@@ -289,6 +285,8 @@ export const ORCHESTRATION_SEND_METHODS = [
           withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s),
           bindGroupMail
         })
+        // A bot chat's final report: its chat may close once the turn that sent it ends.
+        noteBotWorkerDone(runtime.bots, orchestrationCaller, params.type, sent.receipt)
         return finishPointToPointReceipt(runtime, to, sent, takenByWaiter, fed, params.type)
       }
       return sendGroupMessage({

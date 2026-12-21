@@ -26,6 +26,7 @@ import { resolveStructuredWorkerIdentityForRoot } from '../../orchestration/term
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
+import type { BotIdleShutdown } from '../../../bots/bot-idle-shutdown'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
@@ -110,6 +111,8 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   closeFinishedBotChatsOnStart?: () => void
   /** Piggybacked on the existing idle-sweep tick; runs at most once per day. */
   onIdleSweepTick?: (now: number) => Promise<void> | void
+  /** A bot's own idle window and the open work that keeps its chats running, for the idle sweep. */
+  botIdleShutdown?: () => Pick<BotIdleShutdown, 'idleMsFor' | 'holdsOpenWork'>
   /** Mail restored before chats could be resolved; run once per install. */
   redriveRestoredStructuredMail: () => void
 }
@@ -164,7 +167,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         workspaceRecordGone(context.requireStore(), workspaceId, hostId),
       idleSweep: {
         idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()),
-        onTick: context.onIdleSweepTick
+        onTick: context.onIdleSweepTick,
+        ...context.botIdleShutdown?.()
       },
       idleCompaction: {
         enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false

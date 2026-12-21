@@ -12,6 +12,7 @@ import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
 import type { botStructuredSessionWiring, WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
 import { noteBotPermissionPicked } from '../bots/bot-home-permission-sync'
+import { createBotIdleShutdown } from '../bots/bot-idle-shutdown'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
@@ -123,6 +124,12 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
           sessionId
         )
     }
+  }
+
+  /** A bot's own idle window and the open work that keeps its chats running, for the idle sweep. */
+  protected botIdleShutdown() {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService.
+    return createBotIdleShutdown(this as unknown as OrcaRuntimeService)
   }
 
   abstract onChatMessageAdmitted(message: AdmittedMessage): void

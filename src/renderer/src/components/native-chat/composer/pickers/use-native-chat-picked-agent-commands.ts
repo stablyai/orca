@@ -1,4 +1,5 @@
 import { AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { BOTS_CHAT_SET_AGENT_RUNTIME_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -13,13 +14,19 @@ type PickedScope = {
   pickedAgent: Pick<StructuredAgentSessionTargetSelection, 'agent' | 'permissionMode'>
 }
 
+/** The chat's harness switch: where it runs, and whether it is a bot chat that may switch early. */
+type PickedAgentChat = { target?: RuntimeClientTarget; allowProviderSwitch?: boolean }
+
 /** The pending pick has no session subscription. Its menu reads the execution host directly. */
 export function useNativeChatPickedAgentCommands(
-  target: RuntimeClientTarget | undefined,
+  chat: PickedAgentChat | null | undefined,
   sessionId: string | undefined,
   pick: StructuredAgentSessionTargetSelection | undefined,
   commandDrafted: boolean
 ) {
+  const target = chat?.target
+  // A bot chat may pick another agent before the release, on a host that takes bots.chat.setAgent.
+  const botChat = chat?.allowProviderSwitch === true
   const [open, setOpen] = useState(false)
   const agent = pick?.agent
   const permissionMode = pick?.permissionMode
@@ -28,12 +35,20 @@ export function useNativeChatPickedAgentCommands(
     AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY,
     true
   )
+  // That host lists a bot chat's picked-agent commands before it advertises the general capability.
+  const botCapability = useStructuredAgentSessionHostCapabilityState(
+    agent && botChat && target?.kind === 'environment' ? target : null,
+    BOTS_CHAT_SET_AGENT_RUNTIME_CAPABILITY,
+    true
+  )
+  const hostLists =
+    target?.kind === 'local' || capability === 'supported' || botCapability === 'supported'
   const scope = useMemo(
     (): PickedScope | undefined =>
-      agent && sessionId && target && (target.kind === 'local' || capability === 'supported')
+      agent && sessionId && target && hostLists
         ? { target, sessionId, pickedAgent: { agent, permissionMode } }
         : undefined,
-    [agent, capability, permissionMode, sessionId, target]
+    [agent, hostLists, permissionMode, sessionId, target]
   )
   // Kept while the menu is closed: Send classifies the draft against the pick's last answer.
   const [reply, setReply] = useState<{
