@@ -85,12 +85,25 @@ export function larkActionUuid(postId: string | undefined, suffix = ''): string 
   return suffix ? `act:${digest}:${suffix}` : `act:${digest}`
 }
 
+const LARK_AT_TAG_RE = /<at\s+(?:user_id|id)=["']?([^"'\s>]+)["']?[^>]*>([^<]*)<\/at>/gi
+
 /** Normalizes Feishu `<at user_id="ou_...">Name</at>` and quoted `<at id="ou_..."></at>` tags to Card JSON 2.0 `<at id=ou_...></at>`. */
 export function normalizeLarkCardMentions(text: string): string {
-  return text.replace(
-    /<at\s+(?:user_id|id)=["']?([^"'\s>]+)["']?[^>]*>[^<]*<\/at>/gi,
-    '<at id=$1></at>'
-  )
+  return text.replace(LARK_AT_TAG_RE, '<at id=$1></at>')
+}
+
+/** Resolves Card JSON 2.0 `<at id=ou_...></at>` tags to `@Name` using known open_id -> name entries. */
+export function resolveLarkCardMentions(text: string, names?: ReadonlyMap<string, string>): string {
+  if (!names?.size || !text.includes('<at')) {
+    return text
+  }
+  return text.replace(LARK_AT_TAG_RE, (match, id: string, inner: string) => {
+    if (id.toLowerCase() === 'all') {
+      return '@all'
+    }
+    const name = names.get(id)?.trim() || inner.trim()
+    return name ? `@${name}` : match
+  })
 }
 
 /** Strips any trailing "Nothing sent/changed/deleted." before appending a partial-delivery note. */

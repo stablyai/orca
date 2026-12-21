@@ -1,6 +1,7 @@
 // Conversation ID helpers and message text/mention extraction for Feishu/Lark events.
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import { escapeRegex } from '../../shared/text/regex-escaping'
+import { resolveLarkCardMentions } from './lark-action-refs'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 import type { LarkMessageMention } from './lark-ws-events'
 
@@ -282,13 +283,21 @@ export function formatLarkListedMessage(
     deleted?: boolean
     mentions?: readonly LarkMessageMention[]
   },
-  options?: { botOpenId?: string; localCardText?: string; placeholder?: boolean }
+  options?: {
+    botOpenId?: string
+    localCardText?: string
+    mentionNames?: ReadonlyMap<string, string>
+    placeholder?: boolean
+  }
 ): string | null {
   if (msg.deleted) {
     return options?.placeholder ? '[deleted message]' : null
   }
   if (msg.msgType === 'interactive') {
-    return options?.localCardText || extractLarkCardText(msg.bodyContent)
+    return resolveLarkCardMentions(
+      options?.localCardText || extractLarkCardText(msg.bodyContent),
+      options?.mentionNames
+    )
   }
   if (msg.msgType === 'merge_forward') {
     return '[Merged and forwarded messages]'

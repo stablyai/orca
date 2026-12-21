@@ -56,6 +56,9 @@ export async function handleLarkRead(
       ...(args.before ? { pageToken: args.before } : {})
     })
     const seen = new Map(host.stateStore.listSeenPeople(dest.appId).map((p) => [p.openId, p.name]))
+    if (resolved.app.ownerOpenId && resolved.app.ownerName && !seen.get(resolved.app.ownerOpenId)) {
+      seen.set(resolved.app.ownerOpenId, resolved.app.ownerName)
+    }
     const messages = page.items.toReversed().map((msg) => {
       const chatId = msg.chatId ?? dest.chatId
       const threadId = msg.threadId ?? resolvedThreadId
@@ -73,6 +76,7 @@ export async function handleLarkRead(
           formatLarkListedMessage(msg, {
             botOpenId,
             localCardText: isApp ? lookupLarkSentReply(msg.messageId) : undefined,
+            mentionNames: seen,
             placeholder: true
           }) ?? `[${msg.msgType}]`,
         at: Number.isFinite(at) ? at : 0
