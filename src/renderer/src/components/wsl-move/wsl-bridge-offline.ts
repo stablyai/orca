@@ -21,6 +21,8 @@ import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-
 import type { WslBridgeDistroRegistry } from './wsl-bridge-removal-notice-eligibility'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
+import type { Repo } from '../../../../shared/repository/repo-types'
 
 /** A project row that may sit under the bridge: a repo, or a folder-backed project group. */
 export type WslBridgeOfflineOwner = {
@@ -38,6 +40,25 @@ export function selectWslBridgeOfflineLocalPath(
     return null
   }
   return getRepoExecutionHostId(owner) === LOCAL_EXECUTION_HOST_ID ? owner.path : null
+}
+
+/**
+ * The row a repo header's offline state reads: ids repeat across hosts, so a header not placed on
+ * another host reads this computer's same-id row; a twin never hides it.
+ */
+export function selectWslBridgeOfflineHeaderRepo(
+  repos: AppState['repos'],
+  repo: Repo,
+  headerHostId: string | undefined
+): Repo {
+  if (headerHostId !== undefined && headerHostId !== LOCAL_EXECUTION_HOST_ID) {
+    return repo
+  }
+  return (
+    getIndexedReposById(repos, repo.id).find(
+      (row) => getRepoExecutionHostId(row) === LOCAL_EXECUTION_HOST_ID
+    ) ?? repo
+  )
 }
 
 /** A local `\\wsl.localhost` project's distro (a Windows drive seen through WSL too) while offline. */

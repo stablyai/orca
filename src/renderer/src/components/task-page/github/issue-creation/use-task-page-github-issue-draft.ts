@@ -49,12 +49,14 @@ export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconcilia
   const newIssueRepoLabels = useRepoLabels(
     newIssueOpen ? (newIssueTargetRepo?.path ?? null) : null,
     newIssueOpen ? (newIssueTargetRepo?.id ?? null) : null,
-    { target: newIssueOpen ? newIssueRuntimeTarget : null }
+    // Mounted by the New issue click: a user act (E9).
+    { target: newIssueOpen ? newIssueRuntimeTarget : null, wakeWslDistro: true }
   )
   const newIssueRepoAssignees = useRepoAssignees(
     newIssueOpen ? (newIssueTargetRepo?.path ?? null) : null,
     newIssueOpen ? (newIssueTargetRepo?.id ?? null) : null,
-    { target: newIssueOpen ? newIssueRuntimeTarget : null }
+    // Mounted by the New issue click: a user act (E9).
+    { target: newIssueOpen ? newIssueRuntimeTarget : null, wakeWslDistro: true }
   )
 
   // Clear only vanished repo targets; reacting to every target change would also wipe restored drafts.
