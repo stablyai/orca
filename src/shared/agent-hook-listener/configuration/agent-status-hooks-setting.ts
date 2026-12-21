@@ -26,19 +26,20 @@ export function isAgentStatusHooksEnabledForAgent(
   settings: AgentStatusHooksSettings,
   agent: TuiAgent
 ): boolean {
-  if (
-    !isAgentStatusHooksEnabled(settings) ||
-    !isTuiAgentEnabled(agent, settings?.disabledTuiAgents)
-  ) {
+  if (!isTuiAgentEnabled(agent, settings?.disabledTuiAgents)) {
     return false
   }
   const admission = readAgentHookAdmission(settings)
   if (!admission) {
-    return true
+    return isAgentStatusHooksEnabled(settings)
   }
+  // Hermes also uses its plugin for Chat session identity.
+  const record = settings?.agentHookAdmission
+  const automatic = agent === 'hermes' && record?.version === 3 && record.autoOff === true
   const target = normalizeAgentHookWriteTarget(agent)
   return (
     admission.phase !== 'waiting' &&
+    (isAgentStatusHooksEnabled(settings) || automatic) &&
     (target === null ||
       target === agent ||
       isTuiAgentEnabled(target, settings?.disabledTuiAgents)) &&
