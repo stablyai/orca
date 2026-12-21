@@ -39,5 +39,12 @@ describe('resolvePtySpawnStartupCwd for task folders', () => {
     const store = storeWithMembers([anchorCheckout, path.join(anchorCheckout, 'repos', 'api')])
     expect(startCwd(store, undefined)).toBe(anchorCheckout)
     expect(startCwd(store, anchorCheckout)).toBe(anchorCheckout)
+    expect(startCwd(store, taskRoot)).toBe(anchorCheckout)
+  })
+
+  it('preserves an explicitly selected nested custom directory', () => {
+    const store = storeWithMembers([anchorCheckout, path.join(anchorCheckout, 'repos', 'api')])
+    const customCwd = path.join(anchorCheckout, 'custom')
+    expect(startCwd(store, customCwd)).toBe(customCwd)
   })
 })

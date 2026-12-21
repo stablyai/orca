@@ -4,9 +4,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import {
-  hostWorktreeTarget
-} from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { isTaskFolderNestedMember } from '../../../../shared/project/task-folder/task-folder-nested-members'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -175,7 +173,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
         } else if (!args.force) {
           // A moved checkout can still depend on its original registration and index.
           throw new Error('Missing companion checkout')
-        } else if (await pathExists(member.sourcePath)) {
+        } else if ((await fs.lstat(member.sourcePath).catch(() => null)) !== null) {
           const wslDistro = parseWslUncPath(member.sourcePath)?.distro
           const companionGitOptions = wslDistro ? { wslDistro } : {}
           await removeMissingWorktreeRegistration(member.sourcePath, member.checkoutPath, {

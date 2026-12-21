@@ -12,13 +12,14 @@ import {
 } from '../../host/full-window-broadcast-port'
 import { existsSync } from 'node:fs'
 import { rmdir } from 'node:fs/promises'
-import { join as joinPath } from 'node:path'
+import { join as joinPath, relative as relativePath } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
   materializeCompanionMembersForWorktree,
   rollbackCreatedCompanionMembers,
   resolveProjectPrimaryMembersForWorktree
 } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
+import { isTaskFolderNestedMember } from '../../../shared/project/task-folder/task-folder-nested-members'
 import { taskFolderAnchorBases } from '../../runtime/workspaces/task-folder/task-folder-git'
 import {
   buildChainedTaskFolderSetupScript,
@@ -2073,10 +2074,23 @@ async function performLocalWorktreeCreate(
   let includeCopyWarning: string | undefined
   if (includePaths.length > 0) {
     await timing.time('copy_worktreeinclude', async () => {
+      const skipRelativePaths = (materializedTaskFolder?.members ?? [])
+        .filter((member) => isTaskFolderNestedMember(created.path, member))
+        .map((member) => relativePath(created.path, member.checkoutPath))
       const skippedIncludePaths = await createWorktreeCopiedPaths(
         repo.path,
         created.path,
-        includePaths
+        includePaths.filter(
+          (entry) =>
+            !skipRelativePaths.some(
+              (skip) =>
+                entry.replaceAll('\\', '/').replace(/\/$/, '') ===
+                  skip.replaceAll('\\', '/').replace(/\/$/, '') ||
+                entry
+                  .replaceAll('\\', '/')
+                  .startsWith(`${skip.replaceAll('\\', '/').replace(/\/$/, '')}/`)
+            )
+        )
       )
       includeCopyWarning = formatWorktreeIncludeCopyWarning(skippedIncludePaths)
       if (includeCopyWarning) {

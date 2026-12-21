@@ -56,11 +56,21 @@ export async function resolveNestedCompanionPaths(
 /** Copies the anchor's orca.yaml worktree.include files, skipping nested member paths so their `git worktree add` targets stay free. */
 export async function copyAnchorIncludedFiles(
   plan: ProjectMultiMemberWorktreePlan,
-  anchorCheckoutPath: string,
-  nestedPaths: ReadonlyMap<string, string>
-): Promise<void> {
-  const include = await readWorktreeIncludeFromOrcaYaml(plan.anchor.sourcePath)
-  await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, include, [
+  anchorCheckoutPath: string
+): Promise<Map<string, string>> {
+  const include = (await readWorktreeIncludeFromOrcaYaml(plan.anchor.sourcePath)) ?? []
+  const ignoreFiles = include.filter(
+    (entry) =>
+      entry.replaceAll('\\', '/').endsWith('/.gitignore') ||
+      entry.replaceAll('\\', '/').endsWith('.gitignore')
+  )
+  if (ignoreFiles.length > 0) {
+    await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, ignoreFiles)
+  }
+  const nestedPaths = await resolveNestedCompanionPaths(plan, anchorCheckoutPath)
+  const remaining = include.filter((entry) => !ignoreFiles.includes(entry))
+  await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, remaining, [
     ...nestedPaths.values()
   ])
+  return nestedPaths
 }

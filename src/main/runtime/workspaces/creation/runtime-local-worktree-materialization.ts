@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import path from 'node:path'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import { randomUUID } from 'node:crypto'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -32,6 +33,7 @@ import {
   rollbackCreatedCompanionMembers,
   type ProjectMultiMemberWorktreePlan
 } from '../task-folder/project-worktree-companion-members'
+import { isTaskFolderNestedMember } from '../../../../shared/project/task-folder/task-folder-nested-members'
 
 export async function materializeRuntimeLocalWorktree<T>(args: {
   request: RuntimeManagedWorktreeCreateArgs
@@ -226,7 +228,10 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     repo,
     created.path,
     localWorktreeGitOptions,
-    timing
+    timing,
+    (materializedTaskFolder?.members ?? [])
+      .filter((member) => isTaskFolderNestedMember(created.path, member))
+      .map((member) => path.relative(created.path, member.checkoutPath))
   )
   return {
     worktree,
@@ -243,7 +248,8 @@ export async function materializeWorktreeContentPaths(
   repo: Repo,
   worktreePath: string,
   localWorktreeGitOptions: LocalGitExecOptions,
-  timing: Pick<WorktreeCreateTimingRecorder, 'time'>
+  timing: Pick<WorktreeCreateTimingRecorder, 'time'>,
+  skipRelativePaths: readonly string[] = []
 ): Promise<{ includeCopyWarning?: string }> {
   if ((repo.symlinkPaths ?? []).length > 0) {
     await timing.time('create_symlinks', () =>
@@ -269,7 +275,21 @@ export async function materializeWorktreeContentPaths(
     return {}
   }
   const skippedIncludePaths = await timing.time('copy_worktreeinclude', () =>
-    createWorktreeCopiedPaths(repo.path, worktreePath, worktreeIncludePaths)
+    createWorktreeCopiedPaths(
+      repo.path,
+      worktreePath,
+      worktreeIncludePaths.filter(
+        (entry) =>
+          !skipRelativePaths.some(
+            (skip) =>
+              entry.replaceAll('\\', '/').replace(/\/$/, '') ===
+                skip.replaceAll('\\', '/').replace(/\/$/, '') ||
+              entry
+                .replaceAll('\\', '/')
+                .startsWith(`${skip.replaceAll('\\', '/').replace(/\/$/, '')}/`)
+          )
+      )
+    )
   )
   const includeCopyWarning = formatWorktreeIncludeCopyWarning(skippedIncludePaths)
   if (includeCopyWarning) {

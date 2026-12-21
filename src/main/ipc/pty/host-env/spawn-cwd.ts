@@ -194,6 +194,8 @@ export function resolvePtySpawnStartupCwd(
       const worktreeCheckoutPath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
       if (
         !effectiveCwd ||
+        (worktreeCheckoutPath &&
+          path.resolve(effectiveCwd) === path.resolve(meta.taskFolderRoot)) ||
         (worktreeCheckoutPath && path.resolve(effectiveCwd) === path.resolve(worktreeCheckoutPath))
       ) {
         effectiveCwd = resolveTaskFolderStartCwd(

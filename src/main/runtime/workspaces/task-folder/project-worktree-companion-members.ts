@@ -18,7 +18,7 @@ import {
   runTaskFolderGit,
   type TaskFolderRollbackItem
 } from './task-folder-git'
-import { copyAnchorIncludedFiles, resolveNestedCompanionPaths } from './nested-companion-members'
+import { copyAnchorIncludedFiles } from './nested-companion-members'
 
 export type ResolvedWorktreeMember = {
   memberId: string
@@ -195,9 +195,7 @@ export async function materializeCompanionMembersForWorktree(args: {
   const rollbacks: TaskFolderRollbackItem[] = []
 
   try {
-    const nestedPathsForIncludeCopy = await resolveNestedCompanionPaths(plan, anchorCheckoutPath)
-    await copyAnchorIncludedFiles(plan, anchorCheckoutPath, nestedPathsForIncludeCopy)
-    const nestedPaths = await resolveNestedCompanionPaths(plan, anchorCheckoutPath)
+    const nestedPaths = await copyAnchorIncludedFiles(plan, anchorCheckoutPath)
 
     for (const companion of plan.companions) {
       const nestedPath = nestedPaths.get(companion.memberId)
@@ -217,7 +215,12 @@ export async function materializeCompanionMembersForWorktree(args: {
           .then(() => true)
           .catch(() => false)
         if (linked) {
-          rollbacks.push({ kind: 'folder', sourcePath: companion.sourcePath, checkoutPath })
+          rollbacks.push({
+            kind: 'folder',
+            sourcePath: companion.sourcePath,
+            checkoutPath,
+            nested: Boolean(nestedPath)
+          })
         }
         members.push({
           memberId: companion.memberId,
@@ -246,7 +249,8 @@ export async function materializeCompanionMembersForWorktree(args: {
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        createdBranch: branchName
+        createdBranch: branchName,
+        nested: Boolean(nestedPath)
       })
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)

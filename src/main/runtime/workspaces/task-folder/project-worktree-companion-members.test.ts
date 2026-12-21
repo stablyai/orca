@@ -238,11 +238,7 @@ describe('nested companion members (meta repo layout)', () => {
     const apiPath = path.join(ctx.metaPath, 'repos', 'api')
     await initRepo(apiPath, {})
     await fs.mkdir(path.join(ctx.metaPath, 'repos'), { recursive: true })
-    await fs.writeFile(
-      path.join(ctx.metaPath, 'repos', '.gitignore'),
-      '!api/\n',
-      'utf8'
-    )
+    await fs.writeFile(path.join(ctx.metaPath, 'repos', '.gitignore'), '!api/\n', 'utf8')
     await fs.writeFile(
       path.join(ctx.metaPath, 'orca.yaml'),
       'worktree:\n  include:\n    - repos/.gitignore\n',
@@ -300,7 +296,7 @@ describe('nested companion members (meta repo layout)', () => {
       taskFolderRoot: ctx.taskRoot,
       members: result.members,
       anchorCheckoutPath: ctx.anchorCheckout,
-      force: true,
+      force: false,
       removeAnchor
     })
     warn.mockRestore()
