@@ -2,8 +2,12 @@
 import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { localSenderRole } from '../local-connectors/admission'
+import {
+  collectLarkTopicAttachments,
+  formatLarkTopicHistoryText,
+  type LarkTopicHistoryAttachment
+} from './lark-attachments'
 import { asLarkRecord, asLarkString } from './lark-http-transport'
-import { formatLarkListedMessage } from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
@@ -111,7 +115,13 @@ function loadChatMembers(
 }
 
 export type LarkTopicHistoryResult =
-  | { status: 'ok'; items: ConnectorContextItem[]; senderName?: string }
+  | {
+      status: 'ok'
+      items: ConnectorContextItem[]
+      attachments: LarkTopicHistoryAttachment[]
+      skippedSenderAttachments: boolean
+      senderName?: string
+    }
   | { status: 'failed'; error: unknown }
 
 type HistoryDeps = {
@@ -138,7 +148,7 @@ export function extractCardTitle(content: string | undefined): string {
 
 function formatHistoryMessage(msg: LarkListedMessage): string | null {
   const localCardText = msg.senderType !== 'user' ? sentReplies.get(msg.messageId) : undefined
-  const text = formatLarkListedMessage(msg, { localCardText })
+  const text = formatLarkTopicHistoryText(msg, localCardText)
   return text ? clipTopicText(text) : null
 }
 
@@ -162,7 +172,7 @@ export async function readLarkTopicHistory(deps: HistoryDeps): Promise<LarkTopic
 
 async function fetchHistory(
   deps: HistoryDeps
-): Promise<{ status: 'ok'; items: ConnectorContextItem[]; senderName?: string }> {
+): Promise<Extract<LarkTopicHistoryResult, { status: 'ok' }>> {
   const { client, routed, stateStore, watermarkCreateTime } = deps
   const { app, bot, event } = routed
   const reqOpts = {
@@ -269,6 +279,7 @@ async function fetchHistory(
   }
 
   const items: ConnectorContextItem[] = leadMore ? [{ kind: 'more' }] : []
+  const indexed: { itemIndex: number; msg: LarkListedMessage }[] = []
   selected.forEach(({ msg, text }, idx) => {
     const id = msg.senderId ?? ''
     if (msg.senderType !== 'user') {
@@ -284,10 +295,16 @@ async function fetchHistory(
         text
       })
     }
+    indexed.push({ itemIndex: items.length - 1, msg })
     if (rootMore && idx === 0) {
       items.push({ kind: 'more' })
     }
   })
 
-  return { status: 'ok', items, senderName: names.get(event.senderOpenId) }
+  return {
+    status: 'ok',
+    items,
+    ...collectLarkTopicAttachments(indexed, routed),
+    senderName: names.get(event.senderOpenId)
+  }
 }

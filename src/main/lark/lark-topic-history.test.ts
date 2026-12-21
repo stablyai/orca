@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,8 @@ import {
   connectorMessageShownText
 } from '../../shared/connector-asker-prompt'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import {
   APP_EXTERNAL,
   APP_PIP,
@@ -44,6 +46,7 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
   })
 
   afterEach(async () => {
+    setAgentSessionAttachmentStore(null)
     vi.restoreAllMocks()
     Object.defineProperty(
       globalThis,
@@ -578,5 +581,220 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
     expect(restartedSeam.turns[0]!.asker?.context).toEqual([
       { kind: 'bot', text: 'Post-restart bot update' }
     ])
+  })
+
+  it('attaches admitted topic root screenshots, post images, and files while keeping stubs for no-access and bot messages', async () => {
+    const storeDir = mkdtempSync(join(tmpdir(), 'lark-topic-att-store-'))
+    try {
+      setAgentSessionAttachmentStore(
+        new AgentSessionAttachmentStore(storeDir, { hasSession: () => true })
+      )
+      const pngRoot = Buffer.from([
+        0x89,
+        0x50,
+        0x4e,
+        0x47,
+        0x0d,
+        0x0a,
+        0x1a,
+        0x0a,
+        ...Array(24).fill(4)
+      ])
+      const pngPost = Buffer.from([
+        0x89,
+        0x50,
+        0x4e,
+        0x47,
+        0x0d,
+        0x0a,
+        0x1a,
+        0x0a,
+        ...Array(24).fill(8)
+      ])
+      const pdfBytes = Buffer.from('%PDF-1.7 topic diagnostic report')
+
+      const threadMessages: Record<string, Record<string, unknown>[]> = {
+        omt_media: [
+          {
+            message_id: 'om_root_shot',
+            chat_id: 'oc_topic_grp',
+            thread_id: 'omt_media',
+            msg_type: 'image',
+            create_time: '1700000200000',
+            sender: {
+              id: 'ou_member_sam',
+              id_type: 'open_id',
+              sender_type: 'user',
+              tenant_key: 't'
+            },
+            body: { content: JSON.stringify({ image_key: 'img_root_shot' }) }
+          },
+          {
+            message_id: 'om_outsider_shot',
+            chat_id: 'oc_topic_grp',
+            thread_id: 'omt_media',
+            root_id: 'om_root_shot',
+            msg_type: 'image',
+            create_time: '1700000201000',
+            sender: {
+              id: 'ou_teammate_lin',
+              id_type: 'open_id',
+              sender_type: 'user',
+              tenant_key: 't'
+            },
+            body: { content: JSON.stringify({ image_key: 'img_outsider_shot' }) }
+          },
+          {
+            message_id: 'om_bot_shot',
+            chat_id: 'oc_topic_grp',
+            thread_id: 'omt_media',
+            root_id: 'om_root_shot',
+            msg_type: 'image',
+            create_time: '1700000202000',
+            sender: { id: APP_EXTERNAL, id_type: 'app_id', sender_type: 'app', tenant_key: 't' },
+            body: { content: JSON.stringify({ image_key: 'img_bot_shot' }) }
+          },
+          {
+            message_id: 'om_post_img',
+            chat_id: 'oc_topic_grp',
+            thread_id: 'omt_media',
+            root_id: 'om_root_shot',
+            msg_type: 'post',
+            create_time: '1700000203000',
+            sender: {
+              id: 'ou_owner_ada',
+              id_type: 'open_id',
+              sender_type: 'user',
+              tenant_key: 't'
+            },
+            body: {
+              content: JSON.stringify({
+                title: 'Dialog glitch',
+                content: [
+                  [
+                    { tag: 'text', text: 'Reproduced after reload ' },
+                    { tag: 'img', image_key: 'img_post_inline' }
+                  ]
+                ]
+              })
+            }
+          },
+          {
+            message_id: 'om_file_doc',
+            chat_id: 'oc_topic_grp',
+            thread_id: 'omt_media',
+            root_id: 'om_root_shot',
+            msg_type: 'file',
+            create_time: '1700000204000',
+            sender: {
+              id: 'ou_member_sam',
+              id_type: 'open_id',
+              sender_type: 'user',
+              tenant_key: 't'
+            },
+            body: { content: JSON.stringify({ file_key: 'file_diag_pdf', file_name: 'diag.pdf' }) }
+          },
+          historyTextMsg({
+            id: 'om_media_ask1',
+            threadId: 'omt_media',
+            rootId: 'om_root_shot',
+            createTime: '1700000205000',
+            senderId: 'ou_owner_ada',
+            senderType: 'user',
+            text: '@_user_1 please inspect this'
+          })
+        ]
+      }
+      const { server, fake, push } = await createHarness({ threadMessages })
+      server.addResource('om_root_shot', 'img_root_shot', {
+        bytes: pngRoot,
+        contentType: 'image/png'
+      })
+      server.addResource('om_outsider_shot', 'img_outsider_shot', {
+        bytes: pngRoot,
+        contentType: 'image/png'
+      })
+      server.addResource('om_bot_shot', 'img_bot_shot', {
+        bytes: pngRoot,
+        contentType: 'image/png'
+      })
+      server.addResource('om_post_img', 'img_post_inline', {
+        bytes: pngPost,
+        contentType: 'image/png'
+      })
+      server.addResource('om_file_doc', 'file_diag_pdf', {
+        bytes: pdfBytes,
+        contentType: 'application/pdf'
+      })
+
+      await push(APP_SCOUT, {
+        id: 'om_media_ask1',
+        threadId: 'omt_media',
+        rootId: 'om_root_shot',
+        createTime: '1700000205000',
+        text: '@_user_1 please inspect this'
+      })
+
+      await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
+      const turn = fake.turns[0]!
+      expect(turn.images).toHaveLength(2)
+      expect(Buffer.from(readFileSync(turn.images![0]!))).toEqual(pngRoot)
+      expect(Buffer.from(readFileSync(turn.images![1]!))).toEqual(pngPost)
+      expect(server.resourceRequests.map((r) => r.fileKey)).toEqual([
+        'img_root_shot',
+        'img_post_inline',
+        'file_diag_pdf'
+      ])
+
+      const ctx = turn.asker!.context
+      expect(ctx).toHaveLength(5)
+      expect(ctx[0]).toMatchObject({ kind: 'earlier', name: 'Sam' })
+      expect('text' in ctx[0]! && ctx[0].text).toContain('[image]')
+      expect('text' in ctx[0]! && ctx[0].text).toContain(`saved at ${turn.images![0]!}`)
+      expect(ctx[1]).toEqual({
+        kind: 'no_access',
+        userId: 'ou_teammate_lin',
+        name: 'Lin',
+        text: '[image]'
+      })
+      expect(ctx[2]).toEqual({ kind: 'bot', text: '[image]' })
+      expect(ctx[3]).toMatchObject({ kind: 'earlier', name: 'Ada' })
+      expect('text' in ctx[3]! && ctx[3].text).toContain(
+        'Dialog glitch\nReproduced after reload [image]'
+      )
+      expect('text' in ctx[3]! && ctx[3].text).toContain(`saved at ${turn.images![1]!}`)
+      expect(ctx[4]).toMatchObject({ kind: 'earlier', name: 'Sam' })
+      expect('text' in ctx[4]! && ctx[4].text).toContain('[file: diag.pdf]')
+      expect('text' in ctx[4]! && ctx[4].text).toContain('diag.pdf (application/octet-stream')
+      expect(turn.asker?.note).toContain('Skipped attachments from earlier topic messages')
+      expect(connectorMessageShownText(connectorAskerPrompt('lark', turn.asker!).text)).toBe(
+        'please inspect this'
+      )
+
+      // Follow-up @mention after watermark does not re-download earlier topic attachments.
+      threadMessages.omt_media!.push(
+        historyTextMsg({
+          id: 'om_media_ask2',
+          threadId: 'omt_media',
+          rootId: 'om_root_shot',
+          createTime: '1700000210000',
+          senderId: 'ou_owner_ada',
+          senderType: 'user',
+          text: '@_user_1 any update?'
+        })
+      )
+      await push(APP_SCOUT, {
+        id: 'om_media_ask2',
+        threadId: 'omt_media',
+        rootId: 'om_root_shot',
+        createTime: '1700000210000',
+        text: '@_user_1 any update?'
+      })
+      await vi.waitFor(() => expect(fake.turns).toHaveLength(2))
+      expect(fake.turns[1]!.images).toBeUndefined()
+      expect(server.resourceRequests).toHaveLength(3)
+    } finally {
+      rmSync(storeDir, { recursive: true, force: true })
+    }
   })
 })

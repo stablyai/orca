@@ -7,6 +7,7 @@ import type { Delivery } from '../external-conversations/external-conversation-t
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
+import { resolveLarkTopicAttachments } from './lark-attachments'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
@@ -97,17 +98,19 @@ export async function resolveLarkTopicTurnContext(params: {
   externalId: string
   routed: LarkRoutedMessage
   text: string
-  hasImages: boolean
+  images?: readonly string[]
   extraContext?: ConnectorContextItem[]
   extraNote?: string
   existingThread: { lastHandledCreateTime?: string } | null
   ignoreWatermark?: boolean
   stateStore: LarkStateStore
   resolveLocalBotName?: (appId: string) => string | undefined
+  ensureChat?: () => Promise<unknown> | undefined
   timeoutMs?: number
   now: () => number
 }): Promise<{
   text: string
+  images: string[]
   context?: ConnectorContextItem[]
   senderName?: string
   note?: string
@@ -116,6 +119,8 @@ export async function resolveLarkTopicTurnContext(params: {
 }> {
   const { routed, existingThread, stateStore, seam, host, externalId, containerId } = params
   let text = params.text
+  let images = [...(params.images ?? [])]
+  let extraNote = params.extraNote
   let context: ConnectorContextItem[] | undefined
   let senderName = routed.senderName
   let historyFailed = false
@@ -139,16 +144,31 @@ export async function resolveLarkTopicTurnContext(params: {
     const history = await readLarkTopicHistory({ ...params, watermarkCreateTime })
     if (history.status === 'ok') {
       loggedHistoryFailure.delete(routed.app.appId)
+      let historyItems = history.items
+      if (history.attachments.length > 0 || history.skippedSenderAttachments) {
+        const resolved = await resolveLarkTopicAttachments({
+          client: params.client,
+          routed,
+          items: historyItems,
+          attachments: history.attachments,
+          skippedSenderAttachments: history.skippedSenderAttachments,
+          existingImages: images,
+          ensureChat: params.ensureChat
+        })
+        historyItems = resolved.items
+        images = resolved.images
+        extraNote = [extraNote, resolved.note].filter(Boolean).join('\n') || undefined
+      }
       const buffered = routed.teammateContext.filter(
         (line) =>
-          !history.items.some(
+          !historyItems.some(
             (item) =>
               (item.kind === 'earlier' || item.kind === 'no_access') &&
               item.userId === line.userId &&
               item.text === line.text
           )
       )
-      context = [...history.items, ...buffered.map((line) => localConnectorContextItem(line, null))]
+      context = [...historyItems, ...buffered.map((line) => localConnectorContextItem(line, null))]
       senderName = history.senderName ?? senderName
     } else {
       historyFailed = true
@@ -171,10 +191,10 @@ export async function resolveLarkTopicTurnContext(params: {
       context ?? routed.teammateContext.map((line) => localConnectorContextItem(line, null))
     context = [...base, ...params.extraContext]
   }
-  let note: string | undefined = params.extraNote
+  let note: string | undefined = extraNote
   if (routed.isGroup && routed.mentionedBot && !text) {
     text = `@${routed.bot.name}`
-    note = [params.extraNote, bareMentionNote(context)].filter(Boolean).join('\n')
+    note = [extraNote, bareMentionNote(context)].filter(Boolean).join('\n')
   }
   const markAccepted = () => {
     if (!routed.isGroup) {
@@ -194,7 +214,7 @@ export async function resolveLarkTopicTurnContext(params: {
       resettingChat
     )
   }
-  return { text, context, senderName, note, usedWatermark, markAccepted }
+  return { text, images, context, senderName, note, usedWatermark, markAccepted }
 }
 
 export async function deliverLarkTopicTurn(params: {
@@ -213,20 +233,20 @@ export async function deliverLarkTopicTurn(params: {
   existingThread: { lastHandledCreateTime?: string } | null
   stateStore: LarkStateStore
   resolveLocalBotName?: (appId: string) => string | undefined
+  ensureChat?: () => Promise<unknown> | undefined
   timeoutMs?: number
   now: () => number
 }): Promise<{ delivery: Delivery; markAccepted: () => void }> {
-  const { seam, host, externalId, routed, images } = params
+  const { seam, host, externalId, routed } = params
   const buildInput = (turn: Awaited<ReturnType<typeof resolveLarkTopicTurnContext>>) => ({
     agent: routed.bot.agent,
     target: { kind: 'bot' as const, botId: routed.bot.id },
     prompt: turn.text,
     asker: buildConnectorAsker({ ...routed, text: turn.text }, turn),
     reply: { account: larkReplyAccount(routed.app.appId) },
-    ...(images.length > 0 ? { images } : {})
+    ...(turn.images.length > 0 ? { images: turn.images } : {})
   })
-  const ctxParams = { ...params, hasImages: images.length > 0 }
-  let topicTurn = await resolveLarkTopicTurnContext(ctxParams)
+  let topicTurn = await resolveLarkTopicTurnContext(params)
   const delivery = await deliverLocalMessage(
     seam,
     host,
@@ -236,7 +256,7 @@ export async function deliverLarkTopicTurn(params: {
     false,
     async () => {
       if (topicTurn.usedWatermark) {
-        topicTurn = await resolveLarkTopicTurnContext({ ...ctxParams, ignoreWatermark: true })
+        topicTurn = await resolveLarkTopicTurnContext({ ...params, ignoreWatermark: true })
       }
       return buildInput(topicTurn)
     }

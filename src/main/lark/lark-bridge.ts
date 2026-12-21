@@ -209,6 +209,7 @@ export class LarkBridge {
       routed,
       ...prepared,
       existingThread,
+      ensureChat: () => this.deps.host().chat?.ensure(),
       timeoutMs: this.deps.topicHistoryTimeoutMs,
       now: this.now
     }).catch(async (error: unknown) => {

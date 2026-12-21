@@ -6,6 +6,7 @@ import {
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
 import {
+  larkAttachmentStub,
   listLarkMessageAttachments,
   mapLarkDownloadError,
   prepareLarkInboundMessage,
@@ -38,13 +39,6 @@ const formatTime = (v?: string): string | undefined => {
   return d && !Number.isNaN(d.getTime()) ? d.toISOString() : undefined
 }
 
-const attachmentStub = (item: InboundAttachmentItem): string =>
-  item.kind === 'file' && item.name && item.name !== 'file'
-    ? `[file: ${item.name}]`
-    : item.kind === 'unsupported'
-      ? `[${item.name === 'sticker' ? 'sticker' : 'attachment'}]`
-      : `[${item.kind}]`
-
 function formatChildBody(item: LarkListedMessage): string {
   if (item.msgType === 'merge_forward') {
     return '[Nested merged forward]'
@@ -59,7 +53,7 @@ function formatChildBody(item: LarkListedMessage): string {
           .replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1')
           .trim()
       : ''
-  const stubs = listLarkMessageAttachments(item.msgType, content).map(attachmentStub).join(' ')
+  const stubs = listLarkMessageAttachments(item.msgType, content).map(larkAttachmentStub).join(' ')
   const combined = [text, stubs].filter(Boolean).join(' ')
   return combined ? clipTopicText(combined, MAX_FORWARD_MESSAGE_CHARS) : `[${item.msgType}]`
 }

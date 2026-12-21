@@ -21,6 +21,7 @@ export type CapturedTurn = {
   kind: 'start' | 'send'
   externalId: string
   prompt: string
+  images?: readonly string[]
   asker?: ConnectorAsker
 }
 
@@ -127,34 +128,33 @@ export function makeFakeSeam(preLinked: string[] = []) {
   const linked = new Set<string>(preLinked)
   const gone = new Set<string>()
   const turns: CapturedTurn[] = []
+  type TurnPayload = {
+    prompt?: string
+    text?: string
+    images?: readonly string[]
+    asker?: ConnectorAsker
+  }
+  const record = (kind: 'start' | 'send', externalId: string, p: TurnPayload) =>
+    turns.push({
+      kind,
+      externalId,
+      prompt: p.prompt ?? p.text ?? '',
+      images: p.images,
+      asker: p.asker
+    })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal seam stub for LarkBridge tests.
   const seam = {
     watch: () => () => undefined,
     linkedChat: (key: { externalId: string }) =>
       linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
-    start: async (
-      _host: unknown,
-      key: { externalId: string },
-      _deliveryId: string,
-      input: { prompt: string; asker?: ConnectorAsker }
-    ) => {
+    start: async (_h: unknown, key: { externalId: string }, _id: string, input: TurnPayload) => {
       linked.add(key.externalId)
       gone.delete(key.externalId)
-      turns.push({
-        kind: 'start',
-        externalId: key.externalId,
-        prompt: input.prompt,
-        asker: input.asker
-      })
+      record('start', key.externalId, input)
       return { conversation: key, initial: { outcome: 'accepted' as const } }
     },
-    send: async (
-      _host: unknown,
-      key: { externalId: string },
-      _deliveryId: string,
-      msg: { text: string; asker?: ConnectorAsker }
-    ) => {
-      turns.push({ kind: 'send', externalId: key.externalId, prompt: msg.text, asker: msg.asker })
+    send: async (_h: unknown, key: { externalId: string }, _id: string, msg: TurnPayload) => {
+      record('send', key.externalId, msg)
       if (gone.has(key.externalId)) {
         linked.delete(key.externalId)
         gone.delete(key.externalId)

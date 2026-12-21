@@ -147,23 +147,27 @@ export async function resolveInboundAttachments<TMessage>(
     agent?: string
     ensureChat?: () => Promise<unknown> | undefined
     signal?: AbortSignal
+    maxAttachments?: number
+    usedInlineBytes?: number
+    suppressCapNotice?: boolean
   } = {}
 ): Promise<{ promptLines: string[]; inlineImagePaths: string[]; notice: string | null }> {
   const allItems = adapter.listAttachments(message)
   if (allItems.length === 0) {
     return { promptLines: [], inlineImagePaths: [], notice: null }
   }
+  const cap = Math.max(0, options.maxAttachments ?? MAX_INBOUND_ATTACHMENTS)
   const limits = askerImageLimits(options.agent)
-  let remainingInlineBytes = limits.maxTotalBytes
+  let remainingInlineBytes = Math.max(0, limits.maxTotalBytes - (options.usedInlineBytes ?? 0))
   const notices = new Set<string>()
-  if (allItems.length > MAX_INBOUND_ATTACHMENTS) {
+  if (allItems.length > cap && !options.suppressCapNotice) {
     notices.add(
       `Only the first ${MAX_INBOUND_ATTACHMENTS} attachments were attached; send the rest separately.`
     )
   }
 
   const downloadable: { item: InboundAttachmentItem; name: string }[] = []
-  for (const item of allItems.slice(0, MAX_INBOUND_ATTACHMENTS)) {
+  for (const item of allItems.slice(0, cap)) {
     if (item.kind === 'unsupported') {
       notices.add(UNSUPPORTED_ATTACHMENT_NOTICE)
     } else {
