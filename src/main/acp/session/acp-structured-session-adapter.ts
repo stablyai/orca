@@ -171,11 +171,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
-            ...msgOptions.acpTurnModelGuard(
-              session,
-              prepared.confirmedModel,
-              prepared.confirmedInteractionMode
-            )
+            ...msgOptions.acpTurnModelGuard(session, prepared)
           },
           mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
@@ -228,6 +224,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   launchAccountKey = (id: string) =>
     relayWork.acpChildLaunchAccountKey(this.session(id), this.deps.spec.launchAccount)
   launchAuthRetired = (id: string) => relayWork.acpChildAuthRetired(this.session(id))
+  launchAuthSwitched = (id: string) => relayWork.acpChildAuthRetired(this.session(id))
   permissionModeRequiresAcquisition = (id: string, mode: AgentChatPermissionChoice) => {
     const s = this.session(id)
     return childState.isAcpReadySession(s)

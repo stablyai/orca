@@ -34,7 +34,7 @@ it('requires a selected custom OpenCode agent to remain active through dispatch'
   expect(() => assertAcpConfirmedOpenCodeMode(session('build'), selected)).toThrow(
     'selected OpenCode agent could not be confirmed'
   )
-  const guard = acpTurnModelGuard(session('build'), undefined, selected)
+  const guard = acpTurnModelGuard(session('build'), { confirmedInteractionMode: selected })
   expect(guard.rejectBeforeStart).toBeDefined()
   expect(guard.rejectBeforeStart?.()).toMatchObject({ kind: 'providerRejected' })
 })
@@ -45,7 +45,7 @@ it.each(['default', 'plan'])(
     const live = session(mode === 'default' ? 'build' : 'plan')
     expect(live.options.needsInteractionMode(mode)).toBe(false)
     const expected = openCodeModeToConfirm(live, mode)
-    const guard = acpTurnModelGuard(live, undefined, expected)
+    const guard = acpTurnModelGuard(live, { confirmedInteractionMode: expected })
     expect(guard.rejectBeforeStart?.()).toBeNull()
     live.options.adoptCurrentMode('reviewer')
     expect(guard.rejectBeforeStart?.()).toMatchObject({ kind: 'providerRejected' })
@@ -58,7 +58,7 @@ it.each(['default', 'plan'])(
 it('requires a fresh mode report after an unfinished or unacknowledged agent change', () => {
   const live = session('reviewer')
   const expected = 'opencode:reviewer'
-  const guard = acpTurnModelGuard(live, undefined, expected)
+  const guard = acpTurnModelGuard(live, { confirmedInteractionMode: expected })
   live.options.invalidateInput('interactionMode')
   live.options.writing++
   live.options.adoptCurrentMode('reviewer')

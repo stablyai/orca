@@ -91,7 +91,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     }
   }
 
-  protected getManagedHostAccountHomesForSessionDiscovery(): string[] {
+  getManagedHostAccountHomesForSessionDiscovery(): string[] {
     const settings = this.store.getSettings()
     const homes: string[] = []
     for (const account of settings.codexManagedAccounts) {

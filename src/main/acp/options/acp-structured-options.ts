@@ -37,6 +37,7 @@ export class AcpStructuredOptions {
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
   private resolvesConfig = false
+  private needsModelPin = false
   readonly picked = new Set<string>()
   readonly appliedInput = new Map<string, string>()
   readonly applied = new Map<string, string>()
@@ -94,6 +95,7 @@ export class AcpStructuredOptions {
     this.configOptions = response.configOptions ?? []
     this.models = response.models ?? null
     this.resolvesConfig = origin === 'new'
+    this.needsModelPin = this.resolvesConfig && this.dialect.pinInitialModel === true
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
     this.selectorProof = null
@@ -112,6 +114,7 @@ export class AcpStructuredOptions {
     if (resolvedModel !== undefined) {
       this.selectorProof = { ...this.currentValues(), model: resolvedModel }
     } else if (key === 'model') {
+      this.needsModelPin = false
       this.selectorProof = null
     } else if (this.selectorProof) {
       this.selectorProof = { ...this.selectorProof, effort: this.currentValues().effort }
@@ -144,11 +147,10 @@ export class AcpStructuredOptions {
   }
 
   adoptSatisfiedWrite(key: string, value: string, write: menu.AcpOptionWrite): boolean {
-    const needsModelWrite =
-      key === 'model' && this.dialect.requiresModelWrite && this.appliedInput.get(key) !== value
+    const needsModelWrite = this.needsModelPin || this.dialect.requiresModelWrite
     if (
       key === 'interactionMode' ||
-      needsModelWrite ||
+      (key === 'model' && needsModelWrite && this.appliedInput.get(key) !== value) ||
       write.method !== 'config' ||
       this.writing > 0 ||
       this.unsettled.size > 0 ||

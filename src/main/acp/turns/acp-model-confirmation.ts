@@ -113,15 +113,14 @@ export function assertAcpConfirmedExecutionOptions(
 /** Guard attached to queued steers so release rechecks model confirmation after an active turn ends. */
 export function acpTurnModelGuard(
   session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
-  expectedModel: string | undefined,
-  expectedMode?: string
+  expected: { confirmedModel?: string; confirmedInteractionMode?: string }
 ): { rejectBeforeStart?: () => SubmissionRejectionFact | null } {
   return session.spec.dialect.requiresModelWrite ||
-    (session.spec.dialect.openCodeAgents && expectedMode !== undefined)
+    (session.spec.dialect.openCodeAgents && expected.confirmedInteractionMode !== undefined)
     ? {
         rejectBeforeStart: () =>
-          unconfirmedOpenCodeModeRejection(session, expectedMode) ??
-          unconfirmedModelRejection(session, expectedModel)
+          unconfirmedOpenCodeModeRejection(session, expected.confirmedInteractionMode) ??
+          unconfirmedModelRejection(session, expected.confirmedModel)
       }
     : {}
 }

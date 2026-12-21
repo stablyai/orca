@@ -141,6 +141,8 @@ export function VirtualizedList<TRow>({
   hasUnloadedRows,
   stickyRowKeys,
   stickyRowHeightPx = 0,
+  scrollPaddingStart = 0,
+  scrollPaddingEnd = 0,
   fixedRowHeight = false
 }: {
   rows: readonly TRow[]
@@ -163,6 +165,9 @@ export function VirtualizedList<TRow>({
   stickyRowKeys?: ReadonlySet<string>
   // Height a pinned heading covers, so revealing a row never parks it underneath.
   stickyRowHeightPx?: number
+  // Sticky siblings in a shared scroller can cover either edge.
+  scrollPaddingStart?: number
+  scrollPaddingEnd?: number
   // Skip ResizeObserver measurement when every row renders at estimateRowHeightPx.
   fixedRowHeight?: boolean
 }): React.JSX.Element {
@@ -200,7 +205,8 @@ export function VirtualizedList<TRow>({
     overscan: VIRTUALIZED_LIST_OVERSCAN,
     rangeExtractor,
     scrollMargin,
-    scrollPaddingStart: stickyIndexes.length > 0 ? stickyRowHeightPx : 0,
+    scrollPaddingStart: scrollPaddingStart + (stickyIndexes.length > 0 ? stickyRowHeightPx : 0),
+    scrollPaddingEnd,
     useFlushSync: false
   })
 

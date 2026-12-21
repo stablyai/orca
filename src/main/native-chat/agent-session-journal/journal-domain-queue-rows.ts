@@ -11,6 +11,18 @@ import {
   hydrateJournalQueueCardOwner
 } from './journal-item-owner-column'
 
+/** Keeps valid settings, flags unreadable ones, and carries their agent owner. */
+export function queuedMessageOptionFields(
+  options: QueuedMessageRow['options'] | null,
+  optionsAgent: string | undefined,
+  provided: boolean
+): Pick<QueuedMessageRow, 'options' | 'optionsInvalid' | 'optionsAgent'> {
+  return {
+    ...(options ? { options } : provided && options === null ? { optionsInvalid: true } : {}),
+    ...(provided && optionsAgent ? { optionsAgent } : {})
+  }
+}
+
 function needsAgentHold(card: QueuedMessageRow): boolean {
   return (
     isOpenCodeMode(card.options?.interactionMode) ||

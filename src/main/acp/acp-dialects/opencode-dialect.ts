@@ -222,6 +222,7 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
 export const OPENCODE_REACTIVE_ACP_DIALECT: AcpDialect = {
   ...OPENCODE_ACP_DIALECT,
   openCodeAgents: true,
+  pinInitialModel: true,
   reactiveWakeups: true,
   // Settle pinned shells on reactive wake until upstream adds completion notices (anomalyco/opencode#67647).
   wakeSettlesBackgroundTasks: true,
