@@ -28,10 +28,9 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
     }
   }
 
-  /** The CLI hooks notice, for the window showing this terminal. */
-  sendAgentHookNotice = (ptyId: string, notice: AgentHookNotice): void => {
-    this.notifier?.agentHookNotice?.(ptyId, notice)
-  }
+  /** The CLI hooks notice, for the window showing this terminal; false when no window got it. */
+  sendAgentHookNotice = (ptyId: string, notice: AgentHookNotice): boolean =>
+    this.notifier?.agentHookNotice?.(ptyId, notice) === true
 
   /** The window's notifier for a workspace's tabs, or a terminal's; none for a teammate's own
    *  workspace, which no window shows. */

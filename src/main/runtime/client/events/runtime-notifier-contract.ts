@@ -56,8 +56,8 @@ export type ActivateWorktreeContext = {
 
 export type FocusEditorTabOptions = { userInitiated: true } | { inPlace: true }
 export type RuntimeNotifier = {
-  /** CLI hooks a launch in this terminal set up, for the window showing it. */
-  agentHookNotice?(ptyId: string, notice: AgentHookNotice): void
+  /** CLI hooks a launch in this terminal set up, for the window showing it; true once that window got it. */
+  agentHookNotice?(ptyId: string, notice: AgentHookNotice): boolean
   automationsChanged?(payload: {
     selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
     reason?: 'definition' | 'run' | 'usage'

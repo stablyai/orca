@@ -61,7 +61,7 @@ export function agentLaunchWindowNotices(routing: {
   resolveWindowForWorktreeTab: (worktreeId: string, tabId: string) => BrowserWindow | null
   sendTabEvent: (channel: string, payload: { worktreeId: string; tabId: string }) => unknown
   sendToTabOwner: (tabId: string, channel: string, payload: unknown) => unknown
-  sendToPtyOwner: (ptyId: string, channel: string, payload: unknown) => unknown
+  sendToPtyOwner: (ptyId: string, channel: string, payload: unknown) => boolean
 }): Pick<
   RuntimeNotifier,
   | 'agentHookNotice'

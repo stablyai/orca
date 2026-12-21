@@ -49,6 +49,7 @@ type Settings = Partial<GlobalSettings>
 let server: FixtureServer
 let notices: { ptyId: string; notice: AgentHookNotice }[]
 let broadcasts: [string, unknown][]
+let ownerWindowOpen: boolean
 
 /** The profile as main sees it: writes judged against the current record; listeners re-apply hook settings. */
 function profile(settings: Settings) {
@@ -71,7 +72,12 @@ function profile(settings: Settings) {
   } satisfies FirstCliLaunchStore & { settings: Settings; calls: typeof calls }
   bindFirstCliLaunch({
     store,
-    sendToPty: (ptyId, notice) => notices.push({ ptyId, notice }),
+    sendToPty: (ptyId, notice) => {
+      if (ownerWindowOpen) {
+        notices.push({ ptyId, notice })
+      }
+      return ownerWindowOpen
+    },
     sendToWindows: (channel, payload) => broadcasts.push([channel, payload])
   })
   return store
@@ -92,6 +98,7 @@ async function startServer(settings: Settings): Promise<void> {
 beforeEach(() => {
   notices = []
   broadcasts = []
+  ownerWindowOpen = true
   resetFirstCliLaunchHookNoticeForTesting()
   rememberPaneKeyForPty('pty-local', PANE)
   rememberPaneKeyForPty('pty-wsl', GOOD_PANE)
@@ -117,6 +124,19 @@ it('shows the notice once, to the pane owner, on the first local CLI hook', asyn
   await postHookEvent(server, sessionStart(PANE))
   expect(store.calls.writes).toBe(1)
   expect(notices).toHaveLength(1)
+})
+
+it('keeps the claim open when the pane owner window is gone at claim time', async () => {
+  const store = profile(awaiting())
+  await startServer(store.settings)
+  ownerWindowOpen = false
+  await postHookEvent(server, sessionStart(PANE))
+  await vi.waitFor(() => expect(store.calls.writes).toBe(1))
+  expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
+  ownerWindowOpen = true
+  await postHookEvent(server, sessionStart(PANE))
+  await vi.waitFor(() => expect(notices).toHaveLength(1))
+  expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
 })
 
 it('ignores remote, WSL guest and chat hooks, staying armed for a local one', async () => {
@@ -176,7 +196,7 @@ it('shows the Chat to CLI notice only when every targeted agent installed', asyn
       installed,
       { ...installed, agent: 'codex', ...codex }
     ]
-    expect(await finish(statuses, (notice) => sent.push(notice))).toBe(false)
+    expect(await finish(statuses, (notice) => sent.push(notice) > 0)).toBe(false)
   }
   expect(sent).toEqual([])
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
@@ -198,7 +218,7 @@ it('shows no Chat to CLI notice and stays armed when its settle write fails', as
     detail: null
   }
   const sent: AgentHookNotice[] = []
-  expect(await finish([installed], (notice) => sent.push(notice))).toBe(false)
+  expect(await finish([installed], (notice) => sent.push(notice) > 0)).toBe(false)
   expect(sent).toEqual([])
   expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
   vi.restoreAllMocks()
