@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import type * as GrantModule from '@/runtime/files/grants/runtime-terminal-artifact-grant'
 import { acquireTerminalArtifactGrant } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
 import { downloadAndOpenRemoteTerminalFile } from '@/components/terminal-pane/links/files/terminal-remote-file-download-open'
 import { openDocPreviewExternally } from './doc-preview-document-actions'
@@ -9,7 +10,8 @@ import { openDocPreviewExternally } from './doc-preview-document-actions'
 vi.mock('sonner', () => ({
   toast: { error: vi.fn() }
 }))
-vi.mock('@/runtime/files/grants/runtime-terminal-artifact-grant', () => ({
+vi.mock('@/runtime/files/grants/runtime-terminal-artifact-grant', async (importOriginal) => ({
+  ...(await importOriginal<typeof GrantModule>()),
   acquireTerminalArtifactGrant: vi.fn()
 }))
 vi.mock('@/components/terminal-pane/links/files/terminal-remote-file-download-open', () => ({

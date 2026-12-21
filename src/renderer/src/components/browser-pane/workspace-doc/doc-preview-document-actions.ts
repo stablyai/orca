@@ -12,7 +12,12 @@ import {
   canClientOsOpenWorkspaceFile
 } from '@/runtime/files/workspace-file-host-routing'
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
-import { acquireTerminalArtifactGrant } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
+import {
+  acquireTerminalArtifactGrant,
+  pinTerminalArtifactGrantTarget,
+  type TerminalArtifactGrantTarget
+} from '@/runtime/files/grants/runtime-terminal-artifact-grant'
+import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import { useAppStore } from '@/store'
 import { downloadAndOpenRemoteTerminalFile } from '@/components/terminal-pane/links/files/terminal-remote-file-download-open'
 
@@ -87,8 +92,20 @@ export function openDocPreviewExternally(document: DocPreviewDocument): void {
     fileContext.worktreeId &&
     !isRemoteRuntimeFileOperation(fileContext, document.filePath)
   ) {
-    const target = fileContext.target
-    const worktreeId = fileContext.worktreeId
+    // The grant request asks the host, and a stopped WSL distro must not be asked (E9).
+    if (refuseStoppedWslHostFile(fileContext, document.filePath, true)) {
+      return
+    }
+    // Pin before the first await so a same-id re-pair cannot open another host's file.
+    const grantTarget: TerminalArtifactGrantTarget = pinTerminalArtifactGrantTarget({
+      target: fileContext.target,
+      worktreeId: fileContext.worktreeId,
+      absolutePath: document.filePath
+    })
+    const pinnedContext = {
+      ...fileContext,
+      expectedEnvironmentPairingRevision: grantTarget.expectedEnvironmentPairingRevision
+    }
     const fallbackMessage = translate(
       'auto.components.terminal.pane.TerminalLinkActionPopover.downloadOpenFailed',
       "Failed to download '{{value0}}'.",
@@ -96,18 +113,16 @@ export function openDocPreviewExternally(document: DocPreviewDocument): void {
     )
     void (async () => {
       try {
-        const granted = await acquireTerminalArtifactGrant({
-          target,
-          worktreeId,
-          absolutePath: document.filePath
-        })
+        const granted = await acquireTerminalArtifactGrant(grantTarget)
         if (!granted) {
           toast.error(fallbackMessage)
           return
         }
-        const handled = await downloadAndOpenRemoteTerminalFile(fileContext, granted.absolutePath, {
-          grant: { terminalArtifactGrantId: granted.grantId }
-        })
+        const handled = await downloadAndOpenRemoteTerminalFile(
+          pinnedContext,
+          granted.absolutePath,
+          { grant: { terminalArtifactGrantId: granted.grantId } }
+        )
         if (!handled) {
           toast.error(fallbackMessage)
         }
