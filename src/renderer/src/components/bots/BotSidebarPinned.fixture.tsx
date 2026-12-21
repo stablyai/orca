@@ -7,6 +7,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { mascotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
 import type { BotSidebarSortBy } from '../../../../shared/bots/bot-sidebar-view'
+import { cn } from '@/lib/class-names'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from './SidebarBotsSection'
 import { BOT_FOLDER_KEY, notifyBotFolders } from './bot-folder-preference'
@@ -60,26 +61,85 @@ const COUNCIL: BotGroup = {
   createdAt: 20,
   sidebarOrder: 4,
   pinnedAt: 3,
-  members: [],
+  // A room draws its members' faces; with none its picture is an empty gap.
+  members: ['triage', 'release', 'builder'].map((botId) => ({ botId, sessionId: `room-${botId}` })),
   replyMode: { kind: 'mentions' }
 }
 
-// Triage bot is pinned and filed: it leads above the folders, and its folded folder counts the rest.
+// A fuller sidebar: two pinned foremen and a pinned room lead above the folders. Dev foreman is
+// filed in Engineering, which lists and counts only its other bots.
+const CREW = [
+  bot('dev-foreman', 'Dev foreman', 'K2', 0, 90, 1),
+  bot('release-foreman', 'Release foreman', 'H1', 1, 80, 2),
+  bot('reviewer', 'Code reviewer', 'F1', 2, 70),
+  bot('tests', 'Test runner', 'B1', 3, 60),
+  bot('builds', 'Build watcher', 'D1', 4, 50),
+  bot('inbox', 'Inbox sorter', 'A1', 5, 40),
+  bot('docs', 'Docs keeper', 'G1', 6, 30),
+  bot('newsletter', 'Newsletter writer', 'H1', 7, 20),
+  bot('social', 'Social scheduler', 'F1', 8, 15),
+  bot('trips', 'Trip planner', 'B1', 9, 12),
+  bot('disk', 'Disk watcher', 'D1', 10, 10),
+  bot('notes', 'Notes keeper', 'A1', 11, 5)
+]
+
+const STANDUP: BotGroup = {
+  ...COUNCIL,
+  id: 'standup',
+  name: 'Standup room',
+  folder: 'standup',
+  folderWorkspaceId: 'fw-standup',
+  sidebarOrder: 12,
+  members: ['dev-foreman', 'release-foreman', 'reviewer'].map((botId) => ({
+    botId,
+    sessionId: `room-${botId}`
+  }))
+}
+
+const keysOf = (...ids: string[]) =>
+  ids.map((id) => botSidebarEntryKey(CREW.find((each) => each.id === id)!))
+
 const FOLDERS = {
   folders: [
     {
-      id: 'ops',
-      name: 'Ops',
+      id: 'engineering',
+      name: 'Engineering',
       icon: 'Wrench',
-      folded: true,
-      keys: [BOTS[1]!, BOTS[3]!].map(botSidebarEntryKey)
+      color: '#3b82f6',
+      folded: false,
+      keys: keysOf('dev-foreman', 'reviewer', 'tests', 'builds')
     },
-    { id: 'infra', name: 'Infra', icon: 'Box', folded: false, keys: [botSidebarEntryKey(BOTS[0]!)] }
+    {
+      id: 'support',
+      name: 'Support',
+      icon: { type: 'letters', text: 'SU' },
+      color: '#f97316',
+      folded: false,
+      keys: keysOf('inbox', 'docs')
+    },
+    {
+      id: 'marketing',
+      name: 'Marketing',
+      icon: 'Megaphone',
+      color: '#22c55e',
+      folded: true,
+      keys: keysOf('newsletter', 'social')
+    },
+    {
+      id: 'personal',
+      name: 'Personal',
+      icon: 'Plane',
+      color: '#a855f7',
+      folded: false,
+      keys: keysOf('trips')
+    }
   ],
   loose: []
 }
 
 function scene(sortBy: BotSidebarSortBy, folders = false) {
+  const bots = folders ? CREW : BOTS
+  const room = folders ? STANDUP : COUNCIL
   return {
     width: 300,
     store: {
@@ -92,7 +152,7 @@ function scene(sortBy: BotSidebarSortBy, folders = false) {
         hideSleepingWorkers: false,
         hidePoppedOutBots: false
       },
-      folderWorkspaces: [...BOTS, COUNCIL].map((owner) =>
+      folderWorkspaces: [...bots, room].map((owner) =>
         makeFolderWorkspace({
           id: owner.folderWorkspaceId,
           projectGroupId: 'bots',
@@ -109,12 +169,17 @@ function scene(sortBy: BotSidebarSortBy, folders = false) {
       }
       notifyBotFolders()
       setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
-      stubBots(BOTS, undefined, { results: { 'bots.groups.list': { groups: [COUNCIL] } } })
-      publishBotGroups([COUNCIL])
+      stubBots(bots, undefined, { results: { 'bots.groups.list': { groups: [room] } } })
+      publishBotGroups([room])
     },
     render: () => (
       <ConfirmationDialogProvider>
-        <div className="flex h-[420px] flex-col bg-worktree-sidebar text-worktree-sidebar-foreground">
+        <div
+          className={cn(
+            'flex flex-col bg-worktree-sidebar text-worktree-sidebar-foreground',
+            folders ? 'py-2' : 'h-[420px]'
+          )}
+        >
           <SidebarBotsSection onOpenBot={() => {}} />
         </div>
       </ConfirmationDialogProvider>
@@ -144,7 +209,7 @@ export const manual = defineFixture(scene('manual'))
 /** Recent: pinned rows still lead, each part ranked by Recent. */
 export const recent = defineFixture(scene('recent'))
 /** With folders: pinned rows lead above them, a filed one too, and its folder lists the rest. */
-export const aboveFolders = defineFixture(scene('recent', true))
+export const aboveFolders = defineFixture(scene('manual', true))
 /** A pinned row's menu offers Unpin next to Rename. */
 export const pinnedRowMenu = defineFixture({
   ...scene('manual'),
