@@ -181,7 +181,13 @@ export function runtimeBotItems(runtime: {
     try {
       result.reminders?.committed(event)
     } finally {
-      if (publish && result.reminders?.activeBot() !== event.botId && interested?.() !== false) {
+      // The worker may have staged native mail before Bots was switched off.
+      if (
+        !event.reminder &&
+        publish &&
+        result.reminders?.activeBot() !== event.botId &&
+        interested?.() !== false
+      ) {
         const found = threadOf(event)
         const slack = found && slackPlaceOf(found.externalId)
         if (found && slack?.threadTs) {

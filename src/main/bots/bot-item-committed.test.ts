@@ -14,6 +14,9 @@ import type { RuntimeStore } from '../runtime/construction/runtime-store-contrac
 import { inProcessWorker } from '../worker-threads/in-process-worker.test-fixture'
 import { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 import { closeBotsDbStores, handleBotsDbRequest } from './db-worker/bots-db-worker-entry'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { ItemReminders } from './bot-item-reminders'
+import { areHostBotsEnabled } from './bot-team-policy'
 import { runtimeBotItems } from './runtime-bot-items'
 
 const profile = vi.hoisted(() => ({ dir: '' }))
@@ -24,6 +27,7 @@ vi.mock('../orca-profiles/profile-storage-paths', () => ({
 it('forwards committed bot and owner status records only to the scoped worker', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-item-event-'))
   profile.dir = dir
+  const mailbox = new OrchestrationDb(':memory:')
   const db = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
   const workspaceId = folderWorkspaceKey('synthetic-folder')
   const actor = { kind: 'bot', botId: 'test-bot', chatId: 'synthetic-chat' } as const
@@ -197,15 +201,56 @@ it('forwards committed bot and owner status records only to the scoped worker', 
       )
     ).rejects.toThrow('No such item')
     expect((await items.get(uid))?.status).toBe('working')
+    let botsEnabled = true
+    const wakes: string[] = []
+    const native = {
+      botId: actor.botId,
+      enabled: () => areHostBotsEnabled({ botsEnabled }),
+      db: () => mailbox,
+      outbox: async () => items,
+      resolve: host.threadOf,
+      current: (id: string, event: number) => items.get(id, event),
+      recipient: async () => () => ({ id: actor.botId, name: 'TestBot', sessionId: actor.chatId }),
+      turn: async () => null,
+      wake: (to: string) => {
+        wakes.push(to)
+      }
+    }
+    const queue = new ItemReminders(native)
+    host.reminders = queue
+    const block = (note: string, at: number) =>
+      items.ownerStatus({ uids: [uid], to: 'waiting', note }, { kind: 'owner' }, at)
     paused = true
-    await items.ownerStatus({ uids: [uid], to: 'waiting', note: 'paused' }, { kind: 'owner' }, 2)
+    await block('paused', 2)
     expect(activations).toEqual([])
     paused = false
-    const waiting = await items.ownerStatus(
-      { uids: [uid], to: 'waiting', note: 'PRIVATE BLOCKER' },
-      { kind: 'owner' },
-      5
-    )
+    await queue.drain(1200002)
+    expect(wakes).toEqual([])
+    expect(await items.pendingReminders(actor.botId)).toEqual([])
+    const writing = block('native', 3)
+    botsEnabled = false
+    const nativeId = (await writing).items[0]?.eventId
+    expect(await items.pendingReminders(actor.botId)).toMatchObject([{ eventId: nativeId }])
+    await queue.drain(1200003)
+    expect(wakes).toEqual([])
+    botsEnabled = true
+    paused = true
+    const due = await queue.drain(1200003)
+    expect(wakes).toEqual([])
+    paused = false
+    await Promise.all([queue.drain(due), queue.drain(due)])
+    expect(wakes).toEqual([`orca_session_id:${actor.chatId}`])
+    expect(
+      mailbox.db.prepare('SELECT event,delivery,verification FROM item_reminders').all()
+    ).toEqual([{ event: nativeId, delivery: 'wake_pending', verification: 'pending_verification' }])
+    expect(mailbox.db.prepare('SELECT read FROM messages').all()).toEqual([{ read: 0 }])
+    expect(activations).toEqual([])
+    host.reminders = new ItemReminders({ ...native, botId: 'other-bot' })
+    paused = true
+    await block('paused plugin', 4)
+    expect(activations).toEqual([])
+    paused = false
+    const waiting = await block('PRIVATE BLOCKER', 5)
     const needsYou = await items.set(
       uid,
       { status: 'needs_you', comment: 'PRIVATE QUESTION' },
@@ -248,6 +293,7 @@ it('forwards committed bot and owner status records only to the scoped worker', 
   } finally {
     await worker?.dispose()
     host.dispose()
+    mailbox.close()
     db.dispose()
     closeBotsDbStores()
     await rm(dir, { recursive: true, force: true })

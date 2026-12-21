@@ -22,7 +22,7 @@ it('recovers committed reminders once and only closes on evidence for that poste
     createdAt: 1
   }
   let live = binding
-  let mailIds: string[] = []
+  let mailIds: string[] | null = []
   const wakes: string[] = []
   const host = {
     db: () => db,
@@ -31,7 +31,7 @@ it('recovers committed reminders once and only closes on evidence for that poste
     removed: () => live.createdAt !== binding.createdAt,
     current: async (uid: string, event: number) => store.get(uid, event),
     recipient: async () => () => ({ id: botId, name: 'TestBot', sessionId }),
-    turn: async () => ({ id: 'turn', mailIds, exclusive: true }),
+    turn: async () => mailIds && { id: 'turn', mailIds, exclusive: true },
     wake: (to: string) => {
       wakes.push(to)
     }
@@ -214,7 +214,22 @@ it('recovers committed reminders once and only closes on evidence for that poste
     store.set(uid, { status: 'needs_you', comment: 'echo' }, actor, 20)
     await queue.drain(1200020)
     expect(wakes).toHaveLength(1)
+    mailIds = null
+    const unknown = store.set(uid, { status: 'needs_you', comment: 'unknown' }, actor, 21)
+    expect(await queue.drain(1200021)).toBeUndefined()
+    expect(
+      db.db.prepare('SELECT delivery FROM item_reminders WHERE event=?').get(unknown.eventId)
+        ?.delivery
+    ).toBe('origin_unknown')
+    expect(wakes).toHaveLength(1)
     mailIds = []
+    const independent = store.set(uid, { status: 'needs_you', comment: 'new turn' }, actor, 22)
+    await queue.drain(1200022)
+    expect(
+      db.db.prepare('SELECT delivery FROM item_reminders WHERE event=?').get(independent.eventId)
+        ?.delivery
+    ).toBe('wake_pending')
+    expect(wakes).toHaveLength(2)
     store.ownerStatus({ uids: [uid], to: 'done' }, { kind: 'owner' }, 30)
     await queue.drain(1200030)
     expect(
@@ -224,7 +239,7 @@ it('recovers committed reminders once and only closes on evidence for that poste
     ).toHaveLength(2)
     live = { ...binding, createdAt: 2 }
     expect(await queue.drain(1200030)).toBeUndefined()
-    expect(wakes).toHaveLength(2)
+    expect(wakes).toHaveLength(3)
     expect(
       db.db
         .prepare("SELECT id FROM messages WHERE read=0 AND delivery_contract='current_delivery'")

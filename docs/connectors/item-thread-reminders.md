@@ -12,7 +12,9 @@ No plugin or Slack token is needed. On a build containing this feature, start th
 | `ORCA_NATIVE_ITEM_REMINDER_PROFILE` | Exact absolute path returned by the host for this profile's user data directory |
 | `ORCA_NATIVE_ITEM_REMINDER_BOT`     | ID of one enabled bot in that profile                                           |
 
-The feature is off by default. Setting variables in a shell connected to an already running host does not change that host. Remove them and restart the host to stop delivery. Previously queued work can resume on re-enabling. Events committed while disabled are not imported.
+The feature is off by default. Setting variables in a shell connected to an already running host does not change that host. Remove them and restart the host to stop delivery. Previously queued work can resume on re-enabling. If Bots is turned off while a write is in flight, an event already staged for native delivery stays in the native queue and is not published to plugins.
+
+While a bot is paused, pending reminders wait. New writes made during the pause do not enqueue reminders or publish plugin events. Resuming the bot retries existing reminders without replaying those writes. Events committed while the feature is disabled are not imported.
 
 Create an Item in a bot-owned Slack thread. From another conversation, change it to **Needs you** with a question. After 20 minutes, allow up to another minute for the host to check the queue. If the Item is still eligible and the original chat can take mail, look for one internal status message from `orca:items` in that chat. It identifies the Item and event and points to the original thread. A reminder may wake the agent and incur usage. It grants no connector access and does not send a Slack message.
 
