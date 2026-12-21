@@ -2,6 +2,7 @@ import { Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import {
   CONNECTOR_OFFER_NAMES,
+  connectorOfferWorkspace,
   type ConnectorOffer,
   type ConnectorOfferSource
 } from '../../../../../src/shared/bots/bot-connector-offer'
@@ -35,8 +36,7 @@ export function isConnectorCardOffer(offer: ConnectorOffer): offer is ConnectorC
   return !offer.signIn && offer.source !== 'webhook'
 }
 
-/** As the desktop's card: an offer naming a workspace is connected once the bot is in that one. The
- *  phone knows only Linear's workspace names; Slack's and GitHub's are read on the computer. */
+/** As the desktop's card: Slack and Linear cards are always unscoped; GitHub org names are read on the computer. */
 export function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCardOffer): boolean {
   // The phone can't see the computer's Google sign-in, so the owner's toggle is all it reads.
   if (offer.source === 'google') {
@@ -45,16 +45,7 @@ export function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCa
   if (!bot || bot[offer.source] == null) {
     return false
   }
-  const wanted = offer.workspace?.toLowerCase()
-  if (!wanted) {
-    return true
-  }
-  return (
-    offer.source === 'linear' &&
-    (bot.linearWorkspaces ?? (bot.linear ? [bot.linear] : [])).some(
-      (entry) => entry.workspaceName.toLowerCase() === wanted
-    )
-  )
+  return connectorOfferWorkspace(offer.source, offer.workspace) === undefined
 }
 
 // As the desktop's card, AddConnectorDialog's line for the source.
@@ -134,10 +125,10 @@ export function MobileNativeChatConnectorOfferRow({
     offer.source === 'github' && github.view.status === 'ready' && ghSignedOut(github.view.value)
   const panel = useBotPanelOpener(offer.botId)
   const openSetup = panel ? () => panel.open({ settings: connectPage(offer.source, bot) }) : null
-  // As the desktop: an offer naming another workspace of a source the bot has adds that workspace.
+  const workspace = connectorOfferWorkspace(offer.source, offer.workspace)
+  // As the desktop: a GitHub offer naming an org for a bot already on GitHub adds that org.
   const addsWorkspace =
-    offer.workspace !== undefined &&
-    connectorOfferConnected(bot, { ...offer, workspace: undefined })
+    workspace !== undefined && connectorOfferConnected(bot, { ...offer, workspace: undefined })
   const connectLabel = addsWorkspace
     ? offer.source === 'github'
       ? t('bots.connectors.addOrg', 'Add org')
@@ -152,7 +143,7 @@ export function MobileNativeChatConnectorOfferRow({
     <MobileBotCardFrame
       avatar={<MobileConnectorLogo source={offer.source} />}
       heading={t('bots.connectorOffer.heading', 'Connect a service')}
-      title={offer.workspace ? `${name} · ${offer.workspace}` : name}
+      title={workspace ? `${name} · ${workspace}` : name}
       meta={connected ? null : meta(connectorDescription(t, offer.source))}
       fontScale={fontScale}
     >
@@ -174,7 +165,7 @@ export function MobileNativeChatConnectorOfferRow({
             <MobileGhSignedOutLine host={host.hostLabel} card={{ fontScale }} />
           ) : null}
           {/* As the desktop card's add action. */}
-          {offer.addAccess && offer.source !== 'google' ? (
+          {offer.source !== 'google' ? (
             openSetup ? (
               <MobileBotCardActions>
                 <MobileNativeChatNoticePill
