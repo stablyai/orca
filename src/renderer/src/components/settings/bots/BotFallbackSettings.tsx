@@ -1,7 +1,6 @@
 // A bot's fallback agents: follow the shared list, keep its own ordered list, or never move.
 import { useContext } from 'react'
-import { getIntlLocale } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import {
   SettingsControlsOffContext,
@@ -37,6 +36,7 @@ export function BotFallbackSettings({
   update: Update
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const controlsOff = useContext(SettingsControlsOffContext)
   const settings = useAppStoreKey('settings')
   const hostLabel = useBotHostLabel(bot.hostId) ?? t('bots.teamShare.thisComputer', 'this computer')
@@ -131,7 +131,7 @@ export function BotFallbackSettings({
             {t('settings.bots.lastFallback', 'Last moved from {{from}} to {{to}} on {{when}}.', {
               from: botAgentLabel(last.from),
               to: botAgentLabel(last.to),
-              when: new Date(last.at).toLocaleString(getIntlLocale())
+              when: new Date(last.at).toLocaleString(locale)
             })}
           </p>
         ) : null}
