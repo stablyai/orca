@@ -145,7 +145,10 @@ export function serverLayoutApplyFor(
   }
   if (command.type === 'openEditorTab') {
     // A new tab has no server id yet: editor tab ids are kept, so the proposed one is the server's.
-    return { route, command: serverEditorOpen(worktreeId, command) }
+    const opened = serverEditorOpen(worktreeId, command)
+    // Draft-holding tabs under the server's ids; one it never held is no preview it could replace.
+    const dirtyTabIds = command.dirtyTabIds?.flatMap((id) => route.serverTabId(id) ?? [])
+    return { route, command: dirtyTabIds ? { ...opened, dirtyTabIds } : opened }
   }
   if (command.type === 'clearEditorFileUntitled') {
     // Translate desktop's server-owned file id to the server's own (unowned) file id.

@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef } from 'react'
-import type { Virtualizer } from '@tanstack/react-virtual'
+import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
 import { UNSEEN_SCROLL_PX } from './use-native-chat-scroll-margin'
 
 type DrawnRows = {
   keys: readonly string[]
-  rows: readonly { key: string; start: number }[]
+  rows: readonly VirtualItem[]
   offset: number | null
 }
 
@@ -28,21 +28,21 @@ function fallbackAnchorOffset(
   const drawnOffset = previous.offset
   const top =
     drawnOffset === null ? undefined : previous.rows.findLast((row) => row.start <= drawnOffset)
-  if (
-    !top ||
-    keys.includes(top.key) ||
-    top !== previous.rows.findLast((row) => row.start <= renderOffset)
-  ) {
+  if (!top) {
+    return null
+  }
+  const topKey = String(top.key)
+  if (keys.includes(topKey) || top !== previous.rows.findLast((row) => row.start <= renderOffset)) {
     return null
   }
   const listed = new Set(keys)
-  const topIndex = previous.keys.indexOf(top.key)
+  const topIndex = previous.keys.indexOf(topKey)
   const survivor = previous.keys.find((key, index) => index > topIndex && listed.has(key))
   if (survivor === undefined) {
     return null
   }
   const survivorIndex = keys.indexOf(survivor)
-  const drawnStart = previous.rows.find((row) => row.key === survivor)?.start
+  const drawnStart = previous.rows.find((row) => String(row.key) === survivor)?.start
   const viewportOffset = drawnStart === undefined ? viewportHeight : drawnStart - renderOffset
   // Materialize the new layout before reading its measurements.
   virtualizer.getTotalSize()
@@ -109,9 +109,7 @@ export function useNativeChatFallbackAnchor({
     }
     drawnRef.current = {
       keys: itemKeys,
-      rows: virtualizer
-        .getVirtualItems()
-        .map((item) => ({ key: String(item.key), start: item.start })),
+      rows: virtualizer.getVirtualItems(),
       offset: virtualizer.scrollOffset
     }
   })

@@ -1,12 +1,11 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   ensureAgentHookBirthProof,
-  isHookStartupQuitting,
   pendingAgentHookBirthProof
 } from '../../agent-hooks/installation/agent-hook-birth-proof'
+import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
@@ -55,30 +54,7 @@ export function createProviderAccountServices(
   }
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
-  let deferredAgentViewProof: Promise<void> | null = null
-  const reconcileAgentView = (
-    proof: Promise<void> | null,
-    settings = store.getSettings()
-  ): void => {
-    if (!proof) {
-      void agentView.reconcile(settings)
-    } else if (deferredAgentViewProof !== proof) {
-      deferredAgentViewProof = proof
-      void proof.then(() => {
-        if (deferredAgentViewProof === proof) {
-          deferredAgentViewProof = null
-        }
-        const latest = store.getSettings()
-        if (
-          !isHookStartupQuitting(store) ||
-          latest.claudeSubagentNavigationEnabled === false ||
-          !isAgentStatusHooksEnabledForAgent(latest, 'claude')
-        ) {
-          void agentView.reconcile(latest)
-        }
-      })
-    }
-  }
+  const reconcileAgentView = createAgentViewReconciler(store, agentView)
   reconcileAgentView(ensureAgentHookBirthProof(store))
   const rateLimits = new RateLimitService()
   if (options.readingsFilePath) {
@@ -96,12 +72,38 @@ export function createProviderAccountServices(
   }, onAntigravityChatAuthChanged)
   setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
-  const codexAccounts = new CodexAccountService(
-    store,
-    rateLimits,
-    codexRuntimeHome,
-    options.codexAccountLifecycle
-  )
+  const codexAccounts = new CodexAccountService(store, rateLimits, codexRuntimeHome, {
+    ...options.codexAccountLifecycle,
+    // Reauthenticating a managed Codex account rewrites auth.json in place; recycle stale app-servers.
+    onAccountReauthenticated: async (account) => {
+      try {
+        await options.codexAccountLifecycle?.onAccountReauthenticated?.(account)
+      } catch (error: unknown) {
+        console.warn('[accounts] Codex reauthentication lifecycle hook failed:', error)
+      }
+      try {
+        const [
+          { retireCodexAuthForHome },
+          { releaseIdleChatsOnOtherAccount },
+          { normalizeRuntimePathForComparison }
+        ] = await Promise.all([
+          import('../../codex/structured/launch/codex-auth-retirement'),
+          import('../../native-chat/agent-session-wire/host/structured-agent-session-account-switch'),
+          import('../../../shared/file-access/cross-platform-path')
+        ])
+        retireCodexAuthForHome(account.codexHome, account.accountId)
+        const targetHome = normalizeRuntimePathForComparison(account.codexHome)
+        await releaseIdleChatsOnOtherAccount(
+          getStructuredAgentSessionHost(),
+          'codex',
+          () => true,
+          (homePath) => normalizeRuntimePathForComparison(homePath) === targetHome
+        )
+      } catch (error: unknown) {
+        console.warn('[accounts] Failed to recycle Codex chats after reauthentication:', error)
+      }
+    }
+  })
   const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
   const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
   // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on the new one.
