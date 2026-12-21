@@ -46,12 +46,12 @@ const qPath = (c: ParentCtx, i: number) => join(c.dir, `.${c.leaf}.quarantine.${
 const qSlots = (c: ParentCtx) =>
   Promise.all([0, 1].map(async (i) => ({ path: qPath(c, i), st: await statOrNull(qPath(c, i)) })))
 
-async function retryChmod<T>(dir: string, repair: boolean, fn: () => Promise<T>): Promise<T> {
+async function retryChmod<T>(dir: string, repair: boolean, b: DestBudget, fn: () => Promise<T>) {
   try {
     return await fn()
   } catch (e) {
     if (repair && process.platform !== 'win32' && isAccess(e) && isDir(await statOrNull(dir))) {
-      await chmod(dir, 0o700)
+      await (b.remaining > 0 ? chmod(dir, 0o700) : Promise.reject(new DestOverflowError()))
       return await fn()
     }
     throw e
@@ -88,14 +88,14 @@ async function removeDirIterative(rootDir: string, b: DestBudget, repair: boolea
     while (stack.length > 0) {
       const cur = stack.at(-1)!
       let descended = false
-      const opened = await retryChmod(cur.dir, repair, () =>
+      const opened = await retryChmod(cur.dir, repair, b, () =>
         scanDir(cur.dir, true, b, async (name) => {
           const [child, st] = [join(cur.dir, name), await statOrNull(join(cur.dir, name))]
           if (st && isDir(st)) {
             return (stack.push({ dir: child, parent: cur.dir }), (descended = true), false)
           }
           if (st) {
-            await drop(b, () => retryChmod(cur.dir, repair, () => unlink(child)))
+            await retryChmod(cur.dir, repair, b, () => drop(b, () => unlink(child)))
             removed += 1
           }
           return true
@@ -103,8 +103,8 @@ async function removeDirIterative(rootDir: string, b: DestBudget, repair: boolea
       )
       if (!descended) {
         if (opened) {
-          const rm = () => rmdir(cur.dir)
-          await drop(b, () => (cur.parent ? retryChmod(cur.parent, repair, rm) : rm()))
+          const rm = () => drop(b, () => rmdir(cur.dir))
+          await (cur.parent ? retryChmod(cur.parent, repair, b, rm) : rm())
           removed += 1
         }
         stack.pop()
@@ -137,8 +137,8 @@ async function pruneSkillDest(root: string, tree: SkillTree, b: DestBudget, rel 
   }
 }
 
-async function drainQuarantines(ctx: ParentCtx, b = newBudget(QUARANTINE_DRAIN_OPS)) {
-  const slots = (await qSlots(ctx)).filter((s): s is { path: string; st: Stats } => Boolean(s.st))
+async function drainQuarantines(ctx: ParentCtx, b: DestBudget) {
+  const slots = b.remaining > 0 ? (await qSlots(ctx)).filter((s) => s.st) : []
   if (slots.length === 0) {
     return
   }
@@ -178,24 +178,25 @@ async function resolveTargetDir(ctx: ParentCtx, b: DestBudget): Promise<string |
   return isDir(st) ? target : (await drop(b, () => unlink(target)), null)
 }
 
-async function quarantineInParent(ctx: ParentCtx, cleanup: boolean) {
-  const drainB = newBudget(QUARANTINE_DRAIN_OPS)
+async function quarantineInParent(ctx: ParentCtx, db: DestBudget, cleanup: boolean, drain = true) {
   const free = async () => (await qSlots(ctx)).find((s) => !s.st)?.path ?? null
-  const slot = (await free()) ?? (await drainQuarantines(ctx, drainB), await free())
+  const slot =
+    (await free()) ??
+    (drain && db.remaining > 0 ? (await drainQuarantines(ctx, db), await free()) : null)
   if (!slot) {
     throw new Error(`Private skills quarantine limit reached: ${join(ctx.dir, ctx.leaf)}`)
   }
-  const target = await resolveTargetDir(ctx, drainB)
+  const target = await resolveTargetDir(ctx, db)
   if (target) {
     await rename(target, slot)
-    if (cleanup && drainB.remaining > 0) {
-      await removeDirIterative(slot, drainB, true).catch(ignoreOverflow)
+    if (cleanup && drain && db.remaining > 0) {
+      await removeDirIterative(slot, db, true).catch(ignoreOverflow)
     }
   }
 }
 
-export function removePrivateSkillDest(root: string, segs: Segs, b = newBudget(), drain = true) {
-  return withParent(root, segs, false, async (ctx) => {
+function removeDest(r: string, s: Segs, b: DestBudget, db: DestBudget, drain: boolean) {
+  return withParent(r, s, false, async (ctx) => {
     const target = await resolveTargetDir(ctx, b)
     let quarantined = false
     if (target) {
@@ -204,14 +205,17 @@ export function removePrivateSkillDest(root: string, segs: Segs, b = newBudget()
           throw e
         }
         quarantined = true
-        await quarantineInParent(ctx, !(e instanceof DestOverflowError))
+        await quarantineInParent(ctx, db, !(e instanceof DestOverflowError), drain)
       })
     }
     if (!quarantined && drain) {
-      await drainQuarantines(ctx)
+      await drainQuarantines(ctx, db)
     }
   })
 }
+
+export const removePrivateSkillDest = (r: string, s: Segs) =>
+  removeDest(r, s, newBudget(), newBudget(QUARANTINE_DRAIN_OPS), true)
 
 async function writeAndSyncDest(t: SyncTarget, b: DestBudget, skip = false) {
   await withParent(t.root, t.segs, true, (ctx) => resolveTargetDir(ctx, b))
@@ -256,20 +260,20 @@ async function writeAndSyncDest(t: SyncTarget, b: DestBudget, skip = false) {
 }
 
 export async function syncPrivateSkillDest(r: string, s: Segs, t: SkillTree, rd: SkillFileReader) {
-  const [target, b] = [{ root: r, segs: s, tree: t, read: rd }, newBudget(ACTIVE_DEST_OPS)]
+  const [b, db] = [newBudget(ACTIVE_DEST_OPS), newBudget(QUARANTINE_DRAIN_OPS)]
+  const target: SyncTarget = { root: r, segs: s, tree: t, read: rd }
   try {
     await writeAndSyncDest(target, b)
   } catch (e) {
     if (t.truncated || e instanceof UnreclaimableQuarantineError) {
       throw e
     }
-    await withParent(r, s, false, (ctx) =>
-      quarantineInParent(ctx, !(e instanceof DestOverflowError))
-    )
+    const clean = !(e instanceof DestOverflowError)
+    await withParent(r, s, false, (ctx) => quarantineInParent(ctx, db, clean))
     return writeAndSyncDest(target, b, true).catch(async (re: unknown) => {
-      await removePrivateSkillDest(r, s, b, false).catch(() => undefined)
+      await removeDest(r, s, b, db, false).catch(() => undefined)
       throw re
     })
   }
-  await withParent(r, s, false, (ctx) => drainQuarantines(ctx))
+  await withParent(r, s, false, (ctx) => drainQuarantines(ctx, db))
 }

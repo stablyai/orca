@@ -8,9 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copyAntigravityUserSkills } from './antigravity-private-skills-copy'
 import * as dm from './antigravity-private-skills-dest'
 
-// [opendir, dirReads, readdir, fileOpens, unlink, rm, writeFile, rename, liveHandles, peakHandles]
-const c = vi.hoisted(() => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
-const dirs = vi.hoisted<string[]>(() => [])
+// [opendir, dirReads, readdir, fileOpens, unlink, rm, writeFile, rename, live, peak, rmdir, visits]
+const c = vi.hoisted(() => Array<number>(12).fill(0))
+const [dirs, hooks] = vi.hoisted((): [string[], { w: Error | null }] => [[], { w: null }])
+const real = (p: string) => (fs.existsSync(p) ? fs.realpathSync(p) : p)
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const a = await importOriginal<typeof FsPromises>()
@@ -22,161 +23,187 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
   return {
     ...a,
-    opendir: async (...x: Parameters<typeof a.opendir>) => {
-      const h = track(((c[0] += 1), dirs.push(String(x[0])), await a.opendir(...x)))
+    opendir: async (...x) => {
+      const h = track(((c[0] += 1), dirs.push(real(String(x[0]))), await a.opendir(...x)))
       const rd = h.read.bind(h)
-      vi.spyOn(h, 'read').mockImplementation(() => ((c[1] += 1), rd()))
-      return h
+      const read = () => ((c[1] += 1), rd()).then((e) => (e && (c[11] += 1), e))
+      return (vi.spyOn(h, 'read').mockImplementation(read), h)
     },
-    open: async (...x: Parameters<typeof a.open>) => (
+    open: async (...x) => (
       typeof x[1] === 'number' && dirFlag !== 0 && (x[1] & dirFlag) !== 0 ? 0 : (c[3] += 1),
       track(await a.open(...x))
     ),
     readdir: (...x: Parameters<typeof a.readdir>) => ((c[2] += 1), a.readdir(...x)),
-    unlink: (...x: Parameters<typeof a.unlink>) => ((c[4] += 1), a.unlink(...x)),
-    rm: (...x: Parameters<typeof a.rm>) => ((c[5] += 1), a.rm(...x)),
-    writeFile: (...x: Parameters<typeof a.writeFile>) => ((c[6] += 1), a.writeFile(...x)),
-    rename: (...x: Parameters<typeof a.rename>) => ((c[7] += 1), a.rename(...x))
-  }
+    unlink: (...x) => ((c[4] += 1), a.unlink(...x)),
+    rm: (...x) => ((c[5] += 1), a.rm(...x)),
+    rmdir: (...x) => ((c[10] += 1), a.rmdir(...x)),
+    rename: (...x) => ((c[7] += 1), a.rename(...x)),
+    writeFile: (...x) => ((c[6] += 1), hooks.w ? Promise.reject(hooks.w) : a.writeFile(...x))
+  } satisfies Omit<typeof FsPromises, 'readdir'> & { readdir: unknown }
 })
 
 const FOLDERS = [[['skills'], ['skills']]] as const
-const roots: string[] = []
+const [Q0, Q1] = ['.skills.quarantine.0', '.skills.quarantine.1']
+const POSIX = process.platform !== 'win32' && process.getuid?.() !== 0
+const [roots, locked]: [string[], string[]] = [[], []]
 const { readdirSync: ls, writeFileSync: wf } = fs
 const mk = (p: string) => fs.mkdirSync(p, { recursive: true })
-const sync = (d: string, s: string) => copyAntigravityUserSkills(d, s, FOLDERS)
 const reset = () => (c.fill(0), (dirs.length = 0))
-const run = (d: string, s: string) => (reset(), sync(d, s))
 const qList = (d: string) => ls(d).filter((n) => n.includes('.quarantine.'))
+const opened = (d: string) => dirs.includes(real(d))
 const rem = (d: string) =>
   qList(d).reduce((s, q) => s + ls(join(d, q)).length + 1, ls(join(d, 'skills')).length)
 const pair = () => {
   const r = fs.mkdtempSync(join(tmpdir(), 'orca-agy-skills-perf-'))
-  roots.push(r)
-  mk(join(r, 'dest'))
-  mk(join(r, 'source/skills'))
-  return { dest: join(r, 'dest'), source: join(r, 'source') }
+  const [d, s] = [join(r, 'dest'), join(r, 'source')]
+  const [ds, ss] = [join(d, 'skills'), join(s, 'skills')]
+  return (roots.push(r), mk(d), mk(ss), { d, s, ds, ss })
 }
-const seed = (d: string, n: number, p: string, b: string | Buffer) => {
-  mk(d)
-  for (let i = 0; i < n; i += 1) {
-    wf(join(d, `${p}-${String(i).padStart(4, '0')}.md`), b)
-  }
-}
+type Pair = ReturnType<typeof pair>
+const sync = (t: Pair) => copyAntigravityUserSkills(t.d, t.s, FOLDERS)
+const run = (t: Pair) => (reset(), sync(t))
+const seed = (d: string, n: number, p: string, b: string | Buffer) => (
+  mk(d),
+  Array.from({ length: n }, (_, i) => wf(join(d, `${p}-${i}.md`), b))
+)
 
-beforeEach(reset)
-afterEach(() => roots.splice(0).forEach((r) => fs.rmSync(r, { recursive: true, force: true })))
+beforeEach(() => ((hooks.w = null), reset()))
+afterEach(() => {
+  hooks.w = null
+  locked.splice(0).forEach((d) => fs.existsSync(d) && fs.chmodSync(d, 0o700))
+  roots.splice(0).forEach((r) => fs.rmSync(r, { recursive: true, force: true }))
+})
 
 describe('copyAntigravityUserSkills operation-count bounds (N vs 10N)', () => {
   it('bounds wide valid, unchanged (incl. 0-byte), and oversized trees at 100 vs 1,000', async () => {
     const big = Buffer.alloc(256 * 1024 + 1, 0x61)
-    const exp = (d: string, s: string, v: readonly number[]) =>
-      run(d, s).then(() => expect(c.slice(0, 8)).toEqual([...v]))
+    const exp = (t: Pair, v: readonly number[]) =>
+      run(t).then(() => expect(c.slice(0, 8)).toEqual([...v]))
     for (const [n, cold, warm] of [
       [100, [2, 102, 0, 100, 0, 0, 100, 100], [2, 202, 0, 200, 0, 0, 0, 0]],
       [1000, [1, 257, 0, 256, 0, 0, 256, 256], [1, 257, 0, 512, 0, 0, 0, 0]]
     ] as const) {
       const [a, b] = [pair(), pair()]
-      seed(join(a.source, 'skills'), n, 'f', 'a')
-      await exp(a.dest, a.source, cold)
-      await exp(a.dest, a.source, warm)
-      seed(join(b.source, 'skills'), n, 'big', big)
-      await exp(b.dest, b.source, [...cold.slice(0, 6), 0, 0])
+      seed(a.ss, n, 'f', 'a')
+      await exp(a, cold)
+      await exp(a, warm)
+      seed(b.ss, n, 'big', big)
+      await exp(b, [...cold.slice(0, 6), 0, 0])
     }
     const z = pair()
-    wf(join(z.source, 'skills/empty.md'), '')
-    await sync(z.dest, z.source)
-    await run(z.dest, z.source)
+    await sync((wf(join(z.ss, 'empty.md'), ''), z))
+    await run(z)
     expect([c[3], c[6], c[7], c[8]]).toEqual([1, 0, 0, 0])
   })
 
   it('bounds stale pruning, skips parent opendir with 255 siblings, and reclaims to 0', async () => {
-    const [s100, { dest, source }] = [pair(), pair()]
-    seed(join(s100.dest, 'skills'), 100, 'stale', 's')
-    await run(s100.dest, s100.source)
+    const [s100, t] = [pair(), pair()]
+    seed(s100.ds, 100, 'stale', 's')
+    await run(s100)
     expect(c.slice(0, 8)).toEqual([2, 102, 0, 0, 100, 0, 0, 0])
     const [CAP, QCAP] = [dm.MAX_DEST_OPS, dm.MAX_QUARANTINE_SIBLINGS]
     const ok = () => {
-      const bad = dirs.includes(dest) || c[4] > CAP || qList(dest).length > QCAP
+      const bad = opened(t.d) || c[4] > CAP || qList(t.d).length > QCAP
       expect([c[2], c[5], c[8], bad]).toEqual([0, 0, 0, false])
     }
-    seed(dest, 255, 'unrelated', 'u')
-    seed(join(dest, 'skills'), 1000, 'stale', 's')
-    await run(dest, source)
-    expect(c.slice(0, 8)).toEqual([2, 130, 0, 0, 128, 0, 0, 1])
-    ok()
-    for (let r = 0; r < 9; r += 1) {
-      seed(join(dest, 'skills'), 1000, 'stale', 's')
-      const p = run(dest, source)
-      await (r === 0 ? p : r === 1 ? expect(p).rejects.toThrow() : p.catch(() => undefined))
+    seed(t.d, 255, 'unrelated', 'u')
+    for (let r = 0; r < 10; r += 1) {
+      seed(t.ds, 1000, 'stale', 's')
+      const p = run(t)
+      await (r < 2 ? p : r === 2 ? expect(p).rejects.toThrow() : p.catch(() => undefined))
+      if (r === 0) {
+        expect(c.slice(0, 8)).toEqual([2, 130, 0, 0, 128, 0, 0, 1])
+      }
       ok()
     }
-    for (let step = 0, left = rem(dest); step < 30 && left > 0; step += 1) {
-      await run(dest, source).catch(() => undefined)
+    for (let step = 0, left = rem(t.d); step < 30 && left > 0; step += 1) {
+      await run(t).catch(() => undefined)
       ok()
-      const next = rem(dest)
-      expect(next).toBeLessThan(left)
-      left = next
+      expect(rem(t.d)).toBeLessThan(left)
+      left = rem(t.d)
     }
-    expect([rem(dest), qList(dest), ls(dest).length]).toEqual([0, [], 256])
+    expect([rem(t.d), qList(t.d), ls(t.d).length]).toEqual([0, [], 256])
   })
 
-  it('bounds swaps, drains 253/256 active + 1,000 stale, and rejects deep trees', async () => {
+  it('bounds swaps, drains 253/256 active, shares drain on ENOSPC, and charges retries', async () => {
     const mix = pair()
-    seed(join(mix.dest, 'skills/a'), 256, 'f', 'old')
+    seed(join(mix.ds, 'a'), 256, 'f', 'old')
     for (let i = 0; i < 255; i += 1) {
-      wf(join(mix.dest, `skills/b${i}`), 'old')
-      mk(join(mix.source, `skills/b${i}`))
+      wf(join(mix.ds, `b${i}`), 'old')
+      mk(join(mix.ss, `b${i}`))
     }
-    wf(join(mix.source, 'skills/a'), 'new')
-    wf(join(mix.source, 'skills/b0/file'), 'x')
-    await expect(run(mix.dest, mix.source)).rejects.toThrow()
+    wf(join(mix.ss, 'a'), 'new')
+    wf(join(mix.ss, 'b0/file'), 'x')
+    await expect(run(mix)).rejects.toThrow()
     expect([c[2], c[5], c[8], c[4] <= dm.MAX_DEST_OPS]).toEqual([0, 0, 0, true])
-    const q = '.skills.quarantine.0'
     for (const n of [253, 256]) {
       const sh = pair()
-      seed(join(sh.source, 'skills'), n, 'v', 'ok')
-      seed(join(sh.dest, 'skills'), 1000, 's', 'old')
-      await run(sh.dest, sh.source)
-      expect([c[4] <= dm.MAX_DEST_OPS, qList(sh.dest)]).toEqual([true, [q]])
-      for (let s = 0, left = rem(sh.dest); s < 15 && qList(sh.dest).length > 0; s += 1) {
-        await run(sh.dest, sh.source)
-        const next = rem(sh.dest)
-        expect([c[6], c[7], c[8], !dirs.includes(sh.dest) && next < left]).toEqual([0, 0, 0, true])
-        left = next
+      seed(sh.ss, n, 'v', 'ok')
+      seed(sh.ds, 1000, 's', 'old')
+      await run(sh)
+      expect([c[4] <= dm.MAX_DEST_OPS, qList(sh.d)]).toEqual([true, [Q0]])
+      for (let s = 0, left = rem(sh.d); s < 15 && qList(sh.d).length > 0; s += 1) {
+        await run(sh)
+        expect([c[6], c[7], c[8], !opened(sh.d) && rem(sh.d) < left]).toEqual([0, 0, 0, true])
+        left = rem(sh.d)
       }
-      expect([qList(sh.dest), ls(join(sh.dest, 'skills')).length]).toEqual([[], n])
+      expect([qList(sh.d), ls(sh.ds).length]).toEqual([[], n])
     }
-    const cases: [number, string, number][] = [
+    const en = pair()
+    seed(en.ds, 1000, 's', 'old')
+    seed(join(en.d, Q0), 1, 'q', 'old')
+    seed(join(en.d, Q1), 1000, 'q', 'old')
+    hooks.w = Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' })
+    await expect(run((wf(join(en.ss, 'v.md'), 'ok'), en))).rejects.toThrow('ENOSPC')
+    hooks.w = null
+    const okOps = c[11] - 1 + c[4] + c[10] <= dm.ACTIVE_DEST_OPS + dm.QUARANTINE_DRAIN_OPS
+    const qLen = [ls(join(en.d, Q0)).length, ls(join(en.d, Q1)).length]
+    const want = [255, 1, true, 872, 874, 0, false]
+    expect([c[4], c[10], okOps, ...qLen, c[8], opened(en.d)]).toEqual(want)
+    await run(en)
+    expect([ls(en.ds), c[8], opened(en.d)]).toEqual([['v.md'], 0, false])
+    if (POSIX) {
+      const p = pair()
+      for (let i = 0; i < 64; i += 1) {
+        const sub = join(p.d, Q0, `d${i}`)
+        wf((mk(sub), join(sub, 'f.md')), 'old')
+        locked.push((fs.chmodSync(sub, 0o500), sub))
+      }
+      for (let i = 0; i < 6 && (i === 0 || qList(p.d).length > 0); i += 1) {
+        await run(p)
+        const ok = c[11] + c[4] + c[10] <= dm.QUARANTINE_DRAIN_OPS
+        expect([ok, c[8], opened(p.d)]).toEqual([true, 0, false])
+      }
+      expect(qList(p.d)).toEqual([])
+    }
+    const deep: [number, string, number][] = [
       [33, 'skills', 0],
-      [33, q, 0]
+      [33, Q0, 0]
     ]
     if (process.platform !== 'win32') {
-      cases.push([260, 'skills', 0], [260, q, 0], [260, q, 200], [260, q, 256])
+      deep.push([260, 'skills', 0], [260, Q0, 0], [260, Q0, 200], [260, Q0, 256])
     }
-    for (const [depth, sub, act] of cases) {
-      const d = pair()
-      if (act > 0) {
-        seed(join(d.source, 'skills'), act, 'v', 'ok')
-        seed(join(d.dest, 'skills'), act, 'v', 'ok')
+    for (const [depth, sub, act] of deep) {
+      const t = pair()
+      for (const dir of act ? [t.ss, t.ds] : []) {
+        seed(dir, act, 'v', 'ok')
       }
-      const leaf = join(d.dest, sub, ...Array.from({ length: depth }, () => 'x'))
-      mk(leaf)
-      wf(join(leaf, 'old'), 'stale')
+      const leaf = join(t.d, sub, ...Array<string>(depth).fill('x'))
+      wf((mk(leaf), join(leaf, 'old')), 'stale')
       await (depth === 33
-        ? run(d.dest, d.source).then(() => expect(rem(d.dest)).toBe(0))
-        : expect(run(d.dest, d.source)).rejects.toThrow(/Unreclaimable deep/))
-      expect([c[8], c[9] <= 3 && !dirs.includes(d.dest)]).toEqual([0, true])
+        ? run(t).then(() => expect(rem(t.d)).toBe(0))
+        : expect(run(t)).rejects.toThrow(/Unreclaimable deep/))
+      expect([c[8], c[9] <= 3 && !opened(t.d)]).toEqual([0, true])
     }
   })
 
   it('coalesces 10 vs 100 concurrent same-home syncs into at most 2 scans', async () => {
     for (const n of [10, 100]) {
-      const { dest, source } = pair()
-      seed(join(source, 'skills'), 10, 's', 'ok')
-      await sync(dest, source)
+      const t = pair()
+      seed(t.ss, 10, 's', 'ok')
+      await sync(t)
       reset()
-      await Promise.all(Array.from({ length: n }, () => sync(dest, source)))
+      await Promise.all(Array.from({ length: n }, () => sync(t)))
       expect([...c.slice(0, 8), c[8]], `concurrency ${n}`).toEqual([4, 44, 0, 40, 0, 0, 0, 0, 0])
     }
   })
