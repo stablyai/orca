@@ -1,4 +1,5 @@
 import type { Writable } from 'node:stream'
+import { conptyPastePrefixLength } from '../write-native-pty'
 import {
   encodeFencedWriteCommandFrame,
   encodeJsonCommandFrame,
@@ -71,8 +72,10 @@ export class RustPtyRpcChannel {
       this.flushQueue()
       return
     }
+    const prefix = expectedFgPgid === undefined ? conptyPastePrefixLength(data, bytes.length) : 0
     for (let offset = 0; offset < bytes.length;) {
-      let end = Math.min(bytes.length, offset + MAX_WRITE_CHUNK_BYTES)
+      let end =
+        offset === 0 && prefix ? prefix : Math.min(bytes.length, offset + MAX_WRITE_CHUNK_BYTES)
       if (end < bytes.length) {
         // Never split a multi-byte UTF-8 sequence across 64 KiB RPC frames so downstream
         // Windows write slicing/preemption cannot insert control bytes inside a character.

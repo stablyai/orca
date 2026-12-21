@@ -1,3 +1,4 @@
+import { writeNativePty } from '../../pty/write-native-pty'
 import { resizeNativePty } from '../../pty/resize-native-pty'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
 import type { DisposableNativePty } from './native-pty-spawn'
@@ -194,7 +195,7 @@ export function createDaemonPtySubprocessHandle(args: {
         return
       }
       try {
-        proc.write(data)
+        writeNativePty(proc, data)
       } catch {
         failIo('write')
       }

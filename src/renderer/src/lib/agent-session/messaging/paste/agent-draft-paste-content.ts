@@ -20,24 +20,12 @@ import {
   sendRuntimePtyInputBatchVerified,
   sendRuntimePtyInputVerified
 } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
-import { remotePtyOwnerMachineForPtyId } from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
 import { isOwnershipReleaseHeld } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
-import { resolvePasteIngestHostPlatform } from './agent-paste-enter-delay'
 
 // Bracketed paste keeps generated prompts together without triggering per-character TUI edits.
 export const AGENT_DRAFT_PASTE_DIRECT_MAX_BYTES = 64 * 1024
 const AGENT_DRAFT_PASTE_PREFLIGHT_YIELD_CODE_UNITS = 256 * 1024
-
-// A ConPTY read ending in ESC or ESC [ can type the rest of the closing marker into the draft.
-function splitsConptyPasteEnd(ptyId: string, byteLength: number): boolean {
-  const readBytes = 4096
-  const endOffset = (BRACKETED_PASTE_START.length + byteLength) % readBytes
-  return (
-    readBytes - endOffset <= 2 &&
-    resolvePasteIngestHostPlatform(remotePtyOwnerMachineForPtyId(ptyId)) === 'win32'
-  )
-}
 
 export type AgentDraftPtyInputWriter = (data: string) => boolean | Promise<boolean>
 export type AgentDraftPtyInputBatchWriter = (
@@ -76,10 +64,7 @@ export async function sendAgentDraftPasteContentNow(
   const directMeasurement = measureSanitizedUtf8ByteLength(terminalContent, {
     stopAfterBytes: AGENT_DRAFT_PASTE_DIRECT_MAX_BYTES
   })
-  if (
-    !directMeasurement.exceededLimit &&
-    !splitsConptyPasteEnd(ptyId, directMeasurement.byteLength)
-  ) {
+  if (!directMeasurement.exceededLimit) {
     const accepted = await writeAgentDraftPtyInput(
       ptyId,
       wrapTerminalBracketedPasteText(terminalContent),
@@ -90,9 +75,10 @@ export async function sendAgentDraftPasteContentNow(
   }
 
   // Yield during size preflight so large generated prompts cannot pin the renderer before PTY writes.
-  const byteLength = directMeasurement.exceededLimit
-    ? await measureSanitizedDraftPasteBytesWithinLimit(terminalContent, AGENT_DRAFT_PASTE_MAX_BYTES)
-    : directMeasurement.byteLength
+  const byteLength = await measureSanitizedDraftPasteBytesWithinLimit(
+    terminalContent,
+    AGENT_DRAFT_PASTE_MAX_BYTES
+  )
   if (byteLength === null) {
     return null
   }
