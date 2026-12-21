@@ -19,6 +19,7 @@ export type JiraOAuthBroker = {
     code: string
     verifier: string
     redirectUri: string
+    signal?: AbortSignal
   }): Promise<HostOAuthRefreshed>
   refresh(refreshToken: string, signal?: AbortSignal): Promise<Response>
 }
@@ -42,13 +43,16 @@ export function createDirectJiraOAuthBroker(
   }
 
   return {
-    async exchange({ code, verifier, redirectUri }) {
-      const response = await token({
-        grant_type: 'authorization_code',
-        code,
-        code_verifier: verifier,
-        redirect_uri: redirectUri
-      })
+    async exchange({ code, verifier, redirectUri, signal }) {
+      const response = await token(
+        {
+          grant_type: 'authorization_code',
+          code,
+          code_verifier: verifier,
+          redirect_uri: redirectUri
+        },
+        signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : undefined
+      )
       const body = await response.json().catch(() => null)
       if (
         !response.ok ||
@@ -132,5 +136,5 @@ export async function authorizeJiraOAuth(
     }
   })
   signal?.throwIfAborted()
-  return broker.exchange({ code, verifier, redirectUri })
+  return broker.exchange({ code, verifier, redirectUri, signal })
 }

@@ -3430,6 +3430,10 @@
           "bots": "bots",
           "items": "items"
         }
+      },
+      "jiraOAuth": {
+        "title": "Jira OAuth",
+        "description": "Allow Atlassian sign-in for Jira Cloud in configured development builds."
       }
     },
     "recoverServer": {
@@ -29319,6 +29323,22 @@
     },
     "filters": {
       "tooLong": "Shorten the JQL query."
+    },
+    "oauth": {
+      "failed": "Jira sign-in failed.",
+      "noSites": "Atlassian did not return any Jira sites.",
+      "replaceApiToken": "Uses OAuth for this site in this profile.",
+      "waiting": "Finish signing in in your browser.",
+      "useApiToken": "Use an API token instead",
+      "connect": {
+        "description": "Connect Jira Cloud with your Atlassian account."
+      },
+      "signIn": "Sign in with Atlassian",
+      "disconnected": "Jira account disconnected.",
+      "revoke": "To revoke access, remove Orca in your Atlassian account’s connected apps.",
+      "signInAgain": "Sign in again",
+      "inaccessible": "Site no longer accessible",
+      "disconnect": "Disconnect account"
     }
   },
   "workspaceSpace": {

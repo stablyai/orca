@@ -152,7 +152,7 @@ export function JiraConnectDialog({
   }
 
   const handleOpenChange = (nextOpen: boolean): void => {
-    if (!connecting) {
+    if (connectState !== 'connecting') {
       onOpenChange(nextOpen)
     }
   }
@@ -382,8 +382,8 @@ export function JiraConnectDialog({
             <Button
               type="button"
               variant="ghost"
-              onClick={() => onOpenChange(false)}
-              disabled={connecting}
+              onClick={() => handleOpenChange(false)}
+              disabled={connectState === 'connecting'}
             >
               {t('auto.components.jira.connect.dialog.79e7aaed39', 'Cancel')}
             </Button>

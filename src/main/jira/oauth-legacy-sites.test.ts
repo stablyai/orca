@@ -1,3 +1,4 @@
+import { mergeJiraOAuthSites } from './oauth-site-registry'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import type * as os from 'node:os'
@@ -37,6 +38,11 @@ it('loads a token-backed legacy site without migrating or rewriting its registry
         }
       ]
     })
+    const { sites } = await getSiteFile()
+    const [token] = sites
+    const oauth = { ...token, id: 'oauth-seed', authType: 'oauth' as const }
+    expect(mergeJiraOAuthSites(sites, [oauth])).toEqual([oauth])
+    expect(mergeJiraOAuthSites((await getSiteFile()).sites, [])).toEqual([token])
     expect(await readFile(file, 'utf8')).toBe(legacy)
   } finally {
     await rm(home.value, { recursive: true, force: true })

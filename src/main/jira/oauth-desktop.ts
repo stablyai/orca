@@ -1,3 +1,5 @@
+import { readProfileIndex } from '../orca-profiles/profile-index-store'
+import { getOrcaProfileIndexPath } from '../orca-profiles/profile-storage-paths'
 import { randomUUID } from 'node:crypto'
 import { requireEncryptedSecretStore } from '../credentials/project-secrets/project-secret-sealing'
 import { authorizeJiraOAuth } from './oauth-broker'
@@ -18,7 +20,14 @@ function createDesktopJiraOAuth(
   if (!config) {
     return null
   }
-  const grants = createJiraOAuthGrants(jiraOAuthProfileDirectory(profile), config)
+  const profileId = readProfileIndex(getOrcaProfileIndexPath(profile))?.activeProfileId
+  if (!profileId) {
+    return null
+  }
+  const grants = createJiraOAuthGrants(
+    jiraOAuthProfileDirectory(profile, undefined, profileId),
+    config
+  )
   type Pending = {
     ticket: string
     replaceableSiteIds: string[]
@@ -27,10 +36,18 @@ function createDesktopJiraOAuth(
   }
   let pending: Pending | null = null
   let busy = false
+  let operation: { senderId: number; abort: AbortController } | null = null
 
   return {
     ...grants,
-    async start(existing: JiraSite[]) {
+    cancel(senderId: number) {
+      if (operation?.senderId === senderId) {
+        operation.abort.abort()
+        operation = null
+        pending = null
+      }
+    },
+    async start(existing: JiraSite[], senderId: number) {
       if (!enabled() || busy) {
         throw new Error('Jira OAuth is unavailable or a sign-in is already in progress.')
       }
@@ -42,10 +59,14 @@ function createDesktopJiraOAuth(
         )
       }
       busy = true
+      const abort = new AbortController()
+      operation = { senderId, abort }
+      const operationSignal = AbortSignal.any([signal, abort.signal])
       pending = null
       try {
-        const tokens = await authorizeJiraOAuth(config, grants.broker, open, signal)
-        const resources = await grants.resources(tokens.accessToken)
+        const tokens = await authorizeJiraOAuth(config, grants.broker, open, operationSignal)
+        const resources = await grants.resources(tokens.accessToken, operationSignal)
+        operationSignal.throwIfAborted()
         const ticket = randomUUID()
         pending = {
           tokens,
@@ -78,19 +99,27 @@ function createDesktopJiraOAuth(
         busy = false
       }
     },
-    async finish(ticket: string, ids: string[]) {
+    async finish(ticket: string, ids: string[], senderId: number) {
       const chosen = pending
-      if (!enabled() || !chosen || chosen.ticket !== ticket || busy) {
+      if (
+        !enabled() ||
+        !chosen ||
+        chosen.ticket !== ticket ||
+        busy ||
+        operation?.senderId !== senderId
+      ) {
         throw new Error('Start Jira sign-in again to choose sites.')
       }
       const resources = chosen.resources.filter((site) => ids.includes(site.id))
       if (!resources.length) {
         throw new Error('Choose at least one Jira site.')
       }
+      const operationSignal = AbortSignal.any([signal, operation.abort.signal])
       pending = null
       busy = true
       try {
         return {
+          signal: operationSignal,
           tokens: chosen.tokens,
           replaceableSiteIds: chosen.replaceableSiteIds,
           sites: await Promise.all(
@@ -106,7 +135,8 @@ function createDesktopJiraOAuth(
                     authorization: async () => `Bearer ${chosen.tokens.accessToken}`
                   }
                 },
-                '/rest/api/3/myself'
+                '/rest/api/3/myself',
+                { signal: operationSignal }
               )
               const viewer = toViewer(data, '')
               if (!viewer.accountId) {
@@ -130,13 +160,9 @@ export function installDesktopJiraOAuth(
 ): () => void {
   const owner = createDesktopJiraOAuth(...args)
   desktopOAuth = owner
-  const timer = owner
-    ? setInterval(() => {
-        void owner.refreshDue().catch(() => {})
-      }, 30_000).unref()
-    : undefined
+  const stopScheduling = owner?.startScheduling()
   return () => {
-    clearInterval(timer)
+    stopScheduling?.()
     desktopOAuth = null
   }
 }

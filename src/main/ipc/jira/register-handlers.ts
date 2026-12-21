@@ -1,3 +1,4 @@
+import { getDesktopJiraOAuth } from '../../jira/oauth-desktop'
 import { finishJiraOAuth, startJiraOAuth } from '../../jira/oauth-connection'
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
 import { JiraIssueListFiltersParam } from '../../../shared/rpc-contract/jira/jira-quick-filter-params'
@@ -58,20 +59,32 @@ export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
     return result
   })
 
-  ipc.handle('jira:oauthStart', () => startJiraOAuth())
-  ipc.handle('jira:oauthFinish', async (_event, args?: { ticket?: unknown; siteIds?: unknown }) => {
-    if (
-      typeof args?.ticket !== 'string' ||
-      !Array.isArray(args.siteIds) ||
-      args.siteIds.length > 100 ||
-      !args.siteIds.every((id): id is string => typeof id === 'string')
-    ) {
-      throw new Error('Invalid Jira OAuth selection.')
+  const cancelOnDestroy = new WeakMap<Electron.WebContents, () => void>()
+  ipc.handle('jira:oauthStart', ({ sender }) => {
+    if (!cancelOnDestroy.has(sender)) {
+      const cancel = () => getDesktopJiraOAuth()?.cancel(sender.id)
+      cancelOnDestroy.set(sender, cancel)
+      sender.once('destroyed', cancel)
     }
-    await finishJiraOAuth(args.ticket, args.siteIds)
-    _resetPreflightCache()
-    return getStatus()
+    return startJiraOAuth(sender.id)
   })
+  ipc.handle('jira:oauthCancel', ({ sender }) => getDesktopJiraOAuth()?.cancel(sender.id))
+  ipc.handle(
+    'jira:oauthFinish',
+    async ({ sender }, args?: { ticket?: unknown; siteIds?: unknown }) => {
+      if (
+        typeof args?.ticket !== 'string' ||
+        !Array.isArray(args.siteIds) ||
+        args.siteIds.length > 100 ||
+        !args.siteIds.every((id): id is string => typeof id === 'string')
+      ) {
+        throw new Error('Invalid Jira OAuth selection.')
+      }
+      await finishJiraOAuth(args.ticket, args.siteIds, sender.id)
+      _resetPreflightCache()
+      return getStatus()
+    }
+  )
   ipc.handle('jira:oauthDisconnect', async (_event, args?: { siteId?: string }) => {
     const siteId = normalizeJiraSiteId(args?.siteId)
     if (siteId?.startsWith('oauth-')) {

@@ -1,59 +1,29 @@
+import { createJiraOAuthScheduler } from './oauth-scheduler'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile, readdir, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { z } from 'zod'
 import type { JiraSite } from '../../shared/jira/jira-types'
 import { inCredentialFileOrder, stageCredentialFile } from '../credentials/credential-file-io'
 import { requireEncryptedSecretStore } from '../credentials/project-secrets/project-secret-sealing'
 import { createHostOAuthRefresher, type HostOAuthRefreshed } from '../host-oauth/host-oauth-refresh'
-import { isJiraGatewayBaseUrl } from './gateway-base-url'
+import { grantSchema, readJiraOAuthResources, type Grant } from './oauth-grant-record'
 import { createDirectJiraOAuthBroker } from './oauth-broker'
 import type { JiraOAuthConfig } from './oauth-environment'
 import { JiraApiError } from './jira-api-error'
 
-const grantSchema = z.object({
-  version: z.literal(1),
-  clientId: z.string().min(1),
-  accessToken: z.string().min(1),
-  refreshToken: z.string().min(1),
-  expiresAt: z.number(),
-  scope: z.string().optional(),
-  ended: z.boolean().optional(),
-  refreshAttemptedAt: z.number().optional(),
-  sites: z.array(
-    z.object({
-      id: z.string(),
-      siteUrl: z.string(),
-      email: z.string(),
-      cloudId: z.string(),
-      displayName: z.string(),
-      accountId: z.string(),
-      apiBaseUrl: z.string().refine(isJiraGatewayBaseUrl),
-      oauthStatus: z.literal('inaccessible').optional()
-    })
-  )
-})
-
-type Grant = z.infer<typeof grantSchema>
-export type JiraOAuthResource = { id: string; url: string; name: string }
-
-export function jiraOAuthProfileDirectory(profile: string, home = homedir()): string {
+export function jiraOAuthProfileDirectory(
+  profile: string,
+  home = homedir(),
+  profileId = 'local-default'
+): string {
   const path = resolve(profile)
   const key = createHash('sha256')
     .update(process.platform === 'win32' ? path.toLowerCase() : path)
+    .update(`\0${profileId}`)
     .digest('hex')
   return join(home, '.orca', 'jira-oauth', key)
 }
-
-const resourcesSchema = z.array(
-  z.object({
-    id: z.string().regex(/^[A-Za-z0-9_-]+$/),
-    url: z.string(),
-    name: z.string(),
-    scopes: z.array(z.string())
-  })
-)
 
 export function createJiraOAuthGrants(
   directory: string,
@@ -62,6 +32,16 @@ export function createJiraOAuthGrants(
 ) {
   const broker = createDirectJiraOAuthBroker(config, request)
   const retryAfter = new Map<string, number>()
+  const ahead = Math.min(5 * 60_000, config.maxTokenSeconds * 500)
+  const scheduler = createJiraOAuthScheduler(async (id) => {
+    await refresh(id, false)
+    return nextRefresh(id, await read(id))
+  })
+  function nextRefresh(id: string, grant: Grant | null): number | null {
+    return grant && !grant.ended && !grant.refreshUncertain && grant.clientId === config.clientId
+      ? Math.max(grant.expiresAt - ahead, retryAfter.get(id) ?? 0)
+      : null
+  }
   const pathFor = (id: string) => join(directory, `${id}.enc`)
 
   async function read(id: string): Promise<Grant | null> {
@@ -107,57 +87,53 @@ export function createJiraOAuthGrants(
     })
   }
 
-  async function resources(accessToken: string): Promise<JiraOAuthResource[]> {
-    const response = await request('https://api.atlassian.com/oauth/token/accessible-resources', {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      redirect: 'error',
-      signal: AbortSignal.timeout(15_000)
-    })
-    if (!response.ok) {
-      throw new Error('Could not load Jira sites from Atlassian.')
-    }
-    return resourcesSchema.parse(await response.json()).flatMap(({ id, name, url, scopes }) => {
-      if (!scopes.some((scope) => scope.includes(':jira') || scope.endsWith(':jira-software'))) {
-        return []
-      }
-      try {
-        const site = new URL(url)
-        return site.protocol === 'https:' && !site.username && !site.password
-          ? [{ id, name, url: site.origin }]
-          : []
-      } catch {
-        return []
-      }
-    })
-  }
+  const resources = (accessToken: string, signal?: AbortSignal) =>
+    readJiraOAuthResources(request, accessToken, signal)
 
   const refresher = createHostOAuthRefresher({
     tokenUrl: 'https://auth.atlassian.com/oauth/token',
-    refreshAheadMs: 5 * 60_000,
+    refreshAheadMs: ahead,
     rotates: true,
     async requestRefresh(id, grant, signal) {
-      const allowed = await inCredentialFileOrder(pathFor(id), async () => {
+      const attempt = await inCredentialFileOrder(pathFor(id), async () => {
         const current = await read(id)
-        if (!current || current.ended || current.refreshToken !== grant.refreshToken) {
-          return false
+        if (
+          !current ||
+          current.ended ||
+          current.refreshUncertain ||
+          current.refreshToken !== grant.refreshToken
+        ) {
+          return null
         }
         const now = Date.now()
-        if (current.refreshAttemptedAt && now - current.refreshAttemptedAt >= 9 * 60_000) {
-          await write(id, { ...current, ended: true })
-          return false
+        if (
+          current.refreshAttemptedAt !== undefined &&
+          (now < current.refreshAttemptedAt || now - current.refreshAttemptedAt >= 9 * 60_000)
+        ) {
+          await write(id, { ...current, refreshUncertain: true })
+          return null
         }
-        if (!current.refreshAttemptedAt) {
+        const first = current.refreshAttemptedAt === undefined
+        if (first) {
           await write(id, { ...current, refreshAttemptedAt: now })
         }
-        return true
+        return { current, first }
       })
-      if (!allowed) {
+      if (!attempt) {
         throw new Error('Jira refresh is no longer available.')
       }
-      return broker.refresh(grant.refreshToken, signal)
+      const response = await broker.refresh(grant.refreshToken, signal)
+      if (attempt.first && (response.status === 429 || response.status >= 500)) {
+        await update(id, attempt.current, (current) => ({
+          ...current,
+          refreshAttemptedAt: undefined
+        }))
+      }
+      return response
     },
     read,
-    grantOf: (grant) => (grant.ended || grant.clientId !== config.clientId ? null : grant),
+    grantOf: (grant) =>
+      grant.ended || grant.refreshUncertain || grant.clientId !== config.clientId ? null : grant,
     save: async (id, grant, refreshed) => {
       await update(id, grant, (current) => ({
         ...current,
@@ -206,7 +182,7 @@ export function createJiraOAuthGrants(
   }
 
   function requireUsable(grant: Grant | null): Grant {
-    if (!grant || grant.ended || grant.clientId !== config.clientId) {
+    if (!grant || grant.ended || grant.refreshUncertain || grant.clientId !== config.clientId) {
       throw new JiraApiError('Sign in again to Jira.', 401)
     }
     return grant
@@ -228,8 +204,13 @@ export function createJiraOAuthGrants(
     async select(id: string): Promise<void> {
       await stageCredentialFile(join(directory, 'selection'), id, { createDirectory: true })
     },
-    async refreshDue(): Promise<void> {
-      await Promise.allSettled((await grantIds()).map((id) => refresh(id, false)))
+    startScheduling(): () => void {
+      return scheduler.start(async () => {
+        const ids = await grantIds()
+        await Promise.allSettled(
+          ids.map(async (id) => scheduler.set(id, nextRefresh(id, await read(id))))
+        )
+      })
     },
     async sites(): Promise<JiraSite[]> {
       return (
@@ -242,7 +223,7 @@ export function createJiraOAuthGrants(
                 authType: 'oauth',
                 oauthGrantId: id,
                 oauthStatus:
-                  grant.ended || grant.clientId !== config.clientId
+                  grant.ended || grant.refreshUncertain || grant.clientId !== config.clientId
                     ? 'sign-in-again'
                     : site.oauthStatus
               })) ?? []
@@ -252,7 +233,10 @@ export function createJiraOAuthGrants(
       ).flat()
     },
     async add(tokens: HostOAuthRefreshed, sites: Grant['sites']): Promise<void> {
-      await write(randomUUID(), { version: 1, clientId: config.clientId, ...tokens, sites })
+      const id = randomUUID()
+      const grant = { version: 1 as const, clientId: config.clientId, ...tokens, sites }
+      await write(id, grant)
+      scheduler.set(id, nextRefresh(id, grant))
     },
     async remove(id: string, siteId?: string): Promise<void> {
       await inCredentialFileOrder(pathFor(id), async () => {
@@ -266,6 +250,7 @@ export function createJiraOAuthGrants(
         } else {
           await unlink(pathFor(id))
           retryAfter.delete(id)
+          scheduler.set(id, null)
         }
       })
     },
@@ -277,7 +262,9 @@ export function createJiraOAuthGrants(
       let grant = requireUsable(await read(id))
       if (!failedAuthorization || failedAuthorization === `Bearer ${grant.accessToken}`) {
         await refresh(id, failedAuthorization !== undefined)
-        grant = requireUsable(await read(id))
+        const latest = await read(id)
+        scheduler.set(id, nextRefresh(id, latest))
+        grant = requireUsable(latest)
       }
       const currentSite = grant.sites.find(
         (entry) => entry.id === site.id && entry.apiBaseUrl === site.apiBaseUrl
@@ -290,13 +277,25 @@ export function createJiraOAuthGrants(
       }
       return `Bearer ${grant.accessToken}`
     },
-    async markEnded(site: JiraSite, authorization: string): Promise<void> {
+    async reconcileRefusedSite(site: JiraSite, authorization: string): Promise<void> {
       const id = site.oauthGrantId
-      if (id && /^[a-f0-9-]{36}$/.test(id)) {
-        const current = await read(id)
-        if (current && authorization === `Bearer ${current.accessToken}`) {
-          await update(id, current, (grant) => ({ ...grant, ended: true }))
-        }
+      if (!id || !/^[a-f0-9-]{36}$/.test(id)) {
+        return
+      }
+      const current = await read(id)
+      if (!current || authorization !== `Bearer ${current.accessToken}`) {
+        return
+      }
+      const available = await resources(current.accessToken).catch(() => null)
+      const refused = current.sites.find((entry) => entry.id === site.id)
+      if (available && refused && !available.some((entry) => entry.id === refused.cloudId)) {
+        await update(id, current, (grant) => ({
+          ...grant,
+          sites: grant.sites.map((entry) =>
+            entry.id === site.id ? { ...entry, oauthStatus: 'inaccessible' } : entry
+          )
+        }))
+        throw new JiraApiError('This site is no longer accessible to your Atlassian account.', 403)
       }
     }
   }

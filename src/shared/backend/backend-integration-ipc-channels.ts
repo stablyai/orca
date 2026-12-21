@@ -96,6 +96,7 @@ export const BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS = [
   'gitlab:retryJob',
   'jira:connect',
   'jira:oauthStart',
+  'jira:oauthCancel',
   'jira:oauthFinish',
   'jira:oauthDisconnect',
   'jira:disconnect',

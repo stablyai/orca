@@ -19,7 +19,7 @@ export type JiraClientForSite = {
   authorization: string
   tokenProvider?: {
     authorization: (failedAuthorization?: string) => Promise<string>
-    markEnded?: (authorization: string) => Promise<void>
+    reconcileRefusedSite?: (authorization: string) => Promise<void>
   }
 }
 
@@ -187,7 +187,7 @@ async function fetchForJiraClient(
   let response = await request(authorization)
   if (provider && response.status === 401) {
     const error = await toJiraApiError(response, url, maxBytes, true)
-    if (error.scopeMismatch || !provider.markEnded) {
+    if (error.scopeMismatch || !provider.reconcileRefusedSite) {
       throw error
     }
     const refreshed = await provider.authorization(authorization)
@@ -195,8 +195,7 @@ async function fetchForJiraClient(
     if (response.status === 401) {
       const retryError = await toJiraApiError(response, url, maxBytes, true)
       if (!retryError.scopeMismatch) {
-        await provider.markEnded(refreshed)
-        throw new JiraApiError('Sign in again to Jira.', 401)
+        await provider.reconcileRefusedSite(refreshed)
       }
       throw retryError
     }

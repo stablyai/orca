@@ -26,6 +26,7 @@ import type {
 } from '../../../shared/jira/jira-types'
 
 export type JiraApi = {
+  oauthCancel?: () => Promise<void>
   oauthStart?: () => Promise<JiraOAuthSitePicker>
   oauthFinish?: (ticket: string, siteIds: string[]) => Promise<JiraConnectionStatus>
   oauthDisconnect?: (siteId: string) => Promise<void>

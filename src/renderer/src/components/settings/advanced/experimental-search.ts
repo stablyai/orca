@@ -22,7 +22,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
   () =>
     ({
       jiraOAuth: {
-        title: translate('settings.experimental.jiraOAuth', 'Jira OAuth'),
+        title: translate('settings.experimental.jiraOAuth.title', 'Jira OAuth'),
         description: translate(
           'settings.experimental.jiraOAuth.description',
           'Allow Atlassian sign-in for Jira Cloud in configured development builds.'

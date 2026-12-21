@@ -13,6 +13,7 @@ import type {
 import type { PreloadApi } from '../../api-types'
 
 export const jiraApi = {
+  oauthCancel: (): Promise<void> => ipcRenderer.invoke('jira:oauthCancel'),
   oauthStart: (): Promise<JiraOAuthSitePicker> => ipcRenderer.invoke('jira:oauthStart'),
   oauthFinish: (ticket: string, siteIds: string[]): Promise<JiraConnectionStatus> =>
     ipcRenderer.invoke('jira:oauthFinish', { ticket, siteIds }),

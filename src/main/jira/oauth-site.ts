@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { jiraGatewayBaseUrl } from './gateway-base-url'
-import type { JiraOAuthResource } from './oauth-grants'
+import type { JiraOAuthResource } from './oauth-grant-record'
 
 export function jiraOAuthSite(
   resource: JiraOAuthResource,

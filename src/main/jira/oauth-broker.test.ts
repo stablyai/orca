@@ -15,6 +15,20 @@ it('ignores a callback with the wrong state and exchanges the matching code with
   reservation.close()
   await closed
 
+  const abort = new AbortController()
+  const cancelled = expect(
+    authorizeJiraOAuth(
+      { clientId: 'seed-app', port: address.port, maxTokenSeconds: 600 },
+      createDirectJiraOAuthBroker(
+        { clientId: 'seed-app', port: address.port, maxTokenSeconds: 600 },
+        vi.fn()
+      ),
+      () => abort.abort(),
+      abort.signal
+    )
+  ).rejects.toThrow('cancelled')
+  await cancelled
+
   let authorization: URL | undefined
   const config = { clientId: 'seed-app', port: address.port, maxTokenSeconds: 600 }
   const request = vi.fn<typeof fetch>().mockResolvedValue(

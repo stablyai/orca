@@ -28,7 +28,7 @@ it('refuses OAuth requests outside the configured Jira gateway prefix before obt
   await expect(jiraRequest(client, '/../../other')).rejects.toThrow('configured gateway')
   await expect(
     jiraRequestBinary(client, 'https://api.atlassian.com/ex/jira/another/rest/file')
-  ).rejects.toThrow()
+  ).rejects.toThrow('Jira attachment URL must use the configured site origin.')
   await expect(
     jiraRequest(
       { ...client, site: { ...client.site, apiBaseUrl: undefined } },

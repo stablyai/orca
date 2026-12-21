@@ -1,3 +1,4 @@
+import { mergeJiraOAuthSites } from './oauth-site-registry'
 import { getDesktopJiraOAuth } from './oauth-desktop'
 import { taskProviderFailure } from '../../shared/work-items/task-provider-failure'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
@@ -50,10 +51,10 @@ async function getMergedSiteFile() {
     return file
   }
   const [oauthSites, selection] = await Promise.all([oauth.sites(), oauth.selection()])
-  const sites = [...file.sites, ...oauthSites]
+  const sites = mergeJiraOAuthSites(file.sites, oauthSites)
   const activeSiteId =
     sites.find((site) => site.id === selection)?.id ??
-    file.activeSiteId ??
+    sites.find((site) => site.id === file.activeSiteId)?.id ??
     oauthSites[0]?.id ??
     null
   const selectedSiteId =
@@ -84,7 +85,8 @@ async function readClients(
             authorization: '',
             tokenProvider: {
               authorization: (failed?: string) => oauth.authorization(site, failed),
-              markEnded: (authorization: string) => oauth.markEnded(site, authorization)
+              reconcileRefusedSite: (authorization: string) =>
+                oauth.reconcileRefusedSite(site, authorization)
             }
           }
         ]
