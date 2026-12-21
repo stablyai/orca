@@ -1,6 +1,7 @@
 import { OrcaRuntimeWithWindowOwnership } from '../../window-ownership/orca-runtime-window-ownership'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isLiveObservation } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { isChatAgentSuspension } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -68,7 +69,8 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     return super.onPtyExit(...args)
   }
 
-  /** The agent Orca launched in this local terminal, or the one its status rows name. */
+  /** The agent Orca launched in this local terminal, or the one a live status row names: an exited agent's
+   *  resume-only row must not make a later command's Ctrl+Z look like the agent's. */
   private agentOfPty(ptyId: string): TuiAgent | null {
     const pty = isRemoteRuntimePtyId(ptyId) ? undefined : this.ptysById.get(ptyId)
     if (!pty) {
@@ -79,7 +81,9 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     }
     const paneKey = this.paneOfPty(pty).paneKey
     const row = paneKey
-      ? this.getAgentStatusRowsForPane(paneKey).find((candidate) => isTuiAgent(candidate.agentType))
+      ? this.getAgentStatusRowsForPane(paneKey).find(
+          (candidate) => isTuiAgent(candidate.agentType) && isLiveObservation(candidate)
+        )
       : undefined
     return row && isTuiAgent(row.agentType) ? row.agentType : null
   }
