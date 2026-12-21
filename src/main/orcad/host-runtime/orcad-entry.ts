@@ -26,6 +26,7 @@ export async function startOrcad(options: OrcadOptions = {}): Promise<OrcadHandl
     options,
     prepareCliLauncher: prepareOrcadCliLauncher,
     prepareSecrets: prepareOrcadSecretStoreAndMigrate,
-    runQuitHandlers: runOrcadQuitHandlers
+    runQuitHandlers: runOrcadQuitHandlers,
+    relayPhonesToSavedServers: true
   })
 }

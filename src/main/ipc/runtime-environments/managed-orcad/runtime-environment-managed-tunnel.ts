@@ -1,4 +1,5 @@
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import type { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { resolveExactEnvironment } from '../catalog/runtime-environment-exact-id'
 import {
   getOrcadSshDeployment,
   type KnownRuntimeEnvironment
@@ -45,6 +46,8 @@ export type ManagedRuntimeCallPreparation = {
   recipeVmHoldMs?: number
   background?: boolean
   wake?: boolean
+  /** The selector is an exact saved id: a server merely named like it is never prepared or called. */
+  exactId?: true
 }
 
 export async function resolveManagedRuntimeEnvironment(
@@ -67,7 +70,7 @@ export async function prepareManagedRuntimeRequest(
   method?: string,
   signal?: AbortSignal
 ): Promise<PreparedManagedRuntimeRequest> {
-  const environment = await resolveEnvironment(userDataPath, selector)
+  const environment = await resolveExactEnvironment(userDataPath, selector, preparation?.exactId)
   // Enforce the WSL gate for calls, subscriptions and status probes.
   assertWslHostReachable(environment)
   const vm = await prepareRecipeVm(
@@ -91,7 +94,7 @@ export async function prepareManagedRuntimeRequest(
       await prepareNetworkServerForCall(userDataPath, environment)
       break
   }
-  const prepared = await resolveEnvironment(userDataPath, environment.id)
+  const prepared = await resolveExactEnvironment(userDataPath, environment.id, preparation?.exactId)
   return {
     environment: prepared,
     before: environment,
@@ -113,7 +116,7 @@ export async function requireWslHostWithoutStart(
   selector: string,
   preparation: ManagedRuntimeCallPreparation
 ): Promise<void> {
-  const environment = await resolveEnvironment(userDataPath, selector)
+  const environment = await resolveExactEnvironment(userDataPath, selector, preparation.exactId)
   if (classifyRuntimeEnvironmentHost(environment).kind === 'wsl') {
     assertWslHostReachable(environment)
     await prepareWslHostForCall(environment, preparation)

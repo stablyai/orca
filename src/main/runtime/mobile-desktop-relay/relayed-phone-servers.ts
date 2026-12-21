@@ -14,7 +14,7 @@ export class RelayedPhoneServers {
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, FILE_NAME)
-    this.ids = readIds(this.path)
+    this.ids = readRelayedPhoneServerIds(userDataPath)
   }
 
   async has(environmentId: string): Promise<boolean> {
@@ -76,9 +76,12 @@ export class RelayedPhoneServers {
   }
 }
 
-async function readIds(path: string): Promise<ReadonlySet<string>> {
+/** The record as last written: a write is one rename, so a reader never sees half of it. */
+export async function readRelayedPhoneServerIds(
+  userDataPath: string
+): Promise<ReadonlySet<string>> {
   try {
-    const parsed: unknown = JSON.parse(await readFile(path, 'utf8'))
+    const parsed: unknown = JSON.parse(await readFile(join(userDataPath, FILE_NAME), 'utf8'))
     return new Set(
       Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
     )

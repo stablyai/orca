@@ -17,16 +17,28 @@ import {
 import { runtimeEnvironmentChangedFailure } from '../requests/runtime-environment-revision-guard'
 import { attachRemoteControlDiagnostics } from './runtime-environment-status-diagnostics'
 import { withTailscaleHintForResponse } from '../requests/runtime-environment-tailscale-response'
+import {
+  requireExactEnvironmentId,
+  resolveExactEnvironment
+} from '../catalog/runtime-environment-exact-id'
 
 export async function getRuntimeEnvironmentStatus(
   userDataPath: string,
   selector: string,
   timeoutMs?: number,
-  options?: { observeOnly?: true; signal?: AbortSignal; reconnect?: true; force?: true },
+  options?: {
+    observeOnly?: true
+    signal?: AbortSignal
+    reconnect?: true
+    force?: true
+    /** Never a server merely named like `selector` (relayed calls). */
+    exactId?: true
+  },
   /** False for a caller pinned to this pairing revision, which a re-pair must fail instead. */
   followRepair = true
 ): Promise<RuntimeRpcResponse<RuntimeStatus>> {
-  const environment = await resolveEnvironment(userDataPath, selector)
+  const { exactId, ...refreshOptions } = options ?? {}
+  const environment = await resolveExactEnvironment(userDataPath, selector, exactId)
   if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
     return {
       id: 'status.get',
@@ -38,13 +50,16 @@ export async function getRuntimeEnvironmentStatus(
     }
   }
   const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environment.id)
-  const response = await (
-    await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
-  ).refresh({
+  const owner = await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
+  // The owner's own lookup may also have found a server by name since.
+  requireExactEnvironmentId({ id: owner.read().environmentId }, environment.id, exactId)
+  const response = await owner.refresh({
     timeoutMs,
-    ...options,
+    ...refreshOptions,
     reconnect:
-      options?.reconnect && isWslHostRuntimeEnvironment(environment) ? 'wsl' : options?.reconnect
+      refreshOptions.reconnect && isWslHostRuntimeEnvironment(environment)
+        ? 'wsl'
+        : refreshOptions.reconnect
   })
   // A retired request must not publish old status or borrow its replacement's diagnostics.
   if (getRuntimeEnvironmentCapabilityIncarnation(environment.id) !== incarnation) {

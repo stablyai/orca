@@ -47,6 +47,7 @@ function relayingDesktop() {
   const synced: string[][] = []
   let phones: DelegatedPhone[] | null = [kept, unpaired]
   let holdSyncs: Promise<void> | null = null
+  let refusals = 0
   const launch = () => {
     let contact: Parameters<MobileDesktopRelayHosts['onStatusChanged']>[0] = () => {}
     const hosts: MobileDesktopRelayHosts = {
@@ -65,6 +66,15 @@ function relayingDesktop() {
         const sent = DelegatedMobileDeviceSyncParamsSchema.parse(params).phones
         synced.push(sent.map((phone) => phone.phoneKey))
         await holdSyncs
+        if (refusals > 0) {
+          refusals -= 1
+          return {
+            id: 'reply',
+            ok: false,
+            error: { code: 'internal_error', message: 'delegated_device_revoke_failed' },
+            _meta: { runtimeId: 'server-runtime' }
+          }
+        }
         return answer({ devices: [] })
       },
       hostsBrowserPage: () => false,
@@ -90,6 +100,9 @@ function relayingDesktop() {
     launch,
     setPhones: (next: DelegatedPhone[] | null) => {
       phones = next
+    },
+    refuseSyncs: (count: number) => {
+      refusals = count
     },
     holdSyncs: () => {
       let release = (): void => {}
@@ -129,6 +142,31 @@ describe('DelegatedPhoneGrantCache revocation reach', () => {
     desktop.setPhones([])
     second.cache.phonesChanged()
     await vi.waitFor(() => expect(desktop.synced).toEqual([['kept', 'unpaired'], ['kept'], []]))
+  })
+
+  it('sends a dropped phone again when the server refused it yet stayed in contact', async () => {
+    const desktop = relayingDesktop()
+    const { cache, contact } = desktop.launch()
+    contact(true)
+    await cache.get(host, 'kept')
+    vi.useFakeTimers()
+    try {
+      // The server could not save the revocation: it stays in contact, so no return follows.
+      desktop.refuseSyncs(2)
+      desktop.setPhones([kept])
+      cache.phonesChanged()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(desktop.synced).toEqual([['kept', 'unpaired'], ['kept']])
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(desktop.synced).toEqual([['kept', 'unpaired'], ['kept'], ['kept']])
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(desktop.synced).toEqual([['kept', 'unpaired'], ['kept'], ['kept'], ['kept']])
+      // Accepted: nothing more is sent.
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(desktop.synced).toHaveLength(4)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('sends a phone dropped while the previous removal is still on its way', async () => {
