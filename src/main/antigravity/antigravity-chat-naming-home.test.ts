@@ -41,12 +41,12 @@ async function nameChat(
   /** A folder in the home no one can delete from, as one a scanner holds open. */
   heldFolder?: string,
   inheritedEnv: NodeJS.ProcessEnv = {},
-  options: { seedLogin?: boolean; installationId?: string } = {}
+  options: { seedLogin?: boolean; installationId?: string; user?: string } = {}
 ) {
   vi.mocked(agyCredentialPresence).mockResolvedValue(presence)
   const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-agy-naming-data-'))
-  const user = await mkdtemp(join(tmpdir(), 'orca-agy-naming-user-'))
-  folders.push(dataDirectory, user)
+  const user = options.user ?? (await mkdtemp(join(tmpdir(), 'orca-agy-naming-user-')))
+  folders.push(dataDirectory, ...(options.user ? [] : [user]))
   vi.spyOn(roots, 'getProfileUserDataPath').mockReturnValue(dataDirectory)
   if (options.seedLogin ?? true) {
     await mkdir(join(user, '.gemini', 'antigravity-cli'), { recursive: true })
@@ -166,9 +166,12 @@ describe('Antigravity chat naming', () => {
       stat(join(withoutHomeId.user, '.gemini', 'antigravity-cli', 'installation_id'))
     ).rejects.toMatchObject({ code: 'ENOENT' })
 
+    const missingUser = await mkdtemp(join(tmpdir(), 'orca-agy-naming-missing-'))
+    folders.push(missingUser)
     await expect(
-      nameChat('present', undefined, undefined, {}, { seedLogin: false })
+      nameChat('present', undefined, undefined, {}, { seedLogin: false, user: missingUser })
     ).rejects.toThrow('switching accounts')
+    await expect(stat(join(missingUser, '.gemini'))).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
   it('starts no agy where its keyring lookup could ask to unlock', async () => {

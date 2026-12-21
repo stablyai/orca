@@ -1,11 +1,13 @@
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync
 } from 'node:fs'
@@ -115,10 +117,15 @@ function connect(launch: ProviderProcessLaunch) {
       child.agent.fail(frame, -32000, 'Authentication required')
       return
     }
-    const commands =
-      launch.cwd && existsSync(join(launch.cwd, '.agent', 'skills', 'review', 'SKILL.md'))
+    const commands = [
+      ...(existsSync(join(home, 'config', 'skills', 'review', 'SKILL.md'))
         ? [{ name: 'review', description: 'Review' }]
-        : []
+        : []),
+      ...(launch.cwd &&
+      existsSync(join(launch.cwd, '.agent', 'skills', 'workspace-cmd', 'SKILL.md'))
+        ? [{ name: 'workspace-cmd', description: 'Workspace' }]
+        : [])
+    ]
     child.agent.notify('session/update', {
       sessionId,
       update: {
@@ -169,7 +176,7 @@ it('checks compatibility and the current login without recovering an unrelated l
 
 it('reads a resting chat’s slash commands without recovering turns in the host conversation store', async () => {
   const host = fakeHost()
-  const skill = join(host.root, '.agent', 'skills', 'review')
+  const skill = join(host.home, 'config', 'skills', 'review')
   mkdirSync(skill, { recursive: true })
   writeFileSync(join(skill, 'SKILL.md'), 'Review')
   const catalog = new AcpAtRestCommandCatalog(ANTIGRAVITY_LAUNCH_SPEC, {
@@ -199,6 +206,41 @@ it('reads a resting chat’s slash commands without recovering turns in the host
   try {
     expect(await catalog.settled(record, 9000, true)).toMatchObject([{ name: 'review' }])
     expect(readFileSync(host.step, 'utf8')).toBe('RUNNING')
+  } finally {
+    await catalog.closeAll()
+  }
+})
+
+it('reads workspace .agent/skills slash commands in a resting chat', async () => {
+  const host = fakeHost()
+  const skill = join(host.root, '.agent', 'skills', 'workspace-cmd')
+  mkdirSync(skill, { recursive: true })
+  writeFileSync(join(skill, 'SKILL.md'), 'Workspace')
+  const catalog = new AcpAtRestCommandCatalog(ANTIGRAVITY_LAUNCH_SPEC, {
+    dataDirectory: host.root,
+    resolveEnvironment: async () => host.env,
+    resolveWorkspacePath: async () => host.root,
+    resolveCommand: () => process.execPath,
+    isWindowsProcessStartTimeAvailable: () => true,
+    probeVersion: async () => ({ version: '1.5.17' }),
+    connect
+  })
+  const record = agentSessionRecordFixture({
+    sessionId: 'resting-workspace',
+    provider: 'antigravity',
+    accountHome: { variable: 'GEMINI_HOME', path: host.home },
+    providerHandleChain: [
+      {
+        linkId: 'started',
+        handle: { transport: 'acp', agent: 'antigravity', nativeId: 'workspace-chat' },
+        origin: 'created',
+        mintedAtFence: 1,
+        observedAt: 1
+      }
+    ]
+  })
+  try {
+    expect(await catalog.settled(record, 9000, true)).toMatchObject([{ name: 'workspace-cmd' }])
   } finally {
     await catalog.closeAll()
   }
@@ -384,16 +426,24 @@ it('reports and stamps the host settings.json model for Enterprise Orca-home lis
   }
 })
 
-it('isolates skill directories and keeps agy config migrations in each probe', async () => {
+it('copies real skill directories privately without symlinks and keeps agy config migrations in each probe', async () => {
   const host = fakeHost()
   const orca = join(host.root, 'antigravity-agy-chat')
+  const outside = mkdtempSync(join(tmpdir(), 'orca-agy-outside-skill-'))
+  roots.push(outside)
+  writeFileSync(join(outside, 'SKILL.md'), 'outside')
   for (const skills of ['skills', join('config', 'skills'), join('antigravity-cli', 'skills')]) {
-    mkdirSync(join(host.home, skills), { recursive: true })
+    mkdirSync(join(host.home, skills, 'mine'), { recursive: true })
+    writeFileSync(join(host.home, skills, 'mine', 'SKILL.md'), 'original-skill')
   }
+  if (process.platform !== 'win32') {
+    symlinkSync(outside, join(host.home, 'config', 'skills', 'linked'), 'junction')
+  }
+  // Legacy symlinked skill folders in an Orca home are rejected (never followed into the probe).
   await linkAntigravityUserSkills(orca, host.root, process.platform, AGY_HOME_SKILL_FOLDERS)
-  for (const [source, appData] of [
-    [host.home, 'antigravity-cli'],
-    [orca, 'antigravity-acp']
+  for (const [source, appData, expectCopied] of [
+    [host.home, 'antigravity-cli', true],
+    [orca, 'antigravity-acp', false]
   ] as const) {
     const config = join(source, 'config')
     const privateFiles = ['hooks.json', 'mcp_config.json', '.migrated']
@@ -404,8 +454,20 @@ it('isolates skill directories and keeps agy config migrations in each probe', a
     const folder = mkdtempSync(join(host.root, 'probe-'))
     const [, home] = await agyDiscoveryHomeArgs(folder, source)
     for (const skills of ['skills', join('config', 'skills'), join(appData, 'skills')]) {
-      expect(existsSync(join(home!, skills))).toBe(false)
+      const staged = join(home!, skills)
+      if (expectCopied) {
+        expect(lstatSync(staged).isSymbolicLink()).toBe(false)
+        expect(lstatSync(staged).isDirectory()).toBe(true)
+        expect(readFileSync(join(staged, 'mine', 'SKILL.md'), 'utf8')).toBe('original-skill')
+        writeFileSync(join(staged, 'mine', 'SKILL.md'), 'probe-edit')
+        expect(readFileSync(join(source, skills, 'mine', 'SKILL.md'), 'utf8')).toBe(
+          'original-skill'
+        )
+      } else {
+        expect(existsSync(staged)).toBe(false)
+      }
     }
+    expect(existsSync(join(home!, 'config', 'skills', 'linked'))).toBe(false)
     const exposed = [...privateFiles, 'projects'].filter((name) =>
       existsSync(join(home!, 'config', name))
     )

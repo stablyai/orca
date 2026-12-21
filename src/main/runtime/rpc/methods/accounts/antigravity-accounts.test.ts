@@ -1,5 +1,12 @@
+import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as agyGate from '../../../../../shared/shell/launch/agents/agy-shell-function'
+import * as profileRoots from '../../../../orca-profiles/profile-storage-paths'
+import * as profileCapabilities from '../../../../antigravity/profiles/agy-isolation-capability'
+import { profileAccounts } from '../../../../antigravity/profiles/antigravity-profile-accounts'
+import * as profilePaths from '../../../../antigravity/profiles/antigravity-profile-paths'
 import { eraseRpcMethods, type RpcContext } from '../../core'
 import { credential, harness } from '../../../../antigravity/native-account-test-fixtures'
 import {
@@ -167,33 +174,59 @@ it("selecting a WSL distro's account reads its agy login only as the switch need
 })
 
 it('a person switching the host login dismisses the quota stops up to that switch', async () => {
-  pinLegacyRouting()
-  const host = await accounts()
-  agy.set('host', host.service)
-  let settings: AutomaticAccountSwitchSettings = { automaticAccountSwitching: true }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: select reaches the runtime for its settings owner and to hand it the switch.
-  const runtime = {
-    requireStore: () => ({
-      getSettings: () => settings,
-      updateSettings: (patch: AutomaticAccountSwitchSettings) => {
-        settings = { ...settings, ...patch }
-      }
-    }),
-    onAntigravityAccountSwitched: async () => ({})
-  } as unknown as RpcContext['runtime']
-  if ('stream' in select) {
-    throw new Error('select streams')
+  const data = await mkdtemp(join(tmpdir(), 'agy-accounts-quota-'))
+  const rootSpy = vi.spyOn(profileRoots, 'getProfileUserDataPath').mockReturnValue(data)
+  const binaryPath = await realpath(process.execPath)
+  const capSpy = vi.spyOn(profileCapabilities, 'probeAgyIsolationCapability').mockResolvedValue({
+    status: 'supported',
+    binaryPath,
+    version: '1.5.24',
+    supportsUnified: false
+  })
+  try {
+    const signInProfile = async (id: string) => {
+      const flow = await profileAccounts().login()
+      const { profileDir, appDataDir } = await profilePaths.ensureAntigravityProfileDir(data, id)
+      await writeFile(join(appDataDir, 'antigravity-oauth-token'), credential(id), { mode: 0o600 })
+      await flow.save(
+        { id, profileDir, email: `${id}@example.invalid`, subject: id, needsReauth: false },
+        flow.account
+      )
+    }
+    await signInProfile('acct-a')
+    await signInProfile('acct-b')
+    let settings: AutomaticAccountSwitchSettings = { automaticAccountSwitching: true }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: select reaches the runtime for its settings owner and to hand it the switch.
+    const runtime = {
+      requireStore: () => ({
+        getSettings: () => settings,
+        updateSettings: (patch: AutomaticAccountSwitchSettings) => {
+          settings = { ...settings, ...patch }
+        }
+      }),
+      onAntigravityAccountSwitched: async () => ({})
+    } as unknown as RpcContext['runtime']
+    if ('stream' in select) {
+      throw new Error('select streams')
+    }
+    const floor = () => automaticAccountSwitchAfter(settings, 'antigravity')
+    const pick = (accountId: string | null) =>
+      select.handler({ target: { runtime: 'host' }, accountId }, { ...context, runtime })
+    await pick('acct-a')
+    settings = { automaticAccountSwitching: true }
+    await pick('acct-a')
+    expect(floor()).toBe(0)
+    await pick('acct-b')
+    expect(floor()).toBeGreaterThan(0)
+    expect(automaticAccountSwitchAfter(settings, 'claude')).toBe(0)
+    settings = { automaticAccountSwitching: true }
+    await pick(null)
+    expect(floor()).toBeGreaterThan(0)
+  } finally {
+    capSpy.mockRestore()
+    rootSpy.mockRestore()
+    await rm(data, { recursive: true, force: true })
   }
-  const floor = () => automaticAccountSwitchAfter(settings, 'antigravity')
-  const pick = (accountId: string) =>
-    select.handler({ target: { runtime: 'host' }, accountId }, { ...context, runtime })
-  await pick(host.a)
-  settings = { automaticAccountSwitching: true }
-  await pick(host.a)
-  expect(floor()).toBe(0)
-  await pick(host.b)
-  expect(floor()).toBeGreaterThan(0)
-  expect(automaticAccountSwitchAfter(settings, 'claude')).toBe(0)
 })
 
 it('reconciles paused Antigravity IDs against live host accounts on remove and list', async () => {

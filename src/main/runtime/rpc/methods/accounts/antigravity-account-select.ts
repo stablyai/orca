@@ -37,6 +37,14 @@ type SelectionRuntime = Pick<
 type AccountSelect = z.infer<typeof AntigravityAccountSelectParams>
 type SavedSelect = AccountSelect & { accountId: string }
 
+function dismissAntigravityQuotaStops(runtime: OrcaRuntimeService): void {
+  const store = runtime.requireStore?.()
+  const settings = store?.getSettings()
+  if (store && settings) {
+    store.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, ['antigravity']))
+  }
+}
+
 /** Selects a saved Antigravity account: agy's login now, chats at their next send, and the host's
  *  agy terminals per the running-sessions setting. */
 export async function selectAntigravityAccount(
@@ -57,6 +65,7 @@ export async function selectAntigravityAccount(
           }
     )
     if (changed) {
+      dismissAntigravityQuotaStops(runtime)
       void runtime
         .getUsageRateLimits?.()
         ?.refreshForAntigravityAccountChange(target)
@@ -81,13 +90,9 @@ export async function selectAntigravityAccount(
     throw new HostCopyError('antigravitySigningInSelectLater')
   }
   const saved = { ...params, accountId }
-  const result = await applyAntigravityAccountSelection(runtime, service, saved, undefined, () => {
-    const store = runtime.requireStore?.()
-    const settings = store?.getSettings()
-    if (store && settings) {
-      store.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, ['antigravity']))
-    }
-  })
+  const result = await applyAntigravityAccountSelection(runtime, service, saved, undefined, () =>
+    dismissAntigravityQuotaStops(runtime)
+  )
   return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
 }
 export async function applyAntigravityAccountSelection(

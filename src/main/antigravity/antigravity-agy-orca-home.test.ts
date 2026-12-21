@@ -171,26 +171,45 @@ it("gives a Google method agy's login file and every other method none", async (
   expect(readFileSync(login, 'utf8')).toBe(validLogin)
 })
 
-it('copies ~/.gemini rules without symlinking user skill directories into Orca home', async () => {
+it('copies ~/.gemini rules and user skills privately into Orca home without writable symlinks', async () => {
   const home = folder()
   const user = folder()
+  const outside = folder()
+  writeFileSync(join(outside, 'secret.md'), 'outside')
   for (const skills of [['config', 'skills'], ['skills'], ['antigravity-cli', 'skills']]) {
-    mkdirSync(join(user, '.gemini', ...skills, 'mine'), { recursive: true })
+    const dir = join(user, '.gemini', ...skills, 'mine')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'SKILL.md'), `skill-${skills[0]}`)
   }
   writeFileSync(join(user, '.gemini', 'GEMINI.md'), 'be brief')
   if (process.platform !== 'win32') {
+    symlinkSync(outside, join(user, '.gemini', 'config', 'skills', 'linked'), 'junction')
     symlinkSync(join(user, '.gemini', 'skills'), join(home, 'skills'), 'junction')
   }
   const env = { GEMINI_HOME: home, HOME: user, GEMINI_API_KEY: 'k' }
   await antigravityAgyOrcaAccount.prepare!(env, { method: 'gemini-api-key' })
   expect(readFileSync(join(home, 'GEMINI.md'), 'utf8')).toBe('be brief')
-  expect(existsSync(join(home, 'config', 'skills'))).toBe(false)
-  expect(existsSync(join(home, 'skills'))).toBe(false)
-  expect(existsSync(join(home, 'antigravity-acp', 'skills'))).toBe(false)
-  expect(existsSync(join(user, '.gemini', 'skills', 'mine'))).toBe(true)
+  for (const [dest, label] of [
+    [['config', 'skills'], 'config'],
+    [['skills'], 'skills'],
+    [['antigravity-acp', 'skills'], 'antigravity-cli']
+  ] as const) {
+    const copiedDir = join(home, ...dest)
+    expect(lstatSync(copiedDir).isSymbolicLink()).toBe(false)
+    expect(lstatSync(copiedDir).isDirectory()).toBe(true)
+    expect(readFileSync(join(copiedDir, 'mine', 'SKILL.md'), 'utf8')).toBe(`skill-${label}`)
+  }
+  expect(existsSync(join(home, 'config', 'skills', 'linked'))).toBe(false)
+  // Mutating the private copy never writes back to ~/.gemini.
+  writeFileSync(join(home, 'config', 'skills', 'mine', 'SKILL.md'), 'mutated')
+  expect(readFileSync(join(user, '.gemini', 'config', 'skills', 'mine', 'SKILL.md'), 'utf8')).toBe(
+    'skill-config'
+  )
   rmSync(join(user, '.gemini', 'GEMINI.md'))
+  rmSync(join(user, '.gemini', 'skills'), { recursive: true, force: true })
   await antigravityAgyOrcaAccount.prepare!(env, { method: 'gemini-api-key' })
   expect(existsSync(join(home, 'GEMINI.md'))).toBe(false)
+  expect(existsSync(join(home, 'skills'))).toBe(false)
 })
 
 it.skipIf(process.platform === 'win32')(
@@ -201,11 +220,6 @@ it.skipIf(process.platform === 'win32')(
     const outside = join(folder(), 'outside.json')
     writeFileSync(outside, '{"outside":true}')
     mkdirSync(join(user, '.gemini', 'config'), { recursive: true })
-    mkdirSync(join(user, '.gemini', 'antigravity-cli'), { recursive: true })
-    writeFileSync(
-      join(user, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
-      credential('a')
-    )
     const gateway = JSON.stringify({ gateway: { url: 'http://127.0.0.1:3425' } })
     const userConfig = join(user, '.gemini', 'config', 'config.json')
     writeFileSync(userConfig, gateway)

@@ -189,9 +189,9 @@ it('leaves a persisted key method untouched on agy own home for listings and Goo
   const prepare = invocation.spec.account.prepare
   const auth = invocation.antigravityChatAuth
   await expect(prepare?.(invocation.env, auth, undefined, 'listing')).resolves.toBeUndefined()
-  expect(existsSync(statePath)).toBe(true)
+  expect(readFileSync(statePath, 'utf8')).toBe('{"methodId":"gemini-api-key"}')
   await expect(prepare?.(invocation.env, auth, undefined, 'chat')).resolves.toBeUndefined()
-  expect(existsSync(statePath)).toBe(true)
+  expect(readFileSync(statePath, 'utf8')).toBe('{"methodId":"gemini-api-key"}')
 })
 
 it('preserves gateway env, syncs config/config.json, and clears stale override state on existing Orca-home chats under oauth-personal, while isolating non-personal methods', async () => {
@@ -201,11 +201,6 @@ it('preserves gateway env, syncs config/config.json, and clears stale override s
   mkdirSync(userConfigDir, { recursive: true })
   const gatewayJson = JSON.stringify({ gateway: { url: 'http://127.0.0.1:3425', apiKey: 'mp-1' } })
   writeFileSync(join(userConfigDir, 'config.json'), gatewayJson)
-  mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
-  writeFileSync(
-    join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
-    credential('a')
-  )
 
   const orcaHome = antigravityAgyOrcaAccountHome(dataDirectory)
   const orcaPath = join(dataDirectory, 'antigravity-agy-chat')
@@ -231,11 +226,23 @@ it('preserves gateway env, syncs config/config.json, and clears stale override s
   expect(personal.env.AGY_LLM_GATEWAY_API_KEY).toBe('mp-env')
   expect(personal.envToDelete).not.toContain('AGY_LLM_GATEWAY_URL')
 
+  // Tokenless gateway-only personal chats succeed through both account preparation and slot setup.
   await personal.spec.account.prepare?.(personal.env, personal.antigravityChatAuth)
   expect(readFileSync(join(orcaPath, 'config', 'config.json'), 'utf8')).toBe(gatewayJson)
   expect(existsSync(staleState)).toBe(false)
+  await expect(
+    personal.spec.prepareSessionStore?.({
+      sessionId: 'gateway-chat',
+      dataDirectory,
+      accountHome: orcaHome,
+      env: personal.env,
+      antigravityChatAuth: personal.antigravityChatAuth,
+      assertCurrent: () => undefined
+    })
+  ).resolves.toBeDefined()
 
-  // Switching back to Enterprise or API key must strip gateway env and remove the synced config.json.
+  // Switching back to Enterprise must strip gateway env, remove synced config.json, and still
+  // require a real Google OAuth login (never falling back to the personal gateway).
   const enterprise = await resolveAcpLaunchInvocation(ANTIGRAVITY_LAUNCH_SPEC, orcaHome, {
     resolveEnvironment: async () => shell,
     resolveCommandSettings: () => ({
@@ -247,6 +254,36 @@ it('preserves gateway env, syncs config/config.json, and clears stale override s
   })
   expect(enterprise.env).not.toHaveProperty('AGY_LLM_GATEWAY_URL')
   expect(enterprise.envToDelete).toContain('AGY_LLM_GATEWAY_URL')
-  await enterprise.spec.account.prepare?.(enterprise.env, enterprise.antigravityChatAuth)
+  await expect(
+    enterprise.spec.account.prepare?.(enterprise.env, enterprise.antigravityChatAuth)
+  ).rejects.toThrow('switching accounts')
   expect(existsSync(join(orcaPath, 'config', 'config.json'))).toBe(false)
+  await expect(
+    enterprise.spec.prepareSessionStore?.({
+      sessionId: 'enterprise-chat-no-token',
+      dataDirectory,
+      accountHome: orcaHome,
+      env: enterprise.env,
+      antigravityChatAuth: enterprise.antigravityChatAuth,
+      assertCurrent: () => undefined
+    })
+  ).rejects.toThrow()
+
+  // With a Google OAuth token seeded separately, Enterprise preparation and slot setup succeed.
+  mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
+  writeFileSync(
+    join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+    credential('a')
+  )
+  await enterprise.spec.account.prepare?.(enterprise.env, enterprise.antigravityChatAuth)
+  await expect(
+    enterprise.spec.prepareSessionStore?.({
+      sessionId: 'enterprise-chat',
+      dataDirectory,
+      accountHome: orcaHome,
+      env: enterprise.env,
+      antigravityChatAuth: enterprise.antigravityChatAuth,
+      assertCurrent: () => undefined
+    })
+  ).resolves.toBeDefined()
 })
