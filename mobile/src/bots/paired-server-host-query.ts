@@ -16,6 +16,7 @@ import {
 } from '../../../src/shared/bots/paired-server-host-match'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
+import { loadHostCatalog } from '../host-catalog/host-store'
 import { defineHostQuery } from '../query/host-query'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'
 import { readViewBase } from '../query/host-read-client'
@@ -54,7 +55,7 @@ export type HostTarget = CrossHostMentionSource<string> & {
 export async function loadPublicHostCatalog(): Promise<
   ReadonlyMap<string, PublicHostCatalogEntry>
 > {
-  const list = await (await import('../host-catalog/host-store')).loadHostCatalog()
+  const list = await loadHostCatalog()
   return new Map(
     list.map(({ id, name, personalName, lastKnownMachineName, publicKeyB64 }) => [
       id,

@@ -62,11 +62,25 @@ vi.mock('expo-secure-store', () => ({
 
 const catalogState = vi.hoisted(() => {
   const entries: HostCatalogEntry[] = []
-  return { entries }
+  const clients: { hostId: string; client: FakeRpcClient }[] = []
+  const listeners = new Set<() => void>()
+  return { entries, clients, listeners }
 })
 
 vi.mock('../../../../host-catalog/host-store', () => ({
   loadHostCatalog: async () => catalogState.entries
+}))
+
+const rpcCtx = {
+  getAllClients: () => catalogState.clients,
+  subscribeAllHosts: (l: () => void) => {
+    catalogState.listeners.add(l)
+    return () => catalogState.listeners.delete(l)
+  }
+}
+
+vi.mock('../../../../transport/connection/rpc-client-context-contract', () => ({
+  useOptionalRpcClientContext: () => rpcCtx
 }))
 
 vi.mock('../../../../i18n/use-mobile-translation', () => {
@@ -236,28 +250,23 @@ async function flushMicrotasks(): Promise<void> {
   }
 }
 
-function mountProbe(qc: QueryClient, Probe: () => null): ReactTestRenderer {
-  let renderer!: ReactTestRenderer
-  const value = {
-    hostCapabilities: [...CAPABILITIES],
-    desktopAppVersion: '1.0.0',
-    compatVerdict: { kind: 'ok' as const },
-    hostProtocolWindow: { protocolVersion: 1, minCompatibleMobileVersion: 1 },
-    statusPending: false,
-    statusReadable: true,
-    floatingWorkspaceEnabled: false,
-    hostInstallationId: 'inst-desktop'
-  }
-  act(() => {
-    renderer = create(
-      createElement(
-        QueryClientProvider,
-        { client: qc },
-        createElement(HostStatusGatesContext.Provider, { value }, createElement(Probe))
-      )
-    )
-  })
-  return renderer
+const GATES_VALUE = {
+  hostCapabilities: [...CAPABILITIES],
+  desktopAppVersion: '1.0.0',
+  compatVerdict: { kind: 'ok' as const },
+  hostProtocolWindow: { protocolVersion: 1, minCompatibleMobileVersion: 1 },
+  statusPending: false,
+  statusReadable: true,
+  floatingWorkspaceEnabled: false,
+  hostInstallationId: 'inst-desktop'
+}
+
+function wrapProbe(qc: QueryClient, ...nodes: ReturnType<typeof createElement>[]) {
+  return createElement(
+    QueryClientProvider,
+    { client: qc },
+    createElement(HostStatusGatesContext.Provider, { value: GATES_VALUE }, ...nodes)
+  )
 }
 
 describe('open @ menu operation-count contract (#69245)', () => {
@@ -366,6 +375,22 @@ describe('open @ menu operation-count contract (#69245)', () => {
           const client = createFakeRpcClient()
           const relayHosts = makeRelayHosts(size)
           wireAutoResponses(client, relayHosts, makePairedServers(size), isEmpty)
+          const extraClients = Array.from({ length: size }, (_, i) => {
+            const c = createFakeRpcClient()
+            wireAutoResponses(c, [], [], () => true)
+            return { hostId: `peer-${size}-${i}`, client: c }
+          })
+          catalogState.entries.splice(
+            0,
+            catalogState.entries.length,
+            ...makePairedCatalog(size).map((e, i) => ({ ...e, id: `peer-${size}-${i}` }))
+          )
+          catalogState.clients.splice(
+            0,
+            catalogState.clients.length,
+            { hostId: pairedHostId, client },
+            ...extraClients
+          )
           publishHostBots(hostKey, { bots: [makeBot('bot-1', 'Helper')], hideBotCreated: false })
           await relayHostsFeed(client).read()
           const qc = new QueryClient()
@@ -375,16 +400,27 @@ describe('open @ menu operation-count contract (#69245)', () => {
           let catalog: ReadonlyMap<string, readonly PhoneBot[]> | undefined
           let matcher: ReturnType<typeof useMobileNativeChatMentionBotMenu>['nameMatches']
           let renders = 0
-          const renderer = mountProbe(qc, () => {
-            renders += 1
+          let tickProp = 0
+          const CatalogSpy = () => {
             catalog = useAllListedHostBots(true)
+            return null
+          }
+          const Probe = ({ n }: { n: number }) => {
+            renders += 1
+            void n
             api = useMobileNativeChatMentionBots(true, { client, hostKey, pairedHostId })
             matcher = useMobileNativeChatMentionBotMenu(api).nameMatches
             return null
+          }
+          const tree = (n: number) =>
+            wrapProbe(qc, createElement(CatalogSpy), createElement(Probe, { n }))
+          let renderer!: ReactTestRenderer
+          act(() => {
+            renderer = create(tree(0))
           })
           await flushMicrotasks()
           act(() => api?.opened(true))
-          for (let i = 0; i < 12; i += 1) {
+          for (let i = 0; i < Math.max(20, size * 2); i += 1) {
             await flushMicrotasks()
           }
           const nonEmpty = relayHosts.filter((h) => !isEmpty(h.hostId)).length
@@ -397,6 +433,15 @@ describe('open @ menu operation-count contract (#69245)', () => {
           expect(api?.bots).toHaveLength(1 + nonEmpty)
           expect(api?.bots[1]?.hostLabel).toBe('Server 1')
           expect(api?.bots[1]?.purpose).toBe('Serves runtime:srv-1')
+          const stateSpies = catalogState.clients.map(({ client: c }) => vi.spyOn(c, 'getState'))
+          const getAllSpy = vi.spyOn(rpcCtx, 'getAllClients')
+          stateSpies.forEach((s) => s.mockClear())
+          getAllSpy.mockClear()
+          for (let r = 0; r < 3; r += 1) {
+            act(() => renderer.update(tree(++tickProp)))
+          }
+          expect(getAllSpy).not.toHaveBeenCalled()
+          expect(stateSpies.reduce((sum, s) => sum + s.mock.calls.length, 0)).toBe(0)
           const beforeTicks = [client.requests.length, renders, api?.bots]
           await act(async () => {
             for (let tick = 0; tick < 20; tick += 1) {
@@ -417,11 +462,41 @@ describe('open @ menu operation-count contract (#69245)', () => {
           expect([client.requests.length, renders, api?.bots]).toEqual(beforeTicks)
           act(() => api?.opened(false))
           await flushMicrotasks()
+          expect(
+            qc
+              .getQueryCache()
+              .getAll()
+              .filter((q) => q.getObserversCount() > 0)
+          ).toHaveLength(0)
+          const closedRenders = renders
+          const retainedBots = api?.bots
+          stateSpies.forEach((s) => s.mockClear())
+          act(() => {
+            for (let u = 0; u < 3; u += 1) {
+              publishHostBots(`unrelated-${size}-${u}\nlocal`, { bots: [], hideBotCreated: false })
+            }
+          })
+          await flushMicrotasks()
+          expect([
+            renders,
+            stateSpies.reduce((n, s) => n + s.mock.calls.length, 0),
+            api?.bots
+          ]).toEqual([closedRenders, 0, retainedBots])
           const base = { catalog, bots: api?.bots, matcher }
           io.spy('rpc', client, 'sendRequest')
-          return { renderer, router, base, read: () => ({ api, catalog, matcher }) }
+          extraClients.forEach(({ client: c }) => io.spy('rpc', c, 'sendRequest'))
+          return {
+            renderer,
+            router,
+            qc,
+            pairedHostId,
+            getAllSpy,
+            stateSpies,
+            base,
+            read: () => ({ api, catalog, matcher })
+          }
         },
-        async ({ base, read }) => {
+        async ({ base, read, pairedHostId }) => {
           for (let i = 0; i < 10; i += 1) {
             act(() => read().api?.opened(true))
             await flushMicrotasks()
@@ -431,14 +506,38 @@ describe('open @ menu operation-count contract (#69245)', () => {
             act(() => read().api?.opened(false))
             await flushMicrotasks()
           }
+          // Relevant remote edit while closed reconciles immediately on reopen.
+          act(() => {
+            publishHostBots(hostBotsKey(pairedHostId, 'runtime:srv-1'), {
+              bots: [makeBot('bot-runtime:srv-1', 'Renamed Server Bot')],
+              hideBotCreated: false
+            })
+          })
+          await flushMicrotasks()
+          expect(read().api?.bots).toBe(base.bots)
+          act(() => read().api?.opened(true))
+          await flushMicrotasks()
+          expect(read().api?.bots.some((b) => b.name === 'Renamed Server Bot')).toBe(true)
+          act(() => read().api?.opened(false))
+          await flushMicrotasks()
         },
         {
           n: 5,
           ceiling: { fs: 0, rpc: 0, sql: 0 },
           io,
-          cleanup: ({ renderer, router }) => {
+          cleanup: ({ renderer, router, qc, getAllSpy, stateSpies }) => {
+            getAllSpy.mockRestore()
+            stateSpies.forEach((s) => s.mockRestore())
+            catalogState.entries.length = 0
+            catalogState.clients.length = 0
             router.release()
             act(() => renderer.unmount())
+            expect(
+              qc
+                .getQueryCache()
+                .getAll()
+                .filter((q) => q.getObserversCount() > 0)
+            ).toHaveLength(0)
           }
         }
       )

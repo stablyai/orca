@@ -6,6 +6,8 @@ import type { ComposerAutocomplete } from '../../../../../../src/shared/native-c
 import type { MentionBotRow } from './MobileNativeChatComposerMenu'
 import type { MentionBot, MentionBots } from './use-mobile-native-chat-mention-bots'
 
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, useColorScheme: () => 'dark' }))
+vi.mock('../../../../bots/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
 vi.mock('../../../../storage/mirrored-storage-keys', () => ({
   readMirroredKeyOrStore: vi.fn().mockResolvedValue(null),
   persistMirrored: vi.fn().mockResolvedValue(undefined),
@@ -21,6 +23,7 @@ import {
   resetMobileNativeChatRecentMentionsForTests
 } from './mobile-native-chat-recent-mentions'
 import { useMobileNativeChatMentionBotMenu } from './use-mobile-native-chat-mention-bot-menu'
+import { findMentionBotForPill } from '../field/MobileBotMentionPill.web'
 
 type Mention = Extract<ComposerAutocomplete, { mode: 'mention' }>
 
@@ -260,5 +263,29 @@ describe('useMobileNativeChatMentionBotMenu', () => {
       stale = mounted.api().pick(rows[1]!, mentionOf(''))
     })
     expect(stale).toBeNull()
+
+    // Pill lookup scopes by (server, client, id): missing local bot never borrows remote state.
+    const pausedSrv: MentionBot = { ...srv, name: 'Backup', paused: true }
+    const cliBot: MentionBot = { ...cli, name: 'MacBot' }
+    expect(
+      findMentionBotForPill([pausedSrv, cliBot], { id: 'shared', name: 'Local' })
+    ).toBeUndefined()
+    expect(
+      findMentionBotForPill([local, pausedSrv, cliBot], { id: 'shared', name: 'Local' })?.key
+    ).toBe(local.key)
+    expect(
+      findMentionBotForPill([local, pausedSrv, cliBot], {
+        id: 'shared',
+        name: 'Old',
+        server: 'cloud'
+      })?.name
+    ).toBe('Backup')
+    expect(
+      findMentionBotForPill([local, pausedSrv, cliBot], {
+        id: 'shared',
+        name: 'Old',
+        client: 'i-mac'
+      })?.name
+    ).toBe('MacBot')
   })
 })

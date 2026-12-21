@@ -1,28 +1,36 @@
-// Event-driven cross-host `@` bot discovery on mobile: zero RPCs / zero map clones / zero target rebuilds
-// on warm `@` opens, cold-cache-only coalesced list reads, and zero `bots.roster` calls on empty hosts.
-import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { botTemplateText } from '../../../src/shared/bots/bot-template-text'
-import { botMentionServer } from '../../../src/shared/bots/bot-mention-targets'
+// Event-driven cross-host `@` bot discovery on mobile: zero closed-menu observers, bounded cold queue (<=4),
+// source-validated listings, and zero RPCs / clones / rebuilds on warm `@` opens.
 import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { botMentionServer } from '../../../src/shared/bots/bot-mention-targets'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
-import type { HostCatalogEntry } from '../host-catalog/host-profile'
-import { useKeptByKey } from '../hooks/use-kept-by-key'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { hostObserverOptions, type HostQuery } from '../query/host-query'
-import { hostQueryKey, type HostQueryParams } from '../query/host-query-key'
 import { connectionHostStatus } from '../query/host-status-query'
-import { useOptionalRpcClientContext } from '../transport/connection/rpc-client-context-contract'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { relaysToServers } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
-import { mobileBotAvatarSource } from './host-bot-row-facts'
-import { useAllListedHostBots } from './host-bot-store'
-import { botClientId, botRelayFeeds, readHostBots } from './host-bots-read'
+import { readListedHostBotsForSource, subscribeHostBots } from './host-bot-store'
+import type { PhoneBot } from './host-bots-operations'
+import { botListSource } from './host-bots-read'
+import {
+  createBoundedMentionQueue,
+  mentionListSignature,
+  pairingInputOf,
+  projectRemoteMentionBots,
+  purposeInputOf,
+  syncBoundedMentionQueue,
+  type BoundedMentionQueue
+} from './mobile-paired-server-mention-queue'
 import {
   buildPairingTargets,
   buildRelayedServerTargets,
@@ -31,59 +39,15 @@ import {
   type HostTarget
 } from './paired-server-host-query'
 import { botPurposesQuery } from './use-bot-purposes'
+import {
+  useCrossHostQueryMap,
+  useLiveMentionClients,
+  usePublicMentionCatalog
+} from './use-cross-host-mention-observers'
 import type { MentionBot } from '../session/native-chat/composer/menus/use-mobile-native-chat-mention-bots'
 
 const EMPTY_LIST: readonly never[] = []
-const EMPTY_MAP: ReadonlyMap<string, HostCatalogEntry> = new Map()
-const NO_UNSUB = () => {}
-const EMPTY_INPUT: Record<string, never> = {}
-const CATALOG_KEY = ['orca', 'hostCatalog', 'mentions'] as const
-const combineStamp = (rs: readonly { dataUpdateCount?: number; dataUpdatedAt: number }[]) =>
-  `${rs.length}:${rs.map((r) => `${r.dataUpdateCount ?? 0}@${r.dataUpdatedAt}`).join(',')}`
-const pairingInputOf = () => EMPTY_INPUT
-const purposeInputOf = (t: HostTarget) => ({ clientId: botClientId(t.rpcClient) })
-const loadCatalogLazy = async () => (await import('../host-catalog/host-store')).loadHostCatalog()
-const toCatalogMap = (list: HostCatalogEntry[]): ReadonlyMap<string, HostCatalogEntry> =>
-  new Map(list.map((e) => [e.id, e]))
-
-function useCrossHostQueryMap<TInput extends HostQueryParams, TData>(
-  targets: readonly HostTarget[],
-  query: HostQuery<TInput, TData>,
-  open: boolean,
-  inputOf: (t: HostTarget) => TInput
-): ReadonlyMap<string, TData> {
-  const qc = useQueryClient()
-  const queries = useMemo(
-    () =>
-      targets.map((t) => {
-        const on = !t.offline && t.rpcClient.getState() === 'connected'
-        const opt = hostObserverOptions(
-          query,
-          on ? t.rpcClient : null,
-          t.pairedHostId,
-          { exec: t.exec },
-          inputOf(t)
-        )
-        return { ...opt, ...(on && !open && { enabled: false }), subscribed: open && on }
-      }),
-    [targets, query, open, inputOf]
-  )
-  const stamp = useQueries({ queries, combine: combineStamp })
-  return useMemo(
-    () =>
-      new Map(
-        targets.length && stamp
-          ? targets.flatMap((t) => {
-              const d = qc.getQueryData<TData>(
-                hostQueryKey(t.pairedHostId, query.family, { exec: t.exec }, inputOf(t))
-              )
-              return d !== undefined ? [[t.hostKey, d] as const] : []
-            })
-          : []
-      ),
-    [targets, stamp, qc, query.family, inputOf]
-  )
-}
+const NO_SUB = () => () => {}
 
 export function useMobilePairedServerMentions(input: {
   open: boolean
@@ -95,93 +59,86 @@ export function useMobilePairedServerMentions(input: {
   executionHost?: ExecutionHostId
 }): readonly MentionBot[] {
   const { open, warmed, enabled, client, hostKey, pairedHostId, executionHost } = input
-  const active = warmed && enabled && hostKey !== null && pairedHostId !== null
+  const scope =
+    enabled && hostKey && pairedHostId ? `${hostKey}\0${pairedHostId}\0${executionHost ?? ''}` : ''
+  const live = open && scope !== ''
   const activeEnvId = executionHost ? botMentionServer(executionHost) : null
   const hostGates = useOptionalHostProtocolGates()
-  const caps =
-    useContext(WorkspaceServerContext)?.desktopCapabilities ??
-    hostGates?.hostCapabilities ??
-    EMPTY_LIST
+  const contextCaps =
+    useContext(WorkspaceServerContext)?.desktopCapabilities ?? hostGates?.hostCapabilities
   const t = useMobileTranslation()
+  const qc = useQueryClient()
 
-  const rpcCtx = useOptionalRpcClientContext()
-  const [tick, setTick] = useState(0)
-  const bump = useCallback(() => setTick((n) => n + 1), [])
-  useEffect(() => (active ? rpcCtx?.subscribeAllHosts?.(bump) : undefined), [active, rpcCtx, bump])
-  const rawClients = active && rpcCtx ? rpcCtx.getAllClients() : EMPTY_LIST
-  const clientsKey = `${tick}:${rawClients.map((e) => `${e.hostId}:${botClientId(e.client)}:${e.client.getState()}`).join('|')}`
-  const allClients = useKeptByKey(clientsKey, rawClients)
-  useEffect(() => {
-    const stops = active ? allClients.map((e) => e.client.onStateChange(bump)) : EMPTY_LIST
-    return () => stops.forEach((s) => s())
-  }, [active, allClients, bump])
-
-  const pairedClient = !pairedHostId
-    ? null
-    : !activeEnvId
-      ? client
-      : (allClients.find((e) => e.hostId === pairedHostId)?.client ??
-        client?.requestRoute?.(undefined)?.intermediary ??
-        null)
+  const clients = useLiveMentionClients(live, pairedHostId, activeEnvId, client)
+  const caps =
+    contextCaps ??
+    (live && clients.pairedClient
+      ? connectionHostStatus(clients.pairedClient)?.status.capabilities
+      : undefined) ??
+    EMPTY_LIST
   const feed =
-    active && pairedClient && relaysToServers(pairedClient, caps)
-      ? relayHostsFeed(pairedClient)
+    live && clients.pairedClient && relaysToServers(clients.pairedClient, caps)
+      ? relayHostsFeed(clients.pairedClient)
       : null
+  const subFeed = useCallback((l: () => void) => (feed ? feed.observe(l) : NO_SUB()), [feed])
   const relayHosts = useSyncExternalStore(
-    useCallback((l: () => void) => (feed ? feed.observe(l) : NO_UNSUB), [feed]),
-    () =>
-      feed
-        ? (feed.getAllSnapshot() ??
-          (pairedClient?.getState() !== 'connected' ? feed.getLastReadSnapshot() : null))
-        : null
+    subFeed,
+    () => (feed ? (feed.getAllSnapshot() ?? feed.getLastReadSnapshot()) : null),
+    () => null
   )
   useEffect(() => {
-    if (open && feed && pairedClient?.getState() === 'connected' && !feed.getAllSnapshot()) {
+    if (live && feed && clients.pairedConnected && !feed.getAllSnapshot()) {
       void feed.read()
     }
-  }, [open, feed, pairedClient])
+  }, [live, feed, clients.pairedConnected, clients.pairedEpoch])
 
   const needReverse =
-    active && (activeEnvId !== null || allClients.some((e) => e.hostId !== pairedHostId))
-  const { data: catalogData } = useQuery({
-    queryKey: CATALOG_KEY,
-    queryFn: loadCatalogLazy,
-    select: toCatalogMap,
-    staleTime: 60_000,
-    gcTime: 5 * 60_000,
-    refetchOnWindowFocus: false,
-    enabled: open && needReverse,
-    subscribed: open && needReverse
-  })
-  const catalogById = needReverse && catalogData ? catalogData : EMPTY_MAP
+    live && (activeEnvId !== null || clients.entries.some((e) => e.hostId !== pairedHostId))
+  const catalogById = usePublicMentionCatalog(needReverse)
+
   const serverTargets = useMemo<readonly HostTarget[]>(
     () =>
-      active && pairedHostId
-        ? buildRelayedServerTargets(pairedHostId, pairedClient, relayHosts)
+      live && pairedHostId
+        ? buildRelayedServerTargets(
+            pairedHostId,
+            clients.pairedClient,
+            relayHosts,
+            clients.pairedConnected,
+            caps
+          )
         : EMPTY_LIST,
-    [active, pairedHostId, pairedClient, relayHosts]
+    [live, pairedHostId, clients.pairedClient, relayHosts, clients.pairedConnected, caps]
   )
   const pairingTargets = useMemo<readonly HostTarget[]>(
     () =>
-      needReverse && pairedHostId && clientsKey
-        ? buildPairingTargets(pairedHostId, pairedClient, serverTargets, allClients, catalogById)
+      needReverse && pairedHostId
+        ? buildPairingTargets(
+            pairedHostId,
+            clients.pairedClient,
+            serverTargets,
+            clients.entries,
+            catalogById,
+            clients.pairedConnected
+          )
         : EMPTY_LIST,
-    [needReverse, pairedHostId, pairedClient, serverTargets, allClients, clientsKey, catalogById]
+    [needReverse, pairedHostId, clients, serverTargets, catalogById]
   )
   const snapshots = useCrossHostQueryMap(
+    live,
     pairingTargets,
     pairedServerHostQuery,
-    open,
     pairingInputOf
   )
   const activeInstallId =
-    (hostKey ? snapshots.get(hostKey)?.read.installationId : null) ??
+    (live && hostKey ? snapshots.get(hostKey)?.read.installationId : null) ??
     hostGates?.hostInstallationId ??
-    (client ? (connectionHostStatus(client)?.status.hostDescriptor?.installationId ?? null) : null)
+    (live && client
+      ? (connectionHostStatus(client)?.status.hostDescriptor?.installationId ?? null)
+      : null)
 
   const remoteSources = useMemo<readonly HostTarget[]>(() => {
     const out =
-      active && hostKey && pairedHostId && clientsKey
+      live && hostKey && pairedHostId
         ? resolveMobileCrossHostSources({
             hostKey,
             pairedHostId,
@@ -195,7 +152,7 @@ export function useMobilePairedServerMentions(input: {
         : EMPTY_LIST
     return out.length ? out : EMPTY_LIST
   }, [
-    active,
+    live,
     hostKey,
     pairedHostId,
     activeEnvId,
@@ -203,76 +160,100 @@ export function useMobilePairedServerMentions(input: {
     serverTargets,
     pairingTargets,
     snapshots,
-    catalogById,
-    clientsKey
+    catalogById
   ])
 
-  const allHostBots = useAllListedHostBots(active)
-  const rawCold = useMemo(
-    () =>
-      remoteSources.filter(
-        (s) => !s.offline && s.rpcClient.getState() === 'connected' && !allHostBots.has(s.hostKey)
-      ),
-    [remoteSources, allHostBots]
-  )
-  const coldTargets = useKeptByKey(
-    rawCold.map((s) => `${s.hostKey}:${botClientId(s.rpcClient)}`).join('\n'),
-    rawCold
-  )
-  useEffect(() => {
-    if (!open || !coldTargets.length) {
-      return
-    }
-    let wanted = true
-    let i = 0
-    const run = async () => {
-      while (wanted && i < coldTargets.length) {
-        const s = coldTargets[i++]!
-        if (feed && s.exec !== LOCAL_EXECUTION_HOST_ID) {
-          botRelayFeeds.set(s.rpcClient, feed)
-        }
-        await readHostBots(s.rpcClient, s.hostKey, undefined, () => wanted)
-      }
-    }
-    Array.from({ length: Math.min(4, coldTargets.length) }, () => void run())
+  const readRemoteLists = useMemo(() => {
+    let prev: readonly (readonly PhoneBot[] | undefined)[] = EMPTY_LIST
     return () => {
-      wanted = false
+      if (!live || !remoteSources.length) {
+        return EMPTY_LIST
+      }
+      const next = remoteSources.map((s) =>
+        readListedHostBotsForSource(s.hostKey, botListSource(s.rpcClient))
+      )
+      return next.length === prev.length && next.every((v, i) => v === prev[i])
+        ? prev
+        : (prev = next)
     }
-  }, [open, coldTargets, feed])
-
-  const purposeTargets = useMemo(
-    () => remoteSources.filter((s) => (allHostBots.get(s.hostKey)?.length ?? 0) > 0),
-    [remoteSources, allHostBots]
+  }, [live, remoteSources])
+  const remoteLists = useSyncExternalStore(
+    live && remoteSources.length > 0 ? subscribeHostBots : NO_SUB,
+    readRemoteLists,
+    () => EMPTY_LIST
   )
+
+  const purposeTargets = useMemo(() => {
+    const out =
+      live && remoteSources.length
+        ? remoteSources.filter((_, i) => (remoteLists[i]?.length ?? 0) > 0)
+        : EMPTY_LIST
+    return out.length ? out : EMPTY_LIST
+  }, [live, remoteSources, remoteLists])
   const purposesByHost = useCrossHostQueryMap(
+    live,
     purposeTargets,
     botPurposesQuery,
-    open,
     purposeInputOf
   )
 
-  return useMemo(() => {
-    const out = active
-      ? remoteSources.flatMap((s) => {
-          const purposes = purposesByHost.get(s.hostKey)
-          return (allHostBots.get(s.hostKey) ?? EMPTY_LIST).map((b): MentionBot => {
-            const saved = purposes?.get(b.id)
-            return {
-              key: `${s.hostKey}\0${b.id}`,
-              id: b.id,
-              name: b.name,
-              avatar: mobileBotAvatarSource(b),
-              paused: b.paused,
-              own: false,
-              hostLabel: s.hostLabel,
-              ...(s.server && { server: s.server }),
-              ...(s.client && { client: s.client }),
-              ...(s.offline && { hostOffline: true }),
-              ...(saved && { purpose: botTemplateText(saved, t) })
-            }
-          })
-        })
-      : EMPTY_LIST
-    return out.length ? out : EMPTY_LIST
-  }, [active, remoteSources, allHostBots, purposesByHost, t])
+  const queueRef = useRef<BoundedMentionQueue | null>(null)
+  useEffect(() => {
+    if (!live) {
+      return
+    }
+    const q = (queueRef.current ??= createBoundedMentionQueue())
+    q.active = true
+    q.openGen += 1
+    q.attempted.clear()
+    q.pending.clear()
+    return () => {
+      q.active = false
+      q.openGen += 1
+      q.pending.clear()
+    }
+  }, [live, scope])
+  useEffect(() => {
+    if (live) {
+      syncBoundedMentionQueue((queueRef.current ??= createBoundedMentionQueue()), {
+        qc,
+        feed,
+        pairingTargets,
+        remoteSources,
+        remoteLists,
+        purposeTargets
+      })
+    }
+  }, [
+    live,
+    qc,
+    feed,
+    pairingTargets,
+    remoteSources,
+    remoteLists,
+    purposeTargets,
+    snapshots,
+    purposesByHost
+  ])
+
+  const computed = useMemo(
+    () =>
+      live ? projectRemoteMentionBots(remoteSources, remoteLists, purposesByHost, t) : EMPTY_LIST,
+    [live, remoteSources, remoteLists, purposesByHost, t]
+  )
+  const [retained, setRetained] = useState<{
+    scope: string
+    bots: readonly MentionBot[]
+    sig: string
+  }>({ scope: '', bots: EMPTY_LIST, sig: '' })
+  const kept = warmed && scope && retained.scope === scope ? retained.bots : EMPTY_LIST
+  const sig = useMemo(() => (live ? mentionListSignature(computed) : ''), [live, computed])
+  const same = live && retained.scope === scope && retained.sig === sig
+  const result = live ? (same ? kept : computed) : kept
+  useEffect(() => {
+    if (live && !same) {
+      setRetained({ scope, bots: computed, sig })
+    }
+  }, [live, scope, computed, sig, same])
+  return result
 }
