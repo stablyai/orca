@@ -25,6 +25,10 @@ export type AgentSessionTurnCompletion = {
   failure?: AgentSessionFailureFact
   /** The turn's last words were a bot's quiet marker: it finished with nothing to tell anyone. */
   quiet?: true
+  /** Final, visible assistant messages in this bot turn. Older hosts omit the count. */
+  botReplyCount?: number
+  /** Opted-in unread bookkeeping only. Prompt delivery owns the attention signal. */
+  botRepliesOnly?: true
 }
 
 /** Emit one host-commit edge per newly pending prompt, usually mid-turn; pending revisions retain identity and emit nothing. */

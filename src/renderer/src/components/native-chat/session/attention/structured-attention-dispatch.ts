@@ -14,6 +14,7 @@ import {
   agentSessionAttentionKey,
   agentSessionAttentionNews,
   structuredAttentionOrigin,
+  type StructuredAttentionOrigin,
   type AgentSessionAttentionEdge
 } from '../../../../../../shared/agent-session/view/agent-session-attention'
 import { applyAgentAttention, resolveAgentAttention } from '@/attention/agent-attention-policy'
@@ -23,11 +24,19 @@ import {
 } from '@/attention/agent-attention-notification-delivery'
 import { useAppStore } from '@/store'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
+import { readBotBackgroundSessionTabs } from '@/components/bots/bot-background-sessions'
+import { recordBotReplies } from '@/components/bots/bot-message-counts'
+import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
+import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { readBotOwnChats } from '@/lib/bot-own-work'
 import { readBots } from '@/lib/bot-catalog'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { isOwnBotHome } from '../../../../../../shared/bots/bot-home-of'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import {
+  findBotGroupRoomOfSession,
+  isBotGroupMemberSession
+} from '../../../../../../shared/bots/bot-group'
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
 import { isQuietBotResult, quietBotResultText } from '../../../../../../shared/bot-quiet-result'
 import { agentSessionPendingQuestionFields } from '../../../../../../shared/notifications/agent-turn-notification-fields'
@@ -62,7 +71,7 @@ export function dispatchStructuredTurnCompletionAttention(
   tab: StructuredTab,
   completion: AgentSessionTurnCompletion,
   subscriptionTarget?: RuntimeClientTarget,
-  options?: { standIn?: boolean }
+  options?: { standIn?: boolean; viewed?: StructuredAttentionOrigin['journalCursor'] }
 ): void {
   dispatchStructuredAttention(
     tab,
@@ -94,7 +103,7 @@ function dispatchStructuredAttention(
   edge: AgentSessionAttentionEdge,
   subscriptionTarget: RuntimeClientTarget | undefined,
   readFrontiers?: () => StructuredPromptReads,
-  options?: { standIn?: boolean }
+  options?: { standIn?: boolean; viewed?: StructuredAttentionOrigin['journalCursor'] }
 ): void {
   // Host outcomes outrank stale row state; absent outcomes from older hosts remain unknown and quiet.
   const news = agentSessionAttentionNews(edge)
@@ -122,6 +131,41 @@ function dispatchStructuredAttention(
       : undefined)
   const botHostId = tab.executionHostId ?? readExecutionHostId()
   const matchedBot = findBotByWorkspace(bots, botHome ?? tab.worktreeId, botHostId)
+  if (edge.type === 'completion' && edge.completion.botReplyCount) {
+    if (isBotGroupMemberSession(sessionId)) {
+      const place = findBotGroupRoomOfSession(readBotGroups(), sessionId)
+      if (place) {
+        recordBotReplies(
+          place.group.hostId,
+          botSidebarEntryKey(place.group),
+          edge.completion,
+          place.threadId ?? place.group.id
+        )
+      }
+    } else if (matchedBot) {
+      const own = readBotOwnChats(matchedBot)
+      const personal =
+        isOwnBotHome(matchedBot, sessionId) ||
+        (own?.some((chat) => chat.paneKey === chatPaneKey(sessionId)) ??
+          (!options?.standIn &&
+            !readBotBackgroundSessionTabs().some(
+              (candidate) =>
+                candidate.entityId === sessionId && candidate.executionHostId === botHostId
+            )))
+      if (personal) {
+        recordBotReplies(
+          matchedBot.hostId,
+          botSidebarEntryKey(matchedBot),
+          edge.completion,
+          undefined,
+          options?.viewed
+        )
+      }
+    }
+  }
+  if (edge.type === 'completion' && edge.completion.botRepliesOnly) {
+    return
+  }
   // Shared bots carry placeholder false switches; the teammate's own desktop settings decide.
   if (
     (!botHostId || !isSharedBotHost(botHostId)) &&

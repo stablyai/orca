@@ -220,7 +220,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       const restatesPrompt = completion.awaitingUser === true && completion.outcome === 'success'
       const audience = held ? 'held-aware' : restatesPrompt ? 'legacy' : 'all'
       // A held end goes only to those who hear held ends, and not to them again once announced.
-      this.subscribers.broadcast({ type: 'completion', completion }, audience, held ?? heard)
+      this.subscribers.broadcastCompletion(completion, audience, held ?? heard)
       if (!held && !restatesPrompt) {
         baseline.promptHolds.clearOwed()
         baseline.promptHolds.prune(prompts)
@@ -331,6 +331,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
           }
         : {}),
       ...(state.turnFailure ? { failure: state.turnFailure } : {}),
+      ...(state.botReplyCount !== undefined ? { botReplyCount: state.botReplyCount } : {}),
       ...(state.quiet ? { quiet: true as const } : {})
     }
   }

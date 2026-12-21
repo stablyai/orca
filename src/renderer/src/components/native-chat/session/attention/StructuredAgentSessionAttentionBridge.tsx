@@ -1,7 +1,9 @@
 import {
+  LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { readBotChat } from '@/components/bots/bot-message-counts'
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import {
@@ -115,6 +117,14 @@ function StructuredAgentSessionOwnedAttention({
       ) {
         return
       }
+      const snapshot = findStructuredAgentSessionReadOwner(read.sessionId, target)?.getSnapshot()
+      readBotChat(
+        executionHost ?? LOCAL_EXECUTION_HOST_ID,
+        read.sessionId,
+        read.observedCursor,
+        snapshot?.current === true && snapshot.state.cursor?.epoch === read.observedCursor.epoch
+      )
+
       advanceReadFrontier(readFrontier, read)
       if (read.intent === 'explicit') {
         advanceReadFrontier(explicitFrontier, read)
@@ -210,7 +220,9 @@ function StructuredAgentSessionOwnedAttention({
             settleRelayedPrompt.current()
           }
         } else if (edge.completion.sessionId === tab.entityId) {
-          dispatchStructuredTurnCompletionAttention(tab, edge.completion, target)
+          dispatchStructuredTurnCompletionAttention(tab, edge.completion, target, {
+            viewed: readFrontier.current?.observedCursor
+          })
         }
       }),
     [feed, tab, target]

@@ -100,7 +100,8 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
             deliver()
           }
         },
-        includePrompts: params.includePrompts === true
+        includePrompts: params.includePrompts === true,
+        includeBotReplies: params.includeBotReplies === true
       })
       dispose = () => {
         stopCompletions()

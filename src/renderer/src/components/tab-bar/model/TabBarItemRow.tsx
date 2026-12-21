@@ -42,8 +42,8 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
-import { BotAvatar } from '../../bots/BotAvatar'
-import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/BotGroupTabIcon'
+import { BotTabAvatar } from '../../bots/BotMessageBadge'
+import { useBotGroupTabInfo } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
 import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
@@ -284,9 +284,7 @@ function TabBarItemRow({
         canPin={!ruledSideChat}
         isBotHome={ruledHome}
         canContinueInTerminal={bot === null}
-        identityIcon={
-          bot ? <BotAvatar bot={bot} className="size-3 rounded-[3px] text-3xs" /> : undefined
-        }
+        identityIcon={bot ? <BotTabAvatar bot={bot} session={chatTab.entityId} /> : undefined}
         identityDetail={
           isBotChat
             ? sharedHost !== null || bot?.shareViewer
@@ -337,7 +335,7 @@ function TabBarItemRow({
             effectiveItem.data.customLabel ?? effectiveItem.data.label
           ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
         }}
-        identityIcon={<BotGroupTabIcon members={room.members} />}
+        identityIcon={room.icon}
         identityDetail={
           room.members.length > 0 ? room.members.map((member) => member.name).join(', ') : undefined
         }

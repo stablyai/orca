@@ -250,7 +250,7 @@ export const FindParams = lazyZodSchema(() =>
 
 // Not strict: an older host ignores these params entirely, and this host must ignore a newer client's.
 export const SubscribeTurnCompletionsParams = lazyZodSchema(() =>
-  z.object({ includePrompts: z.boolean().optional() })
+  z.object({ includePrompts: z.boolean().optional(), includeBotReplies: z.boolean().optional() })
 )
 
 export const UnsubscribeParams = lazyZodSchema(() =>

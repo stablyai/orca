@@ -1,3 +1,4 @@
+import { readBotRow, useBotMessageCount } from './bot-message-counts'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { MoveToBotFolder } from './BotFolderMenu'
 import React from 'react'
@@ -151,7 +152,7 @@ function BotSidebarRowMenuItems({
   entryKey,
   workspaceId,
   hostId,
-  isUnread,
+  isUnread: workspaceUnread,
   actionsDisabled = false,
   onRename,
   menuHeader = null,
@@ -170,7 +171,14 @@ function BotSidebarRowMenuItems({
 }): React.JSX.Element {
   const t = useTranslate()
   const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
-  const toggleUnread = (): void => setWorkspaceUnreadByUser(workspaceId, !isUnread, hostId)
+  const count = useBotMessageCount(entryKey)
+  const isUnread = workspaceUnread || count > 0
+  const toggleUnread = (): void => {
+    if (isUnread) {
+      readBotRow(entryKey)
+    }
+    setWorkspaceUnreadByUser(workspaceId, !isUnread, hostId)
+  }
   return (
     <>
       {menuHeader}

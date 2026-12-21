@@ -9,8 +9,12 @@ import { isBotGroupThreadId, type BotGroup } from '../../../../shared/bots/bot-g
 import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import { botGroupTabFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { BotTabUnreadDot } from './BotMessageBadge'
 
-const EMPTY_ROOM_INFO: { members: readonly Bot[]; label: string } = {
+type RoomTabInfo = { members: readonly Bot[]; label: string; icon?: React.ReactNode }
+
+const EMPTY_ROOM_INFO: RoomTabInfo = {
   members: [],
   label: ''
 }
@@ -41,10 +45,7 @@ export function useBotGroupTabInfo(
   roomId: string | null,
   fallbackLabel: string,
   t: Translate
-): {
-  members: readonly Bot[]
-  label: string
-} {
+): RoomTabInfo {
   const groups = useBotGroups(roomId !== null)
   const bots = useBots(roomId !== null)
   if (roomId === null) {
@@ -56,7 +57,13 @@ export function useBotGroupTabInfo(
     found?.label ??
     (fallbackLabel ||
       (isBotGroupThreadId(roomId) ? t('bots.groups.newThreadTab', 'New thread') : ''))
-  return { members, label }
+  const icon = (
+    <span className="relative inline-flex">
+      <BotGroupTabIcon members={members} />
+      {found && <BotTabUnreadDot row={botSidebarEntryKey(found.group)} room={roomId} />}
+    </span>
+  )
+  return { members, label, icon }
 }
 
 /** A group room tab's icon: its first two members' faces. The tab names everyone. */

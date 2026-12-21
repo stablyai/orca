@@ -135,6 +135,8 @@
   --color-unread: var(--unread);
   --color-unread-inverse: var(--unread-inverse);
   --color-unread-bell: var(--unread-bell);
+  --color-bot-unread: var(--color-red-600);
+  --color-bot-unread-foreground: var(--color-white);
   --color-activity-bell-dot: var(--activity-bell-dot);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);

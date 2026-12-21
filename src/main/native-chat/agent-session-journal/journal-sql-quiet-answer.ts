@@ -18,7 +18,7 @@ import {
 } from './journal-status-items'
 
 /** Completed task teardown can follow an answer without turning it into commentary. */
-function markerFollowsWork(tools: Iterable<JournalStatusItem>): boolean {
+export function markerFollowsWork(tools: Iterable<JournalStatusItem>): boolean {
   let suffix: TaskTeardownSuffix | undefined
   for (const { item } of tools) {
     suffix = item.body.kind === 'tool-call' ? extendTaskTeardown(suffix, item.body) : undefined

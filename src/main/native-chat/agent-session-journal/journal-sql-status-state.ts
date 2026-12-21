@@ -117,6 +117,7 @@ export function readJournalSqlStatusState(
   return {
     latestRequest: requests.latestRequest,
     ...(turnFailure ? { turnFailure } : {}),
+    ...(requests.botReplyCount !== undefined ? { botReplyCount: requests.botReplyCount } : {}),
     ...(requests.quietAnswer ? { quietAnswer: true as const } : {}),
     owesWork: status !== 'idle' && owesWork,
     pendingPromptIds: status === 'attention' ? actionable.map((item) => item.itemId) : [],

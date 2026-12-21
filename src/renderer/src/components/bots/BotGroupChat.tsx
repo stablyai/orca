@@ -1,3 +1,6 @@
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { readBotRoomMember, useBotMessageCount } from './bot-message-counts'
+import { isOrcaWindowForegroundFocused } from '@/attention/orca-window-foreground-focus'
 import { BotGroupStart } from './BotGroupChatStart'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { botGroupReplyDraft } from '../../../../shared/bots/bot-group-mentions'
@@ -87,7 +90,7 @@ export function BotGroupChat({
 
   const { notices, setError } = useBotGroupRoomNotices(placeGroup)
   const { sessions, report } = useBotGroupSessions()
-  const { data, apply, loadEarlier } = useBotGroupTranscript(
+  const { data, apply, loadEarlier, readCurrent } = useBotGroupTranscript(
     place?.group,
     threadId,
     isVisible,
@@ -97,12 +100,47 @@ export function BotGroupChat({
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
+  const rowKey = placeGroup ? botSidebarEntryKey(placeGroup) : ''
+  const unreadMessages = useBotMessageCount(rowKey, roomId)
   const loaded = data?.messages ?? EMPTY_MESSAGES
   const messages = useMemo(
     () => botGroupRoomTimeline(loaded, data?.replies),
     [loaded, data?.replies]
   )
   const readers = useBotGroupReaders(group, bots, messages)
+  const canRead = isVisible && isFocusedGroup && readCurrent
+  useEffect(() => {
+    if (!canRead || !unreadMessages || !placeGroup) {
+      return
+    }
+    const mark = () => {
+      if (!isOrcaWindowForegroundFocused()) {
+        return
+      }
+      for (const { sessionId, operationIds } of readers) {
+        const session = sessions.get(sessionId)
+        if (!session?.readCurrent || session.status !== 'ready' || !session.journalCursor) {
+          continue
+        }
+        const shown = new Set<string>()
+        for (const operation of operationIds) {
+          const items = session.groupTurnItems(operation)
+          const turn = items.find((item) => item.body.kind === 'turn')?.body
+          if (
+            turn?.kind === 'turn' &&
+            turn.state === 'completed' &&
+            items.some((item) => item.body.kind === 'message' && item.body.role === 'assistant')
+          ) {
+            shown.add(turn.turnId)
+          }
+        }
+        readBotRoomMember(placeGroup.hostId, sessionId, roomId, session.journalCursor, shown)
+      }
+    }
+    mark()
+    window.addEventListener('focus', mark)
+    return () => window.removeEventListener('focus', mark)
+  }, [canRead, roomId, unreadMessages, placeGroup, readers, sessions])
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
   const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
     roomScope,

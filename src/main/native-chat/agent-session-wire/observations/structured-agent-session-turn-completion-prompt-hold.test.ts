@@ -9,6 +9,7 @@ afterEach(() => {
 })
 
 type ObserveOptions = {
+  botReplyCount?: number
   settled?: 'success' | 'failure'
   turn?: string
   owesWork?: boolean
@@ -28,6 +29,7 @@ function statusState(
       : { kind: 'turn', id, turnState: 'running', outcome: null },
     owesWork: options.owesWork === true,
     pendingPromptIds,
+    botReplyCount: options.botReplyCount,
     summary: {
       status: pendingPromptIds.length > 0 ? 'attention' : options.settled ? 'idle' : 'working',
       ...(options.asksOnlyQuestions ? { attentionAsksOnlyQuestions: true } : {})
@@ -244,4 +246,31 @@ it('cancels active holds and blocks new holds once prompt holds stop for shutdow
   expect(vi.getTimerCount()).toBe(0)
   vi.runOnlyPendingTimers()
   expect(desktop).toEqual([])
+})
+
+it('preserves counted prose when the prompt owns the alert, including an already raised prompt', () => {
+  const { feed, observe, listen } = createHarness()
+  const alerts = listen(true)
+  const desktop: AgentSessionTurnCompletionEvent[] = []
+  feed.subscribe({
+    id: 'badges',
+    includePrompts: true,
+    includeBotReplies: true,
+    emit: (event) => desktop.push(event)
+  })
+  observe([])
+  observe(['p'], { settled: 'success', botReplyCount: 2 })
+  vi.runOnlyPendingTimers()
+  observe([])
+  observe(['q'], { turn: 'next' })
+  vi.runOnlyPendingTimers()
+  observe(['q'], { turn: 'next', settled: 'success', botReplyCount: 1 })
+  expect(
+    desktop.map((event) =>
+      event.type === 'completion'
+        ? [event.completion.botRepliesOnly, event.completion.botReplyCount]
+        : event.type
+    )
+  ).toEqual([[true, 2], 'prompt', 'prompt', [true, 1]])
+  expect(alerts.map((event) => event.type)).toEqual(['prompt', 'prompt'])
 })
