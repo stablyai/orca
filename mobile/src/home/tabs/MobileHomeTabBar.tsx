@@ -94,7 +94,6 @@ function TabButton(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const Icon = props.icon
-  const isMore = props.expanded !== undefined
   const tint = props.selected ? colors.textPrimary : colors.textMuted
   return (
     <Pressable
@@ -102,13 +101,12 @@ function TabButton(props: {
       accessibilityLabel={props.badge > 0 ? `${props.label}, ${props.badge}` : props.label}
       accessibilityState={{
         selected: props.selected,
-        ...(isMore && { expanded: props.expanded })
+        ...(props.expanded !== undefined && { expanded: props.expanded })
       }}
       onPress={props.onPress}
       // A tab is a button, so it dims while held; it never scales.
       style={({ pressed }) => [
         styles.tab,
-        !isMore && styles.beforeNextTab,
         pressFeedbackStyle('button', pressed, { fill: colors.translucentFill, reduceMotion: false })
       ]}
     >
@@ -189,11 +187,14 @@ function TabBadge({ count }: { count: number }) {
   )
 }
 
+// Share the leading inset between labels without narrowing their text or touch targets.
+const TAB_GAP = spacing.xs / (HOME_BAR_SLOTS + 1)
+
 const stylesSheet = themedStyleSheet((colors) => ({
   bar: {
     flexDirection: 'row',
     paddingTop: 6,
-    paddingRight: spacing.xs,
+    paddingRight: spacing.xs - TAB_GAP,
     backgroundColor: colors.bgBase,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.borderSubtle
@@ -201,21 +202,19 @@ const stylesSheet = themedStyleSheet((colors) => ({
   tab: {
     flex: 1,
     minWidth: 0,
+    paddingLeft: TAB_GAP,
     minHeight: 44,
     alignItems: 'center',
     gap: 3,
     paddingTop: 2
   },
-  // Distribute the leading inset across the gaps. Keep the trailing inset for the More badge.
-  beforeNextTab: { paddingRight: spacing.xs / (HOME_BAR_SLOTS + 1) },
   icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
   label: { ...type.tabLabel, alignSelf: 'stretch', textAlign: 'center' },
-  // The pill starts 3 pt right of the glyph's centre and rises 5 pt over its top, so the glyph stays readable;
-  // the anchor offsets the 2 pt ring and runs past the 30 pt icon box so "99+" never wraps.
+  // Keep the More badge inside the same right edge and leave room for “99+”.
   badgeAnchor: {
     position: 'absolute',
-    top: -6,
-    left: 16,
+    top: -7,
+    left: '50%',
     right: -36,
     alignItems: 'flex-start'
   },
