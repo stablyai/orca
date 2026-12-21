@@ -31,11 +31,13 @@ function pidStateDefinition(): string {
 
 /** `orcad_slot_live_pid`'s status when `ps` lists one matching server and `kill -0` on it says `killSays`. */
 function scanStatus(killSays: string | null): number {
+  // The scan skips the shell and its parent. Keep the fake server above signed pid_t.
+  const serverPid = '2147483648'
   const kill =
     killSays === null
-      ? 'kill() { [ "$2" = 4242 ] && return 0; command kill "$@"; }; '
-      : `kill() { if [ "$2" = 4242 ]; then echo "kill: (4242) - ${killSays}" >&2; return 1; fi; command kill "$@"; }; `
-  const shims = `ps() { case "$*" in *-A*) printf "4242 1 node /x/orcad.js --json\\n" ;; *) command ps "$@" ;; esac; }; orcad_matches_args() { case "$1" in *orcad.js*) return 0 ;; esac; return 1; }; ${kill}`
+      ? `kill() { [ "$2" = ${serverPid} ] && return 0; command kill "$@"; }; `
+      : `kill() { if [ "$2" = ${serverPid} ]; then echo "kill: (${serverPid}) - ${killSays}" >&2; return 1; fi; command kill "$@"; }; `
+  const shims = `ps() { case "$*" in *-A*) printf "${serverPid} 1 node /x/orcad.js --json\\n" ;; *) command ps "$@" ;; esac; }; orcad_matches_args() { case "$1" in *orcad.js*) return 0 ;; esac; return 1; }; ${kill}`
   const script = `${shims}${pidStateDefinition()} ${posixSlotLivePidShellFunction()} orcad_slot_live_pid`
   return spawnSync('/bin/sh', ['-c', script]).status ?? -1
 }

@@ -126,6 +126,7 @@ export function BotRow({
   return (
     <>
       <BotSidebarRow
+        entryKey={purposeKey}
         avatar={
           <BotAvatar
             bot={bot}

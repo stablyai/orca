@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { createConfiguredPermissionMode } from '../../../../bots/bot-provider-switch-sync'
 import { agentSessionRefusalNotice } from '../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import {
   createQueuedMessageTestRig,
@@ -25,6 +26,40 @@ afterEach(async () => {
 })
 
 const codexHome = { variable: 'CODEX_HOME', path: '/private-fixture/codex' } as const
+
+it.each([undefined, 'full-access'])(
+  'persists the target override when the client carries %s',
+  async (permissionMode) => {
+    rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => codexHome,
+        configuredPermissionMode: createConfiguredPermissionMode({
+          botOfRecord: () => null,
+          getSettings: () => ({
+            agentPermissionDefault: 'full-access',
+            agentPermissionOverrides: { codex: 'own' }
+          })
+        })
+      }
+    })
+    await rig.store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence: rig.store.getConversation(SESSION)!.currentFence,
+      permissionMode: 'full-access',
+      now: 1_700_000_000_000
+    })
+    expect(
+      await rig.send('Continue on Codex', undefined, {
+        targetSelection: { agent: 'codex', ...(permissionMode ? { permissionMode } : {}) }
+      }).result
+    ).toMatchObject({ ok: true })
+    await eventually(() => expect(rig!.store.getRecord(SESSION)?.provider).toBe('codex'))
+    expect(rig.store.getRecord(SESSION)?.permissionMode).toBe('own')
+  }
+)
 
 async function switchingRig(
   resolveSwitchAccountHome: (...args: unknown[]) => Promise<typeof codexHome> = async () =>
@@ -200,7 +235,7 @@ it.each([
   'moves a chat off Pi onto its configured %s, which a pick of %s never widens',
   async (configured, picked, committed) => {
     const base = claudeAndCodexDeclared()
-    const configuredPermissionMode = vi.fn(() => configured)
+    const configuredPermissionMode = vi.fn(() => ({ mode: configured, agentOverride: false }))
     rig = await createQueuedMessageTestRig({
       agent: 'claude',
       restartable: true,

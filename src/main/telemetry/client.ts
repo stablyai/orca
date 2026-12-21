@@ -241,7 +241,7 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   }
   const captureProps =
     name === 'app_opened'
-      ? mergeAppOpenedProps(result.props, settings)
+      ? mergeAppOpenedProps(result.props, settings, storeRef.getActivityBarPosition())
       : sampleRate < 1
         ? { ...result.props, sample_rate: sampleRate }
         : result.props

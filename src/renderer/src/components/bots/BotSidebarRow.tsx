@@ -27,6 +27,7 @@ export type { BotSidebarRowSelection }
 
 /** One row of the Bots section, a bot's or a group's: picture, name and time, then its newest line. */
 export type BotSidebarRowProps = {
+  entryKey: string
   /** The row's picture: a bot's avatar, or a group's member faces. */
   avatar: React.ReactNode
   name: string
@@ -115,6 +116,7 @@ export function BotSidebarRow({
   name,
   nameMark = null,
   windowBadge = null,
+  entryKey,
   windowMarkerKey = null,
   workspaceId,
   hostId,
@@ -178,7 +180,7 @@ export function BotSidebarRow({
           data-bot-window-marker={windowMarkerKey ?? undefined}
           aria-selected={isMultiSelected || undefined}
           aria-expanded={expanded}
-          data-project-group-header-drag-handle={dragHandle ? '' : undefined}
+          data-project-group-header-drag-handle={dragHandle && !renaming ? '' : undefined}
           className={cn(
             BOT_SIDEBAR_ROW_CLASS_NAME,
             // A size container: the fold strip slims down in a narrow sidebar.
@@ -253,6 +255,8 @@ export function BotSidebarRow({
                       dimReadTitle={!isWindowMarker}
                       className="text-[13px] leading-5"
                       editingClassName="flex-1"
+                      editingPresentation="field"
+                      inputClassName="h-5 focus-visible:ring-inset"
                       onEditingChange={(editing) => {
                         setRenaming(editing)
                         if (editing) {
@@ -269,20 +273,26 @@ export function BotSidebarRow({
                         onBeginRenameConsumed?.()
                       }}
                     />
-                    {nameMark}
-                    <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
-                    {windowBadge ? (
-                      <span className="ml-auto flex shrink-0 items-center">{windowBadge}</span>
-                    ) : age ? (
-                      <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">
-                        {age}
-                      </span>
-                    ) : null}
+                    {renaming ? null : (
+                      <>
+                        {nameMark}
+                        <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
+                        {windowBadge ? (
+                          <span className="ml-auto flex shrink-0 items-center">{windowBadge}</span>
+                        ) : age ? (
+                          <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">
+                            {age}
+                          </span>
+                        ) : null}
+                      </>
+                    )}
                   </div>
                   {line}
                 </div>
-                {trailing ??
-                  (!isWindowMarker && status === 'working' ? <BotRowWorkingMark /> : null)}
+                {renaming
+                  ? null
+                  : (trailing ??
+                    (!isWindowMarker && status === 'working' ? <BotRowWorkingMark /> : null))}
               </div>
             }
           >
@@ -306,6 +316,7 @@ export function BotSidebarRow({
         />
       ) : (
         <BotSidebarRowMenuContent
+          entryKey={entryKey}
           workspaceId={workspaceId}
           hostId={hostId}
           isUnread={isUnread}

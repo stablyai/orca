@@ -56,12 +56,11 @@ export function ZcodePlanAccountsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const refreshZcodeRateLimits = appStoreActions.refreshZcodeRateLimits
-  const storeZcodeUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.zcode)
   const hostLabel = host.label
   // This computer’s usage poll cannot describe another host’s plan.
-  const zcodeUsage = hostLabel === null ? storeZcodeUsage : null
-  const { status, access, apiKeyDraft, setApiKeyDraft, credentialBusy, saveApiKey, clearApiKey } =
-    useZcodePlanCredentials(zcodeUsage?.updatedAt, host.owner)
+  const zcodeUsage = useAppStoreKey('rateLimits', (r) => (hostLabel === null ? r.zcode : null))
+  const credentials = useZcodePlanCredentials(zcodeUsage?.updatedAt, host.owner)
+  const { status, access, apiKeyDraft, credentialBusy } = credentials
   const apiKeyField = useRequiredField(apiKeyDraft)
   const [refreshing, setRefreshing] = useState(false)
   const now = useNow(60_000)
@@ -335,7 +334,7 @@ export function ZcodePlanAccountsSection({
             disabled={credentialBusy || !keyEditable}
             {...apiKeyField.props}
             value={apiKeyDraft}
-            onChange={(e) => setApiKeyDraft(e.target.value)}
+            onChange={(e) => credentials.setApiKeyDraft(e.target.value)}
             placeholder={t(
               'auto.components.settings.ZcodePlanAccountsSection.keyPlaceholder',
               'Paste your GLM Coding Plan API key'
@@ -347,7 +346,7 @@ export function ZcodePlanAccountsSection({
             size="xs"
             onClick={() => {
               if (apiKeyField.validate()) {
-                void saveApiKey()
+                void credentials.saveApiKey()
               }
             }}
             disabled={credentialBusy || !keyEditable}
@@ -362,7 +361,7 @@ export function ZcodePlanAccountsSection({
             <Button
               variant="ghost"
               size="xs"
-              onClick={() => void clearApiKey()}
+              onClick={() => void credentials.clearApiKey()}
               disabled={credentialBusy || !credentialEditable}
               className="shrink-0"
             >
@@ -371,6 +370,7 @@ export function ZcodePlanAccountsSection({
           ) : null}
         </div>
         {apiKeyField.hint}
+        {credentials.statusRegion}
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.ZcodePlanAccountsSection.keyHelp',

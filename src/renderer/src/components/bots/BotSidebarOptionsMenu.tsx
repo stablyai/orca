@@ -1,5 +1,6 @@
 import React from 'react'
 import {
+  FunnelX,
   GitBranch,
   List,
   MessageSquareOff,
@@ -9,7 +10,7 @@ import {
   Users
 } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
-import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
 import { SidebarOptionsPopover } from '@/components/sidebar/worktree-list/controls/SidebarOptionsPopover'
@@ -202,6 +203,28 @@ export function BotSidebarOptionsMenu({
           checked={view.hideSharedBots}
           onChange={(hideSharedBots) => setView({ hideSharedBots })}
         />
+      ) : null}
+      {activeFilterCount > 0 ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              setView({
+                hidePausedBots: false,
+                hideSleepingBots: false,
+                hideSleepingWorkers: false,
+                ...(showHidePoppedOut ? { hidePoppedOutBots: false } : {}),
+                ...(showHideShared ? { hideSharedBots: false } : {})
+              })
+              if (hostFiltered) {
+                appStoreActions.setBotsVisibleHostIds(null)
+              }
+            }}
+          >
+            <FunnelX className="size-3.5" />
+            {t('bots.items.filter.clearAll', 'Clear filters')}
+          </DropdownMenuItem>
+        </>
       ) : null}
     </SidebarOptionsPopover>
   )
