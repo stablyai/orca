@@ -1,5 +1,5 @@
 import type React from 'react'
-import { Check, ChevronDown, Search } from 'lucide-react'
+import { Check, ChevronDown, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,6 +17,8 @@ type QuiboTopBarProps = {
   onSelectComputer: (id: string) => void
   onOpenSettings: () => void
   onOpenSearch: () => void
+  sidebarCollapsed: boolean
+  onToggleSidebar: () => void
   health: QuiboMachineHealth | null
 }
 
@@ -37,11 +39,14 @@ export function QuiboTopBar({
   onSelectComputer,
   onOpenSettings,
   onOpenSearch,
+  sidebarCollapsed,
+  onToggleSidebar,
   health
 }: QuiboTopBarProps): React.JSX.Element {
-  const displayLabel = formatComputerName(
-    activeComputer.isLocal && health?.hostname ? health.hostname : activeComputer.label
-  )
+  const displayLabel = formatComputerName(health?.hostname || activeComputer.label)
+  const secondaryLabel = !activeComputer.isLocal
+    ? [activeComputer.address, activeComputer.subtitle].filter(Boolean).join(' · ')
+    : activeComputer.subtitle
   return (
     <header
       data-quibo-topbar=""
@@ -49,6 +54,19 @@ export function QuiboTopBar({
     >
       <div className="titlebar-no-drag flex items-center gap-2.5">
         <span className="text-[13px] font-semibold tracking-[-0.01em] text-[#ececef]">Quibo</span>
+        <button
+          type="button"
+          onClick={onToggleSidebar}
+          title={sidebarCollapsed ? 'Show sidebar (⌘B)' : 'Hide sidebar (⌘B)'}
+          aria-label={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+          className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-md text-[#6e6e77] transition-colors hover:bg-[#1c1c20] hover:text-[#ececef]"
+        >
+          {sidebarCollapsed ? (
+            <PanelLeftOpen className="size-3.5" />
+          ) : (
+            <PanelLeftClose className="size-3.5" />
+          )}
+        </button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
@@ -65,7 +83,7 @@ export function QuiboTopBar({
               />
               <span className="font-medium">{displayLabel}</span>
               <ChevronDown className="size-3 text-[#6e6e77]" />
-              <span className="ml-0.5 text-[11px] text-[#6e6e77]">· {activeComputer.subtitle}</span>
+              <span className="ml-0.5 text-[11px] text-[#6e6e77]">· {secondaryLabel}</span>
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-64">

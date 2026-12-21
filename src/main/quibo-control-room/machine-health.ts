@@ -1,7 +1,11 @@
 import { execFile } from 'node:child_process'
-import { cpus, freemem, hostname, loadavg, totalmem } from 'node:os'
+import { cpus, freemem, hostname, loadavg, totalmem, uptime } from 'node:os'
 import { promisify } from 'node:util'
-import type { QuiboMachineHealth, QuiboOrgSummary } from '../../shared/quibo/control-room-types'
+import type {
+  QuiboMachineHealth,
+  QuiboOrgSummary,
+  QuiboTopProcess
+} from '../../shared/quibo/control-room-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 const execFileAsync = promisify(execFile)
@@ -34,6 +38,94 @@ export function parseDarwinVmStatAvailableBytes(stdout: string): number | null {
   return totalPages * pageSize
 }
 
+export function parseDarwinSwapUsageGb(stdout: string): { usedGb: number; totalGb: number } | null {
+  const totalMatch = /total\s*=\s*([\d.]+)([MG])/i.exec(stdout)
+  const usedMatch = /used\s*=\s*([\d.]+)([MG])/i.exec(stdout)
+  if (!totalMatch || !usedMatch) {
+    return null
+  }
+  const toGb = (val: string, unit: string): number => {
+    const n = Number(val)
+    return unit.toUpperCase() === 'G' ? Math.round(n * 10) / 10 : Math.round((n / 1024) * 10) / 10
+  }
+  return {
+    totalGb: toGb(totalMatch[1], totalMatch[2]),
+    usedGb: toGb(usedMatch[1], usedMatch[2])
+  }
+}
+
+export function parseDfRootGb(
+  stdout: string
+): { totalGb: number; usedGb: number; freeGb: number } | null {
+  const lines = stdout.trim().split(/\r?\n/)
+  const dataLine = lines.at(-1)
+  if (!dataLine) {
+    return null
+  }
+  const parts = dataLine.trim().split(/\s+/)
+  if (parts.length < 4) {
+    return null
+  }
+  const totalKb = Number(parts[1])
+  const usedKb = Number(parts[2])
+  const availKb = Number(parts[3])
+  if (![totalKb, usedKb, availKb].every((n) => Number.isFinite(n) && n >= 0)) {
+    return null
+  }
+  const kbToGb = (kb: number): number => Math.round((kb / 1024 ** 2) * 10) / 10
+  return {
+    totalGb: kbToGb(totalKb),
+    usedGb: kbToGb(usedKb),
+    freeGb: kbToGb(availKb)
+  }
+}
+
+export function parseTopCpuProcesses(stdout: string, limit = 3): QuiboTopProcess[] {
+  const rows: QuiboTopProcess[] = []
+  for (const rawLine of stdout.split(/\r?\n/).slice(1)) {
+    const line = rawLine.trim()
+    if (!line) {
+      continue
+    }
+    const match = /^(\d+)\s+([\d.]+)\s+([\d.]+)\s+(.+)$/.exec(line)
+    if (!match) {
+      continue
+    }
+    const pid = Number(match[1])
+    const cpuPercent = Math.round(Number(match[2]) * 10) / 10
+    const memPercent = Math.round(Number(match[3]) * 10) / 10
+    const command = match[4].trim().split('/').pop() || match[4].trim()
+    if (Number.isFinite(pid) && Number.isFinite(cpuPercent)) {
+      rows.push({ pid, command, cpuPercent, memPercent })
+    }
+    if (rows.length >= limit) {
+      break
+    }
+  }
+  return rows
+}
+
+let prevCpuTimes: { idle: number; total: number } | null = null
+
+function sampleCpuPercent(load1m: number, coreCount: number): number {
+  const list = cpus()
+  let idle = 0
+  let total = 0
+  for (const cpu of list) {
+    const t = cpu.times
+    idle += t.idle
+    total += t.user + t.nice + t.sys + t.idle + t.irq
+  }
+  const prev = prevCpuTimes
+  prevCpuTimes = { idle, total }
+  if (prev && total > prev.total) {
+    const dIdle = Math.max(0, idle - prev.idle)
+    const dTotal = total - prev.total
+    return Math.min(100, Math.max(1, Math.round(((dTotal - dIdle) / dTotal) * 100)))
+  }
+  return Math.min(100, Math.max(1, Math.round((load1m / coreCount) * 100)))
+}
+
 async function readAvailableMemoryBytes(totalBytes: number): Promise<number> {
   if (process.platform === 'darwin') {
     try {
@@ -47,6 +139,44 @@ async function readAvailableMemoryBytes(totalBytes: number): Promise<number> {
     }
   }
   return Math.min(totalBytes, Math.max(0, freemem()))
+}
+
+async function readSwapUsageGb(): Promise<{ usedGb: number; totalGb: number } | null> {
+  if (process.platform !== 'darwin') {
+    return null
+  }
+  try {
+    const { stdout } = await execFileAsync('sysctl', ['vm.swapusage'], { timeout: 2000 })
+    return parseDarwinSwapUsageGb(stdout)
+  } catch {
+    return null
+  }
+}
+
+async function readDiskRootGb(): Promise<{
+  totalGb: number
+  usedGb: number
+  freeGb: number
+} | null> {
+  try {
+    const { stdout } = await execFileAsync('df', ['-k', '/'], { timeout: 2000 })
+    return parseDfRootGb(stdout)
+  } catch {
+    return null
+  }
+}
+
+async function readTopProcesses(): Promise<QuiboTopProcess[]> {
+  try {
+    const args =
+      process.platform === 'darwin'
+        ? ['-Arcwwwxo', 'pid,pcpu,pmem,comm']
+        : ['-eo', 'pid,pcpu,pmem,comm', '--sort=-pcpu']
+    const { stdout } = await execFileAsync('ps', args, { timeout: 2000 })
+    return parseTopCpuProcesses(stdout, 3)
+  } catch {
+    return []
+  }
 }
 
 export async function readNotionConnected(runtime: OrcaRuntimeService): Promise<boolean> {
@@ -63,13 +193,21 @@ export async function buildMachineHealth(
   orgs: readonly QuiboOrgSummary[]
 ): Promise<QuiboMachineHealth> {
   const totalBytes = totalmem()
-  const freeBytes = await readAvailableMemoryBytes(totalBytes)
+  const [freeBytes, notionConnected, swap, disk, topProcesses] = await Promise.all([
+    readAvailableMemoryBytes(totalBytes),
+    readNotionConnected(runtime),
+    readSwapUsageGb(),
+    readDiskRootGb(),
+    readTopProcesses()
+  ])
   const usedBytes = Math.max(0, totalBytes - freeBytes)
   const coreCount = Math.max(1, cpus().length)
-  const load1m = loadavg()[0] ?? 0
-  const cpuPercent = Math.min(100, Math.max(1, Math.round((load1m / coreCount) * 100)))
+  const loads = loadavg()
+  const load1m = Math.round((loads[0] ?? 0) * 100) / 100
+  const load5m = Math.round((loads[1] ?? 0) * 100) / 100
+  const load15m = Math.round((loads[2] ?? 0) * 100) / 100
+  const cpuPercent = sampleCpuPercent(load1m, coreCount)
   const toGb = (bytes: number): number => Math.round((bytes / 1024 ** 3) * 10) / 10
-  const notionConnected = await readNotionConnected(runtime)
   const activeWorkers = orgs.reduce((sum, o) => sum + o.runningAgentsCount, 0)
   const firstEngineUrl = orgs[0]?.engineUrl ?? ''
   let address: string | null = null
@@ -91,6 +229,16 @@ export async function buildMachineHealth(
     workerSlotsActive: activeWorkers,
     workerSlotsMax: 5,
     engineOnline: orgs.some((o) => o.online),
-    notionConnected
+    notionConnected,
+    loadAvg1m: load1m,
+    loadAvg5m: load5m,
+    loadAvg15m: load15m,
+    uptimeSeconds: Math.floor(uptime()),
+    diskUsedGb: disk?.usedGb,
+    diskTotalGb: disk?.totalGb,
+    diskFreeGb: disk?.freeGb,
+    swapUsedGb: swap?.usedGb,
+    swapTotalGb: swap?.totalGb,
+    topProcesses
   }
 }

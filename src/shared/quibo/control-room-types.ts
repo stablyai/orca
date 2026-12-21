@@ -76,6 +76,13 @@ export type QuiboOrgSnapshot = {
   syncedAt: string
 }
 
+export type QuiboTopProcess = {
+  pid: number
+  command: string
+  cpuPercent: number
+  memPercent: number
+}
+
 export type QuiboMachineHealth = {
   hostname: string
   address: string | null
@@ -88,6 +95,16 @@ export type QuiboMachineHealth = {
   workerSlotsMax: number
   engineOnline: boolean
   notionConnected: boolean
+  loadAvg1m?: number
+  loadAvg5m?: number
+  loadAvg15m?: number
+  uptimeSeconds?: number
+  diskUsedGb?: number
+  diskTotalGb?: number
+  diskFreeGb?: number
+  swapUsedGb?: number
+  swapTotalGb?: number
+  topProcesses?: QuiboTopProcess[]
 }
 
 export type QuiboActionResult = {

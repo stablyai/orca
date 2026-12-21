@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { QuiboProjectSummary } from '../../../../shared/quibo/control-room-types'
@@ -10,8 +10,8 @@ import { QuiboNeedsYouView } from './QuiboNeedsYouView'
 import { QuiboOrgRail } from './QuiboOrgRail'
 import { QuiboSidebar } from './QuiboSidebar'
 import { QuiboStatusBar } from './QuiboStatusBar'
-import { useNotionTaskList } from '../task-page/notion/use-notion-tasks'
-import type { QuiboSectionId, QuiboSprintCounts } from './quibo-shell-types'
+import { useLhSprintCounts } from './use-lh-sprint-counts'
+import { QUIBO_SHELL_THEME_VARS, type QuiboSectionId } from './quibo-shell-types'
 import { QuiboTasksView } from './QuiboTasksView'
 import { QuiboTopBar } from './QuiboTopBar'
 import { useQuiboShellState } from './use-quibo-shell-state'
@@ -53,6 +53,60 @@ export function QuiboShell({
   const repos = useAppStoreKey('repos')
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeView = useAppStoreKey('activeView')
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage?.getItem('quibo.sidebarCollapsed') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        window.localStorage?.setItem('quibo.sidebarCollapsed', next ? '1' : '0')
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
+  }, [])
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        toggleSidebar()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [toggleSidebar])
+  const lastNonSettingsSectionRef = useRef<QuiboSectionId>('home')
+  const enteredSettingsRef = useRef(false)
+  useEffect(() => {
+    if (state.section !== 'settings') {
+      lastNonSettingsSectionRef.current = state.section
+      enteredSettingsRef.current = false
+    } else if (activeView === 'settings') {
+      enteredSettingsRef.current = true
+    } else if (enteredSettingsRef.current) {
+      enteredSettingsRef.current = false
+      setSection(lastNonSettingsSectionRef.current)
+    }
+  }, [state.section, activeView, setSection])
+  const openSettingsForActiveHost = useCallback(
+    (pane: 'general' | 'accounts' = 'general') => {
+      appStoreActions.openSettingsTarget({ pane, repoId: null, hostScope: state.target })
+      setSection('settings')
+    },
+    [state.target, setSection]
+  )
+  useEffect(() => {
+    if (state.section === 'settings') {
+      appStoreActions.openSettingsTarget({ pane: 'general', repoId: null, hostScope: state.target })
+    }
+  }, [state.target, state.section])
 
   // Build projects & session tabs from the selected computer's repos/worktrees + engine snapshot.
   const hostRepos = useMemo(() => {
@@ -205,110 +259,27 @@ export function QuiboShell({
 
   const runningAgentsCount = Math.max(state.activeOrg?.runningAgentsCount ?? 0, sessionTabs.length)
 
-  const isLearningHeroes = Boolean(state.activeOrg?.name.toLowerCase().includes('learning heroes'))
-  const homeNotion = useNotionTaskList(state.target, null, '')
-  const { loadMore: loadMoreHomeNotion } = homeNotion
-  const reloadHomeNotionRef = useRef(homeNotion.reload)
-  reloadHomeNotionRef.current = homeNotion.reload
-  const notionConnected = Boolean(state.health?.notionConnected)
-  const homeNotionEmpty = homeNotion.tasks.length === 0 && !homeNotion.loading
-  // Re-fetch Sprint counts once Notion connects, and on every shell sync while still empty.
-  useEffect(() => {
-    if (notionConnected && isLearningHeroes && homeNotionEmpty) {
-      reloadHomeNotionRef.current()
-    }
-  }, [notionConnected, isLearningHeroes, homeNotionEmpty, state.lastSyncedAt])
-  useEffect(() => {
-    if (
-      isLearningHeroes &&
-      !homeNotion.unmapped &&
-      !homeNotion.error &&
-      homeNotion.tasks.length > 0 &&
-      homeNotion.tasks.length < 100 &&
-      Boolean(homeNotion.nextCursor) &&
-      !homeNotion.loading &&
-      !homeNotion.loadingMore
-    ) {
-      loadMoreHomeNotion()
-    }
-  }, [
-    isLearningHeroes,
-    homeNotion.unmapped,
-    homeNotion.error,
-    homeNotion.tasks.length,
-    homeNotion.nextCursor,
-    homeNotion.loading,
-    homeNotion.loadingMore,
-    loadMoreHomeNotion
-  ])
-
-  const lhSprintCounts = useMemo<QuiboSprintCounts | null>(() => {
-    if (
-      !isLearningHeroes ||
-      homeNotion.unmapped ||
-      homeNotion.error ||
-      homeNotion.tasks.length === 0
-    ) {
-      return null
-    }
-    let inProgress = 0
-    let review = 0
-    let notStarted = 0
-    let done = 0
-    for (const task of homeNotion.tasks) {
-      if (task.bucket === 'in_progress') {
-        inProgress += 1
-      } else if (task.bucket === 'done') {
-        done += 1
-      } else if (task.status?.toLowerCase().includes('review')) {
-        review += 1
-      } else {
-        notStarted += 1
-      }
-    }
-    return { total: homeNotion.tasks.length, inProgress, review, notStarted, done }
-  }, [isLearningHeroes, homeNotion.unmapped, homeNotion.error, homeNotion.tasks])
+  const lhSprintCounts = useLhSprintCounts(
+    state.target,
+    state.activeOrg?.name,
+    Boolean(state.health?.notionConnected),
+    state.lastSyncedAt
+  )
 
   return (
     <div
       data-quibo-shell=""
       className="dark flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#0b0b0c] text-[#ececef]"
-      style={
-        {
-          '--background': '#0b0b0c',
-          '--foreground': '#ececef',
-          '--card': '#131316',
-          '--card-foreground': '#ececef',
-          '--popover': '#171719',
-          '--popover-foreground': '#ececef',
-          '--muted': '#1c1c20',
-          '--muted-foreground': '#a1a1aa',
-          '--accent': '#222226',
-          '--accent-foreground': '#ececef',
-          '--border': '#232327',
-          '--input': '#232327',
-          '--tab-bar': '#101012',
-          '--tab-active': '#1c1c20',
-          '--tab-inactive': 'transparent',
-          '--tab-active-foreground': '#ececef',
-          '--tab-inactive-foreground': '#6e6e77',
-          '--color-tab-bar': '#101012',
-          '--color-tab-active-foreground': '#ececef',
-          '--color-tab-inactive-foreground': '#6e6e77',
-          '--color-pill-bg': 'transparent',
-          '--color-pill-hover-bg': '#18181b',
-          '--color-pill-active-bg': '#1c1c20',
-          '--color-pill-active-bg-unfocused-group': '#18181b',
-          '--color-pill-active-fg-unfocused-group': '#a1a1aa'
-        } as React.CSSProperties
-      }
+      style={QUIBO_SHELL_THEME_VARS as React.CSSProperties}
     >
       <QuiboTopBar
         computers={state.computers}
         activeComputer={state.activeComputer}
         onSelectComputer={state.selectComputer}
-        onOpenSettings={() => state.setSection('settings')}
+        onOpenSettings={() => openSettingsForActiveHost('general')}
         onOpenSearch={handleOpenSearch}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={toggleSidebar}
         health={state.health}
       />
 
@@ -323,22 +294,24 @@ export function QuiboShell({
             }
           }}
           onAddOrg={() => state.setSection('settings')}
-          onOpenSettings={() => state.setSection('settings')}
+          onOpenSettings={() => openSettingsForActiveHost('general')}
           settingsActive={state.section === 'settings'}
         />
 
-        <QuiboSidebar
-          activeOrg={state.activeOrg}
-          snapshot={state.snapshot}
-          projects={projects}
-          section={state.section}
-          onSelectSection={state.setSection}
-          onSelectProject={handleSelectProject}
-          health={state.health}
-          lastSyncedAt={state.lastSyncedAt}
-          runningSessionsCount={sessionTabs.length}
-          openTasksCount={state.activeOrg?.openTasksCount ?? 0}
-        />
+        {!sidebarCollapsed ? (
+          <QuiboSidebar
+            activeOrg={state.activeOrg}
+            snapshot={state.snapshot}
+            projects={projects}
+            section={state.section}
+            onSelectSection={state.setSection}
+            onSelectProject={handleSelectProject}
+            health={state.health}
+            lastSyncedAt={state.lastSyncedAt}
+            runningSessionsCount={sessionTabs.length}
+            openTasksCount={state.activeOrg?.openTasksCount ?? 0}
+          />
+        ) : null}
 
         <main
           data-workspace-shell-content=""
@@ -420,6 +393,9 @@ export function QuiboShell({
         health={state.health}
         claudeLimits={state.claudeLimits}
         runningAgentsCount={runningAgentsCount}
+        onNavigate={state.setSection}
+        onOpenAccounts={() => openSettingsForActiveHost('accounts')}
+        onRefresh={() => void state.refreshAll()}
       />
     </div>
   )

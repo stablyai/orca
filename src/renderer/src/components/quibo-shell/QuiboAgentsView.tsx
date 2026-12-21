@@ -62,9 +62,12 @@ export function QuiboAgentsView({
     ) ??
     claims[0] ??
     null
+  const activeStatusSet = new Set(['running', 'stopping', 'needs-approval', 'needs-owner'])
   const matchedTicket = matchedClaim
     ? (snapshot?.tickets.find((t) => t.id === matchedClaim.ticketId) ?? null)
-    : (snapshot?.tickets.find((t) => t.status === 'running') ?? snapshot?.tickets[0] ?? null)
+    : sessionTabs.length > 0
+      ? (snapshot?.tickets.find((t) => activeStatusSet.has(t.status)) ?? null)
+      : null
   const stageIdx = stageIndexFor(matchedTicket?.status)
 
   return (

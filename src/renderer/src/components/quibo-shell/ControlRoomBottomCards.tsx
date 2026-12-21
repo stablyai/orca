@@ -194,7 +194,11 @@ export function ControlRoomBottomCards({
         <div className="flex flex-col gap-3">
           <HealthBar
             label="CPU"
-            value={`${health?.cpuPercent ?? 0}%`}
+            value={
+              health?.loadAvg1m !== undefined
+                ? `${health.cpuPercent}% · load ${health.loadAvg1m.toFixed(2)} / ${(health.loadAvg5m ?? 0).toFixed(2)} / ${(health.loadAvg15m ?? 0).toFixed(2)}`
+                : `${health?.cpuPercent ?? 0}%`
+            }
             percent={health?.cpuPercent ?? 0}
           />
           <HealthBar
@@ -206,6 +210,52 @@ export function ControlRoomBottomCards({
             }
             percent={health ? 100 - health.memoryFreePercent : 0}
           />
+          {health &&
+          (health.diskFreeGb !== undefined ||
+            health.swapTotalGb !== undefined ||
+            health.uptimeSeconds !== undefined) ? (
+            <div className="grid grid-cols-3 gap-2 pt-0.5 font-mono text-[11px]">
+              <div className="rounded-md border border-[#1f1f24] bg-[#0f0f12] px-2.5 py-1.5">
+                <div className="text-[10px] tracking-[0.04em] text-[#6e6e77] uppercase">Disk</div>
+                <div className="mt-0.5 font-medium text-[#ececef]">
+                  {health.diskFreeGb !== undefined
+                    ? `${health.diskFreeGb.toFixed(0)} GB free`
+                    : '—'}
+                </div>
+              </div>
+              <div className="rounded-md border border-[#1f1f24] bg-[#0f0f12] px-2.5 py-1.5">
+                <div className="text-[10px] tracking-[0.04em] text-[#6e6e77] uppercase">Swap</div>
+                <div className="mt-0.5 font-medium text-[#ececef]">
+                  {health.swapTotalGb !== undefined
+                    ? `${(health.swapUsedGb ?? 0).toFixed(1)} / ${health.swapTotalGb.toFixed(1)} GB`
+                    : '—'}
+                </div>
+              </div>
+              <div className="rounded-md border border-[#1f1f24] bg-[#0f0f12] px-2.5 py-1.5">
+                <div className="text-[10px] tracking-[0.04em] text-[#6e6e77] uppercase">Uptime</div>
+                <div className="mt-0.5 font-medium text-[#ececef]">
+                  {health.uptimeSeconds !== undefined
+                    ? `${Math.floor(health.uptimeSeconds / 86400)}d ${Math.floor((health.uptimeSeconds % 86400) / 3600)}h`
+                    : '—'}
+                </div>
+              </div>
+            </div>
+          ) : null}
+          {health?.topProcesses && health.topProcesses.length > 0 ? (
+            <div className="border-t border-[#1c1c20] pt-2.5 font-mono text-[11px]">
+              <div className="mb-1 text-[10px] tracking-[0.05em] text-[#6e6e77] uppercase">
+                Top CPU
+              </div>
+              <div className="flex flex-col gap-1">
+                {health.topProcesses.slice(0, 3).map((proc) => (
+                  <div key={proc.pid} className="flex items-center justify-between text-[#a1a1aa]">
+                    <span className="truncate pr-2">{proc.command}</span>
+                    <span className="shrink-0 text-[#ececef]">{proc.cpuPercent.toFixed(1)}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
           {claudeLimits.fiveHourPercent !== null ? (
             <HealthBar
               label="Claude 5h limit"

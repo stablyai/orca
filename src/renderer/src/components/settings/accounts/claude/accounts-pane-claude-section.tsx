@@ -108,12 +108,24 @@ function ClaudeAccounts({
       (account) => account.email.toLowerCase() === systemDefaultEmail.toLowerCase()
     )
   const systemLabel = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
-  const showSystem = match(systemLabel, systemDefaultEmail)
+  const systemDefaultDuplicatesSaved =
+    Boolean(systemDefaultEmail) &&
+    !summary.systemActive &&
+    visibleClaudeAccounts.some(
+      (account) => account.email.toLowerCase() === systemDefaultEmail?.toLowerCase()
+    )
+  const showSystem = !systemDefaultDuplicatesSaved && match(systemLabel, systemDefaultEmail)
+  const hasDistinctSystemAccount =
+    !systemDefaultDuplicatesSaved &&
+    (Boolean(systemDefaultEmail) || summary.systemActive) &&
+    !systemClaudeNeedsSignIn
+  const displayCount =
+    summary.count !== undefined ? summary.count + (hasDistinctSystemAccount ? 1 : 0) : undefined
   return (
     <AccountProvider
       id="accounts-claude"
       name={name}
-      count={summary.count}
+      count={displayCount}
       current={summary.current}
       limits={systemClaudeNeedsSignIn ? null : summary.limits}
       matches={showSystem}
