@@ -175,6 +175,7 @@ export class WriteFlushBarrierOperations {
       drainToStableGeneration: options.drainToStableGeneration,
       fullCheckpoint: options.fullCheckpoint,
       trackedOnly: options.trackedOnly,
+      profileOnly: options.profileOnly,
       requireInitialGenerationDurable: true
     })
   }
@@ -188,7 +189,8 @@ export async function flushCurrentStateAsync(
     drainToStableGeneration = true,
     requireInitialGenerationDurable = false,
     fullCheckpoint = final,
-    trackedOnly = false
+    trackedOnly = false,
+    profileOnly = false
   }: {
     final?: boolean
     signal?: AbortSignal
@@ -196,6 +198,7 @@ export async function flushCurrentStateAsync(
     requireInitialGenerationDurable?: boolean
     fullCheckpoint?: boolean
     trackedOnly?: boolean
+    profileOnly?: boolean
   }
 ): Promise<void> {
   const { runtime, writes } = owner[writeFlushBarrierOperationsContext]
@@ -224,11 +227,13 @@ export async function flushCurrentStateAsync(
             signal
           })
         } finally {
-          await (final
-            ? runtime.activeViewPreference.flushAsync()
-            : runtime.activeViewPreference.flushPendingAsync(signal))
-          // Quit and explicit barriers save the cache now (off main, after any save in flight).
-          if (final || requireInitialGenerationDurable) {
+          if (final || !profileOnly) {
+            await (final
+              ? runtime.activeViewPreference.flushAsync()
+              : runtime.activeViewPreference.flushPendingAsync(signal))
+          }
+          // A profile-only barrier need not drain the independent cache writer.
+          if (final || (requireInitialGenerationDurable && !profileOnly)) {
             // A stalled cache commit must not trip the caller's deadline; it finishes in the background.
             await untilAborted(saveGithubCacheNow(runtime), signal)
           } else {

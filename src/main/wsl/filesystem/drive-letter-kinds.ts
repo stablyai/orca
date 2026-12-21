@@ -151,6 +151,31 @@ export async function classifyDriveLetters(
   })
 }
 
+/** An advisory can learn locality without publishing a mapping to the session or WSL caches.
+ * Keep only the boolean promise, scoped to this consumer, for at most ten seconds per letter. */
+export function createLocalDriveAdvisory(deps: DriveKindDeps = defaultDeps) {
+  const recent = new Map<string, { at: number; local: Promise<boolean> }>()
+  return async (letter: string): Promise<boolean> => {
+    if (!LETTER.test(letter) || letter === 'C') {
+      return false
+    }
+    const at = deps.now()
+    const prior = recent.get(letter)
+    if (prior && at >= prior.at && at - prior.at < 10_000) {
+      return prior.local
+    }
+    const local = deps
+      .run(driveKindsScript([letter]))
+      .then((output) => {
+        const kinds = parseDriveKinds(output ?? '', [letter])
+        return kinds.length === 1 && kinds[0].share === null
+      })
+      .catch(() => false)
+    recent.set(letter, { at, local })
+    return local
+  }
+}
+
 /** When this session last classified `letter`, if it has. */
 export function driveLetterClassifiedAt(letter: string): number | undefined {
   return answers.get(letter.toUpperCase())?.at

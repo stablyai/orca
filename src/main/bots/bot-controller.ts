@@ -222,7 +222,7 @@ export class BotController {
   }
 
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
-  update(botId: string, edit: BotEdit, beforeSave?: () => void): Promise<Bot> {
+  update(botId: string, edit: BotEdit, validateGrant?: () => void): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const stored = requireStoredBot(store, botId)
@@ -252,11 +252,11 @@ export class BotController {
       }
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
       await persistBotRevocation(store, stored, next, updates, this.deps.notifyBotsWritten)
-      if (home.known || pictureChoice) {
+      // A standalone grant changes only the profile. Never publish Home files before it is accepted.
+      if (!validateGrant && (home.known || pictureChoice)) {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
       }
-      // The catalog may have changed while the home files were written.
-      beforeSave?.()
+      validateGrant?.()
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }

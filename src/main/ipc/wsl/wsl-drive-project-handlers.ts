@@ -22,15 +22,16 @@ import {
 } from '../../wsl/filesystem/wsl-drive-project-windows-git'
 import {
   classifyDriveLetters,
-  driveLetterClassifiedAt,
+  createLocalDriveAdvisory,
   settledDriveLetterKinds
 } from '../../wsl/filesystem/drive-letter-kinds'
 import { driveLetterToLookUp } from '../../wsl/filesystem/wsl-drive-project-drive-locality'
 import {
+  agentsMdBinding,
+  agentsMdEligibility,
   BotProjectAgentsMdSchema,
   matchesAgentsMdBinding
 } from '../../../shared/bots/bot-project-agents-md'
-import { currentAgentsMdBinding } from '../../bots/bot-project-session-context'
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
 import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
@@ -49,6 +50,7 @@ export function registerWslDriveProjectHandlers(
   }
   registerWslDriveUncConversionHandlers(store, runtime, ipc)
   registerWindowsTargetHandlers(store, ipc)
+  const localDrive = createLocalDriveAdvisory()
   // Settings needs one bit for this bot's current eligible checkout. Never expose a share or
   // let the caller select a drive. Grants and reads still ask independently for fresh evidence.
   ipc.handle('wslDriveProject:botDriveLocal', async (_event, botId: unknown, input: unknown) => {
@@ -60,27 +62,32 @@ export function registerWslDriveProjectHandlers(
       return false
     }
     const binding = parsed.data
-    const eligible = () => {
-      const bot = store.getBots().find((entry) => entry.id === botId)
-      return bot && matchesAgentsMdBinding(binding, currentAgentsMdBinding(bot, store))
-    }
     const letter = driveLetterToLookUp(binding.path)
-    if (!letter || !eligible()) {
+    if (!letter) {
       return false
     }
-    // The host classifier coalesces pending requests and caches even unknown results.
-    const maxAgeMs = 10_000
-    const answers = await classifyDriveLetters([letter], undefined, maxAgeMs)
-    const at = driveLetterClassifiedAt(letter)
-    const now = Date.now()
-    return (
-      at !== undefined &&
-      at <= now &&
-      now - at < maxAgeMs &&
-      answers.some((row) => row.letter === letter && row.share === null) &&
-      runtime.bots.enabled() &&
-      !!eligible()
-    )
+    const eligible = () => {
+      // The normal WSL access gate can schedule a global refresh. A hint must only observe it.
+      const bot = store.getBots().find((entry) => entry.id === botId)
+      if (bot?.projectId !== binding.projectId || isWslMappedDriveLastKnownInWsl(letter)) {
+        return false
+      }
+      const repo = agentsMdEligibility(
+        binding.projectId,
+        store.getProjects(),
+        store.getRepos(),
+        store.getProjectHostSetups(),
+        store.getSettings().agentWorkspaceTrustEnabled
+      )
+      return (
+        typeof repo !== 'string' &&
+        matchesAgentsMdBinding(binding, agentsMdBinding(binding.projectId, repo))
+      )
+    }
+    if (!eligible()) {
+      return false
+    }
+    return (await localDrive(letter)) && runtime.bots.enabled() && !!eligible()
   })
   ipc.handle('wslDriveProject:preview', async (_event, projectId: unknown, target: unknown) => {
     const parsedTarget = readTarget(target)

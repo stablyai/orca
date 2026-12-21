@@ -80,7 +80,11 @@ export async function persistBotRevocation(
     if (!store.flushPendingOrThrowAsync) {
       throw new Error('runtime_unavailable')
     }
-    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    await store.flushPendingOrThrowAsync({
+      drainToStableGeneration: false,
+      trackedOnly: true,
+      profileOnly: true
+    })
   } catch (error) {
     // A failed rebind must stay off and a retry must still cross the barrier.
     if (revoked.loadProjectAgentsMd === undefined) {

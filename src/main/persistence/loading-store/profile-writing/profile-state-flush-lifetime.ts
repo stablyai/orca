@@ -38,4 +38,6 @@ export type PendingProfileStateFlushOptions = {
   fullCheckpoint?: boolean
   /** Skip complete-profile escalation when the caller only mutated state through tracked store methods. */
   trackedOnly?: boolean
+  /** Wait for the profile generation only. Leave independent view and cache saves on their own schedules. */
+  profileOnly?: boolean
 }
