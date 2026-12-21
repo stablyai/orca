@@ -73,6 +73,33 @@ function createCommitRefs(editor: Editor, source: string) {
   return refs
 }
 
+it('changes only the second checklist marker in one row of a large table', () => {
+  const rows = Array.from(
+    { length: 1500 },
+    (_, i) => `| ${i} | Settings -> my_exports | https://example.com/guide | [ ] | [ ] |`
+  )
+  const source = ['| id | step | guide | Mac | Linux |', '|---|---|---|---|---|', ...rows, ''].join(
+    '\n'
+  )
+  const editor = createEditor(source)
+  try {
+    const refs = createCommitRefs(editor, source)
+    let marker = 0
+    let position = -1
+    editor.state.doc.descendants((node, offset) => {
+      if (node.isText && node.text === '[ ]' && marker++ === 750 * 2 + 1) {
+        position = offset + 1
+      }
+      return position === -1
+    })
+    editor.view.dispatch(editor.state.tr.insertText('x', position, position + 1))
+    const expected = source.replace(rows[750], rows[750].replace('[ ] | [ ]', '[ ] | [x]'))
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(expected)
+  } finally {
+    editor.destroy()
+  }
+})
+
 const MULTILINE_HTML = ['<div align="center">', '  <strong>Centered</strong>', '</div>', '']
 
 it('parses and serializes CRLF multi-line HTML like LF', () => {
