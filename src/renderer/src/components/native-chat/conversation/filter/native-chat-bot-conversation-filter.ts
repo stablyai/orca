@@ -183,13 +183,26 @@ export function nativeChatMyConversationSlots(
     if (openerAt === -1) {
       return
     }
-    if (slot.turnKey !== undefined) {
-      coordinationTurns.add(slot.turnKey)
-    }
-    // A fold can start in an earlier turn and hold a later turn's mail opener. Only a member whose
-    // own turn differs from the fold's opens that turn; mail folded within the fold's own turn does
-    // not make the next turn coordination.
+    // A fold can start in an earlier turn and hold a later turn's mail opener. Each opener marks its
+    // own turn: the fold's turn only when the fold's own message or a member from that turn opens
+    // coordination, so a later turn's mail folded behind a worker start does not hide the earlier
+    // turn. Mail folded within the fold's own turn does not make the next turn coordination.
     const updates = slot.updates ?? []
+    if (slot.turnKey !== undefined) {
+      const headOpens =
+        slot.updateTurnKeys === undefined ||
+        opensCoordination(slot.message) ||
+        updates.some(
+          (member, memberIndex) =>
+            opensCoordination(member) &&
+            (slot.updateTurnKeys?.[memberIndex] === undefined ||
+              slot.updateTurnKeys?.[memberIndex] === slot.turnKey)
+        ) ||
+        [...(slot.itemNotes ?? []), ...(slot.workRun ?? [])].some(opensCoordination)
+      if (headOpens) {
+        coordinationTurns.add(slot.turnKey)
+      }
+    }
     updates.forEach((member, memberIndex) => {
       const memberTurn = slot.updateTurnKeys?.[memberIndex]
       if (

@@ -256,6 +256,29 @@ describe('nativeChatMyConversationSlots', () => {
     expect(ids(started.slots)).toContain('t1')
   })
 
+  it("keeps a provider-opened turn's tool when a later turn's mail folds behind its worker start", () => {
+    const tool = (id: string): NativeChatMessage =>
+      row(id, 'assistant', '', {
+        blocks: [{ type: 'tool-call', name: 'Bash', input: { command: 'ls' } }]
+      })
+    const slots = build(
+      [
+        row('p1', 'user', 'Hi'),
+        tool('t1'),
+        row('s1', 'assistant', '', { agentStart: true }),
+        mail('m2'),
+        row('a2', 'assistant', 'Working on it.')
+      ],
+      ['p1', 'c', 'c', 'm2', 'm2']
+    )
+    const fold = slots.find((slot) => slot.kind === 'message' && slot.updates !== undefined)
+    expect(fold?.kind === 'message' && fold.updateTurnKeys).toEqual(['c', 'm2'])
+    const result = nativeChatMyConversationSlots(slots)
+    expect(result.hiddenTurnKeys.has('c')).toBe(false)
+    expect(result.hiddenTurnKeys.has('m2')).toBe(true)
+    expect(ids(result.slots)).toContain('t1')
+  })
+
   it("keeps a failed worker's report in a hidden turn and inside a person's turn", () => {
     const report = mail('m9', 'Relay', 'd-fail')
     const hiddenTurn = build(
