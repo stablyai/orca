@@ -115,9 +115,9 @@ function createPushAttempt(
   readNaming: () => RemoteRuntimeHostChatNaming,
   state: RemoteRuntimeHostChatNamingPushState,
   resuming = false
-): () => Promise<void> {
-  return async () => {
-    if (state.isCurrent?.() === false) {
+): (isLatest?: () => boolean) => Promise<void> {
+  return async (isLatest) => {
+    if (state.isCurrent?.() === false || isLatest?.() === false) {
       return
     }
     if (push.isReadyPairing && !(await push.isReadyPairing())) {
@@ -206,6 +206,13 @@ function createPushAttempt(
       throw error
     }
     if (state.isCurrent?.() === false) {
+      return
+    }
+    if (isLatest?.() === false) {
+      if (hostStateMatches(state, push.environmentId, stagedPending)) {
+        restoreHostState(state, push.environmentId, beforePending)
+        await state.persist?.()
+      }
       return
     }
     let response: RuntimeRpcResponse<unknown>

@@ -533,6 +533,32 @@ describe('chat naming push recovery and pairing binding', () => {
     expect(durable).toEqual({ a: { snapshot: true } })
   })
 
+  it('sends only the newer value when a push is superseded during its intent flush', async () => {
+    const state = createRemoteRuntimeHostChatNamingPushState()
+    const sent: boolean[] = []
+    let newer: Promise<void> | undefined
+    const push = {
+      environmentId: 'superseded',
+      hostSupports: async () => 'supported' as const,
+      readHostNaming: async () => sent.at(-1) ?? false,
+      call: async (_method: string, params: unknown) => {
+        sent.push(namingTarget(params))
+        return { id: 'push', ok: true as const, result: {}, _meta: { runtimeId: 'superseded' } }
+      }
+    }
+    state.persist = async () => {
+      newer ??= pushRemoteRuntimeHostChatNaming(
+        push,
+        () => ({ antigravityChatNaming: false }),
+        [],
+        state
+      )
+    }
+    await pushRemoteRuntimeHostChatNaming(push, () => ({ antigravityChatNaming: true }), [], state)
+    await newer
+    expect(sent).toEqual([false])
+  })
+
   it('keeps the original paused intent when an automatic replacement cannot be saved', async () => {
     const journal = {
       host: { snapshot: false, pending: true, uncertain: true, pairingRevision: 3 }
