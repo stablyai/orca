@@ -72,7 +72,7 @@ const statuses = [
   status('community', 'working', 1, 'I’ll check the current time')
 ]
 
-const sidebar = (width: number, foldersOn = true) =>
+const sidebar = (width: number, foldersOn = true, menuOpen = false) =>
   defineFixture({
     width,
     store: {
@@ -107,9 +107,19 @@ const sidebar = (width: number, foldersOn = true) =>
           <SidebarBotsSection onOpenBot={() => {}} />
         </div>
       </ConfirmationDialogProvider>
-    )
+    ),
+    interact: () => {
+      if (menuOpen) {
+        document
+          .querySelector<HTMLElement>('[data-bot-folder-header] [aria-haspopup="menu"]')
+          ?.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 0 })
+          )
+      }
+    }
   })
 
 export const grouped = sidebar(240)
 export const groupedWide = sidebar(320)
+export const groupedMenuOpen = sidebar(240, true, true)
 export const ungrouped = sidebar(240, false)

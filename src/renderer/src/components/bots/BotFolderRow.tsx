@@ -2,7 +2,9 @@ import { useContext, type PointerEventHandler } from 'react'
 import {
   ArrowDown,
   ArrowUp,
+  Bot,
   ChevronDown,
+  CircleHelp,
   Ellipsis,
   Palette,
   Pencil,
@@ -10,7 +12,6 @@ import {
   Trash2
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -83,14 +84,25 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   )
 }
 
-function FolderSize({
-  members,
-  compact = false
-}: {
-  members: Entry[]
-  /** At the narrowest widths the words give way, never the digits; the full text stays readable to assistive tech. */
-  compact?: boolean
-}) {
+/** Splits a translated count at its number, so words can clip while the digits cannot. */
+function countParts(text: string, count: number): [string, string] {
+  const token = String(count)
+  const at = text.indexOf(token)
+  return at === -1 ? [text, ''] : [text.slice(0, at), text.slice(at + token.length)]
+}
+
+function CountWords({ text, count }: { text: string; count: number }) {
+  const [before, after] = countParts(text, count)
+  return (
+    <>
+      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{before}</span>
+      <span className="shrink-0 tabular-nums">{count}</span>
+      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{after}</span>
+    </>
+  )
+}
+
+function FolderSize({ members, compact = false }: { members: Entry[]; compact?: boolean }) {
   const count = members.length
   const t = useTranslate()
   const text = members.some((entry) => entry.kind === 'group')
@@ -101,9 +113,12 @@ function FolderSize({
   }
   return (
     <>
-      <span className="min-w-0 truncate @max-[7rem]:sr-only">{text}</span>
-      <span aria-hidden className="hidden shrink-0 tabular-nums @max-[7rem]:inline">
-        {count}
+      <span className="flex min-w-0 @max-[11rem]:sr-only">
+        <CountWords text={text} count={count} />
+      </span>
+      <span aria-hidden className="hidden shrink-0 items-center gap-1 @max-[11rem]:inline-flex">
+        <Bot className="size-2.5" />
+        <span className="tabular-nums">{count}</span>
       </span>
     </>
   )
@@ -131,25 +146,23 @@ function FoldedLine({
     <>
       <FolderSize members={members} compact={count > 0} />
       {count > 0 && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              aria-label={attention}
-              className="flex shrink-0 cursor-pointer items-center rounded-full bg-status-warning px-1.5 text-3xs leading-4 font-semibold text-black tabular-nums outline-none hover:bg-status-warning/90 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-              onClick={(event) => {
-                event.stopPropagation()
-                onReview(waiting())
-              }}
-            >
-              <span className="truncate @max-[7rem]:hidden">{attention}</span>
-              <span aria-hidden className="hidden @max-[7rem]:inline">
-                {count}
-              </span>
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{attention}</TooltipContent>
-        </Tooltip>
+        <button
+          type="button"
+          aria-label={attention}
+          className="flex shrink-0 cursor-pointer items-center rounded-full bg-status-warning px-1 text-3xs leading-4 font-semibold text-black outline-none hover:bg-status-warning/90 focus-visible:ring-[3px] focus-visible:ring-ring/50 @min-[11rem]:px-1.5"
+          onClick={(event) => {
+            event.stopPropagation()
+            onReview(waiting())
+          }}
+        >
+          <span className="flex min-w-0 @max-[11rem]:sr-only">
+            <CountWords text={attention} count={count} />
+          </span>
+          <span aria-hidden className="hidden items-center gap-1 @max-[11rem]:inline-flex">
+            <CircleHelp className="size-2.5" />
+            <span className="tabular-nums">{count}</span>
+          </span>
+        </button>
       )}
     </>
   )
@@ -231,7 +244,7 @@ export function BotFolderRow({
                 {folder.name}
                 {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}
               </button>
-              <div className="@container flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
+              <div className="@container flex min-w-0 items-center gap-1 text-xs leading-4 text-muted-foreground @min-[11rem]:gap-1.5">
                 {folder.folded ? (
                   <FoldedLine members={members} permissions={permissions} onReview={onReview} />
                 ) : (
