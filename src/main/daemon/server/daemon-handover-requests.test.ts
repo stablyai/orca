@@ -1,3 +1,4 @@
+// @orca-isolated-worker -- relaySpawn installs a process-wide ownership journal dir in a temp dir.
 import { execFileSync } from 'node:child_process'
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
