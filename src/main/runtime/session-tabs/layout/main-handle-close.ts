@@ -27,7 +27,7 @@ export type MainHandleCloseHost = {
   ) => RuntimeTerminalClose
 }
 
-/** Close the handle's pane or whole/last-pane tab in main layout; null falls back for unowned workspaces or paneless pane closes. */
+/** Close the handle's pane or whole/last-pane tab in main layout; null falls back for unowned workspaces or live paneless PTYs. */
 export async function closeMainOwnedPaneByHandle(
   host: MainHandleCloseHost,
   handle: string,
@@ -69,17 +69,20 @@ export async function closeMainOwnedPaneByHandle(
       )
     : null
   if (!pane || !close) {
-    // A terminal in no pane of main's layout has no tab to close; a pane close still stops it.
-    if (wholeTab || !target.ptyId) {
+    // A terminal in no pane of main's layout has no tab to close, but a live PTY still falls back to stop (#18191).
+    if (!target.ptyId) {
       throw new Error('terminal_handle_stale')
     }
     return null
   }
-  // A pane a concurrent close already took is a stale handle.
+  // A pane a concurrent close already took is stale unless its live PTY survived without a pane.
   if (close.outcome === 'gone') {
+    surfaces.republish()
+    if (target.ptyId && host.livePty()) {
+      return null
+    }
     throw new Error('terminal_handle_stale')
   }
-  return wholeTab
-    ? { handle, tabId: pane.tabId, closeMode: 'tab', ptyKilled: false }
-    : host.describe(handle, pane.tabId, target.ptyId, close.addressedStop)
+  const described = host.describe(handle, pane.tabId, target.ptyId, close.addressedStop)
+  return wholeTab ? { ...described, closeMode: 'tab' } : described
 }
