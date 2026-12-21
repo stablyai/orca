@@ -5,6 +5,7 @@ import { type BotListReceipt, freshBotLists, unknownBotLists } from './bot-turn-
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 import {
   botMemoryKnown,
+  botMemoryRecoveryText,
   botMemoryTopicsKey,
   botMemoryTopicsUpdateText,
   botMemoryUpdateText,
@@ -165,13 +166,17 @@ export function botTurnHomeUpdate(
 ) {
   const soul = fingerprint(files.soul)
   const memory = fingerprint(files.memory)
+  const hadMemory = entry.memory ?? entry.lastHad.memory
   const memoryNow =
-    memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
+    memory === entry.memory
+      ? null
+      : hadMemory === null || memory === hadMemory
+        ? botMemoryRecoveryText(null, files.memory)
+        : botMemoryUpdateText(entry.memoryText, files.memory)
   const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
   const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul, personTurn) : null
   // The row names only a file that differs from what the chat last had, not a resume's resend.
   const hadSoul = entry.soul ?? entry.lastHad.soul
-  const hadMemory = entry.memory ?? entry.lastHad.memory
   const changed: BotContextChange[] = [
     ...(soul !== hadSoul ? ['soul' as const] : []),
     ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
