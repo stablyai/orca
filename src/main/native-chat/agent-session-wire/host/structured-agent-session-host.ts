@@ -262,6 +262,7 @@ export class StructuredAgentSessionHost {
   queuedMessageSend = this.queued.queuedMessageSend
   queuedMessagesSendAll = this.queued.queuedMessagesSendAll
   queuedMessageDelete = this.queued.queuedMessageDelete
+  withdrawQueuedAutomationRuns = this.queued.withdrawQueuedAutomationRuns
   queuedMessageMove = this.queued.queuedMessageMove
   queuedMessagesResume = this.queued.queuedMessagesResume
   queuedMessageUpdate = this.queued.queuedMessageUpdate

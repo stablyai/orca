@@ -12,6 +12,7 @@ import {
   resumeStructuredAgentQueue,
   sendQueuedStructuredAgentMessage
 } from './structured-agent-session-queued-mutations'
+import { withdrawQueuedAutomationRunCards } from './structured-agent-session-queued-automation-withdrawal'
 import {
   captureQueuedLiveSelection,
   sendAllQueuedStructuredAgentMessages
@@ -178,6 +179,11 @@ export function wireStructuredAgentSessionQueuedMessages(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof deleteQueuedStructuredAgentMessage>[2]
     ) => deleteQueuedStructuredAgentMessage(context(), caller, params),
+    withdrawQueuedAutomationRuns: (
+      sessionId: string,
+      automationId: string,
+      runMessageIds?: ReadonlySet<string>
+    ) => withdrawQueuedAutomationRunCards(context(), sessionId, automationId, runMessageIds),
     queuedMessageMove: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof moveQueuedStructuredAgentMessage>[2]

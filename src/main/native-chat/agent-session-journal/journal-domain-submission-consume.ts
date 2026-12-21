@@ -40,7 +40,8 @@ type JournalDomainQueueSelection = {
   /** False keeps mail out of a running turn, as for a person's card queued without steering. */
   mailJoinsTurn?: boolean
   /** Model-step queue boundary while background work keeps the prompt open: `'drain'` drains
-   *  a person's queued non-command follow-ups in order; `'hold'` keeps later mail behind them. */
+   *  a person's queued non-command follow-ups and chat-targeting automation runs in order;
+   *  `'hold'` keeps later mail behind them. */
   queueBoundary?: 'drain' | 'hold'
   /** Switching is released: the chat's agent, and whether it owes work, asked only once a card
    *  picked for another agent comes up. While it owes work that card waits unclaimed, and only
@@ -165,10 +166,11 @@ export function nextJournalDomainQueueCard(
         pastQueueBarrier = true
         continue
       }
-      // Only a person's queued follow-up drains mid-turn; tasks and automation turns wait for turn end.
+      // A person's queued follow-up or a chat-targeting automation run drains at a settled
+      // model-step boundary; tasks and other unattended turns wait for turn end.
       const boundaryEligible =
-        journalDomainAdmittedPersonal(card) &&
-        card.body.origin !== 'automation-run' &&
+        (journalDomainAdmittedPersonal(card) ||
+          (card.body.origin === 'automation-run' && card.body.from === undefined)) &&
         !selection.mailOnly &&
         !card.body.command &&
         !pastQueueBarrier &&

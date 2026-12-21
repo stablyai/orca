@@ -196,7 +196,22 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
   ): Promise<{ removed: boolean; id: string }> {
     return this.withAutomationProbePriority(() => {
       const selector = this.automationChangeSelector(id)
-      return this.automation.delete(id, expectedOwner).then((result) => {
+      const automation = this.store?.listAutomations?.().find((entry) => entry.id === id)
+      const runs = automation?.bot ? (this.store?.listAutomationRuns?.(id) ?? []) : []
+      const bots = automation?.bot
+        ? (this.store?.getBotsIncludingPending?.() ?? this.store?.getBots?.() ?? [])
+        : []
+      return this.automation.delete(id, expectedOwner).then(async (result) => {
+        if (result.removed && automation?.bot) {
+          const { captureDeletedAutomationQueueTargets, withdrawDeletedAutomationQueuedCards } =
+            await import('../../../automations/deleted-automation-queued-cards')
+          const targets = captureDeletedAutomationQueueTargets({ automation, runs, bots })
+          if (targets) {
+            await withdrawDeletedAutomationQueuedCards(id, targets, {
+              ensureHost: () => this.ensureStructuredAgentSessionHost()
+            })
+          }
+        }
         this.publishAutomationDefinitionChange(selector, selector)
         return result
       })
