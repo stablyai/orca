@@ -4,8 +4,11 @@ import { dirname, join, win32 } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as Os from 'node:os'
 
-// A cmd-safe drive-letter scripts dir on every host, so repairs take the caret cmd.exe form.
-const home = vi.hoisted(() => ({ dir: '', scriptsDir: 'C:\\Users\\alice\\.orca\\agent-hooks' }))
+// A cmd-safe drive-letter scripts dir that never exists on any host, so repairs take the caret cmd.exe form.
+const home = vi.hoisted(() => ({
+  dir: '',
+  scriptsDir: `C:\\orca-test-orphan-${process.pid}\\.orca\\agent-hooks`
+}))
 vi.mock('node:os', async (original) => {
   const os = await original<typeof Os>()
   return { ...os, homedir: () => home.dir }
@@ -39,7 +42,9 @@ afterEach(() => {
 
 it('repairs orphaned args-split PowerShell and cmd.exe Windows entries when scripts are missing, while leaving guarded, foreign, and custom-arg entries untouched', async () => {
   const platform = process.platform
+  const prevSystemRoot = process.env.SystemRoot
   Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+  process.env.SystemRoot = 'C:\\Windows'
   try {
     const service = new AntigravityHookService()
     const legacyReadToEnd = wrapWindowsHookCommand(
@@ -119,6 +124,11 @@ it('repairs orphaned args-split PowerShell and cmd.exe Windows entries when scri
     await service.refreshManagedScripts()
     expect(readFileSync(configPath(), 'utf8')).toBe(repairedRaw)
   } finally {
+    if (prevSystemRoot === undefined) {
+      delete process.env.SystemRoot
+    } else {
+      process.env.SystemRoot = prevSystemRoot
+    }
     Object.defineProperty(process, 'platform', { configurable: true, value: platform })
   }
 })

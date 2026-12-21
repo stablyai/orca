@@ -287,7 +287,9 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     ).toBe(false)
 
     const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+    const prevSystemRoot = process.env.SystemRoot
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    process.env.SystemRoot = 'C:\\Windows'
     try {
       const jcodeCmd = getJcodeManagedCommand('C:\\Users\\dev\\.orca\\agent-hooks\\jcode-hook.cmd')
       expect(createManagedCommandMatcher('jcode-hook.cmd')(jcodeCmd)).toBe(true)
@@ -307,6 +309,11 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       ).toBe(true)
       expect(mSt(stA) && mSt(stS)).toBe(true)
     } finally {
+      if (prevSystemRoot === undefined) {
+        delete process.env.SystemRoot
+      } else {
+        process.env.SystemRoot = prevSystemRoot
+      }
       if (hostPlatform) {
         Object.defineProperty(process, 'platform', hostPlatform)
       }
