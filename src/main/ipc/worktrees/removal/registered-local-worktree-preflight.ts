@@ -50,6 +50,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
 }): Promise<{
   refreshed: GitWorktreeInfo
   guard: AcceptedCheckoutGuard
+  verifyBeforeDelete: () => Promise<void>
   markerMissing: boolean
   removeLinkedPaths: () => Promise<void>
 } | null> {
@@ -99,22 +100,39 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     ? []
     : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)
   const markerMissing = await nativeWindowsMarkerMissing(canonicalWorktreePath, localOptions)
-  await assertRegisteredLocalWorktreePreflight(
-    repo.path,
-    canonicalWorktreePath,
-    refreshed,
-    force,
-    localOptions,
-    hasLocalOptions,
-    ignoredLinkedPaths,
-    markerMissing,
-    guard.markerOptions,
-    args.discardSubmoduleWork ?? false
-  )
+  const preflight = () =>
+    assertRegisteredLocalWorktreePreflight(
+      repo.path,
+      canonicalWorktreePath,
+      refreshed,
+      force,
+      localOptions,
+      hasLocalOptions,
+      ignoredLinkedPaths,
+      markerMissing,
+      guard.markerOptions,
+      args.discardSubmoduleWork ?? false
+    )
+  try {
+    await preflight()
+  } catch (error) {
+    if (error instanceof CheckoutIdentityRefusal) {
+      throw error
+    }
+    throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
+  }
   return {
     refreshed,
     guard,
     markerMissing,
+    verifyBeforeDelete: async () => {
+      await guard.verify()
+      // A terminal may have written submodule work while stopping or waiting for the delete slot.
+      if (force && !args.discardSubmoduleWork) {
+        await preflight()
+        await guard.verify()
+      }
+    },
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(
         canonicalWorktreePath,
@@ -175,11 +193,8 @@ export async function assertRegisteredLocalWorktreePreflight(
     }
   } catch (error) {
     // A refusal names the path, which may itself contain text the orphan classifier matches.
-    if (error instanceof CheckoutIdentityRefusal) {
+    if (error instanceof CheckoutIdentityRefusal || !isOrphanCompatiblePreflightError(error)) {
       throw error
-    }
-    if (!isOrphanCompatiblePreflightError(error)) {
-      throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
     }
     // Git may discover orphaning after preflight; recursive fallback still requires strict PTY teardown.
   }

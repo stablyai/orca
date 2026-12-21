@@ -241,7 +241,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         refreshed,
         gate,
         stopSignal,
-        guard.verify,
+        prepared.verifyBeforeDelete,
         guard.markerOptions
       )
     if (!background) {

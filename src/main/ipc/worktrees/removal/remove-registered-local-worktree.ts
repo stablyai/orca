@@ -177,7 +177,7 @@ export async function removeRegisteredLocalWorktree(
             ...localWorktreeGitOptions,
             ...guard.markerOptions,
             checkoutDeleteSignal,
-            beforeCheckoutDelete: guard.verify
+            beforeCheckoutDelete: prepared.verifyBeforeDelete
           }
           removalResult = preserveBranchHeadFallback(
             await withWorktreeRemoveStageSpan('git_remove', 'local', async () =>
