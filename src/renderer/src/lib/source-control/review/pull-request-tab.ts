@@ -261,6 +261,7 @@ export function openPullRequestTab(
       relativePath: label,
       worktreeId,
       runtimeEnvironmentId: scope.route.runtimeEnvironmentId,
+      sourceControlOwnerHostId: scope.route.executionHostId ?? undefined,
       language: 'plaintext',
       operationProvenance: {
         generation: captureWorktreeOperationGenerationSnapshot(scope.route),

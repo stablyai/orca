@@ -195,7 +195,15 @@ export function buildHydratedEditorSessionState(
       }
       const ownerWorktreeId = pullRequestTabWorktreeId(tab.entityId, worktreeId)
       usedOpenFileIds.add(tab.entityId)
-      openFiles.push(buildRestoredPullRequestOpenFile(tab.entityId, ownerWorktreeId, tab.label))
+      openFiles.push(
+        buildRestoredPullRequestOpenFile(
+          tab.entityId,
+          ownerWorktreeId,
+          tab.label,
+          tab.sourceControlOwnerHostId ??
+            (ownerWorktreeId === worktreeId ? tab.executionHostId : undefined)
+        )
+      )
     }
   }
 
