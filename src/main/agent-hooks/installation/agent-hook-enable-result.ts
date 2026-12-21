@@ -48,14 +48,8 @@ export async function setAgentHookRow(store: HookStore, args: unknown): Promise<
   if (!agent || typeof enabled !== 'boolean' || !readAgentHookAdmission(store.getSettings())) {
     throw new Error('Invalid agent hook row')
   }
-  // Turning off an agent that is already off removes hooks still on disk, such as a removal failed before a restart.
-  const alreadyOff = !enabled && !isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
-  const leftover =
-    alreadyOff &&
-    (await getManagedAgentHookStatuses([agent])).some((status) => status.managedHooksPresent)
-  // The read yields, so the save rechecks the choice as it lands and never reverses a newer turn-on.
-  const retry = field(args, 'retry') === true || alreadyOff
+  const retry = field(args, 'retry') === true
   await (
-    await saveAgentHookEdit(store, {}, { agent, enabled, retry, leftover })
+    await saveAgentHookEdit(store, {}, { agent, enabled, retry })
   ).hookResult
 }

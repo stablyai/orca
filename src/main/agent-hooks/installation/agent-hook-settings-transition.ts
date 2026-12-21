@@ -23,6 +23,7 @@ import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windo
 import { hermesLaunchNeedsPlugin } from '../../hermes/hermes-arguments-profile'
 import {
   applyAgentStatusHooksEnabled,
+  getManagedAgentHookStatuses,
   installManagedAgentHooks,
   removeManagedAgentHooks
 } from './managed-agent-hook-controls'
@@ -35,13 +36,12 @@ type RowCommand = {
   agent: AgentHookWriteTarget
   enabled: boolean
   retry?: boolean
-  /** Its hooks are on disk though it is off, so turning it off removes them again. */
-  leftover?: boolean
 }
 type HookChange = {
   patch: Partial<GlobalSettings>
   targets: AgentHookWriteTarget[]
   remove?: boolean
+  checkLeftover?: AgentHookWriteTarget
 }
 
 export function agentHookTransition(
@@ -101,13 +101,15 @@ export function agentHookTransition(
     if (row.enabled) {
       return { patch: {}, targets }
     }
-    // A failed turn-off left its hooks on disk, so turning it off again retries the removal.
-    if (failed.has(row.agent) || row.leftover) {
+    if (failed.has(row.agent)) {
       return { patch: {}, targets, remove: true }
     }
-    return enabled || selected.length
-      ? unchanged
-      : { patch: agentHookMasterPatch(admission, false), targets: [] }
+    return {
+      patch: enabled || selected.length ? {} : agentHookMasterPatch(admission, false),
+      targets,
+      remove: true,
+      checkLeftover: row.agent
+    }
   }
   const selectedHookIds = remove
     ? selected.filter((agent) => agent !== row.agent)
@@ -152,6 +154,16 @@ export function prepareAgentHookEdit(
     source: 'runtime' | 'desktop'
   ) {
     const agents = change.targets.filter(isAgentHookTarget)
+    if (change.checkLeftover) {
+      // A newer turn-on can commit while we check for hooks left behind after a restart.
+      const [status] = await getManagedAgentHookStatuses([change.checkLeftover])
+      if (
+        !status?.managedHooksPresent ||
+        isAgentStatusHooksEnabledForAgent(store.getSettings(), change.checkLeftover)
+      ) {
+        return []
+      }
+    }
     if (change.remove) {
       return agents.length
         ? removeManagedAgentHooks({

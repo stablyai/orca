@@ -102,12 +102,27 @@ describe('setAgentHookRow', () => {
     expect(saved().agentHookAdmission).toMatchObject({ selectedHookIds: [] })
   })
 
-  it('never lets an older turn-off of an off agent undo a turn-on saved while it read the disk', async () => {
-    const { store, saved } = profile(admitted(['pi']))
+  it('applies opposite row edits in order even when reading leftover hooks takes time', async ({
+    onTestFinished
+  }) => {
+    const first = profile(admitted(['pi']))
+    const started = Promise.withResolvers<void>()
     const read = Promise.withResolvers<AgentHookInstallStatus[]>()
-    vi.mocked(getManagedAgentHookStatuses).mockReturnValueOnce(read.promise)
-    const off = setAgentHookRow(store, { agent: 'codex', enabled: false })
-    await setAgentHookRow(store, { agent: 'codex', enabled: true })
+    vi.mocked(getManagedAgentHookStatuses).mockImplementationOnce(() => {
+      started.resolve()
+      return read.promise
+    })
+    onTestFinished(() => {
+      vi.mocked(removeManagedAgentHooks).mockReset()
+    })
+    let present = true
+    vi.mocked(removeManagedAgentHooks).mockImplementationOnce(async () => {
+      present = false
+      return []
+    })
+    const off = setAgentHookRow(first.store, { agent: 'codex', enabled: false })
+    await started.promise
+    await setAgentHookRow(first.store, { agent: 'codex', enabled: true })
     read.resolve([
       {
         agent: 'codex',
@@ -118,7 +133,16 @@ describe('setAgentHookRow', () => {
       }
     ])
     await off
-    expect(saved().agentHookAdmission).toMatchObject({ selectedHookIds: ['pi', 'codex'] })
+    expect(first.saved().agentHookAdmission).toMatchObject({ selectedHookIds: ['pi', 'codex'] })
+    expect(present).toBe(true)
+
+    const second = profile(admitted(['pi']))
+    await Promise.all([
+      setAgentHookRow(second.store, { agent: 'codex', enabled: true }),
+      setAgentHookRow(second.store, { agent: 'codex', enabled: false })
+    ])
+    expect(second.saved().agentHookAdmission).toMatchObject({ selectedHookIds: ['pi'] })
+    expect(present).toBe(false)
   })
 })
 
