@@ -121,9 +121,10 @@ describe('captureLinuxPackageArtifact', () => {
     expect(recovery.getTrackedLinuxPackageArtifact()).toBeNull()
   })
 
-  it('retains the verified download when a later event has an invalid path or digest', () => {
+  it('retains the verified download when a later event is missing or invalid', () => {
     const retained = capture()
     expect(retained).not.toBeNull()
+    expect(recovery.captureLinuxPackageArtifact(null)).toBeNull()
     expect(capture({ downloadedFile: 'orca.deb' })).toBeNull()
     expect(capture({ files: [{ url: 'orca.deb', sha512: 'not-a-digest' }] })).toBeNull()
     expect(recovery.getTrackedLinuxPackageArtifact()).toBe(retained)

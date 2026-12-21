@@ -99,13 +99,15 @@ export function buildLinuxPackageInstallCommand(
       const script = [
         `export PATH=${TRUSTED_EXECUTABLE_DIRECTORIES.join(':')}`,
         'download_again() { echo "Cannot verify the package. Reopen Orca and download the update again." >&2; exit 1; }',
-        'dir=$(mktemp -d /var/tmp/orca.XXXXXXXXXX) || exit 1',
+        'staging_failed() { echo "Cannot prepare a private copy. Check that the package is readable and /var/tmp is writable with enough free space." >&2; exit 1; }',
+        'dir=$(mktemp -d /var/tmp/orca.XXXXXXXXXX) || staging_failed',
         `pkg="$dir/orca.${packageType}"`,
         'trap \'chmod 700 "$dir"; rm -f "$pkg"; rmdir "$dir"\' EXIT',
         'trap "exit 1" HUP INT TERM',
+        '[ -f "$1" ] && [ ! -L "$1" ] || download_again',
         // Bound the copy and include one extra byte to reject appended data.
-        `[ -f "$1" ] && [ ! -L "$1" ] && head -c ${size + 1} < "$1" > "$pkg" || download_again`,
-        'chmod 400 "$pkg" && chmod 500 "$dir" || exit 1',
+        `head -c ${size + 1} < "$1" > "$pkg" || staging_failed`,
+        'chmod 400 "$pkg" && chmod 500 "$dir" || staging_failed',
         `verify_orca() { [ -f "$pkg" ] && [ ! -L "$pkg" ] && echo "${expectedDigest.toString('hex')}  $pkg" | sha512sum -c - || download_again; }`,
         'verify_orca',
         'printf "Install the verified Orca package? [y/N] "',
