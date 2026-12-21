@@ -15,6 +15,7 @@ import {
 } from '../../../bots/bot-project-runtime-env'
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
+import { CONNECTOR_CLOUD_MENTIONED_FEATURE } from '../../../../shared/connector-cloud-features'
 import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { botUpdateChangeOriginOf } from '../callers/rpc-change-origin'
@@ -33,6 +34,21 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     ownerOnly(context, refusal)
     if (isTeammate) {
       throw new InvalidArgumentError(refusal)
+    }
+  }
+  if (u.slackThreadReplies !== undefined) {
+    const refusal = 'Only the owner can change when the bot replies in Slack threads'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+    if (
+      u.slackThreadReplies === 'mentions' &&
+      !context.runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE)
+    ) {
+      throw new InvalidArgumentError(
+        'Orca Cloud does not support mention-only Slack thread replies yet'
+      )
     }
   }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
