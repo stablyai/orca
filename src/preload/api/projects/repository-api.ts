@@ -115,12 +115,14 @@ export type RepositoryApi = {
   getBaseRefDefault: (args: {
     repoId: string
     hostId?: ExecutionHostId
+    wakeWslDistro?: boolean
   }) => Promise<BaseRefDefaultResult>
   searchBaseRefs: (args: {
     repoId: string
     query: string
     limit?: number
     hostId?: ExecutionHostId
+    wakeWslDistro?: boolean
   }) => Promise<string[]>
   searchBaseRefDetails: (args: {
     repoId: string
@@ -180,9 +182,12 @@ export type ProjectsApi = {
     worktreeId: string
     memberRootPath: string
     message: string
+    selectedPaths?: string[]
+    expectedStatus?: string
     stageAllIfIndexEmpty?: boolean
   }) => Promise<{ commitHash: string; committedStagedOnly: boolean }>
   pushCompanionMember: (args: {
+    expectedStatus?: string
     worktreeId: string
     memberRootPath: string
   }) => Promise<{ branch: string; remote: string; compareUrl: string | null }>

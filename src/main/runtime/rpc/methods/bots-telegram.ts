@@ -1,5 +1,5 @@
 // Host RPC methods for Telegram one-tap Managed Bots setup, pasted tokens, privacy check, people lookup & disconnect.
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { diagnosticsJson, resolveOrcaVersion } from '../../../connector-cloud/connector-diagnostics'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import {
   BotTelegramConnectToken,
@@ -26,6 +26,7 @@ import {
   pollTelegramPairing,
   startTelegramPairing
 } from '../../../telegram/telegram-setup-service'
+import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 import {
   connectTelegramWithToken,
   telegramClaimState
@@ -43,17 +44,10 @@ const updateBot =
 const pairingClient = (ctx: RpcContext) =>
   createTelegramPairingClient({ cloud: () => ctx.runtime.getConnectorCloud() })
 
-function resolveOrcaVersion(): string {
-  try {
-    return getAppEnvironment().getVersion() || process.env.npm_package_version || 'unknown'
-  } catch {
-    return process.env.npm_package_version ?? 'unknown'
-  }
-}
-
 const telegramRpc = createLocalConnectorRpc<RpcContext, TelegramHostService, TelegramBotCredential>(
   {
     offError: BOT_TELEGRAM_OFF,
+    isEnabled: telegramConnectorOn,
     getHost: (ctx) => ctx.runtime.telegramHost,
     getLifecycle: (ctx) => ctx.runtime.telegramHostLifecycle,
     overwriteCredentials: (filePath, cred) =>
@@ -75,11 +69,15 @@ export const BOT_TELEGRAM_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: BotTelegramStartPairing,
-    handler: ({ botId, replaceTelegramBotId }, ctx) =>
+    handler: ({ botId, replaceTelegramBotId, profilePhotoJpeg }, ctx) =>
       telegramRpc.withSetupHost(ctx, async () => {
         const bot = ctx.runtime.bots.list().find((e) => e.id === botId)
+        const account = ctx.runtime.getConnectorCloud()?.knownAccount?.()
         return bot
-          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId)
+          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId, undefined, {
+              account,
+              profilePhotoJpeg
+            })
           : fail('bot_not_found')
       })
   }),
@@ -96,7 +94,8 @@ export const BOT_TELEGRAM_METHODS = [
             host: host ?? recovery!.overwriteAndStart,
             updateBot: updateBot(ctx),
             pairingId,
-            apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride
+            apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride,
+            getCurrentAccount: () => ctx.runtime.getConnectorCloud()?.knownAccount?.()
           })
         )
       )
@@ -211,7 +210,7 @@ export const BOT_TELEGRAM_METHODS = [
           poller: h.getPollerDiagnostics(telegramBotId),
           orcaVersion: resolveOrcaVersion()
         })
-        return ok({ json: JSON.stringify(bundle, null, 2) })
+        return ok(diagnosticsJson(bundle))
       })
   })
 ] as const

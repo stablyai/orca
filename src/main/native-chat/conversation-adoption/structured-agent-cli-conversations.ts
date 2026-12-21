@@ -24,6 +24,8 @@ export type StructuredAgentTranscriptImport = {
   accountHomeCandidates: (input: {
     settings: StructuredAgentTranscriptImportSettings
     selectedAccountHome: AgentSessionAccountHome
+    providerSessionId?: string
+    transcriptPath?: string
   }) => AgentSessionAccountHome[] | Promise<AgentSessionAccountHome[]>
   /** Admission and lookup share one store path; null means this account has none. */
   conversationStore: (input: {
@@ -99,8 +101,10 @@ export type StructuredAgentSessionHistory = {
   /** Terminal-resume agents when this CLI has no Session History scanner row agent yet. */
   resumeAgents?: readonly TuiAgent[]
   rowSessionId: (link: AgentSessionProviderHandleLink) => string
-  /** Receives only the words before the agent's `--` terminator; the rest is prompt text. */
+  /** Receives only the words before `--` unless `parseResumeAfterTerminator` is set. */
   parseResumeArgs: (args: readonly string[]) => StructuredAgentResumeInvocation | null
+  /** Pass full argv including `--` when the CLI can still parse resume flags after `--`. */
+  parseResumeAfterTerminator?: true
   /** Defaults to case-insensitive rowSessionId equality. */
   resumeTargetMatches?: (target: string, rowSessionId: string) => boolean
 }

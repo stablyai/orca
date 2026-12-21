@@ -10,8 +10,8 @@ export function BrowserUseComputerUseNotice({
   const t = useTranslate()
   return (
     <div className="rounded-xl border border-border/60 bg-card/50 p-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-        <div className="min-w-0 flex-1 space-y-1">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 grow basis-56 space-y-1">
           <p className="text-sm font-medium">
             {t(
               'auto.components.settings.BrowserUseComputerUseNotice.333984cf90',
@@ -21,7 +21,7 @@ export function BrowserUseComputerUseNotice({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.BrowserUseComputerUseNotice.79209b37b9',
-              'If cookie import is not the right fit, Computer Use can control local apps and may use existing logged-in browser sessions where applicable. Install the Orca Computer Use skill; macOS also requires privacy permissions.'
+              'Computer Use can control local apps and use existing browser sessions. Install the Orca Computer Use skill and grant privacy permissions on macOS.'
             )}
           </p>
         </div>

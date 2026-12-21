@@ -38,6 +38,7 @@ export function NativeChatResumeToastList({
   botFor,
   listedAt,
   remote,
+  brief = false,
   onRowAction
 }: {
   view: ResumeToastView
@@ -46,6 +47,8 @@ export function NativeChatResumeToastList({
   botFor?: (candidate: ResumeCandidate) => Bot | null
   listedAt: number
   remote: boolean
+  /** Only what a server left: each row is its name and an Open, without group headings. */
+  brief?: boolean
   onRowAction: (action: ResumeFailureAction, sessionId: string) => void
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
@@ -54,7 +57,8 @@ export function NativeChatResumeToastList({
   const listRef = useRef<HTMLUListElement>(null)
   const [moreBelow, setMoreBelow] = useState(false)
   const [overflows, setOverflows] = useState(false)
-  const grouped = view.phase !== 'offer' && view.rows.some((row) => row.state !== 'resumed')
+  const grouped =
+    !brief && view.phase !== 'offer' && view.rows.some((row) => row.state !== 'resumed')
   const listed = grouped ? view.rows.filter((row) => row.state !== 'resumed') : view.rows
   const listLabel = t('auto.components.NativeChatResumeToast.listLabel', 'Agents')
   const stateCounts = new Map<ResumeToastRowState, number>()
@@ -107,6 +111,7 @@ export function NativeChatResumeToastList({
                   age={formatUiShortTimeAgo(row.candidate.recordedAt, intlLocale, listedAt)}
                   busy={view.phase === 'resuming'}
                   remote={remote}
+                  brief={brief}
                   onAction={onRowAction}
                 />
               )

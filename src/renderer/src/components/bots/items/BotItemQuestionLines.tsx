@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
+  botItemPicksText,
   botItemQuickReplyText,
   type BotItemQuestionShape
 } from '../../../../../shared/bots/bot-item-ask'
@@ -26,21 +27,14 @@ import {
 import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
-import {
-  BOT_ITEM_OPEN_QUESTION_BLOCK,
-  BOT_ITEM_OPEN_QUESTION_TEXT,
-  BotItemQuickReplyRows
-} from './BotItemQuickReplyRows'
+import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { botItemHeldAnswersLimitNotice, useBotItemHeldAnswers } from './bot-item-held-answers'
-import {
-  botItemOtherDraftEdit,
-  botItemOtherSeed,
-  useBotItemOtherDrafts
-} from './bot-item-other-drafts'
+import { botItemLineDraftEdit, useBotItemLineDrafts } from './bot-item-other-drafts'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 const NO_ANSWERS: readonly (BotItemEvent | null)[] = []
+const NO_CHECKS: ReadonlySet<string> = new Set()
 const NO_HELD_SCOPE = 'bot-item-answers:none'
 // Without actions no line takes or shows Other… words.
 const NO_DRAFTS_SCOPE = 'bot-item-other:none'
@@ -86,8 +80,8 @@ export function BotItemQuestionLines({
     shape,
     heldScope ? boxScope : undefined
   )
-  // Its Other… words typed and not sent, per question line, kept by its draft store past a remount.
-  const typed = useBotItemOtherDrafts(
+  // Its Other… words and checked options not sent yet: the draft store keeps them past a remount.
+  const typed = useBotItemLineDrafts(
     actions ? actions.otherDraftsScope(askId) : NO_DRAFTS_SCOPE,
     shape
   )
@@ -126,6 +120,9 @@ export function BotItemQuestionLines({
           actions={actions}
           drafts={typed.drafts}
           onDraftChange={typed.setDraft}
+          checks={typed.checks}
+          onChecksChange={typed.setChecks}
+          onDropLine={typed.dropLine}
         />
       </div>
     )
@@ -133,23 +130,34 @@ export function BotItemQuestionLines({
   // A line answered meanwhile shows its answer; its held one is not put back in the box.
   const unsentHeld = botItemUnsentAnswers(stored.held, answered)
   const unsent = !waiting && heldScope && unsentHeld.some(Boolean) ? unsentHeld : null
-  // Per held line, what its row hands the box: Other… words edited since Change are the newer answer,
-  // in the held one's place. Their draft goes with it, as does Change's copy of the held answer.
-  const handoff = (unsent ?? []).map((entry, index) => {
+  // Per held line, what its row hands the box: Other… words or checked options edited since Change
+  // are the newer answer, in the held one's place. The line's drafts go with it, Change's copy too.
+  const handed = (unsent ?? []).map((entry, index) => {
     if (!entry) {
       return null
     }
-    const decision = shape.decisions[index]!
-    const words = typed.drafts[index] ?? ''
-    const edit = botItemOtherDraftEdit(decision, entry, words)
-    return {
-      answer: edit ? botItemHeldAnswer(edit) : entry,
-      draft: edit || words === botItemOtherSeed(decision, entry) ? words : null
-    }
+    const edit = botItemLineDraftEdit(
+      shape.decisions[index]!,
+      entry,
+      typed.drafts[index] ?? '',
+      typed.checks[index]
+    )
+    return edit ? botItemHeldAnswer(edit) : entry
   })
-  const handed = handoff.map((line) => line?.answer ?? null)
-  // Typed words left on a line whose ask the agent no longer waits on: shown, never dropped silently.
-  const unsentTyped = !waiting ? botItemUnsentAnswers(typed.drafts, answered) : null
+  // Typed words or checked options left on a line whose ask the agent no longer waits on: shown,
+  // never dropped silently.
+  const unsentTyped = !waiting
+    ? botItemUnsentAnswers(
+        shape.decisions.map((decision, index) => {
+          const words = typed.drafts[index] ?? ''
+          const checked = typed.checks[index]
+          return decision.multi && checked
+            ? botItemPicksText(decision.replies, checked, words)
+            : words
+        }),
+        answered
+      )
+    : null
   const shownEnd = botItemShownAskEnd(ended, answered)
   return (
     <div data-bot-item-question={waiting ? 'waiting' : 'closed'} className={spacing}>
@@ -182,7 +190,9 @@ export function BotItemQuestionLines({
                     // Held until the box's draft is saved, so a reload can't lose them.
                     if (actions.restore({ words: text, images: paths, skills }, true)) {
                       stored.hold(stored.held.map((entry, index) => (sent?.[index] ? entry : null)))
-                      typed.clear(handoff.map((line) => line?.draft ?? null))
+                      typed.clear(
+                        handed.map((entry, index) => (entry ? (typed.drafts[index] ?? '') : null))
+                      )
                     }
                   }}
                 />
@@ -197,10 +207,10 @@ export function BotItemQuestionLines({
                 <BotItemAnswerLine
                   question={decision.question}
                   words={typedWords}
-                  // Not sent: into the box as a comment of its own, then its draft goes.
+                  // Not sent: into the box as a comment of its own, then its drafts go.
                   onClick={() => {
                     if (actions.restore({ words: typedWords, images: [], skills: [] }, true)) {
-                      typed.setDraft(index, '')
+                      typed.dropLine(index)
                     }
                   }}
                 />
@@ -222,35 +232,40 @@ export function BotItemQuestionLines({
                 <BotItemMarkdown text={decision.question} />
               </div>
               {open && actions ? (
-                <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
-                  <BotItemQuickReplyRows
-                    key={askId}
-                    question={decision.question}
-                    quickReplies={decision.replies}
-                    multi={decision.multi === true}
-                    onPick={(reply, edit) => {
-                      const text = botItemQuickReplyText(shape, decision, reply)
-                      if (edit) {
-                        actions.edit(text)
-                      } else if (sendQuick(text)) {
-                        typed.setDraft(index, '')
-                      }
-                    }}
-                    onOther={(words) => {
-                      const accepted = sendQuick(words)
-                      if (accepted) {
-                        typed.setDraft(index, '')
-                      }
-                      return accepted
-                    }}
-                    onAnswerInBox={(words) => {
+                <BotItemQuickReplyRows
+                  key={askId}
+                  question={decision.question}
+                  quickReplies={decision.replies}
+                  multi={decision.multi === true}
+                  onPick={(reply, edit) => {
+                    const text = botItemQuickReplyText(shape, decision, reply)
+                    if (edit) {
+                      actions.edit(text)
+                    } else if (sendQuick(text)) {
                       typed.setDraft(index, '')
-                      actions.type(words)
-                    }}
-                    other={typed.drafts[index] ?? ''}
-                    onOtherChange={(words) => typed.setDraft(index, words)}
-                  />
-                </div>
+                    }
+                  }}
+                  onOther={(words) => {
+                    const accepted = sendQuick(words)
+                    if (accepted) {
+                      typed.dropLine(index)
+                    }
+                    return accepted
+                  }}
+                  onAnswerInBox={(words) => {
+                    typed.dropLine(index)
+                    actions.type(words)
+                  }}
+                  checked={typed.checks[index] ?? NO_CHECKS}
+                  onCheckedChange={(update) =>
+                    typed.setChecks(index, (previous) => {
+                      const next = update(previous ?? NO_CHECKS)
+                      return next.size > 0 ? next : undefined
+                    })
+                  }
+                  other={typed.drafts[index] ?? ''}
+                  onOtherChange={(words) => typed.setDraft(index, words)}
+                />
               ) : null}
             </div>
           )

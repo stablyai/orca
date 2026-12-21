@@ -1,5 +1,6 @@
 import type { PluginSurface } from '../frames/plugin-protocol'
 import type { PluginManifest } from '../manifest/plugin-manifest'
+import { normalizePluginManifestEntryPath } from '../installation/plugin-path-safety'
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 import { PLUGIN_HOST_API_MAJOR } from '../workers/plugin-host-api-major'
 import {
@@ -108,11 +109,12 @@ function* references(code: string, scripts: HtmlScripts | null): Generator<strin
 function entryFiles(manifest: PluginManifest): ScanTarget[] {
   const c = manifest.contributes
   const worker: ScanTarget[] = manifest.main ? [[manifest.main, 'worker']] : []
-  return [
+  const targets: ScanTarget[] = [
     ...worker,
     ...c.panels.map((panel): ScanTarget => [panel.entry, 'panel']),
     ...c.customEditors.map((editor): ScanTarget => [editor.entry, 'editor'])
   ]
+  return targets.map(([path, surface]) => [normalizePluginManifestEntryPath(path), surface])
 }
 
 /**

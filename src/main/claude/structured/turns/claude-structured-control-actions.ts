@@ -1,7 +1,10 @@
-import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import { claudeRelayOpenWork } from '../../relay/claude-relay-markers'
 import type { AgentChildWorkStopAcknowledgement } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
-import type { ClaudePromptClaim } from '../permissions/claude-prompt-registry'
+import {
+  isClaudeElicitationReply,
+  type ClaudePromptClaim,
+  type ClaudePromptReply
+} from '../permissions/claude-prompt-registry'
 import {
   ClaudeControlRequestError,
   ClaudeControlRequestTimeoutError
@@ -181,14 +184,17 @@ export async function stopCurrentClaudeBackgroundTasks(input: {
 export async function answerClaudePrompt(
   session: ClaudeSession,
   claim: ClaudePromptClaim,
-  reply: PermissionResult
+  reply: ClaudePromptReply
 ): Promise<void> {
   if (!session.prompts.ownsClaim(claim)) {
     throw new Error(`claude is no longer waiting on ${claim.itemId}`)
   }
   session.prompts.forget(claim.found.prompt)
   claim.found.prompt.settle(reply)
-  session.translator?.journalPrompts.resolve(claim.found.prompt.promptKey)
+  session.translator?.journalPrompts.resolve(
+    claim.found.prompt.promptKey,
+    !isClaudeElicitationReply(reply) || reply.action === 'accept'
+  )
 }
 
 /** Which background-task stops a live chat supports. */
