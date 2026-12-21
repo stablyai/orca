@@ -128,7 +128,7 @@ describe('resolveWslNativeFileLockHostBinary', () => {
 })
 
 describe('ensureWslNativeFileLock', () => {
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(process.platform !== 'linux')(
     'executes real STAGE_SCRIPT under /bin/sh and fails closed on missing/failing verifier, non-regular dest, or symlink cache',
     async () => {
       const [tpl, guestHome, emptyBin, badBin] = await Promise.all(

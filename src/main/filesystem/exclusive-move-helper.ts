@@ -48,9 +48,7 @@ export class ExclusiveMoveSessionError extends Error {
     d?: { step?: string; code?: string }
   ) {
     super(message)
-    this.name = 'ExclusiveMoveSessionError'
-    this.step = d?.step
-    this.code = d?.code
+    Object.assign(this, { name: 'ExclusiveMoveSessionError', step: d?.step, code: d?.code })
   }
 }
 
@@ -101,12 +99,8 @@ export async function openExclusiveMoveSession(
   let lastFail: { step: string; code: string } | undefined
   let pending: PromiseWithResolvers<string> | null = null
   const ready = Promise.withResolvers<void>()
-  const kill = (): void => {
-    if (!exited) {
-      const fb = () => !exited && child.kill('SIGKILL')
-      void signalProcessTree(child, 'SIGKILL').then((ok) => !ok && fb(), fb)
-    }
-  }
+  const fb = () => !exited && child.kill('SIGKILL')
+  const kill = () => !exited && void signalProcessTree(child, 'SIGKILL').then((o) => !o && fb(), fb)
   const failAll = (error: Error): void => {
     fatal ??= error
     const starting = state === 'starting'
@@ -138,28 +132,32 @@ export async function openExclusiveMoveSession(
     })
   })
   const close = (force = false): Promise<void> =>
-    (closing ??= (async () => {
+    (closing ??= (() => {
       state = 'closed'
       child.stdin.end()
       const t = force ? (kill(), undefined) : setTimeout(kill, 1_000)
-      try {
-        await done
-      } finally {
-        clearTimeout(t)
-        signal?.removeEventListener('abort', onAbort)
-      }
+      return done.finally(() => (clearTimeout(t), signal?.removeEventListener('abort', onAbort)))
     })())
-  const abortWith = (error: Error): void => {
-    failAll(error)
-    void close(true)
-  }
+  const closeGrace = (): Promise<void> =>
+    new Promise((res) => {
+      const g = setTimeout(res, 250)
+      g.unref?.()
+      const settle = () => (clearTimeout(g), res())
+      void close(true).then(settle, settle)
+    })
+  const abortWith = (error: Error) => (failAll(error), void close(true))
   const onAbort = (): void => abortWith(err('aborted', 'session aborted'))
   const onPipe = (e: Error) => state !== 'closed' && abortWith(err('failed', e.message || 'pipe'))
-  const onEnd = () => state === 'ready' && abortWith(err('failed', 'helper stdout closed'))
   child.stdin.on('error', onPipe)
   child.stdout.on('error', onPipe)
-  child.stdout.on('end', onEnd)
+  child.stdout.on(
+    'end',
+    () => state === 'ready' && abortWith(err('failed', 'helper stdout closed'))
+  )
   signal?.addEventListener('abort', onAbort, { once: true })
+  if (signal?.aborted) {
+    onAbort()
+  }
   child.stdout.on('data', (chunk: Buffer) => {
     if (state === 'closed') {
       return
@@ -202,7 +200,7 @@ export async function openExclusiveMoveSession(
       }
       return v
     } catch (e) {
-      await close(true)
+      await closeGrace()
       throw e
     } finally {
       clearTimeout(t)
@@ -231,7 +229,7 @@ export async function openExclusiveMoveSession(
       if (m && (k === 'occupied' || k === 'busy' || k === 'unsupported' || k === 'other')) {
         return { ok: false, kind: k, code: m[2] }
       }
-      await close(true)
+      await closeGrace()
       throw err('protocol', `invalid ack: ${line}`)
     }
   }

@@ -1,7 +1,9 @@
+import { ChildProcess } from 'node:child_process'
 import { mkdirSync, promises as fsPromises, writeFileSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, rm, statfs, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { spawnProcess } from '@orca/process-host'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ExclusiveMoveSessionError, openExclusiveMoveSession } from './exclusive-move-helper'
@@ -36,46 +38,65 @@ const isPidAlive = (pid: number): boolean => {
   }
 }
 
-const spawnNode = (code: string) =>
-  spawnProcess({
+const spawnNode = (code: string) => {
+  const c = spawnProcess({
     program: process.execPath,
     args: ['-e', code],
     stdio: 'pipe',
-    detached: process.platform !== 'win32'
+    detached: isPosix
   })
+  cleanups.push(() => void (c.pid && isPidAlive(c.pid) && c.kill('SIGKILL')))
+  return c
+}
+
+type PT = PassThrough
+class FakeChild extends ChildProcess {
+  override readonly stdin = new PassThrough()
+  override readonly stdout = new PassThrough()
+  override readonly stderr = new PassThrough()
+  override readonly stdio: [PT, PT, PT, null, null]
+  killedByTest = false
+  writes: string[] = []
+  constructor(
+    private autoClose = true,
+    autoReady = true
+  ) {
+    super()
+    this.stdio = [this.stdin, this.stdout, this.stderr, null, null]
+    this.stdin.on('data', (d: Buffer) => this.writes.push(d.toString('utf8')))
+    if (autoReady) {
+      queueMicrotask(() => this.stdout.write('ready exclusive-move-v1\n'))
+    }
+  }
+  override kill(): boolean {
+    this.killedByTest = true
+    if (this.autoClose) {
+      queueMicrotask(() => this.emit('close', null))
+    }
+    return true
+  }
+}
 
 describe('exclusive-move helper protocol & probe (unit)', () => {
   it('rejects invalid args, lockPath in paths, and old-binary exit 2', async () => {
     const root = await makeTempDir('orca-exmove-args-')
     const [lock, a, b] = ['tx.lock', 'a', 'b'].map((f) => join(root, f))
-    for (const [lockPath, paths] of [
-      ['relative.lock', [a, b]],
-      [lock, [a]],
-      [lock, [lock, b]]
+    for (const [lockPath, paths, spawn] of [
+      ['relative.lock', [a, b], undefined],
+      [lock, [a], undefined],
+      [lock, [lock, b], undefined],
+      [lock, [a, b], () => spawnNode('process.exit(2)')]
     ] as const) {
-      await expect(open({ lockPath, paths, program: process.execPath })).rejects.toMatchObject({
-        kind: 'protocol'
-      })
+      await expect(
+        open({ lockPath, paths, program: process.execPath, spawn })
+      ).rejects.toMatchObject({ kind: 'protocol' })
     }
-    await expect(
-      open({
-        lockPath: lock,
-        paths: [a, b],
-        program: process.execPath,
-        spawn: () => spawnNode('process.exit(2)')
-      })
-    ).rejects.toMatchObject({ kind: 'protocol' })
   })
 
   it('kills stalled child on timeout without startup race and leaves no orphan', async () => {
     const root = await makeTempDir('orca-exmove-timeout-')
     const [lockPath, a, b] = ['tx.lock', 'a', 'b'].map((f) => join(root, f))
     const booted = spawnNode("process.stdout.write('boot\\n'); setInterval(() => {}, 60000);")
-    cleanups.push(() => {
-      if (booted.pid && isPidAlive(booted.pid)) {
-        booted.kill('SIGKILL')
-      }
-    })
     await new Promise<void>((resolve, reject) => {
       booted.once('error', reject)
       booted.stdout.once('data', () => resolve())
@@ -100,22 +121,16 @@ describe('exclusive-move helper protocol & probe (unit)', () => {
     const base = { lockPath, paths: [a, b], program: process.execPath }
     const sayReady = "process.stdout.write('ready exclusive-move-v1\\n');"
     const hold = 'setInterval(()=>{},60000);'
+    const openWith = (code: string) => open({ ...base, spawn: () => spawnNode(code) })
     // 1. Unsolicited partial tail right after ready in one chunk.
     await expect(
-      open({
-        ...base,
-        spawn: () => spawnNode(`process.stdout.write('ready exclusive-move-v1\\no');${hold}`)
-      })
+      openWith(`process.stdout.write('ready exclusive-move-v1\\no');${hold}`)
     ).rejects.toMatchObject({ kind: 'protocol' })
 
     // 2. Single chunk containing complete >256-char error line.
-    const s2 = await open({
-      ...base,
-      spawn: () =>
-        spawnNode(
-          `${sayReady}process.stdin.once('data',()=>process.stdout.write('err other '+'X'.repeat(1000)+'\\n'));${hold}`
-        )
-    })
+    const s2 = await openWith(
+      `${sayReady}process.stdin.once('data',()=>process.stdout.write('err other '+'X'.repeat(1000)+'\\n'));${hold}`
+    )
     await expect(s2.move(a, b)).rejects.toMatchObject({ kind: 'protocol' })
     expect(s2.held()).toBe(false)
 
@@ -129,26 +144,29 @@ describe('exclusive-move helper protocol & probe (unit)', () => {
     await s3.close()
     expect(isPidAlive(c3!.pid ?? 0)).toBe(false)
 
-    // 4. Premature stdout EOF from live child invalidates session immediately without writing stdin.
-    const [goFile, seenFile] = [join(root, 'eof-go'), join(root, 'eof-seen')]
-    let c4: ReturnType<typeof spawnNode> | undefined
-    const s4 = await open({
-      ...base,
-      commandTimeoutMs: 5_000,
-      spawn: () =>
-        (c4 = spawnNode(
-          `const fs=require('node:fs');process.stdin.on('data',d=>fs.appendFileSync(${JSON.stringify(seenFile)},d));${sayReady}const iv=setInterval(()=>{if(fs.existsSync(${JSON.stringify(goFile)})){clearInterval(iv);fs.closeSync(1)}},5);${hold}`
-        ))
-    })
+    // 4. Premature stdout EOF invalidates session immediately, kills child, and never writes stdin.
+    const f4 = new FakeChild()
+    const s4 = await open({ ...base, spawn: () => f4 })
     expect(s4.held()).toBe(true)
-    const eof = new Promise<void>((r) => c4!.stdout.once('end', r))
-    await writeFile(goFile, '1')
+    const eof = new Promise<void>((r) => f4.stdout.once('end', r))
+    f4.stdout.end()
     await eof
     expect(s4.held()).toBe(false)
     await expect(s4.move(a, b)).rejects.toMatchObject({ kind: 'protocol' })
     await s4.close()
-    expect(isPidAlive(c4!.pid ?? 0)).toBe(false)
-    await expect(lstat(seenFile)).rejects.toThrow()
+    expect([f4.killedByTest, f4.writes]).toEqual([true, []])
+
+    // 5. Abort during spawn still cancels startup, and stuck-pipe timeout honors grace bound.
+    const ac = new AbortController()
+    const [f5, f6] = [new FakeChild(), new FakeChild(false, false)]
+    await expect(
+      open({ ...base, signal: ac.signal, spawn: () => (ac.abort(), f5) })
+    ).rejects.toMatchObject({ kind: 'aborted' })
+    await expect(open({ ...base, commandTimeoutMs: 30, spawn: () => f6 })).rejects.toMatchObject({
+      kind: 'timeout'
+    })
+    expect([f5.killedByTest, f6.killedByTest]).toEqual([true, true])
+    f6.emit('close', null)
   })
 
   it('preserves pre-existing EEXIST dir/file sentinels and reports cleanup failure', async () => {
@@ -210,23 +228,18 @@ describe.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
       )
       const [srcB, occB] = [Buffer.from('{"stage":true}\n'), Buffer.from('{"existing":true}\n')]
       await Promise.all([writeFile(src, srcB), writeFile(occ, occB)])
-      const [s0, o0] = await Promise.all([
-        lstat(src, { bigint: true }),
-        lstat(occ, { bigint: true })
-      ])
-      const s = await openExclusiveMoveSession({ lockPath: lock, paths: [src, occ, abs] })
+      const bstat = (p: string) => lstat(p, { bigint: true })
+      const [s0, o0] = await Promise.all([bstat(src), bstat(occ)])
+      const s = await open({ lockPath: lock, paths: [src, occ, abs] })
       try {
         expect(s.held()).toBe(true)
         expect(await s.move(src, occ)).toEqual({ ok: false, kind: 'occupied', code: 'EEXIST' })
-        const [s1, o1] = await Promise.all([
-          lstat(src, { bigint: true }),
-          lstat(occ, { bigint: true })
-        ])
+        const [s1, o1] = await Promise.all([bstat(src), bstat(occ)])
         expect([s1.dev, s1.ino, o1.dev, o1.ino]).toEqual([s0.dev, s0.ino, o0.dev, o0.ino])
         expect([await readFile(src), await readFile(occ)]).toEqual([srcB, occB])
         expect(await s.move(src, abs)).toEqual({ ok: true })
         await expect(lstat(src)).rejects.toThrow()
-        const m = await lstat(abs, { bigint: true })
+        const m = await bstat(abs)
         expect([m.dev, m.ino, await readFile(abs)]).toEqual([s0.dev, s0.ino, srcB])
       } finally {
         await s.close()
@@ -237,24 +250,21 @@ describe.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
     it('defers on busy lock, acquires after release, and kills on abort with no orphan', async () => {
       const root = await makeTempDir('.orca-exmove-busy-', true)
       const [lockPath, a, b] = ['tx.lock', 'a', 'b'].map((f) => join(root, f))
-      const first = await openExclusiveMoveSession({ lockPath, paths: [a, b] })
+      const first = await open({ lockPath, paths: [a, b] })
       try {
-        await expect(openExclusiveMoveSession({ lockPath, paths: [a, b] })).rejects.toMatchObject({
-          kind: 'busy'
-        })
+        await expect(open({ lockPath, paths: [a, b] })).rejects.toMatchObject({ kind: 'busy' })
       } finally {
         await first.close()
       }
       let realPid = 0
       const ac = new AbortController()
-      const second = await openExclusiveMoveSession({
+      const second = await open({
         lockPath,
         paths: [a, b],
         signal: ac.signal,
         spawn: (spec) => {
           const c = spawnProcess(spec)
-          realPid = c.pid ?? 0
-          return c
+          return ((realPid = c.pid ?? 0), c)
         }
       })
       expect(second.held()).toBe(true)
@@ -278,8 +288,7 @@ describe.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
       const nextLine = () =>
         new Promise<string>((resolve) => {
           const onData = (c: Buffer) => {
-            out += c.toString('utf8')
-            const i = out.indexOf('\n')
+            const i = (out += c.toString('utf8')).indexOf('\n')
             if (i !== -1) {
               raw.stdout.off('data', onData)
               const line = out.slice(0, i).replace(/\r$/, '')
@@ -303,12 +312,9 @@ describe.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
 
       // Reject moving lock parent directory, symlink ancestor, and symlinked parent alias on POSIX.
       const einval = { ok: false, kind: 'other', code: 'EINVAL' }
-      const [lockDir, movedDir, symAnc, aliasDir] = [
-        'lock-dir',
-        'moved-dir',
-        'sym-anc',
-        'alias-dir'
-      ].map((f) => join(root, f))
+      const [lockDir, movedDir, symAnc, aliasDir] = ['lock-d', 'moved-d', 'sym-a', 'alias-d'].map(
+        (f) => join(root, f)
+      )
       await mkdir(lockDir)
       const lockInDir = join(lockDir, 'tx.lock')
       if (isPosix) {
