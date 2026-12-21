@@ -651,15 +651,15 @@ it('copies only active regular keyring-fallback markers with preserved timestamp
     const sourceMarker = join(sourceCache, 'antigravity-keyring-unavailable')
     mkdirSync(sourceCache, { recursive: true })
 
-    // Valid fresh regular marker is copied with its original mtime intact.
-    const freshTime = new Date(MARKER_TEST_NOW - 5 * 60_000)
+    // Valid fresh regular marker is copied with its original mtime (including sub-second ms) intact.
+    const freshTime = new Date(MARKER_TEST_NOW - 5 * 60_000 - 250)
     writeFileSync(sourceMarker, freshTime.toISOString())
     utimesSync(sourceMarker, freshTime, freshTime)
     const fresh = await seedMarkerDiscovery(host)
     await agyDiscoveryHomeArgs(fresh.folder.path, host.home, { env: host.env })
     expect(existsSync(fresh.targetMarker)).toBe(true)
-    expect(Math.trunc(statSync(fresh.targetMarker).mtimeMs / 1000)).toBe(
-      Math.trunc(freshTime.getTime() / 1000)
+    expect(Math.trunc(statSync(fresh.targetMarker).mtimeMs)).toBe(
+      Math.trunc(statSync(sourceMarker).mtimeMs)
     )
 
     // Future-dated marker (beyond skew) must not be copied and clears any stale destination marker.

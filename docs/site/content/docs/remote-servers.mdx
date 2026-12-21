@@ -245,8 +245,12 @@ Environment=AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1
 Apply the service change so the running server receives the new environment:
 
 ```bash
+# Confirm the installed unit name for the selected profile (default: orca-serve.service;
+# non-default profiles use orca-serve-<hash>.service):
+orca serve service status
+
 # For a user service installed by `orca serve service install`:
-systemctl --user daemon-reload && systemctl --user restart orca-serve.service
+systemctl --user daemon-reload && systemctl --user restart <unit-name>.service
 
 # For a manually configured system unit:
 sudo systemctl daemon-reload && sudo systemctl restart <your-orca-unit>.service
