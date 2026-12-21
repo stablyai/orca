@@ -2189,8 +2189,7 @@
           "long_lines": "uzun satırlar",
           "auto_save": "otomatik kaydetme",
           "nest": "iç içe yerleştir",
-          "nonOrca": "Orca dışı",
-          "force_push": "force push"
+          "nonOrca": "Orca dışı"
         }
       },
       "folder": {
@@ -2235,8 +2234,7 @@
         "automationHelp": "Çalıştırma geçmişi de silinir.",
         "artifact": "Bir artifact'i silme",
         "artifactHelp": "Herkese açık bağlantıya sahip olan herkes erişimini kaybeder.",
-        "chat": "Sohbet silme",
-        "forcePush": "Bir dalı force push etme"
+        "chat": "Sohbet silme"
       },
       "pages": {
         "folder": "Çalışma alanı klasörü",
@@ -3198,6 +3196,8 @@
         "notSetUp": "Kurulmadı",
         "manage": "Yönet",
         "setUp": "Kur",
+        "saveFailed": "Sağlayıcı ayarları kaydedilemedi. Tekrar deneyin.",
+        "disconnectFailed": "Sağlayıcı bağlantısı kesilemedi. Tekrar deneyin.",
         "cloudSandboxesConnect": "Bulut sanal alanları:"
       },
       "env": {
@@ -3373,6 +3373,7 @@
           "disableTitle": "Standart çalışma zamanına dönmek için yeniden başlatın",
           "readyTitle": "Bun AOT çalışma zamanı hazır",
           "downloadTitle": "Bun AOT çalışma zamanı indiriliyor",
+          "pausedTitle": "Bun AOT çalışma zamanı duraklatıldı",
           "disableDesc": "Orca yeniden başlatıldığında standart Electron yardımcı çalışma zamanına geri dönecektir.",
           "readyDesc": "Arka plan yardımcılarını derlenmiş Bun AOT çalışma zamanıyla başlatmak için Orca'yı yeniden başlatın.",
           "downloadDesc": "Makineniz için yerel Bun AOT yardımcı ikili dosyası indiriliyor. Standart çalışma zamanında kalmak için istediğiniz zaman iptal edebilirsiniz."
@@ -3385,6 +3386,10 @@
         "later": "Daha sonra yeniden başlat",
         "escapeHatch": "İptal et ve standart çalışma zamanını kullan",
         "retry": "İndirmeyi yeniden dene",
+        "bundledCopy": "Arka plan yardımcılarını daha hızlı başlatmak ve daha az bellek kullanmak için pakete dahil olan yerel Bun AOT çalışma zamanını kullanın. Uygulamak için yeniden başlatın. Electron'a dönmek için kapatın.",
+        "killSwitched": "Uzaktan uygulanan bir güvenlik ilkesi nedeniyle geçici olarak duraklatıldı. Orca standart Electron çalışma zamanını kullanacak.",
+        "disabledAfterFailure": "Bir yardımcı işlem başlatılamadığı için bu sürümde otomatik olarak duraklatıldı. Yeniden denemek için tekrar açın.",
+        "stayOnStandard": "Standart çalışma zamanını kullanmaya devam et",
         "kw": {
           "bun": "bun",
           "aot": "aot",
@@ -15067,6 +15072,10 @@
           "plainClickLabel": "Düz tıklama",
           "plainClickDescriptionV2": "Tıklamanın ne yapacağını seçin. Cmd/Ctrl+tıklama bağlantıyı her zaman doğrudan açar.",
           "plainClickAriaLabelV2": "Düz tıklama bağlantı davranışı",
+          "requireCmdClickForFilesLabel": "Dosyaları açmak için ⌘+tıklamayı zorunlu kıl",
+          "requireCtrlClickForFilesLabel": "Dosyaları açmak için Ctrl+tıklamayı zorunlu kıl",
+          "plainClickNoneWebLinkHintMac": "Terminaldeki web bağlantıları için de ⌘+tıklama gerekir. Sohbetlerdeki web bağlantıları tek tıklamayla açılmaya devam eder.",
+          "plainClickNoneWebLinkHintNonMac": "Terminaldeki web bağlantıları için de Ctrl+tıklama gerekir. Sohbetlerdeki web bağlantıları tek tıklamayla açılmaya devam eder.",
           "middleClickLabel": "Orta tık",
           "middleClickDescription": "Tespit edilen bir terminal URL'sinde fare tekerleği tıklamasının ne yapacağını seçin.",
           "middleClickAriaLabel": "Orta tık",
@@ -25582,7 +25591,8 @@
           "botWorkActiveBlocker": "Botun işi sürüyor",
           "botWorkspaceSharedBlocker": "Bir bot için gerekli",
           "botStorageUnverifiedBlocker": "Bot durumu doğrulanmadı",
-          "openPrBlocker": "Açık pull request"
+          "openPrBlocker": "Açık pull request",
+          "wslStoppedBlocker": "WSL dağıtımı kullanılamıyor"
         },
         "confirm": {
           "title_one": "{{count}} çalışma alanı silinsin mi?",
@@ -25616,7 +25626,8 @@
           "uncommittedFiles_one": "{{count}} commit edilmemiş dosya",
           "uncommittedFiles_other": "{{count}} commit edilmemiş dosya",
           "couldntCheck": "Değişiklikler kontrol edilemedi",
-          "unreachableReconnectOnly": "{{host}} ile bağlantı kurulamıyor. Silmek için yeniden bağlanın."
+          "unreachableReconnectOnly": "{{host}} ile bağlantı kurulamıyor. Silmek için yeniden bağlanın.",
+          "wslStopped": "WSL dağıtımı kullanılamadığı sürece Git durumu kontrol edilemez."
         },
         "group": {
           "nothingLocal": "Yerel bir şey yok"
@@ -26085,7 +26096,9 @@
             "save": "Kaydet"
           },
           "saveFailed": "Yapay zekâ ile düzeltme kaydedilemedi.",
-          "noAgent": "Yapay zekâ ile düzeltme yapabilecek bir ajan yok. Aşağıdan birini seçin.",
+          "noAgent": "Aşağıdan kullanılabilir bir ajan seçin.",
+          "defaultUnavailable": "Varsayılan ajan kullanılamıyor. Seçiminiz değişmedi.",
+          "missingCommand": "Özel bir komut girin veya başka bir ajan seçin.",
           "title": "Düzeltme",
           "label": "Yapay zekâ ile düzeltme",
           "description": "Noktalama işaretlerini, sayıları ve sözlü düzeltmeleri düzenlemek için {{agent}} ajanına yalnızca metin gönderin; ses asla gönderilmez.",
@@ -27674,11 +27687,6 @@
       "failedTitle": "{{count}} gerekli gizli bilgi çözümlenemedi",
       "attentionTitle": "{{count}} gerekli gizli bilgi dikkat gerektiriyor",
       "configure": "Yapılandır"
-    },
-    "forcePushConfirm": {
-      "title": "Force Push",
-      "description": "Bu, {{upstream}} üzerindeki başkalarının commit'lerinin üzerine yazabilir.",
-      "descriptionRemote": "Bu, uzak depodaki başkalarının commit'lerinin üzerine yazabilir."
     }
   },
   "agentsSidebarIntro": {
@@ -31675,7 +31683,6 @@
         "place": "{{index}} / {{total}}",
         "deleted": "Bu öğe silindi.",
         "loading": "Öğe yükleniyor…",
-        "subWhere": "Öğe {{number}} · {{chat}}",
         "moreLinks": "{{count}} bağlantı daha"
       },
       "activity": {
@@ -32485,7 +32492,7 @@
       "renameThreadNeedsHostUpdate": "İleti dizilerini yeniden adlandırmak için {{host}} üzerindeki Orca'yı güncelleyin.",
       "claimWindowFailed": "Bu grup bu pencereye eklenemedi.",
       "attachmentsHostUnreachable": "{{host}} ana bilgisayarına ulaşılamıyor. Çevrimiçi ve bağlı olduğunu kontrol edip tekrar deneyin.",
-      "needsTwo": "Grup kurmak için en az iki bot oluşturun."
+      "needsTwoBots": "Bir grup en az iki bot gerektirir."
     },
     "host": {
       "botWorkspaceUnavailable": "Bu ajanın çalışma alanı şu anda burada kullanılamıyor, bu yüzden sayfa orada açılamıyor.",
@@ -36047,5 +36054,9 @@
     "agentIcon": "Ajan simgesi",
     "timestamp": "Son etkinlik zamanı",
     "status": "Durum göstergesi"
+  },
+  "repoBaseRefPicker": {
+    "wslDistroStopped": "WSL dağıtımı '{{distro}}' çalışmıyor.",
+    "startAndRetry": "Başlat ve yeniden dene"
   }
 }

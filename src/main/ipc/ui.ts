@@ -1,5 +1,6 @@
 import { ipcMain, type WebContents } from 'electron'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
+import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import {
   hasSharedPersistedUIChange,
@@ -79,6 +80,13 @@ export function registerUIHandlers(
     const ui = withCommittedStoreTrustedOrcaHooks(store, rawUI)
     const previousUI = lastBroadcastUI
     lastBroadcastUI = ui
+    // No window reads the phone's folder copy, and each send makes a window rebuild its repo state.
+    if (
+      previousUI.botSidebarFolders !== ui.botSidebarFolders &&
+      persistedUIValuesEqual({ ...previousUI, botSidebarFolders: ui.botSidebarFolders }, ui)
+    ) {
+      return
+    }
     sendToMainWindow('ui:stateChanged', ui)
     // Secondary windows own their chrome state; skip broadcasts that only touched main's chrome fields.
     if (!hasSharedPersistedUIChange(previousUI, ui)) {

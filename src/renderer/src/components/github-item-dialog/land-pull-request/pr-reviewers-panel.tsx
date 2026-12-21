@@ -144,7 +144,8 @@ export function PRReviewersPanel({
   const reviewerMetadataByPath = useRepoAssignees(
     open && !reviewRepo ? repoPath : null,
     open && !reviewRepo ? item.repoId : null,
-    { target: ownerTarget, ownerRepo: reviewRepo }
+    // Read only while the popover the user opened is open: a user act (E9).
+    { target: ownerTarget, ownerRepo: reviewRepo, wakeWslDistro: true }
   )
   const reviewerMetadata = reviewRepo ? reviewerMetadataBySlug : reviewerMetadataByPath
   const displayItem = { ...item, reviewRequests: localReviewRequests }
