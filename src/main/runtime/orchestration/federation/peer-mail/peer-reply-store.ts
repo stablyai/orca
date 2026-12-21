@@ -56,7 +56,6 @@ export function storePeerReply(
       to: recipient.ok ? recipient.to : handle,
       subject: payload.subject,
       body,
-      priority: payload.priority ?? (!payload.threadId && !payload.replyTo ? 'high' : undefined),
       threadId: payload.threadId ?? undefined,
       replyTo: payload.replyTo,
       runId: recipient.ok ? recipient.runId : undefined,

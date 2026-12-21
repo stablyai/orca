@@ -45,6 +45,11 @@ import { writeAcpInstructionsFile } from '../../../acp/launch/acp-instructions'
 import { deliverHostMcpServersBesideConfig } from '../../../mcp-servers/session-host-mcp-delivery'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import { piBotToolsLaunch } from './pi-bot-tools-launch'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
+import { resolveDiscoveryWindowsPiShim } from './rpc-windows-shim-resolution'
 
 export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   previous: AgentSessionProviderHandleLink | null
@@ -82,12 +87,15 @@ export function resolvePiRpcCommand(
   resolve?: typeof resolveCliCommand
 ): StructuredAgentCommand {
   const homePath = env.HOME ?? env.USERPROFILE
-  return resolveStructuredAgentCommand(
+  const pathEnv = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
+  const opts = { pathEnv, ...(homePath ? { homePath } : {}) }
+  const resolved = resolveStructuredAgentCommand(
     'pi',
     commandSettings,
-    { pathEnv: env.PATH ?? env.Path ?? null, ...(homePath ? { homePath } : {}) },
+    opts,
     resolve ? { resolve } : {}
   )
+  return resolveDiscoveryWindowsPiShim(resolved, env, commandSettings)
 }
 
 export function checkPiRpcVersion(
@@ -100,14 +108,9 @@ export function checkPiRpcVersion(
   },
   read?: AgentCliVersionReader
 ): Promise<AgentCliVersionCheck> {
+  const { command: program, prefixArgs, cwd, env, operation } = launch
   return checkAgentCliVersion(
-    {
-      program: launch.command,
-      prefixArgs: launch.prefixArgs,
-      cwd: launch.cwd,
-      env: launch.env,
-      operation: launch.operation
-    },
+    { program, prefixArgs, cwd, env, operation },
     PI_RPC_MINIMUM_VERSIONS,
     read
   )
@@ -126,12 +129,13 @@ export function resolvePiRpcInvocation(deps: {
 }): Promise<StructuredAgentCommand & { env: Record<string, string> }> {
   return resolveAgainAfterRefreshOnMissingProgram(
     async () => {
-      const env: Record<string, string> = {}
-      for (const [key, value] of Object.entries(await deps.resolveEnvironment())) {
-        if (value !== undefined) {
-          env[key] = value
-        }
-      }
+      const sourceEnv = await deps.resolveEnvironment()
+      const env = Object.fromEntries(
+        Object.entries(sourceEnv).filter(
+          (entry): entry is [string, string] => entry[1] !== undefined
+        )
+      )
+      inheritWindowsDiscoveryPath(sourceEnv, env)
       assertStructuredAgentResolutionCurrent(deps.operation)
       env.PI_CODING_AGENT_DIR = deps.accountDir
       return { env, ...resolvePiRpcCommand(env, deps.commandSettings, deps.resolveCommand) }
