@@ -5,7 +5,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -24,6 +23,7 @@ import {
 } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { providerStartupFailureFact } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { credential } from './native-account-test-fixtures'
 
 // The test homes have no selected OS account to restore.
 vi.mock('./native-account-launch', () => ({
@@ -156,51 +156,56 @@ it("gives a Google method agy's login file and every other method none", async (
   const user = folder()
   const login = join(user, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
   mkdirSync(join(user, '.gemini', 'antigravity-cli'), { recursive: true })
-  writeFileSync(login, '{"refresh_token":"r"}')
+  const validLogin = credential('a')
+  writeFileSync(login, validLogin)
   const copy = join(home, 'antigravity-acp', 'antigravity-oauth-token')
   const env = { GEMINI_HOME: home, HOME: user, GEMINI_API_KEY: 'k' }
   const enterprise = parsed({ method: 'oauth-business', gcpProject: 'p', gcpLocation: 'l' })
   await antigravityAgyOrcaAccount.prepare!(env, enterprise)
-  expect(readFileSync(copy, 'utf8')).toBe('{"refresh_token":"r"}')
+  expect(readFileSync(copy, 'utf8')).toBe(validLogin)
   expect(readFileSync(join(home, 'antigravity-acp', 'settings.json'), 'utf8')).toBe(
     '{"auth":{"type":"oauth-business"},"gcp":{"project":"p","location":"l"}}'
   )
   await antigravityAgyOrcaAccount.prepare!(env, { method: 'gemini-api-key' })
   expect(existsSync(copy)).toBe(false)
-  expect(readFileSync(login, 'utf8')).toBe('{"refresh_token":"r"}')
+  expect(readFileSync(login, 'utf8')).toBe(validLogin)
 })
 
-it("brings the user's ~/.gemini rules and skills to agy's layout in the home", async () => {
+it('copies ~/.gemini rules without symlinking user skill directories into Orca home', async () => {
   const home = folder()
   const user = folder()
   for (const skills of [['config', 'skills'], ['skills'], ['antigravity-cli', 'skills']]) {
     mkdirSync(join(user, '.gemini', ...skills, 'mine'), { recursive: true })
   }
   writeFileSync(join(user, '.gemini', 'GEMINI.md'), 'be brief')
+  if (process.platform !== 'win32') {
+    symlinkSync(join(user, '.gemini', 'skills'), join(home, 'skills'), 'junction')
+  }
   const env = { GEMINI_HOME: home, HOME: user, GEMINI_API_KEY: 'k' }
   await antigravityAgyOrcaAccount.prepare!(env, { method: 'gemini-api-key' })
   expect(readFileSync(join(home, 'GEMINI.md'), 'utf8')).toBe('be brief')
-  expect(realpathSync(join(home, 'config', 'skills'))).toBe(
-    realpathSync(join(user, '.gemini', 'config', 'skills'))
-  )
-  expect(realpathSync(join(home, 'skills'))).toBe(realpathSync(join(user, '.gemini', 'skills')))
-  // agy's app data folder here is antigravity-acp, where ~/.gemini's is antigravity-cli.
-  expect(realpathSync(join(home, 'antigravity-acp', 'skills'))).toBe(
-    realpathSync(join(user, '.gemini', 'antigravity-cli', 'skills'))
-  )
+  expect(existsSync(join(home, 'config', 'skills'))).toBe(false)
+  expect(existsSync(join(home, 'skills'))).toBe(false)
+  expect(existsSync(join(home, 'antigravity-acp', 'skills'))).toBe(false)
+  expect(existsSync(join(user, '.gemini', 'skills', 'mine'))).toBe(true)
   rmSync(join(user, '.gemini', 'GEMINI.md'))
   await antigravityAgyOrcaAccount.prepare!(env, { method: 'gemini-api-key' })
   expect(existsSync(join(home, 'GEMINI.md'))).toBe(false)
 })
 
 it.skipIf(process.platform === 'win32')(
-  'replaces a destination symlink and never traverses a symlinked config directory outside Orca home',
+  'replaces a destination symlink and refuses a symlinked config directory outside Orca home',
   async () => {
     const home = folder()
     const user = folder()
     const outside = join(folder(), 'outside.json')
     writeFileSync(outside, '{"outside":true}')
     mkdirSync(join(user, '.gemini', 'config'), { recursive: true })
+    mkdirSync(join(user, '.gemini', 'antigravity-cli'), { recursive: true })
+    writeFileSync(
+      join(user, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+      credential('a')
+    )
     const gateway = JSON.stringify({ gateway: { url: 'http://127.0.0.1:3425' } })
     const userConfig = join(user, '.gemini', 'config', 'config.json')
     writeFileSync(userConfig, gateway)
@@ -216,15 +221,18 @@ it.skipIf(process.platform === 'win32')(
     expect(readFileSync(dest, 'utf8')).toBe(gateway)
     expect(readFileSync(outside, 'utf8')).toBe('{"outside":true}')
 
-    // A symlinked <orca-home>/config -> ~/.gemini/config must be unlinked, never deleting ~/.gemini/config/config.json.
+    // A symlinked <orca-home>/config -> ~/.gemini/config is refused, never deleting ~/.gemini/config/config.json.
     rmSync(join(home, 'config'), { recursive: true, force: true })
     symlinkSync(join(user, '.gemini', 'config'), join(home, 'config'), 'junction')
-    await antigravityAgyOrcaAccount.prepare!(
-      { GEMINI_HOME: home, HOME: user, GEMINI_API_KEY: 'k' },
-      { method: 'gemini-api-key' }
-    )
-    expect(existsSync(join(home, 'config'))).toBe(false)
+    await expect(
+      antigravityAgyOrcaAccount.prepare!(
+        { GEMINI_HOME: home, HOME: user, GEMINI_API_KEY: 'k' },
+        { method: 'gemini-api-key' }
+      )
+    ).rejects.toThrow()
+    expect(lstatSync(join(home, 'config')).isSymbolicLink()).toBe(true)
     expect(readFileSync(userConfig, 'utf8')).toBe(gateway)
+    rmSync(join(home, 'config'))
 
     // A symlinked <orca-home>/antigravity-acp/cache must not delete acp-auth-state.json outside Orca home.
     const outsideCache = folder()

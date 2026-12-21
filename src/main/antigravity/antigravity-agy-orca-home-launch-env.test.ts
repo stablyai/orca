@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { credential } from './native-account-test-fixtures'
 
 // The one stand-in: the key Settings saved, as the store decrypts it. Everything else (the pinned
 // spec, its env scrub, the chat-auth injection and prepare's check) is the real launch path.
@@ -166,12 +167,11 @@ it('leaves an existing host-home chat on agy own Google login under oauth-person
   expect(invocation.spec.launchAccount?.launchedId?.(invocation, 'acct-1')).toBe('acct-1')
 })
 
-it('clears a persisted key method before a Google chat on agy own home, never for a listing', async () => {
+it('leaves a persisted key method untouched on agy own home for listings and Google chats', async () => {
   const home = folder()
   const statePath = join(home, '.gemini', 'antigravity-cli', 'cache', 'acp-auth-state.json')
   mkdirSync(dirname(statePath), { recursive: true })
   writeFileSync(statePath, '{"methodId":"gemini-api-key"}')
-  // ADC makes the account restore step aside, so only the auth-state clear touches disk.
   const shell = { PATH: '/usr/bin', HOME: home, USERPROFILE: home, ProgramData: home }
   const invocation = await resolveAcpLaunchInvocation(
     ANTIGRAVITY_LAUNCH_SPEC,
@@ -188,14 +188,10 @@ it('clears a persisted key method before a Google chat on agy own home, never fo
   )
   const prepare = invocation.spec.account.prepare
   const auth = invocation.antigravityChatAuth
-  await expect(prepare?.(invocation.env, auth, undefined, 'listing')).resolves.toEqual({
-    foreign: true
-  })
+  await expect(prepare?.(invocation.env, auth, undefined, 'listing')).resolves.toBeUndefined()
   expect(existsSync(statePath)).toBe(true)
-  await expect(prepare?.(invocation.env, auth, undefined, 'chat')).resolves.toEqual({
-    foreign: true
-  })
-  expect(existsSync(statePath)).toBe(false)
+  await expect(prepare?.(invocation.env, auth, undefined, 'chat')).resolves.toBeUndefined()
+  expect(existsSync(statePath)).toBe(true)
 })
 
 it('preserves gateway env, syncs config/config.json, and clears stale override state on existing Orca-home chats under oauth-personal, while isolating non-personal methods', async () => {
@@ -205,6 +201,11 @@ it('preserves gateway env, syncs config/config.json, and clears stale override s
   mkdirSync(userConfigDir, { recursive: true })
   const gatewayJson = JSON.stringify({ gateway: { url: 'http://127.0.0.1:3425', apiKey: 'mp-1' } })
   writeFileSync(join(userConfigDir, 'config.json'), gatewayJson)
+  mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
+  writeFileSync(
+    join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+    credential('a')
+  )
 
   const orcaHome = antigravityAgyOrcaAccountHome(dataDirectory)
   const orcaPath = join(dataDirectory, 'antigravity-agy-chat')

@@ -231,7 +231,11 @@ unix.each([true, false])('retains pending marker on ambiguous save (%s)', async 
     stagedGrantDigest: expect.stringMatching(/^[a-f0-9]{64}$/)
   })
   expect(await text(token(dir))).toBe(credential('a', 2))
-  await msgErr(resolveAgyProfileLaunch(data, `id:${pending}`, [], { HOME: data }), 'Pending')
+  await msgErr(
+    resolveAgyProfileLaunch(data, `id:${pending}`, [], { HOME: data }),
+    reauth ? 'Pending' : 'Antigravity profile is unavailable.'
+  )
+  await msgErr(paths.assertCommitted(dir), 'Pending')
   if (reauth) {
     await assertPending()
     await complete(await profileAccounts().login('a'))

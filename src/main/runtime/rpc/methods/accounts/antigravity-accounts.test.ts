@@ -1,4 +1,5 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import * as agyGate from '../../../../../shared/shell/launch/agents/agy-shell-function'
 import { eraseRpcMethods, type RpcContext } from '../../core'
 import { credential, harness } from '../../../../antigravity/native-account-test-fixtures'
 import {
@@ -128,7 +129,17 @@ async function accounts() {
   return { ...native, a: id('a'), b: id('b') }
 }
 
+let gateSpy: { mockRestore(): void } | undefined
+const pinLegacyRouting = () => {
+  gateSpy = vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
+}
+afterEach(() => {
+  gateSpy?.mockRestore()
+  gateSpy = undefined
+})
+
 it("selecting another host account lists the host agy catalog again and leaves Orca's homes fresh", async () => {
+  pinLegacyRouting()
   const host = await accounts()
   agy.set('host', host.service)
   const [hostAgy] = antigravityHostCatalogFingerprints()
@@ -156,6 +167,7 @@ it("selecting a WSL distro's account reads its agy login only as the switch need
 })
 
 it('a person switching the host login dismisses the quota stops up to that switch', async () => {
+  pinLegacyRouting()
   const host = await accounts()
   agy.set('host', host.service)
   let settings: AutomaticAccountSwitchSettings = { automaticAccountSwitching: true }
@@ -185,6 +197,7 @@ it('a person switching the host login dismisses the quota stops up to that switc
 })
 
 it('reconciles paused Antigravity IDs against live host accounts on remove and list', async () => {
+  pinLegacyRouting()
   const host = await accounts()
   agy.set('host', host.service)
   const orphans = Array.from({ length: 100 }, (_, i) => `orphan-${i}`)
@@ -229,6 +242,7 @@ it('reconciles paused Antigravity IDs against live host accounts on remove and l
 })
 
 it('a switch lists again a catalog under a launch HOME sharing the login, not one with its own file', async () => {
+  pinLegacyRouting()
   const host = await accounts()
   agy.set('host', host.service)
   const shellHome = agentModelCatalogFingerprint({
@@ -254,6 +268,7 @@ it('a switch lists again a catalog under a launch HOME sharing the login, not on
 })
 
 it('a switch never waits for the launch environment, and still lists its HOME again once known', async () => {
+  pinLegacyRouting()
   const host = await accounts()
   agy.set('host', host.service)
   const shellHome = agentModelCatalogFingerprint({
@@ -287,6 +302,7 @@ it('a switch never waits for the launch environment, and still lists its HOME ag
 })
 
 it('a switch leaves a launch HOME with its own credential file alone, its listing still running', async () => {
+  pinLegacyRouting()
   const host = await accounts()
   agy.set('host', host.service)
   const fileHome = agentModelCatalogFingerprint({
@@ -313,6 +329,7 @@ it('a switch leaves a launch HOME with its own credential file alone, its listin
 })
 
 it("a Refresh started after a switch lists the new account, even as the launch HOME's check lands", async () => {
+  pinLegacyRouting()
   const host = await accounts()
   agy.set('host', host.service)
   const shellHome = agentModelCatalogFingerprint({
@@ -351,6 +368,7 @@ it("a Refresh started after a switch lists the new account, even as the launch H
 })
 
 it('selecting another host account clears stale notSignedIn catalog failures and bumps sign-in revision', async () => {
+  pinLegacyRouting()
   const host = await accounts()
   agy.set('host', host.service)
   const [hostAgy] = antigravityHostCatalogFingerprints()
@@ -403,6 +421,7 @@ it('completed in-app Google sign-in keeps immediate auth detection and rechecks 
 })
 
 it('drift-recovery select evicts stale chats/servers, passes from: null and outgoingAccountId: null, and recovers after a failed readback', async () => {
+  pinLegacyRouting()
   const host = await accounts()
   agy.set('host', host.service)
   if ('stream' in select || 'stream' in remove) {
@@ -506,6 +525,7 @@ it('drift-recovery select evicts stale chats/servers, passes from: null and outg
 })
 
 it('re-selecting the already-selected account retires off-account chats and processes without touching matching ones', async () => {
+  pinLegacyRouting()
   const host = await accounts()
   agy.set('host', host.service)
   if ('stream' in select) {
@@ -570,6 +590,7 @@ it('re-selecting the already-selected account retires off-account chats and proc
 })
 
 it('removing an inactive host account retires only its shared servers and idle chats without disturbing the selected account', async () => {
+  pinLegacyRouting()
   const host = await accounts()
   agy.set('host', host.service)
   if ('stream' in select || 'stream' in remove) {
@@ -657,6 +678,7 @@ it('clearing the Gemini API key publishes an invalidation without clearing notSi
 })
 
 it('list after an outside login change marks the new account active with one forced usage fetch, and a second unchanged list runs zero', async () => {
+  pinLegacyRouting()
   const host = await accounts()
   agy.set('host', host.service)
   const list = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
@@ -726,6 +748,7 @@ it('list after an outside login change marks the new account active with one for
 })
 
 it('refuses to add an account whose agy login would land in another slot than the host reads', async () => {
+  pinLegacyRouting()
   const host = await accounts()
   agy.set('host', host.service)
   const start = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(

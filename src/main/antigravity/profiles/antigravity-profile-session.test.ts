@@ -26,6 +26,7 @@ import {
   findAntigravitySessionTranscript
 } from '../antigravity-transcript-import'
 import { antigravityProfilesRoot, ensureAntigravityProfileDir } from './antigravity-profile-paths'
+import { profileAccounts } from './antigravity-profile-accounts'
 
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof fs>()
@@ -64,6 +65,21 @@ async function profile(id: string) {
   const { profileDir, appDataDir } = dirs
   await fs.writeFile(join(appDataDir, token), JSON.stringify({ access_token: id }))
   await fs.writeFile(join(appDataDir, 'installation_id'), installation(id))
+  await profileAccounts(dataDirectory).edit((state) => ({
+    accounts: [
+      ...state.accounts.filter((a) => a.id !== id),
+      {
+        id,
+        email: null,
+        subject: id,
+        authMethod: 'consumer',
+        createdAt: 1,
+        updatedAt: 1,
+        needsReauth: false
+      }
+    ],
+    selectedAccountId: state.selectedAccountId
+  }))
   const accountHome = { variable: 'GEMINI_HOME', path: profileDir }
   const bound = acpLaunchSpecForAccount(spec, accountHome)
   const home = { HOME: userHome, USERPROFILE: userHome }
@@ -156,12 +172,13 @@ it('uses the bound profile for tool configuration, discovery and disposable nami
   }
   const probe = await listing.createSessionFolder!(dataDirectory)
   const args = await listing.argsInSessionFolder!(probe.path, bound.args(launch), input.env)
-  expect(store(args)).toBe(probe.path)
+  const probeAppData = join(probe.path, 'agy-home', 'antigravity-cli')
+  expect(store(args)).toBe(probeAppData)
   const folder = await fs.mkdtemp(join(dataDirectory, 'naming-'))
   const task = spec.textTaskHome(input.accountHome, folder)!
   await task.spec.account.prepare?.(input.env)
   expect(store(task.spec.args(launch))).toBe(folder)
-  for (const dir of [folder, probe.path]) {
+  for (const dir of [folder, probeAppData]) {
     expect(await read(dir, 'installation_id')).toBe(installation('A'))
     expect(await read(dir, token)).toBe('{"access_token":"A"}')
   }

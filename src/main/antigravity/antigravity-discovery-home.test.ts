@@ -5,7 +5,6 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   rmSync,
   utimesSync,
   writeFileSync
@@ -33,6 +32,8 @@ import {
   checkAntigravityHostAcp,
   forgetAntigravityHostAcpChecks
 } from './antigravity-host-acp'
+import { credential } from './native-account-test-fixtures'
+import * as profileRoots from '../orca-profiles/profile-storage-paths'
 
 vi.mock('./agy-credential-presence', () => ({
   agyCredentialPresence: async (home: string) =>
@@ -47,6 +48,7 @@ vi.mock('./antigravity-chat-api-key-store', () => ({ readAntigravityChatApiKey: 
 
 const roots: string[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   forgetAntigravityHostAcpChecks()
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
@@ -56,13 +58,14 @@ afterEach(() => {
 function fakeHost() {
   const root = mkdtempSync(join(tmpdir(), 'orca-agy-discovery-'))
   roots.push(root)
+  vi.spyOn(profileRoots, 'getProfileUserDataPath').mockReturnValue(root)
   const home = join(root, '.gemini')
   const data = join(home, 'antigravity-cli')
   mkdirSync(join(data, 'conversations'), { recursive: true })
   const step = join(data, 'conversations', 'pending')
   writeFileSync(step, 'RUNNING')
   const login = join(data, 'antigravity-oauth-token')
-  writeFileSync(login, '{"account":"test"}')
+  writeFileSync(login, credential('test'))
   return { root, home, step, login, env: { HOME: root, USERPROFILE: root } }
 }
 
@@ -112,9 +115,10 @@ function connect(launch: ProviderProcessLaunch) {
       child.agent.fail(frame, -32000, 'Authentication required')
       return
     }
-    const commands = existsSync(join(home, 'config', 'skills', 'review', 'SKILL.md'))
-      ? [{ name: 'review', description: 'Review' }]
-      : []
+    const commands =
+      launch.cwd && existsSync(join(launch.cwd, '.agent', 'skills', 'review', 'SKILL.md'))
+        ? [{ name: 'review', description: 'Review' }]
+        : []
     child.agent.notify('session/update', {
       sessionId,
       update: {
@@ -165,7 +169,7 @@ it('checks compatibility and the current login without recovering an unrelated l
 
 it('reads a resting chat’s slash commands without recovering turns in the host conversation store', async () => {
   const host = fakeHost()
-  const skill = join(host.home, 'config', 'skills', 'review')
+  const skill = join(host.root, '.agent', 'skills', 'review')
   mkdirSync(skill, { recursive: true })
   writeFileSync(join(skill, 'SKILL.md'), 'Review')
   const catalog = new AcpAtRestCommandCatalog(ANTIGRAVITY_LAUNCH_SPEC, {
@@ -380,7 +384,7 @@ it('reports and stamps the host settings.json model for Enterprise Orca-home lis
   }
 })
 
-it('shares only the skill directories and keeps agy config migrations in each probe', async () => {
+it('isolates skill directories and keeps agy config migrations in each probe', async () => {
   const host = fakeHost()
   const orca = join(host.root, 'antigravity-agy-chat')
   for (const skills of ['skills', join('config', 'skills'), join('antigravity-cli', 'skills')]) {
@@ -400,7 +404,7 @@ it('shares only the skill directories and keeps agy config migrations in each pr
     const folder = mkdtempSync(join(host.root, 'probe-'))
     const [, home] = await agyDiscoveryHomeArgs(folder, source)
     for (const skills of ['skills', join('config', 'skills'), join(appData, 'skills')]) {
-      expect(realpathSync(join(home!, skills))).toBe(realpathSync(join(source, skills)))
+      expect(existsSync(join(home!, skills))).toBe(false)
     }
     const exposed = [...privateFiles, 'projects'].filter((name) =>
       existsSync(join(home!, 'config', name))
@@ -437,7 +441,7 @@ it('preserves other ACP arguments when replacing the home of a listing', async (
     'acp',
     '--process-per-session',
     '--gemini-dir',
-    join(folder, 'agy-home'),
+    join(folder, '.gemini'),
     '--app-data-dir',
     'antigravity-cli',
     '--',
@@ -550,7 +554,7 @@ it('copies ~/.gemini/config/config.json into personal discovery homes only and d
   await expect(agyDiscoveryHomeArgs(oversizedFolder, host.home)).rejects.toThrow('File too large')
 })
 
-it("gives each probe the home's installation_id, seeding a missing one once", async () => {
+it("gives each probe Orca's private installation_id when the home has none, without mutating ~/.gemini", async () => {
   const host = fakeHost()
   const homeId = join(host.home, 'antigravity-cli', 'installation_id')
   const probeId = async () => {
@@ -561,7 +565,8 @@ it("gives each probe the home's installation_id, seeding a missing one once", as
     return readFileSync(join(home!, appData!, 'installation_id'), 'utf8')
   }
   const first = await probeId()
-  expect(readFileSync(homeId, 'utf8')).toBe(first)
+  expect(existsSync(homeId)).toBe(false)
+  expect(readFileSync(join(host.root, 'agy-installation-id'), 'utf8')).toBe(first)
   expect(await probeId()).toBe(first)
 })
 
@@ -593,8 +598,8 @@ function unifiedHost() {
   writeFileSync(join(host.home, 'antigravity-unified-session'), '')
   const staged = async (env: NodeJS.ProcessEnv) => {
     const folder = mkdtempSync(join(host.root, 'probe-'))
-    await agyDiscoveryHomeArgs(folder, host.home, { env: { ...host.env, ...env } })
-    return readdirSync(join(folder, 'agy-home', 'antigravity-cli'))
+    const [, home] = await agyDiscoveryHomeArgs(folder, host.home, { env: { ...host.env, ...env } })
+    return readdirSync(join(home!, 'antigravity-cli'))
       .filter((name) => name.startsWith('antigravity-oauth-token'))
       .sort()
   }
@@ -614,10 +619,13 @@ it('stages a file-store host’s unified login with its app-data flag, never by 
 
 // Linux CI hosts without a session bus or in containers are file-store hosts.
 it.skipIf(process.platform === 'linux')(
-  'stages a keyring host’s unified login by its ~/.gemini flag, with no app-data flag',
+  'stages a keyring host’s unified login by its ~/.gemini flag, with its app-data flag for file-backed probes',
   async () => {
     const { data, staged } = unifiedHost()
     writeFileSync(join(data, 'antigravity-oauth-token-unified-session'), '')
-    expect(await staged({})).toEqual(['antigravity-oauth-token-unified'])
+    expect(await staged({})).toEqual([
+      'antigravity-oauth-token-unified',
+      'antigravity-oauth-token-unified-session'
+    ])
   }
 )
