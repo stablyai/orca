@@ -10,7 +10,10 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/rem
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { clearRemovedHostDisplayLabel } from '../../../sidebar/host-lifecycle/host-rename-remove'
+import {
+  clearRemovedHostDisplayLabel,
+  resolveHostDisplayLabelIdentity
+} from '../../../sidebar/host-lifecycle/host-rename-remove'
 import { managedServerOutcomeLabel } from './managed-server-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
@@ -139,6 +142,11 @@ export function useManagedServerLifecycle({
     }
     // The build the operator saw running; Update anyway is refused if the host moved past it.
     const incumbentVersion = status?.activeVersion ?? null
+    const hostId = toRuntimeExecutionHostId(environment.id)
+    const identity =
+      action === 'stop' || action === 'forget'
+        ? resolveHostDisplayLabelIdentity(hostId, useAppStore.getState())
+        : undefined
     setBusy(action)
     try {
       const selector = { selector: environment.id }
@@ -190,11 +198,7 @@ export function useManagedServerLifecycle({
         (action === 'stop' && result.outcome === 'unlinked') ||
         (action === 'forget' && result.outcome === 'forgotten')
       ) {
-        await clearRemovedHostDisplayLabel(
-          useAppStore.getState(),
-          toRuntimeExecutionHostId(environment.id),
-          {}
-        )
+        await clearRemovedHostDisplayLabel(useAppStore.getState(), hostId, { identity })
       }
       if (
         mountedRef.current &&

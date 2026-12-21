@@ -5,7 +5,10 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { clearRemovedHostDisplayLabel } from '../../../sidebar/host-lifecycle/host-rename-remove'
+import {
+  clearRemovedHostDisplayLabel,
+  resolveHostDisplayLabelIdentity
+} from '../../../sidebar/host-lifecycle/host-rename-remove'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -42,12 +45,8 @@ export function useRuntimeEnvironmentMutationActions({
   const [name, setName] = useState('')
   const [pairingCode, setPairingCode] = useState('')
   const [addServerFailure, setAddServerFailure] = useState<RuntimeHostAccessFailure | null>(null)
-  const displayLabelOf = (environmentId: string): string =>
-    selectExecutionHostDisplayLabel(
-      useAppStore.getState(),
-      toRuntimeExecutionHostId(environmentId),
-      { t }
-    )
+  const displayLabelOf = (id: string): string =>
+    selectExecutionHostDisplayLabel(useAppStore.getState(), toRuntimeExecutionHostId(id), { t })
 
   const closeAddServerForm = (): void => {
     if (isSaving) {
@@ -163,9 +162,13 @@ export function useRuntimeEnvironmentMutationActions({
       }
       const hostId = toRuntimeExecutionHostId(environment.id)
       const displayName = displayLabelOf(environment.id)
+      const identity = resolveHostDisplayLabelIdentity(hostId, useAppStore.getState(), environment)
       const removal = await window.api.runtimeEnvironments.remove({ selector: environment.id })
-      // Drop only the departed runtime identity's display label; a surviving SSH twin keeps its own.
-      await clearRemovedHostDisplayLabel(useAppStore.getState(), hostId, { displayName, t })
+      await clearRemovedHostDisplayLabel(useAppStore.getState(), hostId, {
+        displayName,
+        t,
+        identity
+      })
       forgetCachedRuntimeHostDetails(environment.id)
       await loadEnvironments()
       // A WSL host whose Remove couldn't prove its server stopped says so instead of "Removed".

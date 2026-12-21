@@ -25,25 +25,24 @@ import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runt
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import type { SharedBotHostView } from '../../../../../shared/bots/shared-bot-hosts'
 
-/** Override-only lookup for screens with their own defaults; resolves managed SSH twins in O(1). */
-export function selectExecutionHostDisplayLabelOverride(
-  state: Pick<AppState, 'settings' | 'runtimeEnvironments' | 'sshTargetLabels'>,
+/** Override-only lookup for screens with their own defaults; resolves managed SSH twins and folded WSL hosts. */
+export const selectExecutionHostDisplayLabelOverride = (
+  state: Pick<AppState, 'settings' | 'runtimeEnvironments' | 'sshTargetLabels'> &
+    Partial<Pick<AppState, 'runtimeStatusByEnvironmentId'>>,
   hostId: ExecutionHostId
-): string | undefined {
-  return resolveHostDisplayLabelOverride(
-    state.settings,
-    resolveHostDisplayLabelIdentity(hostId, state)
-  )
-}
+): string | undefined =>
+  resolveHostDisplayLabelOverride(state.settings, resolveHostDisplayLabelIdentity(hostId, state))
 
-export function selectHostRenameDerivedLabel(
+export const selectHostRenameDerivedLabel = (
   state: AppState,
   hostId: ExecutionHostId,
   t?: Translate
-): string {
-  const { canonicalHostId } = resolveHostDisplayLabelIdentity(hostId, state)
-  return selectExecutionHostDisplayLabel(state, canonicalHostId, { t, ignoreOverride: true })
-}
+): string =>
+  selectExecutionHostDisplayLabel(
+    state,
+    resolveHostDisplayLabelIdentity(hostId, state).canonicalHostId,
+    { t, ignoreOverride: true }
+  )
 
 /** Prefer the user rename, then published machine/SSH label, then raw host ID. */
 export function selectExecutionHostDisplayLabel(

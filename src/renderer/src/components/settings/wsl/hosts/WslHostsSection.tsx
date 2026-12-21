@@ -66,12 +66,8 @@ export function WslHostsSection({
   const [confirmingForceId, setConfirmingForceId] = useState<string | null>(null)
   const [restarting, setRestarting] = useState<PublicKnownRuntimeEnvironment | null>(null)
   const hosts = environments.filter(isWslHostRuntimeEnvironment)
-  const hostDisplayLabel = (environmentId: string): string =>
-    selectExecutionHostDisplayLabel(
-      useAppStore.getState(),
-      toRuntimeExecutionHostId(environmentId),
-      { t }
-    )
+  const hostDisplayLabel = (id: string): string =>
+    selectExecutionHostDisplayLabel(useAppStore.getState(), toRuntimeExecutionHostId(id), { t })
   const connectOnLaunch = useWslHostConnectOnLaunch(hosts)
   // The switch stays reachable while off; disabled hosts stay listed so projects cannot appear to vanish.
   if (!wslHostsAvailable()) {

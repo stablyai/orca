@@ -26,19 +26,15 @@ export function RuntimeDefaultHostFallback({
   const savedEnvironments = useAppStoreKey('runtimeEnvironments')
   // Before the catalog loads every saved id looks missing; say nothing until it settles.
   const catalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
+  const hasEnv = activeValue !== LOCAL_RUNTIME_VALUE && activeValue !== NO_RUNTIME_VALUE
   const savedOverride = useAppStoreFieldsWhen(
-    activeValue !== LOCAL_RUNTIME_VALUE && activeValue !== NO_RUNTIME_VALUE,
+    hasEnv,
     ['settings', 'runtimeEnvironments', 'sshTargetLabels'],
     (state) =>
       selectExecutionHostDisplayLabelOverride(state, toRuntimeExecutionHostId(activeValue)),
     undefined
   )
-  if (
-    !catalogHydrated ||
-    activeValue === LOCAL_RUNTIME_VALUE ||
-    activeValue === NO_RUNTIME_VALUE ||
-    environments.some((environment) => environment.id === activeValue)
-  ) {
+  if (!catalogHydrated || !hasEnv || environments.some((env) => env.id === activeValue)) {
     return null
   }
   // Saved hosts the list filters out (such as WSL) keep their name; a missing id reads as unavailable.

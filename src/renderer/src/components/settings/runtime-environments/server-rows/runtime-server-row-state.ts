@@ -6,10 +6,10 @@ import {
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { resolveHostDisplay } from '../../../../../../shared/execution-host/host-display-resolution'
 import {
-  resolveHostDisplayLabelIdentity,
-  resolveHostDisplayLabelOverride
+  resolveHostDisplayLabelOverride,
+  useHostDisplayLabelIdentity
 } from '../../../sidebar/host-lifecycle/host-rename-remove'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
@@ -56,13 +56,10 @@ export function useRuntimeServerRowState(
   details: RuntimeHostDetails | undefined
 ): RuntimeServerRowState {
   const t = useTranslate()
-  const savedDisplayLabel = useAppStoreFields(
-    ['settings', 'runtimeEnvironments', 'sshTargetLabels'],
-    (s) =>
-      resolveHostDisplayLabelOverride(
-        s.settings,
-        resolveHostDisplayLabelIdentity(toRuntimeExecutionHostId(environment.id), s, environment)
-      )
+  const hostSettingOverrides = useAppStoreKey('settings', (s) => s?.hostSettingOverrides)
+  const savedDisplayLabel = resolveHostDisplayLabelOverride(
+    { hostSettingOverrides },
+    useHostDisplayLabelIdentity(toRuntimeExecutionHostId(environment.id), environment)
   )
   // Deduplicate machineName against environment.name unless renamed so unrenamed rows keep main defaults.
   const effectiveName = savedDisplayLabel ?? environment.name

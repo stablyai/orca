@@ -21,7 +21,8 @@ import {
   applyResolvedHostRename,
   hasHostDisplayLabelIdentityChanged,
   resolveHostDisplayLabelIdentity,
-  resolveHostDisplayLabelOverride
+  resolveHostDisplayLabelOverride,
+  useHostDisplayLabelIdentity
 } from './host-rename-remove'
 import { appStoreActions } from '@/store/actions'
 
@@ -45,12 +46,7 @@ export function HostRenameDialog({
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const hostSettingOverrides = useAppStoreKey('settings', (s) => s?.hostSettingOverrides)
-  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
-  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
-  const liveIdentity = resolveHostDisplayLabelIdentity(hostId, {
-    runtimeEnvironments,
-    sshTargetLabels
-  })
+  const liveIdentity = useHostDisplayLabelIdentity(hostId)
   const [openedIdentity] = useState(() => liveIdentity)
   const identityChanged = hasHostDisplayLabelIdentityChanged(openedIdentity, liveIdentity)
   const currentOverride = resolveHostDisplayLabelOverride({ hostSettingOverrides }, liveIdentity)
@@ -69,16 +65,12 @@ export function HostRenameDialog({
     }
     const liveState = useAppStore.getState()
     const currentIdentity = resolveHostDisplayLabelIdentity(hostId, liveState)
-    if (hasHostDisplayLabelIdentityChanged(openedIdentity, currentIdentity)) {
-      onOpenChange(false)
-      return
-    }
     const { nextOverrides, changed } = applyResolvedHostRename(
       liveState.settings,
       currentIdentity,
       nextLabel
     )
-    if (!changed) {
+    if (hasHostDisplayLabelIdentityChanged(openedIdentity, currentIdentity) || !changed) {
       onOpenChange(false)
       return
     }
@@ -101,8 +93,6 @@ export function HostRenameDialog({
   }
 
   const close = (): void => onOpenChange(false)
-  const submit = (): void => void commit(value)
-  const reset = (): void => void commit('')
   const refocus = (event: Event): void => {
     if (returnFocusRef?.current?.isConnected) {
       event.preventDefault()
@@ -141,7 +131,7 @@ export function HostRenameDialog({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
-                submit()
+                void commit(value)
               }
             }}
           />
@@ -151,7 +141,7 @@ export function HostRenameDialog({
             type="button"
             variant="ghost"
             disabled={!currentOverride || saving}
-            onClick={reset}
+            onClick={() => void commit('')}
           >
             {t('auto.components.sidebar.HostRenameDialog.4d5e6f7a8b', 'Reset to default')}
           </Button>
@@ -159,7 +149,7 @@ export function HostRenameDialog({
             <Button type="button" variant="outline" disabled={saving} onClick={close}>
               {t('auto.components.sidebar.HostRenameDialog.5e6f7a8b9c', 'Cancel')}
             </Button>
-            <Button type="button" disabled={saving} onClick={submit}>
+            <Button type="button" disabled={saving} onClick={() => void commit(value)}>
               {t('auto.components.sidebar.HostRenameDialog.6f7a8b9c0d', 'Save')}
             </Button>
           </div>
