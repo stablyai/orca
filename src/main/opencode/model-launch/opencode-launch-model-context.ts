@@ -18,6 +18,7 @@ import { stopSupervisedChildProcess } from '../../provider-process/supervised-ch
 import { spawnProviderProcess } from '../../provider-process/provider-process-spawn'
 
 const OPENCODE_PREFLIGHT_KILL_SITE = 'opencode-launch-model-preflight'
+const PREFLIGHT_POLL_INTERVAL_MS = 100
 const SUPERVISOR_PIPE_CLOSE_MS = 1_000
 
 const agent = lazyZodSchema(() =>
@@ -34,21 +35,33 @@ export type OpenCodeLaunchModelContext = {
   primaryAgent: string
 }
 
+type ParsedAgentResponse =
+  | { kind: 'ready'; context: OpenCodeLaunchModelContext }
+  | { kind: 'pending' }
+  | { kind: 'invalid' }
+
+function classifyOpenCodeAgentResponse(options: {
+  directory: string
+  agents: unknown
+}): ParsedAgentResponse {
+  const agents = agentResponse.safeParse(options.agents)
+  if (!agents.success || agents.data.location.directory !== options.directory) {
+    return { kind: 'invalid' }
+  }
+  const primary = agents.data.data
+    .map((item) => agent.safeParse(item))
+    .find((item) => item.success && item.data.mode !== 'subagent' && !item.data.hidden)
+  return primary?.success
+    ? { kind: 'ready', context: { primaryAgent: primary.data.id } }
+    : { kind: 'pending' }
+}
+
 export function parseOpenCodeLaunchModelContext(options: {
   directory: string
   agents: unknown
 }): OpenCodeLaunchModelContext | null {
-  const agents = agentResponse.safeParse(options.agents)
-  if (agents.success && agents.data.location.directory !== options.directory) {
-    return null
-  }
-  const primary = agents.success
-    ? agents.data.data
-        .map((item) => agent.safeParse(item))
-        .find((item) => item.success && item.data.mode !== 'subagent' && !item.data.hidden)
-    : undefined
-  const primaryAgent = primary?.success ? primary.data.id : undefined
-  return primaryAgent ? { primaryAgent } : null
+  const parsed = classifyOpenCodeAgentResponse(options)
+  return parsed.kind === 'ready' ? parsed.context : null
 }
 
 export async function probeOpenCodeLaunchModelContext(options: {
@@ -124,38 +137,51 @@ export async function probeOpenCodeLaunchModelContext(options: {
       AbortSignal.timeout(10_000),
       ...(options.signal ? [options.signal] : [])
     ])
+    let address: string | undefined
     while (!failed && !signal.aborted && !output.truncated()) {
-      const address = output
-        .text()
-        .match(/^server listening on (http:\/\/127\.0\.0\.1:\d+)\s*$/m)?.[1]
+      address = output.text().match(/^server listening on (http:\/\/127\.0\.0\.1:\d+)\s*$/m)?.[1]
       if (address) {
-        const read = async (endpoint: string): Promise<unknown> => {
-          const url = new URL(`/api/${endpoint}`, address)
-          url.searchParams.set('location[directory]', options.cwd)
-          const response = await fetch(url, {
-            headers: {
-              Authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`
-            },
-            redirect: 'error',
-            signal
-          })
-          try {
-            if (!response.ok) {
-              throw new Error('OpenCode model preflight refused')
-            }
-            return await readFetchResponseJsonWithinLimit<unknown>(response, 1_048_576)
-          } finally {
-            await cancelUnreadResponseBody(response)
+        break
+      }
+      await delay(PREFLIGHT_POLL_INTERVAL_MS, undefined, { signal })
+    }
+    if (address && !failed && !signal.aborted) {
+      const url = new URL('/api/agent', address)
+      url.searchParams.set('location[directory]', options.cwd)
+      const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`
+      const readAgents = async (): Promise<unknown> => {
+        const response = await fetch(url, {
+          headers: { Authorization: authorization },
+          redirect: 'error',
+          signal
+        })
+        try {
+          if (!response.ok) {
+            throw new Error('OpenCode model preflight refused')
           }
+          return await readFetchResponseJsonWithinLimit<unknown>(response, 1_048_576)
+        } finally {
+          await cancelUnreadResponseBody(response)
         }
-        const agents = await read('agent')
-        context = parseOpenCodeLaunchModelContext({
+      }
+      while (!failed && !signal.aborted) {
+        const agents = await readAgents()
+        if (signal.aborted) {
+          break
+        }
+        const parsed = classifyOpenCodeAgentResponse({
           directory: options.cwd,
           agents
         })
-        break
+        if (parsed.kind === 'ready') {
+          context = parsed.context
+          break
+        }
+        if (parsed.kind === 'invalid' || failed || signal.aborted) {
+          break
+        }
+        await delay(PREFLIGHT_POLL_INTERVAL_MS, undefined, { signal })
       }
-      await delay(100, undefined, { signal })
     }
   } catch {
     context = null
