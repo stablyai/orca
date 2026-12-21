@@ -53,7 +53,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'set'],
     summary: 'Set an existing bot’s default agent, model or reasoning effort, or how it works',
     usage:
-      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--fallback <agent,agent…|none>] [--json]\n  orca bot set [--bot <name>] [--code-work self|workers|default] [--questions chat|needs-you|default] [--json]\n  orca bot set --all-bots [--code-work self|workers] [--questions chat|needs-you] [--json]',
+      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--fallback <shared|none|agent,agent…>] [--json]\n  orca bot set [--bot <name>] [--code-work self|workers|default] [--questions chat|needs-you|default] [--json]\n  orca bot set --all-bots [--code-work self|workers] [--questions chat|needs-you] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',
@@ -72,7 +72,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'Pass --model default to reset the saved model and options back to defaults (applying any --effort passed in the same call), or --effort default to clear only the saved effort.',
       'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',
       'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.',
-      '--fallback takes an ordered, comma-separated list of up to five other agents (for example `codex,gemini`). When the agent a bot’s chat runs on hits a usage, quota or rate limit, the same chat continues on the next agent in the list. `--fallback none` clears the list, which turns off moving to another agent; the usual recovery, such as waiting for the reset, still applies. Other errors, sign-in problems and an agent picked in the message that hit the limit never move the chat.'
+      '--fallback picks what happens when the agent a bot’s chat runs on hits a usage, quota or rate limit. `shared` (the default) follows the shared Fallback agents list in Orca Settings, `none` turns it off, and an ordered, comma-separated list of up to five agents (for example `codex,gemini`) gives the bot its own list. The chat continues on the next agent in the list; the bot’s primary agent is skipped if listed. With none, the usual recovery, such as waiting for the reset, still applies. Other errors, sign-in problems and an agent picked in the message that hit the limit never move the chat.'
     ]
   },
   {
