@@ -1,7 +1,7 @@
 // Keep worker/client protocol free of Electron, worker_threads and child_process imports.
 
 export const DIRECT_LINUX_PORTS =
-  process.platform === 'linux' && process.env.ORCA_LINUX_DIRECT_PORTS === '1'
+  process.platform === 'linux' && (process.env.ORCA_LINUX_DIRECT_PORTS ?? '1') === '1'
 
 export const PORT_SCAN_COMMAND_TIMEOUT_MS = 4_000
 // The fallback watchdog must follow Node's primary execFile timeout.
