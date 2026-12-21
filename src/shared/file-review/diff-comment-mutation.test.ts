@@ -73,6 +73,30 @@ describe('mergeDiffCommentMutation', () => {
     expect(written).toEqual([note({ body: 'edited', aiReview: tag }), note({ id: 'new' })])
   })
 
+  it('keeps unsent a teammate’s sent mark on a note a reviewer joined after capture', () => {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't'
+    }
+    const joined = {
+      reviewerId: 'y',
+      reviewerLabel: 'Y',
+      severity: 'nit' as const,
+      title: 'u',
+      body: 'b'
+    }
+    const stored = note({ aiReview: { ...tag, also: [joined] } })
+    const [left] = applyDiffCommentWrite([stored], {
+      diffComments: [note({ aiReview: tag, sentAt: 5 })],
+      diffCommentsBase: [note({ aiReview: tag })],
+      keepStoredReviewTags: true
+    })!
+    expect([left.sentAt, left.aiReview?.also]).toEqual([undefined, [joined]])
+  })
+
   it('removes only the delivered finding from a note a reviewer joined after capture', () => {
     const tag = {
       runId: 'r',
