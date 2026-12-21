@@ -18,7 +18,7 @@ import {
 import { admitStructuredLaunchOnHost } from '@/lib/agent-session/launch/structured-agent-session-host-admission'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { cliConversationExitGuidance } from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'
-import { reportCliChatResumeFailureInChat } from '@/components/tab-bar/session-actions/cli-chat-resume-feedback'
+import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import {
   isWorkerTaskOpenRefusal,
   workerTaskOpenToastMessage
@@ -139,11 +139,10 @@ export async function resumeAiVaultSessionInNewChat(
           : {
               canOpenAdmitted: () => !intent?.moved(),
               onTabOpenSettled: (tabId) => {
-                if (dropOpenedTab && tabId) {
-                  useAppStore.getState().closeUnifiedTab(tabId)
-                  return
-                }
                 openedTabId = tabId
+                if (dropOpenedTab) {
+                  dropChat()
+                }
               }
             }),
         beforeOpen: waitForCreate
@@ -157,11 +156,8 @@ export async function resumeAiVaultSessionInNewChat(
                 structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)
                   ?.executionHostId !== executionHostId
               ) {
-                return intent
-                  ? intent.navigate(() =>
-                      activateAiVaultResumeWorkspace(worktreeId, executionHostId)
-                    )
-                  : activateAiVaultResumeWorkspace(worktreeId, executionHostId)
+                const activate = () => activateAiVaultResumeWorkspace(worktreeId, executionHostId)
+                return intent ? intent.navigate(activate) : activate()
               }
               return true
             }
@@ -194,20 +190,26 @@ export async function resumeAiVaultSessionInNewChat(
         }
         const handled = replacing?.onSettled(settlement) === true
         if (settlement.kind === 'failed' && !settlement.notified && !handled) {
-          if (!replacing && structuredLaunchConversationOwner(settlement.error)) {
+          const owner = !replacing && structuredLaunchConversationOwner(settlement.error)
+          if (owner) {
             if (
-              !moved &&
-              (!waitForCreate || selection.activeWorktreeId === worktreeId || selectionUnchanged)
+              moved ||
+              (waitForCreate && selection.activeWorktreeId !== worktreeId && !selectionUnchanged)
             ) {
-              await reportCliChatResumeFailureInChat(
-                settlement.error,
-                workspaceOwner.target,
-                dropChat
-              )
-            } else {
               dropChat()
+              return
             }
-            return
+            const openOwner = async (): Promise<void> => {
+              const opened = await activateAiVaultStructuredSession(
+                { structuredSession: owner },
+                { retry: openOwner, onSuperseded: dropChat },
+                workspaceOwner.target
+              )
+              if (opened) {
+                dropChat()
+              }
+            }
+            return openOwner()
           }
           notifyAiVaultSessionResumeInChatFailure(settlement.error, rowAgent)
         }
