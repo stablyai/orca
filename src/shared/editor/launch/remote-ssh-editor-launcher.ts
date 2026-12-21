@@ -1,12 +1,13 @@
 const VSCODE_LAUNCHER_NAMES = new Set(['code', 'code-insiders', 'code - insiders'])
 const CURSOR_LAUNCHER_NAMES = new Set(['cursor', 'grok-build'])
+const WINC_LAUNCHER_NAMES = new Set(['winc'])
 const WINDOWS_ABSOLUTE_PATH = /^(?:[a-z]:[\\/]|\\\\)/i
 const CURSOR_MAC_BUNDLE_CODE_CLI =
   /\/(?:Cursor|Grok Build)\.app\/Contents\/Resources\/app\/bin\/code$/i
 const ZED_MAC_BUNDLE_CLI = /\/Zed[^/]*\.app\/Contents\/MacOS\/cli$/
 
-/** `vscode-remote` editors take `--remote ssh-remote+<authority>`; Zed takes an `ssh://` URL. */
-export type RemoteSshEditorKind = 'vscode-remote' | 'zed'
+/** `vscode-remote` editors take `--remote ssh-remote+<authority>`; Zed and Winc take `ssh://` URLs. */
+export type RemoteSshEditorKind = 'vscode-remote' | 'zed' | 'winc'
 
 function stripMatchingQuotes(value: string): string {
   const trimmed = value.trim()
@@ -38,6 +39,9 @@ export function getRemoteSshEditorKind(executable: string): RemoteSshEditorKind 
   const name = getLauncherName(executable)
   if (VSCODE_LAUNCHER_NAMES.has(name) || CURSOR_LAUNCHER_NAMES.has(name)) {
     return 'vscode-remote'
+  }
+  if (WINC_LAUNCHER_NAMES.has(name)) {
+    return 'winc'
   }
   // Arch and Fedora package the Zed CLI as zeditor; macOS bundles it as Zed*.app/Contents/MacOS/cli.
   return name === 'zed' ||

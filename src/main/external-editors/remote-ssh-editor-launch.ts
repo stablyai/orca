@@ -9,6 +9,7 @@ import {
   type ExternalEditorLaunchSpec
 } from './external-editor-launch'
 import { resolveVsCodeSshAuthority } from '../ssh/external-editors/vscode-ssh-authority'
+import { resolveWincSshUrl } from '../ssh/external-editors/winc-ssh-url'
 import { resolveZedSshUrl } from '../ssh/external-editors/zed-ssh-url'
 
 export function resolveRemoteSshEditorLaunchSpec(
@@ -25,12 +26,15 @@ export function resolveRemoteSshEditorLaunchSpec(
     return { ok: false, reason: 'remote-editor-unsupported' }
   }
   let spawnArgs: string[]
-  if (editorKind === 'zed') {
-    const zedUrl = resolveZedSshUrl(target, pathValue)
-    if (!zedUrl.ok) {
-      return zedUrl
+  if (editorKind === 'zed' || editorKind === 'winc') {
+    const url =
+      editorKind === 'zed'
+        ? resolveZedSshUrl(target, pathValue)
+        : resolveWincSshUrl(target, pathValue)
+    if (!url.ok) {
+      return url
     }
-    spawnArgs = [zedUrl.url]
+    spawnArgs = [url.url]
   } else {
     const authority = resolveVsCodeSshAuthority(target)
     if (!authority.ok) {

@@ -15425,7 +15425,7 @@
           "sshAliasRequired": "Este editor precisa de um alias de configuração SSH para este host.",
           "sshAliasRequiredDetail": "Adicione um alias Host para {{host}}:{{port}} à sua configuração SSH local, reconecte o espaço de trabalho e tente novamente.",
           "remoteEditorUnsupported": "Este aplicativo não pode abrir espaços de trabalho SSH.",
-          "remoteEditorUnsupportedDetail": "Escolha VS Code, Cursor ou Zed, ou use o app localmente.",
+          "remoteEditorUnsupportedDetail": "Escolha VS Code, Cursor, Zed ou Winc, ou use o app localmente.",
           "remotePathInvalid": "O caminho não é válido para o host SSH.",
           "remotePathInvalidDetail": "Atualize o espaço de trabalho antes de tentar novamente.",
           "pathLaunchFailed": "Não foi possível abrir o caminho no editor.",
@@ -15439,7 +15439,7 @@
           "pathNotFound": "Arquivo ou pasta não encontrado. Ele pode ter sido movido ou excluído.",
           "f387af445b": "O caminho do espaço de trabalho não é um caminho local válido.",
           "pathInvalid": "O caminho não é um caminho local válido.",
-          "remoteEditorHint": "Somente VS Code, Cursor e Zed podem abrir pastas em um host SSH.",
+          "remoteEditorHint": "Somente VS Code, Cursor, Zed e Winc podem abrir pastas em um host SSH.",
           "remoteRuntimeEditorHint": "Os aplicativos deste computador só podem abrir arquivos deste servidor quando o Orca se conecta a ele por SSH.",
           "wsl": "WSL"
         },
