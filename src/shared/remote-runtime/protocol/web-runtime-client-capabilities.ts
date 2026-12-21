@@ -22,6 +22,7 @@ import {
   TERMINAL_QUICK_COMMAND_LARGE_LISTS_RUNTIME_CAPABILITY,
   TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY
 } from '../../terminal/quick-commands/terminal-quick-command-capabilities'
+import { TERMINAL_HOST_PANE_RESPAWN_CLIENT_CAPABILITY } from '../../terminal/pty/lifecycle/host-pane-respawn-capability'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../../google/google-connect-types'
 import { SKILL_INSTALL_RESULT_V2_CAPABILITY } from '../../skills/capabilities/skill-install-capability'
 import {
@@ -52,6 +53,8 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   WORKTREE_BACKGROUND_REMOVAL_RUNTIME_CAPABILITY,
   TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
   TERMINAL_QUICK_COMMAND_LARGE_LISTS_RUNTIME_CAPABILITY,
+  // Same renderer as paired desktop: rebinds its view when the host respawns a terminal pane.
+  TERMINAL_HOST_PANE_RESPAWN_CLIENT_CAPABILITY,
   // Same renderer as the desktop: a restored, unconfirmed agent row shows as identity only.
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,

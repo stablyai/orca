@@ -1,3 +1,5 @@
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import { assertWorktreeRemovalOnline } from '../../../ipc/worktrees/removal/local-worktree-removal-admission'
 import type { OrcaRuntimeWithRemoveManagedWorktree } from './workspace-removal'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
@@ -135,6 +137,8 @@ export async function removeOrphanOrFolderWorktree({
   }
 
   if (!isFolderRepo(repo)) {
+    // Every runtime git removal passes here first: forced or not, an offline workspace's files are never read (E9).
+    assertWorktreeRemovalOnline(repo, removalTarget.path)
     return undefined
   }
   await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
@@ -147,6 +151,10 @@ export async function removeOrphanOrFolderWorktree({
   const existingMeta =
     readWorktreeMetaForRepo(store, removalTarget.id, repo) ??
     store.getWorktreeMeta(removalTarget.id)
+  if (existingMeta?.taskFolderRoot) {
+    // A Task Folder rooted in an offline distro is read below even when forced.
+    assertWslBridgePathOnline(existingMeta.taskFolderRoot)
+  }
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({
       members: existingMeta.taskFolderMembers,

@@ -41,6 +41,9 @@ export function addBotChatTreeSessions(
       return false
     }
     const chat = botChatBaseChat(ctx, reader, bot, record, entry.build)
+    entry.stamps.set(sessionId, home.stampOf(reader, sessionId))
+    entry.shown.set(sessionId, botChatRecordShown(record))
+    entry.tabPlace.set(sessionId, (place ??= sessionTabPlaceCheck(reader))(sessionId))
     if (chat) {
       if (entry.build.chats.has(chat.chatId)) {
         return false
@@ -48,6 +51,9 @@ export function addBotChatTreeSessions(
       entry.build.chats.set(chat.chatId, chat)
       entry.build.sessionOfChat.set(chat.chatId, sessionId)
       entry.chatOfRecord.set(sessionId, chat.chatId)
+      if (chat.worker) {
+        continue
+      }
     }
     const paneKey = chatPaneKey(sessionId)
     entry.build.sessionByPaneKey.set(paneKey, sessionId)
@@ -60,9 +66,6 @@ export function addBotChatTreeSessions(
     ) {
       return false
     }
-    entry.stamps.set(sessionId, home.stampOf(reader, sessionId))
-    entry.shown.set(sessionId, botChatRecordShown(record))
-    entry.tabPlace.set(sessionId, (place ??= sessionTabPlaceCheck(reader))(sessionId))
   }
   entry.addedSessions.clear()
   indexBotChatTreeCreators(entry)

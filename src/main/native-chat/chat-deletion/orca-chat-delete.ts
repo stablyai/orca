@@ -261,6 +261,9 @@ export async function deleteOrcaChat(
   if (committed !== 'forgotten') {
     return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
   }
+  for (const record of chat.records) {
+    runtime.reconcileStructuredQuestionAttention(record.location, record.sessionId, null)
+  }
   // Share one lookup only within synchronous cleanup. Handover can change Run bindings.
   let db: ReturnType<OrcaRuntimeService['getExistingOrchestrationDb']> | undefined
   const cleanup = {

@@ -215,9 +215,11 @@ jobs:
           steps.filter.outputs.test == 'true' &&
           !(vars.ORCA_UNIT_SELECTION_MODE == 'selected' && github.event.pull_request.draft == true)
         env:
+          # Approved fork runs can lack both shard-count settings.
           ORCA_UNIT_FULL_SHARD_COUNT: >-
             ${{ steps.filter.outputs.package == 'false' && steps.filter.outputs.package_windows == 'false' &&
-            vars.ORCA_UNIT_NO_PACKAGE_SHARD_COUNT || vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
+            (vars.ORCA_UNIT_NO_PACKAGE_SHARD_COUNT || vars.ORCA_UNIT_FULL_SHARD_COUNT || '40') ||
+            vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
         run: node config/scripts/ci/unit-selection/ci-unit-matrix.mjs
 
   preflight:

@@ -20,15 +20,19 @@ import type {
   MobilePushRegisterInput,
   MobilePushRegisterResult
 } from '../../../../shared/notifications/mobile-push-contract'
-import { MobileNotificationReplayBuffer } from './mobile-notification-replay'
+import {
+  MobileNotificationReplayBuffer,
+  recordMobileNotificationDelivery
+} from './mobile-notification-replay'
 // Shared contract, not the dispatcher: phones typecheck this file and must not pull in Node timers.
 import type { NotificationPushCoverageRequest as PushCoverageRequest } from '../../../../shared/rpc-contract/notifications/notifications-params'
-import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
+import { notifyRuntimeListeners as notify } from '../../events/runtime-listener-delivery'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
 import { unscopeSharedFolderWorkspaceKey } from '../../../../shared/workspace/identity/shared-folder-workspace-id'
+import { StructuredQuestionRecovery as Recovery } from './structured-question-recovery'
 
 export type MobileNotificationDispatchEvent = {
   type: 'notification'
@@ -100,16 +104,24 @@ export class RuntimeMobileNotificationController {
   private dismissalStore: MobileNotificationDismissalStore | null = null
   private readonly desktopClients = new DesktopClientPresenceTracker()
 
+  private readonly pending = new Recovery(() => this.dismissalStore, this.retireDelivery.bind(this))
+
   configureDismissalStore(userDataPath: string): void {
-    this.dismissalStore = new MobileNotificationDismissalStore(userDataPath)
+    this.dismissalStore = new MobileNotificationDismissalStore(userDataPath, this.pending.recover)
+    this.pending.recover()
   }
 
+  recoverStructuredQuestions = this.pending.attach.bind(this.pending)
+
   /** Waits for the pending dismissal write without closing the store. */
-  flushDismissals(): Promise<void> {
-    return this.dismissalStore?.flush() ?? Promise.resolve()
+  async flushDismissals(): Promise<void> {
+    await this.dismissalStore?.flush()
+    await this.pending.drain()
+    await this.dismissalStore?.flush()
   }
 
   closeDismissals(): Promise<void> {
+    this.pending.close()
     return this.dismissalStore?.close() ?? Promise.resolve()
   }
 
@@ -175,7 +187,7 @@ export class RuntimeMobileNotificationController {
     return this.listeners.size
   }
 
-  dispatch(event: MobileNotificationEvent): void {
+  dispatch(event: MobileNotificationEvent, retry?: Parameters<Recovery['defer']>[1]): void {
     if (event.type === 'notification') {
       if (this.attentionReads.covers({ ...event, origin: event.structuredOrigin })) {
         return
@@ -198,26 +210,17 @@ export class RuntimeMobileNotificationController {
         desktopAway: this.resolveDesktopAway()
       }
     }
-    const seq = this.replay.record(event)
-    try {
-      this.dismissalStore?.record({
-        ...event,
-        notificationSeq: seq,
-        notificationEpoch: this.replay.epoch
-      })
-    } catch {
-      console.warn('[notifications] Could not persist dismissal recovery state')
-    }
-    notifyRuntimeListeners(
-      this.listeners,
-      (listener) =>
-        listener({
-          ...event,
-          notificationSeq: seq,
-          notificationEpoch: this.replay.epoch
-        }),
-      'mobile-notification'
+    const recorded = recordMobileNotificationDelivery(
+      this.replay,
+      this.dismissalStore,
+      event,
+      this.pending,
+      this.legacyCooldown,
+      retry
     )
+    if (recorded) {
+      notify(this.listeners, (listener) => listener({ ...recorded }), 'mobile-notification')
+    }
   }
 
   getMissedSince(lastSeenSeq: number, epoch?: string) {
@@ -280,6 +283,8 @@ export class RuntimeMobileNotificationController {
       }
     }
   }
+
+  reconcileStructuredQuestionAttention = this.pending.reconcile
 
   async dispatchPlugin(input: {
     pluginId: string

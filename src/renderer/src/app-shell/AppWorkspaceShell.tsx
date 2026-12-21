@@ -1,4 +1,5 @@
-import { memo, Suspense, useCallback, useRef, useState } from 'react'
+import { appStoreActions } from '@/store/actions'
+import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -102,12 +103,23 @@ function PendingCreationSurface(props: {
   return opensChat ? <PendingNativeChatCreation {...props} /> : <WorktreeCreationPanel {...props} />
 }
 
+function SkillsPageRoute(): React.JSX.Element | null {
+  const available = useAppStoreKey('settings', (settings) => settings?.skillsPageAvailable)
+  // A paired browser can change hosts while the page is open or in navigation history.
+  useEffect(() => {
+    if (available === false) {
+      appStoreActions.closeSkillsPage()
+    }
+  }, [available])
+  return available ? <SkillsPage /> : null
+}
+
 function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
   const { activeView, activePendingCreationId, creationLayoutActive } = layout
   return (
     <>
       {activeView === 'settings' ? <Settings /> : null}
-      {activeView === 'skills' ? <SkillsPage /> : null}
+      {activeView === 'skills' ? <SkillsPageRoute /> : null}
       {activeView === 'artifacts' ? <ArtifactsPage /> : null}
       {activeView === 'tasks' ? <TaskPage /> : null}
       {activeView === 'automations' ? <AutomationsPage /> : null}

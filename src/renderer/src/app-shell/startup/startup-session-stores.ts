@@ -48,4 +48,5 @@ export function hydrateStartupSessionStores(
     seedHydratedMainOwnedSessionBaselines(sessionRead.hydratedMainOwnedSessionsByHost)
     layoutStreams.startHydratedWorkspaceLayoutStreams()
   })
+  useAppStore.setState({ startupSessionHydrated: true })
 }

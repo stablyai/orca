@@ -252,6 +252,12 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   replayAcked = (): boolean =>
     this.output.ackedThrough(this.attachResult?.replayThroughSeq ?? Infinity)
 
+  scheduleReplayAck(): void {
+    if (this.state === 'attached' && this.stdin.writableLength === 0 && !this.replayAcked()) {
+      this.output.scheduleAck()
+    }
+  }
+
   /** After a hand-back: output held for a chat that never opened goes (the daemon keeps it). */
   dropHeldOutput = (): void => void this.output.restartAt()
 
