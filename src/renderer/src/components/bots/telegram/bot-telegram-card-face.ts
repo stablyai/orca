@@ -4,7 +4,11 @@ import type { BotTelegramView } from '@/lib/bot-telegram-state'
 import type { BotTelegramLink } from '../../../../../shared/bot-types'
 import type { ConnectorTelegramBotStatus } from '../../../../../shared/connector-bot-telegram-contract'
 import type { BotConnectorStatus } from '../bot-connector-row-parts'
-import { connectorReconnectingStatus } from '../bot-connector-status'
+import {
+  connectorReconnectingStatus,
+  localConnectorStartupError,
+  localConnectorStartupStatus
+} from '../bot-connector-status'
 import { formatTelegramOwnerLabel } from './telegram-setup-step'
 
 export type TelegramCardKind =
@@ -13,6 +17,8 @@ export type TelegramCardKind =
   | 'privacy-on'
   | 'conflict'
   | 'auth-error'
+  | 'credentials-unreadable'
+  | 'host-start-failed'
   | 'unclaimed'
   | 'disconnected'
   | 'loading'
@@ -50,6 +56,15 @@ export function telegramCardFace(link: BotTelegramLink, view: BotTelegramView): 
         label: translate('settings.bots.discordStatus.checking', 'Checking'),
         tone: 'neutral'
       },
+      live: null
+    }
+  }
+  const startupError = localConnectorStartupError(view)
+  if (startupError) {
+    return {
+      ...localConnectorStartupStatus(startupError),
+      handle,
+      description: baseDesc,
       live: null
     }
   }

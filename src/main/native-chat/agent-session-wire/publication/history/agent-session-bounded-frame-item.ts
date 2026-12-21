@@ -7,6 +7,7 @@ import { boundJournalKeyComponent } from '../../../../../shared/agent-session/jo
 import { isRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BOT_CREATE_OFFER_DESTINATION_FRAME_KIND } from '../../../../../shared/bots/bot-proposal'
 import { CODEX_AUTO_REVIEW_COMPLETED_FRAME } from '../../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
+import { ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { isTaskListProviderFrame } from '../../../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { AGENT_ACCOUNT_SWITCH_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
@@ -31,6 +32,8 @@ import { jsonBytes } from './json-string-shortening'
 
 /** Reserve room for several rows per page. */
 export const BOUNDED_FRAME_ROW_BYTES = BOUNDED_FRAME_CONTENT_BUDGET_BYTES / 8
+/** Largest edit input sure to reach every client whole; the other half is room for the rest of the row. */
+export const MAX_PRESERVED_EDIT_INPUT_BYTES = BOUNDED_FRAME_ROW_BYTES / 2
 
 /** Mobile settled tool output head; tapping "Show full output" hydrates via agentSession.item. */
 export const MOBILE_SETTLED_TOOL_OUTPUT_HEAD_BYTES = 256
@@ -149,6 +152,7 @@ function isSemanticProviderFrame(body: AgentJournalStatusItem): boolean {
   return (
     isTaskListProviderFrame(frame) ||
     frame.kind === 'failure-notice' ||
+    frame.kind === ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND ||
     SEMANTIC_PROVIDER_FRAMES.has(`${frame.provider}:${frame.kind}`) ||
     (frame.provider === 'claude' &&
       frame.kind === CLAUDE_SUCCESS_RESULT_FRAME_KIND &&

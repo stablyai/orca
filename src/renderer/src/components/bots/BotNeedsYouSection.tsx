@@ -12,7 +12,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotSessionActivityRow } from '../../../../shared/bots/bot-activity-model'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
-import { approvalDetailPreview } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
+import { approvalDetailChip } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-chip'
+import { approvalJournalTitleTranslated } from '../native-chat/prompts/native-chat-interactive-prompt'
 import { manageConnectors } from './bot-connector-descriptions'
 import { openBotAutomation } from './bot-automation-open'
 import { botWorkerRowOpener } from './bot-worker-open'
@@ -85,8 +86,8 @@ function SessionNeedRow({
       <NeedRow
         kind="approval"
         title={title}
-        detail={permission(t, body.title || null)}
-        code={body.detail ? approvalDetailPreview(body.detail).split('\n')[0] : null}
+        detail={permission(t, approvalJournalTitleTranslated(body) || null)}
+        code={body.detail ? approvalDetailChip(body.detail) : null}
         action={action}
       />
     )
@@ -119,23 +120,18 @@ function SessionNeedRow({
 }
 
 /** "Permission · Bash" when the tool is known, else what any approval says. */
-function permission(t: Translate, tool: string | null): string {
-  return tool
+const permission = (t: Translate, tool: string | null): string =>
+  tool
     ? t('bots.needs.permissionTool', 'Permission · {{tool}}', { tool })
     : t('bots.needs.permission', 'Permission needed')
-}
 
 /** A worker's terminal or a terminal run asks in its own pane. */
-function paneOpener(row: BotSessionActivityRow, bot: BotOnHost): (() => void) | null {
-  switch (row.kind) {
-    case 'worker':
-      return botWorkerRowOpener(row, botTarget(bot))
-    case 'run':
-      return () => openBotAutomation(bot.hostId, row.automationId, row.runId)
-    case 'thread':
-      return null
-  }
-}
+const paneOpener = (row: BotSessionActivityRow, bot: BotOnHost): (() => void) | null =>
+  row.kind === 'worker'
+    ? botWorkerRowOpener(row, botTarget(bot))
+    : row.kind === 'run'
+      ? () => openBotAutomation(bot.hostId, row.automationId, row.runId)
+      : null
 
 function SessionRowNeed({
   bot,
@@ -303,12 +299,9 @@ type GroupRow =
 
 /** A worker's own dot says it waits on a permission; a chat's prompt says so once read; a paired
  *  server's card always asks for one. */
-function knownApproval(need: BotNeedView): boolean {
-  return (
-    need.kind === 'paired-ask' ||
-    (need.kind === 'session' && need.row.kind === 'worker' && need.row.dot === 'permission')
-  )
-}
+const knownApproval = (need: BotNeedView): boolean =>
+  need.kind === 'paired-ask' ||
+  (need.kind === 'session' && need.row.kind === 'worker' && need.row.dot === 'permission')
 const itemKey = (item: BotItem): string => `item:${item.uid}`
 const NO_ITEMS: readonly BotItem[] = []
 
@@ -319,6 +312,7 @@ export function BotNeedsYouSection({
   renderItem,
   revealUid = null,
   offline = false,
+  expansion,
   focusFallback,
   backRow = null
 }: {
@@ -332,6 +326,8 @@ export function BotNeedsYouSection({
   revealUid?: string | null
   /** The host is offline: the panel's controls are off, the footer too, so every row shows. */
   offline?: boolean
+  /** Controlled expansion state so a parent can keep it across unmounts (e.g. active search). */
+  expansion?: { open: boolean; onOpenChange: (open: boolean) => void }
   /** Takes focus when the focused row leaves and no other row has a control. */
   focusFallback?: React.RefObject<HTMLElement | null>
   /** Back's item row, focused as it mounts. */
@@ -339,10 +335,12 @@ export function BotNeedsYouSection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { needs, stoppedForSignIn, itemOf, placeOf, stoppedPlace = null } = asks
-  const [expanded, setExpanded] = useState(() => {
+  const [uncontrolledExpanded, setUncontrolledExpanded] = useState(() => {
     const at = revealUid ? items.findIndex((item) => item.uid === revealUid) : -1
     return at >= 0 && needs.length + stoppedForSignIn.length + at >= NEEDS_YOU_CAP
   })
+  const expanded = expansion ? expansion.open : uncontrolledExpanded
+  const setExpanded = expansion?.onOpenChange ?? setUncontrolledExpanded
   const { approvals, report: onApproval } = useApprovalReports()
   const rows = useMemo<GroupRow[]>(
     () => [
@@ -351,10 +349,10 @@ export function BotNeedsYouSection({
         approval: approvals.has(need.key) || knownApproval(need),
         need
       })),
-      ...stoppedForSignIn.map((row) => ({
-        key: `stopped:${row.key}`,
+      ...stoppedForSignIn.map((s) => ({
+        key: `stopped:${s.key}`,
         approval: false as const,
-        stopped: row
+        stopped: s
       })),
       ...items.map((item) => ({ key: itemKey(item), approval: false as const, item }))
     ],
@@ -365,16 +363,15 @@ export function BotNeedsYouSection({
   // Only a group panel's row faces read whether their row is folded.
   const faces = useContext(BotGroupFacePicturesContext) !== null
   const fold = needsYouFold(rows, { expanded, focusedKey: focus.focusedKey, showAll: offline })
-  const rowCommitted = useNeedsYouRefocus(
-    focus,
-    fold.ordered.map((row) => row.key),
-    focusFallback
-  )
-  if (!fold.folds && expanded && !offline) {
-    // Too few rows to fold: when they grow back, the group starts folded again. Offline shows
-    // every row for now, so an opened group stays open for when the host is back.
-    setExpanded(false)
-  }
+  const rowKeys = fold.ordered.map((r) => r.key)
+  const rowCommitted = useNeedsYouRefocus(focus, rowKeys, focusFallback)
+  const resetExpanded = !fold.folds && expanded && !offline
+  // Too few rows to fold (including approval-adjusted cap): when they grow back, start folded again.
+  useLayoutEffect(() => {
+    if (resetExpanded) {
+      setExpanded(false)
+    }
+  }, [resetExpanded, setExpanded])
   if (rows.length === 0) {
     return null
   }
@@ -385,6 +382,11 @@ export function BotNeedsYouSection({
         <div role="list" aria-label={botItemGroupName('needs_you', t)} className="contents">
           {fold.ordered.map((row) => {
             const folded = !shown.has(row.key)
+            const isBackRow = 'item' in row && row.item.uid === backRow?.uid
+            // Only asks can turn into an approval while folded; items and stopped rows never do.
+            if (folded && !('need' in row) && !isBackRow) {
+              return null
+            }
             const body =
               'need' in row ? (
                 typeof bot === 'function' ? (
@@ -409,8 +411,8 @@ export function BotNeedsYouSection({
               <div
                 key={row.key}
                 data-need-key={row.key}
-                ref={'item' in row && row.item.uid === backRow?.uid ? backRow.ref : undefined}
-                // Folded rows stay mounted, so a chat that turns into an approval still sorts first.
+                ref={isBackRow ? backRow?.ref : undefined}
+                // Folded asks stay mounted so a chat turning into an approval still sorts first.
                 hidden={folded}
               >
                 {faces ? (

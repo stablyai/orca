@@ -1,11 +1,8 @@
-import {
-  serverSupports,
-  assertRemoteWorkerResourcesSupported
-} from './remote-owned-server-capabilities'
+import { assertRemoteWorkerResourcesSupported } from './remote-owned-server-capabilities'
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { createHash, randomUUID } from 'node:crypto'
-import { z } from 'zod'
+import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
@@ -39,6 +36,7 @@ import {
 } from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
+import { serverSupports } from './remote-owned-capabilities'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
@@ -47,10 +45,11 @@ import {
   answeredWorktreeId,
   errorData,
   failedBeforeSending,
+  failedStartOutcome,
   inServerTerms,
-  serverNeverAnswered
+  serverNeverAnswered,
+  StartedOnServer
 } from './remote-owned-answers'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 
 type StartParams = z.infer<typeof WorkerStartParams>
 type StartContext = Pick<
@@ -104,21 +103,7 @@ function adoptedTaskId(key: string): string {
   return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
 }
 
-const StartedOnServer = lazyZodSchema(() =>
-  z.object({
-    dispatchId: z.string().min(1),
-    run: z.object({ id: z.string().min(1) }).optional(),
-    agent: z.string().nullable().optional(),
-    launch: z.unknown().optional(),
-    state: z.string().optional()
-  })
-)
-
-/**
- * worker-start --on a server that owns its workers: the Task stays in this Orca's graph, and the
- * server starts an ordinary worker for it as the Run's coordinator. Synchronous, launch then
- * record: the Task is reserved for the server first, and becomes its attempt once it answers.
- */
+/** Reserve the Task locally before launching on the server, then record the attempt on reply. */
 export async function startRemoteOwnedWorker(
   runtime: OrcaRuntimeService,
   startParams: StartParams,
@@ -152,6 +137,7 @@ export async function startRemoteOwnedWorker(
     ctx.orchestrationCaller
   )
   const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
+  const startCard = await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const { run } = bindRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
@@ -195,7 +181,6 @@ export async function startRemoteOwnedWorker(
     },
     (sessionId) => botOfSession(runtime.bots, sessionId) !== null
   )
-  const startCard = prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const baseParams = {
     ...options,
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
@@ -248,8 +233,10 @@ export async function startRemoteOwnedWorker(
       dispatchId: started.data.dispatchId,
       requestKey: forward.key,
       peerRunId: started.data.run?.id,
+      answeredTaskId: started.data.taskId,
       agent,
-      worktreeId: answeredWorktreeId(receipt)
+      worktreeId: answeredWorktreeId(receipt),
+      ...failedStartOutcome(receipt)
     })
     if (!recorded) {
       // A reset already removed the reservation; a re-made pairing keeps it, so a later start of the Task there is refused here.

@@ -43,10 +43,10 @@ export async function pollRemoteServerUpdater(
       environmentId,
       Math.min(POLL_RPC_TIMEOUT_MS, remainingMs)
     )
+    onSnapshot(snapshot)
     if (snapshot.status.state === 'error') {
       throw new RemoteServerUpdaterStatusError(snapshot.status)
     }
-    onSnapshot(snapshot)
     if (accept(snapshot)) {
       return snapshot
     }

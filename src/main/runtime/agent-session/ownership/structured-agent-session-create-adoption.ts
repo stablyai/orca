@@ -33,6 +33,7 @@ import {
 
 export type StructuredAgentSessionCreateIntentInput = {
   accountHome?: AgentSessionAccountHome
+  seedSource?: 'chat' | 'configured'
   envelope: { sessionId: string; clientOperationId: string }
   worktree: string
   agent: StructuredAgentId

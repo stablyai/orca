@@ -1,6 +1,5 @@
+import { serverSupports } from './remote-owned-capabilities'
 import { ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { getOrchestrationPeerCapabilityCache } from '../orchestration-peer-capability-cache'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { ORCHESTRATION_WORKER_RESOURCES_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -49,25 +48,4 @@ export async function assertRemoteWorkerResourcesSupported(
   )
 }
 
-export async function serverSupports(
-  runtime: OrcaRuntimeService,
-  server: OrchestrationWorkerServer,
-  capability: string
-): Promise<boolean> {
-  const decision = await getOrchestrationPeerCapabilityCache(runtime).resolve({
-    peerFingerprint: server.peerFingerprint,
-    expectedRuntimeEpoch: null,
-    capability,
-    probe: async () =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus; the cache reads only its capabilities and runtime ID.
-      (await runtime.callOrchestrationWorkerServer(
-        server.environmentId,
-        'status.get',
-        undefined,
-        ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS,
-        undefined,
-        { expectedEnvironmentPairingRevision: server.pairingRevision }
-      )) as RuntimeStatus
-  })
-  return decision.supported
-}
+export { serverSupports } from './remote-owned-capabilities'

@@ -78,12 +78,12 @@ function adoptDiffDiskLineEnding(model: editor.ITextModel, diskText: string): vo
 /** The modified side's user edits; the new-file ending and disk adoption switches are not edits. */
 export function onDiffModelEdit(
   modifiedEditor: editor.ICodeEditor,
-  listener: () => void
+  listener: (event: editor.IModelContentChangedEvent) => void
 ): IDisposable {
-  return modifiedEditor.onDidChangeModelContent(() => {
+  return modifiedEditor.onDidChangeModelContent((event) => {
     const model = modifiedEditor.getModel()
     if (!model || !isProgrammaticContentSyncInFlight(syncKeyOf(model))) {
-      listener()
+      listener(event)
     }
   })
 }

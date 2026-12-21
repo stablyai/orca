@@ -1,9 +1,16 @@
 // What the Previous/Next workspace shortcut and both sidebar sections must read alike: the workspace
 // a step starts from, whether Bots is in the sidebar, and a held key's preview.
 import { useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
+import {
+  isProjectWindow,
+  isSecondaryAppWindow,
+  isWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -24,7 +31,21 @@ export function selectSidebarCycleOrigin(
 export function selectSidebarBotsShown(
   state: Pick<AppState, 'sidebarBody' | 'settings' | 'orcaProfileAuthStatus'>
 ): boolean {
-  return (state.sidebarBody ?? 'workspaces') !== 'agents' && selectBotsEnabled(state)
+  return (
+    !isSecondaryAppWindow() &&
+    (state.sidebarBody ?? 'workspaces') !== 'agents' &&
+    selectBotsEnabled(state)
+  )
+}
+
+/** Project and workspace windows have a foldable Projects header even without Bots. */
+export function selectSidebarProjectsShown(
+  state: Parameters<typeof selectSidebarBotsShown>[0] & Pick<AppState, 'collapsedGroups'>
+): boolean {
+  return (
+    !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY) ||
+    !(isProjectWindow() || isWorkspaceWindow() || selectSidebarBotsShown(state))
+  )
 }
 
 export function readSidebarCycleOrigin(
@@ -35,6 +56,13 @@ export function readSidebarCycleOrigin(
     worktreeId: selectSidebarCycleOrigin(state),
     executionHostId: state.activeWorkspaceExecutionHostId ?? null
   }
+}
+
+export function useSidebarCycleOrigin(): SidebarCycleOrigin {
+  return useAppStoreFields(
+    ['activeView', 'activeWorkspaceKey', 'activeWorktreeId', 'activeWorkspaceExecutionHostId'],
+    useShallow(readSidebarCycleOrigin)
+  )
 }
 
 /** A held Previous/Next key's preview: the row it is on, and the workspace the hold started from. */
@@ -61,14 +89,32 @@ function subscribePreview(listener: () => void): () => void {
   return () => previewListeners.delete(listener)
 }
 
-const readPreview = (): SidebarKeyboardPreview | null => keyboardPreview
+// A valid preview elsewhere suppresses the open row without changing on every repeat.
+const elsewhere = Object.freeze({ worktreeId: null, executionHostId: null, botEntryKey: undefined })
 
-/** The held key's preview while it still holds: another input switching workspaces mid-hold voids it. */
-export function useSidebarKeyboardPreview(): SidebarKeyboardPreview | null {
-  const preview = useSyncExternalStore(subscribePreview, readPreview, readPreview)
-  const worktreeId = useAppStore(selectSidebarCycleOrigin)
-  const executionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  return preview && isSidebarCycleOriginCurrent(preview.from, { worktreeId, executionHostId })
-    ? preview
-    : null
+export function useSidebarKeyboardPreview(
+  origin: SidebarCycleOrigin
+): SidebarKeyboardPreview | null {
+  return usePreviewSelection(origin, (preview) => preview)
+}
+
+export function useRowKeyboardPreview(
+  includes: ((preview: SidebarKeyboardPreview) => boolean) | null
+): SidebarKeyboardPreview | typeof elsewhere | null {
+  return usePreviewSelection(useSidebarCycleOrigin(), (preview) =>
+    !preview || !includes ? null : includes(preview) ? preview : elsewhere
+  )
+}
+
+function usePreviewSelection<T>(
+  origin: SidebarCycleOrigin,
+  select: (preview: SidebarKeyboardPreview | null) => T
+): T {
+  const read = (): T =>
+    select(
+      keyboardPreview && isSidebarCycleOriginCurrent(keyboardPreview.from, origin)
+        ? keyboardPreview
+        : null
+    )
+  return useSyncExternalStore(subscribePreview, read, read)
 }

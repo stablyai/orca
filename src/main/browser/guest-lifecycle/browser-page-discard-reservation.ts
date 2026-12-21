@@ -1,11 +1,13 @@
 import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
 import { browserGuestShowsFormPost, canFreeBrowserGuest } from './browser-guest-freeing'
+import { refreshBrowserGuestDiscardProtection } from './manager/registration/browser-guest-discard-protection'
 import { pages, retiredGuests, type History, type Page } from './browser-page-memory-state'
 import {
   attemptBrowserGuestUnload,
   canAttemptBrowserGuestUnload
 } from './navigation/browser-guest-unload-policy'
+import { noteBrowserPageGuestEvicted } from '../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 
 /** Whether a discard reservation would be granted right now, without taking one. */
 export function canReserveBrowserPageDiscard(pageId: string, guest: Electron.WebContents): boolean {
@@ -36,37 +38,40 @@ export async function reserveBrowserPageDiscard(
     return false
   }
   let history: History
-  try {
-    if (browserGuestShowsFormPost(guest)) {
-      return false
-    }
-    // pageState restores scroll and form contents; it can hold typed secrets, so it stays in memory only.
-    const entries = redactBrowserHistorySnapshot(
-      guest.navigationHistory
-        .getAllEntries()
-        .map((entry) => ({ url: entry.url, title: entry.title, pageState: entry.pageState }))
-    )
-    const index = guest.navigationHistory.getActiveIndex()
-    if (
-      !entries.length ||
-      !Number.isInteger(index) ||
-      index < 0 ||
-      index >= entries.length ||
-      entries.some((entry) => !entry.url)
-    ) {
-      return false
-    }
-    history = { entries, index }
-  } catch {
-    return false
-  }
   const abortController = new AbortController()
   page.discardAbort = abortController
   let committed = false
   try {
     const outcome = await attemptBrowserGuestUnload(guest, {
       signal: abortController.signal,
-      canClose: () => pages.get(pageId) === page && isDiscardable(page, guest) && admitted(),
+      prepare: async (signal) => {
+        if (browserGuestShowsFormPost(guest)) {
+          return false
+        }
+        // pageState restores scroll and form contents; it can hold typed secrets, so it stays in memory only.
+        const entries = redactBrowserHistorySnapshot(
+          guest.navigationHistory
+            .getAllEntries()
+            .map((entry) => ({ url: entry.url, title: entry.title, pageState: entry.pageState }))
+        )
+        const index = guest.navigationHistory.getActiveIndex()
+        if (
+          !entries.length ||
+          !Number.isInteger(index) ||
+          index < 0 ||
+          index >= entries.length ||
+          entries.some((entry) => !entry.url)
+        ) {
+          return false
+        }
+        history = { entries, index }
+        return refreshBrowserGuestDiscardProtection(guest, signal)
+      },
+      canClose: () =>
+        pages.get(pageId) === page &&
+        admitted() &&
+        isDiscardable(page, guest) &&
+        !browserGuestShowsFormPost(guest),
       onDestroyed: () => {
         if (pages.get(pageId) !== page || page.guest !== guest) {
           return
@@ -87,7 +92,11 @@ export async function reserveBrowserPageDiscard(
         }
       }
     })
-    return outcome === 'destroyed' && committed
+    if (outcome === 'destroyed' && committed) {
+      noteBrowserPageGuestEvicted(pageId)
+      return true
+    }
+    return false
   } finally {
     if (page.discardAbort === abortController) {
       page.discardAbort = null

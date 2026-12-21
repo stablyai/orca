@@ -2,11 +2,11 @@ import {
   isRemoteExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../../shared/execution-host/execution-host'
-import { WorktreeSelector } from '../../../../../../shared/rpc-contract/source-control/git-core-params'
 import {
   GitTaskFolderCommitMember,
   GitTaskFolderMember,
-  GitTaskFolderMemberDiff
+  GitTaskFolderMemberDiff,
+  GitTaskFolderStatus
 } from '../../../../../../shared/rpc-contract/source-control/git-task-folder-params'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { collectAuthorizedMultiRepoStatus } from '../../../../workspaces/source-control/task-folder-workspace-status'
@@ -35,14 +35,15 @@ export const GIT_TASK_FOLDER_METHODS = [
     name: 'git.taskFolderStatus',
     permission: 'workspace',
     share: 'not-shared',
-    params: WorktreeSelector,
+    params: GitTaskFolderStatus,
     handler: async (params, { runtime }) => {
       const worktreeId = await resolveLocalTaskFolderWorktreeId(runtime, params.worktree)
       // Members come from this host's own metadata, so a client cannot widen what is read.
       return collectAuthorizedMultiRepoStatus(runtime.requireStore(), {
         worktreeId,
         workspaceRoot: '',
-        discoverNested: false
+        discoverNested: false,
+        wakeWslDistro: params.wakeWslDistro
       })
     }
   }),
@@ -57,6 +58,8 @@ export const GIT_TASK_FOLDER_METHODS = [
         worktreeId: await resolveLocalTaskFolderWorktreeId(runtime, params.worktree),
         memberRootPath: params.memberRootPath,
         message: params.message,
+        expectedStatus: params.expectedStatus,
+        selectedPaths: params.selectedPaths,
         ...(params.stageAllIfIndexEmpty === undefined
           ? {}
           : { stageAllIfIndexEmpty: params.stageAllIfIndexEmpty })
@@ -71,7 +74,8 @@ export const GIT_TASK_FOLDER_METHODS = [
       pushCompanionMember({
         store: runtime.requireStore(),
         worktreeId: await resolveLocalTaskFolderWorktreeId(runtime, params.worktree),
-        memberRootPath: params.memberRootPath
+        memberRootPath: params.memberRootPath,
+        expectedStatus: params.expectedStatus
       })
   }),
   defineMethod({
@@ -85,7 +89,9 @@ export const GIT_TASK_FOLDER_METHODS = [
         worktreeId: await resolveLocalTaskFolderWorktreeId(runtime, params.worktree),
         memberRootPath: params.memberRootPath,
         filePath: params.filePath,
-        ...(params.untracked === undefined ? {} : { untracked: params.untracked })
+        oldPath: params.oldPath,
+        ...(params.untracked === undefined ? {} : { untracked: params.untracked }),
+        wakeWslDistro: params.wakeWslDistro
       })
   })
 ]

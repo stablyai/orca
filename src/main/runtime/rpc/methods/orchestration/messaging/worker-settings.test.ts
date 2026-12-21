@@ -29,14 +29,49 @@ it('binds once, skips unchanged writes and stamps only admitted settings on comp
       throw new Error('missing worker binding')
     }
     const ran = { model: 'gpt-6.2-sol', effort: 'medium' }
-    record(ran)
-    const exec = vi.spyOn(db.db, 'exec')
-    record(ran)
-    expect(exec).not.toHaveBeenCalledWith('BEGIN IMMEDIATE')
     const runtime = { source: 'admitted', ...ran }
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const execute = db.db.exec.bind(db.db)
+      let attempts = 0
+      const exec = vi.spyOn(db.db, 'exec').mockImplementation((sql) => {
+        if (sql === 'BEGIN IMMEDIATE' && ++attempts === 1) {
+          expect(db.db.pragma('busy_timeout', { simple: true })).toBe(0)
+          throw new Error('database is locked')
+        }
+        execute(sql)
+      })
+      record()
+      vi.advanceTimersByTime(0)
+      expect(exec).not.toHaveBeenCalled()
+      record({ effort: 'low' })
+      record(ran)
+      const owner = vi.spyOn(db, 'getActiveDispatchMailboxOwners')
+      bindWorkerRuntime(sessionId, existing)?.(ran)
+      expect(owner).toHaveBeenCalledTimes(1)
+      expect(exec).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(0)
+      expect(attempts).toBe(1)
+      expect(db.db.pragma('busy_timeout', { simple: true })).toBe(5000)
+      expect(JSON.parse(db.getWorkerDispatch(dispatchId)!.start_options).runtime).toEqual(runtime)
+      vi.advanceTimersByTime(100)
+      expect(attempts).toBe(2)
+      expect(JSON.parse(db.getWorkerDispatch(dispatchId)!.start_options).runtime).toEqual(runtime)
+      exec.mockClear()
+      record(ran)
+      vi.advanceTimersByTime(100)
+      expect(owner).toHaveBeenCalledTimes(1)
+      expect(exec).not.toHaveBeenCalled()
+      exec.mockRestore()
+      owner.mockRestore()
+    } finally {
+      vi.useRealTimers()
+    }
     expect(await call('orchestration.workerShow', { dispatch: dispatchId })).toMatchObject({
       worker: { startOptions: { runtime } }
     })
+    const finalRuntime = { ...runtime, effort: 'low' }
+    record(finalRuntime)
     const payload = {
       taskId,
       dispatchId,
@@ -59,10 +94,12 @@ it('binds once, skips unchanged writes and stamps only admitted settings on comp
       .filter((m) => m.type === 'worker_done')
     expect(reports).toHaveLength(1)
     const stored = JSON.parse(reports[0].payload ?? '{}')
-    expect(stored.workerSettings.runtime).toEqual(runtime)
+    expect(stored.workerSettings.runtime).toEqual(finalRuntime)
     expect(Object.keys(stored)).not.toContain('workerSettings.runtime.effort')
     record({ effort: 'high' })
-    expect(JSON.parse(db.getWorkerDispatch(dispatchId)!.start_options).runtime).toEqual(runtime)
+    expect(JSON.parse(db.getWorkerDispatch(dispatchId)!.start_options).runtime).toEqual(
+      finalRuntime
+    )
   } finally {
     structuredWorkerIdentities.forget('term_worker')
     vi.restoreAllMocks()

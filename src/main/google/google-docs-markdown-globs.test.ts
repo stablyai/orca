@@ -11,6 +11,24 @@ it('keeps file globs literal alongside italic text', () => {
   }
 })
 
+it('keeps double-star globs out of bold and italics', () => {
+  for (const text of [
+    'Rename src/**/*.test.ts to e2e/**/*.spec.ts',
+    'src/**.ts and lib/**.tsx',
+    'Move src/**/a.ts and lib/**/b.ts'
+  ]) {
+    expect(markdownToDocText(text)).toMatchObject({ text, spans: [] })
+  }
+  expect(markdownToDocText('**src/**/x**')).toMatchObject({
+    text: 'src/**/x',
+    spans: [{ start: 0, end: 8, bold: true }]
+  })
+  expect(markdownToDocText('See **https://x.com/**.')).toMatchObject({
+    text: 'See https://x.com/.',
+    spans: [{ start: 4, end: 18, bold: true }]
+  })
+})
+
 it('still opens italics on a star after a word-led or escaped star', () => {
   expect(markdownToDocText('**foo*')).toMatchObject({
     text: '*foo',

@@ -1,9 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import { nativeTheme } from 'electron'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
+import * as active from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { handleSettingsSet } from './settings-set-handler'
 
 vi.mock('electron', () => ({ nativeTheme: {} }))
@@ -55,4 +57,48 @@ it('rolls back the mode and legacy key together on durable write failure', async
   ).rejects.toThrow('disk full')
   expect(store.getSettings().checkAgentCliUpdates).toBe(false)
   expect(store.getSettings().agentCliUpdateMode).toBeUndefined()
+})
+
+it.each(['auto', 'off', 'remind', 'pending'] as const)(
+  'rejects forged and combined CLI writes under %s',
+  async (policy) => {
+    const store = createStore()
+    vi.spyOn(active, 'getActiveAgentCliPolicy').mockReturnValue(policy)
+    const before = store.getSettings()
+    for (const args of [
+      { checkAgentCliUpdates: true },
+      { agentCliUpdateMode: 'auto' as const },
+      { agentCliUpdateMode: 'off' as const, checkAgentCliUpdates: true, theme: 'dark' as const }
+    ]) {
+      await expect(handleSettingsSet(store, undefined, event, args)).rejects.toThrow('managed')
+    }
+    expect(store.getSettings()).toBe(before)
+  }
+)
+
+it('refuses a queued combined save without applying the theme or blocking later writes', async () => {
+  const store = createStore()
+  const previous = nativeTheme.themeSource
+  const policy = vi
+    .spyOn(active, 'getActiveAgentCliPolicy')
+    .mockReturnValueOnce('member')
+    .mockReturnValue('off')
+  await expect(
+    handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'auto', theme: 'dark' })
+  ).rejects.toThrow('managed')
+  expect(nativeTheme.themeSource).toBe(previous)
+  policy.mockReturnValue('member')
+  await handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'remind' })
+  expect(store.getSettings().agentCliUpdateMode).toBe('remind')
+})
+
+it('keeps a newer theme when an older combined save finishes', async () => {
+  const store = createStore()
+  vi.spyOn(store, 'updateSettingsAndFlush').mockImplementationOnce(async (updates) => {
+    const saved = store.updateSettings(updates)
+    await handleSettingsSet(store, undefined, event, { theme: 'light' })
+    return saved
+  })
+  await handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'remind', theme: 'dark' })
+  expect(nativeTheme.themeSource).toBe('light')
 })

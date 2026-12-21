@@ -57,17 +57,19 @@ const payloadOf = (...events: FsChangedPayload['events']): FsChangedPayload => (
   events
 })
 
-async function openLinkedTabs(): Promise<SymlinkedTabFiles> {
-  for (const relativePath of ['link.md', 'plain.md']) {
-    useAppStore.getState().openFile({
+async function openLinkedTabs(onResolved?: () => void): Promise<SymlinkedTabFiles> {
+  useAppStore.setState({
+    openFiles: ['link.md', 'plain.md'].map((relativePath) => ({
+      id: `/repo/${relativePath}`,
       filePath: `/repo/${relativePath}`,
       relativePath,
       worktreeId: 'wt',
       language: 'markdown',
+      isDirty: false,
       mode: 'edit'
-    })
-  }
-  const files = new SymlinkedTabFiles()
+    }))
+  })
+  const files = new SymlinkedTabFiles(onResolved)
   files.sync(useAppStore.getState().openFiles, [target])
   await settleResolves(2)
   return files
@@ -164,11 +166,14 @@ it('keeps a tab whose old target is deleted after an intermediate link was retar
 })
 
 it('stops copying target events to a link left dangling by its target delete', async () => {
-  const files = await openLinkedTabs()
+  const onResolved = vi.fn()
+  const files = await openLinkedTabs(onResolved)
+  expect([files.watchesTab('/repo/link.md'), onResolved.mock.calls.length]).toEqual([true, 1])
   resolveSymlinkedFile.mockResolvedValueOnce(null)
   const deleted = payloadOf({ kind: 'delete', absolutePath: '/repo/target.md' })
   expect(files.withLinkEvents(deleted, null)).toBe(deleted)
   await settleResolves(3)
+  expect([files.watchesTab('/repo/link.md'), onResolved.mock.calls.length]).toEqual([false, 2])
   const recreated = payloadOf({ kind: 'create', absolutePath: '/repo/target.md' })
   expect(files.withLinkEvents(recreated, null)).toBe(recreated)
 })
@@ -197,7 +202,9 @@ it('checks only newly opened tabs and forgets closed ones', async () => {
   files.sync(useAppStore.getState().openFiles, [target])
   expect(resolveSymlinkedFile).toHaveBeenCalledTimes(2)
 
-  useAppStore.getState().closeFile('/repo/link.md')
+  useAppStore.setState((state) => ({
+    openFiles: state.openFiles.filter((file) => file.id !== '/repo/link.md')
+  }))
   expect(useAppStore.getState().openFiles.map((file) => file.relativePath)).toEqual(['plain.md'])
   files.sync(useAppStore.getState().openFiles, [target])
   const update = payloadOf({ kind: 'update', absolutePath: '/repo/target.md' })

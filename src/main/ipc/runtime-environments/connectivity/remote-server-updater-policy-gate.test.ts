@@ -98,10 +98,10 @@ class TestHostUpdater extends UpdaterRemoteStatus {
 }
 
 describe('enforceRemoteServerUpdaterPolicy', () => {
-  it('pins updater.check to the policy-resolved targetTag and strips overridden caller flags', async () => {
+  it('pins an untargeted updater.check to the policy-resolved targetTag and strips overridden caller flags', async () => {
     const decision = await enforceRemoteServerUpdaterPolicy({
       method: 'updater.check',
-      params: { targetTag: 'v9.9.9', includePrerelease: true, includePerfPrerelease: true },
+      params: { includePrerelease: true, includePerfPrerelease: true },
       runtimeId: 'rt_host',
       getPolicyContext: () => ({
         teamPolicy: { orgIds: ['org'], updateChannel: 'stable', updateDelayDays: 7 },
@@ -440,9 +440,12 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       support,
       error: null
     }
-    const getUpdaterStatus = vi.fn(async () => {
-      throw new Error('should not poll')
-    })
+    const getUpdaterStatus = vi.fn(async () => ({
+      appVersion: '2.0.0',
+      runtimeId: 'rt_host',
+      support,
+      status: { state: 'idle' as const }
+    }))
     const download = vi.fn(async () => {
       throw new Error('should not download')
     })
@@ -468,7 +471,7 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     )
     expect(resumed.phase).toBe('downloaded')
     expect(resumed.targetVersion).toBe('2.1.0')
-    expect(getUpdaterStatus).not.toHaveBeenCalled()
+    expect(getUpdaterStatus).toHaveBeenCalledTimes(1)
     expect(download).not.toHaveBeenCalled()
 
     const mismatched = await downloadRemoteServerUpdate(

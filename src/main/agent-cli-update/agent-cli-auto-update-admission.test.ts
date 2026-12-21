@@ -38,7 +38,7 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
         env: { HOME: root, DISABLE_AUTOUPDATER: '1' }
       },
       userEnv: {},
-      settings: {}
+      settings: { agentCliUpdateMode: 'auto', checkAgentCliUpdates: true }
     } as const
   }
   it('distinguishes startup suppression from a user opt-out or policy lock', async () => {
@@ -98,6 +98,16 @@ describe.skipIf(process.platform === 'win32')('native CLI admission', () => {
     ).toBe(false)
     vi.stubEnv('ORCA_DESKTOP_CORE_OWNER', 'backend')
     expect(await isAgentCliAutoUpdateEligible(input)).toBe(false)
+  })
+  it('rejects an install in a directory the account cannot write', async () => {
+    const input = candidate()
+    expect(await isAgentCliAutoUpdateEligible(input)).toBe(true)
+    expect(
+      await isAgentCliAutoUpdateEligible({
+        ...input,
+        cli: { ...input.cli, unwritableDirectory: dirname(input.cli.realPath) }
+      })
+    ).toBe(false)
   })
   it('requires a native file under the versioned target of the standard launcher', async () => {
     const input = candidate()

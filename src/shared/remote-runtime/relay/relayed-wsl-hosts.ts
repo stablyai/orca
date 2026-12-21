@@ -6,6 +6,7 @@ import {
   type ExecutionHostId
 } from '../../execution-host/execution-host'
 import type { ExecutionHostRegistryEntry } from '../../execution-host/execution-host-registry-entry'
+import { englishTranslate, type CopyTranslate } from '../../i18n/english-translate'
 import type { RelayedWslHostView } from './relayed-wsl-host-view'
 
 let views: ReadonlyMap<string, RelayedWslHostView> = new Map()
@@ -33,6 +34,10 @@ export function relayedWslContactEpoch(): number {
   return contactEpoch
 }
 
+export function relayedWslMachineContactEpoch(pairedEnvironmentId: string): number {
+  return contactChangedAt.get(pairedEnvironmentId) ?? 0
+}
+
 /** A paired machine's contact dropped: its last list no longer says which hosts are awake. */
 export function markRelayedWslMachineUnverified(pairedEnvironmentId: string): void {
   contactChangedAt.set(pairedEnvironmentId, ++contactEpoch)
@@ -46,6 +51,19 @@ export function markRelayedWslMachineUnverified(pairedEnvironmentId: string): vo
 export function noteRelayedWslMachineContactRegained(pairedEnvironmentId: string): void {
   if (unverifiedMachines.has(pairedEnvironmentId)) {
     contactChangedAt.set(pairedEnvironmentId, ++contactEpoch)
+  }
+}
+
+/** Paired machines removed: nothing of their contact outlives them, so a machine paired again
+ *  under the same id starts as any newly listed one does. */
+export function forgetRelayedWslMachineContact(pairedEnvironmentIds: readonly string[]): void {
+  for (const id of pairedEnvironmentIds) {
+    contactChangedAt.delete(id)
+  }
+  const next = new Set([...unverifiedMachines].filter((id) => !pairedEnvironmentIds.includes(id)))
+  if (next.size !== unverifiedMachines.size) {
+    unverifiedMachines = next
+    republish()
   }
 }
 
@@ -63,7 +81,7 @@ function verifiedBy(listed: RelayedWslMachinesListed | undefined): ReadonlySet<s
   }
   const next = new Set(unverifiedMachines)
   for (const id of listed.machineIds) {
-    if ((contactChangedAt.get(id) ?? 0) <= listed.readStartedAt) {
+    if (relayedWslMachineContactEpoch(id) <= listed.readStartedAt) {
       next.delete(id)
     }
   }
@@ -181,6 +199,20 @@ function relayedWslHostHealth(
   return view.relay !== 'ready' ? 'disconnected' : (machine ?? 'connecting')
 }
 
+export const RELAYED_WSL_HOST_DETAIL = 'WSL host'
+
+export function formatRelayedWslHostLabel(
+  distro: string,
+  machine: string,
+  t: CopyTranslate = englishTranslate
+): string {
+  return t('hosts.relayedWsl.label', '{{distro}} on {{machine}}', { distro, machine })
+}
+
+export function formatRelayedWslHostDetail(t: CopyTranslate = englishTranslate): string {
+  return t('executionHost.detail.wslHost', 'WSL host')
+}
+
 /** Names each relayed WSL host after its distro and the machine it runs on, which also decides its
  *  health: it is reachable only while that machine is, and only that machine ever starts it. */
 export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHostRegistryEntry>) {
@@ -193,8 +225,8 @@ export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHos
     const pairedName = paired?.label ?? view.pairedName
     hosts.set(hostId, {
       ...host,
-      label: `${view.distro} on ${pairedName}`,
-      detail: 'WSL host',
+      label: formatRelayedWslHostLabel(view.distro, pairedName),
+      detail: RELAYED_WSL_HOST_DETAIL,
       ...(view.needsUpdate
         ? { health: 'blocked' as const, blockedReason: 'incompatible' as const }
         : { health: relayedWslHostHealth(view, paired?.health) })

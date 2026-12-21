@@ -25,7 +25,10 @@ import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
 import { useSetupModelHighlight } from '../../../../agent/use-setup-model-highlight'
-import { NativeChatModelNeedsCliUpdateRow } from './NativeChatModelNeedsCliUpdateRow'
+import {
+  NativeChatModelCliUpdatePrompt,
+  resolveModelCliUpdatePrompt
+} from './NativeChatModelCliUpdatePrompt'
 
 type NativeChatModelComboboxProps = {
   choices: readonly SessionOptionSelectChoice[]
@@ -35,7 +38,7 @@ type NativeChatModelComboboxProps = {
   readOnlyReason: string | null
   /** A write is in flight; the rows take no pick until it settles, and the search stays usable. */
   busy: boolean
-  /** Called for a model other than the current one; the list stays as it is. */
+  /** Called for every pick, the current model too; the caller decides whether it writes. The list stays as it is. */
   onSelect: (value: string) => void
   /** The chat host's own CLI, too old for models on Orca's list. */
   cliUpdate?: SessionOptionsCliUpdate
@@ -84,10 +87,12 @@ export function NativeChatModelCombobox({
     query: searching ? query : '',
     expanded: legacyExpanded
   })
+  const listedModelIds = useMemo(() => new Set(choices.map((choice) => choice.value)), [choices])
   // A model the CLI already lists is pickable, whatever the list says it needs.
-  const needsUpdate = cliUpdate
-    ? cliUpdate.models.filter((model) => !choices.some((choice) => choice.value === model.id))
-    : []
+  const promptMatch = useMemo(
+    () => resolveModelCliUpdatePrompt(cliUpdate, listedModelIds, query),
+    [cliUpdate, listedModelIds, query]
+  )
   const duplicateDetails = nativeChatModelDuplicateNameDetails(
     [...sections.rows, ...(sections.legacy?.rows ?? [])],
     (choice) => nativeChatSessionChoiceLabel(choice, say)
@@ -104,11 +109,7 @@ export function NativeChatModelCombobox({
         legacy={Boolean(searching && choice.legacy)}
         current={current}
         disabled={readOnly}
-        onSelect={() => {
-          if (!current) {
-            onSelect(choice.value)
-          }
-        }}
+        onSelect={() => onSelect(choice.value)}
       />
     )
   }
@@ -152,22 +153,18 @@ export function NativeChatModelCombobox({
             search.current?.focus()
           }}
         >
-          <CommandEmpty>
-            {t('components.native-chat.composer.noModelsMatch', 'No models match your search.')}
-          </CommandEmpty>
+          {!promptMatch ? (
+            <CommandEmpty>
+              {t('components.native-chat.composer.noModelsMatch', 'No models match your search.')}
+            </CommandEmpty>
+          ) : null}
+          {cliUpdate && promptMatch ? (
+            <NativeChatModelCliUpdatePrompt match={promptMatch} cliUpdate={cliUpdate} />
+          ) : null}
           <NativeChatSessionOptionWriteGroup busy={busy}>
             <CommandGroup>
               {/* One keyed array, so a row moving between sections keeps its highlight. */}
               {[
-                ...(cliUpdate
-                  ? needsUpdate.map((model) => (
-                      <NativeChatModelNeedsCliUpdateRow
-                        key={`cli-update:${model.id}`}
-                        model={model}
-                        update={cliUpdate}
-                      />
-                    ))
-                  : []),
                 ...sections.rows.map(renderChoice),
                 ...(sections.legacy?.rows ?? []).map(renderChoice),
                 <AgentPickerLegacyModelsToggle

@@ -1,3 +1,4 @@
+import * as workerIdentity from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { stampWorkerChatActsFor } from '../../../../../bots/team-share/bot-share-chats'
 import {
   closeStructuredAgentSessionChild,
@@ -38,16 +39,10 @@ import {
   structuredWorkerSession
 } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import {
-  mintStructuredWorkerHandle,
-  structuredWorkerHostScope,
-  structuredWorkerIdentities,
-  mintStructuredWorkerPaneKey,
-  structuredWorkerProcessIncarnation,
-  type StructuredWorkerIdentity
-} from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+
 import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
-import { createStructuredAgentSessionForWorktree } from '../../structured-sessions/creation/structured-agent-session-create'
+import type { createStructuredAgentSessionForWorktree } from '../../structured-sessions/creation/structured-agent-session-create'
+import { createStructuredAgentSessionForWorktreeLazily } from '../../structured-sessions/creation/structured-agent-session-create-lazy'
 
 // The worker's handle, keyed by its root session: a reused worker outlives the Dispatch that created it.
 // Its mail waits on journal edges only while mail is parked, through that mail's own watch.
@@ -64,7 +59,7 @@ export function releaseStructuredWorkerSession(
   const handle = handlesBySessionId.get(workerSessionId)
   if (handle) {
     handlesBySessionId.delete(workerSessionId)
-    structuredWorkerIdentities.forget(handle)
+    workerIdentity.structuredWorkerIdentities.forget(handle)
   }
   if (!runtime?.forgetStructuredSessionMail) {
     return
@@ -76,7 +71,7 @@ export function releaseStructuredWorkerSession(
 
 /** Bind a worker's session once; creation and reuse share it, so a worker given new work after abandon is released again. */
 function ensureStructuredWorkerSessionBinding(
-  identity: Pick<StructuredWorkerIdentity, 'sessionId' | 'handle'>
+  identity: Pick<workerIdentity.StructuredWorkerIdentity, 'sessionId' | 'handle'>
 ): void {
   if (!handlesBySessionId.has(identity.sessionId)) {
     handlesBySessionId.set(identity.sessionId, identity.handle)
@@ -144,7 +139,7 @@ export async function createStructuredWorkerSession(args: {
   options?: Readonly<Record<string, string>>
   person: NewChatTabPerson
 }): Promise<{
-  identity: StructuredWorkerIdentity
+  identity: workerIdentity.StructuredWorkerIdentity
   host: StructuredAgentSessionHost
   /** The lease the create was admitted at. */
   fence: number
@@ -154,19 +149,19 @@ export async function createStructuredWorkerSession(args: {
   const sessionId = randomUUID()
   // Register before attach builds child env or missing ORCA_TERMINAL_HANDLE can misroute orchestration to the coordinator.
   // Assert the provisional local scope against the created record; discard non-local sessions.
-  const identity = structuredWorkerIdentities.register({
-    handle: mintStructuredWorkerHandle(),
+  const identity = workerIdentity.structuredWorkerIdentities.register({
+    handle: workerIdentity.mintStructuredWorkerHandle(),
     sessionId,
     agent: args.agent,
-    paneKey: mintStructuredWorkerPaneKey(sessionId),
-    processIncarnation: structuredWorkerProcessIncarnation(sessionId),
+    paneKey: workerIdentity.mintStructuredWorkerPaneKey(sessionId),
+    processIncarnation: workerIdentity.structuredWorkerProcessIncarnation(sessionId),
     worktreeId: args.worktreeId,
     hostScope: { kind: 'local', hostId: 'local' }
   })
   let created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined
   try {
     await stampWorkerChat(args.runtime, args.worktreeId, sessionId, args.dispatchId)
-    created = await createStructuredAgentSessionForWorktree({
+    created = await createStructuredAgentSessionForWorktreeLazily({
       runtime: args.runtime,
       ensureHost: async () => {
         await args.runtime.ensureStructuredAgentSessionHost()
@@ -200,7 +195,7 @@ export async function createStructuredWorkerSession(args: {
     }
     const host = requireInstalledHost()
     const record = host.deps.store.requireWritableRecord(sessionId)
-    if (!record || !structuredWorkerHostScope(record.location)) {
+    if (!record || !workerIdentity.structuredWorkerHostScope(record.location)) {
       throw new OrchestrationError(
         'agent_unconfigured',
         'A structured worker must run on the local execution host outside WSL.'
@@ -211,7 +206,7 @@ export async function createStructuredWorkerSession(args: {
     return { identity, host, fence: created.value.fence, options }
   } catch (error) {
     // Failed post-create starts must retire the otherwise unowned live provider child.
-    structuredWorkerIdentities.forget(identity.handle)
+    workerIdentity.structuredWorkerIdentities.forget(identity.handle)
     if (structuredCreateMayHaveCommitted(created)) {
       await discardStructuredWorkerSession(sessionId, args.runtime)
     }
@@ -315,8 +310,9 @@ export function preambleDispatchState(
     return submission.dispatchState
   }
   if (submission?.dispatchState === 'rejected') {
+    const fact = readAgentSessionFailureFact(submission.rejection)
     // Name the failure detail unless the reason already quotes it.
-    const detail = agentSessionFailureDetailText(readAgentSessionFailureFact(submission.rejection))
+    const detail = agentSessionFailureDetailText(fact)
     const quoted = detail ? quotedProviderDetail(detail) : ''
     const detailClause =
       quoted && !submission.reason?.includes(quoted) ? ` Details: ${quoted}.` : ''
@@ -325,7 +321,14 @@ export function preambleDispatchState(
       'dispatch_preamble_undelivered',
       `The dispatch preamble was not delivered${
         submission.rejection ? ` (${submission.rejection.kind})` : ''
-      }: ${reasonClause(submission.reason)}.${detailClause}`
+      }: ${reasonClause(submission.reason)}.${detailClause}`,
+      fact
+        ? {
+            failureKind: fact.kind,
+            ...(fact.agentUpdate ? { agentUpdate: fact.agentUpdate } : {}),
+            ...(detail ? { failureDetail: detail } : {})
+          }
+        : undefined
     )
   }
   // Only accepted proves delivery; adapter/transport unknown requires an outcome_unknown receipt that tells the coordinator to inspect.

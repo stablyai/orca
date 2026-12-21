@@ -16,6 +16,10 @@ export type AcpStructuredChild = Pick<
   | 'acquisitionGeneration'
   | 'spec'
   | 'cwd'
+  | 'visualsScratchFolder'
+  | 'orcaCliCommand'
+  | 'windowsPathext'
+  | 'hasActiveWorkerDispatch'
   | 'permissionModes'
   | 'permission'
   | 'launchArgsGrantFullAccess'
@@ -47,9 +51,29 @@ export type AcpStructuredChild = Pick<
   resumed?: boolean
   /** True once an unpooled child's login was retired (e.g. account switch or direct-login change). */
   loginInvalidated?: boolean
+  /** True once an unpooled child's auth config was retired (`scope === 'auth'`). */
+  authRetired?: boolean
+  /** OpenCode 2.3.1+ background compaction setting applied at spawn (absent for kept reattaches). */
+  backgroundCompactionApplied?: boolean
   closing?: Promise<boolean>
   releaseSpawnWindow?: () => void
   dispose: () => void
+}
+
+export function readWindowsPathext(env: Readonly<Record<string, string>>): string | undefined {
+  return Object.entries(env).find(([key]) => key.toUpperCase() === 'PATHEXT')?.[1]
+}
+
+export function acpSpawnedChildFields(
+  launch: { visualsScratchFolder?: string; backgroundCompactionApplied?: boolean },
+  kept: unknown
+): Pick<AcpStructuredChild, 'visualsScratchFolder' | 'backgroundCompactionApplied'> {
+  return {
+    ...(launch.visualsScratchFolder ? { visualsScratchFolder: launch.visualsScratchFolder } : {}),
+    ...(!kept && launch.backgroundCompactionApplied !== undefined
+      ? { backgroundCompactionApplied: launch.backgroundCompactionApplied }
+      : {})
+  }
 }
 
 export function isAcpReadySession(

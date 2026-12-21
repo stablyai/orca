@@ -2,6 +2,7 @@ import {
   terminalGridSizeForBox,
   type TerminalFitMetrics
 } from '@/lib/pane-manager/terminal-fit/terminal-grid-size-for-box'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { hasDeferredPaneMetricOptions } from '@/lib/pane-manager/terminal-fit/pane-metric-options-deferral'
 import { readTerminalStableCellSize } from '@/lib/pane-manager/terminal-fit/read-terminal-stable-cell-size'
 import { mountedTerminalTabEntries } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
@@ -41,6 +42,7 @@ function readDefaultPaneFit(
         continue
       }
       const paneRect = container.getBoundingClientRect()
+      const containerStyle = getComputedStyle(container)
       const style = getComputedStyle(terminal.element)
       const root = container.closest<HTMLElement>('.terminal-pane-root')
       const rootStyle = root ? getComputedStyle(root) : null
@@ -59,11 +61,13 @@ function readDefaultPaneFit(
           scrollback: terminal.options.scrollback,
           scrollbar: terminal.options.scrollbar
         },
-        // The new tab's single pane keeps the card border, the root's card inset, and its pane header.
+        // The new tab's single pane keeps the card border, flush-edge overhang margins, root inset, and its pane header.
         inset: {
           width:
             paneRect.width -
             hostRect.width +
+            cssPixels(containerStyle.marginLeft) +
+            cssPixels(containerStyle.marginRight) +
             cssPixels(rootStyle?.paddingLeft) +
             cssPixels(rootStyle?.paddingRight) +
             rootFrame('Left') +
@@ -71,6 +75,8 @@ function readDefaultPaneFit(
           height:
             paneRect.height -
             hostRect.height +
+            cssPixels(containerStyle.marginTop) +
+            cssPixels(containerStyle.marginBottom) +
             cssPixels(rootStyle?.paddingTop) +
             cssPixels(rootStyle?.paddingBottom) +
             rootFrame('Top') +
@@ -84,7 +90,11 @@ function readDefaultPaneFit(
 
 // Content area minus a lone group's body (its tab row and border), last seen on a single-group workspace.
 let singleGroupBodyInset: { width: number; height: number } | null = null
-let cachedGridSizes: { cacheKey: string; value: TerminalGroupGridSizes | undefined } | null = null
+let cachedGridSizes: {
+  cacheKey: string
+  value: TerminalGroupGridSizes
+  cell: { width: number; height: number }
+} | null = null
 let activeWorkbenchGridSizeObservers = 0
 
 export type TerminalGridSizeSettings = {
@@ -125,6 +135,31 @@ export function trackTerminalGroupGridSizeObserver(delta: 1 | -1, insideWorkbenc
   cachedGridSizes = null
 }
 
+/**
+ * Pure-JS gate for pane-fit grid rechecks: inner pane splits/fits keep the same cell metrics and
+ * settings, while initial mount, deferred option flushes, font loads, and DPR shifts re-measure.
+ */
+export function shouldRecheckTerminalGroupGridSizesOnPaneFit(
+  pane: ManagedPane,
+  defaultFontSize: number,
+  settings?: TerminalGridSizeSettings | null
+): boolean {
+  if (activeWorkbenchGridSizeObservers === 0 || cachedGridSizes === null) {
+    return true
+  }
+  if (terminalGridSizeCacheKey(defaultFontSize, settings) !== cachedGridSizes.cacheKey) {
+    return true
+  }
+  if (pane.terminal.options.fontSize !== defaultFontSize || hasDeferredPaneMetricOptions(pane)) {
+    return false
+  }
+  const cell = readTerminalStableCellSize(pane.terminal)
+  if (!cell) {
+    return false
+  }
+  return cell.width !== cachedGridSizes.cell.width || cell.height !== cachedGridSizes.cell.height
+}
+
 /** Cached grid-size lookup for high-frequency graph syncs; bypasses forced DOM reflow when observed and clean. */
 export function getCachedTerminalGroupGridSizes(
   defaultFontSize: number,
@@ -139,11 +174,11 @@ export function getCachedTerminalGroupGridSizes(
     return cachedGridSizes.value
   }
   cachedGridSizes = null
-  const value = measureTerminalGroupGridSizes(defaultFontSize)
-  if (activeWorkbenchGridSizeObservers > 0 && value !== undefined) {
-    cachedGridSizes = { cacheKey, value }
+  const measured = measureTerminalGroupGridSizesWithCell(defaultFontSize)
+  if (activeWorkbenchGridSizeObservers > 0 && measured !== undefined) {
+    cachedGridSizes = { cacheKey, value: measured.value, cell: measured.cell }
   }
-  return value
+  return measured?.value
 }
 
 export type TerminalGroupGridSizes = {
@@ -157,6 +192,12 @@ export type TerminalGroupGridSizes = {
 export function measureTerminalGroupGridSizes(
   defaultFontSize: number
 ): TerminalGroupGridSizes | undefined {
+  return measureTerminalGroupGridSizesWithCell(defaultFontSize)?.value
+}
+
+function measureTerminalGroupGridSizesWithCell(
+  defaultFontSize: number
+): { value: TerminalGroupGridSizes; cell: { width: number; height: number } } | undefined {
   const fit = readDefaultPaneFit(defaultFontSize)
   if (!fit) {
     return undefined
@@ -179,7 +220,7 @@ export function measureTerminalGroupGridSizes(
   const contentElement = document.querySelector('[data-terminal-workbench-container]')
   const content = contentElement?.getBoundingClientRect()
   if (!contentElement || !content || content.width <= 0 || content.height <= 0) {
-    return { groups }
+    return { value: { groups }, cell: fit.metrics.cell }
   }
   // The floating terminal panel's body lies outside the content area and is never the lone group.
   const contentBodies = shownBodies.filter(({ body }) => contentElement.contains(body))
@@ -190,13 +231,16 @@ export function measureTerminalGroupGridSizes(
       height: content.height - body.height
     }
   }
-  return singleGroupBodyInset
-    ? {
-        groups,
-        singleGroupWorkspace: gridFor({
-          width: content.width - singleGroupBodyInset.width,
-          height: content.height - singleGroupBodyInset.height
-        })
-      }
-    : { groups }
+  return {
+    value: singleGroupBodyInset
+      ? {
+          groups,
+          singleGroupWorkspace: gridFor({
+            width: content.width - singleGroupBodyInset.width,
+            height: content.height - singleGroupBodyInset.height
+          })
+        }
+      : { groups },
+    cell: fit.metrics.cell
+  }
 }

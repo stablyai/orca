@@ -17,7 +17,7 @@ import {
   resolveHostFlagEnvironmentId
 } from './hosts/execution-host-flag'
 import { fetchSshTargetSummaries, listSshTargets } from './hosts/host-selector-alternatives'
-import { describeRemoteServerSelection } from './hosts/remote-server-selection'
+import { describeRemoteServerSelection, followUpServerFlag } from './hosts/remote-server-selection'
 import { reportCliError } from './output/cli-error'
 import { RuntimeClientError } from './runtime/connection/types'
 import { cliErrorExitCode } from './output/cli-exit-code'
@@ -109,6 +109,7 @@ export async function runCliMain(
     return
   }
   const json = parsed.flags.has('json')
+  let environmentId: string | undefined
 
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
@@ -151,7 +152,7 @@ export async function runCliMain(
     }
     const ignoreRemoteSelection =
       onCallersOrca ||
-      ignoresRemoteSelection(parsed.commandPath) ||
+      ignoresRemoteSelection(parsed.commandPath, parsed.flags) ||
       (parsed.commandPath.join(' ') === 'pipeline validate' &&
         getPresentStringFlag(parsed.flags, 'file') !== undefined)
     const pairingCode = ignoreRemoteSelection ? null : parsed.flags.get('pairing-code')
@@ -167,10 +168,11 @@ export async function runCliMain(
     // Eagerly resolve explicit --environment; stale ambient config must not break local-only commands.
     const listSshTargetsForSuggestion = async (): Promise<{ id: string; label: string }[]> =>
       listSshTargets(new RuntimeClientClass(undefined, undefined, null, null))
-    const storeEnvironmentSelector =
+    const storeEnvironment =
       typeof environmentSelector === 'string' && !explicitLocal
         ? await resolveEnvironmentSelectorForStore(environmentSelector, listSshTargetsForSuggestion)
         : null
+    environmentId = storeEnvironment?.id
     // Select the paired connection before constructing the client; reject conflicting environments.
     const hostEnvironmentId = ignoreRemoteSelection
       ? null
@@ -200,7 +202,7 @@ export async function runCliMain(
     // An explicit runtime host overrides an ambient pairing code.
     const remotePairingCode =
       hostEnvironmentId !== null ? null : typeof pairingCode === 'string' ? pairingCode : suppressed
-    const remoteEnvironment = hostEnvironmentId ?? storeEnvironmentSelector ?? suppressed
+    const remoteEnvironment = hostEnvironmentId ?? storeEnvironment?.selector ?? suppressed
     let client: RuntimeClient | undefined
     await dispatch(parsed.commandPath, {
       flags: parsed.flags,
@@ -223,11 +225,16 @@ export async function runCliMain(
   } catch (error) {
     const worktreeSelector = parsed.flags.get('worktree')
     const repoSelector = parsed.flags.get('repo')
+    const terminal = parsed.flags.get('terminal')
     const hostFlag = parsed.flags.get('host')
     reportCliError(error, json, {
       commandPath: parsed.commandPath,
       ...(typeof worktreeSelector === 'string' ? { worktreeSelector } : {}),
       ...(typeof repoSelector === 'string' ? { repoSelector } : {}),
+      terminalSelector:
+        typeof terminal === 'string'
+          ? { value: terminal, serverFlag: followUpServerFlag(parsed.flags), environmentId }
+          : undefined,
       remoteServerSelected:
         !isLocalEnvironmentSelector(parsed.flags.get('environment')) &&
         (parsed.flags.has('environment') ||
@@ -280,9 +287,12 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
   }
 }
 
+// Serialized parallel teammate splits/respawns share a per-team queue, so leave headroom past one split.
+const AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS = 30_000
+
 async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
   try {
-    const client = new (await loadRuntimeClientClass())(undefined, 10_000)
+    const client = new (await loadRuntimeClientClass())(undefined, AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS)
     const response = await client.call<{
       tmux: { stdout: string; stderr: string; exitCode: number }
     }>(
@@ -294,7 +304,7 @@ async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
         cwd: process.cwd(),
         argv
       },
-      { timeoutMs: 10_000 }
+      { timeoutMs: AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS }
     )
     process.stdout.write(response.result.tmux.stdout)
     process.stderr.write(response.result.tmux.stderr)

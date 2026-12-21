@@ -3,7 +3,7 @@ import type { AgentCliUpdateRunResult } from '../../../../../shared/agent-launch
 
 export function createAgentCliAutoUpdateFollower(
   write: (key: string, agent: 'claude', run: { phase: 'running' }) => void,
-  settle: (key: string, agent: 'claude', result: AgentCliUpdateRunResult) => void
+  settle: (key: string, agent: 'claude', result: AgentCliUpdateRunResult | null) => void
 ) {
   let subscribers = 0
   let running = false
@@ -19,10 +19,16 @@ export function createAgentCliAutoUpdateFollower(
   const apply = (state: AgentCliAutoUpdateState) => {
     revision++
     const { agent, status } = state
+    const wasRunning = running
     running = status === 'running'
     if (running) {
       write('', agent, { phase: 'running' })
-    } else if (status !== 'idle') {
+    } else if (status === 'idle') {
+      if (wasRunning) {
+        settle('', agent, null)
+      }
+      detachIfIdle()
+    } else {
       settle('', agent, status === 'failed' ? { ok: false, output: state.detail } : { ok: true })
       detachIfIdle()
     }

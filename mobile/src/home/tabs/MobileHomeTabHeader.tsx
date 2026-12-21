@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useRef, type ReactNode } from 'react'
-import { Animated, Platform, StyleSheet, Text, View } from 'react-native'
-import { NAV_BAR_HEIGHT } from '../../components/nav-bar/NavBar'
+import type { ReactNode } from 'react'
+import { Animated, StyleSheet, Text, View } from 'react-native'
+import { NAV_BAR_HEIGHT, useNavBarScrollDivider } from '../../components/nav-bar/NavBar'
 import {
   NAV_BAR_BUTTON_SIZE,
   NAV_BAR_ICON_SIZE,
@@ -12,49 +12,12 @@ import { MobileHomeTabComputerLine, type HomeTabComputer } from './MobileHomeTab
 
 export type MobileHomeTabTitleState = ReturnType<typeof useMobileHomeTabTitle>
 
-// Scroll distance over which the bottom hairline fades in once the list leaves the top.
-const HAIRLINE_FADE_PX = 12
 // Aligns a trailing NavBarButton's icon edge to the page margin, matching NavBar.
 const TRAILING_EDGE_OFFSET = -(NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
 
 /** Scroll-only hairline state shared by a Home tab's header and its scrollable list. */
 export function useMobileHomeTabTitle() {
-  const scrollY = useRef(new Animated.Value(0)).current
-  const onScroll = useMemo(
-    () =>
-      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
-        useNativeDriver: Platform.OS !== 'web'
-      }),
-    [scrollY]
-  )
-  const dividerOpacity = useMemo(
-    () =>
-      scrollY.interpolate({
-        inputRange: [0, HAIRLINE_FADE_PX],
-        outputRange: [0, 1],
-        extrapolate: 'clamp'
-      }),
-    [scrollY]
-  )
-  const ref = useCallback(
-    (node: unknown) => {
-      if (!node) {
-        scrollY.setValue(0)
-      }
-    },
-    [scrollY]
-  )
-  return useMemo(
-    () => ({
-      dividerOpacity,
-      scrollProps: {
-        ref,
-        onScroll,
-        scrollEventThrottle: 16
-      }
-    }),
-    [dividerOpacity, onScroll, ref]
-  )
+  return useNavBarScrollDivider()
 }
 
 /** Single-row Home tab header: left-aligned 22pt title vertically centered with trailing actions. */

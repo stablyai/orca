@@ -1,0 +1,146 @@
+import type {
+  BackendWindowHostAction,
+  BackendWindowLabels
+} from '../../shared/backend/backend-window-host-contract'
+import type { WorkspaceIdentity } from '../../shared/window-ownership/window-claims'
+import type { StateWriteOptions } from '../persistence/loading-store/profile-writing/write-scheduling'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { installBotWindowTitleNeedsYouSync } from '../window/bot-window-title-needs-you'
+import {
+  shouldInvalidateWindowBaseTitles,
+  type WindowTitleStatusLevel
+} from '../window/window-title-status-coordinator'
+
+export type BackendWindowTitlesStore = {
+  onStateWritten?(
+    listener: (domains: readonly string[] | undefined, options?: StateWriteOptions) => void
+  ): () => void
+}
+
+export type BackendWindowTitlesDeps = {
+  readonly runtime: OrcaRuntimeService
+  readonly store?: BackendWindowTitlesStore
+  readonly send: (action: BackendWindowHostAction) => void
+}
+
+export type BackendWindowTitlesPublisher = {
+  translateLabel(key: keyof BackendWindowLabels): string
+  onVisibility(nextLabels?: BackendWindowLabels, reconnected?: boolean): void
+  publish(force?: boolean): void
+  dispose(): void
+}
+
+/** Publishes change-checked secondary window titles and bot needs-you keys over the host FIFO. */
+export function createBackendWindowTitles(
+  deps: BackendWindowTitlesDeps
+): BackendWindowTitlesPublisher {
+  const { runtime, store, send } = deps
+  const own = runtime.windowOwnership
+  const needsYouByKey = new Map<string, WorkspaceIdentity>()
+  let labels: BackendWindowLabels = {
+    mainWindow: 'Main Window',
+    floatingTerminal: 'Floating Terminal'
+  }
+  let lastSent: string | null = null
+  let suppressPublish = false
+  let disposed = false
+
+  const publish = (force = false): void => {
+    if (disposed) {
+      return
+    }
+    const titleEntries = [...own.describeAllWindowTitles().entries()].sort(([a], [b]) =>
+      a.localeCompare(b)
+    )
+    const needsYou = [...needsYouByKey.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, ws]) => ({ key, ws }))
+    const serialized = `${titleEntries.map(([k, v]) => `${k}\0${v}`).join('\x1f')}\x1e${needsYou
+      .map(({ key, ws }) => `${key}\0${ws}`)
+      .join('\x1f')}`
+    if (!force && lastSent !== null && serialized === lastSent) {
+      return
+    }
+    lastSent = serialized
+    send({ type: 'titles', titles: Object.fromEntries(titleEntries), needsYou })
+  }
+
+  const botNeedsYouSync = installBotWindowTitleNeedsYouSync(runtime, {
+    recordPaneStatus: (
+      paneKey: string,
+      ws: WorkspaceIdentity,
+      level: Exclude<WindowTitleStatusLevel, 'idle'> | null
+    ) => {
+      if (level === null) {
+        if (needsYouByKey.delete(paneKey) && !suppressPublish) {
+          publish()
+        }
+        return
+      }
+      if (needsYouByKey.get(paneKey) === ws) {
+        return
+      }
+      needsYouByKey.set(paneKey, ws)
+      if (!suppressPublish) {
+        publish()
+      }
+    },
+    clearPaneStatus: (paneKey: string) => {
+      if (needsYouByKey.delete(paneKey) && !suppressPublish) {
+        publish()
+      }
+    },
+    invalidateBaseTitles: () => {
+      if (!suppressPublish) {
+        publish()
+      }
+    }
+  })
+
+  const unsubscribeOwnership = own.onStateChanged(() => {
+    suppressPublish = true
+    try {
+      botNeedsYouSync.syncOnOwnershipChanged()
+    } finally {
+      suppressPublish = false
+    }
+    publish(true)
+  })
+
+  const unsubscribeStore = store?.onStateWritten?.((domains, options) => {
+    if (
+      !own.hasSecondaryClaims() ||
+      !shouldInvalidateWindowBaseTitles(domains, options, own.groups.hasTabWindows())
+    ) {
+      return
+    }
+    publish()
+  })
+
+  return {
+    translateLabel: (key) => labels[key],
+    onVisibility(nextLabels, reconnected) {
+      const changed =
+        nextLabels !== undefined &&
+        (nextLabels.mainWindow !== labels.mainWindow ||
+          nextLabels.floatingTerminal !== labels.floatingTerminal)
+      if (changed) {
+        labels = nextLabels
+      }
+      if (changed || reconnected === true) {
+        publish(reconnected === true)
+      }
+    },
+    publish,
+    dispose(): void {
+      if (disposed) {
+        return
+      }
+      disposed = true
+      unsubscribeOwnership()
+      unsubscribeStore?.()
+      botNeedsYouSync.dispose()
+      needsYouByKey.clear()
+    }
+  }
+}

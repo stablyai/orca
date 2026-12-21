@@ -1,6 +1,7 @@
-import { useContext, type ReactNode } from 'react'
+import { useCallback, useContext, useMemo, useRef, type ReactNode } from 'react'
 import {
   Animated,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -18,8 +19,59 @@ import { MiddleCutFileName } from '../text/MiddleCutFileName'
 import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
 
 export const NAV_BAR_HEIGHT = 52
+const HAIRLINE_FADE_PX = 12
 /** Puts a trailing icon's edge, not its button's, on the page margin. */
 const BAR_INSET = layout.screenInset - (NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
+
+export type NavBarScrollProps = {
+  ref: (node: unknown) => void
+  onScroll: ReturnType<typeof Animated.event>
+  scrollEventThrottle: number
+}
+
+/** Scroll-only bottom hairline state shared by a sticky header and its scrollable list. */
+export function useNavBarScrollDivider() {
+  const scrollY = useRef(new Animated.Value(0)).current
+  const reset = useCallback(() => {
+    scrollY.setValue(0)
+  }, [scrollY])
+  const onScroll = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+        useNativeDriver: Platform.OS !== 'web'
+      }),
+    [scrollY]
+  )
+  const dividerOpacity = useMemo(
+    () =>
+      scrollY.interpolate({
+        inputRange: [0, HAIRLINE_FADE_PX],
+        outputRange: [0, 1],
+        extrapolate: 'clamp'
+      }),
+    [scrollY]
+  )
+  const ref = useCallback(
+    (node: unknown) => {
+      if (!node) {
+        scrollY.setValue(0)
+      }
+    },
+    [scrollY]
+  )
+  return useMemo(
+    () => ({
+      dividerOpacity,
+      reset,
+      scrollProps: {
+        ref,
+        onScroll,
+        scrollEventThrottle: 16
+      } satisfies NavBarScrollProps
+    }),
+    [dividerOpacity, onScroll, ref, reset]
+  )
+}
 
 type NavBarProps = {
   /** Usually the back button; a side-panel or close button where a screen has no back. */
@@ -40,6 +92,8 @@ type NavBarProps = {
   style?: StyleProp<ViewStyle>
   /** On a grouped page (grey under white groups): the bar takes the page's grey, and its buttons a fill that reads on it. */
   grouped?: boolean
+  /** Hides the static bottom hairline and fades one in from scroll via useNavBarScrollDivider. */
+  dividerOpacity?: Animated.AnimatedInterpolation<number>
   /** From useRefreshHint: shown data is refreshing in the background. */
   refreshing?: boolean
 }
@@ -56,13 +110,21 @@ export function NavBar({
   accessory,
   style,
   grouped = false,
+  dividerOpacity,
   refreshing = false
 }: NavBarProps) {
   const styles = useThemedStyles(stylesSheet)
   const onSheet = useContext(NavBarButtonOnSheetContext)
   return (
     <NavBarButtonOnSheetContext value={grouped || onSheet}>
-      <View style={[styles.chrome, grouped && styles.chromeGrouped, style]}>
+      <View
+        style={[
+          styles.chrome,
+          grouped && styles.chromeGrouped,
+          dividerOpacity && styles.chromeWithoutDivider,
+          style
+        ]}
+      >
         <View style={styles.bar}>
           <View style={[styles.side, styles.leading]}>{leading}</View>
           <View style={styles.center}>
@@ -102,6 +164,12 @@ export function NavBar({
         </View>
         {accessory !== undefined && accessory !== null ? (
           <View style={styles.accessory}>{accessory}</View>
+        ) : null}
+        {dividerOpacity ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.divider, { opacity: dividerOpacity }]}
+          />
         ) : null}
         {refreshing ? <NavBarRefreshLine /> : null}
       </View>
@@ -224,6 +292,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   chromeGrouped: {
     backgroundColor: colors.groupedPage
+  },
+  chromeWithoutDivider: {
+    borderBottomColor: 'transparent'
+  },
+  divider: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: -StyleSheet.hairlineWidth,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.borderSubtle
   },
   refreshTrack: {
     position: 'absolute',
