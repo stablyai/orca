@@ -37,6 +37,9 @@ type AutoHeightProps = {
 export function AutoHeight({ children, maxHeight, open = true }: AutoHeightProps) {
   const reducedMotion = useReduceMotion()
   const [measured, setMeasured] = useState(false)
+  // The first measured height as a plain style: the animated height lands a frame after the commit
+  // that takes the content out of flow, and the frame would have no height for that frame.
+  const [firstHeight, setFirstHeight] = useState(0)
   const [contentMounted, setContentMounted] = useState(open)
   if (open && !contentMounted) {
     setContentMounted(true)
@@ -62,7 +65,7 @@ export function AutoHeight({ children, maxHeight, open = true }: AutoHeightProps
   }, [height, measured, open, reducedMotion])
 
   return (
-    <Animated.View style={[styles.frame, frameStyle]}>
+    <Animated.View style={[styles.frame, measured && { height: firstHeight }, frameStyle]}>
       <View
         style={[
           measured ? styles.contentMeasured : null,
@@ -73,6 +76,7 @@ export function AutoHeight({ children, maxHeight, open = true }: AutoHeightProps
           contentHeight.current = next
           if (!measured) {
             height.value = open ? next : 0
+            setFirstHeight(open ? next : 0)
             setMeasured(true)
             return
           }

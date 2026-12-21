@@ -81,6 +81,8 @@ export type MetricEvent =
   // 'connect:101'), or 'config:<problem>' for a malformed DIRECTOR_* setup (per isolate). Also,
   // besides the status: 'resolve:unassigned' (a host not held here), and from the host object
   // 'assign:elsewhere' / 'assign:take_back'. Alerts: alerts-rules.ts (DIRECTOR_NON_STATUS_LABELS).
+  // From the legacy director's pushes: 'legacy_<op>:refused' (DIRECTOR_TAKE_BACK), and
+  // 'legacy_assign:devices_kept' (a push onto a natively assigned host left its devices alone).
   | 'director'
   // Director calls through a front door (front-door-director.ts): label '<route>:<status>', or
   // 'config:<problem>' for a malformed FRONT_DOOR_DIRECTOR (per isolate).

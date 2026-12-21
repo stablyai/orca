@@ -53,7 +53,8 @@ const wakes = () => fetchWorkItemsAcrossRepos.mock.calls.map((call) => call[4].w
 function model(
   selectedReposKey: string,
   taskSource: 'github' | 'gitlab' = 'github',
-  visibleTaskProviders = ['github', 'gitlab']
+  visibleTaskProviders = ['github', 'gitlab'],
+  selection: { selectedRepos?: Repo[] } = {}
 ): TaskPageGitHubLandingRefreshModel {
   const values: Record<string, unknown> = {
     ...refs,
@@ -83,7 +84,8 @@ function model(
     githubWorkItemMutationQueryKey: 'query',
     unreachableTaskSourceHostIds: new Set(),
     fetchWorkItemsAcrossRepos,
-    countWorkItemsAcrossRepos: async () => null
+    countWorkItemsAcrossRepos: async () => null,
+    ...selection
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run reads only the fields above; the rest are setters stubbed by the proxy.
   return new Proxy(values, {
@@ -155,4 +157,30 @@ it('wakes GitHub for an entry into the GitLab the page hides, after the GitLab h
   renderHook(() => useTaskPageGitLabLoading(gitlabModel))
   runTaskPageGitHubLandingRefresh(model('repo-a', 'github', ['github']))
   expect(wakes()).toEqual([true])
+})
+
+const repoB = (): Repo => ({ ...repoRow(), id: 'repo-b', path: '\\\\wsl.localhost\\Ubuntu\\b' })
+const keyOf = (repos: Repo[]) => repos.map((repo) => `${repo.id}@${repo.path}`).join(',')
+const listOf = (selectedRepos: Repo[]) =>
+  model(keyOf(selectedRepos), 'github', ['github', 'gitlab'], { selectedRepos })
+
+it.each([
+  ['a repo removed elsewhere', [repoRow(), repoB()], [[repoB()]]],
+  ['a repo path rewritten', [repoRow()], [[{ ...repoRow(), path: '\\\\wsl.localhost\\Ubuntu\\a' }]]]
+])('reads passively when the repo set changes without a pick: %s', (_case, first, later) => {
+  runTaskPageGitHubLandingRefresh(listOf(first))
+  for (const repos of later) {
+    runTaskPageGitHubLandingRefresh(listOf(repos))
+  }
+  expect(wakes().every((wake) => wake === undefined)).toBe(true)
+})
+
+it("wakes once for the user's pick of a one-repo list", async () => {
+  runTaskPageGitHubLandingRefresh(listOf([repoRow(), repoB()]))
+  await fetchWorkItemsAcrossRepos.mock.results[0]?.value
+  useAppStore.getState().recordTaskRepoPick()
+  runTaskPageGitHubLandingRefresh(listOf([repoB()]))
+  await fetchWorkItemsAcrossRepos.mock.results[1]?.value
+  runTaskPageGitHubLandingRefresh(listOf([{ ...repoB(), path: '\\\\wsl.localhost\\Debian\\b' }]))
+  expect(wakes()).toEqual([undefined, true, undefined])
 })

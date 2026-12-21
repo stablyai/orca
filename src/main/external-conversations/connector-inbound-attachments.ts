@@ -67,12 +67,21 @@ const formatAbout = (name: string, mime?: string, size?: number): string => {
   return meta.length > 0 ? `${name} (${meta.join(', ')})` : name
 }
 
-const storedName = (name: string, sig: ImageFileSignature | null): string => {
-  if (!sig) {
-    return name
-  }
-  const ext = extname(name)
-  return `${(ext ? name.slice(0, -ext.length) : name) || 'image'}.${sig.extension}`
+/** Sniffs image bytes (for image/file items only) and returns the stored filename, MIME type, and signature. */
+export function classifyDownloadedAttachment(
+  item: Pick<InboundAttachmentItem, 'kind' | 'name' | 'mimeType'>,
+  bytes: Buffer,
+  contentType?: string
+): { fileName: string; mimeType?: string; sig: ImageFileSignature | null } {
+  // Only image/file items may become inline images; video/audio stay path-only files.
+  const sig = item.kind === 'image' || item.kind === 'file' ? detectImageFileSignature(bytes) : null
+  const displayName = item.name || (item.kind === 'image' ? 'image' : 'file')
+  const ext = sig ? extname(displayName) : ''
+  const fileName = sig
+    ? `${(ext ? displayName.slice(0, -ext.length) : displayName) || 'image'}.${sig.extension}`
+    : displayName
+  const mimeType = sig?.mimeType ?? (contentType?.split(';')[0]?.trim() || item.mimeType)
+  return { fileName, ...(mimeType ? { mimeType } : {}), sig }
 }
 
 async function resolveAttachmentStore(ensureChat?: () => Promise<unknown> | undefined) {
@@ -119,10 +128,7 @@ async function fetchAndStore<TMessage>(
         size: bytes.byteLength
       }
     }
-    // Only image/file items may become inline images; video/audio stay path-only files.
-    const sig =
-      item.kind === 'image' || item.kind === 'file' ? detectImageFileSignature(bytes) : null
-    const fileName = storedName(displayName, sig)
+    const { fileName, sig } = classifyDownloadedAttachment({ ...item, name: displayName }, bytes)
     try {
       const path = await storeFile(fileName, bytes)
       return { kind: 'saved', fileName, path, size: bytes.byteLength, sig }
