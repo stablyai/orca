@@ -153,6 +153,21 @@ describe('local plugin selection', () => {
     )
   }
 
+  it('keeps bare WSL OMP status separate from a deselected host home', () => {
+    const settings = selected('pi')
+    const agentsOnPath = new Set(['omp'] as const)
+    for (const existing of [false, true]) {
+      if (existing) {
+        mkdirSync(ompDir, { recursive: true })
+      }
+      expect(launch(settings, { agentsOnPath }).ORCA_OMP_STATUS_EXTENSION).toBeUndefined()
+      const guest = launch(settings, { isWsl: true, agentsOnPath })
+      expect(existsSync(assertInsideRoot(guest.ORCA_OMP_STATUS_EXTENSION))).toBe(true)
+      expect(existsSync(join(ompDir, 'extensions', 'orca-agent-status.ts'))).toBe(false)
+      expect(existsSync(ompDir)).toBe(existing)
+    }
+  })
+
   it('projects automatic holds into WSL without exporting selection or undoing explicit off', () => {
     const automatic: GlobalSettings = {
       ...selected(),

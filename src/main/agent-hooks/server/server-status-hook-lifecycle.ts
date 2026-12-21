@@ -173,6 +173,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     this.allowLocalHook = allowLocalHook
     if (enabled === this.statusHooksEnabled) {
       if (enabled && this.server && filterChanged) {
+        this.activateClaudeHelperObservations()
         this.startOpenCodeBinderLoop()
       }
       return

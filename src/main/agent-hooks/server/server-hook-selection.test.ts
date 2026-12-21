@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import * as tmuxProbe from '../../../shared/agent-hook-listener/presence/tmux-host-attachment-probe'
 import { tmuxInnerSubject } from '../../../shared/agent-hook-listener/presence/tmux-selected-status'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AgentHookServer } from './agent-hook-server'
@@ -115,6 +116,50 @@ it('retires a denied Muse poll while a selected pane still receives its question
   expect(server.getStatusSnapshotForPane(GOOD_PANE)[0]?.state).toBe('waiting')
 })
 
+it('applies helper transcript stops only to still selected Claude panes', async () => {
+  using data = mkdtempDisposableSync(join(tmpdir(), 'helper-hooks-'))
+  server = new FixtureServer()
+  await server.start({ allowLocalHook: select('claude', 'openclaude') })
+  const working = (pane: string) =>
+    server['state'].claudeSubagentRosterByPaneKey.get(pane)?.has('child') ?? false
+  const transcripts: string[] = []
+  for (const [paneKey, tabId, agent] of [
+    [PANE, 'tab-1', 'claude'],
+    [GOOD_PANE, 'tab-good', 'openclaude']
+  ]) {
+    const dir = join(data.path, `.${agent}`, 'projects', 'test')
+    mkdirSync(dir, { recursive: true })
+    const transcript_path = join(dir, `${tabId}.jsonl`)
+    transcripts.push(transcript_path)
+    writeFileSync(transcript_path, '')
+    for (const event of [
+      { hook_event_name: 'UserPromptSubmit', prompt: 'test' },
+      { hook_event_name: 'SubagentStart', agent_id: 'child', agent_type: 'Explore' }
+    ]) {
+      await postHookEvent(
+        server,
+        buildBody({ ...event, session_id: tabId, transcript_path }, { paneKey, tabId })
+      )
+    }
+    expect(working(paneKey)).toBe(true)
+  }
+  server.setStatusHooksEnabled(true, select('openclaude'))
+  const stop = {
+    type: 'queue-operation',
+    operation: 'enqueue',
+    timestamp: new Date(START + 1000).toISOString(),
+    content:
+      '<task-notification><task-id>child</task-id><status>completed</status></task-notification>'
+  }
+  for (const transcript of transcripts) {
+    appendFileSync(transcript, `${JSON.stringify(stop)}\n`)
+  }
+  for (const pane of [PANE, GOOD_PANE]) {
+    await server['claudeHelperKills'].poll(pane)
+  }
+  expect([working(PANE), working(GOOD_PANE)]).toEqual([true, false])
+})
+
 it('drops a delayed Claude Stop reply and model only for the deselected pane', async () => {
   using data = mkdtempDisposableSync(join(tmpdir(), 'claude-hooks-'))
   const dir = join(data.path, '.claude', 'projects', 'test')
@@ -210,7 +255,7 @@ it('blocks cached local hooks after deselection while accepting the selected sib
   }
 })
 
-it('admits unattributed shared posts when either Claude agent is selected', async () => {
+it('defaults unattributed live and replayed hooks to Claude', async () => {
   server = new FixtureServer()
   await server.start({ allowLocalHook: select('pi') })
   const body = buildBody({
@@ -222,8 +267,11 @@ it('admits unattributed shared posts when either Claude agent is selected', asyn
   expect(server.getStatusSnapshotForPane(PANE)).toEqual([])
   server.setStatusHooksEnabled(true, select('openclaude'))
   await postHookEvent(server, body)
-  expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('live')
+  await server.replay({ ...body, source: 'claude', receivedAt: START })
+  expect(server.getStatusSnapshotForPane(PANE)).toEqual([])
   server.setStatusHooksEnabled(true, select('claude'))
+  await postHookEvent(server, body)
+  expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('live')
   await server.replay({
     ...body,
     payload: { ...body.payload, prompt: 'replay' },
@@ -271,6 +319,47 @@ it('separates OpenClaude and Claude on their shared live and replay route', asyn
   server.setStatusHooksEnabled(true, select('openclaude'))
   await replay('openclaude')
   expect(server.getStatusSnapshotForPane(FRESH_PANE)[0]?.prompt).toBe('openclaude')
+})
+
+it('publishes a retained tmux attachment after its agent is reselected', async () => {
+  server = new FixtureServer()
+  await server.start({ allowLocalHook: select('opencode', 'opencode2') })
+  const scope = {
+    executionHostId: 'local',
+    wslDistro: null,
+    workspaceId: 'wt-1',
+    workspaceKind: 'folder'
+  } as const
+  server.setTmuxManagedPtyResolver(async () => ({ pid: 42, incarnation: 'fixture', scope }))
+  let pane = '%1'
+  const tty = { tty: 'pts/1', tpgid: 43, startTime: '1', stat: 'S' }
+  using _probe = vi.spyOn(tmuxProbe, 'probeTmuxHostAttachments').mockImplementation(async () => ({
+    clients: [{ pid: 43, pane }],
+    rows: [
+      { ...tty, pid: 42, ppid: 1, command: 'sh' },
+      { ...tty, pid: 43, ppid: 42, pgid: 43, command: 'tmux' }
+    ]
+  }))
+  for (const [source, inner] of [
+    ['opencode', '%1'],
+    ['opencode2', '%2']
+  ]) {
+    const tmux = { pane: inner, socket: '/fixture/tmux' }
+    const body = { ...buildBody({ hook_event_name: 'SessionStart', sessionID: source }), tmux }
+    await postHookEvent(server, body, `/hook/${source}`)
+    expect(server.innerStatus(tmuxInnerSubject(scope, PANE, tmux))?.agentType).toBe(source)
+  }
+  const projected = () => server.getStatusSnapshotForPane(PANE)[0]?.agentType
+  expect(projected()).toBe('opencode')
+  server.setStatusHooksEnabled(true, select('opencode'))
+  pane = '%2'
+  vi.setSystemTime(START + 1000)
+  await server['owner'].refresh()
+  expect(projected()).toBe('opencode')
+  server.setStatusHooksEnabled(true, select('opencode', 'opencode2'))
+  vi.setSystemTime(START + 2000)
+  await server['owner'].refresh()
+  expect(projected()).toBe('opencode2')
 })
 
 it('rejects a deselected tmux source before it creates an inner status row', async () => {
