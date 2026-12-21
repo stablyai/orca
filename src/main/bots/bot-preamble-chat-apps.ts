@@ -20,8 +20,11 @@ export function buildNonSlackChatAppLines(
     const app = CHAT_APPS[source]
     if (app.command !== null) {
       availableCount += 1
+      const verbList = (app.verbs ?? ['find', 'read', 'post', 'react'])
+        .map((verb, i) => `\`${i === 0 ? `${cli} ${app.command} ${verb}` : verb}\``)
+        .join(', ')
       lines.push(
-        `- ${app.label}, as yourself: \`${cli} ${app.command} find\`, \`read\`, \`post\`, \`react\` (\`${cli} ${app.command} --help\`; never use it in the waking thread — use \`${cli} bot reply\`).`
+        `- ${app.label}, as yourself: ${verbList} (\`${cli} ${app.command} --help\`; never use it in the waking thread — use \`${cli} bot reply\`).`
       )
     } else if (app.ownerOnly) {
       availableCount += 1

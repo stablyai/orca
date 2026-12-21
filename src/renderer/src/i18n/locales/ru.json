@@ -25110,7 +25110,22 @@
         "title": "Контекст",
         "estimated": "Оценка по последнему ответу.",
         "deferredNote": "Загружается по запросу. Не входит в использованный объём.",
-        "percentLabel": "Использовано {{percent}}% контекста"
+        "percentLabel": "Использовано {{percent}}% контекста",
+        "categories": {
+          "systemPrompt": "Системный промпт",
+          "systemTools": "Системные инструменты",
+          "deferredSystemTools": "Сист. инструменты по запросу",
+          "mcpTools": "Инструменты MCP",
+          "deferredMcpTools": "Инструменты MCP по запросу",
+          "mcpInstructions": "Инструкции MCP",
+          "customAgents": "Пользовательские агенты",
+          "memoryFiles": "Файлы памяти",
+          "skills": "Навыки",
+          "messages": "Сообщения",
+          "autocompactBuffer": "Буфер автосжатия",
+          "compactBuffer": "Буфер сжатия",
+          "freeSpace": "Свободно"
+        }
       },
       "contextMenu": {
         "copyOrcaSessionId": "Копировать ID сессии Orca",

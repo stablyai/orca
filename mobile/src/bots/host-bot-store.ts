@@ -77,18 +77,23 @@ function allListedHostBots(): ReadonlyMap<string, readonly PhoneBot[]> {
   return snapshot
 }
 
+export function readListedHostBotsForSource(
+  key: string,
+  source?: number
+): readonly PhoneBot[] | undefined {
+  const entry = entries.get(key)
+  return source !== undefined && entry?.source !== undefined && source !== entry.source
+    ? undefined
+    : entry?.bots
+}
+
 export function useListedHostBots(
   key: string | null,
   source?: number
 ): readonly PhoneBot[] | undefined {
   return useSyncExternalStore(
     key === null ? subscribeToNothing : subscribeHostBots,
-    () => {
-      const entry = key === null ? undefined : entries.get(key)
-      return source !== undefined && entry?.source !== undefined && source !== entry.source
-        ? undefined
-        : entry?.bots
-    },
+    () => (key === null ? undefined : readListedHostBotsForSource(key, source)),
     () => undefined
   )
 }
