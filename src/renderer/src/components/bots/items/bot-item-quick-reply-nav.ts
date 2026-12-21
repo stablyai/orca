@@ -1,7 +1,64 @@
-import { useEffect, useEffectEvent } from 'react'
+import { useEffect, useEffectEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { focusAtEnd, isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
+
+/** Latest question before `shown` that is still open to edits and has a held pick or skip. */
+export function focusQuickReplyInView(node: HTMLElement | null | undefined): void {
+  if (node) {
+    focusAtEnd(node, { preventScroll: true })
+    node.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}
+
+export function previousReopenableQuestionIndex(
+  shown: number | undefined,
+  lines: readonly number[],
+  picks: readonly unknown[],
+  skipped: readonly number[]
+): number | null {
+  if (shown === undefined) {
+    return null
+  }
+  for (let index = shown - 1; index >= 0; index -= 1) {
+    if (lines.includes(index) && (Boolean(picks[index]) || skipped.includes(index))) {
+      return index
+    }
+  }
+  return null
+}
+
+/** Bare ArrowLeft on a quick-reply choice or Back button steps back without affecting editors. */
+export function isBotItemStepBackKeyEvent(
+  event: ReactKeyboardEvent<HTMLElement>,
+  rows: HTMLElement | null,
+  backButton: HTMLButtonElement | null
+): boolean {
+  if (
+    event.key !== 'ArrowLeft' ||
+    event.defaultPrevented ||
+    event.repeat ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.shiftKey ||
+    isImeOwnedKeyboardEvent(event)
+  ) {
+    return false
+  }
+  const target = event.target
+  if (
+    !(target instanceof HTMLButtonElement) ||
+    target.disabled ||
+    target.closest('fieldset:disabled, [inert]')
+  ) {
+    return false
+  }
+  return (
+    target === backButton ||
+    (rows?.contains(target) === true && target.hasAttribute('data-bot-item-choice'))
+  )
+}
 
 export function stepQuickReplyOptionFocus({
   event,

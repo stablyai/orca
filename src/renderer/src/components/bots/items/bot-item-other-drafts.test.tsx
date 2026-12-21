@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
@@ -307,4 +307,50 @@ it('hands checks changed after Change to the box once, in place of the held answ
   expect(restore.mock.calls[0]?.[0].words).toContain('EU, Asia')
   expect(screen.queryByText(/not sent yet/)).toBeNull()
   expect(readNativeChatDraftCache(botItemOtherDraftsScope(fixtureCos, 'uid-1', 'n1'))).toBe('')
+})
+
+it('steps back across held and skipped lines while preserving drafts, ignores ArrowLeft in Other…, and reopens folded rows on click', () => {
+  const asked = askOf('o1', ['Region?', 'Ship now?', 'Deploy today?'], 1)
+  render(<Activity item={asking('o1')} events={[asked]} />)
+  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Skip this question' }))
+  fireEvent.click(screen.getByRole('button', { name: /Yes/ }))
+  expect(screen.getByText('Deploy today?')).toBeTruthy()
+
+  fireEvent.change(field(), { target: { value: 'after checks' } })
+  // ArrowLeft inside Other… stays in the text input instead of stepping back.
+  fireEvent.keyDown(field(), { key: 'ArrowLeft' })
+  expect(screen.getByText('Deploy today?')).toBeTruthy()
+  expect(field().value).toBe('after checks')
+
+  // ArrowLeft on a quick-reply choice button holds Q2's draft and reopens Q1.
+  fireEvent.keyDown(
+    within(screen.getByRole('group', { name: 'Deploy today?' })).getByRole('button', {
+      name: /Yes/
+    }),
+    { key: 'ArrowLeft' }
+  )
+  expect(screen.getByText('Ship now?')).toBeTruthy()
+  expect(
+    within(screen.getByRole('group', { name: 'Ship now?' }))
+      .getByRole('button', { name: /Yes/ })
+      .getAttribute('aria-pressed')
+  ).toBe('true')
+  expect(screen.getByRole('button', { name: /after checks\. Change answer/ })).toBeTruthy()
+
+  // Back from reopened Q1 un-skips Q0 and keeps Q1 folded and Q2's held draft preserved.
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(screen.getByText('Region?')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+  expect(screen.getByRole('button', { name: /after checks\. Change answer/ })).toBeTruthy()
+
+  // Clicking a folded row directly reopens that question.
+  fireEvent.click(screen.getByRole('button', { name: /Yes\. Change answer/ }))
+  expect(screen.getByText('Ship now?')).toBeTruthy()
+  expect(
+    within(screen.getByRole('group', { name: 'Ship now?' }))
+      .getByRole('button', { name: /Yes/ })
+      .getAttribute('aria-pressed')
+  ).toBe('true')
 })

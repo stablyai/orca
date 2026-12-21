@@ -106,3 +106,19 @@ it('persists skipped lines across remount, isolates new asks, and clears on undo
   act(() => run.hook.result.current.steps!.pick(1, 'Yes', true))
   expect(readNativeChatDraftCache(skippedScope)).toBe('')
 })
+
+it('clears a reopened line and retargets the empty box when un-skipping an earlier line', () => {
+  const uid = 'unskip-clears-reopened'
+  const firstAsk = askEvent('u1', 1)
+  const run = mountSteps([firstAsk], askItem(uid, 'u1'))
+
+  act(() => run.hook.result.current.steps!.skip!(0, true))
+  act(() => run.hook.result.current.steps!.pick(1, 'Yes', true))
+  act(() => run.hook.result.current.steps!.reopen(1))
+  expect(run.hook.result.current.steps!.reopened).toBe(1)
+
+  act(() => run.hook.result.current.steps!.skip!(0, false))
+  expect(run.hook.result.current.steps!.reopened).toBeNull()
+  expect(run.hook.result.current.steps!.skipped).toEqual([])
+  expect(run.hook.result.current.waitingLine?.line).toBe('Use these hostnames?')
+})

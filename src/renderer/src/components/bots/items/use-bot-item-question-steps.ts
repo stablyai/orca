@@ -99,14 +99,8 @@ export function useBotItemQuestionSteps(
   const picks = shape.decisions.map((_, at) => (lines.includes(at) ? (held[at] ?? null) : null))
   // The line Change reopened, else one whose Other… words were edited since: open past a remount too.
   const [reopened, setReopenedAt, settle] = useBotItemReopenedLine(bot, item, askId, shape, picks)
-  const { skipped, setSkipped, canSkip } = useBotItemSkippedLines(
-    bot,
-    item.uid,
-    askId,
-    shape,
-    lines,
-    picks
-  )
+  const skippedState = useBotItemSkippedLines(bot, item.uid, askId, shape, lines, picks)
+  const { skipped, setSkipped, canSkip } = skippedState
   const eligible = (index: number): boolean =>
     lines.includes(index) && !skipped.includes(index) && (!picks[index] || index === reopened)
   // The line the box's draft answers, taken when its first words arrived (typed, pasted, dictated or
@@ -188,13 +182,16 @@ export function useBotItemQuestionSteps(
       return over
     }
   )
-  const reopen = useLatestHandler((index: number) => {
-    setReopenedAt({ askId, index })
-    // A draft keeps the line it started on; an empty box names the reopened line, "Replying to" shown.
+  const bindEmptyBox = (index: number): void => {
     if (boxEmpty) {
       target.bind(`${askId}:${index}`)
       target.show()
     }
+  }
+  const reopen = useLatestHandler((index: number) => {
+    setReopenedAt({ askId, index })
+    // A draft keeps the line it started on; an empty box names the reopened line, "Replying to" shown.
+    bindEmptyBox(index)
   })
   const bind = useLatestHandler((index: number) => {
     setReopenedAt(null)
@@ -208,6 +205,9 @@ export function useBotItemQuestionSteps(
   const skip = (index: number, on: boolean): void => {
     if (on && !boxEmpty && target.line?.id === `${askId}:${index}`) {
       target.none()
+    } else if (!on) {
+      setReopenedAt(null)
+      bindEmptyBox(index)
     }
     setSkipped(index, on)
   }
