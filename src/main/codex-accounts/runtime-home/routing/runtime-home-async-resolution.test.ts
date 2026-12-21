@@ -99,6 +99,12 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
       'synthetic-restriction'
     )
     expect(readFileSync(join(a, 'rules', 'default.rules'), 'utf8')).toBe('synthetic-local')
+    const policyPin = codexReplayAccount({ codexHome: a })
+    writeFileSync(
+      join(testState.fakeHomeDir, '.codex', 'config.toml'),
+      'model = "synthetic-policy"\n'
+    )
+    expect(codexReplayAccountMatches(policyPin, { codexHome: a })).toBe(false)
     const pinned = codexReplayAccount({ codexHome: a })
     writeFileSync(
       join(a, 'replacement.json'),
