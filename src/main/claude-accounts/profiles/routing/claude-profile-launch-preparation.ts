@@ -143,11 +143,10 @@ export class ClaudeProfileSetup {
     profile: ClaudeProfileDescriptor,
     resumeHooksOnly: boolean
   ): Promise<ClaudeProfileSetupReport> {
+    // Captured before any await: the job started first never waits on the later one.
+    const other = (resumeHooksOnly ? this.setups : this.releases).get(profile.accountId)
     await this.removalLock.wait(profile.accountId)?.catch(() => {})
-    const release = this.releases.get(profile.accountId)
-    if (!resumeHooksOnly && release) {
-      await release.catch(() => {})
-    }
+    await other?.catch(() => {})
     await this.envReady
     const settings = this.args.getSettings()
     const proof = pendingAgentHookBirthProof()
