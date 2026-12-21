@@ -49,6 +49,7 @@ export function pipeDirectProviderInput(
         return
       }
       released = true
+      Reflect.deleteProperty(input, 'end')
       input.off('end', onEnd)
       destination?.off('close', onClose)
       destination?.off('finish', onFinish)

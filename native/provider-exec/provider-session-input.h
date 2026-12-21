@@ -27,7 +27,7 @@ static void session_input_prepare_poll(struct session_input_relay *r, struct pol
     if (r->out_fd >= 0 && r->length > 0) *out_p = (struct pollfd){.fd = r->out_fd, .events = POLLOUT};
 }
 static void session_input_maybe_shutdown(struct session_input_relay *r) { if (r->eof_released && r->in_eof && r->length == 0 && r->out_fd >= 0 && !r->eof_sent) { (void)shutdown(r->out_fd, SHUT_WR); r->eof_sent = 1; } }
-static void session_input_release_eof(struct session_input_relay *r) { if (r->enabled) { r->eof_released = r->eof_reported = 1; session_input_maybe_shutdown(r); } }
+static void session_input_release_eof(struct session_input_relay *r) { if (r->enabled && r->in_eof) { r->eof_released = r->eof_reported = 1; session_input_maybe_shutdown(r); } }
 static void session_input_step_write(struct session_input_relay *r, short revents) {
     if (!r->enabled || r->out_fd < 0 || r->length == 0 || !(revents & (POLLOUT | POLLHUP | POLLERR))) return;
     ssize_t put = write(r->out_fd, r->buf + r->offset, r->length);

@@ -1765,8 +1765,10 @@ static void watcher_on_leader_exit(struct watcher *w) {
 static void watcher_command(struct watcher *w) {
     size_t n = w->line_length;
     if (n == 9 && memcmp(w->line, "stdin-end", 9) == 0) {
-        if (w->session && w->phase != WATCH_REAP && !w->relay.eof_released)
-            watcher_request_action(w, w->phase == WATCH_IDLE ? REFRESH_ACT_STDIN_END : REFRESH_ACT_NONE, 1);
+        int want_eof = w->relay.in_eof && !w->relay.eof_released;
+        enum refresh_action act = w->phase == WATCH_IDLE ? REFRESH_ACT_STDIN_END : REFRESH_ACT_NONE;
+        if (w->session && w->phase != WATCH_REAP && (act != REFRESH_ACT_NONE || want_eof))
+            watcher_request_action(w, act, want_eof);
     } else if (n == 4 && memcmp(w->line, "term", 4) == 0) {
         if (w->phase != WATCH_TERM_GRACE && w->phase != WATCH_REAP)
             watcher_request_action(w, REFRESH_ACT_TERM, 0);
@@ -1798,10 +1800,11 @@ static void watcher_input(struct watcher *w, const char *data, size_t length) {
 }
 
 static void watcher_owner_eof(struct watcher *w) {
+    int want_eof = w->session && w->relay.in_eof;
     if (w->session && w->close_stdin_end) {
-        if (w->phase == WATCH_IDLE) watcher_request_action(w, REFRESH_ACT_STDIN_END, 1);
+        if (w->phase == WATCH_IDLE) watcher_request_action(w, REFRESH_ACT_STDIN_END, want_eof);
     } else if (w->phase == WATCH_IDLE || (w->refresh.enabled && w->phase == WATCH_STDIN_GRACE)) {
-        watcher_request_action(w, REFRESH_ACT_TERM, w->session ? 1 : 0);
+        watcher_request_action(w, REFRESH_ACT_TERM, want_eof);
     }
 }
 

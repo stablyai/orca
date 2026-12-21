@@ -36,21 +36,19 @@ const readLine = (s: Readable): Promise<string> =>
     }
     s.on('data', on).once('error', fail)
   })
-const within = (t0: number, lo: number, hi: number) => {
-  const ms = performance.now() - t0
-  expect(ms >= lo && ms < hi).toBe(true)
-}
+const within = (t0: number, lo: number, hi: number, m = performance.now() - t0) =>
+  expect(m >= lo && m < hi).toBe(true)
+const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 
 describe('claude refresh-lock detection, orphan guard, and Darwin fallback parsers', () => {
   it('honors agentId, entrypoint, basenames, skips win32 lookups, and encodes v2 argv', () => {
     const [cwd, env] = ['/tmp/work dir', { HOME: '/tmp/home', CLAUDE_CONFIG_DIR: 'sub "cfg" café' }]
     const exp = resolve(cwd, 'sub "cfg" café', '.oauth_refresh.lock')
-    const marked = withOrcaClaudeChatEntrypoint(env, 'linux')
     const winLock = 'C:\\Users\\Ada\\.claude\\.oauth_refresh.lock'
     const rows: [string, Record<string, string>, string | undefined, NodeJS.Platform, unknown][] = [
       ['node', env, 'claude', 'linux', exp],
       ['/usr/bin/claude', env, 'codex', 'linux', undefined],
-      ['node', marked, undefined, 'linux', exp],
+      ['node', withOrcaClaudeChatEntrypoint(env, 'linux'), undefined, 'linux', exp],
       ['/opt/bin/claude', env, undefined, 'linux', exp],
       ['C:\\bin\\claude.cmd', { userprofile: 'C:\\Users\\Ada' }, undefined, 'win32', winLock],
       ['/usr/bin/claude-code', env, undefined, 'linux', undefined]
@@ -76,10 +74,8 @@ describe('claude refresh-lock detection, orphan guard, and Darwin fallback parse
       try {
         const s1 = spec('node.exe', mWin, 'win32')
         const s2 = spec('C:\\bin\\claude.cmd', winEnv, 'win32')
-        const n = spy.mock.results.reduce(
-          (a, r) => a + (Array.isArray(r.value) ? r.value.length : 0),
-          0
-        )
+        const len = (v: unknown) => (Array.isArray(v) ? v.length : 0)
+        const n = spy.mock.results.reduce((a, r) => a + len(r.value), 0)
         expect([n, s1.args, s2.args]).toEqual([0, ['--print'], ['--print']])
         expect(s1.claudeRefreshLock ?? s2.claudeRefreshLock).toBeUndefined()
       } finally {
@@ -90,19 +86,13 @@ describe('claude refresh-lock detection, orphan guard, and Darwin fallback parse
 
   it('refuses group kill on conflicting leader identity and parses Darwin fallback zombie rows', async () => {
     type Res = ProviderProcessRow['startResolution']
-    const row = (pid: number, ppid: number, startedAt: string, r: Res): ProviderProcessRow => ({
-      pid,
-      ppid,
-      pgid: pid,
-      startedAt,
-      startResolution: r
-    })
+    const row = (pid: number, ppid: number, startedAt: string, r: Res) =>
+      ({ pid, ppid, pgid: pid, startedAt, startResolution: r }) satisfies ProviderProcessRow
     const leader = row(4000, 1, 'clock-tick:100', 'clock-tick')
     const watcher = row(4001, 4000, 'clock-tick:101', 'clock-tick')
     const sent: (NodeJS.Signals | 0)[] = []
-    const zW = { ...watcher, zombie: true }
     const sweep = (lRow: ProviderProcessRow | null) => {
-      const readProcessRow = async (p: number) => (p === 4000 ? lRow : zW)
+      const readProcessRow = async (p: number) => (p === 4000 ? lRow : { ...watcher, zombie: true })
       const signalGroup = (_g: number, s: NodeJS.Signals | 0) => void sent.push(s)
       const id = { pgid: 4000, leader, watcher }
       return sweepOrphanedProviderGroup(id, { signalGroup, readProcessRow })
@@ -115,14 +105,13 @@ describe('claude refresh-lock detection, orphan guard, and Darwin fallback parse
     const expUs = row(4001, 4000, 'microsecond:1700000000:123456', 'microsecond')
     const ok = (e: ProviderProcessRow, r: ReturnType<typeof parsePsProcessRow>) =>
       typeof r === 'object' && r !== null ? `${sameProviderProcess(e, r)}:${!!r.zombie}` : 'bad'
-    const res = [
+    expect([
       ok(expSec, parsePsProcessRow(4001, ' 4001 4000 4001 -1 S Mon Dec 21 04:00:00 2026\n')),
       ok(expSec, parsePsProcessRow(4001, ' 4001 4000 4001 -1 Z+ Mon Dec 21 04:00:00 2026\n')),
       ok(expUs, parseProviderExecProcessRow(4001, '4001 4000 4001 1700000000 123456 0\n')),
       ok(expUs, parseProviderExecProcessRow(4001, '4001 4000 4001 1700000000 123456\n')),
       ok(expUs, parseProviderExecProcessRow(4001, '4001 4000 4001 1700000000 123456 1\n'))
-    ]
-    expect(res).toEqual(['true:false', 'true:true', 'true:false', 'true:false', 'true:true'])
+    ]).toEqual(['true:false', 'true:true', 'true:false', 'true:false', 'true:true'])
   })
 })
 
@@ -159,10 +148,8 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       withOrcaClaudeChatEntrypoint({ ...nodeEnv(), CLAUDE_CONFIG_DIR: dir }, process.platform)
     function spawnV2(args: string[], cli: string, extraFd?: number) {
       const p5 = Array<'pipe'>(5).fill('pipe')
-      const stdio: ('ignore' | 'pipe' | number)[] = ['ignore', 'pipe', 'ignore', ...p5]
-      if (extraFd !== undefined) {
-        stdio.push(extraFd)
-      }
+      const fds = extraFd === undefined ? [] : [extraFd]
+      const stdio: ('ignore' | 'pipe' | number)[] = ['ignore', 'pipe', 'ignore', ...p5, ...fds]
       const argv = ['--cli-input-fd7-refresh-v2', ...args, '--', process.execPath, '-e', cli]
       const child = spawn(binary, argv, { env: nodeEnv(), stdio })
       rawChildren.push(child)
@@ -180,22 +167,25 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       expect(JSON.parse(await p.outP)).toEqual({ code, signal: null })
       expect(await p.ownP).toBe('group-absent')
     }
-    function spawnManagedV2(
-      cli: string,
-      opts: Partial<Parameters<typeof spawnManagedProviderProcess>[1]> & { site: string }
-    ) {
+    const cmdFor = (cli: string) => ({ command: process.execPath, args: ['-e', cli], cwd: dir })
+    type MOpts = Partial<Parameters<typeof spawnManagedProviderProcess>[1]> & { site: string }
+    function spawnManagedV2(cli: string, opts: MOpts) {
       const gracefulExitMs = sup.PROVIDER_SUPERVISOR_MAX_STOP_MS
       const policy = () => ({ gracefulExitMs, forcedExitMs: 1_000, signalSupervisorOnClose: false })
       const base = { allowHost: false, ownerExecutable: binary, inheritedEnv: claudeEnv() }
-      const cmd = { command: process.execPath, args: ['-e', cli], cwd: dir }
       const extra = opts.lifetime === 'one-shot' ? opts : { policy, ...opts }
-      const managed = spawnManagedProviderProcess(cmd, { ...base, ...extra })
+      const managed = spawnManagedProviderProcess(cmdFor(cli), { ...base, ...extra })
       return { managed, line: () => readLine(managed.child.stdout) }
     }
+    const spawnDirect = (script: string, stdinEndGraceMs = 700) => {
+      const o = { ownerExecutable: binary, stdinEndGraceMs, sigtermGraceMs: 100 }
+      const sp = sup.createProviderSpawnSpec(cmdFor(script), claudeEnv(), process.platform, o)
+      return spawnProviderProcess(sp, undefined, false)
+    }
 
-    it('rejects bad v2 args, clears non-fresh locks, drains 160 KiB, and bounds stalled 1 MiB end', async () => {
-      const badArgs = ['--cli-input-fd7-refresh-v2', '100', '500', 'session', 'stdin-end']
-      const bad = spawn(binary, [...badArgs, 'rel/.lock', '--', '/bin/true'])
+    it('rejects bad v2 args, clears non-fresh locks, drains 160 KiB, bounds stalled 1 MiB end, and holds late lock on 1 MiB drain', async () => {
+      const badA = ['--cli-input-fd7-refresh-v2', '100', '500', 'session', 'stdin-end']
+      const bad = spawn(binary, [...badA, 'rel/.lock', '--', '/bin/true'])
       rawChildren.push(bad)
       expect(await new Promise<number | null>((done) => bad.once('exit', done))).toBe(64)
       const cli =
@@ -205,8 +195,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         if (m === 'stale') {
           fs.mkdirSync(lockPath)
           fs.utimesSync(lockPath, 1_000_000, 1_000_000)
-        }
-        if (m === 'symlink') {
+        } else if (m === 'symlink') {
           fs.symlinkSync(dir, lockPath)
         }
         const ownerExecutable = m === 'missing' ? staticBinary || binary : binary
@@ -223,27 +212,33 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       const slowCli =
         "const h=require('node:crypto').createHash('sha256');let n=0;process.stdout.write('READY\\n');setTimeout(()=>{process.stdin.on('data',c=>{n+=c.length;h.update(c)});process.stdin.on('end',()=>{process.stdout.write(n+':'+h.digest('hex')+'\\n');process.exit(0)})},350)"
       const slow = await readyV2(['1000', '500', 'session', 'stdin-end', lockPath], slowCli)
-      const wantHash = createHash('sha256')
+      const chunks = Array.from({ length: 10 }, (_, i) => Buffer.alloc(16_384, 65 + i))
       slow.input.once('finish', () => slow.owner.write('stdin-end\n'))
-      for (let i = 0; i < 10; i++) {
-        const chunk = Buffer.alloc(16_384, 65 + i)
-        wantHash.update(chunk)
-        slow.input.write(chunk)
-      }
+      chunks.forEach((c) => slow.input.write(c))
       slow.input.end()
-      expect(await slow.line()).toBe(`163840:${wantHash.digest('hex')}`)
+      expect(await slow.line()).toBe(`163840:${sha256(Buffer.concat(chunks))}`)
       await expectDone(slow, 0)
-      const stall = "setInterval(()=>{},1e4);process.on('SIGTERM',()=>{});console.log('READY')"
-      const stCmd = { command: process.execPath, args: ['-e', stall], cwd: dir }
-      const stO = { ownerExecutable: binary, stdinEndGraceMs: 250, sigtermGraceMs: 100 }
-      const stSpec = sup.createProviderSpawnSpec(stCmd, claudeEnv(), process.platform, stO)
-      const st = spawnProviderProcess(stSpec, undefined, false)
+      const stCli = "setInterval(()=>{},1e4);process.on('SIGTERM',()=>{});console.log('READY')"
+      const st = spawnDirect(stCli)
       expect(await readLine(st.stdout)).toBe('READY')
-      const [tStall, closed] = [performance.now(), new Promise((d) => st.once('close', d))]
+      const [tStall, stDone] = [performance.now(), new Promise((d) => st.once('close', d))]
       st.stdin.end(Buffer.alloc(1_048_576, 65))
-      await closed
-      within(tStall, 220, 1_500)
-      expect(st.groupVerdict).toBe('exited')
+      await stDone
+      within(tStall, 650, 1_800)
+      expect([st.groupVerdict, Object.hasOwn(st.stdin, 'end')]).toEqual(['exited', false])
+      const lateCli = `const fs=require('node:fs'),h=require('node:crypto').createHash('sha256');let n=0;console.log('READY');setTimeout(()=>{process.stdin.on('data',c=>{n+=c.length;h.update(c)});process.stdin.on('end',()=>{const ex=fs.existsSync(${JSON.stringify(lockPath)});console.log(n+':'+h.digest('hex')+':'+ex);process.exit(ex?42:0)})},300)`
+      const late = spawnDirect(lateCli, 900)
+      expect(await readLine(late.stdout)).toBe('READY')
+      const big = Buffer.alloc(1_048_576, 66)
+      const [tLate, lateDone] = [performance.now(), new Promise((d) => late.once('close', d))]
+      after(100, () => fs.mkdirSync(lockPath))
+      after(550, () => void rmForce(lockPath))
+      late.stdin.end(big)
+      const lateLine = await readLine(late.stdout)
+      within(tLate, 520, 1_500)
+      await lateDone
+      const res = [lateLine, late.exitCode, late.groupVerdict]
+      expect(res).toEqual([`1048576:${sha256(big)}:false`, 0, 'exited'])
     })
 
     it('holds session EOF/TERM for fresh locks (incl. TERM grace), keeps one-shot direct, cancels early exit', async () => {
@@ -252,13 +247,12 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         "let b='';process.stdout.write('READY\\n');process.stdin.on('data',c=>b+=c);process.stdin.on('end',()=>{process.stdout.write('GOT:'+b+'\\n');process.exit(23)});process.on('SIGTERM',()=>process.exit(42))"
       const s = spawnManagedV2(holdCli, { site: 'refresh-hold' })
       expect(await s.line()).toBe('READY')
-      const gotP = s.line()
+      const [gotP, t0] = [s.line(), performance.now()]
       s.managed.child.stdin.write('final-frame')
       after(250, () => void rmForce(lockPath))
-      const t0 = performance.now()
-      expect((await s.managed.close()).root).toBe('exited')
-      const hold = [s.managed.exitStatus?.code, s.managed.child.groupVerdict, await gotP]
-      expect(hold).toEqual([23, 'exited', 'GOT:final-frame'])
+      const r = (await s.managed.close()).root
+      const hold = [r, s.managed.exitStatus?.code, s.managed.child.groupVerdict, await gotP]
+      expect(hold).toEqual(['exited', 23, 'exited', 'GOT:final-frame'])
       within(t0, 220, 900)
       const tfCli =
         "setInterval(()=>{},10000);process.stdout.write('READY\\n');process.on('SIGTERM',()=>process.stdout.write('TERM_ACK\\n'));process.stdin.resume();process.stdin.on('end',()=>{process.stdout.write('EOF_LATE\\n');process.exit(23)})"
@@ -326,8 +320,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         "setInterval(()=>{},12000);process.stdin.resume();process.on('SIGTERM',()=>{});process.stdout.write('READY\\n')"
       const wd = spawnManagedV2(wdCli, { site: 'refresh-watcher-death' })
       expect(await wd.line()).toBe('READY')
-      const dc = wd.managed.child
-      const tKill = performance.now()
+      const [dc, tKill] = [wd.managed.child, performance.now()]
       dc.kill('SIGTERM')
       dc.kill('SIGTERM')
       dc.requestNativeClose?.('term-brief')
@@ -347,12 +340,13 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
             return []
           }
         })
-      const writeRec = (sub: string, body: object) => {
+      const runRec = async (sub: string, body: object, expectLen: number) => {
         const d = join(dir, sub)
         fs.mkdirSync(d, { mode: 0o700 })
         const json = JSON.stringify({ ...body, statePath: resolve(d) })
         fs.writeFileSync(join(d, 'r.json'), json, { mode: 0o600 })
-        return d
+        await recoverProviderOwnership(d, bootId)
+        expect(fs.readdirSync(d)).toHaveLength(expectLen)
       }
       const pubV2 = async (p: ReturnType<typeof spawnV2>) => {
         const { leaderPid, watcherPid } = JSON.parse(await readLine(p.status))
@@ -372,9 +366,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         const owner = { pid: 2, ppid: 1, pgid: 2, startedAt: '0', startResolution: sr }
         const nonce = '22222222-2222-4222-8222-222222222222'
         const rec = { version: 2, nonce, hostname: hostname(), bootId, owner }
-        const j1 = writeRec('j1', { ...rec, ...m1.identity })
-        await recoverProviderOwnership(j1, bootId)
-        expect(fs.readdirSync(j1)).toHaveLength(1)
+        await runRec('j1', { ...rec, ...m1.identity }, 1)
         expect(() => process.kill(m1.leaderPid, 0)).not.toThrow()
         const wTargets = isLinux ? new Set(targetsOf(m1.watcherPid)) : new Set<string>()
         const hTargets = isLinux ? [...targetsOf(p.child.pid!), ...wTargets] : []
@@ -397,9 +389,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         expect(await orp.line()).toBe('ORPHAN')
         process.kill(m2.watcherPid, 'SIGKILL')
         await new Promise((done) => orp.owner.once('close', done))
-        const j2 = writeRec('j2', { ...rec, ...m2.identity })
-        await recoverProviderOwnership(j2, bootId)
-        expect(fs.readdirSync(j2)).toHaveLength(0)
+        await runRec('j2', { ...rec, ...m2.identity }, 0)
         expect(() => process.kill(-m2.leaderPid, 0)).toThrow()
       } finally {
         fs.closeSync(leakedFd)
