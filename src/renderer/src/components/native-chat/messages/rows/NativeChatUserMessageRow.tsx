@@ -244,6 +244,7 @@ export function NativeChatUserMessageRow({
                 drawnMarkdown={drawn}
                 structuredAttachments={structuredAttachments}
                 runtimeContext={runtimeContext}
+                citations={message.citations}
                 onRefolded={onRefolded}
               />
             </>

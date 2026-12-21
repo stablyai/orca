@@ -9,6 +9,10 @@ import {
   SendSkillRef,
   MAX_SKILL_REFS
 } from './structured-agent-session-message-params'
+import {
+  MAX_NATIVE_CHAT_CITATIONS,
+  NativeChatCitationSchema
+} from '../../native-chat/input/quotes/native-chat-citation'
 
 const moveIdentity = {
   envelope: MutationEnvelope,
@@ -33,7 +37,9 @@ export const QueuedMessageUpdateParams = lazyZodSchema(() =>
       /** Complete ordered images with agent-session.queued-message-image-edit.v1; absent preserves images for old clients.
        * Shared edit bounds count images with the text block. */
       images: z.array(SendImageRefBlock).max(MAX_BLOCKS).optional(),
-      skills: z.array(SendSkillRef).max(MAX_SKILL_REFS).optional()
+      skills: z.array(SendSkillRef).max(MAX_SKILL_REFS).optional(),
+      /** Quote sources added while editing; the card's own citations are kept without them. */
+      citations: z.array(NativeChatCitationSchema).max(MAX_NATIVE_CHAT_CITATIONS).optional()
     })
     .strict()
 )

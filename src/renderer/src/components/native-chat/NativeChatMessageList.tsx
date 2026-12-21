@@ -50,6 +50,7 @@ import {
 import { useNativeChatReaderScrollInput } from './viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
 import { NativeChatBotFindUnfoldedContext } from './viewport/find/native-chat-find-query'
+import { useNativeChatCitationJump } from './viewport/navigation/use-native-chat-citation-jump'
 
 import { useNativeChatTurnDiffs } from './tools/diffs/use-native-chat-turn-diffs'
 import { useNativeChatTurnOpenedPullRequests } from './tools/pull-requests/use-native-chat-turn-opened-pull-requests'
@@ -95,7 +96,8 @@ export function NativeChatMessageList({
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const transcriptKey = `${session.agent}:${session.sessionId ?? ''}:${subagentView?.agentId ?? ''}:${session.conversationKey ?? ''}`
-  const [expandedTurnIds, toggleExpandedTurn] = useNativeChatExpandedTurns(transcriptKey)
+  const [expandedTurnIds, toggleExpandedTurn, expandTurn] =
+    useNativeChatExpandedTurns(transcriptKey)
 
   const { hasMore, loadingEarlier: paging, loadEarlier } = session
   const historyRetention = useNativeChatHistoryRetention({
@@ -265,7 +267,7 @@ export function NativeChatMessageList({
     virtualItems: transcriptWindow.virtualItems,
     outline: railOutline
   })
-  const navigation = useNativeChatNavigation({
+  const source = {
     request: navigationRequest,
     rail,
     slots,
@@ -287,6 +289,15 @@ export function NativeChatMessageList({
     readerLeavesEnd,
     readerAtEnd,
     scrollToBottom
+  }
+  const navigation = useNativeChatNavigation(source)
+  useNativeChatCitationJump(navigation, {
+    ...source,
+    rows,
+    turnKeys,
+    expandedTurnKeys: expandedTurnIds,
+    expandTurn,
+    openSubagent: scope.open
   })
   const onReaderScroll = useCallback(() => {
     navigation.beginNavigation()

@@ -12,6 +12,7 @@ import {
   MAX_PROMPT_BYTES,
   SendBodyStructure
 } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { sentNativeChatCitations } from '../../../shared/native-chat/input/quotes/native-chat-citation'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import {
   QUEUE_BATCH_BLOCK_COPY,
@@ -84,11 +85,17 @@ export function combinedQueueBody(
     }
   }
   flushText()
+  // Every card's quotes still sit in the combined words, in the order the cards joined.
+  const citations = sentNativeChatCitations(
+    blocks.map((block) => (block.type === 'text' ? block.text : '')).join('\n'),
+    cards.flatMap(({ body }) => body.citations ?? [])
+  )
   const parsed = SendBodyStructure.safeParse({
     kind: 'message',
     role: 'user',
     blocks,
-    ...(skills.length ? { skills } : {})
+    ...(skills.length ? { skills } : {}),
+    ...(citations.length ? { citations } : {})
   })
   if (!parsed.success) {
     refuseBatch('limits')

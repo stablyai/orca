@@ -28,6 +28,7 @@ import type {
   AgentJournalToolCallState
 } from '../agent-session/journal/agent-session-journal-types'
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
+import type { NativeChatCitation } from './input/quotes/native-chat-citation'
 import type { NativeChatToolCallBlockMetadata } from './tools/native-chat-tool-identity'
 import type {
   AgentJournalAutomationSavedItem,
@@ -357,7 +358,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   mergedInto?: string
   /** Presentation only: the earlier rows this one stands for (`mergedInto` it), newest first. */
   mergedEvents?: readonly NativeChatMessage[]
-} & NativeChatBotMessageCardFields
+  // `citations`: the reply passages this message quotes, by the group each was added as.
+} & NativeChatBotMessageCardFields & { citations?: NativeChatCitation[] }
 
 /** Split reasoning and its answer share the provider's row identity. */
 export function nativeChatSemanticRowId(message: NativeChatMessage): string {

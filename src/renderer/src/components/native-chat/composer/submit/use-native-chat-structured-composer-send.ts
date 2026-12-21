@@ -153,10 +153,8 @@ export function useNativeChatStructuredComposerSend({
       // A reply is part of the message, quoted once here. Only a listed command (the chat's own or
       // the agent's, such as /review) and a picked mode skill go without it, keeping it for the next
       // message: words that merely start like one, such as a path or $HOME, are a message.
-      const reply =
-        !hostCommand && !pickedModeSkill && classifySend(text) !== 'command'
-          ? readNativeChatReplyTarget(draftScopeKey)
-          : null
+      const isMessage = !hostCommand && !pickedModeSkill && classifySend(text) !== 'command'
+      const reply = isMessage ? readNativeChatReplyTarget(draftScopeKey) : null
       if (reply) {
         const body = structuredTransport.addressReply?.(text, reply.groupBotId) ?? { text }
         if ('error' in body) {
@@ -262,7 +260,9 @@ export function useNativeChatStructuredComposerSend({
             onSettled: () => stagedInput.release()
           }),
           // Read if the message comes back: only a reply this send took, still undecided since, returns.
-          ...(reply ? { replyCustody: () => replyTakenAt ?? null } : {})
+          ...(reply ? { replyCustody: () => replyTakenAt ?? null } : {}),
+          // A command sends no sources; the send keeps only the quotes its words still carry.
+          ...(isMessage && submitted.citations?.length ? { citations: submitted.citations } : {})
         },
         consume
       )

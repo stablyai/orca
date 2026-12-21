@@ -21,6 +21,25 @@ export function toggleNativeChatExpandedKey(
   return next
 }
 
+/** Opens `key` and nothing else; a key already open stays as it is. */
+export function expandNativeChatExpandedKey(
+  current: ReadonlySet<string>,
+  key: string
+): ReadonlySet<string> {
+  if (current.has(key)) {
+    return current
+  }
+  const next = new Set(current)
+  if (next.size >= MAX_EXPANDED_KEYS) {
+    const oldest = next.values().next().value
+    if (oldest) {
+      next.delete(oldest)
+    }
+  }
+  next.add(key)
+  return next
+}
+
 /** Remember the reader’s explicit choice over inferred state, evicting the oldest choice at capacity. */
 export function chooseNativeChatExpanded(
   current: ReadonlyMap<string, boolean>,

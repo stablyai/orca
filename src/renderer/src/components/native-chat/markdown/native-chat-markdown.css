@@ -125,3 +125,50 @@
   width: 0;
   min-width: 0;
 }
+
+/* The passage a quote was taken from lights twice, then the landing clears the attribute. */
+[data-native-chat-citation-landed] {
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--ring) 22%, transparent);
+}
+
+[data-native-chat-citation-landed='message'] {
+  border-radius: var(--radius);
+  background-color: color-mix(in srgb, var(--ring) 14%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-native-chat-citation-landed] {
+    animation: native-chat-citation-landed 1.5s ease-in-out;
+  }
+
+  [data-native-chat-citation-landed='message'] {
+    animation-name: native-chat-citation-landed-message;
+  }
+}
+
+@keyframes native-chat-citation-landed {
+  0%,
+  50%,
+  100% {
+    background-color: transparent;
+  }
+
+  25%,
+  75% {
+    background-color: color-mix(in srgb, var(--ring) 22%, transparent);
+  }
+}
+
+@keyframes native-chat-citation-landed-message {
+  0%,
+  50%,
+  100% {
+    background-color: transparent;
+  }
+
+  25%,
+  75% {
+    background-color: color-mix(in srgb, var(--ring) 14%, transparent);
+  }
+}

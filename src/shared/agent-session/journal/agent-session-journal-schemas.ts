@@ -29,6 +29,7 @@ import {
 import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
 import { BlockMcpApp, JournalMcpApp } from './agent-session-journal-mcp-app-schema'
 import { toolMetadataFields } from './agent-session-journal-tool-metadata-schema'
+import { NativeChatCitationsSchema } from '../../native-chat/input/quotes/native-chat-citation'
 
 /** Provider IDs are opaque; reject all-whitespace values without rewriting valid IDs. */
 const ProviderCallId = z
@@ -152,6 +153,7 @@ const MessageBody = z.object({
   sentAs: z.string().min(1).optional(),
   command: compactionSchemas.AgentJournalMessageCommandSchema.optional(),
   skills: z.array(z.object({ name: z.string().min(1), path: z.string().min(1) })).optional(),
+  citations: NativeChatCitationsSchema.optional(),
   // Open like `sentAs`: a state a newer host writes reads as completed, never malformed.
   state: z.string().min(1).optional(),
   completedAt: z.number().finite().optional()

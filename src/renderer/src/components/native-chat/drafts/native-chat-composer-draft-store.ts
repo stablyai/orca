@@ -38,8 +38,10 @@ import {
 import { nativeChatPastedTextToken } from '../paste/native-chat-pasted-text-reference'
 import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-skill-offset'
 import {
+  nextNativeChatComposerDraftCitations,
   sameNativeChatComposerDraftDocument,
-  sameNativeChatComposerDraftImages
+  sameNativeChatComposerDraftImages,
+  samePastedTextFiles
 } from './native-chat-composer-draft-comparison'
 import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
 import {
@@ -112,20 +114,6 @@ export function finishNativeChatComposerSubmission(
   }
 }
 
-function samePastedTextFiles(
-  left: Readonly<Record<string, string>> | undefined,
-  right: Readonly<Record<string, string>> | undefined
-): boolean {
-  if (left === right) {
-    return true
-  }
-  const keys = Object.keys(left ?? {})
-  return (
-    keys.length === Object.keys(right ?? {}).length &&
-    keys.every((key) => right && Object.hasOwn(right, key) && left?.[key] === right[key])
-  )
-}
-
 /** Coalesce typing, persist hand-backs/clears immediately, and remove empty drafts so sent input cannot return. */
 export function updateNativeChatComposerDraft(
   reference: string,
@@ -161,8 +149,11 @@ export function updateNativeChatComposerDraft(
       : undefined
   const targetSelection =
     'targetSelection' in change ? change.targetSelection : current.targetSelection
+  // A quote the text no longer holds stops being a source; what the person typed decides what stays.
+  const citations = nextNativeChatComposerDraftCitations(change, current, text)
   if (
     !position &&
+    citations === current.citations &&
     targetSelection === current.targetSelection &&
     skillOrigin === current.skillOrigin &&
     text === current.text &&
@@ -201,6 +192,7 @@ export function updateNativeChatComposerDraft(
     savedAt: nextSavedAt(),
     ...(owner ? { owner } : {}),
     ...(targetSelection ? { targetSelection } : {}),
+    ...(citations?.length ? { citations } : {}),
     ...(unsavedText === undefined ? {} : { unsavedText })
   }
   installNativeChatDraftRecord(scopeKey, record, position)
@@ -244,6 +236,7 @@ export function appendToNativeChatComposerDraft(
       document,
       skillOrigin,
       pastedTextFiles,
+      ...(placed.citations?.length ? { citations: placed.citations } : {}),
       ...(owner ? { owner } : {})
     },
     'immediate',

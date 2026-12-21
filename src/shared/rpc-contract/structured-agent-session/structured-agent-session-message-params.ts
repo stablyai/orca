@@ -2,6 +2,10 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-session-record'
 import { measureUtf8ByteLength } from '../../text/utf8-byte-limits'
+import {
+  MAX_NATIVE_CHAT_CITATIONS,
+  NativeChatCitationSchema
+} from '../../native-chat/input/quotes/native-chat-citation'
 
 export const AgentSessionOptions = lazyZodSchema(() =>
   z.record(z.string(), z.string()).refine(isAgentSessionOptions)
@@ -58,7 +62,8 @@ export const SendBodyStructure = lazyZodSchema(() =>
       kind: z.literal('message'),
       role: z.literal('user'),
       blocks: z.array(SendBlock).min(1).max(MAX_BLOCKS),
-      skills: z.array(SendSkillRef).min(1).max(MAX_SKILL_REFS).optional()
+      skills: z.array(SendSkillRef).min(1).max(MAX_SKILL_REFS).optional(),
+      citations: z.array(NativeChatCitationSchema).min(1).max(MAX_NATIVE_CHAT_CITATIONS).optional()
     })
     .strict()
 )

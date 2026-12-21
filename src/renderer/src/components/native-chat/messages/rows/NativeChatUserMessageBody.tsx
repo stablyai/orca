@@ -4,6 +4,7 @@ import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
 import { NativeChatUserMessageFold } from './NativeChatUserMessageFold'
+import type { NativeChatCitation } from '../../../../../../shared/native-chat/input/quotes/native-chat-citation'
 
 export function NativeChatUserMessageBody({
   messageId,
@@ -12,10 +13,13 @@ export function NativeChatUserMessageBody({
   structuredAttachments = false,
   runtimeContext,
   stagedScope,
+  citations,
   onRefolded
 }: {
   messageId: string
   markdown: string
+  /** Where the text's quote blocks came from, for the quotes the person added from a passage. */
+  citations?: readonly NativeChatCitation[]
   /** A Slack message's drawn form; copy and folding keep `markdown`. */
   drawnMarkdown?: string
   structuredAttachments?: boolean
@@ -41,6 +45,7 @@ export function NativeChatUserMessageBody({
             rowKey={messageId}
             data-native-chat-find-entry={messageId}
             content={text}
+            citations={citations}
             variant="document"
             slackMentions={drawnMarkdown !== undefined}
             className="text-sm"

@@ -166,6 +166,18 @@ export function journalNativeChatComposerDraftChanges(
       continue
     }
     if (used + size > MAX_JOURNAL_CHARS) {
+      // The unsent words are what a restart must recover; a quote's source is kept only while it fits too.
+      const { citations, ...rest } = entry.draft
+      if (!citations) {
+        continue
+      }
+      const bare = { ...entry, draft: rest }
+      const bareSize = JSON.stringify(bare).length + 1
+      if (used + bareSize > MAX_JOURNAL_CHARS) {
+        continue
+      }
+      added.push(bare)
+      used += bareSize
       continue
     }
     added.push(entry)

@@ -190,6 +190,7 @@ const ordinaryBatchFields = {
   role: true,
   blocks: true,
   skills: true,
+  citations: true,
   typedBy: true,
   command: true,
   state: true,

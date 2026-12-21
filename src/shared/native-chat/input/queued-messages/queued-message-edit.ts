@@ -8,6 +8,7 @@ import {
   pickedSkillsInText,
   agentSessionSendBodyFingerprint
 } from '../../../agent-session/requests/structured-agent-session-send-mutation'
+import { sentNativeChatCitations, type NativeChatCitation } from '../quotes/native-chat-citation'
 import {
   MAX_SKILL_REFS,
   MAX_BLOCKS,
@@ -34,6 +35,8 @@ export type QueuedMessageEdit = {
   images?: readonly QueuedMessageImageBlock[]
   /** Present means complete replacement, including an empty set; omitted preserves legacy editing. */
   skills?: readonly AgentJournalSkillRef[]
+  /** Quote sources added while editing, beside the ones the card already carries. */
+  citations?: readonly NativeChatCitation[]
 }
 
 export type QueuedMessageEditResult =
@@ -209,13 +212,21 @@ export function queuedMessageWithEdit(
   if (!text.trim() && (images ? images.length === 0 : imageBlocks(body).length === 0)) {
     return { ok: false, reason: 'empty' }
   }
+  // Edited words keep only the quotes still in them: the card's own and any added while editing.
+  const citations = sentNativeChatCitations(text, [
+    ...(body.citations ?? []),
+    ...(edit.citations ?? [])
+  ])
   // Unchanged text and images keep their blocks, so a Save that changes nothing is a no-op.
   if (
     text === editable &&
     (!images || sameImages(images, imageBlocks(body))) &&
     (skills === undefined || JSON.stringify(skills) === JSON.stringify(body.skills ?? []))
   ) {
-    return { ok: true, body }
+    // Words that did not change may still gain the source of a quote they already hold.
+    return JSON.stringify(citations) === JSON.stringify(body.citations ?? [])
+      ? { ok: true, body }
+      : { ok: true, body: { ...body, citations } }
   }
   // Plain-text edits cannot retain which occurrence owned a picked file. Edited text is the
   // person's own, no longer the labelled message Orca delivered.
@@ -228,9 +239,14 @@ export function queuedMessageWithEdit(
     memorySource: _run,
     triggeredBy: _trigger,
     quoted: _quoted,
+    citations: _citations,
     ...withoutSkills
   } = body
-  const plainBody = { ...withoutSkills, ...(skills?.length ? { skills } : {}) }
+  const plainBody = {
+    ...withoutSkills,
+    ...(skills?.length ? { skills } : {}),
+    ...(citations.length ? { citations } : {})
+  }
   if (images) {
     const blocks: AgentJournalMessageItem['blocks'] = [
       ...(text.trim() ? [{ type: 'text' as const, text: text.trimEnd() }] : []),

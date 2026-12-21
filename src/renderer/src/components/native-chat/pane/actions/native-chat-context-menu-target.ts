@@ -3,12 +3,18 @@ import type { NativeChatComposerHandle } from '../../composer/native-chat-compos
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import { readNativeChatQuotableSelection } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import {
+  readNativeChatCitation,
+  type NativeChatCitation
+} from '../../../../../../shared/native-chat/input/quotes/native-chat-citation'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import type { NativeChatReplySource } from '../../composer/reply/native-chat-reply-context'
 
 export type NativeChatContextMenuTarget = {
   /** The selection the "Add to chat" offer would quote. */
   quoteText: string | null
+  /** The reply passage that selection came from, where it names one. */
+  quoteCitation: NativeChatCitation | null
   link: FileLinkActions | null
   codeText: string | null
   messageText: string | null
@@ -21,6 +27,7 @@ export type NativeChatContextMenuTarget = {
 
 export const noNativeChatContextMenuTarget: NativeChatContextMenuTarget = {
   quoteText: null,
+  quoteCitation: null,
   link: null,
   codeText: null,
   messageText: null,
@@ -64,6 +71,7 @@ export function readNativeChatContextMenuTarget(
   const messageText = (messageId && messageList?.messageCopyText?.(messageId)) || null
   return {
     quoteText: quotable?.text ?? null,
+    quoteCitation: quotable ? readNativeChatCitation(quotable.range, quotable.text) : null,
     link:
       href && link
         ? nativeChatLinkActions(

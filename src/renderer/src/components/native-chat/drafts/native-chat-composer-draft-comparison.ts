@@ -1,4 +1,8 @@
 import { textLeftAfterSubmission } from '../../../../../shared/native-chat/input/drafts/submitted-draft-text'
+import {
+  sentNativeChatCitations,
+  type NativeChatCitation
+} from '../../../../../shared/native-chat/input/quotes/native-chat-citation'
 import type { JSONContent } from '@tiptap/react'
 import {
   promptTextContent,
@@ -6,6 +10,7 @@ import {
 } from '../composer/editor/native-chat-prompt-document-text'
 import type {
   NativeChatComposerDraft,
+  NativeChatComposerDraftChange,
   NativeChatComposerDraftImage
 } from './native-chat-composer-draft-storage'
 
@@ -36,6 +41,31 @@ export function sameNativeChatComposerDraftImages(
   )
 }
 
+export function samePastedTextFiles(
+  left: Readonly<Record<string, string>> | undefined,
+  right: Readonly<Record<string, string>> | undefined
+): boolean {
+  if (left === right) {
+    return true
+  }
+  const keys = Object.keys(left ?? {})
+  return (
+    keys.length === Object.keys(right ?? {}).length &&
+    keys.every((key) => right && Object.hasOwn(right, key) && left?.[key] === right[key])
+  )
+}
+
+/** The quote sources a draft change leaves: what the change names, or, once the words changed, the
+ *  quotes those words still carry. */
+export function nextNativeChatComposerDraftCitations(
+  change: Pick<NativeChatComposerDraftChange, 'citations'>,
+  current: NativeChatComposerDraft,
+  text: string
+): readonly NativeChatCitation[] | undefined {
+  const held = 'citations' in change ? change.citations : current.citations
+  return text === current.text ? held : sentNativeChatCitations(text, held)
+}
+
 /** After acceptance, keep inserted text and newly attached images; return null for other edits so the current draft stays intact. */
 export function nativeChatComposerDraftLeftAfterSend(
   current: NativeChatComposerDraft,
@@ -54,12 +84,14 @@ export function nativeChatComposerDraftLeftAfterSend(
   if (!left) {
     return null
   }
+  const citations = sentNativeChatCitations(left.text, current.citations)
   return {
     text: left.text,
     ...(current.document
       ? { document: slicePromptDocument(current.document, left.from, left.to) }
       : {}),
     ...(current.pastedTextFiles ? { pastedTextFiles: current.pastedTextFiles } : {}),
+    ...(citations.length ? { citations } : {}),
     images: current.images.filter((image) => !sent.images.some((held) => held.id === image.id))
   }
 }
