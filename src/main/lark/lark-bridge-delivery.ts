@@ -33,6 +33,7 @@ export type LarkDeliveryTarget = {
   receiveIdType?: 'chat_id' | 'open_id'
   replyToMessageId?: string
   isGroup: boolean
+  singleCard?: boolean
 }
 
 export type ActiveLarkTurnUi = LarkDeliveryTarget &
@@ -103,9 +104,10 @@ export async function replyPreferringThread<T>(
   reply: (inThread: boolean) => Promise<T>,
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,
-  chatId: string
+  chatId: string,
+  singleCard = false
 ): Promise<T> {
-  if (isSingleCardGroup(appId, chatId)) {
+  if (singleCard) {
     return reply(true)
   }
   const key = chatKey(appId, chatId)
@@ -139,7 +141,7 @@ export async function deliverLarkMessage(
   options: { replyInThreadDisabled?: Set<string>; uuid?: string } = {}
 ): Promise<{ messageId: string }> {
   const replyToMessageId = target.replyToMessageId
-  if (target.isGroup && !replyToMessageId && isSingleCardGroup(target.appId, target.chatId)) {
+  if (target.isGroup && !replyToMessageId && target.singleCard) {
     throw new Error('Single-card replies require a thread root')
   }
   if (!target.isGroup || !replyToMessageId) {
@@ -162,7 +164,8 @@ export async function deliverLarkMessage(
       }),
     options.replyInThreadDisabled,
     target.appId,
-    target.chatId
+    target.chatId,
+    target.singleCard
   )
 }
 
@@ -192,7 +195,8 @@ export async function openLarkGroupThread(
       }),
     replyInThreadDisabled,
     routed.app.appId,
-    routed.event.chatId
+    routed.event.chatId,
+    singleCard
   )
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined

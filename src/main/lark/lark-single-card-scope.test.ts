@@ -3,7 +3,11 @@ import { sendLarkFiles } from './lark-outbound-files'
 import { afterEach, expect, it, vi } from 'vitest'
 import { replyPreferringThread, shouldUseSingleCard } from './lark-bridge-delivery'
 import type { LarkRoutedMessage } from './lark-router-types'
-import { isSingleCardGroup, isSingleCardStatus } from './lark-single-card-scope'
+import {
+  isSingleCardGroup,
+  isSingleCardStatus,
+  reserveSingleCardMention
+} from './lark-single-card-scope'
 import { decodeInboundMessageEvent } from './lark-ws-events'
 import { LarkStateStore } from './lark-state-store'
 import { larkConversationExternalId } from './lark-message-text'
@@ -103,6 +107,14 @@ it('refuses separate file messages before upload and never retries outside the t
       botId: 'bot',
       now: 1
     })
+    store.upsertPendingStatusCard({
+      appId,
+      externalId: larkConversationExternalId(appId, 'omt_a'),
+      messageId: 'om_x',
+      deliveryIds: ['om_in'],
+      createdAt: 1,
+      singleCard: true
+    })
     await expect(
       sendLarkFiles({
         stateStore: store,
@@ -117,10 +129,33 @@ it('refuses separate file messages before upload and never retries outside the t
       })
     ).resolves.toEqual({ sent: 0, failed: 'rejected' })
     expect(drainReplies).not.toHaveBeenCalled()
-    await expect(replyPreferringThread(reply, new Set(), appId, chatId)).rejects.toThrow(
+    await expect(replyPreferringThread(reply, new Set(), appId, chatId, true)).rejects.toThrow(
       'thread unavailable'
     )
     expect(reply.mock.calls).toEqual([[true]])
+  } finally {
+    store.close()
+  }
+})
+
+it('releases a failed reservation before retrying the same mention', async () => {
+  const store = new LarkStateStore(':memory:')
+  try {
+    const card = {
+      appId,
+      externalId: larkConversationExternalId(appId, 'omt_a'),
+      messageId: 'om_x',
+      deliveryIds: ['om_in'],
+      createdAt: 1,
+      singleCard: true,
+      singleCardAsker: 'ou_first'
+    }
+    store.upsertPendingStatusCard(card)
+    vi.spyOn(store, 'flush').mockRejectedValueOnce(new Error('write failed'))
+    await expect(reserveSingleCardMention(store, card)).rejects.toThrow('write failed')
+    expect(store.getPendingStatusCard(appId, card.messageId)?.singleCardNotified).toBeUndefined()
+    expect(await reserveSingleCardMention(store, card)).toHaveLength(1)
+    expect(await reserveSingleCardMention(store, card)).toEqual([])
   } finally {
     store.close()
   }

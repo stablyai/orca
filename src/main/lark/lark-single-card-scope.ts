@@ -76,7 +76,14 @@ export async function reserveSingleCardMention(store: LarkStateStore, card: Lark
   }
   card.singleCardNotified = true
   store.upsertPendingStatusCard(card)
-  await store.flush({ throwOnError: true })
+  try {
+    await store.flush({ throwOnError: true })
+  } catch (error) {
+    // 写盘失败时还没有发出提及，允许下一次交付重新预留。
+    delete card.singleCardNotified
+    store.upsertPendingStatusCard(card)
+    throw error
+  }
   return [{ tag: 'markdown', content: `<at id=${card.singleCardAsker}></at>` }]
 }
 

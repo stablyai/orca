@@ -1,4 +1,4 @@
-import { isSingleCardGroup, isSingleCardStatus } from './lark-single-card-scope'
+import { isSingleCardStatus } from './lark-single-card-scope'
 import { clearTrailingPatchTimer } from './lark-activity-patch'
 import { patchLiveStatusCard } from './lark-status-card-patch'
 import { buildStatusCard } from './lark-progress-cards'
@@ -164,23 +164,22 @@ export function handleLarkPromptSeamEvent(input: {
   const { client, appId, event } = input
   const { externalId } = event.conversation
   if (event.kind === 'prompt') {
-    const target =
-      input.activeTarget ??
-      resolveLarkDeliveryTarget(input.stateStore, input.getBotNameForApp, appId, externalId)
-    if (target?.isGroup && isSingleCardGroup(appId, target.chatId)) {
-      const slot = input.activeSlot
-      const card = slot?.statusRef
+    const slot = input.activeSlot
+    // 重启后按原话题找未结算的请求，不能把确认写到已交接的卡上。
+    const card = slot
+      ? slot.statusRef
         ? input.stateStore.getPendingStatusCard(appId, slot.statusRef)
         : undefined
-      if (
-        !slot ||
-        !card ||
-        card.patchedAnswerDeliveryId ||
-        !isSingleCardStatus(input.stateStore, card)
-      ) {
-        return Promise.resolve(true)
+      : input.stateStore
+          .listPendingStatusCards(appId, externalId)
+          .findLast((c) => !c.patchedAnswerDeliveryId)
+    if (slot?.meta.singleCard || card?.singleCard) {
+      if (!card || card.patchedAnswerDeliveryId || !isSingleCardStatus(input.stateStore, card)) {
+        return Promise.resolve(false)
       }
-      clearTrailingPatchTimer(slot.meta)
+      if (slot) {
+        clearTrailingPatchTimer(slot.meta)
+      }
       return patchLiveStatusCard(
         client,
         input.stateStore,
@@ -191,7 +190,12 @@ export function handleLarkPromptSeamEvent(input: {
           canStop: true,
           stopValue: { action: 'stop', externalId }
         })
-      ).then(() => true)
+      ).then((outcome) => {
+        if (outcome === 'sent' && slot) {
+          slot.meta.lastPatchedKey = undefined
+        }
+        return outcome === 'sent'
+      })
     }
   }
   return input.router.promptCards.handle(event, {

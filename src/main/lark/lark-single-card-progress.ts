@@ -1,4 +1,7 @@
 // 仅从本机原话题交接记录读取接手方事项，群消息和旧评估不能改变执行状态。
+import { botChangeConcerns } from '../../shared/bots/bot-change-scope'
+import { botItemEventAssignee } from '../../shared/bots/bot-item-schema'
+import type { BotItemsRemote } from '../bots/bot-items-ops'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 type FollowCard = {
@@ -10,6 +13,30 @@ export type ReadSingleCardProgress = (
   rootKey: string,
   follow?: FollowCard
 ) => Promise<string[]>
+
+// 交接后允许同一事项转派，仅信任本地事件中从原负责人连续转出的记录。
+async function readAssignedItem(store: BotItemsRemote, uid: string, owner: string) {
+  const item = await store.get(uid)
+  if (!item || item.ownerBotId === owner) {
+    return item
+  }
+  const events = await store.events(uid, 0, -1)
+  let current = owner
+  for (const event of events) {
+    if (event.kind !== 'reassigned') {
+      continue
+    }
+    const from = botItemEventAssignee(event.data.from)
+    const to = botItemEventAssignee(event.data.to)
+    if (
+      (from?.kind === 'bot' && from.botId === current) ||
+      (from?.kind === 'owner' && current === '')
+    ) {
+      current = to?.kind === 'bot' ? to.botId : ''
+    }
+  }
+  return current === item.ownerBotId ? item : null
+}
 
 export async function readSingleCardProgress(
   runtime: OrcaRuntimeService,
@@ -51,14 +78,22 @@ export async function readSingleCardProgress(
   }
   const states: string[] = []
   const completed = new Set<string>()
-  const active = new Map<string, { owner: string; version: number; index: number }>()
+  let unresolved = false
+  const active = new Map<
+    string,
+    { original: string; owner: string; version: number; index: number }
+  >()
   for (const row of rows) {
-    const item = typeof row.uid === 'string' ? await store?.get(row.uid) : null
-    if (item && item.ownerBotId === row.to_bot_id) {
+    const item =
+      store && typeof row.uid === 'string' && typeof row.to_bot_id === 'string'
+        ? await readAssignedItem(store, row.uid, row.to_bot_id)
+        : null
+    if (item && typeof row.to_bot_id === 'string') {
       if (item.status === 'done') {
         completed.add(item.uid)
       } else if (item.status !== 'canceled') {
         active.set(item.uid, {
+          original: row.to_bot_id,
           owner: item.ownerBotId,
           version: item.version,
           index: states.length
@@ -66,6 +101,7 @@ export async function readSingleCardProgress(
       }
       states.push(`Item ${item.number} · ${labels[item.status]}`)
     } else {
+      unresolved = true
       states.push('Handed off, status unknown')
     }
   }
@@ -78,11 +114,13 @@ export async function readSingleCardProgress(
   let queue = Promise.resolve()
   const refresh = async () => {
     for (const [uid, track] of active) {
-      const item = await store?.get(uid)
-      if (!item || item.ownerBotId !== track.owner) {
+      const item = await readAssignedItem(store!, uid, track.original)
+      if (!item) {
+        unresolved = true
         states[track.index] = 'Owner changed, status unknown'
         active.delete(uid)
       } else if (item.version > track.version) {
+        track.owner = item.ownerBotId
         track.version = item.version
         states[track.index] = `Item ${item.number} · ${labels[item.status]}`
         if (item.status === 'done') {
@@ -99,14 +137,17 @@ export async function readSingleCardProgress(
       last = status
     }
     if (!active.size) {
-      controller.abort('settled')
+      controller.abort(unresolved ? 'unresolved' : 'settled')
     }
   }
   const stop = runtime.onClientEvent((event) => {
     if (
       event.type !== 'botsChanged' ||
-      !event.itemUids ||
-      !Object.values(event.itemUids).some((ids) => ids.some((uid) => active.has(uid)))
+      ![...active].some(
+        ([uid, { owner }]) =>
+          botChangeConcerns(event, { botId: owner, kinds: ['items'] }) &&
+          (event.itemUids?.[owner]?.includes(uid) ?? true)
+      )
     ) {
       return
     }

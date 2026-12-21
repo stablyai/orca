@@ -33,6 +33,7 @@ export type LarkPendingStatusCard = {
   patchedAnswerDeliveryId?: string
   patchConfirmed?: boolean
   singleCard?: boolean
+  singleCardReplies?: { id: string; ids: string[]; text: string }[]
   singleCardRoot?: string
   singleCardStatus?: string
   singleCardAsker?: string
@@ -81,6 +82,9 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
     patchedAnswerDeliveryId: z.string().optional(),
     patchConfirmed: z.boolean().optional(),
     singleCard: z.boolean().optional(),
+    singleCardReplies: z
+      .array(z.object({ id: z.string(), ids: z.array(z.string()), text: z.string() }))
+      .optional(),
     singleCardRoot: z.string().optional(),
     singleCardStatus: z.string().optional(),
     singleCardAsker: z.string().optional(),

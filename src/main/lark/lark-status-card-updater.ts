@@ -1,3 +1,4 @@
+import { deliverSingleCardReply } from './lark-single-card-reply'
 // Builds the in-place status-card updater, turn-end settlement, and Stop helper for Lark status cards.
 import type { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
@@ -26,12 +27,6 @@ import {
   type ClaimedLarkStatusCard,
   type LarkTurnUi
 } from './lark-status-cards'
-import {
-  isSingleCardGroup,
-  isSingleCardStatus,
-  reserveSingleCardMention
-} from './lark-single-card-scope'
-import { makeCard, truncateUtf8 } from './lark-progress-cards'
 import { recordLarkSentReply } from './lark-topic-history'
 import {
   buildDirectLarkTurnReply,
@@ -85,33 +80,8 @@ export async function deliverLarkTurnReply(params: {
   const replyOpts = { replyInThreadDisabled, uuid: answerDeliveryId }
   const updater = (folded = false) =>
     buildLarkStatusCardUpdater(client, stateStore, appId, patchId, claimed, folded)
-  if (target.isGroup && isSingleCardGroup(appId, target.chatId)) {
-    // 原卡不存在或归属无法核实时，禁止走普通补发路径。
-    const card = claimed && stateStore.getPendingStatusCard(appId, claimed.messageId)
-    if (!card || !isSingleCardStatus(stateStore, card) || claimed?.alreadyPatched) {
-      return
-    }
-    const { tookMs } = resolveLarkSettledTurnFields(fill, claimed)
-    const success = outcome === 'answered' && !params.handedOff
-    const label = success
-      ? 'Completed'
-      : params.handedOff
-        ? 'Handed off'
-        : outcome === 'cancelled' || outcome === 'withdrawn'
-          ? 'Stopped'
-          : 'Unable to finish. Check Orca.'
-    const title = tookMs === undefined ? label : `${label} · ${Math.round(tookMs / 1000)}s`
-    const mention = success ? await reserveSingleCardMention(stateStore, card) : []
-    const body = success ? truncateUtf8(markdown, 3500) : ''
-    const elements = [
-      ...mention,
-      { tag: 'div', text: { tag: 'plain_text', content: body ? `${title}\n${body}` : title } }
-    ]
-    const updated = await updater()!(makeCard(elements))
-    if (updated && body) {
-      recordLarkSentReply(card.messageId, body)
-    }
-    return
+  if (claimed?.singleCard || target.singleCard) {
+    return deliverSingleCardReply(params)
   }
   if (outcome === 'cancelled' || outcome === 'withdrawn') {
     const settled = resolveLarkSettledTurnFields(fill, claimed)
@@ -199,6 +169,7 @@ export async function deliverDirectLarkTurnEnd(params: {
     cardId && ended
       ? {
           messageId: cardId,
+          singleCard: ended.singleCard,
           alreadyPatched: false,
           createdAt: ended.startedAt,
           release: acquireStatusCardUpdate(stateStore, ended.appId, cardId)

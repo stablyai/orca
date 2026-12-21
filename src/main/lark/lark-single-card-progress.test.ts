@@ -35,7 +35,7 @@ it('isolates handoffs by group, thread, root and current item owner', async () =
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: One-shot reads use only the orchestration database and item lookup.
     const runtime = {
       getOrchestrationDb: () => ({ db }),
-      botItems: { existingStore: async () => ({ get }) }
+      botItems: { existingStore: async () => ({ get, events: async () => [] }) }
     } as never
     expect(await readSingleCardProgress(runtime, 'worker', 'turn')).toEqual([
       'Item 12 · In progress'
@@ -83,7 +83,17 @@ it('ignores stale item revisions and detaches after completion', async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The watcher uses only the supplied database, item lookup and event subscription.
     const runtime = {
       getOrchestrationDb: () => ({ db }),
-      botItems: { existingStore: async () => ({ get: async () => item }) },
+      botItems: {
+        existingStore: async () => ({
+          get: async () => item,
+          events: async () => [
+            {
+              kind: 'reassigned',
+              data: { from: { kind: 'bot', botId: 'worker' }, to: { kind: 'bot', botId: 'next' } }
+            }
+          ]
+        })
+      },
       onClientEvent
     } as never
     const update = vi.fn(async (_text: string, _done: boolean) => {})
@@ -95,12 +105,16 @@ it('ignores stale item revisions and detaches after completion', async () => {
     emit(event)
     await new Promise((resolve) => setImmediate(resolve))
     expect(update.mock.calls).toEqual([['Item 12 · In progress', false]])
-    item = { ...item, status: 'done', version: 4 }
-    emit(event)
-    emit(event)
+    item = { ...item, ownerBotId: 'next', status: 'waiting', version: 4 }
+    emit({ type: 'botsChanged', kinds: ['items'], botIds: ['worker'] })
+    await vi.waitFor(() => expect(update).toHaveBeenCalledWith('Item 12 · Waiting', false))
+    item = { ...item, status: 'done', version: 5 }
+    emit({ type: 'botsChanged', kinds: ['items'], botIds: ['next'], itemUids: { other: ['2'] } })
+    expect(await readSingleCardProgress(runtime, 'worker', 'turn')).toEqual(['Item 12 · Completed'])
     await vi.waitFor(() => expect(stop).toHaveBeenCalledTimes(1))
     expect(update.mock.calls).toEqual([
       ['Item 12 · In progress', false],
+      ['Item 12 · Waiting', false],
       ['Item 12 · Completed', true]
     ])
   } finally {

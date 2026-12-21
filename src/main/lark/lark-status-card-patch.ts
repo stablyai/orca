@@ -1,3 +1,4 @@
+import { appendSingleCardResults } from './lark-single-card-results'
 // In-place Card JSON 2.0 patching, activity-patch serialization, and recall fallback for status cards.
 import { isSingleCardStatus } from './lark-single-card-scope'
 import { makeCard } from './lark-progress-cards'
@@ -93,6 +94,10 @@ export async function patchLiveStatusCard(
     ) {
       return
     }
+    const current = stateStore.getPendingStatusCard(appId, messageId)
+    if (current?.singleCardReplies?.length) {
+      appendSingleCardResults(card, current)
+    }
     outcome = await client.patchCardMessage(messageId, card).then(
       () => 'sent' as const,
       () => 'rejected' as const
@@ -160,6 +165,7 @@ export async function updateOrRecallStatusCard(
   options: {
     answerDeliveryId?: string
     folded?: boolean
+    partial?: { id: string; ids: string[]; text: string }
     releaseClaim?: () => void
   } = {}
 ): Promise<boolean> {
@@ -177,7 +183,7 @@ export async function updateOrRecallStatusCard(
   try {
     if (stateStore) {
       await activityPatchesInFlight.get(stateStore)?.get(key)
-      if (answerDeliveryId) {
+      if (answerDeliveryId && !options.partial) {
         await setCardPatchState(stateStore, appId, messageId, {
           patchedAnswerDeliveryId: answerDeliveryId,
           patchConfirmed: false,
@@ -188,7 +194,14 @@ export async function updateOrRecallStatusCard(
     await client.patchCardMessage(messageId, card)
     patchSucceeded = true
     if (stateStore) {
-      if (answerDeliveryId) {
+      if (options.partial) {
+        const current = stateStore.getPendingStatusCard(appId, messageId)!
+        stateStore.upsertPendingStatusCard({
+          ...current,
+          singleCardReplies: [...(current.singleCardReplies ?? []), options.partial]
+        })
+        await stateStore.flush({ throwOnError: true })
+      } else if (answerDeliveryId) {
         await setCardPatchState(stateStore, appId, messageId, {
           patchedAnswerDeliveryId: answerDeliveryId,
           patchConfirmed: true,
@@ -209,15 +222,14 @@ export async function updateOrRecallStatusCard(
       })
       throw error
     }
-    if (
-      stateStore &&
-      isSingleCardStatus(stateStore, stateStore.getPendingStatusCard(appId, messageId))
-    ) {
-      // 超时无法确认远端是否已更新，沿用发件箱重试同一卡，避免重复答案。
-      if ((isLarkTransientError(error) || isLarkQuotaExceededError(error)) && answerDeliveryId) {
+    if (stateStore?.getPendingStatusCard(appId, messageId)?.singleCard) {
+      // 普通永久拒绝会被发件箱确认，单卡失败必须保留原记录。
+      if (isLarkQuotaExceededError(error)) {
         throw error
       }
-      stateStore.removePendingStatusCard(appId, messageId)
+      if (answerDeliveryId) {
+        throw new Error('Single-card edit was not confirmed')
+      }
       return false
     }
     if (stateStore && answerDeliveryId) {
@@ -263,7 +275,10 @@ export async function deletePendingStatusCard(
     return
   }
   // 无公开答案的结束事件也在原卡收尾，不撤回或推断任务成功。
-  if (isSingleCardStatus(stateStore, existing)) {
+  if (existing.singleCard) {
+    if (!isSingleCardStatus(stateStore, existing)) {
+      return
+    }
     await updateOrRecallStatusCard(
       client,
       stateStore,

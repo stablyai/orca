@@ -1,3 +1,4 @@
+import { bindStatusCardDrainerCallbacks } from './lark-status-card-claims'
 // Bridges LarkRouter events to ExternalConversationSeam and delegates reply outbox draining.
 import type { ReadSingleCardProgress } from './lark-single-card-progress'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -25,7 +26,6 @@ import type { LarkStateStore } from './lark-state-store'
 import { patchLiveStatusCard } from './lark-status-card-patch'
 import { cancelLarkConversation, settleLarkTurnEnd } from './lark-status-card-updater'
 import {
-  bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
   openLarkMessageTurn,
   releaseLarkTurn,

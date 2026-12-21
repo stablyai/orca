@@ -1,3 +1,4 @@
+import { appendSingleCardResults } from './lark-single-card-results'
 import {
   isSingleCardApp,
   isSingleCardGroup,
@@ -106,10 +107,9 @@ export class SingleCardHandoffs {
       if (controller.signal.aborted) {
         return
       }
-      await client.patchCardMessage(
-        messageId,
-        makeCard([...mention, { tag: 'div', text: { tag: 'plain_text', content: status } }])
-      )
+      const result = makeCard(mention)
+      appendSingleCardResults(result, card, status)
+      await client.patchCardMessage(messageId, result)
       card.singleCardStatus = status
       stateStore.upsertPendingStatusCard(card)
     }

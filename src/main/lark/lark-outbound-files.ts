@@ -1,4 +1,3 @@
-import { isSingleCardGroup } from './lark-single-card-scope'
 // Feishu/Lark outbound file delivery: drains queued words, uploads via openAsBlob, and sends image or file messages.
 import { createHash } from 'node:crypto'
 import { openAsBlob } from 'node:fs'
@@ -90,7 +89,12 @@ export async function sendLarkFiles(input: {
     return { sent: 0, failed: 'unreachable' }
   }
   // 文件会单独发消息，单卡模式在上传前拒绝。
-  if (target.isGroup && isSingleCardGroup(parsed.appId, target.chatId)) {
+  if (
+    target.isGroup &&
+    input.stateStore
+      .listPendingStatusCards(parsed.appId, externalId)
+      .findLast((card) => !card.patchedAnswerDeliveryId)?.singleCard
+  ) {
     return { sent: 0, failed: 'rejected' }
   }
   await input.drainReplies(parsed.appId)
