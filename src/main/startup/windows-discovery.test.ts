@@ -317,6 +317,18 @@ it('resolves bare Windows CLIs in long-PATH tail directories while keeping child
     close(explicitLaunch.id, 'tail-agent 1.2.3\n')
     expect(await explicitRead).toEqual({ version: '1.2.3' })
 
+    const planted = join(tailDir, 'planted.exe')
+    await writeFile(planted, '')
+    const relativePathEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      PATH: `.;${Array.from({ length: 340 }, (_, i) => `C:\\vendor\\dir-${String(i).padStart(3, '0')}\\${'a'.repeat(80)}`).join(';')}`
+    }
+    delete relativePathEnv.Path
+    expect(
+      await readAgentCliVersion({ program: 'planted', cwd: tailDir, env: relativePathEnv })
+    ).toEqual({ version: null, started: false })
+    expect(launches()).toHaveLength(2)
+
     expect(
       await readAgentCliVersion({ program: 'definitely-missing-agent', cwd: tailDir, env })
     ).toEqual({ version: null, started: false })

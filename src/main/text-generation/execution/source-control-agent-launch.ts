@@ -5,6 +5,7 @@ import {
   withCliRuntimeOnPath,
   resolveCliCommand
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 import { ORCA_AGENT_HOOKS_DISABLED_ENV } from '../../../shared/agent-hook-listener/transport/agent-hook-suppression-env'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { wslAwareSpawn } from '../../git/command-runner/host-routing/wsl-aware-spawn'
@@ -147,10 +148,12 @@ function spawnWindowsAgent(
     ? input.binary
     : resolveCliCommand(input.binary, nativeAgentLookupOptions(input, spawnEnv))
   // #28768: let process-host resolve npm shims as node + script so multiline argv survives.
+  const childEnv = withCliRuntimeOnPath(resolvedBinary, spawnEnv)
+  boundWindowsPathEnv(childEnv)
   return spawnProcess({
     program: resolvedBinary,
     args: input.args,
-    env: withCliRuntimeOnPath(resolvedBinary, spawnEnv),
+    env: childEnv,
     ...(input.useCwdForNative ? { cwd: input.cwd } : {})
   })
 }

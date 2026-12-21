@@ -25,7 +25,7 @@ import {
 } from '../../../shared/shell/launch/windows-path-budget'
 import { isRunnableCommandAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
 import { withCliRuntimeOnPathAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { pathEnvRelativeTo } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { stripWindowsPathQuotes } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 
 const EXPLICIT_WINDOWS_EXEC_EXT = /\.(com|exe|cmd|bat)$/i
@@ -33,20 +33,19 @@ const EXPLICIT_WINDOWS_EXEC_EXT = /\.(com|exe|cmd|bat)$/i
 async function resolveBareWindowsDiscoveryProgram(
   program: string,
   pathEnv: string | undefined,
-  cwd: string,
   signal?: AbortSignal
 ): Promise<string | null> {
-  // Match spawn-compatible precedence (.com/.exe before shims) and keep explicit extensions literal.
+  // Match Process Host: absolute PATH entries only (never search cwd via relative entries),
+  // .com/.exe before shims, and keep explicit extensions literal.
   const names = EXPLICIT_WINDOWS_EXEC_EXT.test(program)
     ? [program]
     : [`${program}.com`, `${program}.exe`, `${program}.cmd`, `${program}.bat`]
-  const resolvedPath = pathEnvRelativeTo(pathEnv, cwd, 'win32')
-  if (!resolvedPath) {
+  if (!pathEnv) {
     return null
   }
-  for (const rawEntry of resolvedPath.split(';')) {
-    const dir = rawEntry.trim()
-    if (!dir) {
+  for (const rawEntry of pathEnv.split(';')) {
+    const dir = stripWindowsPathQuotes(rawEntry.trim()).trim()
+    if (!dir || !win32.isAbsolute(dir)) {
       continue
     }
     for (const name of names) {
@@ -136,7 +135,6 @@ export async function readAgentCliVersion(
     const found = await resolveBareWindowsDiscoveryProgram(
       program,
       discoveryPath,
-      launch.cwd ?? process.cwd(),
       operation?.signal
     )
     assertStructuredAgentResolutionCurrent(operation)
