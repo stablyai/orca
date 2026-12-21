@@ -1,4 +1,6 @@
 import { useAppStore } from '@/store'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AutomationListBotFilter } from '@/store/slices/ui/automations-page-location'
 
@@ -8,6 +10,13 @@ export function openBotAutomation(
   automationId: string,
   runId: string | null
 ): void {
+  if (!isMainWindow()) {
+    routeAppViewToMainWindow({
+      view: 'automations',
+      automationRunNavigation: { automationId, runId, hostId }
+    })
+    return
+  }
   const state = useAppStore.getState()
   state.setPendingAutomationRunNavigation({ automationId, runId, hostId })
   state.openAutomationsPage()
@@ -18,6 +27,13 @@ export function openBotAutomation(
  * leaving before the page applies it, or opening the page any other way, drops it.
  */
 export function openBotAutomations(bot: AutomationListBotFilter): void {
+  if (!isMainWindow()) {
+    routeAppViewToMainWindow({
+      view: 'automations',
+      automationBotFilter: bot
+    })
+    return
+  }
   const state = useAppStore.getState()
   // The latest destination wins over a deep link still waiting for its host.
   state.setPendingAutomationRunNavigation(null)

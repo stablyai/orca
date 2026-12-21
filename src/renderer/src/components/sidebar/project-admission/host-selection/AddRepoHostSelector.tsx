@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Check, ChevronRight, ChevronsUpDown, Loader2, Plus, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -57,6 +57,7 @@ export function AddRepoHostSelector({
   onManageHosts = openManageHostsSettings
 }: AddRepoHostSelectorProps): React.JSX.Element | null {
   const t = useTranslate()
+  const hostLabelId = useId()
   const [addHostOpen, setAddHostOpen] = useState(false)
   const searchableHosts = useMemo(
     () => hosts.map((host) => ({ ...host, searchText: sidebarHostDisplayLabel(host, t) })),
@@ -85,7 +86,7 @@ export function AddRepoHostSelector({
   }
   return (
     <div className="flex items-center gap-2 text-xs">
-      <span className="font-medium text-muted-foreground">
+      <span id={hostLabelId} className="font-medium text-muted-foreground">
         {t('auto.components.sidebar.AddRepoHostSelector.host', 'Host')}
       </span>
       <Popover open={open} onOpenChange={onOpenChange}>
@@ -95,6 +96,7 @@ export function AddRepoHostSelector({
             variant="ghost"
             role="combobox"
             aria-expanded={open}
+            aria-labelledby={hostLabelId}
             className="h-7 min-w-0 max-w-[18rem] gap-1.5 rounded-md border border-border bg-muted/30 px-2 text-xs font-medium text-foreground hover:bg-accent hover:text-accent-foreground"
           >
             <span className="min-w-0 truncate">{sidebarHostDisplayLabel(selectedHost, t)}</span>
@@ -124,7 +126,6 @@ export function AddRepoHostSelector({
                 value={rows.query}
                 onValueChange={rows.setQuery}
                 placeholder={searchHostsLabel(t)}
-                aria-label={searchHostsLabel(t)}
               />
             ) : null}
             <CommandList>

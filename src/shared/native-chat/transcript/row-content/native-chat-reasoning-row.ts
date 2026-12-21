@@ -1,6 +1,7 @@
 // Derive reasoning disclosure/headlines from host start/end facts so desktop/mobile show the same lifecycle.
 
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
+import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
 import { deriveNativeChatRowContent, nativeChatRowRendersContent } from './native-chat-row-content'
 import { formatNativeChatDuration } from '../turns/native-chat-turn-status'
 import type { NativeChatMessage } from '../../native-chat-types'
@@ -57,7 +58,8 @@ export type NativeChatReasoningHeadline =
 /** `live`: the row is drawn inside its working turn or working subagent. */
 export function nativeChatReasoningHeadline(
   message: Pick<NativeChatMessage, 'state' | 'completedAt' | 'timestamp'>,
-  { live }: { live: boolean }
+  { live }: { live: boolean },
+  t: CopyTranslate = englishTranslate
 ): NativeChatReasoningHeadline {
   // Not ended yet, so it claims no past tense.
   if (message.state === undefined || (live && message.state !== 'completed')) {
@@ -74,7 +76,8 @@ export function nativeChatReasoningHeadline(
   return {
     kind: 'thoughtFor',
     duration: formatNativeChatDuration(
-      Math.max(1, (message.completedAt - message.timestamp) / 1000)
+      Math.max(1, (message.completedAt - message.timestamp) / 1000),
+      t
     )
   }
 }

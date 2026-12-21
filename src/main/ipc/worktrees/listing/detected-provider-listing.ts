@@ -1,3 +1,4 @@
+import { wslBridgeOfflineRefusalDistro } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import {
   projectPendingWorktreeRemovals,
   snapshotPendingWorktreeRemovals,
@@ -53,6 +54,7 @@ import { releaseWslStoppedWorktreeRescan } from '../../../wsl/discovery/wsl-stop
 import { isUnavailableWorktreeCatalogRoot } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
 import { listUnavailableLocalWorktrees } from './unavailable-local-worktree-listing'
 import {
+  captureWslRescanLifetime,
   rescanWorktreesWhenWslDistroRuns,
   wslDistroNotRunningForScanFailure
 } from './wsl-stopped-worktree-listing'
@@ -70,6 +72,7 @@ export async function listDetectedWorktreesForCapturedRepo(
   isCurrent: () => boolean,
   providerAbort?: { signal: AbortSignal; status: () => 'canceled' | 'timed-out' }
 ): Promise<DetectedWorktreeListResult | { providerAbortStatus: 'canceled' | 'timed-out' } | null> {
+  const rescanLive = captureWslRescanLifetime()
   // Unserved SSH ownership permits metadata listing only, never local Git.
   const repoKind = getRepoKind(repo)
   const connectionId = getRepoDialableSshTargetId(repo)
@@ -238,7 +241,9 @@ export async function listDetectedWorktreesForCapturedRepo(
           return supersedeOrStop()
         }
         loggedWorktreeListFailures.delete(`${activeRepo.id}:${activeRepo.path}`)
-        releaseWslStoppedWorktreeRescan(activeRepo.id)
+        if (rescanLive()) {
+          releaseWslStoppedWorktreeRescan(activeRepo.id)
+        }
         // Rows describe scan-start generation, which clients order against applied create/remove replies.
         return {
           superseded: false,
@@ -273,14 +278,17 @@ export async function listDetectedWorktreesForCapturedRepo(
     // Retained rows need their scan-failure cause to explain why they are unavailable.
     const unavailableReason = describeWorktreeScanFailure(err)
     const failureKind = classifyWorktreeScanFailure(unavailableReason)
-    // A distro the gate would not start (E9) is expected: keep stored rows and re-list once it runs.
+    // A distro the gate would not start (E9), or an offline bridge, is expected: keep stored rows
+    // (so each can still be removed from Orca), and re-list once a stopped distro runs.
     const wslDistroStopped = wslDistroNotRunningForScanFailure(err)
-    if (wslDistroStopped) {
-      rescanWorktreesWhenWslDistroRuns(repo.id, wslDistroStopped.distro)
+    if (wslDistroStopped || wslBridgeOfflineRefusalDistro(err) !== null) {
+      if (wslDistroStopped && rescanLive()) {
+        rescanWorktreesWhenWslDistroRuns(repo.id, wslDistroStopped.distro)
+      }
       return metaFallback(listUnavailableLocalWorktrees(store, repo, readRepoAllMeta()), {
         unavailableReason,
         failureKind,
-        wslDistroStopped
+        wslDistroStopped: wslDistroStopped ?? undefined
       })
     }
     warnOnce(

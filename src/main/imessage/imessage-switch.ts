@@ -4,7 +4,12 @@ import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle
 export const IMESSAGE_CONNECTOR_ENV = 'ORCA_IMESSAGE_CONNECTOR'
 
 export function imessageConnectorOn(): boolean {
-  if (process.platform !== 'darwin' || !isMainThread || !hasAppEnvironment()) {
+  if (
+    process.env.ORCA_ORCAD_SLOT_BUNDLE === '1' ||
+    process.platform !== 'darwin' ||
+    !isMainThread ||
+    !hasAppEnvironment()
+  ) {
     return false
   }
   const raw = process.env[IMESSAGE_CONNECTOR_ENV]?.trim().toLowerCase()

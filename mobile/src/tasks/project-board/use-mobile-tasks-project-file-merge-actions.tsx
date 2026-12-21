@@ -15,6 +15,7 @@ import {
   githubPullRequestStateUpdate
 } from '../item-detail/mobile-task-item-state-operations'
 import { githubReviewCommentWrite } from '../item-detail/mobile-task-item-comment-operations'
+import { deleteDraftIfUnchanged } from '../item-detail/task-draft-rows'
 
 export type ProjectFileMergeActionsInput = Pick<
   ProjectReviewCheckActionsModel,
@@ -26,6 +27,8 @@ export type ProjectFileMergeActionsInput = Pick<
   | 'expandedPrFilePath'
   | 'findProjectRowRepo'
   | 'captureTaskListRefresh'
+  | 'isProjectRowOpen'
+  | 'patchOpenProjectRowDetail'
   | 'prFileCommentDrafts'
   | 'prFileContents'
   | 'projectMutating'
@@ -40,7 +43,6 @@ export type ProjectFileMergeActionsInput = Pick<
   | 'setPrFileContents'
   | 'beginFileLoad'
   | 'setProjectMutating'
-  | 'setProjectRowDetail'
   | 'setProjectRowDetailError'
   | 'setProjectRowItem'
 >
@@ -55,6 +57,8 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
     expandedPrFilePath,
     findProjectRowRepo,
     captureTaskListRefresh,
+    isProjectRowOpen,
+    patchOpenProjectRowDetail,
     prFileCommentDrafts,
     prFileContents,
     projectMutating,
@@ -69,7 +73,6 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
     setPrFileContents,
     beginFileLoad,
     setProjectMutating,
-    setProjectRowDetail,
     setProjectRowDetailError,
     setProjectRowItem
   } = model
@@ -213,19 +216,17 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
           path: file.path,
           line
         }
-        setPrFileCommentDrafts((current) => {
-          const next = { ...current }
-          delete next[draftKey]
-          return next
-        })
-        setProjectRowDetail((current) =>
-          current?.provider === 'github'
-            ? { ...current, comments: [...current.comments, comment] }
-            : current
-        )
+        if (isProjectRowOpen(row)) {
+          setPrFileCommentDrafts((current) => deleteDraftIfUnchanged(current, draftKey, body))
+        }
+        patchOpenProjectRowDetail(row, (detail) => ({
+          ...detail,
+          comments: [...detail.comments, comment]
+        }))
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(
+        reportProjectRowError(
+          row,
           err instanceof Error
             ? err.message
             : translate('tasks.itemActions.addReviewCommentFailed', 'Failed to add review comment')

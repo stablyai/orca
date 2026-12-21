@@ -1,7 +1,7 @@
 /** Stores mail to a bot with Orca's record of the request beside it, after the checks pass. */
 
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
-import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
+import { loadGroupMember } from '../../../../../bots/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
 import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
 import {
@@ -142,9 +142,13 @@ async function admitBotRequestMail(
   }
   const namesOtherChat = toOtherChat(receiving, acting.sessionId)
   const { bot: target, purpose } = check(namesOtherChat)
-  const groupScope = isBotGroupMemberSession(acting.sessionId)
-    ? await runtimeBotGroups(runtime).peerScope(acting.sessionId, target.id, acting.turn)
-    : null
+  // Lets the asking worker's turn stop wait for the bot's answer.
+  const senderDispatchId =
+    purpose === 'question' && !args.pairedSender && !args.pairedDevice
+      ? acting.dispatchId
+      : undefined
+  const room = await loadGroupMember(runtime, acting.sessionId)
+  const groupScope = room && (await room.groups.peerScope(room.sessionId, target.id, acting.turn))
   const landsIn = groupRequestChat(groupScope, args, target.name)
   // In a group the request lands in the target's chat in the room: the sending chat when it names itself.
   const landsInOtherChat = groupScope ? landsIn !== acting.sessionId : namesOtherChat
@@ -243,7 +247,7 @@ async function admitBotRequestMail(
     }
     // The bot may have been paused or removed while the Chat was found.
     check(landsInOtherChat)
-    runtimeBotGroups(runtime).assertPeerScope(groupScope)
+    room?.groups.assertPeerScope(groupScope)
     const mail = {
       id: messageId,
       from: args.from,
@@ -255,6 +259,7 @@ async function admitBotRequestMail(
       threadId: params.threadId,
       payload,
       orcaAuthored: 'bot-request' as const,
+      senderDispatchId,
       senderPaneKey: args.senderPaneKey,
       answerSenderSnapshot: args.senderSnapshot
     }
@@ -265,7 +270,7 @@ async function admitBotRequestMail(
       return blockedReceipt(admission)
     }
     const { message } = admission
-    runtimeBotGroups(runtime).noteMailed(groupScope?.operationId, target.id)
+    room?.groups.noteMailed(groupScope?.operationId, target.id)
     card.write({ messageId: message.id })
     const sent = recordReceiptForPostCommitNudge(
       args.recordMutationReceipt,

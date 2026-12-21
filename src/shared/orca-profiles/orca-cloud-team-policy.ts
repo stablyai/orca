@@ -14,6 +14,9 @@ export const ORCA_CLOUD_TEAM_POLICY_FLAGS = {
   bots: 'desktop.bots',
   computerUse: 'desktop.computerUse',
   browserUse: 'desktop.browserUse',
+  browserCookieImport: 'browser.cookieImport',
+  browserPasswordImport: 'browser.passwordImport',
+  browserAgentCookieAccess: 'browser.agentCookieAccess',
   keepAwake: 'desktop.keepAwake',
   artifactSharing: 'artifacts.share',
   plugins: 'desktop.plugins',
@@ -28,7 +31,7 @@ export type OrcaCloudTeamFeatureFlag =
 export function getGoverningTeamCapabilities(
   capabilities: OrcaCloudCapabilities | undefined
 ): OrcaCloudCapabilities | undefined {
-  return capabilities?.flags[ORCA_CLOUD_TEAM_SETTINGS] === true &&
+  return capabilities?.flags?.[ORCA_CLOUD_TEAM_SETTINGS] === true &&
     capabilities.teamPolicy?.orgIds?.length
     ? capabilities
     : undefined
