@@ -82,11 +82,17 @@ export const terminalChatSavedHistorySchema = z
 
 export const terminalAgentRunningSchema = z
   .looseObject({
-    agentStatus: z.looseObject({ isRunningAgent: z.boolean(), chatAgent: chatAgentWatchdogSchema })
+    agentStatus: z.looseObject({
+      isRunningAgent: z.boolean(),
+      chatAgent: chatAgentWatchdogSchema,
+      // Older hosts omit it and a suspended agent reads as gone, as before.
+      suspended: z.boolean().optional().catch(undefined)
+    })
   })
   .transform((reply) => ({
     running: reply.agentStatus.isRunningAgent,
-    chatAgent: reply.agentStatus.chatAgent ?? null
+    chatAgent: reply.agentStatus.chatAgent ?? null,
+    suspended: reply.agentStatus.suspended === true
   }))
 
 const PANE_AGENT_RESTART_REFUSALS = [

@@ -79,6 +79,7 @@ export function useMobileNativeChatAgentPresence(args: {
       const sessionId = sessionIdRef.current
       let running: boolean
       let chatAgent: MobileChatAgentWatchdog | null
+      let suspended: boolean
       try {
         const response = await nativeChatTerminalAgentRunningRead.request(
           client,
@@ -91,6 +92,7 @@ export function useMobileNativeChatAgentPresence(args: {
         }
         running = verdict.value.running
         chatAgent = verdict.value.chatAgent
+        suspended = verdict.value.suspended
       } catch {
         // An unanswered read is no evidence either way.
         return
@@ -105,14 +107,17 @@ export function useMobileNativeChatAgentPresence(args: {
       // The host's watchdog saw the exit itself: no second read needed, and its code names the cause.
       const hostSawExit = chatAgent !== null && chatAgent.phase !== 'running'
       const agentGone =
-        hostSawExit ||
-        (!running && reads.goneReads >= (reads.seenRunning ? 1 : UNSEEN_AGENT_GONE_READS))
+        !suspended &&
+        (hostSawExit ||
+          (!running && reads.goneReads >= (reads.seenRunning ? 1 : UNSEEN_AGENT_GONE_READS)))
       lastReadRef.current = { askedAt, running: running && !hostSawExit, gone: agentGone }
       setWatchdog(chatAgent)
       setPresence((current) =>
         nextNativeChatAgentPresence(current, {
           agentGone,
           agentRunning: running && !hostSawExit,
+          // A Ctrl+Z'd agent still holds its session: no exit to offer a Resume for.
+          ...(suspended ? { suspended: true } : {}),
           ...(chatAgent?.exit ? { exitCode: chatAgent.exit.exitCode } : {}),
           sessionId,
           now: Date.now()

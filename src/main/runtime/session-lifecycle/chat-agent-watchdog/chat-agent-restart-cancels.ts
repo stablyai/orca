@@ -27,3 +27,17 @@ export class ChatAgentRestartCancels {
     this.dispatched.delete(paneKey)
   }
 }
+
+/** Compared right before cancelling: a recovery that moved the chat on meanwhile keeps its retries. */
+export function cancelRestartOnSession(
+  watchdog: {
+    recordOf(paneKey: string): { state: { sessionId: string | null } } | null
+    cancelRestart(paneKey: string): void
+  },
+  paneKey: string,
+  sessionId?: string
+): void {
+  if (sessionId === undefined || watchdog.recordOf(paneKey)?.state.sessionId === sessionId) {
+    watchdog.cancelRestart(paneKey)
+  }
+}

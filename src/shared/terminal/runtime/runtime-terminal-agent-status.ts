@@ -8,4 +8,6 @@ export type RuntimeTerminalAgentStatus = {
   status: RuntimeTerminalAgentStatusState
   /** A chat pane's watchdog verdict; older hosts and non-chat panes omit it. */
   chatAgent?: ChatAgentWatchdogState
+  /** The pane's agent is stopped (Ctrl+Z), not gone; older hosts omit it. */
+  suspended?: true
 }

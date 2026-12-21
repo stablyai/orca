@@ -20,6 +20,7 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import { ChatAgentHeadlessHydration } from './chat-agent-headless-hydration'
 import { sessionFilesPresent } from './chat-agent-session-file-check'
 import { requestChatAgentRestartInWindow } from './chat-agent-window-restart'
+import { cancelRestartOnSession } from './chat-agent-restart-cancels'
 import type { PaneAgentRestartResult } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
 import {
   loadChatAgentWatchdogRecords,
@@ -57,7 +58,9 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
   override async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
     const status = await super.getTerminalAgentStatus(handle)
     const chatAgent = await this.chatAgentStateForHandle(handle)
-    return chatAgent ? { ...status, chatAgent } : status
+    const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
+    const suspended = ptyId && this.isPaneAgentSuspended(ptyId) ? { suspended: true as const } : {}
+    return { ...status, ...(chatAgent ? { chatAgent } : {}), ...suspended }
   }
 
   /** A window's own chat pane, which it names by pane key rather than by terminal handle. The launch recipe comes
@@ -143,17 +146,16 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
    *  while the chat is still on that conversation. */
   async cancelChatAgentAutoRestart(handle: string, sessionId?: string): Promise<void> {
     const watchdog = await this.loadedChatAgentWatchdog()
-    const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
-    const pane = ptyId ? this.chatAgentPaneForPty(ptyId) : null
-    if (pane && watchdog) {
-      cancelOnSession(watchdog, pane.paneKey, sessionId)
+    const paneKey = this.chatAgentPaneKeyForHandle(handle)
+    if (paneKey && watchdog) {
+      cancelRestartOnSession(watchdog, paneKey, sessionId)
     }
   }
 
   async cancelChatAgentAutoRestartForPaneKey(paneKey: string, sessionId?: string): Promise<void> {
     const watchdog = await this.loadedChatAgentWatchdog()
     if (watchdog) {
-      cancelOnSession(watchdog, paneKey, sessionId)
+      cancelRestartOnSession(watchdog, paneKey, sessionId)
     }
   }
 
@@ -338,12 +340,5 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
       stillWanted
     )
     return result.ok ? { ok: true } : { ok: false, reason: HOST_RESTART_REFUSALS[result.reason] }
-  }
-}
-
-// Compared right before cancelling: a recovery that moved the chat on meanwhile keeps its retries.
-function cancelOnSession(watchdog: ChatAgentWatchdog, paneKey: string, sessionId?: string): void {
-  if (sessionId === undefined || watchdog.recordOf(paneKey)?.state.sessionId === sessionId) {
-    watchdog.cancelRestart(paneKey)
   }
 }
