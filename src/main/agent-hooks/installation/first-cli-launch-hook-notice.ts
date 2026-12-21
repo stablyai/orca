@@ -11,6 +11,7 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
+import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
 
@@ -75,7 +76,7 @@ async function settleAwaitingLaunch(
 function noteFirstLocalCliHook(paneKey: string): void {
   const bound = desktop
   const ptyId = getPtyIdForPaneKey(paneKey)
-  if (!bound || settling || !ptyId || wslLocalPtyPresence.has(ptyId)) {
+  if (!bound || settling || !ptyId || wslLocalPtyPresence.has(ptyId) || !windowHearsPty(ptyId)) {
     return
   }
   settling = true

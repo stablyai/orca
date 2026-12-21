@@ -105,6 +105,20 @@ it('shows the notice once, to the pane owner, on the first local CLI hook', asyn
   expect(notices).toHaveLength(1)
 })
 
+it('keeps the first launch notice for the owner when a teammate launches a CLI first', async () => {
+  const store = profile(awaiting())
+  rememberPaneKeyForPty('person:folder%3Af:b:a@@serve-1', FRESH_PANE)
+  await startServer(store.settings)
+  firstLocalCliHookListener(store.settings)?.(FRESH_PANE)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(readAgentHookAdmission(store.settings)?.phase).toBe('awaiting_launch')
+  expect(notices).toEqual([])
+
+  await postHookEvent(server, sessionStart(PANE))
+  await vi.waitFor(() => expect(notices).toEqual([{ ptyId: 'pty-local', notice: { kind: 'on' } }]))
+  expect(readAgentHookAdmission(store.settings)?.phase).toBe('settled')
+})
+
 it('shows nothing for a remote host or its panes, WSL guest or chat hooks, only a local CLI pane', async () => {
   const store = profile(awaiting())
   await startServer(store.settings)
