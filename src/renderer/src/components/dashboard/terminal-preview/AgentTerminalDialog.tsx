@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
 import { SquareArrowOutUpRight, XIcon } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
@@ -12,6 +12,8 @@ import {
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { AgentTerminalPreview } from './AgentTerminalPreview'
 import { AgentCardLastMessages, hasAgentCardLastMessages } from '../board/AgentCardLastMessages'
+import { subscribePreviewPhoneHold } from './transport/preview-size-holder'
+import { remotePreviewPhoneHold } from './transport/remote-runtime-terminal-preview-api'
 import { terminalPreviewUnavailableMessage } from './terminal-preview-unavailable-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -40,6 +42,10 @@ function AgentTerminalFrame({
   onBrowserForeground
 }: AgentTerminalFrameProps): React.JSX.Element {
   const t = useTranslate()
+  const phoneNoteId = useId()
+  const phoneHold = useSyncExternalStore(subscribePreviewPhoneHold, () =>
+    card.ptyId ? remotePreviewPhoneHold(card.ptyId) : null
+  )
   const reveal = (): void => {
     onReveal({
       repoId: card.repoId,
@@ -96,6 +102,7 @@ function AgentTerminalFrame({
               : undefined
           }
           className={previewClassName}
+          describedBy={phoneHold ? phoneNoteId : undefined}
           onRequestClose={() => onOpenChange(false)}
         />
       ) : (
@@ -109,6 +116,20 @@ function AgentTerminalFrame({
         </div>
       )}
       <div className="flex shrink-0 items-center gap-1.5 px-2.5 py-1.5">
+        {/* One line in the footer: a note that resized the terminal box would change its grid. */}
+        {phoneHold ? (
+          <p id={phoneNoteId} className="min-w-0 truncate text-2xs text-muted-foreground">
+            {phoneHold === 'driving'
+              ? t(
+                  'auto.components.terminal.pane.MobileDriverOverlay.c7e4a2b8f1',
+                  'Your phone is in control'
+                )
+              : t(
+                  'auto.components.terminal.pane.MobileDriverOverlay.4b7e1c9a20',
+                  'Still sized for your phone'
+                )}
+          </p>
+        ) : null}
         <Button type="button" variant="outline" size="xs" className="ml-auto" onClick={reveal}>
           <SquareArrowOutUpRight className="size-3" />
           {t('dashboardPopout.terminal.focusWorktree', 'Open worktree')}

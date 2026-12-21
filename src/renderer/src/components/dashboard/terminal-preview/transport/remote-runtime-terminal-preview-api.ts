@@ -11,6 +11,7 @@ import type {
   TerminalPreviewDataPayload,
   TerminalPreviewReplayChunk
 } from '../../../../../../shared/terminal/replay/terminal-preview'
+import { createPreviewSizeHolder, notifyPreviewPhoneHold } from './preview-size-holder'
 
 type TerminalPreviewApi = typeof window.api.terminalPreview
 
@@ -39,10 +40,16 @@ type PreviewSession = {
   /** Transport credit per emitted chunk, returned in order as the preview parses them. */
   credits: (() => void)[]
   grid: { cols: number; rows: number } | null
+  sizeHolder: ReturnType<typeof createPreviewSizeHolder>
 }
 
 const sessions = new Map<string, PreviewSession>()
 const listeners = new Set<(payload: TerminalPreviewDataPayload) => void>()
+
+/** Whether a phone holds this preview's size; null for local previews, which report no holder. */
+export function remotePreviewPhoneHold(ptyId: string): 'driving' | 'held' | null {
+  return sessions.get(ptyId)?.sizeHolder.phoneHold() ?? null
+}
 
 function emit(payload: TerminalPreviewDataPayload): void {
   for (const listener of listeners) {
@@ -131,6 +138,7 @@ function closeSession(ptyId: string, session: PreviewSession): void {
   session.stream = null
   if (sessions.get(ptyId) === session) {
     sessions.delete(ptyId)
+    notifyPreviewPhoneHold()
   }
 }
 
@@ -143,7 +151,8 @@ function openSession(ptyId: string, environmentId: string, handle: string) {
     gate: [],
     snapshotSeq: undefined,
     credits: [],
-    grid: null
+    grid: null,
+    sizeHolder: createPreviewSizeHolder(() => session.stream)
   }
   sessions.set(ptyId, session)
   let initialized = false
@@ -204,10 +213,12 @@ function openSession(ptyId: string, environmentId: string, handle: string) {
             }
           },
           onFitOverrideChanged: (event) => {
+            session.sizeHolder.fitChanged(event.mode)
             if (event.cols !== session.grid?.cols || event.rows !== session.grid?.rows) {
               emit({ type: 'resync', ptyId })
             }
           },
+          onDriverChanged: (driver) => session.sizeHolder.driverChanged(driver.kind),
           onEnd: markEnded,
           onError: markEnded,
           onTransportClose: () => {
@@ -216,6 +227,7 @@ function openSession(ptyId: string, environmentId: string, handle: string) {
               sessions.delete(ptyId)
             }
             session.stream = null
+            notifyPreviewPhoneHold()
             releaseCredits(session)
             finish(UNAVAILABLE)
             if (initialized && !session.closed) {
@@ -299,11 +311,9 @@ export const remoteRuntimeTerminalPreviewApi: TerminalPreviewApi = {
     return openSession(ptyId, parts.environmentId, parts.handle)
   },
   input: (ptyId, data) => Promise.resolve(sessions.get(ptyId)?.stream?.sendInput(data) ?? false),
-  fit: (ptyId, cols, rows) => {
-    // Why: the host answers the claim with a fit-override event, which triggers the resync repaint.
-    const claimed = sessions.get(ptyId)?.stream?.claimViewport(cols, rows) ?? false
-    return Promise.resolve(claimed ? { cols, rows } : null)
-  },
+  // Why: the host answers the claim with a fit-override event, which triggers the resync repaint.
+  fit: (ptyId, cols, rows) =>
+    Promise.resolve(sessions.get(ptyId)?.sizeHolder.fit({ cols, rows }) ?? null),
   // Why in order: the preview acknowledges chunks as xterm parses them, which is emit order.
   ack: (ptyId) => {
     sessions.get(ptyId)?.credits.shift()?.()
