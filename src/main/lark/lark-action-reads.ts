@@ -10,12 +10,14 @@ import {
   resolveBotLarkClient,
   type LarkActionHost
 } from './lark-action-context'
+import { handleLarkReadDownload } from './lark-action-read-download'
 import {
   formatLarkChatRef,
   formatLarkMessageRef,
   mapLarkActionError,
   type ParsedLarkRef
 } from './lark-action-refs'
+import { canIncludeLarkMessageAttachments, listLarkMessageAttachments } from './lark-attachments'
 import { isLarkAuthError, isLarkPermissionPendingError, LarkApiError } from './lark-http-transport'
 import { extractLarkCardText, formatLarkListedMessage } from './lark-message-text'
 import { lookupLarkSentReply } from './lark-topic-history'
@@ -63,9 +65,13 @@ export async function handleLarkRead(
     return { ok: false, refusal: 'not_connected', message: resolved.error }
   }
   const { client, botOpenId } = resolved
+  const { ownerOpenId } = resolved.app
   let resolvedThreadId =
     dest.kind === 'thread' ? dest.threadId : dest.kind === 'message' ? dest.threadId : undefined
   try {
+    if (args.download) {
+      return await handleLarkReadDownload(client, ownerOpenId, dest, label, args.download, context)
+    }
     if (dest.kind === 'message' && !resolvedThreadId) {
       const fetched = await getLarkMessage(client, dest.messageId)
       if (!fetched) {
@@ -160,6 +166,25 @@ export async function handleLarkRead(
         extractLarkCardText(effectiveMsg.bodyContent) === '[card]'
           ? lookupLarkSentReply(msg.messageId)
           : undefined
+      const rawFiles = listLarkMessageAttachments(
+        effectiveMsg.msgType,
+        effectiveMsg.bodyContent ?? ''
+      ).filter((entry) => entry.kind !== 'unsupported' && entry.key)
+      const files =
+        rawFiles.length > 0 &&
+        canIncludeLarkMessageAttachments(effectiveMsg, {
+          bot: context.bot,
+          appId: dest.appId,
+          ownerOpenId,
+          chatId,
+          isGroup: true
+        })
+          ? rawFiles.map((entry) => ({
+              id: entry.key,
+              name: entry.name,
+              ...(entry.mimeType ? { type: entry.mimeType } : {})
+            }))
+          : []
       return {
         ref: formatLarkMessageRef(dest.appId, chatId, msg.messageId, threadId),
         label: msg.messageId,
@@ -172,6 +197,7 @@ export async function handleLarkRead(
             mentionNames: seen,
             placeholder: true
           }) ?? `[${msg.msgType}]`,
+        ...(files.length > 0 ? { files } : {}),
         at: Number.isFinite(at) ? at : 0
       }
     })
