@@ -74,16 +74,44 @@ async function entryKind(
   return null
 }
 
-// The scan lists linked project folders, so resume looks in them too. Like the scan, it skips a
-// linked folder it can't read, so a dead link never stops the lookup in other folders or accounts.
-async function isLinkedBucket(path: string, options: ProbeOptions): Promise<boolean> {
+type LinkedLookup = { path: string | null; error?: unknown }
+
+// The scan lists linked project folders, so resume looks in them too. Reads on a link's target share
+// the link probes' cap and 5s deadline. A folder it can't read never stops the lookup; its error is
+// kept, so a strict caller that finds the transcript nowhere else learns it may be there.
+async function findInLinkedBucket(
+  bucketDir: string,
+  fileName: string,
+  options: ProbeOptions
+): Promise<LinkedLookup> {
   options.assertCurrent?.()
-  const { resolveLinkedSessionFolder } =
+  const { callLinkedTarget, resolveLinkedSessionFolder } =
     await import('../../ai-vault/discovery/session-root-child-links')
-  const linked = await resolveLinkedSessionFolder(path, options.signal)
+  const linked = await resolveLinkedSessionFolder(bucketDir, options.signal)
   options.signal?.throwIfAborted()
   options.assertCurrent?.()
-  return linked.kind === 'folder'
+  if (linked.kind !== 'folder') {
+    return linked.kind === 'unreadable' ? { path: null, error: linked.error } : { path: null }
+  }
+  const candidate = joinClaudeProjectsPath(bucketDir, fileName)
+  let info
+  try {
+    info = await callLinkedTarget(candidate, () => lstat(candidate), options.signal)
+  } catch (error) {
+    options.signal?.throwIfAborted()
+    return isMissingTranscriptPathError(error) ? { path: null } : { path: null, error }
+  }
+  options.signal?.throwIfAborted()
+  options.assertCurrent?.()
+  return { path: info.isFile() ? candidate : null }
+}
+
+// A miss after a linked folder could not be read is not proof of absence for a strict caller.
+function linkedLookupResult(lookup: LinkedLookup, options: ProbeOptions): string | null {
+  if (lookup.path === null && options.strictErrors && lookup.error !== undefined) {
+    throw lookup.error
+  }
+  return lookup.path
 }
 
 function addBuckets(target: Set<string>, buckets: Iterable<string>): void {
@@ -133,27 +161,39 @@ export async function findClaudeCwdSessionFile(
   sessionId: string,
   options: ProbeOptions & { cwd?: string; cwdBucketOnly?: boolean }
 ): Promise<string | null> {
+  return linkedLookupResult(await findInCwdBuckets(projectsDir, sessionId, options), options)
+}
+
+async function findInCwdBuckets(
+  projectsDir: string,
+  sessionId: string,
+  options: ProbeOptions & { cwd?: string; cwdBucketOnly?: boolean }
+): Promise<LinkedLookup> {
   if (!isSafeClaudeSessionId(sessionId) || !options.cwd?.trim()) {
-    return null
+    return { path: null }
   }
   const fileName = `${sessionId}.jsonl`
   const preferred = await claudeCwdBuckets(options.cwd, projectsDir, Boolean(options.cwdBucketOnly))
   const hintOptions = { ...options, hint: true }
   const linkOptions = { signal: options.signal, assertCurrent: options.assertCurrent }
+  let error: unknown
   for (const bucket of preferred) {
     const bucketDir = joinClaudeProjectsPath(projectsDir, bucket)
     const kind = await entryKind(bucketDir, hintOptions)
-    const linked = kind === 'link' && (await isLinkedBucket(bucketDir, linkOptions))
-    // Like the fallback pass, a linked folder is read without strictErrors.
-    const fileOptions = linked ? linkOptions : hintOptions
-    if (
-      (kind === 'directory' || linked) &&
-      (await entryKind(joinClaudeProjectsPath(bucketDir, fileName), fileOptions)) === 'file'
+    if (kind === 'link') {
+      const linked = await findInLinkedBucket(bucketDir, fileName, linkOptions)
+      if (linked.path) {
+        return linked
+      }
+      error ??= linked.error
+    } else if (
+      kind === 'directory' &&
+      (await entryKind(joinClaudeProjectsPath(bucketDir, fileName), hintOptions)) === 'file'
     ) {
-      return joinClaudeProjectsPath(bucketDir, fileName)
+      return { path: joinClaudeProjectsPath(bucketDir, fileName) }
     }
   }
-  return null
+  return { path: null, error }
 }
 
 /**
@@ -168,9 +208,9 @@ export async function findClaudeSessionFile(
   if (!isSafeClaudeSessionId(sessionId)) {
     return null
   }
-  const cwdHit = await findClaudeCwdSessionFile(projectsDir, sessionId, options)
-  if (cwdHit || options.cwdBucketOnly) {
-    return cwdHit
+  const cwdLookup = await findInCwdBuckets(projectsDir, sessionId, options)
+  if (cwdLookup.path || options.cwdBucketOnly) {
+    return linkedLookupResult(cwdLookup, options)
   }
   const fileName = `${sessionId}.jsonl`
 
@@ -202,23 +242,17 @@ export async function findClaudeSessionFile(
       return candidate
     }
   }
-  // All links at once, so stalled ones share one bounded wait. Read without strictErrors, so one
-  // unreadable link never fails the lookup.
+  // All links at once, so stalled ones share one bounded wait.
   const linkOptions = { signal: options.signal, assertCurrent: options.assertCurrent }
-  const linkedCandidates = await Promise.all(
-    linkedBuckets.map(async (bucketDir) => {
-      const candidate = join(bucketDir, fileName)
-      return (await isLinkedBucket(bucketDir, linkOptions)) &&
-        (await entryKind(candidate, linkOptions)) === 'file'
-        ? candidate
-        : null
-    })
+  const linked = await Promise.all(
+    linkedBuckets.map((bucketDir) => findInLinkedBucket(bucketDir, fileName, linkOptions))
   )
-  const linkedCandidate = linkedCandidates.find((candidate) => candidate !== null)
-  if (linkedCandidate) {
-    return linkedCandidate
+  const hit = linked.find((lookup) => lookup.path !== null)
+  if (hit) {
+    return hit.path
   }
   // A listing with no project folders probes nothing, so check cancellation before reporting a miss.
   options.signal?.throwIfAborted()
-  return null
+  const error = cwdLookup.error ?? linked.find((lookup) => lookup.error !== undefined)?.error
+  return linkedLookupResult({ path: null, error }, options)
 }

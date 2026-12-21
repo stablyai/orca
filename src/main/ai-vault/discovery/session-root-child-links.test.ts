@@ -119,4 +119,20 @@ describe('resolveLinkedSessionFolder', () => {
 
     expect(deadMount.inFlight).toBe(0)
   })
+
+  it('does not start a queued call while another call is past its deadline', async () => {
+    vi.useFakeTimers()
+    void resolveLinkedSessionFolder(`${DEAD_LINK}a`)
+    await vi.advanceTimersByTimeAsync(1_000)
+    void resolveLinkedSessionFolder(`${DEAD_LINK}b`)
+    await vi.advanceTimersByTimeAsync(3_000)
+    void resolveLinkedSessionFolder(`${DEAD_LINK}c`)
+    await vi.advanceTimersByTimeAsync(1_500)
+
+    // b answers while a is stuck past its deadline; c, queued 1.5s ago, must not start.
+    deadMount.release[1]()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(deadMount.inFlight).toBe(1)
+  })
 })

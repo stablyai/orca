@@ -9,16 +9,21 @@ const stalled = vi.hoisted(() => {
   return { releases }
 })
 
-// Links whose name starts with `offline-` sit on a network mount that never answers, and
-// transcripts in a folder whose name ends in `-denied` can't be read.
+// Links whose name starts with `offline-` sit on a network mount that never answers. Transcripts in
+// a folder whose name ends in `-denied` can't be read, and in one ending in `-hung` never answer.
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
+  const folder = (path: string): string => (path.endsWith('.jsonl') ? basename(dirname(path)) : '')
   return {
     ...actual,
     lstat: vi.fn((path: string) =>
-      basename(dirname(path)).endsWith('-denied') && path.endsWith('.jsonl')
+      folder(path).endsWith('-denied')
         ? Promise.reject(Object.assign(new Error('denied'), { code: 'EACCES' }))
-        : actual.lstat(path)
+        : folder(path).endsWith('-hung')
+          ? new Promise<never>((_resolve, reject) => {
+              stalled.releases.push(() => reject(Object.assign(new Error('gone'), { code: 'EIO' })))
+            })
+          : actual.lstat(path)
     ),
     realpath: vi.fn((path: string) =>
       basename(path).startsWith('offline-')
@@ -143,6 +148,43 @@ describe('resuming a Claude session from a project folder linked into the projec
       settled = true
     })
     while (stalled.releases.length < 2) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    expect(settled).toBe(true)
+    await expect(pending).resolves.toBeNull()
+  })
+
+  it('tells a strict caller that finds nothing when a linked folder did not answer', async () => {
+    const projectsDir = await projectsWithOfflineLinks()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const outcome = expect(
+      findClaudeSessionFile(projectsDir, sessionId, { strictErrors: true })
+    ).rejects.toMatchObject({ code: 'ETIMEDOUT' })
+    while (stalled.releases.length < 2) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    await outcome
+  })
+
+  it('gives up on a transcript read in a linked folder that stops answering', async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'orca-claude-linked-resume-')))
+    const projectsDir = join(root, '.claude', 'projects')
+    const store = join(root, 'nas', 'shared-project-hung')
+    await mkdir(projectsDir, { recursive: true })
+    await mkdir(store, { recursive: true })
+    await symlink(store, join(projectsDir, '-Users-ada-shared-project-hung'), dirLinkType)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    let settled = false
+    const pending = findClaudeSessionFile(projectsDir, sessionId, {}).finally(() => {
+      settled = true
+    })
+    while (stalled.releases.length < 1) {
       await new Promise((resolve) => setImmediate(resolve))
     }
 

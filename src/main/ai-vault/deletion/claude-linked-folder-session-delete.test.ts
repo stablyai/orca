@@ -25,6 +25,8 @@ describe('deleting a Claude session from a project folder linked into the projec
     await mkdir(projectsDir, { recursive: true })
     await mkdir(store, { recursive: true })
     await writeFile(join(store, `${sessionId}.jsonl`), '{}\n')
+    await mkdir(join(store, sessionId, 'subagents'), { recursive: true })
+    await writeFile(join(store, sessionId, 'subagents', 'agent-1.jsonl'), '{}\n')
     await writeFile(join(store, 'other-session.jsonl'), '{}\n')
     // Junctions need no admin rights on Windows.
     await symlink(
@@ -46,11 +48,41 @@ describe('deleting a Claude session from a project folder linked into the projec
 
     expect(result).toEqual({ outcome: 'deleted' })
     expect(existsSync(join(store, `${sessionId}.jsonl`))).toBe(false)
+    expect(existsSync(join(store, sessionId))).toBe(false)
     expect((await lstat(join(projectsDir, '-Users-ada-shared-project'))).isSymbolicLink()).toBe(
       true
     )
     expect(
       await readFile(join(projectsDir, '-Users-ada-shared-project', 'other-session.jsonl'), 'utf8')
     ).toBe('{}\n')
+  })
+
+  it('keeps a same-named folder in the linked folder when there is no transcript beside it', async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'orca-claude-linked-delete-')))
+    const projectsDir = join(root, '.claude', 'projects')
+    const store = join(root, 'nas', 'shared-project')
+    const name = 'build'
+    await mkdir(projectsDir, { recursive: true })
+    await mkdir(join(store, name), { recursive: true })
+    await writeFile(join(store, name, 'keep.txt'), 'keep\n')
+    await symlink(
+      store,
+      join(projectsDir, '-Users-ada-shared-project'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+
+    const result = await deleteAiVaultSessionFile(
+      {
+        agent: 'claude',
+        sessionId: name,
+        filePath: join(projectsDir, '-Users-ada-shared-project', `${name}.jsonl`),
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        rootOptions: { claudeProjectsDir: projectsDir }
+      },
+      removeAiVaultSessionPathPermanently
+    )
+
+    expect(result).toEqual({ outcome: 'deleted' })
+    expect(await readFile(join(store, name, 'keep.txt'), 'utf8')).toBe('keep\n')
   })
 })

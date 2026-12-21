@@ -1,19 +1,25 @@
 import type { Dirent } from 'node:fs'
 import { lstat, readdir, readlink, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { sharedPromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { needsWslHostResolution } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { isMissingTranscriptPathError } from './session-path-absence'
+import {
+  callLinkedTarget,
+  callTarget,
+  hasStalledTargetCall,
+  LINKED_SESSION_FOLDER_TIMEOUT_MS,
+  timedOut,
+  unansweredError,
+  waitBounded
+} from './linked-target-calls'
+
+export { callLinkedTarget } from './linked-target-calls'
 
 // Claude project folders can be directory links directly under a session root (a NAS share, a
 // synced folder). Links deeper in the tree are not followed, and a link to a file lists nothing.
 // Callers import this module on use so workers that share the scanner's startup chunk stay within
 // their size budgets.
-
-// Keeps an unreachable network mount from stalling a scan. The filesystem call itself cannot be
-// cancelled and may keep running after callers stop waiting.
-const LINKED_SESSION_FOLDER_TIMEOUT_MS = 5_000
 
 export type LinkedSessionFolder =
   | { kind: 'folder'; target: string }
@@ -23,50 +29,6 @@ export type LinkedSessionFolder =
 // Callers for the same link share one probe instead of starting another filesystem call. Keyed by
 // the link's own text, so a link replaced while its old target hangs gets a fresh probe.
 const pendingProbes = new Map<string, { probe: Promise<LinkedSessionFolder>; startedAt: number }>()
-
-// A call on a dead mount holds one of libuv's threadpool threads (4 by default) until the mount
-// answers, and every async fs, zlib, crypto and DNS call in the process shares that pool. So at most
-// this many calls on link targets run at once per process. The rest queue, and each caller is still
-// bounded by its own deadline. Two, not one, so one dead mount leaves a slot for healthy links.
-const MAX_TARGET_CALLS = 2
-let targetCalls = 0
-const queuedTargetCalls: { run: () => void; drop: () => void; queuedAt: number }[] = []
-
-function callTarget<T>(call: () => Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const run = (): void => {
-      targetCalls++
-      void call()
-        .then(resolve, reject)
-        .finally(() => {
-          targetCalls--
-          startNextTargetCall()
-        })
-    }
-    if (targetCalls < MAX_TARGET_CALLS) {
-      run()
-    } else {
-      const drop = (): void =>
-        reject(
-          Object.assign(new Error('Linked folder call expired in the queue'), { code: 'ETIMEDOUT' })
-        )
-      queuedTargetCalls.push({ run, drop, queuedAt: performance.now() })
-    }
-  })
-}
-
-// A queued call whose callers stopped waiting is dropped, not started late on a mount that may still
-// be dead.
-function startNextTargetCall(): void {
-  const expired = performance.now() - LINKED_SESSION_FOLDER_TIMEOUT_MS
-  for (let next = queuedTargetCalls.shift(); next; next = queuedTargetCalls.shift()) {
-    if (next.queuedAt > expired) {
-      next.run()
-      return
-    }
-    next.drop()
-  }
-}
 
 /** Real path `linkPath` points at; dangling links are skipped. */
 export async function resolveLinkedSessionFolder(
@@ -88,9 +50,9 @@ export async function resolveLinkedSessionFolder(
   }
   let pending = pendingProbes.get(key)
   if (!pending) {
-    // A probe past its deadline still holds a threadpool thread. Starting more while it hangs would
+    // A call past its deadline still holds a threadpool thread. Starting more while it hangs would
     // let links on the same dead mount take the threads every other filesystem call needs.
-    if (hasStalledProbe()) {
+    if (hasStalledTargetCall()) {
       return {
         kind: 'unreadable',
         error: unansweredError(
@@ -119,16 +81,6 @@ export async function resolveLinkedSessionFolder(
   }
 }
 
-function hasStalledProbe(): boolean {
-  const deadline = performance.now() - LINKED_SESSION_FOLDER_TIMEOUT_MS
-  for (const { startedAt } of pendingProbes.values()) {
-    if (startedAt <= deadline) {
-      return true
-    }
-  }
-  return false
-}
-
 async function probeLinkedFolder(linkPath: string): Promise<LinkedSessionFolder> {
   try {
     // One call on the target: a link to a file fails its listing with ENOTDIR, which reads as absent.
@@ -136,26 +88,6 @@ async function probeLinkedFolder(linkPath: string): Promise<LinkedSessionFolder>
   } catch (error) {
     return isMissingTranscriptPathError(error) ? { kind: 'skip' } : { kind: 'unreadable', error }
   }
-}
-
-function waitBounded<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  signal?: AbortSignal,
-  createTimeoutError?: () => Error
-): Promise<T> {
-  return sharedPromiseSettlementWaiters(promise).wait({ signal, timeoutMs, createTimeoutError })
-}
-
-function timedOut(linkPath: string): Error {
-  return unansweredError(
-    linkPath,
-    `did not respond within ${LINKED_SESSION_FOLDER_TIMEOUT_MS / 1000}s`
-  )
-}
-
-function unansweredError(linkPath: string, reason: string): Error {
-  return Object.assign(new Error(`Linked folder ${linkPath} ${reason}`), { code: 'ETIMEDOUT' })
 }
 
 function cached<K, T>(cache: Map<K, T>, key: K, create: () => T): T {
@@ -362,10 +294,7 @@ async function isInsideRootLinkedFolder(root: string, candidate: string): Promis
       return false
     }
     // A deeper link inside the target could point anywhere, so the real path must agree.
-    const real = await waitBounded(
-      callTarget(() => realpath(resolvedCandidate)),
-      LINKED_SESSION_FOLDER_TIMEOUT_MS
-    )
+    const real = await callLinkedTarget(resolvedCandidate, () => realpath(resolvedCandidate))
     // Case-sensitive, since both come from realpath: Windows path comparison ignores case, which
     // would admit a case-variant sibling of the target in a case-sensitive folder.
     return real.startsWith(linked.target.endsWith(sep) ? linked.target : linked.target + sep)

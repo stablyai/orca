@@ -247,6 +247,12 @@ async function inspectLocalRemoval(
       if (!(await isInsideLinkedSessionFolder(removal.roots, removal.path))) {
         return 'path-outside-known-roots'
       }
+      // A linked folder can hold more than Claude's files, so a directory there is only removed
+      // beside the session transcript it belongs to.
+      const transcript = await lstat(`${removal.path}.jsonl`).catch(() => null)
+      if (removal.kind === 'directory' && !transcript?.isFile()) {
+        return 'missing'
+      }
     }
   }
 
