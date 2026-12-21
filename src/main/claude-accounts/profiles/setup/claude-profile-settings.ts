@@ -233,7 +233,7 @@ export function syncClaudeProfileSettings(
   }
   const digests = digestSettings(defaults)
   // While deferred, track the last copy, not the personal value still waiting to land.
-  if (skipManagedHooks && managedStatusLine) {
+  if (skipManagedHooks && (managedStatusLine || pending)) {
     digests.statusLine = deferredPrefix + copiedDigest
   }
   let outcome: ClaudeProfileSurfaceOutcome | undefined

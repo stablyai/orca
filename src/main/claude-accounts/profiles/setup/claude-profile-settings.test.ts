@@ -427,6 +427,22 @@ it('updates a previously copied status line when deferred sync resumes', () => {
   expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toEqual(latest)
 })
 
+it('keeps the copied status line digest while the personal one is removed during deferral', () => {
+  const source = join(dir, 'personal.json')
+  const target = join(dir, 'account.json')
+  const record = join(dir, 'settings-sync.json')
+  const latest = command('/home/other/.orca/agent-hooks/claude-statusline.sh')
+  writeFileSync(source, JSON.stringify({ statusLine }))
+  syncClaudeProfileSettings(source, target, record)
+  writeFileSync(source, JSON.stringify({ statusLine: latest }))
+  syncClaudeProfileSettings(source, target, record, 'defer')
+  writeFileSync(source, JSON.stringify({}))
+  syncClaudeProfileSettings(source, target, record, 'defer')
+  writeFileSync(source, JSON.stringify({ statusLine: latest }))
+  syncClaudeProfileSettings(source, target, record, 'resume')
+  expect(JSON.parse(readFileSync(target, 'utf8')).statusLine).toEqual(latest)
+})
+
 it.each([undefined, command('account')])(
   'resumes the latest managed status line with account slot %j',
   (own) => {
