@@ -45,18 +45,21 @@ function hasSaveFilePicker(scope: object): scope is { showSaveFilePicker: SaveFi
 }
 
 async function openBrowserDownload(name: string): Promise<BrowserDownload | null> {
-  if (hasSaveFilePicker(globalThis)) {
-    try {
-      const handle = await globalThis.showSaveFilePicker({ suggestedName: name })
-      return { kind: 'stream', name: handle.name, writable: await handle.createWritable() }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        return null
-      }
-      // The picker needs a recent user gesture, which a slow host round trip can outlive.
-    }
+  if (!hasSaveFilePicker(globalThis)) {
+    return { kind: 'blob', name, parts: [] }
   }
-  return { kind: 'blob', name, parts: [] }
+  let handle: Awaited<ReturnType<SaveFilePicker>>
+  try {
+    handle = await globalThis.showSaveFilePicker({ suggestedName: name })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      return null
+    }
+    // The picker needs a recent user gesture, which a slow host round trip can outlive.
+    return { kind: 'blob', name, parts: [] }
+  }
+  // Once a destination is picked, failing to open it must surface rather than save elsewhere.
+  return { kind: 'stream', name: handle.name, writable: await handle.createWritable() }
 }
 
 /** Saves through the File System Access picker where the browser has one, else as a plain download. */

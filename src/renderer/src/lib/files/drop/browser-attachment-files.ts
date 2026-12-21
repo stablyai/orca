@@ -4,6 +4,7 @@ import { createNonSecureContextUuid } from '../../../../../shared/identifiers/no
 const TOKEN_PREFIX = 'orca-browser-file:'
 
 const heldFiles = new Map<string, File>()
+const directoryFiles = new WeakSet<File>()
 
 export function holdBrowserAttachmentFiles(files: readonly File[]): string[] {
   return files.map((file) => {
@@ -26,4 +27,24 @@ export function releaseBrowserAttachmentFiles(paths: readonly string[]): void {
   for (const path of paths) {
     heldFiles.delete(path)
   }
+}
+
+/** Browsers hand a dropped folder over as an empty File; only the drop event's entries tell them apart. */
+export function filesFromBrowserDrop(dataTransfer: DataTransfer | null): File[] {
+  const files: File[] = []
+  for (const item of Array.from(dataTransfer?.items ?? [])) {
+    const file = item.kind === 'file' ? item.getAsFile() : null
+    if (!file) {
+      continue
+    }
+    if (item.webkitGetAsEntry?.()?.isDirectory) {
+      directoryFiles.add(file)
+    }
+    files.push(file)
+  }
+  return files
+}
+
+export function isBrowserDirectoryFile(file: File): boolean {
+  return directoryFiles.has(file)
 }

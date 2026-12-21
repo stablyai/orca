@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
+import {
+  filesFromBrowserDrop,
+  holdBrowserAttachmentFiles
+} from '@/lib/files/drop/browser-attachment-files'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import { FILE_BYTES_WRITE_CHUNK_BYTES } from '../../../../../shared/file-write/file-bytes-write'
 import {
@@ -94,5 +97,24 @@ describe('web browser file upload', () => {
     expect(sources).toEqual([
       { sourcePath: '/home/user/secret.txt', status: 'skipped', reason: 'unsupported' }
     ])
+  })
+
+  it('skips a dropped folder and a name the host would split on its backslash', async () => {
+    const folder = new File([], 'photos')
+    const regular = new File([], 'empty.txt')
+    const drop = {
+      items: [
+        { kind: 'file', getAsFile: () => folder, webkitGetAsEntry: () => ({ isDirectory: true }) },
+        { kind: 'file', getAsFile: () => regular, webkitGetAsEntry: () => ({ isDirectory: false }) }
+      ]
+    } as unknown as DataTransfer
+    const [folderToken, regularToken] = holdBrowserAttachmentFiles(filesFromBrowserDrop(drop))
+    const [backslashToken] = holdBrowserAttachmentFiles([new File(['x'], 'a\\b.txt')])
+
+    const { sources } = await stageBrowserFilesForRuntimeUpload({
+      sourcePaths: [folderToken, regularToken, backslashToken]
+    })
+
+    expect(sources.map((source) => source.status)).toEqual(['skipped', 'staged', 'skipped'])
   })
 })

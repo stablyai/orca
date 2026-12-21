@@ -12,6 +12,7 @@ import {
 import { prepareOsFileDropPaths } from './os-file-drop-preparation'
 import { hasOsFileDragTypes } from './os-file-drop-cancellation-guard'
 import {
+  filesFromBrowserDrop,
   holdBrowserAttachmentFiles,
   releaseBrowserAttachmentFiles
 } from './browser-attachment-files'
@@ -189,7 +190,10 @@ export function useOsFileDropOwner<Destination = undefined>(
         if (!getPathForFile) {
           queueDelivery(
             currentOptions.acceptsBrowserFiles
-              ? { paths: holdBrowserAttachmentFiles(files), failures: [] }
+              ? {
+                  paths: holdBrowserAttachmentFiles(filesFromBrowserDrop(event.dataTransfer)),
+                  failures: []
+                }
               : rejectedDrop('unresolved-paths', files.length)
           )
           return

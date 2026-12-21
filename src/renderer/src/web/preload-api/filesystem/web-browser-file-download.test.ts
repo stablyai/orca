@@ -82,4 +82,17 @@ describe('web download methods', () => {
 
     expect(result).toEqual({ canceled: true })
   })
+
+  it('fails instead of saving elsewhere when the picked file cannot be opened', async () => {
+    vi.stubGlobal('showSaveFilePicker', async () => ({
+      name: 'renamed.pdf',
+      createWritable: async () => {
+        throw new DOMException('read-only folder', 'NotAllowedError')
+      }
+    }))
+
+    await expect(
+      createWebDownloadMethods().startDownloadedFile({ suggestedName: 'report.pdf' })
+    ).rejects.toThrow('read-only folder')
+  })
 })

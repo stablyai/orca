@@ -1,6 +1,7 @@
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import {
   isBrowserAttachmentFileToken,
+  isBrowserDirectoryFile,
   readBrowserAttachmentFile
 } from '@/lib/files/drop/browser-attachment-files'
 import { FILE_BYTES_WRITE_CHUNK_BYTES } from '../../../../../shared/file-write/file-bytes-write'
@@ -25,6 +26,10 @@ export function stageBrowserFilesForRuntimeUpload(args: {
       const file = readBrowserAttachmentFile(sourcePath)
       if (!file) {
         return { sourcePath, status: 'skipped', reason: 'missing' }
+      }
+      // Folder contents are not readable from a plain drop, and a backslash would become a path separator on the host.
+      if (isBrowserDirectoryFile(file) || file.name.includes('\\')) {
+        return { sourcePath, status: 'skipped', reason: 'unsupported' }
       }
       return {
         sourcePath,
