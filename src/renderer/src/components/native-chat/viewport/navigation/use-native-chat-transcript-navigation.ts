@@ -17,6 +17,7 @@ import {
   nativeChatSlotKeyAt
 } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import { nativeChatMailItemId } from './native-chat-mail-item'
 import { nativeChatRailJumpStep, useNativeChatHistoryJump } from './use-native-chat-history-jump'
 import { useNativeChatRailJumpLanding } from './use-native-chat-rail-jump-landing'
 import { useNativeChatBotLinkJump } from './use-native-chat-bot-link-jump'
@@ -103,17 +104,22 @@ export function useNativeChatNavigation({
   const historyJump = useNativeChatHistoryJump({
     step: (target) => {
       if (target.kind === 'item') {
-        const pending = journalItems?.find((item) => item.itemId === target.id)?.body
+        const id = target.mail ? nativeChatMailItemId(journalItems, target.id) : target.id
+        if (id === null) {
+          holdHistory()
+          return 'page'
+        }
+        const pending = journalItems?.find((item) => item.itemId === id)?.body
         if (
           (pending?.kind === 'approval' || pending?.kind === 'question') &&
           pending.resolution.state === 'pending'
         ) {
           return 'landed'
         }
-        const index = nativeChatSlotIndexOf(slots, target.id)
+        const index = nativeChatSlotIndexOf(slots, id)
         const waiting =
           index < 0 && target.offset !== undefined
-            ? waitingRowOf(scrollRef.current, waitingSlots, target.id)
+            ? waitingRowOf(scrollRef.current, waitingSlots, id)
             : null
         if (waiting) {
           readerLeavesEnd()
@@ -124,7 +130,7 @@ export function useNativeChatNavigation({
         if (
           index < 0 &&
           target.offset !== undefined &&
-          conversation.some((message) => message.id === target.id)
+          conversation.some((message) => message.id === id)
         ) {
           return 'stop'
         }
@@ -144,7 +150,7 @@ export function useNativeChatNavigation({
         }
         issue({
           kind: 'rail',
-          messageId: target.id,
+          messageId: id,
           requestId: nextRequestId(),
           fromLink: true,
           offset: target.offset

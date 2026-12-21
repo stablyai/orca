@@ -12,6 +12,7 @@ import {
 } from './activate-ai-vault-structured-session'
 import { defaultDeps } from './open-existing-structured-session'
 import { focusTerminal, showLookupFailure } from './open-located-agent-message-sender'
+import { targetChatMail } from './bot-link-item-target'
 import { orcaChatLinkHost } from './orca-chat-link-host'
 import { pairedServerTerminalFeedback, terminalEnvironmentId } from './paired-server-open'
 
@@ -73,6 +74,9 @@ async function openOn(
         retry
       }
     )
+    if (result.kind === 'opened' && link.message) {
+      targetChatMail(result.target.sessionId, link.message)
+    }
     if (result.kind === 'terminal') {
       const terminal: Parameters<typeof focusTerminal>[2] = {
         lookupFailure: (failure) => showLookupFailure(failure, undefined)

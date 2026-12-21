@@ -43,13 +43,14 @@ export function useNativeChatBotLinkJump({
   useEffect(() => {
     if (linkTarget) {
       beginNavigation()
-      const itemId = linkTarget.itemId
-      if (itemId === undefined) {
+      const { itemId, mailId } = linkTarget
+      const id = mailId ?? itemId
+      if (id === undefined) {
         consumeBotLinkItem(linkTarget)
         scrollToBottom()
         return
       }
-      startHistoryJump({ kind: 'item', id: itemId }, (result) => {
+      startHistoryJump({ kind: 'item', id, mail: mailId !== undefined }, (result) => {
         if (useBotLinkItemTarget.getState().target !== linkTarget) {
           return
         }
