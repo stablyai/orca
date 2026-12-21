@@ -5,6 +5,8 @@ export const orcaRunnerOptions = z.strictObject({
   /** Holds one record per session. */
   stateDir: z.string().refine(isAbsolute, 'stateDir must be absolute'),
   cliPath: z.string().min(1).optional(),
+  /** The Quibo app's userData folder, passed to the CLI as ORCA_USER_DATA_PATH. */
+  userDataPath: z.string().refine(isAbsolute, 'userDataPath must be absolute').optional(),
   agent: z
     .string()
     .regex(/^[a-z0-9][a-z0-9-]*$/)

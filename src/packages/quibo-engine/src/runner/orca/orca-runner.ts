@@ -10,7 +10,7 @@ import {
 import { cleanupSession } from './cleanup-session'
 import { writeDefinitions } from './definition-files'
 import { pushBranch } from './git-workspace'
-import { createOrcaCli, defaultOrcaCli, type Exec } from './orca-cli'
+import { createOrcaCli, defaultOrcaCli, defaultQuiboUserDataPath, type Exec } from './orca-cli'
 import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
 import { inspect, probeTerminal } from './session-inspection'
@@ -32,7 +32,11 @@ export function createOrcaRunnerWith(
     return {
       options,
       records: createSessionRecords(options.stateDir),
-      cli: createOrcaCli(options.cliPath ?? defaultOrcaCli(), exec)
+      cli: createOrcaCli(
+        options.cliPath ?? defaultOrcaCli(),
+        exec,
+        options.userDataPath || process.env.ORCA_USER_DATA_PATH || defaultQuiboUserDataPath()
+      )
     }
   }
 

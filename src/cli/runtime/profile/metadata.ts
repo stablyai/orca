@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import {
   findTransport,
   getRuntimeMetadataPath,
@@ -82,11 +82,23 @@ export function getDefaultUserDataPath(
 /** The packaged app's own default profile, ignoring any CLI override. */
 export function getPlatformUserDataPath(
   platform: NodeJS.Platform = process.platform,
-  homeDir = homedir()
+  homeDir = homedir(),
+  exists: (path: string) => boolean = existsSync
 ): string {
+  const appData = getPlatformAppDataPath(platform, homeDir)
+  const quibo = join(appData, QUIBO_USER_DATA_DIR_NAME)
+  const legacy = join(appData, LEGACY_ORCA_USER_DATA_DIR_NAME)
+  // Before #340 the app's userData was named after package `name`; keep finding it until Quibo has run.
+  return !exists(quibo) && exists(legacy) ? legacy : quibo
+}
+
+const QUIBO_USER_DATA_DIR_NAME = 'Quibo'
+const LEGACY_ORCA_USER_DATA_DIR_NAME = 'orca'
+
+/** Electron's appData base, which userData is named under by productName. */
+function getPlatformAppDataPath(platform: NodeJS.Platform, homeDir: string): string {
   if (platform === 'darwin') {
-    // Quibo: the packaged app's userData folder is named after productName (#340).
-    return join(homeDir, 'Library', 'Application Support', 'Quibo')
+    return join(homeDir, 'Library', 'Application Support')
   }
   if (platform === 'win32') {
     const appData = process.env.APPDATA
@@ -96,8 +108,7 @@ export function getPlatformUserDataPath(
         'APPDATA is not set, so the Quibo runtime metadata path cannot be resolved.'
       )
     }
-    return join(appData, 'orca')
+    return appData
   }
-  // Match Electron’s packaged userData path.
-  return join(process.env.XDG_CONFIG_HOME || join(homeDir, '.config'), 'orca')
+  return process.env.XDG_CONFIG_HOME || join(homeDir, '.config')
 }

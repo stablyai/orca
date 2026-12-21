@@ -76,6 +76,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('machine tokens', () => {
     await machines.setRunAgents(omar, mini.id, true)
     const runner = await createAuthenticator(context).authenticate(token)
     expect(runner?.kind).toBe('machine')
+    expect((await machines.setRunAgents(runner!, mini.id, true)).runAgents).toBe(true)
 
     for (const actor of [runner!, person('ada', 'admin')]) {
       await expect(machines.issueToken(actor, mini.id)).rejects.toMatchObject({ code: 'forbidden' })

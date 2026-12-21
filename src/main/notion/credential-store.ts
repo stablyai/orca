@@ -8,7 +8,11 @@ import {
   replaceCredentialMetadataFile
 } from '../credentials/credential-file-io'
 import { readCredentialFileProtection } from '../credentials/credential-file-protection'
-import { writeEncryptedCredential } from '../credentials/integration-credential-file'
+import {
+  CredentialDecryptionError,
+  writeEncryptedCredential
+} from '../credentials/integration-credential-file'
+import { rekeyLegacyOrcaCredential } from '../credentials/legacy-orca-safe-storage'
 import { createIntegrationStateFileCache } from '../credentials/integration-state-file-cache'
 import { createIntegrationTokenFileCache } from '../credentials/integration-token-file-cache'
 
@@ -109,6 +113,21 @@ export async function readNotionConnection(): Promise<{
 }
 
 /** Main-process only. Throws CredentialDecryptionError when the stored token cannot be unsealed. */
-export function readNotionToken(): Promise<string | null> {
-  return tokenFileCache.read(TOKEN_ID)
+export async function readNotionToken(): Promise<string | null> {
+  try {
+    return await tokenFileCache.read(TOKEN_ID)
+  } catch (error) {
+    // A token saved before #340 is sealed under the old app name's keychain key; re-seal it once.
+    if (!(error instanceof CredentialDecryptionError)) {
+      throw error
+    }
+    const rekeyed = await inCredentialFileOrder(`${getTokenPath()}.mutation`, () =>
+      rekeyLegacyOrcaCredential('Notion', getTokenPath())
+    )
+    if (!rekeyed) {
+      throw error
+    }
+    tokenFileCache.forget(TOKEN_ID)
+    return tokenFileCache.read(TOKEN_ID)
+  }
 }

@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
 
@@ -5,15 +8,16 @@ import { z } from 'zod'
 export type Exec = (
   program: string,
   args: string[],
-  cwd?: string
+  cwd?: string,
+  env?: Record<string, string>
 ) => Promise<{ code: number | null; stdout: string }>
 
-export const execProcess: Exec = async (program, args, cwd) => {
+export const execProcess: Exec = async (program, args, cwd, env) => {
   const result = await runProcess({
     program,
     args,
     cwd,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...env },
     timeoutMs: 120_000,
     maxOutputBytes: 8 * 1024 * 1024,
     killOnOutputLimit: true
@@ -24,6 +28,26 @@ export const execProcess: Exec = async (program, args, cwd) => {
 
 export function defaultOrcaCli(platform: NodeJS.Platform = process.platform): string {
   return platform === 'linux' ? 'orca-ide' : platform === 'win32' ? 'orca.cmd' : 'quibo'
+}
+
+/** The Quibo app's userData folder, which the CLI must be pointed at to find the running app. */
+export function defaultQuiboUserDataPath(
+  platform: NodeJS.Platform = process.platform,
+  homeDir = homedir(),
+  appDataEnv = process.env.APPDATA,
+  configHome = process.env.XDG_CONFIG_HOME,
+  exists: (path: string) => boolean = existsSync
+): string {
+  const appData =
+    platform === 'darwin'
+      ? join(homeDir, 'Library', 'Application Support')
+      : platform === 'win32'
+        ? (appDataEnv ?? join(homeDir, 'AppData', 'Roaming'))
+        : configHome || join(homeDir, '.config')
+  const quibo = join(appData, 'Quibo')
+  const legacy = join(appData, 'orca')
+  // Before #340 the app used the legacy folder; keep finding it until Quibo has run here.
+  return !exists(quibo) && exists(legacy) ? legacy : quibo
 }
 
 const envelope = z.object({
@@ -79,9 +103,10 @@ const worktreeCreate = z.object({ worktree: worktree.optional() })
 
 export type TerminalRow = z.infer<typeof terminalList>['terminals'][number]
 
-export function createOrcaCli(program: string, exec: Exec) {
+export function createOrcaCli(program: string, exec: Exec, userDataPath: string) {
+  const env = { ORCA_USER_DATA_PATH: userDataPath }
   async function call<T>(schema: z.ZodType<T>, args: string[]): Promise<T> {
-    const { code, stdout } = await exec(program, [...args, '--json'])
+    const { code, stdout } = await exec(program, [...args, '--json'], undefined, env)
     let reply: z.infer<typeof envelope>
     try {
       reply = envelope.parse(JSON.parse(stdout))

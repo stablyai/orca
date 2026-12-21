@@ -177,6 +177,17 @@ export function createMachineService(context: EngineContext): MachineService {
       const runAgents = parse(z.boolean(), on)
       return context.db.transaction(async (tx) => {
         const row = await findMachine(tx, machineId, true)
+        // Repeating the current state grants nothing, so the machine's own token may confirm it.
+        if (row.run_agents === runAgents && actor.machineId === machineId) {
+          return toMachine(row)
+        }
+        if (actor.kind === 'machine') {
+          // Turning off would make the service write a person's token where agents could read it.
+          throw new EngineError(
+            'forbidden',
+            'This token belongs to a machine that runs agents, so it cannot change Run agents. Use a token from a computer that does not run agents'
+          )
+        }
         assertAllowed(canManage(actor, row))
         assertAllowed(actor.kind === 'engine' || !['viewer', 'cloud-runner'].includes(actor.role))
         if (row.run_agents === runAgents) {

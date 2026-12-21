@@ -195,7 +195,8 @@ MacBook app closed. Use a **new, empty engine database** and a **sandbox reposit
 For each item that fails, note what you did, what you saw, and the last lines of the engine log.
 Check that the notes hold no token or password before you share them.
 
-To stop the mini from taking tickets, run `quibo-engine run-agents off MINI-NAME`. Once no run is
+To stop the mini from taking tickets, run `quibo-engine run-agents off MINI-NAME` from the MacBook.
+The mini's own token is refused while it runs agents. Once no run is
 active, the engine writes a **new** token to `engine.env`, so repeat the first line of step 1.4.
 
 For other problems, see [Common errors](ENGINE-SETUP.md#common-errors).
