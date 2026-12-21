@@ -17,6 +17,8 @@ type Dependencies = {
   finishDelayedSnapshot(ptyId: string, changed: boolean): void
   /** Main's attach of a surviving session, while in flight; it can restore the launch's agent. */
   pendingAttach(ptyId: string): Promise<unknown> | undefined
+  /** A scan found an agent in a shell's foreground with no launch of its own. */
+  onForegroundAgent?(ptyId: string, agent: TerminalAgent): void
 }
 
 const NATIVE_CLAUDE_VERSION_NAME = /^\d+\.\d+\.\d+$/
@@ -187,6 +189,9 @@ export class RuntimePtyForegroundAgent {
     }
     pty.foregroundAgent = agent
     this.deps.touchSnapshot(ptyId)
+    if (agent) {
+      this.deps.onForegroundAgent?.(ptyId, agent)
+    }
     return true
   }
 

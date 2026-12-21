@@ -2,6 +2,7 @@ import { BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import {
   isPerfNoticeOff,
   PERF_NOTICE_IDS,
@@ -136,10 +137,18 @@ export function registerSettingsHandlers(
       pendingRailSaves
     )
     if (hookResult) {
-      void import('../../agent-hooks/installation/agent-hook-enable-result').then(
-        async ({ sendSettingsHookResult }) =>
-          sendSettingsHookResult(sanitizedArgs, await hookResult)
-      )
+      void Promise.all([
+        import('../../agent-hooks/installation/agent-hook-enable-result'),
+        import('../../agent-hooks/installation/first-cli-launch-hook-notice'),
+        hookResult
+      ]).then(([{ sendSettingsHookResult }, { noteGlobalCliDefault }, failures]) => {
+        sendSettingsHookResult(sanitizedArgs, failures)
+        return noteGlobalCliDefault(store, before, result, failures, (notice) => {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, notice)
+          }
+        })
+      })
     }
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')

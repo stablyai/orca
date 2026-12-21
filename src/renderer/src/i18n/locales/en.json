@@ -36107,6 +36107,12 @@
     "syntaxErrorShort": "Syntax error",
     "fixThenRetry": "Fix the file, then try again.",
     "tryAgain": "Try again",
-    "copyPath": "Copy path"
+    "copyPath": "Copy path",
+    "noticeTitle": "Live agent status is on",
+    "noticeBody": "Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.",
+    "noticeSettingsLink": "Settings › Agents",
+    "turnOff": "Turn off",
+    "gotIt": "Got it",
+    "details": "Details"
   }
 }
