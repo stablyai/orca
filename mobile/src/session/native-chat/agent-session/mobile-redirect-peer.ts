@@ -36,6 +36,20 @@ export async function readMobileRedirectHostStatus(
   }
 }
 
+export async function supportsMobileRedirectRelay(
+  desktop: RpcClient,
+  current: () => boolean,
+  deadline: number
+): Promise<boolean> {
+  if (desktop.carriesRpcEnvelope?.() === false) {
+    return false
+  }
+  const desktopStatus = await readMobileRedirectHostStatus(desktop, current, deadline)
+  return (
+    desktopStatus?.capabilities?.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY) === true
+  )
+}
+
 export async function bindMobileRedirectRelay(
   desktop: RpcClient,
   routed: RpcClient,
@@ -43,13 +57,6 @@ export async function bindMobileRedirectRelay(
   current: () => boolean,
   deadline: number
 ): Promise<RpcClient | null> {
-  if (desktop.carriesRpcEnvelope?.() === false) {
-    return null
-  }
-  const desktopStatus = await readMobileRedirectHostStatus(desktop, current, deadline)
-  if (!desktopStatus?.capabilities?.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY)) {
-    return null
-  }
   const peer = (await readMobileRedirectHostStatus(routed, current, deadline))?.peerFingerprint
   if (!peer || (expectedPeer && peer !== expectedPeer) || !current() || Date.now() >= deadline) {
     return null

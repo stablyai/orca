@@ -18,7 +18,11 @@ import { relayHostsFeed } from '../../../worktree/execution-hosts/relay-hosts-fe
 import { serverRouteRpcClient } from '../../../worktree/execution-hosts/server-route-rpc-client'
 import { openMobileAgentMessageTerminal } from '../../tabs/mobile-agent-message-terminal'
 import { openMobileStructuredSession } from './open-mobile-structured-session'
-import { bindMobileRedirectRelay, readMobileRedirectHostStatus } from './mobile-redirect-peer'
+import {
+  bindMobileRedirectRelay,
+  readMobileRedirectHostStatus,
+  supportsMobileRedirectRelay
+} from './mobile-redirect-peer'
 
 export type MobileResolvedSessionHost = { hostId: string; executionHost?: ExecutionHostId }
 
@@ -126,10 +130,14 @@ export async function resolveMobilePairedRedirectTarget(
     const hosts = await readWhileBotLinkConnected(entry.client, () => feed.readAll(), {
       timeoutMs: Math.min(3_000, options.deadline - Date.now())
     }).catch(() => null)
-    if (!sameConnection()) {
+    if (
+      !hosts?.length ||
+      !sameConnection() ||
+      !(await supportsMobileRedirectRelay(entry.client, sameConnection, options.deadline))
+    ) {
       continue
     }
-    for (const host of hosts ?? []) {
+    for (const host of hosts) {
       if (!sameConnection()) {
         break
       }
@@ -183,9 +191,6 @@ export async function openMobileStructuredSessionWithRedirect(args: {
   hostContext?: MobilePairedRedirectContext
 }): Promise<MobileSessionLocateOutcome> {
   const { client, source, current, deadline, hostContext } = args
-  const originHost = hostContext
-    ? { hostId: hostContext.hostId, executionHost: hostContext.executionHost }
-    : undefined
   const cancelled = (resolvedHost?: MobileResolvedSessionHost): MobileSessionLocateOutcome =>
     current()
       ? { failure: { reason: 'unreachable', beforeEffects: false }, resolvedHost }
@@ -206,20 +211,13 @@ export async function openMobileStructuredSessionWithRedirect(args: {
   if (first.kind === 'opened') {
     return {
       worktreeId: first.target.worktreeId,
-      paneKey: chatPaneKey(first.target.sessionId),
-      resolvedHost: originHost
+      paneKey: chatPaneKey(first.target.sessionId)
     }
   }
   const hop = selectMobilePairedRedirect(first)
   if (!hop || !hostContext) {
     if (first.kind === 'terminal' && !hop) {
-      const terminal = await openMobileAgentMessageTerminal(
-        client,
-        first.handle,
-        withinDeadline,
-        deadline
-      )
-      return 'failure' in terminal ? terminal : { ...terminal, resolvedHost: originHost }
+      return await openMobileAgentMessageTerminal(client, first.handle, withinDeadline, deadline)
     }
     return first.kind === 'failed' ? { failure: first.failure } : { failure: UNKNOWN_FAILURE }
   }

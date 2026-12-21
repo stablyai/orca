@@ -4,6 +4,7 @@ import {
   structuredSessionOpenFailure,
   type StructuredSessionOpenFailure
 } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import { mobileStructuredSessionOpenMessage } from '../../session/native-chat/agent-session/mobile-structured-session-open-message'
 import {
@@ -59,10 +60,15 @@ export function openBotItemWorker(
     (worker.dispatchId && deps.loaded.find((entry) => entry.dispatchId === worker.dispatchId)) ||
     worker
   const { dispatchId } = known
-  if (
-    known.worktreeId &&
-    (!dispatchId || !deps.client || (known.host !== 'remote' && known.paneKey))
-  ) {
+  const { hostContext } = deps
+  // A relayed bot can name its own SSH worker or redirect to another paired server.
+  const relay =
+    known.host === 'remote' &&
+    hostContext?.executionHost &&
+    hostContext.executionHost !== LOCAL_EXECUTION_HOST_ID
+      ? { hostId: hostContext.hostId, executionHost: hostContext.executionHost }
+      : undefined
+  if (known.worktreeId && ((!relay && known.paneKey) || !dispatchId || !deps.client)) {
     deps.open(known)
     return
   }
@@ -76,7 +82,7 @@ export function openBotItemWorker(
       }
       if (!('failure' in found)) {
         const { resolvedHost, worktreeId, paneKey } = found
-        deps.open({ ...known, worktreeId, paneKey }, resolvedHost)
+        deps.open({ ...known, worktreeId, paneKey }, resolvedHost ?? relay)
       } else if (deps.current()) {
         const { reason, surface, workspaceKind } = found.failure
         deps.showToast(
