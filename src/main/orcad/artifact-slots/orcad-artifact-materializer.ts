@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, copyFile, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
@@ -207,7 +208,15 @@ export async function assembleOrcadArtifact(args: {
     await remember(null)
     return targetDir
   } finally {
-    await rm(stagingDir, { recursive: true, force: true })
+    await rm(stagingDir, { recursive: true, force: true }).catch((error: unknown) => {
+      if (process.platform !== 'win32') {
+        throw error
+      }
+      // A locked private copy must not delay or mask a verified competing publication.
+      void removeTree(stagingDir).catch((cause: unknown) =>
+        console.warn('[orcad] Could not remove staging directory', cause)
+      )
+    })
   }
 }
 
