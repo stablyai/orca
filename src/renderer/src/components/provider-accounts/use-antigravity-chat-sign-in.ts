@@ -130,6 +130,7 @@ export function useAntigravityChatSignInControls(props: {
   /** Names the host in a failed read's alert; omitted where no alert shows. */
   label?: string
   disabled: boolean
+  profileMode?: boolean
   onStart?: () => void
 }) {
   const t = useTranslate()
@@ -170,6 +171,8 @@ export function useAntigravityChatSignInControls(props: {
             host: GOOGLE_ACCOUNT_VERIFICATION_HELP_HOST
           }
       : null
+  const canRetryVerification =
+    !props.profileMode || Boolean(view.targetAccountId) || flow?.intent === 'changeAccount'
   return {
     flow,
     known: status === 'known',
@@ -179,6 +182,7 @@ export function useAntigravityChatSignInControls(props: {
     url: ownFlow && flow?.phase === 'waiting' ? (flow.url ?? null) : null,
     line,
     verification,
+    canRetryVerification,
     targetAccountId: view.targetAccountId ?? null,
     requestError: error,
     alert:
@@ -197,6 +201,9 @@ export function useAntigravityChatSignInControls(props: {
     signInDisabled: props.disabled || pending || status !== 'known' || otherClients(flow),
     recoveryDisabled: props.disabled || pending || otherClients(flow),
     startForAccount: (changeAccount: boolean) => {
+      if (!changeAccount && verification && !canRetryVerification) {
+        return
+      }
       onStart?.()
       const accountId = changeAccount ? undefined : retryAccountId
       act(() =>
@@ -207,6 +214,9 @@ export function useAntigravityChatSignInControls(props: {
       )
     },
     start: () => {
+      if (verification && !canRetryVerification) {
+        return
+      }
       onStart?.()
       act(() =>
         startAntigravityChatSignIn(

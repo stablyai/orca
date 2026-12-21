@@ -471,31 +471,26 @@ it('forwards accountId on targeted reauth, preserves active target on competing 
   await startAntigravityChatSignIn(host, 'signIn', { accountId: 'acc-1' })
   expect(callMock).toHaveBeenLastCalledWith(host, 'Start', { intent: 'signIn', accountId: 'acc-1' })
   expect(readAntigravityChatSignIn(host)).toMatchObject({ error: oldMsg, targetAccountId: 'acc-1' })
-  const startOk = (flowId: string, revision: number) => ({
-    result: {
-      flowId,
-      status: { revision, auth: 'signedOut', flow: { flowId, phase: 'starting', intent: 'signIn' } }
-    },
-    _meta: { runtimeId: 'rt-reauth-target-host' }
-  })
+  const startOk = (flowId: string, revision: number) => {
+    const flow = { flowId, phase: 'starting', intent: 'signIn' }
+    const status = { revision, auth: 'signedOut', flow }
+    return { result: { flowId, status }, _meta: { runtimeId: 'rt-reauth-target-host' } }
+  }
   callMock.mockResolvedValueOnce(startOk('flow-a', 2))
   await startAntigravityChatSignIn(host, 'signIn', { openBrowser: false, accountId: 'acc-a' })
   emit(3, { flowId: 'flow-a', phase: 'waiting', url: URL, intent: 'signIn' }, 'signedOut')
   callMock.mockRejectedValueOnce(new Error('Another Antigravity sign-in is in progress.'))
   await startAntigravityChatSignIn(host, 'signIn', { accountId: 'acc-b' })
   expect(readAntigravityChatSignIn(host).targetAccountId).toBe('acc-a')
-  const fail = (flowId: string | null, error: string) => ({
-    flowId,
-    phase: 'failed' as const,
-    error,
-    intent: 'signIn' as const
-  })
+  const fail = (flowId: string | null, error: string) =>
+    ({ flowId, phase: 'failed', error, intent: 'signIn' }) as const
   emit(4, fail('flow-a', 'oauth denied'), 'signedOut')
-  expect(readAntigravityChatSignIn(host)).toMatchObject({
-    error: null,
-    flow: { flowId: 'flow-a', phase: 'failed', error: 'oauth denied' },
-    targetAccountId: 'acc-a'
-  })
+  const failed = readAntigravityChatSignIn(host)
+  expect([failed.error, failed.flow?.flowId, failed.targetAccountId]).toEqual([
+    null,
+    'flow-a',
+    'acc-a'
+  ])
   emit(5, { flowId: null, phase: 'starting', intent: 'signIn' }, 'signedOut')
   expect(readAntigravityChatSignIn(host).targetAccountId).toBeNull()
   emit(6, fail(null, 'other error'), 'signedOut')

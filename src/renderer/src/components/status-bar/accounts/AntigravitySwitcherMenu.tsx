@@ -290,12 +290,12 @@ function AntigravitySwitcherForOwner({
     if (row.cachedUsage) {
       return <AccountUsageGauge limits={row.cachedUsage} isFetching={false} />
     }
-    const inactiveMsg = t(
-      'accounts.usageRead.notReadInactive',
-      'Updates when this account is active'
-    )
     if (row.id === null) {
-      return <AccountUsageUnavailable reason={inactiveMsg} />
+      return (
+        <AccountUsageUnavailable
+          reason={t('accounts.usageRead.notReadInactive', 'Updates when this account is active')}
+        />
+      )
     }
     const unread = unreadStatusFor(row.id)
     return unread === null ? null : <AntigravityUnreadUsage status={unread} />

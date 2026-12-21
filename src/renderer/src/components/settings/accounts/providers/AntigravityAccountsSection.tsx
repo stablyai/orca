@@ -142,6 +142,7 @@ export function AntigravityAccountsSection({
     owner,
     label,
     disabled: !chatsHere || agyInstalled !== true,
+    profileMode: state?.profileAccounts === true,
     onStart: () => setActionError(null)
   })
   const directory = useContext(ProviderDirectory)

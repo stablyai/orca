@@ -1,8 +1,8 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { AntigravityAccountState } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
-  getOptionalEmailAccountInlineLabel,
-  getOptionalEmailAccountPrimaryLabel
+  getOptionalEmailAccountInlineLabel as inlineLabel,
+  getOptionalEmailAccountPrimaryLabel as primaryLabel
 } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import type {
   AntigravityAccountUsage,
@@ -36,8 +36,8 @@ export function scanAntigravityStreamAccounts(list: readonly AntigravityAccountU
 /** True when the live reading lacks attribution or explicitly matches `accountId` (null = System default). */
 export const antigravityLiveReadingMatchesAccount = (
   p: ProviderRateLimits,
-  accountId: string | null
-): boolean => !p.usageMetadata?.account || p.usageMetadata.account.id === accountId
+  id: string | null
+): boolean => !p.usageMetadata?.account || p.usageMetadata.account.id === id
 
 const blankUsage = (p: ProviderRateLimits): ProviderRateLimits => ({
   provider: p.provider,
@@ -74,13 +74,9 @@ export function buildAntigravitySwitcherModel(
         ? null
         : ((cached ? cached.get(id)?.rateLimits : 'rateLimits' in raw ? raw.rateLimits : null) ??
           null)
-      const label = getOptionalEmailAccountPrimaryLabel(raw, saved)
-      if (id === ids.live) {
-        liveInline = getOptionalEmailAccountInlineLabel(raw, saved)
-      }
-      if (active) {
-        activeInline = getOptionalEmailAccountInlineLabel(raw, saved)
-      }
+      const label = primaryLabel(raw, saved)
+      liveInline = id === ids.live ? inlineLabel(raw, saved) : liveInline
+      activeInline = active ? inlineLabel(raw, saved) : activeInline
       const status = needsReauth
         ? null
         : id === launchesUse
@@ -92,27 +88,22 @@ export function buildAntigravitySwitcherModel(
                   time: formatTimeAgo(cachedUsage.updatedAt, t)
                 })
               : null
-      const named = raw.email && label !== raw.email ? raw.email : null
-      const detail = [named, status].filter(Boolean).join(' · ') || undefined
+      const detail =
+        [raw.email !== label && raw.email, status].filter(Boolean).join(' · ') || undefined
       return { id, label, detail, active, current, needsReauth, cachedUsage }
     }
   )
   const hasList = state !== null || streamAccounts.length > 0
   const sysActive = ids.selected === null
-  const base: AntigravitySwitcherRow[] =
-    prof && hasList
-      ? [
-          {
-            id: null,
-            label: sys,
-            active: sysActive,
-            current: sysActive,
-            needsReauth: false,
-            cachedUsage: null
-          },
-          ...savedRows
-        ]
-      : savedRows
+  const sysRow: AntigravitySwitcherRow = {
+    id: null,
+    label: sys,
+    active: sysActive,
+    current: sysActive,
+    needsReauth: false,
+    cachedUsage: null
+  }
+  const base = prof && hasList ? [sysRow, ...savedRows] : savedRows
   const rows = prof
     ? [...base.filter((r) => !r.needsReauth), ...base.filter((r) => r.needsReauth)]
     : base
@@ -128,20 +119,14 @@ export function buildAntigravitySwitcherModel(
         : (fallback ?? activeInline ?? state?.currentAccount?.email)) ??
     undefined
   const activeSignedOut = Boolean(prof && activeRow?.needsReauth && activeRow.id !== null)
-  const expectedId = ro
-    ? null
-    : prof
-      ? hasList
-        ? ids.selected
-        : undefined
-      : (activeRow?.id ?? (state ? ids.active : undefined))
-  const cardProvider = antigravity.usageMetadata?.chatBilledMethod
+  const expectedId = ro ? null : prof && hasList ? ids.selected : undefined
+  const useLive =
+    Boolean(antigravity.usageMetadata?.chatBilledMethod) ||
+    (!activeSignedOut &&
+      (expectedId === undefined || antigravityLiveReadingMatchesAccount(antigravity, expectedId)))
+  const cardProvider = useLive
     ? antigravity
-    : activeSignedOut
-      ? blankUsage(antigravity)
-      : expectedId !== undefined && !antigravityLiveReadingMatchesAccount(antigravity, expectedId)
-        ? (activeRow?.cachedUsage ?? blankUsage(antigravity))
-        : antigravity
+    : (!activeSignedOut && activeRow?.cachedUsage) || blankUsage(antigravity)
   const firstSignedOut = prof ? rows.findIndex((r) => r.needsReauth) : -1
   return { rows, firstSignedOut, activeRow, activeSignedOut, accountLabel, cardProvider }
 }

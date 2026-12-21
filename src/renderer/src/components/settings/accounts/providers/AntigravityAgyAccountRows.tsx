@@ -349,7 +349,7 @@ export function AntigravityAgyAccountRows({
               signInAgain={
                 !adc && signIn
                   ? {
-                      disabled: signIn.signInDisabled || signIn.signingIn,
+                      disabled: signIn.signInDisabled || (profileMode && signIn.signingIn),
                       pending: Boolean(signIn.pending && signIn.targetAccountId === account.id),
                       onClick: () =>
                         profileMode ? signIn.reauthenticate(account.id) : signIn.addAccount()

@@ -2,6 +2,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AntigravityChatSignInView } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
+import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import { useAntigravityChatAuthDetection } from '@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection'
 import {
   antigravityChatSignInPrompt,
@@ -84,8 +85,17 @@ export function NativeChatSignInStrip(props: {
   const t = useTranslate()
   const auth = useNativeChatAntigravityAuth()
   const { prompt, view, agent, host } = props.state
-  const signIn = useAntigravityChatSignInControls({ owner: host, disabled: false })
   const failed = prompt === 'failed'
+  const { state: accountState } = useAgyAccountList(
+    host,
+    { runtime: 'host' },
+    { follow: failed && Boolean(view.flow?.verificationRequired) }
+  )
+  const signIn = useAntigravityChatSignInControls({
+    owner: host,
+    disabled: false,
+    profileMode: accountState === null || accountState.profileAccounts === true
+  })
   const verification = failed ? signIn.verification : null
   const alternatives = antigravityChatAuthAlternatives(auth?.detection ?? null)
   const title = (
@@ -101,7 +111,7 @@ export function NativeChatSignInStrip(props: {
       verification={verification}
       retryDisabled={signIn.signInDisabled}
       retryError={signIn.requestError}
-      onRetry={signIn.start}
+      onRetry={signIn.canRetryVerification ? signIn.start : undefined}
       extraAction={
         auth ? (
           <NativeChatAntigravityOtherWaysMenu

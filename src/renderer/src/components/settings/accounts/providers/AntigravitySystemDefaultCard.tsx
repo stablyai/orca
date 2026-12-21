@@ -49,6 +49,9 @@ export function AntigravitySystemDefaultCard(p: {
     { value0: p.runtimeLabel }
   )
   const limits = p.active ? p.limits : undefined
+  const usage = limits && (
+    <AccountCardUsage provider="antigravity" reading={limits} isRefreshing={false} t={t} />
+  )
   return (
     <AccountCard
       title={title}
@@ -56,11 +59,7 @@ export function AntigravitySystemDefaultCard(p: {
       active={p.active}
       selecting={p.selecting}
       selectDisabled={p.busy}
-      usage={
-        limits && (
-          <AccountCardUsage provider="antigravity" reading={limits} isRefreshing={false} t={t} />
-        )
-      }
+      usage={usage}
       info={limits && <AccountUsageDetails limits={limits} />}
       detail={p.error ?? <span className="truncate">{copy}</span>}
       onSelect={p.readOnly ? undefined : p.onSelect}

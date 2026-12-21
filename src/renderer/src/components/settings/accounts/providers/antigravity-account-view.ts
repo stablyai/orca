@@ -157,6 +157,6 @@ export function agyHeaderLimits(
   if (isolated && state.selectedAccountId === null) {
     return view.systemLimits
   }
-  const valid = view.launchAccount && (isolated ? !view.launchAccount.needsReauth : !expired)
-  return valid ? view.readings.get(view.launchAccount!.id) : undefined
+  const a = view.launchAccount
+  return a && (isolated ? !a.needsReauth : !expired) ? view.readings.get(a.id) : undefined
 }

@@ -49,9 +49,7 @@ const isSignInFlowRunning = (flow: AntigravityChatSignInState | null | undefined
 
 const sameRt = (a?: string, b?: string) => !a || !b || a === b
 const matches = (t: SignInTarget | null | undefined, s: SignInHostStatus | null) =>
-  Boolean(
-    t && s && t.flowId !== null && s.flow?.flowId === t.flowId && sameRt(t.runtimeId, s.runtimeId)
-  )
+  Boolean(t?.flowId != null && s?.flow?.flowId === t.flowId && sameRt(t.runtimeId, s.runtimeId))
 const awaiting = (t: SignInTarget, a: SignInAttempt | null) =>
   t.flowId !== null && a?.accepted?.flowId === t.flowId && sameRt(t.runtimeId, a.accepted.runtimeId)
 
@@ -59,13 +57,13 @@ export const signInTarget = {
   preserve: (n: SignInNotes, s: SignInHostStatus | null) =>
     n.target && isSignInFlowRunning(s?.flow) && matches(n.target, s) ? n.target : null,
   accept: (
-    prev: SignInTarget | null | undefined,
+    p: SignInTarget | null | undefined,
     accountId: string | undefined,
     flowId: string,
     runtimeId: string
   ) =>
-    prev?.flowId === flowId && sameRt(prev.runtimeId, runtimeId)
-      ? prev
+    p?.flowId === flowId && sameRt(p.runtimeId, runtimeId)
+      ? p
       : accountId
         ? { accountId, flowId, runtimeId }
         : null,
@@ -81,21 +79,16 @@ export const signInTarget = {
         }
       : null
   },
-  visible: (
-    n: SignInNotes,
-    known: SignInHostStatus | null,
-    shown: AntigravityChatSignInState | null
-  ) => {
-    const t = n.target
-    if (!t) {
-      return n.attempt?.accountId ?? null
-    }
-    const ok =
-      t.flowId === null
-        ? n.error !== null && n.errorSource === 'start'
-        : awaiting(t, n.attempt) || (shown !== null && matches(t, known))
-    return ok ? t.accountId : null
-  }
+  visible: (n: SignInNotes, k: SignInHostStatus | null, s: AntigravityChatSignInState | null) =>
+    !n.target
+      ? (n.attempt?.accountId ?? null)
+      : (
+            n.target.flowId === null
+              ? n.error !== null && n.errorSource === 'start'
+              : awaiting(n.target, n.attempt) || (s !== null && matches(n.target, k))
+          )
+        ? n.target.accountId
+        : null
 }
 
 export const startErrorFlowKey = (flow: AntigravityChatSignInState | null | undefined): string => {

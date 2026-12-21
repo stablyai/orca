@@ -19,9 +19,11 @@ export function AntigravityAccountSignIn({
   const t = useTranslate()
   const input = useRef<HTMLInputElement>(null)
   if (!signIn.ownFlow && !signIn.pending) {
-    // In profile mode, an unowned signIn verification (e.g. after reload) lacks row ownership.
+    // Profile retries require a proven target account or an explicit Add (changeAccount) flow.
     const canRetry =
-      !profileMode || signIn.flow?.intent !== 'signIn' || Boolean(signIn.targetAccountId)
+      (!profileMode && signIn.canRetryVerification !== false) ||
+      Boolean(signIn.targetAccountId) ||
+      signIn.flow?.intent === 'changeAccount'
     return signIn.verification ? (
       <div className="mb-3" data-account-sign-in="">
         <AntigravityVerificationCallout

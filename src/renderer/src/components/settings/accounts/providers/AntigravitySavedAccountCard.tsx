@@ -207,7 +207,7 @@ export function AntigravitySavedAccountCard({
                 type="button"
                 size={needsReauth ? 'toolbar' : 'xs'}
                 variant="outline"
-                aria-label={`${signInAgainLabel} · ${label}`}
+                aria-label={profileMode ? `${signInAgainLabel} · ${label}` : undefined}
                 disabled={busy || signInAgain.disabled}
                 onClick={(event) => {
                   event.stopPropagation()
