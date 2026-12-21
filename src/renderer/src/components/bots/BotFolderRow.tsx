@@ -1,8 +1,14 @@
-import { useContext, type PointerEventHandler } from 'react'
+import {
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEventHandler
+} from 'react'
 import {
   ArrowDown,
   ArrowUp,
-  Bot,
   ChevronDown,
   CircleHelp,
   Ellipsis,
@@ -12,6 +18,7 @@ import {
   Trash2
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -26,7 +33,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useFolderAttention, type FolderReview } from './bot-folder-attention'
 import { saveFolders } from './bot-folder-storage'
 import { reorderFolder, type FolderRow } from './bot-sidebar-folders'
@@ -84,87 +91,117 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   )
 }
 
-/** Splits a translated count at its number, so words can clip while the digits cannot. */
-function countParts(text: string, count: number): [string, string] {
-  const token = String(count)
-  const at = text.indexOf(token)
-  return at === -1 ? [text, ''] : [text.slice(0, at), text.slice(at + token.length)]
-}
-
-function CountWords({ text, count }: { text: string; count: number }) {
-  const [before, after] = countParts(text, count)
-  return (
-    <>
-      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{before}</span>
-      <span className="shrink-0 tabular-nums">{count}</span>
-      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{after}</span>
-    </>
-  )
-}
-
-function FolderSize({ members, compact = false }: { members: Entry[]; compact?: boolean }) {
+/** The folder's total, worded for bots or for mixed bot and group-chat members. */
+function folderSizeText(members: Entry[], t: Translate): string {
   const count = members.length
-  const t = useTranslate()
-  const text = members.some((entry) => entry.kind === 'group')
+  return members.some((entry) => entry.kind === 'group')
     ? t('bots.folders.items', '{{count}} items', { count, defaultValue_one: '{{count}} item' })
     : t('bots.folders.size', '{{count}} bots', { count, defaultValue_one: '{{count}} bot' })
-  if (!compact) {
-    return <span className="truncate">{text}</span>
-  }
+}
+
+function FolderSize({ members, totalId }: { members: Entry[]; totalId: string }) {
+  const t = useTranslate()
   return (
-    <>
-      <span className="flex min-w-0 @max-[11rem]:sr-only">
-        <CountWords text={text} count={count} />
-      </span>
-      <span aria-hidden className="hidden shrink-0 items-center gap-1 @max-[11rem]:inline-flex">
-        <Bot className="size-2.5" />
-        <span className="tabular-nums">{count}</span>
-      </span>
-    </>
+    <span id={totalId} className="min-w-0 truncate">
+      {folderSizeText(members, t)}
+    </span>
   )
 }
 
-/** A folded folder's second line: its size, then what waits on the owner as an attention pill. */
+/** The gap between the attention pill and the total, matching the line's `gap-1.5`. */
+const TOTAL_GAP = 6
+
+/** A folded folder's second line: the attention pill first, then the total only while it fits. */
 function FoldedLine({
   members,
   permissions,
-  onReview
+  onReview,
+  totalId
 }: {
   members: Entry[]
   permissions: ReadonlySet<string>
   onReview: (review: FolderReview) => void
+  totalId: string
 }) {
   const t = useTranslate()
   const { count, waiting } = useFolderAttention(members, permissions)
+  const total = folderSizeText(members, t)
+  const lineRef = useRef<HTMLSpanElement>(null)
+  const measureRef = useRef<HTMLSpanElement>(null)
+  const pillRef = useRef<HTMLButtonElement>(null)
+  const [showsTotal, setShowsTotal] = useState(false)
+  // The total appears only when its whole translated width, the pill and the gap fit.
+  useLayoutEffect(() => {
+    const line = lineRef.current
+    const measure = measureRef.current
+    if (!line || !measure) {
+      return
+    }
+    const update = (): void => {
+      const needed = Math.ceil(measure.getBoundingClientRect().width) + TOTAL_GAP
+      const room = line.clientWidth - (pillRef.current?.offsetWidth ?? 0)
+      setShowsTotal((shown) => {
+        const fits = needed + 1 <= room
+        return fits === shown ? shown : fits
+      })
+    }
+    update()
+    if (typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(line)
+    observer.observe(measure)
+    return () => observer.disconnect()
+  }, [total, count])
+  if (count === 0) {
+    return <FolderSize members={members} totalId={totalId} />
+  }
   const attention =
-    count === 0
-      ? ''
-      : count === 1
-        ? t('bots.folders.one', '1 needs you')
-        : t('bots.folders.many', '{{count}} need you', { count })
-  return (
-    <>
-      <FolderSize members={members} compact={count > 0} />
-      {count > 0 && (
-        <button
-          type="button"
-          aria-label={attention}
-          className="flex shrink-0 cursor-pointer items-center rounded-full bg-status-warning px-1 text-3xs leading-4 font-semibold text-black outline-none hover:bg-status-warning/90 focus-visible:ring-[3px] focus-visible:ring-ring/50 @min-[11rem]:px-1.5"
-          onClick={(event) => {
-            event.stopPropagation()
-            onReview(waiting())
-          }}
-        >
-          <span className="flex min-w-0 @max-[11rem]:sr-only">
-            <CountWords text={attention} count={count} />
-          </span>
-          <span aria-hidden className="hidden items-center gap-1 @max-[11rem]:inline-flex">
-            <CircleHelp className="size-2.5" />
-            <span className="tabular-nums">{count}</span>
-          </span>
-        </button>
+    count === 1
+      ? t('bots.folders.one', '1 needs you')
+      : t('bots.folders.many', '{{count}} need you', { count })
+  // Four-digit counts outgrow the narrowest pill; the number and its name stay, the words go.
+  const compact = count >= 1000
+  const pill = (
+    <button
+      ref={pillRef}
+      type="button"
+      aria-label={attention}
+      className="flex shrink-0 cursor-pointer items-center rounded-full bg-status-warning px-1 text-3xs leading-4 font-semibold text-black outline-none hover:bg-status-warning/90 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-worktree-sidebar @min-[11rem]:px-1.5"
+      onClick={(event) => {
+        event.stopPropagation()
+        onReview(waiting())
+      }}
+    >
+      {compact ? (
+        <>
+          <CircleHelp className="mr-1 size-2.5" />
+          <span className="tabular-nums">{count}</span>
+        </>
+      ) : (
+        attention
       )}
-    </>
+    </button>
+  )
+  return (
+    <span ref={lineRef} className="relative flex min-w-0 flex-1 items-center gap-1.5">
+      <span ref={measureRef} aria-hidden className="invisible absolute whitespace-nowrap">
+        {total}
+      </span>
+      {showsTotal ? (
+        pill
+      ) : (
+        <Tooltip>
+          <TooltipTrigger asChild>{pill}</TooltipTrigger>
+          <TooltipContent side="bottom">{total}</TooltipContent>
+        </Tooltip>
+      )}
+      {/* Stays in the tree for assistive tech (the folder's description) while it is hidden. */}
+      <span id={totalId} className={cn('min-w-0 truncate', !showsTotal && 'sr-only')}>
+        {total}
+      </span>
+    </span>
   )
 }
 
@@ -189,6 +226,7 @@ export function BotFolderRow({
   const menu = useContext(FolderMenuContext)
   const { folder, members } = row
   const unread = folder.folded && members.some((e) => e.home.isUnread)
+  const totalId = useId()
   return (
     <div data-bot-folder={folder.id} className={cn('rounded-lg', dragging && 'opacity-50')}>
       <ContextMenu>
@@ -232,55 +270,63 @@ export function BotFolderRow({
               />
             </span>
             <div className="flex min-w-0 flex-1 flex-col justify-center">
-              <button
-                type="button"
-                className={cn(
-                  // Pointer events fall to the row, so a drag can start on the name.
-                  'pointer-events-none truncate rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                  unread ? 'font-semibold' : 'font-medium'
-                )}
-                aria-expanded={!folder.folded}
-              >
-                {folder.name}
-                {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}
-              </button>
-              <div className="@container flex min-w-0 items-center gap-1 text-xs leading-4 text-muted-foreground @min-[11rem]:gap-1.5">
+              <div className="flex min-w-0 items-center">
+                <button
+                  type="button"
+                  className={cn(
+                    // Pointer events fall to the row, so a drag can start on the name.
+                    'pointer-events-none min-w-0 flex-1 truncate rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                    unread ? 'font-semibold' : 'font-medium'
+                  )}
+                  aria-expanded={!folder.folded}
+                  aria-describedby={totalId}
+                >
+                  {folder.name}
+                  {unread && <span className="sr-only">{t('bots.chats.unread', 'Unread')}</span>}
+                </button>
+                {/* The slot stays at rest, so revealing the menu never moves the line below. */}
+                <div
+                  className="flex w-6 shrink-0 justify-end opacity-0 pointer-events-none group-hover/folder:pointer-events-auto group-hover/folder:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100"
+                  onClick={(event) => event.stopPropagation()}
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost-muted"
+                        size="icon-xs"
+                        aria-label={t('bots.folders.options', 'Options for {{name}}', {
+                          name: folder.name
+                        })}
+                      >
+                        <Ellipsis />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <FolderActions row={row} />
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+                <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
+                  <ChevronDown
+                    aria-hidden
+                    className={cn('size-3.5 transition-transform', folder.folded && '-rotate-90')}
+                  />
+                </span>
+              </div>
+              <div className="@container flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
                 {folder.folded ? (
-                  <FoldedLine members={members} permissions={permissions} onReview={onReview} />
+                  <FoldedLine
+                    members={members}
+                    permissions={permissions}
+                    onReview={onReview}
+                    totalId={totalId}
+                  />
                 ) : (
-                  <FolderSize members={members} />
+                  <FolderSize members={members} totalId={totalId} />
                 )}
               </div>
             </div>
-            {/* Menu clicks bubble here through the portal; they must not fold the folder. */}
-            <div
-              className="shrink-0 overflow-hidden can-hover:w-0 can-hover:group-hover/folder:w-auto can-hover:focus-within:w-auto can-hover:focus-within:overflow-visible can-hover:has-[[data-state=open]]:w-auto"
-              onClick={(event) => event.stopPropagation()}
-              onPointerDown={(event) => event.stopPropagation()}
-            >
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost-muted"
-                    size="icon-xs"
-                    aria-label={t('bots.folders.options', 'Options for {{name}}', {
-                      name: folder.name
-                    })}
-                  >
-                    <Ellipsis />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <FolderActions row={row} />
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-            <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-              <ChevronDown
-                aria-hidden
-                className={cn('size-3.5 transition-transform', folder.folded && '-rotate-90')}
-              />
-            </span>
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent>

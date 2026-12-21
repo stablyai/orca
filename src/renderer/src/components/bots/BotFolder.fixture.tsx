@@ -208,7 +208,14 @@ const askingRows = () => (
   </div>
 )
 // The 120-bot row is third, so its menu or pill can be the state under test.
-const asking = ({ menu = false, pill = false, russian = false, width = 220 } = {}) =>
+const asking = ({
+  menu = false,
+  pill = false,
+  tooltip = false,
+  russian = false,
+  portuguese = false,
+  width = 220
+} = {}) =>
   defineFixture({
     width,
     setup: () => stubBots(askingBots),
@@ -216,13 +223,26 @@ const asking = ({ menu = false, pill = false, russian = false, width = 220 } = {
     interact: async () => {
       if (russian) {
         await setRendererUiLanguage('ru')
+      } else if (portuguese) {
+        await setRendererUiLanguage('pt')
       }
       const row = document.querySelectorAll<HTMLElement>('[data-bot-folder]')[2]
       if (menu) {
         row?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
       }
       if (pill) {
-        row?.querySelectorAll<HTMLElement>('button')[1]?.focus()
+        // A key press first, so the tooltip treats focus as keyboard navigation.
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+        const target = row?.querySelector<HTMLElement>('button[aria-label]:not([aria-haspopup])')
+        if (tooltip) {
+          target?.dispatchEvent(
+            new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })
+          )
+        }
+        target?.focus()
+        if (tooltip) {
+          await new Promise((resolve) => setTimeout(resolve, 900))
+        }
       }
     }
   })
@@ -230,42 +250,22 @@ const asking = ({ menu = false, pill = false, russian = false, width = 220 } = {
 export const needsYou = asking()
 export const needsYouActions = asking({ menu: true })
 export const needsYouPillFocus = asking({ pill: true })
+export const needsYouTooltip = asking({ pill: true, tooltip: true })
 export const needsYouRussian = asking({ russian: true })
 export const needsYouRussianActions = asking({ russian: true, menu: true })
 export const needsYouRussianWide = asking({ russian: true, width: 320 })
+export const needsYouPortuguese = asking({ portuguese: true })
+export const needsYouPortugueseWide = asking({ portuguese: true, width: 320 })
 
-// The text column is the fixture width minus 113px: these bracket the 11rem (176px) transition and the prior 112px cutoff.
+// The line is the fixture width minus 67px; each locale's total drops out at its own width.
 export const needsYouPriorCutoff = asking({ width: 225 })
-export const needsYouTransitionBelow = asking({ width: 283 })
-export const needsYouTransitionAt = asking({ width: 289 })
-export const needsYouTransitionAbove = asking({ width: 295 })
-export const needsYouRussianTransitionAt = asking({ russian: true, width: 289 })
-
-const labels = (russian: boolean) =>
-  defineFixture({
-    width: 320,
-    setup: () => stubBots(askingBots),
-    render: askingRows,
-    interact: async (frame) => {
-      if (russian) {
-        await setRendererUiLanguage('ru')
-      }
-      const readout = document.createElement('pre')
-      readout.className = 'whitespace-pre-wrap bg-sidebar p-2 text-2xs'
-      readout.textContent = [...frame.querySelectorAll('[aria-label], [aria-expanded]')]
-        .map((element) => {
-          const label = element.getAttribute('aria-label')
-          return label
-            ? `${element.tagName}: ${label}`
-            : `${element.tagName}: expanded=${element.getAttribute('aria-expanded')}`
-        })
-        .join('\n')
-      frame.append(readout)
-    }
-  })
-
-export const needsYouLabels = labels(false)
-export const needsYouLabelsRussian = labels(true)
+export const needsYouRussianTransitionBelow = asking({ russian: true, width: 222 })
+export const needsYouRussianTransitionAt = asking({ russian: true, width: 227 })
+export const needsYouRussianTransitionAbove = asking({ russian: true, width: 232 })
+export const needsYouPortugueseTransitionBelow = asking({ portuguese: true, width: 238 })
+export const needsYouPortugueseTransitionAt = asking({ portuguese: true, width: 243 })
+export const needsYouPortugueseTransitionAbove = asking({ portuguese: true, width: 248 })
+export const needsYouNear295 = asking({ width: 295 })
 
 const mixedBots = Array.from({ length: 4 }, (_, i) => makeTestBot({ id: `mixed-${i}` }))
 const mixedRow = (folded: boolean, onReview: (review: FolderReview) => void = noop) => (
@@ -324,7 +324,7 @@ export const needsYouRouting = defineFixture({
   ),
   interact: async (frame) => {
     const row = frame.querySelector<HTMLElement>('[data-bot-folder]')!
-    const pillButton = row.querySelectorAll<HTMLElement>('button')[1]!
+    const pillButton = row.querySelector<HTMLElement>('button[aria-label]:not([aria-haspopup])')!
     pillButton.click()
     await new Promise((resolve) => setTimeout(resolve, 100))
     const pill = `pill: reviewed=${reviewed} bubbled=${bubbled} tag=${pillButton.tagName} focusable=${pillButton.tabIndex}`
