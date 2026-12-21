@@ -16,6 +16,7 @@ import {
 } from '../cli/plugin-cli-approval'
 import { isInvalidDiscoveredPlugin, type DiscoveredPlugin } from '../discovery/plugin-discovery'
 import { assertTeamAllowsUncatalogedPlugin } from '../installation/plugin-team-install-policy'
+import { assertNotPluginSafeModeForCli } from '../plugin-safe-mode'
 
 export type PluginDevFolderService = PluginCliApprovalService & {
   options: PluginCliApprovalService['options'] & {
@@ -52,6 +53,7 @@ export function assertPluginSystemEnabled(service: {
   options: Pick<PluginDevFolderService['options'], 'isPluginSystemEnabled'>
 }): void {
   if (!service.options.isPluginSystemEnabled()) {
+    assertNotPluginSafeModeForCli()
     throw new PluginCliError(
       PLUGIN_SYSTEM_DISABLED_CODE,
       'Plugins are turned off on this Orca host.',
@@ -223,6 +225,8 @@ export async function unloadPluginDevFolder(input: {
   writes: Pick<PluginDevFolderWrites, 'setDevPluginPaths'>
   target: PluginDevFolderTarget
 }): Promise<{ path: string; pluginKey: string | null }> {
+  // Why: unload skips the plugins-on check, but safe mode must leave saved dev folders alone.
+  assertNotPluginSafeModeForCli()
   const { service } = input
   const stored = service.options.getDevPluginPaths()
   const path = await findLoadedDevFolder(service, input.target)

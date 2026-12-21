@@ -41,6 +41,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { usePublishedBotsNeedsYou } from '../../bots/bot-needs-you-published'
 import { useBotGroupMembers } from '../../bots/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
+import { isPluginSafeMode } from '@/lib/plugins/plugin-safe-mode'
 
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
@@ -128,9 +129,10 @@ export function useRightSidebarActivityItems({
       portsPanelHostForOwnerKey(getPortsPanelOwnerKey(s, activeWorktreeId))
     )
   )
+  // Why safe mode counts as off: an empty panel list must not persist a plugin tab's removal.
   const pluginSystemEnabled = useAppStoreKey(
     'settings',
-    (settings) => settings?.pluginSystemEnabled === true
+    (settings) => settings?.pluginSystemEnabled === true && !isPluginSafeMode()
   )
   const pluginPanels = usePluginPanels()
   const visiblePluginPanels = useMemo(

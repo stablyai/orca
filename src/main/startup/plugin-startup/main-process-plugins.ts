@@ -33,6 +33,8 @@ import {
   createPluginEditorTypographySource,
   watchPluginEditorTypography
 } from '../../plugins/appearance/plugin-editor-typography'
+import { isPluginSafeMode } from '../../plugins/plugin-safe-mode'
+import { startPluginServiceInSafeMode } from './plugin-safe-mode-startup'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   teamPluginPolicySnapshot,
@@ -131,6 +133,8 @@ export async function initializeMainProcessPlugins(
       ensureMarketplaceServices
     })
     const bundledPluginRoot = bundledPluginRootForApp(app)
+    // Why one decision here: safe mode never writes plugin state, so no later reconciler may run.
+    const safeMode = isPluginSafeMode()
     const appearance = createDesktopPluginAppearance(
       store,
       () => core.pluginService,
@@ -141,7 +145,8 @@ export async function initializeMainProcessPlugins(
       userDataPath: app.getPath('userData'),
       hostVersion: pluginHostVersion(app.getVersion()),
       // Feature flag: with the setting off or team policy disabled, discovery returns nothing.
-      isPluginSystemEnabled: () => isPluginSystemEffectivelyEnabled(store.getSettings()),
+      isPluginSystemEnabled: () =>
+        !safeMode && isPluginSystemEffectivelyEnabled(store.getSettings()),
       getDisabledPlugins: () => normalizePluginIdList(store.getSettings().disabledPlugins),
       getRequiredPlugins: getRequiredTeamPlugins,
       getCatalogManagingTeams: (source) =>
@@ -161,6 +166,11 @@ export async function initializeMainProcessPlugins(
       bundledPluginRoot
     })
     const pluginService = core.pluginService
+    rollbacks.push(registerPluginImageProtocol(core, pluginImageCache))
+    if (safeMode) {
+      startPluginServiceInSafeMode(core, store, ensureMarketplaceServices, options, runRollbacks)
+      return
+    }
     const pluginAutoUpdater = new LazyPluginAutoUpdater({
       core,
       store,
@@ -172,7 +182,6 @@ export async function initializeMainProcessPlugins(
     core.pluginUpdateReviewNotices = { take: () => pluginAutoUpdater.takeReviewNotices() }
     // Why packaged only (like the safety list): dev and e2e runs must not update fixtures unasked.
     const autoUpdateScheduled = app.isPackaged || process.env.ORCA_PLUGIN_AUTO_UPDATE === '1'
-    rollbacks.push(registerPluginImageProtocol(core, pluginImageCache))
     const requestBundledPluginBootstrap = createLazyBundledPluginBootstrapRequester(
       core,
       store,

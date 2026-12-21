@@ -12,6 +12,7 @@ import type { PluginService } from '../plugin-service'
 import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
 import { verifyDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
 import { isRequiredTeamPluginInstall } from '../installation/plugin-team-install-policy'
+import { assertPluginChoicesWritable } from '../plugin-safe-mode'
 
 // Desktop and headless writes share qualified-key consent; capability or worker-tier expansion requires reapproval.
 
@@ -29,6 +30,7 @@ type PluginConsentInput = PluginConsentRequest & {
 
 /** Approval records current reviewed identity; declining disables future consent prompts. */
 export async function applyPluginConsent(input: PluginConsentInput): Promise<void> {
+  assertPluginChoicesWritable()
   const { pluginService, pluginKey } = input
   const plugin = pluginService.findValidPlugin(pluginKey)
   if (!plugin) {
@@ -131,6 +133,7 @@ export async function applyPluginEnablement(input: {
   enabled: boolean
 }): Promise<void> {
   const { store, pluginService, pluginKey, enabled } = input
+  assertPluginChoicesWritable()
   const plugin = pluginService.findValidPlugin(pluginKey)
   if (!plugin) {
     throw new Error(`cannot change enablement for unknown plugin ${pluginKey}`)
