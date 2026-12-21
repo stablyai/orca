@@ -1,4 +1,5 @@
 import { access, constants } from 'node:fs/promises'
+import { win32 } from 'node:path'
 import {
   assertStructuredAgentResolutionCurrent,
   bareCommandAbsentFromSpawnPath,
@@ -22,6 +23,12 @@ import {
   isWindowsNoMemoryExitCode,
   windowsPathLength
 } from '../../../shared/shell/launch/windows-path-budget'
+import {
+  resolveCliCommandAsync,
+  withCliRuntimeOnPathAsync
+} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { pathEnvRelativeTo } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 
 function warnRefused(program: string, why: string, output = ''): void {
   const said = output.trim().replace(/\s+/g, ' ').slice(0, 200)
@@ -84,31 +91,61 @@ export async function readAgentCliVersion(
   const { prefixArgs = [], operation, timeoutMs = 5_000, ...launch } = input
   assertStructuredAgentResolutionCurrent(operation)
   const windows = process.platform === 'win32'
-  const spawnEnv = windows ? { ...(launch.env ?? process.env) } : (launch.env ?? process.env)
+  const sourceEnv = launch.env ?? process.env
+  let spawnEnv = windows ? { ...sourceEnv } : sourceEnv
+  const rawPathKey = windows ? firstWindowsPathKey(sourceEnv) : undefined
+  const discoveryPath = windows
+    ? (readWindowsDiscoveryPath(sourceEnv, 'win32', rawPathKey) ??
+      (rawPathKey ? sourceEnv[rawPathKey] : undefined))
+    : undefined
   boundWindowsPathEnv(spawnEnv)
-  const effectivePathLength = windows ? windowsPathLength(spawnEnv) : null
   const pathKey = windows ? firstWindowsPathKey(spawnEnv) : undefined
+  const spawnPath = pathKey ? spawnEnv[pathKey] : (spawnEnv.PATH ?? spawnEnv.Path)
+  let program = launch.program
+  if (windows && discoveryPath !== spawnPath && !/[\\/]/.test(program)) {
+    // Budgeted child PATH may drop tail directories; resolve bare commands against the full OS PATH.
+    const found = await resolveCliCommandAsync(program, {
+      pathEnv: pathEnvRelativeTo(discoveryPath, launch.cwd ?? process.cwd(), 'win32'),
+      platform: 'win32',
+      installDirAllowed: () => false,
+      ...(operation?.signal ? { signal: operation.signal } : {})
+    })
+    assertStructuredAgentResolutionCurrent(operation)
+    if (!win32.isAbsolute(found)) {
+      return { version: null, started: false }
+    }
+    program = found
+    spawnEnv = await withCliRuntimeOnPathAsync(found, spawnEnv, {
+      platform: 'win32',
+      signal: operation?.signal
+    })
+    assertStructuredAgentResolutionCurrent(operation)
+    boundWindowsPathEnv(spawnEnv)
+  } else {
+    // A bare name the spawn's PATH lacks is an agent this host does not have, not a failed start.
+    const absent = await bareCommandAbsentFromSpawnPath(
+      program,
+      spawnPath,
+      launch.cwd ?? process.cwd(),
+      operation?.signal
+    )
+    assertStructuredAgentResolutionCurrent(operation)
+    if (absent) {
+      return { version: null, started: false }
+    }
+  }
+  const effectivePathLength = windows ? windowsPathLength(spawnEnv) : null
   const warn = (why: string, output = ''): void =>
     warnRefused(
       input.program,
       windows ? `${why} (effective PATH length=${effectivePathLength ?? 'unknown'} chars)` : why,
       output
     )
-  // A bare name the spawn's PATH lacks is an agent this host does not have, not a failed start.
-  const absent = await bareCommandAbsentFromSpawnPath(
-    launch.program,
-    pathKey ? spawnEnv[pathKey] : (spawnEnv.PATH ?? spawnEnv.Path),
-    launch.cwd ?? process.cwd(),
-    operation?.signal
-  )
-  assertStructuredAgentResolutionCurrent(operation)
-  if (absent) {
-    return { version: null, started: false }
-  }
   let result
   try {
     result = await (windowsDiscovery?.runVersion ?? runProcess)({
       ...launch,
+      program,
       ...(windows ? { env: spawnEnv } : {}),
       args: [...prefixArgs, '--version'],
       terminationBarrier: true,

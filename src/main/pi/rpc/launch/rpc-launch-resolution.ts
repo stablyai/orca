@@ -50,6 +50,10 @@ import {
   piBotToolsConfig
 } from '../../../bots/bot-tools-pi'
 import { writePiExtensionFile } from './pi-extension-file'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
 
 export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   previous: AgentSessionProviderHandleLink | null
@@ -83,10 +87,11 @@ export function resolvePiRpcCommand(
   resolve?: typeof resolveCliCommand
 ): StructuredAgentCommand {
   const homePath = env.HOME ?? env.USERPROFILE
+  const pathEnv = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
   return resolveStructuredAgentCommand(
     'pi',
     commandSettings,
-    { pathEnv: env.PATH ?? env.Path ?? null, ...(homePath ? { homePath } : {}) },
+    { pathEnv, ...(homePath ? { homePath } : {}) },
     resolve ? { resolve } : {}
   )
 }
@@ -101,14 +106,9 @@ export function checkPiRpcVersion(
   },
   read?: AgentCliVersionReader
 ): Promise<AgentCliVersionCheck> {
+  const { command: program, prefixArgs, cwd, env, operation } = launch
   return checkAgentCliVersion(
-    {
-      program: launch.command,
-      prefixArgs: launch.prefixArgs,
-      cwd: launch.cwd,
-      env: launch.env,
-      operation: launch.operation
-    },
+    { program, prefixArgs, cwd, env, operation },
     PI_RPC_MINIMUM_VERSIONS,
     read
   )
@@ -127,12 +127,13 @@ export function resolvePiRpcInvocation(deps: {
 }): Promise<StructuredAgentCommand & { env: Record<string, string> }> {
   return resolveAgainAfterRefreshOnMissingProgram(
     async () => {
-      const env: Record<string, string> = {}
-      for (const [key, value] of Object.entries(await deps.resolveEnvironment())) {
-        if (value !== undefined) {
-          env[key] = value
-        }
-      }
+      const sourceEnv = await deps.resolveEnvironment()
+      const env = Object.fromEntries(
+        Object.entries(sourceEnv).filter(
+          (entry): entry is [string, string] => entry[1] !== undefined
+        )
+      )
+      inheritWindowsDiscoveryPath(sourceEnv, env)
       assertStructuredAgentResolutionCurrent(deps.operation)
       env.PI_CODING_AGENT_DIR = deps.accountDir
       return { env, ...resolvePiRpcCommand(env, deps.commandSettings, deps.resolveCommand) }

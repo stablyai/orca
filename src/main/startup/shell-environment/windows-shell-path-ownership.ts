@@ -4,6 +4,7 @@ import { getWindowsAppendOnlySeedDirectories } from '../../../shared/shell/comma
 import {
   resolvePathEnvKey,
   applyWindowsAppPath,
+  readWindowsDiscoveryPath,
   windowsAppPathOwner
 } from '../../pty/environment/windows-app-path'
 
@@ -133,9 +134,12 @@ export function mergeShellPathSegments(
   }
   const envKey = resolvePathEnvKey(process.env, process.platform)
   const current = process.env[envKey] ?? (windows ? '' : (process.env.Path ?? ''))
+  const currentForMerge = windows
+    ? (readWindowsDiscoveryPath(process.env, 'win32') ?? current)
+    : current
   const pathDelimiter = windows ? pathWin32.delimiter : delimiter
   const pathKey = windows ? createWindowsPathKey() : (segment: string): string => segment
-  const currentSegments = current.split(pathDelimiter).filter(Boolean)
+  const currentSegments = currentForMerge.split(pathDelimiter).filter(Boolean)
   const shellSegments = uniquePathSegments(segments, pathKey)
   const shellSegmentSet = new Set(shellSegments.map(pathKey))
   const existing = new Set(currentSegments.map(pathKey))

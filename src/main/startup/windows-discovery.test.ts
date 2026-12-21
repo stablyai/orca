@@ -1,6 +1,9 @@
 import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
 import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
 import { EventEmitter } from 'node:events'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest'
 import { setSyncSpawnBoundary } from '@orca/process-host/spawn-observer'
 import { setDefaultWindowsTaskkillLauncher } from '@orca/process-host/windows-tree-kill'
@@ -272,4 +275,40 @@ it('decodes split multi-byte UTF-8 PATH bytes across worker stdout chunks', asyn
     segments: ['C:\\Users\\café\\bin', 'C:\\tools\\bin'],
     failureReason: 'none'
   })
+})
+
+it('resolves bare Windows CLIs in long-PATH tail directories while keeping child PATH bounded', async () => {
+  vi.useRealTimers()
+  const tailDir = await mkdtemp(join(tmpdir(), 'orca-win-tail-cli-'))
+  try {
+    const exe = join(tailDir, 'tail-agent.exe')
+    await writeFile(exe, '')
+    const longPath = [
+      ...Array.from(
+        { length: 340 },
+        (_, i) => `C:\\vendor\\dir-${String(i).padStart(3, '0')}\\${'a'.repeat(80)}`
+      ),
+      tailDir
+    ].join(';')
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: longPath }
+    delete env.Path
+
+    const read = readAgentCliVersion({ program: 'tail-agent', cwd: tailDir, env })
+    await vi.waitFor(() => {
+      send({ type: 'ready' })
+      expect(launches()).toHaveLength(1)
+    })
+    const { id, spec } = latest('spawn')
+    expect(spec.program).toBe(exe)
+    expect((spec.env?.PATH ?? '').length).toBeLessThanOrEqual(30_720)
+    close(id, 'tail-agent 1.2.3\n')
+    expect(await read).toEqual({ version: '1.2.3' })
+
+    expect(
+      await readAgentCliVersion({ program: 'definitely-missing-agent', cwd: tailDir, env })
+    ).toEqual({ version: null, started: false })
+    expect(launches()).toHaveLength(1)
+  } finally {
+    await rm(tailDir, { recursive: true, force: true })
+  }
 })
