@@ -1,10 +1,14 @@
-import { useCallback, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import type { RuntimeTerminalDriverState } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { mayTakeWorkspaceFocus } from '@/lib/workspace/grid-view/workspace-grid-view-actions'
+import {
+  isInsideHiddenTree,
+  shouldFocusMobileDriverAction
+} from '../../../terminal-pane/mobile-driver/mobile-driver-overlay-focus'
 
 type Props = {
   driver: RuntimeTerminalDriverState
@@ -24,27 +28,40 @@ export function BrowserMobileDriverOverlay({
   const t = useTranslate()
   const [pending, setPending] = useState(false)
   const [takeBackFailed, setTakeBackFailed] = useState(false)
-  const mountedRef = useRef(false)
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const takeBackButtonRef = useRef<HTMLButtonElement | null>(null)
+  const isMobileDriving = driver.kind === 'mobile'
 
   const setOverlayRef = useCallback((node: HTMLDivElement | null): void => {
-    mountedRef.current = node !== null
+    overlayRef.current = node
     if (node) {
       // Reset when the overlay returns; a late prior reclaim must not leave the next session disabled.
       setPending(false)
       setTakeBackFailed(false)
     }
   }, [])
-  // Puts keyboard users on the recovery action when the lock appears, unless another grid view cell is in use.
-  const focusTakeBackOnMount = useCallback(
-    (node: HTMLButtonElement | null): void => {
-      if (node && mayTakeWorkspaceFocus(worktreeId)) {
-        node.focus()
-      }
-    },
-    [worktreeId]
-  )
 
-  if (driver.kind !== 'mobile') {
+  // Only a visible, focused split takes focus, and only from this page's paused input or no owner.
+  useEffect(() => {
+    const root = overlayRef.current
+    if (
+      !isMobileDriving ||
+      !root ||
+      isInsideHiddenTree(root) ||
+      root.closest('[data-unfocused-split-group]') ||
+      // Another grid view cell is in use; an unfocused cell is visible but must not take focus.
+      !mayTakeWorkspaceFocus(worktreeId)
+    ) {
+      return
+    }
+    // The slot also holds this tab's webviews, which sit outside the overlay's wrapper.
+    const paneScope = root.closest('[data-browser-overlay-tab-id]') ?? root.parentElement
+    if (shouldFocusMobileDriverAction(document.activeElement, document.body, paneScope)) {
+      takeBackButtonRef.current?.focus()
+    }
+  }, [isMobileDriving, worktreeId])
+
+  if (!isMobileDriving) {
     return null
   }
 
@@ -60,13 +77,13 @@ export function BrowserMobileDriverOverlay({
           await takeBack()
         } catch {
           // Show reclaim failure and permit retry when the runtime is gone or the phone still holds the lock.
-          if (mountedRef.current) {
+          if (overlayRef.current !== null) {
             setTakeBackFailed(true)
           }
         }
       },
       () => {
-        if (mountedRef.current) {
+        if (overlayRef.current !== null) {
           setPending(false)
         }
       }
@@ -127,7 +144,7 @@ export function BrowserMobileDriverOverlay({
             {t('auto.components.terminal.pane.MobileDriverOverlay.2f7b4d1e95', 'Take back all')}
           </Button>
           <Button
-            ref={focusTakeBackOnMount}
+            ref={takeBackButtonRef}
             type="button"
             size="sm"
             onClick={() => runTakeBack(onTakeBack)}

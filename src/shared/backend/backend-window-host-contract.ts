@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { ExecutionHostId } from '../execution-host/execution-host'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isTerminalInputKind } from '../terminal/input/terminal-input-kind'
 import type { BotFoldMove } from '../ui-chrome/bot-fold-carryover'
@@ -57,7 +58,10 @@ const isRel = (v: unknown): v is OwnershipReleaseRequest =>
 const isMoved = (v: unknown): v is OwnershipMovedNotice =>
   rec(v) && str(v.fromWindowKey) && str(v.toWindowKey) && strs(v.workspaces)
 const isFail = (v: unknown): v is OwnershipMoveFailedNotice =>
-  rec(v) && str(v.targetWindowKey) && typeof v.reason === 'string' && strs(v.workspaces)
+  rec(v) &&
+  typeof v.targetWindowKey === 'string' &&
+  typeof v.reason === 'string' &&
+  strs(v.workspaces)
 const isBot = (v: unknown): v is BotFoldMove =>
   rec(v) &&
   str(v.fromWindowKey) &&
@@ -84,6 +88,26 @@ const relRespZ = () =>
     heldInput: z.record(z.string(), cz(isSegs)),
     flushIncomplete: z.boolean().optional()
   })
+const persistedRecordZ = () =>
+  z.object({
+    windowKey: z.string(),
+    kind: z.enum(['main', 'project', 'bot', 'workspace', 'tab']),
+    parentWindowKey: z.string().optional(),
+    payload: z.unknown().optional()
+  })
+const restoredRecordZ = () =>
+  z.object({
+    windowKey: s(),
+    kind: z.enum(['project', 'bot', 'workspace', 'tab']),
+    payload: cz(isPay),
+    title: z.string().nullable()
+  })
+const labelsZ = () => z.object({ mainWindow: s(), floatingTerminal: s() })
+const workspaceRefZ = () =>
+  z.object({
+    hostId: z.custom<ExecutionHostId>((v): v is ExecutionHostId => parseExactHostId(v) !== null),
+    workspaceKey: s()
+  })
 
 export const BackendWindowVisibilityStateSchema = lazyZodSchema(() =>
   z.object({
@@ -92,18 +116,27 @@ export const BackendWindowVisibilityStateSchema = lazyZodSchema(() =>
     focused: z.boolean(),
     battery: z.boolean(),
     reconnected: z.boolean().optional(),
+    labels: labelsZ().optional(),
     windows: z.array(rowZ()).default([])
   })
 )
 export type BackendWindowVisibilityState = z.infer<typeof BackendWindowVisibilityStateSchema>
 export type BackendWindowTableRow = BackendWindowVisibilityState['windows'][number]
+export type BackendWindowLabels = NonNullable<BackendWindowVisibilityState['labels']>
 export const BackendWindowOpenResultSchema = lazyZodSchema(() =>
   z.object({ ok: z.boolean(), row: rowZ().optional() })
 )
 export const BackendWindowReleaseResultSchema = lazyZodSchema(() =>
   z.object({ response: relRespZ(), rendererId: u() }).nullable()
 )
+export const BackendWindowMoveWorkspaceResultSchema = lazyZodSchema(() =>
+  z.object({ remoteFolder: workspaceRefZ().optional() }).nullable()
+)
 export const WindowOwnershipSnapshotSchema = lazyZodSchema(() => cz(snap))
+export const BackendWindowRestoreResultSchema = lazyZodSchema(() =>
+  z.object({ restorable: z.array(restoredRecordZ()) })
+)
+export type BackendWindowRestoreResult = z.infer<typeof BackendWindowRestoreResultSchema>
 
 export const BackendWindowHostActionSchema = lazyZodSchema(() =>
   z.discriminatedUnion('type', [
@@ -127,6 +160,11 @@ export const BackendWindowHostActionSchema = lazyZodSchema(() =>
     z.object({ type: z.literal('moved'), windowKey: s(), notice: cz(isMoved) }),
     z.object({ type: z.literal('moveFailed'), windowKey: s(), notice: cz(isFail) }),
     z.object({ type: z.literal('changed'), snapshot: cz(snap) }),
+    z.object({
+      type: z.literal('titles'),
+      titles: z.record(z.string(), z.string()),
+      needsYou: z.array(z.object({ key: s(), ws: z.custom<WorkspaceIdentity>(str) }))
+    }),
     z.object({ type: z.literal('botMoves'), moves: z.array(cz(isBot)).readonly() }),
     z.object({
       type: z.literal('payload'),
@@ -156,6 +194,27 @@ export const BackendWindowHostCoreCallSchema = lazyZodSchema(() =>
         allowedWorkspaces: z.array(z.custom<WorkspaceIdentity>(str)),
         rendererId: u()
       })
+    }),
+    z.object({
+      call: z.literal('restore'),
+      args: z.object({ records: z.array(persistedRecordZ()) })
+    }),
+    z.object({
+      call: z.literal('finishRestore'),
+      args: z.object({ registeredWindowKeys: z.array(s()) })
+    }),
+    z.object({
+      call: z.literal('quitFreeze'),
+      args: z.object({ frozen: z.boolean() })
+    }),
+    z.object({
+      call: z.literal('rendererGone'),
+      args: z.object({ windowKey: s(), rendererId: u().nullable() })
+    }),
+    z.object({ call: z.literal('release'), args: z.object({ windowKey: s() }) }),
+    z.object({
+      call: z.literal('moveWorkspace'),
+      args: z.object({ windowKey: s(), kind: s() })
     })
   ])
 )

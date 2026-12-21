@@ -611,6 +611,10 @@
   white-space: normal;
 }
 
+.rich-markdown-editor-shell .rich-markdown-editor p code {
+  white-space: break-spaces;
+}
+
 .rich-markdown-editor .tiptap-mathematics-render {
   border-radius: 4px;
 }

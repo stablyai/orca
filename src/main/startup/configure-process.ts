@@ -7,11 +7,13 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getVersionManagerBinPaths } from '../codex-cli/command'
 import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolution/windows-append-only-seed-dirs'
+import { applyWindowsAppPath } from '../pty/environment/windows-app-path'
 import { getMainE2EConfig } from './testing/e2e-config'
 import { DISABLED_CHROMIUM_FEATURES } from './chromium-policy/disabled-chromium-features'
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { checkServeUserDataPath } from './serve-launch/serve-user-data-path-guard'
 import { stampRuntimeSourceEnv } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
+import { hasSingleI915Gpu } from './linux-display/single-i915-gpu'
 import { isCurrentLinuxWaylandSession } from './linux-display/current-linux-wayland-session'
 import {
   hasMissingProfileStateDatabaseWithRetainedAuthority,
@@ -127,6 +129,7 @@ function resolvePackagedHome(): string {
 
 export function patchPackagedProcessPath(): void {
   if (!app.isPackaged) {
+    applyWindowsAppPath(process.env, undefined)
     return
   }
 
@@ -192,9 +195,11 @@ export function patchPackagedProcessPath(): void {
   const prepend = prependPaths.filter((path) => !existing.has(path))
   const append = appendPaths.filter((path) => !existing.has(path) && !prepend.includes(path))
 
-  if (prepend.length > 0 || append.length > 0) {
-    process.env[pathKey] = [...prepend, ...currentSegments, ...append].join(pathDelimiter)
-  }
+  const next =
+    prepend.length > 0 || append.length > 0
+      ? [...prepend, ...currentSegments, ...append].join(pathDelimiter)
+      : currentPath
+  applyWindowsAppPath(process.env, next, { lowPrioritySegments: append })
 }
 
 export function configureDevUserDataPath(isDev: boolean): void {
@@ -292,8 +297,6 @@ export function installDevParentWatchdog(isDev: boolean): void {
         (error as NodeJS.ErrnoException).code === 'ESRCH'
       ) {
         parentMissing = true
-      } else {
-        throw error
       }
     }
 
@@ -339,8 +342,8 @@ export function enableMainProcessGpuFeatures(): void {
   app.commandLine.appendSwitch('max-active-webgl-contexts', '128')
 
   const waylandSession = isCurrentLinuxWaylandSession()
-  if (waylandSession) {
-    // #5319: drop the Wayland GPU sandbox so Chromium opens the lost eager channel lazily.
+  // Only i915 has been verified to share the GPU zygote without the #5319 workaround.
+  if (waylandSession && !hasSingleI915Gpu()) {
     app.commandLine.appendSwitch('disable-gpu-sandbox')
   }
 

@@ -30,6 +30,7 @@ import type {
   JournalStatusIndicators
 } from './journal-status-indicators'
 import type {
+  JournalExecutionOutputProbe,
   JournalOutgrownChild,
   JournalOutgrownChildRead,
   JournalRestartProgress
@@ -198,6 +199,10 @@ export type AgentSessionJournalReads = {
   latestPrompt(): Promise<string>
   restartProgress(cursor: AgentJournalCursor): Promise<JournalRestartProgress>
   outgrownChild(input: JournalOutgrownChildRead): Promise<JournalOutgrownChild>
+  executionOutputMatches(
+    probe: JournalExecutionOutputProbe,
+    signal?: AbortSignal
+  ): Promise<readonly number[]>
   threadGoalSource(): Promise<JournalThreadGoalSource>
   /** Saved Claude aliases, attempts, roster and goal, read per acquisition and epoch replacement. */
   claudeSnapshot(): Promise<ClaudeJournalSnapshot>

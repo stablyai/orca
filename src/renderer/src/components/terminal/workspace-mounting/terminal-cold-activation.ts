@@ -1,6 +1,7 @@
+import { reconcileTerminalProbeHolds } from './terminal-provider-probe-holds'
+import { mountVisibleGridViewMembers } from './grid-view-member-mounts'
 import { useAppStore } from '../../../store/index'
 import {
-  applyBackgroundMountTabRestriction,
   canAdmitTerminalTabsForStartup,
   canDeferColdActivationTabsForHost,
   planColdActivationTabDeferral,
@@ -25,7 +26,10 @@ import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-g
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
-import { isUnboundRestoredTerminalTab } from './unbound-restored-terminal-tab'
+import {
+  isUnboundRestoredTerminalTab,
+  shouldDeferHiddenRestoredTab
+} from './unbound-restored-terminal-tab'
 import {
   forgetMountedWorktreeRecency,
   reconcileMountedWorktreeLruEviction,
@@ -98,13 +102,13 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     mountedWorktreeIdsRef,
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
+    probeHoldsByWorktreeRef,
     renderedActiveWorktreeId,
     startupTerminalTabHoldRef,
     startupWorktreeRefreshCompleted,
     tabsByWorktree,
     terminalParkingEnabled,
     terminalTitleSnapshotAuthorityEnabled,
-    visibleWorkspaceIds,
     workspaceSessionReady,
     workspaceSurfaceIds,
     workspaceSurfaceIdSet
@@ -141,6 +145,13 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       activityTerminalPortals,
       pendingStartupByTabId
     })
+    const holds = probeHoldsByWorktreeRef.current
+    const hold = holds.get(renderedActiveWorktreeId)
+    if (hold) {
+      for (const id of immediateTabIds) {
+        hold.tabIds.delete(id)
+      }
+    }
     const activationHostSupportsDeferral = canDeferColdActivationTabsForHost({
       executionHostId: activeWorktreeDeferralHostId,
       pairedRuntimeParkingEnvironmentIds
@@ -161,6 +172,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
         : terminalProviderAllowsParking(ptyId)
     if (lastActivationWorktreeIdRef.current !== renderedActiveWorktreeId) {
       lastActivationWorktreeIdRef.current = renderedActiveWorktreeId
+      const waiting = hold?.tabIds ?? new Set<string>()
       const tabById = new Map(worktreeTabs.map((tab) => [tab.id, tab]))
       const installedDeferralPlan = planColdActivationTabDeferral({
         restrictions: backgroundMountTabIdsByWorktreeRef.current,
@@ -174,6 +186,9 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
             return true
           }
           const tab = tabById.get(tabId)
+          if (tab && shouldDeferHiddenRestoredTab(tab, storeState)) {
+            waiting.add(tabId)
+          }
           return (
             coldActivationDeferralEnabled &&
             activationHostSupportsDeferral &&
@@ -187,6 +202,9 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
         },
         immediateTabIds
       })
+      if (waiting.size && !hold) {
+        holds.set(renderedActiveWorktreeId, { tabIds: waiting })
+      }
       // Installing mutates refs only; advance a revision so the admission effect can drain the plan.
       if (installedDeferralPlan) {
         activationDeferralPlanRevisionRef.current += 1
@@ -223,37 +241,17 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       })
     }
     mountedWorktreeIdsRef.current.add(renderedActiveWorktreeId)
-    // Why: the other grid view members are on screen too, so they mount every tab now instead of
-    // keeping a hidden worktree's targeted background mounts. As in the active workspace, unbound
-    // saved tabs still wait until shown (#39166).
-    for (const workspaceId of visibleWorkspaceIds) {
-      if (workspaceId === renderedActiveWorktreeId) {
-        continue
-      }
-      const memberTabs = tabsByWorktree[workspaceId] ?? []
-      const shownTabIds = collectImmediateActivationTerminalTabIds({
+    mountVisibleGridViewMembers(controller, storeState, (workspaceId) =>
+      collectImmediateActivationTerminalTabIds({
         worktreeId: workspaceId,
-        worktreeTabs: memberTabs,
+        worktreeTabs: tabsByWorktree[workspaceId] ?? [],
         worktreeGroups: groupsByWorktree[workspaceId] ?? [],
         unifiedTabs: storeState.unifiedTabsByWorktree[workspaceId] ?? [],
         rememberedActiveTabId: activeTabIdByWorktree[workspaceId],
         activityTerminalPortals,
         pendingStartupByTabId
       })
-      const mountTabIds = memberTabs
-        .filter((tab) => shownTabIds.has(tab.id) || !isUnboundRestoredTerminalTab(tab, storeState))
-        .map((tab) => tab.id)
-      // Before marking it mounted: an unrestricted mounted worktree is never narrowed afterwards.
-      applyBackgroundMountTabRestriction(
-        backgroundMountTabIdsByWorktreeRef.current,
-        mountedWorktreeIdsRef.current,
-        workspaceId,
-        mountTabIds.length === memberTabs.length ? undefined : mountTabIds
-      )
-      mountedWorktreeIdsRef.current.add(workspaceId)
-      touchMountedWorktreeRecency(mountedWorktreeIdsRef.current, workspaceId)
-      activationDeferredMountTabIdsByWorktreeRef.current.delete(workspaceId)
-    }
+    )
     // The active workspace is touched last, so it stays the most recent.
     touchMountedWorktreeRecency(mountedWorktreeIdsRef.current, renderedActiveWorktreeId)
   } else {
@@ -283,6 +281,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     }
   }
   reconcileMountedWorktreeLruEviction(controller, startupHeldWorktreeId)
+  reconcileTerminalProbeHolds(controller)
   const anyMountedWorktreeHasLayout = computeAnyMountedWorktreeHasLayout(
     workspaceSurfaceIds,
     mountedWorktreeIdsRef.current,

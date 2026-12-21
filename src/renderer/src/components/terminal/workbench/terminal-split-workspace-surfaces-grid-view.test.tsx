@@ -89,6 +89,7 @@ async function renderSurfaces({
       (id) => !unmounted.includes(id) && !withoutLayout.includes(id)
     ),
     backgroundMountTabIdsByWorktreeRef: { current: new Map() },
+    probeHoldsByWorktreeRef: { current: new Map() },
     effectiveActiveLayout: withoutLayout.includes(activeId) ? null : LAYOUT,
     effectiveParkedTerminalWorktreeIds: new Set(),
     forceParkedTerminalWorktreeIds: new Set(),

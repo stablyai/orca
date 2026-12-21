@@ -80,17 +80,13 @@ export type QueuedMessageCard = Pick<
   interruptsTurn?: true
 }
 
-export function queuedMessageCardText(body: AgentSessionQueuedMessage['body']): string {
-  return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
-}
-
 export function queuedMessageCardContent(
   body: AgentSessionQueuedMessage['body'],
   chatAgent: string | undefined
 ): Pick<QueuedMessageCard, 'text' | 'images' | 'interruptsTurn'> {
   const images = body.blocks.flatMap((block) => (block.type === 'image-ref' ? [block] : []))
   return {
-    text: queuedMessageCardText(body),
+    text: body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n'),
     ...(images.length > 0 ? { images } : {}),
     ...(chatAgent === 'hermes' && !acpSteerCommandText(body) ? { interruptsTurn: true } : {})
   }
@@ -134,13 +130,16 @@ export function queuedMessageSteersIn(
 /** Hide waiting cards after live submission hand-off to avoid catch-up duplicates; rejected hand-offs restore cards, and returned cards never hide. */
 export function projectQueuedMessageCards(
   queuedMessages: readonly AgentSessionQueuedMessage[] | null | undefined,
-  submissions: readonly AgentJournalSubmission[],
+  submitted: readonly AgentJournalSubmission[],
   session: QueuedMessageCardSession
 ): QueuedMessageCard[] {
+  if (queuedMessages == null || queuedMessages.length === 0) {
+    return []
+  }
   const handedOff = handedOffQueuedMessageIds(
-    submissions.filter((submission) => submission.dispatchState !== 'rejected')
+    submitted.length === 0 ? submitted : submitted.filter((row) => row.dispatchState !== 'rejected')
   )
-  const sorted = [...(queuedMessages ?? [])].sort((left, right) => left.position - right.position)
+  const sorted = [...queuedMessages].sort((left, right) => left.position - right.position)
   // Only the queue's next card may interrupt; cards not drawn here (mail, Orca's own sends) count.
   const leading = sorted.find(
     (message) => message.state === 'waiting' && !message.paused && !handedOff.has(message.messageId)

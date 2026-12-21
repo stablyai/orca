@@ -15,15 +15,32 @@ export function wslDistroUnverifiableMessage(distro: string): string {
 /** The stable code an offline-bridge refusal carries in its text (only text crosses IPC and RPC). */
 export const WSL_BRIDGE_OFFLINE_CODE = 'WSL_BRIDGE_OFFLINE'
 
+// Marks a Windows drive seen through the distro, whose way back is its drive path, not a move.
+const DRIVE_MARK = '(windows-drive)'
+// Marks a Windows-drive project's workspace inside the distro, which no move takes.
+const DRIVE_PROJECT_MARK = '(drive-project-workspace)'
+
 /**
  * A local bridge project once the bridge is offline (slice 10). Not a not-running refusal: no act
  * lifts it, so nothing offers to start the distro or waits for it to run.
  */
-export function wslBridgeOfflineMessage(distro: string): string {
-  return `${WSL_BRIDGE_OFFLINE_CODE} '${distro}': projects in this WSL distro opened from Windows are offline. Move them to the ${distro} host, or remove them from Orca.`
+export function wslBridgeOfflineMessage(
+  distro: string,
+  drive = false,
+  driveProject = false
+): string {
+  if (driveProject && !drive) {
+    return `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_PROJECT_MARK}: this workspace is inside WSL, which Orca no longer opens from Windows. Remove the workspace, or open it from a WSL terminal to keep its changes.`
+  }
+  return drive
+    ? `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_MARK}: Windows-drive projects opened through this WSL distro are offline. Open them at their Windows drive path, or remove them from Orca.`
+    : `${WSL_BRIDGE_OFFLINE_CODE} '${distro}': projects in this WSL distro opened from Windows are offline. Move them to the ${distro} host, or remove them from Orca.`
 }
 
-const BRIDGE_OFFLINE_REFUSAL = new RegExp(`${WSL_BRIDGE_OFFLINE_CODE} '([^']+)'`)
+const escapeMark = (mark: string): string => mark.replace(/[()]/g, '\\$&')
+const BRIDGE_OFFLINE_REFUSAL = new RegExp(
+  `${WSL_BRIDGE_OFFLINE_CODE} '([^']+)'(?: (${escapeMark(DRIVE_MARK)}|${escapeMark(DRIVE_PROJECT_MARK)}))?`
+)
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : typeof error === 'string' ? error : ''
@@ -31,7 +48,24 @@ function messageOf(error: unknown): string {
 
 /** The distro an offline-bridge refusal names (as spelled), matched by its code; null otherwise. */
 export function wslBridgeOfflineRefusalDistro(error: unknown): string | null {
-  return BRIDGE_OFFLINE_REFUSAL.exec(messageOf(error))?.[1] ?? null
+  return wslBridgeOfflineRefusal(error)?.distro ?? null
+}
+
+/**
+ * The offline-bridge refusal's distro, whether it names a Windows drive seen through it, and
+ * whether it names a Windows-drive project's workspace inside the distro.
+ */
+export function wslBridgeOfflineRefusal(
+  error: unknown
+): { distro: string; drive: boolean; driveProject: boolean } | null {
+  const match = BRIDGE_OFFLINE_REFUSAL.exec(messageOf(error))
+  return match
+    ? {
+        distro: match[1],
+        drive: match[2] === DRIVE_MARK,
+        driveProject: match[2] === DRIVE_PROJECT_MARK
+      }
+    : null
 }
 
 // Any wording after the sentence counts, so callers that phrase the remedy differently still match.
