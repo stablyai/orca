@@ -116,4 +116,111 @@ describe('legacy quick-open inventory refresh (#16213)', () => {
     expect(rpc.callRuntimeRpc).toHaveBeenCalledTimes(3)
     expect(rpc.callRuntimeRpc.mock.calls[2]?.[1]).toBe('files.list')
   })
+
+  it('bypasses pending inventory loads when refresh is true', async () => {
+    let resolveStale!: (value: ReturnType<typeof inventory>) => void
+    let resolveFresh!: (value: ReturnType<typeof inventory>) => void
+    const staleLoad = new Promise<ReturnType<typeof inventory>>((resolve) => {
+      resolveStale = resolve
+    })
+    const freshLoad = new Promise<ReturnType<typeof inventory>>((resolve) => {
+      resolveFresh = resolve
+    })
+    rpc.callRuntimeRpc.mockReturnValueOnce(staleLoad).mockReturnValueOnce(freshLoad)
+
+    const initialPromise = searchLegacyQuickOpenInventory({
+      target: TARGET,
+      worktreeSelector: `id:${WORKTREE_ID}`,
+      query: 'name',
+      limit: 32,
+      worktreePath: '/repo',
+      excludePaths: undefined
+    })
+    const refreshedPromise = searchLegacyQuickOpenInventory({
+      target: TARGET,
+      worktreeSelector: `id:${WORKTREE_ID}`,
+      query: 'name',
+      limit: 32,
+      worktreePath: '/repo',
+      excludePaths: undefined,
+      refresh: true
+    })
+    expect(rpc.callRuntimeRpc).toHaveBeenCalledTimes(2)
+
+    resolveFresh(inventory('renamed-name.ts'))
+    resolveStale(inventory('old-name.ts'))
+    const [initial, refreshed] = await Promise.all([initialPromise, refreshedPromise])
+    expect(initial.files).toEqual(['old-name.ts'])
+    expect(refreshed.files).toEqual(['renamed-name.ts'])
+
+    const subsequent = await searchLegacyQuickOpenInventory({
+      target: TARGET,
+      worktreeSelector: `id:${WORKTREE_ID}`,
+      query: 'name',
+      limit: 32,
+      worktreePath: '/repo',
+      excludePaths: undefined
+    })
+    expect(subsequent.files).toEqual(['renamed-name.ts'])
+    expect(rpc.callRuntimeRpc).toHaveBeenCalledTimes(2)
+  })
+
+  it('invalidates cached legacy inventory before an abortable includeIgnored: false probe', async () => {
+    const controller = new AbortController()
+    const abortError = new DOMException('Aborted', 'AbortError')
+    rpc.callRuntimeRpc
+      .mockRejectedValueOnce(
+        new RuntimeRpcCallError({
+          id: 'rpc-1',
+          ok: false,
+          error: { code: 'method_not_found', message: 'not found' }
+        })
+      )
+      .mockResolvedValueOnce(inventory('old-name.ts'))
+      .mockImplementationOnce(async () => {
+        controller.abort()
+        throw abortError
+      })
+      .mockRejectedValueOnce(
+        new RuntimeRpcCallError({
+          id: 'rpc-2',
+          ok: false,
+          error: { code: 'method_not_found', message: 'not found' }
+        })
+      )
+      .mockResolvedValueOnce(inventory('renamed-name.ts'))
+
+    const first = await searchRuntimeFilePaths(
+      { target: TARGET, worktreeId: WORKTREE_ID, worktreePath: '/repo' },
+      { query: 'name', limit: 32 }
+    )
+    expect(first.files).toEqual(['old-name.ts'])
+
+    await expect(
+      searchRuntimeFilePaths(
+        { target: TARGET, worktreeId: WORKTREE_ID, worktreePath: '/repo' },
+        {
+          query: 'name',
+          limit: 32,
+          includeIgnored: false,
+          allowLegacyIncludeIgnored: true,
+          refresh: true,
+          signal: controller.signal
+        }
+      )
+    ).rejects.toThrow('Aborted')
+
+    const replacement = await searchRuntimeFilePaths(
+      { target: TARGET, worktreeId: WORKTREE_ID, worktreePath: '/repo' },
+      {
+        query: 'name',
+        limit: 32,
+        includeIgnored: false,
+        allowLegacyIncludeIgnored: true
+      }
+    )
+    expect(replacement.files).toEqual(['renamed-name.ts'])
+    expect(rpc.callRuntimeRpc).toHaveBeenCalledTimes(5)
+    expect(rpc.callRuntimeRpc.mock.calls[4]?.[1]).toBe('files.list')
+  })
 })

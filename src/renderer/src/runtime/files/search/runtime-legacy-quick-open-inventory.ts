@@ -98,18 +98,27 @@ export function hasCachedLegacyQuickOpenInventory(
   return entry !== undefined && entry.expiresAt > Date.now()
 }
 
+export function invalidateLegacyQuickOpenInventory(
+  target: EnvironmentTarget,
+  worktreeSelector: string,
+  worktreePath: string | null | undefined
+): void {
+  inventoryCache.delete(cacheKey(target, worktreeSelector, worktreePath))
+}
+
 async function loadLegacyQuickOpenInventory(
   target: EnvironmentTarget,
   worktreeSelector: string,
   worktreePath: string | null | undefined,
   signal?: AbortSignal,
-  refreshSettled = false
+  refreshSettled = false,
+  forceRefresh = false
 ): Promise<RuntimeFileListResult> {
   const key = cacheKey(target, worktreeSelector, worktreePath)
   const now = Date.now()
   const expectedEnvironmentPairingRevision = getRuntimeEnvironmentRevision(target.environmentId)
   const cached = inventoryCache.get(key)
-  if (cached && cached.expiresAt > now && !(refreshSettled && cached.settled)) {
+  if (cached && cached.expiresAt > now && !forceRefresh && !(refreshSettled && cached.settled)) {
     inventoryCache.delete(key)
     inventoryCache.set(key, cached)
     return awaitLegacyInventoryLoad(cached, signal)
@@ -227,6 +236,7 @@ export async function searchLegacyQuickOpenInventory(args: {
     args.worktreeSelector,
     args.worktreePath,
     args.signal,
+    false,
     args.refresh === true
   )
   const excludePrefixes = buildExcludePathPrefixes(
