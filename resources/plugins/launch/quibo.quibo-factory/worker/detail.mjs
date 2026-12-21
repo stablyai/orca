@@ -15,6 +15,8 @@ const LABEL_LIMIT = 200
 
 const uniqueByLink = (prs) => [...new Map(prs.map((pr) => [pr.href ?? pr.label, pr])).values()]
 const clip = (value, limit) => (value.length > limit ? `${value.slice(0, limit)}…` : value)
+// The runner's branch per ticket, as engine-session.mjs names it.
+const RUN_BRANCH = /^(?:refs\/heads\/)?(quibo\/ticket-\d+-[\w-]{1,32})$/
 
 function specSummary(body) {
   const spec = isRecord(body.spec) ? body.spec.summary : body.spec
@@ -49,6 +51,18 @@ function toEvent(row) {
   }
 }
 
+/** The run branch from the ticket body, else from its newest event that names one. */
+export function branchName(body, rows) {
+  const sources = [body, ...rows.map((row) => (isRecord(row.body) ? row.body : null))]
+  for (const source of sources) {
+    const match = RUN_BRANCH.exec(text(source?.branch))
+    if (match) {
+      return match[1]
+    }
+  }
+  return ''
+}
+
 function toDetail(row, rows) {
   const body = isRecord(row.body) ? row.body : {}
   const prs = Array.isArray(body.prs) ? body.prs : []
@@ -61,6 +75,7 @@ function toDetail(row, rows) {
     reason: clip(text(body.reason), LABEL_LIMIT),
     spec: clip(specSummary(body), SPEC_LIMIT),
     prs: uniqueByLink(prs.map(toPr).filter(Boolean)).slice(0, PR_LIMIT),
+    branch: branchName(body, rows.slice(0, EVENT_LIMIT)),
     events: rows
       .slice(0, EVENT_LIMIT)
       .map(toEvent)

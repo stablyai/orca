@@ -25,6 +25,7 @@ type Open = { id: string; result: TicketDetailResult | null }
 
 const open = atom<Open | null>(null)
 const tabAtom = atom<string>('overview')
+const copiedAtom = atom<string | null>(null)
 
 export function openTicketId(): string | null {
   return read(open)?.id ?? null
@@ -151,6 +152,25 @@ function Tabbed({ ticket }: { ticket: TicketDetail }) {
   )
 }
 
+function Branch({ branch }: { branch: string }) {
+  const copied = read(copiedAtom) === branch
+  return (
+    <Row wrap gap="xs" justify="start">
+      <Button
+        variant="ghost"
+        icon="copy"
+        onPress={() => {
+          set(copiedAtom, branch)
+          void navigator.clipboard?.writeText(branch).catch(() => set(copiedAtom, null))
+        }}
+      >
+        {branch}
+      </Button>
+      {copied ? <Text size="xs" muted>Branch copied</Text> : null}
+    </Row>
+  )
+}
+
 function Body({ ticket }: { ticket: TicketDetail }) {
   // The engine's pending approval is the spec's only while the ticket is in its spec phase.
   const approveLabel = /spec/i.test(ticket.phase) ? 'Approve spec' : 'Approve'
@@ -170,6 +190,7 @@ function Body({ ticket }: { ticket: TicketDetail }) {
         </Text>
       ) : null}
       <WorktreeButton id={ticket.id} />
+      {ticket.branch ? <Branch branch={ticket.branch} /> : null}
       <Stack gap="xs">
         <Heading level={3}>Spec</Heading>
         {ticket.spec ? <Markdown content={ticket.spec} /> : <Text muted>No spec recorded</Text>}

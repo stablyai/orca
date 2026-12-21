@@ -22,6 +22,8 @@ export type TicketDetail = {
   reason: string
   spec: string
   prs: TicketPr[]
+  /** The Herdr runner's branch, `quibo/ticket-<N>-<id8>`; empty when no run recorded one. */
+  branch: string
   events: TicketEvent[]
   /** True when older events were left out. */
   truncated: boolean
