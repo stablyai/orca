@@ -4,10 +4,9 @@ import type { BotItemNoteView } from '../../../../../../shared/bots/bot-item-not
 import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { buildNativeChatTranscriptSlots } from '../slots/native-chat-transcript-slots'
 import type { NativeChatTranscriptSlotsInput } from '../slots/native-chat-transcript-input'
-import {
-  nativeChatHidesLiveTurn,
-  nativeChatMyConversationSlots
-} from './native-chat-bot-conversation-filter'
+import { nativeChatMyConversationSlots } from './native-chat-bot-conversation-filter'
+import type { AutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
+import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
 
 let clock = 0
 const row = (
@@ -24,7 +23,7 @@ const row = (
   ...extra
 })
 
-const mail = (id: string, sender = 'Quill'): NativeChatMessage =>
+const mail = (id: string, sender = 'Quill', dispatchId: string | null = null): NativeChatMessage =>
   row(id, 'user', `${sender} says ${id}.`, {
     from: {
       kind: 'agent',
@@ -35,7 +34,7 @@ const mail = (id: string, sender = 'Quill'): NativeChatMessage =>
           relation: 'worker'
         }
       ],
-      orchestration: { message: 'mail-notice', mailbox: 'term_b', dispatchId: null, messages: [] }
+      orchestration: { message: 'mail-notice', mailbox: 'term_b', dispatchId, messages: [] }
     }
   })
 
@@ -59,12 +58,51 @@ const askNote = (id: string): NativeChatMessage => ({
   } satisfies BotItemNoteView
 })
 
+/** A wait's run that answers back into the connector thread the owner asked in. */
+const connectorRun = (id: string): NativeChatMessage =>
+  row(id, 'user', 'The wait finished.', {
+    automationRun: {
+      runId: 'r1',
+      automation: {
+        id: 'a',
+        name: 'Wait',
+        enabled: true,
+        nextRunAt: null,
+        updatedAt: 0,
+        dtstart: null,
+        rrule: null,
+        workspaceId: null
+      },
+      trigger: 'manual',
+      toConversation: true,
+      instructionsLength: 0
+    } as unknown as AutomationRunMessage
+  })
+
+const FAILED_WORKER: OrchestrationSessionWorker = {
+  dispatchId: 'd-fail',
+  taskId: 't',
+  runId: 'r',
+  title: 'Sync job',
+  agent: 'claude',
+  state: 'failed',
+  liveness: 'exited',
+  host: 'local',
+  worktreeId: null,
+  address: 'term_m9',
+  paneKey: null,
+  chatSessionId: null,
+  startedAt: 0,
+  settledAt: 1
+}
+
 const WORKED: NativeChatTurnStatus = { startedAt: null, thinking: false, workedSeconds: 65 }
 
 function build(
   messages: NativeChatMessage[],
   turnKeys: string[],
-  completedByTurn: Record<string, NativeChatTurnStatus> = {}
+  completedByTurn: Record<string, NativeChatTurnStatus> = {},
+  workers: OrchestrationSessionWorker[] = []
 ) {
   const input: NativeChatTranscriptSlotsInput = {
     messages,
@@ -76,7 +114,7 @@ function build(
     expandedTurnKeys: new Set(),
     isWorking: false,
     lifecycleWorking: false,
-    workers: [],
+    workers,
     botAnswers: true,
     botChat: true
   }
@@ -140,9 +178,98 @@ describe('nativeChatMyConversationSlots', () => {
     expect(nativeChatMyConversationSlots(slots).slots).toEqual(slots)
   })
 
-  it('tells when the live turn is a coordination turn', () => {
+  it('tells which turns the view hid, for the live activity line', () => {
     const slots = build([mail('m1'), row('p1', 'user', 'Hi')], ['m1', 'p1'])
-    expect(nativeChatHidesLiveTurn(slots, 'm1')).toBe(true)
-    expect(nativeChatHidesLiveTurn(slots, 'p1')).toBe(false)
+    const hidden = nativeChatMyConversationSlots(slots).hiddenTurnKeys
+    expect(hidden.has('m1')).toBe(true)
+    expect(hidden.has('p1')).toBe(false)
+  })
+
+  it("hides a live coordination turn whose mail opener a fold moved into the earlier turn's slot", () => {
+    const slots = build(
+      [
+        row('p1', 'user', 'Hi'),
+        row('s1', 'assistant', '', { agentStart: true }),
+        mail('m2'),
+        row('a1', 'assistant', 'Working on it.')
+      ],
+      ['p1', 'p1', 'm2', 'm2']
+    )
+    const fold = slots.find((slot) => slot.kind === 'message' && slot.updates !== undefined)
+    expect(fold?.kind === 'message' && fold.updates?.map((update) => update.id)).toEqual([
+      's1',
+      'm2'
+    ])
+    expect(nativeChatMyConversationSlots(slots).hiddenTurnKeys.has('m2')).toBe(true)
+  })
+
+  it("hides a coordination turn whose mail opener follows other mail inside the earlier turn's fold", () => {
+    const slots = build(
+      [
+        row('p1', 'user', 'Hi'),
+        mail('m1'),
+        mail('m2'),
+        row('a1', 'assistant', 'NO_REPLY'),
+        row('p2', 'user', 'Ok')
+      ],
+      ['p1', 'p1', 'm2', 'm2', 'p2']
+    )
+    const hidden = nativeChatMyConversationSlots(slots).hiddenTurnKeys
+    expect(hidden.has('m2')).toBe(true)
+    expect(hidden.has('p2')).toBe(false)
+  })
+
+  it("keeps a failed worker's report in a hidden turn and inside a person's turn", () => {
+    const report = mail('m9', 'Relay', 'd-fail')
+    const hiddenTurn = build(
+      [mail('m1'), report, row('a1', 'assistant', 'NO_REPLY')],
+      ['m1', 'm1', 'm1'],
+      {},
+      [FAILED_WORKER]
+    )
+    expect(ids(hiddenTurn)).toContain('m9')
+    expect(ids(nativeChatMyConversationSlots(hiddenTurn).slots)).not.toContain('m9')
+    expect(
+      ids(nativeChatMyConversationSlots(hiddenTurn, undefined, [FAILED_WORKER]).slots)
+    ).toContain('m9')
+
+    const personTurn = build(
+      [row('p1', 'user', 'Check the sync.'), report, row('a2', 'assistant', 'It failed.')],
+      ['p1', 'p1', 'p1'],
+      {},
+      [FAILED_WORKER]
+    )
+    expect(ids(nativeChatMyConversationSlots(personTurn).slots)).not.toContain('m9')
+    expect(
+      ids(nativeChatMyConversationSlots(personTurn, undefined, [FAILED_WORKER]).slots)
+    ).toContain('m9')
+  })
+
+  it('keeps a connector-thread run folded behind another update, in a hidden turn and in a person turn', () => {
+    const hiddenTurn = build(
+      [mail('m1'), connectorRun('run1'), row('p1', 'user', 'Thanks')],
+      ['m1', 'm1', 'p1']
+    )
+    const fold = hiddenTurn.find((slot) => slot.kind === 'message' && slot.updates !== undefined)
+    expect(fold?.kind === 'message' && fold.message.id).toBe('m1')
+    expect(ids(nativeChatMyConversationSlots(hiddenTurn).slots)).toContain('m1')
+
+    const personTurn = build(
+      [
+        row('p1', 'user', 'Ping me'),
+        mail('m1'),
+        connectorRun('run1'),
+        row('a1', 'assistant', 'Done.')
+      ],
+      ['p1', 'p1', 'p1', 'p1']
+    )
+    expect(ids(nativeChatMyConversationSlots(personTurn).slots)).toContain('m1')
+
+    // Without the connector run, the same fold is coordination noise and leaves.
+    const plain = build(
+      [row('p1', 'user', 'Ping me'), mail('m1'), mail('m2'), row('a1', 'assistant', 'Done.')],
+      ['p1', 'p1', 'p1', 'p1']
+    )
+    expect(ids(nativeChatMyConversationSlots(plain).slots)).not.toContain('m1')
   })
 })

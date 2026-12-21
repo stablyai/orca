@@ -1,12 +1,10 @@
 import { useContext, useMemo } from 'react'
+import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { anchorNativeChatTimedRows } from '../../../../../../shared/native-chat/transcript/native-chat-timed-row-anchors'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { useNativeChatTranscriptSlots } from '../slots/use-native-chat-transcript-slots'
 import type { NativeChatTranscriptSlot } from '../slots/native-chat-transcript-slots'
-import {
-  nativeChatHidesLiveTurn,
-  nativeChatMyConversationSlots
-} from './native-chat-bot-conversation-filter'
+import { nativeChatMyConversationSlots } from './native-chat-bot-conversation-filter'
 import { useNativeChatBotConversationView } from './native-chat-bot-conversation-view'
 
 const NO_ANCHORS: ReadonlySet<string> = new Set()
@@ -45,11 +43,21 @@ export function useNativeChatConversationViewSlots(
   const { slots, liveLine } = built
   const liveTurnKey = input.liveTurnKey
   const timedRows = input.timedRows
-  const filtered = useMemo(
+  const workers = useNativeChatWorkers()
+  const myView = useMemo(
     () =>
-      mine ? nativeChatMyConversationSlots(slots, timedRowAnchors(slots, timedRows)).slots : slots,
-    [mine, slots, timedRows]
+      mine
+        ? nativeChatMyConversationSlots(slots, timedRowAnchors(slots, timedRows), workers)
+        : null,
+    [mine, slots, timedRows, workers]
   )
-  const hideLive = mine && liveLine !== null && nativeChatHidesLiveTurn(slots, liveTurnKey)
+  const filtered = myView?.slots ?? slots
+  // The filter's own hidden turns, so a live turn whose opener a fold moved into an earlier turn's
+  // slot loses its live line too.
+  const hideLive =
+    myView !== null &&
+    liveLine !== null &&
+    liveTurnKey !== undefined &&
+    myView.hiddenTurnKeys.has(liveTurnKey)
   return { ...built, slots: filtered, liveLine: hideLive ? null : liveLine }
 }

@@ -8,6 +8,8 @@ import { isQuietBotResult } from '../../../../../../shared/bot-quiet-result'
 import { isNativeChatAskCall } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { nativeChatBotChatRowKind } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
+import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
 import type {
   NativeChatMessageSlot,
   NativeChatTranscriptSlot
@@ -83,8 +85,37 @@ function answersConnectorThread(message: NativeChatMessage): boolean {
   )
 }
 
-function keepsInHiddenTurn(slot: NativeChatMessageSlot): boolean {
-  if (slot.needsYou?.length || answersConnectorThread(slot.message)) {
+/** Whether any row of the slot, fold members included, answers a connector conversation. */
+function slotAnswersConnectorThread(slot: NativeChatMessageSlot): boolean {
+  return slotMessages(slot).some(answersConnectorThread)
+}
+
+/** A failed worker's mail is an update row the fold keeps apart, so the owner sees the failure. */
+function reportsFailedWorker(
+  message: NativeChatMessage,
+  workers: readonly OrchestrationSessionWorker[]
+): boolean {
+  return (
+    message.from !== undefined && agentMessageSessionWorker(message, workers)?.state === 'failed'
+  )
+}
+
+function slotReportsFailedWorker(
+  slot: NativeChatMessageSlot,
+  workers: readonly OrchestrationSessionWorker[]
+): boolean {
+  return workers.length > 0 && slotMessages(slot).some((row) => reportsFailedWorker(row, workers))
+}
+
+function keepsInHiddenTurn(
+  slot: NativeChatMessageSlot,
+  workers: readonly OrchestrationSessionWorker[]
+): boolean {
+  if (
+    slot.needsYou?.length ||
+    slotAnswersConnectorThread(slot) ||
+    slotReportsFailedWorker(slot, workers)
+  ) {
     return true
   }
   const kind = nativeChatBotChatRowKind(slot.message)
@@ -124,6 +155,9 @@ export type NativeChatConversationFilterResult = {
   slots: NativeChatTranscriptSlot[]
   /** Coordination turns the view hid, wholly or in part. */
   hiddenTurns: number
+  /** The coordination turns the view hid, including ones whose opener a fold moved into an
+   *  earlier turn's slot. */
+  hiddenTurnKeys: ReadonlySet<string>
 }
 
 /** The slots "My conversation" draws. Turns no coordination row opened stay as they are, apart
@@ -131,7 +165,9 @@ export type NativeChatConversationFilterResult = {
 export function nativeChatMyConversationSlots(
   slots: NativeChatTranscriptSlot[],
   /** Rows drawn after a message (a worker's approval receipt): their anchor message stays. */
-  anchoredMessageIds?: ReadonlySet<string>
+  anchoredMessageIds?: ReadonlySet<string>,
+  /** The chat's workers, which tell a failed worker's report from other worker mail. */
+  workers: readonly OrchestrationSessionWorker[] = []
 ): NativeChatConversationFilterResult {
   const personTurns = new Set<string>()
   const coordinationTurns = new Set<string>()
@@ -152,7 +188,11 @@ export function nativeChatMyConversationSlots(
     }
     // A fold can start in an earlier turn and hold the next turn's mail opener; that turn's rows
     // follow the fold.
-    if (openerAt > 0 || rows[0] !== slot.message) {
+    // updates starts with the slot's own message, so a later fold member is past index 1 there.
+    const laterFoldMemberOpens = (slot.updates ?? [])
+      .slice(1)
+      .some((member) => opensCoordination(member))
+    if (openerAt > 0 || rows[0] !== slot.message || laterFoldMemberOpens) {
       const next = slots.slice(index + 1).find((later) => later.turnKey !== slot.turnKey)
       if (next?.turnKey !== undefined) {
         coordinationTurns.add(next.turnKey)
@@ -171,7 +211,8 @@ export function nativeChatMyConversationSlots(
         slot.kind === 'message' &&
         isCoordinationRow(slot) &&
         !slot.needsYou?.length &&
-        !answersConnectorThread(slot.message) &&
+        !slotAnswersConnectorThread(slot) &&
+        !slotReportsFailedWorker(slot, workers) &&
         !slotMessages(slot).some((row) => anchoredMessageIds?.has(row.id))
       ) {
         touched.add(turn ?? slot.message.id)
@@ -188,7 +229,7 @@ export function nativeChatMyConversationSlots(
       kept.push(slot)
       continue
     }
-    if (keepsInHiddenTurn(slot)) {
+    if (keepsInHiddenTurn(slot, workers)) {
       kept.push(
         slot.status !== undefined ||
           slot.turnDiff !== undefined ||
@@ -203,27 +244,5 @@ export function nativeChatMyConversationSlots(
     }
     touched.add(turn)
   }
-  return { slots: kept, hiddenTurns: touched.size }
-}
-
-/** Whether the live turn is a coordination turn the view hides, so its live activity line goes too. */
-export function nativeChatHidesLiveTurn(
-  slots: readonly NativeChatTranscriptSlot[],
-  liveTurnKey: string | undefined
-): boolean {
-  if (liveTurnKey === undefined) {
-    return false
-  }
-  let coordination = false
-  for (const slot of slots) {
-    if (slot.kind !== 'message' || slot.turnKey !== liveTurnKey) {
-      continue
-    }
-    const rows = slotMessages(slot)
-    if (rows.some(isPersonPrompt)) {
-      return false
-    }
-    coordination ||= rows.some(opensCoordination)
-  }
-  return coordination
+  return { slots: kept, hiddenTurns: touched.size, hiddenTurnKeys: hidden }
 }

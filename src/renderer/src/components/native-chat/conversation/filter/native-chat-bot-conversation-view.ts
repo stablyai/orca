@@ -7,6 +7,8 @@ const STORAGE_KEY = 'orca.nativeChat.botConversationView'
 export type NativeChatBotConversationView = 'all' | 'mine'
 
 let view: NativeChatBotConversationView | null = null
+/** The choice could not be saved, so it holds for this session even while nothing listens. */
+let unsaved = false
 const listeners = new Set<() => void>()
 
 function read(): NativeChatBotConversationView {
@@ -24,8 +26,10 @@ export function setNativeChatBotConversationView(next: NativeChatBotConversation
   view = next
   try {
     localStorage.setItem(STORAGE_KEY, next)
+    unsaved = false
   } catch {
     // Storage full or blocked: the choice still holds for this session.
+    unsaved = true
   }
   for (const listener of listeners) {
     listener()
@@ -34,13 +38,14 @@ export function setNativeChatBotConversationView(next: NativeChatBotConversation
 
 function subscribe(listener: () => void): () => void {
   // Another window may have changed it while nothing here listened.
-  if (listeners.size === 0) {
+  if (listeners.size === 0 && !unsaved) {
     view = null
   }
   listeners.add(listener)
   const onStorage = (event: StorageEvent): void => {
     if (event.key === STORAGE_KEY || event.key === null) {
       view = null
+      unsaved = false
       listener()
     }
   }
