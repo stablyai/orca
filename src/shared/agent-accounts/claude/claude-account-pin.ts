@@ -95,8 +95,12 @@ export function applyClaudeAccountPinEnv(
   if (pin.kind === 'config-dir') {
     // An env login outranks the folder's own, and so does a credential header Claude sends.
     const authNames: string[] = [...CLAUDE_AUTH_ENV_VARS]
-    if (isAuthLikeCustomHeaders(launchValue(rest, inherited, CLAUDE_CUSTOM_HEADERS_ENV))) {
+    const header = launchValue(rest, inherited, CLAUDE_CUSTOM_HEADERS_ENV)
+    // A persistent daemon spawns from its own env, which may hold a header this process never saw.
+    if (header === undefined || isAuthLikeCustomHeaders(header)) {
       authNames.push(CLAUDE_CUSTOM_HEADERS_ENV)
+    } else {
+      rest[CLAUDE_CUSTOM_HEADERS_ENV] = header
     }
     deleteNamed(rest, authNames)
     rest[CLAUDE_CONFIG_DIR_ENV] = pin.configDir

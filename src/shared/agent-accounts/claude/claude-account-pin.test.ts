@@ -85,6 +85,17 @@ describe('applyClaudeAccountPinEnv', () => {
     })
   })
 
+  it('drops a header only a persistent daemon may hold, and sends this process’s own other header', () => {
+    const pin = encodeClaudeAccountPin({ kind: 'config-dir', configDir: '/data/claude-profiles/a' })
+    const pinned = { ...selection, [CLAUDE_ACCOUNT_PIN_ENV]: pin }
+    expect(applyClaudeAccountPinEnv(pinned, true, {}).envToDelete).toContain(
+      'ANTHROPIC_CUSTOM_HEADERS'
+    )
+    const own = applyClaudeAccountPinEnv(pinned, true, { ANTHROPIC_CUSTOM_HEADERS: 'X-Trace: 1' })
+    expect(own.env?.ANTHROPIC_CUSTOM_HEADERS).toBe('X-Trace: 1')
+    expect(own.envToDelete).not.toContain('ANTHROPIC_CUSTOM_HEADERS')
+  })
+
   it('runs System default in the user’s own folder, or Claude’s default one', () => {
     const pin = encodeClaudeAccountPin({ kind: 'system-default' })
     expect(
