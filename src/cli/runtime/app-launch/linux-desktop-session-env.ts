@@ -1,5 +1,5 @@
 import { runProcessSync } from '@orca/process-host'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const SESSION_ENV_KEYS = [
@@ -14,6 +14,7 @@ const SESSION_ENV_KEYS = [
 
 // Orca's own headless-serve Xvfb displays (see ensure-virtual-display) are never the user's desktop.
 const FIRST_MANAGED_VIRTUAL_DISPLAY = 99
+const X11_SOCKET_DIR = '/tmp/.X11-unix'
 
 type SessionEnvKey = (typeof SESSION_ENV_KEYS)[number]
 export type DesktopSessionEnv = Partial<Record<SessionEnvKey, string>>
@@ -27,6 +28,7 @@ export type DesktopSessionProbe = {
   env: NodeJS.ProcessEnv
   readSystemdUserEnvironment: () => string | null
   listDirectory: (path: string) => string[]
+  ownerUid: (path: string) => number | null
   pathExists: (path: string) => boolean
 }
 
@@ -61,7 +63,7 @@ export function discoverDesktopSessionEnv(probe: DesktopSessionProbe): DesktopSe
   session.XDG_RUNTIME_DIR = runtimeDir
   if (!hasDesktopDisplay(session)) {
     const wayland = firstWaylandSocket(probe.listDirectory(runtimeDir))
-    const x11 = firstX11Display(probe.listDirectory('/tmp/.X11-unix'))
+    const x11 = firstOwnedX11Display(probe)
     if (wayland) {
       session.WAYLAND_DISPLAY = wayland
     }
@@ -83,12 +85,18 @@ function firstWaylandSocket(entries: string[]): string | null {
   return entries.filter((entry) => /^wayland-\d+$/.test(entry)).sort()[0] ?? null
 }
 
-function firstX11Display(entries: string[]): string | null {
-  const numbers = entries
+// /tmp/.X11-unix is shared by every user; only a socket this user owns is their session's display.
+function firstOwnedX11Display(probe: DesktopSessionProbe): string | null {
+  const numbers = probe
+    .listDirectory(X11_SOCKET_DIR)
     .map((entry) => /^X(\d+)$/.exec(entry)?.[1])
     .filter((value): value is string => value !== undefined)
     .map(Number)
-    .filter((value) => value < FIRST_MANAGED_VIRTUAL_DISPLAY)
+    .filter(
+      (value) =>
+        value < FIRST_MANAGED_VIRTUAL_DISPLAY &&
+        probe.ownerUid(join(X11_SOCKET_DIR, `X${value}`)) === probe.uid
+    )
     .sort((a, b) => a - b)
   return numbers.length > 0 ? `:${numbers[0]}` : null
 }
@@ -114,6 +122,13 @@ export function localDesktopSessionProbe(): DesktopSessionProbe {
         return readdirSync(path)
       } catch {
         return []
+      }
+    },
+    ownerUid: (path) => {
+      try {
+        return statSync(path).uid
+      } catch {
+        return null
       }
     },
     pathExists: existsSync

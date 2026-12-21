@@ -19,7 +19,7 @@ export async function restartLocalOrca(
   deps: RestartLocalOrcaDeps,
   timeoutMs = RESTART_TIMEOUT_MS
 ): Promise<Status> {
-  const before = await readStatusOrNull(deps.readStatus)
+  const before = await readInitialStatus(deps.readStatus)
   const previousPid = before?.result.runtime.reachable ? before.result.app.pid : null
   if (previousPid === null) {
     return deps.open()
@@ -59,6 +59,22 @@ async function requestRestart(
         'restart_unsupported',
         'This Orca is too old to restart from the CLI. Quit Orca, then run `orca open`.'
       )
+    }
+    throw error
+  }
+}
+
+// Only a runtime that is confirmed absent may be opened; a timeout may hide the running app.
+async function readInitialStatus(readStatus: () => Promise<Status>): Promise<Status | null> {
+  try {
+    return await readStatus()
+  } catch (error) {
+    if (
+      error instanceof RuntimeClientError &&
+      !(error instanceof RuntimeRpcFailureError) &&
+      error.code === 'runtime_unavailable'
+    ) {
+      return null
     }
     throw error
   }

@@ -6,8 +6,13 @@ import {
   type DesktopSessionEnv
 } from './linux-desktop-session-env'
 
-// The profile pin from pinLaunchUserDataPath; the user manager would not pass it on otherwise.
-const FORWARDED_LAUNCH_ENV_KEYS = ['ORCA_USER_DATA_PATH', 'ORCA_DEV_USER_DATA_PATH'] as const
+// The profile pin and AppImage identity; the user manager would not pass them on otherwise.
+const FORWARDED_LAUNCH_ENV_KEYS = [
+  'ORCA_USER_DATA_PATH',
+  'ORCA_DEV_USER_DATA_PATH',
+  'APPIMAGE',
+  'APPDIR'
+] as const
 
 export type DesktopSessionLaunch =
   | { kind: 'not-needed' }
@@ -38,7 +43,8 @@ export function launchInLinuxDesktopSession(
     }
   }
   const setenv = Object.entries(forwarded).map(([key, value]) => `--setenv=${key}=${value}`)
-  if (startWithSystemdRun([...setenv, '--', command, ...args])) {
+  const unitCommand = [command, ...args].map(escapeSystemdDollar)
+  if (startWithSystemdRun([...setenv, '--', ...unitCommand], session)) {
     return { kind: 'launched' }
   }
   return { kind: 'spawn-with-env', env: { ...env, ...forwarded } }
@@ -50,12 +56,26 @@ function definedEntries(session: DesktopSessionEnv): Record<string, string> {
   )
 }
 
-function startWithSystemdRun(args: string[]): boolean {
+// systemd expands $VAR in a unit's command line; $$ keeps a literal dollar on every version.
+function escapeSystemdDollar(value: string): string {
+  return value.replaceAll('$', '$$$$')
+}
+
+function startWithSystemdRun(args: string[], session: DesktopSessionEnv): boolean {
   try {
     return (
       runProcessSync({
         program: 'systemd-run',
-        args: ['--user', '--collect', '--quiet', ...args],
+        // exec: report a command that fails to start, so the caller falls back to spawning it.
+        args: ['--user', '--collect', '--quiet', '--service-type=exec', ...args],
+        // systemd-run reaches the user manager through these, which an SSH shell may lack.
+        env: {
+          ...process.env,
+          ...(session.XDG_RUNTIME_DIR ? { XDG_RUNTIME_DIR: session.XDG_RUNTIME_DIR } : {}),
+          ...(session.DBUS_SESSION_BUS_ADDRESS
+            ? { DBUS_SESSION_BUS_ADDRESS: session.DBUS_SESSION_BUS_ADDRESS }
+            : {})
+        },
         stdio: 'ignore',
         timeoutMs: 10_000
       }).code === 0

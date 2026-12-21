@@ -8,6 +8,7 @@ function probe(overrides: Partial<DesktopSessionProbe> & { dirs?: Record<string,
     env: {},
     readSystemdUserEnvironment: () => null,
     listDirectory: (path: string) => dirs[path] ?? [],
+    ownerUid: (path: string) => (path === '/tmp/.X11-unix/X0' ? 0 : 1000),
     pathExists: (path: string) => path === '/run/user/1000/bus',
     ...overrides
   }
@@ -35,12 +36,12 @@ describe('discoverDesktopSessionEnv', () => {
     })
   })
 
-  it("falls back to the session's sockets and never picks Orca's own Xvfb displays", () => {
+  it("falls back to this user's sockets, skipping other users' and Orca's Xvfb displays", () => {
     const session = discoverDesktopSessionEnv(
       probe({
         dirs: {
           '/run/user/1000': ['bus', 'wayland-1.lock', 'wayland-1'],
-          '/tmp/.X11-unix': ['X99', 'X1', 'X100']
+          '/tmp/.X11-unix': ['X99', 'X0', 'X1', 'X100']
         }
       })
     )

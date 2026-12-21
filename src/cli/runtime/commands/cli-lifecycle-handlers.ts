@@ -89,11 +89,17 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
   },
   open: async ({ flags, client, cwd, json }) => {
     const newWindow = flags.get('new-window') === true
+    const hasTarget =
+      flags.has('target') ||
+      flags.has('project') ||
+      flags.has('worktree') ||
+      flags.has('bot') ||
+      flags.has('host')
     if (flags.get('restart') === true) {
-      if (newWindow || client.isRemote) {
+      if (newWindow || hasTarget || client.isRemote) {
         throw new RuntimeClientError(
           'invalid_argument',
-          '--restart restarts the Orca app on this computer and takes no --new-window or remote target. Usage: orca open --restart'
+          '--restart restarts the Orca app on this computer and takes no --new-window, target, --host or remote target. Usage: orca open --restart'
         )
       }
       const { restartLocalOrca } = await import('../app-launch/restart-local-orca.js')
@@ -105,12 +111,6 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       printResult(result, json, formatCliStatus)
       return
     }
-    const hasTarget =
-      flags.has('target') ||
-      flags.has('project') ||
-      flags.has('worktree') ||
-      flags.has('bot') ||
-      flags.has('host')
     if (!newWindow) {
       if (hasTarget) {
         throw new RuntimeClientError(
