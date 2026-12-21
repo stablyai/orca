@@ -55,7 +55,7 @@ function loadUserSshConfigAliasClaims(): SshConfigAliasClaims | null {
     if (cachedClaims?.key === key && now - cachedClaims.readAt < CLAIM_CACHE_TTL_MS) {
       return cachedClaims.claims
     }
-    const claims = parseSshConfigAliasClaims(expandSshConfigIncludes(configPath))
+    const claims = parseSshConfigAliasClaims(expandSshConfigIncludes(configPath).lines.join('\n'))
     cachedClaims = { key, readAt: now, claims }
     return claims
   } catch {

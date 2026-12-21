@@ -1821,7 +1821,10 @@
         "hostNotFound": "Host not found",
         "passphraseRequired": "Cannot parse privateKey: Encrypted private OpenSSH key detected, but no passphrase given",
         "permissionDenied": "Permission denied",
-        "permissionDeniedPublickey": "Permission denied (publickey)"
+        "permissionDeniedPublickey": "Permission denied (publickey)",
+        "unresolvedPorts": "Could not sync {{hosts}}. Check the Port setting in ~/.ssh/config.",
+        "partiallySynced_one": "Synced {{count}} host. Check the Port setting for {{hosts}} in ~/.ssh/config.",
+        "partiallySynced_other": "Synced {{count}} hosts. Check the Port setting for {{hosts}} in ~/.ssh/config."
       }
     },
     "shortcuts": {

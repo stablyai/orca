@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { inheritedAgentFallback } from '../../../shared/remote-runtime/ssh/ssh-target-source'
 import type {
   SshPtyConsumerRecovery,
   SshRemotePtyLease,
@@ -15,15 +16,62 @@ import { getLegacyManagedOrcadOwnerEnvironmentId } from '../../../shared/remote-
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 export type LegacySshTarget = SshTarget & {
+  configIdentityFile?: string
+  configIdentityAgent?: string
   remoteWorkspaceSyncEnabled?: unknown
   remoteWorkspaceSyncGracePeriodSeconds?: unknown
   experimentalPtySourceCreditV1?: unknown
   allowRemoteCliControlReset?: unknown
 }
 
+/** Older readers use identity fields as login overrides when ssh -G fails. */
+export function sshTargetForSave(target: SshTarget): LegacySshTarget {
+  if (
+    target.source !== 'ssh-config' ||
+    (!target.inheritedIdentityFile && !target.inheritedIdentityAgent)
+  ) {
+    return target
+  }
+  const saved: LegacySshTarget = { ...target }
+  if (target.inheritedIdentityFile) {
+    saved.configIdentityFile = target.identityFile
+    delete saved.identityFile
+    delete saved.inheritedIdentityFile
+  }
+  if (target.inheritedIdentityAgent) {
+    saved.configIdentityAgent = target.identityAgent
+    saved.identityAgent = inheritedAgentFallback(target.identityAgent, target.fallbackIdentityAgent)
+    delete saved.inheritedIdentityAgent
+  }
+  return saved
+}
+
 // Legacy targets lack configHost; label fallback preserves imported ssh -G aliases.
 export function normalizeSshTarget(t: SshTarget): SshTarget {
   const target = { ...(t as LegacySshTarget) }
+  // An older reader may have explicitly edited the saved fallback since the last sync.
+  if (
+    target.source === 'ssh-config' &&
+    !target.identityFile &&
+    typeof target.configIdentityFile === 'string'
+  ) {
+    target.identityFile = target.configIdentityFile
+    target.inheritedIdentityFile = true
+  }
+  if (typeof target.configIdentityAgent === 'string') {
+    if (
+      target.source === 'ssh-config' &&
+      target.identityAgent ===
+        inheritedAgentFallback(target.configIdentityAgent, target.fallbackIdentityAgent)
+    ) {
+      target.identityAgent = target.configIdentityAgent
+      target.inheritedIdentityAgent = true
+    } else {
+      delete target.fallbackIdentityAgent
+    }
+  }
+  delete target.configIdentityFile
+  delete target.configIdentityAgent
   const legacySyncEnabled = target.remoteWorkspaceSyncEnabled
   const currentGracePeriodSeconds = target.relayGracePeriodSeconds
   const legacyGracePeriodSeconds = target.remoteWorkspaceSyncGracePeriodSeconds

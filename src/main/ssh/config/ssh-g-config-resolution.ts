@@ -47,11 +47,16 @@ function passwdHomeSshConfigPath(): string {
   }
 }
 
+export function alternateHomeSshConfigPath(): string | undefined {
+  const homeConfigPath = join(homedir(), '.ssh', 'config')
+  return homeConfigPath === passwdHomeSshConfigPath() ? undefined : homeConfigPath
+}
+
 export async function sshGArgsForHost(host: string): Promise<string[]> {
   // OpenSSH uses passwd home, Node uses HOME. Pin an existing divergent picker config with -F; matching homes retain system config. Missing files cannot use -F (exit255).
-  const homeConfigPath = join(homedir(), '.ssh', 'config')
+  const homeConfigPath = alternateHomeSshConfigPath()
   if (
-    homeConfigPath !== passwdHomeSshConfigPath() &&
+    homeConfigPath &&
     (await access(homeConfigPath).then(
       () => true,
       () => false

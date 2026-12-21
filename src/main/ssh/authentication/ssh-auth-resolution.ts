@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import type { BaseAgent, ParsedKey } from 'ssh2'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { inheritedAgentFallback } from '../../../shared/remote-runtime/ssh/ssh-target-source'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { createIdentityFilteredAgent } from './ssh-agent-identity-filter'
 import { loadSsh2 } from './ssh2-module-load'
@@ -69,12 +70,24 @@ function resolveDefaultAgentSocket(): string | undefined {
 }
 
 export function resolveAgentSocket(
-  target: Pick<SshTarget, 'identityAgent' | 'configHost' | 'source' | 'host'>,
+  target: Pick<
+    SshTarget,
+    | 'identityAgent'
+    | 'inheritedIdentityAgent'
+    | 'fallbackIdentityAgent'
+    | 'configHost'
+    | 'source'
+    | 'host'
+  >,
   resolved: Pick<SshResolvedConfig, 'identityAgent'> | null
 ): string | undefined {
   // ssh -G resolves raw OpenSSH tokens such as %d in imported targets; prefer that result.
+  let fallback = target.identityAgent
+  if (target.inheritedIdentityAgent) {
+    fallback = resolved ? undefined : inheritedAgentFallback(fallback, target.fallbackIdentityAgent)
+  }
   const configuredIdentityAgent = isOpenSshConfigBackedTarget(target)
-    ? (resolved?.identityAgent ?? target.identityAgent)
+    ? (resolved?.identityAgent ?? fallback)
     : (target.identityAgent ?? resolved?.identityAgent)
   if (configuredIdentityAgent != null) {
     const trimmed = configuredIdentityAgent.trim()
@@ -93,21 +106,15 @@ function resolveExplicitPrivateKeyPaths(
   const resolvedIdentities = (resolved?.identityFile ?? []).filter(
     (identityFile) => !EXPANDED_DEFAULT_KEY_PATHS.includes(identityFile)
   )
-  if (isOpenSshConfigBackedTarget(target) && resolved) {
-    return resolvedIdentities
-  }
-  if (target.identityFile) {
-    return [target.identityFile]
-  }
-  return resolvedIdentities
+  return resolveIdentityFilePaths(target, resolved ? { identityFile: resolvedIdentities } : null)
 }
 
 export function resolveIdentityFilePaths(
   target: SshTarget,
   resolved: Pick<SshResolvedConfig, 'identityFile'> | null
 ): string[] {
-  if (isOpenSshConfigBackedTarget(target) && resolved) {
-    return resolved.identityFile
+  if (isOpenSshConfigBackedTarget(target) && (resolved || target.inheritedIdentityFile)) {
+    return resolved?.identityFile ?? []
   }
   if (target.identityFile) {
     return [target.identityFile]
@@ -175,7 +182,7 @@ export function resolvePrivateKeys(
   skipped?: SkippedIdentityFiles
 ): PrivateKeyFile[] {
   const keyPaths = resolveIdentityFilePaths(target, resolved)
-  if (keyPaths.length > 0 || resolved || target.identityFile || target.identityFileNone) {
+  if (keyPaths.length > 0 || resolved || target.identityFileNone) {
     return readPrivateKeys(keyPaths, skipped)
   }
   const defaultKey = findDefaultKeyFile(skipped)

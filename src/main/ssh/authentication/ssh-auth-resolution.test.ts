@@ -4,8 +4,18 @@ import type * as OsModule from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { resolvePrivateKeys } from './ssh-auth-resolution'
-import { requiresSystemSshForSecurityKey } from '../system-transport/ssh-transport-selection'
+import {
+  resolveAgentSocket,
+  resolveAgentConfigValue,
+  resolveIdentityFilePaths,
+  resolvePrivateKeys
+} from './ssh-auth-resolution'
+import { parseSshConfig, sshConfigHostsToTargets } from '../config/ssh-config-parser'
+import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
+import {
+  requiresSystemSshForSecurityKey,
+  shouldUseSystemSshTransport
+} from '../system-transport/ssh-transport-selection'
 import { buildSshArgs } from '../system-transport/system-ssh-args'
 import { createOpenSshPrivateKeyFixture } from './testing/ssh-security-key-identity.test-fixture'
 
@@ -81,4 +91,53 @@ describe('IdentityFile none fallback', () => {
     expect(args).toContain('IdentityFile=none')
     expect(args).not.toContain('-i')
   })
+})
+
+it('does not reuse a wildcard key, agent or proxy when live config lookup fails', () => {
+  const config = parseSshConfig(
+    [
+      'Host *',
+      '  IdentityFile /keys/shared',
+      '  IdentityAgent /agents/shared',
+      '  ProxyCommand proxy %h',
+      'Host shared',
+      'Host named',
+      '  IdentityFile /keys/named',
+      '  IdentityAgent none',
+      '  ProxyJump gateway'
+    ].join('\n')
+  )
+  const [shared, named] = sshConfigHostsToTargets(config, new Set()).map((target): SshTarget => ({
+    ...target,
+    source: 'ssh-config'
+  }))
+  expect(resolveIdentityFilePaths(named, null)).toEqual(['/keys/named'])
+  expect(resolveIdentityFilePaths(shared, null)).toEqual([])
+  vi.stubEnv('SSH_AUTH_SOCK', '/agents/default')
+  try {
+    expect(resolveAgentSocket(shared, null)).toBe('/agents/default')
+    expect(resolveAgentSocket(named, null)).toBeUndefined()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+  expect(resolveEffectiveProxy(shared, null)).toBeUndefined()
+  expect(shouldUseSystemSshTransport(named, null)).toBe(true)
+})
+
+it('preserves literal key restrictions under shared settings when ssh -G fails', () => {
+  makeHomeWithDefaultKeys()
+  const config = parseSshConfig(
+    [
+      'Host *',
+      '  IdentityFile /keys/shared',
+      '  IdentitiesOnly no',
+      'Host isolated',
+      '  IdentityFile none',
+      '  IdentitiesOnly yes'
+    ].join('\n')
+  )
+  const [entry] = sshConfigHostsToTargets(config, new Set())
+  const target = makeTarget(entry)
+  expect(resolvePrivateKeys(target, null)).toEqual([])
+  expect(resolveAgentConfigValue('/agents/default', target, null)).toBeUndefined()
 })

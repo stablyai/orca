@@ -19,6 +19,7 @@ export function AddRemoteHostSshConfigPicker({
   matchesTruncated = false,
   isLoading,
   isBulkImporting,
+  retryIncomplete = false,
   resolvingAlias = null,
   loadError,
   onSelect,
@@ -33,6 +34,7 @@ export function AddRemoteHostSshConfigPicker({
   matchesTruncated: boolean
   isLoading: boolean
   isBulkImporting: boolean
+  retryIncomplete?: boolean
   /** Alias whose `ssh -G` resolve is in flight; picking is frozen until it settles. */
   resolvingAlias: string | null
   loadError: string | null
@@ -57,8 +59,9 @@ export function AddRemoteHostSshConfigPicker({
   // Filtering uses cached config; refreshes/errors must not disable the field.
   const filterDisabled = isBulkImporting || isResolving
   const picksDisabled = isBulkImporting || isResolving
+  const retrySaved = retryIncomplete && newHostCount === 0 && loadError == null
   const canAddAll =
-    !isLoading && !isBulkImporting && !isResolving && loadError == null && newHostCount > 0
+    !isLoading && !picksDisabled && loadError == null && (newHostCount > 0 || retrySaved)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -233,22 +236,24 @@ export function AddRemoteHostSshConfigPicker({
                 'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerAddingAll',
                 'Adding hosts…'
               )
-            : newHostCount > 0
-              ? t(
-                  'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerAddAll',
-                  'Add all ({{value0}})',
-                  { value0: newHostCount }
-                )
-              : // Remaining hosts may be saved or tombstoned; copy must not assume either.
-                totalHostCount > 0
+            : retrySaved
+              ? t('auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerRetry', 'Try again')
+              : newHostCount > 0
                 ? t(
-                    'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerNoNewHosts',
-                    'No new hosts to add'
+                    'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerAddAll',
+                    'Add all ({{value0}})',
+                    { value0: newHostCount }
                   )
-                : t(
-                    'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerAddAllEmpty',
-                    'Add all to Orca'
-                  )}
+                : // Remaining hosts may be saved or tombstoned; copy must not assume either.
+                  totalHostCount > 0
+                  ? t(
+                      'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerNoNewHosts',
+                      'No new hosts to add'
+                    )
+                  : t(
+                      'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerAddAllEmpty',
+                      'Add all to Orca'
+                    )}
         </Button>
         <Button
           type="button"
