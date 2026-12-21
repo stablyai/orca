@@ -1060,6 +1060,10 @@
           "memory": "内存"
         }
       },
+      "activeWorkerComplete": {
+        "label": "选中的工作者完成一轮任务时提醒",
+        "description": "当前选中的聊天或终端里的工作者完成一轮任务时，即使 Orca 已最小化，也会显示桌面通知。"
+      },
       "dockUnreadBadge": {
         "label": "程序坞图标上的未读数",
         "description": "统计有未读活动的工作区数量。默认关闭。",

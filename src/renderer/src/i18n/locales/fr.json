@@ -1746,6 +1746,10 @@
           "memory": "mémoire"
         }
       },
+      "activeWorkerComplete": {
+        "label": "Fin du tour du worker sélectionné",
+        "description": "Afficher une notification sur le bureau quand le worker du chat ou du terminal sélectionné termine son tour, même si la fenêtre d’Orca est réduite."
+      },
       "dockUnreadBadge": {
         "label": "Nombre de non-lus sur l’icône du Dock",
         "description": "Comptez les espaces de travail ayant une activité non lue. Désactivé par défaut.",

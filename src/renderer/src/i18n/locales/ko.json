@@ -1049,6 +1049,10 @@
           "memory": "메모리"
         }
       },
+      "activeWorkerComplete": {
+        "label": "선택한 워커의 턴 완료",
+        "description": "선택한 채팅이나 터미널에서 워커가 턴을 마치면 Orca가 최소화된 상태에서도 데스크톱 알림을 표시합니다."
+      },
       "dockUnreadBadge": {
         "label": "Dock 아이콘에 읽지 않은 항목 수 표시",
         "description": "읽지 않은 활동이 있는 워크스페이스 수를 표시합니다. 기본적으로 꺼져 있습니다.",
