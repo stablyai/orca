@@ -9,6 +9,10 @@ export function createStructuredAgentSessionCommandReads(
 ) {
   function read(sessionId: string, commandsOnRequest = false) {
     const { adapter, store } = deps()
+    // Older push-only subscribers never request their own refresh.
+    if (!commandsOnRequest && adapter.commandsPending?.(sessionId)) {
+      void adapter.refreshCommands?.(sessionId)
+    }
     const live = adapter.readCommands?.(sessionId)
     if (live !== undefined) {
       return live
@@ -25,6 +29,7 @@ export function createStructuredAgentSessionCommandReads(
   async function settled(sessionId: string, commandsOnRequest = false) {
     const { adapter, store } = deps()
     const pending = adapter.commandsPending?.(sessionId)
+    const deadline = performance.now() + AT_REST_COMMANDS_READ_BUDGET_MS
     if (
       adapter.refreshCommands &&
       (pending !== undefined || adapter.readCommands?.(sessionId) !== undefined)
@@ -40,14 +45,14 @@ export function createStructuredAgentSessionCommandReads(
       return {
         commands: live,
         ...(commandsOnRequest
-          ? { commandsPending: adapter.commandsPending?.(sessionId) ?? false }
+          ? { commandsPending: adapter.commandsPending?.(sessionId, true) ?? false }
           : {})
       }
     }
     const commands = adapter.atRestCommands?.settled
       ? await adapter.atRestCommands.settled(
           record,
-          AT_REST_COMMANDS_READ_BUDGET_MS,
+          Math.max(0, deadline - performance.now()),
           commandsOnRequest
         )
       : adapter.atRestCommands?.read(record)
@@ -61,7 +66,7 @@ export function createStructuredAgentSessionCommandReads(
       ...(commandsOnRequest
         ? {
             commandsPending:
-              adapter.commandsPending?.(sessionId) ||
+              adapter.commandsPending?.(sessionId, true) ||
               (current === undefined && (snapshot?.commandsPending ?? false))
           }
         : {})

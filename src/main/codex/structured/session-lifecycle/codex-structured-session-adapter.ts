@@ -91,11 +91,11 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   catchUpGoneRun = codexGoneRun.catchUpCodexGoneRun
   proveGoneRunUsageLimit = codexGoneRun.proveCodexGoneRunUsageLimit
 
-  readCommands: NonNullable<SessionAdapter['readCommands']> = (sessionId) =>
-    this.sessions.get(sessionId)?.skillReport?.read()
+  readCommands = (id: string) => this.sessions.get(id)?.skillReport?.read()
 
-  commandsPending = (id: string) => this.sessions.get(id)?.skillReport?.pending()
-  refreshCommands = async (id: string) => this.sessions.get(id)?.skillReport?.refresh()
+  commandsPending = (id: string, includeRecovery?: boolean) =>
+    this.sessions.get(id)?.skillReport?.pending(includeRecovery)
+  refreshCommands = async (id: string) => this.sessions.get(id)?.skillReport?.refreshMenu()
 
   readonly atRestCommands: CodexStructuredSessionAdapterDeps['atRestCommands']
 

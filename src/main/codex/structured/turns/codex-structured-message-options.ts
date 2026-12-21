@@ -104,13 +104,14 @@ function withPickedSkillRefresh(
     for (;;) {
       let refresh = false
       const write: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (mode, inherit, body) => {
-        const generation = skillReport.pendingGeneration()
+        const picks = (body ?? input.body).skills
+        const generation = skillReport.pendingGeneration(picks)
         if (
           budget > 0 &&
           generation !== undefined &&
           generation > 0 &&
           generation !== attempted &&
-          (body ?? input.body).skills?.length
+          picks?.length
         ) {
           refresh = true
           attempted = generation

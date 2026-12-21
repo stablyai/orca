@@ -22,6 +22,7 @@ export class CodexSkillReport {
   private loaded = -1
   private failed = -1
   private retryIncomplete = false
+  private nextMenuRetry = 0
   private unsupported = false
 
   constructor(private readonly deps: CodexSkillReportDeps) {}
@@ -33,13 +34,16 @@ export class CodexSkillReport {
     return this.deps.connection.skillGeneration ?? this.deliveredGeneration
   }
 
-  pending = (): boolean =>
-    !this.unsupported && this.loaded !== this.generation && this.failed !== this.generation
+  pending = (includeRecovery = false): boolean =>
+    !this.unsupported &&
+    ((includeRecovery && this.inFlight !== undefined) ||
+      (this.loaded !== this.generation && this.failed !== this.generation))
 
   invalidate = (): void => {
     if (this.unsupported) {
       return
     }
+    this.nextMenuRetry = 0
     const wasFresh = Math.max(this.loaded, this.failed) >= this.deliveredGeneration
     this.deliveredGeneration = this.deps.connection.skillGeneration ?? this.deliveredGeneration + 1
     if (wasFresh && this.pending()) {
@@ -52,10 +56,25 @@ export class CodexSkillReport {
     (this.generation === 0 || this.loaded === this.generation || this.unsupported) &&
     this.commands?.some((command) => command.kind === 'skill' && command.path === path)
 
-  pendingGeneration = (): number | undefined =>
-    !this.unsupported && (this.loaded !== this.generation || this.retryIncomplete)
+  pendingGeneration = (picks?: readonly { path: string }[]): number | undefined => {
+    const missing =
+      this.retryIncomplete && (!picks || picks.some(({ path }) => !this.hasSkillPath(path)))
+    return !this.unsupported && (this.loaded !== this.generation || missing)
       ? this.generation
       : undefined
+  }
+
+  /** Let the next menu poll settle after repeated errors. Edits and picked sends bypass the delay. */
+  refreshMenu = async (): Promise<void> => {
+    const retry = this.pending() ? undefined : this.pendingGeneration()
+    if (retry !== undefined && !this.inFlight && performance.now() < this.nextMenuRetry) {
+      return
+    }
+    await this.refresh()
+    if (retry !== undefined && this.pendingGeneration() === retry) {
+      this.nextMenuRetry = performance.now() + 30_000
+    }
+  }
 
   refresh = async (): Promise<void> => {
     // Keep up with bursts while the caller waits. Further edits stay pending for the next demand.
@@ -90,7 +109,7 @@ export class CodexSkillReport {
         return
       }
       const wasPending = this.pending()
-      this.retryIncomplete = incomplete && this.loaded !== generation
+      this.retryIncomplete = incomplete
       this.loaded = generation
       if (JSON.stringify(commands) !== JSON.stringify(this.commands)) {
         this.commands = commands
