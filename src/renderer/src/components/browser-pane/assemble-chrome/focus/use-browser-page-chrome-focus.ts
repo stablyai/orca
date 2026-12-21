@@ -82,7 +82,8 @@ export function useBrowserPageChromeFocus({
   const focusAddressBarNow = useCallback(
     (selection?: BrowserAddressBarSelection) => {
       const input = addressBarInputRef.current
-      if (!input) {
+      // Lifecycle handlers call this directly while a grab's latch is up, so ownership is checked here too.
+      if (!input || !mayTakeWorkspaceFocus(worktreeId)) {
         return false
       }
       guestFocus.blur()
@@ -95,7 +96,7 @@ export function useBrowserPageChromeFocus({
       }
       return document.activeElement === input
     },
-    [addressBarInputRef, guestFocus]
+    [addressBarInputRef, guestFocus, worktreeId]
   )
 
   const focusGuestNow = useCallback(() => {
@@ -320,9 +321,10 @@ export function useBrowserPageChromeFocus({
   // Why: a restarted activation keeps the focus it began from, so a user choice made before the restart still wins.
   const activationFocusAtRequestRef = useRef<{ element: Element | null } | null>(null)
   // Why: switching to a page hands it the keyboard, as for terminals (#20533); declared after the
-  // address-bar effects so a new blank tab's grab has already raised the latch.
+  // address-bar effects so a new blank tab's grab has already raised the latch. A grid view cell
+  // that gains the keyboard counts as a switch, so losing it resets the handoff like deactivation.
   useEffect(() => {
-    if (!isActive) {
+    if (!canClaimFocus) {
       focusedForActivationRef.current = false
       activationFocusAtRequestRef.current = null
       return
@@ -348,7 +350,7 @@ export function useBrowserPageChromeFocus({
         focusedForActivationRef.current = false
       }
     }
-  }, [dragPassthroughActive, inputLocked, isActive, startGuestFocusRetry])
+  }, [canClaimFocus, dragPassthroughActive, inputLocked, startGuestFocusRetry])
 
   return { focusAddressBarNow, focusGuestNow, startAddressBarFocusGrab, keepAddressBarFocusRef }
 }
