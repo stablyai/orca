@@ -287,18 +287,19 @@ export function QuiboShell({
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {state.section !== 'settings' ? (
-          <QuiboOrgRail
-            orgs={state.orgs}
-            activeOrgName={state.activeOrg?.name ?? null}
-            onSelectOrg={(name) => {
-              state.selectOrg(name)
-            }}
-            onAddOrg={() => state.setSection('settings')}
-            onOpenSettings={() => openSettingsForActiveHost('general')}
-            settingsActive={false}
-          />
-        ) : null}
+        <QuiboOrgRail
+          orgs={state.orgs}
+          activeOrgName={state.activeOrg?.name ?? null}
+          onSelectOrg={(name) => {
+            state.selectOrg(name)
+            if (state.section === 'settings') {
+              state.setSection('home')
+            }
+          }}
+          onAddOrg={() => state.setSection('settings')}
+          onOpenSettings={() => openSettingsForActiveHost('general')}
+          settingsActive={state.section === 'settings'}
+        />
 
         {!sidebarCollapsed && state.section !== 'settings' ? (
           <QuiboSidebar
