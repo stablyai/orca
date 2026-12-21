@@ -81,6 +81,23 @@ it("Retry after a remount's refused read wakes, and a reconnect after it does no
   await vi.waitFor(() => expect(wakes()).toEqual([false, true, false]))
 })
 
+it('a Retry cut short by a disconnect leaves the reconnect read passive', async () => {
+  const { review, retry, statusReads, wakes, refuseReads } = retryHarness()
+  await act(async () => {
+    renderer = create(review(true))
+  })
+  await vi.waitFor(() => expect(statusReads().length).toBeGreaterThan(0))
+  await act(async () => refuseReads())
+  // The Retry's build runs disconnected and returns before reading status.
+  await act(async () => {
+    void retry()
+    renderer!.update(review(false))
+  })
+  await act(async () => renderer!.update(review(true)))
+
+  await vi.waitFor(() => expect(wakes()).toEqual([false, false]))
+})
+
 it('a Retry while waiting for the host leaves the reconnect read passive', async () => {
   const { review, retry, statusReads, wakes } = retryHarness()
   await act(async () => {
