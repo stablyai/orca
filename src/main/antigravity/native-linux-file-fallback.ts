@@ -23,9 +23,12 @@ import {
 } from './native-linux-credentials'
 
 /** Distinguishes missing files (`ENOENT`/`ENOTDIR`) from unreadable I/O or permission failures. */
-export const probeFilePresence = (path: string): Promise<'present' | 'absent' | 'unreadable'> =>
+export const probeFilePresence = (
+  path: string,
+  requireContent = false
+): Promise<'present' | 'absent' | 'unreadable'> =>
   stat(path).then(
-    () => 'present' as const,
+    (entry) => (!requireContent || entry.size > 0 ? ('present' as const) : ('absent' as const)),
     (error: unknown) => (isDefinitiveAbsence(error) ? 'absent' : 'unreadable')
   )
 
@@ -164,7 +167,8 @@ export async function observeLinuxFallbackPresence(
     }
     if (appFlag === 'present') {
       const unified = await probeFilePresence(
-        join(appDataDir, antigravityTokenFileForSlot('unified'))
+        join(appDataDir, antigravityTokenFileForSlot('unified')),
+        true
       )
       if (unified !== 'absent') {
         return { slot: 'unified', status: unified === 'present' ? 'present' : 'locked' }
@@ -172,7 +176,8 @@ export async function observeLinuxFallbackPresence(
     }
   }
   const primary = await probeFilePresence(
-    join(appDataDir, antigravityTokenFileForSlot(authoritativeSlot))
+    join(appDataDir, antigravityTokenFileForSlot(authoritativeSlot)),
+    true
   )
   return {
     slot: authoritativeSlot,

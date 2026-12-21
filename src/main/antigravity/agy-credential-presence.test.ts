@@ -244,6 +244,47 @@ describe('antigravity keyring fallback window', () => {
   )
 
   it.skipIf(process.platform === 'win32')(
+    'treats empty Linux fallback legacy and unified token files as absent (#72761)',
+    async () => {
+      const { userHome, geminiDir, canonical } = await makeRoot('orca-agy-empty-linux-')
+      await mkdir(join(canonical, 'cache'), { recursive: true, mode: 0o700 })
+      await writeFile(join(canonical, 'antigravity-oauth-token'), '', { mode: 0o600 })
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+      vi.spyOn(fileCredentials, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
+      const linuxSpy = vi
+        .spyOn(linuxCredentials, 'readAntigravityLinuxCredential')
+        .mockResolvedValue(null)
+      const opts = { env: {}, trustKeyringFallbackMarker: false, requireConfirmedCredentials: true }
+      const missingTool = new linuxCredentials.AntigravityKeyringToolMissingError(
+        'secret-tool',
+        'missing'
+      )
+
+      expect(await agyCredentialPresence(userHome, opts)).toBe('absent')
+      linuxSpy.mockRejectedValue(missingTool)
+      expect(await agyCredentialPresence(userHome, opts)).toBe('keyring-tool-missing')
+
+      await writeFile(join(canonical, 'antigravity-oauth-token-unified'), '', { mode: 0o600 })
+      await writeFile(join(canonical, 'antigravity-oauth-token-unified-session'), '', {
+        mode: 0o600
+      })
+      linuxSpy.mockResolvedValue(null)
+      const slots: string[] = []
+      expect(await agyCredentialPresence(userHome, { ...opts, onSlot: (s) => slots.push(s) })).toBe(
+        'absent'
+      )
+      expect(slots).toEqual(['legacy'])
+      linuxSpy.mockRejectedValue(missingTool)
+      expect(await agyCredentialPresence(userHome, opts)).toBe('keyring-tool-missing')
+
+      await writeFile(join(canonical, 'cache', 'antigravity-keyring-unavailable'), '')
+      expect(await agyCredentialPresence(userHome, opts)).toBe('absent')
+      await writeFile(join(geminiDir, 'antigravity-unified-session'), '', { mode: 0o600 })
+      expect(await agyCredentialPresence(userHome, opts)).toBe('absent')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
     'detects Linux unified token file on null keyring or missing secret-tool, emits one coherent slot, keeps locked keyrings locked, and never mutates stages (#72761)',
     async () => {
       const { userHome, geminiDir, canonical } = await makeRoot('orca-agy-72761-')
