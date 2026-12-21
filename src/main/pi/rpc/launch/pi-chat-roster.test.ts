@@ -21,6 +21,7 @@ import {
 import {
   complete,
   exitRunner,
+  startAsync,
   startChild,
   startWorkflow,
   WORKFLOW
@@ -192,20 +193,23 @@ it.each(['clean', 'managed first', 'roster first'])(
   }
 )
 
-it('keeps managed completions live until Pi removes subscriptions on reload', async () => {
+async function fallbackSource() {
   using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
   const { rosterExtension } = await launch(dir.path, false, admission)
-  if (!rosterExtension) {
-    throw new Error('Missing roster extension')
-  }
-  const pi = createAgentStatusExtensionHarness({
+  assert.isDefined(rosterExtension)
+  return await readFile(rosterExtension, 'utf8')
+}
+
+function rosterHarness(...extensionSources: string[]) {
+  return createAgentStatusExtensionHarness({
     kind: 'pi',
-    extensionSources: [
-      await readFile(rosterExtension, 'utf8'),
-      getPiAgentStatusExtensionSource('pi')
-    ],
+    extensionSources,
     env: { ORCA_STRUCTURED_SESSION: '1', ORCA_PANE_KEY: undefined }
   })
+}
+
+it('keeps managed completions live until Pi removes subscriptions on reload', async () => {
+  const pi = rosterHarness(await fallbackSource(), getPiAgentStatusExtensionSource('pi'))
   await pi.callHook('session_start', {})
   startChild(pi, 'a')
   expect(pi.rosterSizes()).toEqual([1, 1, 0])
@@ -214,37 +218,30 @@ it('keeps managed completions live until Pi removes subscriptions on reload', as
   expect(pi.rosterSizes()).toEqual([0, 0, 0])
 })
 
-async function timedRoster(root: string, onTestFinished: (cleanup: () => void) => void) {
-  const { rosterExtension } = await launch(root, false, admission)
-  if (!rosterExtension) {
-    throw new Error('Missing roster extension')
-  }
+async function timedRoster(onTestFinished: (cleanup: () => void) => void) {
+  const source = await fallbackSource()
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   onTestFinished(() => {
     vi.useRealTimers()
   })
-  return createAgentStatusExtensionHarness({
-    kind: 'pi',
-    extensionSources: [await readFile(rosterExtension, 'utf8')],
-    env: { ORCA_STRUCTURED_SESSION: '1', ORCA_PANE_KEY: undefined }
-  })
+  return rosterHarness(source)
 }
 
 async function captureRoster(pi: AgentStatusExtensionHarness) {
   const evidence: AgentChildWorkEvidence[] = []
   const chat = new PiRpcChildWorkRoster((rows) => evidence.push(...rows), PI_RPC_SUBAGENTS_CHANNEL)
-  await pi.callHook(
-    'session_start',
-    {},
-    {
-      ui: {
-        setStatus(statusKey, statusText) {
-          chat.receive({ type: 'extension_ui_request', method: 'setStatus', statusKey, statusText })
-        }
+  const ctx = {
+    frames: 0,
+    sessionManager: { getSessionId: () => 'id', getSessionFile: () => 'a' },
+    ui: {
+      setStatus(statusKey: string, statusText?: string) {
+        ctx.frames++
+        chat.receive({ type: 'extension_ui_request', method: 'setStatus', statusKey, statusText })
       }
     }
-  )
-  return { chat, evidence }
+  }
+  await pi.callHook('session_start', {}, ctx)
+  return { chat, evidence, ctx }
 }
 
 function countRosterVisits(pi: AgentStatusExtensionHarness) {
@@ -271,8 +268,7 @@ function countRosterVisits(pi: AgentStatusExtensionHarness) {
 it('bounds native snapshot visits to visible rows and promotes the next sibling', async ({
   onTestFinished
 }) => {
-  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
-  const pi = await timedRoster(dir.path, onTestFinished)
+  const pi = await timedRoster(onTestFinished)
   const { chat, evidence } = await captureRoster(pi)
   const visits = countRosterVisits(pi)
   for (let i = 0; i < 1000; i++) {
@@ -317,8 +313,7 @@ it('bounds native snapshot visits to visible rows and promotes the next sibling'
 it('skips native rebuilds for lead starts and expiry but publishes children and late outcomes', async ({
   onTestFinished
 }) => {
-  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
-  const pi = await timedRoster(dir.path, onTestFinished)
+  const pi = await timedRoster(onTestFinished)
   const { chat } = await captureRoster(pi)
   const visits = countRosterVisits(pi)
   for (let i = 0; i < 100; i++) {
@@ -362,8 +357,7 @@ it('skips native rebuilds for lead starts and expiry but publishes children and 
 it('retires exited workflow children and accepts late outcomes and reused IDs', async ({
   onTestFinished
 }) => {
-  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
-  const pi = await timedRoster(dir.path, onTestFinished)
+  const pi = await timedRoster(onTestFinished)
   const { chat, evidence } = await captureRoster(pi)
   for (let i = 1; i <= 1000; i++) {
     const id = `p${i}`
@@ -396,8 +390,7 @@ it('retires exited workflow children and accepts late outcomes and reused IDs', 
 it('retires each runner after its grace during a continuous 1 Hz exit stream', async ({
   onTestFinished
 }) => {
-  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
-  const pi = await timedRoster(dir.path, onTestFinished)
+  const pi = await timedRoster(onTestFinished)
   await pi.callHook('session_start', {})
   startWorkflow(pi)
   const details = pi.rosterDetails()
@@ -420,10 +413,7 @@ it('retires each runner after its grace during a continuous 1 Hz exit stream', a
 })
 
 it('bounds visits for 1,000 completions and clears inherited children by parent', async () => {
-  const pi = createAgentStatusExtensionHarness({
-    kind: 'pi',
-    env: { ORCA_STRUCTURED_SESSION: '1', ORCA_PANE_KEY: undefined }
-  })
+  const pi = rosterHarness(getPiAgentStatusExtensionSource('pi'))
   await pi.callHook('session_start', {})
   for (let i = 0; i < 1000; i++) {
     startChild(pi, String(i))
@@ -475,35 +465,24 @@ it('reconciles managed reload interval exits and starts while keeping quiet relo
   })
   for (const n of [100, 1000]) {
     const cap = Math.min(n, 256)
-    const pi = createAgentStatusExtensionHarness({
-      kind: 'pi',
-      env: { ORCA_STRUCTURED_SESSION: '1', ORCA_PANE_KEY: undefined }
-    })
-    let frames = 0
-    const chat = new PiRpcChildWorkRoster(() => {}, PI_RPC_SUBAGENTS_CHANNEL)
-    const ui = {
-      setStatus(statusKey: string, statusText?: string) {
-        frames++
-        chat.receive({ type: 'extension_ui_request', method: 'setStatus', statusKey, statusText })
-      }
-    }
-    await pi.callHook('session_start', {}, { ui })
+    const pi = rosterHarness(getPiAgentStatusExtensionSource('pi'))
+    const { chat, ctx } = await captureRoster(pi)
     for (let i = 0; i < n; i++) {
       startChild(pi, `s${i}`)
     }
     await Promise.resolve()
     expect(chat.liveIds()).toHaveLength(cap)
 
-    frames = 0
+    ctx.frames = 0
     await pi.reloadPi()
-    await pi.callHook('session_start', { reason: 'reload' }, { ui })
+    await pi.callHook('session_start', { reason: 'reload' }, ctx)
     await Promise.resolve()
-    expect(frames).toBe(0)
+    expect(ctx.frames).toBe(0)
     expect(chat.liveIds()).toHaveLength(cap)
 
     await pi.reloadPi()
     exitRunner(pi, 's0')
-    await pi.callHook('session_start', { reason: 'reload' }, { ui })
+    await pi.callHook('session_start', { reason: 'reload' }, ctx)
     await Promise.resolve()
     await vi.advanceTimersByTimeAsync(3000)
     expect(chat.liveIds()).not.toContain('s0')
@@ -512,15 +491,15 @@ it('reconciles managed reload interval exits and starts while keeping quiet relo
       expect(chat.liveIds()).toContain('s256')
     }
 
-    frames = 0
+    ctx.frames = 0
     await pi.reloadPi()
     for (let i = 1; i < n; i++) {
       exitRunner(pi, `s${i}`)
     }
-    await pi.callHook('session_start', { reason: 'reload' }, { ui })
+    await pi.callHook('session_start', { reason: 'reload' }, ctx)
     await Promise.resolve()
     await vi.advanceTimersByTimeAsync(3000)
-    expect(frames).toBe(1)
+    expect(ctx.frames).toBe(1)
     expect(chat.liveIds()).toEqual([])
     expect(pi.rosterSizes()).toEqual([0, 0, 0])
 
@@ -528,7 +507,7 @@ it('reconciles managed reload interval exits and starts while keeping quiet relo
     for (let i = 0; i < n; i++) {
       startChild(pi, `s${i}`)
     }
-    await pi.callHook('session_start', { reason: 'reload' }, { ui })
+    await pi.callHook('session_start', { reason: 'reload' }, ctx)
     await Promise.resolve()
     expect(chat.liveIds()).toHaveLength(cap)
     startChild(pi, 's0')
@@ -567,18 +546,9 @@ it('bounds byte-limited fallback appends to one row encoding and preserves holes
   const escDesc = '\u0007'.repeat(160)
   const rowEncodings = countRowEncodings(onTestFinished)
   for (const rejected of [100, 1000]) {
-    using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
-    const pi = await timedRoster(dir.path, onTestFinished)
+    const pi = await timedRoster(onTestFinished)
     vi.setSystemTime(1_700_000_000_000)
-    let frames = 0
-    const chat = new PiRpcChildWorkRoster(() => {}, PI_RPC_SUBAGENTS_CHANNEL)
-    const ui = {
-      setStatus(statusKey: string, statusText?: string) {
-        frames++
-        chat.receive({ type: 'extension_ui_request', method: 'setStatus', statusKey, statusText })
-      }
-    }
-    await pi.callHook('session_start', {}, { ui })
+    const { chat, ctx } = await captureRoster(pi)
     for (let i = 0; i < 161 + rejected; i++) {
       pi.emitPiEvent('subagent:async-started', {
         id: `s${i}`,
@@ -591,7 +561,7 @@ it('bounds byte-limited fallback appends to one row encoding and preserves holes
     expect(chat.liveIds()).toHaveLength(161)
 
     rowEncodings()
-    frames = 0
+    ctx.frames = 0
     for (let sec = 0; sec < 12; sec++) {
       pi.emitPiEvent('subagent:async-started', {
         id: `c${sec}`,
@@ -605,7 +575,7 @@ it('bounds byte-limited fallback appends to one row encoding and preserves holes
       await vi.advanceTimersByTimeAsync(1000)
     }
     expect(rowEncodings()).toBe(12)
-    expect(frames).toBe(0)
+    expect(ctx.frames).toBe(0)
 
     for (let i = 0; i < 30; i++) {
       startChild(pi, `small${i}`)
@@ -622,42 +592,41 @@ it('bounds byte-limited fallback appends to one row encoding and preserves holes
   }
 })
 
-it('delivers roster-only completions arriving between reload shutdown and replacement session_start', async () => {
-  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
-  const { rosterExtension } = await launch(dir.path, false, admission)
-  if (!rosterExtension) {
-    throw new Error('Missing roster extension')
-  }
-  const pi = createAgentStatusExtensionHarness({
-    kind: 'pi',
-    extensionSources: [await readFile(rosterExtension, 'utf8')],
-    env: { ORCA_STRUCTURED_SESSION: '1', ORCA_PANE_KEY: undefined }
-  })
-  const evidence: AgentChildWorkEvidence[] = []
-  const chat = new PiRpcChildWorkRoster((rows) => evidence.push(...rows), PI_RPC_SUBAGENTS_CHANNEL)
-  const ui = {
-    setStatus(statusKey: string, statusText?: string) {
-      chat.receive({ type: 'extension_ui_request', method: 'setStatus', statusKey, statusText })
+it.each(['shutdown-exit', 'new-bus-complete', 'same-file-resume'])(
+  'preserves managed child ownership across Pi registration replacement (%s)',
+  async (scenario) => {
+    for (const source of [getPiAgentStatusExtensionSource('pi'), await fallbackSource()]) {
+      const pi = rosterHarness(source)
+      const { chat, ctx } = await captureRoster(pi)
+      if (scenario === 'shutdown-exit') {
+        startWorkflow(pi)
+        startChild(pi, 'a')
+      } else {
+        startAsync(pi, 'a', 'research')
+      }
+      await Promise.resolve()
+      expect(chat.liveIds()).toEqual(['a'])
+
+      const resume = scenario === 'same-file-resume'
+      if (resume) {
+        await pi.replacePiSession('resume', 'a')
+      } else if (scenario === 'shutdown-exit') {
+        await pi.reloadPi(undefined, () => {
+          exitRunner(pi, 'a')
+          complete(pi, WORKFLOW)
+        })
+      } else {
+        await pi.reloadPi()
+        expect(pi.piEventListenerCount('subagent:async-complete')).toBe(1)
+        complete(pi, 'a')
+      }
+      await pi.callHook('session_start', { reason: resume ? 'resume' : 'reload' }, ctx)
+      await Promise.resolve()
+      expect(chat.liveIds()).toEqual(resume ? ['a'] : [])
+      expect(pi.rosterSizes()).toEqual(resume ? [1, 1, 0] : [0, 0, 0])
     }
   }
-  await pi.callHook('session_start', {}, { ui })
-  startChild(pi, 'a')
-  await Promise.resolve()
-  expect(chat.liveIds()).toEqual(['a'])
-
-  await pi.callHook('session_shutdown', { reason: 'reload' })
-  complete(pi, 'a')
-  await pi.reloadPi()
-  await pi.callHook('session_start', { reason: 'reload' }, { ui })
-  await Promise.resolve()
-  expect(pi.rosterSizes()).toEqual([0, 0, 0])
-  expect(chat.liveIds()).toEqual([])
-  expect(evidence.at(-1)).toMatchObject({
-    type: 'ended',
-    handle: { id: 'a' },
-    outcome: 'succeeded'
-  })
-})
+)
 
 it('uses the roster fallback without writing managed Pi hooks while birth proof is pending', async () => {
   using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))

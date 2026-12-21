@@ -29,7 +29,7 @@ export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): stri
     ...(kind === 'pi'
       ? ['type NativeChatWindow = { rows: string[]; ids: Set<string>; bytes: number }']
       : []),
-    `type SubagentRoster = { active: Set<string>;${kind === 'pi' ? ' nativeCandidates?: Set<string>; nativeLive?: Set<string>; nativeWindow?: NativeChatWindow | null; nativePublishedText?: string; nativeDirty?: boolean;' : ''} exited?: Set<string>; details?: Map<string, SubagentDetail>; waiting: boolean; ownsPane?: boolean; runGeneration?: number; endedRunGeneration?: number; completionPostedGeneration?: number; parked?: Map<string, Map<string, SubagentDetail>>; onEvent?: (event: unknown, forcedStatus?: string) => void; listener?: (event: unknown) => void; onRunnerExit?: (event: unknown) => void; runnerExitListener?: (event: unknown) => void; runnerExitCheck?: ReturnType<typeof setTimeout> | null; onRunnerExitSettled?: () => void; heldTurnRepostCheck?: ReturnType<typeof setTimeout> | null; lastChildEventAt?: number }`,
+    `type SubagentRoster = { active: Set<string>;${kind === 'pi' ? ' shutdownOwner?: SubagentRoster["onEvent"]; fallbackSubscribed?: boolean; nativeCandidates?: Set<string>; nativeLive?: Set<string>; nativeWindow?: NativeChatWindow | null; nativePublishedText?: string; nativeDirty?: boolean;' : ''} exited?: Set<string>; details?: Map<string, SubagentDetail>; waiting: boolean; ownsPane?: boolean; runGeneration?: number; endedRunGeneration?: number; completionPostedGeneration?: number; parked?: Map<string, Map<string, SubagentDetail>>; onEvent?: (event: unknown, forcedStatus?: string) => void; listener?: (event: unknown) => void; onRunnerExit?: (event: unknown) => void; runnerExitListener?: (event: unknown) => void; runnerExitCheck?: ReturnType<typeof setTimeout> | null; onRunnerExitSettled?: () => void; heldTurnRepostCheck?: ReturnType<typeof setTimeout> | null; lastChildEventAt?: number }`,
     // Half the host body limit also bounds roster JSON structure tokens.
     `const HOOK_BODY_BUDGET_BYTES = ${Math.floor(HOOK_REQUEST_MAX_BYTES / 2)}`,
     'const SUBAGENTS_FIELD_BYTES = Buffer.byteLength(\',"subagents":[]\')',
@@ -132,7 +132,7 @@ export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): stri
 }
 
 // Pi replaces registrations/buses and reloads modules; globalThis retains run state. OMP/Prime retain their bus.
-export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind): string[] {
+export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind, managed = true): string[] {
   return [
     '  const piEventBus = (pi as { events?: { __orcaPiSubagents?: SubagentRoster; __orcaPiSubagentsHeard?: boolean; __orcaPiRunnerExitsHeard?: boolean; on?: (name: string, handler: (event: unknown) => void) => void } }).events',
     kind === 'pi'
@@ -141,6 +141,11 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind): string[]
     // Adopt older in-process rosters with their existing subscriptions.
     '  const busRoster = piEventBus?.__orcaPiSubagents',
     '  const lifecycleState: SubagentRoster = busRoster ?? runStateHome?.__orcaPiSubagents ?? { active: new Set<string>(), waiting: false }',
+    ...(managed
+      ? []
+      : [
+          '  if (lifecycleState.onEvent && lifecycleState.onEvent !== lifecycleState.shutdownOwner) return'
+        ]),
     '  if (runStateHome) runStateHome.__orcaPiSubagents = lifecycleState',
     // Reload upgrades rosters created by older in-process builds.
     '  const subagentDetails = (lifecycleState.details ??= new Map<string, SubagentDetail>())',
@@ -155,7 +160,7 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind): string[]
     '  const registration = {}',
     '  function resetSubagentRoster(): void {',
     '    clearRunnerExitCheck()',
-    '    clearHeldTurnRepostCheck()',
+    ...(managed ? ['    clearHeldTurnRepostCheck()'] : []),
     ...(kind === 'pi' ? ['    clearNativeCandidates(lifecycleState)'] : []),
     '    lifecycleState.active.clear()',
     '    lifecycleState.exited?.clear()',
@@ -164,12 +169,10 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind): string[]
     '    lifecycleState.waiting = false',
     ...(kind === 'pi' ? [] : ['    nativeChatRosterChanged()']),
     '  }',
-    ...rosterSubscriptionLines()
-  ]
-}
-
-export function rosterSubscriptionLines(): string[] {
-  return [
+    // Each extension receives a distinct wrapper over the same bus. Managed can reuse fallback listeners.
+    ...(kind === 'pi'
+      ? ['  delete lifecycleState.shutdownOwner', '  if (!lifecycleState.fallbackSubscribed) {']
+      : []),
     // Replaced Pi registrations lose their subscriptions; subscribe once per bus.
     '  if (ownsPaneRoster && piEventBus?.on && !piEventBus.__orcaPiSubagentsHeard && !busRoster?.listener) {',
     '    piEventBus.__orcaPiSubagentsHeard = true',
@@ -180,7 +183,8 @@ export function rosterSubscriptionLines(): string[] {
     '  if (ownsPaneRoster && piEventBus?.on && !piEventBus.__orcaPiRunnerExitsHeard && !busRoster?.runnerExitListener) {',
     '    piEventBus.__orcaPiRunnerExitsHeard = true',
     "    piEventBus.on('subagent:process-terminal', (event: unknown) => lifecycleState.onRunnerExit?.(event))",
-    '  }'
+    '  }',
+    ...(kind === 'pi' ? ['  }', `  lifecycleState.fallbackSubscribed = ${!managed}`] : [])
   ]
 }
 
@@ -315,6 +319,11 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
         ]
       : ['    clearRunnerExitCheck()', drainExitedSubagentsLine]),
     '  }',
-    ...runnerExitHandlers(kind, statusOnly)
+    ...runnerExitHandlers(kind, statusOnly),
+    // Exited child runners retain ownership through their grace period.
+    '  function isHeldByChildren(): boolean {',
+    '    return lifecycleState.active.size > 0',
+    '  }',
+    ''
   ]
 }

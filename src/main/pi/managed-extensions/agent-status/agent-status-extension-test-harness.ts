@@ -63,7 +63,7 @@ export type AgentStatusExtensionHarness = {
   // /new, resume and fork replace registration and bus while retaining module state.
   replacePiSession: (reason: 'new' | 'resume' | 'fork', targetSessionFile?: string) => Promise<void>
   // /reload also reevaluates the module, preserving globalThis.
-  reloadPi: (sources?: string[]) => Promise<void>
+  reloadPi: (sources?: string[], afterShutdown?: () => void) => Promise<void>
   rosterSizes: () => number[]
   rosterActive: (key?: 'active' | 'nativeCandidates') => Set<string> | undefined
   rosterDetails: () => Map<string, unknown> | undefined
@@ -272,10 +272,9 @@ export function createAgentStatusExtensionHarness(args: {
       piEvents.off(name, listener)
     }
     busSubscriptions = []
-    const bus = piEvents
     registerInto(handlers, () => ({
       on(name: string, listener: (event: unknown) => void) {
-        bus.on(name, listener)
+        piEvents.on(name, listener)
         busSubscriptions.push([name, listener])
       }
     }))
@@ -320,8 +319,9 @@ export function createAgentStatusExtensionHarness(args: {
       assert.isDefined(roster, 'Missing Pi roster')
       return [roster.active.size, roster.details?.size ?? 0, roster.exited?.size ?? 0]
     },
-    reloadPi: async (sources) => {
+    reloadPi: async (sources, afterShutdown) => {
       await callHook('session_shutdown', { reason: 'reload' })
+      afterShutdown?.()
       extensions = (sources?.map(transpileExtensionSource) ?? outputs).map(evaluateModule)
       registerLikePi()
     }
