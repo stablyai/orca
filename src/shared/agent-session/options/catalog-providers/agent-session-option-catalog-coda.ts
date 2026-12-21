@@ -3,7 +3,7 @@ import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-
 import {
   CODA_DEFAULT_MODEL_ID,
   parseCodaCatalogModels
-} from '../model-catalog/coda-model-catalog-reader'
+} from '../model-catalog/coda-model-catalog-parse'
 
 /**
  * Coda has no `models` subcommand; its catalog lives at ~/.coda/catalog/<hash>.json.

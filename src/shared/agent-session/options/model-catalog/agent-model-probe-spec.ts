@@ -5,7 +5,7 @@ import {
 import { GROK_MODEL_LIST_ARGS, parseGrokModelList } from './grok-model-list-probe'
 import { OMP_MODEL_LIST_ARGS, parseOmpModelList } from './omp-model-list-probe'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
-import { CODA_DEFAULT_MODEL_ID } from './coda-model-catalog-reader'
+import { CODA_DEFAULT_MODEL_ID } from './coda-model-catalog-parse'
 
 /** Exclude generation inputs so discovery-only agents stay outside the commit-message registry. */
 export type AgentModelProbeSpec = Omit<

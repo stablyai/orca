@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeOs from 'node:os'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyCodaManagedHooks, parseCodaHooksTable, removeCodaManagedHooks } from './hook-config'
@@ -126,6 +126,19 @@ describe('codaHookService.installRemote', () => {
     expect(status.state).toBe('installed')
     expect(status.detail).toBeNull()
   })
+
+  it(
+    'keeps a 0600 settings.json at 0600 after install',
+    { skip: process.platform === 'win32' },
+    async () => {
+      const remoteConfigPath = join(home, '.coda', 'settings.json')
+      writeFileSync(remoteConfigPath, JSON.stringify({ theme: 'dark' }), { mode: 0o600 })
+
+      await codaHookService.installRemote(localDiskSftp(), home)
+
+      expect((statSync(remoteConfigPath).mode & 0o777) === 0o600).toBe(true)
+    }
+  )
 })
 
 function handlerCommand(handler: unknown): string {
