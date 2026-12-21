@@ -32727,7 +32727,12 @@
         "pick": "担当者：{{name}}",
         "paused": "一時停止中"
       },
-      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。"
+      "commentTextLimit": "コメントは最大 {{max}} 文字まで入力できます。短くしてから、もう一度お試しください。",
+      "search": {
+        "label": "項目を検索",
+        "placeholder": "項目を検索…",
+        "noMatches": "「{{query}}」に一致する項目はありません。"
+      }
     },
     "search": {
       "open": "ボットを検索",

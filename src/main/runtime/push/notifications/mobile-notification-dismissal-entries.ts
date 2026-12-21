@@ -33,12 +33,43 @@ export function applyDismissalEvent(
   event: DismissalEvent & { notificationId: string },
   now: number
 ): RecordEntry[] {
-  const kept = entries.filter((entry) => entry.expiresAt > now)
   const same = (entry: RecordEntry) =>
     entry.notificationId === event.notificationId &&
     entry.notificationEpoch === event.notificationEpoch
+  if (event.type === 'notification') {
+    let first: RecordEntry | undefined
+    const next: RecordEntry[] = []
+    for (const entry of entries) {
+      if (entry.expiresAt > now) {
+        if (same(entry)) {
+          first ??= entry
+        } else {
+          next.push(entry)
+        }
+      }
+    }
+    if (next.length >= DISMISSAL_LIMIT) {
+      next.splice(0, next.length - DISMISSAL_LIMIT + 1)
+    }
+    next.push({
+      notificationId: event.notificationId,
+      notificationEpoch: event.notificationEpoch,
+      notificationSeq: event.notificationSeq,
+      ...(event.workspaceExecutionHostId !== undefined
+        ? { workspaceExecutionHostId: event.workspaceExecutionHostId }
+        : {}),
+      ...(event.worktreeId ? { worktreeId: event.worktreeId } : {}),
+      ...(event.paneKey ? { paneKey: event.paneKey } : {}),
+      ...(event.executionHost ? { executionHost: event.executionHost } : {}),
+      ...(event.structuredOrigin ? { structuredOrigin: event.structuredOrigin } : {}),
+      dismissedThrough: first?.dismissedThrough ?? -1,
+      expiresAt: now + RETENTION_MS
+    })
+    return next
+  }
+  const kept = entries.filter((entry) => entry.expiresAt > now)
   let next: RecordEntry[]
-  if (event.type === 'dismiss' && event.dismissedDelivery) {
+  if (event.dismissedDelivery) {
     const target = event.dismissedDelivery
     next = kept.map((entry) =>
       entry.notificationId === target.notificationId &&
@@ -50,24 +81,6 @@ export function applyDismissalEvent(
           }
         : entry
     )
-  } else if (event.type === 'notification') {
-    next = [
-      ...kept.filter((entry) => !same(entry)),
-      {
-        notificationId: event.notificationId,
-        notificationEpoch: event.notificationEpoch,
-        notificationSeq: event.notificationSeq,
-        ...(event.workspaceExecutionHostId !== undefined
-          ? { workspaceExecutionHostId: event.workspaceExecutionHostId }
-          : {}),
-        ...(event.worktreeId ? { worktreeId: event.worktreeId } : {}),
-        ...(event.paneKey ? { paneKey: event.paneKey } : {}),
-        ...(event.executionHost ? { executionHost: event.executionHost } : {}),
-        ...(event.structuredOrigin ? { structuredOrigin: event.structuredOrigin } : {}),
-        dismissedThrough: kept.find(same)?.dismissedThrough ?? -1,
-        expiresAt: now + RETENTION_MS
-      }
-    ]
   } else {
     next = kept
       .filter((entry) => !same(entry))
@@ -111,6 +124,53 @@ export function dismissalRows(entries: readonly RecordEntry[]): KeyedJsonRow[] {
     rows.set(key, { key, json: JSON.stringify(entry) })
   }
   return [...rows.values()]
+}
+
+// Legacy histories can contain duplicates or ambiguous composite keys.
+export function hasDistinctDeliveryKeys(entries: readonly RecordEntry[]): boolean {
+  const epochs = new Map<string, Set<string>>()
+  for (const { notificationId, notificationEpoch } of entries) {
+    if (notificationId.includes('\u0000') || notificationEpoch.includes('\u0000')) {
+      return false
+    }
+    let ids = epochs.get(notificationEpoch)
+    if (!ids) {
+      ids = new Set()
+      epochs.set(notificationEpoch, ids)
+    }
+    if (ids.has(notificationId)) {
+      return false
+    }
+    ids.add(notificationId)
+  }
+  return true
+}
+
+// A delivery keeps earlier records in order, removes any expired or evicted rows and appends one.
+export function collectDeliveryDiff(
+  previous: readonly RecordEntry[],
+  next: readonly RecordEntry[],
+  tail: RecordEntry
+) {
+  const key = dismissalEntryKey(tail)
+  const dirtyKeys = [key]
+  let reinsert = true
+  if (next.length <= previous.length) {
+    let kept = 0
+    for (const entry of previous) {
+      if (entry === next[kept]) {
+        kept++
+      } else if (
+        entry.notificationId === tail.notificationId &&
+        entry.notificationEpoch === tail.notificationEpoch
+      ) {
+        reinsert = kept < next.length - 1
+      } else {
+        dirtyKeys.push(dismissalEntryKey(entry))
+      }
+    }
+  }
+  return { dirtyKeys, reinsertedKeys: reinsert ? [key] : [] }
 }
 
 export function collectDismissalEntryDiff(
