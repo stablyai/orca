@@ -8,13 +8,20 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import { windowsSandboxCliEscalationRule } from '../../shared/cli/windows-sandbox-cli-escalation'
 import { BOT_ACTIVE_WORK, type BotIdleItem } from './bot-active-work'
 import { BOT_ORCA_CLI } from './bot-preamble'
-import type { lookHistory } from './bot-look-around-state'
+import type { lookHistory, LookHistoryEntry } from './bot-look-around-state'
 
 const DEFAULT_FOCUS =
   'Anything waiting on your owner: reviews asked of them, failing checks on their work, questions put to them, follow-ups they promised.'
 
-function titles(heading: string, list: readonly string[]): string[] {
-  return list.length === 0 ? [] : [heading, ...list.map((title) => `- ${title}`)]
+function historyLines(heading: string, list: readonly LookHistoryEntry[]): string[] {
+  return list.length === 0
+    ? []
+    : [
+        heading,
+        ...list.map((entry) =>
+          entry.link ? `- ${entry.title} (${entry.link})` : `- ${entry.title}`
+        )
+      ]
 }
 
 function quotedTitle(title: string, agent: BotAgent | undefined): string {
@@ -74,14 +81,17 @@ export function lookAroundPrompt(input: {
     '',
     `Also look at \`${cli} worktree ps --since 7d\` for workspaces with an open agent that fit your purpose and the focus above, and aren't already under a bot. Judge the work from the agents' recent activity, group related workspaces, and suggest taking them over only when you can name a concrete next step and what your owner could stop keeping track of. Check \`${cli} bot list\` for other bots' purposes and point to the right bot when appropriate. Put the offer in Suggestions with \`bot suggest\`; its ask should name the bot and workspace IDs to hand over.`,
     '',
-    ...titles(
-      'Still listed (suggest again with the same title only if still true):',
+    ...historyLines(
+      'Still listed (suggest again with the same title and link only if still true):',
       input.history.open
     ),
     '',
-    ...titles('They started these recently, so they act on this kind:', input.history.started),
+    ...historyLines(
+      'They already started these recently: never suggest them again, in any wording:',
+      input.history.started
+    ),
     '',
-    ...titles(
+    ...historyLines(
       'They dismissed these: never suggest them again, in any wording:',
       input.history.dismissed
     ),

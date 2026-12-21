@@ -92,9 +92,13 @@ const SidebarHeader = React.memo(function SidebarHeader({
   )
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const inboxShowing = !scopedWindow && activityInbox && agentsViewActive
+  const threadsEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalThreadsView === true
+  )
   const sidebarTitle = inboxShowing
     ? t('appRail.activity', 'Activity')
-    : groupBy === 'repo'
+    : groupBy === 'repo' && (scopedWindow || agentsViewActive || !threadsEnabled)
       ? t('dashboard.sidebar.projects', 'Projects')
       : t('dashboard.sidebar.workspaces', 'Workspaces')
   const activityLabel = t(

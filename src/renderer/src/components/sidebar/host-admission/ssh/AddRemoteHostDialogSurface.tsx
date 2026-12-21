@@ -210,13 +210,6 @@ export function AddRemoteHostDialog({
     setConfigFilledAlias(host.alias)
     setSshView('form')
     recordFeatureInteraction('ssh')
-    toast.success(
-      t(
-        'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerFilled',
-        'Filled from {{value0}}. Review and Save.',
-        { value0: host.alias }
-      )
-    )
   }
 
   const addAllConfigHostsToOrca = async () => {
@@ -309,10 +302,13 @@ export function AddRemoteHostDialog({
       }}
     >
       <DialogContent
+        density={renderMode === 'ssh' && !showSshConfigPicker ? 'responsive' : 'default'}
         className={
           showSshConfigPicker
             ? 'flex max-h-[min(90vh,560px)] flex-col gap-0 overflow-hidden sm:max-w-xl'
-            : 'scrollbar-sleek max-h-[min(90vh,560px)] overflow-y-auto sm:max-w-xl'
+            : renderMode === 'ssh'
+              ? '@container/ssh flex h-[min(30rem,calc(100dvh-3rem))] flex-col overflow-clip sm:max-w-xl'
+              : 'scrollbar-sleek max-h-[min(90vh,560px)] overflow-y-auto sm:max-w-xl'
         }
       >
         {showSshConfigPicker ? (

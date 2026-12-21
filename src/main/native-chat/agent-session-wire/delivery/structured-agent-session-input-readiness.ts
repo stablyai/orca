@@ -19,6 +19,27 @@ import { agentJournalSubmissionKey } from '../../../../shared/agent-session/jour
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 
+/** A host-origin submission's original queued card ID, when automatic delivery claimed a card. */
+export function hostQueuedCardId(
+  submission: Pick<AgentJournalSubmission, 'origin' | 'queuedMessageId'>
+): string | undefined {
+  return submission.origin === 'host' ? submission.queuedMessageId : undefined
+}
+
+/** Follow a queued restart continuation across its generated submission ID. */
+export function followRestartSelection(
+  session: Pick<StructuredAgentSessionHostSession, 'restartSelection'>,
+  submission: Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
+): string | undefined {
+  const cardId = hostQueuedCardId(submission)
+  const selection = session.restartSelection
+  if (selection && cardId !== undefined && cardId === (selection.cardId ?? selection.messageId)) {
+    selection.cardId = cardId
+    selection.messageId = submission.clientMessageId
+  }
+  return cardId
+}
+
 /** A settled restart send needs no account check and no journal read on the next restart. */
 export function settleRestartSelection(
   session: Pick<StructuredAgentSessionHostSession, 'restartSelection'> | undefined,

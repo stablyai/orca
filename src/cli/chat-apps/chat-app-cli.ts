@@ -1,0 +1,273 @@
+// Shared CLI engine for per-app chat commands (`orca slack`, `orca lark`, ...): dispatch, attach, and errors.
+import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { isRefOf } from '../../shared/connector-place-names'
+import {
+  CORE_CHAT_VERBS,
+  wrongSourceRefusal,
+  type ChatAppSource,
+  type CoreChatVerb
+} from '../../shared/connectors/chat-app-registry'
+import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
+import { printResult } from '../output/command-result-output'
+import { RuntimeClientError } from '../runtime/connection/types'
+import {
+  localFile,
+  newPostId,
+  saveDownload,
+  uploadArgs,
+  uploadFile
+} from '../slack/slack-action-files'
+import { coreChatActionArgs, readMessageText, type CoreNonAttachVerb } from './chat-app-args'
+import {
+  formatCoreActionResult,
+  formatSaved,
+  refViewLine,
+  type ActionResult,
+  type MessageFile,
+  type RefView
+} from './chat-app-format'
+
+export {
+  coreChatActionArgs,
+  formatCoreActionResult,
+  formatSaved,
+  readMessageText,
+  refViewLine,
+  type ActionResult,
+  type CoreNonAttachVerb,
+  type MessageFile,
+  type RefView
+}
+
+// The host retries an unavailable cloud itself, waiting out Retry-After.
+const ACT_TIMEOUT_MS = 180_000
+
+export type ActResponse =
+  | { ok: true; result: ActionResult }
+  | { ok: false; refusal: string; message: string; reason?: string; scope?: string }
+
+export type ChatActParams = {
+  sessionId: string
+  source?: ChatAppSource
+  verb: string
+  ref?: string
+  args: ConnectorActionArgs
+}
+
+export type ChatAppCliRegistration<ExtraVerb extends string = never> = {
+  readonly source: ChatAppSource
+  readonly command: string
+  readonly verbs: readonly CoreChatVerb[]
+  readonly extraVerbs?: readonly ExtraVerb[]
+  readonly refOf?: (
+    verb: CoreNonAttachVerb | ExtraVerb,
+    flags: HandlerContext['flags'],
+    refFlag: 'ref' | 'query'
+  ) => string | undefined
+  readonly actionArgs?: (
+    verb: CoreNonAttachVerb | ExtraVerb,
+    flags: HandlerContext['flags'],
+    cwd: string
+  ) => Promise<ConnectorActionArgs>
+  readonly attachMode?: 'direct-upload' | 'local-file'
+  readonly attach?: CommandHandler
+  readonly formatFindLine?: (view: RefView) => string
+  readonly formatResult?: (verb: CoreChatVerb | ExtraVerb, result: ActionResult) => string
+  readonly explainRefusal?: (
+    params: ChatActParams,
+    failure: Extract<ActResponse, { ok: false }>
+  ) => RuntimeClientError | null
+}
+
+function isCoreChatVerb(verb: string): verb is CoreChatVerb {
+  return CORE_CHAT_VERBS.some((entry) => entry === verb)
+}
+
+function isCoreNonAttachVerb(verb: string): verb is CoreNonAttachVerb {
+  return verb !== 'attach' && isCoreChatVerb(verb)
+}
+
+export function refuseWrongSource(source: ChatAppSource, input: string | undefined): void {
+  const refusal = wrongSourceRefusal(source, input)
+  if (refusal !== null) {
+    throw new RuntimeClientError(refusal.code, refusal.message)
+  }
+}
+
+function notBotSessionMessage(command: string): string {
+  return `This isn't a bot's chat. \`orca ${command}\` acts as a bot: run it from a bot's chat or one of its automation runs.`
+}
+
+export function botSessionIdFor(command: string): string {
+  const sessionId = readInjectedAgentSessionId()
+  if (!sessionId) {
+    throw new RuntimeClientError('not_a_bot_session', notBotSessionMessage(command))
+  }
+  return sessionId
+}
+
+/** One scoped connector.act call; a refusal from host or source is thrown in words a bot acts on. */
+export async function callChatAct(
+  client: HandlerContext['client'],
+  params: ChatActParams,
+  options?: { command?: string; explainRefusal?: ChatAppCliRegistration['explainRefusal'] }
+) {
+  const noBotMessage = notBotSessionMessage(options?.command ?? params.source ?? 'slack')
+  const answer = await client
+    .call<ActResponse>('connector.act', params, { timeoutMs: ACT_TIMEOUT_MS })
+    .catch((error: unknown) => {
+      if (error instanceof RuntimeClientError && error.code === 'not_a_bot_session') {
+        throw new RuntimeClientError(error.code, noBotMessage)
+      }
+      throw error
+    })
+  if (!answer.result.ok) {
+    const explained = options?.explainRefusal?.(params, answer.result)
+    if (explained) {
+      throw explained
+    }
+    throw new RuntimeClientError(answer.result.refusal, answer.result.message)
+  }
+  return { ...answer, result: answer.result.result }
+}
+
+function directUploadAttach<ExtraVerb extends string>(
+  reg: ChatAppCliRegistration<ExtraVerb>
+): CommandHandler {
+  return async ({ flags, client, json, cwd }) => {
+    const sessionId = botSessionIdFor(reg.command)
+    const ref = getRequiredStringFlag(flags, 'ref')
+    refuseWrongSource(reg.source, ref)
+    const file = await localFile(cwd, getRequiredStringFlag(flags, 'file'))
+    const text = await readMessageText(flags, cwd, false)
+    const stageId = newPostId()
+    const staged = await callChatAct(
+      client,
+      {
+        sessionId,
+        source: reg.source,
+        verb: 'attach',
+        ref,
+        args: { ...uploadArgs(file), postId: stageId }
+      },
+      { command: reg.command, explainRefusal: reg.explainRefusal }
+    )
+    if (!staged.result.upload) {
+      throw new RuntimeClientError(
+        'cloud_lacks_direct_files',
+        "Orca Cloud didn't say where to send the file; nothing was posted. Update Orca and try again."
+      )
+    }
+    await uploadFile(staged.result.upload.url, file)
+    const place = staged.result.target?.ref ?? ref
+    const posted = await callChatAct(
+      client,
+      {
+        sessionId,
+        source: reg.source,
+        verb: 'attach',
+        ref: place,
+        args: { files: [stageId], ...(text ? { text } : {}), postId: newPostId() }
+      },
+      { command: reg.command, explainRefusal: reg.explainRefusal }
+    )
+    printResult(posted, json, (value) =>
+      reg.formatResult
+        ? reg.formatResult('attach', value)
+        : formatCoreActionResult('attach', value, { formatFindLine: reg.formatFindLine })
+    )
+  }
+}
+
+function localFileAttach<ExtraVerb extends string>(
+  reg: ChatAppCliRegistration<ExtraVerb>
+): CommandHandler {
+  return async ({ flags, client, json, cwd }) => {
+    const sessionId = botSessionIdFor(reg.command)
+    const ref = getRequiredStringFlag(flags, 'ref')
+    refuseWrongSource(reg.source, ref)
+    const file = await localFile(cwd, getRequiredStringFlag(flags, 'file'))
+    const text = await readMessageText(flags, cwd, false)
+    const posted = await callChatAct(
+      client,
+      {
+        sessionId,
+        source: reg.source,
+        verb: 'attach',
+        ref,
+        args: {
+          filePath: file.path,
+          upload: { name: file.name, size: file.size },
+          ...(text ? { text } : {}),
+          postId: newPostId()
+        }
+      },
+      { command: reg.command, explainRefusal: reg.explainRefusal }
+    )
+    printResult(posted, json, (value) =>
+      reg.formatResult
+        ? reg.formatResult('attach', value)
+        : formatCoreActionResult('attach', value, { formatFindLine: reg.formatFindLine })
+    )
+  }
+}
+
+/** Creates command handlers for every core and native extra verb declared in a typed app registration. */
+export function createChatAppHandlers<ExtraVerb extends string = never>(
+  reg: ChatAppCliRegistration<ExtraVerb>
+): Record<string, CommandHandler> {
+  const handlers: Record<string, CommandHandler> = {}
+  const makeHandler = (verb: CoreNonAttachVerb | ExtraVerb): CommandHandler => {
+    const refFlag: 'ref' | 'query' = verb === 'find' ? 'query' : 'ref'
+    return async ({ flags, client, json, cwd }) => {
+      const sessionId = botSessionIdFor(reg.command)
+      const ref = reg.refOf
+        ? reg.refOf(verb, flags, refFlag)
+        : getRequiredStringFlag(flags, refFlag)
+      refuseWrongSource(reg.source, ref)
+      const out = getPresentStringFlag(flags, 'out')
+      const args = reg.actionArgs
+        ? await reg.actionArgs(verb, flags, cwd)
+        : isCoreNonAttachVerb(verb)
+          ? await coreChatActionArgs(verb, flags, cwd)
+          : {}
+      const answer = await callChatAct(
+        client,
+        { sessionId, source: reg.source, verb, ...(ref ? { ref } : {}), args },
+        { command: reg.command, explainRefusal: reg.explainRefusal }
+      )
+      const { result } = answer
+      if (result.download) {
+        const { data: _data, url: _url, ticket: _ticket, ...file } = result.download
+        const savedTo = await saveDownload(cwd, out, result.download)
+        printResult({ ...answer, result: { ...result, download: file, savedTo } }, json, () =>
+          formatSaved(file, savedTo)
+        )
+        return
+      }
+      const shown = result.matches
+        ? { ...result, matches: result.matches.filter((match) => isRefOf(reg.source, match.ref)) }
+        : result
+      printResult({ ...answer, result: shown }, json, (value) =>
+        reg.formatResult
+          ? reg.formatResult(verb, value)
+          : isCoreChatVerb(verb)
+            ? formatCoreActionResult(verb, value, { formatFindLine: reg.formatFindLine })
+            : 'Done.'
+      )
+    }
+  }
+  for (const verb of reg.verbs) {
+    handlers[`${reg.command} ${verb}`] =
+      verb === 'attach'
+        ? (reg.attach ??
+          (reg.attachMode === 'local-file' ? localFileAttach(reg) : directUploadAttach(reg)))
+        : makeHandler(verb)
+  }
+  for (const verb of reg.extraVerbs ?? []) {
+    handlers[`${reg.command} ${verb}`] = makeHandler(verb)
+  }
+  return handlers
+}
