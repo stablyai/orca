@@ -266,7 +266,7 @@ export function ProviderPanel({
       ))}
 
       {limited ? (
-        <div className="break-words">
+        <div className="flex flex-wrap items-baseline gap-x-1">
           <span className="font-semibold">
             {t(
               'components.native-chat.usageLimitActions.titleModelLimitHit',
@@ -274,7 +274,10 @@ export function ProviderPanel({
               { model: 'Fable' }
             )}
           </span>
-          <span className={mutedClass}> · {formatResetsInCaption(reset, now, intlLocale, t)}</span>
+          <span className={`inline-block max-w-full ${mutedClass}`}>
+            {' · '}
+            {formatResetsInCaption(reset, now, intlLocale, t)}
+          </span>
         </div>
       ) : null}
       {p.extraUsage ? (
