@@ -1378,7 +1378,6 @@
       "unfocusedInOwnList": ["browser.tabSwitch"],
       "namedTerminal": ["terminal.split"],
       "ownOrShownHostPage": [
-        "gitcode.testConnection",
         "browser.addWordToDictionary",
         "browser.back",
         "browser.capture.start",
@@ -1742,6 +1741,7 @@
       "git.discoverCommitMessageModels",
       "git.fastForward",
       "git.fetch",
+      "gitcode.testConnection",
       "git.forkSync",
       "git.generateCommitMessage",
       "git.generatePullRequestFields",

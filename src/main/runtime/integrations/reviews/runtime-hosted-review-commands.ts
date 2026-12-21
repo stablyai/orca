@@ -235,6 +235,7 @@ export class RuntimeHostedReviewCommands {
           repoPath,
           executionHostId: getStoredRepoExecutionHostId(repo),
           branch: args.branch,
+          repositoryRoute: args.repositoryRoute,
           base: args.base ?? null,
           hasUncommittedChanges: args.hasUncommittedChanges,
           hasUpstream: args.hasUpstream,

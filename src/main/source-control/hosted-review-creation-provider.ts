@@ -27,7 +27,7 @@ async function isGitHubAuthenticated(
   try {
     // Scope rate-limit breaker to the probed github.com host, independent of GH_HOST.
     await ghExecFileAsync(
-      ['auth', 'status', '--hostname', 'github.com'],
+      ['auth', 'status', '--active', '--hostname', 'github.com'],
       connectionId
         ? { host: 'github.com' }
         : { cwd: repoPath, ...getHostedReviewLocalGitOptions(options), host: 'github.com' }

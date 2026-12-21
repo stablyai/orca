@@ -61,6 +61,7 @@ export function hostedReviewBranchCacheKey(identity: HostedReviewBranchCacheIden
     hostedReviewRepoScope(identity.repoPath, identity.executionHostId),
     identity.branch,
     // Each linked id selects a different lookup, so it belongs in the identity.
+    identity.linkedGitCodePRUrl ?? '',
     identity.linkedGitHubPR ?? '',
     identity.fallbackGitHubPR ?? '',
     identity.linkedGitLabMR ?? '',
