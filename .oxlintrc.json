@@ -684,6 +684,7 @@
     "resources/plugins/launch/*/worker/quibo-insights-fixture.mjs",
     "resources/plugins/launch/*/worker/quibo-engine-client.mjs",
     "resources/plugins/launch/*/worker/quibo-library.mjs",
+    "resources/plugins/launch/*/worker/quibo-org-config.mjs",
     "**/node_modules",
     "**/dist",
     "**/out",

@@ -32,6 +32,7 @@ import { registerEngineSession } from './engine-session.mjs'
 import { registerOrgDefinitions } from './engine-definitions.mjs'
 import { registerWorkflows } from './engine-workflows.mjs'
 import { registerLibrary } from './library.mjs'
+import { registerOrgConfig } from './org-config.mjs'
 import { registerOrganisationSwitcher } from './organisation-switcher.mjs'
 import { migrateOrganisations } from './organisations.mjs'
 
@@ -74,6 +75,7 @@ export default async function activate(orca) {
   registerEngineSession(orca, engine)
   registerWorkflows(orca, engine)
   registerOrgDefinitions(orca, engine)
+  registerOrgConfig(orca)
   registerDetail(orca, engine.openTickets)
 
   async function readTickets(envFile, sample, open = openReader) {

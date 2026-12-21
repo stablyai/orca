@@ -17,10 +17,28 @@ export type WorkflowsView = {
   sample?: boolean
 }
 
+/** The org-config checkout (git), read only; `configured` is false until an org library folder is set. */
+export type OrgConfigView = {
+  configured: boolean
+  workflows: { name: string; steps: { id: string; role: string; gate: boolean }[] }[]
+  rolePacks: {
+    role: string
+    skills: string[]
+    tools: string[]
+    model: string | null
+    environment: string | null
+  }[]
+  skills: { title: string; path: string; summary: string }[]
+  agents: { title: string; path: string; summary: string }[]
+  error: string | null
+  sample?: boolean
+}
+
 declare module 'orca' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface
   interface PluginRequests {
     workflows: { input: Record<string, never>; output: WorkflowsView }
+    orgConfig: { input: Record<string, never>; output: OrgConfigView }
     workflowSave: {
       input: { organisation: string; create: boolean; workflow: WorkflowView }
       output: { error: string | null }

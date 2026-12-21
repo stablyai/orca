@@ -1,9 +1,10 @@
 import { atom, Badge, Button, Callout, Card, EmptyState, Heading, Input, plugin, read, Row, Select, set, Stack, Switch, Text, update } from 'orca'
 import { watchOrganisation } from './org-switch'
 import { SampleNotice } from './sample-notice'
-import type { RunnerKind, WorkflowsView, WorkflowView } from './workflows-protocol'
+import type { OrgConfigView, RunnerKind, WorkflowsView, WorkflowView } from './workflows-protocol'
 
 const view = atom<WorkflowsView | null>(null)
+const orgConfig = atom<OrgConfigView | null>(null)
 type DraftStep = WorkflowView['steps'][number] & { key: string }
 type Draft = Omit<WorkflowView, 'steps'> & {
   steps: DraftStep[]
@@ -36,9 +37,25 @@ async function attempt(run: () => Promise<string | null>): Promise<void> {
   }
 }
 
+async function fetchOrgConfig(): Promise<void> {
+  try {
+    set(orgConfig, await plugin.request('orgConfig', {}))
+  } catch (cause) {
+    set(orgConfig, {
+      configured: true,
+      workflows: [],
+      rolePacks: [],
+      skills: [],
+      agents: [],
+      error: cause instanceof Error ? cause.message : String(cause)
+    })
+  }
+}
+
 async function fetchView(): Promise<string | null> {
   const next = await plugin.request('workflows', {})
   set(view, next)
+  await fetchOrgConfig()
   return next.error
 }
 
@@ -277,6 +294,88 @@ function List({ data }: { data: WorkflowsView }) {
   )
 }
 
+function OrgConfigSection({ config }: { config: OrgConfigView | null }) {
+  if (!config) {
+    return null
+  }
+  const ready = config.configured && !config.error
+  return (
+    <Stack gap="md">
+      <Row justify="between" gap="sm" wrap>
+        <Heading level={2}>Organisation config</Heading>
+        <Badge>{config.sample ? 'Sample data' : 'Read only'}</Badge>
+      </Row>
+      <Text muted size="sm">
+        Read from the org-config checkout in Git. Change these through a pull request, not here.
+      </Text>
+      {config.error ? <Callout tone="danger" title={config.error} /> : null}
+      {config.configured ? null : (
+        <EmptyState
+          title="No org config folder"
+          description="Add org=/path/to/org-config under Library folders in the plugin settings."
+        />
+      )}
+      {ready ? (
+        <Stack gap="md">
+          <Heading level={3}>Workflows</Heading>
+          {config.workflows.length === 0 ? (
+            <EmptyState title="No workflows" description="The org config has no workflows/*.yaml." />
+          ) : null}
+          {config.workflows.map((workflow) => (
+            <Card key={workflow.name} title={workflow.name}>
+              <Stack gap="xs">
+                {workflow.steps.map((step, index) => (
+                  <Row key={`${index}:${step.id}`} gap="sm" wrap>
+                    <Text size="sm">{`${index + 1}. ${step.id}`}</Text>
+                    <Badge>{step.role}</Badge>
+                    {step.gate ? <Badge tone="warning">Gate</Badge> : null}
+                  </Row>
+                ))}
+              </Stack>
+            </Card>
+          ))}
+          <Heading level={3}>Role packs</Heading>
+          {config.rolePacks.length === 0 ? (
+            <EmptyState title="No role packs" description="The org config has no roles/*.yaml." />
+          ) : null}
+          {config.rolePacks.map((pack) => (
+            <Card key={pack.role} title={pack.role}>
+              <Stack gap="xs">
+                <Text muted size="sm">{`Skills: ${pack.skills.join(', ') || 'none'}`}</Text>
+                <Text muted size="sm">{`Model: ${pack.model ?? 'default'}`}</Text>
+                {pack.tools.length > 0 ? (
+                  <Text muted size="sm">{`Tools: ${pack.tools.join(', ')}`}</Text>
+                ) : null}
+                {pack.environment ? (
+                  <Text muted size="sm">{`Environment: ${pack.environment}`}</Text>
+                ) : null}
+              </Stack>
+            </Card>
+          ))}
+          <Heading level={3}>Skills</Heading>
+          {config.skills.length === 0 ? (
+            <EmptyState title="No skills" description="The org config has no skills/ folder entries." />
+          ) : null}
+          {config.skills.map((skill) => (
+            <Card key={skill.path} title={skill.title} description={skill.summary}>
+              <Text muted size="sm">{skill.path}</Text>
+            </Card>
+          ))}
+          <Heading level={3}>Agents</Heading>
+          {config.agents.length === 0 ? (
+            <EmptyState title="No agents" description="The org config has no agents/ folder entries." />
+          ) : null}
+          {config.agents.map((agent) => (
+            <Card key={agent.path} title={agent.title} description={agent.summary}>
+              <Text muted size="sm">{agent.path}</Text>
+            </Card>
+          ))}
+        </Stack>
+      ) : null}
+    </Stack>
+  )
+}
+
 export default function Panel() {
   const data = read(view)
   return (
@@ -308,6 +407,7 @@ export default function Panel() {
       {read(failure) && !read(draft) ? <Callout tone="danger" title={read(failure)} /> : null}
       {read(draft) && data ? <Editor data={data} /> : null}
       {!read(draft) && data?.organisation ? <List data={data} /> : null}
+      {!read(draft) ? <OrgConfigSection config={read(orgConfig)} /> : null}
     </Stack>
   )
 }
