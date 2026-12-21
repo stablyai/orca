@@ -21,7 +21,7 @@ export type ClaudeTaskInvocation = {
   monitor: boolean
   ended?: { status: string; toolUseId?: string }
   /** A confirmed wake can reopen a run after its launcher was notified. */
-  notified?: true
+  notified?: string | true
   /** Only accepted current evidence proves an alias is historical after replacement. */
   observed: boolean
 }
@@ -109,21 +109,30 @@ export class ClaudeTaskInvocations {
           if (agentStart || frame.task_type != null) {
             invocation.subagent ||= agentStart
           }
+          if (agentStart && invocation.notified === true) {
+            invocation.notified = undefined
+          }
           invocation.ended = undefined
         }
       }
       if (message.subtype === 'task_notification') {
+        const notification = taskAliasId(frame.uuid)
         if (
-          !selection.current &&
-          invocation.observed &&
-          !invocation.notified &&
-          !invocation.ended &&
-          !invocation.excluded
+          selection.current ||
+          !invocation.notified ||
+          (notification && notification !== invocation.notified)
         ) {
-          selection.earlierEnding = true
+          if (
+            !selection.current &&
+            invocation.observed &&
+            !invocation.ended &&
+            !invocation.excluded
+          ) {
+            selection.earlierEnding = true
+          }
+          invocation.notified = notification ?? true
+          invocation.ended = { status: String(frame.status), toolUseId: invocation.toolUseId }
         }
-        invocation.notified = true
-        invocation.ended = { status: String(frame.status), toolUseId: invocation.toolUseId }
       }
       if (invocation.toolUseId) {
         this.tasks.get(id)!.aliases.set(invocation.toolUseId, invocation)
@@ -234,11 +243,14 @@ export class ClaudeTaskInvocations {
           !invocation.excluded &&
           !this.saved?.canonical?.(run)
         if (resumed) {
-          invocation.parentTaskId ??= task.current.parentTaskId
+          invocation.parentTaskId =
+            invocation.reportedParentTaskId ?? task.current.parentTaskId ?? invocation.parentTaskId
           invocation.subagent = true
         }
         if (resumed || (start && (task.current.ended !== undefined || !task.current.observed))) {
-          task.resumedAt = task.current.observed ? Math.max(sent ?? 0, task.resumedAt ?? 0) : sent
+          task.resumedAt = task.current.observed
+            ? Math.max(sent ?? this.sends.size, task.resumedAt ?? 0)
+            : sent
           task.current = invocation
         }
       }
