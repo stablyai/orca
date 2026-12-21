@@ -88,17 +88,25 @@ export function nativeChatFindGeometry(transcript: Element): NativeChatFindGeome
       return fixed.some((clip) => outside(rect, clip.element.getBoundingClientRect()))
     },
     scrollIntoBoxes: (match) => {
+      const codeHeader = codeHeaderOf(match)
+      const headerScroller = codeHeader
+        ? clipsOf(codeHeader).find((clip) => clip.scrolls)?.element
+        : null
       for (const clip of clipsOfMatch(match)) {
         if (!clip.scrolls) {
           continue
         }
         const rect = match.getBoundingClientRect()
         const box = clip.element.getBoundingClientRect()
+        const header =
+          codeHeader && clip.element === headerScroller ? codeHeader.getBoundingClientRect() : null
+        const top =
+          header && header.bottom > box.top ? Math.min(header.bottom, box.bottom) : box.top
         if (rect.left < box.left || rect.right > box.right) {
           clip.element.scrollLeft += (rect.left + rect.right) / 2 - (box.left + box.right) / 2
         }
-        if (rect.top < box.top || rect.bottom > box.bottom) {
-          clip.element.scrollTop += (rect.top + rect.bottom) / 2 - (box.top + box.bottom) / 2
+        if (rect.top < top || rect.bottom > box.bottom) {
+          clip.element.scrollTop += (rect.top + rect.bottom) / 2 - (top + box.bottom) / 2
         }
       }
     }
