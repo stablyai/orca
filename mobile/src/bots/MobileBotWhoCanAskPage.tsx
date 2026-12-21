@@ -225,7 +225,7 @@ export function MobileBotWhoCanAskPage(props: {
       if (failed.length > 0) {
         props.showToast(
           mobileBotAccessCopy(t, 'fixOnlyMeFailed', {
-            names: mobileBotAccessNames(failed, getUiIntlLocale())
+            names: mobileBotAccessNames(t, failed, getUiIntlLocale())
           }),
           2400
         )
@@ -318,12 +318,16 @@ function addFailedLine(error: unknown, picked: readonly BotMember[], t: Translat
   if (!full) {
     return t('bots.whoCanAsk.addFailed', 'Couldn’t add {{names}}.', {
       names: mobileBotAccessNames(
+        t,
         picked.map((member) => member.name || member.id),
         getUiIntlLocale()
       )
     })
   }
-  const values = { names: mobileBotAccessNames(full.names, getUiIntlLocale()), count: full.limit }
+  const values = {
+    names: mobileBotAccessNames(t, full.names, getUiIntlLocale()),
+    count: full.limit
+  }
   return full.scope === 'bot'
     ? t(
         'bots.whoCanAsk.fullBot',

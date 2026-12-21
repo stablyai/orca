@@ -70,12 +70,18 @@ export function ProjectEnvVarsSection({
     }
   })
 
-  const importDotenvText = async (text: string): Promise<void> => {
+  const importDotenvText = async (text: string, source: 'file' | 'paste'): Promise<void> => {
     const { entries: parsed } = parseDotenvBlock(text)
     if (parsed.length === 0) {
-      toast.error(
-        t('settings.project.env.importEmpty', 'No valid KEY=VALUE pairs found in .env text.')
+      const message = t(
+        'settings.project.env.importEmpty',
+        'No valid KEY=VALUE pairs found in .env text.'
       )
+      if (source === 'paste') {
+        setFieldError(message)
+      } else {
+        toast.error(message)
+      }
       return
     }
     setFieldError(null)
@@ -225,7 +231,7 @@ export function ProjectEnvVarsSection({
                 }
                 void file
                   .text()
-                  .then((text) => importDotenvText(text))
+                  .then((text) => importDotenvText(text, 'file'))
                   .catch((err: unknown) => {
                     toast.error(err instanceof Error ? err.message : String(err))
                   })
@@ -303,7 +309,7 @@ export function ProjectEnvVarsSection({
                   }
                 }}
                 onValueChange={setNewValue}
-                onPasteDotenv={(text) => void importDotenvText(text)}
+                onPasteDotenv={(text) => void importDotenvText(text, 'paste')}
                 onSubmit={(keepOpen) => void handleAdd(keepOpen)}
                 onCancel={() => {
                   setAdding(false)

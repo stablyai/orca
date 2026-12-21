@@ -200,6 +200,7 @@ export function createClaudeSessionPublication(input: {
         )
       ),
       fastModeAtStart: false,
+      ...(input.launch.readOnly ? { readOnly: true } : {}),
       translator: input.translator,
       delivery: input.delivery,
       events: input.request.events,

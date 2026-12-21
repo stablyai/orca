@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { appOpenedSettingProps } from './app-opened-setting-props'
+import type { ActivityBarPosition } from '../../shared/ui-chrome/ui-chrome-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 
 export type WindowsSigningProvider = 'signpath' | 'azure' | 'unsigned'
@@ -61,11 +62,13 @@ export function stripNonWindowsSigningProvider(
 
 export function mergeAppOpenedProps(
   callerProps: Readonly<Record<string, unknown>>,
-  settings: GlobalSettings
+  settings: GlobalSettings,
+  activityBarPosition: ActivityBarPosition | undefined
 ): Record<string, unknown> {
   return {
     ...stripNonWindowsSigningProvider(callerProps),
-    ...appOpenedSettingProps(settings)
+    ...appOpenedSettingProps(settings),
+    activity_bar_position: activityBarPosition === 'side' ? 'side' : 'top'
   }
 }
 

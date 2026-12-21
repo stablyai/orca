@@ -67,7 +67,7 @@ export async function blankMarkdownCode(reply: string): Promise<string> {
 }
 
 /** A finished member turn's reply: whole, as mentions read it, and as saved for room history. */
-export type GroupMemberReply = { full: string; saved: string }
+type GroupMemberReply = { full: string; text: string }
 
 /** Wakes each member `reply` names, on a line of its own under the post `message` serves; mail
  *  turns (peer replies, worker reports) follow mentions too, and a person's Stop ends the chain. */
@@ -75,12 +75,16 @@ export async function handOffGroupMentions(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
   turn: BotGroupTurn,
-  reply: GroupMemberReply
+  reply: GroupMemberReply,
+  isCurrent: () => boolean
 ): Promise<void> {
   const rootRequestId = message.rootRequestId ?? message.id
   const rootSequence = message.rootSequence ?? message.sequence
   const { groupId, threadId } = message
   const woken = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
+    if (!isCurrent()) {
+      return []
+    }
     // A turn's hand-offs are reserved once; a replayed end finds them marked and wakes no one.
     const speaking = groups.store
       .message(message.id)
@@ -112,13 +116,27 @@ export async function handOffGroupMentions(
             active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
         )
       : []
+    if (!isCurrent()) {
+      return []
+    }
     const targets = named.map(({ id }) => id)
     if (targets.length === 0) {
       // Saved empty too: a replay after a named member resumes or joins still wakes no one.
       markHandedOff(groups, message.id, turn.operationId, [])
       return []
     }
-    const { turns, contexts } = await reserveGroupTurns(groups, room, threadId, bots, targets)
+    const { turns, contexts } = await reserveGroupTurns(
+      groups,
+      room,
+      threadId,
+      bots,
+      targets,
+      undefined,
+      isCurrent
+    )
+    if (!isCurrent()) {
+      return []
+    }
     // Each woken member sees the part of the reply that named it, however long the reply or late
     // its history was taken.
     for (const woken of turns) {
@@ -216,9 +234,9 @@ function withNamingReply(
 ): string {
   const lines: unknown[] = JSON.parse(context)
   const author = { kind: 'bot', id: speaker.botId, name: speaker.botName }
-  const savedFrom = reply.full.length - reply.saved.length
+  const savedFrom = reply.full.length - reply.text.length
   const inSaved = mentionAt >= savedFrom
-  const source = inSaved ? reply.saved : reply.full
+  const source = inSaved ? reply.text : reply.full
   const at = inSaved ? mentionAt - savedFrom : mentionAt
   let before = inSaved ? at : EXCERPT_BEFORE
   let after = inSaved ? source.length - at : EXCERPT_AFTER

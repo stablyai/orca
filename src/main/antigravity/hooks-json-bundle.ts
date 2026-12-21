@@ -18,6 +18,7 @@ import {
 import {
   activeEntryField,
   activeHooksArray,
+  hasNoCustomArgs,
   indexRawAntigravityBundleFields,
   isManagedCommandEntry,
   preserveRecordKeyOrder,
@@ -115,10 +116,15 @@ function cleanEventDefinitions(
         })
     const nextDefinition: Record<string, unknown> = { ...base }
     let altRemoved = false
-    for (const altKey of ['bash', 'powershell'] as const) {
-      if (typeof nextDefinition[altKey] === 'string' && isManagedCommand(nextDefinition[altKey])) {
-        delete nextDefinition[altKey]
-        altRemoved = true
+    if (hasNoCustomArgs(directArgs?.value)) {
+      for (const altKey of ['bash', 'powershell'] as const) {
+        if (
+          typeof nextDefinition[altKey] === 'string' &&
+          isManagedCommand(nextDefinition[altKey])
+        ) {
+          delete nextDefinition[altKey]
+          altRemoved = true
+        }
       }
     }
     if (activeHooks && nextHooks !== undefined && nestedRemoved) {

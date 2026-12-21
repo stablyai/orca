@@ -257,7 +257,7 @@ export class StructuredMailStartRetry {
       released: (row: StructuredMailSendRow) =>
         this.states.get(mailboxHandle)?.released?.has(row.operation_id) === true,
       due: (row: StructuredMailSendRow) => {
-        if (mailHeld?.(row.session_id)) {
+        if (mailHeld?.(row.session_id, mailboxHandle)) {
           return false
         }
         if (firedThisPass) {
