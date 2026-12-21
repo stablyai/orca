@@ -21,29 +21,45 @@ vi.mock('sonner', () => ({
   toast: { error: sonner.show, info: sonner.show, dismiss: sonner.dismiss }
 }))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  sonner.dismiss.mockClear()
+})
 
 const ID = 'repo-a::/src/repo-a/w3'
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the toast reads only the row's id and host.
 const row = { id: ID, repoId: 'repo-a', path: '/src/repo-a/w3', hostId: 'local' } as Worktree
 
-it('dismisses the failure toast once its workspace leaves the store', () => {
-  useAppStore.setState({ worktreesByRepo: { 'repo-a': [row] } })
+const show = (worktreeId: string, dismissWhenRowRemoved?: boolean) =>
   showDeleteWorktreeFailureToast({
     error: "WSL_BRIDGE_OFFLINE 'Ubuntu': offline",
     canForceDelete: false,
+    canWaiveArchiveHook: true,
     forceDeleteReason: null,
     onViewChanges: () => {},
     onForceDelete: () => {},
     onDeleteAnyway: () => {},
     onRemoveFromOrca: () => {},
-    worktreeId: ID,
+    worktreeId,
     executionHostId: 'local',
-    worktreeName: 'w3'
+    worktreeName: 'w3',
+    ...(dismissWhenRowRemoved ? { dismissWhenRowRemoved } : {})
   })
+
+it('dismisses a worktree row failure toast once its workspace leaves the store', () => {
+  useAppStore.setState({ worktreesByRepo: { 'repo-a': [row] } })
+  show(ID, true)
   render(<>{sonner.shown.description}</>)
   expect(sonner.dismiss).not.toHaveBeenCalled()
 
   act(() => useAppStore.setState({ worktreesByRepo: { 'repo-a': [] } }))
   expect(sonner.dismiss).toHaveBeenCalledWith(`delete-worktree-failure:local|${ID}`)
+})
+
+it('keeps a folder workspace failure toast, whose workspace is never a worktree row', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the toast never reads folder records.
+  useAppStore.setState({ worktreesByRepo: {}, folderWorkspaces: [{ id: 'fw1' }] as never })
+  show('folder:fw1')
+  render(<>{sonner.shown.description}</>)
+  expect(sonner.dismiss).not.toHaveBeenCalled()
 })
