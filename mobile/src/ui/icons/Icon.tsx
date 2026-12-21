@@ -14,6 +14,11 @@ const TONE_COLOR = {
   secondary: 'mutedForeground',
   destructive: 'dangerText',
   disabled: 'faintForeground',
+  // Banner icons take their title's colour; the toast's success mark is the solid green.
+  infoText: 'infoText',
+  warningText: 'warningText',
+  successText: 'successText',
+  success: 'success',
   // Icons inside buttons take the label's colour.
   brandText: 'brandText',
   primaryForeground: 'primaryForeground'

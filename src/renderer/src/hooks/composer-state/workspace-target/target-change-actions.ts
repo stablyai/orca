@@ -43,6 +43,7 @@ import {
   isLinearLinkedWorkItem,
   getLinearLinkedWorkItemBranchName
 } from '@/lib/work-items/linear/linear-linked-work-item'
+import { translate } from '@/i18n/i18n'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../shared/new-workspace/workspace-source'
 import {
   buildProjectHostSetupOptions,
@@ -109,12 +110,24 @@ export function useTargetChangeActions(input: TargetChangeActionsInput) {
       let hint: string | null = null
       if (!options.preserveStartFrom) {
         if (linkedWorkItem?.type === 'pr' && baseBranch) {
-          hint = `was PR #${linkedWorkItem.number}`
+          hint = translate(
+            'auto.hooks.useComposerState.startFromResetHint.pr',
+            'was PR #{{number}}',
+            { number: linkedWorkItem.number }
+          )
         } else if (linkedWorkItem?.type === 'mr' && baseBranch) {
           // Use GitLab’s !N convention in the reset hint.
-          hint = `was MR !${linkedWorkItem.number}`
+          hint = translate(
+            'auto.hooks.useComposerState.startFromResetHint.mr',
+            'was MR !{{number}}',
+            { number: linkedWorkItem.number }
+          )
         } else if (baseBranch) {
-          hint = `was ${baseBranch}`
+          hint = translate(
+            'auto.hooks.useComposerState.startFromResetHint.branch',
+            'was {{branch}}',
+            { branch: baseBranch }
+          )
         }
       }
       const preserveLinearLinkedWorkItem = isLinearLinkedWorkItem(linkedWorkItem)

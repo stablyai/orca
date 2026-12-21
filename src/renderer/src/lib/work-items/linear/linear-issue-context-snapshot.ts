@@ -1,4 +1,5 @@
 import type { LinearComment, LinearIssue } from '../../../../../shared/linear/issue-types'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 
 export const LINEAR_ISSUE_CONTEXT_CAPS = {
   descriptionChars: 3000,
@@ -42,7 +43,7 @@ function foldLinearInlineWhitespace(value: string, maxChars: number): string {
     }
     normalized += value.charAt(index)
     if (normalized.length > bodyLimit) {
-      return `${normalized.slice(0, bodyLimit).trimEnd()}${suffix}`
+      return `${sliceAtCodeUnitLimit(normalized, bodyLimit).trimEnd()}${suffix}`
     }
   }
   return normalized
@@ -71,7 +72,7 @@ function truncateText(value: string, maxChars: number): string {
   }
   const suffix = `\n${TRUNCATED_MARKER}`
   const bodyLimit = Math.max(0, maxChars - suffix.length)
-  return `${trimmed.slice(0, bodyLimit).trimEnd()}${suffix}`
+  return `${sliceAtCodeUnitLimit(trimmed, bodyLimit).trimEnd()}${suffix}`
 }
 
 function applyTotalCap(value: string, maxChars: number): string {

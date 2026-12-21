@@ -10,8 +10,8 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
@@ -108,7 +108,9 @@ function optional(name: string, value: string | undefined): Record<string, strin
 
 /** `--file`, each resolved against the caller's folder: the host copies them from its own disk. */
 function files(flags: Flags, cwd: string): { files?: string[] } {
-  const paths = getRepeatedStringFlag(flags, 'file').map((path) => resolveCallerFilePath(path, cwd))
+  const paths = getPresentNonBlankRepeatedStringFlag(flags, 'file').map((path) =>
+    resolveCallerFilePath(path, cwd)
+  )
   return paths.length > 0 ? { files: paths } : {}
 }
 
@@ -131,7 +133,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const { flags, cwd } = ctx
     const status = getOptionalStringFlag(flags, 'status')
     const links = await Promise.all(
-      getRepeatedStringFlag(flags, 'link').map((ref) => linkRefArg(ref, cwd))
+      getPresentNonBlankRepeatedStringFlag(flags, 'link').map((ref) => linkRefArg(ref, cwd))
     )
     await write(ctx, 'bots.items.add', {
       title: getRequiredStringFlag(flags, 'title'),
@@ -139,8 +141,8 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('doneMeans', await readTextOrFileFlag(flags, cwd, 'done-means', false)),
       ...(status ? { status: statusFlag(status) } : {}),
       ...(links.length > 0 ? { links } : {}),
-      ...optional('forBot', getOptionalStringFlag(flags, 'for')),
-      ...optional('chat', getOptionalStringFlag(flags, 'chat'))
+      ...optional('forBot', getPresentStringFlag(flags, 'for')),
+      ...optional('chat', getPresentStringFlag(flags, 'chat'))
     })
   },
   'bot item set': async (ctx) => {
@@ -200,7 +202,9 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     await write(ctx, 'bots.items.link', {
       item: itemId(ctx.flags),
       refs: await Promise.all(
-        getRepeatedStringFlag(ctx.flags, 'ref').map((ref) => linkRefArg(ref, ctx.cwd))
+        getPresentNonBlankRepeatedStringFlag(ctx.flags, 'ref').map((ref) =>
+          linkRefArg(ref, ctx.cwd)
+        )
       )
     })
   },
@@ -214,7 +218,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     await write(ctx, 'bots.items.reassign', {
       item: itemId(flags),
       to: getRequiredStringFlag(flags, 'to'),
-      ...optional('chat', getOptionalStringFlag(flags, 'chat')),
+      ...optional('chat', getPresentStringFlag(flags, 'chat')),
       ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
       ...(expectedVersion === undefined ? {} : { expectedVersion })
     })

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type { ProjectExecutionRuntimeResolution } from '../../execution-host/project-execution-runtime'
+import type { SkillSourceLabelCode } from '../../host-copy/host-copy'
 
 export type SkillProvider = 'codex' | 'claude' | 'agent-skills'
 
@@ -29,7 +30,10 @@ export type DiscoveredSkill = {
 
 export type SkillDiscoverySource = {
   id: string
+  /** English; readers translate `labelCode` with `labelParams` when they know the code. */
   label: string
+  labelCode?: SkillSourceLabelCode
+  labelParams?: Record<string, string>
   path: string
   sourceKind: SkillSourceKind
   /** Claude plugin namespace for the skills under this root. */

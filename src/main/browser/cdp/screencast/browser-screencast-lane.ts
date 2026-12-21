@@ -33,7 +33,8 @@ type BrowserScreencastLaneDeps = {
   enqueue: (work: () => Promise<void>) => Promise<void>
   readZoomFactor: () => number
   applyDeviceMetricsOverride: () => Promise<boolean>
-  invalidateDeviceMetrics?: () => void
+  isDeviceMetricsApplied: (viewport: BrowserScreencastViewport) => boolean
+  invalidateDeviceMetrics: () => void
   runExclusiveCapture: <T>(capture: () => Promise<T>) => Promise<T>
   observeGuestViewSize: (metadata: BrowserScreencastFrameMetadata) => boolean
   sendPageCommand: GuestSessionCdpSender
@@ -100,6 +101,8 @@ export function createBrowserScreencastLane(
     getSeq: framePacer.getSeq,
     queueFrame: framePacer.queueFrame,
     applyDeviceMetricsOverride: deps.applyDeviceMetricsOverride,
+    isDeviceMetricsApplied: () => deps.isDeviceMetricsApplied(options),
+    invalidateDeviceMetrics: deps.invalidateDeviceMetrics,
     runExclusive: deps.runExclusiveCapture
   })
   const restartScreencast = (): Promise<void> =>

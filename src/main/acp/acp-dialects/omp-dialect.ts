@@ -2,8 +2,12 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpAgentError } from '../transport/acp-errors'
-import type { AcpCompactionReply, AcpDialect, AcpModelCommandReply } from './acp-dialect'
+import type { AcpCompactionReply, AcpDialect } from './acp-dialect'
+import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
+import type { AcpModelCommandReply } from './acp-model-command-dialect'
 import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
+import { readOmpContextReport } from './omp-context-report'
+import { ompFailureNotification, ompPromptFailure } from './omp-rate-limit'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 // Read raw result text instead of the repeated command echo in content.
@@ -30,9 +34,6 @@ const toolResultSchema = lazyZodSchema(() =>
       })
       .optional()
   })
-)
-const steeringSupportSchema = lazyZodSchema(() =>
-  z.looseObject({ steering: z.looseObject({ supported: z.literal(true) }) })
 )
 
 function contentText(block: ToolCallContent | undefined): string | undefined {
@@ -156,17 +157,19 @@ export function reportsNoApiKey(error: AcpAgentError): boolean {
 }
 
 export const OMP_ACP_DIALECT: AcpDialect = {
-  sessionSteering: ({ _meta }) => steeringSupportSchema.safeParse(_meta).success,
+  sessionSteering: ACP_EXTENSION_SESSION_STEERING,
   // OMP resolves any thinking level against the selected model (model-controls.ts setThinkingLevel).
   clampsUnlistedEffort: true,
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
   clientCapabilities: { elicitation: { form: {} } },
+  planEndsReply: true,
   normalizeToolUpdate,
   toolIdleWork: ompToolIdleWork,
   toolBackgroundState: ompToolBackgroundState,
   promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,
   compactionReply,
   compactionReplyTokens,
+  contextReport: { name: 'context', read: readOmpContextReport },
   // Skills arrive as `skill:<name>` when `skills.enableSkillCommands` is enabled.
   skillDescription: ({ name, description }) =>
     name.startsWith('skill:') && name.length > 'skill:'.length ? (description ?? '') : null,
@@ -180,6 +183,8 @@ export const OMP_ACP_DIALECT: AcpDialect = {
     text: (value) => `/model ${value}`,
     reply: modelCommandReply
   },
+  notification: ompFailureNotification,
+  promptFailure: ompPromptFailure,
   authenticationRequired: reportsNoApiKey,
   // A timed-out cancel cleanup closes the session; later prompts get "Unsupported ACP session".
   sessionLost: (error, sessionId) => {

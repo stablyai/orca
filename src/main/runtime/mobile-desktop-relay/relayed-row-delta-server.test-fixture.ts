@@ -15,6 +15,7 @@ import { OnDemandServerWorktreeRows } from './on-demand-server-worktree-rows'
 type Row = Record<string, unknown>
 type WatchCallbacks = Parameters<MobileDesktopRelayHosts['watchChanges']>[2]
 type Params = { afterSnapshotId?: string | null; acceptRowDelta?: true }
+type Asked = Params & { params?: Params }
 
 const ENVIRONMENT = { id: 'env-1', name: 'Build box', pairingRevision: 1, runtimeId: 'rt-1' }
 
@@ -69,7 +70,9 @@ export function relayedServer(options: {
   let failing = false
   let release: (() => void) | null = null
   let gate: Promise<void> | null = null
-  const call = vi.fn(async (_host: unknown, _method: string, params: Params) => {
+  const call = vi.fn(async (_host: unknown, method: string, asked: Asked) => {
+    // The desktop reads rows through rpc.callInParts; a reply this small answers in one.
+    const params = method === 'rpc.callInParts' ? (asked.params ?? {}) : asked
     if (gate) {
       await gate
     }
@@ -120,7 +123,8 @@ export function relayedServer(options: {
       watches.push(callbacks)
       return { close: () => {}, current: () => true }
     },
-    onStatusChanged: () => () => {}
+    onStatusChanged: () => () => {},
+    onEnvironmentRetired: () => () => {}
   } as unknown as MobileDesktopRelayHosts
   const serverRows = new OnDemandServerWorktreeRows(hosts)
   const catalog = new MobileRelayHostCatalog({

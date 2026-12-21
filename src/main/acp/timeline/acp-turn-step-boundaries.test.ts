@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isAgentSessionReplyBoundaryFrame } from '../../../shared/agent-session/journal/agent-session-reply-boundary'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
+import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 import { ACP_ANONYMOUS_TEXT_STREAM } from './acp-turn-messages'
@@ -238,5 +239,86 @@ describe('AcpTurnStepBoundaries (Antigravity in-turn wakeups)', () => {
     )
     expect(boundaryIdx).toBeGreaterThan(-1)
     expect(boundaryIdx).toBeLessThan(wakeupToolIdx)
+  })
+})
+
+const ompText = (value: string, messageId: string) =>
+  update({
+    sessionUpdate: 'agent_message_chunk',
+    content: { type: 'text', text: value },
+    messageId
+  })
+const ompThought = (value: string, messageId: string) =>
+  update({
+    sessionUpdate: 'agent_thought_chunk',
+    content: { type: 'text', text: value },
+    messageId
+  })
+const plan = (
+  entries: readonly { content: string; status: 'pending' | 'in_progress' | 'completed' }[]
+) =>
+  update({
+    sessionUpdate: 'plan',
+    entries: entries.map((entry) => ({ ...entry, priority: 'medium' }))
+  })
+
+describe('AcpTurnStepBoundaries (OMP in-turn continuations)', () => {
+  it('emits a reply boundary before todo_reminder follow-up tool calls, thoughts, or direct replies', () => {
+    const translator = new AcpTimelineTranslator({
+      sessionId: SESSION,
+      dialect: OMP_ACP_DIALECT,
+      numbersMessages: true
+    })
+    translator.openPrompt('send-1', 1)
+
+    // Main reply -> todo_reminder plan (in-place update) -> immediate todo tool call -> short confirmation.
+    const toolContinuation = run(translator, [
+      ompText('Completed all work and verified metrics.', 'm1'),
+      plan([{ content: 'Run tests', status: 'in_progress' }]),
+      call('c1', 'todo'),
+      callDone('c1', 'todo'),
+      plan([{ content: 'Run tests', status: 'completed' }]),
+      ompText('All tasks marked done.', 'm2')
+    ])
+    expect(boundaryItems(toolContinuation)).toHaveLength(1)
+    const boundaryIdx = toolContinuation.indexOf(boundaryItems(toolContinuation)[0])
+    const toolIdx = toolContinuation.findIndex(
+      (event) => event.type === 'item.open' && event.body.kind === 'tool-call'
+    )
+    expect(boundaryIdx).toBeGreaterThan(-1)
+    expect(boundaryIdx).toBeLessThan(toolIdx)
+
+    // Second reminder followed by thinking then tool call, then a third reminder followed directly by prose.
+    const thoughtContinuation = run(translator, [
+      plan([{ content: 'Check logs', status: 'pending' }]),
+      ompThought('Checking logs before marking done.', 'm3'),
+      call('c2', 'read'),
+      callDone('c2', 'read'),
+      ompText('Logs look clean.', 'm4'),
+      plan([{ content: 'Final sign-off', status: 'pending' }]),
+      ompText('Signed off.', 'm5')
+    ])
+    expect(boundaryItems(thoughtContinuation)).toHaveLength(2)
+  })
+
+  it('does not split normal pre-tool narration, same-message thought interleaving, or todo_auto_clear empty plans', () => {
+    const translator = new AcpTimelineTranslator({
+      sessionId: SESSION,
+      dialect: OMP_ACP_DIALECT,
+      numbersMessages: true
+    })
+    translator.openPrompt('send-1', 1)
+
+    const events = run(translator, [
+      ompText('Updating the todo list first.', 'm1'),
+      ompThought('Same message thought before calling todo.', 'm1'),
+      call('c1', 'todo'),
+      callDone('c1', 'todo'),
+      plan([{ content: 'Task 1', status: 'completed' }]),
+      ompText('Finished.', 'm2'),
+      plan([]),
+      usage(2000)
+    ])
+    expect(boundaryItems(events)).toHaveLength(0)
   })
 })

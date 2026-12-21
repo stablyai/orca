@@ -36,21 +36,25 @@ export function installGoogleSetupHostWatch(
   const deps: GoogleSetupKeyDownloadDeps = {
     runs: () => googleSetupRuns().list(),
     botWorkspace,
-    importKey: async (text) => {
+    importKey: async (text, live) => {
       const connect = await resolveGoogleConnect()
       if (!connect) {
         throw new Error("Google isn't available on this computer.")
       }
+      if (!live()) {
+        return false
+      }
       await connect.importClient(text)
+      return true
     },
-    keyArrived: async (botId) => {
+    keyArrived: async ({ botId, id }) => {
       const { answerGoogleSetupCard } = await import('../runtime/rpc/methods/bots-google-setup')
-      return answerGoogleSetupCard(runtime, botId, 'owner', 'step', ['done', 'client'])
+      return answerGoogleSetupCard(runtime, botId, 'owner', 'step', ['done', 'client'], id)
     },
-    keyRefused: async (botId, reason) => {
+    keyRefused: async ({ botId, id }, reason) => {
       const { recordGoogleSetupKeyMissed } =
         await import('../runtime/rpc/methods/bots-google-setup')
-      return recordGoogleSetupKeyMissed(runtime, botId, reason)
+      return recordGoogleSetupKeyMissed(runtime, botId, id, reason)
     }
   }
   browser?.setStandingDownloadClaim(
@@ -62,7 +66,7 @@ export function installGoogleSetupHostWatch(
   setClientDownloadClaimant(googleSetupClientDownloadClaimant(deps))
   setOwnBrowserPageWorkspace(browser ? (id) => browser.getWorktreeIdForTab(id) ?? null : null)
   // This host's own browser keeps Google's client page out of click effects.
-  setPageTextWithheld((page) => googleSetupWithholdsPageText(googleSetupRuns().list(), page))
+  setPageTextWithheld((page) => googleSetupWithholdsPageText(deps.runs, page))
   return () => {
     browser?.setStandingDownloadClaim(null)
     setClientDownloadClaimant(null)

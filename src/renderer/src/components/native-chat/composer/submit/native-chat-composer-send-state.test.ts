@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { SkillRefLimitError } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { nativeChatComposerSendState } from './native-chat-composer-send-state'
 import { dispatchNativeChatStructuredComposerText } from './native-chat-structured-composer-dispatch'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
@@ -76,6 +77,47 @@ describe('nativeChatComposerSendState', () => {
     expect(clearing.sendButtonDisabled).toBe(true)
     expect(clearing.sendBlockedReason).toBe('Clearing this chat…')
   })
+
+  it('enables chordSteersHead while working in either follow-up mode, but not when no choice is offered', () => {
+    const queueMode = nativeChatComposerSendState(
+      baseInput({
+        draft: '',
+        isWorking: true,
+        structuredTransport: {
+          ...baseInput().structuredTransport,
+          sendFollowUp: { action: 'queue', offersChoice: true }
+        }
+      })
+    )
+    expect(queueMode.alternateSend).toBe('steer')
+    expect(queueMode.chordSteersHead).toBe(true)
+
+    const steerMode = nativeChatComposerSendState(
+      baseInput({
+        draft: '',
+        isWorking: true,
+        structuredTransport: {
+          ...baseInput().structuredTransport,
+          sendFollowUp: { action: 'steer', offersChoice: true }
+        }
+      })
+    )
+    expect(steerMode.alternateSend).toBe('queue')
+    expect(steerMode.chordSteersHead).toBe(true)
+
+    const noChoice = nativeChatComposerSendState(
+      baseInput({
+        draft: '',
+        isWorking: true,
+        structuredTransport: {
+          ...baseInput().structuredTransport,
+          sendFollowUp: { action: 'steer', offersChoice: false }
+        }
+      })
+    )
+    expect(noChoice.alternateSend).toBeUndefined()
+    expect(noChoice.chordSteersHead).toBe(false)
+  })
 })
 
 describe('dispatchNativeChatStructuredComposerText', () => {
@@ -124,5 +166,81 @@ describe('dispatchNativeChatStructuredComposerText', () => {
       error: 'Codex chat is still opening. Wait for it to open, then attach the files again.',
       revealsTranscript: false
     })
+  })
+
+  it('switches interaction mode before sending and aborts without sending if mode switch fails or message is oversized', async () => {
+    const makeTransport = (
+      overrides: Partial<Pick<NativeChatStructuredComposerTransport, 'dispatchCommand' | 'send'>>
+    ) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch reads only dispatchCommand and send here.
+      ({
+        dispatchCommand: vi.fn(async () => ({ handled: true, accepted: true, error: null })),
+        send: vi.fn(() => true),
+        ...overrides
+      }) as unknown as NativeChatStructuredComposerTransport
+
+    const order: string[] = []
+    const okTransport = makeTransport({
+      dispatchCommand: vi.fn(async (text: string) => {
+        order.push(`cmd:${text}`)
+        return { handled: true, accepted: true, error: null }
+      }),
+      send: vi.fn((text: string) => {
+        order.push(`send:${text}`)
+        return true
+      })
+    })
+    const ok = await dispatchNativeChatStructuredComposerText(okTransport, 'foo', [], [], {
+      interactionModeCommand: '/plan'
+    })
+    expect(ok).toEqual({ accepted: true, error: null, revealsTranscript: true })
+    expect(order).toEqual(['cmd:/plan', 'send:foo'])
+    expect(okTransport.send).toHaveBeenCalledWith('foo', [])
+
+    const onPending = vi.fn()
+    const refusedTransport = makeTransport({
+      dispatchCommand: vi.fn(async () => ({ handled: true, accepted: false, error: null }))
+    })
+    expect(
+      await dispatchNativeChatStructuredComposerText(
+        refusedTransport,
+        'foo',
+        [],
+        [],
+        { interactionModeCommand: '/plan' },
+        onPending
+      )
+    ).toEqual({ accepted: false, error: null, revealsTranscript: false })
+    expect(refusedTransport.send).not.toHaveBeenCalled()
+    expect(onPending).not.toHaveBeenCalled()
+
+    const oversizedTransport = makeTransport({})
+    const oversized = await dispatchNativeChatStructuredComposerText(
+      oversizedTransport,
+      'a'.repeat(300_000),
+      [],
+      [],
+      { interactionModeCommand: '/plan' }
+    )
+    expect(oversized.accepted).toBe(false)
+    expect(oversizedTransport.dispatchCommand).not.toHaveBeenCalled()
+    expect(oversizedTransport.send).not.toHaveBeenCalled()
+
+    const tooManySkillsTransport = makeTransport({})
+    const skills = Array.from({ length: 17 }, (_, index) => ({
+      name: `s${index + 1}`,
+      path: `/skills/s${index + 1}/SKILL.md`
+    }))
+    await expect(
+      dispatchNativeChatStructuredComposerText(
+        tooManySkillsTransport,
+        skills.map((skill) => `$${skill.name}`).join(' '),
+        [],
+        skills,
+        { interactionModeCommand: '/plan' }
+      )
+    ).rejects.toThrow(SkillRefLimitError)
+    expect(tooManySkillsTransport.dispatchCommand).not.toHaveBeenCalled()
+    expect(tooManySkillsTransport.send).not.toHaveBeenCalled()
   })
 })

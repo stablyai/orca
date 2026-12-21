@@ -1,5 +1,11 @@
 import { createNormalizedAiVaultScopeCwdMatcher } from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import { resolveActiveProjectKey } from './ai-vault-project-key'
+import { aiVaultPriorWorktreePaths } from '../../../../../../shared/ai-vault/scanning/ai-vault-prior-worktree-paths'
+import {
+  compareAliasedProjectCandidates,
+  compareProjectCandidates,
+  type AiVaultProjectCandidateSource
+} from './ai-vault-project-candidate-order'
 import { toAiVaultProjectKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-project-key'
 import {
   getRepoExecutionHostId,
@@ -13,6 +19,7 @@ import type { ProjectHostSetup } from '../../../../../../shared/project/project-
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { aiVaultWorkspaceScopeRoot } from '../../../../../../shared/ai-vault/scanning/ai-vault-workspace-scope-root'
 import {
   aiVaultSessionProjectCwdKey,
   matchAiVaultSessionCwdCandidates
@@ -31,7 +38,7 @@ export type AiVaultProjectContext = {
 }
 
 type SessionProjectCandidate = {
-  source: 'worktree' | 'setup'
+  source: AiVaultProjectCandidateSource
   normalizedPath: string
   hostKey: ExecutionHostId
   projectId: string | null
@@ -175,24 +182,26 @@ function buildProjectCandidates(
   const setupRepoIds = new Set<string>()
 
   for (const worktree of worktrees) {
-    if (!hasCandidatePath(worktree.path)) {
+    const root = aiVaultWorkspaceScopeRoot(worktree)
+    if (!hasCandidatePath(root)) {
       continue
     }
     const repo = repoById.get(worktree.repoId)
     const setup = setupByRepoId.get(worktree.repoId)
-    candidates.push(
-      makeProjectCandidate({
-        source: 'worktree',
-        path: worktree.path,
-        hostKey: resolveCandidateHostId(
-          worktree.hostId,
-          setup?.hostId,
-          repo ? getRepoExecutionHostId(repo) : null
-        ),
-        projectId: worktree.projectId ?? setup?.projectId ?? null,
-        repoId: worktree.repoId
-      })
-    )
+    const owner = {
+      hostKey: resolveCandidateHostId(
+        worktree.hostId,
+        setup?.hostId,
+        repo ? getRepoExecutionHostId(repo) : null
+      ),
+      projectId: worktree.projectId ?? setup?.projectId ?? null,
+      repoId: worktree.repoId
+    }
+    candidates.push(makeProjectCandidate({ ...owner, source: 'worktree', path: root }))
+    // Sessions recorded before a folder move still belong to the project.
+    for (const path of aiVaultPriorWorktreePaths(worktree)) {
+      candidates.push(makeProjectCandidate({ ...owner, source: 'prior', path }))
+    }
   }
 
   for (const setup of projection.setups) {
@@ -274,7 +283,10 @@ function resolveSessionProject(
     return { kind: 'unknown', key: 'unknown', label: '' }
   }
 
-  const matches = matchAiVaultSessionCwdCandidates(session, cwd, candidates, compareCandidates)
+  const compare = session.cwdAliases?.length
+    ? compareAliasedProjectCandidates
+    : compareProjectCandidates
+  const matches = matchAiVaultSessionCwdCandidates(session, cwd, candidates, compare)
   const sessionHostId = normalizeExecutionHostId(session.executionHostId)
   const hostMatches = sessionHostId
     ? matches.filter((candidate) => candidate.hostKey === sessionHostId)
@@ -307,17 +319,6 @@ function resolveSessionProject(
     ...(bestCandidate.repoId ? { repoId: bestCandidate.repoId } : {}),
     hostKey: bestCandidate.hostKey
   }
-}
-
-function compareCandidates(left: SessionProjectCandidate, right: SessionProjectCandidate): number {
-  const lengthDifference = right.normalizedPath.length - left.normalizedPath.length
-  if (lengthDifference !== 0) {
-    return lengthDifference
-  }
-  if (left.source === right.source) {
-    return 0
-  }
-  return left.source === 'worktree' ? -1 : 1
 }
 
 function folderProject(cwd: string): AiVaultSessionProject {

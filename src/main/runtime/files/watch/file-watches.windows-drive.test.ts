@@ -23,7 +23,7 @@ vi.mock('./file-watcher-host', () => ({
 }))
 vi.mock('../file-target', () => ({
   requireLocalRuntimeFileRoute: () => ({ kind: 'local' }),
-  requireRuntimeFileProvider: () => {
+  requireRuntimeReadFileProvider: () => {
     throw new Error('unused')
   },
   runtimeFileSshTargetId: () => undefined,

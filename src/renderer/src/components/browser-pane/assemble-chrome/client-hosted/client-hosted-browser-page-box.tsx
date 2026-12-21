@@ -17,8 +17,9 @@ import {
   readBrowserPageViewportScrollState
 } from '../../host-guest/viewport/browser-page-viewport'
 import { useBrowserPageViewportScrollReporting } from '../../host-guest/viewport/use-browser-page-viewport-scroll-reporting'
+import { useBrowserPageAgentViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
 
-/** Sends the page's preset to its guest; CDP overrides don't survive a cross-origin load, so callers reapply on dom-ready. */
+/** Sends the page's preset to its guest (main keeps an agent's viewport); CDP overrides don't survive a cross-origin load, so callers reapply on dom-ready. */
 function applyClientHostedBrowserViewportOverride(
   browserPageId: string,
   presetId: BrowserViewportPresetId | null,
@@ -26,17 +27,15 @@ function applyClientHostedBrowserViewportOverride(
   trigger: 'attach' | 'load'
 ): void {
   const preset = getBrowserViewportPreset(presetId)
-  // A pane remount must not clear a viewport an agent set on the retained guest; a load resets it, as on a local page.
+  // A remount must not clear what the retained guest still shows; a load clears metrics a same-origin navigation would keep.
   if (!preset && trigger === 'attach') {
     return
   }
+  const override = preset ? browserViewportPresetToOverride(preset) : null
   void window.api.browser
-    .setViewportOverride({
-      browserPageId,
-      override: preset ? browserViewportPresetToOverride(preset) : null
-    })
+    .setViewportOverride({ browserPageId, override, reapplyOnLoad: true })
     .then(() => {
-      // Main drops wheel bounds on every override, and a reapplied preset resizes nothing that would re-report them.
+      // Main drops wheel bounds on a size change, and a reapplied size resizes nothing that would re-report them.
       if (scroller?.isConnected) {
         window.api.browser.reportViewportScrollState?.({
           browserPageId,
@@ -44,6 +43,7 @@ function applyClientHostedBrowserViewportOverride(
         })
       }
     })
+    .catch(() => {})
 }
 
 /** Sizes the page box to its viewport preset as a local page's box is sized, and pans it like one. */
@@ -65,19 +65,25 @@ export function useClientHostedBrowserPageViewport(
     scroller: HTMLDivElement | null
     content: HTMLDivElement | null
   }>({ scroller: null, content: null })
+  const agentViewport = useBrowserPageAgentViewport(browserPageId)
+  const preset = getBrowserViewportPreset(presetId)
+  const boxWidth = agentViewport?.width ?? preset?.width ?? null
+  const boxHeight = agentViewport?.height ?? preset?.height ?? null
   useLayoutEffect(() => {
     presetIdRef.current = presetId
+  }, [presetId])
+  useLayoutEffect(() => {
     const scroller = scrollerRef.current
     const content = contentRef.current
     if (!scroller || !content) {
       return
     }
-    const preset = getBrowserViewportPreset(presetId)
+    // An agent's viewport sizes the box ahead of the preset, as on a local page.
     applyViewportPresetSizeStyles(
       { scroller, content },
-      preset ? { width: preset.width, height: preset.height } : null
+      boxWidth !== null && boxHeight !== null ? { width: boxWidth, height: boxHeight } : null
     )
-  }, [presetId])
+  }, [boxWidth, boxHeight])
   useLayoutEffect(
     () => setElements({ scroller: scrollerRef.current, content: contentRef.current }),
     []

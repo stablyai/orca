@@ -4,24 +4,38 @@ import type { SessionFileChoice, SessionFileDiscovery } from '../../session-scan
 import { ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES } from './antigravity-history-prompt'
 import {
   createAntigravityWorkspaceResolver,
+  EMPTY_ALREADY_RESOLVED,
   readLocalAntigravityHistory,
   type AntigravityWorkspaceIndexCache,
   type AntigravityWorkspaceResolver
 } from './session-scanner-antigravity-history'
 import {
   antigravityConversationIdFromTranscriptPath,
-  antigravityHistoryPathForBrainDir
+  antigravityHistoryPathForBrainDir,
+  antigravityHistoryPathFromTranscriptPath,
+  isAntigravitySessionSlotHistoryPath
 } from './session-scanner-antigravity-paths'
 import { readAntigravityOpeningPrompt } from './session-scanner-antigravity-parser'
+import { antigravitySummariesDbPath } from './session-scanner-antigravity-metadata'
 import {
   createAntigravitySummaryWorkspaceLookup,
   createAntigravitySummaryWorkspaceSession
 } from './session-scanner-antigravity-summaries-db'
 
-const activeWorkspaceResolver = new AsyncLocalStorage<AntigravityWorkspaceResolver>()
+type ActiveAntigravityScan = {
+  resolver: AntigravityWorkspaceResolver
+  title: (sessionId: string, historyPath: string) => Promise<string | null>
+}
+
+const activeWorkspaceResolver = new AsyncLocalStorage<ActiveAntigravityScan>()
 
 export function activeAntigravityWorkspaceResolver(): AntigravityWorkspaceResolver | undefined {
-  return activeWorkspaceResolver.getStore()
+  return activeWorkspaceResolver.getStore()?.resolver
+}
+
+/** A `/resume` rename rewrites only the summaries DB, so each scanned row re-reads its name. */
+export function activeAntigravityScanTitle(): ActiveAntigravityScan['title'] | undefined {
+  return activeWorkspaceResolver.getStore()?.title
 }
 
 /** Group interleaved Antigravity candidates contiguously by root in their original slots. */
@@ -71,19 +85,44 @@ export function collectAntigravityCandidateIds(
     if (discovery.agent !== 'antigravity' || discovery.orcaJournal) {
       continue
     }
-    const historyPath = antigravityHistoryPathForBrainDir(discovery.rootDir)
-    let ids = byHistoryPath.get(historyPath)
+    const fallbackHistoryPath = antigravityHistoryPathForBrainDir(discovery.rootDir)
     for (const list of [discovery.files, discovery.scopeFiles ?? []]) {
       for (const file of list) {
         const conversationId = antigravityConversationIdFromTranscriptPath(file.path)
         if (!conversationId) {
           continue
         }
+        const historyPath =
+          antigravityHistoryPathFromTranscriptPath(file.path) ?? fallbackHistoryPath
+        let ids = byHistoryPath.get(historyPath)
         if (!ids) {
           ids = new Set()
           byHistoryPath.set(historyPath, ids)
         }
         ids.add(conversationId)
+      }
+    }
+  }
+  return byHistoryPath
+}
+
+function collectAntigravitySlotJournalCwds(
+  discoveries: readonly SessionFileDiscovery[]
+): Map<string, Map<string, string>> | null {
+  let byHistoryPath: Map<string, Map<string, string>> | null = null
+  for (const discovery of discoveries) {
+    if (!discovery.antigravitySlotJournalCwds?.size) {
+      continue
+    }
+    byHistoryPath ??= new Map()
+    for (const [historyPath, convCwds] of discovery.antigravitySlotJournalCwds) {
+      let merged = byHistoryPath.get(historyPath)
+      if (!merged) {
+        merged = new Map()
+        byHistoryPath.set(historyPath, merged)
+      }
+      for (const [convId, cwd] of convCwds) {
+        merged.set(convId, cwd)
       }
     }
   }
@@ -109,6 +148,7 @@ export async function withAntigravityWorkspaceScan<T>(
   args: {
     discoveries: readonly SessionFileDiscovery[]
     candidateIds?: (historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>
+    titleCandidateIds?: (historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>
     signal?: AbortSignal
     onIssue?: (issue: AiVaultScanIssue) => void
     fingerprintMetadata?: (historyPath: string) => Promise<string | null>
@@ -122,11 +162,18 @@ export async function withAntigravityWorkspaceScan<T>(
     onIssue: args.onIssue
   })
   const failedMetadataRoots = new Set<string>()
+  const slotJournalCwds = collectAntigravitySlotJournalCwds(args.discoveries)
   let lazyCandidateIds: Map<string, Set<string>> | null = null
   const getCandidateIds =
     args.candidateIds ??
     ((): ReadonlyMap<string, ReadonlySet<string>> =>
       (lazyCandidateIds ??= collectAntigravityCandidateIds(args.discoveries)))
+  const getTitleCandidateIds = args.titleCandidateIds ?? getCandidateIds
+  // Scan-scoped: a rename can land between passes, so each pass reuses one read per database.
+  const lookupSummaryTitle = createAntigravitySummaryWorkspaceLookup(
+    summarySession.readTitles,
+    getTitleCandidateIds
+  )
   try {
     const buildResolver = (
       overrideIds?:
@@ -154,11 +201,37 @@ export async function withAntigravityWorkspaceScan<T>(
                 readOpeningPrompt: (filePath: string, onError?: () => void) =>
                   readAntigravityOpeningPrompt(filePath, args.signal, onError)
               }
+            : {}),
+          ...(slotJournalCwds
+            ? {
+                slotJournalCwd: (historyPath: string, sessionId: string) =>
+                  slotJournalCwds.get(historyPath)?.get(sessionId) ?? null
+              }
             : {})
         }
       )
     const resolver = buildResolver()
-    return await activeWorkspaceResolver.run(resolver, () =>
+    // `agy /resume` F2 renames update only `conversation_summaries.db`, so it outranks the stale JSON cache.
+    const title = async (sessionId: string, historyPath: string): Promise<string | null> => {
+      try {
+        const fromSummary = await lookupSummaryTitle(
+          antigravitySummariesDbPath(historyPath),
+          sessionId,
+          EMPTY_ALREADY_RESOLVED,
+          historyPath
+        )
+        if (fromSummary || isAntigravitySessionSlotHistoryPath(historyPath)) {
+          return fromSummary
+        }
+        return (await resolver.metadataTitle?.(historyPath, sessionId)) ?? null
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') {
+          throw error
+        }
+        return null
+      }
+    }
+    return await activeWorkspaceResolver.run({ resolver, title }, () =>
       fn({
         resolver,
         createFreshResolver: (overrideIds) => buildResolver(overrideIds, true),

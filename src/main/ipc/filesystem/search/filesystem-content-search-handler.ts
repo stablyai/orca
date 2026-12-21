@@ -15,6 +15,8 @@ import { assertBundledRipgrepRootDistroRunning } from '../../../ripgrep/bundled-
 import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
+const VALID_SEARCH_LANES = new Set(['sidebar', 'navigation', 'quick-open'])
+
 export function registerFilesystemContentSearchHandler(
   context: FilesystemHandlerContext,
   ipc: IpcHandleRegistrar = ipcMain
@@ -33,7 +35,12 @@ export function registerFilesystemContentSearchHandler(
     ): Promise<SearchResult> => {
       const controller = searches.begin(event, args.requestToken)
       const signal = controller?.signal
-      const { requestToken: _requestToken, connectionId: _connectionId, ...options } = args
+      const {
+        requestToken: _requestToken,
+        connectionId: _connectionId,
+        searchLane,
+        ...options
+      } = args
       try {
         throwIfSignalAborted(signal)
         if (args.connectionId) {
@@ -50,7 +57,11 @@ export function registerFilesystemContentSearchHandler(
           args.rootPath,
           rootPath
         )
-        const searchKey = `${event.sender.id}:${rootPath}`
+        const lane =
+          typeof searchLane === 'string' && VALID_SEARCH_LANES.has(searchLane)
+            ? searchLane
+            : 'default'
+        const searchKey = `${event.sender.id}:${lane}:${rootPath}`
         const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
           rootPath,
           localGitOptions.wslDistro

@@ -147,3 +147,62 @@ it('opens a session with only the MCP transports the agent advertises', async ()
   expect(await open({}, 'conv-1')).toEqual(['figma'])
   expect(await open({ http: true })).toEqual(['orca', 'figma'])
 })
+
+it('forwards additionalDirectories on new, load, and resume only when advertised', async () => {
+  const send = async (
+    advertised: boolean,
+    opts: { sessionId?: string; resumePreference?: 'load' | 'resume' } = {}
+  ): Promise<{ method: string; additionalDirectories: unknown }> => {
+    let sent: { method: string; additionalDirectories: unknown } = {
+      method: '',
+      additionalDirectories: undefined
+    }
+    await setupAcpSession(
+      {
+        ...INITIALIZED,
+        agentCapabilities: {
+          ...INITIALIZED.agentCapabilities,
+          sessionCapabilities: {
+            ...INITIALIZED.agentCapabilities?.sessionCapabilities,
+            ...(advertised ? { additionalDirectories: {} } : {})
+          }
+        }
+      },
+      {
+        cwd: '/workspace',
+        additionalDirectories: ['/orca/chat-scratch/abc'],
+        mcpServers: [],
+        ...opts
+      },
+      async (method, params, schema) => {
+        sent = {
+          method,
+          additionalDirectories:
+            typeof params === 'object' && params !== null && 'additionalDirectories' in params
+              ? params.additionalDirectories
+              : undefined
+        }
+        return schema.parse({ sessionId: 'sess-1' })
+      }
+    )
+    return sent
+  }
+
+  expect(await send(false)).toEqual({ method: 'session/new', additionalDirectories: undefined })
+  expect(await send(false, { sessionId: 'conv-1', resumePreference: 'resume' })).toEqual({
+    method: 'session/resume',
+    additionalDirectories: undefined
+  })
+  expect(await send(true)).toEqual({
+    method: 'session/new',
+    additionalDirectories: ['/orca/chat-scratch/abc']
+  })
+  expect(await send(true, { sessionId: 'conv-1', resumePreference: 'load' })).toEqual({
+    method: 'session/load',
+    additionalDirectories: ['/orca/chat-scratch/abc']
+  })
+  expect(await send(true, { sessionId: 'conv-1', resumePreference: 'resume' })).toEqual({
+    method: 'session/resume',
+    additionalDirectories: ['/orca/chat-scratch/abc']
+  })
+})

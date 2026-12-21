@@ -1,11 +1,11 @@
 import { useCallback } from 'react'
-import { useAppStore } from '@/store'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
+import { appStoreActions } from '@/store/actions'
 
 export function useWorkspaceKanbanCreateWorktree(): {
   createWorktreeForStatus: (workspaceStatus: WorkspaceStatus) => void
 } {
-  const openModal = useAppStore((s) => s.openModal)
+  const openModal = appStoreActions.openModal
 
   const createWorktreeForStatus = useCallback(
     (workspaceStatus: WorkspaceStatus) => {

@@ -37,6 +37,7 @@ import {
   waitForPendingWorktreeRemoval
 } from '../../workspaces/removal/worktree-background-removal'
 import { interruptedLocalWorktreeRemovalJob } from './removal/runtime-interrupted-local-worktree-removal'
+import { interruptedRemovalStoppedDistro } from './removal/interrupted-removal-stopped-distro'
 import { retryFailedRemovalUnlessRegistered } from '../../workspaces/removal/worktree-removal-leftover'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
@@ -88,8 +89,10 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     if (!store) {
       return
     }
-    resumeInterruptedWorktreeRemovals((record) =>
-      interruptedLocalWorktreeRemovalJob(record, this.localRemovalJobHost(store))
+    resumeInterruptedWorktreeRemovals(
+      (record) =>
+        interruptedLocalWorktreeRemovalJob(record, this.localRemovalJobHost(store), 'startup'),
+      (record) => interruptedRemovalStoppedDistro(store, record)
     )
     // A teammate's own workspace whose share went while Orca was off ends now, as its removal would.
     void this.endUnsharedTeammateWorkspaces({ inventory: true }).catch((error: unknown) => {
@@ -118,6 +121,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     }
     const hostId = parseExecutionHostId(options.hostId)?.id
     const allowUnverifiedPtyStop = options.allowUnverifiedPtyStop === true
+    const { beforeCallerStop } = options
     return retryFailedRemovalUnlessRegistered(
       target.id,
       target.path,
@@ -132,7 +136,9 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
               ...this.localRemovalJobHost(store),
               stopPtys: () =>
                 this.stopPtysForDestructiveWorktreeRemoval(record.worktreeId, {
-                  allowUnverifiedStop: allowUnverifiedPtyStop
+                  allowUnverifiedStop: allowUnverifiedPtyStop,
+                  // A retry still stops terminals; a caller inside the target hears it first.
+                  ...(beforeCallerStop ? { beforeCallerStop: () => beforeCallerStop() } : {})
                 })
             }),
           options.force,

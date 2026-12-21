@@ -93,50 +93,6 @@ export async function fixture({ ownDatabase = false, poolMax = 4 } = {}) {
   }
 }
 
-export const CANDIDATE_SQL = "SELECT * FROM push_delivery_batches WHERE state = 'pending'"
-export const DEVICE_HEAD_SQL = 'SELECT (SELECT batch_id'
-
-// Parks the first claim transaction right after the matching statement, locks still held.
-export function pauseAfter(database: PushDatabase, prefix = CANDIDATE_SQL) {
-  let reached!: () => void
-  const atCandidate = new Promise<void>((resolve) => (reached = resolve))
-  let release!: () => void
-  const released = new Promise<void>((resolve) => (release = resolve))
-  let paused = false
-  const wrapped: PushDatabase = {
-    dialect: database.dialect,
-    query: (sql, params) => database.query(sql, params),
-    close: () => database.close(),
-    lockQuotaScope: (key) => database.lockQuotaScope(key),
-    tryLockScope: (key) => database.tryLockScope(key),
-    tryLockSharedScope: (key) => database.tryLockSharedScope(key),
-    afterCommit: (fn) => database.afterCommit(fn),
-    transaction: (run) =>
-      database.transaction((tx) =>
-        run({
-          ...tx,
-          dialect: tx.dialect,
-          close: () => tx.close(),
-          transaction: (inner) => tx.transaction(inner),
-          lockQuotaScope: (key) => tx.lockQuotaScope(key),
-          tryLockScope: (key) => tx.tryLockScope(key),
-          tryLockSharedScope: (key) => tx.tryLockSharedScope(key),
-          afterCommit: (fn) => tx.afterCommit(fn),
-          query: async (sql, params) => {
-            const rows = await tx.query(sql, params)
-            if (!paused && sql.startsWith(prefix)) {
-              paused = true
-              reached()
-              await released
-            }
-            return rows
-          }
-        })
-      )
-  }
-  return { wrapped, atCandidate, release }
-}
-
 export async function within<T>(operation: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined
   try {
