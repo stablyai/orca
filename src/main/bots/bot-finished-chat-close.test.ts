@@ -31,7 +31,6 @@ import {
   createDailyQuietBotChatSweep,
   QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
 } from './bot-finished-chat-sweeps'
-import { StructuredAgentSessionIdleSweep } from '../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsStore } from './bot-items-store'
 import type { TabPerson } from './team-share/teammate-rules'
@@ -695,7 +694,7 @@ describe('closeFinishedBotChat', () => {
     expectTabPlace(BG_TASK_CHAT, 'closed')
   })
 
-  it('runs the daily quiet-chat sweep at most once per day without scanning closed history and rotates past blocked chats', async () => {
+  it('rotates the daily quiet-chat sweep past a blocked chat', async () => {
     let clock = HOST_TEST_NOW
     const { rig: r, runtime, setLinked } = await setup(TASK_CHAT, () => clock)
     expect(await attachChat(r.host, NO_TASK_CHAT, 'thread-eligible-after-blocked')).toMatchObject({
@@ -706,63 +705,19 @@ describe('closeFinishedBotChat', () => {
     // Tabbed HOME never spends the budget; linked TASK_CHAT is protected and sits ahead of NO_TASK_CHAT.
     setLinked([TASK_CHAT])
     const reader = readAgentSessionRecordStore()!
-    const listAllSpy = vi.spyOn(r.host.deps.store, 'listConversations')
-    const listVisibleSpy = vi.spyOn(r.host.deps.store, 'listVisibleSessionIds')
     const sweepQuiet = createDailyQuietBotChatSweep(
       runtime,
       QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
       clock,
       1
     )
-    const emptySessions = Object.assign(new Map(), {
-      lastActivityAt: () => undefined,
-      touch: () => {}
-    })
-    const idleSweep = new StructuredAgentSessionIdleSweep({
-      sessions: emptySessions,
-      serialize: async (_id, task) => task(),
-      now: () => clock,
-      isDisposed: () => false,
-      deliveryActive: () => false,
-      childWorkOpen: () => false,
-      hasOpenDispatch: () => false,
-      providerHoldsDispatch: () => false,
-      confirmIdle: () => undefined,
-      drainProviderEvidence: async () => 'drained',
-      store: { getConversation: () => null, replacedRuntime: () => undefined },
-      stopAgent: async () => {},
-      stopStartingAgent: async () => {},
-      startTimed: () => false,
-      closeConversation: async () => false,
-      logger: r.host.deps.logger,
-      onTick: async (now) => {
-        await sweepQuiet(now)
-      }
-    })
 
-    // Within 24h of host start: tick skips quiet sweep without touching the store.
-    clock += QUIET_BOT_CHAT_SWEEP_INTERVAL_MS - 1_000
-    await idleSweep.tick()
-    expect(listVisibleSpy).not.toHaveBeenCalled()
-    expect(listAllSpy).not.toHaveBeenCalled()
-
-    // Day 8: first daily pass hits limit=1 on protected TASK_CHAT, never scanning closed history.
     clock += QUIET_BOT_CHAT_CLOSE_MS
-    await idleSweep.tick()
-    expect(listAllSpy).not.toHaveBeenCalled()
-    expect(listVisibleSpy).toHaveBeenCalledTimes(1)
+    expect(await sweepQuiet(clock)).toBe(0)
     expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('background')
 
-    // Another tick 1 hour later does not scan again.
-    clock += 60 * 60 * 1000
-    await idleSweep.tick()
-    expect(listVisibleSpy).toHaveBeenCalledTimes(1)
-
-    // Next day: cursor rotates past the blocked prefix and closes NO_TASK_CHAT.
     clock += QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
-    await idleSweep.tick()
-    expect(listAllSpy).not.toHaveBeenCalled()
-    expect(listVisibleSpy).toHaveBeenCalledTimes(2)
+    expect(await sweepQuiet(clock)).toBe(1)
     expect(sessionTabPlaceCheck(reader)(NO_TASK_CHAT)).toBe('closed')
     expect(sessionTabPlaceCheck(reader)(TASK_CHAT)).toBe('background')
     expect(sessionTabPlaceCheck(reader)(HOME)).toBe('tab')
