@@ -148,7 +148,9 @@ export function projectRemoteSessionWorker(
   const abandoned = record.workerState === 'abandoned'
   // A stored dispatch is not a live process observation.
   const state: OrchestrationSessionWorker['state'] = !terminal
-    ? 'unverifiable'
+    ? record.linkClosed
+      ? 'failed'
+      : 'unverifiable'
     : record.workerState === null
       ? record.status === 'completed'
         ? 'completed'
@@ -159,7 +161,10 @@ export function projectRemoteSessionWorker(
           ? 'failed'
           : 'stopped'
   const progress =
-    record.status === 'dispatched' && !record.taskSettledHere && !terminal && record.progressNote
+    record.status === 'dispatched' &&
+    !record.taskSettledHere &&
+    state === 'unverifiable' &&
+    record.progressNote
       ? { note: record.progressNote, updatedAt: record.progressUpdatedAt }
       : null
   return {
@@ -170,7 +175,7 @@ export function projectRemoteSessionWorker(
     agent: record.agent,
     state,
     activity: 'unknown',
-    pendingQuestion: record.pendingQuestion,
+    pendingQuestion: !record.linkClosed && record.pendingQuestion,
     liveness: terminal && !abandoned ? 'exited' : 'unverifiable',
     host: 'remote',
     hostEnvironmentId: record.environmentId,
@@ -186,7 +191,11 @@ export function projectRemoteSessionWorker(
         }
       : {}),
     startedAt: epochMs(record.createdAt) ?? Date.now(),
-    settledAt: terminal ? epochMs(record.updatedAt) : null
+    settledAt: terminal
+      ? epochMs(record.updatedAt)
+      : record.linkClosed
+        ? epochMs(record.taskCompletedAt)
+        : null
   }
 }
 

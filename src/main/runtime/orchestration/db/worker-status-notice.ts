@@ -159,7 +159,7 @@ export function installWorkerStatusNotice(
       SELECT ${REMOTE_DOCK_FUNCTION}(OLD.creator_orca_session_id, 0)
         WHERE OLD.creator_orca_session_id IS NOT NEW.creator_orca_session_id;
       SELECT ${REMOTE_DOCK_FUNCTION}(NEW.creator_orca_session_id, CASE
-          WHEN OLD.status IS NOT NEW.status OR OLD.worker_state IS NOT NEW.worker_state
+          WHEN OLD.updated_at IS NOT NEW.updated_at OR OLD.status IS NOT NEW.status OR OLD.worker_state IS NOT NEW.worker_state
             OR OLD.task_settled_here IS NOT NEW.task_settled_here
             OR OLD.creator_orca_session_id IS NOT NEW.creator_orca_session_id THEN 2 ELSE 1 END)
         WHERE (${REMOTE_DOCK_CHANGED}) AND (${remoteWorkerDockCandidateSql('NEW')}
@@ -221,6 +221,10 @@ export function installWorkerStatusNotice(
       SELECT ${NOTICE_FUNCTION}(d.id, 'written')
       FROM main.dispatch_contexts d INDEXED BY idx_dispatch_active_task
       WHERE d.task_id = NEW.id AND d.status IN ('pending', 'dispatched');
+      SELECT ${REMOTE_DOCK_FUNCTION}(rd.creator_orca_session_id, 0)
+      FROM main.remote_placements p JOIN main.remote_dispatches rd ON rd.dispatch_id = p.dispatch_id
+      WHERE p.task_id = NEW.id AND p.state = 'accepted'
+        AND (OLD.status IN ('completed', 'failed')) <> (NEW.status IN ('completed', 'failed'));
       SELECT ${NOTICE_FUNCTION}(rd.dispatch_id, 'written')
       FROM main.remote_placements p
       JOIN main.remote_dispatches rd ON rd.dispatch_id = p.dispatch_id

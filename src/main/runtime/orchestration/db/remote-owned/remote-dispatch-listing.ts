@@ -16,6 +16,8 @@ export type RemoteDispatchListingRow = {
   progressUpdatedAt: string | null
   taskSettledHere: number
   createdAt: string
+  linkClosed: boolean
+  taskCompletedAt: string | null
   updatedAt: string
   worktreeId: string | null
   title: string
@@ -26,13 +28,15 @@ export type RemoteDispatchListingRow = {
 const REMOTE_DISPATCH_LISTING_BY_IDS_SQL = `SELECT rd.dispatch_id, rd.task_id, rd.run_id, rd.environment_id,
   rd.status, rd.worker_state, rd.last_failure, rd.agent, rd.progress_note, rd.progress_updated_at,
   rd.task_settled_here, rd.created_at, rd.updated_at, rd.worktree_id,
-  rd.last_report,
+  rd.last_report, link.state AS link_state,
+  CASE WHEN p.dispatch_id = rd.dispatch_id THEN t.completed_at END AS task_completed_at,
   t.spec AS task_spec, t.task_title, t.display_name AS task_display_name,
   CASE WHEN p.dispatch_id = rd.dispatch_id AND t.status IN ('completed', 'failed')
     THEN t.result END AS task_result,
   EXISTS (SELECT 1 FROM remote_owned_questions q JOIN messages m ON m.id = q.message_id
     WHERE q.run_id = rd.run_id AND q.dispatch_id = rd.dispatch_id AND q.ended IS NULL) AS pending_question
   FROM remote_dispatches rd
+  LEFT JOIN remote_run_links link ON link.conversation_id = rd.conversation_id
   LEFT JOIN tasks t ON t.id = rd.task_id AND t.run_id = rd.run_id
   LEFT JOIN remote_placements p ON p.task_id = rd.task_id AND p.state = 'accepted'
   WHERE rd.dispatch_id IN (SELECT value FROM json_each(?))
@@ -53,6 +57,8 @@ type RawRemoteDispatchListingRow = {
   progress_updated_at: string | null
   task_settled_here: number
   created_at: string
+  link_state: string | null
+  task_completed_at: string | null
   updated_at: string
   worktree_id: string | null
   last_report: string | null
@@ -94,6 +100,8 @@ export function listRemoteDispatchListingByIds(
       progressUpdatedAt: row.progress_updated_at,
       taskSettledHere: row.task_settled_here,
       createdAt: row.created_at,
+      linkClosed: row.link_state === 'closed',
+      taskCompletedAt: row.task_completed_at,
       updatedAt: row.updated_at,
       worktreeId: row.worktree_id,
       title: display.taskTitle || display.displayName || row.task_id,

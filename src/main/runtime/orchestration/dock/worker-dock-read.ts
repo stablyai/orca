@@ -189,15 +189,16 @@ function readWorkerDockOnce(
     if (providerFailures?.length) {
       identities.push(...providerFailures)
     }
-    const remoteRows = readRemoteWorkerDockRows(db, source)
-    for (const {
-      id,
-      dispatchId,
-      state,
-      changedAt,
-      ownerActionsAvailable,
-      settlement
-    } of remoteRows.values()) {
+    const { entries: remoteRows, nextExpiry: remoteExpiry } = readRemoteWorkerDockRows(
+      db,
+      source,
+      current ? now : undefined
+    )
+    if (remoteExpiry !== undefined) {
+      nextExpiry = Math.min(nextExpiry ?? remoteExpiry, remoteExpiry)
+    }
+    for (const row of remoteRows.values()) {
+      const { id, dispatchId, state, changedAt, ownerActionsAvailable, settlement } = row
       identities.push({
         id,
         dispatchId,

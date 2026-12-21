@@ -37,7 +37,7 @@ export function createRemoteWorkerStatusNotices(db: OrchestrationDb) {
           if (dock) {
             const source = workerDockSourceOfSession(sessionId)
             const hasRows =
-              dock === 2 &&
+              (dock === 2 || db.workerDockSources.read(source)?.open === false) &&
               Boolean(
                 db.db
                   .prepare(`SELECT 1 ${REMOTE_WORKER_DOCK_ROWS_SQL} LIMIT 1`)
