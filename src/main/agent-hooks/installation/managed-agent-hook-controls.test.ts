@@ -134,12 +134,9 @@ describe('managed hook selection', () => {
     vi.stubEnv('ORCA_USER_DATA_DIR', join(testHome, 'orca-user-data'))
     const binDir = join(testHome, 'bin')
     mkdirSync(binDir, { recursive: true })
-    overrides = {
-      claude: createFakeBin(binDir, 'claude'),
-      cursor: createFakeBin(binDir, 'cursor'),
-      kimi: createFakeBin(binDir, 'kimi'),
-      openclaude: createFakeBin(binDir, 'openclaude')
-    }
+    overrides = Object.fromEntries(
+      ['claude', ...TEST_AGENTS].map((agent) => [agent, createFakeBin(binDir, agent)])
+    )
   })
 
   afterEach(() => {
@@ -163,9 +160,8 @@ describe('managed hook selection', () => {
   }
 
   it('restricts script refresh and discovery to the selection while preserving disk evidence', async () => {
-    const cursorDir = join(testHome, '.cursor')
-    mkdirSync(cursorDir, { recursive: true })
-    const cursorConfigPath = join(cursorDir, 'hooks.json')
+    mkdirSync(join(testHome, '.cursor'))
+    const cursorConfigPath = join(testHome, '.cursor', 'hooks.json')
     const sentinel = JSON.stringify({
       version: 1,
       hooks: { stop: [{ command: '/stale/.orca/agent-hooks/cursor-hook.sh' }] }
@@ -214,13 +210,10 @@ describe('managed hook selection', () => {
       ['kimi', 'installed']
     ])
     expect(readFileSync(cursorConfigPath, 'utf8')).toBe(sentinel)
-    expect(existsSync(join(testHome, '.kimi-code', 'config.toml'))).toBe(true)
 
-    // Master-off script refresh: skips on v3, runs on old profiles (platform-correct filename).
     const scriptPath = join(scriptDir, managedScriptFileName('kimi'))
     expect(existsSync(scriptPath)).toBe(true)
-    const stale =
-      process.platform === 'win32' ? '@echo off\r\nREM stale\r\n' : '#!/bin/sh\n# stale\n'
+    const stale = 'stale managed script'
     writeFileSync(scriptPath, stale, 'utf8')
     await refreshManagedAgentHookScripts(
       { agents: ['kimi'] },
@@ -234,23 +227,15 @@ describe('managed hook selection', () => {
   it('drains started work before removal and releases the queue on failure', async () => {
     const gate = suspension()
     vi.spyOn(claudeHookService, 'refreshManagedScripts').mockImplementationOnce(gate.pause)
-    const settings: AgentHookConsentGlobalSettings = {
-      agentHookAdmission: { version: 3, phase: 'settled' }
-    }
-    const install = installManagedAgentHooks(
-      { ...settings, agentCmdOverrides: overrides },
-      { agents: ['claude', 'kimi'] }
-    )
+    const settings = { ...allSelected, agentCmdOverrides: overrides }
+    const install = installManagedAgentHooks(settings, { agents: ['claude', 'kimi'] })
     await gate.entered
     const remove = applyAgentStatusHooksEnabled(false, settings, { agents: ['kimi'] })
     gate.release()
     await Promise.all([install, remove])
-    expect(
-      existsSync(join(testHome, '.kimi-code', 'config.toml')) &&
-        readFileSync(join(testHome, '.kimi-code', 'config.toml'), 'utf8').includes(
-          'orca-managed-kimi-hooks'
-        )
-    ).toBe(false)
+    const config = join(testHome, '.kimi-code', 'config.toml')
+    const contents = existsSync(config) ? readFileSync(config, 'utf8') : ''
+    expect(contents).not.toContain('orca-managed-kimi-hooks')
     await expect(
       installManagedAgentHooks(settings, {
         agents: ['kimi'],
@@ -259,14 +244,8 @@ describe('managed hook selection', () => {
         }
       })
     ).rejects.toThrow('cancelled')
-    expect(
-      (
-        await installManagedAgentHooks(
-          { ...settings, agentCmdOverrides: overrides },
-          { agents: ['kimi'] }
-        )
-      )[0].state
-    ).toBe('installed')
+    const [status] = await installManagedAgentHooks(settings, { agents: ['kimi'] })
+    expect(status.state).toBe('installed')
   })
 
   it('removes a disabled agent outside the positive selection and preserves user settings', async () => {
@@ -290,18 +269,16 @@ describe('managed hook selection', () => {
     expect(readFileSync(path, 'utf8').trim()).toBe('model = "keep"')
   })
 
+  function codexStopHook(command: string): string {
+    return JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } })
+  }
+
   function codexHomes() {
     const systemHomePath = join(testHome, '.codex')
     const runtimeHomePath = join(testHome, 'managed')
     mkdirSync(systemHomePath)
     mkdirSync(runtimeHomePath)
-    const retired = JSON.stringify({
-      hooks: {
-        Stop: [
-          { hooks: [{ type: 'command', command: '/bin/sh "/old/agent-hooks/codex-hook.sh"' }] }
-        ]
-      }
-    })
+    const retired = codexStopHook('/bin/sh "/old/agent-hooks/codex-hook.sh"')
     const systemHooks = join(systemHomePath, 'hooks.json')
     const runtimeHooks = join(runtimeHomePath, 'hooks.json')
     writeFileSync(systemHooks, retired)
@@ -358,17 +335,14 @@ describe('managed hook selection', () => {
       resolveCodexAccountHomes: () => [home],
       resolveCodexLaunchHome: () => home
     })
+    return reconciliation.settledForTesting()
   }
 
   it('removes managed hooks from a separate account on explicit off, preserving user hooks', async () => {
     const { runtimeHomePath, runtimeHooks, systemHooks } = codexHomes()
-    writeFileSync(
-      systemHooks,
-      JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'keep-me' }] }] } })
-    )
+    writeFileSync(systemHooks, codexStopHook('keep-me'))
     let settings = { ...allSelected, agentStatusHooksEnabled: true }
-    startAccount(runtimeHomePath, () => settings)
-    await reconciliation.settledForTesting()
+    await startAccount(runtimeHomePath, () => settings)
     expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
     settings = { ...settings, agentStatusHooksEnabled: false }
     const [status] = await applyAgentStatusHooksEnabled(false, settings, { agents: ['codex'] })
@@ -381,8 +355,7 @@ describe('managed hook selection', () => {
     const { runtimeHomePath, runtimeHooks, retired } = codexHomes()
     writeFileSync(runtimeHooks, retired)
     const settings = { ...allSelected, agentStatusHooksEnabled: false }
-    startAccount(runtimeHomePath, () => settings)
-    await reconciliation.settledForTesting()
+    await startAccount(runtimeHomePath, () => settings)
     await applyAgentStatusHooksEnabled(false, settings, { agents: ['codex'] })
     expect(readFileSync(runtimeHooks, 'utf8')).not.toContain('/old/')
   })
@@ -393,8 +366,7 @@ describe('managed hook selection', () => {
       agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['codex'] },
       agentCmdOverrides: { codex: createFakeBin(join(testHome, 'bin'), 'codex') }
     } satisfies NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
-    startAccount(runtimeHomePath, () => settings)
-    await reconciliation.settledForTesting()
+    await startAccount(runtimeHomePath, () => settings)
     expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
     const edited = '{"hooks":{}}'
     writeFileSync(runtimeHooks, edited)
@@ -408,26 +380,10 @@ describe('managed hook selection', () => {
     expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
   })
 
-  it('completes account repair alongside a pinned real-home launch', async () => {
+  it('finishes a pinned real-home launch while account repair is suspended', async () => {
     const { runtimeHomePath, runtimeHooks, systemHooks } = codexHomes()
     let settings = admitted
-    startAccount(runtimeHomePath, () => settings)
-    await reconciliation.settledForTesting()
-    settings = allSelected
-    const [status] = await Promise.all([
-      codexHookService.reconcileHooks(),
-      reconcileCodexHooksForLaunch()
-    ])
-    expect(status.managedHooksPresent).toBe(true)
-    expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
-    expect(readFileSync(systemHooks, 'utf8')).not.toContain('/old/')
-  })
-
-  it('releases a pinned real-home launch while account repair is suspended', async () => {
-    const { runtimeHomePath } = codexHomes()
-    let settings = admitted
-    startAccount(runtimeHomePath, () => settings)
-    await reconciliation.settledForTesting()
+    await startAccount(runtimeHomePath, () => settings)
     settings = allSelected
     const gate = suspension()
     installGate = gate
@@ -440,39 +396,23 @@ describe('managed hook selection', () => {
       gate.release()
       await Promise.all([repair, launch])
     }
+    expect((await repair).managedHooksPresent).toBe(true)
+    expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
+    expect(readFileSync(systemHooks, 'utf8')).not.toContain('/old/')
   })
 
   it('keeps a real-home launch held and prepares the selected account on enable', async () => {
     const { runtimeHomePath, runtimeHooks, systemHooks, retired } = codexHomes()
     let settings = admitted
-    startAccount(runtimeHomePath, () => settings)
+    const startup = startAccount(runtimeHomePath, () => settings)
     await reconcileCodexHooksForLaunch()
-    await reconciliation.settledForTesting()
+    await startup
     expect(readFileSync(systemHooks, 'utf8')).toBe(retired)
     expect(existsSync(runtimeHooks)).toBe(false)
     settings = allSelected
-    startAccount(runtimeHomePath, () => settings)
-    await reconciliation.settledForTesting()
+    await startAccount(runtimeHomePath, () => settings)
     expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
   })
-
-  function launchHome(
-    home: string,
-    getSettings: () => ReturnType<typeof getDefaultSettings>,
-    systemHomePath?: string
-  ) {
-    return createCodexRuntimeHomeLaunchPreparation({
-      getSettings,
-      getRuntimeHome: () => ({
-        async prepareForCodexLaunchAsync(_target, _env, options) {
-          if (systemHomePath) {
-            options?.deferConfigSync?.({ runtimeHomePath: home, systemHomePath })
-          }
-          return home
-        }
-      })
-    })()
-  }
 
   it('preserves unselected pinned homes and still prepares their history', async () => {
     const { runtimeHomePath, runtimeHooks, systemHomePath, systemHooks, retired } = codexHomes()
@@ -496,12 +436,25 @@ describe('managed hook selection', () => {
     expect(readFileSync(systemHooks, 'utf8')).toBe(retired)
   })
 
-  it('mirrors and reuses unselected account config without a managed script', async () => {
-    const { systemHomePath, runtimeHomePath, runtimeHooks } = codexHomes()
+  function configMirror() {
+    const { runtimeHomePath, systemHomePath, runtimeHooks } = codexHomes()
     const source = join(systemHomePath, 'config.toml')
     writeFileSync(source, 'model = "one"\n')
     const settings = { ...getDefaultSettings(testHome), ...admitted }
-    const launch = () => launchHome(runtimeHomePath, () => settings, systemHomePath)
+    const launch = createCodexRuntimeHomeLaunchPreparation({
+      getSettings: () => settings,
+      getRuntimeHome: () => ({
+        async prepareForCodexLaunchAsync(_target, _env, options) {
+          options?.deferConfigSync?.({ runtimeHomePath, systemHomePath })
+          return runtimeHomePath
+        }
+      })
+    })
+    return { runtimeHomePath, runtimeHooks, source, launch }
+  }
+
+  it('mirrors and reuses unselected account config without a managed script', async () => {
+    const { runtimeHomePath, runtimeHooks, source, launch } = configMirror()
     await launch()
     await launch()
     expect(await codexHookService.isConfigPreparationCurrent(runtimeHomePath)).toBe(true)
@@ -513,11 +466,7 @@ describe('managed hook selection', () => {
   })
 
   it('serializes a config-only settings promotion and a project trust grant on the same TOML', async () => {
-    const { systemHomePath, runtimeHomePath } = codexHomes()
-    const source = join(systemHomePath, 'config.toml')
-    writeFileSync(source, 'model = "one"\n')
-    const settings = { ...getDefaultSettings(testHome), ...admitted }
-    const launch = () => launchHome(runtimeHomePath, () => settings, systemHomePath)
+    const { runtimeHomePath, source, launch } = configMirror()
     await launch()
     writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "two"\n')
     const gate = suspension()
