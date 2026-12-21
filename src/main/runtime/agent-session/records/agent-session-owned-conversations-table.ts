@@ -11,7 +11,7 @@ import {
 } from './agent-session-owned-conversation-rows'
 import type { AgentSessionStoreMutation } from './agent-session-store-mutation'
 import type { AgentSessionStoreState } from './agent-session-store-state'
-import { journalDeletedChats } from '../../../native-chat/agent-session-journal/journal-deleted-chats'
+import { journalDeletedSession } from '../../../native-chat/agent-session-journal/journal-deleted-chats'
 
 export type OwnedConversationsDelta = {
   upsert: StoredOwnedConversationRow[]
@@ -75,22 +75,32 @@ export function writeAgentSessionOwnedConversations(
   return { ...delta, upsertOverAbsent }
 }
 
-// A same-owner row is already stored; tombstones are consulted only for a different prior owner.
+// A same-owner row is already stored; tombstones are consulted only after a different prior owner
+// is found to have no record.
 function writeOverAbsent(db: Database.Database, delta: OwnedConversationsDelta) {
   const owner = db.prepare(
     'SELECT session_id FROM agent_session_owned_conversations WHERE provider = ? AND native_id = ?'
   )
+  const record = db.prepare('SELECT 1 FROM agent_session_records WHERE session_id = ?')
   const insert = db.prepare(INSERT)
   const replace = db.prepare(REPLACE_ABSENT)
+  const kept = new Map<string, boolean>()
   return delta.upsertOverAbsent.filter((r) => {
     const prior = owner.get(r.provider, r.nativeId)?.session_id
     if (prior === undefined) {
       return insert.run(r.provider, r.nativeId, r.sessionId, r.accountHomeJson).changes > 0
     }
     const previous = String(prior)
+    if (previous === r.sessionId) {
+      return false
+    }
+    let keep = kept.get(previous)
+    if (keep === undefined) {
+      keep = record.get(previous) !== undefined || journalDeletedSession(db, previous)
+      kept.set(previous, keep)
+    }
     return (
-      previous !== r.sessionId &&
-      !journalDeletedChats(db).hasSession(previous) &&
+      !keep &&
       replace.run(r.sessionId, r.accountHomeJson, r.provider, r.nativeId, previous).changes > 0
     )
   })

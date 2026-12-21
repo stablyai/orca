@@ -1,11 +1,12 @@
 // Perf contract (#76494): a write that leaves a record's provider identity untouched (lease
 // renewal, operation-only receipt) reads none of its links and adds no SQL however many displaced
 // rows exist, resume lookups never decode an unrelated displaced account home, and idle cleanup of
-// a handoff reads no deletion tombstone per link.
+// a handoff reads no deletion tombstone per link, and an explicit delete never makes the writer
+// reread every tombstone.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -17,7 +18,10 @@ import { findResumeOwnership } from '../../../ai-vault/structured-sessions/struc
 import { openJournalDomainDatabase } from '../../../native-chat/agent-session-journal/database/journal-domain-database'
 import { runJournalTransaction } from '../../../native-chat/agent-session-journal/database/journal-database'
 import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
-import { writeDeletedChat } from '../../../native-chat/agent-session-journal/journal-deleted-chats'
+import {
+  journalDeletedSession,
+  writeDeletedChat
+} from '../../../native-chat/agent-session-journal/journal-deleted-chats'
 import { emptyJournalWriterStoreRows } from '../../../native-chat/agent-session-journal/journal-writer-store-mutation'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { DeletedChats } from '../../../native-chat/chat-deletion/deleted-chats'
@@ -25,7 +29,10 @@ import { encodePersistedAgentSessionProviderHandleChain } from '../../../../shar
 import { NodeSqliteStatement } from '../../../sqlite/node-sqlite-statement'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { AgentSessionOwnedConversationsIndex } from './agent-session-owned-conversations-index'
-import { deriveOwnedConversationsDelta } from './agent-session-owned-conversations-table'
+import {
+  deriveOwnedConversationsDelta,
+  writeAgentSessionOwnedConversations
+} from './agent-session-owned-conversations-table'
 import {
   HOMES,
   NOW,
@@ -277,6 +284,7 @@ describe('displaced conversation ownership cost', () => {
           })
         }
       })
+      journalDeletedSession(db, 'warm')
       // Ten handoff links each, owned by the chat itself or by a chat idle cleanup already forgot.
       const forget = (sessionId: string, owner: string) => {
         const links = ids(10).map((id) => `${sessionId}-${id}`)
@@ -333,9 +341,79 @@ describe('displaced conversation ownership cost', () => {
         `at ${size}`
       ).toEqual([
         [0, 2, 28],
-        [10, 2, 40],
-        [10, 2, 38]
+        [10, 2, 39],
+        [10, 2, 39]
       ])
+    }
+  })
+
+  it('reads no tombstone rows when explicit deletes alternate with different-owner handoffs', () => {
+    for (const size of [300, 3_000]) {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-owned-perf-'))
+      cleanup.push(() => rmSync(dir, { recursive: true, force: true }))
+      const { db } = openJournalDomainDatabase(join(dir, 'domain.db'))
+      cleanup.push(() => db.close())
+      const save = db.prepare(
+        'INSERT INTO agent_session_records (session_id, record_json) VALUES (?, ?)'
+      )
+      const tombstone = db.prepare('INSERT INTO agent_session_store_meta VALUES (?, ?)')
+      runJournalTransaction(db, () => {
+        for (let i = 0; i < size; i += 1) {
+          const chat = { chatId: `gone-${i}`, sessionIds: [`gone-${i}`], conversations: [] }
+          tombstone.run(`chat.deleted:gone-${i}`, JSON.stringify(chat))
+        }
+        for (let i = 0; i < 10; i += 1) {
+          const record = releasedChat(`chat-deleted-${i}`, 'claude', [])
+          save.run(record.sessionId, JSON.stringify(storedTestAgentSessionRecord(record)))
+        }
+      })
+      const own = db.prepare('INSERT INTO agent_session_owned_conversations VALUES (?, ?, ?, NULL)')
+      const handoff = (nativeId: string, prior: string) =>
+        runJournalTransaction(db, () => {
+          own.run('claude', nativeId, prior)
+          return writeAgentSessionOwnedConversations(db, {
+            upsert: [],
+            upsertOverAbsent: [
+              { provider: 'claude', nativeId, sessionId: 'new-owner', accountHomeJson: null }
+            ],
+            removeBySessionIds: []
+          }).upsertOverAbsent.length
+        })
+      handoff('warm', 'forgotten-warm')
+      let rowsRead = 0
+      const all = NodeSqliteStatement.prototype.all
+      const spy = vi.spyOn(NodeSqliteStatement.prototype, 'all')
+      cleanup.push(() => spy.mockRestore())
+      spy.mockImplementation(function (this: NodeSqliteStatement, ...args) {
+        const rows = all.apply(this, args)
+        rowsRead += rows.length
+        return rows
+      })
+      const applied = [0, 0]
+      for (let i = 0; i < 10; i += 1) {
+        const sessionId = `chat-deleted-${i}`
+        runJournalTransaction(db, () =>
+          applyJournalWriterStoreEffect(db, {
+            kind: 'store',
+            mutation: {
+              input: {
+                kind: 'command',
+                command: {
+                  kind: 'forget-chat',
+                  chatId: sessionId,
+                  sessionIds: [sessionId],
+                  conversations: [],
+                  legacyTabIds: []
+                }
+              }
+            }
+          })
+        )
+        applied[0] += handoff(`displaced-${i}`, `forgotten-${i}`)
+        applied[1] += handoff(`deleted-${i}`, sessionId)
+      }
+      spy.mockRestore()
+      expect([rowsRead, ...applied], `at ${size}`).toEqual([10, 10, 0])
     }
   })
 })

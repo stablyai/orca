@@ -1,27 +1,71 @@
 // A deleted chat's tombstone, written in the commit that forgets its records and kept for good: Orca
 // never lists, resumes or adopts its agent conversations again. The transcripts stay the CLI's own.
 import type Database from '../../sqlite/sync-database'
-import { DeletedChats, type DeletedChat } from '../chat-deletion/deleted-chats'
+import type { DeletedChat } from '../chat-deletion/deleted-chats'
 
 const DELETED_CHAT_KEY = 'chat.deleted:'
-const loaded = new WeakMap<Database.Database, DeletedChats>()
+const DELETED_CHAT_END = `${DELETED_CHAT_KEY.slice(0, -1)};`
 
-/** The writer's deleted chats, read once per connection and reread after a tombstone is written. */
-export function journalDeletedChats(db: Database.Database): DeletedChats {
-  let chats = loaded.get(db)
-  if (!chats) {
-    chats = new DeletedChats(readDeletedChats(db))
-    loaded.set(db, chats)
+type WriterDeletedSessions = {
+  /** Session IDs of tombstones committed before this writer wrote any, read once on first use. */
+  committed?: Set<string>
+  /** Session ID to the keys of tombstones this writer wrote, checked in the asking transaction. */
+  written: Map<string, string[]>
+}
+const writers = new WeakMap<Database.Database, WriterDeletedSessions>()
+
+const writerSessions = (db: Database.Database): WriterDeletedSessions => {
+  let sessions = writers.get(db)
+  if (!sessions) {
+    sessions = { written: new Map() }
+    writers.set(db, sessions)
   }
-  return chats
+  return sessions
+}
+
+/** Whether a tombstone names this session, as this writer's transaction sees it. */
+export function journalDeletedSession(db: Database.Database, sessionId: string): boolean {
+  const sessions = writerSessions(db)
+  sessions.committed ??= readDeletedSessionIds(db, sessions.written)
+  if (sessions.committed.has(sessionId)) {
+    return true
+  }
+  // A rolled-back write leaves no row; a committed or still-open one does.
+  const exists = db.prepare('SELECT 1 FROM agent_session_store_meta WHERE key = ?')
+  return sessions.written.get(sessionId)?.some((key) => exists.get(key) !== undefined) ?? false
 }
 
 export function writeDeletedChat(db: Database.Database, chat: DeletedChat): void {
-  loaded.delete(db)
+  const key = `${DELETED_CHAT_KEY}${chat.chatId}`
   db.prepare('INSERT OR REPLACE INTO agent_session_store_meta (key, value) VALUES (?, ?)').run(
-    `${DELETED_CHAT_KEY}${chat.chatId}`,
+    key,
     JSON.stringify(chat)
   )
+  const { written } = writerSessions(db)
+  for (const sessionId of chat.sessionIds) {
+    written.set(sessionId, [...(written.get(sessionId) ?? []), key])
+  }
+}
+
+// Only session IDs; tombstones this writer wrote may yet roll back, so they are checked by key.
+function readDeletedSessionIds(
+  db: Database.Database,
+  written: ReadonlyMap<string, readonly string[]>
+): Set<string> {
+  const writtenKeys = new Set([...written.values()].flat())
+  const ids = new Set<string>()
+  for (const row of db
+    .prepare(
+      `SELECT key, CASE WHEN json_valid(value) THEN value -> '$.sessionIds' END AS ids
+      FROM agent_session_store_meta WHERE key >= ?1 AND key < ?2`
+    )
+    .all(DELETED_CHAT_KEY, DELETED_CHAT_END)) {
+    const value: unknown = typeof row.ids === 'string' ? JSON.parse(row.ids) : null
+    if (!writtenKeys.has(String(row.key)) && isStringArray(value)) {
+      value.forEach((id) => ids.add(id))
+    }
+  }
+  return ids
 }
 
 const isStringArray = (value: unknown): value is string[] =>
@@ -60,7 +104,7 @@ export function readDeletedChats(db: Database.Database): DeletedChat[] {
   }
   return db
     .prepare('SELECT value FROM agent_session_store_meta WHERE key>=?1 AND key<?2')
-    .all(DELETED_CHAT_KEY, `${DELETED_CHAT_KEY.slice(0, -1)};`)
+    .all(DELETED_CHAT_KEY, DELETED_CHAT_END)
     .flatMap((row) => {
       try {
         const value: unknown = JSON.parse(String(row.value))
