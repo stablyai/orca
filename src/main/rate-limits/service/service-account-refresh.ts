@@ -318,6 +318,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     this.providerUsageGate.clearSuspendedReading('claude')
     if (targetChanged) {
       this.claudeFetchGeneration += 1
+      this.inactiveClaudeCoord.explicitFreshDenial = null
       // Outgoing target posts must not land on the incoming target during the switch.
       this.clearAccountObservationState('claude')
     }
