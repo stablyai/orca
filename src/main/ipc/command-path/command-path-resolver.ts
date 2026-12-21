@@ -10,7 +10,11 @@ import { isRunnableWindowsAppExecutionAlias } from '../../../shared/shell/comman
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { directoryNameKey } from './command-path-directory'
 import { readDetectionDirectoryViaWorker } from './command-path-directory-worker-client'
-import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
+import {
+  commandPathNeedsCwd,
+  readDiscoveryPathEnv,
+  readEnvCaseInsensitive
+} from './command-path-environment'
 
 export type ResolveCommandOptions = {
   /** Defaults to `process.platform`. Lets tests exercise the win32 lookup on posix. */
@@ -22,19 +26,6 @@ export type ResolveCommandOptions = {
   /** Stop after this many matches; defaults to the complete list. */
   maxResults?: number
 }
-
-// Windows environment keys are case-insensitive even though this Record is not.
-function readEnvCaseInsensitive(env: NodeJS.ProcessEnv, key: string): string | undefined {
-  const direct = env[key]
-  if (direct !== undefined) {
-    return direct
-  }
-  const lowerKey = key.toLowerCase()
-  return Object.entries(env).find(([envKey]) => envKey.toLowerCase() === lowerKey)?.[1]
-}
-
-const readDiscoveryPathEnv = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string =>
-  readWindowsDiscoveryPath(env, platform) ?? readEnvCaseInsensitive(env, 'PATH') ?? ''
 
 function getWindowsPathSearchExtensions(env: NodeJS.ProcessEnv, command: string): string[] {
   const pathext = readEnvCaseInsensitive(env, 'PATHEXT') ?? '.EXE;.CMD;.BAT;.COM'
@@ -63,16 +54,6 @@ type LocalCommandSelection = {
 }
 
 const localCommandSelections = new Map<string, LocalCommandSelection>()
-
-/** A bare command resolves relative, empty or driveless (`\tools`) PATH entries against the child's cwd. */
-export function commandPathNeedsCwd(env: NodeJS.ProcessEnv, platform = process.platform): boolean {
-  const isWin = platform === 'win32'
-  const pathApi = isWin ? path.win32 : path.posix
-  return readDiscoveryPathEnv(env, platform)
-    .split(isWin ? ';' : ':')
-    .map((dir) => (isWin ? stripWindowsPathQuotes(dir) : dir))
-    .some((dir) => !pathApi.isAbsolute(dir) || (isWin && pathApi.parse(dir).root.length === 1))
-}
 
 function selectionScope(options: ResolveCommandOptions): string {
   const platform = options.platform ?? process.platform

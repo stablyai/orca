@@ -9,8 +9,8 @@ vi.mock('./command-path-directory-worker-client', async () => ({
     (await import('./command-path-directory')).readDetectionDirectory
   )
 }))
+import { commandPathNeedsCwd } from './command-path-environment'
 import {
-  commandPathNeedsCwd,
   findCommandsOnLocalPath,
   isCommandOnLocalPath,
   resolveCommandOnLocalPath

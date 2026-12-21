@@ -2,7 +2,7 @@ import { posix, win32 } from 'node:path'
 import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { codeHostReadExecutionScope } from '../../source-control/code-host-read-execution-scope'
-import { commandPathNeedsCwd } from '../../ipc/command-path/command-path-resolver'
+import { commandPathNeedsCwd } from '../../ipc/command-path/command-path-environment'
 import type { GhExecOptions } from '../client/github-exec-scope'
 
 /** gh reads its credentials from its config dir, so worktrees share a scope unless that dir or gh itself depends on cwd, or WSL sets the dir. */
