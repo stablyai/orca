@@ -135,6 +135,9 @@ export async function deleteBotHandler(
   runtime: OrcaRuntimeService
 ): Promise<{ deleted: boolean }> {
   const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
+  if (bot && params.deleteFolder) {
+    runtime.bots.assertHomeHasNoWorktrees(bot)
+  }
   const sessionIds = bot ? collectBotSessionIds(bot) : []
   if (bot) {
     refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)

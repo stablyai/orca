@@ -29,14 +29,8 @@ import {
 } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './bot-offer-creation'
-import {
-  assertBotOwnsHome,
-  type BotHomeFilesystem,
-  type BotSpecialty,
-  botHomeFolder,
-  readBotRoster,
-  writeBotHome
-} from './bot-home'
+import { assertBotOwnsHome, botHomeFolder, readBotRoster, writeBotHome } from './bot-home'
+import type { BotHomeFilesystem, BotSpecialty } from './bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
@@ -49,6 +43,7 @@ import {
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-allocation'
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
+import { refuseBotHomeWorktrees } from './bot-home-deletion-worktrees'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
@@ -321,6 +316,10 @@ export class BotController {
     })
   }
 
+  assertHomeHasNoWorktrees(bot: Pick<Bot, 'folder'>): void {
+    refuseBotHomeWorktrees(this.deps.getStore(), botHomeFolder(bot, this.deps.botsRoot()))
+  }
+
   delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
     const { botId, deleteFolder } = params
     return this.serialize(async () => {
@@ -328,6 +327,7 @@ export class BotController {
       const bot = requireStoredBot(store, botId, includePending)
       const folderPath = botHomeFolder(bot, this.deps.botsRoot())
       if (deleteFolder) {
+        this.assertHomeHasNoWorktrees(bot)
         await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)
       }
       // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
