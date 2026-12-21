@@ -56,7 +56,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
        *  the workers it starts start as chats here too. */
       chatLineage: z.literal(true).optional(),
       /** Restriction only: the destination must check the resolved worker before placement. */
-      excludeUnharnessed: z.literal(true).optional()
+      excludeUnharnessed: z.literal(true).optional(),
+      /** Only a permission-aware peer can opt into a worker without approval prompts. */
+      allowUnharnessed: z.literal(true).optional()
     })
     .superRefine((params, ctx) => {
       if (!params.task && !params.spec) {

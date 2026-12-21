@@ -93,6 +93,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     deps: _deps,
     parent: _parent,
     chatLineage: _chatLineage,
+    allowUnharnessed: _allowUnharnessed,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
     inheritedWorktree: _inheritedWorktree,
     ...options
@@ -195,6 +196,9 @@ export async function startRemoteOwnedWorker(
   const baseParams = {
     ...options,
     ...(needsResolution ? { excludeUnharnessed: true } : {}),
+    ...(!restricted && (!isTuiAgent(params.agent) || params.agent === 'unharnessed')
+      ? { allowUnharnessed: true }
+      : {}),
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
     ...(params.retryOf && !attemptHere
       ? { retryOf: params.retryOf, task: task.id }

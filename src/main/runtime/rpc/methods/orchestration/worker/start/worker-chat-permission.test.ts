@@ -55,6 +55,7 @@ type Case = {
   on?: string
   remoteOwned?: boolean
   excludeUnharnessed?: true
+  allowUnharnessed?: true
   switchAfterStart?: boolean
   followUp?: boolean
   actsFor?: BotRequestAsker[]
@@ -312,6 +313,21 @@ it.each<Case>([
     expected: 'refused'
   },
   {
+    name: 'a peer without a permission decision cannot start Unharnessed',
+    caller: 'peer',
+    worker: 'unharnessed',
+    global: 'full-access',
+    expected: 'refused'
+  },
+  {
+    name: 'a peer with an explicit unrestricted decision can start Unharnessed',
+    caller: 'peer-lineage',
+    worker: 'unharnessed',
+    allowUnharnessed: true,
+    global: 'full-access',
+    expected: undefined
+  },
+  {
     name: 'a restricted paired launch still rejects Unharnessed after destination resolution',
     caller: 'peer',
     worker: 'unharnessed',
@@ -454,6 +470,7 @@ it.each<Case>([
         agent,
         on: scenario.on,
         excludeUnharnessed: scenario.excludeUnharnessed,
+        allowUnharnessed: scenario.allowUnharnessed,
         ...scenario.selection,
         ...claimed,
         ...placed

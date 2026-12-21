@@ -71,7 +71,12 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
         : { worktree: existingWorktree }
   })
   const { agent } = resolvedLaunch
-  assertWorkerPermission(agent, args.parentPermission, params.excludeUnharnessed)
+  const unverifiedPeer = callerSession?.kind === 'peer' && params.allowUnharnessed !== true
+  assertWorkerPermission(
+    agent,
+    args.parentPermission,
+    params.excludeUnharnessed || (unverifiedPeer && agent === 'unharnessed')
+  )
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
