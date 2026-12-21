@@ -93,6 +93,7 @@ function mountHostSectionedDrag(args: {
       worktreeMap,
       worktreeLineageById: {},
       getWorktreeDragGroups: session.getWorktreeDragGroups,
+      getSidebarRows: () => rows,
       keepsParent: geometry.keepsParent,
       captureParentRetention: geometry.captureParentRetention
     })

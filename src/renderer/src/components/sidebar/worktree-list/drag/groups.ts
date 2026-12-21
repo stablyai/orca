@@ -6,6 +6,7 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { WorktreeDragGroup } from './worktree-manual-order'
 import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 
 const HOST_DRAG_GROUP_SEPARATOR = '|'
 
@@ -20,6 +21,40 @@ export function getDragGroupHostHeaderKey(groupKey: string): string | null {
   }
   const separator = groupKey.indexOf(HOST_DRAG_GROUP_SEPARATOR)
   return separator > 0 ? groupKey.slice(0, separator) : null
+}
+
+/** Folder rows are omitted from drag groups, so nesting is decided from the rendered section. */
+export function folderRenderedInSourceSection(
+  rows: readonly HostSectionRow[],
+  sourceGroupKey: string,
+  folderIdentity: string
+): boolean {
+  const sectionKey = getDragGroupSectionKey(sourceGroupKey)
+  const hostKey = getDragGroupHostHeaderKey(sourceGroupKey)
+  let host: string | null = null
+  let inSection = false
+  for (const row of rows) {
+    if (row.type === 'host-header') {
+      host = row.key
+      inSection = false
+      continue
+    }
+    if (hostKey !== null && host !== hostKey) {
+      continue
+    }
+    if (row.type === 'header') {
+      inSection = row.key === sectionKey
+      continue
+    }
+    if (
+      inSection &&
+      row.type === 'folder-workspace' &&
+      getFolderWorkspaceHostIdentity(row.folderWorkspace) === folderIdentity
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 export function getDragGroupSectionKey(groupKey: string): string {

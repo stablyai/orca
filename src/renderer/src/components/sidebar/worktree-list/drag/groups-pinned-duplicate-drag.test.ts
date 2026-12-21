@@ -9,6 +9,7 @@ import {
   buildManualOrderUpdatesForGroupDrop,
   buildManualOrderUpdatesForVisibleGroups
 } from './worktree-manual-order'
+import { rankUpdatesForStatusDrop } from './status-drop-rank-updates'
 
 const REPO = {
   id: 'repo',
@@ -609,5 +610,53 @@ describe('pinned duplicate drag groups', () => {
     expect(hiddenCrossGroupDrop.updates.get(idZ)!.manualOrder).toBeGreaterThan(
       hiddenCrossGroupDrop.updates.get(idX)!.manualOrder
     )
+  })
+
+  it('keeps the source lane order when a pinned duplicate appears first', () => {
+    const idA = 'local:wt-a#1'
+    const idB = 'local:wt-b#1'
+    const idX = 'local:wt-x#1'
+    const dropRes = buildManualOrderUpdatesForGroupDrop({
+      groups: [
+        { key: PINNED_GROUP_KEY, worktreeIds: [idB] },
+        { key: 'status:todo', worktreeIds: [idA, idB] },
+        { key: 'status:doing', worktreeIds: [idX] }
+      ],
+      targetGroupKey: 'status:doing',
+      sourceGroupKey: 'status:todo',
+      draggedIds: [idA, idB],
+      dropIndex: 1,
+      now: 10000,
+      rankByWorktreeId: new Map([
+        [idA, 3000],
+        [idB, 2000],
+        [idX, 1000]
+      ]),
+      allWorktreeIds: [idA, idB, idX]
+    })
+    const next = new Map([
+      [idA, 3000],
+      [idB, 2000],
+      [idX, 1000]
+    ])
+    for (const [id, update] of dropRes.updates) {
+      next.set(id, update.manualOrder)
+    }
+    expect(next.get(idX)!).toBeGreaterThan(next.get(idA)!)
+    expect(next.get(idA)!).toBeGreaterThan(next.get(idB)!)
+  })
+
+  it('drops fallback ranks for rows outside the status-drop destination', () => {
+    const bounded = rankUpdatesForStatusDrop(
+      new Map([
+        ['local:wt-x#1', { manualOrder: 10000 }],
+        ['local:wt-a#1', { manualOrder: 9000 }],
+        ['local:wt-h#1', { manualOrder: 8000 }],
+        ['ssh:wt-r#1', { manualOrder: 7000 }]
+      ]),
+      ['local:wt-x#1'],
+      ['local:wt-a#1']
+    )
+    expect([...bounded.keys()]).toEqual(['local:wt-x#1', 'local:wt-a#1'])
   })
 })

@@ -212,6 +212,8 @@ function finalizeGroupManualOrderUpdates(args: {
 export function buildManualOrderUpdatesForGroupDrop(args: {
   groups: readonly WorktreeDragGroup[]
   targetGroupKey: string
+  /** Recorded drag source. Its occurrence order wins over an earlier duplicate group. */
+  sourceGroupKey?: string
   draggedIds: readonly string[]
   dropIndex: number
   now: number
@@ -228,12 +230,18 @@ export function buildManualOrderUpdatesForGroupDrop(args: {
   }
 
   const orderedDraggedIds: string[] = []
-  for (const group of args.groups) {
-    for (const id of group.worktreeIds) {
+  const considerDraggedIds = (ids: readonly string[]): void => {
+    for (const id of ids) {
       if (draggedSet.has(id) && !orderedDraggedIds.includes(id)) {
         orderedDraggedIds.push(id)
       }
     }
+  }
+  considerDraggedIds(
+    args.groups.find((group) => group.key === args.sourceGroupKey)?.worktreeIds ?? []
+  )
+  for (const group of args.groups) {
+    considerDraggedIds(group.worktreeIds)
   }
   if (orderedDraggedIds.length === 0) {
     return {

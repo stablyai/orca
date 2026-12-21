@@ -13,6 +13,7 @@ import {
   buildManualOrderUpdatesForVisibleGroups,
   shouldWriteManualOrderForGroupDrop
 } from './worktree-manual-order'
+import { rankUpdatesForStatusDrop } from './status-drop-rank-updates'
 import { buildWorkspaceKanbanSidebarDropUpdates } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import { switchSortToManualAfterDrop } from '../listing/manual-sort-switch-toast'
@@ -116,6 +117,7 @@ export function moveWorktreesToStatusAtIndex(
   const order = buildManualOrderUpdatesForGroupDrop({
     groups: dropArgs.groups,
     targetGroupKey,
+    sourceGroupKey: dropArgs.sourceGroupKey,
     draggedIds: draggedKeys,
     dropIndex: dropArgs.dropIndex,
     now: Date.now(),
@@ -127,7 +129,11 @@ export function moveWorktreesToStatusAtIndex(
     statusIds: dropArgs.worktreeIds,
     status: dropArgs.status,
     workspaceStatuses,
-    orderUpdatesByKey: order.updates
+    orderUpdatesByKey: rankUpdatesForStatusDrop(
+      order.updates,
+      draggedKeys,
+      dropArgs.groups.find((group) => group.key === targetGroupKey)?.worktreeIds ?? []
+    )
   })
   if (updates.length === 0) {
     return

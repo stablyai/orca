@@ -165,6 +165,7 @@ function drag(
       worktreeMap,
       worktreeLineageById: lineageById,
       getWorktreeDragGroups: session.getWorktreeDragGroups,
+      getSidebarRows: () => rows,
       keepsParent: geometry.keepsParent,
       captureParentRetention: geometry.captureParentRetention
     })

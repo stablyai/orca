@@ -9,6 +9,7 @@ import {
   shouldWriteManualOrderForGroupDrop,
   type WorktreeDragGroup
 } from '../../worktree-list/drag/worktree-manual-order'
+import { rankUpdatesForStatusDrop } from '../../worktree-list/drag/status-drop-rank-updates'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type {
   WorkspaceStatus,
@@ -143,7 +144,12 @@ export function useWorkspaceKanbanWorktreeActions(args: {
           executionHostId: current.hostId ?? 'local'
         })
       }
-      for (const [key, manualOrder] of order.updates) {
+      const rankUpdates = rankUpdatesForStatusDrop(
+        order.updates,
+        worktreeKeys,
+        args.boardDragGroups.find((group) => group.key === drop.status)?.worktreeIds ?? []
+      )
+      for (const [key, manualOrder] of rankUpdates) {
         const entry = updatesByKey.get(key)
         if (entry) {
           entry.updates = { ...entry.updates, ...manualOrder }

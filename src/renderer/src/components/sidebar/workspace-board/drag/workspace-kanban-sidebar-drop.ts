@@ -18,6 +18,7 @@ import {
   shouldWriteManualOrderForGroupDrop,
   type WorktreeDragGroup
 } from '../../worktree-list/drag/worktree-manual-order'
+import { rankUpdatesForStatusDrop } from '../../worktree-list/drag/status-drop-rank-updates'
 import type { WorktreeMetaBatchUpdate } from '../../../../store/slices/worktrees/metadata/worktree-meta-update-options'
 import {
   CARD_SELECTOR,
@@ -224,12 +225,13 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
     sourceGroupKeys,
     targetGroupKey: args.status
   })
+  const draggedIds = uniqueDraggedKeys(args.worktreeIds.flatMap(args.rowsFor.status))
   const order = writeManualOrder
     ? buildManualOrderUpdatesForGroupDrop({
         groups: args.groups,
         targetGroupKey: args.status,
         // Rank only the copies this drop writes, not a same-id twin on another host.
-        draggedIds: uniqueDraggedKeys(args.worktreeIds.flatMap(args.rowsFor.status)),
+        draggedIds,
         dropIndex: args.dropIndex,
         now: args.now,
         rankByWorktreeId: args.rankByKey,
@@ -243,7 +245,11 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
       statusIds: args.worktreeIds,
       status: args.status,
       workspaceStatuses: args.workspaceStatuses,
-      orderUpdatesByKey: order.updates
+      orderUpdatesByKey: rankUpdatesForStatusDrop(
+        order.updates,
+        draggedIds,
+        args.groups.find((group) => group.key === args.status)?.worktreeIds ?? []
+      )
     }),
     shouldSwitchToManual: writeManualOrder && order.changed
   }
