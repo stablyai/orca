@@ -652,6 +652,34 @@
     "count": 1
   },
   {
+    "filePath": "src/renderer/src/components/quibo-sidebars/OrgSwitcher.tsx",
+    "kind": "jsx-attribute:aria-label",
+    "text": "Organisation:",
+    "dynamic": true,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/OrgSwitcher.tsx",
+    "kind": "jsx-text",
+    "text": "Sample",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/OrgSwitcher.tsx",
+    "kind": "jsx-text",
+    "text": "Organisations",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/quibo-sidebars/OrgSwitcher.tsx",
+    "kind": "jsx-text",
+    "text": "Add org",
+    "dynamic": false,
+    "count": 1
+  },
+  {
     "filePath": "src/renderer/src/components/quibo-hosts/HostsTree.tsx",
     "kind": "jsx-expression",
     "text": "Tailscale",
