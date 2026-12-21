@@ -51,29 +51,23 @@ describe('Windows native hook guard', () => {
       exePath,
       agent: 'claude'
     })
+    const b = buildWindowsNativeHookGuard
+    const p = parseWindowsNativeHookGuard
+    const ae = exeIn('C:\\Users\\Alice')
     for (const sr of ['C:\\Windows', 'D:\\', 'D:\\Custom Windows', 'D:\\Fenêtres']) {
-      const h = buildWindowsNativeHookGuard(exeIn('C:\\Users\\Alice'), 'claude', { SystemRoot: sr })
-      expect(parseWindowsNativeHookGuard(h!.command, h!.args!)).toEqual({
-        exePath: exeIn('C:\\Users\\Alice'),
-        agent: 'claude'
-      })
+      const h = b(ae, 'claude', { SystemRoot: sr })!
+      expect(p(h.command, h.args!)).toEqual({ exePath: ae, agent: 'claude' })
     }
     const nonSys = { ...guard, command: 'X:\\Tools\\cmd.exe' }
-    const nonOrca = buildWindowsNativeHookGuard(
-      'C:\\User\\agent-hooks\\orca-agent-hook.exe',
-      'claude',
-      ENV
-    )!
+    const nonOrca = b('C:\\User\\agent-hooks\\orca-agent-hook.exe', 'claude', ENV)!
     const idx = guard.args!.indexOf(exePath)
     const other = 'C:\\Users\\Jo Smith\\.orca\\agent-hooks\\other.exe'
     const mis = { ...guard, args: guard.args!.map((t, i) => (i === idx ? other : t)) }
-    const parse = parseWindowsNativeHookGuard
-    expect(parse(nonSys.command, nonSys.args!) ?? parse(mis.command, mis.args)).toBeNull()
+    expect(p(nonSys.command, nonSys.args!) ?? p(mis.command, mis.args)).toBeNull()
     const userEntry = { ...guard, args: [...guard.args!, '&', 'echo', 'user'] }
     const keep = [userEntry, nonSys, nonOrca, mis].map((h) => ({ hooks: [h] }))
     const mc = createManagedCommandMatcher('claude-hook.cmd')
-    expect(removeManagedCommands([{ hooks: [guard] }, { hooks: [legacy] }, ...keep], mc)).toEqual(
-      keep
-    )
+    const res = removeManagedCommands([{ hooks: [guard] }, { hooks: [legacy] }, ...keep], mc)
+    expect(res).toEqual(keep)
   })
 })
