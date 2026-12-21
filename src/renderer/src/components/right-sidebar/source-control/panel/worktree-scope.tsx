@@ -1,7 +1,10 @@
-import { captureAgentStatusView } from '@/store/slices/agent-status/status-ownership/agent-status-ownership-boundary'
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { create, type StoreApi } from 'zustand'
-import { AppStateViewContext, useAppStateValue } from '@/store/retained-views/app-state-view'
+import type { StoreApi } from 'zustand'
+import {
+  AppStateViewContext,
+  createPausedAppStateView,
+  useAppStateValue
+} from '@/store/retained-views/app-state-view'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
@@ -40,14 +43,8 @@ export function SourceControlScopeProvider({
   active?: boolean
   children?: ReactNode
 }) {
-  // Hidden bodies retain their last snapshot and resume from current state when shown.
-  const store = useMemo(() => {
-    if (active) {
-      return useAppStore
-    }
-    const snapshot = captureAgentStatusView(useAppStore.getState())
-    return create<AppState>(() => snapshot)
-  }, [active])
+  // Hidden bodies pause subscriptions and freeze only their own selected values without retaining full AppState snapshots.
+  const store = useMemo(() => (active ? useAppStore : createPausedAppStateView()), [active])
   const [visibleOwner, setVisibleOwner] = useState(owner)
   if (active && visibleOwner !== owner) {
     setVisibleOwner(owner)

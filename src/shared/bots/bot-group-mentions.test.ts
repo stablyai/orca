@@ -1,145 +1,156 @@
 import { describe, expect, it } from 'vitest'
-import type { BotGroup } from './bot-group'
+import { formatNativeChatFileReference } from '../native-chat/input/composer/agent-image-paste'
 import {
   botGroupAudience,
-  botGroupDraftAudience,
-  botGroupMentionSegments,
-  botGroupSingleRecipient,
-  botGroupReplyDraft
+  botGroupQuotedReplyDraft,
+  botGroupReplyMentions
 } from './bot-group-mentions'
+import { BotFailureError } from './bot-failure-copy'
+import type { BotGroup } from './bot-group-schema'
 
 const bots = [
-  { id: 'scout', name: 'Scout' },
-  { id: 'sage', name: 'Sage' },
-  { id: 'code-scout', name: 'Code Scout' }
+  { id: 'bot-alice', name: 'Alice' },
+  { id: 'bot-bob', name: 'Bob' }
 ]
-const room = (replyMode: BotGroup['replyMode']): Pick<BotGroup, 'members' | 'replyMode'> => ({
-  replyMode,
-  members: bots.map((bot) => ({ botId: bot.id, sessionId: bot.id }))
-})
+const group: Pick<BotGroup, 'members' | 'replyMode'> = {
+  members: [
+    { botId: 'bot-alice', sessionId: 'session-alice' },
+    { botId: 'bot-bob', sessionId: 'session-bob' }
+  ],
+  replyMode: { kind: 'bot', botId: 'bot-bob' }
+}
 
-describe('group draft audience', () => {
-  it('names the one bot whose options apply, only when exactly one would answer', () => {
-    expect(botGroupSingleRecipient('hi', room({ kind: 'bot', botId: 'sage' }), bots)).toBe('sage')
-    expect(botGroupSingleRecipient('hi', room({ kind: 'all' }), bots)).toBeNull()
-    expect(botGroupSingleRecipient('hi', room({ kind: 'mentions' }), bots)).toBeNull()
-    expect(botGroupSingleRecipient('@Scout hi', room({ kind: 'all' }), bots)).toBe('scout')
-    expect(botGroupSingleRecipient('@Scout @Sage hi', room({ kind: 'mentions' }), bots)).toBeNull()
+describe('file references beside quoted prose', () => {
+  it.each([
+    ['Check `@/src/app.ts` and ask @Alice to run `pnpm test`'],
+    ['Look at "@/etc/hosts" and ask @Alice to check "status"'],
+    ['Look at “@~/notes.md” and ask @Alice to check “status”'],
+    ['Open @/a.ts` and ask @Alice to run `pnpm test`']
+  ])('still addresses the member named between them: %s', (text) => {
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-alice'])
   })
 
-  it('marks a draft addressed once it mentions someone, and resolves a complete name at the end', () => {
-    expect(botGroupDraftAudience('@Sage hi', room({ kind: 'bot', botId: 'sage' }), bots)).toEqual({
-      ids: ['sage'],
-      addressed: true
-    })
-    expect(botGroupDraftAudience('@Scout', room({ kind: 'all' }), bots)).toEqual({
-      ids: ['scout'],
-      addressed: true
-    })
-    expect(botGroupDraftAudience('@Scout hi', room({ kind: 'all' }), bots)).toEqual({
-      ids: ['scout'],
-      addressed: true
-    })
-    expect(botGroupDraftAudience('@Nobody hi', room({ kind: 'all' }), bots)).toBe('invalid')
-  })
-
-  it('ignores a mention still being typed, so the label stays the reply mode', () => {
-    for (const draft of ['@', '@Sc', 'thanks @No']) {
-      expect(botGroupDraftAudience(draft, room({ kind: 'all' }), bots)).toEqual({
-        ids: bots.map((bot) => bot.id),
-        addressed: false
-      })
+  it.each(['/a/@Alice', '/a b/@Alice', '/a "b"/@Alice', `/a "b" 'c'/@Alice`, 'C:\\a b\\@Alice'])(
+    'keeps the file reference written for %s from addressing anyone',
+    (path) => {
+      const text = `${formatNativeChatFileReference(path)} \`x\` "y"`
+      expect(botGroupAudience(text, group, bots)).toEqual(['bot-bob'])
     }
-  })
-})
+  )
 
-describe('group mention segments', () => {
-  const names = bots.map((bot) => bot.name)
-  const mentions = (text: string) =>
-    botGroupMentionSegments(text, names)
-      .filter((segment) => segment.mention)
-      .map((segment) => segment.text)
+  it.each(['/a/@Alice/x.png', '/a "b"/@Alice', 'C:\\a b\\@Alice'])(
+    'keeps the file reference written for %s masked after a stray quote',
+    (path) => {
+      const text = `the 5" screen ${formatNativeChatFileReference(path)} more`
+      expect(botGroupAudience(text, group, bots)).toEqual(['bot-bob'])
+      expect(botGroupReplyMentions(text, group, bots, 'bot-bob')).toEqual([])
+    }
+  )
 
-  it('finds member and everyone mentions anywhere, longest name first', () => {
-    expect(mentions('@Code Scout and @scout, ask @everyone.')).toEqual([
-      '@Code Scout',
-      '@scout',
-      '@everyone'
+  it.each([
+    'The 27" monitor flickers. @Alice can you check',
+    'Use 2" margins. @Alice compare @"/a b.pdf" and'
+  ])('still addresses a member named after a stray quote and before a quoted path: %s', (lead) => {
+    const text = `${lead} ${formatNativeChatFileReference('/Users/me/Desktop/Screen Shot 1.png')}`
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-alice'])
+    expect(botGroupReplyMentions(text, group, bots, 'bot-bob')).toEqual([
+      { id: 'bot-alice', start: text.indexOf('@Alice') }
     ])
   })
 
-  it('leaves emails, partial names and unknown handles as text', () => {
-    expect(mentions('mail a@Scout.dev or @Scouting or @Nobody')).toEqual([])
-    expect(mentions('@Scout; then @Sage.')).toEqual(['@Scout', '@Sage'])
-    expect(
-      botGroupMentionSegments('hi @Sage!', names)
-        .map((segment) => segment.text)
-        .join('')
-    ).toBe('hi @Sage!')
+  it('hands a reply off to a member named after a quoted path', () => {
+    const reply = 'Look at "@/etc/hosts" and ask @Alice to check "status"'
+    expect(botGroupReplyMentions(reply, group, bots, 'bot-bob')).toEqual([
+      { id: 'bot-alice', start: reply.indexOf('@Alice') }
+    ])
   })
 })
 
-describe('non-overlapping mentions', () => {
-  it('never reads an @ inside a matched name as a second mention', () => {
-    const named = [
-      { id: 'long', name: 'Scout @Sage' },
-      { id: 'sage', name: 'Sage' }
-    ]
-    const group: Pick<BotGroup, 'members' | 'replyMode'> = {
-      replyMode: { kind: 'mentions' },
-      members: named.map((bot) => ({ botId: bot.id, sessionId: bot.id }))
-    }
-    expect(botGroupAudience('@Scout @Sage', group, named)).toEqual(['long'])
-    const segments = botGroupMentionSegments(
-      '@Scout @Sage',
-      named.map((bot) => bot.name)
+describe('botGroupQuotedReplyDraft', () => {
+  it('leaves a draft that mentions someone as typed', () => {
+    expect(botGroupQuotedReplyDraft('bot-alice', '@Bob take this one', group, bots)).toBe(
+      '@Bob take this one'
     )
-    expect(segments.map((segment) => segment.text).join('')).toBe('@Scout @Sage')
-    expect(segments).toEqual([{ text: '@Scout @Sage', mention: true }])
+  })
+
+  it('addresses an unaddressed draft to the quoted member', () => {
+    expect(botGroupQuotedReplyDraft('bot-alice', 'why?', group, bots)).toBe('@Alice why?')
+  })
+
+  it('leaves the draft to the room default once the member has left', () => {
+    const departed = { ...group, members: group.members.slice(1) }
+    expect(botGroupQuotedReplyDraft('bot-alice', 'why?', departed, bots)).toBe('why?')
+    expect(botGroupQuotedReplyDraft('bot-alice', 'why?', group, bots.slice(1))).toBe('why?')
+  })
+
+  it('refuses a draft whose start would turn the name into another member', () => {
+    const roomBots = [...bots, { id: 'bot-alice-bot', name: 'Alice Bot' }]
+    const room = {
+      ...group,
+      members: [...group.members, { botId: 'bot-alice-bot', sessionId: 'session-alice-bot' }]
+    }
+    expect(botGroupQuotedReplyDraft('bot-alice', 'Bot, are you there?', room, roomBots)).toBe(null)
+    expect(botGroupQuotedReplyDraft('bot-alice', 'are you there?', room, roomBots)).toBe(
+      '@Alice are you there?'
+    )
   })
 })
 
-describe('everyone-like member names', () => {
-  const named = [
-    { id: 'helper', name: 'Everyone Helper' },
-    { id: 'other', name: 'Other' }
-  ]
-  const mentionsRoom = {
-    replyMode: { kind: 'mentions' as const },
-    members: named.map((bot) => ({ botId: bot.id, sessionId: bot.id }))
+describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
+  const refused = 'groupMentionUnavailable'
+  const sendTo = (text: string, roster: { id: string; name: string }[]) => {
+    const room = {
+      members: roster.map((bot) => ({ botId: bot.id, sessionId: `session-${bot.id}` })),
+      replyMode: { kind: 'mentions' as const }
+    }
+    try {
+      return botGroupAudience(text, room, roster).sort()
+    } catch (error) {
+      if (error instanceof BotFailureError) {
+        return error.data.botFailure.code
+      }
+      throw error
+    }
+  }
+  const replyTo = (text: string, roster: { id: string; name: string }[]) => {
+    const room = { members: roster.map((bot) => ({ botId: bot.id, sessionId: bot.id })) }
+    return botGroupReplyMentions(text, room, roster, 'speaker').map((mention) => mention.id)
   }
 
-  it('distinguishes @everyone from longer and ambiguous member names', () => {
-    expect(botGroupAudience('@Everyone Helper review this', mentionsRoom, named)).toEqual([
-      'helper'
-    ])
-    expect(botGroupAudience('@everyone review this', mentionsRoom, named)).toEqual([
-      'helper',
-      'other'
-    ])
-
-    const exact = [{ id: 'everyone-bot', name: 'Everyone' }, named[1]]
-    const exactRoom = {
-      ...mentionsRoom,
-      members: exact.map((bot) => ({ botId: bot.id, sessionId: bot.id }))
+  it.each([
+    [['Sage'], '@Sage에게', ['Sage'], ['Sage']],
+    [['Sage'], '@Sage님', ['Sage'], ['Sage']],
+    [['Sage'], '@Sageさん、', ['Sage'], ['Sage']],
+    [['Sage'], '@Sage看一下', ['Sage'], ['Sage']],
+    [['Sage'], '@Sage，看一下', ['Sage'], ['Sage']],
+    [['Sage'], '@Sage。', ['Sage'], ['Sage']],
+    [['Sage', 'Sage봇'], '@Sage봇에게', ['Sage봇'], ['Sage봇']],
+    [['Sage', 'sage'], '@Sage에게', 'groupMentionAmbiguous', []],
+    [['리뷰어'], '@리뷰어님', ['리뷰어'], ['리뷰어']],
+    [['小助手'], '@小助手你好', ['小助手'], ['小助手']],
+    [['Sage', 'Bob'], '@everyone에게', ['Bob', 'Sage'], []],
+    [['Sage', '리뷰어'], '@Sage：@리뷰어님과', ['Sage', '리뷰어'], ['Sage', '리뷰어']],
+    // A shorter name or @everyone never cuts into a longer member's spelling.
+    [['Sage', 'Sage봇'], '@Sage봇(리뷰)', refused, ['Sage봇']],
+    [['Sage', 'Sage봇'], '@Sage봇「리뷰」', refused, ['Sage봇']],
+    [['Sage', 'Sage봇'], '@Sage봇-리뷰', refused, ['Sage봇']],
+    [['Sage', 'Sage봇'], '@Sage봇/리뷰', refused, ['Sage봇']],
+    [['Sage', 'Sage봇'], '@Sage봇x', refused, []],
+    [['Sage', 'Everyone봇'], '@Everyone봇x', refused, []],
+    [['Everyone，봇', 'Sage', 'Bob'], '@Everyone，봇x', refused, []],
+    [['Sage', 'Sage，봇'], '@Sage，봇x', refused, ['Sage']],
+    [['Sage', 'Sage 봇', 'Sage 봇에'], '@Sage 봇에x', ['Sage'], ['Sage']],
+    [['Sage', 'Sage 봇'], '@Sage 봇에게', ['Sage 봇'], ['Sage 봇']],
+    [['Sage'], '@Sage님 @Nobody님 확인', ['Sage'], ['Sage']],
+    [['Sage'], '@Sage ， @Nobody', refused, ['Sage']],
+    [['Sage'], '@Sagebrush에게', refused, []],
+    [['Sage'], '@Sage(리뷰)', refused, ['Sage']],
+    [['Sage'], '@Sage，@Nobody', refused, ['Sage']]
+  ])('with members %j, %s sends to %j and hands a reply to %j', (names, text, send, reply) => {
+    const members = names.map((name) => ({ id: name, name }))
+    for (const roster of [members, members.toReversed()]) {
+      expect(sendTo(text, roster)).toEqual(send)
+      expect(replyTo(text, roster)).toEqual(reply)
     }
-    expect(() => botGroupAudience('@Everyone hi', exactRoom, exact)).toThrow('ambiguous')
-  })
-})
-
-describe('reply to a turn', () => {
-  it('addresses the bot by its current name, and never whoever took its old one', () => {
-    const renamed = [
-      { id: 'scout', name: 'Renamed' },
-      { id: 'sage', name: 'Scout' }
-    ]
-    const group = room({ kind: 'mentions' })
-    expect(botGroupReplyDraft('scout', 'please continue', group, renamed)).toBe(
-      '@Renamed please continue'
-    )
-    expect(
-      botGroupAudience(botGroupReplyDraft('scout', 'go', group, renamed), group, renamed)
-    ).toEqual(['scout'])
-    expect(botGroupReplyDraft('gone', 'please continue', group, renamed)).toBe('please continue')
   })
 })

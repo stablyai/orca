@@ -1,281 +1,517 @@
 import { describe, expect, it } from 'vitest'
-import { BotSchema } from '../../shared/bot-types'
-import { makeTestBot } from './bot.test-fixture'
+import { markUpNextSeen, unseenSuggestions } from './bot-look-around-seen'
 import {
   beginRun,
-  DISMISSED_FOR_MS,
   EMPTY_BOT_LOOK,
   endRun,
-  lookAroundUpNext,
   lookHistory,
-  OPEN_FOR_MS,
   resolve,
-  suggest,
+  STARTED_RECALL_MS,
   SUGGEST_REFUSALS,
-  upNextItems,
-  type BotLookState,
-  type LookAroundRun,
-  type SuggestInput
+  suggest,
+  type BotLookState
 } from './bot-look-around-state'
-import { markUpNextSeen, upNextUnseenByBot } from './bot-look-around-seen'
-import {
-  failedLooksInARow,
-  LOOK_FAILURES_TO_TURN_OFF,
-  lookFailureIsQuiet
-} from './bot-look-around-failures'
+import { BotLookAroundStore } from './bot-look-around-store'
 
-const HOUR = 60 * 60 * 1000
-const idea = (title: string, extra: Partial<SuggestInput> = {}): SuggestInput => ({
-  title,
-  why: 'It is waiting on you',
-  ask: `Look at ${title}`,
-  ...extra
-})
+const BASE_TIME = Date.UTC(2026, 11, 1, 9, 0)
 
-function suggested(state: BotLookState, run: string, input: SuggestInput, now = 0) {
-  const next = suggest(state, run, input, now)
-  if (!next.outcome.ok) {
-    throw new Error(next.outcome.refusal)
+function runWithSuggestion(
+  state: BotLookState,
+  sessionId: string,
+  input: { title: string; why: string; ask: string; link?: string },
+  at: number
+) {
+  const started = beginRun(state, sessionId, at)
+  const suggested = suggest(started, sessionId, input, at + 1)
+  return {
+    state: endRun(suggested.state, sessionId, at + 2),
+    outcome: suggested.outcome
   }
-  return { state: next.state, suggestion: next.outcome.suggestion }
 }
 
-function refusal(state: BotLookState, run: string, input: SuggestInput, now = 0) {
-  const next = suggest(state, run, input, now)
-  return next.outcome.ok ? null : next.outcome.refusal
-}
-
-describe('look-around suggestions', () => {
-  it('takes five a run and refuses the sixth', () => {
-    let state = beginRun(EMPTY_BOT_LOOK, 'run-1', 0)
-    for (const n of [1, 2, 3, 4, 5]) {
-      state = suggested(state, 'run-1', idea(`Item ${n}`)).state
-    }
-    expect(refusal(state, 'run-1', idea('Item 6'))).toBe(SUGGEST_REFUSALS.full)
-    expect(refusal(state, 'run-1', idea('item  1'))).toBe(SUGGEST_REFUSALS.repeated)
-  })
-
-  it('refuses a session that is not a running look', () => {
-    expect(refusal(EMPTY_BOT_LOOK, 'chat', idea('A'))).toBe(SUGGEST_REFUSALS.notALook)
-    const ended = endRun(beginRun(EMPTY_BOT_LOOK, 'run-1', 0), 'run-1', 1)
-    expect(refusal(ended, 'run-1', idea('A'))).toBe(SUGGEST_REFUSALS.notALook)
-  })
-
-  it('refuses a dismissed title in any case or spacing for 30 days', () => {
-    let state = beginRun(EMPTY_BOT_LOOK, 'run-1', 0)
-    const first = suggested(state, 'run-1', idea('Fix the flaky CI'))
-    state = resolve(first.state, first.suggestion.id, 'dismissed', 0).state
-    state = beginRun(endRun(state, 'run-1', 1), 'run-2', 2)
-    expect(refusal(state, 'run-2', idea('  fix THE   flaky ci '), 2)).toBe(
-      SUGGEST_REFUSALS.dismissed
-    )
-    const later = DISMISSED_FOR_MS + 10
-    state = beginRun(state, 'run-3', later)
-    expect(refusal(state, 'run-3', idea('Fix the flaky CI'), later)).toBeNull()
-  })
-
-  it('knows a suggestion by its link, so a reworded title is still the same one', () => {
-    const pr = 'https://github.com/stablyai/orca/pull/12'
-    let state = beginRun(EMPTY_BOT_LOOK, 'run-1', 0)
-    const first = suggested(state, 'run-1', idea('Review PR #12', { link: pr }))
-    expect(
-      refusal(
-        first.state,
-        'run-1',
-        idea('Look at Bob’s comments', {
-          link: 'https://www.github.com/StablyAI/Orca/pull/12/files?w=1#r99'
-        })
-      )
-    ).toBe(SUGGEST_REFUSALS.repeated)
-    // Another PR with the same title is a different suggestion.
-    state = suggested(
-      first.state,
+describe('look-around suggestion deduplication', () => {
+  it('refuses a started suggestion within 14 days across link/title variations and allows it after', () => {
+    const link = 'https://github.com/acme-test/widget/pull/88'
+    const first = runWithSuggestion(
+      EMPTY_BOT_LOOK,
       'run-1',
-      idea('Review PR #12', { link: 'https://github.com/stablyai/orca/pull/13' })
+      {
+        title: 'Review PR 88 cache invalidation',
+        why: 'Waiting on your review.',
+        ask: 'Review PR 88 for cache invalidation issues.',
+        link
+      },
+      BASE_TIME
+    )
+    expect(first.outcome.ok).toBe(true)
+    if (!first.outcome.ok) {
+      throw new Error('expected first suggestion to succeed')
+    }
+
+    const startedAt = BASE_TIME + 1_000
+    const started = resolve(first.state, first.outcome.suggestion.id, 'started', startedAt)
+    expect(started.outcome.ok).toBe(true)
+
+    const withinBoundary = startedAt + STARTED_RECALL_MS
+    const run2 = beginRun(started.state, 'run-2', withinBoundary)
+
+    // Same normalized link with a different title is refused.
+    const sameLink = suggest(
+      run2,
+      'run-2',
+      {
+        title: 'Check widget PR 88',
+        why: 'Still open.',
+        ask: 'Check PR 88.',
+        link: `${link}/files#diff-1`
+      },
+      withinBoundary
+    )
+    expect(sameLink.outcome).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.started })
+
+    // Dropped link with whitespace/case change on the same title is refused.
+    const droppedLink = suggest(
+      run2,
+      'run-2',
+      {
+        title: '  REVIEW   pr 88 cache invalidation ',
+        why: 'Still open.',
+        ask: 'Review PR 88.'
+      },
+      withinBoundary
+    )
+    expect(droppedLink.outcome).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.started })
+
+    // Linkless started suggestion is also refused when retried with a link added.
+    const linklessFirst = runWithSuggestion(
+      EMPTY_BOT_LOOK,
+      'run-a',
+      {
+        title: 'Rotate staging webhook secret',
+        why: 'Expires tomorrow.',
+        ask: 'Rotate the staging webhook secret.'
+      },
+      BASE_TIME
+    )
+    if (!linklessFirst.outcome.ok) {
+      throw new Error('expected linkless suggestion to succeed')
+    }
+    const linklessStarted = resolve(
+      linklessFirst.state,
+      linklessFirst.outcome.suggestion.id,
+      'started',
+      startedAt
     ).state
-    state = suggested(
+    const runB = beginRun(linklessStarted, 'run-b', withinBoundary)
+    const addedLink = suggest(
+      runB,
+      'run-b',
+      {
+        title: 'rotate  STAGING webhook secret',
+        why: 'Still pending.',
+        ask: 'Rotate the staging webhook secret.',
+        link: 'https://linear.app/acme/issue/ENG-404'
+      },
+      withinBoundary
+    )
+    expect(addedLink.outcome).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.started })
+
+    // After 14 days, the started suggestion is allowed again.
+    const afterWindow = startedAt + STARTED_RECALL_MS + 1
+    const run3 = beginRun(started.state, 'run-3', afterWindow)
+    const allowed = suggest(
+      run3,
+      'run-3',
+      {
+        title: 'Review PR 88 cache invalidation',
+        why: 'Back waiting on your review.',
+        ask: 'Review PR 88 again.',
+        link
+      },
+      afterWindow
+    )
+    expect(allowed.outcome.ok).toBe(true)
+  })
+
+  it('refuses a dismissed suggestion with or without its link and across case or spacing changes', () => {
+    const link = 'https://github.com/acme-test/widget/issues/19'
+    const run1 = beginRun(EMPTY_BOT_LOOK, 'run-1', BASE_TIME)
+    const linked = suggest(
+      run1,
+      'run-1',
+      {
+        title: 'Triage issue 19 flaky build',
+        why: 'Assigned to you.',
+        ask: 'Triage issue 19.',
+        link
+      },
+      BASE_TIME + 1
+    )
+    const linkless = suggest(
+      linked.state,
+      'run-1',
+      {
+        title: 'Reply to Sam about Q4 deploy freeze',
+        why: 'Asked yesterday.',
+        ask: 'Draft a reply to Sam.'
+      },
+      BASE_TIME + 2
+    )
+    expect(linked.outcome.ok && linkless.outcome.ok).toBe(true)
+    if (!linked.outcome.ok || !linkless.outcome.ok) {
+      throw new Error('expected initial suggestions to succeed')
+    }
+
+    let state = endRun(linkless.state, 'run-1', BASE_TIME + 3)
+    state = resolve(state, linked.outcome.suggestion.id, 'dismissed', BASE_TIME + 100).state
+    state = resolve(state, linkless.outcome.suggestion.id, 'dismissed', BASE_TIME + 101).state
+
+    const run2At = BASE_TIME + 10_000
+    const run2 = beginRun(state, 'run-2', run2At)
+
+    // Linked dismissal refused with normalized link and different title.
+    expect(
+      suggest(
+        run2,
+        'run-2',
+        {
+          title: 'Completely different title',
+          why: 'Still open.',
+          ask: 'Check issue 19.',
+          link: `${link}#issuecomment-5`
+        },
+        run2At
+      ).outcome
+    ).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.dismissed })
+
+    // Linked dismissal refused when link is dropped and title varies by case/whitespace.
+    expect(
+      suggest(
+        run2,
+        'run-2',
+        {
+          title: '  TRIAGE   issue 19 flaky build ',
+          why: 'Still open.',
+          ask: 'Triage issue 19.'
+        },
+        run2At
+      ).outcome
+    ).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.dismissed })
+
+    // Linkless dismissal refused when a link is added with case/whitespace change.
+    expect(
+      suggest(
+        run2,
+        'run-2',
+        {
+          title: 'reply to  SAM about q4 deploy freeze',
+          why: 'Still waiting.',
+          ask: 'Reply to Sam.',
+          link: 'https://acme.slack.com/archives/C123/p1700000000'
+        },
+        run2At
+      ).outcome
+    ).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.dismissed })
+
+    // Linkless dismissal refused without a link.
+    expect(
+      suggest(
+        run2,
+        'run-2',
+        {
+          title: 'Reply to Sam about Q4 deploy freeze',
+          why: 'Still waiting.',
+          ask: 'Reply to Sam.'
+        },
+        run2At
+      ).outcome
+    ).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.dismissed })
+  })
+
+  it('keeps id and createdAt when an open suggestion repeats with the same title and link, without marking it new', () => {
+    const link = 'https://linear.app/acme/issue/OPS-52'
+    const first = runWithSuggestion(
+      EMPTY_BOT_LOOK,
+      'run-1',
+      {
+        title: 'Approve OPS-52 database migration window',
+        why: 'Needs sign-off before Friday.',
+        ask: 'Approve OPS-52.',
+        link
+      },
+      BASE_TIME
+    )
+    expect(first.outcome.ok).toBe(true)
+    if (!first.outcome.ok) {
+      throw new Error('expected first suggestion to succeed')
+    }
+    const originalId = first.outcome.suggestion.id
+    const originalCreatedAt = first.outcome.suggestion.createdAt
+
+    const seenAt = BASE_TIME + 5_000
+    const seenState = markUpNextSeen(first.state, seenAt)
+    expect(unseenSuggestions(seenState, seenAt)).toBe(0)
+
+    const repeatAt = BASE_TIME + 4 * 60 * 60 * 1000
+    const repeated = runWithSuggestion(
+      seenState,
+      'run-2',
+      {
+        title: 'Approve OPS-52 database migration window',
+        why: 'Still needs sign-off before Friday.',
+        ask: 'Approve OPS-52.',
+        link
+      },
+      repeatAt
+    )
+    expect(repeated.outcome.ok).toBe(true)
+    if (!repeated.outcome.ok) {
+      throw new Error('expected repeat suggestion to succeed')
+    }
+    expect(repeated.outcome.suggestion.id).toBe(originalId)
+    expect(repeated.outcome.suggestion.createdAt).toBe(originalCreatedAt)
+    expect(unseenSuggestions(repeated.state, repeatAt + 10)).toBe(0)
+  })
+
+  it('includes links in lookHistory for open, started, and dismissed suggestions', () => {
+    const openLink = 'https://github.com/acme-test/widget/pull/101'
+    const startedLink = 'https://linear.app/acme/issue/ENG-202'
+    const dismissedLink = 'https://github.com/acme-test/widget/issues/303'
+
+    let state = beginRun(EMPTY_BOT_LOOK, 'run-1', BASE_TIME)
+    const openSug = suggest(
       state,
       'run-1',
-      idea('Look into ENG-1', { link: 'https://linear.app/globex/issue/ENG-1/old-slug' })
-    ).state
-    expect(
-      refusal(
-        state,
-        'run-1',
-        idea('Review the incident', { link: 'https://linear.app/globex/issue/eng-1/new-slug' })
-      )
-    ).toBe(SUGGEST_REFUSALS.repeated)
-    state = beginRun(endRun(state, 'run-1', 1), 'run-2', 2)
-    const again = suggested(state, 'run-2', idea('Answer the review on #12', { link: pr }), 2)
-    expect(again.suggestion).toMatchObject({
-      id: first.suggestion.id,
-      title: 'Answer the review on #12'
+      { title: 'Review PR 101', why: 'Ready.', ask: 'Review PR 101.', link: openLink },
+      BASE_TIME + 1
+    )
+    const startedSug = suggest(
+      openSug.state,
+      'run-1',
+      { title: 'Investigate ENG-202', why: 'Blocking.', ask: 'Check ENG-202.', link: startedLink },
+      BASE_TIME + 2
+    )
+    const dismissedSug = suggest(
+      startedSug.state,
+      'run-1',
+      { title: 'Close issue 303', why: 'Stale.', ask: 'Close 303.', link: dismissedLink },
+      BASE_TIME + 3
+    )
+    const plainSug = suggest(
+      dismissedSug.state,
+      'run-1',
+      { title: 'Send weekly status note', why: 'Due today.', ask: 'Draft status note.' },
+      BASE_TIME + 4
+    )
+    if (!openSug.outcome.ok || !startedSug.outcome.ok || !dismissedSug.outcome.ok) {
+      throw new Error('expected suggestions to succeed')
+    }
+
+    state = endRun(plainSug.state, 'run-1', BASE_TIME + 5)
+    state = resolve(state, startedSug.outcome.suggestion.id, 'started', BASE_TIME + 10).state
+    state = resolve(state, dismissedSug.outcome.suggestion.id, 'dismissed', BASE_TIME + 11).state
+
+    expect(lookHistory(state, BASE_TIME + 20)).toEqual({
+      open: [{ title: 'Review PR 101', link: openLink }, { title: 'Send weekly status note' }],
+      started: [{ title: 'Investigate ENG-202', link: startedLink }],
+      dismissed: [{ title: 'Close issue 303', link: dismissedLink }]
     })
   })
 
-  it('refuses a dismissed link under any title, and a dismissed title only without a link', () => {
-    const pr = 'https://github.com/stablyai/orca/pull/12'
-    let state = beginRun(EMPTY_BOT_LOOK, 'run-1', 0)
-    const linked = suggested(state, 'run-1', idea('Review PR #12', { link: pr }))
-    const bare = suggested(linked.state, 'run-1', idea('Fix the flaky CI'))
-    state = resolve(bare.state, linked.suggestion.id, 'dismissed', 0).state
-    state = resolve(state, bare.suggestion.id, 'dismissed', 0).state
-    state = beginRun(endRun(state, 'run-1', 1), 'run-2', 2)
-    expect(refusal(state, 'run-2', idea('Something new', { link: `${pr}#top` }), 2)).toBe(
-      SUGGEST_REFUSALS.dismissed
-    )
-    expect(refusal(state, 'run-2', idea('Fix the flaky CI'), 2)).toBe(SUGGEST_REFUSALS.dismissed)
-    expect(
-      refusal(state, 'run-2', idea('Review PR #12', { link: 'https://github.com/o/r/pull/9' }), 2)
-    ).toBeNull()
-  })
-
-  it('keeps a dismissal for its 30 days however many suggestions come after it', () => {
-    let state = beginRun(EMPTY_BOT_LOOK, 'run-0', 0)
-    const first = suggested(state, 'run-0', idea('Fix the flaky CI'))
-    state = endRun(resolve(first.state, first.suggestion.id, 'dismissed', 0).state, 'run-0', 1)
-    for (let run = 1; run <= 60; run++) {
-      state = beginRun(state, `run-${run}`, run)
-      for (const n of [1, 2, 3, 4, 5]) {
-        state = suggested(state, `run-${run}`, idea(`Item ${run}.${n}`), run).state
+  it('loads legacy bot-look-around.json without dismissal keys/links or started resolvedAt and enforces refusals', () => {
+    const legacyJson = JSON.stringify({
+      bots: {
+        'bot-minimal': {
+          runs: [{ sessionId: 'old-run', startedAt: BASE_TIME, endedAt: BASE_TIME + 50 }],
+          suggestions: []
+        },
+        'bot-legacy': {
+          runs: [{ sessionId: 'old-run-1', startedAt: BASE_TIME, endedAt: BASE_TIME + 50 }],
+          suggestions: [
+            {
+              id: 'sug-started',
+              title: 'Follow up on PR 77 timeout',
+              why: 'CI timed out.',
+              ask: 'Check PR 77.',
+              link: 'https://github.com/acme-test/widget/pull/77',
+              createdAt: BASE_TIME,
+              runSessionId: 'old-run-1',
+              status: 'started'
+            },
+            {
+              id: 'sug-dismissed',
+              title: 'Archive old release branch',
+              why: 'Branch is merged.',
+              ask: 'Delete branch.',
+              link: 'https://github.com/acme-test/widget/pull/55',
+              createdAt: BASE_TIME,
+              runSessionId: 'old-run-1',
+              status: 'dismissed',
+              resolvedAt: BASE_TIME + 10
+            }
+          ],
+          dismissals: [
+            { title: 'Clean up test fixtures', at: BASE_TIME + 5 },
+            {
+              title: 'Archive old release branch',
+              key: 'link:github.com/acme-test/widget/pull/55',
+              at: BASE_TIME + 10
+            }
+          ]
+        }
       }
-      state = endRun(state, `run-${run}`, run)
-    }
-    state = beginRun(state, 'last', 100)
-    expect(state.suggestions.some((entry) => entry.title === 'Fix the flaky CI')).toBe(false)
-    expect(refusal(state, 'last', idea('fix the flaky ci'), 100)).toBe(SUGGEST_REFUSALS.dismissed)
-  })
+    })
 
-  it.each([
-    'https://example.com/x?access_token=abc',
-    'https://example.com/x#token=abc',
-    'https://user:pw@example.com/x',
-    `https://example.com/x?q=ghp_${'a'.repeat(30)}`
-  ])('refuses a link carrying a credential: %s', (link) => {
-    const state = beginRun(EMPTY_BOT_LOOK, 'run-1', 0)
-    expect(refusal(state, 'run-1', idea('Rotate', { link }))).toBe(SUGGEST_REFUSALS.secret)
+    const store = new BotLookAroundStore(
+      {
+        read: () => legacyJson,
+        write: async () => {}
+      },
+      () => {}
+    )
+
+    // Bot saved before dismissals existed loads with empty dismissals.
+    expect(store.get('bot-minimal').dismissals).toEqual([])
+
+    const loaded = store.get('bot-legacy')
+    const checkAt = BASE_TIME + 1_000
+    expect(lookHistory(loaded, checkAt)).toEqual({
+      open: [],
+      started: [
+        {
+          title: 'Follow up on PR 77 timeout',
+          link: 'https://github.com/acme-test/widget/pull/77'
+        }
+      ],
+      dismissed: [
+        { title: 'Clean up test fixtures' },
+        {
+          title: 'Archive old release branch',
+          link: 'https://github.com/acme-test/widget/pull/55'
+        }
+      ]
+    })
+
+    const run = beginRun(loaded, 'new-run', checkAt)
     expect(
-      refusal(state, 'run-1', idea('Rotate', { link: 'https://github.com/o/r/pull/1?w=1' }))
-    ).toBeNull()
+      suggest(
+        run,
+        'new-run',
+        {
+          title: 'Follow up on PR 77 timeout',
+          why: 'Still failing.',
+          ask: 'Check PR 77.'
+        },
+        checkAt
+      ).outcome
+    ).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.started })
+
+    expect(
+      suggest(
+        run,
+        'new-run',
+        {
+          title: 'clean up  TEST fixtures',
+          why: 'Still messy.',
+          ask: 'Clean fixtures.',
+          link: 'https://github.com/acme-test/widget/pull/90'
+        },
+        checkAt
+      ).outcome
+    ).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.dismissed })
+
+    expect(
+      suggest(
+        run,
+        'new-run',
+        {
+          title: 'Archive old release branch',
+          why: 'Still around.',
+          ask: 'Delete branch.'
+        },
+        checkAt
+      ).outcome
+    ).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.dismissed })
   })
 
-  it('reads a bot whose saved Look around is malformed as unset, keeping the bot', () => {
-    const parsed = BotSchema.safeParse({ ...makeTestBot(), lookAround: { on: 'yes' } })
-    expect(parsed.success && parsed.data.lookAround).toBeUndefined()
-    expect(parsed.success).toBe(true)
-  })
-
-  it('refuses an ask that carries a credential', () => {
-    const state = beginRun(EMPTY_BOT_LOOK, 'run-1', 0)
-    const token = `ghp_${'a'.repeat(30)}`
-    expect(refusal(state, 'run-1', idea('Rotate', { ask: `use ${token}` }))).toBe(
-      SUGGEST_REFUSALS.secret
-    )
-  })
-
-  it('keeps the id and age of a title suggested again, and replaces what a finished look dropped', () => {
-    let state = beginRun(EMPTY_BOT_LOOK, 'run-1', 0)
-    const kept = suggested(state, 'run-1', idea('Review #12'))
-    state = suggested(kept.state, 'run-1', idea('Old news')).state
-    state = beginRun(endRun(state, 'run-1', HOUR), 'run-2', 4 * HOUR)
-    const again = suggested(state, 'run-2', idea('review #12', { why: 'Still waiting' }), 4 * HOUR)
-    expect(again.suggestion).toMatchObject({ id: kept.suggestion.id, createdAt: 0 })
-    state = endRun(again.state, 'run-2', 5 * HOUR)
-    expect(upNextItems(state, 5 * HOUR)).toEqual([
-      expect.objectContaining({ id: kept.suggestion.id, why: 'Still waiting' })
-    ])
-  })
-
-  it('keeps the list when a look fails, and drops open items after three days', () => {
-    let state = beginRun(EMPTY_BOT_LOOK, 'run-1', 0)
-    state = endRun(suggested(state, 'run-1', idea('A')).state, 'run-1', 1)
-    state = endRun(beginRun(state, 'run-2', 2), 'run-2', 3, 'timed out')
-    expect(upNextItems(state, 3).map((item) => item.title)).toEqual(['A'])
-    expect(upNextItems(state, OPEN_FOR_MS + 10)).toEqual([])
-  })
-
-  it('resolves a suggestion once and tells the next look what happened', () => {
-    let state = beginRun(EMPTY_BOT_LOOK, 'run-1', 0)
-    const a = suggested(state, 'run-1', idea('A'))
-    const b = suggested(a.state, 'run-1', idea('B'))
-    state = suggested(b.state, 'run-1', idea('C')).state
-    const started = resolve(state, a.suggestion.id, 'started', 1)
-    expect(started.outcome).toMatchObject({ ok: true, suggestion: { ask: 'Look at A' } })
-    state = resolve(started.state, b.suggestion.id, 'dismissed', 1).state
-    for (const action of ['started', 'dismissed'] as const) {
-      expect(resolve(state, a.suggestion.id, action, 2).outcome).toEqual({
-        ok: false,
-        refusal: 'already_started'
-      })
+  it('keeps in-window started suggestions when expired() trims past the 200-entry cap', () => {
+    const link = 'https://github.com/acme-test/widget/pull/250'
+    const startedAt = BASE_TIME + 1_000
+    const checkAt = startedAt + 5 * 24 * 60 * 60 * 1000
+    const filler = Array.from({ length: 210 }, (_, index) => ({
+      id: `replaced-${index}`,
+      title: `Old suggestion ${index}`,
+      why: 'Earlier run.',
+      ask: 'Do earlier task.',
+      createdAt: BASE_TIME + 2_000 + index,
+      runSessionId: `old-run-${index}`,
+      status: 'replaced' as const,
+      resolvedAt: BASE_TIME + 3_000 + index
+    }))
+    const state: BotLookState = {
+      ...EMPTY_BOT_LOOK,
+      runs: [{ sessionId: 'run-initial', startedAt: BASE_TIME, endedAt: BASE_TIME + 50 }],
+      suggestions: [
+        {
+          id: 'started-keep',
+          title: 'Review PR 250 billing retry',
+          why: 'Waiting on review.',
+          ask: 'Review PR 250.',
+          link,
+          createdAt: BASE_TIME,
+          runSessionId: 'run-initial',
+          status: 'started',
+          resolvedAt: startedAt
+        },
+        ...filler
+      ]
     }
-    expect(resolve(state, 'missing', 'started', 2).outcome).toEqual({
-      ok: false,
-      refusal: 'not_found'
-    })
-    expect(lookHistory(state, 2)).toEqual({ open: ['C'], started: ['A'], dismissed: ['B'] })
+
+    const trimmed = endRun(beginRun(state, 'run-trim', checkAt), 'run-trim', checkAt + 10)
+    expect(trimmed.suggestions.length).toBe(200)
+    expect(trimmed.suggestions.some((entry) => entry.id === 'started-keep')).toBe(true)
+    expect(lookHistory(trimmed, checkAt + 20).started).toEqual([
+      { title: 'Review PR 250 billing retry', link }
+    ])
+
+    const nextRun = beginRun(trimmed, 'run-after-trim', checkAt + 30)
+    expect(
+      suggest(
+        nextRun,
+        'run-after-trim',
+        {
+          title: 'Review PR 250 billing retry',
+          why: 'Still open.',
+          ask: 'Review PR 250.',
+          link
+        },
+        checkAt + 31
+      ).outcome
+    ).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.started })
   })
 
-  it('shows no Up next while Look around is off or the agent cannot look', () => {
-    const store = { get: () => EMPTY_BOT_LOOK }
-    expect(lookAroundUpNext(store, makeTestBot(), 0)).toMatchObject({ items: [] })
-    const off = { on: false, every: 'every-4h', weekdaysOnly: true, focus: '' } as const
-    expect(lookAroundUpNext(store, makeTestBot({ lookAround: off }), 0)).toBeUndefined()
-    expect(lookAroundUpNext(store, makeTestBot({ agent: 'opencode' }), 0)).toBeUndefined()
-  })
+  it('recovers links for keyless legacy dismissals in lookHistory via normalized title', () => {
+    const link = 'https://github.com/acme-test/widget/pull/317'
+    const state: BotLookState = {
+      ...EMPTY_BOT_LOOK,
+      suggestions: [
+        {
+          id: 'dismissed-legacy',
+          title: 'Close stale PR 317',
+          why: 'No longer needed.',
+          ask: 'Close PR 317.',
+          link,
+          createdAt: BASE_TIME,
+          runSessionId: 'old-run',
+          status: 'dismissed',
+          resolvedAt: BASE_TIME + 10
+        }
+      ],
+      dismissals: [{ title: '  CLOSE  stale PR 317 ', at: BASE_TIME + 10 }]
+    }
 
-  it('names the running look and counts what came after the owner last saw Up next', () => {
-    let state = beginRun(EMPTY_BOT_LOOK, 'run-1', 0)
-    state = suggested(state, 'run-1', idea('A'), 1).state
-    const store = { get: () => state }
-    const bot = makeTestBot()
-    expect(lookAroundUpNext(store, bot, 2)?.state).toMatchObject({
-      running: true,
-      runSessionId: 'run-1',
-      seenAt: 0
-    })
-    expect(upNextUnseenByBot(store, [bot], 2)).toEqual({ [bot.id]: 1 })
-
-    state = markUpNextSeen(state, 2)
-    expect(state.seenAt).toBe(2)
-    expect(upNextUnseenByBot(store, [bot], 2)).toEqual({})
-    // Nothing new: seeing it again changes nothing, so it writes nothing.
-    expect(markUpNextSeen(state, 3)).toBe(state)
-
-    state = suggested(state, 'run-1', idea('B'), 4).state
-    expect(upNextUnseenByBot(store, [bot], 4)).toEqual({ [bot.id]: 1 })
-    state = endRun(state, 'run-1', 5)
-    expect(lookAroundUpNext(store, bot, 5)?.state).not.toHaveProperty('runSessionId')
-  })
-})
-
-describe('a failed look', () => {
-  const failed = (sessionId: string, alerted = false): LookAroundRun => ({
-    sessionId,
-    startedAt: 0,
-    endedAt: 1,
-    error: 'x',
-    ...(alerted ? { alerted: true as const } : {})
-  })
-  const state = (runs: LookAroundRun[]): BotLookState => ({ ...EMPTY_BOT_LOOK, runs })
-  const now: LookAroundRun = { sessionId: 'now', startedAt: 2 }
-
-  it('notifies once per streak and starts over after a success', () => {
-    const success = { sessionId: 'ok', startedAt: 0, endedAt: 1 }
-    expect(lookFailureIsQuiet(state([failed('told', true), failed('later'), now]), 'now')).toBe(
-      true
-    )
-    const afterSuccess = [failed('told', true), success, failed('could-not-start'), now]
-    expect(lookFailureIsQuiet(state(afterSuccess), 'now')).toBe(false)
-  })
-
-  it('is news again as the failure that turns Look around off', () => {
-    const nine = [failed('told', true), ...Array.from({ length: 8 }, (_, n) => failed(`f${n}`))]
-    expect(failedLooksInARow(state(nine))).toBe(LOOK_FAILURES_TO_TURN_OFF - 1)
-    expect(lookFailureIsQuiet(state([...nine, now]), 'now')).toBe(false)
-    expect(lookFailureIsQuiet(state([...nine.slice(0, -1), now]), 'now')).toBe(true)
-  })
-
-  it('is never quiet for a session that is no look', () => {
-    expect(lookFailureIsQuiet(state([failed('told', true)]), 'a-chat')).toBe(false)
+    expect(lookHistory(state, BASE_TIME + 100).dismissed).toEqual([
+      { title: '  CLOSE  stale PR 317 ', link }
+    ])
   })
 })

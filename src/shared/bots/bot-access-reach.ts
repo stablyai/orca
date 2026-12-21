@@ -11,6 +11,7 @@ import type { Bot } from '../bot-types'
 import { botAccessCopy, type BotAccessCopyId } from './bot-access-copy'
 import type { GoogleAccountView } from '../google/google-connect-types'
 import type { GoogleService } from '../google/google-scopes'
+import { finalSentenceStop, joinSentences } from '../text/sentence-joining'
 
 /** The permission new bot conversations start in; null when this side can't know it (the agent's own
  *  settings, or an app default the phone can't read). */
@@ -42,10 +43,13 @@ export function botStartingPermission(
   return { mode: appDefault === 'own' ? null : appDefault, fellBackFrom: null }
 }
 
+export type BotAccessApprovers = 'asker' | 'owner' | 'people-only'
+
 /** The lines under a permission, in order: the fallback, Codex's sandbox (only Codex sets one), the caveat. */
 export function botPermissionNotes(
   agent: string,
-  permission: BotStartingPermission
+  permission: BotStartingPermission,
+  approvers: BotAccessApprovers = 'asker'
 ): BotAccessCopyId[] {
   const { mode } = permission
   const notes: BotAccessCopyId[] = []
@@ -57,14 +61,20 @@ export function botPermissionNotes(
       mode === 'full-access' ? 'codexNoSandbox' : mode === 'auto' ? 'codexOwnSandbox' : 'codexAsk'
     )
   }
-  // Approvals are answered in the thread, by whoever asked (external-conversation-chat-prompts).
+  // Approvals are answered in the thread by whoever asked, except group-only askers (owner only).
   if (mode !== 'full-access') {
-    notes.push('whoeverAskedApproves')
+    notes.push(
+      approvers === 'owner'
+        ? 'onlyYouApprove'
+        : approvers === 'people-only'
+          ? 'peopleOrOwnerApprove'
+          : 'whoeverAskedApproves'
+    )
   }
   return notes
 }
 
-export type BotAccessConnector = 'linear' | 'slack' | 'github'
+export type BotAccessConnector = 'linear' | 'slack' | 'github' | 'discord' | 'telegram' | 'lark'
 
 export type BotReachLine =
   | { kind: 'computer' }
@@ -108,13 +118,14 @@ export function botAccessReach(input: {
   permission: BotStartingPermission
   connector: BotAccessConnector | null
   google: readonly GoogleReachArea[] | null
+  approvers?: BotAccessApprovers
 }): BotReachLine[] {
   return [
     { kind: 'computer' },
     {
       kind: 'permission',
       permission: input.permission,
-      notes: botPermissionNotes(input.agent, input.permission)
+      notes: botPermissionNotes(input.agent, input.permission, input.approvers)
     },
     ...(input.connector ? [{ kind: 'connector' as const, connector: input.connector }] : []),
     ...(input.google === null
@@ -132,8 +143,8 @@ export const GOOGLE_REACH_COPY: Record<GoogleReachArea | 'unknown', BotAccessCop
   unknown: 'reachGoogleUnknown'
 }
 
-/** One reach line in English, for a side without translation (the phone). `mode` words a permission
- *  mode as that side shows it. */
+/** One reach line for a side that words it itself (the phone). `mode` words a permission mode as that
+ *  side shows it; `copy` translates the table, English when absent. */
 export function botReachLineText(
   line: BotReachLine,
   context: {
@@ -141,44 +152,52 @@ export function botReachLineText(
     agentLabel: string
     place: { computer: string }
     mode: (mode: AgentChatPermissionMode) => { label: string; description: string }
+    copy?: (id: BotAccessCopyId, values?: Record<string, string | number>) => string
   }
 ): { title: string; detail?: string } {
   const { name } = context
+  const copy = context.copy ?? botAccessCopy
   switch (line.kind) {
     case 'computer':
       return {
-        title: botAccessCopy('reachComputer', context.place),
-        detail: botAccessCopy('reachComputerDetail')
+        title: copy('reachComputer', context.place),
+        detail: copy('reachComputerDetail')
       }
     case 'permission': {
       const { mode, fellBackFrom } = line.permission
       const notes = line.notes.map((id) =>
-        botAccessCopy(id, {
+        copy(id, {
           name,
           agent: context.agentLabel,
           mode: fellBackFrom ? context.mode(fellBackFrom).label : ''
         })
       )
       if (!mode) {
-        return { title: botAccessCopy('reachPermissionUnknown'), detail: notes.join(' ') }
+        return { title: copy('reachPermissionUnknown'), detail: joinSentences(notes) }
       }
       const words = context.mode(mode)
       return {
-        title: botAccessCopy('reachPermission', { mode: words.label }),
-        detail: [`${words.description}.`, ...notes].join(' ')
+        title: copy('reachPermission', { mode: words.label }),
+        detail: joinSentences([
+          `${words.description}${finalSentenceStop(words.description)}`,
+          ...notes
+        ])
       }
     }
     case 'connector':
-      return { title: botAccessCopy(CONNECTOR_REACH_COPY[line.connector], { name }) }
+      return { title: copy(CONNECTOR_REACH_COPY[line.connector], { name }) }
     case 'google':
-      return { title: botAccessCopy(GOOGLE_REACH_COPY[line.area ?? 'unknown']) }
+      return { title: copy(GOOGLE_REACH_COPY[line.area ?? 'unknown']) }
   }
 }
 
 export const CONNECTOR_REACH_COPY: Record<BotAccessConnector, BotAccessCopyId> = {
   linear: 'reachLinear',
   slack: 'reachSlack',
-  github: 'reachGitHub'
+  github: 'reachGitHub',
+  discord: 'reachDiscord',
+  telegram: 'reachTelegram',
+  lark: 'reachLark'
 }
 
 /** One line of the desktop's access confirm: shorter than a reach line, with no detail under it. */

@@ -108,6 +108,7 @@ export function settledJournalDomainSubmission(
   }
   delete next.rejection
   delete next.answeredInTurn
+  delete next.notAnswered
   delete next.recovered
   if (input.state === 'pending') {
     next.handedOverAt = savedAt
@@ -126,6 +127,15 @@ export function settledJournalDomainSubmission(
           via: input.answeredInTurn.via
         }
       : null
+  }
+  if (input.state === 'accepted' && input.answeredInTurn) {
+    next.answeredInTurn = {
+      turnItemId: agentJournalItemKey(input.answeredInTurn.turn),
+      via: input.answeredInTurn.via
+    }
+  }
+  if (input.state === 'accepted' && input.notAnswered) {
+    next.notAnswered = input.notAnswered
   }
   if (input.recovered) {
     next.recovered = true

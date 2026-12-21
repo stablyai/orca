@@ -2,6 +2,7 @@ import type { HostedReviewCreationEligibility } from '../../../../../../shared/s
 import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
 import type { PRState } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type {
+  DivergedTwinsNextStep,
   SourceControlPrimaryActionKind,
   SourceControlRemoteOpKind
 } from '../../../../../../shared/source-control/decisions/source-control-primary-action-decision-types'
@@ -18,6 +19,8 @@ export type PrimaryAction = {
   title: string
   disabled: boolean
   isWaitingForRemoteOperation?: boolean
+  // Primary Push face is Force Push; dispatch must take the lease-force path.
+  requiresForceWithLease?: boolean
 }
 
 export type PrimaryActionInputs = {
@@ -45,4 +48,7 @@ export type PrimaryActionInputs = {
   isPrIntentInFlight?: boolean
   // Retain the header anchor while async eligibility loads to avoid flashing it in later.
   isHostedReviewCreationLoading?: boolean
+  // Orca rebased this branch: no Pull/Sync face; never promotes a force path.
+  suppressPullAfterRebase?: boolean
+  divergedTwinsNextStep?: DivergedTwinsNextStep
 }

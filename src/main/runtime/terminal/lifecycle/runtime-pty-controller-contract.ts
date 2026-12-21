@@ -11,7 +11,8 @@ import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import type {
   AutomaticWorkResumeOutcome,
-  AutomaticWorkStatus,
+  AutomaticWorkResumePreview,
+  AutomaticWorkStatusOutcome,
   SpawnIntent
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type {
@@ -25,7 +26,11 @@ import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle
 import type { PtyBindingSourceExpectation } from '../../../persistence/loading-store/store'
 import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
+import type {
+  PtyHistorySeed,
+  PtyProviderBufferSnapshot,
+  PtyProviderBufferSnapshotOptions
+} from '../../../providers/pty/provider-contract'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { TerminalProcessInspection as PtyProcessInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
@@ -37,6 +42,8 @@ import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/publ
 export type PtyInventoryRefreshOptions = {
   includeForegroundProcessEvidence?: boolean
   refreshForegroundAgents?: boolean
+  /** false: accepting this answer leaves listings still in flight current, for a census others need not yield to. */
+  supersedesPendingListings?: boolean
 }
 
 export type RuntimePtyController = {
@@ -46,6 +53,16 @@ export type RuntimePtyController = {
     tabId: string
     leafId: string
   }): RuntimePaneCreateClaim
+  prepareCodexAccountRestart?(args: {
+    paneKey: string
+    replacesPtyId: string
+    resumeProviderSession: AgentProviderSessionMetadata | undefined
+    command: string | undefined
+    launchEnv?: NodeJS.ProcessEnv
+    beforeStop?: () => void
+    stop: () => Promise<void>
+    hasStopResult: () => boolean
+  }): Promise<{ release: () => void; keptOldAccount?: boolean }>
   adoptStablePane?(opts: {
     onOutcome?: (outcome: PtySpawnOutcome, operation: PaneSpawnOperation) => void
     signal?: AbortSignal
@@ -99,8 +116,11 @@ export type RuntimePtyController = {
     /** The agent launch's runtime fact; when present the PTY shell comes only from it. */
     launchRuntime?: AgentLaunchRuntime
     isNewSession?: boolean
+    historySeed?: PtyHistorySeed
     /** No renderer view exists at spawn; main owns delivery and query replies until one mounts. */
     initiallyHidden?: boolean
+    /** The grid is a default nothing measured; the pane must not save it. */
+    startGridUnmeasured?: true
     persistHostSessionBinding?: boolean
     expectedSourceBinding?: PtyBindingSourceExpectation
     placement?: TerminalPanePlacement
@@ -142,8 +162,8 @@ export type RuntimePtyController = {
   >
   /** The local terminal owner's automatic-restore state; null when it has no fork gate. */
   terminalLimit?(update?: TerminalLimitUpdate): Promise<TerminalLimitStatus | null>
-  getAutomaticWorkStatus?(): Promise<AutomaticWorkStatus | null>
-  resumeAutomaticWork?(): Promise<AutomaticWorkResumeOutcome>
+  getAutomaticWorkStatus?(): Promise<AutomaticWorkStatusOutcome>
+  resumeAutomaticWork?(preview: AutomaticWorkResumePreview): Promise<AutomaticWorkResumeOutcome>
   write(ptyId: string, data: string, inputKind: TerminalInputKind): boolean
   /** Three-valued settlement; local providers settle synchronously. */
   writeWithSettlement?(
@@ -179,11 +199,13 @@ export type RuntimePtyController = {
   resetInputModes?(ptyId: string): Promise<void>
   reportFocusLost?(ptyId: string): Promise<void>
   resize?(ptyId: string, cols: number, rows: number): boolean
-  /** Asks the foreground program to redraw itself, sending it no input. */
-  requestRepaint?(ptyId: string): void
+  /** Asks the foreground program to redraw itself, sending it no input; resolves false when a later ask could still reach its host. */
+  requestRepaint?(ptyId: string): Promise<boolean>
   // Exact-id mobile polls must not enumerate every local/SSH PTY.
   hasPty?(ptyId: string): boolean | null
   getPtyAvailability?(ptyId: string): boolean | null
+  /** Wait for local persistent PTY provider initialization to settle before treating local persistence as absent. */
+  awaitLocalPtyProviderStartup?(): Promise<void>
   /** Omitting the host lists every registered host. */
   listProcesses?(
     hostId?: ExecutionHostId,
@@ -194,6 +216,11 @@ export type RuntimePtyController = {
       targetOwnerOnly?: boolean
     }
   ): Promise<PtyProcessInfo[]>
+  /** Local inventory from the provider that owns local PTYs, after startup; `inProcessOwner` marks this process's own provider. */
+  listLocalProcessesForExitProof?(): Promise<{
+    processes: PtyProcessInfo[]
+    inProcessOwner: boolean
+  }>
   listProcessesWithHostScope?(opts?: {
     deadlineMs?: number
     includeForegroundProcessEvidence?: boolean
@@ -216,8 +243,10 @@ export type RuntimePtyController = {
   /** Authoritative provider-owned snapshot for restored PTYs with no mounted renderer. */
   serializeProviderBuffer?(
     ptyId: string,
-    opts?: { scrollbackRows?: number }
+    opts?: PtyProviderBufferSnapshotOptions
   ): Promise<PtyProviderBufferSnapshot | null>
+  supportsVisibleProjectionSnapshot?(ptyId: string): boolean
+  canProvideAuthoritativeBufferSnapshot?(ptyId: string): boolean
   // Probe renderer authority before hydration (docs/mobile-prefer-renderer-scrollback.md).
   hasRendererSerializer?(ptyId: string): boolean
   getRendererSerializerGeneration?(ptyId: string): number

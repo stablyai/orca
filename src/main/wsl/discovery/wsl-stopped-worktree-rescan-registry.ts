@@ -18,13 +18,12 @@ export function releaseWslStoppedWorktreeRescan(repoId: string, cancel?: () => v
   current()
 }
 
-export function _pendingWslStoppedWorktreeRescanCount(): number {
-  return pendingByRepoId.size
+export function releaseAllWslStoppedWorktreeRescans(): void {
+  for (const id of pendingByRepoId.keys()) {
+    releaseWslStoppedWorktreeRescan(id)
+  }
 }
 
-export function _resetWslStoppedWorktreeRescansForTests(): void {
-  for (const cancel of pendingByRepoId.values()) {
-    cancel()
-  }
-  pendingByRepoId.clear()
+export function _pendingWslStoppedWorktreeRescanCount(): number {
+  return pendingByRepoId.size
 }

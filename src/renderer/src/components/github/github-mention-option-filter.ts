@@ -24,12 +24,12 @@ export function filterGitHubMentionOptions<T extends GitHubMentionOption>(
     return []
   }
 
-  const normalizedQuery = query.toLowerCase()
+  const normalizedQuery = query.normalize('NFC').toLowerCase()
   const filtered = normalizedQuery
     ? options.filter(
         (option) =>
-          option.login.toLowerCase().includes(normalizedQuery) ||
-          (option.name ?? '').toLowerCase().includes(normalizedQuery)
+          option.login.normalize('NFC').toLowerCase().includes(normalizedQuery) ||
+          (option.name ?? '').normalize('NFC').toLowerCase().includes(normalizedQuery)
       )
     : options
   return filtered.slice(0, limit)

@@ -11,6 +11,7 @@ import {
   Folder,
   Gauge,
   Globe,
+  House,
   Layers,
   Package,
   Palette,
@@ -25,6 +26,8 @@ import {
 } from 'lucide-react'
 import type { RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
 import { cn } from '@/lib/class-names'
+import { softMarkColors } from '../../../../shared/repository/appearance/repo-badge-color'
+import { monogramFontScale } from '../../../../shared/repository/appearance/repo-monogram'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
@@ -128,6 +131,10 @@ export const getRepoLucideIconOptions = createLocalizedCatalog(() => [
 ])
 
 export function getRepoLucideIcon(name: string | null | undefined): LucideIcon {
+  // The seeded home-folder mark is omitted from the picker.
+  if (name === 'House') {
+    return House
+  }
   return getRepoLucideIconOptions().find((option) => option.name === name)?.icon ?? Folder
 }
 
@@ -157,6 +164,33 @@ export function RepoIconGlyph({
           draggable={false}
           onError={() => setFailedImageSrc(imageSrc)}
         />
+      </span>
+    )
+  }
+
+  if (repoIcon?.type === 'letters') {
+    const light = softMarkColors(color, 'light')
+    const dark = softMarkColors(color, 'dark')
+    const markColors: React.CSSProperties & Record<`--mark-${string}`, string> = {
+      '--mark-bg-light': light.background,
+      '--mark-bg-dark': dark.background,
+      '--mark-fg-light': light.foreground,
+      '--mark-fg-dark': dark.foreground
+    }
+    return (
+      <span
+        className={cn(
+          'inline-flex items-center justify-center overflow-hidden rounded-[22%] bg-(--mark-bg-light) font-semibold leading-none text-(--mark-fg-light) [container-type:size] dark:bg-(--mark-bg-dark) dark:text-(--mark-fg-dark)',
+          className,
+          iconClassName
+        )}
+        style={markColors}
+        aria-hidden="true"
+      >
+        {/* Why: container units scale the letters with the mark, from 16px sidebar chips to 40px tiles. */}
+        <span style={{ fontSize: `${(monogramFontScale(repoIcon.text) * 100).toFixed(1)}cqh` }}>
+          {repoIcon.text}
+        </span>
       </span>
     )
   }

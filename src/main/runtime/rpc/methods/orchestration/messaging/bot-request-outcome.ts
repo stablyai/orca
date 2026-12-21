@@ -4,116 +4,50 @@
 
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { BotRequestOutcome } from '../../../../orchestration/db/bot-requests/bot-request-outcomes'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import {
-  botAnswerView,
-  botRequestAnswerRef,
-  botRequestSenderName,
-  botRequestUnansweredText
-} from '../../../../../bots/bot-request-view'
-import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
-import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
-import { readBotTurn } from './bot-recipient'
 import { botRequestRecord } from './bot-request-record'
-import { resolveReplyRecipient } from './recipient-routing'
-import { mayNameSession } from './session-recipient'
+import { ensureSenderRecords, tellSender, tellSenderNotStarted } from './bot-request-sender-notice'
+import { noteBotQuestionFailure } from './bot-question-notices'
+import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import {
-  peerMailSender,
-  peerMailSenderLabel,
-  queuePeerMailReply
-} from '../../../../orchestration/federation/peer-mail/peer-mail-delivery'
-import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
-import { generateId } from '../../../../orchestration/db/generated-id'
+  stampQuestionTakes,
+  type MailTaker
+} from '../../../../orchestration/db/messages/mail-taker'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TurnEndedVerdict } from '../../../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
-import { readChatRequestError } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
-import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
+import { botRequestsTurnAnswered } from '../../../../../bots/bot-turn-answered-requests'
+import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
+import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
+import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
+import { alertBotSideChatFailure } from '../../../../../bots/bot-side-chat-failure-alert'
+import { failureNamingHostCap } from './turn-host-cap-refusal'
+import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
+import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { botChatWorking, closeEndedHandoffs } from './bot-handoff-end'
 
-const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
-
-/** The payload a reply to a request carries: what the sender does with the answer. */
-export function botAnswerPayload(db: OrchestrationDb, original: MessageRow): string | undefined {
-  const answer = botAnswerOf(db, original).botAnswer
-  return answer
-    ? JSON.stringify({ requestId: answer.requestId, botAnswer: answer.view })
-    : undefined
-}
-
-/** The answer a reply to a request is, recorded once; empty for a reply to other mail. */
-export function botAnswerOf(
-  db: OrchestrationDb,
-  original: MessageRow
-): { botAnswer?: { requestId: string; view: Record<string, string> } } {
-  const record = botRequestRecord(db, original.id)
-  if (!record) {
-    return {}
-  }
-  // A reply would wake the sender, who expects nothing back, and could start two bots replying in turn.
-  if (!awaitsAnswer(record.purpose)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `That was status from ${botRequestSenderName(record)}, for your information, so there is nothing to answer and nothing was sent.`
-    )
-  }
-  const answer = db.recordBotAnswer(original.id)
-  if (!answer) {
-    throw new OrchestrationError(
-      'already_answered',
-      "You already answered that request, so send new mail if there's more to say."
-    )
-  }
-  return { botAnswer: { requestId: original.id, view: botAnswerView(record, answer.posted) } }
-}
-
-/** True when a reply's payload is the answer to this request. */
-export function isBotAnswerTo(payload: string | null | undefined, requestId: string): boolean {
-  if (!payload) {
-    return false
-  }
-  try {
-    const parsed: unknown = JSON.parse(payload)
-    return (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      'botAnswer' in parsed &&
-      'requestId' in parsed &&
-      parsed.requestId === requestId
-    )
-  } catch {
-    return false
-  }
-}
-
-/** After a post: when it went where the request it answers was asked, the request is answered there. */
-export async function noteBotRequestPost(
-  runtime: OrcaRuntimeService,
-  sessionId: string,
-  ref: string | undefined
-): Promise<void> {
-  const db = runtime.getOrchestrationDb()
-  const { turn } = await readBotTurn(runtime, db, sessionId)
-  for (const requestId of turn.requestIds) {
-    const record = botRequestRecord(db, requestId)
-    const answerRef = record ? botRequestAnswerRef(record) : null
-    // A message ref in the thread starts with the thread's ref.
-    if (answerRef && ref && `${ref}:`.startsWith(`${answerRef}:`)) {
-      db.recordBotRequestOutcome(requestId, 'posted')
-    }
-  }
-}
+export {
+  botAnswerOf,
+  botAnswerPayload,
+  groupAnswerTurn,
+  isBotAnswerTo,
+  noteBotRequestPost
+} from './bot-request-answer'
 
 /** A turn on a request ended: with no answer and no work still running for it, the sender is told.
  *  A failed turn is told by `settleBotRequestFailure`, which knows why. */
 export async function settleBotRequestTurn(
   runtime: OrcaRuntimeService,
   sessionId: string,
+  turnId: string,
   ended?: TurnEndedVerdict
 ): Promise<void> {
   if (ended?.outcome !== 'failure') {
-    await settleBotRequests(runtime, sessionId, 'ended')
+    await settleBotRequests(runtime, sessionId, turnId, { why: 'ended', ended })
   }
 }
 
@@ -122,38 +56,196 @@ export async function settleBotRequestFailure(
   runtime: OrcaRuntimeService,
   failure: StructuredAgentSessionRequestFailure
 ): Promise<void> {
-  if (!botOfSession(runtime.bots, failure.sessionId)) {
+  const bot = botOfSession(runtime.bots, failure.sessionId)
+  if (!bot) {
     return
   }
-  const error = await readChatRequestError(failure)
+  const { error, submission } = await readChatRequestFailure(failure)
+  // A refused send whose rows can't be read (its chat was replaced or is gone) proves nothing about
+  // its requests: never tell their senders to take them over on that.
+  if (failure.kind === 'refused-send' && (error === null || !submission)) {
+    return
+  }
+  if (
+    failure.kind === 'turn' &&
+    error?.kind === 'usageLimitReached' &&
+    (await getStructuredAgentSessionHost()?.usageLimitContinue?.awaitLimitSwitch?.(
+      failure.sessionId,
+      failure.id
+    )) === 'moved'
+  ) {
+    return
+  }
   const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
-  await settleBotRequests(runtime, failure.sessionId, why, error?.text)
+  const text = await failureNamingHostCap(runtime.getOrchestrationDb(), failure, error)
+  // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
+  const reason = text ? redactFailure(text) : undefined
+  noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
+  // A send never handed to the agent never reached it: the request is still open, and Orca hands it
+  // over again on the chat's next turn that starts (or its Retry card does), so its sender hears
+  // that, and is never told to take it over. The mail lane keeps a rejected send held and resends
+  // it once a later send in that chat is accepted (settleStructuredMailAttempt's 'rejected' case).
+  if (failure.kind === 'refused-send' && submission && agentSubmissionNeverHandedOver(submission)) {
+    await tellPendingNotStarted(runtime, failure, submission, reason)
+    return
+  }
+  // A refused send settles only itself: other agents' mail refused says nothing of earlier requests.
+  await settleBotRequests(runtime, failure.sessionId, failure.id, {
+    why,
+    reason,
+    refusedSend: failure.kind === 'refused-send'
+  })
+  await alertBotSideChatFailure(runtime, bot, failure, { error, why, reason })
+}
+
+/** The open requests a send never handed to its agent carried each get their one notice. A sender
+ *  Orca can't verify yet is not told now; the request stays open, so it still ends as it would. */
+async function tellPendingNotStarted(
+  runtime: OrcaRuntimeService,
+  failure: StructuredAgentSessionRequestFailure,
+  submission: AgentJournalSubmission,
+  reason: string | undefined
+): Promise<void> {
+  const db = runtime.getOrchestrationDb()
+  const { sessionId } = failure
+  const { journal } = await (await requireStructuredHost(runtime)).conversation(sessionId)
+  const requestIds = await botRequestsTurnAnswered(
+    journal.reads,
+    failure.id,
+    (messageId) => db.getBotRequest(messageId) !== undefined,
+    { reportFallback: false }
+  )
+  if (requestIds.length === 0) {
+    return
+  }
+  const messages = requestIds.map((id) => db.getMessageById(id))
+  await ensureSenderRecords(runtime, messages)
+  await journal.readInOrder(async (reads) => {
+    // The mailbox reserves the card id across retries. Hold journal writes through the notice.
+    const cardId = submission.queuedMessageId ?? submission.keptAsQueuedMessageId
+    if (cardId !== undefined) {
+      const queue = await reads.queue({
+        kind: 'get',
+        messageId: cardId,
+        facts: { reopenFloor: null }
+      })
+      const consumedAs =
+        submission.queuedMessageId === undefined ? null : submission.clientMessageId
+      if (
+        queue.kind !== 'get' ||
+        queue.card?.state !== 'returned' ||
+        queue.card.consumedAs !== consumedAs
+      ) {
+        return
+      }
+    }
+    const attempt = { sessionId, operationId: cardId ?? submission.clientMessageId }
+    for (const message of messages) {
+      if (message) {
+        tellSenderNotStarted(runtime, db, message, attempt, { card: cardId !== undefined, reason })
+      }
+    }
+  })
 }
 
 async function settleBotRequests(
   runtime: OrcaRuntimeService,
   sessionId: string,
-  why: 'ended' | 'failed' | 'failed-continues',
-  reason?: string
+  turnId: string,
+  {
+    why,
+    reason,
+    refusedSend = false,
+    ended
+  }: {
+    why: 'ended' | 'failed' | 'failed-continues'
+    reason?: string
+    refusedSend?: boolean
+    ended?: TurnEndedVerdict
+  }
 ): Promise<void> {
   // Every chat's turn ends here; only a bot's can be on a request.
-  if (!botOfSession(runtime.bots, sessionId)) {
+  const bot = botOfSession(runtime.bots, sessionId)
+  if (!bot) {
     return
   }
   const db = runtime.getOrchestrationDb()
-  const { turn } = await readBotTurn(runtime, db, sessionId)
-  const open = turn.requestIds.filter((id) => db.getBotRequestOutcome(id) === null)
+  const wokenParentIds = new Set<string>()
+  const turnMailIds = new Set<string>()
+  const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
+  const requestIds = await botRequestsTurnAnswered(
+    reads,
+    turnId,
+    (messageId) => db.getBotRequest(messageId) !== undefined,
+    {
+      reportFallback: !refusedSend,
+      parentRequestOf: (messageId) => {
+        turnMailIds.add(messageId)
+        // Select only reply_to and thread_id by PK — avoids hydrating message bodies.
+        const row = db.db
+          .prepare('SELECT reply_to, thread_id FROM messages WHERE id = ?')
+          .get(messageId)
+        const childId =
+          typeof row?.reply_to === 'string'
+            ? row.reply_to
+            : typeof row?.thread_id === 'string'
+              ? row.thread_id
+              : null
+        const child = childId ? botRequestRecord(db, childId) : null
+        const parentId = child?.fromBotId === bot.id ? (child.answersRequest ?? null) : null
+        if (parentId) {
+          wokenParentIds.add(parentId)
+        }
+        return parentId
+      }
+    }
+  )
+  // Before the open-only return: a later turn on an already answered handoff may end its work.
+  // A turn waiting on its person, or with no success verdict, hasn't finished the work.
+  if (ended?.outcome === 'success' && ended.awaitingUser !== true) {
+    await closeEndedHandoffs(db, bot.id, { sessionId, turnId, reads, requestIds, turnMailIds })
+  }
+  // Questions are decided by the question reconciler (mailbox/questions), from who took them.
+  const open = requestIds.flatMap((id) => {
+    const request = db.getBotRequest(id)
+    return request?.purpose === 'handoff' && db.getBotRequestOutcome(id) === null
+      ? [{ id, request }]
+      : []
+  })
   if (open.length === 0) {
     return
   }
-  // Its workers' reports wake it again, still on these requests.
-  const working = db
-    .listDispatchIdsCreatedBySession(sessionId, 50)
-    .some((id) => ACTIVE_DISPATCH.has(db.getDispatchContextById(id)?.status ?? ''))
-  const messages = working ? [] : open.map((id) => db.getMessageById(id))
+  if (botChatWorking(db, sessionId)) {
+    return
+  }
+  const handles = why === 'ended' ? chatHandles(sessionId) : []
+  const toSettle =
+    why === 'ended'
+      ? open.filter(({ id }) => {
+          const record = botRequestRecord(db, id)
+          // A chain child stays open on soft end so its sender keeps waiting instead of redoing it.
+          if (record?.answersRequest !== undefined && !record.group) {
+            return false
+          }
+          // A parent yields while a linked child request is still open; child settlement wakes it.
+          return !db.hasOpenChildBotRequest({
+            fromBotId: bot.id,
+            fromHandles: handles,
+            parentId: id
+          })
+        })
+      : open
+  if (toSettle.length === 0) {
+    return
+  }
+  const messages = toSettle.map(({ id }) => db.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
+  // Follow-up mail defers acting-turn parents only; a parent recovered via a child's wake has no
+  // child link on a later unrelated turn, so settle it now instead of deferring again.
+  const deferActing =
+    why === 'ended' && hasDeliverableFollowUpMail(db, sessionMailboxes(db, handles), requestIds)
   for (const message of messages) {
-    if (message) {
+    if (message && (!deferActing || wokenParentIds.has(message.id))) {
       tellSender(runtime, db, message, 'unanswered', why, reason)
     }
   }
@@ -166,129 +258,86 @@ async function continuesAfterUsageLimit(sessionId: string): Promise<boolean> {
   return (await host?.readUsageLimitContinue(sessionId))?.state === 'scheduled'
 }
 
-/** Requests a bot will never read: it was paused or deleted, or its Chat replaced. */
+/** Run mailboxes this chat coordinated that have no other live coordinator now. */
+function ownedRunMailboxes(db: OrchestrationDb, onlyTo: string): Set<string> {
+  const rows = db.db
+    .prepare(
+      `SELECT h.run_id AS run_id
+         FROM run_coordinator_handles h
+         JOIN runs r ON r.id = h.run_id
+        WHERE h.terminal_handle = ?
+          AND (r.coordinator_orca_session_id IS NULL OR r.coordinator_orca_session_id = ?)`
+    )
+    .all(`${ORCA_SESSION_ADDRESS_PREFIX}${onlyTo}`, onlyTo)
+  return new Set(
+    rows.flatMap((row) => (typeof row.run_id === 'string' ? [`run:${row.run_id}`] : []))
+  )
+}
+
+/** Requests a bot will never answer: it was paused or deleted, or its Chat replaced or deleted. */
 export async function dropUnreadBotRequests(
   runtime: OrcaRuntimeService,
   botId: string,
-  why: 'paused' | 'deleted' | 'new-chat',
-  /** Only those mailed to this conversation (the Chat a new one replaced). */
+  why: 'paused' | 'deleted' | 'new-chat' | 'chat-deleted',
+  /** Only those mailed to this conversation (the Chat a new one replaced, or a deleted chat). */
   onlyTo?: string
 ): Promise<void> {
   try {
     const db = runtime.getOrchestrationDb()
-    const dropped = db
-      .listUnreadBotRequests(botId)
-      .map(({ message }) => message)
-      .filter((message) => !onlyTo || message.to_handle.endsWith(onlyTo))
+    const matchesTarget = (message: MessageRow) => !onlyTo || message.to_handle.endsWith(onlyTo)
+    const unread = db.listUnreadBotRequests(botId).filter(({ message }) => matchesTarget(message))
+    // A question is dropped as a take: the reconciler tells its asker, and retries an asker it
+    // can't verify yet. One being handed to the chat now is taken unread; a handover that still
+    // reaches the chat reads it, and a later answer still lands.
+    for (const { request, message } of unread) {
+      if (request.purpose === 'question') {
+        runLifecycleWriteTransaction(db.db, 'drop_bot_question', () => {
+          const dropped: MailTaker = { kind: 'dropped', why }
+          if (db.getStructuredMailSendsForMessages([message.id]).length === 0) {
+            db.markAsRead([message.id], dropped)
+          } else {
+            stampQuestionTakes(db, [message.id], dropped)
+          }
+        })
+      }
+    }
+    const droppedById = new Map<string, MessageRow>()
+    for (const { request, message } of unread) {
+      if (request.purpose !== 'question') {
+        droppedById.set(message.id, message)
+      }
+    }
+    // Pausing only holds new unread mail and does not abort running turns or workers, so only
+    // terminal chat/bot drops settle read-but-unanswered handoffs.
+    if (why !== 'paused') {
+      const ownedRuns = onlyTo ? ownedRunMailboxes(db, onlyTo) : null
+      for (const { message } of db.listOpenBotHandoffs(botId)) {
+        const ownedRunRead = Boolean(message.read) && Boolean(ownedRuns?.has(message.to_handle))
+        if (matchesTarget(message) || ownedRunRead) {
+          droppedById.set(message.id, message)
+        }
+      }
+    }
+    const dropped = [...droppedById.values()]
     await ensureSenderRecords(runtime, dropped)
     for (const message of dropped) {
-      if (tellSender(runtime, db, message, 'dropped', why)) {
-        db.markAsRead([message.id])
-      }
+      const wasRead = Boolean(message.read)
+      // Read in the same write as its outcome and notice, so the drop is never half done.
+      tellSender(
+        runtime,
+        db,
+        message,
+        'dropped',
+        why,
+        undefined,
+        wasRead ? () => {} : () => db.markAsRead([message.id], { kind: 'dropped', why }),
+        wasRead
+      )
     }
   } catch (error) {
     // The change itself stands; only the senders go untold.
     console.warn('[bots] could not tell senders of dropped bot requests', error)
   }
-}
-
-// Session senders resolve against the session records, which a restart leaves uninstalled until asked.
-async function ensureSenderRecords(
-  runtime: OrcaRuntimeService,
-  requests: readonly (MessageRow | null | undefined)[]
-): Promise<void> {
-  if (requests.some((request) => request && mayNameSession(request.from_handle))) {
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  }
-}
-
-/** False leaves the request as it was: its sender cannot be verified yet, so a later end retries. */
-function tellSender(
-  runtime: OrcaRuntimeService,
-  db: OrchestrationDb,
-  request: MessageRow,
-  outcome: BotRequestOutcome,
-  why: Parameters<typeof botRequestUnansweredText>[1],
-  reason?: string
-): boolean {
-  const record = botRequestRecord(db, request.id)
-  if (!record || !awaitsAnswer(record.purpose)) {
-    return true
-  }
-  const body = botRequestUnansweredText(record, why, reason)
-  if (tellPeerSender(runtime, db, request, outcome, body)) {
-    return true
-  }
-  const sender = reachableSender(runtime, db, request)
-  if (sender === 'unverified') {
-    return false
-  }
-  if (!db.recordBotRequestOutcome(request.id, outcome) || sender === 'gone') {
-    return true
-  }
-  const recipient = sender
-  const told = db.insertMessage({
-    from: request.to_handle,
-    to: recipient.to,
-    subject: `Re: ${request.subject}`,
-    body,
-    threadId: request.thread_id ?? request.id,
-    runId: recipient.runId
-  })
-  runtime.notifyMessageArrived(told.to_handle, told.type)
-  return true
-}
-
-/** A request from a paired computer is told over the conversation it came on, from the bot's own address. */
-function tellPeerSender(
-  runtime: OrcaRuntimeService,
-  db: OrchestrationDb,
-  request: MessageRow,
-  outcome: BotRequestOutcome,
-  body: string
-): boolean {
-  const route = db.getPeerMailMessage(request.id)
-  const conversation = route ? db.getPeerMailConversation(route.conversation_id) : undefined
-  if (conversation?.role !== 'peer') {
-    return false
-  }
-  if (db.recordBotRequestOutcome(request.id, outcome)) {
-    queuePeerMailReply(db, conversation.conversation_id, generateId('msg'), {
-      senderLabel: peerMailSenderLabel(runtime, request.to_handle),
-      fromAddress: request.to_handle,
-      subject: `Re: ${request.subject}`,
-      body,
-      threadId: request.thread_id ?? request.id,
-      sender: peerMailSender(runtime, request.to_handle)
-    })
-    notifyPeerMailQueued(db.db)
-  }
-  return true
-}
-
-// 'gone': the sender is proven closed, unknown or on another host, so nothing would read a notice.
-// 'unverified': the session records are not installed, which proves neither.
-function reachableSender(
-  runtime: OrcaRuntimeService,
-  db: OrchestrationDb,
-  request: MessageRow
-): ReturnType<typeof resolveReplyRecipient> | 'gone' | 'unverified' {
-  if (mayNameSession(request.from_handle) && !readAgentSessionRecordStore()) {
-    return 'unverified'
-  }
-  try {
-    return resolveReplyRecipient({
-      runtime,
-      db,
-      originalFrom: request.from_handle,
-      originalRunId: request.run_id,
-      // A bot request comes from a chat or a worker, never a terminal agent.
-      terminalRecipient: null
-    })
-  } catch (error) {
-    if (error instanceof OrchestrationError) {
-      return 'gone'
-    }
-    throw error
-  }
+  // A paused or deleted bot's chat no longer takes mail: a question it read waits on nothing now.
+  runtime.questionReconciler?.decideAll()
 }

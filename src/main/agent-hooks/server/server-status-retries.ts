@@ -65,15 +65,11 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
   ): EnrichedAgentHookEventPayload | undefined {
     const previous = this.observedLocalHook
     const context = { accepted: false, receivedAt }
-    this.observedLocalHook =
-      incoming.payload.agentType === 'claude' && incoming.connectionId === null
-        ? context
-        : undefined
+    const isLocalClaude = incoming.payload.agentType === 'claude' && incoming.connectionId === null
+    this.observedLocalHook = isLocalClaude ? context : undefined
+    const accept = () => (onAccepted?.(), (context.accepted = true))
     try {
-      return this.applyNormalizedStatus(incoming, () => {
-        onAccepted?.()
-        context.accepted = true
-      })
+      return this.applyNormalizedStatus(incoming, accept, 'hook', receivedAt)
     } finally {
       this.observedLocalHook = previous
     }
@@ -103,6 +99,7 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     this.replayTranscriptPolls.clear()
     this.transcriptPollScheduler.clearAll()
     this.claudeHelperKills.clearAll()
+    this.clearAllClaudeTerminalEvidence()
   }
 
   protected clearAssistantMessageRetry(paneKey: string): void {
@@ -113,6 +110,7 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
   protected clearTranscriptPoll(paneKey: string): void {
     this.transcriptPollScheduler.clear(paneKey)
     this.claudeHelperKills.clear(paneKey)
+    this.clearClaudePermissionDismissalCheck(paneKey)
   }
 
   protected replaceTranscriptPollRow(
@@ -259,7 +257,7 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
   ): void {
     if (
       original.payload.lastAssistantMessage ||
-      !hasPendingAgentResultText(source, body) ||
+      !hasPendingAgentResultText(source, body, original.payload.state) ||
       attempt > ASSISTANT_MESSAGE_RETRY_ATTEMPTS
     ) {
       return

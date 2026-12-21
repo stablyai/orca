@@ -4,6 +4,8 @@ type LocalRuntimeCapabilityObservation =
   | { state: 'unlearned' | 'pending' | 'unavailable' }
   | { state: 'known'; capabilities: readonly RuntimeCapability[] }
 let observation: LocalRuntimeCapabilityObservation = { state: 'unlearned' }
+let localGitBashAvailable: boolean | undefined
+let localGitBashAvailableObservedAt: number | null = null
 let refreshPromise: Promise<readonly RuntimeCapability[]> | null = null
 const knownListeners = new Set<(capabilities: readonly RuntimeCapability[]) => void>()
 const listeners = new Set<() => void>()
@@ -92,6 +94,10 @@ function startLocalRuntimeCapabilityProbe(): ReturnType<typeof window.api.runtim
 export function refreshLocalRuntimeCapabilities(): Promise<readonly RuntimeCapability[]> {
   refreshPromise ??= startLocalRuntimeCapabilityProbe()
     .then((status) => {
+      if (typeof status.gitBashAvailable === 'boolean') {
+        localGitBashAvailable = status.gitBashAvailable
+        localGitBashAvailableObservedAt = Date.now()
+      }
       const capabilities = [...(status.capabilities ?? [])]
       publish({ state: 'known', capabilities })
       knownListeners.forEach((listener) => listener(capabilities))
@@ -113,12 +119,28 @@ export function refreshLocalRuntimeCapabilities(): Promise<readonly RuntimeCapab
   return refreshPromise
 }
 
+export function readLocalRuntimeGitBashAvailable(): boolean | undefined {
+  return localGitBashAvailable
+}
+
+export function readLocalRuntimeGitBashObservation(): {
+  available: boolean | undefined
+  observedAt: number | null
+} {
+  return { available: localGitBashAvailable, observedAt: localGitBashAvailableObservedAt }
+}
+
 export function setLocalRuntimeCapabilitiesForTests(
-  capabilities: readonly RuntimeCapability[] | null
+  capabilities: readonly RuntimeCapability[] | null,
+  gitBashAvailable?: boolean,
+  gitBashObservedAt?: number
 ): void {
   observation =
     capabilities === null
       ? { state: 'unlearned' }
       : { state: 'known', capabilities: [...capabilities] }
+  localGitBashAvailable = gitBashAvailable
+  localGitBashAvailableObservedAt =
+    typeof gitBashAvailable === 'boolean' ? (gitBashObservedAt ?? Date.now()) : null
   refreshPromise = null
 }

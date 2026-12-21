@@ -1,23 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { getPriorityFlag } from './linear-request-builders'
+import { getDueDateFlag, getLinearListFilter } from './linear-request-builders'
 
-const INVALID_PRIORITY = '--to must be none, low, medium, high, or urgent'
+describe('getDueDateFlag', () => {
+  it('refuses a day its month does not have', () => {
+    expect(() => getDueDateFlag(new Map([['due-date', '2027-02-30']]), 'due-date')).toThrow(
+      'must be a real calendar date'
+    )
+  })
+})
 
-function parsePriority(value: string): number | string {
-  try {
-    return getPriorityFlag(new Map([['to', value]]), 'to')
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error)
-  }
-}
+describe('getLinearListFilter', () => {
+  it('rejects an empty filter instead of listing the assigned issues', () => {
+    expect(() => getLinearListFilter(new Map([['filter', '']]))).toThrow(
+      '--filter must be assigned, created, all, completed, or open'
+    )
+  })
 
-describe('getPriorityFlag', () => {
-  it.each([
-    ['none', 0],
-    ['URGENT', 1],
-    ['No priority', INVALID_PRIORITY],
-    [' high', INVALID_PRIORITY]
-  ] as const)('reads priority flag %j', (value, expected) => {
-    expect(parsePriority(value)).toBe(expected)
+  it('defaults to the assigned issues when the filter is absent', () => {
+    expect(getLinearListFilter(new Map())).toBe('assigned')
   })
 })

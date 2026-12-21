@@ -1,5 +1,8 @@
 import { ArrowUpCircle, RefreshCw, RotateCcw, ServerOff, Trash2, Wrench } from 'lucide-react'
-import type { OrcadManagedRuntimeStatus } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import {
+  orcadManagedStatusOffersUpdate,
+  type OrcadManagedRuntimeStatus
+} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
@@ -101,22 +104,25 @@ export function ManagedServerDetailLines({
   )
 }
 
-// Why not during a migration: an update restarting the server would race its cutover.
-function managedServerUpdateOffered(lifecycle: ManagedServerLifecycle): boolean {
-  return (
-    lifecycle.recovery === null &&
-    !lifecycle.status?.migration &&
-    Boolean(lifecycle.status?.availableUpdate) &&
-    lifecycle.confirmingForceUpdate === null
-  )
-}
-
+// Recovery takes the row's primary slot ahead of Connect/Retry.
 export function managedServerHasPrimaryAction(lifecycle: ManagedServerLifecycle): boolean {
   const { recovery } = lifecycle
   return (
-    (recovery !== null &&
-      (recovery.operation === 'decommission' || !lifecycle.confirmingRestore)) ||
-    managedServerUpdateOffered(lifecycle)
+    recovery !== null && (recovery.operation === 'decommission' || !lifecycle.confirmingRestore)
+  )
+}
+
+// The updates dialog offers the same Update through orcadManagedStatusOffersUpdate.
+export function managedServerHasUpdateAction(lifecycle: ManagedServerLifecycle): boolean {
+  const { status, statusError } = lifecycle
+  return (
+    statusError === null &&
+    status !== null &&
+    !lifecycle.confirmingForceUpdate &&
+    !lifecycle.confirmingStop &&
+    !lifecycle.confirmingForget &&
+    !lifecycle.confirmingRestore &&
+    orcadManagedStatusOffersUpdate(status)
   )
 }
 
@@ -128,20 +134,6 @@ export function ManagedServerPrimaryAction({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { recovery, busy, run } = lifecycle
-  if (!recovery && managedServerUpdateOffered(lifecycle)) {
-    return (
-      <Button
-        type="button"
-        size="xs"
-        variant="outline"
-        disabled={busy !== null}
-        onClick={() => void run('update')}
-      >
-        {busy === 'update' || busy === 'forceUpdate' ? <LoadingSpinner className="size-3" /> : null}
-        {t('auto.components.settings.managedServers.row.update', 'Update')}
-      </Button>
-    )
-  }
   if (!recovery || !managedServerHasPrimaryAction(lifecycle)) {
     return null
   }
@@ -150,7 +142,7 @@ export function ManagedServerPrimaryAction({
     <Button
       type="button"
       size="xs"
-      variant="outline"
+      variant="ghost"
       disabled={busy !== null}
       onClick={() => void run(cancelStop ? 'cancelStop' : 'recover')}
     >
@@ -162,7 +154,31 @@ export function ManagedServerPrimaryAction({
   )
 }
 
-function ConfirmStrip({
+export function ManagedServerUpdateAction({
+  lifecycle
+}: {
+  lifecycle: ManagedServerLifecycle
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const { busy, run } = lifecycle
+  if (!managedServerHasUpdateAction(lifecycle)) {
+    return null
+  }
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant="ghost"
+      disabled={busy !== null}
+      onClick={() => void run('update')}
+    >
+      {busy === 'update' || busy === 'forceUpdate' ? <LoadingSpinner className="size-3" /> : null}
+      {t('auto.components.settings.RuntimeEnvironmentsPane.updateServer', 'Update')}
+    </Button>
+  )
+}
+
+export function ConfirmStrip({
   message,
   confirmLabel,
   keepLabel,
@@ -231,7 +247,7 @@ export function ManagedServerConfirmations({
   if (forceUpdate) {
     return (
       <ConfirmStrip
-        message={forceUpdateMessage(t)}
+        message={forceUpdateMessage(t, forceUpdate)}
         confirmLabel={t(
           'auto.components.settings.managedServers.row.updateAnyway',
           'Update anyway'
@@ -271,7 +287,7 @@ export function ManagedServerConfirmations({
       <ConfirmStrip
         message={t(
           'auto.components.settings.managedServers.row.forgetDescription',
-          'Unlinks this server here without contacting its host. If the host comes back, the server may still be running there.'
+          'Unlink without contacting the host. The server may still be running there.'
         )}
         confirmLabel={t(
           'auto.components.settings.managedServers.row.confirmForget',

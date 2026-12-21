@@ -5,7 +5,8 @@ import { JournalSqlStatusContext } from './journal-sql-status-context'
 import { readJournalSqlCurrentWork } from './journal-sql-current-work'
 import {
   nextJournalDomainQueueCard,
-  type JournalDomainQueuePick
+  type JournalDomainQueuePick,
+  type JournalQueuePicks
 } from './journal-domain-submission-consume'
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalSqlQueueFacts } from './journal-sql-queued-messages'
@@ -20,23 +21,26 @@ export function journalDomainInputEligibility(
   context = new JournalSqlStatusContext(scope),
   work = readJournalSqlCurrentWork(context, authority)
 ) {
-  const blocked = journalDomainInputRecordBlocked(scope, context)
+  const activeTurn = work.activeTurn()
+  const record = journalDomainInputRecord(scope, context)
   const prompts = [...context.select({ kind: 'pending-prompts' })].flatMap(({ item }) => {
     const displayed = work.isCurrentItem(item.itemId) ? context.displayed(item.itemId) : null
     return displayed ? [displayed] : []
   })
   return {
-    blocked,
+    blocked: journalDomainInputRecordBlocked(record),
+    record,
     context,
     work,
     prompts,
     pending: context.firstQueuedInput(),
     handover: [...context.enteredSubmissions()].filter((send) => work.owesSend(send)),
-    activeTurnId: work.activeTurn()?.turnId
+    activeTurnId: activeTurn?.turnId,
+    activeTurnItemId: activeTurn?.item.itemId
   }
 }
 
-function journalDomainInputRecordBlocked(scope: JournalSqlScope, context: JournalSqlStatusContext) {
+function journalDomainInputRecord(scope: JournalSqlScope, context: JournalSqlStatusContext) {
   const row =
     context.inputHead ??
     scope.db
@@ -46,9 +50,12 @@ function journalDomainInputRecordBlocked(scope: JournalSqlScope, context: Journa
   if (row?.record_json != null && !isReadableAgentSessionStoreRecord(scope.sessionId, saved)) {
     throw new Error('input admission requires a readable session record')
   }
-  const record = isReadableAgentSessionStoreRecord(scope.sessionId, saved)
+  return isReadableAgentSessionStoreRecord(scope.sessionId, saved)
     ? decodePersistedAgentSessionRecord(saved).record
     : null
+}
+
+function journalDomainInputRecordBlocked(record: ReturnType<typeof journalDomainInputRecord>) {
   return (
     !record || record.rewind?.phase === 'prepared' || record.rewind?.phase === 'provider-succeeded'
   )
@@ -59,23 +66,28 @@ export function journalDomainResolvedInputEligibility(
   context: JournalSqlStatusContext,
   work: JournalObserverResult['work']
 ) {
+  const record = journalDomainInputRecord(context.scope, context)
   return {
-    blocked: journalDomainInputRecordBlocked(context.scope, context),
+    blocked: journalDomainInputRecordBlocked(record),
+    record,
     context,
     prompts: work.actionablePrompts,
     pending: context.firstQueuedInput(),
     handover: work.owedEnteredSubmissions,
-    activeTurnId: work.activeTurn?.turnId
+    activeTurnId: work.activeTurn?.turnId,
+    activeTurnItemId: work.activeTurn?.item.itemId
   }
 }
 
 /** Claude and Codex take every waiting message in at their next step, so other agents' messages
  *  the agent has not taken in yet never hold the next mail card, up to a bound below the smallest
- *  provider's limit on sends awaiting their echo. */
-function owedSendsAreFromAgents(owed: readonly AgentJournalSubmission[]): boolean {
+ *  provider's limit on sends awaiting their echo. An agent that takes any send now while others
+ *  are unread lets a person's sends join too. */
+function owedSendsJoin(owed: readonly AgentJournalSubmission[], anySender: boolean): boolean {
   return (
     owed.length < MAX_OWED_MAIL_STEERS &&
-    owed.every((send) => send.source?.kind === 'agent' && send.queuedMessageId !== undefined)
+    (anySender ||
+      owed.every((send) => send.source?.kind === 'agent' && send.queuedMessageId !== undefined))
   )
 }
 
@@ -86,7 +98,11 @@ export function selectJournalEligibleQueueCard(
   facts: JournalSqlQueueFacts,
   allowSteer: boolean,
   resolved?: Omit<ReturnType<typeof journalDomainInputEligibility>, 'work'>,
-  childAcceptsInput = true
+  childAcceptsInput = true,
+  mailJoinsTurn = true,
+  picks?: JournalQueuePicks,
+  takesSendNow = false,
+  queueBoundary?: 'drain' | 'hold'
 ): JournalDomainQueuePick & { steer: boolean; command: boolean } {
   const state = resolved ?? journalDomainInputEligibility(scope, authority)
   const none = { kind: 'selected' as const, card: null, steer: false, command: false }
@@ -94,9 +110,10 @@ export function selectJournalEligibleQueueCard(
   if (state.blocked || state.prompts.length > 0 || state.pending || (steer && !allowSteer)) {
     return none
   }
-  const mailOnly = state.handover.length > 0
+  const owed = state.handover.length > 0
+  const mailOnly = owed && !takesSendNow
   // Earlier mail used to stop selection here; a child that cannot take input yet still does.
-  if (mailOnly && !(steer && childAcceptsInput && owedSendsAreFromAgents(state.handover))) {
+  if (owed && !(steer && childAcceptsInput && owedSendsJoin(state.handover, takesSendNow))) {
     return none
   }
   return {
@@ -107,9 +124,14 @@ export function selectJournalEligibleQueueCard(
         reopenFloor: facts.reopenFloor,
         now,
         steer,
+        activeTurnItemId: state.activeTurnItemId,
         automatic: true,
         mail: facts.mail,
-        mailOnly
+        mailOnly,
+        mailJoinsTurn,
+        // Gate boundary drain on !owed so a second follow-up cannot claim while the first is in handover.
+        ...(queueBoundary ? { queueBoundary: owed ? ('hold' as const) : queueBoundary } : {}),
+        ...(picks ? { picks } : {})
       },
       state.context.inputHead
     ),

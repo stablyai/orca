@@ -162,18 +162,16 @@ export function SkillSharePublishProgress({
 export function SkillSharePublishedLink({
   shareUrl,
   packageDigest,
-  onCopy,
   onManageLinks
 }: {
   shareUrl: string
   packageDigest: string
-  onCopy: () => void
   onManageLinks: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className="space-y-3">
-      <ShareLinkCopyRow url={shareUrl} onCopy={onCopy} />
+      <ShareLinkCopyRow url={shareUrl} />
       <p className="font-mono text-[11px] text-muted-foreground" title={packageDigest}>
         {t('auto.components.skills.SkillShareReviewContent.b3b1d4b911', 'SHA-256')}{' '}
         {shortDigest(packageDigest)}
@@ -184,7 +182,7 @@ export function SkillSharePublishedLink({
         className="h-auto p-0 text-xs font-normal text-muted-foreground"
         onClick={onManageLinks}
       >
-        {t('auto.components.skills.share.manageLinks', 'Manage or revoke this link in Settings')}
+        {t('auto.components.skills.share.manageLinks', 'Manage link')}
       </Button>
     </div>
   )

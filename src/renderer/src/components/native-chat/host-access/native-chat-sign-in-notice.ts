@@ -5,7 +5,12 @@ import { agentSessionSetupFor } from '../../../../../shared/agent-session/lifecy
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { NativeChatHostSetup, NativeChatSignIn } from './native-chat-host-setup'
+import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
+import {
+  isNativeChatSignInFailureKind,
+  type NativeChatHostSetup,
+  type NativeChatSignIn
+} from './native-chat-host-setup'
 
 export type NativeChatSignInButton = {
   label: string
@@ -22,7 +27,37 @@ export type NativeChatSignInNoticeView = {
   steps?: string
 }
 
-export function nativeChatNotSignedInSentence(agentName: string, t: Translate = translate): string {
+export function nativeChatNotSignedInSentence(
+  agentName: string,
+  t: Translate = translate,
+  setup?: Pick<
+    NativeChatHostSetup,
+    'signInAccountLabel' | 'switchedToSignInAccount' | 'hostLabel'
+  > | null
+): string {
+  const account = setup?.signInAccountLabel?.trim()
+  if (account) {
+    if (setup?.switchedToSignInAccount) {
+      return t(
+        'components.native-chat.signInNotice.switchedAccountNotSignedIn',
+        "Orca switched this chat to {{account}}, which isn't signed in.",
+        { account }
+      )
+    }
+    return t(
+      'components.native-chat.signInNotice.notSignedInOnAccount',
+      "{{agent}} isn't signed in on {{account}}.",
+      { agent: agentName, account }
+    )
+  }
+  const host = setup?.hostLabel?.trim()
+  if (host) {
+    return t(
+      'components.native-chat.signInNotice.notSignedInOnHost',
+      "{{agent}} isn't signed in on {{host}}.",
+      { agent: agentName, host }
+    )
+  }
   return t('components.native-chat.signInNotice.notSignedIn', "{{agent}} isn't signed in.", {
     agent: agentName
   })
@@ -48,6 +83,41 @@ export function nativeChatSignInHostWords(
   return standard.includes(words) ? undefined : words
 }
 
+/** The one action that fixes `kind` on the chat's host, shared by notices and transcript rows. */
+export function nativeChatSetupAction(
+  kind: string | undefined,
+  setup: NativeChatHostSetup | null | undefined,
+  t: Translate = translate
+): { label: string; primary: true; disabled: boolean; onClick: () => void } | undefined {
+  const signIn = setup?.signIn
+  if (signIn && !signIn.signedIn && isNativeChatSignInFailureKind(kind, signIn)) {
+    return {
+      label: signIn.signingIn
+        ? t('components.native-chat.claudeSignIn.signingIn', 'Signing in…')
+        : t('accounts.claude.signIn', 'Sign in'),
+      primary: true,
+      disabled: signIn.signingIn,
+      onClick: signIn.signIn
+    }
+  }
+  const install = setup?.install
+  if (install && kind === 'cliMissing') {
+    return {
+      label:
+        install.phase === 'install'
+          ? t('components.native-chat.install.cliInstall', 'Install')
+          : t('components.native-chat.install.cliRecheck', 'Check again'),
+      primary: true,
+      disabled: install.busy,
+      onClick: install.run
+    }
+  }
+  if (kind === 'agentCommandNotRunnable') {
+    return { ...openAgentSettingsAction(setup?.host, t), primary: true }
+  }
+  return undefined
+}
+
 /** The one-line sign-in notice, or null where this chat has no Sign in, so the notice keeps the sentence that says how. */
 export function nativeChatSignInNoticeView(
   input: {
@@ -63,8 +133,9 @@ export function nativeChatSignInNoticeView(
     return null
   }
   const entry = agentSessionSetupFor(input.agent)
-  // Antigravity chats keep Orca's own sign-in; chats on the host's agy (`system`) use agy's.
-  if (entry?.agent === 'antigravity' && input.account !== 'system') {
+  // Antigravity signs agy in from here where agy's login serves the chat (setup offers it), else
+  // Settings has the saved method: a key, gcloud or Enterprise's project.
+  if (entry?.agent === 'antigravity' && !input.setup?.signIn) {
     const host = input.setup?.host
     return {
       signedIn: false,
@@ -117,14 +188,29 @@ function signInDescription(
   signIn: NativeChatSignIn,
   t: Translate
 ): string {
+  if (entry?.agent === 'antigravity') {
+    return t(
+      'components.native-chat.signInNotice.signsInAgy',
+      'Signs agy in with Google in your browser'
+    )
+  }
+  if (!signIn.loginCommand && entry?.agent === 'codex') {
+    return t(
+      'components.native-chat.signInNotice.signsInCodexAccount',
+      'Signs in this Codex account'
+    )
+  }
   if (!signIn.loginCommand) {
     return t(
       'components.native-chat.signInNotice.signsInClaudeAccount',
       'Signs in this Claude account'
     )
   }
-  // Claude's system login is a wrapper script; name the command the user would recognize.
-  const command = entry?.agent === 'claude' ? entry.loginCommand.join(' ') : signIn.loginCommand
+  // Claude's system login is a wrapper script; name the command the user would recognize if raw.
+  const command =
+    entry?.agent === 'claude' && signIn.loginCommand.includes('ORCA_CLAUDE_INJECTED_CONFIG_DIR')
+      ? entry.loginCommand.join(' ')
+      : signIn.loginCommand
   return t('components.native-chat.signInNotice.runsCommand', 'Runs {{command}} in a terminal', {
     command
   })

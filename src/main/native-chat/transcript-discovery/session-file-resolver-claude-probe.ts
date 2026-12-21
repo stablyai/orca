@@ -1,6 +1,9 @@
-import { lstat, readdir } from 'node:fs/promises'
+import { lstat, readdir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { encodeClaudeProjectPaths } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
+import {
+  claudeProjectBuckets,
+  encodeClaudeProjectPaths
+} from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { isMissingTranscriptPathError } from '../../ai-vault/discovery/session-path-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 
@@ -15,49 +18,61 @@ function isSafeClaudeSessionId(sessionId: string): boolean {
   )
 }
 
-// A bucket this user can't read can't hold a transcript their Claude can resume (e.g. one left by `sudo claude`).
-function isAbsentForUserError(error: unknown): boolean {
-  return isMissingTranscriptPathError(error) || errnoCodeOrUnknown(error) === 'EACCES'
-}
-
-type ProbeOptions = { signal?: AbortSignal; strictErrors?: boolean }
+type ProbeOptions = { signal?: AbortSignal; strictErrors?: boolean; assertCurrent?: () => void }
 
 // lstat, like the discovery walk's Dirent checks: symlinked buckets and files can point outside this account.
 async function isEntry(
   path: string,
   kind: 'file' | 'directory',
-  options: ProbeOptions
+  options: ProbeOptions & { hint?: boolean }
 ): Promise<boolean> {
   options.signal?.throwIfAborted()
+  options.assertCurrent?.()
   try {
     const info = await lstat(path)
     options.signal?.throwIfAborted()
+    options.assertCurrent?.()
     return kind === 'file' ? info.isFile() : info.isDirectory()
   } catch (error) {
     options.signal?.throwIfAborted()
-    if (options.strictErrors && !isAbsentForUserError(error)) {
+    const longHint = options.hint && errnoCodeOrUnknown(error) === 'ENAMETOOLONG'
+    if (options.strictErrors && !longHint && !isMissingTranscriptPathError(error)) {
       throw error
     }
     return false
   }
 }
 
+async function claudeLaunchCwdBuckets(cwd: string): Promise<Set<string>> {
+  const buckets = claudeProjectBuckets(cwd)
+  const resolved = await realpath(cwd).catch(() => null)
+  for (const bucket of resolved ? claudeProjectBuckets(resolved) : []) {
+    buckets.add(bucket)
+  }
+  return buckets
+}
+
 /**
  * Claude writes `<projects>/<encoded cwd>/<id>.jsonl` and nothing deeper is a session transcript,
- * so probe the cwd bucket, then each bucket once, and stop at the first file.
+ * so probe the cwd's buckets, then (unless cwdBucketOnly) each bucket once, and stop at the first file.
  */
 export async function findClaudeSessionFile(
   projectsDir: string,
   sessionId: string,
-  options: ProbeOptions & { cwd?: string }
+  options: ProbeOptions & { cwd?: string; cwdBucketOnly?: boolean }
 ): Promise<string | null> {
   if (!isSafeClaudeSessionId(sessionId)) {
     return null
   }
   const fileName = `${sessionId}.jsonl`
-  // Encode the cwd as given, like Claude does; a hint that can't name a bucket (too long) only falls back.
-  const preferred = options.cwd?.trim() ? encodeClaudeProjectPaths(options.cwd) : []
-  const hintOptions = { signal: options.signal }
+  // A launch probe checks only the cwd's own buckets (given and resolved), as Claude's --session-id check does; other lookups fall back to every bucket.
+  let preferred: Iterable<string> = []
+  if (options.cwd?.trim()) {
+    preferred = options.cwdBucketOnly
+      ? await claudeLaunchCwdBuckets(options.cwd)
+      : encodeClaudeProjectPaths(options.cwd)
+  }
+  const hintOptions = { ...options, hint: true }
   for (const bucket of preferred) {
     const bucketDir = join(projectsDir, bucket)
     if (
@@ -67,8 +82,12 @@ export async function findClaudeSessionFile(
       return join(bucketDir, fileName)
     }
   }
+  if (options.cwdBucketOnly) {
+    return null
+  }
 
   options.signal?.throwIfAborted()
+  options.assertCurrent?.()
   let buckets
   try {
     buckets = await readdir(projectsDir, { withFileTypes: true })
@@ -80,7 +99,7 @@ export async function findClaudeSessionFile(
     return null
   }
   for (const bucket of buckets) {
-    // Hinted buckets are probed again so their real I/O errors still surface under strictErrors.
+    options.assertCurrent?.()
     if (!bucket.isDirectory()) {
       continue
     }

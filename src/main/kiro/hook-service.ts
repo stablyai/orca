@@ -19,6 +19,7 @@ import {
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines
@@ -32,6 +33,8 @@ import {
   getKiroManagedScriptPath,
   getKiroRemoteAgentsDir,
   getKiroRemoteManagedCommand,
+  getKiroRemoteStandaloneManagedCommand,
+  getKiroStandaloneManagedCommand,
   isKiroAgentConfigFileName,
   isKiroHooksConfigSupported,
   KIRO_HOOK_EVENTS,
@@ -41,6 +44,7 @@ import {
 } from './hook-settings'
 import { getKiroRemoteStandaloneHooksFilePath } from './standalone-hook-settings'
 import {
+  appendKiroStatusDetail,
   getKiroStandaloneHooksStatus,
   installKiroStandaloneHooks,
   installKiroStandaloneHooksRemote,
@@ -53,8 +57,8 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
-      'setlocal',
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      'setlocal DisableDelayedExpansion',
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookEnvironmentGuardLines(),
       buildWindowsAgentHookCurlPostCommand('kiro'),
       'exit /b 0',
@@ -177,19 +181,20 @@ export class KiroHookService {
     const agentsDir = getKiroAgentsDir()
     const files = readLocalAgentFiles(agentsDir)
     const standalone = getKiroStandaloneHooksStatus()
-    if (files === null) {
-      return withKiroStandaloneHooksStatus(
-        status(agentsDir, 'error', 'Could not read the Kiro agents directory'),
-        standalone
-      )
-    }
-    const result = buildStatus(agentsDir, files)
-    return withKiroStandaloneHooksStatus(
-      result.managedHooksPresent && !existsSync(getKiroManagedScriptPath())
-        ? { ...result, state: 'partial', detail: 'Managed hook script missing' }
-        : result,
+    const combined = withKiroStandaloneHooksStatus(
+      files === null
+        ? status(agentsDir, 'error', 'Could not read the Kiro agents directory')
+        : buildStatus(agentsDir, files),
       standalone
     )
+    if (!combined.managedHooksPresent || existsSync(getKiroManagedScriptPath())) {
+      return combined
+    }
+    return {
+      ...combined,
+      state: combined.state === 'error' ? 'error' : 'partial',
+      detail: appendKiroStatusDetail(combined.detail, 'Managed hook script missing')
+    }
   }
 
   install(): AgentHookInstallStatus {
@@ -211,7 +216,7 @@ export class KiroHookService {
       })
     }
     // V3 applies it to every agent, including the built-in default.
-    installKiroStandaloneHooks(command)
+    installKiroStandaloneHooks(getKiroStandaloneManagedCommand(scriptPath))
     return this.getStatus()
   }
 
@@ -230,7 +235,7 @@ export class KiroHookService {
       const standalone = await installKiroStandaloneHooksRemote(
         sftp,
         getKiroRemoteStandaloneHooksFilePath(remoteHome, kiroHomeDir),
-        command
+        getKiroRemoteStandaloneManagedCommand(scriptPath)
       )
       const fileNames = ((await listRemoteDirectory(sftp, agentsDir)) ?? [])
         .filter(isKiroAgentConfigFileName)

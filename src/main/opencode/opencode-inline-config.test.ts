@@ -1,34 +1,38 @@
 import { describe, expect, it } from 'vitest'
-import { readOpenCodeInlineConfig, withOpenCodeInstructionsFile } from './opencode-inline-config'
+import {
+  openCodeDisabledBackgroundCompactionConfig,
+  withOpenCodeBackgroundCompactionDisabled
+} from './opencode-inline-config'
 
-describe('withOpenCodeInstructionsFile', () => {
-  it('adds the file to an empty or absent configuration', () => {
-    for (const content of [undefined, '', '  ']) {
-      expect(JSON.parse(withOpenCodeInstructionsFile(content, '/bot.md')!)).toEqual({
-        instructions: ['/bot.md']
-      })
-    }
-  })
-
-  it("keeps the user's settings and their own instructions ahead of the file", () => {
-    const content = JSON.stringify({ model: 'x/y', instructions: ['/mine.md'] })
-    expect(JSON.parse(withOpenCodeInstructionsFile(content, '/bot.md')!)).toEqual({
-      model: 'x/y',
-      instructions: ['/mine.md', '/bot.md']
+describe('opencode background compaction inline config', () => {
+  it('merges compaction.background=false while refusing invalid JSON or non-object compaction', () => {
+    expect(JSON.parse(withOpenCodeBackgroundCompactionDisabled(undefined)!)).toEqual({
+      compaction: { background: false }
     })
+    const merged = withOpenCodeBackgroundCompactionDisabled(
+      JSON.stringify({ instructions: ['/a.md'], compaction: { prune: true, background: true } })
+    )
+    expect(JSON.parse(merged!)).toEqual({
+      instructions: ['/a.md'],
+      compaction: { prune: true, background: false }
+    })
+    expect(withOpenCodeBackgroundCompactionDisabled('{ /* comment */ }')).toBeNull()
+    expect(withOpenCodeBackgroundCompactionDisabled('[]')).toBeNull()
+    expect(withOpenCodeBackgroundCompactionDisabled('{"compaction":true}')).toBeNull()
+    expect(withOpenCodeBackgroundCompactionDisabled('{"compaction":[]}')).toBeNull()
   })
 
-  it('refuses content a rewrite would lose', () => {
-    for (const content of ['{ // jsonc\n}', '[]', '"text"', '{"instructions":"/one.md"}']) {
-      expect(withOpenCodeInstructionsFile(content, '/bot.md')).toBeNull()
-    }
-  })
-})
-
-describe('readOpenCodeInlineConfig', () => {
-  it('reads only plain JSON objects', () => {
-    expect(readOpenCodeInlineConfig('{"a":1}')).toEqual({ a: 1 })
-    expect(readOpenCodeInlineConfig('null')).toBeNull()
-    expect(readOpenCodeInlineConfig('{')).toBeNull()
+  it('gates OpenCode background compaction disabling to semver 2.3.1+', () => {
+    const check = (agent: string, version: string | null, enabled = false) =>
+      openCodeDisabledBackgroundCompactionConfig({
+        agent,
+        version,
+        enabled,
+        existingContent: undefined
+      })
+    expect(check('opencode', '2.3.0')).toBeNull()
+    expect(check('opencode2', 'dev')).toBeNull()
+    expect(check('opencode2', '2.3.1', true)).toBeNull()
+    expect(JSON.parse(check('opencode2', '2.3.1')!)).toEqual({ compaction: { background: false } })
   })
 })

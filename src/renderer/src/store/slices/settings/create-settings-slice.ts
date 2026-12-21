@@ -1,6 +1,13 @@
+import {
+  appRailRefreshVersion,
+  mergeAppRailSettings,
+  refreshAppRailSettings,
+  trackAppRailSettingsWrite
+} from '../ui/app-rail-preview-preferences'
 import { normalizeNativeChatAppearanceSettings } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
+import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { toast } from 'sonner'
 import {
@@ -16,7 +23,10 @@ import { normalizeTerminalCustomThemes } from '../../../../../shared/terminal-th
 import { normalizeTaskProviderSettings } from '../../../../../shared/work-items/task-providers'
 import { normalizeOpenInApplications } from '../../../../../shared/editor/launch/open-in-applications'
 import { createSettingsSearchState, type SettingsSearchState } from './settings-search-state'
-import { isRuntimeCatalogListingStale } from '../runtime-status/runtime-status-hydration'
+import {
+  hasCompleteRuntimeStatusCoverage,
+  isRuntimeCatalogListingStale
+} from '../runtime-status/runtime-status-hydration'
 import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { sanitizeAgentLaunchProfileUpdates } from '../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { bumpProviderRuntimeSessionGeneration } from '@/runtime/hosts/observations/provider-runtime-context'
@@ -29,10 +39,14 @@ import {
 } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
 import {
   hydrateOwnerWorktreeVisibilityDefaults,
+  loadWorktreeVisibilityDefaults,
   type WorktreeVisibilityDefaultsByHost
 } from './worktree-visibility-owner-settings'
 import * as ownerHydration from './settings-owner-hydration-publication'
-import { persistVisibilityAwareSettings } from './worktree-visibility-settings-write'
+import {
+  persistVisibilityAwareSettings,
+  saveWorktreeVisibilityDefaults
+} from './worktree-visibility-settings-write'
 import { getSettingsFocusedExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
@@ -48,6 +62,8 @@ export type SettingsSlice = SettingsSearchState & {
     updates: Partial<GlobalSettings>,
     onAcknowledged?: (settings: GlobalSettings) => void
   ) => Promise<void>
+  loadWorktreeVisibilityDefaults: ReturnType<typeof loadWorktreeVisibilityDefaults>
+  saveWorktreeVisibilityDefaults: ReturnType<typeof saveWorktreeVisibilityDefaults>
   setActiveRuntimeEnvironmentPreference: (environmentId: string | null) => Promise<boolean>
 }
 
@@ -131,33 +147,36 @@ function normalizeSettingsUpdates(
 async function persistSettingsUpdates(
   set: ownerHydration.SettingsStateSetter,
   updates: Partial<GlobalSettings>,
-  currentSettings: GlobalSettings | null,
-  supportedRuntimeEnvironmentId: string | null,
-  sourceDefaultsSupportedRuntimeEnvironmentId: string | null,
+  get: () => AppState,
   shouldPublish: () => boolean,
   onAcknowledged?: (settings: GlobalSettings) => void
 ): Promise<void> {
+  const state = get()
+  const { settings: currentSettings, appRailPreview } = state
   const normalizedUpdates = normalizeSettingsUpdates(updates, currentSettings)
-  await persistVisibilityAwareSettings({
+  const write = persistVisibilityAwareSettings({
     normalizedUpdates,
     currentSettings,
-    supportedRuntimeEnvironmentId,
-    sourceDefaultsSupportedRuntimeEnvironmentId,
+    supportedRuntimeEnvironmentId: state.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId,
+    sourceDefaultsSupportedRuntimeEnvironmentId:
+      state.worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId,
     shouldPublish,
     onAcknowledged,
     set
   })
-}
-
-/** Every known host has a recorded status entry, and no entry survives for a host that is gone. */
-function hasCompleteRuntimeStatusCoverage(
-  runtimeEnvironments: AppState['runtimeEnvironments'],
-  runtimeStatusByEnvironmentId: AppState['runtimeStatusByEnvironmentId']
-): boolean {
-  return (
-    new Set(runtimeEnvironments.map(({ id }) => id)).size === runtimeStatusByEnvironmentId.size &&
-    runtimeEnvironments.every(({ id }) => runtimeStatusByEnvironmentId.has(id))
-  )
+  if (updates.experimentalAppRail === true && updates.experimentalActivityCenter === true) {
+    let published = false
+    try {
+      await write
+      published = shouldPublish()
+    } finally {
+      if (!published) {
+        await refreshAppRailSettings(set, get)
+      }
+    }
+    return
+  }
+  return appRailPreview ? trackAppRailSettingsWrite(set, appRailPreview, updates, write) : write
 }
 
 async function verifyRuntimeEnvironmentReachable(environmentId: string | null): Promise<void> {
@@ -175,7 +194,11 @@ async function verifyRuntimeEnvironmentReachable(environmentId: string | null): 
   markRuntimeEnvironmentCompatible(environmentId, status)
 }
 
-export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> = (set, get) => ({
+export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> = (
+  set,
+  get,
+  store
+) => ({
   settings: null,
   worktreeVisibilityDefaultsByHost: {},
   worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: null,
@@ -184,12 +207,14 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
 
   fetchSettings: async (options) => {
     await ownerHydration.fetchSettingsWithOwnerHydration({ options, set, get })
-    const { runtimeEnvironmentCatalogHydrated, runtimeEnvironments, runtimeStatusByEnvironmentId } =
-      get()
+    const { runtimeEnvironmentCatalogHydrated, runtimeEnvironments } = get()
     // Probe all hosts only for incomplete/stale coverage; a recorded null still counts as checked.
     if (
       !runtimeEnvironmentCatalogHydrated ||
-      !hasCompleteRuntimeStatusCoverage(runtimeEnvironments, runtimeStatusByEnvironmentId) ||
+      !hasCompleteRuntimeStatusCoverage(
+        runtimeEnvironments,
+        runtimeStatusSubscriptionsFor(store).readStatuses()
+      ) ||
       // Why: coverage is blind to catalog edits from another client or the orca CLI.
       isRuntimeCatalogListingStale()
     ) {
@@ -206,14 +231,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
     )
     const visibilityOwnerHostId = getSettingsFocusedExecutionHostId(get().settings)
     try {
-      await persistSettingsUpdates(
-        set,
-        updates,
-        get().settings,
-        get().worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId,
-        get().worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId,
-        shouldPublish
-      )
+      await persistSettingsUpdates(set, updates, get, shouldPublish)
       if ('worktreeVisibilityDefaults' in updates) {
         await get().fetchAllWorktrees({ visibilityOwnerHostId })
       }
@@ -227,19 +245,14 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       'activeRuntimeEnvironmentId' in updates || 'worktreeVisibilityDefaults' in updates
     )
     const visibilityOwnerHostId = getSettingsFocusedExecutionHostId(get().settings)
-    await persistSettingsUpdates(
-      set,
-      updates,
-      get().settings,
-      get().worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId,
-      get().worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId,
-      shouldPublish,
-      onAcknowledged
-    )
+    await persistSettingsUpdates(set, updates, get, shouldPublish, onAcknowledged)
     if ('worktreeVisibilityDefaults' in updates) {
       await get().fetchAllWorktrees({ visibilityOwnerHostId })
     }
   },
+
+  loadWorktreeVisibilityDefaults: loadWorktreeVisibilityDefaults(set, get),
+  saveWorktreeVisibilityDefaults: saveWorktreeVisibilityDefaults(set, get),
 
   setActiveRuntimeEnvironmentPreference: async (environmentId) => {
     const nextId = normalizeRuntimeEnvironmentId(environmentId)
@@ -254,6 +267,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       if (!shouldPublish()) {
         return true
       }
+      const railVersion = appRailRefreshVersion(get)
       const nextSettings = await window.api.settings.setActiveRuntimeEnvironmentPreference({
         environmentId: nextId
       })
@@ -263,19 +277,21 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
         (nextSettings as GlobalSettings | undefined) ??
         (get().settings ? { ...get().settings!, activeRuntimeEnvironmentId: nextId } : null)
       if (focusedSettings) {
-        const hydrated = await hydrateOwnerWorktreeVisibilityDefaults(
-          focusedSettings,
-          get().worktreeVisibilityDefaultsByHost
-        )
+        const atStart = get().worktreeVisibilityDefaultsByHost
+        const hydrated = await hydrateOwnerWorktreeVisibilityDefaults(focusedSettings, atStart)
         if (!shouldPublish()) {
           return true
         }
         set((state) => ({
-          settings: hydrated.settings,
-          worktreeVisibilityDefaultsByHost: {
-            ...state.worktreeVisibilityDefaultsByHost,
-            ...hydrated.defaultsByHost
-          },
+          settings:
+            state.settings && railVersion !== appRailRefreshVersion(get)
+              ? mergeAppRailSettings(hydrated.settings, state.settings)
+              : hydrated.settings,
+          worktreeVisibilityDefaultsByHost: ownerHydration.mergeHydratedOwnerDefaults(
+            state.worktreeVisibilityDefaultsByHost,
+            atStart,
+            hydrated.defaultsByHost
+          ),
           worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId:
             hydrated.supportedRuntimeEnvironmentId,
           worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId:

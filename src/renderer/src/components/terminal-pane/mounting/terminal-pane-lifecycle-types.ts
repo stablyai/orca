@@ -1,3 +1,4 @@
+import type { TerminalPaneErrorOptions } from '../errors/terminal-error-display'
 import type { HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester } from '@/lib/browser/navigation/http-link-destinations'
 import type { WorkspaceAttentionSlice } from '@/store/slices/workspace-attention/workspace-attention-contract'
 import type { NotificationWorkspaceOwner } from '../../../../../shared/notifications/notification-source'
@@ -70,7 +71,9 @@ export type UseTerminalPaneLifecycleDeps = {
   isVisibleRef: React.RefObject<boolean>
   onPtyExitRef: React.RefObject<(ptyId: string, exitCode?: number) => void>
   onAgentExitedRef: React.RefObject<(leafId: string) => void>
-  onPtyErrorRef?: React.RefObject<(paneId: number, message: string) => void>
+  onPtyErrorRef?: React.RefObject<
+    (paneId: number, message: string, options?: TerminalPaneErrorOptions) => void
+  >
   onPtyErrorClearedRef?: React.RefObject<(paneId: number, message?: string) => void>
   onPaneProcessDied?: (processExit: PaneProcessExit) => void
   onPtyRecoveryStateRef?: React.RefObject<
@@ -80,7 +83,12 @@ export type UseTerminalPaneLifecycleDeps = {
   consumeSuppressedPtyExit: (ptyId: string) => boolean
   isPtyShutdownPending: (ptyId: string) => boolean
   updateTabTitle: (tabId: string, title: string) => void
-  setRuntimePaneTitle: (tabId: string, paneId: number, title: string) => void
+  setRuntimePaneTitle: (
+    tabId: string,
+    paneId: number,
+    title: string,
+    options?: { alsoTabTitle?: boolean; rawTitle?: string; syncRuntimeGraph?: boolean }
+  ) => void
   clearRuntimePaneTitle: (tabId: string, paneId: number) => void
   updateTabPtyId: (tabId: string, ptyId: string, replacedPtyId?: string) => void
   markTerminalBell: WorkspaceAttentionSlice['markTerminalBell']
@@ -110,7 +118,9 @@ export type UseTerminalPaneLifecycleDeps = {
   setTabCanExpandPane: (tabId: string, canExpand: boolean) => void
   setExpandedPane: (paneId: number | null) => void
   syncExpandedLayout: () => void
+  restructureWhileUnzoomed: (restructure: () => void) => void
   persistLayoutSnapshot: () => void
+  suppressLayoutPersistRef?: React.RefObject<boolean>
   showPaneTitle: (paneId: number, title: string | null) => void
   setPaneTitles: React.Dispatch<React.SetStateAction<Record<number, string>>>
   paneTitlesRef: React.RefObject<Record<number, string>>

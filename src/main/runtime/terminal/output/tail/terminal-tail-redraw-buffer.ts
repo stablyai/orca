@@ -3,6 +3,7 @@ import {
   parseAnsiControlSequence
 } from '../terminal-ansi-normalization'
 import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
+import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { clampTerminalPreviewCursor } from './terminal-tail-line-controls'
 import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
 import {
@@ -233,7 +234,7 @@ function finalizeRetainedTerminalRows(
   )
 
   if (partialLine.length > MAX_TAIL_PARTIAL_CHARS) {
-    partialLine = partialLine.slice(-MAX_TAIL_PARTIAL_CHARS)
+    partialLine = sliceTailAtCodeUnitLimit(partialLine, MAX_TAIL_PARTIAL_CHARS)
     truncated = true
   }
   if (lines.length > MAX_TAIL_LINES) {

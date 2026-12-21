@@ -1,6 +1,7 @@
 /** Plain-language copy for the WSL move dialog: no "manifest", "orcad" or "UNC". */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { wslMoveHostUpdateRequiredMessage } from './wsl-move-host-copy'
 import {
   WSL_MOVE_MAPPED_DRIVE_UNVERIFIABLE_DETAIL,
   type WslMoveBlockerKind,
@@ -105,11 +106,7 @@ export function wslMoveRefusalMessage(
             { distro }
           )
     case 'wsl_move_host_update_required':
-      return t(
-        'wslMove.refusal.hostUpdateRequired',
-        'The {{distro}} host runs an older version of Orca. Update it in Settings, then try again.',
-        { distro }
-      )
+      return wslMoveHostUpdateRequiredMessage(refusal.detail, distro, t)
     case 'wsl_move_terminals_blocked':
       return t(
         'wslMove.refusal.terminalsBlocked',
@@ -287,16 +284,4 @@ export function wslMoveBrowserLoginsNotCopied(reason: string, t: Translate = tra
         'Browser logins were not copied to the host. Sign in again in the host’s browser tabs.'
       )
   }
-}
-
-export function formatWslMoveBytes(bytes: number): string {
-  // A small move read "0.0 MB of 0.0 MB".
-  if (bytes < 1024) {
-    return `${Math.max(0, Math.round(bytes))} B`
-  }
-  if (bytes < 1024 * 1024) {
-    return `${Math.round(bytes / 1024)} KB`
-  }
-  const megabytes = bytes / (1024 * 1024)
-  return megabytes >= 10 ? `${Math.round(megabytes)} MB` : `${megabytes.toFixed(1)} MB`
 }

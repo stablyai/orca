@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../shared/bot-types'
+import { memberSearchText } from '../../../../shared/bots/bot-member-search-text'
 import { BotMemberAvatar, BotOwnerAvatar } from './bot-connector-people'
 import type { BotWhoCanAskFound, BotWhoCanAskService } from './BotWhoCanAskList'
 
@@ -23,7 +24,8 @@ type Search =
 
 type Found = BotWhoCanAskFound['members'][number]
 
-function useMemberSearch(
+/** One connector's people for `query`, debounced; the Share dialog's Add field searches with it too. */
+export function useMemberSearch(
   service: BotWhoCanAskService,
   query: string
 ): { search: Search; retry: () => void } {
@@ -34,7 +36,7 @@ function useMemberSearch(
     let current = true
     setSearch({ status: 'loading' })
     const timer = setTimeout(() => {
-      void find(query.trim()).then((result) => {
+      void find(memberSearchText(query)).then((result) => {
         if (current) {
           setSearch(
             result.ok
@@ -55,11 +57,15 @@ function useMemberSearch(
 const matches = (name: string, needle: string): boolean =>
   needle === '' || name.toLowerCase().includes(needle)
 
-// Saved as the chips draw it: a found person's picture is kept, their handle isn't.
-const asMember = (found: Found, service: BotWhoCanAskService): BotMember => ({
+// Saved as the chips draw it: a found person's picture is kept, their handle isn't; an app,
+// Discord role, or Feishu/Lark group is marked so, so it draws as one.
+export const asMember = (found: Found, service: Pick<BotWhoCanAskService, 'stamp'>): BotMember => ({
   id: found.id,
   name: found.name,
   ...(found.avatarUrl ? { avatarUrl: found.avatarUrl } : {}),
+  ...(found.app ? { kind: 'app' as const } : {}),
+  ...(found.role ? { kind: 'role' as const } : {}),
+  ...(found.group ? { kind: 'group' as const } : {}),
   ...service.stamp
 })
 
@@ -101,7 +107,7 @@ export function BotWhoCanAskPicker({
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<BotMember[]>([])
   const { search, retry } = useMemberSearch(service, query)
-  const needle = query.trim().toLowerCase()
+  const needle = memberSearchText(query).toLowerCase()
   const listed = service.listed(bot.members)
   const added = new Set(listed.map((member) => member.id))
   const full =
@@ -115,14 +121,24 @@ export function BotWhoCanAskPicker({
 
   const found = search.status === 'ready' ? search.found.members : []
   const handles = new Map(found.map((person) => [person.id, person.handle]))
-  const addable = found.filter((person) => !added.has(person.id) && person.id !== service.ownerId)
+  const colors = new Map(found.map((person) => [person.id, person.color]))
+  const isOwner = (id: string): boolean =>
+    id === service.ownerId || (service.otherOwnerIds?.includes(id) ?? false)
+  const addable = found.filter((person) => !added.has(person.id) && !isOwner(person.id))
+  const addableRoles = service.rolesHeading ? addable.filter((person) => person.role) : []
+  const addableGroups = service.groupsHeading ? addable.filter((person) => person.group) : []
+  const addablePeople = addable.filter(
+    (person) => !(service.rolesHeading && person.role) && !(service.groupsHeading && person.group)
+  )
   const withAccess = listed.filter(
     (member) => matches(member.name || member.id, needle) || found.some((p) => p.id === member.id)
   )
-  const ownerShown = needle === '' || found.some((person) => person.id === service.ownerId)
+  const ownerShown = needle === '' || found.some((person) => isOwner(person.id))
   const idle = needle === '' ? service.idleHint : undefined
+  const roleTag = t('bots.discord.whoCanAsk.roleTag', 'Discord role')
+  const groupTag = t('bots.lark.whoCanAsk.groupTag', 'Group')
 
-  const pickRow = (member: BotMember, handle?: string): React.JSX.Element => {
+  const pickRow = (member: BotMember, handle?: string, color?: number): React.JSX.Element => {
     const on = isPicked(member.id)
     return (
       <CommandItem
@@ -134,9 +150,17 @@ export function BotWhoCanAskPicker({
       >
         <Checkbox checked={on} tabIndex={-1} aria-hidden className="pointer-events-none" />
         <span className="size-6 shrink-0">
-          <BotMemberAvatar member={member} />
+          <BotMemberAvatar
+            member={member}
+            roleColor={color ?? service.roleMeta?.(member.id)?.color}
+          />
         </span>
         <PersonLabel name={member.name || member.id} handle={handle} />
+        {member.kind === 'role' ? (
+          <span className="shrink-0 text-xs text-muted-foreground">{roleTag}</span>
+        ) : member.kind === 'group' ? (
+          <span className="shrink-0 text-xs text-muted-foreground">{groupTag}</span>
+        ) : null}
       </CommandItem>
     )
   }
@@ -162,10 +186,26 @@ export function BotWhoCanAskPicker({
     <p role="status" className="p-3 text-sm text-muted-foreground">
       {t('bots.whoCanAsk.searching', 'Searching…')}
     </p>
-  ) : addable.length > 0 ? (
-    <CommandGroup heading={service.peopleHeading}>
-      {addable.map((person) => pickRow(asMember(person, service), person.handle))}
-    </CommandGroup>
+  ) : addableRoles.length > 0 || addableGroups.length > 0 || addablePeople.length > 0 ? (
+    <>
+      {addableRoles.length > 0 && service.rolesHeading ? (
+        <CommandGroup heading={service.rolesHeading}>
+          {addableRoles.map((role) => pickRow(asMember(role, service), role.handle, role.color))}
+        </CommandGroup>
+      ) : null}
+      {addableGroups.length > 0 && service.groupsHeading ? (
+        <CommandGroup heading={service.groupsHeading}>
+          {addableGroups.map((group) => pickRow(asMember(group, service), group.handle))}
+        </CommandGroup>
+      ) : null}
+      {addablePeople.length > 0 ? (
+        <CommandGroup heading={service.peopleHeading}>
+          {addablePeople.map((person) =>
+            pickRow(asMember(person, service), person.handle, person.color)
+          )}
+        </CommandGroup>
+      ) : null}
+    </>
   ) : withAccess.length === 0 && !ownerShown ? (
     <PickerNote {...service.noMatch(query.trim())} />
   ) : null
@@ -188,7 +228,11 @@ export function BotWhoCanAskPicker({
           <CommandItem key={member.id} value={`listed:${member.id}`} disabled>
             <span className="size-4 shrink-0" />
             <span className="size-6 shrink-0">
-              <BotMemberAvatar member={member} />
+              <BotMemberAvatar
+                member={member}
+                roleColor={colors.get(member.id) ?? service.roleMeta?.(member.id)?.color}
+                muted={member.kind === 'role' && service.roleMeta?.(member.id)?.deleted === true}
+              />
             </span>
             <PersonLabel name={member.name || member.id} handle={handles.get(member.id)} />
             <span className="text-xs text-muted-foreground">{hasAccessLabel}</span>
@@ -214,20 +258,22 @@ export function BotWhoCanAskPicker({
         ) : null}
         {accessGroup}
       </CommandList>
-      <p className="px-3 pt-2 text-xs text-muted-foreground tabular-nums">
-        {t('bots.whoCanAsk.addedCount', '{{count}} of {{max}} added', {
-          count: added.size + picked.length,
-          max: service.max
-        })}
-      </p>
-      {search.status === 'ready' && !search.found.complete ? (
-        <p className="px-3 pb-2 text-xs text-muted-foreground">
-          {t(
-            'bots.whoCanAsk.incomplete',
-            'Not everyone is listed. Search by name to find someone.'
-          )}
+      <div className="space-y-0.5 px-3 py-2">
+        <p className="text-xs text-muted-foreground tabular-nums">
+          {t('bots.whoCanAsk.addedCount', '{{count}} of {{max}} added', {
+            count: added.size + picked.length,
+            max: service.max
+          })}
         </p>
-      ) : null}
+        {search.status === 'ready' && !search.found.complete ? (
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'bots.whoCanAsk.incomplete',
+              'Not everyone is listed. Search by name to find someone.'
+            )}
+          </p>
+        ) : null}
+      </div>
       {picked.length > 0 ? (
         <div className="flex items-center justify-between gap-2 border-t border-border p-2 pl-3">
           <span className="text-xs text-muted-foreground">
@@ -236,11 +282,27 @@ export function BotWhoCanAskPicker({
             })}
           </span>
           <Button size="sm" onClick={() => onPicked(picked)}>
-            {picked.length === 1
-              ? t('bots.whoCanAsk.addOne', 'Add 1 person')
-              : t('bots.whoCanAsk.addMany', 'Add {{count}} people', {
-                  count: picked.length
-                })}
+            {picked.some((m) => m.kind === 'role')
+              ? picked.length === 1
+                ? t('bots.discord.whoCanAsk.addOneRole', 'Add 1 role')
+                : t('bots.discord.whoCanAsk.addSelected', 'Add {{count}}', {
+                    count: picked.length
+                  })
+              : picked.some((m) => m.kind === 'group')
+                ? picked.length === 1
+                  ? t('bots.lark.whoCanAsk.addOneGroup', 'Add 1 group')
+                  : picked.every((m) => m.kind === 'group')
+                    ? t('bots.lark.whoCanAsk.addManyGroups', 'Add {{count}} groups', {
+                        count: picked.length
+                      })
+                    : t('bots.whoCanAsk.addSelected', 'Add {{count}}', {
+                        count: picked.length
+                      })
+                : picked.length === 1
+                  ? t('bots.whoCanAsk.addOne', 'Add 1 person')
+                  : t('bots.whoCanAsk.addMany', 'Add {{count}} people', {
+                      count: picked.length
+                    })}
           </Button>
         </div>
       ) : null}

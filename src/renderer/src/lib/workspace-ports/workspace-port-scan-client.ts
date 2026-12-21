@@ -96,6 +96,7 @@ function requireWorkspacePortScanResult(value: unknown): WorkspacePortScanResult
     !WORKSPACE_PORT_PLATFORMS.has(value.platform as NodeJS.Platform | 'unknown') ||
     typeof value.scannedAt !== 'number' ||
     !Number.isFinite(value.scannedAt) ||
+    (value.skipped !== undefined && typeof value.skipped !== 'boolean') ||
     ('unavailableReason' in value &&
       value.unavailableReason !== undefined &&
       typeof value.unavailableReason !== 'string')
@@ -105,20 +106,30 @@ function requireWorkspacePortScanResult(value: unknown): WorkspacePortScanResult
   return value as unknown as WorkspacePortScanResult
 }
 
+export type WorkspacePortScanMode = 'manual' | 'visible' | 'poll'
+
 export async function runWorkspacePortScanForTarget(
   target: RuntimeClientTarget,
-  repoId?: string
+  repoId?: string,
+  mode: WorkspacePortScanMode = 'manual',
+  fresh = false
 ): Promise<WorkspacePortScanResult> {
-  const params = repoId ? { repoId } : {}
+  const params = {
+    ...(repoId ? { repoId } : {}),
+    ...(mode === 'poll' ? { background: true } : {})
+  }
   if (target.kind === 'local') {
-    return requireWorkspacePortScanResult(await window.api.workspacePorts.scan(params))
+    return requireWorkspacePortScanResult(
+      await window.api.workspacePorts.scan(fresh ? { ...params, fresh } : params)
+    )
   }
   try {
     const result = await callRuntimeRpc<WorkspacePortScanResult>(
       target,
       'workspacePorts.scan',
       params,
-      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS }
+      // A visible panel needs listeners, but a periodic refresh must never wake an idle host.
+      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS, background: mode !== 'manual' }
     )
     return requireWorkspacePortScanResult(result)
   } catch (error) {

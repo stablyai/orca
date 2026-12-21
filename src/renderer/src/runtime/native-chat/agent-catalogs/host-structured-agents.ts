@@ -10,6 +10,7 @@ import {
   type RuntimeEnvironmentStatus
 } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { ensureLocalRuntimeCapabilities } from '../../hosts/capabilities/local-runtime-capabilities'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 
 /** One registered-agent cache per execution host/runtime. Query only capable hosts; unknown/unsupported hosts offer built-ins. Runtime changes invalidate learned lists until that instance answers. */
@@ -52,7 +53,7 @@ function currentRuntimeId(
   if (host?.kind !== 'runtime') {
     return undefined
   }
-  return lastVerifiedRuntimeStatus(statuses?.get(host.environmentId))?.runtimeId
+  return lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, host.environmentId))?.runtimeId
 }
 
 /** The agents a host's given runtime listed; undefined when that runtime has not answered. */
@@ -83,16 +84,6 @@ export function readHostStructuredAgents(
     executionHostId,
     currentRuntimeId(executionHostId, statuses)
   )
-}
-
-/** Agents the host publishes Orca's managed runtime for; undefined until its agents are read. */
-export function readHostManagedRuntimeAgents(
-  executionHostId: string,
-  state: { runtimeStatusByEnvironmentId: HostStructuredAgentsStatuses }
-): readonly string[] | undefined {
-  return readHostStructuredAgents(executionHostId, state.runtimeStatusByEnvironmentId)
-    ?.filter(({ managedRuntime }) => managedRuntime)
-    .map(({ agent }) => agent)
 }
 
 /** Asks a host for its agents unless its current runtime already answered. Never rejects: a
@@ -186,13 +177,6 @@ export function subscribeHostStructuredAgents(listener: () => void): () => void 
 
 function hostRuntimeKey(executionHostId: string, runtimeId: string | null): string {
   return `${executionHostId}\u0000${runtimeId ?? ''}`
-}
-
-export function resetHostStructuredAgentsForTests(): void {
-  entries.clear()
-  inflight.clear()
-  failed.clear()
-  publish()
 }
 
 export function hostStructuredAgentsCatalogUnlearned(

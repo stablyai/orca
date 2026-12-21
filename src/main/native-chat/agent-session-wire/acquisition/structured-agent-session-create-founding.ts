@@ -7,7 +7,7 @@ import {
 
 import { CommandReceiptExistsError } from '../../agent-session-journal/writing/command-receipt-transaction'
 
-import { prepareForkFounding, readForkHydration } from './agent-session-fork-founding'
+import { readForkHydration } from './agent-session-fork-founding'
 
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 
@@ -56,6 +56,7 @@ import { observedReceipt } from '../operations/structured-agent-session-operatio
 import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent-session-replay-outcome'
 
 import { openingMessageOptions } from '../options/structured-agent-session-execution-options'
+import { copyForkedChatScratch } from '../../conversation-files/native-chat-scratch-folder-copy'
 
 export async function foundConversation(
   context: StructuredAgentSessionAttachContext,
@@ -93,11 +94,13 @@ export async function foundConversation(
       )
     }
   }
-  const launchDirectory =
-    !prior && isFloatingWorkspaceId(params.location.workspaceId)
-      ? (options.hostLaunchDirectory ??
-        (await deps.resolveWorkspacePath?.(params.location.workspaceId)))
-      : undefined
+  // Pinned when the host named a folder (an adopted sub-folder conversation) or the workspace floats.
+  const launchDirectory = prior
+    ? undefined
+    : (options.hostLaunchDirectory ??
+      (isFloatingWorkspaceId(params.location.workspaceId)
+        ? await deps.resolveWorkspacePath?.(params.location.workspaceId)
+        : undefined))
   if (!prior && isFloatingWorkspaceId(params.location.workspaceId) && !launchDirectory) {
     throw new Error('floating_agent_session_launch_directory_unavailable')
   }
@@ -105,6 +108,7 @@ export async function foundConversation(
     sessionId,
     params,
     models: prior ? undefined : options.catalogModels,
+    userConversationName: options.userConversationName,
     callerKey,
     fingerprint: params.envelope.payloadFingerprint,
     now: context.now(),
@@ -163,7 +167,7 @@ export async function foundConversation(
     }
   }
   if (!replayed) {
-    await prepareForkFounding(params)
+    await params.fork?.revalidate()
   }
   const existing = context.sessions.get(sessionId)
   const opened = existing
@@ -226,8 +230,9 @@ export async function foundConversation(
             {
               ...first,
               payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, first.body),
-              origin: 'client',
-              source: { kind: 'user' },
+              ...(callerKey.startsWith('bot:')
+                ? { origin: 'host' as const }
+                : { origin: 'client' as const, source: { kind: 'user' as const } }),
               ...(first.selection === undefined
                 ? openingMessageOptions(candidate.record.options)
                 : {})
@@ -261,6 +266,7 @@ export async function foundConversation(
         }
       }
       committed = true
+      await copyForkedChatScratch(deps, params.fork, sessionId)
     }
     try {
       await options.publishTab?.()

@@ -3,17 +3,31 @@
 export const BOT_ACCESS_COPY = {
   titleOne: 'Give {{person}} access to {{name}}?',
   titleMany: 'Give {{count}} people access to {{name}}?',
+  titleManyGroups: 'Give {{count}} groups access to {{name}}?',
+  titleManyRoles: 'Give {{count}} roles access to {{name}}?',
+  titleMixed: 'Give access to {{name}}?',
   place: '{{connector}} ({{workspace}})',
   // The desktop confirm: one warning line, then up to four one-line rows of what they reach.
   confirmWarning: 'They’ll act as you on {{computer}}.',
+  // The phone's heading over those rows.
+  whatTheyCanDo: 'What {{person}} can do',
   confirmComputer: 'Run commands and change files',
   confirmNoApprovals: 'Acts without asking first',
   confirmMaySkipApprovals: 'May act without asking first',
   confirmApproveOne: '{{person}} can approve its prompts',
   confirmApproveMany: 'They can approve its prompts',
+  confirmApproveOwnerOnly: 'Only you can approve its prompts',
+  confirmApproveOnlyOne: 'Only you and {{person}} can approve its prompts',
+  confirmApproveOnlyInvited: 'Only you and invited people can approve its prompts',
   confirmGoogle: 'Use your Google account',
   confirmGitHub: 'Comment and push on GitHub as you',
   confirmLinear: 'Update Linear issues as you',
+  confirmRoleScope:
+    'Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}}.',
+  confirmGroupScopeOne:
+    'Everyone in {{groups}} can ask by @mentioning {{name}} in that group, not in DMs.',
+  confirmGroupScopeMany:
+    'Everyone in {{groups}} can ask by @mentioning {{name}} in those groups, not in DMs.',
   // The phone's confirm, which words the grant in full; the desktop shows the lines above.
   descriptionOne:
     '{{person}} will be able to ask {{name}} from {{place}} and, through it, work on {{computer}} as you: run commands, open and change files, use your connected accounts, and approve its requests.',
@@ -23,11 +37,14 @@ export const BOT_ACCESS_COPY = {
   removeAnyTime: 'You can remove them from Who can ask at any time.',
   // {{computer}} for the desktop, which is the computer the bot runs on.
   thisComputer: 'this computer',
+  yourComputer: 'your computer',
   here: 'here',
   thisServer: 'this server',
   executionComputer: 'the computer this agent runs on',
   there: 'there',
   confirm: 'Give access',
+  // The confirm's dismiss button when it answers a request: it declines, unlike Escape.
+  reject: 'Reject',
   heading: 'Asking for access',
   decline: 'Decline',
   review: 'Review…',
@@ -45,18 +62,30 @@ export const BOT_ACCESS_COPY = {
     '{{person}} can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.',
   controlMany:
     'They can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.',
+  // A connector's own page: the warning under its Who can ask, in one line.
+  controlBrief: 'They can act as you here.',
+  controlBriefIfAdded: 'Anyone you add can act as you here.',
+  controlBriefOnHost: 'They can act as you on {{computer}}.',
+  controlBriefIfAddedOnHost: 'Anyone you add can act as you on {{computer}}.',
+  // The GitHub setup's one-line warning once someone else can ask; the control line is its detail.
+  actsAsYou: 'They act as you on {{computer}}.',
   reachHeading: 'What {{name}} can reach',
   reachComputer: 'Your files, commands and accounts on {{computer}}',
   reachComputerDetail: 'As you, as far as the permission below allows.',
   reachPermission: 'New conversations start in {{mode}}',
-  reachPermissionUnknown: 'New conversations start from your chat permission setting',
+  reachPermissionUnknown: 'New conversations start from Settings → Agents',
   permissionFellBack: '{{agent}} has no {{mode}} mode, so {{name}} uses Ask for approval.',
   codexAsk: 'Codex sandbox: read-only until a request is approved.',
   codexOwnSandbox: 'Codex uses its configured sandbox.',
   codexNoSandbox: 'No Codex sandbox.',
   whoeverAskedApproves: 'If it asks, whoever asked can approve.',
+  onlyYouApprove: 'If it asks, only you can approve.',
+  peopleOrOwnerApprove: 'If it asks, only you and invited people can approve.',
   reachLinear: 'Comment on, update and create Linear issues as you',
-  reachSlack: 'Post in Slack as @{{name}}',
+  reachSlack: 'Post in Slack as {{name}}',
+  reachDiscord: 'Post in Discord as {{name}}',
+  reachTelegram: 'Post in Telegram as {{name}}',
+  reachLark: 'Post in Feishu / Lark as {{name}}',
   reachGitHub: 'Comment, review and push on GitHub as you',
   reachGoogleEmail: 'Read and send your email',
   reachGoogleCalendar: 'Use your calendar',
@@ -65,14 +94,7 @@ export const BOT_ACCESS_COPY = {
   reachGoogleSheets: 'Read and edit your Sheets',
   reachGoogleUnknown: 'Your Google account, as far as you allowed it when you signed in',
   trust: 'Add only people you’d trust at your keyboard.',
-  adviceHeading: 'Before you share',
-  fixOnlyMe: 'Keep {{name}} to yourself',
-  fixOnlyMeDetail: 'Removes the people you added here.',
   fixOnlyMeAction: 'Keep only me',
-  fixGoogle: 'Turn off Google for {{name}}',
-  fixGoogleDetail: 'For everyone, you included, from its next Google request.',
-  fixGoogleAction: 'Turn off',
-  fixGoogleDone: 'Google is off for {{name}}.',
   fixAsk: 'Start new conversations in Ask for approval',
   fixAskDetail:
     '{{name}} asks before more of its work. Whoever asked can still approve. Conversations already open keep their permission.',
@@ -86,16 +108,10 @@ export const BOT_ACCESS_COPY = {
   fixAskConfirm: 'Start new conversations in Ask for approval?',
   fixOnlyMeFailed: 'Couldn’t remove {{names}}. Try again.',
   fixAskDone: 'New conversations start in Ask for approval.',
-  undo: 'Undo',
-  separateBot:
-    'A separate bot for the team gets its own permission, Google switch and tools. It still runs on {{computer}} as you.',
-  newBot: 'New bot…'
+  undo: 'Undo'
 } as const
 
 export type BotAccessCopyId = keyof typeof BOT_ACCESS_COPY
-
-/** {{computer}} and {{there}} on a phone, which is not the computer the bot runs on. */
-export const BOT_ACCESS_FROM_PHONE = { computer: 'your computer', there: 'there' } as const
 
 /** Name the execution host from the reader's device. */
 export type BotAccessHost =
@@ -104,7 +120,13 @@ export type BotAccessHost =
   | { kind: 'owner-computer' }
   | { kind: 'unknown'; name: string | null }
 
-type PlaceWordId = 'thisComputer' | 'here' | 'thisServer' | 'there' | 'executionComputer'
+type PlaceWordId =
+  | 'thisComputer'
+  | 'yourComputer'
+  | 'here'
+  | 'thisServer'
+  | 'there'
+  | 'executionComputer'
 
 /** {{computer}} and {{there}} for `host`; `word` translates on the desktop. */
 export function botAccessPlace(
@@ -117,7 +139,8 @@ export function botAccessPlace(
     case 'server':
       return { computer: host.name?.trim() || word('thisServer'), there: word('there') }
     case 'owner-computer':
-      return BOT_ACCESS_FROM_PHONE
+      // Seen from a phone, which is not the computer the bot runs on.
+      return { computer: word('yourComputer'), there: word('there') }
     case 'unknown':
       return { computer: host.name?.trim() || word('executionComputer'), there: word('there') }
   }

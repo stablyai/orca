@@ -1,4 +1,3 @@
-import { createHostedReviewCreation } from './hosted-review-creation'
 import type { StateCreator } from 'zustand'
 import type {
   CreateHostedReviewResult,
@@ -9,6 +8,7 @@ import type {
 } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AppState } from '../../types'
+import { deferAsyncActions } from '../../lazy-async-slice-actions'
 import { nextLookupGeneration } from './refresh/lookup-generation-sequence'
 import {
   getHostedReviewCacheKey,
@@ -97,13 +97,31 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
     )
   },
 
-  ...createHostedReviewCreation(get),
+  // User-triggered PR creation loads its runtime capability checks on first use.
+  ...deferAsyncActions(
+    () => import('./hosted-review-creation').then((m) => m.createHostedReviewCreation(get)),
+    ['createHostedReview', 'createStackedHostedReview']
+  ),
 
   fetchHostedReviewForBranch: async (
     repoPath,
     branch,
     options
   ): Promise<HostedReviewInfo | null> => {
+    if (options?.taskFolderRoute) {
+      const { target, worktreeId } = options.taskFolderRoute
+      // Task members can be path-only. Use their host's review cache, never a same-path repo on another host.
+      const args = {
+        ...hostedReviewBranchLookupArgs(branch, options),
+        taskFolderWorktreeId: worktreeId
+      }
+      const { review } = await requestHostedReviewForBranch(
+        target,
+        { repo: repoPath, ...args },
+        { repoPath, ...args }
+      )
+      return review
+    }
     const repo = findHostedReviewRepoForFetch(get().repos, repoPath, options)
     if (repo === null) {
       return null
@@ -157,7 +175,8 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
           const { review, readOutcome } = await requestHostedReviewForBranch(
             target,
             { repo: repo?.id ?? options?.repoId ?? repoPath, repoPath, ...args },
-            { repoPath, ...hostedReviewOwnerIpcArgs(options), ...args }
+            { repoPath, ...hostedReviewOwnerIpcArgs(options), ...args },
+            options?.background
           )
           if (requestGenerations.get(cacheKey) === generation) {
             set((state) => {

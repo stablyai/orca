@@ -1,55 +1,59 @@
-// @vitest-environment happy-dom
-import { act, renderHook } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
+import { sameWorker } from './orchestration-session-workers'
 
-const rpc = vi.hoisted((): { calls: number; workerNotices: boolean } => ({
-  calls: 0,
-  workerNotices: true
-}))
-vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: async () => {
-    rpc.calls += 1
-    return { workers: [], ...(rpc.workerNotices ? { workerNotices: true } : {}) }
+function makeWorker(
+  overrides: Partial<OrchestrationSessionWorker> = {}
+): OrchestrationSessionWorker {
+  return {
+    dispatchId: 'disp_1',
+    taskId: 'task_1',
+    runId: 'run_1',
+    title: 'Run test suite',
+    agent: 'claude',
+    state: 'working',
+    activity: 'working',
+    pendingQuestion: false,
+    liveness: 'live',
+    host: 'local',
+    worktreeId: 'wt_1',
+    address: 'structworker_1',
+    paneKey: 'pane_1',
+    chatSessionId: 'session_1',
+    startedAt: 1_000,
+    settledAt: null,
+    summary: null,
+    progressNote: null,
+    progressUpdatedAt: null,
+    ...overrides
   }
-}))
-
-import {
-  noteOrchestrationSessionWorkersChanged,
-  rereadOrchestrationSessionWorkersOnNewRow,
-  useOrchestrationSessionsWorkers
-} from './orchestration-session-workers'
-
-async function flush(): Promise<void> {
-  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
 }
 
-afterEach(() => {
-  rpc.calls = 0
-})
+describe('sameWorker', () => {
+  it('treats workers with value-equal backgroundWait as equal', () => {
+    const a = makeWorker({ backgroundWait: { since: 2_000, commands: ['pnpm test'] } })
+    const b = makeWorker({ backgroundWait: { since: 2_000, commands: ['pnpm test'] } })
+    expect(sameWorker(a, b)).toBe(true)
+    expect(sameWorker(makeWorker(), makeWorker())).toBe(true)
+  })
 
-it('reads a chat whose host announces worker events on those events, not on each new row', async () => {
-  rpc.workerNotices = true
-  const session = ['announcing-chat']
-  renderHook(() => useOrchestrationSessionsWorkers({ kind: 'local' }, session, { visible: true }))
-  await flush()
-  expect(rpc.calls).toBe(1)
-  for (let row = 0; row < 5; row += 1) {
-    rereadOrchestrationSessionWorkersOnNewRow({ kind: 'local' }, 'announcing-chat')
-  }
-  await flush()
-  expect(rpc.calls).toBe(1)
-  noteOrchestrationSessionWorkersChanged(null, 'announcing-chat')
-  noteOrchestrationSessionWorkersChanged('other-host', 'announcing-chat')
-  await flush()
-  expect(rpc.calls).toBe(2)
-})
+  it('detects when backgroundWait appears or clears', () => {
+    const active = makeWorker()
+    const waiting = makeWorker({ backgroundWait: { since: 2_000, commands: ['pnpm test'] } })
+    expect(sameWorker(active, waiting)).toBe(false)
+    expect(sameWorker(waiting, active)).toBe(false)
+  })
 
-it('keeps re-reading on new rows for an older host that announces nothing', async () => {
-  rpc.workerNotices = false
-  const session = ['older-host-chat']
-  renderHook(() => useOrchestrationSessionsWorkers({ kind: 'local' }, session, { visible: true }))
-  await flush()
-  rereadOrchestrationSessionWorkersOnNewRow({ kind: 'local' }, 'older-host-chat')
-  await flush()
-  expect(rpc.calls).toBe(2)
+  it('detects changes to backgroundWait timestamp or commands', () => {
+    const waiting = makeWorker({ backgroundWait: { since: 2_000, commands: ['pnpm test'] } })
+    const later = makeWorker({ backgroundWait: { since: 3_000, commands: ['pnpm test'] } })
+    const otherCommand = makeWorker({ backgroundWait: { since: 2_000, commands: ['pnpm build'] } })
+    const extraCommand = makeWorker({
+      backgroundWait: { since: 2_000, commands: ['pnpm test', 'pnpm lint'] }
+    })
+
+    expect(sameWorker(waiting, later)).toBe(false)
+    expect(sameWorker(waiting, otherCommand)).toBe(false)
+    expect(sameWorker(waiting, extraCommand)).toBe(false)
+  })
 })

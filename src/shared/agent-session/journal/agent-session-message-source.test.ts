@@ -1,21 +1,21 @@
-import { expect, it } from 'vitest'
-import { readAgentMessageSource, type AgentMessageSource } from './agent-session-message-source'
+import { describe, expect, it } from 'vitest'
+import { readAgentMessageSource } from './agent-session-message-source'
 
-const FROM: AgentMessageSource = {
-  kind: 'agent',
-  senders: [
-    {
-      party: { address: 'term_a', terminalHandle: 'term_a', orcaSessionId: null },
-      name: 'Build tab',
-      agent: 'claude'
-    }
-  ],
-  orchestration: null
-}
-
-it("keeps a host's word that a sender's name is its bot, and drops anything else there", () => {
-  const withBot = (bot: unknown) =>
-    readAgentMessageSource({ ...FROM, senders: [{ ...FROM.senders[0], bot }] })?.senders[0]
-  expect(withBot(true)?.bot).toBe(true)
-  expect(withBot('yes')).toEqual({ ...FROM.senders[0], bot: undefined })
+describe('readAgentMessageSource', () => {
+  it('preserves long delivery ids accepted by the connector schema', () => {
+    const longDeliveryId = `delivery-${'x'.repeat(180)}`
+    const parsed = readAgentMessageSource({
+      kind: 'agent',
+      senders: [
+        {
+          party: { address: 'worker_1', terminalHandle: null, orcaSessionId: null },
+          relation: 'worker',
+          toConversation: true,
+          answerDeliveryId: longDeliveryId,
+          name: 'worker'
+        }
+      ]
+    })
+    expect(parsed?.senders[0]?.answerDeliveryId).toBe(longDeliveryId)
+  })
 })

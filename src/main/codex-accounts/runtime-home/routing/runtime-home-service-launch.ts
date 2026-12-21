@@ -16,7 +16,7 @@ import {
   markCodexSessionBackfillMarkerNeedsFullScan,
   markCodexSessionBackfillMarkerPending
 } from '../../../codex/history/backfill/codex-session-backfill-marker'
-import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill'
+import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill-paths'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
 import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -46,7 +46,8 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       const wslTarget = this.resolveWslDefaultTarget(target)
       const homePath = this.getWslCodexHomePathForSelection(wslTarget)
       this.startLegacyWslAuthDrain(wslTarget)
-      this.finishWslLaunchPreparation(wslTarget, homePath)
+      // No caller prepares a WSL launch synchronously; the async path awaits this sync.
+      void this.syncWslConfigAndGlobalInstructionsForLaunch(wslTarget, homePath)
       void this.prepareWslAccountHistory(wslTarget, homePath)
       return homePath
     }
@@ -153,7 +154,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     await this.startLegacyWslAuthDrain(wslTarget, { throwOnFailure: true })
     // Codex must start on linked history (and the guest's sqlite_home line) in this home.
     await this.prepareWslAccountHistory(wslTarget, homePath)
-    this.finishWslLaunchPreparation(wslTarget, homePath)
+    // WSL moves aren't counted, but an install with only WSL homes still reports how many.
+    this.accountHistoryPasses.reportMoves()
+    await this.syncWslConfigAndGlobalInstructionsForLaunch(wslTarget, homePath)
     return homePath
   }
 

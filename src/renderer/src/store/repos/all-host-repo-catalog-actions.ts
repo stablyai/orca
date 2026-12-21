@@ -20,6 +20,7 @@ import {
   claimHostCatalogFence,
   isHostCatalogFenceCurrent,
   loadRuntimeHostCatalogs,
+  withHostCatalogIdentity,
   type HostCatalogFence
 } from '../host-catalog/host-catalog-fence'
 import {
@@ -34,6 +35,7 @@ import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client
 import { mergeFetchedHostProjectCatalog } from '../../../../shared/project/catalog/project-compatibility-host-merge'
 import { scheduleSafeAutoForkSync } from './safe-auto-fork-sync'
 import { noteLiveRepoCatalogApplied } from './saved-host-catalog-rows'
+import { dropReplacedDistroSessionBindings } from './live-catalog-stale-bindings'
 import {
   withWslMovedRepoIds,
   withWslMovedSetupScriptDismissals
@@ -47,14 +49,18 @@ export function createAllHostRepoCatalogActions(
     fetchReposForAllHosts: async (options) => {
       const hostRefreshes: Promise<void>[] = []
       const settleLocalCatalog = startLocalRepoCatalogFetch(get)
+      const skipRemoteHosts = options?.remoteHosts === 'skip'
       let generation = 0
       set((s) => {
         generation = s.reposFetchGeneration + 1
         return { reposFetchGeneration: generation }
       })
-      latestAllHostRepoCatalogGenerationByStore.set(get, generation)
+      if (!skipRemoteHosts) {
+        latestAllHostRepoCatalogGenerationByStore.set(get, generation)
+      }
       const isCurrent = (fence: HostCatalogFence): boolean =>
-        latestAllHostRepoCatalogGenerationByStore.get(get) === generation &&
+        (fence.target.kind === 'local' ||
+          latestAllHostRepoCatalogGenerationByStore.get(get) === generation) &&
         isHostCatalogFenceCurrent(get, fence)
       // Load local/all runtime catalogs fail-soft or all-host sidebars lose projects from unfocused hosts.
       const applyCatalog = (catalog: FetchedRepoCatalog, fence: HostCatalogFence): boolean => {
@@ -87,8 +93,14 @@ export function createAllHostRepoCatalogActions(
           hostRepos = finalizedRepos.filter(
             (repo) => getRepoExecutionHostId(repo) === result.hostId
           )
+          const repoCatalogByHost = withHostCatalogIdentity(
+            s.repoCatalogByHost,
+            catalog.hostId,
+            fence
+          )
           return {
             repos: finalizedRepos,
+            ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
             pendingSshRepoReadoptions: reconciliation.pendingReadoptions,
             ...reconcileFetchedCatalogWorktreeState(
               s,
@@ -106,6 +118,7 @@ export function createAllHostRepoCatalogActions(
           }
         })
         noteLiveRepoCatalogApplied(get, catalog.hostId)
+        dropReplacedDistroSessionBindings(set, get, catalog.hostId, catalog.repos)
         // Why: keep the safe-auto fork sync (as fetchRepos does) so cold-start, which now routes here, still updates safe-auto forks.
         scheduleSafeAutoForkSync(hostRepos)
         if (options?.onHostLoaded) {
@@ -174,12 +187,12 @@ export function createAllHostRepoCatalogActions(
       }
       // Why: startup hydration needs the newest local catalog, not unreachable remote hosts.
       settleLocalCatalog(localCatalogOutcome)
-      // Why: a newer local-only refresh must not cancel this load's unrelated remote catalogs.
-      if (latestAllHostRepoCatalogGenerationByStore.get(get) !== generation) {
+      if (skipRemoteHosts) {
         await Promise.all(hostRefreshes)
         return
       }
-      if (options?.remoteHosts === 'skip') {
+      // Why: a newer all-host refresh cancels this load's older remote catalogs; a local-only refresh does not.
+      if (latestAllHostRepoCatalogGenerationByStore.get(get) !== generation) {
         await Promise.all(hostRefreshes)
         return
       }

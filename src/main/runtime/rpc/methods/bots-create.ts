@@ -1,6 +1,5 @@
 // `bots.create`: the owner's New bot, in Orca (desktop or phone). A bot only proposes one
 // (`bots.createOffer`); creating from its card records the new bot against that card.
-import { assertBotAgentRunsOnThisHost } from '../../../bots/bot-agent-host-refusal'
 import { BotCreate } from '../../../../shared/rpc-contract/bots-params'
 import { botFirstKickoff } from '../../../../shared/bots/bot-import'
 import { botMadeForWorkspacesKickoff } from '../../../../shared/bots/bot-made-for-workspaces'
@@ -14,6 +13,7 @@ import { defineMethod, InvalidArgumentError } from '../core'
 export const BOT_CREATE_METHOD = defineMethod({
   name: 'bots.create',
   permission: 'workspace',
+  share: 'not-shared',
   params: BotCreate,
   handler: async (
     { handOff, takingOver, fromOffer, fromShare, fromTemplate, ...params },
@@ -21,7 +21,6 @@ export const BOT_CREATE_METHOD = defineMethod({
   ) => {
     const { runtime } = context
     runtime.bots.assertEnabled()
-    assertBotAgentRunsOnThisHost(params.agent)
     // A bot proposes new bots (`bot create --offer`); only its owner creates one, in Orca.
     ownerOnly(
       context,
@@ -57,6 +56,9 @@ export const BOT_CREATE_METHOD = defineMethod({
     } else {
       bot = await runtime.bots.create(params)
     }
+    if (bot.projectId) {
+      runtime.notifyMcpServersChanged?.()
+    }
     // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
     if (takingOver) {
       return { bot }
@@ -66,6 +68,7 @@ export const BOT_CREATE_METHOD = defineMethod({
     // from a link, it says whose; made from a template, it says which.
     const first = runtimeBotChats(runtime).sendToChat(
       bot.id,
+      'owner',
       handOff ? botMadeForWorkspacesKickoff(handOff) : botFirstKickoff(bot),
       'bot-created'
     )

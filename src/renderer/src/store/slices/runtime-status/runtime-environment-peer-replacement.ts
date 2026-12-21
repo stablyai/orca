@@ -1,5 +1,6 @@
 import {
   getOrcadSshDeployment,
+  isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
 } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
@@ -25,10 +26,6 @@ export function replacedRuntimeEnvironmentIds(
 // Re-pairs of a managed server whose host key was not yet known: the host key and pairing it had before.
 const deferredHostKeyById = new Map<string, { hostKey: string | null; revision: number | null }>()
 
-export function resetDeferredPeerChecksForTests(): void {
-  deferredHostKeyById.clear()
-}
-
 function sameRegistration(
   before: CatalogEnvironment | undefined,
   after: CatalogEnvironment | undefined
@@ -37,7 +34,18 @@ function sameRegistration(
   if (before && after && !before.orcadDeployment && !after.orcadDeployment) {
     return Boolean(before.hostKeyFingerprint && after.hostKeyFingerprint)
   }
-  // Why SSH only: a WSL deployment takes the stricter re-pair path until its host identity lands.
+  // A WSL pairing repair keeps its distro: the same registration, so the host key decides.
+  const leftWsl = before && isWslHostRuntimeEnvironment(before) ? before.orcadDeployment : null
+  const rightWsl = after && isWslHostRuntimeEnvironment(after) ? after.orcadDeployment : null
+  if (leftWsl || rightWsl) {
+    return Boolean(
+      leftWsl &&
+      rightWsl &&
+      leftWsl.distro.toLowerCase() === rightWsl.distro.toLowerCase() &&
+      // A distro unregistered and recreated under its name gets a new registry id.
+      (!leftWsl.distroId || !rightWsl.distroId || leftWsl.distroId === rightWsl.distroId)
+    )
+  }
   const left = before && getOrcadSshDeployment(before)
   const right = after && getOrcadSshDeployment(after)
   return Boolean(

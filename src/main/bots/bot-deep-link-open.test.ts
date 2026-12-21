@@ -1,89 +1,32 @@
 import { describe, expect, it } from 'vitest'
-import {
-  fakeLinkStore,
-  PANE,
-  WORKTREE
-} from '../external-conversations/external-conversation.test-fixture'
+import { formatBotDeepLink, parseBotDeepLink } from '../../shared/bot-deep-link'
 import { openBotDeepLink } from './bot-deep-link-open'
 
-const LINK = { botId: 'bot_1', conversation: { source: 'slack' as const, externalId: 'T1:C1:1' } }
-const CHAT_LINK = {
-  source: 'slack',
-  externalId: 'T1:C1:1',
-  paneKey: PANE,
-  sessionId: 'chat-1',
-  agent: 'claude',
-  createdAt: 1
-}
+// What the cloud's entry page hands Orca for an agent's link to its tracked work: the thread an
+// older Orca falls back to, and the item.
+const ITEM_LINK = 'orca://bot/bot-1?conversation=slack%3AT1%3AC1%3A1.0&botItem=737'
 
-function storeWith(externalConversations: unknown[]) {
-  const records = fakeLinkStore()
-  records.put(WORKTREE, 'local', { externalConversations })
-  return records.store
-}
-
-describe('openBotDeepLink', () => {
-  it('hands the conversation’s chat to the renderer by its session', async () => {
-    expect(await openBotDeepLink(storeWith([CHAT_LINK]), LINK)).toEqual({
-      kind: 'chat',
-      workspaceId: WORKTREE,
-      sessionId: 'chat-1'
+describe("an agent's link to its tracked work", () => {
+  it('opens that item, never the thread it was posted in', async () => {
+    const link = parseBotDeepLink(ITEM_LINK)
+    expect(link).toEqual({
+      botId: 'bot-1',
+      conversation: { source: 'slack', externalId: 'T1:C1:1.0' },
+      botItem: 737
     })
+    // No store read: the renderer finds the bot and its item on whichever computer lists it.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an item link returns before any store read.
+    expect(await openBotDeepLink(null as never, link!)).toEqual({
+      kind: 'bot-item',
+      botId: 'bot-1',
+      botItem: 737
+    })
+    expect(parseBotDeepLink(formatBotDeepLink(link!))).toEqual(link)
   })
 
-  it('finds the link in a folder workspace', async () => {
-    const records = fakeLinkStore()
-    records.folders.push({ id: 'folder-1', externalConversations: [CHAT_LINK] })
-
-    expect(await openBotDeepLink(records.store, LINK)).toEqual({
-      kind: 'chat',
-      workspaceId: 'folder:folder-1',
-      sessionId: 'chat-1'
-    })
-  })
-
-  it('falls back to Home for bare, missing and older terminal links', async () => {
-    expect(await openBotDeepLink(storeWith([CHAT_LINK]), { botId: 'bot_1' })).toEqual({
-      kind: 'home',
-      botId: 'bot_1'
-    })
-
-    const missing = { kind: 'home', botId: 'bot_1', conversation: LINK.conversation }
-    expect(
-      await openBotDeepLink(storeWith([{ ...CHAT_LINK, externalId: 'T1:C1:2' }]), LINK)
-    ).toEqual(missing)
-    const { sessionId: _, ...terminalLink } = CHAT_LINK
-    expect(await openBotDeepLink(storeWith([terminalLink]), LINK)).toEqual(missing)
+  it('refuses a malformed item number', () => {
+    for (const botItem of ['0', '-1', '7.5', 'x', '12345678901']) {
+      expect(parseBotDeepLink(`orca://bot/bot-1?botItem=${botItem}`)).toBeNull()
+    }
   })
 })
-
-it('opens only a linked bot’s own chat or a local participant worker, with the exact item', async () => {
-  const store = storeWith([{ ...CHAT_LINK, bot: { kind: 'bot', botId: 'bot_1' } }])
-  const workers = async () => [
-    { host: 'local', chatSessionId: 'worker-1', worktreeId: 'folder:worker' }
-  ]
-  expect(
-    await openBotDeepLink(store, { ...LINK, sessionId: 'worker-1', itemId: 'question-7' }, workers)
-  ).toEqual({
-    kind: 'chat',
-    workspaceId: 'folder:worker',
-    sessionId: 'worker-1',
-    itemId: 'question-7'
-  })
-  expect(
-    await openBotDeepLink(store, { ...LINK, sessionId: 'foreign', itemId: 'private-item' }, workers)
-  ).toEqual({ kind: 'chat', workspaceId: WORKTREE, sessionId: 'chat-1' })
-})
-
-it.each([undefined, { kind: 'bot' as const, botId: 'other-bot' }])(
-  'refuses a targeted link without the matching bot association (%s)',
-  async (bot) => {
-    expect(
-      await openBotDeepLink(storeWith([{ ...CHAT_LINK, ...(bot ? { bot } : {}) }]), {
-        ...LINK,
-        sessionId: 'chat-1',
-        itemId: 'private-question'
-      })
-    ).toEqual({ kind: 'home', botId: 'bot_1', conversation: LINK.conversation })
-  }
-)

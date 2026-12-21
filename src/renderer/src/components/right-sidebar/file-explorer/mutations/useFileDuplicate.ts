@@ -6,6 +6,8 @@ import { copyRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
+import { copyNameCandidate } from '../../../../../../shared/file-import/import-copy-name'
+import { dropFileExplorerHistoryThrough, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
 
 /** Strip Electron invoke error wrappers before showing the underlying message. */
 function extractIpcErrorMessage(err: unknown, fallback: string): string {
@@ -34,27 +36,13 @@ export function useFileDuplicate({
       }
       const dir = dirname(node.path)
       const name = basename(node.path)
-      const dotIndex = name.lastIndexOf('.')
-      const stem = dotIndex > 0 ? name.slice(0, dotIndex) : name
-      const ext = dotIndex > 0 ? name.slice(dotIndex) : ''
 
       const run = async (): Promise<void> => {
-        let operationGuard
-        try {
-          operationGuard = captureFileExplorerOperationGuard(activeWorktreeId, node.operationOwner)
-        } catch (err) {
-          toast.error(
-            extractIpcErrorMessage(
-              err,
-              translate(
-                'components.toastFallbacks.fileDuplicateFailed',
-                "Failed to duplicate '{{name}}'.",
-                { name }
-              )
-            )
-          )
-          return
-        }
+        const historyMark = getFileExplorerHistoryMark()
+        const operationGuard = captureFileExplorerOperationGuard(
+          activeWorktreeId,
+          node.operationOwner
+        )
         const context = {
           target: operationGuard.route.target,
           worktreeId: activeWorktreeId,
@@ -65,11 +53,11 @@ export function useFileDuplicate({
           expectedSshConnectionGeneration: operationGuard.route.expectedSshConnectionGeneration
         }
         // Find an available copy name; the exclusive copy below handles concurrent creation races.
-        let candidate = joinPath(dir, `${stem} copy${ext}`)
-        let n = 2
+        let n = 1
+        let candidate = joinPath(dir, copyNameCandidate(name, n))
         while (await runtimePathExists(context, candidate)) {
-          candidate = joinPath(dir, `${stem} copy ${n}${ext}`)
           n += 1
+          candidate = joinPath(dir, copyNameCandidate(name, n))
         }
 
         // Another process can claim the name after pathExists; retry exclusive-copy EEXIST failures with a bounded new-name search.
@@ -85,31 +73,34 @@ export function useFileDuplicate({
               err instanceof Error &&
               (err.message.includes('EEXIST') || err.message.includes('already exists'))
             if (isEexist && retries < MAX_RETRIES) {
-              candidate = joinPath(dir, `${stem} copy ${n}${ext}`)
               n += 1
+              candidate = joinPath(dir, copyNameCandidate(name, n))
               retries += 1
               continue
             }
-            toast.error(
-              extractIpcErrorMessage(
-                err,
-                translate(
-                  'components.toastFallbacks.fileDuplicateFailed',
-                  "Failed to duplicate '{{name}}'.",
-                  { name }
-                )
-              )
-            )
-            return
+            throw err
           }
         }
+
+        dropFileExplorerHistoryThrough(historyMark)
 
         // Refresh failures must not report an already-successful copy as failed.
         try {
           await refreshDir(dir)
         } catch {}
       }
-      void run()
+      run().catch((err: unknown) => {
+        toast.error(
+          extractIpcErrorMessage(
+            err,
+            translate(
+              'components.toastFallbacks.fileDuplicateFailed',
+              "Failed to duplicate '{{name}}'.",
+              { name }
+            )
+          )
+        )
+      })
     },
     [activeWorktreeId, worktreePath, refreshDir]
   )

@@ -3,6 +3,7 @@ import { useBotsEnabled } from '@/lib/bot-catalog'
 import { parseCmdJTaskSourceUrl } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
 import { advanceBotPaletteGeneration } from '@/components/bots/reveal-bot-sidebar-row'
 import { openBotTemplates } from '@/components/bots/templates/bot-templates-open'
+import { skipPaletteExitAnimation } from './selection/worktree-jump-palette-exit-animation'
 import type { BotScopeActionItem } from './worktree-jump-palette-model'
 import type { WorktreeJumpPaletteLocalState } from './state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteSelectionLifecycle } from './selection/use-worktree-jump-palette-selection-lifecycle'
@@ -163,15 +164,14 @@ export function useWorktreeJumpPaletteBotScope({
     (action: BotScopeActionItem['action']): void => {
       if (action === 'show-everything') {
         leaveBotScope(botScopeRecoveryText(query))
-      } else if (action === 'search-bots') {
-        enterBotScope(query.trim())
       } else {
         // The templates dialog takes over the modal slot and focus; the palette mustn't restore over it.
         skipRestoreFocusRef.current = true
+        skipPaletteExitAnimation()
         openBotTemplates()
       }
     },
-    [enterBotScope, leaveBotScope, query, skipRestoreFocusRef]
+    [leaveBotScope, query, skipRestoreFocusRef]
   )
 
   return { scoped, botsEnabled, enterBotScope, leaveBotScope, selectAction }

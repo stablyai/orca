@@ -1,3 +1,5 @@
+import type { OpenBrowserTabFields } from './workspace-layout-browser-open-command'
+import type { RuntimeSessionTabCloseReason } from '../remote-runtime/session-graph/runtime-session-contracts'
 // Pure commands change layout only; runtime owns catalog/path/host-support/liveness refusals requiring external facts.
 
 import type { DrawnTabPlacement } from './workspace-layout-tab-placement'
@@ -14,7 +16,8 @@ import type {
 } from './terminal-tab-types'
 import type { PaneSide } from './terminal-topology/terminal-pane-tree'
 import type { SplitRatioIntent } from './tab-groups/split-ratio-intents'
-import type { PaneOutcomeChanges } from './commands/workspace-layout-pane-outcomes'
+import type { LayoutEffects, PaneOutcomeChanges } from './commands/workspace-layout-pane-outcomes'
+export type { LayoutEffects, LayoutStoppedPty } from './commands/workspace-layout-pane-outcomes'
 import type { LayoutEditorView } from './editor-tabs/layout-editor-view'
 import type * as LayoutModel from './workspace-layout-model'
 
@@ -76,7 +79,10 @@ export type LayoutCommand =
       /** Editor tabs whose view reported an unsaved draft (rule 10). */
       dirtyTabIds?: string[]
       /** Record closed or missing terminal tabs so a later in-flight start cannot commit after a window close. */
-      recordClose?: 'user' | 'cleanup'
+      recordClose?: RuntimeSessionTabCloseReason
+      /** A browser tab's shown page, which only a desktop that runs it knows; main keeps it for reopen.
+       *  At most MAX_CLOSED_PAGE_URL_LENGTH: a longer one is not sent, so the close never fails on it. */
+      closedPageUrl?: string
     })
   | (On & {
       type: 'moveTab'
@@ -88,13 +94,14 @@ export type LayoutCommand =
       /** Pins or unpins the tab where `index` puts it, in the same step. */
       isPinned?: boolean
     })
+  /** One reorder of a group's tabs: `moveTab` steps applied in order as one write and one frame. */
+  | (On & { type: 'moveTabs'; toGroupId: string; moves: TabMoveStep[] })
   | (On & { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide })
+  /** An empty group beside `split`'s target, held in memory until its first tab; never saved. */
+  | (On & { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit })
+  | (On & { type: 'closeEmptyGroup'; groupId: string })
   /** `ratios`, or from a window older than them, `groupLayout`: exactly one. */
-  | (On & {
-      type: 'setGroupRatios'
-      groupLayout?: TabGroupLayoutNode
-      ratios?: SplitRatioIntent[]
-    })
+  | (On & { type: 'setGroupRatios'; groupLayout?: TabGroupLayoutNode; ratios?: SplitRatioIntent[] })
   /** `ratios`, or from a window older than them, `root`: exactly one. */
   | (On & {
       type: 'setPaneRatios'
@@ -154,6 +161,7 @@ export type LayoutCommand =
       split?: NewGroupSplit
     })
   | (On & { type: 'promotePreviewTab'; tabId: string })
+  | (On & { type: 'clearEditorFileUntitled'; fileId: string })
   | (On & {
       type: 'openSimulatorTab'
       /** The window's id for the tab it drew; also the tab's entity. */
@@ -183,24 +191,7 @@ export type LayoutCommand =
       /** Other workspaces' renames of the same disk move: all are applied, or none. */
       alsoIn?: { workspace: string; renames: EditorFileRename[] }[]
     })
-  | (On & {
-      type: 'openBrowserTab'
-      profileId?: string | null
-      sessionPartition?: string | null
-      groupId?: string
-      /** Placement in the group: after this tab, else at this index, else at its end. */
-      afterTabId?: string
-      index?: number
-      /** The id of a page that already runs; it names the tab too, as a host's page names its row. */
-      pageId?: string
-      /** The window's own ids for a tab it drew: its tab-bar entry and its browser record. */
-      tabId?: string
-      browserTabId?: string
-      /** When the window drew the tab-bar entry and the browser record, so its later save matches. */
-      createdAt?: number
-      browserCreatedAt?: number
-      split?: NewGroupSplit
-    })
+  | (On & { type: 'openBrowserTab' } & OpenBrowserTabFields)
   | (On & { type: 'openBrowserPage'; browserTabId: string; pageId: string })
   | (On & { type: 'closeBrowserPage'; browserTabId: string; pageId: string })
   /** Swaps what a tab shows; its id, group, order, pin and presentation stay. */
@@ -287,6 +278,9 @@ export type TabTitle =
     }
   | { kind: 'aiVault'; title: AiVaultSessionTitle | null }
 
+/** One step of a `moveTabs` reorder, placed as a `moveTab` with the same fields. */
+export type TabMoveStep = { tabId: string; index: number; afterTabId?: string | null }
+
 /** One tab's agent-generated title in a `renameTabs` batch. */
 export type GeneratedTabTitle = {
   workspace: string
@@ -332,9 +326,6 @@ export type LayoutRefusalCode =
   /** A generated title without `replaceExisting` for a tab that has one: main keeps the first. */
   | 'generated_title_kept'
 
-/** What the runtime does after applying: stop or start terminals. The reply never waits on them. */
-export type LayoutEffects = { stopPtyIds: string[]; startPaneKeys: string[] }
-
 export type LayoutCommandResult = {
   tabId?: string
   leafId?: string
@@ -349,6 +340,8 @@ export type LayoutCommandResult = {
   refused?: { tabId: string; code: 'tab_pinned' | 'editor_tab_has_unsaved_draft' }[]
   slept?: string[]
   woken?: string[]
+  /** `startPane`: the pane's start ran its course and its terminal ended; nothing started. */
+  exited?: true
   /** Old tab-bar id → new, for tabs a file rename re-ided; views move their selection with it. */
   renamedTabIds?: Record<string, string>
   /** `renameTabs`: the titles main did not give; every other tab has its title. */
@@ -366,7 +359,10 @@ export type LayoutApplyOutcome =
  * Optional frameSeq identifies the stream position holding the effect; older hosts omit it. */
 export type LayoutApplyReply = (
   | LayoutApplyOutcome
-  | { ok: false; code: 'host_not_owned' | 'other_partition' | 'wsl_move_in_progress' }
+  | {
+      ok: false
+      code: 'host_not_owned' | 'other_partition' | 'wsl_move_in_progress' | 'window_not_owned'
+    }
 ) & { frameSeq?: number }
 
 export type LayoutContext = {
@@ -384,6 +380,10 @@ export type LayoutContext = {
   isBindingLive?: (paneKey: string, ptyId: string) => boolean
   /** Whether the live bound terminal is an empty shell a hibernated agent left: startPane replaces it. */
   retiresBinding?: (paneKey: string, ptyId: string) => boolean
+  /** The pane's start ran its course on this terminal (it ended on its own): only restartPane or a resume record runs it again. */
+  isStartConsumed?: (paneKey: string, ptyId: string | undefined) => boolean
+  /** The chat that leads its group in a workspace (a bot's Home); a pin change keeps it first. */
+  leadChatOf?: (workspace: string) => string | null
 }
 
 export type DroppedLeafReason = 'live-edit'
@@ -398,3 +398,5 @@ export type LayoutApplyResult<Model> =
       outcomes?: PaneOutcomeChanges
     }
   | { ok: false; code: LayoutRefusalCode }
+
+export const MAX_CLOSED_PAGE_URL_LENGTH = 8192

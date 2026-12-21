@@ -2,6 +2,10 @@ import type {
   DashboardCard,
   DashboardCardReview
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import {
+  composeQuickOpenText,
+  type ComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 
 export type DashboardReviewFilter = DashboardCardReview['state'] | 'none'
 
@@ -21,8 +25,13 @@ export function activeDashboardFilterCount(filters: DashboardFilters): number {
   return filters.projects.length + filters.workspaceStatuses.length + filters.reviewStates.length
 }
 
+const searchTextByCard = new WeakMap<DashboardCard, string>()
 function cardSearchText(card: DashboardCard): string {
-  return [
+  const cached = searchTextByCard.get(card)
+  if (cached !== undefined) {
+    return cached
+  }
+  const text = [
     card.worktreeName,
     card.repoName,
     card.agentType,
@@ -37,26 +46,38 @@ function cardSearchText(card: DashboardCard): string {
     .filter(Boolean)
     .join(' ')
     .toLowerCase()
+  searchTextByCard.set(card, text)
+  return text
 }
 
-export function filterDashboardCards(
-  cards: DashboardCard[],
-  query: string,
+// Composed lazily per card so ASCII queries pay nothing and later keystrokes reuse it.
+const composedSearchTextByCard = new WeakMap<DashboardCard, string>()
+function cardComposedSearchText(card: DashboardCard): string {
+  let composed = composedSearchTextByCard.get(card)
+  if (composed === undefined) {
+    composed = composeQuickOpenText(cardSearchText(card))
+    composedSearchTextByCard.set(card, composed)
+  }
+  return composed
+}
+
+export function matchesDashboardCard(
+  card: DashboardCard,
+  query: ComposedSearchQuery,
   filters: DashboardFilters
-): DashboardCard[] {
-  const normalizedQuery = query.trim().toLowerCase()
-  return cards.filter((card) => {
-    const reviewState = card.review?.state ?? (card.hasReview ? null : 'none')
-    return (
-      (normalizedQuery.length === 0 || cardSearchText(card).includes(normalizedQuery)) &&
-      (filters.projects.length === 0 || filters.projects.includes(card.repoId)) &&
-      (filters.workspaceStatuses.length === 0 ||
-        (card.workspaceStatusId !== undefined &&
-          filters.workspaceStatuses.includes(card.workspaceStatusId))) &&
-      (filters.reviewStates.length === 0 ||
-        (reviewState !== null && filters.reviewStates.includes(reviewState)))
-    )
-  })
+): boolean {
+  const reviewState = card.review?.state ?? (card.hasReview ? null : 'none')
+  return (
+    (query.lower.length === 0 ||
+      cardSearchText(card).includes(query.lower) ||
+      (query.composed !== null && cardComposedSearchText(card).includes(query.composed))) &&
+    (filters.projects.length === 0 || filters.projects.includes(card.repoId)) &&
+    (filters.workspaceStatuses.length === 0 ||
+      (card.workspaceStatusId !== undefined &&
+        filters.workspaceStatuses.includes(card.workspaceStatusId))) &&
+    (filters.reviewStates.length === 0 ||
+      (reviewState !== null && filters.reviewStates.includes(reviewState)))
+  )
 }
 
 export function toggleDashboardFilter<T extends string>(values: T[], value: T): T[] {

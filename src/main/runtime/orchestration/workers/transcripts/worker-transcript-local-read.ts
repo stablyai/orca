@@ -19,6 +19,7 @@ import {
 } from './worker-transcript-local-checkpoint'
 import {
   localWorkerTranscriptSourceIdentity,
+  workerTranscriptForwardCursorInvalid,
   workerTranscriptSourceChanged,
   type WorkerTranscriptSourceIdentity
 } from './worker-transcript-source-identity'
@@ -68,7 +69,7 @@ export async function readInitialLocalWorkerTranscriptPage(
     turnObserver?.observe
   )
   const after = await readLocalTranscriptSourceIdentity(filePath)
-  if (workerTranscriptSourceChanged(before, after, page.consumedTo)) {
+  if (workerTranscriptSourceChanged(before, after, page.consumedTo, filePath)) {
     return sourceChanged()
   }
   const boundaryCheckpoint = await readLocalTranscriptPathBoundaryCheckpoint(
@@ -102,14 +103,16 @@ export async function readForwardLocalWorkerTranscriptPage(
   startOffset: number,
   limit: number,
   decode: NativeChatLineDecoder,
-  expectedBoundaryCheckpoint?: string
+  expectedBoundaryCheckpoint: string | undefined,
+  /** How many of a page's leading messages fit its response; the cursor resumes after the last one. */
+  fits: (messages: readonly NativeChatMessage[]) => number
 ): Promise<LocalTranscriptReadResult> {
   const sourceIdentity = await readLocalTranscriptSourceIdentity(filePath)
   if (!sourceIdentity) {
     return { ok: false, reason: 'transcript_unreadable', warnings: [] }
   }
   const fileSize = sourceIdentity.size
-  if (startOffset > fileSize) {
+  if (workerTranscriptForwardCursorInvalid(filePath, startOffset, fileSize)) {
     return sourceChanged()
   }
   const scanEnd = Math.min(fileSize, startOffset + MAX_TRANSCRIPT_SCAN_BYTES)
@@ -138,7 +141,8 @@ export async function readForwardLocalWorkerTranscriptPage(
             scanEnd,
             fileSize,
             limit,
-            decode
+            decode,
+            fits
           })
     const afterCheckpoint = await readLocalTranscriptHandleBoundaryCheckpoint(handle, startOffset)
     const boundaryCheckpoint = await readLocalTranscriptHandleBoundaryCheckpoint(
@@ -147,13 +151,12 @@ export async function readForwardLocalWorkerTranscriptPage(
     )
     const handleAfter = localWorkerTranscriptSourceIdentity(await handle.stat({ bigint: true }))
     const pathAfter = await readLocalTranscriptSourceIdentity(filePath)
-    const minimumSize = page.nextOffset
     return !afterCheckpoint ||
       (expectedBoundaryCheckpoint !== undefined &&
         afterCheckpoint !== expectedBoundaryCheckpoint) ||
       !boundaryCheckpoint ||
-      workerTranscriptSourceChanged(sourceIdentity, handleAfter, minimumSize) ||
-      workerTranscriptSourceChanged(sourceIdentity, pathAfter, minimumSize)
+      workerTranscriptSourceChanged(sourceIdentity, handleAfter, page.nextOffset, filePath) ||
+      workerTranscriptSourceChanged(sourceIdentity, pathAfter, page.nextOffset, filePath)
       ? sourceChanged()
       : { ...page, boundaryCheckpoint }
   } finally {
@@ -170,8 +173,10 @@ async function scanForwardPage(args: {
   fileSize: number
   limit: number
   decode: NativeChatLineDecoder
+  fits: (messages: readonly NativeChatMessage[]) => number
 }): Promise<LocalTranscriptPage> {
   const messages: NativeChatMessage[] = []
+  const messageEnds: number[] = []
   let pendingChunks: Buffer[] = []
   let pendingBytes = 0
   let pendingStart = args.startOffset
@@ -197,7 +202,7 @@ async function scanForwardPage(args: {
       retainPart(chunk.subarray(segmentStart, newline))
       const lineEnd = absoluteOffset + newline + 1
       if (!droppingOversizedRecord) {
-        decodeLine()
+        decodeLine(lineEnd)
       }
       resetLine(lineEnd)
       nextOffset = lineEnd
@@ -238,7 +243,7 @@ async function scanForwardPage(args: {
     pendingStart = nextStart
   }
 
-  function decodeLine(): void {
+  function decodeLine(lineEnd: number): void {
     let line = Buffer.concat(pendingChunks).toString('utf8')
     if (line.endsWith('\r')) {
       line = line.slice(0, -1)
@@ -255,17 +260,20 @@ async function scanForwardPage(args: {
     const message = args.decode(line, transcriptFallbackId(args.filePath, pendingStart))
     if (message) {
       messages.push(message)
+      messageEnds.push(lineEnd)
     }
   }
 
   function successfulPage(limited: boolean, scanLimited = false): LocalTranscriptPage {
+    // Messages past the response budget are left for the next page, not skipped by the cursor.
+    const kept = args.fits(messages)
     return {
       ok: true,
       filePath: args.filePath,
       sourceFingerprint: args.sourceIdentity.fingerprint,
-      messages,
-      nextOffset,
-      limited,
+      messages: messages.slice(0, kept),
+      nextOffset: kept < messages.length ? messageEnds[kept - 1]! : nextOffset,
+      limited: limited || kept < messages.length,
       clipping: [],
       warnings: recordWarnings(malformedRecordCount, oversizedRecordCount, scanLimited)
     }

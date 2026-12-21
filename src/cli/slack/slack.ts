@@ -1,13 +1,19 @@
 // `orca slack find|check|read|post|react|edit|delete|attach`: a bot's Slack verbs, as its own app, through its host and Orca Cloud.
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getPresentNonBlankStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { localFile, newPostId, saveDownload, uploadArgs, uploadFile } from './slack-action-files'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { printResult } from '../output/command-result-output'
 import { formatActionResult, formatSaved, type ActionResult } from './slack-action-format'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { actionArgs, readMessageText, type SlackVerb } from './slack-action-args'
+import { slackReadRefusal } from './slack-read-refusal'
+import { parseLinearIssueInput } from '../../shared/linear/links'
 
 // The host retries an unavailable cloud itself, waiting out Retry-After.
 const ACT_TIMEOUT_MS = 180_000
@@ -22,10 +28,14 @@ const HOST_REFUSALS: Readonly<Record<string, string>> = {
 const NOT_SLACK =
   '`orca slack` works only in Slack. On GitHub use `gh`, on Linear `orca linear`; to answer where you were woken, `orca bot reply`.'
 const OTHER_SOURCE =
-  /^(?:linear|github):|^[\w.-]+\/[\w.-]+#\d+$|^[A-Z][A-Z0-9]*-\d+$|^https:\/\/(?:github\.com|linear\.app)\//
+  /^(?:linear|github):|^[\w.-]+\/[\w.-]+#\d+$|^https:\/\/(?:github\.com|linear\.app)\//
+
+// An upper-case Linear key (ENG-42, 4K-12); a lower-case word-number may be a Slack channel name.
+const isOtherSource = (ref: string): boolean =>
+  OTHER_SOURCE.test(ref) || parseLinearIssueInput(ref)?.identifier === ref
 
 export function refuseOtherSource(input: string | undefined): void {
-  if (input !== undefined && OTHER_SOURCE.test(input.trim())) {
+  if (input !== undefined && isOtherSource(input.trim())) {
     throw new RuntimeClientError('invalid_argument', NOT_SLACK)
   }
 }
@@ -33,7 +43,7 @@ export function refuseOtherSource(input: string | undefined): void {
 const isSlackRef = (ref: string) => ref.startsWith('slack:')
 
 const FIND_FORMS =
-  'Look a channel or person up with `orca slack find <#channel, link or @name>`, or search messages with `orca slack find --search "<words>" [--workspace <name>]`.'
+  "Look a channel or person up with `orca slack find <#channel, link or @name>`, or search messages with `orca slack find --search '<words>' [--workspace <name>]`."
 
 /** A search runs in a workspace, named by --workspace when no place is given; with neither, the host
  *  searches the workspace of the conversation the run answers. */
@@ -54,14 +64,14 @@ function refOf(
   if (query !== undefined) {
     return getRequiredStringFlag(flags, refFlag)
   }
-  const workspace = getOptionalStringFlag(flags, 'workspace')
+  const workspace = getPresentNonBlankStringFlag(flags, 'workspace')
   flags.delete('workspace')
   return workspace
 }
 
 type ActResponse =
   | { ok: true; result: ActionResult }
-  | { ok: false; refusal: string; message: string }
+  | { ok: false; refusal: string; message: string; reason?: string; scope?: string }
 
 function sessionOf(): string {
   const sessionId = readInjectedAgentSessionId()
@@ -72,7 +82,7 @@ function sessionOf(): string {
 }
 
 /** One connector.act call; a refusal, the host's or the cloud's, is thrown in words a bot acts on. */
-async function callAct(
+export async function callAct(
   client: HandlerContext['client'],
   params: { sessionId: string; verb: string; ref?: string; args: ConnectorActionArgs }
 ) {
@@ -85,7 +95,14 @@ async function callAct(
         : error
     })
   if (!answer.result.ok) {
-    throw new RuntimeClientError(answer.result.refusal, answer.result.message)
+    const { refusal, message, reason, scope } = answer.result
+    const slackRead =
+      params.verb === 'read' && params.ref !== undefined && !isOtherSource(params.ref.trim())
+    if (!slackRead) {
+      throw new RuntimeClientError(refusal, message)
+    }
+    const explained = slackReadRefusal(message, reason, scope)
+    throw new RuntimeClientError(refusal, explained.message, explained.data)
   }
   return { ...answer, result: answer.result.result }
 }
@@ -128,6 +145,7 @@ function act(verb: SlackVerb, refFlag: 'ref' | 'query'): CommandHandler {
     const sessionId = sessionOf()
     const ref = refOf(verb, flags, refFlag)
     refuseOtherSource(ref)
+    const out = getPresentStringFlag(flags, 'out')
     const answer = await callAct(client, {
       sessionId,
       verb,
@@ -138,7 +156,7 @@ function act(verb: SlackVerb, refFlag: 'ref' | 'query'): CommandHandler {
     // A download is saved as it streams in; the link and its ticket are left out of what is printed.
     if (result.download) {
       const { data: _data, url: _url, ticket: _ticket, ...file } = result.download
-      const savedTo = await saveDownload(cwd, getOptionalStringFlag(flags, 'out'), result.download)
+      const savedTo = await saveDownload(cwd, out, result.download)
       printResult({ ...answer, result: { ...result, download: file, savedTo } }, json, () =>
         formatSaved(file, savedTo)
       )
@@ -160,5 +178,9 @@ export const SLACK_HANDLERS: Record<string, CommandHandler> = {
   'slack react': act('react', 'ref'),
   'slack edit': act('edit', 'ref'),
   'slack delete': act('delete', 'ref'),
+  'slack pin': act('pin', 'ref'),
+  'slack canvas': act('canvas', 'ref'),
+  'slack list': act('list', 'ref'),
+  'slack scheduled': act('scheduled', 'ref'),
   'slack attach': attach
 }

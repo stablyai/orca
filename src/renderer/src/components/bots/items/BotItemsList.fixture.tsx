@@ -130,3 +130,97 @@ export const snoozed = defineFixture({
     await new Promise((resolve) => setTimeout(resolve, 100))
   }
 })
+
+const waitItems = [
+  makeTestBotItem(52, {
+    title: 'Pick the last line of the onboarding card',
+    status: 'needs_you',
+    question: { eventId: 'e52', text: 'Which line should close the card?' },
+    lastActivityAt: now - 2 * hour
+  }),
+  makeTestBotItem(56, { title: 'Fix the right panel scroll e2e', lastActivityAt: now - 3 * hour }),
+  makeTestBotItem(49, {
+    title: 'Check the relay fix on staging',
+    status: 'waiting',
+    wait: { text: 'Staging deploy of the relay fix', at: now - 7 * hour },
+    lastActivityAt: now - 7 * hour
+  }),
+  makeTestBotItem(44, {
+    title: 'Polish the Items empty state',
+    status: 'waiting',
+    wait: { text: 'Claude usage resets Nov 26, 9:00 AM', at: now - 26 * hour },
+    lastActivityAt: now - 26 * hour
+  }),
+  makeTestBotItem(40, { title: 'Write the release note', status: 'planned', lastActivityAt: now })
+]
+
+// Waiting between In progress and Planned, open, one line per row with its age.
+export const waiting = defineFixture({
+  width: 340,
+  render: () => (
+    <div className="@container bg-sidebar p-1">
+      <BotItemsList
+        bot={bot}
+        groups={groupBotItems(waitItems, 5, now, 'e10')}
+        seenEventId="e10"
+        closedTotal={0}
+        onMoreClosed={null}
+        staleDays={5}
+        now={now}
+        onOpen={() => {}}
+      />
+    </div>
+  )
+})
+
+const alice = { accountId: 'a', name: 'Alice Park' }
+const bo = { accountId: 'b', name: 'Bo Chen' }
+const everyoneItems = [
+  makeTestBotItem(62, {
+    title: 'Check the crash reports for 1.4.231',
+    status: 'needs_you',
+    question: { eventId: 'e62', text: 'File it upstream?' },
+    people: [alice],
+    lastActivityAt: now - 40 * min
+  }),
+  makeTestBotItem(61, {
+    title: 'Approve the 1.4.232 release notes',
+    status: 'needs_you',
+    question: { eventId: 'e61', text: 'Ship these notes?' },
+    lastActivityAt: now - hour
+  }),
+  makeTestBotItem(63, {
+    title: 'Fix the updater crash on Windows 10',
+    lastActivityAt: now - 12 * min
+  }),
+  makeTestBotItem(57, {
+    title: 'Draft the Windows installer FAQ',
+    people: [alice],
+    lastActivityAt: now - hour
+  }),
+  makeTestBotItem(59, {
+    title: 'Draft the onboarding checklist',
+    people: [bo],
+    lastActivityAt: now - 4 * hour
+  })
+]
+
+// Everyone's items on a shared agent: a teammate's row names them before its age; the owner's are unmarked.
+export const everyone = defineFixture({
+  width: 340,
+  render: () => (
+    <div className="@container bg-sidebar p-1">
+      <BotItemsList
+        bot={bot}
+        groups={groupBotItems(everyoneItems, 5, now, 'e100')}
+        seenEventId="e100"
+        closedTotal={0}
+        onMoreClosed={null}
+        staleDays={5}
+        now={now}
+        onOpen={() => {}}
+        personMark={(item) => item.people?.map((person) => person.name).join(', ') ?? null}
+      />
+    </div>
+  )
+})
