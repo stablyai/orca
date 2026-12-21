@@ -143,6 +143,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   /** The Claude account this chat runs under whatever the host selection is: a saved account's id
    *  or `system`, written once at its first start. Absent: it follows the selection. */
   claudeAccount?: string
+  /** That account's login (claudeAccountLoginKey), to find it again under a new id. */
+  claudeAccountLogin?: string
   /** Initial launch directory in host path syntax. Floating sessions resume here; worktree/folder IDs resolve their durable location. */
   launchDirectory?: string
   /** Provider options the user chose, replayed whenever a new owner starts the session. */
@@ -189,6 +191,7 @@ export const MAX_AGENT_SESSION_DEATH_DETAIL_CHARS = MAX_ID_LENGTH
 const MAX_LAUNCH_ENV_ENTRIES = 256
 const MAX_LAUNCH_ENV_VALUE_LENGTH = 65_536
 
+const isOptionalId = (v: unknown) => v === undefined || isBoundedString(v, MAX_ID_LENGTH)
 const isBoundedString = (value: unknown, max: number): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= max
 
@@ -330,10 +333,8 @@ export function isPersistedAgentSessionObservationRecord(
     isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
     (record.launchDirectory === undefined ||
       isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
-    (record.claudeAccount === undefined || isBoundedString(record.claudeAccount, MAX_ID_LENGTH)) &&
+    [record.claudeAccount, record.claudeAccountLogin, record.permissionMode].every(isOptionalId) &&
     (record.options === undefined || isAgentSessionOptions(record.options)) &&
-    (record.permissionMode === undefined ||
-      isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
     isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
     (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
     (record.providerContextBoundary === undefined ||

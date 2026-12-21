@@ -5,14 +5,32 @@ export type ClaudeAccountPin = { accountId: string | null }
 /** Stored in place of a saved account's id to choose the System default. */
 export const CLAUDE_CHAT_ACCOUNT_SYSTEM = 'system'
 
-/** What a chat stores as its account: its own once it has started, else its project's default.
- *  A started chat without one keeps following the host selection, as it always did. */
+type Login = { email: string; organizationUuid?: string | null }
+
+/** Names a Claude login across Orca account ids: removing and adding an account allocates a new id. */
+export function claudeAccountLoginKey(login: Login): string {
+  return `${login.organizationUuid ?? ''}:${login.email.trim().toLowerCase()}`
+}
+
+/** The account a chat runs under: its own once it has started, else its project's default.
+ *  A started chat without one keeps following the host selection, as it always did. Its own
+ *  account, once removed, is found again by its login when that login was saved again. */
 export function claudeChatAccountChoice(chat: {
   account?: string
+  login?: string
   started: boolean
   projectDefault?: string
+  saved?: readonly ({ id: string } & Login)[]
 }): string | undefined {
-  return chat.account ?? (chat.started ? undefined : chat.projectDefault)
+  const { account, login, saved = [] } = chat
+  if (account === undefined) {
+    return chat.started ? undefined : chat.projectDefault
+  }
+  if (!login || account === CLAUDE_CHAT_ACCOUNT_SYSTEM || saved.some((a) => a.id === account)) {
+    return account
+  }
+  const again = saved.filter((a) => claudeAccountLoginKey(a) === login)
+  return again.length === 1 ? again[0].id : account
 }
 
 export function claudeAccountPinFromStored(

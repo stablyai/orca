@@ -86,7 +86,7 @@ export type AgentSessionRecordCommand =
       now: number
     }
   | { kind: 'launch-directory'; launchDirectory: string; now: number }
-  | { kind: 'claude-account'; claudeAccount: string; now: number }
+  | { kind: 'claude-account'; claudeAccount: string; claudeAccountLogin?: string; now: number }
   | { kind: 'options'; args: AgentSessionOptionsReplacement }
   | { kind: 'pick-option'; args: AgentSessionOptionPick }
   | { kind: 'ran-options'; args: AgentSessionRanOptions }
@@ -182,7 +182,7 @@ export function applyAgentSessionRecordCommand(
       next = pinAgentSessionRecordLaunchDirectory(record, command.launchDirectory, command.now)
       break
     case 'claude-account':
-      next = pinAgentSessionRecordClaudeAccount(record, command.claudeAccount, command.now)
+      next = pinAgentSessionRecordClaudeAccount(record, command, command.now)
       break
     case 'options':
       next = replaceAgentSessionRecordOptions(record, command.args)

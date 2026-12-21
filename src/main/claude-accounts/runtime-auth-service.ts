@@ -12,7 +12,7 @@ import { ClaudeWslProfileRouter } from './profiles/wsl/claude-profile-wsl-router
 import {
   installClaudeObservedConfigDirs,
   installClaudeProfileRouter,
-  installClaudeProjectAccounts,
+  installClaudeChatAccountSettings,
   installClaudeWslProfileRouter
 } from './profiles/routing/claude-profile-installed-router'
 import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-config-dirs'
@@ -35,7 +35,7 @@ export class ClaudeRuntimeAuthService {
     const args = { getSettings: () => store.getSettings(), dataRoot: this.dataRoot }
     this.router = new ClaudeProfileRouter(args)
     installClaudeProfileRouter(this.router)
-    installClaudeProjectAccounts(() => store.getSettings().claudeAccountByProject)
+    installClaudeChatAccountSettings(() => store.getSettings())
     installClaudeObservedConfigDirs(
       new ClaudeObservedConfigDirs(join(this.dataRoot, 'claude-observed-config-dirs.json'), () =>
         store.getSettings()

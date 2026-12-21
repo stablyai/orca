@@ -1,5 +1,5 @@
 import { claudeBotSessionOptions } from './claude-bot-session-options'
-import { bindClaudeChatAccount } from './claude-chat-account-pin'
+import { bindClaudeChatAccount, claudeChatAccountPin } from './claude-chat-account-pin'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
@@ -124,7 +124,7 @@ export function claudeStructuredLaunchPart(
     const keptAccountHome = keptClaudeAgentAccountHome(record)
     const accountHome = keptAccountHome ?? requireLegacyAgentSessionAccountHome(record.accountHome)
     const router = getClaudeProfileRouter()
-    const pin = await bindClaudeChatAccount(record)
+    const pin = claudeChatAccountPin(record)
     const active = activeProviderContext(record)
     const head = active.head?.handle ?? null
     if (
@@ -261,6 +261,7 @@ export function claudeStructuredLaunchPart(
         claudeConfigDir: launchHome
       })
     }
+    await bindClaudeChatAccount(record, pin)
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
     const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools
     // The host list's servers the launch account's own Claude config doesn't already name.

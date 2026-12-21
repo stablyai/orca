@@ -1,4 +1,6 @@
 import {
+  CLAUDE_CHAT_ACCOUNT_SYSTEM,
+  claudeAccountLoginKey,
   claudeAccountPinFromStored,
   claudeChatAccountChoice,
   type ClaudeAccountPin
@@ -11,6 +13,7 @@ import {
 import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
 import {
   claudeProjectAccount,
+  claudeSavedHostAccounts,
   getClaudeProfileRouter
 } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeRoutedHomeAsync } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
@@ -20,10 +23,16 @@ import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
 
 type ChatAccountRecord = Pick<
   AgentSessionRecord,
-  'provider' | 'location' | 'claudeAccount' | 'providerHandleChain'
+  | 'provider'
+  | 'location'
+  | 'claudeAccount'
+  | 'claudeAccountLogin'
+  | 'providerHandleChain'
+  | 'providerContextBoundary'
+  | 'forkedFrom'
 >
 
-/** What a Claude chat on this desktop stores as its account: its own, or before it starts its
+/** The account a Claude chat on this desktop runs under: its own, or before it starts its
  *  project's default. Absent: it follows the selection. */
 export function claudeChatAccount(record: ChatAccountRecord): string | undefined {
   const router = getClaudeProfileRouter()
@@ -31,10 +40,20 @@ export function claudeChatAccount(record: ChatAccountRecord): string | undefined
   if (!router || record.provider !== 'claude' || !isNativeLocalLocation(record.location)) {
     return undefined
   }
+  // A fork runs on its source's account until its own first start saves it.
+  const source = record.claudeAccount === undefined && record.forkedFrom
+  const own =
+    (source && getStructuredAgentSessionHost()?.deps.store.getRecord(source.sessionId)) || record
   return claudeChatAccountChoice({
-    account: record.claudeAccount,
-    started: record.providerHandleChain.length > 0,
-    projectDefault: claudeProjectAccount(getRepoIdFromWorktreeId(record.location.workspaceId))
+    account: own.claudeAccount,
+    login: own.claudeAccountLogin,
+    // A cleared chat has no handle yet is not new, and a fork never takes the project default.
+    started:
+      record.providerHandleChain.length > 0 ||
+      record.providerContextBoundary !== undefined ||
+      record.forkedFrom !== undefined,
+    projectDefault: claudeProjectAccount(getRepoIdFromWorktreeId(record.location.workspaceId)),
+    saved: claudeSavedHostAccounts()
   })
 }
 
@@ -42,24 +61,23 @@ export function claudeChatAccountPin(record: ChatAccountRecord): ClaudeAccountPi
   return claudeAccountPinFromStored(claudeChatAccount(record))
 }
 
-/** The account this start runs under, saved on the chat first: once it has started, nothing but
- *  its own record names its account, so a later start can never fall back to the selection. */
+/** Saves the account a first start is about to run under: once a chat has started, nothing but
+ *  its own record names its account, so a later start can never fall back to the selection.
+ *  Called once the launch is prepared, so a start that failed earlier binds nothing. */
 export async function bindClaudeChatAccount(
-  record: ChatAccountRecord & Pick<AgentSessionRecord, 'sessionId'>
-): Promise<ClaudeAccountPin | undefined> {
-  const account = claudeChatAccount(record)
-  const pin = claudeAccountPinFromStored(account)
-  if (account && pin && record.claudeAccount === undefined) {
-    // Refuses a removed account before the chat is bound to it.
-    getClaudeProfileRouter()?.selectedProfile(pin)
-    const store = getStructuredAgentSessionHost()?.deps.store
-    await store?.updateRecord(record.sessionId, {
-      kind: 'claude-account',
-      claudeAccount: account,
-      now: Date.now()
-    })
+  record: Pick<AgentSessionRecord, 'sessionId' | 'claudeAccount'>,
+  pin: ClaudeAccountPin | undefined
+): Promise<void> {
+  if (!pin || record.claudeAccount !== undefined) {
+    return
   }
-  return pin
+  const saved = claudeSavedHostAccounts().find((account) => account.id === pin.accountId)
+  await getStructuredAgentSessionHost()?.deps.store.updateRecord(record.sessionId, {
+    kind: 'claude-account',
+    claudeAccount: pin.accountId ?? CLAUDE_CHAT_ACCOUNT_SYSTEM,
+    ...(saved ? { claudeAccountLogin: claudeAccountLoginKey(saved) } : {}),
+    now: Date.now()
+  })
 }
 
 /** The home a chat bound to an account launches under; null for one following the selection. */

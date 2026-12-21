@@ -153,13 +153,7 @@ export function createHostAutomaticSwitchAdapters(
               })
           }
         : {}),
-      switch: async (unfiltered) => {
-        // A chat bound to its own Claude account never moves the host selection when it hits a limit.
-        const cuts = unfiltered.cuts.filter((cut) => !(cut.record && claudeChatAccount(cut.record)))
-        if (cuts.length === 0) {
-          return
-        }
-        const input = { ...unfiltered, cuts }
+      switch: async (input) => {
         if (inFlightSwitch) {
           await withTimeoutResult(inFlightSwitch, 15_000)
           return
@@ -183,7 +177,12 @@ export function createHostAutomaticSwitchAdapters(
             import('../lifecycle/structured-session-recovery-options')
           ])
           return await switchAccountAfterLimit(
-            { ...input, provider },
+            {
+              ...input,
+              provider,
+              // A chat bound to its own Claude account never moves the host selection at a limit.
+              stays: (cut) => Boolean(cut.record && claudeChatAccount(cut.record))
+            },
             {
               lane: MANAGED_ACCOUNT_LANES[provider],
               settings: deps.settings,
