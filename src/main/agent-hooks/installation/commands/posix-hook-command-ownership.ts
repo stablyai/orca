@@ -1,5 +1,9 @@
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
-import { isOrcaPosixCondition, unquoteSinglePosixToken } from './posix-condition-clauses'
+import {
+  isExactUnmarkedCodexPosixWrapper,
+  isOrcaPosixCondition,
+  unquoteSinglePosixToken
+} from './posix-condition-clauses'
 import { POSIX_HOOK_ASYNC_FLAG } from './posix-hook-command'
 import { WINDOWS_GIT_BASH_RUNTIME_HOME_UNSAFE } from './runtime-home-hook-command'
 import { HOOK_PARENT_CAPTURE } from '../scripts/hook-process-capture'
@@ -200,14 +204,6 @@ function stripLeadingPosixWrapperPrefixes(command: string, ctx: ManagedPathOwner
     }
     return { rest, hasPaneExit, paneExitReply: undefined, nonRuntimeHomeOnly: true }
   }
-  if (ctx.agentName === 'codex' && rest.startsWith(CODEX_SILENT_PANE_EXIT_PREFIX)) {
-    return {
-      rest: rest.slice(CODEX_SILENT_PANE_EXIT_PREFIX.length),
-      hasPaneExit: true,
-      paneExitReply: undefined,
-      nonRuntimeHomeOnly: true
-    }
-  }
   if (rest.startsWith(HOOK_PARENT_CAPTURE)) {
     rest = rest.slice(HOOK_PARENT_CAPTURE.length)
     const hasPaneExit = rest.startsWith(ALIAS_SILENT_PANE_EXIT_PREFIX)
@@ -258,6 +254,9 @@ export function isManagedPosixWrapperCommand(
       return false
     }
     rest = unwrapped.trim()
+  }
+  if (ctx.agentName === 'codex' && rest.startsWith(CODEX_SILENT_PANE_EXIT_PREFIX)) {
+    return isExactUnmarkedCodexPosixWrapper(rest.slice(CODEX_SILENT_PANE_EXIT_PREFIX.length), ctx)
   }
   const stripped = stripLeadingPosixWrapperPrefixes(rest, ctx)
   if (!stripped) {

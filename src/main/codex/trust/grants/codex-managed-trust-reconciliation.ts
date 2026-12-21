@@ -86,6 +86,8 @@ type CodexManagedHookTrustOwnershipOptions = {
   /** Primary hooks.json path first, followed by equivalent trust-key spellings. */
   sourcePaths: readonly [string, ...string[]]
   command: string
+  /** Exact prior managed commands still recognized during post-upgrade opt-out cleanup. */
+  legacyCommands?: readonly string[]
   managedEventLabels: ReadonlySet<CodexEventLabel>
   timeoutSec: number
   /** Explicit native homes resolve their parent before hook discovery. */
@@ -104,6 +106,7 @@ function getCodexManagedHookTrustEntryKeys(
     ? getCodexExplicitHomeHookSourcePath(sourcePath)
     : normalizeCodexHookSourcePath(sourcePath)
   const aliasSourcePaths = aliases.map(normalizeCodexHookSourcePath)
+  const candidateCommands = [options.command, ...(options.legacyCommands ?? [])]
   const ownedKeys: string[] = []
   for (const [key, state] of existingEntries) {
     const parts = parseTrustKey(key)
@@ -116,28 +119,29 @@ function getCodexManagedHookTrustEntryKeys(
     if (!isAlias && !codexHookSourcePathsEqual(parts.sourcePath, expectedSourcePath)) {
       continue
     }
-    const expectedEntry: CodexTrustEntry = {
-      sourcePath: expectedSourcePath,
-      eventLabel: parts.eventLabel,
-      groupIndex: parts.groupIndex,
-      handlerIndex: parts.handlerIndex,
-      command: options.command,
-      timeoutSec: options.timeoutSec,
-      statusMessage: getCodexManagedHookStatusMessage(options.command)
-    }
-    const recognizedHashes = new Set([
-      computeTrustedHash(expectedEntry),
-      computeTrustedHash({ ...expectedEntry, timeoutSec: undefined })
-    ])
-    addLedgerRecognizedHashes(recognizedHashes, [ledgerHome], key, expectedEntry)
-    if (isAlias) {
-      // The ledger records grants under the primary path spelling only.
-      addLedgerRecognizedHashes(
-        recognizedHashes,
-        [ledgerHome],
-        computeTrustKey(expectedEntry),
-        expectedEntry
-      )
+    const recognizedHashes = new Set<string>()
+    for (const command of candidateCommands) {
+      const expectedEntry: CodexTrustEntry = {
+        sourcePath: expectedSourcePath,
+        eventLabel: parts.eventLabel,
+        groupIndex: parts.groupIndex,
+        handlerIndex: parts.handlerIndex,
+        command,
+        timeoutSec: options.timeoutSec,
+        statusMessage: getCodexManagedHookStatusMessage(command)
+      }
+      recognizedHashes.add(computeTrustedHash(expectedEntry))
+      recognizedHashes.add(computeTrustedHash({ ...expectedEntry, timeoutSec: undefined }))
+      addLedgerRecognizedHashes(recognizedHashes, [ledgerHome], key, expectedEntry)
+      if (isAlias) {
+        // The ledger records grants under the primary path spelling only.
+        addLedgerRecognizedHashes(
+          recognizedHashes,
+          [ledgerHome],
+          computeTrustKey(expectedEntry),
+          expectedEntry
+        )
+      }
     }
     for (const hashes of options.codexHashes ?? []) {
       const codexHash = hashes[parts.eventLabel]
@@ -172,7 +176,7 @@ export function removeStaleWslCodexManagedHookTrustEntries(options: {
   desiredEntries: readonly CodexTrustEntry[]
   managedEventLabels: ReadonlySet<CodexEventLabel>
   timeoutSec: number
-  buildManagedCommand: (linuxRuntimeHome: string) => string
+  buildManagedCommands: (linuxRuntimeHome: string) => readonly string[]
   priorLedgerHomes?: readonly CodexTrustGrantLedgerHome[]
 }): void {
   const desiredKeys = new Set(
@@ -196,21 +200,21 @@ export function removeStaleWslCodexManagedHookTrustEntries(options: {
       continue
     }
     const linuxRuntimeHome = parts.sourcePath.slice(0, -'/hooks.json'.length)
-    const command = options.buildManagedCommand(linuxRuntimeHome)
-    const expectedEntry: CodexTrustEntry = {
-      sourcePath: parts.sourcePath,
-      eventLabel: parts.eventLabel,
-      groupIndex: parts.groupIndex,
-      handlerIndex: parts.handlerIndex,
-      command,
-      timeoutSec: options.timeoutSec,
-      statusMessage: getCodexManagedHookStatusMessage(command)
+    const recognizedHashes = new Set<string>()
+    for (const command of options.buildManagedCommands(linuxRuntimeHome)) {
+      const expectedEntry: CodexTrustEntry = {
+        sourcePath: parts.sourcePath,
+        eventLabel: parts.eventLabel,
+        groupIndex: parts.groupIndex,
+        handlerIndex: parts.handlerIndex,
+        command,
+        timeoutSec: options.timeoutSec,
+        statusMessage: getCodexManagedHookStatusMessage(command)
+      }
+      recognizedHashes.add(computeTrustedHash(expectedEntry))
+      recognizedHashes.add(computeTrustedHash({ ...expectedEntry, timeoutSec: undefined }))
+      addLedgerRecognizedHashes(recognizedHashes, ledgerHomes, key, expectedEntry)
     }
-    const recognizedHashes = new Set([
-      computeTrustedHash(expectedEntry),
-      computeTrustedHash({ ...expectedEntry, timeoutSec: undefined })
-    ])
-    addLedgerRecognizedHashes(recognizedHashes, ledgerHomes, key, expectedEntry)
     if (state.trustedHash && recognizedHashes.has(state.trustedHash)) {
       ownedKeys.push(key)
     }

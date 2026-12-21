@@ -21,10 +21,15 @@ import {
   CODEX_MANAGED_EVENT_LABELS,
   getCodexConfigTomlPath,
   getManagedScriptPath,
+  getReadablePosixHookCommands,
   getSystemCodexConfigTomlPath,
+  wrapLegacyReadablePosixHookCommand,
   wrapReadablePosixHookCommand
 } from '../../hooks/definitions/codex-hook-definition'
-import { buildCodexHookCommand as getManagedCommand } from '../../hooks/definitions/codex-hook-command-form'
+import {
+  buildCodexHookCommand as getManagedCommand,
+  getPreviousCodexHookCommands
+} from '../../hooks/definitions/codex-hook-command-form'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
   removeCodexManagedHookTrustEntries,
@@ -125,6 +130,7 @@ export function removeSystemManagedHookTrustEntries(
     runtimeHomePath: systemHomePath,
     sourcePaths,
     command: getManagedCommand(getManagedScriptPath()),
+    legacyCommands: getPreviousCodexHookCommands(),
     managedEventLabels: CODEX_MANAGED_EVENT_LABELS,
     timeoutSec: MANAGED_HOOK_TIMEOUT_SECONDS
   })
@@ -143,6 +149,7 @@ export function removeRuntimeManagedHookTrustEntries(
       runtimeHomePath,
       sourcePaths: [configPath],
       command: getManagedCommand(getManagedScriptPath()),
+      legacyCommands: getPreviousCodexHookCommands(),
       managedEventLabels: CODEX_MANAGED_EVENT_LABELS,
       timeoutSec: MANAGED_HOOK_TIMEOUT_SECONDS,
       sourceUsesExplicitCodexHome: true
@@ -162,6 +169,7 @@ export function removeWslRuntimeManagedHookTrustEntries(
       runtimeHomePath: pathWin32.dirname(plan.tomlPath),
       sourcePaths: [plan.trustConfigPath],
       command: wrapReadablePosixHookCommand(plan.commandScriptPath),
+      legacyCommands: [wrapLegacyReadablePosixHookCommand(plan.commandScriptPath)],
       managedEventLabels: CODEX_MANAGED_EVENT_LABELS,
       timeoutSec: MANAGED_HOOK_TIMEOUT_SECONDS
     })
@@ -182,8 +190,8 @@ export function removeStaleWslRuntimeManagedHookTrustEntries(
     desiredEntries,
     managedEventLabels: CODEX_MANAGED_EVENT_LABELS,
     timeoutSec: MANAGED_HOOK_TIMEOUT_SECONDS,
-    buildManagedCommand: (linuxRuntimeHome) =>
-      wrapReadablePosixHookCommand(`${linuxRuntimeHome}/.orca/agent-hooks/codex-hook.sh`),
+    buildManagedCommands: (linuxRuntimeHome) =>
+      getReadablePosixHookCommands(`${linuxRuntimeHome}/.orca/agent-hooks/codex-hook.sh`),
     priorLedgerHomes
   })
 }

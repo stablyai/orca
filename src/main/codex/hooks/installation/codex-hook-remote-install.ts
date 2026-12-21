@@ -28,6 +28,16 @@ import {
 } from '../definitions/codex-hook-definition'
 import { getManagedScript } from '../definitions/codex-hook-script'
 
+// Codex does not restore ORCA_AGENT_PANE, so both remote wrappers require ORCA_PANE_KEY.
+export function buildCodexRemoteHookCommand(
+  remoteScriptPath: string,
+  redirectedCodexHome = false
+): string {
+  return redirectedCodexHome
+    ? wrapReadablePosixHookCommand(remoteScriptPath)
+    : wrapPosixHookCommand(remoteScriptPath, {}, { acceptScrubSafeAlias: false })
+}
+
 export async function installCodexHooksRemote(
   sftp: SFTPWrapper,
   remoteHome: string,
@@ -54,9 +64,7 @@ export async function installCodexHooksRemote(
       }
     }
 
-    const command = redirectedCodexHome
-      ? wrapReadablePosixHookCommand(remoteScriptPath)
-      : wrapPosixHookCommand(remoteScriptPath)
+    const command = buildCodexRemoteHookCommand(remoteScriptPath, Boolean(redirectedCodexHome))
     const nextHooks = { ...config.hooks }
     const managedEvents = new Set<string>(CODEX_EVENTS)
     const isManagedCommand = createManagedCommandMatcher('codex-hook.sh')

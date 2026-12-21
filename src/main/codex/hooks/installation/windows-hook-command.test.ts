@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { createServer } from 'node:http'
 import { runProcess } from '@orca/process-host'
@@ -32,6 +32,9 @@ describe.skipIf(process.platform !== 'win32')('Codex hook delivery through Power
     'delivers all eight events exactly once from a Unicode profile through %s',
     async (shell) => {
       const root = mkdtempSync(join(tmpdir(), 'orca-codex-cjk-'))
+      if (realpathSync(root) === realpathSync(homedir())) {
+        throw new Error('Refusing to use real home directory')
+      }
       const home = join(root, "测试 사용자 O'Brien")
       mkdirSync(home)
       const scriptPath = join(home, 'codex-hook.cmd')
@@ -39,6 +42,7 @@ describe.skipIf(process.platform !== 'win32')('Codex hook delivery through Power
       const endpointDirectory = join(home, 'endpoint %ORCA_HOOK_TEST_PATH% !')
       mkdirSync(endpointDirectory)
       const endpointPath = join(endpointDirectory, 'endpoint.cmd')
+      const endpointMarker = join(root, 'endpoint-loaded.marker')
       const posts: URLSearchParams[] = []
       const tokens: unknown[] = []
       const server = createServer((req, res) => {
@@ -57,12 +61,16 @@ describe.skipIf(process.platform !== 'win32')('Codex hook delivery through Power
       }
       writeFileSync(
         endpointPath,
-        `@echo off\r\nset ORCA_AGENT_HOOK_PORT=${address.port}\r\nset ORCA_AGENT_HOOK_TOKEN=unicode-test-token\r\n`
+        `@echo off\r\n>"${endpointMarker}" echo loaded\r\nset ORCA_AGENT_HOOK_PORT=${address.port}\r\nset ORCA_AGENT_HOOK_TOKEN=unicode-test-token\r\n`
       )
       const env = {
         ...Object.fromEntries(
           Object.entries(process.env).filter(([key]) => !key.startsWith('ORCA_'))
         ),
+        HOME: home,
+        USERPROFILE: home,
+        CODEX_HOME: join(home, '.codex'),
+        CLAUDE_CONFIG_DIR: join(home, '.claude'),
         ORCA_BACKGROUND_LAUNCH: '1',
         ORCA_AGENT_HOOK_PORT: '1',
         ORCA_AGENT_HOOK_TOKEN: 'stale-token',
@@ -96,6 +104,7 @@ describe.skipIf(process.platform !== 'win32')('Codex hook delivery through Power
         )
         const outsideResult = await invoke(getManagedCommand(scriptPath), payloads[0], outsideEnv)
         expect(outsideResult).toMatchObject({ code: 0, stdout: '', stderr: '', timedOut: false })
+        expect(existsSync(endpointMarker)).toBe(false)
         expect(posts).toHaveLength(0)
 
         for (let offset = 0; offset < payloads.length; offset += 4) {
@@ -108,6 +117,7 @@ describe.skipIf(process.platform !== 'win32')('Codex hook delivery through Power
             expect(result).toMatchObject({ code: 0, stdout: '', stderr: '', timedOut: false })
           }
         }
+        expect(existsSync(endpointMarker)).toBe(true)
         expect(posts).toHaveLength(CODEX_EVENTS.length)
         expect(tokens).toEqual(CODEX_EVENTS.map(() => 'unicode-test-token'))
         expect(posts.map((post) => post.get('payload')).sort()).toEqual([...payloads].sort())

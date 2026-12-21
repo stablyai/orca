@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runProcess, runProcessSync } from '@orca/process-host'
 import {
@@ -27,16 +27,34 @@ import {
   wrapReadablePosixHookCommand
 } from './codex-hook-definition'
 import { getManagedScript } from './codex-hook-script'
-import { wrapPosixHookCommand } from '../../../agent-hooks/installation/commands/posix-hook-command'
+import { buildCodexRemoteHookCommand } from '../installation/codex-hook-remote-install'
+import { buildWindowsHookEnvironmentGuardLines } from '../../../agent-hooks/installation/scripts/hook-stdin-contract'
 
 const EXPECTED_POSIX_FORM_3 =
   ': orca-agent-hook-form=3; [ -n "${ORCA_PANE_KEY-}" ] || exit 0; if [ -n "${ORCA_AGENT_HOOK_ROOT-}" ] && [ -f "${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh" ]; then /bin/sh "${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh" || :; elif [ -z "${ORCA_AGENT_HOOK_ROOT-}" ] && [ -n "${ORCA_AGENT_HOOK_PORT-}" ] && [ -f "${HOME-}/.orca/agent-hooks/codex-hook.sh" ]; then /bin/sh "${HOME-}/.orca/agent-hooks/codex-hook.sh" || :; else { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'
 
-function assertNotRealHome(targetPath: string, label: string): string {
-  const realHome = realpathSync(homedir())
+const TMP_DIR_PREFIX = 'orca-codex-hook-form-'
+
+function getRealHomePaths(): Set<string> {
+  const homes = new Set<string>([realpathSync(homedir())])
+  for (const key of ['HOME', 'USERPROFILE'] as const) {
+    const val = process.env[key]
+    if (val && existsSync(val)) {
+      homes.add(realpathSync(val))
+    }
+  }
+  return homes
+}
+
+function assertSafeTempDir(targetPath: string, label: string): string {
   const resolved = realpathSync(targetPath)
-  if (resolved === realHome) {
+  if (getRealHomePaths().has(resolved)) {
     throw new Error(`Refusing to touch real home directory via ${label}`)
+  }
+  const tmpRoot = realpathSync(tmpdir())
+  const expectedPrefix = `${tmpRoot}${tmpRoot.endsWith(sep) ? '' : sep}${TMP_DIR_PREFIX}`
+  if (!resolved.startsWith(expectedPrefix)) {
+    throw new Error(`Refusing to use non-temp path via ${label}: ${resolved}`)
   }
   return resolved
 }
@@ -45,8 +63,8 @@ function buildIsolatedEnv(
   privateHome: string,
   overrides: Record<string, string | undefined> = {}
 ): Record<string, string> {
-  const realHome = realpathSync(homedir())
-  const resolvedPrivate = assertNotRealHome(privateHome, 'privateHome')
+  const realHomes = getRealHomePaths()
+  const resolvedPrivate = assertSafeTempDir(privateHome, 'privateHome')
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && !key.startsWith('ORCA_') && key !== 'TMUX' && key !== 'TMUX_PANE') {
@@ -66,7 +84,7 @@ function buildIsolatedEnv(
   }
   for (const key of ['HOME', 'USERPROFILE', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR'] as const) {
     const val = env[key]
-    if (val && existsSync(val) && realpathSync(val) === realHome) {
+    if (val && existsSync(val) && realHomes.has(realpathSync(val))) {
       throw new Error(`Refusing to run hook test with ${key} resolving to real home`)
     }
   }
@@ -107,7 +125,7 @@ function runShWithHeldOpenStdin(
 }
 
 describe('Codex hook command form 3, wrappers, and scripts', () => {
-  it('freezes form 3 POSIX bytes, keeps Windows command bytes stable, and preserves statusMessage and hashes', () => {
+  it('freezes form 3 POSIX bytes, key-only SSH/WSL wrappers, Windows command bytes, statusMessage, and hashes', () => {
     expect(CODEX_HOOK_COMMAND_FORM).toBe(3)
 
     const posixCmd = buildCodexHookCommand('/Users/dev/.orca/agent-hooks/codex-hook.sh', 'darwin')
@@ -138,13 +156,19 @@ describe('Codex hook command form 3, wrappers, and scripts', () => {
     expect(codexHookCommandCarriesStatusMessage(winBare)).toBe(false)
     expect(codexHookCommandCarriesStatusMessage(winComplex)).toBe(false)
 
-    const readable = wrapReadablePosixHookCommand(
-      "/home/dev/o'brien/.orca/agent-hooks/codex-hook.sh"
-    )
+    const quotedPath = "/home/dev/o'brien/.orca/agent-hooks/codex-hook.sh"
+    const readable = wrapReadablePosixHookCommand(quotedPath)
     expect(readable).toBe(
       `[ -n "\${ORCA_PANE_KEY-}" ] || exit 0; if [ -f '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ] && [ -r '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ]; then /bin/sh '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh'; else { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi`
     )
+    expect(buildCodexRemoteHookCommand(quotedPath, true)).toBe(readable)
+
+    const sshOrdinary = buildCodexRemoteHookCommand(quotedPath, false)
+    expect(sshOrdinary).toBe(
+      `[ -n "\${ORCA_PANE_KEY-}" ] || exit 0; if [ -f '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ] && [ -r '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ] && [ -x '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh' ]; then /bin/sh '/home/dev/o'\\''brien/.orca/agent-hooks/codex-hook.sh'; else { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi`
+    )
     expect(codexHookCommandCarriesStatusMessage(readable)).toBe(false)
+    expect(codexHookCommandCarriesStatusMessage(sshOrdinary)).toBe(false)
 
     // Real and managed homes share the exact same command and statusMessage, so their hashes match.
     const material = getCodexManagedHookInstallMaterial()
@@ -155,29 +179,37 @@ describe('Codex hook command form 3, wrappers, and scripts', () => {
     }
   })
 
-  it('places the pane guard as the first instruction in both Windows .cmd and POSIX .sh scripts', () => {
-    const posixLines = getManagedScript('posix').split('\n')
-    expect(posixLines[0]).toBe('#!/bin/sh')
-    expect(posixLines[1]).toBe('[ -n "${ORCA_PANE_KEY-}" ] || exit 0')
-    expect(posixLines.indexOf('[ -n "${ORCA_PANE_KEY-}" ] || exit 0')).toBeLessThan(
-      posixLines.findIndex((line) => line.startsWith('payload=$('))
-    )
-
+  it('guards Windows codex-hook.cmd once before endpoint load while preserving port/token checks and other callers', () => {
     const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     try {
       const winLines = getManagedScript('local').split('\r\n')
-      expect(winLines[0]).toBe('@echo off')
-      expect(winLines[1]).toBe('if not defined ORCA_PANE_KEY exit /b 0')
-      expect(winLines[2]).toBe('setlocal DisableDelayedExpansion')
-      expect(winLines.indexOf('if not defined ORCA_PANE_KEY exit /b 0')).toBeLessThan(
-        winLines.findIndex((line) => line.includes('ORCA_AGENT_HOOK_ENDPOINT'))
+      const earlyPaneIdx = winLines.indexOf('if not defined ORCA_PANE_KEY exit /b 0')
+      const endpointIdx = winLines.findIndex((line) => line.includes('ORCA_AGENT_HOOK_ENDPOINT'))
+      const portGuardIdx = winLines.indexOf('if "%ORCA_AGENT_HOOK_PORT%"=="" exit /b 0')
+      const tokenGuardIdx = winLines.indexOf('if "%ORCA_AGENT_HOOK_TOKEN%"=="" exit /b 0')
+      const paneGuardLines = winLines.filter(
+        (line) => line.includes('ORCA_PANE_KEY') && line.includes('exit /b 0')
       )
+
+      expect(winLines[0]).toBe('@echo off')
+      expect(earlyPaneIdx).toBe(1)
+      expect(earlyPaneIdx).toBeLessThan(endpointIdx)
+      expect(paneGuardLines).toEqual(['if not defined ORCA_PANE_KEY exit /b 0'])
+      expect(portGuardIdx).toBeGreaterThan(endpointIdx)
+      expect(tokenGuardIdx).toBeGreaterThan(endpointIdx)
     } finally {
       if (hostPlatform) {
         Object.defineProperty(process, 'platform', hostPlatform)
       }
     }
+
+    // Other callers using the full environment guard still keep all three checks.
+    expect(buildWindowsHookEnvironmentGuardLines()).toEqual([
+      'if "%ORCA_AGENT_HOOK_PORT%"=="" exit /b 0',
+      'if "%ORCA_AGENT_HOOK_TOKEN%"=="" exit /b 0',
+      'if "%ORCA_PANE_KEY%"=="" exit /b 0'
+    ])
   })
 
   describe.skipIf(process.platform === 'win32')('POSIX execution outside and inside Orca', () => {
@@ -187,7 +219,7 @@ describe('Codex hook command form 3, wrappers, and scripts', () => {
     let requests: { token: string | string[] | undefined; body: string }[]
 
     beforeEach(async () => {
-      tmpDir = mkdtempSync(join(tmpdir(), 'orca-codex-hook-form-'))
+      tmpDir = mkdtempSync(join(tmpdir(), TMP_DIR_PREFIX))
       requests = []
       server = createServer((req, res) => {
         const chunks: Buffer[] = []
@@ -211,70 +243,76 @@ describe('Codex hook command form 3, wrappers, and scripts', () => {
     afterEach(async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()))
       if (tmpDir && existsSync(tmpDir)) {
-        const safeTmp = assertNotRealHome(tmpDir, 'tmpDir')
+        const safeTmp = assertSafeTempDir(tmpDir, 'tmpDir')
         rmSync(safeTmp, { recursive: true, force: true })
       }
     })
 
-    it('exits immediately without reading stdin or invoking scripts outside Orca across form 3, WSL/SSH readable, and SSH ordinary commands', async () => {
+    it('exits immediately outside Orca (including alias-only on present and missing targets) and preserves in-pane execution across form 3, readable WSL/SSH, and ordinary SSH', async () => {
       const rootDir = join(tmpDir, 'hook-root')
       const rootScriptDir = join(rootDir, 'agent-hooks')
       const sharedScriptDir = join(tmpDir, '.orca', 'agent-hooks')
       mkdirSync(rootScriptDir, { recursive: true })
       mkdirSync(sharedScriptDir, { recursive: true })
       const markerFile = join(tmpDir, 'invoked.marker')
-      const scriptBody = `#!/bin/sh\nprintf 'ran' > "${markerFile}"\nexit 9\n`
+      const outsideScriptBody = `#!/bin/sh\nprintf 'ran' > "${markerFile}"\nexit 9\n`
       const rootScript = join(rootScriptDir, 'codex-hook.sh')
       const sharedScript = join(sharedScriptDir, 'codex-hook.sh')
-      writeFileSync(rootScript, scriptBody, { mode: 0o755 })
-      writeFileSync(sharedScript, scriptBody, { mode: 0o755 })
+      const missingScript = join(tmpDir, 'absent', 'codex-hook.sh')
+      writeFileSync(rootScript, outsideScriptBody, { mode: 0o755 })
+      writeFileSync(sharedScript, outsideScriptBody, { mode: 0o755 })
 
-      const commands = [
-        buildCodexHookCommand(sharedScript, 'linux'),
+      const form3 = buildCodexHookCommand(sharedScript, 'linux')
+      const presentCommands = [
+        form3,
         wrapReadablePosixHookCommand(sharedScript),
-        wrapPosixHookCommand(sharedScript)
+        buildCodexRemoteHookCommand(sharedScript, false)
+      ]
+      const missingCommands = [
+        form3,
+        wrapReadablePosixHookCommand(missingScript),
+        buildCodexRemoteHookCommand(missingScript, false)
       ]
 
       const outsideCases: Record<string, string | undefined>[] = [
         { ORCA_AGENT_HOOK_ROOT: rootDir, ORCA_AGENT_HOOK_PORT: String(port) },
         { ORCA_PANE_KEY: '', ORCA_AGENT_HOOK_ROOT: rootDir, ORCA_AGENT_HOOK_PORT: String(port) },
-        { HOME: undefined, ORCA_AGENT_HOOK_ROOT: rootDir }
+        {
+          ORCA_AGENT_PANE: 'tab-1:leaf-1',
+          ORCA_AGENT_HOOK_ROOT: rootDir,
+          ORCA_AGENT_HOOK_PORT: String(port)
+        }
       ]
 
-      for (const command of commands) {
+      // Present targets must exit immediately without reading stdin or executing the target script.
+      for (const command of presentCommands) {
         for (const overrides of outsideCases) {
           const result = await runShWithHeldOpenStdin(command, buildIsolatedEnv(tmpDir, overrides))
           expect(result).toEqual({ code: 0, stdout: '', stderr: '' })
         }
       }
-      // Form 3 and readable WSL/SSH wrapper reject scrub-safe alias without ORCA_PANE_KEY.
-      for (const command of commands.slice(0, 2)) {
-        const result = await runShWithHeldOpenStdin(
-          command,
-          buildIsolatedEnv(tmpDir, {
+      // Missing targets must also exit immediately without waiting on held-open stdin (including alias-only).
+      for (const command of missingCommands) {
+        for (const overrides of [
+          { ORCA_AGENT_HOOK_ROOT: join(tmpDir, 'absent-root') },
+          {
             ORCA_AGENT_PANE: 'tab-1:leaf-1',
-            ORCA_AGENT_HOOK_ROOT: rootDir,
-            ORCA_AGENT_HOOK_PORT: String(port)
-          })
-        )
-        expect(result).toEqual({ code: 0, stdout: '', stderr: '' })
+            ORCA_AGENT_HOOK_ROOT: join(tmpDir, 'absent-root')
+          }
+        ]) {
+          const result = await runShWithHeldOpenStdin(command, buildIsolatedEnv(tmpDir, overrides))
+          expect(result).toEqual({ code: 0, stdout: '', stderr: '' })
+        }
       }
       expect(existsSync(markerFile)).toBe(false)
-    })
 
-    it('preserves root selection, shared fallback, in-pane missing-file drain, and readable-only WSL/SSH execution inside Orca', () => {
-      const rootDir = join(tmpDir, 'hook-root')
-      const rootScriptDir = join(rootDir, 'agent-hooks')
-      const sharedScriptDir = join(tmpDir, '.orca', 'agent-hooks')
-      mkdirSync(rootScriptDir, { recursive: true })
-      mkdirSync(sharedScriptDir, { recursive: true })
-      const rootScript = join(rootScriptDir, 'codex-hook.sh')
-      const sharedScript = join(sharedScriptDir, 'codex-hook.sh')
+      // Paired inside-Orca controls prove root, shared, readable-only, executable SSH, and drain paths still work.
+      const nonExecScript = join(tmpDir, 'readable-only.sh')
       writeFileSync(rootScript, '#!/bin/sh\ncat >/dev/null\nprintf root\n', { mode: 0o644 })
-      writeFileSync(sharedScript, '#!/bin/sh\ncat >/dev/null\nprintf shared\n', { mode: 0o444 })
-      chmodSync(sharedScript, 0o444)
+      writeFileSync(sharedScript, '#!/bin/sh\ncat >/dev/null\nprintf shared\n', { mode: 0o755 })
+      writeFileSync(nonExecScript, '#!/bin/sh\ncat >/dev/null\nprintf readable\n', { mode: 0o444 })
+      chmodSync(nonExecScript, 0o444)
 
-      const form3 = buildCodexHookCommand(sharedScript, 'linux')
       const rootRun = runProcessSync({
         program: '/bin/sh',
         args: ['-c', form3],
@@ -300,8 +338,7 @@ describe('Codex hook command form 3, wrappers, and scripts', () => {
       })
       expect(sharedRun).toMatchObject({ code: 0, stdout: 'shared', stderr: '' })
 
-      // In-pane missing script drains stdin and exits 0.
-      const missingRun = runProcessSync({
+      const missingDrainRun = runProcessSync({
         program: '/bin/sh',
         args: ['-c', form3],
         input: 'x'.repeat(200_000),
@@ -311,17 +348,35 @@ describe('Codex hook command form 3, wrappers, and scripts', () => {
         }),
         timeoutMs: 5000
       })
-      expect(missingRun).toMatchObject({ code: 0, stdout: '', stderr: '' })
+      expect(missingDrainRun).toMatchObject({ code: 0, stdout: '', stderr: '' })
 
-      // Readable-only (non-executable) script runs via /bin/sh inside Orca.
       const readableRun = runProcessSync({
         program: '/bin/sh',
-        args: ['-c', wrapReadablePosixHookCommand(sharedScript)],
+        args: ['-c', wrapReadablePosixHookCommand(nonExecScript)],
         input: '{"hook_event_name":"Stop"}',
         env: buildIsolatedEnv(tmpDir, { ORCA_PANE_KEY: 'tab-1:leaf-1' }),
         timeoutMs: 5000
       })
-      expect(readableRun).toMatchObject({ code: 0, stdout: 'shared', stderr: '' })
+      expect(readableRun).toMatchObject({ code: 0, stdout: 'readable', stderr: '' })
+
+      const sshExecRun = runProcessSync({
+        program: '/bin/sh',
+        args: ['-c', buildCodexRemoteHookCommand(sharedScript, false)],
+        input: '{"hook_event_name":"Stop"}',
+        env: buildIsolatedEnv(tmpDir, { ORCA_PANE_KEY: 'tab-1:leaf-1' }),
+        timeoutMs: 5000
+      })
+      expect(sshExecRun).toMatchObject({ code: 0, stdout: 'shared', stderr: '' })
+
+      // Ordinary SSH keeps its executable check: a readable-only target drains instead of executing.
+      const sshNonExecRun = runProcessSync({
+        program: '/bin/sh',
+        args: ['-c', buildCodexRemoteHookCommand(nonExecScript, false)],
+        input: 'x'.repeat(200_000),
+        env: buildIsolatedEnv(tmpDir, { ORCA_PANE_KEY: 'tab-1:leaf-1' }),
+        timeoutMs: 5000
+      })
+      expect(sshNonExecRun).toMatchObject({ code: 0, stdout: '', stderr: '' })
     })
 
     it('guards codex-hook.sh directly before stdin or endpoint reads outside Orca, and delivers with rotated endpoint inside Orca', async () => {
@@ -339,15 +394,25 @@ describe('Codex hook command form 3, wrappers, and scripts', () => {
         'utf-8'
       )
 
-      const outside = await runShWithHeldOpenStdin(
-        `/bin/sh '${scriptPath}'`,
-        buildIsolatedEnv(tmpDir, {
+      for (const overrides of [
+        {
           ORCA_AGENT_HOOK_ENDPOINT: endpointPath,
           ORCA_AGENT_HOOK_PORT: String(port),
           ORCA_AGENT_HOOK_TOKEN: 'stale-token'
-        })
-      )
-      expect(outside).toEqual({ code: 0, stdout: '', stderr: '' })
+        },
+        {
+          ORCA_AGENT_PANE: 'tab-1:leaf-1',
+          ORCA_AGENT_HOOK_ENDPOINT: endpointPath,
+          ORCA_AGENT_HOOK_PORT: String(port),
+          ORCA_AGENT_HOOK_TOKEN: 'stale-token'
+        }
+      ]) {
+        const outside = await runShWithHeldOpenStdin(
+          `/bin/sh '${scriptPath}'`,
+          buildIsolatedEnv(tmpDir, overrides)
+        )
+        expect(outside).toEqual({ code: 0, stdout: '', stderr: '' })
+      }
       expect(existsSync(endpointMarker)).toBe(false)
       expect(requests).toHaveLength(0)
 

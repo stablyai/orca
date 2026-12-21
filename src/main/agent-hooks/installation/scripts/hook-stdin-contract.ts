@@ -240,11 +240,14 @@ export const WINDOWS_HOOK_STDIN_DRAIN_COMMAND = `${WINDOWS_HOOK_STDIN_READER} >n
 export const WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND =
   'set "ORCA_AGENT_HOOK_CURL_CONFIG="\r\nif defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%%ORCA_AGENT_HOOK_ENDPOINT%%" 2>nul'
 
-const WINDOWS_HOOK_ENVIRONMENT_VARS = [
-  'ORCA_AGENT_HOOK_PORT',
-  'ORCA_AGENT_HOOK_TOKEN',
-  ORCA_PANE_ENV
-] as const
+const WINDOWS_HOOK_ENDPOINT_VARS = ['ORCA_AGENT_HOOK_PORT', 'ORCA_AGENT_HOOK_TOKEN'] as const
+
+const WINDOWS_HOOK_ENVIRONMENT_VARS = [...WINDOWS_HOOK_ENDPOINT_VARS, ORCA_PANE_ENV] as const
+
+/** Post-endpoint guard for callers that already checked pane identity at script entry. */
+export function buildWindowsHookEndpointGuardLines(): string[] {
+  return WINDOWS_HOOK_ENDPOINT_VARS.map((name) => `if "%${name}%"=="" exit /b 0`)
+}
 
 // Windows callers may leave stdin open outside Orca: guard first; POSIX must capture first to avoid EPIPE.
 export function buildWindowsHookEnvironmentGuardLines(): string[] {

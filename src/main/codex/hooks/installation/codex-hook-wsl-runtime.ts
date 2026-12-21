@@ -203,13 +203,13 @@ export function refreshWslRuntimeUserHooks(
     }
   }
   writeCodexHooksJson(plan.configPath, nextHooks)
-  removeWslRuntimeManagedHookTrustEntries(plan)
   try {
-    // Mount roots may have changed; cleanup must include earlier source paths.
+    // Mount roots may have changed; clean earlier source paths while the ledger is still present.
     removeStaleWslRuntimeManagedHookTrustEntries(plan.tomlPath, [])
   } catch (error) {
     console.warn('[codex-hook-service] failed to clean stale WSL trust entries', error)
   }
+  removeWslRuntimeManagedHookTrustEntries(plan)
   return {
     agent: 'codex',
     state: 'not_installed',

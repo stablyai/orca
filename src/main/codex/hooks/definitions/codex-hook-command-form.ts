@@ -16,6 +16,13 @@ export function codexHookCommandCarriesStatusMessage(command: string): boolean {
 // Keep literals independent of shared hook constants to freeze these bytes.
 const POSIX_STDIN_DRAIN = '{ command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :'
 
+const POSIX_FORM_2_COMMAND = [
+  ': orca-agent-hook-form=2;',
+  'if [ -n "${ORCA_PANE_KEY-}" ] && [ -n "${ORCA_AGENT_HOOK_ROOT-}" ] && [ -f "${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh" ]; then /bin/sh "${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh" || :;',
+  'elif [ -z "${ORCA_AGENT_HOOK_ROOT-}" ] && [ -n "${ORCA_PANE_KEY-}" ] && [ -n "${ORCA_AGENT_HOOK_PORT-}" ] && [ -f "${HOME-}/.orca/agent-hooks/codex-hook.sh" ]; then /bin/sh "${HOME-}/.orca/agent-hooks/codex-hook.sh" || :;',
+  `else ${POSIX_STDIN_DRAIN}; fi`
+].join(' ')
+
 // These paths run bare under PowerShell 7/5.1 and %COMSPEC% /C; other characters need cmd quoting.
 // Neither Windows spelling carries a form marker: later forms must change the script, not these bytes.
 const WINDOWS_BARE_PATH = /^[A-Za-z0-9_.:/~-]+$/
@@ -75,6 +82,13 @@ export function buildCodexHookCommand(
   env: WindowsDirectoryEnv = process.env
 ): string {
   return platform === 'win32' ? buildWindowsCommand(scriptPath, env) : buildPosixCommand()
+}
+
+/** Exact prior form commands still recognized during immediate post-upgrade opt-out cleanup. */
+export function getPreviousCodexHookCommands(
+  platform: NodeJS.Platform = process.platform
+): readonly string[] {
+  return platform === 'win32' ? [] : [POSIX_FORM_2_COMMAND]
 }
 
 /** Unmarked commands from before the frozen form return 0. */

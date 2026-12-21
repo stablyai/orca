@@ -155,10 +155,18 @@ export function getCodexManagedHookInstallMaterial(): CodexManagedHookInstallMat
   }
 }
 
-export function wrapReadablePosixHookCommand(scriptPath: string): string {
+export function wrapLegacyReadablePosixHookCommand(scriptPath: string): string {
   const quoted = quotePosixShell(scriptPath)
+  return `if [ -f ${quoted} ] && [ -r ${quoted} ]; then /bin/sh ${quoted}; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+}
+
+export function wrapReadablePosixHookCommand(scriptPath: string): string {
   // /bin/sh avoids unreliable WSL/UNC exec bits; exit outside Orca first, drain missing scripts inside Orca.
-  return `${buildPosixPaneEarlyExitCommand()}; if [ -f ${quoted} ] && [ -r ${quoted} ]; then /bin/sh ${quoted}; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+  return `${buildPosixPaneEarlyExitCommand()}; ${wrapLegacyReadablePosixHookCommand(scriptPath)}`
+}
+
+export function getReadablePosixHookCommands(scriptPath: string): readonly [string, string] {
+  return [wrapReadablePosixHookCommand(scriptPath), wrapLegacyReadablePosixHookCommand(scriptPath)]
 }
 
 export function getSystemConfigPath(): string {

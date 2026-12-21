@@ -34,7 +34,12 @@ export function wrapPosixHookCommand(
   scriptPath: string,
   env: Record<string, string> = {},
   // Gate events treat silence as denial, so outside-Orca exits and missing scripts emit the exact neutral reply.
-  options: { fallbackStdout?: string; stdinMayStayOpen?: boolean; captureParent?: boolean } = {}
+  options: {
+    fallbackStdout?: string
+    stdinMayStayOpen?: boolean
+    captureParent?: boolean
+    acceptScrubSafeAlias?: boolean
+  } = {}
 ): string {
   // Keep arbitrary paths literal across shell metacharacters.
   const quoted = quotePosixShell(scriptPath)
@@ -53,7 +58,7 @@ export function wrapPosixHookCommand(
       ? drain
       : `printf '%s\\n' ${quotePosixShell(options.fallbackStdout)}; ${drain}`
   const paneExit = buildPosixPaneEarlyExitCommand({
-    acceptScrubSafeAlias: true,
+    acceptScrubSafeAlias: options.acceptScrubSafeAlias ?? true,
     fallbackStdout: options.fallbackStdout
   })
   const fileGuards = [`[ -f ${quoted} ]`, `[ -r ${quoted} ]`, `[ -x ${quoted} ]`]
