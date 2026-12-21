@@ -208,6 +208,9 @@ public static class OrcaDesktopWin32 {
     private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hwnd);
 
     [DllImport("user32.dll")]
+    private static extern bool AreDpiAwarenessContextsEqual(IntPtr left, IntPtr right);
+
+    [DllImport("user32.dll")]
     private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
 
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
@@ -454,7 +457,11 @@ public static class OrcaDesktopWin32 {
         var previousDpiContext = IntPtr.Zero;
         try {
             // PrintWindow paints in the target's DPI space; measure the bitmap in that same space.
-            previousDpiContext = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(hwnd));
+            var context = GetWindowDpiAwarenessContext(hwnd);
+            // Why: PrintWindow renders GDI-scaled (-5) windows at physical size, so they keep the per-monitor measurement.
+            if (context == IntPtr.Zero || AreDpiAwarenessContextsEqual(context, new IntPtr(-5))) { context = new IntPtr(-4); }
+            previousDpiContext = SetThreadDpiAwarenessContext(context);
+            if (previousDpiContext == IntPtr.Zero) { previousDpiContext = SetThreadDpiAwarenessContext(new IntPtr(-4)); }
         } catch (EntryPointNotFoundException) {}
         System.Drawing.Bitmap rendered = null;
         try {
