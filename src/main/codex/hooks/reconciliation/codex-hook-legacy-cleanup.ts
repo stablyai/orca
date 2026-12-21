@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { isCodexLegacyWriteAllowed } from './codex-hook-reconcile'
 import {
   readObservedFileSync as readFileSync,
   observedExistsSync as existsSync,
@@ -39,7 +41,16 @@ export function getLegacyCodexProfileTomlPath(): string {
   return join(getSystemCodexHomePath(), `${LEGACY_ORCA_PROFILE_NAME}.config.toml`)
 }
 
-export function cleanupLegacySystemManagedHooks(shouldContinue?: () => boolean): Promise<void> {
+// A launch owns its permission across the worker await and nested system-home queue.
+const legacyPermission = new AsyncLocalStorage<() => boolean>()
+
+export function withCodexLegacyWritePermission<T>(allowed: () => boolean, run: () => T): T {
+  return legacyPermission.run(allowed, run)
+}
+
+export function cleanupLegacySystemManagedHooks(
+  shouldContinue = legacyPermission.getStore() ?? isCodexLegacyWriteAllowed
+): Promise<void> {
   // Serialize with reconciliation: both write real-home hooks and trust.
   return runExclusivelyForCodexTrustConfig(getSystemCodexConfigTomlPath(), () =>
     sweepLegacySystemManagedHooks(shouldContinue)
@@ -170,14 +181,14 @@ function cleanupLegacyCodexProfileHooks(): void {
 }
 
 export async function cleanupLegacyManagedHookRepresentations(
-  shouldContinue?: () => boolean
+  shouldContinue = legacyPermission.getStore() ?? isCodexLegacyWriteAllowed
 ): Promise<boolean> {
   try {
-    if (shouldContinue && !shouldContinue()) {
+    if (!shouldContinue()) {
       return false
     }
     await cleanupLegacySystemManagedHooks(shouldContinue)
-    if (shouldContinue && !shouldContinue()) {
+    if (!shouldContinue()) {
       return false
     }
     cleanupLegacyCodexProfileHooks()

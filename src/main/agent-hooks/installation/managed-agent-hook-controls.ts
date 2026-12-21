@@ -134,14 +134,11 @@ export async function refreshManagedAgentHookScripts(
   settings: ManagedHookSettings = null,
   options: RefreshOptions = {}
 ): Promise<void> {
-  const currentSettings = (): ManagedHookSettings => options.getSettings?.() ?? settings
-  const allowed = options.agents ? new Set(options.agents) : null
+  const readLive = readAgentHookAdmissionPhase(settings) === null ? undefined : options.getSettings
   for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
-    const live = currentSettings()
     if (
-      (allowed && !allowed.has(agent)) ||
-      (readAgentHookAdmissionPhase(live) !== null && !isAgentStatusHooksEnabled(live)) ||
-      !isAgentHookWriteAllowed(live, agent)
+      (options.agents && !options.agents.includes(agent)) ||
+      !isAgentHookWriteAllowed(readLive?.() ?? settings, agent)
     ) {
       continue
     }
@@ -157,7 +154,8 @@ export async function installManagedAgentHooks(
   settings: ManagedHookSettings = null,
   options: InstallOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
-  const currentSettings = (): ManagedHookSettings => options.getSettings?.() ?? settings
+  const readLive = readAgentHookAdmissionPhase(settings) === null ? undefined : options.getSettings
+  const currentSettings = (): ManagedHookSettings => readLive?.() ?? settings
   await refreshManagedAgentHookScripts(currentSettings(), options)
   const latestAfterRefresh = currentSettings()
   const disabled = new Set(normalizeDisabledTuiAgents(latestAfterRefresh?.disabledTuiAgents))
@@ -218,21 +216,20 @@ export async function installManagedAgentHooks(
       agent === 'claude' && presence.executablePath
         ? await probeClaudeCliVersion(presence.executablePath)
         : null
-    if (agent === 'claude' && presence.executablePath && !continueAgent(agent)) {
+    if (readLive && agent === 'claude' && presence.executablePath && !continueAgent(agent)) {
       continue
     }
-    const latest = currentSettings() ?? settings
+    const latest = currentSettings()
+    const keepInstalling = readLive
+      ? () => (shouldContinue?.(agent) ?? true) && isAgentHookWriteAllowed(currentSettings(), agent)
+      : shouldContinue && agent !== 'codex'
+        ? () => shouldContinue(agent)
+        : undefined
     results.push(
       await runInstaller(entry, options.onInstallError, {
         ...(options.userInitiated !== undefined ? { userInitiated: options.userInitiated } : {}),
         ...(cliVersion ? { cliVersion } : {}),
-        ...(shouldContinue || options.getSettings
-          ? {
-              shouldContinue: () =>
-                (!shouldContinue || shouldContinue(agent)) &&
-                isAgentHookWriteAllowed(currentSettings(), agent)
-            }
-          : {}),
+        ...(keepInstalling ? { shouldContinue: keepInstalling } : {}),
         ...(latest ? { launchSettings: latest } : {})
       })
     )

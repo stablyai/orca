@@ -1,6 +1,6 @@
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import {
-  agentHookSettingsForOtherHost,
+  readAgentHookAdmissionPhase,
   isAgentHookWriteAllowed
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
@@ -92,15 +92,13 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           await birthProof
         }
       }
-      // A WSL guest keeps its own default; only this computer's homes follow the new-profile record.
-      const resolveHookSettings = () =>
-        hookTarget?.runtime === 'wsl'
-          ? agentHookSettingsForOtherHost(deps.getSettings())
-          : deps.getSettings()
-      const isHooksEnabled = (): boolean =>
-        isAgentStatusHooksEnabledForAgent(resolveHookSettings(), 'codex')
-      const isWriteAllowed = (): boolean => isAgentHookWriteAllowed(resolveHookSettings(), 'codex')
-      const hooksEnabled = isHooksEnabled()
+      const settings = deps.getSettings()
+      const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
+      const hooksEnabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')
+      const isWriteAllowed =
+        hookTarget?.runtime === 'wsl' || readAgentHookAdmissionPhase(settings) === null
+          ? undefined
+          : () => isAgentHookWriteAllowed(deps.getSettings(), 'codex')
       try {
         // Not a user act here: a passive restore or remount reaches this too (#35813), so a
         // stopped distro skips the install; the hook relay installs once the distro runs.

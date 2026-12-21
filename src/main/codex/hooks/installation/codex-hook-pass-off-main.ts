@@ -13,8 +13,8 @@ import type { CodexSettingsPromotionHomes } from '../../configuration/settings/c
 import { stripCodexManagedHookEffects } from './codex-hook-managed-strip'
 
 /**
- * Runs a hook pass's file effects on the Codex project trust worker. The caller holds the
- * runtime-before-system lanes until this resolves, which is after the worker has exited when it fails.
+ * Hold runtime-before-system lanes for hook mutations until the worker settles.
+ * Standalone config mirrors run independently, including their recovery attempt.
  */
 export async function runCodexHookPassEffectsOffMain(
   request: CodexHookPassRequest,
@@ -24,7 +24,10 @@ export async function runCodexHookPassEffectsOffMain(
   const observation = captureFileObservation()
   let result: Awaited<ReturnType<typeof runCodexHookPassOnTrustWorker>>
   try {
-    result = await runCodexHookPassOnTrustWorker({ ...request, configMirror, observation })
+    result = await runCodexHookPassOnTrustWorker(
+      { ...request, configMirror, observation },
+      request.mode === 'mirror'
+    )
   } catch (error) {
     adoptFileObservation({ matches: false, files: [] })
     return recoverAfterWorkerFailure(request, configMirror, error, configPreparation)
@@ -74,11 +77,14 @@ async function recoverAfterWorkerFailure(
       : { mode: 'mirror', runtimeHomePath: request.runtimeHomePath }
   let recovered: Awaited<ReturnType<typeof runCodexHookPassOnTrustWorker>> | null = null
   try {
-    recovered = await runCodexHookPassOnTrustWorker({
-      ...recovery,
-      configMirror,
-      observation: null
-    })
+    recovered = await runCodexHookPassOnTrustWorker(
+      {
+        ...recovery,
+        configMirror,
+        observation: null
+      },
+      request.mode === 'mirror'
+    )
   } catch (error) {
     console.warn('[codex-hook-service] hook pass recovery worker failed; finishing on main', error)
   }

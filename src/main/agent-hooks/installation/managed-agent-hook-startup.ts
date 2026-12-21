@@ -75,6 +75,10 @@ export function startDesktopAgentHooks(host: {
     birthProof,
     // pathReady is not releasable by early pane spawns, so Codex reconcile never outraces birthProof.
     pathReady: birthProof ? Promise.all([birthProof, pathReady]) : pathReady,
+    isWriteAllowed:
+      !birthProof && readAgentHookAdmissionPhase(host.store.getSettings()) === null
+        ? undefined
+        : () => isAgentHookWriteAllowed(host.store.getSettings(), 'codex'),
     isEnabled: birthProof
       ? () => !isHookStartupQuitting(host.store) && isCodexEnabled()
       : isCodexEnabled,
