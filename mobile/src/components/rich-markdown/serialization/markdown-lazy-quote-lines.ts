@@ -1,4 +1,7 @@
 import MarkdownIt from 'markdown-it'
+import { isTableSeparator } from './markdown-table-rows'
+
+const QUOTE_PREFIX = /^(?: {0,3}>[ \t]?)*/
 
 const blockMarkdown = new MarkdownIt({ html: true }).disable([
   'inline',
@@ -27,12 +30,26 @@ export function explicitQuoteLines(markdown: string): string[] {
       quoteDepth -= 1
     } else if (token.type === 'paragraph_open' && quoteDepth > 0 && token.map) {
       // Explicitly quoted runs also carry the editor's literal block syntax; leave those untouched.
-      if (lines.slice(token.map[0], token.map[1]).every((line) => /^ {0,3}>/.test(line))) {
+      const paragraph = lines.slice(token.map[0], token.map[1])
+      if (
+        paragraph.every((line) => /^ {0,3}>/.test(line)) ||
+        paragraph.some((line) => /^[ \t]*(?:=+|-+)[ \t]*$/.test(line.replace(QUOTE_PREFIX, '')))
+      ) {
         continue
       }
       for (let index = token.map[0]; index < token.map[1]; index += 1) {
         const line = lines[index] ?? ''
-        const prefix = line.match(/^(?: {0,3}>[ \t]?)*/)?.[0] ?? ''
+        const prefix = line.match(QUOTE_PREFIX)?.[0] ?? ''
+        // The note reader lets tables end a quote; markdown-it includes them in its paragraph map.
+        if (
+          line.includes('|') &&
+          isTableSeparator(
+            line.slice(prefix.length),
+            (lines[index + 1] ?? '').replace(QUOTE_PREFIX, '')
+          )
+        ) {
+          break
+        }
         const missing = quoteDepth - (prefix.match(/>/g)?.length ?? 0)
         if (missing > 0) {
           lines[index] = prefix + '> '.repeat(missing) + line.slice(prefix.length)

@@ -36,11 +36,6 @@ export function createQuoteEscaper() {
       safeOpeners: Set<number> | undefined,
       oldLineOffset: number
     ): [string, number] {
-      // A lazy `===` is paragraph text; writing its quote marker must not turn it into a heading.
-      if (pass === 0 && oldLineOffset > 0 && /^ {0,3}=+[ \t]*$/.test(line)) {
-        const at = line.indexOf('=')
-        return [`${line.slice(0, at)}&#61;${line.slice(at + 1)}`, at]
-      }
       const qPrefix = line.match(QUOTE_PREFIX)![0]
       const afterQ = line.slice(qPrefix.length)
       if (

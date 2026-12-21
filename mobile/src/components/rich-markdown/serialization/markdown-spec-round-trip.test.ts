@@ -207,7 +207,18 @@ it('preserves lazy quote paragraphs without pulling outside blocks into the quot
     ['> > Original message\nwrapped line', '> > Original message\n> > wrapped line'],
     ['> > > a\n> b\nc', '> > > a\n> > > b\n> > > c'],
     ['> - item one\ncontinued', '> - item one\n> continued'],
-    ['> foo\nbar\n===', '> foo\n> bar\n> &#61;=='],
+    ['> foo\nbar\n===', '> foo\n\nbar\n==='],
+    ['> foo\nbar\n--', '> foo\n\nbar\n--'],
+    ['> foo\n\t--', '> foo\n\n--'],
+    ['> foo\n\t===', '> foo\n\n==='],
+    ['> title\n> ===', '> title\n> ==='],
+    ['> title\n> --', '> title\n> --'],
+    ['> note\n| a | b |\n|---|---|\n| 1 | 2 |', '> note\n\n| a | b |\n| --- | --- |\n| 1 | 2 |'],
+    [
+      '> note\ncontinued\n| a | b |\n|---|---|\n| 1 | 2 |',
+      '> note\n> continued\n\n| a | b |\n| --- | --- |\n| 1 | 2 |'
+    ],
+    ['> ```\n> =======\n> ```', '> ```\n> =======\n> ```'],
     ['> a\n2. b', '> a\n\n2. b'],
     ['> a\n*', '> a\n\n*'],
     ['> [foo]: /url\noutside', '> [foo]: /url\n\noutside'],
@@ -217,5 +228,6 @@ it('preserves lazy quote paragraphs without pulling outside blocks into the quot
   ] as const
   for (const [markdown, saved] of cases) {
     expect(currentMarkdown(load(markdown).scope), markdown).toBe(saved)
+    expect(currentMarkdown(load(saved).scope), saved).toBe(saved)
   }
 })
