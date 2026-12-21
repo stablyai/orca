@@ -1,6 +1,7 @@
 import React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { ContextSidebar } from './ContextSidebar'
+import { OrgSwitcher } from './OrgSwitcher'
 
 const ORGS = {
   names: ['Northwind Studio', 'Acme Robotics', 'Sample Co'],
@@ -33,6 +34,29 @@ export const open = defineFixture({
   render: () => (
     <Frame>
       <ContextSidebar kind="factory" organisations={ORGS} />
+    </Frame>
+  )
+})
+
+export const realOrgs = defineFixture({
+  width: 240,
+  render: () => (
+    <Frame>
+      <OrgSwitcher
+        names={ORGS.names}
+        active="Acme Robotics"
+        onSwitch={() => {}}
+        onAddOrg={() => {}}
+      />
+    </Frame>
+  )
+})
+
+export const noOrgs = defineFixture({
+  width: 240,
+  render: () => (
+    <Frame>
+      <OrgSwitcher names={[]} active="Default org" onSwitch={() => {}} onAddOrg={() => {}} />
     </Frame>
   )
 })
