@@ -1,3 +1,4 @@
+import { groupMcpAccounts } from './mcp-account-groups'
 // Settings › MCP servers: the picked host's servers by where they come from. Yours (added in Orca),
 // From plugins, and In your agents (set up inside an agent, with Move to Orca).
 import React, { useRef, useState } from 'react'
@@ -101,7 +102,7 @@ export function McpServersPane({
     )
   }
 
-  const own = list.servers.filter((server) => !server.plugin)
+  const { own, accountNames } = groupMcpAccounts(list.servers)
   const fromPlugins = list.servers.filter((server) => server.plugin)
   const summary = (server: McpServerView): string => {
     const agentWords = mcpAgentsSummary(server, agents, t)
@@ -119,7 +120,7 @@ export function McpServersPane({
         detail={server.detail}
         line={line}
         status={mcpServerStatus(server, problems[server.id], hostName, t)}
-        summary={summary(server)}
+        summary={accountNames.get(server.id) ?? summary(server)}
         onOpen={() => onOpenServer(server.id, title)}
         onSignIn={
           mcpServerNeedsSignIn(server)

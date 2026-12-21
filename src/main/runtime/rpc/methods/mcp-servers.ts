@@ -100,7 +100,11 @@ export const MCP_SERVER_METHODS = [
       onHost(context, async () => {
         const list = withMcpAgentProblems(await readMcpHostList())
         const projectBoundBotHomeKeys = listProjectBoundBotHomeKeys(context.runtime)
-        return projectBoundBotHomeKeys.length > 0 ? { ...list, projectBoundBotHomeKeys } : list
+        return {
+          ...list,
+          supportsAccounts: true,
+          ...(projectBoundBotHomeKeys.length > 0 ? { projectBoundBotHomeKeys } : {})
+        }
       })
   }),
   defineMethod({
@@ -120,7 +124,9 @@ export const MCP_SERVER_METHODS = [
           const servers = await addMcpServers(given, {
             nameGiven,
             signal: context.signal,
-            workspaces: params.workspaces
+            ...('accountOf' in params
+              ? { accountOf: params.accountOf }
+              : { workspaces: params.workspaces })
           })
           return { ...changed(servers[0]), servers }
         },

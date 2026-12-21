@@ -32,12 +32,13 @@ import {
   mcpServerKeyMissing,
   mcpServerLine,
   mcpServerNeedsSignIn,
-  mcpServerStatus,
   mcpServerTitle,
   mcpServerUnreadable
 } from './mcp-server-words'
 import { McpKeyMissingRow, McpStatusLine } from './McpServerRows'
 import { McpServerLaunchGroup } from './McpServerLaunchGroup'
+import { ConnectionCheckRow } from './McpConnectionCheckRow'
+import { McpServerAccounts } from './McpServerAccounts'
 import { McpServerAgentsGroup } from './McpServerAgentsGroup'
 import { McpServerWorkspacesGroup } from './McpServerWorkspacesGroup'
 import { McpServerSignInDialog, type McpSignInServer } from './McpServerSignInDialog'
@@ -132,53 +133,6 @@ function SignInRow({
   )
 }
 
-function ConnectionCheckRow({
-  server,
-  hostName,
-  problem,
-  checked,
-  checking,
-  onCheck
-}: {
-  server: McpServerView
-  hostName: string
-  problem: BotToolProblem | undefined
-  checked: boolean
-  checking: boolean
-  onCheck: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const status = mcpServerStatus(server, problem, hostName, t)
-  return (
-    <SettingsGroup>
-      <div data-settings-row="" className="flex min-h-12 items-center gap-3 py-2">
-        <span className="min-w-0 flex-1 text-sm">
-          {checking ? (
-            <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin" />
-              {t('settings.mcpServers.checkingConnection', 'Checking connection…')}
-            </span>
-          ) : status ? (
-            <McpStatusLine line={null} status={status} />
-          ) : checked ? (
-            <span className="text-xs text-muted-foreground">
-              {t('settings.mcpServers.status.ready', 'Connection verified')}
-            </span>
-          ) : (
-            <span className="text-xs text-muted-foreground">
-              {t('settings.mcpServers.status.notChecked', 'Not checked yet')}
-            </span>
-          )}
-        </span>
-        <Button variant="outline" size="sm" disabled={checking} onClick={onCheck}>
-          <RefreshCw className={checking ? 'animate-spin' : undefined} />
-          {t('settings.mcpServers.checkConnection', 'Check connection')}
-        </Button>
-      </div>
-    </SettingsGroup>
-  )
-}
-
 export function McpServerPage({
   target: given,
   hostName,
@@ -210,13 +164,26 @@ export function McpServerPage({
   }
   const platform = useMcpHostPlatform(target)
   const [signingIn, setSigningIn] = useState<McpSignInServer | null>(null)
-  const [checkedConnection, setCheckedConnection] = useState(false)
+  const [checkedId, setCheckedId] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
   const [headerPromptCount, setHeaderPromptCount] = useState(0)
   const [removing, setRemoving] = useState(false)
   const mounted = useMountedRef()
   const removingRef = useRef(false)
-  const server = list?.servers.find((entry) => entry.id === serverId)
-  const title = server ? mcpServerTitle(server.name) : null
+  const [accountId, setAccountId] = useState<string | null>(null)
+  const root = list?.servers.find((entry) => entry.id === serverId)
+  const accounts = root?.accountGroup
+    ? (list?.servers.filter((entry) => entry.accountGroup === root.accountGroup) ?? [])
+    : root
+      ? [root]
+      : []
+  const server = accounts.find((entry) => entry.id === accountId) ?? root
+  const selectAccount = (id: string): void => {
+    setCheckedId(null)
+    setHeaderPromptCount(0)
+    setAccountId(id)
+  }
+  const title = root ? mcpServerTitle(root.name) : null
   const fallbackTitle = t('settings.mcpServers.serverFallbackTitle', 'MCP server')
   useEffect(() => {
     onTitle(title ?? fallbackTitle)
@@ -281,6 +248,11 @@ export function McpServerPage({
         }
         await removeMcpServer(target, server.id)
         if (mounted.current) {
+          if (server.id !== serverId) {
+            selectAccount(serverId)
+            reload()
+            return
+          }
           onBack()
         }
         void showMcpServerChangeToast(
@@ -297,6 +269,7 @@ export function McpServerPage({
       })
   }
   const subtitle = plugin ? (server.plugin?.name ?? '') : mcpServerLine(server)
+  const problem: BotToolProblem | undefined = problems[server.id]
   const keyMissing = mcpServerKeyMissing(server)
 
   return (
@@ -328,6 +301,24 @@ export function McpServerPage({
           </p>
         </div>
       </div>
+      {list.supportsAccounts && server.transport === 'http' && !plugin ? (
+        <McpServerAccounts
+          target={target}
+          platform={platform}
+          servers={list.servers}
+          accounts={accounts}
+          server={server}
+          editing={editing}
+          onSelect={selectAccount}
+          onAdded={(added) => {
+            selectAccount(added.id)
+            reload()
+            if (mcpServerNeedsSignIn(added)) {
+              setSigningIn(added)
+            }
+          }}
+        />
+      ) : null}
       {keyMissing ? (
         <McpKeyMissingRow
           onEnterKey={!plugin ? () => setHeaderPromptCount((count) => count + 1) : undefined}
@@ -343,28 +334,35 @@ export function McpServerPage({
         <ConnectionCheckRow
           server={server}
           hostName={hostName}
-          problem={problems[server.id]}
-          checked={checkedConnection}
+          problem={problem}
+          checked={checkedId === server.id}
           checking={checkingProblems}
           onCheck={() => {
             void checkProblems([server.id]).then((result) => {
               if (result !== null) {
-                setCheckedConnection(true)
+                setCheckedId(server.id)
               }
             })
           }}
         />
       )}
       <McpServerLaunchGroup
+        key={`connection-${server.id}`}
         target={target}
         server={server}
         platform={platform}
         readOnly={plugin}
+        onEditing={setEditing}
         promptHeaderCount={headerPromptCount}
-        onSaved={(updated) => onTitle(mcpServerTitle(updated.name))}
+        onSaved={(updated) => {
+          if (updated.id === serverId) {
+            onTitle(mcpServerTitle(updated.name))
+          }
+        }}
       />
       {agents && agents.length > 0 ? (
         <McpServerAgentsGroup
+          key={`agents-${server.id}`}
           target={target}
           server={server}
           agents={agents}
@@ -373,6 +371,7 @@ export function McpServerPage({
         />
       ) : null}
       <McpServerWorkspacesGroup
+        accounts={accounts}
         target={target}
         server={server}
         workspaces={workspaces}
@@ -386,13 +385,15 @@ export function McpServerPage({
             variant="ghost-destructive"
             size="sm"
             className="-ml-3"
-            disabled={removing}
+            disabled={removing || editing}
             onClick={() => void remove()}
           >
             <Trash2 />
             {removing
               ? t('settings.mcpServers.remove.removing', 'Removing…')
-              : t('settings.mcpServers.remove.button', 'Remove server')}
+              : accounts.length > 1
+                ? t('settings.mcpServers.accounts.remove', 'Remove account')
+                : t('settings.mcpServers.remove.button', 'Remove server')}
           </Button>
         </div>
       )}

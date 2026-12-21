@@ -32,7 +32,8 @@ export const McpServerAdd = lazyZodSchema(() =>
   z.union([
     // `name` renames a paste that names one server; a paste naming several adds each.
     z.strictObject({ source: PasteSource, name: ServerName.optional(), ...addedWorkspaces() }),
-    z.strictObject({ config: BotToolInputSchema, ...addedWorkspaces() })
+    z.strictObject({ config: BotToolInputSchema, ...addedWorkspaces() }),
+    z.strictObject({ config: BotToolInputSchema, accountOf: ServerId })
   ])
 )
 

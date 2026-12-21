@@ -15,11 +15,13 @@ import {
   listMcpServers,
   mcpServerDetails,
   readMcpHostList,
+  removeMcpServer,
   setMcpAgentFileAllowed,
   setMcpServerAgentEnabled,
   setMcpServerWorkspaces,
   updateMcpServer
 } from './mcp-host-list'
+import { mcpServersForLaunch } from './mcp-host-list-launch'
 import { addMcpServers } from './mcp-host-list-add'
 
 const SECRET = 'sk-live-secret-value'
@@ -50,6 +52,47 @@ afterEach(() => {
 
 describe("a host's MCP server list", () => {
   // A repo's "Add a server for this repo": a second call to limit it could fail and leave it on everywhere.
+  it('routes exactly one account per workspace without sharing credentials or falling back on removal', async () => {
+    const folder = tempDir('mcp-accounts-')
+    const url = 'https://example.test/mcp'
+    const [first] = await addMcpServers(
+      [{ name: 'work', url, headers: { authorization: 'work-key' } }],
+      { nameGiven: true, agentsOff: ['codex'] },
+      folder
+    )
+    const [second] = await addMcpServers(
+      [{ name: 'personal', url, headers: { authorization: 'personal-key' } }],
+      { nameGiven: true, accountOf: first.id },
+      folder
+    )
+    const launch = async (key: string, agent = 'unharnessed') =>
+      (await mcpServersForLaunch(agent, { key }, folder)).servers
+    const [original] = await launch('repo')
+    expect(original.name).toBe('work')
+    expect(second.accountGroup).toBeTruthy()
+    expect((await listMcpServers(folder))[0].accountGroup).toBe(second.accountGroup)
+    await setMcpServerWorkspaces(second.id, { later: false, on: ['repo'], off: [] }, { folder })
+    const selected = await launch('repo')
+    expect(selected.map((server) => server.name)).toEqual(['personal'])
+    expect(selected[0]).toHaveProperty('credential')
+    expect(selected[0]).not.toHaveProperty(
+      'credential',
+      'credential' in original ? original.credential : undefined
+    )
+    expect(await launch('repo', 'codex')).toEqual([])
+    expect(await launch('folder:team')).toEqual([original])
+    await setMcpServerWorkspaces(
+      second.id,
+      { later: true, on: [], off: ['folder:team'] },
+      { folder }
+    )
+    expect(await launch('new')).toEqual(selected)
+    expect(await launch('folder:team')).toEqual([original])
+    await removeMcpServer(second.id, folder)
+    expect(await launch('repo')).toEqual([])
+    expect(await launch('folder:team')).toEqual([original])
+  })
+
   it('stores the workspaces an add names with the server, in the same write', async () => {
     const folder = tempDir('mcp-host-list-')
     const onlyHere = { later: false, on: ['repo-1'], off: [] }

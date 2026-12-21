@@ -23,7 +23,10 @@ import {
   withMcpWorkspacesLater
 } from './mcp-server-workspace-choice'
 import { mcpServerTitle, mcpWorkspacesSummaryText } from './mcp-server-words'
+import { McpAccountPicker } from './McpServerAccounts'
 import { showMcpServerChangeToast } from './mcp-server-change-toast'
+
+const NO_ACCOUNTS: readonly McpServerView[] = []
 
 function CheckRow({
   id,
@@ -56,6 +59,7 @@ function CheckRow({
 export function McpServerWorkspacesGroup({
   target,
   server,
+  accounts = NO_ACCOUNTS,
   workspaces,
   loading = false,
   retrying = false,
@@ -63,6 +67,7 @@ export function McpServerWorkspacesGroup({
 }: {
   target: RuntimeClientTarget
   server: McpServerView
+  accounts?: readonly McpServerView[]
   workspaces: readonly McpHostWorkspace[]
   /** True only while the host's workspace list is still loading. */
   loading?: boolean
@@ -111,6 +116,54 @@ export function McpServerWorkspacesGroup({
         }
       })
   }
+  const [assigning, setAssigning] = useState(false)
+  const picker = (key: string | null, label: string): React.JSX.Element => {
+    const current = accounts.find((account) =>
+      key === null ? account.workspaces.later : isMcpWorkspaceOn(account.workspaces, key)
+    )
+    return (
+      <McpAccountPicker
+        label={label}
+        accounts={accounts}
+        allowOff
+        disabled={assigning || (key === null && loading)}
+        value={current?.id ?? 'off'}
+        onChange={(id) => {
+          const account = id === 'off' ? current : accounts.find((entry) => entry.id === id)
+          if (!account || assigning) {
+            return
+          }
+          const base = account.workspaces
+          const next =
+            key === null
+              ? withMcpWorkspacesLater(
+                  base,
+                  workspaces.map((workspace) => workspace.key),
+                  id !== 'off'
+                )
+              : withMcpWorkspace(base, key, id !== 'off')
+          setAssigning(true)
+          void setMcpServerWorkspaces(target, account.id, next, base)
+            .then(() =>
+              showMcpServerChangeToast(
+                target,
+                t('settings.mcpServers.accounts.saved', 'Workspace accounts updated')
+              )
+            )
+            .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
+            .finally(() => setAssigning(false))
+        }}
+      />
+    )
+  }
+  const multiple = accounts.length > 1
+  const laterLabel = t('settings.mcpServers.workspaces.later', 'Workspaces added later')
+  const description = multiple
+    ? t(
+        'settings.mcpServers.accounts.choose',
+        'Choose one account per workspace. Agent settings apply to the selected account.'
+      )
+    : summary
   const title = t('settings.mcpServers.workspaces.title', 'Workspaces')
   return (
     <SettingsGroup
@@ -118,7 +171,7 @@ export function McpServerWorkspacesGroup({
       description={
         botsEnabled ? (
           <>
-            {summary}
+            {description}
             {/* Why: a bot takes these servers only once its own switch is on, even when checked here. */}
             <span className="block">
               {t(
@@ -129,7 +182,7 @@ export function McpServerWorkspacesGroup({
             </span>
           </>
         ) : (
-          summary
+          description
         )
       }
       action={
@@ -143,42 +196,67 @@ export function McpServerWorkspacesGroup({
     >
       {workspaces.length > 0 ? (
         <SettingsGroupScrollRows rowCount={workspaces.length} label={title}>
-          {workspaces.map((workspace) => (
-            <CheckRow
-              key={workspace.key}
-              id={`mcp-workspace-${workspace.key}`}
-              checked={isMcpWorkspaceOn(chosen, workspace.key)}
-              onChange={(on) => save(withMcpWorkspace(chosen, workspace.key, on))}
-            >
-              {workspace.kind === 'repo' ? (
-                <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
-              ) : (
-                <Folder className="size-4 shrink-0 text-muted-foreground" />
-              )}
-              <span className="truncate" title={workspace.name}>
-                {workspace.name}
-              </span>
-            </CheckRow>
-          ))}
+          {workspaces.map((workspace) =>
+            multiple ? (
+              <div
+                data-settings-row=""
+                key={workspace.key}
+                className="flex min-h-11 items-center gap-3 py-2"
+              >
+                {workspace.kind === 'repo' ? (
+                  <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
+                ) : (
+                  <Folder className="size-4 shrink-0 text-muted-foreground" />
+                )}
+                <span className="min-w-0 flex-1 truncate text-sm" title={workspace.name}>
+                  {workspace.name}
+                </span>
+                {picker(workspace.key, workspace.name)}
+              </div>
+            ) : (
+              <CheckRow
+                key={workspace.key}
+                id={`mcp-workspace-${workspace.key}`}
+                checked={isMcpWorkspaceOn(chosen, workspace.key)}
+                onChange={(on) => save(withMcpWorkspace(chosen, workspace.key, on))}
+              >
+                {workspace.kind === 'repo' ? (
+                  <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
+                ) : (
+                  <Folder className="size-4 shrink-0 text-muted-foreground" />
+                )}
+                <span className="truncate" title={workspace.name}>
+                  {workspace.name}
+                </span>
+              </CheckRow>
+            )
+          )}
         </SettingsGroupScrollRows>
       ) : null}
-      <CheckRow
-        id="mcp-workspaces-later"
-        checked={chosen.later}
-        // Only lock out while workspaces are still loading; a host with zero workspaces can still flip it.
-        disabled={loading}
-        onChange={(later) =>
-          save(
-            withMcpWorkspacesLater(
-              chosen,
-              workspaces.map((workspace) => workspace.key),
-              later
+      {multiple ? (
+        <div data-settings-row="" className="flex min-h-11 items-center justify-between gap-3 py-2">
+          <span className="text-sm">{laterLabel}</span>
+          {picker(null, laterLabel)}
+        </div>
+      ) : (
+        <CheckRow
+          id="mcp-workspaces-later"
+          checked={chosen.later}
+          // Only lock out while workspaces are still loading; a host with zero workspaces can still flip it.
+          disabled={loading}
+          onChange={(later) =>
+            save(
+              withMcpWorkspacesLater(
+                chosen,
+                workspaces.map((workspace) => workspace.key),
+                later
+              )
             )
-          )
-        }
-      >
-        {t('settings.mcpServers.workspaces.later', 'Workspaces added later')}
-      </CheckRow>
+          }
+        >
+          {laterLabel}
+        </CheckRow>
+      )}
     </SettingsGroup>
   )
 }

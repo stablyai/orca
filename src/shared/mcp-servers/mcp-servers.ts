@@ -98,6 +98,7 @@ export type McpAgentProblem = {
 
 /** What mcpServers.list answers. */
 export type McpHostList = {
+  supportsAccounts?: boolean
   servers: McpServer[]
   agentFiles: McpAgentFiles
   /** By agent id; an agent with no problem is absent. */
@@ -108,6 +109,8 @@ export type McpHostList = {
 
 /** One server in a host's list, as a client shows it. */
 export type McpServer = {
+  /** Explicit account group. Independent servers can share an address. */
+  accountGroup?: string
   /** Stable across renames. */
   id: string
   name: string
