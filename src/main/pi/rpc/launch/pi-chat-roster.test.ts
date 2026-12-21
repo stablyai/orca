@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { assert, expect, it, vi } from 'vitest'
 import type { AgentHookAdmission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import { startAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import {
   ProviderRelayOpenWork,
   ProviderRelayWorkReader
@@ -463,4 +464,231 @@ it('keeps direct and relay launches usable when the optional roster cannot be ca
   expect(buildPiRpcLaunch(current).args).toEqual(buildPiRpcLaunch(legacy).args)
   expect(piLaunchKey(current)).toBe(piLaunchKey(legacy))
   expect(await readdir(root)).toEqual(['data'])
+})
+
+it('reconciles managed reload interval exits and starts while keeping quiet reloads silent', async ({
+  onTestFinished
+}) => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  for (const n of [100, 1000]) {
+    const cap = Math.min(n, 256)
+    const pi = createAgentStatusExtensionHarness({
+      kind: 'pi',
+      env: { ORCA_STRUCTURED_SESSION: '1', ORCA_PANE_KEY: undefined }
+    })
+    let frames = 0
+    const chat = new PiRpcChildWorkRoster(() => {}, PI_RPC_SUBAGENTS_CHANNEL)
+    const ui = {
+      setStatus(statusKey: string, statusText?: string) {
+        frames++
+        chat.receive({ type: 'extension_ui_request', method: 'setStatus', statusKey, statusText })
+      }
+    }
+    await pi.callHook('session_start', {}, { ui })
+    for (let i = 0; i < n; i++) {
+      startChild(pi, `s${i}`)
+    }
+    await Promise.resolve()
+    expect(chat.liveIds()).toHaveLength(cap)
+
+    frames = 0
+    await pi.reloadPi()
+    await pi.callHook('session_start', { reason: 'reload' }, { ui })
+    await Promise.resolve()
+    expect(frames).toBe(0)
+    expect(chat.liveIds()).toHaveLength(cap)
+
+    await pi.reloadPi()
+    exitRunner(pi, 's0')
+    await pi.callHook('session_start', { reason: 'reload' }, { ui })
+    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(chat.liveIds()).not.toContain('s0')
+    expect(chat.liveIds()).toHaveLength(n === 100 ? 99 : 256)
+    if (n === 1000) {
+      expect(chat.liveIds()).toContain('s256')
+    }
+
+    frames = 0
+    await pi.reloadPi()
+    for (let i = 1; i < n; i++) {
+      exitRunner(pi, `s${i}`)
+    }
+    await pi.callHook('session_start', { reason: 'reload' }, { ui })
+    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(frames).toBe(1)
+    expect(chat.liveIds()).toEqual([])
+    expect(pi.rosterSizes()).toEqual([0, 0, 0])
+
+    await pi.reloadPi()
+    for (let i = 0; i < n; i++) {
+      startChild(pi, `s${i}`)
+    }
+    await pi.callHook('session_start', { reason: 'reload' }, { ui })
+    await Promise.resolve()
+    expect(chat.liveIds()).toHaveLength(cap)
+    startChild(pi, 's0')
+    await Promise.resolve()
+    expect(chat.liveIds()).toHaveLength(cap)
+  }
+})
+
+function countRowEncodings(onTestFinished: (cleanup: () => void) => void) {
+  let count = 0
+  const original = Buffer.byteLength
+  const spy = vi.spyOn(Buffer, 'byteLength').mockImplementation((value, encoding) => {
+    if (
+      typeof value === 'string' &&
+      value.startsWith('{"id":') &&
+      value.includes('"state":"working"')
+    ) {
+      count++
+    }
+    return original(value, encoding)
+  })
+  onTestFinished(() => {
+    spy.mockRestore()
+  })
+  return () => {
+    const taken = count
+    count = 0
+    return taken
+  }
+}
+
+it('bounds byte-limited fallback appends to one row encoding and preserves holes and promotion', async ({
+  onTestFinished
+}) => {
+  const escAgent = '\u0007'.repeat(40)
+  const escDesc = '\u0007'.repeat(160)
+  const rowEncodings = countRowEncodings(onTestFinished)
+  for (const rejected of [100, 1000]) {
+    using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+    const pi = await timedRoster(dir.path, onTestFinished)
+    vi.setSystemTime(1_700_000_000_000)
+    let frames = 0
+    const chat = new PiRpcChildWorkRoster(() => {}, PI_RPC_SUBAGENTS_CHANNEL)
+    const ui = {
+      setStatus(statusKey: string, statusText?: string) {
+        frames++
+        chat.receive({ type: 'extension_ui_request', method: 'setStatus', statusKey, statusText })
+      }
+    }
+    await pi.callHook('session_start', {}, { ui })
+    for (let i = 0; i < 161 + rejected; i++) {
+      pi.emitPiEvent('subagent:async-started', {
+        id: `s${i}`,
+        mode: 'single',
+        agent: escAgent,
+        description: escDesc
+      })
+    }
+    await Promise.resolve()
+    expect(chat.liveIds()).toHaveLength(161)
+
+    rowEncodings()
+    frames = 0
+    for (let sec = 0; sec < 12; sec++) {
+      pi.emitPiEvent('subagent:async-started', {
+        id: `c${sec}`,
+        mode: 'single',
+        agent: escAgent,
+        description: escDesc
+      })
+      await Promise.resolve()
+      exitRunner(pi, `c${sec}`)
+      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    expect(rowEncodings()).toBe(12)
+    expect(frames).toBe(0)
+
+    for (let i = 0; i < 30; i++) {
+      startChild(pi, `small${i}`)
+      await Promise.resolve()
+    }
+    const smallFitted = chat.liveIds().filter((id) => id.startsWith('small'))
+    expect(smallFitted).toHaveLength(21)
+    expect(smallFitted.at(-1)).toBe('small20')
+
+    exitRunner(pi, 's0')
+    await Promise.resolve()
+    expect(chat.liveIds()).not.toContain('s0')
+    expect(chat.liveIds()).toContain('s161')
+  }
+})
+
+it('delivers roster-only completions arriving between reload shutdown and replacement session_start', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+  const { rosterExtension } = await launch(dir.path, false, admission)
+  if (!rosterExtension) {
+    throw new Error('Missing roster extension')
+  }
+  const pi = createAgentStatusExtensionHarness({
+    kind: 'pi',
+    extensionSources: [await readFile(rosterExtension, 'utf8')],
+    env: { ORCA_STRUCTURED_SESSION: '1', ORCA_PANE_KEY: undefined }
+  })
+  const evidence: AgentChildWorkEvidence[] = []
+  const chat = new PiRpcChildWorkRoster((rows) => evidence.push(...rows), PI_RPC_SUBAGENTS_CHANNEL)
+  const ui = {
+    setStatus(statusKey: string, statusText?: string) {
+      chat.receive({ type: 'extension_ui_request', method: 'setStatus', statusKey, statusText })
+    }
+  }
+  await pi.callHook('session_start', {}, { ui })
+  startChild(pi, 'a')
+  await Promise.resolve()
+  expect(chat.liveIds()).toEqual(['a'])
+
+  await pi.callHook('session_shutdown', { reason: 'reload' })
+  complete(pi, 'a')
+  await pi.reloadPi()
+  await pi.callHook('session_start', { reason: 'reload' }, { ui })
+  await Promise.resolve()
+  expect(pi.rosterSizes()).toEqual([0, 0, 0])
+  expect(chat.liveIds()).toEqual([])
+  expect(evidence.at(-1)).toMatchObject({
+    type: 'ended',
+    handle: { id: 'a' },
+    outcome: 'succeeded'
+  })
+})
+
+it('uses the roster fallback without writing managed Pi hooks while birth proof is pending', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'pi-chat-'))
+  const root = dir.path
+  const footprint = Promise.withResolvers<'absent'>()
+  const proof = startAgentHookBirthProof(
+    { profileBornThisLoad: true, updateSettingsAndFlush: async () => {} },
+    {
+      active: true,
+      isServeMode: false,
+      rootTrace: 'absent',
+      readFootprint: () => footprint.promise
+    }
+  )
+  assert.isNotNull(proof)
+  const { piExtensionPolicy } = structuredAgentSettingGates(() => ({
+    workspaceDir: root,
+    nestWorkspaces: false,
+    refreshLocalBaseRefOnWorktreeCreate: false,
+    branchPrefix: '',
+    branchPrefixCustom: '',
+    agentStatusHooksEnabled: true
+  }))
+  try {
+    expect(piExtensionPolicy?.()).toEqual({ managed: false, rosterFallback: true })
+    const held = await launch(root, true)
+    expect(held.rosterExtension).toBeDefined()
+    expect(await readdir(root)).toEqual(['data'])
+  } finally {
+    footprint.resolve('absent')
+    await proof
+  }
+  expect(piExtensionPolicy?.()).toEqual({ managed: true, rosterFallback: false })
 })

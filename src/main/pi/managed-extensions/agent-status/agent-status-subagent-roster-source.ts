@@ -1,7 +1,11 @@
 // Hold Pi completion until its observed subagents finish.
 
 import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
-import { nativeCandidateLines } from './agent-status-native-candidates-source'
+import {
+  nativeCandidateLines,
+  nativeChatCommitLines,
+  nativeChatFlushLines
+} from './agent-status-native-candidates-source'
 import { runTimers, runnerExitHandlers } from './agent-status-subagent-timers-source'
 import { HOOK_REQUEST_MAX_BYTES } from '../../../../shared/agent-hook-listener/request-body'
 import {
@@ -22,7 +26,10 @@ const PI_NATIVE_CHAT_ENDED_RESERVE_BYTES =
 export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): string[] {
   return [
     `type SubagentDetail = { agentType?: string; description?: string; startedAt: number; workflow?: boolean; parent?: string; registration?: object${kind === 'pi' ? '; exitDeadline?: number; nativePublished?: boolean' : ''} }`,
-    `type SubagentRoster = { active: Set<string>;${kind === 'pi' ? ' nativeCandidates?: Set<string>; nativeLive?: Set<string>;' : ''} exited?: Set<string>; details?: Map<string, SubagentDetail>; waiting: boolean; ownsPane?: boolean; runGeneration?: number; endedRunGeneration?: number; completionPostedGeneration?: number; parked?: Map<string, Map<string, SubagentDetail>>; onEvent?: (event: unknown, forcedStatus?: string) => void; listener?: (event: unknown) => void; onRunnerExit?: (event: unknown) => void; runnerExitListener?: (event: unknown) => void; runnerExitCheck?: ReturnType<typeof setTimeout> | null; onRunnerExitSettled?: () => void; heldTurnRepostCheck?: ReturnType<typeof setTimeout> | null; lastChildEventAt?: number }`,
+    ...(kind === 'pi'
+      ? ['type NativeChatWindow = { rows: string[]; ids: Set<string>; bytes: number }']
+      : []),
+    `type SubagentRoster = { active: Set<string>;${kind === 'pi' ? ' nativeCandidates?: Set<string>; nativeLive?: Set<string>; nativeWindow?: NativeChatWindow | null; nativePublishedText?: string; nativeDirty?: boolean;' : ''} exited?: Set<string>; details?: Map<string, SubagentDetail>; waiting: boolean; ownsPane?: boolean; runGeneration?: number; endedRunGeneration?: number; completionPostedGeneration?: number; parked?: Map<string, Map<string, SubagentDetail>>; onEvent?: (event: unknown, forcedStatus?: string) => void; listener?: (event: unknown) => void; onRunnerExit?: (event: unknown) => void; runnerExitListener?: (event: unknown) => void; runnerExitCheck?: ReturnType<typeof setTimeout> | null; onRunnerExitSettled?: () => void; heldTurnRepostCheck?: ReturnType<typeof setTimeout> | null; lastChildEventAt?: number }`,
     // Half the host body limit also bounds roster JSON structure tokens.
     `const HOOK_BODY_BUDGET_BYTES = ${Math.floor(HOOK_REQUEST_MAX_BYTES / 2)}`,
     'const SUBAGENTS_FIELD_BYTES = Buffer.byteLength(\',"subagents":[]\')',
@@ -54,17 +61,15 @@ export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): stri
     '',
     // Payload truncation must not discard active children from ownership tracking.
     kind === 'pi'
-      ? 'function subagentPayload(byteBudget: number, native = false): { subagents?: { id: string }[] } {'
+      ? 'function subagentPayload(byteBudget: number): Record<string, unknown> {'
       : 'function subagentPayload(byteBudget: number, maxEntries = Infinity, idFilter?: (id: string) => boolean): Record<string, unknown> {',
     '  if (!subagentRoster) return {}',
-    kind === 'pi'
-      ? '  const subagents: { id: string }[] = []'
-      : '  const subagents: Record<string, unknown>[] = []',
+    '  const subagents: Record<string, unknown>[] = []',
     '  let bytes = SUBAGENTS_FIELD_BYTES',
     ...(kind === 'pi'
       ? [
-          '  for (const id of native ? subagentRoster.nativeCandidates ?? [] : subagentRoster.active) {',
-          '    if (!native && !isVisibleSubagent(subagentRoster, id)) continue'
+          '  for (const id of subagentRoster.active) {',
+          '    if (!isVisibleSubagent(subagentRoster, id)) continue'
         ]
       : [
           '  for (const id of subagentRoster.active) {',
@@ -80,12 +85,6 @@ export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): stri
     '    if (bytes + rowBytes > byteBudget) continue',
     '    bytes += rowBytes',
     '    subagents.push(subagent)',
-    ...(kind === 'pi'
-      ? [
-          '    if (native && detail) detail.nativePublished = true',
-          '    if (native && subagents.length >= NATIVE_CHAT_ROSTER_MAX_ENTRIES) break'
-        ]
-      : []),
     '  }',
     '  return subagents.length > 0 ? { subagents } : {}',
     '}',
@@ -105,11 +104,7 @@ export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): stri
     '    nativeChatPublishQueued = false',
     '    const pendingEndings = new Map(nativeChatEndings)',
     '    nativeChatEndings.clear()',
-    kind === 'pi'
-      ? '    const subagents = subagentPayload(NATIVE_CHAT_SUBAGENTS_BUDGET_BYTES, true).subagents ?? []'
-      : '    const subagents = (subagentPayload(NATIVE_CHAT_SUBAGENTS_BUDGET_BYTES, NATIVE_CHAT_ROSTER_MAX_ENTRIES, isNativeChatSubagentId).subagents as { id: string }[] | undefined) ?? []',
-    '    const nextLive = new Set(subagents.map((row) => row.id))',
-    '    const baseText = JSON.stringify({ subagents })',
+    ...nativeChatFlushLines(kind),
     '    let bytes = Buffer.byteLength(baseText)',
     '    const endedEntries: [string, string][] = []',
     '    const appendEnding = (id: string, status: string): void => {',
@@ -125,10 +120,7 @@ export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): stri
     '    for (const [id, status] of pendingEndings) {',
     '      if (!nativeChatLastLive.has(id)) appendEnding(id, status)',
     '    }',
-    '    const text = endedEntries.length > 0 ? JSON.stringify({ subagents, ended: Object.fromEntries(endedEntries) }) : baseText',
-    '    if (text === nativeChatRosterText) return',
-    '    nativeChatLastLive = nextLive',
-    ...(kind === 'pi' ? ['    if (subagentRoster) subagentRoster.nativeLive = nextLive'] : []),
+    ...nativeChatCommitLines(kind),
     '    nativeChatRosterText = text',
     '    try {',
     `      nativeChatUi?.setStatus?.('${PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY}', text)`,
@@ -301,9 +293,9 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     // pi-subagents reports failed and stopped async children as complete with success false; an exited runner may already be pruned.
     ...piOnly(
       '    const detail = subagentDetails.get(id)',
-      '    const outsideWindow = detail && !detail.nativePublished && nativeChatLastLive.size === NATIVE_CHAT_ROSTER_MAX_ENTRIES'
+      '    const outsideWindow = detail && !detail.nativePublished && (lifecycleState.nativeLive ?? nativeChatLastLive).size === NATIVE_CHAT_ROSTER_MAX_ENTRIES'
     ),
-    `    if (nativeChatUi${kind === 'pi' ? ' && !detail?.workflow && !outsideWindow' : ''}) nativeChatEndings.set(id, status !== 'completed' || record.success !== false ? status : record.state === 'stopped' || record.state === 'paused' ? 'aborted' : 'failed')`,
+    `    if (${kind === 'pi' ? '(nativeChatUi || lifecycleState.nativeLive?.has(id)) && !detail?.workflow && !outsideWindow' : 'nativeChatUi'}) nativeChatEndings.set(id, status !== 'completed' || record.success !== false ? status : record.state === 'stopped' || record.state === 'paused' ? 'aborted' : 'failed')`,
     ...piOnly('    if (nativeChatEndings.has(id)) nativeChatRosterChanged()'),
     '    forgetSubagent(id)',
     // Reload loses old runner-exit delivery; finishing their parent must retire those children.
