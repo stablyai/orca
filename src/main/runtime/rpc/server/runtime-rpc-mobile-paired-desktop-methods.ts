@@ -59,6 +59,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'diagnostics.memory',
   'stats.summary',
   'ui.get',
+  'ui.mutateOrcaHookTrust',
   'ui.recordFeatureInteraction',
   'ui.set',
   'ui.setWorkspaceNotificationMuted',

@@ -9,6 +9,7 @@ import {
   type WslHostsGateState
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import type { OrcadDeploymentLink } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { wslHostRunRefusal, WSL_HOST_REMOVING_MESSAGE } from './wsl-host-add-admission'
 import type {
   WslHostsMovedProjects,
@@ -240,7 +241,9 @@ export function assertWslHostRunAllowed(
 
 export function wslHostRuntimeCallGuard(
   message: string,
-  _reason: 'parked' | 'unavailable' | 'idle'
+  reason: 'parked' | 'unavailable' | 'idle'
 ): Error {
-  return new Error(message)
+  return reason === 'idle'
+    ? Object.assign(new Error(message), { code: RUNTIME_IDLE_STOPPED_ERROR_CODE })
+    : new Error(message)
 }

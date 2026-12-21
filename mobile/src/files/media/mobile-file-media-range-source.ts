@@ -5,17 +5,16 @@ import { translate } from '../../i18n/mobile-i18n'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
-import type { MobileTerminalArtifactPreviewSource } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
 import {
+  artifactParams,
   chunkRead,
   decodeChunkBase64,
   MOBILE_MEDIA_CHUNK_BYTES,
   MOBILE_MEDIA_MAX_BYTES,
   MobileMediaHostOutdatedError,
   MobileMediaTooLargeError,
-  statRead,
+  statMobileMediaTarget,
   terminalArtifactChunkRead,
-  terminalArtifactStatRead,
   type MobileMediaDownloadOptions,
   type MobileMediaDownloadTarget
 } from './mobile-file-media-download'
@@ -61,29 +60,16 @@ export async function openMobileFileMediaRangeSource(
     artifact === null && 'relativePath' in media
       ? { worktree: `id:${media.worktreeId}`, relativePath: media.relativePath }
       : null
-  const artifactParams = (a: MobileTerminalArtifactPreviewSource) => ({
-    worktree: `id:${a.worktreeId}`,
-    absolutePath: a.absolutePath,
-    grantId: a.grantId
-  })
-  const requestStat = (s: AbortSignal, a = artifact) =>
-    a
-      ? terminalArtifactStatRead.request(client, artifactParams(a), rpcOpts(s))
-      : statRead.request(client, worktreeParams!, rpcOpts(s))
-  const interpretStat = (reply: RpcResponse, a = artifact) =>
-    a ? terminalArtifactStatRead.interpret(reply) : statRead.interpret(reply)
 
   checkActive(signal)
-  let statReply = await requestStat(signal)
-  if (!statReply.ok && artifact && refreshTerminalArtifactSource) {
-    const refreshed = await refreshTerminalArtifactSource(artifact, statReply.error, signal)
-    if (refreshed && !signal.aborted) {
-      artifact = refreshed
-      statReply = await requestStat(signal)
-    }
-  }
-  checkHostOutdated(statReply)
-  const stat = interpretStat(statReply)
+  const opened = await statMobileMediaTarget(
+    client,
+    media,
+    rpcOpts(signal),
+    refreshTerminalArtifactSource
+  )
+  artifact = 'artifact' in opened.target ? opened.target.artifact : null
+  const { stat } = opened
   checkActive(signal)
   if (stat.isDirectory || stat.size === 0) {
     throw new Error(
@@ -95,7 +81,10 @@ export async function openMobileFileMediaRangeSource(
   }
 
   const verifyStatUnchanged = async (checkSignal: AbortSignal, a = artifact): Promise<void> => {
-    const latest = interpretStat(await requestStat(checkSignal, a), a)
+    const statTarget: MobileMediaDownloadTarget = a
+      ? { source: 'terminalArtifact', artifact: a }
+      : media
+    const { stat: latest } = await statMobileMediaTarget(client, statTarget, rpcOpts(checkSignal))
     checkActive(checkSignal)
     const ctimeMismatch = stat.ctime !== undefined && latest.ctime !== stat.ctime
     if (

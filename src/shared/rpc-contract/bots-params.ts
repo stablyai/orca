@@ -103,6 +103,8 @@ export const BotChats = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
     callerSessionId: OptionalString,
+    /** The CLI lists conversations. Mention pickers also need reachable workers. */
+    excludeWorkers: OptionalBoolean,
     /** Closed chats too. */
     all: OptionalBoolean
   })
@@ -165,7 +167,7 @@ export type BotCreateParams = z.infer<typeof BotCreate>
 export type BotUpdateParams = z.infer<typeof BotUpdate>
 /** What the host itself may change: an update, the Google toggle, which only google.bot.set sets,
  *  or the host MCP list, which only bots.tools.setHostMcpServers sets. */
-export type BotHostUpdates = BotUpdateParams['updates'] &
+export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
   Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
   Pick<
     Bot,

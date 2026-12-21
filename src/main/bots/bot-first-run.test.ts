@@ -84,7 +84,9 @@ async function rulesAfterReply(
     role: 'user',
     blocks: [{ type: 'text', text: 'Watch the deploys' }]
   }
-  expect((await context.plan(CHAT, ownerMessage, undefined))?.text).toContain(BOT_FIRST_RUN_RULES)
+  const planned = await context.plan(CHAT, ownerMessage, undefined)
+  expect(planned?.text).toContain(BOT_FIRST_RUN_RULES)
+  planned?.given({ instructionsRecorded: true })
   context.turnReplied?.(CHAT, 'turn-1', async () => ({
     items: [
       { itemId: 'u1', revision: 1, sequence: 1, observedAt: 1, body: opener },

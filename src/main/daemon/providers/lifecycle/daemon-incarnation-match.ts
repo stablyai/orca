@@ -51,6 +51,8 @@ export type DaemonDeathTracker = {
   completedRecoverySeq: number
   /** Guard so reversible quit/uninstall vetoes schedule at most one pending flush continuation. */
   vetoFlushScheduled: boolean
+  /** One refusal event per outage: set on the first ownership-refused respawn, cleared by a recovery. */
+  respawnRefusalReported: boolean
 }
 
 export type ObservedIncarnation = {
@@ -147,7 +149,8 @@ export function createDeathTracker(): DaemonDeathTracker {
     tail: Promise.resolve(),
     recoveryInFlight: false,
     completedRecoverySeq: 0,
-    vetoFlushScheduled: false
+    vetoFlushScheduled: false,
+    respawnRefusalReported: false
   }
 }
 

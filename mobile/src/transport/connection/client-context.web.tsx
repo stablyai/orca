@@ -9,9 +9,12 @@ import type {
 import { BackClaimScopeContext, RouteShownContext } from '../../navigation/route-shown'
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
-import type { RpcClientContextValue } from './rpc-client-context-contract'
+import {
+  RpcClientContext,
+  useOptionalRpcClientContext,
+  type RpcClientContextValue
+} from './rpc-client-context-contract'
 
-const Ctx = createContext<RpcClientContextValue | null>(null)
 // Keep page session routing separate from the shared screen client contract.
 const PageClientCtx = createContext<BridgeRpcClient | null>(null)
 
@@ -65,7 +68,15 @@ export function RpcClientProvider({
       getRelayHostReachability: () => client.getRelayHostReachability(),
       subscribeHostState: (_hostId: string, listener: (next: ConnectionState) => void) =>
         subscribeHostState(listener),
-      getAllClients: () => [...acquiredRef.current].map((hostId) => ({ hostId, client })),
+      getAllClients: () =>
+        [...acquiredRef.current].map((hostId) => ({
+          hostId,
+          client,
+          pairedPeerFingerprint:
+            hostId === client.getShellSession()?.host?.id
+              ? client.getShellSession()?.host?.pairedPeerFingerprint
+              : undefined
+        })),
       subscribeAllHosts: (listener: () => void) => subscribeHostState(() => listener()),
       primeHosts: (_hosts: HostProfile[]) => {}
     }
@@ -73,7 +84,7 @@ export function RpcClientProvider({
 
   return (
     <PageClientCtx.Provider value={client}>
-      <Ctx.Provider value={value}>{children}</Ctx.Provider>
+      <RpcClientContext.Provider value={value}>{children}</RpcClientContext.Provider>
     </PageClientCtx.Provider>
   )
 }
@@ -118,8 +129,10 @@ export function usePageBridgeClient(): BridgeRpcClient {
   return client
 }
 
+export { useOptionalRpcClientContext }
+
 export function useRpcClientContext(): RpcClientContextValue {
-  const value = useContext(Ctx)
+  const value = useContext(RpcClientContext)
   if (!value) {
     throw new Error('useRpcClientContext must be used within RpcClientProvider')
   }

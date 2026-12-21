@@ -33,7 +33,7 @@ const markGateway = async (generation: string) => {
 }
 /** A live pid that is not this process: Hermes' per-profile plugin host under host isolation. */
 const liveChild = async (): Promise<{ pid: number; stop: () => Promise<void> }> => {
-  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], {
     stdio: 'ignore',
     windowsHide: true
   })
