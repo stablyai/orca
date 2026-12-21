@@ -21,6 +21,8 @@ vi.mock('node:os', async (importOriginal) => {
 })
 
 import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { buildCodexHookCommand } from '../definitions/codex-hook-command-form'
+import { buildCodexManagedHook, getManagedScriptPath } from '../definitions/codex-hook-definition'
 import type { CodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import { readHookTrustEntries } from '../../trust/toml/config-toml-trust'
@@ -234,4 +236,95 @@ describe('reconcileCodexHookEntriesInHome', () => {
       })
     }
   )
+
+  it('converts form 2 to form 3 once when convertOlderForms is true, skips on launch, preserves future forms and mixed user hooks, and deduplicates old+current', async () => {
+    const home = createHome('form-migration')
+    const form2Command =
+      ': orca-agent-hook-form=2; if [ -n "${ORCA_PANE_KEY-}" ] && [ -n "${ORCA_AGENT_HOOK_ROOT-}" ] && [ -f "${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh" ]; then /bin/sh "${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh" || :; elif [ -z "${ORCA_AGENT_HOOK_ROOT-}" ] && [ -n "${ORCA_PANE_KEY-}" ] && [ -n "${ORCA_AGENT_HOOK_PORT-}" ] && [ -f "${HOME-}/.orca/agent-hooks/codex-hook.sh" ]; then /bin/sh "${HOME-}/.orca/agent-hooks/codex-hook.sh" || :; else { command -p cat 2>/dev/null || cat; } >/dev/null 2>&1 || :; fi'
+    const form4Command = form2Command.replace('orca-agent-hook-form=2', 'orca-agent-hook-form=4')
+    const currentCommand = buildCodexHookCommand(getManagedScriptPath())
+
+    writeFileSync(
+      home.hooksJsonPath,
+      JSON.stringify({
+        hooks: {
+          Stop: [
+            { hooks: [{ type: 'command', command: 'echo user-stop' }] },
+            { hooks: [buildCodexManagedHook(form2Command, 'Stop')] }
+          ],
+          SessionStart: [{ hooks: [buildCodexManagedHook(form4Command, 'SessionStart')] }]
+        }
+      }),
+      'utf-8'
+    )
+
+    // Launch path (convertOlderForms: false) must never force conversion of form 2.
+    await reconcileCodexHookEntriesInHome(home, {
+      hashes: HASHES,
+      isEnabled: () => true,
+      convertOlderForms: false
+    })
+    const afterLaunch = readHooksJson(home.hooksJsonPath)?.hooks
+    expect(afterLaunch?.Stop?.[1]?.hooks?.[0]?.command).toBe(form2Command)
+    expect(afterLaunch?.SessionStart?.[0]?.hooks?.[0]?.command).toBe(form4Command)
+
+    // Startup / explicit enablement converts form 2 -> form 3 once and leaves future form 4 untouched.
+    await reconcileCodexHookEntriesInHome(home, {
+      hashes: HASHES,
+      isEnabled: () => true,
+      convertOlderForms: true
+    })
+    const afterConvert = readHooksJson(home.hooksJsonPath)?.hooks
+    expect(afterConvert?.Stop?.[0]?.hooks?.[0]?.command).toBe('echo user-stop')
+    expect(afterConvert?.Stop?.[1]?.hooks?.[0]?.command).toBe(currentCommand)
+    expect(afterConvert?.SessionStart?.[0]?.hooks?.[0]?.command).toBe(form4Command)
+    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home, 1))).toEqual({
+      trustedHash: HASHES.stop,
+      enabled: true
+    })
+
+    // Re-running with convertOlderForms: true is a no-op (exact file bytes preserved).
+    const settledHooksRaw = readFileSync(home.hooksJsonPath, 'utf-8')
+    const settledTomlRaw = readFileSync(home.tomlPath, 'utf-8')
+    await reconcileCodexHookEntriesInHome(home, {
+      hashes: HASHES,
+      isEnabled: () => true,
+      convertOlderForms: true
+    })
+    expect(readFileSync(home.hooksJsonPath, 'utf-8')).toBe(settledHooksRaw)
+    expect(readFileSync(home.tomlPath, 'utf-8')).toBe(settledTomlRaw)
+
+    // Duplicate old + current entries prune to a single current entry without disturbing the user hook.
+    writeFileSync(
+      home.hooksJsonPath,
+      JSON.stringify({
+        hooks: {
+          Stop: [
+            { hooks: [{ type: 'command', command: 'echo user-stop' }] },
+            { hooks: [buildCodexManagedHook(form2Command, 'Stop')] },
+            { hooks: [buildCodexManagedHook(currentCommand, 'Stop')] }
+          ],
+          SessionStart: [{ hooks: [buildCodexManagedHook(form4Command, 'SessionStart')] }]
+        }
+      }),
+      'utf-8'
+    )
+    await reconcileCodexHookEntriesInHome(home, {
+      hashes: HASHES,
+      isEnabled: () => true,
+      convertOlderForms: true
+    })
+    const afterDedup = readHooksJson(home.hooksJsonPath)?.hooks
+    expect(afterDedup?.Stop).toHaveLength(2)
+    expect(afterDedup?.Stop?.[0]?.hooks?.[0]?.command).toBe('echo user-stop')
+    expect(afterDedup?.Stop?.[1]?.hooks?.[0]?.command).toBe(currentCommand)
+    expect(afterDedup?.SessionStart?.[0]?.hooks?.[0]?.command).toBe(form4Command)
+
+    // Opt-out removes Orca entries while preserving user hooks.
+    expect(await removeRealHomeCodexHookForOptOut([HASHES], home)).toBe('removed')
+    const afterOptOut = readHooksJson(home.hooksJsonPath)?.hooks
+    expect(afterOptOut?.Stop).toHaveLength(1)
+    expect(afterOptOut?.Stop?.[0]?.hooks?.[0]?.command).toBe('echo user-stop')
+    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home, 1))).toBeUndefined()
+  })
 })

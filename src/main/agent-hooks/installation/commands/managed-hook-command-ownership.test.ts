@@ -24,7 +24,8 @@ import {
 import { buildCodexHookCommand } from '../../../codex/hooks/definitions/codex-hook-command-form'
 import {
   buildCodexManagedHook,
-  CODEX_EVENTS
+  CODEX_EVENTS,
+  wrapReadablePosixHookCommand
 } from '../../../codex/hooks/definitions/codex-hook-definition'
 import { planRealHomeCodexHookEntries } from '../../../codex/hooks/reconciliation/codex-real-home-hook-entry-plan'
 import {
@@ -245,9 +246,22 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       )
     ).toBe(true)
 
-    // Future Codex form 3 leading pane exit stays owned.
-    const codexForm3 = `: orca-agent-hook-form=3; [ -n "\${ORCA_PANE_KEY-}" ] || exit 0; if [ -n "\${ORCA_AGENT_HOOK_ROOT-}" ] && [ -f "\${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh" ]; then /bin/sh "\${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh" || :; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
-    expect(createManagedCommandMatcher('codex-hook.sh')(codexForm3)).toBe(true)
+    // Historical form 2, current form 3, future form 4, and historical/current WSL/SSH readable commands stay owned.
+    const matchesCodex = createManagedCommandMatcher('codex-hook.sh')
+    const codexForm2 = `: orca-agent-hook-form=2; if [ -n "\${ORCA_PANE_KEY-}" ] && [ -n "\${ORCA_AGENT_HOOK_ROOT-}" ] && [ -f "\${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh" ]; then /bin/sh "\${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh" || :; elif [ -z "\${ORCA_AGENT_HOOK_ROOT-}" ] && [ -n "\${ORCA_PANE_KEY-}" ] && [ -n "\${ORCA_AGENT_HOOK_PORT-}" ] && [ -f "\${HOME-}/.orca/agent-hooks/codex-hook.sh" ]; then /bin/sh "\${HOME-}/.orca/agent-hooks/codex-hook.sh" || :; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+    const codexForm4 = buildCodexHookCommand(
+      '/Users/dev/.orca/agent-hooks/codex-hook.sh',
+      'darwin'
+    ).replace('orca-agent-hook-form=3', 'orca-agent-hook-form=4')
+    const readableCurrent = wrapReadablePosixHookCommand(
+      '/home/dev/.orca/agent-hooks/codex-hook.sh'
+    )
+    const readableHistorical = `if [ -f '/home/dev/.orca/agent-hooks/codex-hook.sh' ] && [ -r '/home/dev/.orca/agent-hooks/codex-hook.sh' ]; then /bin/sh '/home/dev/.orca/agent-hooks/codex-hook.sh'; else ${POSIX_HOOK_STDIN_DRAIN_COMMAND}; fi`
+    expect(matchesCodex(codexForm2)).toBe(true)
+    expect(matchesCodex(codexForm4)).toBe(true)
+    expect(matchesCodex(readableCurrent)).toBe(true)
+    expect(matchesCodex(readableHistorical)).toBe(true)
+    expect(matchesCodex(`${readableCurrent}; echo user`)).toBe(false)
 
     const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })

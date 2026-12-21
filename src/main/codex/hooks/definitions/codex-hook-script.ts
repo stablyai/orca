@@ -11,6 +11,8 @@ import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
+  buildPosixPaneEarlyExitCommand,
+  buildWindowsCmdPaneEarlyExitLine,
   buildWindowsHookEnvironmentGuardLines,
   POSIX_HOOK_STDIN_EXEC
 } from '../../../agent-hooks/installation/scripts/hook-stdin-contract'
@@ -20,6 +22,7 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
+      buildWindowsCmdPaneEarlyExitLine(),
       'setlocal DisableDelayedExpansion',
       // Reload the endpoint so surviving PTYs reach the current server after restart.
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
@@ -33,6 +36,7 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
 
   return [
     '#!/bin/sh',
+    buildPosixPaneEarlyExitCommand(),
     // Same bytes as the default reader; the capture subshell execs cat instead of forking it.
     ...buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC),
     ...buildHookTmuxPaneCapture(),
@@ -66,7 +70,7 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  load_hook_endpoint "$ORCA_AGENT_HOOK_ENDPOINT"',
     'fi',
-    'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
+    'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ]; then',
     '  spool_hook_event',
     '  exit 0',
     'fi',

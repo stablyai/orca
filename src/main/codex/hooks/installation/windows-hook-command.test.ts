@@ -77,16 +77,27 @@ describe.skipIf(process.platform !== 'win32')('Codex hook delivery through Power
           prompt: '测试 한국어 😀 " \\ \n & %PATH% ! $HOME '.repeat(7000)
         })
       )
-      const invoke = (command: string, input: string) =>
+      const invoke = (
+        command: string,
+        input: string,
+        overrideEnv: Record<string, string | undefined> = env
+      ) =>
         runProcess({
           program: shell,
           args: ['-NoProfile', '-Command', command],
           input,
-          env,
+          env: overrideEnv,
           timeoutMs: 10_000,
           terminationBarrier: true
         })
       try {
+        const outsideEnv = Object.fromEntries(
+          Object.entries(env).filter(([key]) => key !== 'ORCA_PANE_KEY')
+        )
+        const outsideResult = await invoke(getManagedCommand(scriptPath), payloads[0], outsideEnv)
+        expect(outsideResult).toMatchObject({ code: 0, stdout: '', stderr: '', timedOut: false })
+        expect(posts).toHaveLength(0)
+
         for (let offset = 0; offset < payloads.length; offset += 4) {
           const results = await Promise.all(
             payloads
