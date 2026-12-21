@@ -22,7 +22,12 @@ export function withoutWin32Namespace(path: string): string {
 /** Local Git projects saved namespaced before ingress canonicalisation; a folder project's workspace id holds its path. */
 export function withoutWin32NamespacedGitRepoPaths(repos: Repo[]): Repo[] {
   return repos.map((repo) => {
-    if (isFolderRepo(repo) || getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
+    // Upgraded folders keep the folder workspace id, which also holds the path.
+    if (
+      isFolderRepo(repo) ||
+      repo.folderUpgradeGitRootPath ||
+      getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
+    ) {
       return repo
     }
     const path = withoutWin32Namespace(repo.path)
