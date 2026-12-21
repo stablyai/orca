@@ -1,4 +1,3 @@
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   structuredPromptNoLongerPending,
   type StructuredAttentionState
@@ -27,7 +26,6 @@ export function reconcilePrompt(
 
 export function reconcileQuestion(
   deliveries: readonly DeliveredNotificationRecord[],
-  _scope: AgentSessionExecutionLocation,
   sessionId: string,
   questionId: string | null,
   retire: RetireDelivery

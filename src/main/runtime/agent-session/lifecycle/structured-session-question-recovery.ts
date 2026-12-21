@@ -5,10 +5,7 @@ import { structuredAgentSessionAwaitsAnswer } from '../../../../shared/agent-ses
 
 const owners = new WeakMap<
   RuntimeMobileNotificationController,
-  {
-    store: OpenedAgentSessionRecordStore['store']
-    reader: StructuredQuestionReader
-  }
+  [OpenedAgentSessionRecordStore['store'], StructuredQuestionReader]
 >()
 
 /** Serving opens even an empty saved ledger, so interrupted deletion needs no chat host. */
@@ -19,9 +16,9 @@ export function recoverStructuredSessionQuestions(
   if (journalDatabase.isClosed) {
     return
   }
-  const previous = owners.get(controller)
-  if (previous?.store === store) {
-    controller.recoverStructuredQuestions(previous.reader)
+  const [previousStore, previousReader] = owners.get(controller) ?? []
+  if (previousStore === store && previousReader) {
+    controller.recoverStructuredQuestions(previousReader)
     return
   }
   let stop: () => void = () => {}
@@ -62,6 +59,6 @@ export function recoverStructuredSessionQuestions(
         : null
     }
   }
-  owners.set(controller, { store, reader })
+  owners.set(controller, [store, reader])
   stop = controller.recoverStructuredQuestions(reader)
 }

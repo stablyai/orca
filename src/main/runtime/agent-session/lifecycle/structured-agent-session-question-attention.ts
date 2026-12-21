@@ -19,11 +19,10 @@ type QuestionAttentionDeps = {
   now: () => number
 }
 
+type ObservedQuestion = { scope: AgentSessionExecutionLocation; questionId: string | null }
+
 export function createStructuredQuestionAttention(deps: QuestionAttentionDeps) {
-  const observed = new Map<
-    string,
-    { scope: AgentSessionExecutionLocation; questionId: string | null }
-  >()
+  const observed = new Map<string, ObservedQuestion>()
   return {
     observeStatus: (
       summary: AgentSessionStatusSummary,

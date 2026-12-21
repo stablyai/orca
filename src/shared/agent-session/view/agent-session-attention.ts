@@ -187,19 +187,12 @@ export function agentSessionPromptAttentionKey(
   return `${agentSessionAttentionSubjectPrefix(scope, sessionId)}prompt:${encodeURIComponent(promptId)}`
 }
 
-export function agentSessionQuestionAttentionPrefix(
-  scope: AgentSessionExecutionLocation,
-  sessionId: string
-): string {
-  return `${agentSessionAttentionSubjectPrefix(scope, sessionId)}question:`
-}
-
 export function agentSessionQuestionAttentionKey(
   scope: AgentSessionExecutionLocation,
   sessionId: string,
   questionId: string
 ): string {
-  return `${agentSessionQuestionAttentionPrefix(scope, sessionId)}${encodeURIComponent(questionId)}`
+  return `${agentSessionAttentionSubjectPrefix(scope, sessionId)}question:${encodeURIComponent(questionId)}`
 }
 
 export function isAgentSessionQuestionAttentionKey(key: string | undefined): boolean {

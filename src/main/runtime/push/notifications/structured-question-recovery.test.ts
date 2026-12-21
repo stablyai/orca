@@ -2,6 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it, vi } from 'vitest'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
+import { createStructuredAttentionMobileDelivery } from '../../agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { KeyedJsonRowCache } from '../../../sqlite/row-cache/keyed-json-row-cache'
 import { agentSessionQuestionAttentionKey } from '../../../../shared/agent-session/view/agent-session-attention'
 import {
@@ -21,24 +24,21 @@ it('recovers original question deliveries after unread history, rekey, and an in
   const original = new RuntimeMobileNotificationController()
   const restarted = new RuntimeMobileNotificationController()
   const events: MobileNotificationDismissEvent[] = []
-  let stop: (() => void) | undefined
   try {
-    original.configureDismissalStore(dir)
-    for (const id of ['answered', 'skipped', 'deleted', 'open', 'rekey-delete']) {
-      original.dispatch({
+    const alert = (notificationId: string) =>
+      ({
         type: 'notification',
         source: 'agent-task-complete',
         title: 'Fixture',
-        body: 'Which view?',
-        notificationId: agentSessionQuestionAttentionKey(old, id, 'q')
-      })
+        body: '',
+        notificationId
+      }) as const
+    original.configureDismissalStore(dir)
+    for (const id of ['answered', 'skipped', 'deleted', 'open', 'rekey-delete']) {
+      original.dispatch(alert(agentSessionQuestionAttentionKey(old, id, 'q')))
     }
     original.dispatch({
-      type: 'notification',
-      source: 'agent-task-complete',
-      title: 'Other host',
-      body: 'Fixture',
-      notificationId: agentSessionQuestionAttentionKey(old, 'foreign', 'q'),
+      ...alert(agentSessionQuestionAttentionKey(old, 'foreign', 'q')),
       executionHost: 'runtime:other'
     })
     await original.closeDismissals()
@@ -55,7 +55,7 @@ it('recovers original question deliveries after unread history, rekey, and an in
     })
     const entered = Promise.withResolvers<void>()
     const resume = Promise.withResolvers<void>()
-    stop = restarted.recoverStructuredQuestions(async (id) => {
+    restarted.recoverStructuredQuestions(async (id) => {
       if (id === 'answered') {
         entered.resolve()
         await resume.promise
@@ -71,28 +71,21 @@ it('recovers original question deliveries after unread history, rekey, and an in
     })
     restarted.reconcileStructuredQuestionAttention(current, 'answered', null)
     restarted.reconcileStructuredQuestionAttention(current, 'skipped', null)
-    // The committed deletion is recovered without another deletion callback.
     const flushing = restarted.flushDismissals()
     await entered.promise
     restarted.reconcileStructuredQuestionAttention(current, 'answered', null)
     resume.resolve()
     await flushing
-    expect(events.map((event) => event.dismissedDelivery)).toEqual([
-      {
-        notificationId: 'agent-attention:local%00%00old:answered:question:q',
-        notificationEpoch: original.getEpoch(),
-        notificationSeq: 1
-      },
-      {
-        notificationId: 'agent-attention:local%00%00old:skipped:question:q',
-        notificationEpoch: original.getEpoch(),
-        notificationSeq: 2
-      },
-      {
-        notificationId: 'agent-attention:local%00%00old:deleted:question:q',
-        notificationEpoch: original.getEpoch(),
-        notificationSeq: 3
-      }
+    expect(
+      events.map(({ dismissedDelivery: d }) => [
+        d?.notificationId,
+        d?.notificationEpoch,
+        d?.notificationSeq
+      ])
+    ).toEqual([
+      ['agent-attention:local%00%00old:answered:question:q', original.getEpoch(), 1],
+      ['agent-attention:local%00%00old:skipped:question:q', original.getEpoch(), 2],
+      ['agent-attention:local%00%00old:deleted:question:q', original.getEpoch(), 3]
     ])
     restarted.reconcileStructuredQuestionAttention(current, 'rekey-delete', null)
     expect(events.at(-1)?.dismissedDelivery).toEqual({
@@ -105,13 +98,7 @@ it('recovers original question deliveries after unread history, rekey, and an in
     expect(events.at(-1)?.dismissedDelivery?.notificationSeq).toBe(4)
 
     for (let index = 0; index < 20; index++) {
-      restarted.dispatch({
-        type: 'notification',
-        source: 'agent-task-complete',
-        title: 'Fixture',
-        body: 'Which view?',
-        notificationId: agentSessionQuestionAttentionKey(current, 'late-live', `q${index}`)
-      })
+      restarted.dispatch(alert(agentSessionQuestionAttentionKey(current, 'late-live', `q${index}`)))
     }
     const betweenBatches = Promise.withResolvers<void>()
     restarted.onDispatched((event) => {
@@ -122,7 +109,7 @@ it('recovers original question deliveries after unread history, rekey, and an in
         betweenBatches.resolve()
       }
     })
-    stop = restarted.recoverStructuredQuestions(async () => null)
+    restarted.recoverStructuredQuestions(async () => null)
     const batchFlush = restarted.flushDismissals()
     await betweenBatches.promise
     restarted.reconcileStructuredQuestionAttention(current, 'late-live', 'q19')
@@ -136,9 +123,88 @@ it('recovers original question deliveries after unread history, rekey, and an in
     expect(events.at(-1)?.notificationId).toBe(
       'agent-attention:local%00%00new:late-live:question:q19'
     )
+    let blocked = true
+    let active: string | null = null
+    let muted = false
+    const published: Parameters<RuntimeMobileNotificationController['dispatch']>[0][] = []
+    restarted.onDispatched((event) => {
+      if (event.type === 'notification') {
+        published.push(event)
+      }
+    })
+    const patch = KeyedJsonRowCache.prototype.patch
+    vi.spyOn(KeyedJsonRowCache.prototype, 'patch').mockImplementation(function (
+      this: KeyedJsonRowCache,
+      ...args
+    ) {
+      if (blocked) {
+        throw new Error('fixture write failure')
+      }
+      return patch.apply(this, args)
+    })
+    restarted.recoverStructuredQuestions(async () => ({
+      scope: current,
+      questionId: active
+    }))
+    const open = () =>
+      createStructuredAttentionMobileDelivery({
+        readNotificationSettings: getDefaultNotificationSettings,
+        readWorkspaceLabels: () => ({}),
+        isMuted: () => muted,
+        readOrchestration: () => undefined,
+        dispatch: restarted.dispatch.bind(restarted),
+        reconcile: restarted.reconcileStructuredPromptAttention.bind(restarted),
+        reconcileQuestion: restarted.reconcileStructuredQuestionAttention
+      })
+    const observe = (delivery: ReturnType<typeof open>, id: string | null, replay = false) => {
+      active = id
+      const summary: AgentSessionStatusSummary = {
+        sessionId: 'retry',
+        workspaceId: 'new',
+        agent: 'codex',
+        status: 'working',
+        latestPrompt: 'PRIVATE USER INPUT',
+        updatedAt: 100,
+        ...(id
+          ? { awaitsAnswer: true, awaitsQuestion: { itemId: id, text: 'PRIVATE QUESTION' } }
+          : {})
+      }
+      delivery.observeStatus(summary, current, { replay })
+    }
+    const q1 = 'agent-attention:local%00%00new:retry:question:q1'
+    const q3 = 'agent-attention:local%00%00new:retry:question:q3'
+    const delivery = open()
+    observe(delivery, 'q1')
+    observe(delivery, 'q1')
+    expect(published).toHaveLength(0)
+    blocked = false
+    await restarted.flushDismissals()
+    expect(published.map((e) => e.notificationId)).toEqual([q1])
+    blocked = true
+    observe(delivery, 'q2')
+    observe(delivery, 'q3')
+    blocked = false
+    await restarted.flushDismissals()
+    expect(published.map((e) => e.notificationId)).toEqual([q1, q3])
+    observe(open(), 'q3', true)
+    expect(published).toHaveLength(2)
+    blocked = true
+    observe(delivery, 'q4')
+    observe(delivery, null)
+    blocked = false
+    await restarted.flushDismissals()
+    blocked = true
+    observe(delivery, 'q5')
+    muted = true
+    blocked = false
+    await restarted.flushDismissals()
+    expect(published).toHaveLength(2)
+    muted = false
+    observe(delivery, 'healthy')
+    expect(published).toHaveLength(3)
+    expect(JSON.stringify(published)).not.toContain('PRIVATE')
   } finally {
     vi.restoreAllMocks()
-    stop?.()
     await original.closeDismissals()
     await restarted.closeDismissals()
     rmSync(dir, { recursive: true, force: true })

@@ -33,6 +33,7 @@ import type { DeliveredNotificationIdentity } from '../../../../shared/notificat
 import { reconcilePrompt } from './structured-attention-reconcile'
 import {
   StructuredQuestionRecovery,
+  type QuestionPublication,
   type StructuredQuestionReader
 } from './structured-question-recovery'
 
@@ -193,7 +194,7 @@ export class RuntimeMobileNotificationController {
     return this.listeners.size
   }
 
-  dispatch(event: MobileNotificationEvent): void {
+  dispatch(event: MobileNotificationEvent, retry?: QuestionPublication['retry']): void {
     if (event.type === 'notification') {
       if (this.attentionReads.covers({ ...event, origin: event.structuredOrigin })) {
         return
@@ -216,20 +217,20 @@ export class RuntimeMobileNotificationController {
         desktopAway: this.resolveDesktopAway()
       }
     }
-    const seq = recordMobileNotificationDelivery(this.replay, this.dismissalStore, event)
-    if (seq === undefined) {
-      return
-    }
-    notifyRuntimeListeners(
-      this.listeners,
-      (listener) =>
-        listener({
-          ...event,
-          notificationSeq: seq,
-          notificationEpoch: this.replay.epoch
-        }),
-      'mobile-notification'
+    const recorded = recordMobileNotificationDelivery(
+      this.replay,
+      this.dismissalStore,
+      event,
+      this.questions,
+      retry
     )
+    if (recorded) {
+      notifyRuntimeListeners(
+        this.listeners,
+        (listener) => listener({ ...recorded }),
+        'mobile-notification'
+      )
+    }
   }
 
   getMissedSince(lastSeenSeq: number, epoch?: string) {

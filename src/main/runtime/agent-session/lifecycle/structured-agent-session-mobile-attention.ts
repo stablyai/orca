@@ -71,7 +71,10 @@ export type StructuredAttentionMobileDeliveryDeps = {
   isOwnerSession?: (sessionId: string) => boolean
   /** Whether the session answers a Slack thread; its replies are written in Slack's markup. */
   repliesInSlack?: (sessionId: string) => boolean
-  dispatch: (event: MobileNotificationDispatchEvent) => void
+  dispatch: (
+    event: MobileNotificationDispatchEvent,
+    retry?: (scope: AgentSessionExecutionLocation) => void
+  ) => void
   /** Withdraws a notification this host delivered; a no-op for one it never sent. */
   reconcile: (state: StructuredAttentionState) => void
   reconcileQuestion?: (
@@ -252,7 +255,7 @@ export function createStructuredAttentionMobileDelivery(
         news.agentState
       )
       const origin = questionId ? undefined : structuredAttentionOrigin(edge)
-      deps.dispatch({
+      const event: MobileNotificationDispatchEvent = {
         type: 'notification',
         emittedAt: (deps.now ?? Date.now)(),
         source: 'agent-task-complete',
@@ -264,7 +267,18 @@ export function createStructuredAttentionMobileDelivery(
         attentionKey,
         ...(origin ? { structuredOrigin: origin } : {}),
         agentState: news.agentState
-      })
+      }
+      deps.dispatch(
+        event,
+        questionId && edge.type === 'prompt'
+          ? (scope) =>
+              delivery.deliver(
+                { type: 'prompt', prompt: { ...edge.prompt, scope } },
+                undefined,
+                questionId
+              )
+          : undefined
+      )
     },
     reconcile: deps.reconcile
   }

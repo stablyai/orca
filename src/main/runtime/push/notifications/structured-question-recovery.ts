@@ -1,22 +1,21 @@
+import { unrefTimer } from '../../../../shared/timers/unref-timer'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { setImmediate } from 'node:timers/promises'
 import type { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { DeliveredNotificationRecord } from './mobile-notification-dismissal-entries'
+import { DISMISSAL_LIMIT } from './mobile-notification-dismissal-entries'
 import { questionDeliverySession, reconcileQuestion } from './structured-attention-reconcile'
 
+type QuestionState = { scope: AgentSessionExecutionLocation; questionId: string | null }
 export type StructuredQuestionReader = (
   sessionId: string,
   signal: AbortSignal
-) => Promise<
-  | {
-      scope: AgentSessionExecutionLocation
-      questionId: string | null
-    }
-  | null
-  | undefined
->
+) => Promise<QuestionState | null | undefined>
+
+type QuestionRead = { promise: ReturnType<StructuredQuestionReader>; abort: AbortController }
+export type QuestionPublication = { retry: (scope: AgentSessionExecutionLocation) => void }
 
 export class StructuredQuestionRecovery {
   private reader?: StructuredQuestionReader
@@ -27,24 +26,30 @@ export class StructuredQuestionRecovery {
   private retryTimer?: ReturnType<typeof setTimeout>
   private retryDelay = 0
   private abort = new AbortController()
-  private readonly reads = new Map<
-    string,
-    {
-      promise: ReturnType<StructuredQuestionReader>
-      abort: AbortController
-    }
-  >()
+  private readonly publications = new Map<string, QuestionPublication>()
+  private readonly reads = new Map<string, QuestionRead>()
 
   constructor(
-    private readonly store: () => Pick<
-      MobileNotificationDismissalStore,
-      'liveDeliveries' | 'hasLiveDelivery'
-    > | null,
+    private readonly store: () => MobileNotificationDismissalStore | null,
     private readonly retire: (delivery: DeliveredNotificationRecord) => void
   ) {}
 
+  defer(id: string, retry?: (scope: AgentSessionExecutionLocation) => void): void {
+    if (this.closed) {
+      return
+    }
+    if (retry) {
+      this.publications.set(id, { retry })
+    } else {
+      this.publications.delete(id)
+    }
+    if (this.publications.size > DISMISSAL_LIMIT) {
+      this.publications.delete(this.publications.keys().next().value ?? id)
+    }
+  }
+
   reconcile = (
-    scope: AgentSessionExecutionLocation,
+    _scope: AgentSessionExecutionLocation,
     sessionId: string,
     questionId: string | null
   ): void => {
@@ -52,7 +57,6 @@ export class StructuredQuestionRecovery {
     this.reads.delete(sessionId)
     reconcileQuestion(
       this.store()?.liveDeliveries() ?? [],
-      scope,
       sessionId,
       questionId,
       this.retireIfLive
@@ -61,6 +65,7 @@ export class StructuredQuestionRecovery {
 
   private retireIfLive = (delivery: DeliveredNotificationRecord): void => {
     if (this.store()?.hasLiveDelivery(delivery.notificationId, delivery)) {
+      this.publications.delete(delivery.notificationId)
       this.retire(delivery)
     }
   }
@@ -93,6 +98,7 @@ export class StructuredQuestionRecovery {
     this.retryTimer = undefined
     this.abort.abort()
     this.reads.clear()
+    this.publications.clear()
   }
 
   recover = (): void => {
@@ -118,15 +124,7 @@ export class StructuredQuestionRecovery {
           this.dirty = true
           this.start()
         }, this.retryDelay)
-        const timer: unknown = this.retryTimer
-        if (
-          typeof timer === 'object' &&
-          timer !== null &&
-          'unref' in timer &&
-          typeof timer.unref === 'function'
-        ) {
-          timer.unref()
-        }
+        unrefTimer(this.retryTimer)
       } else {
         this.retryDelay = 0
       }
@@ -192,13 +190,9 @@ export class StructuredQuestionRecovery {
             continue
           }
           this.retryDelay = 0
-          const settled: DeliveredNotificationRecord[] = []
-          if (state === null) {
-            settled.push(...entries)
-          } else {
-            reconcileQuestion(entries, state.scope, id, state.questionId, (entry) =>
-              settled.push(entry)
-            )
+          const settled = state === null ? entries : []
+          if (state) {
+            reconcileQuestion(entries, id, state.questionId, (entry) => settled.push(entry))
           }
           for (const entry of settled) {
             if (this.reader !== reader || this.reads.get(id) !== read) {
@@ -208,6 +202,23 @@ export class StructuredQuestionRecovery {
             // Large restart recoveries yield between batches of synchronous dismissal writes.
             if (++retired % 16 === 0) {
               await setImmediate(undefined, { signal })
+            }
+          }
+          for (const entry of entries) {
+            if (this.reader !== reader || this.reads.get(id) !== read) {
+              break
+            }
+            const publication = this.publications.get(entry.notificationId)
+            if (
+              publication &&
+              state &&
+              this.store()?.isSaved &&
+              this.store()?.hasLiveDelivery(entry.notificationId, entry)
+            ) {
+              publication.retry(state.scope)
+              if (this.publications.get(entry.notificationId) === publication) {
+                this.publications.delete(entry.notificationId)
+              }
             }
           }
           if (this.reads.get(id) === read) {

@@ -56,7 +56,7 @@ export class MobileNotificationDismissalStore {
 
   constructor(
     userDataPath: string,
-    private readonly onHistoryLoaded?: () => void
+    private readonly onRecovered?: () => void
   ) {
     this.cache = new KeyedJsonRowCache(join(userDataPath, DATABASE_FILE), {
       schemaVersion: 1,
@@ -114,6 +114,8 @@ export class MobileNotificationDismissalStore {
     this.dirty = true
     if (!this.persist(delivery ? [delivery] : this.entries) && !this.closed) {
       this.scheduleRetry()
+    } else if (this.retryTimer) {
+      this.attempt()
     }
   }
 
@@ -288,13 +290,17 @@ export class MobileNotificationDismissalStore {
   }
 
   private attempt(): boolean {
-    if (!this.historyKnown) {
-      if (this.hydrate()) {
-        return false
-      }
-      this.onHistoryLoaded?.()
+    const recovering = !this.isSaved || this.retryTimer !== undefined
+    if (!this.historyKnown && this.hydrate()) {
+      return false
     }
-    return this.persist()
+    const saved = this.persist()
+    if (saved && recovering) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = undefined
+      this.onRecovered?.()
+    }
+    return saved
   }
 
   private scheduleRetry(): void {

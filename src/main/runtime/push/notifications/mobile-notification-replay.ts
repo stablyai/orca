@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { isAgentSessionQuestionAttentionKey } from '../../../../shared/agent-session/view/agent-session-attention'
 import type { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
+import type { StructuredQuestionRecovery } from './structured-question-recovery'
 import type { MobileNotificationEvent } from './runtime-mobile-notification-controller'
 
 // Buffer missed mobile notifications; notificationSeq must match live fan-out for client watermarks/dedup.
@@ -64,8 +65,10 @@ export class MobileNotificationReplayBuffer {
 export function recordMobileNotificationDelivery(
   replay: MobileNotificationReplayBuffer,
   store: MobileNotificationDismissalStore | null,
-  event: MobileNotificationEvent
-): number | undefined {
+  event: MobileNotificationEvent,
+  questions: StructuredQuestionRecovery,
+  retry?: Parameters<StructuredQuestionRecovery['defer']>[1]
+): ReplayableMobileNotification | undefined {
   const persist = (seq: number): boolean => {
     try {
       store?.record({ ...event, notificationSeq: seq, notificationEpoch: replay.epoch })
@@ -81,5 +84,10 @@ export function recordMobileNotificationDelivery(
   if (seq !== undefined && !question) {
     persist(seq)
   }
-  return seq
+  if (event.notificationId && (seq !== undefined || retry)) {
+    questions.defer(event.notificationId, seq === undefined ? retry : undefined)
+  }
+  return seq === undefined
+    ? undefined
+    : { ...event, notificationSeq: seq, notificationEpoch: replay.epoch }
 }
