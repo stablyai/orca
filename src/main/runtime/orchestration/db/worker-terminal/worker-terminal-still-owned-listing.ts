@@ -1,8 +1,14 @@
 import type {
+  WorkerTerminalArchiveKind,
+  WorkerTerminalArchiveStatus,
   WorkerTerminalReleaseState,
   WorkerTerminalResourceRow
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import { canReleaseWorkerWithoutOwnedTerminal } from '../../terminal-authority/release/terminal-less-worker-release'
+import {
+  deriveWorkerOutputReferenceFromSavedState,
+  releaseCommitFieldsForCapturedArchive
+} from '../../workers/archives/worker-output-archive'
 import type { OrchestrationDb } from '../orchestration-db'
 import {
   WORKER_TERMINAL_RESOURCE_COLUMN_LIST,
@@ -19,6 +25,40 @@ export const UNRELEASED_MINTED_WORKER_TERMINAL_SQL = `(release_state = 'not_requ
   AND ownership_state = 'owned'
   AND process_incarnation LIKE '%:________-____-____-____-____________'
   AND terminal_handle NOT LIKE 'structworker\\_%' ESCAPE '\\'`
+
+/** Where a proven-exited worker's output lives, read from the row inside the settling transaction. */
+export type DeadWorkerTerminalOutput = {
+  kind: WorkerTerminalArchiveKind
+  content: string
+  archiveSource: string
+  archiveStatus: WorkerTerminalArchiveStatus
+}
+
+export function deriveDeadTerminalArchiveOutput(
+  resource: WorkerTerminalResourceRow
+): DeadWorkerTerminalOutput {
+  return releaseCommitFieldsForCapturedArchive(
+    deriveWorkerOutputReferenceFromSavedState({ resource })
+  )
+}
+
+export type ReleaseArchiveCommit = Omit<
+  Parameters<OrchestrationDb['commitWorkerTerminalArchiveForRelease']>[0],
+  'dispatchId' | 'resourceId'
+>
+
+/** Re-commits a captured archive if Keep open dropped it before a rejoined release, then settles. */
+export function settleWorkerTerminalReleaseWithArchive(
+  db: OrchestrationDb,
+  resourceId: string,
+  dispatchId: string,
+  archive: ReleaseArchiveCommit | undefined
+): WorkerTerminalResourceRow {
+  if (archive && !db.hasWorkerTerminalArchive(dispatchId)) {
+    db.commitWorkerTerminalArchiveForRelease({ dispatchId, resourceId, ...archive })
+  }
+  return db.settleWorkerTerminalRelease(resourceId, dispatchId)
+}
 
 export type SweptDeadWorkerTerminalRelease = {
   requestingDispatchId: string

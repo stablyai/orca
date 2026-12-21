@@ -1,4 +1,8 @@
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import {
+  settleWorkerTerminalReleaseWithArchive,
+  type ReleaseArchiveCommit
+} from '../../../../../orchestration/db/worker-terminal/worker-terminal-still-owned-listing'
 import type {
   WorkerTerminalArchiveKind,
   WorkerTerminalResourceRow,
@@ -194,14 +198,16 @@ async function completeWorkerTerminalReleaseOnce(
     recorded = { kind, content }
     stored = fields
   }
-  const archiveSource = stored.archiveSource
-  const archiveStatus = stored.archiveStatus
+  const { archiveSource, archiveStatus } = stored
+  const saved = recorded ?? archive
+  const preservedArchive: ReleaseArchiveCommit | undefined = saved
+    ? { kind: saved.kind, content: saved.content, ...stored }
+    : undefined
   const committed = db.commitWorkerTerminalArchiveForRelease({
     dispatchId,
     resourceId: resource.id,
     ...recorded,
-    archiveSource,
-    archiveStatus
+    ...stored
   })
   const releasing = !isStillReleasing(committed, dispatchId)
     ? committed
@@ -220,7 +226,8 @@ async function completeWorkerTerminalReleaseOnce(
         runtime,
         db,
         archiveSource,
-        archiveStatus
+        archiveStatus,
+        ...(preservedArchive ? { preservedArchive } : {})
       })
     }
     const close = await runtime.closeTerminal(terminalHandle)
@@ -279,7 +286,12 @@ async function completeWorkerTerminalReleaseOnce(
   }
   const closed =
     observation.status === 'exited' ? 'closed_exited_terminal' : 'closed_agent_terminal'
-  const released = db.settleWorkerTerminalRelease(resource.id, dispatchId)
+  const released = settleWorkerTerminalReleaseWithArchive(
+    db,
+    resource.id,
+    dispatchId,
+    preservedArchive
+  )
   if (released.owner_dispatch_id !== dispatchId || released.release_state !== 'released') {
     // A Keep open that won during the close, or another custody: no transition here, so nothing to announce.
     return receiptForUnchangedRelease(dispatchId, released, closed)

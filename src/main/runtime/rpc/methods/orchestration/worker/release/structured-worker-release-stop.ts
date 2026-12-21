@@ -6,6 +6,10 @@ import {
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import {
+  settleWorkerTerminalReleaseWithArchive,
+  type ReleaseArchiveCommit
+} from '../../../../../orchestration/db/worker-terminal/worker-terminal-still-owned-listing'
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { stopStructuredWorker } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 import {
@@ -41,6 +45,7 @@ export async function stopStructuredWorkerForRelease(args: {
   db: OrchestrationDb
   archiveSource: string | null
   archiveStatus: string | null
+  preservedArchive?: ReleaseArchiveCommit
 }): Promise<WorkerReleaseReceipt> {
   const { structured, dispatchId, resource, runtime, db } = args
   // Only an automatic release can be refused; an explicit one keeps cutting through a hung start.
@@ -124,9 +129,15 @@ function settleStructuredRelease(args: {
   resource: WorkerTerminalResourceRow
   runtime: WorkerTerminalReleaseRuntime
   db: OrchestrationDb
+  preservedArchive?: ReleaseArchiveCommit
 }): WorkerReleaseReceipt {
-  const { dispatchId, resource, runtime, db } = args
-  const settled = db.settleWorkerTerminalRelease(resource.id, dispatchId)
+  const { dispatchId, resource, runtime, db, preservedArchive } = args
+  const settled = settleWorkerTerminalReleaseWithArchive(
+    db,
+    resource.id,
+    dispatchId,
+    preservedArchive
+  )
   if (settled.owner_dispatch_id !== dispatchId || settled.release_state !== 'released') {
     return receiptForUnchangedRelease(dispatchId, settled, 'closed_agent_terminal')
   }

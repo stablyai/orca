@@ -3,6 +3,8 @@ import type {
   OrchestrationWorkerReadSource
 } from '../../../../../../../shared/orchestration/workers/orchestration-worker-output'
 import type { PtyLivenessVerdict } from '../../../../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type {
@@ -10,10 +12,13 @@ import type {
   WorkerTerminalResourceRow
 } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import {
+  deriveWorkerOutputReferenceFromSavedState,
   isWorkerOutputReference,
+  releaseCommitFieldsForCapturedArchive,
   type WorkerTerminalTailArchive,
   type WorkerTranscriptSnapshotArchive
 } from '../../../../../orchestration/workers/archives/worker-output-archive'
+import { inspectWorkerTerminal } from '../observation/worker-observation'
 import { readReleasedWorkerOriginal } from './worker-original-read'
 import { pageWorkerTranscriptMessages } from '../../../../../orchestration/workers/transcripts/worker-transcript-payload'
 import {
@@ -22,9 +27,95 @@ import {
   encodeWorkerOutputCursor
 } from '../../../../../orchestration/workers/transcripts/worker-output-cursor'
 import type { WorkerStructuredJournalArchive } from '../../../../../orchestration/workers/archives/structured-worker-journal-archive'
-import { readArchivedStructuredJournal } from '../../structured-workers/orchestration-structured-worker-lifecycle'
+import {
+  readArchivedStructuredJournal,
+  resolveStructuredWorkerForDispatch
+} from '../../structured-workers/orchestration-structured-worker-lifecycle'
 
 const ARCHIVED_TERMINAL_PAGE_LINES = 2_000
+
+export async function readReleasingOrReleasedWorkerOutput(args: {
+  runtime: OrcaRuntimeService
+  db: OrchestrationDb
+  dispatchId: string
+  workerState: string
+  resource: WorkerTerminalResourceRow
+  source?: OrchestrationWorkerReadSource
+  cursor?: string | number
+  limit?: number
+}): Promise<OrchestrationWorkerReadResult> {
+  const { runtime, db, dispatchId, workerState, resource, source, cursor, limit } = args
+  // Archive capture is not close evidence; recheck the execution host while releasing.
+  let liveness: 'live' | 'unverifiable' | 'exited' =
+    resource.release_state === 'released' ? 'exited' : 'unverifiable'
+  if (resource.release_state === 'releasing') {
+    const observed = await inspectWorkerTerminal(runtime, db, dispatchId)
+    liveness =
+      observed.status === 'live' ? 'live' : observed.status === 'exited' ? 'exited' : 'unverifiable'
+  }
+  if (isStructuredWorkerHandle(resource.terminal_handle)) {
+    // A released chat's history is read from its closed session, which needs the host after a restart.
+    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  }
+  return readArchivedWorkerOutput({
+    db,
+    dispatchId,
+    workerState,
+    resource,
+    source,
+    cursor,
+    limit,
+    liveness
+  })
+}
+
+/** Reads output for a settled worker whose terminal disappeared without mutating its custody row. */
+export async function readSettledMissingWorkerOutput(args: {
+  runtime: OrcaRuntimeService
+  db: OrchestrationDb
+  dispatchId: string
+  workerState: string
+  resource: WorkerTerminalResourceRow
+  source?: OrchestrationWorkerReadSource
+  cursor?: string | number
+  limit?: number
+}): Promise<OrchestrationWorkerReadResult | null> {
+  const { runtime, db, dispatchId, workerState, resource, source, cursor, limit } = args
+  if (isStructuredWorkerHandle(resource.terminal_handle)) {
+    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  }
+  if (db.hasWorkerTerminalArchive(dispatchId)) {
+    return readArchivedWorkerOutput({
+      db,
+      dispatchId,
+      workerState,
+      resource,
+      source,
+      cursor,
+      limit,
+      liveness: 'unverifiable'
+    })
+  }
+  if (source === 'terminal') {
+    return null
+  }
+  const structuredWorker = resolveStructuredWorkerForDispatch(db, dispatchId)
+  const saved = deriveWorkerOutputReferenceFromSavedState({ resource, structuredWorker })
+  if (saved.status !== 'captured') {
+    return null
+  }
+  const { kind, content } = releaseCommitFieldsForCapturedArchive(saved)
+  return readReleasedWorkerOriginal(
+    { db, dispatchId, workerState, resource, source, cursor, limit, liveness: 'unverifiable' },
+    {
+      dispatch_id: dispatchId,
+      resource_id: resource.id,
+      kind,
+      content,
+      created_at: resource.updated_at
+    }
+  )
+}
 
 // Serve frozen transcript/redacted-tail output after PTY exit; preserve Dispatch-scoped, source-pinned cursors.
 export async function readArchivedWorkerOutput(args: {

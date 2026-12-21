@@ -4,7 +4,6 @@ import {
   WORKER_TERMINAL_RELEASABLE_ROW_SQL
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import type {
-  WorkerTerminalArchiveKind,
   WorkerTerminalArchiveStatus,
   WorkerTerminalResourceRow,
   WorkerTerminalRetainedReason
@@ -17,9 +16,11 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { readWorkerTerminalReleaseAttempt } from './worker-terminal-release-attempt'
 import {
   canSettleSweptDeadWorkerTerminal,
+  deriveDeadTerminalArchiveOutput,
   listSettledWorkerTerminalsStillOwned,
   releaseTerminalLessStoppedWorkerInTransaction,
   runInImmediateTransaction,
+  type DeadWorkerTerminalOutput,
   type SweptDeadWorkerTerminalRelease
 } from './worker-terminal-still-owned-listing'
 
@@ -132,14 +133,6 @@ type DeadWorkerTerminalRelease = {
   processIncarnation: string
 }
 
-/** Where a proven-exited worker's output lives, read from the row inside the settling transaction. */
-type DeadWorkerTerminalOutput = {
-  kind: WorkerTerminalArchiveKind
-  content: string
-  archiveSource: string
-  archiveStatus: WorkerTerminalArchiveStatus
-}
-
 type ProvenExitedWorkerTerminalRelease = DeadWorkerTerminalRelease & {
   /** The row the caller saw before its awaited proof; any change since voids that proof's intent. */
   expected: Pick<
@@ -249,8 +242,13 @@ export function releaseDeadWorkerTerminalInTransaction(
     .prepare('SELECT resource_id FROM worker_terminal_archives WHERE dispatch_id = ?')
     .get(resource.owner_dispatch_id)
   const isOwner = resource.owner_dispatch_id === params.requestingDispatchId
-  // A proven-exit settle records output from saved state, whatever the request state; only the owner may.
-  const deriveOutput = 'output' in params ? params.output : null
+  // Derive output from saved state for dead terminal owners when no archive exists yet.
+  const deriveOutput =
+    'output' in params
+      ? params.output
+      : isStructuredWorkerHandle(resource.terminal_handle)
+        ? null
+        : deriveDeadTerminalArchiveOutput
   const recordsOutput = !archive && isOwner && deriveOutput !== null
   const archiveUnreachable =
     recordsOutput ||

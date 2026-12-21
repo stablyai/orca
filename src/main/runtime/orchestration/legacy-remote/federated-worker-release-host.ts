@@ -1,5 +1,9 @@
 import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
+import {
+  settleWorkerTerminalReleaseWithArchive,
+  type ReleaseArchiveCommit
+} from '../db/worker-terminal/worker-terminal-still-owned-listing'
 import type {
   WorkerTerminalArchiveRow,
   WorkerTerminalResourceRow
@@ -195,9 +199,14 @@ async function completeRemoteAttachmentRelease(
         : 'live'
   let committed
   let output
+  let archive: ReleaseArchiveCommit | undefined
   try {
-    const archive = storedArchive
-      ? releaseCommitFieldsForStoredArchive(storedArchive)
+    archive = storedArchive
+      ? {
+          kind: storedArchive.kind,
+          content: storedArchive.content,
+          ...releaseCommitFieldsForStoredArchive(storedArchive)
+        }
       : releaseCommitFieldsForCapturedArchive(
           captureWorkerOutputReference({
             runtime,
@@ -242,6 +251,8 @@ async function completeRemoteAttachmentRelease(
       archive: archiveSummary(releasing)
     }
   }
+  const withOutput = (nextLiveness: 'live' | 'unverifiable' | 'exited') =>
+    output ? { output: projectArchivedOutputLiveness(output, nextLiveness) } : {}
   // Close the exited worker's remaining record/tab before reporting closed_exited_terminal, as local release does.
   try {
     const close = await runtime.closeTerminal(observation.terminal.handle)
@@ -255,14 +266,7 @@ async function completeRemoteAttachmentRelease(
         lastError: reason,
         recovery: releaseUnknownRecovery(attachment.dispatch_id),
         archive: archiveSummary(db.markWorkerTerminalReleaseUnknown(resource.id, reason)),
-        ...(output
-          ? {
-              output: projectArchivedOutputLiveness(
-                output,
-                close.ptyStopVerdict === 'live' ? 'live' : 'unverifiable'
-              )
-            }
-          : {})
+        ...withOutput(close.ptyStopVerdict === 'live' ? 'live' : 'unverifiable')
       }
     }
   } catch (error) {
@@ -282,15 +286,17 @@ async function completeRemoteAttachmentRelease(
             ? releasing
             : db.markWorkerTerminalReleaseUnknown(resource.id, closeError.reason)
         ),
-        ...(output ? { output: projectArchivedOutputLiveness(output, 'unverifiable') } : {})
+        ...withOutput('unverifiable')
       }
     }
   }
-  const released = db.settleWorkerTerminalRelease(resource.id)
-  db.recordRemoteAttachmentStage({
-    dispatchId: attachment.dispatch_id,
-    stage: 'released'
-  })
+  const released = settleWorkerTerminalReleaseWithArchive(
+    db,
+    resource.id,
+    attachment.dispatch_id,
+    archive
+  )
+  db.recordRemoteAttachmentStage({ dispatchId: attachment.dispatch_id, stage: 'released' })
   await closeWorkerBoundTerminals(runtime, db, resource.origin_dispatch_id)
   return {
     dispatchId: attachment.dispatch_id,
@@ -298,7 +304,7 @@ async function completeRemoteAttachmentRelease(
     processAction:
       observation.status === 'exited' ? 'closed_exited_terminal' : 'closed_agent_terminal',
     archive: archiveSummary(released),
-    ...(output ? { output: projectArchivedOutputLiveness(output, 'exited') } : {})
+    ...withOutput('exited')
   }
 }
 
