@@ -441,12 +441,13 @@ describe('v-next Windows pane-guarded hook command reader compatibility', () => 
     const unguardedPwshNative = encodePs(
       `try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue } catch {}; if (Test-Path -LiteralPath '${spHooks}\\orca-agent-hook.exe' -PathType Leaf) { & '${spHooks}\\orca-agent-hook.exe' 'claude'; exit $LASTEXITCODE }; Write-Output '{}'; exit 0`
     ).replace(PS_EXE, 'C:/Tools/pwsh.exe')
-    const envBeforePaneGuard = encodePs(
-      `$env:ORCA_COPILOT_HOOK_EVENT = 'Stop'; ${psBody(`${spHooks}\\copilot-hook.cmd`, { arg: 'Stop', fallback: '{}' })}`
-    ).replace(PS_EXE, 'C:/Tools/pwsh.exe')
+    const envBeforePanePayload = `$env:ORCA_COPILOT_HOOK_EVENT = 'Stop'; ${psPane('{}')}if (Test-Path -LiteralPath '${spHooks}\\copilot-hook.cmd' -PathType Leaf) { & '${spHooks}\\copilot-hook.cmd' 'Stop'; exit $LASTEXITCODE }; Write-Output '{}'; exit 0`
     expect(mAgyStop(agyEdited)).toBe(false)
     expect(mClaude(unguardedPwshNative)).toBe(false)
-    expect(mCopilot(envBeforePaneGuard)).toBe(false)
+    expect(mCopilot(encodePs(envBeforePanePayload))).toBe(false)
+    expect(mCopilot(encodePs(envBeforePanePayload).replace(PS_EXE, 'C:/Tools/pwsh.exe'))).toBe(
+      false
+    )
 
     expect(
       mGrok(
