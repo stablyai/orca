@@ -8,6 +8,8 @@ export async function lookupCmdJGitHubUrlWorkItem(args: {
   link: GitHubIssueOrPRLink
   repo: Pick<Repo, 'id' | 'path'> | null
   sourceContext: TaskSourceContext | null
+  /** A pasted link is a user act: it may start a stopped WSL distro (E9). */
+  wakeWslDistro?: boolean
 }): Promise<GitHubWorkItem | null> {
   if (!args.repo) {
     return null
@@ -21,7 +23,8 @@ export async function lookupCmdJGitHubUrlWorkItem(args: {
       repo: args.link.slug.repo,
       ...(args.link.slug.host ? { host: args.link.slug.host } : {}),
       number: args.link.number,
-      type: args.link.type
+      type: args.link.type,
+      ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
     })
   } catch {
     return null

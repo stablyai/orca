@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { act, type ReactNode } from 'react'
-import { cleanup, renderHook } from '@testing-library/react'
+import { cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { i18n } from '@/i18n/i18n'
 import { TranslationScopeProvider } from '@/i18n/translation-scope-provider'
 import { createWorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
@@ -9,6 +11,10 @@ import {
   parseCmdJTaskSourceUrl,
   type CmdJTaskSourceUrl
 } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { Project, ProjectHostSetup } from '../../../../../shared/project/project-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import { useWorktreeJumpPaletteTaskUrl } from './use-worktree-jump-palette-task-url'
 
 const ZH_INITIAL_BUNDLE = {
@@ -162,6 +168,97 @@ describe('useWorktreeJumpPaletteTaskUrl', () => {
     expect(result.current.taskUrlCreatePreview?.kindLabel).toBe('PACK GitHub PR')
     expect(result.current.taskUrlCreatePreview?.createLabel).toBe(
       'PACK 创建 PACK GitHub PR stablyai/orca#4541'
+    )
+  })
+})
+
+// A pasted GitHub link in Cmd+J is a user act, so its read may start a stopped WSL distro (E9).
+describe('useWorktreeJumpPaletteTaskUrl on a stopped WSL distro', () => {
+  const URL = 'https://github.com/stablyai/orca/issues/4541'
+  const ITEM = {
+    id: 'I_4541',
+    type: 'issue' as const,
+    number: 4541,
+    title: 'Wake a stopped distro for a pasted link',
+    state: 'open' as const,
+    url: URL,
+    labels: [],
+    updatedAt: '2026-12-21T00:00:00Z',
+    author: 'octocat'
+  }
+
+  const repo: Repo = {
+    id: 'repo-wsl',
+    path: '\\\\wsl.localhost\\Ubuntu\\src\\orca',
+    displayName: 'orca',
+    badgeColor: '#666666',
+    addedAt: 1,
+    executionHostId: LOCAL_EXECUTION_HOST_ID
+  }
+  const project: Project = {
+    id: 'orca',
+    displayName: 'orca',
+    badgeColor: '#111111',
+    sourceRepoIds: ['repo-wsl'],
+    createdAt: 1,
+    updatedAt: 1
+  }
+  const setup: ProjectHostSetup = {
+    id: 'setup-wsl',
+    projectId: 'orca',
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    repoId: 'repo-wsl',
+    path: repo.path,
+    displayName: 'orca',
+    setupState: 'ready',
+    setupMethod: 'imported-existing-folder',
+    createdAt: 1,
+    updatedAt: 1
+  }
+  const state = {
+    repos: [repo],
+    projects: [project],
+    projectHostSetups: [setup],
+    activeRepoId: 'repo-wsl',
+    activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
+    workspaceHostScope: 'all',
+    settings: { ...getDefaultSettings('/home/test') }
+  } satisfies Partial<AppState>
+
+  const initialState = useAppStore.getState()
+
+  beforeEach(() => {
+    useAppStore.setState(state)
+    vi.stubGlobal('api', {
+      gh: {
+        workItemByOwnerRepo: async (args: { wakeWslDistro?: boolean }) => {
+          if (args.wakeWslDistro !== true) {
+            throw new Error("WSL distro 'Ubuntu' is not running.")
+          }
+          return ITEM
+        }
+      }
+    })
+  })
+
+  afterEach(() => {
+    useAppStore.setState(initialState, true)
+  })
+
+  it('wakes the distro and resolves the linked issue preview', async () => {
+    const taskSourceUrl = parseCmdJTaskSourceUrl(URL)
+    const openSession = {}
+    const { result } = renderHook(() =>
+      useWorktreeJumpPaletteTaskUrl({
+        openSession,
+        createWorktreeName: URL,
+        taskSourceUrl,
+        createLookupGuard: createWorktreePaletteRequestGuard()
+      })
+    )
+    await waitFor(() => expect(result.current.currentGitHubWorkItemPreview?.loading).toBe(false))
+    expect(result.current.currentGitHubWorkItemPreview?.item?.title).toBe(
+      'Wake a stopped distro for a pasted link'
     )
   })
 })

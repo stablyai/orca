@@ -227,7 +227,8 @@ export function useWorktreeJumpPaletteTaskUrl({
     const promise = lookupCmdJGitHubUrlWorkItem({
       link: githubUrlLink,
       repo: target?.repo ?? null,
-      sourceContext
+      sourceContext,
+      wakeWslDistro: true
     })
       .catch(() => null)
       .then((item): CmdJGitHubWorkItemPreview => ({ ...pending, item, loading: false }))
