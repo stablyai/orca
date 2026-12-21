@@ -86,11 +86,13 @@ function readRecordedFallback(raw: string): z.infer<typeof RecordedFallback> | u
   }
 }
 
-/** Mail the move owes retries this often while it cannot be written. */
+/** Mail the move owes retries this often while it cannot be written, then slower until it is. */
 const REPORT_RETRY_MS = 30_000
 const REPORT_RETRIES = 20
+const REPORT_SLOW_RETRY_MS = 5 * 60_000
 
-type Handoff = { running: boolean; retry?: ReturnType<typeof setTimeout> }
+/** `released`: a reset removed the mailbox, so this move's mail is owed no more. */
+type Handoff = { running: boolean; released?: true; retry?: ReturnType<typeof setTimeout> }
 
 /** One move per Dispatch: while it runs, or its mail still owes the coordinator, the same stop seen
  *  again stays quiet. */
@@ -121,19 +123,25 @@ export class WorkerAgentFallbackHandoffs {
       }
     }
     const retry = (write: () => boolean, left: number) => {
-      entry.retry = setTimeout(() => {
-        entry.retry = undefined
-        if (!write() && left > 1) {
-          retry(write, left - 1)
-        } else {
-          settle()
-        }
-      }, REPORT_RETRY_MS)
+      entry.retry = setTimeout(
+        () => {
+          entry.retry = undefined
+          if (write()) {
+            settle()
+          } else {
+            retry(write, left - 1)
+          }
+        },
+        left > 0 ? REPORT_RETRY_MS : REPORT_SLOW_RETRY_MS
+      )
       entry.retry.unref?.()
     }
     let delivered = false
     const deliver = (write: () => boolean) => {
       delivered = true
+      if (entry.released) {
+        return false
+      }
       const sent = write()
       // Mail that could not be written stays owed until it is.
       if (!sent && !entry.retry) {
@@ -164,6 +172,8 @@ export class WorkerAgentFallbackHandoffs {
     for (const [id, entry] of this.handoffs) {
       clearTimeout(entry.retry)
       entry.retry = undefined
+      // A running move stays for the same stop seen again, but writes nothing.
+      entry.released = true
       if (!entry.running) {
         this.handoffs.delete(id)
       }
