@@ -33,10 +33,43 @@ describe('native chat visual display mode', () => {
     ).toBe('browser-tab')
     expect(
       resolveNativeChatVisualDisplayMode({
+        nativeChatVisualDisplayMode: 'browser-tab'
+      })
+    ).toBe('browser-tab')
+    expect(
+      resolveNativeChatVisualDisplayMode({
+        nativeChatVisualDisplayMode: 'system-browser'
+      })
+    ).toBe('system-browser')
+    expect(
+      resolveNativeChatVisualDisplayMode({
+        nativeChatVisualDisplayMode: 'off'
+      })
+    ).toBe('off')
+    expect(
+      resolveNativeChatVisualDisplayMode({
+        nativeChatVisualDisplayMode: 'off',
+        nativeChatInlineVisuals: false
+      })
+    ).toBe('off')
+    expect(
+      resolveNativeChatVisualDisplayMode({
+        nativeChatVisualDisplayMode: 'browser-tab',
+        nativeChatInlineVisuals: false
+      })
+    ).toBe('off')
+    expect(
+      resolveNativeChatVisualDisplayMode({
         nativeChatVisualDisplayMode: 'system-browser',
         nativeChatInlineVisuals: false
       })
-    ).toBe('system-browser')
+    ).toBe('off')
+    expect(
+      resolveNativeChatVisualDisplayMode({
+        nativeChatVisualDisplayMode: 'off',
+        nativeChatInlineVisuals: true
+      })
+    ).toBe('inline')
     expect(
       resolveNativeChatVisualDisplayMode({
         nativeChatVisualDisplayMode: 'invalid',

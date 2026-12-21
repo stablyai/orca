@@ -19,7 +19,12 @@ export function normalizeNativeChatVisualDisplayMode(value: unknown): NativeChat
   return isNativeChatVisualDisplayMode(value) ? value : 'inline'
 }
 
-/** Resolves the effective display mode, honoring legacy `nativeChatInlineVisuals: false` when absent. */
+/**
+ * Resolves the effective display mode and reconciles legacy boolean overrides:
+ * - If an older build flipped `nativeChatInlineVisuals` without updating `nativeChatVisualDisplayMode`,
+ *   `false` overrides non-`'off'` modes to `'off'`, and `true` overrides `'off'` to `'inline'`.
+ * - When `nativeChatVisualDisplayMode` is absent/invalid, `nativeChatInlineVisuals === false` resolves to `'off'`.
+ */
 export function resolveNativeChatVisualDisplayMode(
   settings:
     | {
@@ -30,7 +35,14 @@ export function resolveNativeChatVisualDisplayMode(
     | undefined
 ): NativeChatVisualDisplayMode {
   if (isNativeChatVisualDisplayMode(settings?.nativeChatVisualDisplayMode)) {
-    return settings.nativeChatVisualDisplayMode
+    const mode = settings.nativeChatVisualDisplayMode
+    if (mode !== 'off' && settings?.nativeChatInlineVisuals === false) {
+      return 'off'
+    }
+    if (mode === 'off' && settings?.nativeChatInlineVisuals === true) {
+      return 'inline'
+    }
+    return mode
   }
   if (settings?.nativeChatInlineVisuals === false) {
     return 'off'

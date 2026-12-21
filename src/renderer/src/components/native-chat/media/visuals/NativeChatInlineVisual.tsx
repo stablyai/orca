@@ -1,8 +1,5 @@
-import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { captureLinkOpenIntent } from '@/lib/links/placement/link-open-intent'
-import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { ExternalLink, SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
@@ -16,13 +13,11 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { fileArtifactSourceKey } from '@/lib/files/artifacts/file-artifact-source-key'
-import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
 import { basename } from '@/lib/path'
 import {
   getRuntimeTargetHostId,
   runtimeTargetEnvironmentId
 } from '@/runtime/rpc/targets/runtime-client-target'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   resolveNativeChatVisualDisplayMode,
   type NativeChatVisualDisplayMode
@@ -31,6 +26,7 @@ import { NATIVE_CHAT_VISUAL_RESERVED_HEIGHT, NativeChatVisualFrame } from './Nat
 import { observeTranscriptVisibility } from '../images/native-chat-image-visibility'
 import { NativeChatForwardedGestureContext } from '../../viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-lifetime'
+import { openNativeChatVisualFile, runCompactVisualOpen } from './native-chat-visual-open'
 import {
   peekCachedNativeChatVisual,
   readNativeChatVisualFile
@@ -46,88 +42,6 @@ export function NativeChatVisualUnavailable(): React.JSX.Element {
       {t('components.native-chat.visualUnavailable', 'Visualization unavailable')}
     </p>
   )
-}
-
-type OpenVisualResult = { ok: true } | { ok: false; message: string }
-
-/** Opens the visual like any HTML file of the chat's workspace: rendered, its source a click away. */
-function openNativeChatVisualFile(owner: NativeChatVisualOwner, path: string): OpenVisualResult {
-  const isCurrentRequest = beginLinkOpenRequest()
-  const linkIntent = captureLinkOpenIntent(useAppStore.getState(), owner.worktreeId, owner.tabId)
-  const plan = openFileInBrowserTab({
-    filePath: path,
-    worktreeId: owner.worktreeId,
-    ...(owner.tabId ? { linkContext: { linkIntent, isCurrentRequest } } : {})
-  })
-  if (plan.status === 'unsupported') {
-    return { ok: false, message: plan.message }
-  }
-  return { ok: true }
-}
-
-async function openVisualCompactDestination({
-  owner,
-  file,
-  destination,
-  unavailableMessage,
-  systemBrowserFailedMessage,
-  browserTabFailedMessage
-}: {
-  owner: NativeChatVisualOwner
-  file: string
-  destination: 'browser-tab' | 'system-browser'
-  unavailableMessage: string
-  systemBrowserFailedMessage: string
-  browserTabFailedMessage: string
-}): Promise<string | null> {
-  let docPath: string
-  try {
-    const outcome = await readNativeChatVisualFile({
-      target: owner.target,
-      sessionId: owner.sessionId,
-      file
-    })
-    if (!outcome.ok) {
-      return unavailableMessage
-    }
-    docPath = outcome.document.path
-  } catch {
-    return unavailableMessage
-  }
-
-  if (destination === 'browser-tab') {
-    try {
-      const opened = openNativeChatVisualFile(owner, docPath)
-      return opened.ok ? null : opened.message
-    } catch (error) {
-      return error instanceof Error && error.message ? error.message : browserTabFailedMessage
-    }
-  }
-
-  try {
-    const opened = await window.api.shell.openFilePath(docPath, LOCAL_EXECUTION_HOST_ID)
-    return opened ? null : systemBrowserFailedMessage
-  } catch {
-    return systemBrowserFailedMessage
-  }
-}
-
-async function runCompactVisualOpen({
-  onPendingChange,
-  onError,
-  ...params
-}: Parameters<typeof openVisualCompactDestination>[0] & {
-  onPendingChange: (pending: boolean) => void
-  onError: (message: string | null) => void
-}): Promise<void> {
-  onPendingChange(true)
-  onError(null)
-  try {
-    const message = await openVisualCompactDestination(params)
-    onError(message)
-  } finally {
-    onPendingChange(false)
-  }
 }
 
 /** The file's own key on the chat's host, so Share here and on the opened file update one link. */

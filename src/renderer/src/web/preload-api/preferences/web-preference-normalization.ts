@@ -6,6 +6,10 @@ import {
 import { isAgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { normalizeNativeChatAppearanceSettings } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
+  normalizeNativeChatVisualSettingsUpdate,
+  resolveNativeChatVisualDisplayMode
+} from '../../../../../shared/native-chat/settings/native-chat-visual-display-mode'
+import {
   normalizeAgentDefaultSurface,
   carriedChatUiLaunchSettings
 } from '../../../../../shared/native-chat/settings/native-chat-providers'
@@ -37,8 +41,20 @@ export function migrateStoredWebSettings(
   stored: Partial<GlobalSettings> & RetiredWebSettings
 ): Partial<GlobalSettings> {
   const current = stripRetiredWebChatSettings(stored)
+  const hasStoredVisualPreference =
+    Object.hasOwn(stored, 'nativeChatVisualDisplayMode') ||
+    Object.hasOwn(stored, 'nativeChatInlineVisuals')
+  const visualDisplayMode = hasStoredVisualPreference
+    ? resolveNativeChatVisualDisplayMode(stored)
+    : undefined
   return {
     ...current,
+    ...(visualDisplayMode !== undefined
+      ? {
+          nativeChatVisualDisplayMode: visualDisplayMode,
+          nativeChatInlineVisuals: visualDisplayMode !== 'off'
+        }
+      : {}),
     ...carryChatUiChoices(stored),
     ...migrateBrowserSavedAgentPermission(stored),
     ...normalizeAutoRenameBranchFromWorkDefaultOn(stored),
@@ -213,6 +229,7 @@ export function mergeSettings(
   }
   return {
     ...merged,
+    ...normalizeNativeChatVisualSettingsUpdate(updates, base),
     ...normalizeAutoRenameBranchFromWorkDefaultOn(merged, {
       preserveExplicitValue: options.preserveAutoRenameBranchFromWorkUpdate
     })
@@ -272,6 +289,16 @@ export function isSameRuntimeEnvironment(
     current?.id === requested.id &&
     (current.pairingRevision ?? current.createdAt) ===
       (requested.pairingRevision ?? requested.createdAt)
+  )
+}
+
+export function hasVisualDisplayModeMigration(
+  stored: Partial<GlobalSettings>,
+  migrated: Partial<GlobalSettings>
+): boolean {
+  return (
+    stored.nativeChatVisualDisplayMode !== migrated.nativeChatVisualDisplayMode ||
+    stored.nativeChatInlineVisuals !== migrated.nativeChatInlineVisuals
   )
 }
 

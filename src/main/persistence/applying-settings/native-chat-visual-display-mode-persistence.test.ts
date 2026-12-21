@@ -56,6 +56,60 @@ describe('nativeChatVisualDisplayMode persistence and migration', () => {
     })
   })
 
+  it('reconciles downgrade boolean false with non-off mode on load', async () => {
+    const defaults = getDefaultPersistedState(testState.dir)
+    writeDataFile({
+      ...defaults,
+      settings: {
+        ...defaults.settings,
+        nativeChatVisualDisplayMode: 'browser-tab',
+        nativeChatInlineVisuals: false
+      }
+    })
+
+    const store = await createStore()
+    expect(store.getSettings()).toMatchObject({
+      nativeChatVisualDisplayMode: 'off',
+      nativeChatInlineVisuals: false
+    })
+  })
+
+  it('reconciles downgrade boolean true with off mode on load', async () => {
+    const defaults = getDefaultPersistedState(testState.dir)
+    writeDataFile({
+      ...defaults,
+      settings: {
+        ...defaults.settings,
+        nativeChatVisualDisplayMode: 'off',
+        nativeChatInlineVisuals: true
+      }
+    })
+
+    const store = await createStore()
+    expect(store.getSettings()).toMatchObject({
+      nativeChatVisualDisplayMode: 'inline',
+      nativeChatInlineVisuals: true
+    })
+  })
+
+  it('preserves non-conflicting mode when nativeChatInlineVisuals is omitted on load', async () => {
+    const defaults = getDefaultPersistedState(testState.dir)
+    const { nativeChatInlineVisuals: _drop, ...rest } = defaults.settings
+    writeDataFile({
+      ...defaults,
+      settings: {
+        ...rest,
+        nativeChatVisualDisplayMode: 'system-browser'
+      }
+    })
+
+    const store = await createStore()
+    expect(store.getSettings()).toMatchObject({
+      nativeChatVisualDisplayMode: 'system-browser',
+      nativeChatInlineVisuals: true
+    })
+  })
+
   it('synchronizes nativeChatVisualDisplayMode and nativeChatInlineVisuals across updates', async () => {
     const store = await createStore()
 
