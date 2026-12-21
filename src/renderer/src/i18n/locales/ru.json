@@ -406,10 +406,10 @@
       "moveToWindow": "Переместить в окно",
       "showWindow": "Показать окно",
       "mainWindow": "Главное окно",
-      "moveBackToMainWindow": "Вернуть в главное окно",
-      "moveCountBackToMainWindow": "Вернуть {{count}} в главное окно",
+      "moveBackToMainWindow": "Переместить в главное окно",
+      "moveCountBackToMainWindow": "Переместить {{count}} в главное окно",
       "showHostWindow": "{{host}} (показать окно)",
-      "moveHostBackToMain": "{{host}} (вернуть в главное)",
+      "moveHostBackToMain": "{{host}} (в главное окно)",
       "floatingTerminal": "Плавающий терминал",
       "busy": "Рабочее пространство уже перемещается между окнами.",
       "archived": "Архивные рабочие пространства нельзя открыть в новом окне.",
@@ -3713,7 +3713,7 @@
     "mainWindow": "Главное окно",
     "moveWorkspaceToNewWindow": "Переместить рабочее пространство в новое окно",
     "moveTabToNewWindow": "Переместить вкладку в новое окно",
-    "moveBackToMainWindow": "Вернуть в главное окно",
+    "moveBackToMainWindow": "Переместить в главное окно",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -37070,7 +37070,7 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Вернуть",
-      "moveBackToMain": "Вернуть в главное окно",
+      "moveBackToMain": "Переместить в главное окно",
       "moveBackToProject": "Вернуть в окно проекта",
       "moveBackToBot": "Вернуть в окно бота"
     },

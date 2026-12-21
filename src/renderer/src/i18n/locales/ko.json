@@ -2422,7 +2422,7 @@
     "mainWindow": "기본 창",
     "moveWorkspaceToNewWindow": "워크스페이스를 새 창으로 이동",
     "moveTabToNewWindow": "탭을 새 창으로 이동",
-    "moveBackToMainWindow": "기본 창으로 되돌리기",
+    "moveBackToMainWindow": "기본 창으로 이동",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -26988,10 +26988,10 @@
       "moveToWindow": "창으로 이동",
       "showWindow": "창 표시",
       "mainWindow": "기본 창",
-      "moveBackToMainWindow": "기본 창으로 되돌리기",
-      "moveCountBackToMainWindow": "{{count}}개를 기본 창으로 되돌리기",
+      "moveBackToMainWindow": "기본 창으로 이동",
+      "moveCountBackToMainWindow": "{{count}}개를 기본 창으로 이동",
       "showHostWindow": "{{host}} (창 표시)",
-      "moveHostBackToMain": "{{host}} (기본 창으로 되돌리기)",
+      "moveHostBackToMain": "{{host}} (기본 창으로 이동)",
       "floatingTerminal": "플로팅 터미널",
       "busy": "워크스페이스가 이미 창 간에 이동 중입니다.",
       "archived": "보관된 워크스페이스는 새 창에서 열 수 없습니다.",
@@ -35873,7 +35873,7 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "되돌리기",
-      "moveBackToMain": "기본 창으로 되돌리기",
+      "moveBackToMain": "기본 창으로 이동",
       "moveBackToProject": "프로젝트 창으로 되돌리기",
       "moveBackToBot": "봇 창으로 되돌리기"
     },

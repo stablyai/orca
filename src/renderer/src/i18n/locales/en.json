@@ -352,10 +352,10 @@
       "mainWindow": "Main Window",
       "andMore_one": "and {{count}} more",
       "andMore_other": "and {{count}} more",
-      "moveBackToMainWindow": "Move Back to Main Window",
-      "moveCountBackToMainWindow": "Move {{count}} Back to Main Window",
+      "moveBackToMainWindow": "Move to Main Window",
+      "moveCountBackToMainWindow": "Move {{count}} to Main Window",
       "showHostWindow": "{{host}} (Show Window)",
-      "moveHostBackToMain": "{{host}} (Move Back to Main)",
+      "moveHostBackToMain": "{{host}} (Move to Main)",
       "floatingTerminal": "Floating Terminal",
       "busy": "Workspace is already moving between windows.",
       "archived": "Archived workspaces cannot be opened in a new window.",
@@ -3532,7 +3532,7 @@
     "mainWindow": "Main Window",
     "moveWorkspaceToNewWindow": "Move Workspace to New Window",
     "moveTabToNewWindow": "Move Tab to New Window",
-    "moveBackToMainWindow": "Move Back to Main Window",
+    "moveBackToMainWindow": "Move to Main Window",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -35836,7 +35836,7 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Move back",
-      "moveBackToMain": "Move back to main window",
+      "moveBackToMain": "Move to main window",
       "moveBackToProject": "Move back to project window",
       "moveBackToBot": "Move back to bot window"
     },

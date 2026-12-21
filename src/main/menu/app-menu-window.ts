@@ -67,7 +67,7 @@ export function createAppWindowMenu(
       },
       {
         id: WINDOW_MENU_MOVE_BACK_ID,
-        label: translateMain('menu.moveBackToMainWindow', 'Move Back to Main Window'),
+        label: translateMain('menu.moveBackToMainWindow', 'Move to Main Window'),
         enabled: state.canMoveBackToMainWindow,
         click: () => state.onMoveBackToMainWindow()
       },

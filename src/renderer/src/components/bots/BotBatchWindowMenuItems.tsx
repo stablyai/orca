@@ -153,8 +153,8 @@ export function BotBatchWindowMenuItems({
       : t('sidebar.windowMenu.openInNewWindow', 'Open in New Window')
 
   const moveBackLabel = allEligiblePopped
-    ? t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')
-    : t('sidebar.windowMenu.moveCountBackToMainWindow', 'Move {{count}} Back to Main Window', {
+    ? t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')
+    : t('sidebar.windowMenu.moveCountBackToMainWindow', 'Move {{count}} to Main Window', {
         count: poppedDirectClaims.length
       })
 
@@ -168,7 +168,7 @@ export function BotBatchWindowMenuItems({
           </ContextMenuItem>
           <ContextMenuItem onSelect={handleMoveBack}>
             <LogIn className="size-3.5 rotate-180" />
-            {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
+            {t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')}
           </ContextMenuItem>
         </>
       ) : (

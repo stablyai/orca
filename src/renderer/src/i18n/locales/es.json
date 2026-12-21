@@ -2480,7 +2480,7 @@
     "mainWindow": "Ventana principal",
     "moveWorkspaceToNewWindow": "Mover espacio de trabajo a una ventana nueva",
     "moveTabToNewWindow": "Mover pestaña a una ventana nueva",
-    "moveBackToMainWindow": "Devolver a la ventana principal",
+    "moveBackToMainWindow": "Mover a la ventana principal",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -28269,10 +28269,10 @@
       "moveToWindow": "Mover a ventana",
       "showWindow": "Mostrar ventana",
       "mainWindow": "Ventana principal",
-      "moveBackToMainWindow": "Devolver a la ventana principal",
-      "moveCountBackToMainWindow": "Devolver {{count}} a la ventana principal",
+      "moveBackToMainWindow": "Mover a la ventana principal",
+      "moveCountBackToMainWindow": "Mover {{count}} a la ventana principal",
       "showHostWindow": "{{host}} (Mostrar ventana)",
-      "moveHostBackToMain": "{{host}} (Devolver a principal)",
+      "moveHostBackToMain": "{{host}} (Mover a principal)",
       "floatingTerminal": "Terminal flotante",
       "busy": "El espacio de trabajo ya se está moviendo entre ventanas.",
       "archived": "Los espacios de trabajo archivados no se pueden abrir en una ventana nueva.",
@@ -36554,7 +36554,7 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Devolver",
-      "moveBackToMain": "Devolver a la ventana principal",
+      "moveBackToMain": "Mover a la ventana principal",
       "moveBackToProject": "Devolver a la ventana del proyecto",
       "moveBackToBot": "Devolver a la ventana del bot"
     },

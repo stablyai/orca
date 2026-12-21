@@ -164,7 +164,7 @@ export function RepoHeaderWindowMenuItems({
         {releaseDestination ? (
           <DropdownMenuItem onSelect={() => moveProjectBack(releaseDestination.releaseWindowKey)}>
             <LogIn className="size-3.5 rotate-180" />
-            {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
+            {t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')}
           </DropdownMenuItem>
         ) : null}
       </>
@@ -206,13 +206,9 @@ export function RepoHeaderWindowMenuItems({
                     >
                       <LogIn className="size-3.5 rotate-180" />
                       <span className="max-w-48 truncate">
-                        {t(
-                          'sidebar.windowMenu.moveHostBackToMain',
-                          '{{host}} (Move Back to Main)',
-                          {
-                            host: hostLabel
-                          }
-                        )}
+                        {t('sidebar.windowMenu.moveHostBackToMain', '{{host}} (Move to Main)', {
+                          host: hostLabel
+                        })}
                       </span>
                     </DropdownMenuItem>
                   ) : null}

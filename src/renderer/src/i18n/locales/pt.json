@@ -913,8 +913,8 @@
       "moveToWindow": "Mover para Janela",
       "showWindow": "Mostrar Janela",
       "mainWindow": "Janela Principal",
-      "moveBackToMainWindow": "Mover de Volta para a Janela Principal",
-      "moveCountBackToMainWindow": "Mover {{count}} de Volta para a Janela Principal",
+      "moveBackToMainWindow": "Mover para a Janela Principal",
+      "moveCountBackToMainWindow": "Mover {{count}} para a Janela Principal",
       "showHostWindow": "{{host}} (Mostrar Janela)",
       "moveHostBackToMain": "{{host}} (Mover para Principal)",
       "floatingTerminal": "Terminal Flutuante",
@@ -1295,7 +1295,7 @@
     "mainWindow": "Janela Principal",
     "moveWorkspaceToNewWindow": "Mover Espaço de Trabalho para Nova Janela",
     "moveTabToNewWindow": "Mover Aba para Nova Janela",
-    "moveBackToMainWindow": "Mover de Volta para a Janela Principal",
+    "moveBackToMainWindow": "Mover para a Janela Principal",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "sessionHistory": {
@@ -36564,7 +36564,7 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Mover de volta",
-      "moveBackToMain": "Mover de volta para a janela principal",
+      "moveBackToMain": "Mover para a janela principal",
       "moveBackToProject": "Mover de volta para a janela do projeto",
       "moveBackToBot": "Mover de volta para a janela do bot"
     },

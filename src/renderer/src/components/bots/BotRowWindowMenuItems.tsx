@@ -148,7 +148,7 @@ export function BotRowWindowMenuItems({
       {mainReleaseDestination ? (
         <ContextMenuItem onSelect={() => handleMoveToDestination(mainReleaseDestination)}>
           <LogIn className="size-3.5 rotate-180" />
-          {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
+          {t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')}
         </ContextMenuItem>
       ) : null}
       {otherDestinations.length > 0 ? (

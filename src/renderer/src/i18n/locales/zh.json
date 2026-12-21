@@ -2427,7 +2427,7 @@
     "mainWindow": "主窗口",
     "moveWorkspaceToNewWindow": "将工作区移至新窗口",
     "moveTabToNewWindow": "将标签页移至新窗口",
-    "moveBackToMainWindow": "移回主窗口",
+    "moveBackToMainWindow": "移至主窗口",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -27006,10 +27006,10 @@
       "moveToWindow": "移至窗口",
       "showWindow": "显示窗口",
       "mainWindow": "主窗口",
-      "moveBackToMainWindow": "移回主窗口",
-      "moveCountBackToMainWindow": "将 {{count}} 项移回主窗口",
+      "moveBackToMainWindow": "移至主窗口",
+      "moveCountBackToMainWindow": "将 {{count}} 项移至主窗口",
       "showHostWindow": "{{host}}（显示窗口）",
-      "moveHostBackToMain": "{{host}}（移回主窗口）",
+      "moveHostBackToMain": "{{host}}（移至主窗口）",
       "floatingTerminal": "浮动终端",
       "busy": "工作区正在窗口间移动。",
       "archived": "已归档的工作区无法在新窗口中打开。",
@@ -35892,7 +35892,7 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "移回",
-      "moveBackToMain": "移回主窗口",
+      "moveBackToMain": "移至主窗口",
       "moveBackToProject": "移回项目窗口",
       "moveBackToBot": "移回 bot 窗口"
     },

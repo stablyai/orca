@@ -355,10 +355,10 @@
       "moveToWindow": "In Fenster verschieben",
       "showWindow": "Fenster anzeigen",
       "mainWindow": "Hauptfenster",
-      "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
-      "moveCountBackToMainWindow": "{{count}} zurück ins Hauptfenster verschieben",
+      "moveBackToMainWindow": "Ins Hauptfenster verschieben",
+      "moveCountBackToMainWindow": "{{count}} ins Hauptfenster verschieben",
       "showHostWindow": "{{host}} (Fenster anzeigen)",
-      "moveHostBackToMain": "{{host}} (Zurück ins Hauptfenster)",
+      "moveHostBackToMain": "{{host}} (Ins Hauptfenster)",
       "floatingTerminal": "Schwebendes Terminal",
       "busy": "Arbeitsbereich wird bereits zwischen Fenstern verschoben.",
       "archived": "Archivierte Arbeitsbereiche können nicht in einem neuen Fenster geöffnet werden.",
@@ -3505,7 +3505,7 @@
     "mainWindow": "Hauptfenster",
     "moveWorkspaceToNewWindow": "Arbeitsbereich in neues Fenster verschieben",
     "moveTabToNewWindow": "Tab in neues Fenster verschieben",
-    "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
+    "moveBackToMainWindow": "Ins Hauptfenster verschieben",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -35889,7 +35889,7 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Zurückverschieben",
-      "moveBackToMain": "Zurück ins Hauptfenster verschieben",
+      "moveBackToMain": "Ins Hauptfenster verschieben",
       "moveBackToProject": "Zurück ins Projektfenster verschieben",
       "moveBackToBot": "Zurück ins Bot-Fenster verschieben"
     },

@@ -71,20 +71,20 @@ export function useMoveBackDestinationLabel(): string {
 
   return useMemo(() => {
     if (projectOrBot) {
-      return t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')
+      return t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')
     }
     if (tabWindow) {
       const ownerKey = ref
         ? ownerWindowKeyOfWorkspace(ref.workspaceKey, ref.hostId, snapshot)
         : null
       if (!ownerKey || ownerKey === MAIN_WINDOW_KEY) {
-        return t('window.workspaceHeader.moveBackToMain', 'Move back to main window')
+        return t('window.workspaceHeader.moveBackToMain', 'Move to main window')
       }
       const ownerLabel = formatWindowLabel(ownerKey, snapshot, t)
       return t('window.tabHeader.moveBackTo', 'Move back to {{window}}', { window: ownerLabel })
     }
     if (!claim || claim.kind !== 'workspace' || !hasMembershipClaim(snapshot.claims)) {
-      return t('window.workspaceHeader.moveBackToMain', 'Move back to main window')
+      return t('window.workspaceHeader.moveBackToMain', 'Move to main window')
     }
     const botHomes = claimedBotHomesOf(snapshot.claims)
     const rows = [
@@ -104,7 +104,7 @@ export function useMoveBackDestinationLabel(): string {
       currentWindowKey()
     )
     if (!parentKey || parentKey === MAIN_WINDOW_KEY) {
-      return t('window.workspaceHeader.moveBackToMain', 'Move back to main window')
+      return t('window.workspaceHeader.moveBackToMain', 'Move to main window')
     }
     const parentKind = snapshot.claims.find((entry) => entry.windowKey === parentKey)?.claims[0]
       ?.kind
