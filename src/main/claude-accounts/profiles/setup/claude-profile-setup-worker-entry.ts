@@ -1,7 +1,10 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { ClaudeHookService } from '../../../claude/hook-service'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
-import type { ClaudeProfileSetupJob } from './claude-profile-setup-worker'
+import type {
+  ClaudeProfileHookPermission,
+  ClaudeProfileSetupJob
+} from './claude-profile-setup-worker'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
 
 installWorkerSendLedger('orca-claude-profile-setup')
@@ -13,6 +16,12 @@ const port = parentPort
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runClaudeProfileSetupInWorker is the only spawner and passes a ClaudeProfileSetupJob.
 const job = workerData as ClaudeProfileSetupJob
 
+const queryPermission = (): Promise<ClaudeProfileHookPermission> =>
+  new Promise((resolve) => {
+    port.once('message', (message: ClaudeProfileHookPermission) => resolve(message))
+    port.postMessage({ type: 'check-permission' })
+  })
+
 void provisionClaudeAccountProfile({
   dataRoot: job.dataRoot,
   profile: job.profile,
@@ -21,7 +30,9 @@ void provisionClaudeAccountProfile({
   installHooks: job.hooks
     ? ({ configDir }) =>
         new ClaudeHookService().install({ configDir, claudeVersion: job.claudeVersion })
-    : null
+    : null,
+  getHookPermission: queryPermission,
+  ...(job.excludeManagedHooks ? { excludeManagedHooks: true } : {})
 })
   .then(
     (report) => port.postMessage({ ok: true, report }),

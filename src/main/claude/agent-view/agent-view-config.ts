@@ -29,10 +29,17 @@ async function readOptional(path: string): Promise<string | null> {
 
 export async function reconcileClaudeAgentViewConfig(
   configPath: string,
-  enabled: boolean
+  enabled: boolean,
+  shouldContinue?: () => boolean
 ): Promise<void> {
+  if (enabled && shouldContinue && !shouldContinue()) {
+    return
+  }
   await refreshClaudeAgentView(configPath)
   await serializeClaudeAgentViewConfig(configPath, async () => {
+    if (enabled && shouldContinue && !shouldContinue()) {
+      return
+    }
     const configDir = dirname(configPath)
     const markerPath = join(configDir, markerName)
     const markerRaw = await readOptional(markerPath)
@@ -44,7 +51,7 @@ export async function reconcileClaudeAgentViewConfig(
     const raw = await readOptional(path)
     const config = parseClaudeAgentViewBindings(raw)
     if (enabled) {
-      if (!config) {
+      if (!config || (shouldContinue && !shouldContinue())) {
         return
       }
       const plan = planClaudeAgentViewInstall(raw, config, previous)
