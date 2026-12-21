@@ -2,6 +2,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY } from '../../../../../shared/file-access/files-runtime-capabilities'
 import {
   SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE,
+  TERMINAL_ARTIFACT_CLASSIFIED_MAX_BYTES,
   TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES,
   TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY,
   TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY,
@@ -151,14 +152,20 @@ export function hostOpensGrantedFilesInPlace(environmentId: string): Promise<boo
 
 /**
  * Whether a grant can show its file without switching to the workspace holding it. Text past the
- * grant's save limit opens read-only; a binary goes to the holder, which writes bytes editors' edits.
+ * grant's save limit opens read-only; a binary, or a file too large for the host to have told from
+ * one, goes to the holder, which writes bytes editors' edits.
  * Rejects when the host doesn't answer, so a lost connection never switches workspaces.
  */
 export async function grantServesInPlace(
   environmentId: string,
   grant: { byteLength?: number; binary?: true }
 ): Promise<boolean> {
-  if (grant.byteLength === undefined || grant.binary) {
+  // Why: past the size a host classifies, a binary may carry no flag; it opens in its holder, as before.
+  if (
+    grant.byteLength === undefined ||
+    grant.binary ||
+    grant.byteLength > TERMINAL_ARTIFACT_CLASSIFIED_MAX_BYTES
+  ) {
     return false
   }
   return (

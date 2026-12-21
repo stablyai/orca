@@ -78,6 +78,15 @@ it('opens a binary in its holder', async () => {
   })
 })
 
+it('opens a file too large for the host to classify in its holder', async () => {
+  // A 12 MiB file with an unknown extension: the host read none of it, so it may be a binary with no flag.
+  hostHolds({ byteLength: 12 * 1024 * 1024 })
+  expect(await openFromWorktree()).toMatchObject({
+    kind: 'host',
+    worktreeId: 'repo-home::/home/dev'
+  })
+})
+
 it('reports a lost host instead of switching workspaces', async () => {
   vi.mocked(runtimeEnvironmentSupportsCapability).mockImplementation(
     async (_environmentId, capability) => {
