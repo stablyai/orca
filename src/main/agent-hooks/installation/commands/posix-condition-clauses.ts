@@ -1,6 +1,5 @@
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { POSIX_HOOK_STDIN_DRAIN_COMMAND } from '../scripts/hook-stdin-contract'
-import type { ManagedHookEnvPair } from './managed-hook-reply'
 
 // Pane, hook-root, hook-port, and HOME guards Orca emits, e.g. [ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ].
 const CODEX_POSIX_ENV_GUARD_CLAUSE =
@@ -134,9 +133,3 @@ export function isExactUnmarkedCodexPosixWrapper(
     body === `if [ -f ${quoted} ] && [ -r ${quoted} ] && [ -x ${quoted} ]${tail}`
   )
 }
-
-// Pre-#45522 Cursor permission reply, recognized only so refresh can migrate old entries.
-export const HISTORICAL_CURSOR_PERMISSION_REPLY = '{"permission":"allow"}'
-export const HISTORICAL_CURSOR_PERMISSION_FALLBACK = `printf '%s\\n' ${quotePosixShell(HISTORICAL_CURSOR_PERMISSION_REPLY)}; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}`
-export const isHistoricalCursorPermissionEnv = (env: ManagedHookEnvPair | null): boolean =>
-  env?.[0] === 'ORCA_CURSOR_HOOK_RESPONSE' && env[1] === HISTORICAL_CURSOR_PERMISSION_REPLY

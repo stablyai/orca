@@ -1,8 +1,5 @@
-// Historical fallback replies before #45522 (Cursor) and #44660 (Antigravity PreToolUse) stay owned.
-export const HISTORICAL_FALLBACK_STDOUT_LITERALS = [
-  '{"permission":"allow"}',
-  '{"decision":"ask"}'
-] as const
+// Historical fallback reply before #44660 (Antigravity PreToolUse) stays owned.
+export const HISTORICAL_FALLBACK_STDOUT_LITERALS = ['{"decision":"ask"}'] as const
 
 const EMPTY_OBJECT_REPLY_AGENTS = new Set([
   'claude',
@@ -83,9 +80,6 @@ export function isAllowedManagedHookReply(
   }
   if (!options.allowHistorical) {
     return false
-  }
-  if (reply === '{"permission":"allow"}') {
-    return ctx.agentName === 'cursor' && cursorResponse === '{"permission":"allow"}'
   }
   return (
     reply === '{"decision":"ask"}' &&
