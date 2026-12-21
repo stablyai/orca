@@ -115,6 +115,14 @@ const CATEGORY_LABELS = new Map<string, (t: Translate) => string>([
 ])
 
 /** Deferred rows sit outside the window, so they show tokens rather than a share of it. */
+/** A context row's label: its translated name for a known provider id, else the provider's name. */
+export function nativeChatContextCategoryLabel(
+  row: { id?: string; name: string },
+  t: Translate
+): string {
+  return (row.id ? CATEGORY_LABELS.get(row.id)?.(t) : undefined) ?? row.name
+}
+
 function ContextUsageRowList({
   rows,
   className
@@ -133,7 +141,7 @@ function ContextUsageRowList({
               row.deferred ? 'text-muted-foreground' : 'text-foreground'
             )}
           >
-            {(row.id ? CATEGORY_LABELS.get(row.id)?.(t) : undefined) ?? row.name}
+            {nativeChatContextCategoryLabel(row, t)}
           </span>
           <span className="shrink-0 tabular-nums text-muted-foreground">
             {row.deferred ? formatContextTokenCount(row.tokens) : `${row.percentage}%`}

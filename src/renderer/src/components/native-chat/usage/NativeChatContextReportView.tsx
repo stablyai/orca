@@ -4,6 +4,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
+import { nativeChatContextCategoryLabel } from './NativeChatContextUsageRing'
 import type {
   AgentSessionContextCategoryDetails,
   AgentSessionContextItem,
@@ -180,7 +181,7 @@ function CategoryRow({
           />
         ) : null}
       </span>
-      <span className="min-w-0 flex-1 truncate">{category.name}</span>
+      <span className="min-w-0 flex-1 truncate">{nativeChatContextCategoryLabel(category, t)}</span>
       <span className="shrink-0 tabular-nums text-muted-foreground">
         {formatContextTokenCount(category.tokens)}
       </span>
