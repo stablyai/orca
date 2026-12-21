@@ -25,11 +25,6 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
 
   protected abstract ownsTabLayout(worktreeId: string, tabId: string): boolean
 
-  protected abstract inheritedSplitCwd(
-    source: SplitPaneSource,
-    inherit: SplitPaneInMainOptions['inheritCwd']
-  ): Promise<string | undefined>
-
   protected abstract splitPaneInMain(
     source: SplitPaneSource,
     opts: SplitPaneInMainOptions
@@ -97,11 +92,16 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
         )
         const session = this.getWorkspaceSessionForWorktree(leaf.worktreeId)
         const tab = session?.tabsByWorktree[leaf.worktreeId]?.find((row) => row.id === leaf.tabId)
-        const cwd = await this.inheritedSplitCwd(leaf, { ptyId: leaf.ptyId })
-        await this.checkFreshTerminalStart(workspace, cwd ?? workspace.path, leaf.tabId, {
-          command: opts.command,
-          shellOverride: tab?.shellOverride
-        })
+        // A window-owned RPC split starts in the tab's startup directory.
+        await this.checkFreshTerminalStart(
+          workspace,
+          tab?.startupCwd ?? workspace.path,
+          leaf.tabId,
+          {
+            command: opts.command,
+            shellOverride: tab?.shellOverride
+          }
+        )
       } else {
         await assertTerminalStartAllowed(this, opts.command)
       }
