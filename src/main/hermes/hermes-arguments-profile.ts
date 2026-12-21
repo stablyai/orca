@@ -114,3 +114,15 @@ export function claimHeldHermesRepair(
   repairs.set(owner, { home, profile })
   return true
 }
+
+/** Forget a held claim whose install did not land, so the same target can be repaired again. */
+export function releaseHeldHermesRepair(
+  proof: Promise<void>,
+  owner: object,
+  statuses: readonly { agent: string; state: string }[]
+): void {
+  const hermes = statuses.find((status) => status.agent === 'hermes')
+  if (hermes && hermes.state !== 'installed') {
+    heldRepairs.get(proof)?.delete(owner)
+  }
+}
