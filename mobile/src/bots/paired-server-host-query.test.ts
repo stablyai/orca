@@ -162,17 +162,21 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
       getLastConnectedAt: () => lastConnectedAt
     })
     const serverK = srv('env-k', 'Server K', 'key-k')
+    const serverL = srv('env-l', 'Server L', 'key-l')
     const cachedA = await runFetch(
       client,
       undefined,
       (r) => r.resolve(statusOk('Host A', 'inst-a')),
       (r) => r.resolve({ id: '2', ok: true, result: { servers: [serverK] } })
     )
-    expect(cachedA).toEqual({
-      read: { installationId: 'inst-a', servers: [serverK] },
-      machineName: 'Host A',
-      complete: true
-    })
+    const snap = (
+      installationId: string | null,
+      servers: PairedServerHostSnapshot['read']['servers'],
+      machineName: string | null,
+      complete: boolean,
+      sourceId: unknown = cachedA.sourceId
+    ) => ({ read: { installationId, servers }, machineName, complete, sourceId })
+    expect(cachedA).toEqual(snap('inst-a', [serverK], 'Host A', true, expect.any(Number)))
 
     // Older hosts returning method_not_found or forbidden settle complete with empty servers.
     generation = 2
@@ -184,11 +188,7 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
         (r) => r.resolve(statusOk('Old Mac', 'inst-old')),
         (r) => r.resolve({ id: '3', ok: false, error: { code: 'method_not_found', message: 'no' } })
       )
-    ).resolves.toEqual({
-      read: { installationId: 'inst-old', servers: [] },
-      machineName: 'Old Mac',
-      complete: true
-    })
+    ).resolves.toEqual(snap('inst-old', [], 'Old Mac', true))
 
     generation = 3
     lastConnectedAt = 300
@@ -204,86 +204,75 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
             error: { code: 'forbidden', message: 'Method not available to mobile clients' }
           })
       )
-    ).resolves.toEqual({
-      read: { installationId: 'inst-a', servers: [] },
-      machineName: 'Old Mac',
-      complete: true
-    })
+    ).resolves.toEqual(snap('inst-a', [], 'Old Mac', true))
 
-    // Same client & verified installation A: partial servers timeout preserves A's servers (stale).
+    // Cloned prev (as after TanStack replaceEqualDeep) retains [A,B] on same-client servers failure.
     generation = 4
     lastConnectedAt = 400
-    await expect(
-      runFetch(
-        client,
-        cachedA,
-        (r) => r.resolve(statusOk('Host A', 'inst-a')),
-        (r) => r.reject(new Error('timeout'))
-      )
-    ).resolves.toEqual({
-      read: { installationId: 'inst-a', servers: [serverK] },
-      machineName: 'Host A',
-      complete: false
-    })
-
-    // Partial failure dir 1: status B + servers timeout drops A's cached servers.
+    const cachedAB = await runFetch(
+      client,
+      cachedA,
+      (r) => r.resolve(statusOk('Host A', 'inst-a')),
+      (r) => r.resolve({ id: '4b', ok: true, result: { servers: [serverK, serverL] } })
+    )
+    expect(cachedAB).toEqual(snap('inst-a', [serverK, serverL], 'Host A', true))
     generation = 5
     lastConnectedAt = 500
     await expect(
       runFetch(
         client,
-        cachedA,
-        (r) => r.resolve(statusOk('Host B', 'inst-b')),
+        { ...cachedAB },
+        (r) => r.resolve(statusOk('Host A', 'inst-a')),
         (r) => r.reject(new Error('timeout'))
       )
-    ).resolves.toEqual({
-      read: { installationId: 'inst-b', servers: [] },
-      machineName: 'Host B',
-      complete: false
-    })
+    ).resolves.toEqual(snap('inst-a', [serverK, serverL], 'Host A', false))
 
-    // Partial failure dir 2: status timeout + fresh servers drops unconfirmed old identity and servers.
+    // Partial failure dir 1: status B + servers timeout drops A's cached servers.
     generation = 6
     lastConnectedAt = 600
     await expect(
       runFetch(
         client,
-        cachedA,
+        cachedAB,
+        (r) => r.resolve(statusOk('Host B', 'inst-b')),
+        (r) => r.reject(new Error('timeout'))
+      )
+    ).resolves.toEqual(snap('inst-b', [], 'Host B', false))
+
+    // Partial failure dir 2: status timeout + fresh servers drops unconfirmed old identity and servers.
+    generation = 7
+    lastConnectedAt = 700
+    await expect(
+      runFetch(
+        client,
+        cachedAB,
         (r) => r.reject(new Error('timeout')),
         (r) => r.resolve({ id: '5', ok: true, result: { servers: [srv('env-b', 'B', 'key-b')] } })
       )
-    ).resolves.toEqual({
-      read: { installationId: null, servers: [] },
-      machineName: null,
-      complete: false
-    })
+    ).resolves.toEqual(snap(null, [], null, false))
 
-    // Client replacement drops cached servers even with same installation id.
+    // Client replacement drops cached servers even with a cloned prev and same installation id.
     const replacedClient = createFakeRpcClient({
       getGeneration: () => 1,
-      getLastConnectedAt: () => 700
+      getLastConnectedAt: () => 800
     })
-    await expect(
-      runFetch(
-        replacedClient,
-        cachedA,
-        (r) => r.resolve(statusOk('Host A', 'inst-a')),
-        (r) => r.reject(new Error('timeout'))
-      )
-    ).resolves.toEqual({
-      read: { installationId: 'inst-a', servers: [] },
-      machineName: 'Host A',
-      complete: false
-    })
+    const replaced = await runFetch(
+      replacedClient,
+      { ...cachedAB },
+      (r) => r.resolve(statusOk('Host A', 'inst-a')),
+      (r) => r.reject(new Error('timeout'))
+    )
+    expect(replaced).toEqual(snap('inst-a', [], 'Host A', false, expect.any(Number)))
+    expect(replaced.sourceId).not.toBe(cachedAB.sourceId)
 
     // Reconnect mid-flight throws ReadCrossedReconnectError.
-    generation = 7
-    lastConnectedAt = 800
+    generation = 8
+    lastConnectedAt = 900
     const reconnectPending = runFetch(
       client,
       undefined,
       (r) => {
-        generation = 8
+        generation = 9
         r.resolve(statusOk('Host A', 'inst-a'))
       },
       (r) => r.resolve({ id: '6', ok: true, result: { servers: [] } })

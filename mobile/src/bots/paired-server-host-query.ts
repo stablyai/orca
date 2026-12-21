@@ -43,6 +43,7 @@ export type PairedServerHostSnapshot = {
   read: PairedServerHostRead
   machineName: string | null
   complete: boolean
+  sourceId?: number
 }
 export type HostTarget = CrossHostMentionSource<string> & {
   pairedHostId: string
@@ -79,8 +80,6 @@ export function fingerprintPublicKeyB64(b64: string): string | null {
 
 const labelOf = (id: string, e?: PublicHostCatalogEntry, m: string | null = null) =>
   e?.personalName || e?.lastKnownMachineName || m || e?.name || id
-
-const snapshotSources = new WeakMap<PairedServerHostSnapshot, number>()
 
 export const pairedServerHostQuery = defineHostQuery<
   Record<string, never>,
@@ -138,33 +137,31 @@ export const pairedServerHostQuery = defineHostQuery<
     if (!status && !servers) {
       throw new Error('paired_server_host_unreadable')
     }
-    const source = botClientId(client)
+    const sourceId = botClientId(client)
     if (!status) {
-      const snapshot: PairedServerHostSnapshot = {
+      return {
         read: { installationId: null, servers: [] },
         machineName: null,
-        complete: false
+        complete: false,
+        sourceId
       }
-      snapshotSources.set(snapshot, source)
-      return snapshot
     }
     const verifiedInstallationId = status.hostDescriptor?.installationId ?? null
     const sameIdentity =
       prev !== undefined &&
-      snapshotSources.get(prev) === source &&
+      prev.sourceId === sourceId &&
       verifiedInstallationId !== null &&
       prev.read.installationId === verifiedInstallationId
     const nextServers = servers ?? (sameIdentity ? prev.read.servers : [])
-    const snapshot: PairedServerHostSnapshot = {
+    return {
       read: {
         installationId: verifiedInstallationId,
         servers: nextServers
       },
       machineName: status.machineName ?? null,
-      complete: servers !== null && !nextServers.some((e) => e.supported === null)
+      complete: servers !== null && !nextServers.some((e) => e.supported === null),
+      sourceId
     }
-    snapshotSources.set(snapshot, source)
-    return snapshot
   }
 })
 
