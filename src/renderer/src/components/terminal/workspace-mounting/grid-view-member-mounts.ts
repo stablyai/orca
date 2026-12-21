@@ -1,8 +1,12 @@
 import type { AppState } from '../../../store/types'
+import { carryActivationAdmissionDrained } from './activation-deferred-tab-admission'
 import { applyBackgroundMountTabRestriction } from './background-terminal-worktree-mount'
 import { touchMountedWorktreeRecency } from './mounted-worktree-lru-eviction'
 import { isUnboundRestoredTerminalTab } from './unbound-restored-terminal-tab'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
+
+// Restrictions a grid view member owns; anything else came from another mount path, such as a prewarm lease.
+const gridViewOwnedRestrictions = new WeakSet<ReadonlySet<string>>()
 
 /**
  * The other grid view members are on screen too, so they mount every tab now instead of keeping a
@@ -32,6 +36,15 @@ export function mountVisibleGridViewMembers(
       workspaceId,
       mountTabIds.length === memberTabs.length ? undefined : mountTabIds
     )
+    // Why: a prewarm lease's undo deletes the restriction it installed. Owning a copy means a lease
+    // released later leaves the member restricted, so its unbound saved tabs keep waiting.
+    const restriction = restrictions.get(workspaceId)
+    if (restriction && !gridViewOwnedRestrictions.has(restriction)) {
+      const owned = new Set(restriction)
+      carryActivationAdmissionDrained(restriction, owned)
+      gridViewOwnedRestrictions.add(owned)
+      restrictions.set(workspaceId, owned)
+    }
     mountedWorktreeIds.add(workspaceId)
     touchMountedWorktreeRecency(mountedWorktreeIds, workspaceId)
     controller.activationDeferredMountTabIdsByWorktreeRef.current.delete(workspaceId)
