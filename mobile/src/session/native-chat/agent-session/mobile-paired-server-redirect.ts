@@ -111,7 +111,12 @@ export async function resolveMobilePairedRedirectTarget(
       ),
       4,
       async (entry) => {
-        if (found || !current() || entry.client.carriesRpcEnvelope?.() === false) {
+        if (
+          found ||
+          !current() ||
+          entry.client.carriesRpcEnvelope?.() === false ||
+          entry.client.supportsWorkspacePeerRoutes?.() === false
+        ) {
           return
         }
         const generation = entry.client.getGeneration?.()
@@ -243,6 +248,7 @@ export async function openMobileStructuredSessionWithRedirect(args: {
   }
   const targetCurrent = () =>
     originCurrent() &&
+    (!target.executionHost || target.hostClient.supportsWorkspacePeerRoutes?.() !== false) &&
     target.client.getState() === 'connected' &&
     target.client.getGeneration?.() === target.generation &&
     hostContext

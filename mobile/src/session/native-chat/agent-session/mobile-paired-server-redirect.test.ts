@@ -37,13 +37,14 @@ function client(
   } as unknown as RpcClient
 }
 it.each([
-  ['fp-original', true, true],
-  ['fp-replacement', true, true],
-  ['fp-original', false, true],
-  ['fp-original', true, false]
+  ['fp-original', true, true, true],
+  ['fp-original', true, true, false],
+  ['fp-replacement', true, true, true],
+  ['fp-original', false, true, true],
+  ['fp-original', true, false, true]
 ] as const)(
-  'opens only the recorded peer (%s), binding=%s, recorded=%s',
-  async (fingerprint, binding, recorded) => {
+  'opens only the recorded peer (%s), binding=%s, recorded=%s, shell=%s',
+  async (fingerprint, binding, recorded, shell) => {
     let redirectedOpens = 0
     const boundPeers: unknown[] = []
     const home = client((method, _params, options) => {
@@ -81,6 +82,7 @@ it.each([
         return { location: { kind: 'chat', sessionId: 'seed-chat', worktreeId: 'folder:/seed' } }
       }
     })
+    home.supportsWorkspacePeerRoutes = () => shell
     const { openMobileStructuredSessionWithRedirect } =
       await import('./mobile-paired-server-redirect')
     const result = await openMobileStructuredSessionWithRedirect({
@@ -93,7 +95,7 @@ it.each([
         getAllClients: () => [{ hostId: 'seed-home', client: home }]
       }
     })
-    if (fingerprint === 'fp-original' && binding && recorded) {
+    if (fingerprint === 'fp-original' && binding && recorded && shell) {
       expect(result).toMatchObject({
         worktreeId: 'folder:/seed',
         resolvedHost: {
