@@ -76,8 +76,12 @@ export function placeProjectsByHost(
         placeholders.push(repo)
       }
     }
+    if (!registrations && placeholders.length === 0) {
+      return [entry]
+    }
+    const anchorHost = hostOf(group.repo)
     const anchorGroup = groupOf(group.repo)
-    const separate = (repo: Repo) => groupOf(repo) !== anchorGroup
+    const separate = (repo: Repo) => hostOf(repo) !== anchorHost && groupOf(repo) !== anchorGroup
     if (
       !placeholders.some(separate) &&
       !(registrations && [...registrations.values()].some(separate))
@@ -94,7 +98,7 @@ export function placeProjectsByHost(
       roots === group.items
         ? registrations
         : getProjectHostRegistrations(ctx, { ...group, items: roots })
-    const repos = rootRepos ?? new Map([[hostOf(group.repo), group.repo]])
+    const repos = rootRepos ?? new Map([[anchorHost, group.repo]])
     for (const repo of placeholders) {
       if (!repos.has(hostOf(repo))) {
         repos.set(hostOf(repo), repo)
