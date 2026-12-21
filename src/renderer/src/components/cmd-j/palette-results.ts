@@ -106,7 +106,11 @@ function settingsWord(t: Translate = translate): string {
   return t('auto.components.WorktreeJumpPalette.settingsBadge', 'Settings').toLowerCase()
 }
 
-function keywordParts(section: SettingsNavSection, t?: Translate): string[] {
+function keywordParts(
+  section: SettingsNavSection,
+  sectionTitles: ReadonlySet<string>,
+  t?: Translate
+): string[] {
   const baseId = section.id.startsWith('repo-') ? 'repo' : section.id
   const idWords = baseId.replace(/-/g, ' ')
   const paneLevelEntries = section.searchEntries.filter((entry) => !entry.targetSectionId)
@@ -121,9 +125,12 @@ function keywordParts(section: SettingsNavSection, t?: Translate): string[] {
     baseId,
     idWords,
     section.title,
-    ...(section.searchKeywords ?? []),
     ...suffixed,
     ...(SETTINGS_ALIASES[baseId] ?? []),
+    // Grouped page titles ("Skills & MCP"); one a section already has as its title would list every member.
+    ...(section.searchKeywords ?? []).filter(
+      (keyword) => !sectionTitles.has(normalizeCmdJPaletteQuery(keyword))
+    ),
     ...paneLevelEntries.map((entry) => entry.title)
   ]
 }
@@ -141,6 +148,7 @@ export function buildCmdJSettingsResults(
   sections: readonly SettingsNavSection[],
   t?: Translate
 ): CmdJSettingsResult[] {
+  const sectionTitles = new Set(sections.map((section) => normalizeCmdJPaletteQuery(section.title)))
   return sections.flatMap((section, order) => {
     const paneResult: CmdJSettingsResult = {
       id: `settings:${section.id}`,
@@ -150,7 +158,7 @@ export function buildCmdJSettingsResults(
       icon: section.icon,
       sectionId: section.id,
       order,
-      configKeywords: uniqueNormalizedCmdJPaletteKeywords(keywordParts(section, t))
+      configKeywords: uniqueNormalizedCmdJPaletteKeywords(keywordParts(section, sectionTitles, t))
     }
     const targetedResults = section.searchEntries
       .filter((entry) => entry.targetSectionId)

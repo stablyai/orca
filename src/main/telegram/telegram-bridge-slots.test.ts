@@ -17,8 +17,9 @@ import {
   type TelegramConversationTarget
 } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { TelegramBridge, telegramReplyAccount } from './telegram-bridge'
-import { TelegramTurnSlots } from './telegram-bridge-slots'
+import { TelegramBridge } from './telegram-bridge'
+import { telegramReplyAccount } from './telegram-bridge-delivery'
+import { createTelegramTurnUi } from './telegram-bridge-slots'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
@@ -58,7 +59,7 @@ describe('TelegramTurnSlots', () => {
     dirs.push(dir)
     const stateStore = new TelegramStateStore(join(dir, 'state.json'))
     const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: baseUrl })
-    const slots = new TelegramTurnSlots(stateStore, () => 1_000)
+    const slots = createTelegramTurnUi({ stateStore, now: () => 1_000 })
     // The clock keeps advancing in real time so fetch's own socket timers still fire against the
     // fake server; tests jump past the 4.5s typing refresh explicitly.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
@@ -77,15 +78,20 @@ describe('TelegramTurnSlots', () => {
       await createHarness()
     const sendMessage = vi.spyOn(client, 'sendMessage')
 
-    const opening = slots.open(client, TARGET, EXTERNAL_ID, 10)
+    const opening = slots.open({
+      accountId: BOT_ID,
+      externalId: EXTERNAL_ID,
+      deliveryId: 'd-10',
+      meta: { client, target: TARGET, replyToMessageId: 10 }
+    })
     expect(sendChatAction).toHaveBeenCalledTimes(1)
-    slots.clearBot(BOT_ID)
+    slots.clearAccount(BOT_ID)
     const slot = await opening
 
     expect(slot.active).toBe(false)
-    expect(slot.typingTimer).toBeUndefined()
+    expect(slot.meta.typingTimer).toBeUndefined()
     expect(slots.turns.size).toBe(0)
-    expect(slots.stopIndex.size).toBe(0)
+    expect(slots.stops.size).toBe(0)
     expect(addMessageToThread).not.toHaveBeenCalled()
     const status = await sendMessage.mock.results[0]!.value
     expect(deleteMessage).toHaveBeenCalledWith({ chatId: 100, messageId: status.message_id })
@@ -102,16 +108,21 @@ describe('TelegramTurnSlots', () => {
     vi.spyOn(client, 'sendMessage').mockImplementation(async (params) => {
       const message = await send(params)
       statusMessageId = message.message_id
-      slots.clearBot(BOT_ID)
+      slots.clearAccount(BOT_ID)
       return message
     })
 
-    const slot = await slots.open(client, TARGET, EXTERNAL_ID, 10)
+    const slot = await slots.open({
+      accountId: BOT_ID,
+      externalId: EXTERNAL_ID,
+      deliveryId: 'd-10',
+      meta: { client, target: TARGET, replyToMessageId: 10 }
+    })
 
     expect(slot.active).toBe(false)
-    expect(slot.statusMessageId).toBe(statusMessageId)
+    expect(slot.statusRef).toBeUndefined()
     expect(slots.turns.size).toBe(0)
-    expect(slots.stopIndex.size).toBe(0)
+    expect(slots.stops.size).toBe(0)
     expect(addMessageToThread).not.toHaveBeenCalled()
     expect(deleteMessage).toHaveBeenCalledWith({ chatId: 100, messageId: statusMessageId })
 
@@ -122,16 +133,21 @@ describe('TelegramTurnSlots', () => {
   it('does not cancel another bot opening slot when clearBot targets a different bot', async () => {
     const { client, slots, deleteMessage } = await createHarness()
 
-    const opening = slots.open(client, TARGET, EXTERNAL_ID, 10)
-    slots.clearBot('200002002')
+    const opening = slots.open({
+      accountId: BOT_ID,
+      externalId: EXTERNAL_ID,
+      deliveryId: 'd-10',
+      meta: { client, target: TARGET, replyToMessageId: 10 }
+    })
+    slots.clearAccount('200002002')
     const slot = await opening
 
     expect(slot.active).toBe(true)
     expect(slots.turns.get(EXTERNAL_ID)).toEqual([slot])
-    expect(slots.stopIndex.get(slot.shortTurnId)).toBe(EXTERNAL_ID)
+    expect(slots.stops.get(`t:${slot.stopToken}`)?.externalId).toBe(EXTERNAL_ID)
     expect(deleteMessage).not.toHaveBeenCalled()
 
-    slots.clearBot()
+    slots.clearAccount()
   })
 
   it('retires the slot if addMessageToThread throws during open', async () => {
@@ -140,9 +156,16 @@ describe('TelegramTurnSlots', () => {
     const sendMessage = vi.spyOn(client, 'sendMessage')
     addMessageToThread.mockRejectedValue(new Error('disk full'))
 
-    await expect(slots.open(client, TARGET, EXTERNAL_ID, 10)).rejects.toThrow('disk full')
+    await expect(
+      slots.open({
+        accountId: BOT_ID,
+        externalId: EXTERNAL_ID,
+        deliveryId: 'd-10',
+        meta: { client, target: TARGET, replyToMessageId: 10 }
+      })
+    ).rejects.toThrow('disk full')
     expect(slots.turns.size).toBe(0)
-    expect(slots.stopIndex.size).toBe(0)
+    expect(slots.stops.size).toBe(0)
     const status = await sendMessage.mock.results[0]!.value
     expect(deleteMessage).toHaveBeenCalledWith({ chatId: 100, messageId: status.message_id })
 
@@ -474,5 +497,185 @@ describe('TelegramTurnSlots', () => {
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(deletes()).toHaveLength(deletesAfterSweep)
     restarted.stopWatching()
+  })
+
+  it('closes an unbound slot after 10 minutes when a redelivered message starts no turn, while keeping a bound turn live', async () => {
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const baseUrl = await fake.start()
+    fake.registerBot(FAKE_TOKEN, {
+      id: Number(BOT_ID),
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_a8f29c10fe_bot'
+    })
+    const dir = mkdtempSync(join(tmpdir(), 'telegram-unbound-ttl-'))
+    dirs.push(dir)
+    const stateStore = new TelegramStateStore(join(dir, 'state.json'))
+    const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: baseUrl })
+    let nowMs = 1_700_000_100_000
+    const bot: Bot = BotSchema.parse({
+      id: 'bot-scout',
+      name: 'Scout',
+      hostId: 'local',
+      folder: 'scout',
+      folderWorkspaceId: 'ws-scout',
+      agent: 'codex',
+      avatar: null,
+      paused: false,
+      notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+      members: [],
+      slack: null,
+      linear: null,
+      github: null,
+      createdAt: nowMs,
+      updatedAt: nowMs
+    })
+    const cred: TelegramBotCredential = {
+      telegramBotId: BOT_ID,
+      botToken: FAKE_TOKEN,
+      botUsername: 'scout_a8f29c10fe_bot',
+      botName: 'Scout',
+      botId: 'bot-scout',
+      ownerUserId: '500001',
+      ownerName: 'Maya Lin',
+      ownerUsername: 'mayalin',
+      updatedAt: '2026-12-09T00:00:00.000Z'
+    }
+    const router = new TelegramRouter({
+      stateStore,
+      recentContext: new TelegramRecentContext(),
+      getBot: () => bot,
+      now: () => nowMs
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+
+    const extId = `telegram:${BOT_ID}:500001:dm`
+    let watchListener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
+    const recordedDeliveries = new Set<string>()
+    let startedTurns = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow seam double simulating receipts.known=false replay
+    const seamStub = {
+      receipts: { known: () => false },
+      watch: (_h: unknown, cb: (e: ConversationEvent | ConversationSnapshot) => void) => {
+        watchListener = cb
+        return () => {
+          watchListener = null
+        }
+      },
+      linkedChat: () =>
+        recordedDeliveries.size > 0 ? { sessionId: 'sess-1', worktreeId: 'ws-scout' } : null,
+      send: async (_h: unknown, _key: unknown, deliveryId: string) => {
+        if (!recordedDeliveries.has(deliveryId)) {
+          recordedDeliveries.add(deliveryId)
+          startedTurns += 1
+        }
+        return { outcome: 'accepted' as const }
+      },
+      start: async (
+        _h: unknown,
+        key: { source: 'telegram'; externalId: string },
+        deliveryId: string
+      ) => {
+        if (!recordedDeliveries.has(deliveryId)) {
+          recordedDeliveries.add(deliveryId)
+          startedTurns += 1
+        }
+        return { conversation: key, initial: { outcome: 'accepted' as const } }
+      }
+    } as unknown as ExternalConversationSeam
+
+    const bridge = new TelegramBridge({
+      seam: () => seamStub,
+      host: () => ({}),
+      stateStore,
+      getClient: (id) => (id === BOT_ID ? client : null),
+      listConnectedBotIds: () => [BOT_ID],
+      getBotForTelegramId: () => bot,
+      now: () => nowMs
+    })
+
+    const typings = () => fake.recordedCalls.filter((c) => c.method === 'sendChatAction').length
+    const deletes = () => fake.recordedCalls.filter((c) => c.method === 'deleteMessage').length
+
+    // First delivery starts and finishes its turn normally.
+    const first = await router.routeUpdate(cred, {
+      update_id: 501,
+      message: {
+        message_id: 80,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya', last_name: 'Lin' },
+        date: Math.floor(nowMs / 1000),
+        text: 'hello once'
+      }
+    })
+    expect(first.kind).toBe('message')
+    if (first.kind !== 'message') {
+      return
+    }
+    await bridge.dispatchInbound(first)
+    expect(startedTurns).toBe(1)
+    watchListener!({
+      kind: 'turn-started',
+      conversation: { source: 'telegram', externalId: extId },
+      worktreeId: 'ws-scout',
+      paneKey: 'pane-1',
+      at: nowMs,
+      deliveryId: `tg:${BOT_ID}:500001:80`
+    })
+    watchListener!({
+      kind: 'turn-ended',
+      conversation: { source: 'telegram', externalId: extId },
+      worktreeId: 'ws-scout',
+      paneKey: 'pane-1',
+      origin: 'delivery',
+      turnId: nowMs,
+      answerDeliveryId: `tg:${BOT_ID}:500001:80`,
+      stopReason: 'success',
+      lastAssistantMessage: 'Done.',
+      at: nowMs + 1_000
+    })
+    await vi.waitFor(() => expect(deletes()).toBe(1))
+
+    // Re-dispatch the same delivery while receipts.known returns false: receipt replays accepted, no turn starts.
+    await bridge.dispatchInbound(first)
+    expect(startedTurns).toBe(1)
+
+    nowMs += 10 * 60_000 + 1_000
+    await vi.advanceTimersByTimeAsync(5_000)
+    await vi.waitFor(() => expect(deletes()).toBe(2))
+    const typingAfterTtl = typings()
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(typings()).toBe(typingAfterTtl)
+
+    // A slot with a bound turnId must stay live indefinitely past 10 minutes.
+    const longTurn = await router.routeUpdate(cred, {
+      update_id: 502,
+      message: {
+        message_id: 81,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya', last_name: 'Lin' },
+        date: Math.floor(nowMs / 1000),
+        text: 'long real turn'
+      }
+    })
+    if (longTurn.kind === 'message') {
+      await bridge.dispatchInbound(longTurn)
+    }
+    watchListener!({
+      kind: 'turn-started',
+      conversation: { source: 'telegram', externalId: extId },
+      worktreeId: 'ws-scout',
+      paneKey: 'pane-1',
+      at: nowMs,
+      deliveryId: `tg:${BOT_ID}:500001:81`
+    })
+    const typingBeforeLong = typings()
+    nowMs += 15 * 60_000
+    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.waitFor(() => expect(typings()).toBeGreaterThan(typingBeforeLong))
+    expect(deletes()).toBe(2)
+
+    bridge.stopWatching()
   })
 })

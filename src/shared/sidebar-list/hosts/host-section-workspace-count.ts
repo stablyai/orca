@@ -1,3 +1,4 @@
+import { folderWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import type { Row } from '../row-types'
 
 export function summarizeHostRows(rows: readonly Row[], collectHeaderKeys: boolean) {
@@ -38,16 +39,12 @@ export function summarizeHostRows(rows: readonly Row[], collectHeaderKeys: boole
       pendingHeader = row
       continue
     }
-    if (row.type === 'item') {
-      if (!seenWorktreeIds.has(row.worktree.id)) {
+    if (row.type === 'item' || row.type === 'folder-workspace') {
+      const id = row.type === 'item' ? row.worktree.id : folderWorkspaceKey(row.folderWorkspace.id)
+      if (!seenWorktreeIds.has(id)) {
         count += 1
-        seenWorktreeIds.add(row.worktree.id)
+        seenWorktreeIds.add(id)
       }
-      pendingHeaderHadWorkspaces = pendingHeader !== null
-      continue
-    }
-    if (row.type === 'folder-workspace') {
-      count += 1
       pendingHeaderHadWorkspaces = pendingHeader !== null
     }
   }
