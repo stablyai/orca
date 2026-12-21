@@ -15,10 +15,17 @@ export function notifyBotItemQuestion(
   deps: BotOwnerNoticeDeps,
   bot: Bot | undefined,
   item: BotItem,
-  write: readonly BotItemEventRecord[]
+  write: readonly BotItemEventRecord[],
+  actsForAccounts: readonly string[] | null = null
 ): void {
   const asked = write.findLast((event) => event.kind === 'status' && event.data.to === 'needs_you')
-  if (!bot || bot.paused || !bot.notifications.needsPermission || !asked) {
+  if (
+    !bot ||
+    bot.paused ||
+    !bot.notifications.needsPermission ||
+    !asked ||
+    actsForAccounts != null
+  ) {
     return
   }
   const question = item.question
@@ -30,6 +37,7 @@ export function notifyBotItemQuestion(
     title: botOwnerNoticeText('askedYou', { bot: bot.name }),
     body: [`${formatBotItemNumber(item.number)} ${item.title}`, line].filter(Boolean).join(' · '),
     worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
-    paneKey: botItemPaneKey(item.uid)
+    paneKey: botItemPaneKey(item.uid),
+    botId: bot.id
   })
 }

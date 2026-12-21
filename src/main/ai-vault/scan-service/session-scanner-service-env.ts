@@ -32,12 +32,18 @@ const AGENT_ROOT_ENV_ALLOWLIST = [
   // Managed Windows profiles can relocate Devin’s data through APPDATA.
   'APPDATA',
   'CLAUDE_CONFIG_DIR',
+  'CODEBUDDY_CONFIG_DIR',
   'CODEX_HOME',
+  'CLINE_DATA_DIR',
+  'CLINE_DIR',
   'CLINE_SESSION_DATA_DIR',
   'COPILOT_HOME',
   'DEVIN_HOME',
+  'DSH_HOME',
+  'FACTORY_HOME_OVERRIDE',
   'GROK_HOME',
   'HERMES_HOME',
+  'JCODE_HOME',
   'KIMI_CODE_HOME',
   'KIRO_HOME',
   // Hermes' Windows installs live in %LOCALAPPDATA%\hermes.
@@ -53,6 +59,8 @@ const AGENT_ROOT_ENV_ALLOWLIST = [
   'PRIME_AGENT_CODING_AGENT_SESSION_DIR',
   'PRIME_AGENT_SESSION_DIR',
   'QODERCN_CONFIG_DIR',
+  'QODER_CLI_HOME',
+  'QODER_CONFIG_DIR',
   // OpenCode and migrated OMP stores follow the XDG data root.
   'XDG_DATA_HOME'
 ] as const
