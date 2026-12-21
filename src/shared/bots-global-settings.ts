@@ -1,6 +1,7 @@
 import type { BotWorkChoiceDefaults } from './bots/settings/bot-work-choices'
 import type { BotWorkIntro } from './bots/settings/bot-work-intro'
 import type { AvatarImageAgent } from './avatar-generation/avatar-generation-contract'
+import type { BotItemInitialScrollPosition } from './bots/bot-item-scroll-position'
 
 /** Settings › Bots. */
 /** `botCodeWork` and `botQuestions`: how every bot here works, unless it has its own answer. */
@@ -18,6 +19,8 @@ export type BotsGlobalSettings = BotWorkChoiceDefaults & {
   skipBotAgentSwitchConfirm?: boolean
   /** Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don't ask again. */
   skipRemoveAccessConfirm?: boolean
+  /** Where a bot item's Activity opens: at the bottom (default) or right after the owner's last reply. */
+  botItemInitialScrollPosition?: BotItemInitialScrollPosition
   /** A person's message to a busy bot in Orca: `steer` joins its running turn, `queue` waits for it to end. Absent means steer. */
   botFollowUps?: 'steer' | 'queue'
   /** The agent the avatar Generate tab used last; it opens on that agent while it can still run. */

@@ -5,7 +5,6 @@
 // or picked from the question's quick replies.
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
@@ -26,7 +25,6 @@ import {
 } from '../../native-chat/media/images/native-chat-markdown-image-owner'
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
 import { botErrorMessage } from '../core/bot-presentation'
-import { useBotTranscriptFollow } from '../chats/use-bot-transcript-follow'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { NativeChatFileLinkExistenceContext } from '../../native-chat/links/actions/native-chat-file-link-existence'
 import {
@@ -39,10 +37,7 @@ import { useBotItemStatusNotes } from './status/BotItemStatusNoteDialog'
 import { BotItemClampedText } from './comments/BotItemClampedText'
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './comments/BotItemCommentBox'
 import { NativeChatSelectionQuote } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
-import {
-  useBotItemQuestionReveal,
-  useScrollToInitialBotItemQuestion
-} from './comments/bot-item-comment-reveal'
+import { useBotItemBodyScroll } from './use-bot-item-activity-fold'
 import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './list/use-bot-items'
 import { useBotItemSnoozing } from './status/BotItemSnooze'
@@ -194,11 +189,12 @@ export function BotItemBody(
   const early = activityReading && !view.failed ? botItemEarlyQuestion(item) : null
   // With no question, the skeleton takes only the room left in the pane, so it never makes the page scroll.
   const activityLoading = activityReading && !early
-  const follow = useBotTranscriptFollow({
+  const { follow, headerRef, questionReveal, activityScrollProps } = useBotItemBodyScroll({
     itemCount: view.events.length + pending.shown.length,
-    isWorking: false,
-    isVisible: true,
-    preserveReaderOnViewportResize: true,
+    questionId: item.waitingAsk ?? item.question?.eventId,
+    view,
+    activityMounted,
+    shareViewer: bot.shareViewer,
     // The rest landing above the question is placed by the scroll to it; the anchor would move it twice.
     disableReaderAnchor: early !== null
   })
@@ -248,14 +244,6 @@ export function BotItemBody(
           },
     [deleted, comment, quick, offline, answerNone, answerWaiting, steps, sent, viewBot, item.uid]
   )
-  const headerRef = useScrollToInitialBotItemQuestion(
-    scrollRef,
-    item.waitingAsk ?? item.question?.eventId,
-    view,
-    activityMounted,
-    follow.scrollMessageToTop
-  )
-  const questionReveal = useBotItemQuestionReveal(scrollRef, follow.scrollMessageToTop)
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useBotItemLinkHost(fileLinkContext, pane, resolveWebLinkSource)
   return (
@@ -360,18 +348,6 @@ export function BotItemBody(
                             <h3 className="mb-1.5 text-xs text-muted-foreground">
                               {t('bots.items.view.activity', 'Activity')}
                             </h3>
-                            {view.hasEarlier && view.earlierFailed ? (
-                              <BotItemReadFailed part="earlier" onRetry={view.loadEarlier} />
-                            ) : view.hasEarlier ? (
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                disabled={offline}
-                                onClick={view.loadEarlier}
-                              >
-                                {t('bots.items.view.showEarlier', 'Show earlier')}
-                              </Button>
-                            ) : null}
                             {/* From the list's row, the Activity shows once read: never a false "No comments". */}
                             {activityReading ? <BotItemActivityLoading /> : null}
                             {activityShown || early ? (
@@ -383,7 +359,7 @@ export function BotItemBody(
                                   early={early !== null}
                                   pending={pending}
                                   quickReplies={quickReplies}
-                                  onWindowDrawn={follow.repinIfFollowing}
+                                  {...activityScrollProps}
                                 />
                               </BotItemBotNamesContext>
                             ) : activityFailed ? (

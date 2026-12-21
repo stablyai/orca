@@ -12,6 +12,11 @@ export const BOT_ITEM_COMMENT_SLOT_ATTRIBUTE = 'data-bot-item-comment-slot'
 /** Sent to a slot to draw its row at once and keep it drawn. */
 export const BOT_ITEM_ACTIVITY_DRAW_EVENT = 'bot-item-activity-draw'
 
+/** On the Activity list root so reveals can synchronously expand folded earlier rows. */
+export const BOT_ITEM_ACTIVITY_LIST_ATTRIBUTE = 'data-bot-item-activity-list'
+/** Sent to the Activity list to expand folded earlier rows synchronously before revealing a target comment. */
+export const BOT_ITEM_ACTIVITY_EXPAND_EVENT = 'bot-item-activity-expand'
+
 /** Rows this far past the scroller's edges are drawn ahead of the reader. */
 const NEAR_MARGIN = '480px 0px'
 /** The newest rows drawn on open, by guessed height: about one pane's worth. */
@@ -55,9 +60,16 @@ function holdsReader(slot: HTMLElement): boolean {
   return Boolean(selection && !selection.isCollapsed && selection.containsNode(slot, true))
 }
 
+export type BotItemActivityWindowOptions = {
+  /** Keeps the initial target region drawn when opening away from the tail. */
+  initialAnchorIndex?: number
+  /** Called after windowed slots commit so a following scroller can recover from transient child shrink-clamps. */
+  onWindowDrawn?: () => void
+}
+
 export function useBotItemActivityWindow(
   rows: readonly BotItemActivityWindowRow[],
-  onWindowDrawn?: () => void
+  options?: BotItemActivityWindowOptions
 ): {
   listRef: React.RefObject<HTMLDivElement | null>
   isDrawn: (row: BotItemActivityWindowRow, index: number) => boolean
@@ -65,6 +77,8 @@ export function useBotItemActivityWindow(
   /** A press, key or click in a row keeps it drawn: what it opened or picked is never lost to a scroll. */
   keepTouched: (event: React.SyntheticEvent) => void
 } {
+  const initialAnchorIndex = options?.initialAnchorIndex
+  const onWindowDrawn = options?.onWindowDrawn
   const listRef = useRef<HTMLDivElement | null>(null)
   const [drawn, setDrawn] = useState(NOTHING_NEAR)
   const touched = useRef(new Set<string>())
@@ -74,6 +88,16 @@ export function useBotItemActivityWindow(
   for (let left = TAIL_HEIGHT; tail > 0 && left > 0;) {
     tail -= 1
     left -= rows[tail]!.estimate
+  }
+  const anchorStart =
+    initialAnchorIndex !== undefined && initialAnchorIndex >= 0 && initialAnchorIndex < rows.length
+      ? initialAnchorIndex
+      : null
+  let anchorEnd = anchorStart ?? 0
+  if (anchorStart !== null) {
+    for (let left = TAIL_HEIGHT; anchorEnd < rows.length && left > 0; anchorEnd += 1) {
+      left -= rows[anchorEnd]!.estimate
+    }
   }
   // A short Activity, or no observer (tests): a plain list.
   const windowed = tail > 0 && !unscrolled && typeof IntersectionObserver !== 'undefined'
@@ -161,7 +185,12 @@ export function useBotItemActivityWindow(
 
   return {
     listRef,
-    isDrawn: (row, index) => !windowed || index >= tail || row.keep || drawn.near.has(row.key),
+    isDrawn: (row, index) =>
+      !windowed ||
+      index >= tail ||
+      (anchorStart !== null && index >= anchorStart && index < anchorEnd) ||
+      row.keep ||
+      drawn.near.has(row.key),
     gapHeight: (row) => drawn.heights.get(row.key) ?? row.estimate,
     keepTouched
   }
