@@ -182,7 +182,7 @@ describe('Mobile Markdown host file link resolution', () => {
     )
     expect(fileUriRoute).toEqual({
       kind: 'file',
-      pathText: '/home/user/orca/workspaces/repo-a/docs/README.md:22'
+      pathText: 'file:///home/user/orca/workspaces/repo-a/docs/README.md#L22'
     })
     if (fileUriRoute.kind !== 'file') {
       throw new Error('Expected file route')
@@ -379,7 +379,7 @@ describe('Mobile rich markdown editor link classification security boundary', ()
       classifyRichMarkdownEditorLink('file:///home/user/orca/workspaces/repo-a/docs/README.md#L10')
     ).toEqual({
       kind: 'file',
-      pathText: '/home/user/orca/workspaces/repo-a/docs/README.md:10'
+      pathText: 'file:///home/user/orca/workspaces/repo-a/docs/README.md#L10'
     })
     expect(classifyRichMarkdownEditorLink('/home/user/orca/workspaces/repo-a/README.md')).toEqual({
       kind: 'file',

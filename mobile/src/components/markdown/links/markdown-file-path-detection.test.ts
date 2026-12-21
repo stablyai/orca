@@ -178,17 +178,32 @@ describe('isFilePathCodeSpan', () => {
       expect(isFilePathCodeSpan(invalid)).toBe(false)
     }
 
-    const tree = parseMobileMarkdownTree(`[Demo mock](${demoMock}) and <${demoMock}>`, false)
+    const encodedColonUri = 'file:///tmp/name%3A123'
+    const encodedColonLineUri = 'file:///tmp/name%3A123#L12'
+    const tree = parseMobileMarkdownTree(
+      `[Demo mock](${demoMock}), <${demoMock}>, [Encoded](${encodedColonUri}), and [Encoded line](${encodedColonLineUri})`,
+      false
+    )
     const paragraph = tree.children[0]
     expect(paragraph?.type).toBe('paragraph')
     const hrefs =
       paragraph?.type === 'paragraph'
         ? paragraph.children.flatMap((child) => (child.type === 'link' ? [child.url] : []))
         : []
-    expect(hrefs).toEqual([demoMock, demoMock])
-    expect(hrefs.map(routeMarkdownHref)).toEqual([
-      { kind: 'file', pathText: '/workspace/demo/mock.html' },
-      { kind: 'file', pathText: '/workspace/demo/mock.html' }
+    expect(hrefs).toEqual([demoMock, demoMock, encodedColonUri, encodedColonLineUri])
+    expect(
+      hrefs.map((href) => {
+        const route = routeMarkdownHref(href)
+        if (route.kind !== 'file') {
+          throw new Error(`Expected file route for ${href}`)
+        }
+        return splitFilePathLineSuffix(route.pathText)
+      })
+    ).toEqual([
+      { path: '/workspace/demo/mock.html', line: null, column: null },
+      { path: '/workspace/demo/mock.html', line: null, column: null },
+      { path: '/tmp/name:123', line: null, column: null },
+      { path: '/tmp/name:123', line: 12, column: null }
     ])
   })
 })
