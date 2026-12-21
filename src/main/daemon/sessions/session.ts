@@ -315,6 +315,7 @@ export class Session extends SessionProcessInspection {
       return
     }
     this._disposed = true
+    this.focusReport.flushHeldBytes()
     detachSessionResourcesForHandover({
       markDisposed: () => {},
       ...this.teardownContext(),

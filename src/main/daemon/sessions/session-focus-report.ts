@@ -9,6 +9,7 @@ export class SessionFocusReport {
   private focusOutArming: number | null = null
   private heldBytes: string | null = null
   private heldTimer: ReturnType<typeof setTimeout> | null = null
+  private pendingFocusLoss = false
   private writeReport: ((report: string) => void) | null = null
   private flushHeld: ((bytes: string) => void) | null = null
 
@@ -27,12 +28,20 @@ export class SessionFocusReport {
     }
   }
 
-  /** The focus-out a vanished viewer never sent, or null when the program is unarmed or already told. */
+  /**
+   * The focus-out a vanished viewer never sent, or null when the program is unarmed or already told.
+   * While driving bytes are held it defers: the held bytes were admitted under focus-in, so the
+   * focus-out goes out after they flush, not before them.
+   */
   takeFocusLoss(arming: number | null): string | null {
     if (arming === null || this.focusOutArming === arming) {
       return null
     }
     this.focusOutArming = arming
+    if (this.heldBytes !== null) {
+      this.pendingFocusLoss = true
+      return null
+    }
     return FOCUS_OUT
   }
 
@@ -64,8 +73,14 @@ export class SessionFocusReport {
     this.releaseHeld()
   }
 
+  /** Delivers held bytes now, ahead of a detach that would strand them in this process. */
+  flushHeldBytes(): void {
+    this.releaseHeld()
+  }
+
   clearHeld(): void {
     this.heldBytes = null
+    this.pendingFocusLoss = false
     if (this.heldTimer) {
       clearTimeout(this.heldTimer)
       this.heldTimer = null
@@ -77,8 +92,12 @@ export class SessionFocusReport {
       return
     }
     const bytes = this.heldBytes
+    const emitLoss = this.pendingFocusLoss
     this.clearHeld()
     this.flushHeld?.(bytes)
+    if (emitLoss) {
+      this.writeReport?.(FOCUS_OUT)
+    }
   }
 
   /** The focus-in a viewer that never focuses (mobile) still owes a ?1004 program that last heard focus-out. */

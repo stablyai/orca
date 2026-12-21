@@ -256,6 +256,11 @@ export const TERMINAL_SEND_METHODS = [
                     : {}),
                   ...(params.enter === true ? { waitForLaunchComposer: true as const } : {}),
                   ...(reserveWrite ? { reserveWrite } : {}),
+                  // Guarded choices and paste+Enter submits keep their checked target and pacing: never park them in the daemon focus hold.
+                  ...(params.requireStartupDialog !== undefined ||
+                  (params.enter === true && (params.text?.length ?? 0) > 0)
+                    ? { claimFocus: false }
+                    : {}),
                   ...(params.inputKind !== 'query-reply' && mobileFloorClientId
                     ? { afterWrite: () => commitMobileInputFloorClaim(mobileFloorClaim) }
                     : {})

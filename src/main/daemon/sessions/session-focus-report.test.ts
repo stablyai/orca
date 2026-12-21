@@ -47,6 +47,32 @@ describe('SessionFocusReport focus claim', () => {
     expect(events).toEqual([])
   })
 
+  it('defers a departure focus-out until after the held bytes flush', () => {
+    const { report, events } = makeReport()
+    report.observeInput(FOCUS_OUT, 1)
+    expect(report.writeOrHold('a', true, 1)).toBe(true)
+    expect(report.takeFocusLoss(1)).toBeNull()
+    expect(report.writeOrHold('b', true, 1)).toBe(true)
+    report.releaseHeldOnOutput()
+    expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:ab', `report:${FOCUS_OUT}`])
+    expect(report.takeFocusLoss(1)).toBeNull()
+  })
+
+  it('flushHeldBytes delivers held bytes immediately and cancels the cap', () => {
+    vi.useFakeTimers()
+    try {
+      const { report, events } = makeReport()
+      report.observeInput(FOCUS_OUT, 1)
+      expect(report.writeOrHold('a', true, 1)).toBe(true)
+      report.flushHeldBytes()
+      expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:a'])
+      vi.advanceTimersByTime(1000)
+      expect(events).toEqual([`report:${FOCUS_IN}`, 'flush:a'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('releases held bytes when the fallback cap expires without program output', () => {
     vi.useFakeTimers()
     try {

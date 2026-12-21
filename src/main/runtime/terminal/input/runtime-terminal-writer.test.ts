@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { TERMINAL_INPUT_CHUNK_MAX_BYTES } from '../../../../shared/terminal/input/terminal-input'
 import { RuntimeTerminalWriter } from './runtime-terminal-writer'
 
 describe('RuntimeTerminalWriter cancellation after before-write', () => {
@@ -41,10 +42,10 @@ describe('RuntimeTerminalWriter cancellation after before-write', () => {
       return true
     })
     const options = { inputKind: 'driving' as const, claimFocus: true }
-    await writer.writeChunks('pty-1', 'hello', options)
-    expect(writes.length).toBeGreaterThan(0)
+    await writer.writeChunks('pty-1', 'a'.repeat(TERMINAL_INPUT_CHUNK_MAX_BYTES + 1), options)
+    expect(writes.length).toBeGreaterThan(1)
     expect(writes[0]?.claimFocus).toBe(true)
-    expect(writes.slice(1).every((entry) => entry.claimFocus === undefined)).toBe(true)
+    expect(writes.slice(1).every((entry) => entry.claimFocus === false)).toBe(true)
     expect(options.claimFocus).toBeUndefined()
   })
 
