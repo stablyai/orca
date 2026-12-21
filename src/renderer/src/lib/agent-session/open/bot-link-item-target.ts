@@ -15,9 +15,10 @@ export function targetBotLinkItem(sessionId: string, itemId?: string): void {
   useBotLinkItemTarget.setState({ target, prompt: target })
 }
 
-/** The message that delivered an orchestration message, by that message's own id. */
+/** The message that delivered an orchestration message, by that message's own id, keeping any
+ *  selected prompt. */
 export function targetChatMail(sessionId: string, mailId: string): void {
-  useBotLinkItemTarget.setState({ target: { sessionId, mailId }, prompt: null })
+  useBotLinkItemTarget.setState({ target: { sessionId, mailId } })
 }
 
 /** Back to the chat's newest output, keeping any selected prompt. */

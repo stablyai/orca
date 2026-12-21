@@ -1,8 +1,9 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store/index'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import {
   parseOrcaChatLink,
   type OrcaChatLink
@@ -77,16 +78,14 @@ async function openOn(
       }
     )
     if (result.kind === 'opened' && link.message) {
-      const { sessionId, worktreeId } = result.target
-      const tabs = useAppStore.getState().unifiedTabsByWorktree[worktreeId]
-      if (tabs?.some((tab) => tab.contentType === 'room' && tab.entityId === sessionId)) {
+      if (isBotGroupMemberSession(parseOrcaSessionAddress(link.address))) {
         // A group's member opens as the group's room, which cannot scroll to the member's own message.
         toast.info(
           translate('nativeChat.linkedMessageMissing', "Couldn't find that message."),
           NOTICE
         )
       } else {
-        targetChatMail(sessionId, link.message)
+        targetChatMail(result.target.sessionId, link.message)
       }
     }
     if (result.kind === 'terminal') {

@@ -47,19 +47,22 @@ export function useNativeChatBotLinkJump({
     if (linkTarget) {
       beginNavigation()
       const { itemId, mailId } = linkTarget
-      // An older window can lack a newer message, so this runs again on the live rows.
-      if (mailId !== undefined && returnToLive) {
-        returnToLive()
-        return
-      }
       const id = mailId ?? itemId
       if (id === undefined) {
         consumeBotLinkItem(linkTarget)
         scrollToBottom()
         return
       }
-      startHistoryJump({ kind: 'item', id, mail: mailId !== undefined }, (result) => {
+      const mail = mailId !== undefined
+      // An older window can lack a newer message: look only at its loaded rows, then at the live ones.
+      const older = mail ? returnToLive : undefined
+      const budget = older ? { pages: 0 } : undefined
+      startHistoryJump({ kind: 'item', id, mail, budget }, (result) => {
         if (useBotLinkItemTarget.getState().target !== linkTarget) {
+          return
+        }
+        if (older && (result === 'missing' || result === 'budget-exhausted')) {
+          older()
           return
         }
         consumeBotLinkItem(linkTarget)
