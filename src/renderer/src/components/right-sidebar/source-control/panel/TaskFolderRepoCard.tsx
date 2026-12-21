@@ -73,7 +73,15 @@ export function TaskFolderRepoCard({
   const [userDiffKey, setUserDiffKey] = useState<string | null>(null)
   const diffMountKey = (path: string) => JSON.stringify([path, repo.statusToken, diffRefresh])
   const [seenDiffRefresh, setSeenDiffRefresh] = useState(diffRefresh)
-  const openDiffKey = openFilePath === null ? null : diffMountKey(openFilePath)
+  const isExpanded = expandedOverride ?? defaultExpanded
+  // Older hosts omit the status token that normally changes when a file disappears.
+  const openDiffKey =
+    openFilePath !== null &&
+    isExpanded &&
+    !repo.error &&
+    (repo.statusToken || repo.changes.some((change) => change.path === openFilePath))
+      ? diffMountKey(openFilePath)
+      : null
   if (openFilePath !== null && diffRefresh !== seenDiffRefresh) {
     setSeenDiffRefresh(diffRefresh)
     setUserDiffKey(openDiffKey)
@@ -84,7 +92,6 @@ export function TaskFolderRepoCard({
     setUserDiffKey(null)
     return null
   }
-  const isExpanded = expandedOverride ?? defaultExpanded
   const branch =
     repo.branch ?? (!repo.error ? t('sourceControl.multiRepo.detachedHead', 'Detached HEAD') : null)
   return (
