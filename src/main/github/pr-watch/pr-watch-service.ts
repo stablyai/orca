@@ -28,6 +28,7 @@ import { prKeyOf, prWatchCandidate, type PRWatchServiceDeps } from './pr-watch-t
 
 const ACTION_WINDOW_MS = 14 * 24 * 60 * 60_000
 const STARTUP_SPACING_MS = 10_000
+const CLOSE_RETRY_MS = 60_000
 
 type ChatWatch = { candidate: reads.GitHubPRRefreshCandidate; lastActionAt: number }
 
@@ -225,24 +226,36 @@ export class PRWatchService {
     if (this.stopped) {
       return
     }
-    if (outcome.kind === 'no-pr') {
-      await this.resume.noteNoPR(candidate, outcome.fetchedAt)
-    }
-    const pr = outcome.kind === 'found' ? outcome.pr : null
-    const prKey = pr ? prKeyOf(pr) : null
-    if (!pr?.headSha || !prKey || outcome.kind !== 'found') {
+    if (outcome.kind !== 'found') {
+      if (outcome.kind === 'no-pr') {
+        await this.resume.noteNoPR(candidate, outcome.fetchedAt)
+      }
       return
     }
-    await this.resume.verifyRead(candidate, pr, outcome.fetchedAt)
-    if (this.stopped) {
+    const { pr } = outcome
+    const prKey = prKeyOf(pr)
+    if (!prKey) {
       return
+    }
+    if (pr.headSha) {
+      await this.resume.verifyRead(candidate, pr, outcome.fetchedAt)
     }
     const active = this.activeCandidate(prKey)
-    if (!active) {
+    if (this.stopped || !active) {
       return
     }
     await this.sweepGoneChats(false)
-    if (this.stopped) {
+    if (this.stopped || !this.activeCandidate(prKey)) {
+      return
+    }
+    const retryClose =
+      pr.state === 'closed' &&
+      pr.closedAt &&
+      !(await this.deliveries.recordClose(prKey, pr.closedAt, () => this.stopped))
+    if (retryClose && !this.stopped) {
+      refresh.schedulePRWatchRead({ prKey }, active, this.now() + CLOSE_RETRY_MS)
+    }
+    if (this.stopped || !pr.headSha) {
       return
     }
     const rollup = observedPRCheckRollup(outcome)
@@ -258,7 +271,7 @@ export class PRWatchService {
     if (this.stopped) {
       return
     }
-    if (prWatchSettled(pr)) {
+    if (!retryClose && prWatchSettled(pr)) {
       await this.endChatWatch(prKey)
       return
     }
@@ -276,26 +289,10 @@ export class PRWatchService {
     isCurrentHead: boolean,
     observedAt = this.now()
   ): Promise<boolean> {
-    if (this.stopped) {
-      return false
-    }
-    const written = await this.deps.database.write({
-      kind: 'head',
-      read: {
-        prKey,
-        headSha,
-        rollup,
-        isCurrentHead,
-        observedAt
-      }
-    })
-    if (this.stopped) {
-      return written.final
-    }
-    for (const chatId of written.chatIds) {
-      this.deliveries.owe(chatId, this.deps.openJournal(chatId))
-    }
-    return written.final
+    return this.deliveries.recordHead(
+      { prKey, headSha, rollup, isCurrentHead, observedAt },
+      () => this.stopped
+    )
   }
 
   private async sweepGoneChats(force: boolean): Promise<void> {
@@ -313,7 +310,7 @@ export class PRWatchService {
     )
   }
   private readonly failed = (error: unknown): void =>
-    this.deps.logger.warn('updating CI-line watches failed', { scope: 'pr-watch', error })
+    this.deps.logger.warn('updating PR watches failed', { scope: 'pr-watch', error })
 
   private inOrder<T>(prKey: string, run: () => Promise<T>): Promise<T> {
     return orderPRWatchOutcome(this.outcomes, prKey, run)

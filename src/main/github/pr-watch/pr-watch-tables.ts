@@ -41,6 +41,16 @@ CREATE TABLE IF NOT EXISTS pr_event_deliveries (
 );
 CREATE INDEX IF NOT EXISTS pr_event_deliveries_pending
   ON pr_event_deliveries (chat_id) WHERE state = 'pending';
+CREATE TABLE IF NOT EXISTS pr_close_deliveries (
+  id        INTEGER PRIMARY KEY,
+  chat_id   TEXT    NOT NULL,
+  pr_key    TEXT    NOT NULL,
+  closed_at INTEGER NOT NULL,
+  item_id   TEXT,
+  UNIQUE (pr_key, closed_at, chat_id)
+);
+CREATE INDEX IF NOT EXISTS pr_close_deliveries_pending
+  ON pr_close_deliveries (chat_id, closed_at) WHERE item_id IS NULL;
 CREATE TABLE IF NOT EXISTS pr_pending_heads (
   pr_key        TEXT    NOT NULL,
   head_sha      TEXT    NOT NULL,

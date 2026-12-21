@@ -1,0 +1,414 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
+import { JournalSqlDatabase } from '../../native-chat/agent-session-journal/database/journal-sql-database'
+import { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
+import {
+  journalSqlReaderPath,
+  journalSqlWorkerPath
+} from '../../native-chat/agent-session-journal/journal-sql-worker-bundle.test-fixture'
+import Database from '../../sqlite/sync-database'
+import { assemblePRRefreshFoundOutcome } from '../client/lookup/pr-refresh-outcome-assembly'
+import { mapRestPullRequest } from '../client/lookup/pull-request-lookup-data'
+import type { PRRefreshOutcomeObserver } from '../pull-requests/refresh/pr-refresh-event-publisher'
+import { deliverPendingPullRequestEvents } from './pr-event-delivery'
+import { PRWatchService } from './pr-watch-service'
+import { prWatchStorage } from './pr-watch-storage-client'
+import { insertPRChatAction } from './pr-watch-tables'
+import { prWatchCandidate, type PRWatchWorkspace } from './pr-watch-types'
+
+const refresh = vi.hoisted(() => {
+  const state: { observe?: PRRefreshOutcomeObserver; schedule: ReturnType<typeof vi.fn> } = {
+    schedule: vi.fn()
+  }
+  return state
+})
+vi.mock('../pull-requests/refresh/pr-refresh-coordinator', () => ({
+  addPRRefreshOutcomeObserver: (observer: PRRefreshOutcomeObserver) => {
+    refresh.observe = observer
+    return () => {
+      refresh.observe = undefined
+    }
+  },
+  setPRWatchJobHooks: () => {},
+  schedulePRWatchRead: refresh.schedule,
+  cancelPRWatchRead: () => {}
+}))
+
+function openWatchDatabase(root: string) {
+  return JournalSqlDatabase.open(root, {
+    writerPath: journalSqlWorkerPath(),
+    readerPath: journalSqlReaderPath(),
+    onMaintenanceError: (error) => {
+      throw error
+    }
+  })
+}
+
+it('delivers an observed unmerged close once to an earlier owner and keeps failed delivery owed', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-pr-close-'))
+  const domain = await openWatchDatabase(root)
+  const database = prWatchStorage(domain)
+  const workspace: PRWatchWorkspace = {
+    repoId: 'repo',
+    repoPath: root,
+    checkoutPath: root,
+    repoKind: 'git',
+    branch: 'feature',
+    connectionId: null
+  }
+  const closedAt = '2026-12-21T14:57:34Z'
+  const eventAt = Date.parse(closedAt)
+  const pr = { owner: 'stablyai', repo: 'orca', number: 42 }
+  const service = new PRWatchService({
+    database,
+    chatExists: () => true,
+    chatWorkspace: async () => workspace,
+    openJournal: () => null,
+    chatFence: () => 1,
+    logger: { warn: vi.fn() },
+    now: () => eventAt + 2_000
+  })
+  try {
+    const db = new Database(journalDomainDatabasePath(root))
+    try {
+      for (const [chatId, observedAt] of [
+        ['origin', eventAt - 1_000],
+        ['later', eventAt + 1_000]
+      ] as const) {
+        insertPRChatAction(db, {
+          ...pr,
+          forgeHost: 'github.com',
+          chatId,
+          anchor: { itemId: 'action', revision: 1 },
+          kind: 'opened',
+          headSha: null,
+          observedAt
+        })
+      }
+    } finally {
+      db.close()
+    }
+    await service.start()
+    const observe = (number: number, closure: string, mergedAt: string | null = null) => {
+      const outcome = assemblePRRefreshFoundOutcome({
+        data: mapRestPullRequest({
+          title: 'Example',
+          number,
+          state: 'closed',
+          closed_at: closure,
+          merged_at: mergedAt
+        }),
+        dataRepo: pr,
+        dataHeadRepo: null,
+        mergeable: 'UNKNOWN',
+        stack: undefined,
+        stackMergeMetadata: undefined,
+        confirmedContainedHeadOid: null,
+        headDivergedFromMergedPRAtOid: null,
+        conflictSummary: undefined
+      })
+      refresh.observe!(prWatchCandidate(workspace, number), outcome, [])
+    }
+    observe(43, closedAt)
+    observe(42, '2026-12-21T14:57:30Z')
+    observe(42, '2026-12-21T14:57:33Z', '2026-12-21T14:57:33Z')
+    observe(42, closedAt)
+    await vi.waitFor(async () => {
+      expect(await database.read({ kind: 'owed-chats' })).toEqual(['origin'])
+      expect(await database.read({ kind: 'oldest-delivery', chatId: 'origin' })).toMatchObject({
+        verdict: 'closed-unmerged',
+        completedAt: eventAt
+      })
+    })
+
+    const journal = await AgentSessionJournal.open({
+      database: domain,
+      identity: {
+        sessionId: 'origin',
+        workspaceId: 'workspace',
+        hostId: 'host',
+        agent: 'codex',
+        providerHandle: null
+      }
+    })
+    try {
+      const input = { database, journal, sessionId: 'origin', fence: 1 }
+      const itemId = agentJournalItemKey({
+        provider: 'orca',
+        clientMessageId: 'pr-closed:github.com/stablyai/orca#42:1797865054000'
+      })
+      vi.spyOn(journal, 'appendItem').mockRejectedValueOnce(new Error('journal unavailable'))
+      await expect(deliverPendingPullRequestEvents(input)).rejects.toThrow('journal unavailable')
+      expect(await database.read({ kind: 'owed-chats' })).toEqual(['origin'])
+      expect(await journal.reads.hasRecordedItem(itemId)).toBe(false)
+      await deliverPendingPullRequestEvents(input)
+      expect(await journal.reads.hasRecordedItem(itemId)).toBe(true)
+      expect(
+        await database.write({
+          kind: 'closed-unmerged',
+          prKey: 'github.com/stablyai/orca#42',
+          closedAt: eventAt
+        })
+      ).toEqual([])
+      await deliverPendingPullRequestEvents(input)
+      expect(await database.read({ kind: 'owed-chats' })).toEqual([])
+    } finally {
+      await journal.close()
+    }
+  } finally {
+    service.stop()
+    await domain.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('preserves saved CI data on upgrade and delivers old and new CI lines alongside a close', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-pr-close-upgrade-'))
+  const path = journalDomainDatabasePath(root)
+  const prKey = 'github.com/stablyai/orca#42'
+  const identity = {
+    sessionId: 'origin',
+    workspaceId: 'workspace',
+    hostId: 'host',
+    agent: 'codex' as const,
+    providerHandle: null
+  }
+  const check = (headSha: string, conclusion: string, observedAt: number) => ({
+    kind: 'head' as const,
+    read: {
+      prKey,
+      headSha,
+      rollup: [
+        { __typename: 'CheckRun', name: 'build', databaseId: 1, status: 'COMPLETED', conclusion }
+      ],
+      isCurrentHead: true,
+      observedAt
+    }
+  })
+  const ciId = (headSha: string) =>
+    agentJournalItemKey({ provider: 'orca', clientMessageId: `pr-event:${prKey}:${headSha}:1` })
+  const first = 'a'.repeat(40)
+  const second = 'b'.repeat(40)
+  const third = 'c'.repeat(40)
+  const snapshot = (db: Database) => ({
+    version: db.pragma('user_version', { simple: true }),
+    actions: db.prepare('SELECT * FROM pr_chat_actions').all(),
+    checks: db.prepare('SELECT * FROM pr_check_events ORDER BY id').all(),
+    contexts: db
+      .prepare('SELECT * FROM pr_check_contexts ORDER BY pr_key, head_sha, context')
+      .all(),
+    deliveries: db.prepare('SELECT * FROM pr_event_deliveries ORDER BY event_id').all()
+  })
+  let domain: JournalSqlDatabase | undefined
+  try {
+    domain = await openWatchDatabase(root)
+    const seed = new Database(path)
+    try {
+      insertPRChatAction(seed, {
+        chatId: 'origin',
+        anchor: { itemId: 'action', revision: 1 },
+        forgeHost: 'github.com',
+        owner: 'stablyai',
+        repo: 'orca',
+        number: 42,
+        kind: 'opened',
+        headSha: first,
+        observedAt: 100
+      })
+    } finally {
+      seed.close()
+    }
+    const initial = prWatchStorage(domain)
+    await initial.write(check(first, 'SUCCESS', 200))
+    const firstJournal = await AgentSessionJournal.open({ database: domain, identity })
+    try {
+      await deliverPendingPullRequestEvents({
+        database: initial,
+        journal: firstJournal,
+        sessionId: 'origin',
+        fence: 1
+      })
+      expect(await firstJournal.reads.hasRecordedItem(ciId(first))).toBe(true)
+    } finally {
+      await firstJournal.close()
+    }
+    await initial.write(check(second, 'FAILURE', 300))
+    await domain.close()
+
+    // Recreate the previous schema on the temporary fixture, with its CI history and queue intact.
+    const legacy = new Database(path)
+    const before = (() => {
+      try {
+        legacy.exec('DROP TABLE pr_close_deliveries')
+        return snapshot(legacy)
+      } finally {
+        legacy.close()
+      }
+    })()
+    expect(before.deliveries.map(({ state }) => state)).toEqual(['delivered', 'pending'])
+    domain = await openWatchDatabase(root)
+    const upgraded = new Database(path, { readonly: true })
+    try {
+      expect(snapshot(upgraded)).toEqual(before)
+    } finally {
+      upgraded.close()
+    }
+
+    const database = prWatchStorage(domain)
+    const journal = await AgentSessionJournal.open({ database: domain, identity })
+    try {
+      expect(await journal.reads.itemBody(ciId(first))).toMatchObject({
+        tone: 'success',
+        text: 'CI green on orca#42 at aaaaaaa'
+      })
+      await database.write(check(third, 'SUCCESS', 400))
+      await database.write({ kind: 'closed-unmerged', prKey, closedAt: 500 })
+      expect(await database.read({ kind: 'oldest-delivery', chatId: 'origin' })).toMatchObject({
+        verdict: 'failure',
+        headSha: second
+      })
+      await deliverPendingPullRequestEvents({ database, journal, sessionId: 'origin', fence: 1 })
+      expect(await journal.reads.itemBody(ciId(second))).toMatchObject({
+        tone: 'failure',
+        text: 'CI failing on orca#42 at bbbbbbb'
+      })
+      expect(await journal.reads.itemBody(ciId(third))).toMatchObject({
+        tone: 'success',
+        text: 'CI green on orca#42 at ccccccc'
+      })
+      expect(await database.read({ kind: 'owed-chats' })).toEqual([])
+    } finally {
+      await journal.close()
+    }
+  } finally {
+    await domain?.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('delivers CI when SQLite rejects the close notice and retries the close', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-pr-close-write-failure-'))
+  const domain = await openWatchDatabase(root)
+  const database = prWatchStorage(domain)
+  const db = new Database(journalDomainDatabasePath(root))
+  const closedAt = '2026-12-21T14:57:34Z'
+  const eventAt = Date.parse(closedAt)
+  const pr = { owner: 'stablyai', repo: 'orca', number: 42 }
+  const workspace: PRWatchWorkspace = {
+    repoId: 'repo',
+    repoPath: root,
+    checkoutPath: root,
+    repoKind: 'git',
+    branch: 'feature',
+    connectionId: null
+  }
+  const headSha = 'a'.repeat(40)
+  const journal = await AgentSessionJournal.open({
+    database: domain,
+    identity: {
+      sessionId: 'origin',
+      workspaceId: 'workspace',
+      hostId: 'host',
+      agent: 'codex',
+      providerHandle: null
+    }
+  })
+  const warn = vi.fn()
+  const service = new PRWatchService({
+    database,
+    chatExists: () => true,
+    chatWorkspace: async () => workspace,
+    openJournal: () => journal,
+    chatFence: () => 1,
+    logger: { warn },
+    now: () => eventAt + 2_000
+  })
+  try {
+    insertPRChatAction(db, {
+      ...pr,
+      forgeHost: 'github.com',
+      chatId: 'origin',
+      anchor: { itemId: 'action', revision: 1 },
+      kind: 'opened',
+      headSha,
+      observedAt: eventAt - 1_000
+    })
+    db.exec(`CREATE TABLE close_write_failure_fixture (active INTEGER);
+      INSERT INTO close_write_failure_fixture VALUES (1);
+      CREATE TRIGGER reject_close_fixture BEFORE INSERT ON pr_close_deliveries
+      WHEN EXISTS (SELECT 1 FROM close_write_failure_fixture WHERE active = 1)
+      BEGIN SELECT RAISE(ABORT, 'fixture close write failed'); END;`)
+    await service.start()
+    refresh.schedule.mockClear()
+    const observe = () =>
+      refresh.observe!(
+        prWatchCandidate(workspace, pr.number),
+        assemblePRRefreshFoundOutcome({
+          data: {
+            number: pr.number,
+            title: 'Example',
+            url: '',
+            state: 'CLOSED',
+            updatedAt: closedAt,
+            closedAt,
+            headRefOid: headSha,
+            mergeable: 'UNKNOWN',
+            checksUnavailable: false,
+            statusCheckRollup: [
+              {
+                __typename: 'CheckRun',
+                name: 'build',
+                databaseId: 1,
+                status: 'COMPLETED',
+                conclusion: 'SUCCESS'
+              }
+            ]
+          },
+          dataRepo: pr,
+          dataHeadRepo: null,
+          mergeable: 'UNKNOWN',
+          stack: undefined,
+          stackMergeMetadata: undefined,
+          confirmedContainedHeadOid: null,
+          headDivergedFromMergedPRAtOid: null,
+          conflictSummary: undefined
+        }),
+        []
+      )
+    const ciId = agentJournalItemKey({
+      provider: 'orca',
+      clientMessageId: `pr-event:github.com/stablyai/orca#42:${headSha}:1`
+    })
+    const closeId = agentJournalItemKey({
+      provider: 'orca',
+      clientMessageId: `pr-closed:github.com/stablyai/orca#42:${eventAt}`
+    })
+    observe()
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+    await vi.waitFor(async () => expect(await journal.reads.hasRecordedItem(ciId)).toBe(true))
+    expect(await journal.reads.hasRecordedItem(closeId)).toBe(false)
+    expect(refresh.schedule).toHaveBeenCalledWith(
+      { prKey: 'github.com/stablyai/orca#42' },
+      expect.objectContaining({ linkedPRNumber: 42 }),
+      expect.any(Number)
+    )
+    db.prepare('UPDATE close_write_failure_fixture SET active = 0').run()
+    observe()
+    await vi.waitFor(async () => {
+      expect(await journal.reads.hasRecordedItem(closeId), JSON.stringify(warn.mock.calls)).toBe(
+        true
+      )
+    })
+    expect(db.prepare('SELECT occurrence FROM pr_check_events').all()).toEqual([{ occurrence: 1 }])
+  } finally {
+    service.stop()
+    db.close()
+    await journal.close()
+    await domain.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})

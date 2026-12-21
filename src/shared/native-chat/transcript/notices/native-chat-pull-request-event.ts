@@ -7,6 +7,14 @@ import type { NativeChatMessage } from '../../native-chat-types'
 
 /** A host status line about a finished CI result on a pull request a chat opened or pushed to. */
 export const PULL_REQUEST_EVENT_PRESENTATION = 'pull-request-event'
+export const PULL_REQUEST_CLOSED_PRESENTATION = 'pull-request-closed'
+
+export function isPullRequestNoticePresentation(presentation: string | undefined): boolean {
+  return (
+    presentation === PULL_REQUEST_EVENT_PRESENTATION ||
+    presentation === PULL_REQUEST_CLOSED_PRESENTATION
+  )
+}
 
 export type PullRequestEventVerdict = 'failure' | 'success'
 

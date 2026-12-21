@@ -490,9 +490,7 @@
 18 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1; +1 Windows 8.3 root expansion, only for win32 "~" paths after Git fails
 16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 2 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
-17 src/main/github/pr-watch/pr-head-evaluation.ts
 3 src/main/github/pr-watch/pr-pending-actions.ts
-18 src/main/github/pr-watch/pr-watch-storage.ts
 3 src/main/github/pr-watch/pr-watch-tables.ts
 2 src/main/google/google-drive-read.ts
 1 src/main/google/google-pdf-text-client.ts

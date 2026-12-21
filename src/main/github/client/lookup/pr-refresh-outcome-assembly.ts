@@ -63,6 +63,7 @@ export function assemblePRRefreshFoundOutcome(args: {
           : checksSummary.state,
       ...(data.checksUnavailable === false ? { checksSummary } : {}),
       updatedAt: data.updatedAt,
+      ...(typeof data.closedAt === 'string' ? { closedAt: data.closedAt } : {}),
       mergeable,
       ...(data.reviewDecision !== undefined ? { reviewDecision: data.reviewDecision } : {}),
       ...(data.autoMergeEnabled !== undefined ? { autoMergeEnabled: data.autoMergeEnabled } : {}),
