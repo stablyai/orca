@@ -12,7 +12,10 @@ import { isNativeChatComposerEditorDisposed } from '../native-chat-composer-edit
 import { mirrorComposerMarkdownFocus } from './native-chat-composer-format'
 
 /** Applies the Markdown setting to the composer's editor and renders its code language picker. */
-export function useNativeChatComposerMarkdown(editor: Editor | null): React.JSX.Element {
+export function useNativeChatComposerMarkdown(
+  editor: Editor | null,
+  shortcuts: boolean
+): React.JSX.Element {
   const enabled = useAppStoreKey(
     'settings',
     (settings) => settings?.nativeChatComposerMarkdown !== false
@@ -23,10 +26,15 @@ export function useNativeChatComposerMarkdown(editor: Editor | null): React.JSX.
   useLayoutEffect(() => setRequest(null), [editor])
   useLayoutEffect(() => {
     if (editor && !isNativeChatComposerEditorDisposed(editor)) {
-      configureComposerMarkdown(editor, { enabled, colorScheme, onPickLanguage: setRequest })
+      configureComposerMarkdown(editor, {
+        enabled,
+        shortcuts,
+        colorScheme,
+        onPickLanguage: setRequest
+      })
       mirrorComposerMarkdownFocus(editor)
     }
-  }, [editor, enabled, colorScheme])
+  }, [editor, enabled, shortcuts, colorScheme])
   return (
     <NativeChatCodeLanguagePicker
       request={request}

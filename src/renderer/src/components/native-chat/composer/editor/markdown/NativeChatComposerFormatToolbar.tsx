@@ -108,7 +108,7 @@ export function NativeChatComposerFormatToolbar({
   const groups = formatGroups(t)
   const apply = (format: MarkdownFormat): void => {
     const input = inputRef.current
-    if (!input?.applyTextEdit || input.disabled) {
+    if (!input?.applyTextEdit || input.disabled || input.composing) {
       return
     }
     const edit = markdownFormatEdit(input.value, input.selectionStart, input.selectionEnd, format)

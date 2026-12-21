@@ -3,7 +3,7 @@ import { act, cleanup, render, within } from '@testing-library/react'
 import { Editor } from '@tiptap/react'
 import { Slice } from '@tiptap/pm/model'
 import { useRef, useState } from 'react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { nativeChatPromptPillKey } from '../../../../../../shared/native-chat/input/composer/dom/prompt-pill-keys'
 import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-side-chat'
 import { NativeChatPromptEditor } from '../editor/NativeChatPromptEditor'
@@ -20,7 +20,12 @@ import {
   updateNativeChatComposerDraft
 } from '../../drafts/native-chat-composer-draft-store'
 
-afterEach(cleanup)
+beforeEach(() => vi.stubGlobal('api', { ui: { setMarkdownEditorFocused: vi.fn() } }))
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 function skillItem(name: string) {
   return {

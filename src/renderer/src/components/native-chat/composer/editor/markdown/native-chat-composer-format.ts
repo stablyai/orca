@@ -9,7 +9,7 @@ import {
   promptTextOffset
 } from '../native-chat-prompt-document'
 import { mountedEditorView } from '../native-chat-mounted-editor-view'
-import { composerMarkdownEnabled } from './native-chat-composer-markdown'
+import { composerMarkdownShortcuts } from './native-chat-composer-markdown'
 
 /** Wraps or unwraps the selection's Markdown as typed text, so the draft is what the agent gets. */
 export function applyComposerMarkdownFormat(editor: Editor, format: MarkdownFormat): boolean {
@@ -32,7 +32,7 @@ const mirroredEditors = new WeakSet<Editor>()
 /** Main resolves Mod+B/K before the renderer, and leaves them to a Markdown editor it knows has
  *  focus; this tells it while the composer styles Markdown. */
 export function mirrorComposerMarkdownFocus(editor: Editor, focused = editor.isFocused): void {
-  const owns = focused && composerMarkdownEnabled(editor)
+  const owns = focused && composerMarkdownShortcuts(editor)
   if (owns !== mirroredEditors.has(editor)) {
     if (owns) {
       mirroredEditors.add(editor)
@@ -59,7 +59,7 @@ export const NativeChatComposerFormatKeys = Extension.create({
       Object.entries(SHORTCUTS).map(([chord, format]) => [
         chord,
         () => {
-          if (!composerMarkdownEnabled(editor)) {
+          if (!composerMarkdownShortcuts(editor)) {
             return false
           }
           // Handled even when nothing changes, so the chord never reaches the app behind it.

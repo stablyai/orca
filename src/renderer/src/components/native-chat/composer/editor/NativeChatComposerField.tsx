@@ -311,6 +311,7 @@ export function NativeChatComposerField({
                 initialValue={draft}
                 disabled={disabled}
                 sideChat={sideChat}
+                markdownShortcuts={!launch}
                 onChange={editorChange}
                 onKeyDownCapture={editorKeyDownCapture}
                 onBlur={editorBlur}
