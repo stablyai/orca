@@ -83,7 +83,7 @@ export function moveTabToWorkspace(
   let landed = command.groupId
   for (const move of command.tabs) {
     const tab = findTab(source, move.tabId)
-    if (!tab) {
+    if (!tab || context.visibility?.sourceTab?.(tab) === false) {
       return refuse('tab_not_found')
     }
     if (!EDITOR_KINDS.has(tab.kind)) {

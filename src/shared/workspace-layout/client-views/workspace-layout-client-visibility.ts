@@ -1,11 +1,14 @@
 import type { TabGroupLayoutNode } from '../tab-groups/tab-types'
-import type { LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
+import type { LayoutTab, WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
 
 /** What a client that sees part of a layout draws. `group` is set for a window that holds some groups of
  * a workspace: it hides that workspace's other groups, even empty ones a tab predicate cannot. */
 export type LayoutClientVisibility = {
   readonly tab: (tab: Pick<LayoutTab, 'id' | 'kind'>) => boolean
   readonly group?: (groupId: string) => boolean
+  readonly sourceTab?: (tab: Pick<LayoutTab, 'id' | 'kind'>) => boolean
+  /** Recheck ownership inside the serialized write, after transfer waits. */
+  readonly resolve?: (model: WorkspaceLayoutModel) => LayoutClientVisibility | undefined
   /** Remote views cannot focus a host native window. */
   readonly focusOtherWindows?: boolean
 }

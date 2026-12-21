@@ -82,6 +82,9 @@ export function applyLayoutCommand(
   command: LayoutCommand,
   context: LayoutContext
 ): Applied {
+  if (context.visibility?.resolve) {
+    context = { ...context, visibility: context.visibility.resolve(model) }
+  }
   const translated = clientLayoutCommand(model, command, context.visibility, context.mintId)
   if (translated.type === 'refused') {
     return refuse(translated.code)
