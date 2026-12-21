@@ -1,8 +1,7 @@
 import {
   AGENT_HOOK_TARGETS,
   isAgentHookTarget,
-  type AgentHookInstallStatus,
-  type AgentHookTarget
+  type AgentHookInstallStatus
 } from './agent-hook-types'
 import {
   isAgentStatusHooksEnabled,
@@ -19,28 +18,23 @@ export const PLUGIN_AGENT_HOOK_CONSENT_TARGETS = [
   'prime-agent'
 ] as const
 
-export type PluginAgentHookConsentTarget = (typeof PLUGIN_AGENT_HOOK_CONSENT_TARGETS)[number]
 export const AGENT_HOOK_CONSENT_TARGETS = [
   ...AGENT_HOOK_TARGETS,
   ...PLUGIN_AGENT_HOOK_CONSENT_TARGETS
 ] as const
-export type AgentHookConsentTarget = AgentHookTarget | PluginAgentHookConsentTarget
-
-export function isPluginAgentHookConsentTarget(
-  value: unknown
-): value is PluginAgentHookConsentTarget {
-  return (
-    typeof value === 'string' && PLUGIN_AGENT_HOOK_CONSENT_TARGETS.some((agent) => agent === value)
-  )
-}
+export type AgentHookConsentTarget = (typeof AGENT_HOOK_CONSENT_TARGETS)[number]
 
 export function isAgentHookConsentTarget(value: unknown): value is AgentHookConsentTarget {
-  return isAgentHookTarget(value) || isPluginAgentHookConsentTarget(value)
+  return (
+    isAgentHookTarget(value) ||
+    (typeof value === 'string' &&
+      PLUGIN_AGENT_HOOK_CONSENT_TARGETS.some((agent) => agent === value))
+  )
 }
 
 export type AgentHookConsentDecision = 'granted' | 'declined'
 
-/** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
+/** Sparse per-agent hook exclusions under master `'all'`. */
 export type AgentHookConsent = Partial<Record<AgentHookConsentTarget, AgentHookConsentDecision>>
 
 // Keep the consent surfaces off until all execution hosts can enforce admission.
@@ -71,7 +65,7 @@ export type AgentHookPrompt = 'never' | 'all'
 export type AgentHookConsentGlobalSettings = {
   agentHookAdmission?: AgentHookAdmission
   agentHookPrompt?: AgentHookPrompt
-  /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
+  /** Sparse per-agent hook exclusions under master `'all'`. */
   agentHookConsent?: AgentHookConsent
 }
 
@@ -91,37 +85,28 @@ export function readAgentHookPrompt(settings: ConsentSettings): AgentHookPrompt 
   return prompt === 'never' || prompt === 'all' ? prompt : null
 }
 
-const isConsentRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v)
+const isDecision = (v: unknown): v is AgentHookConsentDecision =>
+  v === 'granted' || v === 'declined'
 
-export function hasValidAgentHookConsentFields(settings: ConsentSettings): boolean {
-  const prompt: unknown = settings?.agentHookPrompt
-  if (prompt !== undefined && prompt !== 'never' && prompt !== 'all') {
-    return false
-  }
-  const consent: unknown = settings?.agentHookConsent
-  if (consent === undefined) {
-    return true
-  }
-  return (
-    isConsentRecord(consent) &&
-    Object.entries(consent).every(
-      ([agent, decision]) =>
-        isAgentHookConsentTarget(agent) && (decision === 'granted' || decision === 'declined')
-    )
-  )
-}
+export const hasValidAgentHookConsentFields = (s: ConsentSettings): boolean =>
+  (s?.agentHookPrompt === undefined ||
+    s.agentHookPrompt === 'never' ||
+    s.agentHookPrompt === 'all') &&
+  (s?.agentHookConsent === undefined ||
+    (isRecord(s.agentHookConsent) &&
+      Object.entries(s.agentHookConsent).every(
+        ([k, d]) => isAgentHookConsentTarget(k) && isDecision(d)
+      )))
 
-/** Pure owner-local hooks switch; treatment uses its saved answer without mutating legacy transport settings. */
-export function isLocalAgentStatusHooksEnabled(
+export const isLocalAgentStatusHooksEnabled = (
   settings: AgentStatusHooksSettings & ConsentSettings,
   active = AGENT_HOOK_CONSENT_ACTIVE
-): boolean {
-  if (!isAgentHookConsentProfile(settings, active)) {
-    return isAgentStatusHooksEnabled(settings)
-  }
-  return hasValidAgentHookConsentFields(settings) && readAgentHookPrompt(settings) === 'all'
-}
+): boolean =>
+  isAgentHookConsentProfile(settings, active)
+    ? hasValidAgentHookConsentFields(settings) && readAgentHookPrompt(settings) === 'all'
+    : isAgentStatusHooksEnabled(settings)
 
 export type AgentHookInstallPermission = (agent: string) => boolean
 
@@ -151,17 +136,14 @@ export function isAgentHookInstallAllowed(
   )
 }
 
-export function isAgentHookInstallEnabled(
+export const isAgentHookInstallEnabled = (
   settings: AgentStatusHooksSettings & ConsentSettings,
   agent: TuiAgent,
   active = AGENT_HOOK_CONSENT_ACTIVE
-): boolean {
-  return (
-    isLocalAgentStatusHooksEnabled(settings, active) &&
-    isTuiAgentEnabled(agent, settings?.disabledTuiAgents) &&
-    isAgentHookInstallAllowed(settings, agent, active)
-  )
-}
+): boolean =>
+  isLocalAgentStatusHooksEnabled(settings, active) &&
+  isTuiAgentEnabled(agent, settings?.disabledTuiAgents) &&
+  isAgentHookInstallAllowed(settings, agent, active)
 
 /**
  * Settings as another host sees them: an SSH host, WSL guest or paired host sets up its own hooks by
@@ -185,125 +167,76 @@ export function agentHookSettingsForOtherHost<T extends ConsentSettings>(
   return { ...settings, agentHookAdmission: undefined }
 }
 
-/** Replaces the stored exception map with valid entries from `update`; never merges stale keys. */
-export function agentHookConsentPatch(
-  _before: AgentHookConsent | undefined,
-  update: unknown
-): AgentHookConsentGlobalSettings {
-  return update === undefined ? {} : { agentHookConsent: parseAgentHookConsent(update) }
-}
-
-export const agentHookMasterOnPatch = (): Pick<
-  AgentHookConsentGlobalSettings,
-  'agentHookPrompt' | 'agentHookConsent'
-> => ({ agentHookPrompt: 'all', agentHookConsent: {} })
-
-export const agentHookMasterOffPatch = (): Pick<
-  AgentHookConsentGlobalSettings,
-  'agentHookPrompt'
-> => ({ agentHookPrompt: 'never' })
-
-// Step 1 of master off: fence every writer by declining the full roster while keeping master `'all'`.
-export const agentHookMasterOffPendingPatch = (): Pick<
-  AgentHookConsentGlobalSettings,
-  'agentHookPrompt' | 'agentHookConsent'
-> => ({
+type OffPatch = Pick<AgentHookConsentGlobalSettings, 'agentHookPrompt' | 'agentHookConsent'>
+export const agentHookMasterOnPatch = (): OffPatch => ({
   agentHookPrompt: 'all',
-  agentHookConsent: Object.fromEntries(
-    AGENT_HOOK_CONSENT_TARGETS.map((agent) => [agent, 'declined'] as const)
-  )
+  agentHookConsent: {}
 })
-
-function declinedExclusions(
-  current: AgentHookConsent | undefined,
-  omit?: ReadonlySet<AgentHookConsentTarget>
-): AgentHookConsent {
-  const next: AgentHookConsent = {}
-  if (isConsentRecord(current)) {
-    for (const [key, decision] of Object.entries(current)) {
-      if (isAgentHookConsentTarget(key) && decision === 'declined' && !omit?.has(key)) {
-        next[key] = 'declined'
-      }
-    }
-  }
-  return next
+export const agentHookMasterOffPatch = () => ({ agentHookPrompt: 'never' }) as const
+export const agentHookMasterOffPendingPatch = (): OffPatch => {
+  const entries = AGENT_HOOK_CONSENT_TARGETS.map((a) => [a, 'declined'] as const)
+  return { agentHookPrompt: 'all', agentHookConsent: Object.fromEntries(entries) }
 }
 
-export function replaceAgentHookExclusion(
-  current: AgentHookConsent | undefined,
+const declined = (
+  cur: AgentHookConsent | undefined,
+  omit?: ReadonlySet<AgentHookConsentTarget>
+): AgentHookConsent =>
+  isRecord(cur)
+    ? Object.fromEntries(
+        Object.entries(cur).filter(
+          ([k, d]) => isAgentHookConsentTarget(k) && d === 'declined' && !omit?.has(k)
+        )
+      )
+    : {}
+
+export const replaceAgentHookExclusion = (
+  cur: AgentHookConsent | undefined,
   agent: AgentHookConsentTarget,
   excluded: boolean
-): AgentHookConsent {
-  const next = declinedExclusions(current, new Set([agent]))
-  if (excluded) {
-    next[agent] = 'declined'
-  }
-  return next
-}
+): AgentHookConsent => ({
+  ...declined(cur, new Set([agent])),
+  ...(excluded ? { [agent]: 'declined' as const } : {})
+})
 
-// Step 3 of master off: all verified -> `'never'` + `{}`; any failure -> stay `'all'` and drop failed agents' exclusions.
 export function agentHookMasterOffPatchFromResults(
-  current: AgentHookConsent | undefined,
-  results: {
+  cur: AgentHookConsent | undefined,
+  res: {
     removedAgents: readonly AgentHookConsentTarget[]
     failedAgents: readonly AgentHookConsentTarget[]
+    retainedSharedAgents?: readonly AgentHookConsentTarget[]
   }
-): Pick<AgentHookConsentGlobalSettings, 'agentHookPrompt' | 'agentHookConsent'> {
-  if (results.failedAgents.length === 0) {
+): OffPatch {
+  const unresolved = new Set([...res.failedAgents, ...(res.retainedSharedAgents ?? [])])
+  if (!unresolved.size) {
     return { agentHookPrompt: 'never', agentHookConsent: {} }
   }
-  const failed = new Set<AgentHookConsentTarget>(results.failedAgents)
-  const next = declinedExclusions(current, failed)
-  for (const agent of results.removedAgents) {
-    if (!failed.has(agent)) {
-      next[agent] = 'declined'
-    }
-  }
-  return { agentHookPrompt: 'all', agentHookConsent: next }
+  const cleared = res.removedAgents
+    .filter((a) => !unresolved.has(a))
+    .map((a) => [a, 'declined'] as const)
+  const agentHookConsent = { ...declined(cur, unresolved), ...Object.fromEntries(cleared) }
+  return { agentHookPrompt: 'all', agentHookConsent }
 }
 
-export function readAgentHookExclusions(settings: ConsentSettings): AgentHookConsentTarget[] {
-  return hasValidAgentHookConsentFields(settings)
+export const readAgentHookExclusions = (settings: ConsentSettings): AgentHookConsentTarget[] =>
+  hasValidAgentHookConsentFields(settings)
     ? AGENT_HOOK_CONSENT_TARGETS.filter((a) => readAgentHookConsent(settings, a) === 'declined')
     : []
-}
 
 export function readAgentHookConsent(
   settings: ConsentSettings,
   agent: AgentHookConsentTarget
 ): AgentHookConsentDecision | null {
-  const consent = settings?.agentHookConsent
-  const decision = isConsentRecord(consent) ? consent[agent] : undefined
+  const decision = isRecord(settings?.agentHookConsent)
+    ? settings.agentHookConsent[agent]
+    : undefined
   return decision === 'granted' || decision === 'declined' ? decision : null
-}
-
-export function withAgentHookConsent(
-  current: AgentHookConsent | undefined,
-  agents: readonly AgentHookConsentTarget[],
-  decision: AgentHookConsentDecision
-): AgentHookConsent {
-  const next: AgentHookConsent = { ...current }
-  for (const agent of agents) {
-    next[agent] = decision
-  }
-  return next
-}
-
-export function withoutAgentHookConsent(
-  current: AgentHookConsent | undefined,
-  agents: readonly AgentHookConsentTarget[]
-): AgentHookConsent {
-  const next: AgentHookConsent = { ...current }
-  for (const agent of agents) {
-    delete next[agent]
-  }
-  return next
 }
 
 /** Keeps only known agents with a valid decision, for consent read from disk or the wire. */
 export function parseAgentHookConsent(value: unknown): AgentHookConsent {
   const consent: AgentHookConsent = {}
-  if (!isConsentRecord(value)) {
+  if (!isRecord(value)) {
     return consent
   }
   for (const [agent, decision] of Object.entries(value)) {
@@ -326,7 +259,7 @@ export function isAgentHookInstallFailure(status: AgentHookInstallStatus): boole
 export function parseAgentHookRoute(
   value: unknown
 ): Pick<AgentHookConsentGlobalSettings, 'agentHookAdmission' | 'agentHookPrompt'> {
-  const settings: ConsentSettings = isConsentRecord(value) ? value : null
+  const settings: ConsentSettings = isRecord(value) ? value : null
   const admission = settings?.agentHookAdmission
   const prompt = readAgentHookPrompt(settings)
   return {

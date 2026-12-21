@@ -1,9 +1,6 @@
 import { rmSync } from 'node:fs'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import {
-  listClaudeProfileHomes,
-  listClaudeProfileHomesAsync
-} from '../claude-accounts/profiles/claude-profile-homes'
+import { listClaudeProfileHomesAsync } from '../claude-accounts/profiles/claude-profile-homes'
 import type { AgentHookSource } from '../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { SFTPWrapper } from 'ssh2'
 import type {
@@ -36,7 +33,11 @@ import {
 import { getManagedStatusLineScript } from './hooks/statusline-script'
 // oxfmt-ignore
 import { installClaudeManagedStatusLine, retireClaudeManagedStatusLine } from './hooks/statusline-install'
-import { refuseProfileAtDefaultHome } from './hooks/claude-profile-hook-target'
+import {
+  refuseProfileAtDefaultHome,
+  removeClaudeSettingsHooksAtDir,
+  runAcrossClaudeProfiles
+} from './hooks/claude-profile-hook-target'
 import { publishClaudeHookPlugin, removeClaudeHookPlugin } from './hooks/claude-hook-plugin'
 import {
   applyManagedHooks,
@@ -47,11 +48,8 @@ import {
   getPosixManagedScriptFileName,
   getRemoteConfigPath,
   getStatusLineInstallMarkerPath,
-  getStatusLineScriptFileName,
   getStatusLineScriptPath,
   findManagedEventHookForms,
-  removeManagedHooks,
-  removeManagedStatusLine,
   type ClaudeCompatibleHookSettings
 } from './hooks/hook-settings'
 import { claudeAcceptsExecFormHooks } from './cli-capabilities/claude-hook-event-versions'
@@ -82,6 +80,7 @@ type ClaudeHookInstallOptions = {
 type ClaudeHookTargetOptions = ClaudeHookInstallOptions & {
   configDir?: string
   shouldContinue?: () => boolean
+  includeProfiles?: boolean
 }
 
 const DEFAULT_CLAUDE_HOOK_SERVICE_OPTIONS: ClaudeHookServiceOptions = {
@@ -159,9 +158,19 @@ export class ClaudeHookService {
       detail
     }
     const exeRegistered = matchedForms.some((form) => form > 0)
-    return this.usesWindowsEntry
+    const base = this.usesWindowsEntry
       ? getWindowsClaudeHookFileStatus(status, scriptPath, exeRegistered)
       : status
+    if (
+      !options.includeProfiles ||
+      options.configDir !== undefined ||
+      this.options.agent !== 'claude'
+    ) {
+      return base
+    }
+    return runAcrossClaudeProfiles(this.options.agent, base, (dir) =>
+      this.getStatus({ ...options, configDir: dir, includeProfiles: false })
+    ).status
   }
 
   async refreshManagedScripts(): Promise<void> {
@@ -294,39 +303,30 @@ export class ClaudeHookService {
     }
   }
 
-  remove(): AgentHookInstallStatus {
-    removeClaudeHookPlugin(this.options.agent)
-    const configPath = getConfigPath(this.options.settings)
-    const config = readHooksJson(configPath)
-    if (!config) {
-      return this.unparsableSettings(configPath)
+  remove(options?: { configDir?: string }): AgentHookInstallStatus {
+    const configDir = options?.configDir
+    if (configDir === undefined) {
+      removeClaudeHookPlugin(this.options.agent)
     }
-    const { config: hooksRemoved, changed: hooksChanged } = removeManagedHooks(
-      config,
-      getManagedScriptFileName(this.options.settings)
+    const base = removeClaudeSettingsHooksAtDir(this.options, configDir, (dir) =>
+      this.getStatus(dir === undefined ? {} : { configDir: dir })
     )
-    const { config: nextConfig, changed: statusLineChanged } = removeManagedStatusLine(
-      hooksRemoved,
-      getStatusLineScriptFileName(this.options.settings)
+    if (configDir !== undefined || this.options.agent !== 'claude') {
+      return base
+    }
+    const { homes, status } = runAcrossClaudeProfiles(this.options.agent, base, (dir) =>
+      this.remove({ configDir: dir })
     )
-    if (hooksChanged || statusLineChanged) {
-      writeHooksJson(configPath, nextConfig)
+    for (const configDir of [undefined, ...homes]) {
+      removeClaudeAgentView(getConfigPath(this.options.settings, configDir))
     }
-    if (this.options.agent === 'claude') {
-      for (const configDir of [
-        undefined,
-        ...listClaudeProfileHomes(getAppEnvironment().getPath('userData'))
-      ]) {
-        removeClaudeAgentView(getConfigPath(this.options.settings, configDir))
-      }
-      try {
-        // Explicit uninstall resets opt-out memory for a future re-enable.
-        rmSync(getStatusLineInstallMarkerPath(this.options.settings), { force: true })
-      } catch {
-        // Marker cleanup is best-effort.
-      }
+    try {
+      // Explicit uninstall resets opt-out memory for a future re-enable.
+      rmSync(getStatusLineInstallMarkerPath(this.options.settings), { force: true })
+    } catch {
+      // Marker cleanup is best-effort.
     }
-    return this.getStatus()
+    return status
   }
 }
 

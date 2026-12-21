@@ -1,7 +1,6 @@
 import { expect, expectTypeOf, it } from 'vitest'
 import {
   AGENT_HOOK_CONSENT_TARGETS,
-  agentHookConsentPatch,
   agentHookMasterOffPatch,
   agentHookMasterOffPatchFromResults,
   agentHookMasterOffPendingPatch,
@@ -121,26 +120,14 @@ it('allows treatment installs only when master is all and not declined, with no 
 })
 
 it('fails closed when protected consent fields are malformed', () => {
-  const badPrompt = {
-    agentHookAdmission: born,
-    agentHookPrompt: 'yes' as unknown as 'all'
-  }
-  const badConsentType = {
-    agentHookAdmission: born,
-    agentHookPrompt: 'all' as const,
-    agentHookConsent: ['declined'] as unknown as Record<string, 'declined'>
-  }
-  const badConsentValue = {
-    agentHookAdmission: born,
-    agentHookPrompt: 'all' as const,
-    agentHookConsent: { claude: 'maybe' } as unknown as Record<string, 'declined'>
-  }
-  const badConsentKey = {
-    agentHookAdmission: born,
-    agentHookPrompt: 'all' as const,
-    agentHookConsent: { unknown: 'declined' } as unknown as Record<string, 'declined'>
-  }
-  for (const malformed of [badPrompt, badConsentType, badConsentValue, badConsentKey]) {
+  const cases = [
+    { agentHookAdmission: born, agentHookPrompt: 'yes' },
+    { agentHookAdmission: born, agentHookPrompt: 'all', agentHookConsent: ['declined'] },
+    { agentHookAdmission: born, agentHookPrompt: 'all', agentHookConsent: { claude: 'maybe' } },
+    { agentHookAdmission: born, agentHookPrompt: 'all', agentHookConsent: { unknown: 'declined' } }
+  ]
+  for (const raw of cases) {
+    const malformed = JSON.parse(JSON.stringify(raw))
     expect(hasValidAgentHookConsentFields(malformed)).toBe(false)
     expect(isLocalAgentStatusHooksEnabled(malformed, true)).toBe(false)
     expect(isAgentHookInstallAllowed(malformed, 'claude', true)).toBe(false)
@@ -180,10 +167,6 @@ it('replaces the exclusion map instead of merging stale entries', () => {
   const before = { claude: 'declined' as const, codex: 'granted' as const }
   expect(agentHookMasterOnPatch()).toEqual({ agentHookPrompt: 'all', agentHookConsent: {} })
   expect(agentHookMasterOffPatch()).toEqual({ agentHookPrompt: 'never' })
-  expect(agentHookConsentPatch(before, {})).toEqual({ agentHookConsent: {} })
-  expect(agentHookConsentPatch(before, { gemini: 'declined' })).toEqual({
-    agentHookConsent: { gemini: 'declined' }
-  })
   expect(replaceAgentHookExclusion(before, 'gemini', true)).toEqual({
     claude: 'declined',
     gemini: 'declined'
@@ -193,7 +176,7 @@ it('replaces the exclusion map instead of merging stale entries', () => {
   ).toEqual({ gemini: 'declined' })
   expect(readAgentHookExclusions({ agentHookConsent: before })).toEqual(['claude'])
 
-  // Ruling 10 & 11: step 1 declines all targets while keeping 'all'; step 3 saves 'never' + {} if all verified, else drops failed exclusions.
+  // Ruling 10 & 11: step 1 declines all targets while keeping 'all'; step 3 saves 'never' + {} only if all verified.
   const pendingOff = agentHookMasterOffPendingPatch()
   expect(pendingOff.agentHookPrompt).toBe('all')
   expect(Object.keys(pendingOff.agentHookConsent ?? {}).sort()).toEqual(
@@ -217,6 +200,15 @@ it('replaces the exclusion map instead of merging stale entries', () => {
   expect(partialOff).toEqual({
     agentHookPrompt: 'all',
     agentHookConsent: { gemini: 'declined', cursor: 'declined' }
+  })
+  const retainedSharedOff = agentHookMasterOffPatchFromResults(undefined, {
+    removedAgents: ['kimi'],
+    failedAgents: [],
+    retainedSharedAgents: ['cursor']
+  })
+  expect(retainedSharedOff).toEqual({
+    agentHookPrompt: 'all',
+    agentHookConsent: { kimi: 'declined' }
   })
   const partialSettings = { agentHookAdmission: born, ...partialOff }
   expect(isLocalAgentStatusHooksEnabled(partialSettings, true)).toBe(true)

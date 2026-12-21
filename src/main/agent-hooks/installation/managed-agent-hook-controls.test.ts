@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,6 +23,11 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import {
+  getAppEnvironment,
+  setAppEnvironment,
+  type AppEnvironment
+} from '../../../shared/app-lifecycle/app-environment'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 
 let testRoot = ''
@@ -39,13 +45,16 @@ import * as claudeVersions from '../../claude/cli-capabilities/claude-hook-event
 import { claudeHookService } from '../../claude/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
 import { grokHookService } from '../../grok/hook-service'
+import * as grokOwners from '../../grok/grok-hook-owners'
+import { GROK_SYMLINK_CLEANUP_MARKER_SUFFIX } from '../../grok/grok-hook-symlink-cleanup-marker'
 import { ClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import { reconcileClaudeAgentViewConfig } from '../../claude/agent-view/agent-view-config'
 import { claudeAgentViewChord } from '../../claude/agent-view/agent-view-keybindings'
-import { installClaudeAgentView } from '../../claude/agent-view/agent-view-install'
+import * as agentViewInstall from '../../claude/agent-view/agent-view-install'
 import { shouldRollbackSettingsOnIndeterminate } from '../../persistence/loading-store/profile-preferences/settings-flush-rollback'
 import { updateSettings } from '../../persistence/applying-settings/settings-update'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
+import { runManagedAgentHookCleanup } from './managed-agent-hook-cleanup'
 import {
   applyAgentStatusHooksEnabled,
   cleanupManagedAgentHooks,
@@ -86,6 +95,7 @@ function createFakeBin(dir: string, name: string): string {
 
 describe('managed-agent-hook-controls binary consent, cleanup, peer protection, and Agent View', () => {
   const savedEnv = new Map<string, string | undefined>()
+  let previousAppEnv: AppEnvironment
   let overrides: Record<string, string>
 
   beforeEach(() => {
@@ -93,6 +103,12 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
     testRoot = mkdtempSync(join(tmpdir(), 'orca-hook-controls-consent-'))
     testHome = join(testRoot, 'home')
     mkdirSync(testHome, { recursive: true })
+    previousAppEnv = getAppEnvironment()
+    setAppEnvironment({
+      ...previousAppEnv,
+      getPath: (name) =>
+        name === 'userData' ? join(testRoot, 'userData') : previousAppEnv.getPath(name)
+    })
     for (const key of ENV_KEYS) {
       savedEnv.set(key, process.env[key])
       delete process.env[key]
@@ -112,6 +128,7 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
 
   afterEach(() => {
     vi.restoreAllMocks()
+    setAppEnvironment(previousAppEnv)
     Object.defineProperty(process, 'platform', { configurable: true, value: ORIGINAL_PLATFORM })
     for (const [key, value] of savedEnv.entries()) {
       if (value === undefined) {
@@ -130,7 +147,7 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
     testHome = ''
   })
 
-  it('writes nothing and reports not_consented on an active recorded-new profile without master all', async () => {
+  it('writes nothing on an unanswered treatment profile and keeps status reporting truthful', async () => {
     const cursorDir = join(testHome, '.cursor')
     mkdirSync(cursorDir, { recursive: true })
     const cursorConfigPath = join(cursorDir, 'hooks.json')
@@ -170,11 +187,11 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
     expect(offUnanswered).toEqual([])
     expect(readFileSync(cursorConfigPath, 'utf8')).toBe(sentinel)
 
-    // Status report marks not_installed as not_consented but never masks present leftovers.
+    // A not_installed status with managedHooksPresent=true must never be masked as skipped.
     const live: AgentHookInstallStatus[] = [
       {
         agent: 'cursor',
-        state: 'installed',
+        state: 'not_installed',
         configPath: cursorConfigPath,
         managedHooksPresent: true,
         detail: null
@@ -189,9 +206,41 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
     ]
     const report = mergeManagedAgentHookReport(live, settings, true)
     expect(report.map((r) => [r.agent, r.state, r.skipReason])).toEqual([
-      ['cursor', 'installed', undefined],
+      ['cursor', 'not_installed', undefined],
       ['kimi', 'skipped', 'not_consented']
     ])
+
+    // Treatment master 'all' with raw agentStatusHooksEnabled=false reports cli_not_found, not hooks_disabled.
+    await installManagedAgentHooks(
+      {
+        agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+        agentHookPrompt: 'all',
+        agentStatusHooksEnabled: false
+      },
+      {
+        agents: ['kimi'],
+        consentActive: true,
+        presenceByAgent: { kimi: { state: 'missing' } }
+      }
+    )
+    const treatmentOnReport = mergeManagedAgentHookReport(
+      [
+        {
+          agent: 'kimi',
+          state: 'not_installed',
+          configPath: '',
+          managedHooksPresent: false,
+          detail: null
+        }
+      ],
+      {
+        agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+        agentHookPrompt: 'all',
+        agentStatusHooksEnabled: false
+      },
+      true
+    )
+    expect(treatmentOnReport[0]).toMatchObject({ state: 'skipped', skipReason: 'cli_not_found' })
   })
 
   it('installs non-excluded agents under master all, uses supplied presence, and cleans settled off while keeping scripts', async () => {
@@ -212,7 +261,6 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
     expect(existsSync(join(testHome, '.cursor'))).toBe(false)
     expect(existsSync(join(testHome, '.kimi-code', 'config.toml'))).toBe(true)
 
-    // Pre-resolved presence map installs without re-probing and skips absent targets.
     const preResolved = await installManagedAgentHooks(
       {
         agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
@@ -236,7 +284,6 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
     )
     expect(existsSync(cursorScriptPath)).toBe(true)
 
-    // Explicit off cleanup bypasses grant filtering, cleans disabled/absent targets, and retains shared scripts.
     const settledOff = await applyAgentStatusHooksEnabled(
       false,
       {
@@ -287,8 +334,8 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
     )
   })
 
-  it('preserves WSL keepSharedEntries and Windows Grok peer hooks on explicit cleanup', async () => {
-    // Ruling 10: remove first; when Claude fails (malformed settings.json) and Cursor succeeds, master stays on with Cursor declined and Claude still on with its error.
+  it('reports truthful mixed, all-failed, missing-result, WSL keepSharedEntries, and Windows Grok early/late peer cleanup', async () => {
+    // Mixed failure: Cursor clears, malformed Claude fails; master stays on with Cursor declined.
     cursorHookService.install()
     const malformedClaudeDir = join(testHome, '.claude')
     mkdirSync(malformedClaudeDir, { recursive: true })
@@ -298,46 +345,86 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
     const partialCleanup = await cleanupManagedAgentHooks({ agents: ['cursor', 'claude'] })
     expect(partialCleanup.removedAgents).toEqual(['cursor'])
     expect(partialCleanup.failedAgents).toEqual(['claude'])
-    expect(partialCleanup.statuses.find((s) => s.agent === 'claude')).toMatchObject({
-      state: 'error',
-      detail: 'Could not parse Claude settings.json'
-    })
+    expect(partialCleanup.retainedSharedAgents).toEqual([])
     expect(readFileSync(malformedClaudeSettings, 'utf8')).toBe('{ malformed claude settings')
-
-    const partialSaved = agentHookMasterOffPatchFromResults(undefined, partialCleanup)
-    expect(partialSaved).toEqual({
+    expect(agentHookMasterOffPatchFromResults(undefined, partialCleanup)).toEqual({
       agentHookPrompt: 'all',
       agentHookConsent: { cursor: 'declined' }
     })
 
-    // Once Claude settings.json is valid and removed cleanly, master off commits 'never' with an empty map.
-    writeFileSync(malformedClaudeSettings, '{}\n', 'utf8')
-    const fullCleanup = await cleanupManagedAgentHooks({ agents: ['cursor', 'claude'] })
-    expect(fullCleanup.failedAgents).toEqual([])
-    expect(fullCleanup.removedAgents).toEqual(['claude', 'cursor'])
-    expect(agentHookMasterOffPatchFromResults(partialSaved.agentHookConsent, fullCleanup)).toEqual({
-      agentHookPrompt: 'never',
+    // All-failed: both Cursor and Claude malformed.
+    const cursorConfigPath = join(testHome, '.cursor', 'hooks.json')
+    writeFileSync(cursorConfigPath, '{bad', 'utf8')
+    const allFailed = await cleanupManagedAgentHooks({ agents: ['cursor', 'claude'] })
+    expect(allFailed.removedAgents).toEqual([])
+    expect(allFailed.failedAgents).toEqual(['claude', 'cursor'])
+    expect(agentHookMasterOffPatchFromResults(undefined, allFailed)).toEqual({
+      agentHookPrompt: 'all',
       agentHookConsent: {}
     })
 
-    // WSL Host orcad keepSharedEntries keeps hooks on disk and reports retainedSharedAgents without failing off.
+    // Missing result from remover is a failure, never a verified empty roster.
+    const missing = await runManagedAgentHookCleanup(
+      { agents: ['cursor', 'kimi'] },
+      {
+        removeSync: async () => [],
+        removeAsync: async () => [],
+        getStatuses: async () => []
+      }
+    )
+    expect(missing.removedAgents).toEqual([])
+    expect(missing.failedAgents).toEqual(['cursor', 'kimi'])
+    expect(missing.statuses.every((s) => s.state === 'error')).toBe(true)
+
+    // WSL keepSharedEntries with unreadable Cursor reports failure, never removed.
+    const sharedBad = await cleanupManagedAgentHooks({
+      agents: ['cursor'],
+      keepSharedEntries: true
+    })
+    expect(sharedBad.removedAgents).toEqual([])
+    expect(sharedBad.retainedSharedAgents).toEqual([])
+    expect(sharedBad.failedAgents).toEqual(['cursor'])
+    expect(agentHookMasterOffPatchFromResults(undefined, sharedBad)).toEqual({
+      agentHookPrompt: 'all',
+      agentHookConsent: {}
+    })
+
+    // WSL keepSharedEntries with valid installed Cursor + absent Kimi: Cursor retained (not removed), Kimi removed.
+    writeFileSync(cursorConfigPath, '{}\n', 'utf8')
     cursorHookService.install()
-    const cursorConfigPath = join(testHome, '.cursor', 'hooks.json')
     const cursorBefore = readFileSync(cursorConfigPath, 'utf8')
     const shared = await cleanupManagedAgentHooks({
       agents: ['cursor', 'kimi'],
       keepSharedEntries: true
     })
     expect(shared.retainedSharedAgents).toEqual(['cursor'])
+    expect(shared.removedAgents).toEqual(['kimi'])
     expect(shared.failedAgents).toEqual([])
-    expect(shared.removedAgents).toEqual(['cursor', 'kimi'])
-    expect(shared.statuses.map((s) => [s.agent, s.managedHooksPresent])).toEqual([
-      ['cursor', true],
-      ['kimi', false]
-    ])
+    expect(shared.statuses.find((s) => s.agent === 'cursor')?.detail).toBeTruthy()
     expect(readFileSync(cursorConfigPath, 'utf8')).toBe(cursorBefore)
+    expect(agentHookMasterOffPatchFromResults(undefined, shared)).toEqual({
+      agentHookPrompt: 'all',
+      agentHookConsent: { kimi: 'declined' }
+    })
 
-    // Windows Grok peer protection: live peer keeps Grok config intact and reports retainedSharedAgents.
+    // Existing-user Grok symlink parity: non-consent switch-off writes no symlink marker and leaves opt-out intact.
+    if (process.platform !== 'win32') {
+      const targetDir = join(testRoot, 'grok-dotfiles')
+      mkdirSync(targetDir, { recursive: true })
+      const realGrokConfig = join(targetDir, 'orca-status.json')
+      writeFileSync(realGrokConfig, '{}\n', 'utf8')
+      const grokHooksDir = join(testHome, '.grok', 'hooks')
+      mkdirSync(grokHooksDir, { recursive: true })
+      const grokLink = join(grokHooksDir, 'orca-status.json')
+      symlinkSync(realGrokConfig, grokLink)
+      expect(grokHookService.install({ userInitiated: true }).state).toBe('installed')
+      await applyAgentStatusHooksEnabled(false, {}, { agents: ['grok'] })
+      expect(existsSync(`${grokLink}${GROK_SYMLINK_CLEANUP_MARKER_SUFFIX}`)).toBe(false)
+      expect(grokHookService.install().state).toBe('not_installed')
+      rmSync(grokLink, { force: true })
+    }
+
+    // Windows Grok peer protection: early peer AND late peer (shouldCommit) retain config and stay unresolved.
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     const grokInstalled = grokHookService.install({ userInitiated: true })
     expect(grokInstalled.state).toBe('installed')
@@ -349,20 +436,69 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
     const peerFile = join(peerDir, `owner-${peerToken}.json`)
     writeFileSync(peerFile, JSON.stringify({ token: peerToken, pid: process.pid }), 'utf8')
 
-    const withPeer = await cleanupManagedAgentHooks({ agents: ['cursor', 'grok'] })
-    expect(withPeer.retainedSharedAgents).toEqual(['grok'])
-    expect(withPeer.statuses.map((s) => [s.agent, s.managedHooksPresent])).toEqual([
-      ['cursor', false],
-      ['grok', true]
-    ])
+    const withEarlyPeer = await cleanupManagedAgentHooks({ agents: ['cursor', 'grok'] })
+    expect(withEarlyPeer.retainedSharedAgents).toEqual(['grok'])
+    expect(withEarlyPeer.removedAgents).toEqual(['cursor'])
+    expect(withEarlyPeer.failedAgents).toEqual([])
     expect(readFileSync(grokConfigPath, 'utf8')).toBe(grokBefore)
 
-    // Once the peer leaves, explicit cleanup removes Grok hooks cleanly.
+    // Late peer arriving after beforeHold hits shouldCommit -> returns live installed status, retainedSharedAgents=['grok'].
+    rmSync(peerFile, { force: true })
+    const releaseSpy = vi
+      .spyOn(grokOwners, 'releaseGrokHookOwnerAndCheckForPeers')
+      .mockImplementationOnce(async () => {
+        writeFileSync(peerFile, JSON.stringify({ token: peerToken, pid: process.pid }), 'utf8')
+        return false
+      })
+    const withLatePeer = await cleanupManagedAgentHooks({ agents: ['grok'] })
+    releaseSpy.mockRestore()
+    expect(withLatePeer.retainedSharedAgents).toEqual(['grok'])
+    expect(withLatePeer.removedAgents).toEqual([])
+    expect(withLatePeer.failedAgents).toEqual([])
+    expect(withLatePeer.statuses[0]).toMatchObject({
+      state: 'installed',
+      managedHooksPresent: true
+    })
+    expect(readFileSync(grokConfigPath, 'utf8')).toBe(grokBefore)
+
     rmSync(peerFile, { force: true })
     const withoutPeer = await cleanupManagedAgentHooks({ agents: ['grok'] })
+    expect(withoutPeer.removedAgents).toEqual(['grok'])
     expect(withoutPeer.retainedSharedAgents).toEqual([])
-    expect(withoutPeer.statuses[0]?.managedHooksPresent).toBe(false)
     expect(existsSync(grokConfigPath)).toBe(false)
+  })
+
+  it('cleans and verifies managed Claude profile settings hooks while preserving user hooks', async () => {
+    const profileHome = join(testRoot, 'userData', 'claude-profiles', 'acct-a', 'home')
+    mkdirSync(profileHome, { recursive: true })
+    const profileSettingsPath = join(profileHome, 'settings.json')
+    writeFileSync(
+      profileSettingsPath,
+      JSON.stringify({
+        hooks: {
+          PreToolUse: [{ hooks: [{ type: 'command', command: 'echo user-hook' }] }]
+        }
+      }),
+      'utf8'
+    )
+    expect(claudeHookService.install({ configDir: profileHome }).state).toBe('installed')
+    expect(claudeHookService.getStatus({ configDir: profileHome }).managedHooksPresent).toBe(true)
+
+    const cleaned = await cleanupManagedAgentHooks({ agents: ['claude'] })
+    expect(cleaned.removedAgents).toEqual(['claude'])
+    expect(cleaned.failedAgents).toEqual([])
+    expect(claudeHookService.getStatus({ configDir: profileHome })).toMatchObject({
+      state: 'not_installed',
+      managedHooksPresent: false
+    })
+    expect(readFileSync(profileSettingsPath, 'utf8')).toContain('echo user-hook')
+
+    // Malformed profile settings.json prevents Claude from reporting removed.
+    writeFileSync(profileSettingsPath, '{ malformed profile', 'utf8')
+    const failed = await cleanupManagedAgentHooks({ agents: ['claude'] })
+    expect(failed.removedAgents).toEqual([])
+    expect(failed.failedAgents).toEqual(['claude'])
+    expect(readFileSync(profileSettingsPath, 'utf8')).toBe('{ malformed profile')
   })
 
   it('preserves existing-profile parity and stops Claude on consent-profile probe decline', async () => {
@@ -419,15 +555,17 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
     )
   })
 
-  it('explicitly removes Claude Agent View across custom, login-shell, and profile homes while preserving malformed configs', async () => {
+  it('removes Agent View across custom/trailing-space/login/profile homes, guards concurrent edits, and preserves broken markers', async () => {
     const defaultClaude = join(testHome, '.claude')
-    const customClaude = join(testHome, 'custom-claude')
+    const customClaude = join(testHome, 'work ')
+    const siblingClaude = join(testHome, 'work')
     const loginShellClaude = join(testHome, 'login-shell-claude')
     const profileClaude = join(testHome, 'profile-claude')
     const malformedClaude = join(testHome, 'malformed-claude')
     for (const dir of [
       defaultClaude,
       customClaude,
+      siblingClaude,
       loginShellClaude,
       profileClaude,
       malformedClaude
@@ -435,11 +573,6 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
       mkdirSync(dir, { recursive: true })
     }
 
-    // Malformed default Claude settings.json blocks claudeHookService.remove() but not Agent View cleanup.
-    const malformedSettingsText = '{ not valid json'
-    writeFileSync(join(defaultClaude, 'settings.json'), malformedSettingsText, 'utf8')
-
-    // Seed user keybindings + comments in customClaude, then install Agent View across all homes.
     writeFileSync(
       join(customClaude, 'keybindings.json'),
       `{\n  // User comment\n  "bindings": [{ "context": "Chat", "bindings": { "ctrl+a": "user:keep" } }]\n}\n`,
@@ -448,23 +581,17 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
     for (const dir of [
       defaultClaude,
       customClaude,
+      siblingClaude,
       loginShellClaude,
       profileClaude,
       malformedClaude
     ]) {
-      expect(installClaudeAgentView(join(dir, 'settings.json'))).toBe(true)
+      expect(agentViewInstall.installClaudeAgentView(join(dir, 'settings.json'))).toBe(true)
     }
 
-    // Corrupt keybindings.json in malformedClaude after install so cleanup must preserve it and report unresolved.
     const malformedKeybindingsText = '{ broken keybindings'
     writeFileSync(join(malformedClaude, 'keybindings.json'), malformedKeybindingsText, 'utf8')
 
-    // claudeHookService.remove() preserves malformed settings.json and reports error.
-    const claudeRemove = claudeHookService.remove()
-    expect(claudeRemove.state).toBe('error')
-    expect(readFileSync(join(defaultClaude, 'settings.json'), 'utf8')).toBe(malformedSettingsText)
-
-    // Fresh service (simulating after restart) with no tracked configs still resolves login-shell + custom + profiles.
     const service = new ClaudeAgentViewService(testRoot, {
       reconcileConfig: reconcileClaudeAgentViewConfig,
       ensurePlugin: async () => 'plugin',
@@ -479,7 +606,7 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
       agentDefaultEnv: { claude: { CLAUDE_CONFIG_DIR: customClaude } }
     }
 
-    // Standard reconcile() bails early on denial; explicit remove() cleans every valid home and reports unresolved.
+    // Standard reconcile() bails early on denial; explicit remove() cleans "work " literally without touching sibling "work".
     await service.reconcile(offSettings)
     expect(
       claudeAgentViewChord(readFileSync(join(customClaude, 'keybindings.json'), 'utf8'))
@@ -492,56 +619,65 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
         detail: 'Could not parse Claude keybindings.json; left unchanged.'
       }
     ])
-    expect(readFileSync(join(malformedClaude, 'keybindings.json'), 'utf8')).toBe(
-      malformedKeybindingsText
-    )
-    expect(
-      JSON.parse(readFileSync(join(malformedClaude, 'orca-agent-view.json'), 'utf8'))
-    ).toMatchObject({ cleanupPending: true })
     for (const dir of [defaultClaude, customClaude, loginShellClaude, profileClaude]) {
       expect(
         claudeAgentViewChord(readFileSync(join(dir, 'keybindings.json'), 'utf8'))
       ).toBeUndefined()
     }
+    // Sibling "work" was not targeted when custom dir was "work ".
+    expect(
+      claudeAgentViewChord(readFileSync(join(siblingClaude, 'keybindings.json'), 'utf8'))
+    ).toBeDefined()
     const customAfter = readFileSync(join(customClaude, 'keybindings.json'), 'utf8')
     expect(customAfter).toContain('// User comment')
     expect(customAfter).toContain('"user:keep"')
 
-    // Retrying enable after fixing malformed keybindings invalidates prior unresolved work and reinstalls cleanly.
-    const onSettings = {
-      agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
-      agentHookPrompt: 'all' as const,
-      agentDefaultEnv: { claude: { CLAUDE_CONFIG_DIR: customClaude } }
-    }
-    await service.reconcile(onSettings)
-    // First enable hit malformedClaude -> unresolved -> key invalidated, so fixing + retrying installs it.
-    writeFileSync(join(malformedClaude, 'keybindings.json'), '{ "bindings": [] }\n', 'utf8')
+    // Concurrent external edit to keybindings.json between read and write must NEVER be overwritten.
+    const raceDir = join(testHome, 'race-claude')
+    mkdirSync(raceDir, { recursive: true })
+    expect(agentViewInstall.installClaudeAgentView(join(raceDir, 'settings.json'))).toBe(true)
+    const raceBindings = join(raceDir, 'keybindings.json')
+    const externalEdit = '{"bindings":[],"userEdit":1}\n'
+    const origRead = agentViewInstall.readGuardedText
+    let injected = false
+    const readSpy = vi.spyOn(agentViewInstall, 'readGuardedText').mockImplementation(async (p) => {
+      const snap = await origRead(p)
+      if (!injected && p === raceBindings) {
+        injected = true
+        writeFileSync(raceBindings, externalEdit, 'utf8')
+      }
+      return snap
+    })
+    await reconcileClaudeAgentViewConfig(join(raceDir, 'settings.json'), false)
+    readSpy.mockRestore()
+    expect(readFileSync(raceBindings, 'utf8')).toBe(externalEdit)
+
+    // Broken marker alongside legacy ownership must stay preserved and report unresolved.
+    const brokenMarkerDir = join(testHome, 'broken-marker-claude')
+    const legacyDir = join(brokenMarkerDir, 'skills', 'orca-agent-view', '.claude-plugin')
+    mkdirSync(legacyDir, { recursive: true })
     writeFileSync(
-      join(malformedClaude, 'orca-agent-view.json'),
-      JSON.stringify({ owner: 'stablyai/orca/claude-agent-view', setup: 'pending' }),
+      join(legacyDir, 'orca-managed.json'),
+      JSON.stringify({ owner: 'stablyai/orca/claude-agent-view' }),
       'utf8'
     )
-    await service.reconcile(onSettings)
-    expect(
-      claudeAgentViewChord(readFileSync(join(malformedClaude, 'keybindings.json'), 'utf8'))
-    ).toBeDefined()
+    const brokenMarkerPath = join(brokenMarkerDir, 'orca-agent-view.json')
+    writeFileSync(brokenMarkerPath, '{ broken marker', 'utf8')
+    const brokenOutcome = await reconcileClaudeAgentViewConfig(
+      join(brokenMarkerDir, 'settings.json'),
+      false
+    )
+    expect(brokenOutcome).toMatchObject({ status: 'unresolved', path: brokenMarkerPath })
+    expect(readFileSync(brokenMarkerPath, 'utf8')).toBe('{ broken marker')
   })
 
-  it('prevents an in-flight Agent View reconcile from writing after explicit remove or denial', async () => {
-    const calls: boolean[] = []
+  it('enforces Agent View cancellation in both directions, discovery error reporting, and automatic-profile probe caching', async () => {
     const base = { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }
-    let releaseLoginEnv: (() => void) | undefined
-    let loginCalls = 0
-    const service = new ClaudeAgentViewService(testRoot, {
-      loginEnv: () => {
-        loginCalls += 1
-        if (loginCalls === 1) {
-          return new Promise((resolve) => {
-            releaseLoginEnv = () => resolve({})
-          })
-        }
-        return Promise.resolve({})
-      },
+    const calls: boolean[] = []
+
+    // Queued enable or disable followed by denial never writes.
+    const queued = new ClaudeAgentViewService(testRoot, {
+      loginEnv: async () => ({}),
       claudeOnPath: async () => true,
       listProfiles: async () => [],
       reconcileConfig: async (_path, enabled) => {
@@ -550,19 +686,87 @@ describe('managed-agent-hook-controls binary consent, cleanup, peer protection, 
       ensurePlugin: async () => 'plugin',
       consentActive: true
     })
-    service.reconcile({ ...base, agentHookPrompt: 'all' })
-    await Promise.resolve()
-    const removePromise = service.remove({ ...base, agentHookPrompt: 'never' })
-    releaseLoginEnv?.()
-    await removePromise
-    expect(calls.every((enabled) => enabled === false)).toBe(true)
-    expect(calls.length).toBeGreaterThan(0)
-    expect(service.read()).toBeUndefined()
+    queued.reconcile({ ...base, agentHookPrompt: 'all' })
+    await queued.reconcile({ ...base, agentHookPrompt: 'never' })
+    queued.reconcile({ ...base, claudeSubagentNavigationEnabled: false, agentHookPrompt: 'all' })
+    await queued.reconcile({ ...base, agentHookPrompt: 'never' })
+    expect(calls).toEqual([])
 
-    const sharedRemove = await service.remove(
-      { ...base, agentHookPrompt: 'never' },
-      { keepSharedEntries: true }
-    )
-    expect(sharedRemove).toEqual({ cleanedDirs: [], unresolved: [] })
+    // remove(off) followed immediately by reconcile(off) completes cleanup; remove(off) interrupted by reconcile(on) reports unresolved.
+    let releaseLogin: (() => void) | undefined
+    let gateLogin = true
+    const removedPaths: string[] = []
+    const raceSvc = new ClaudeAgentViewService(testRoot, {
+      loginEnv: () =>
+        gateLogin
+          ? new Promise((r) => {
+              releaseLogin = () => r({})
+            })
+          : Promise.resolve({}),
+      claudeOnPath: async () => true,
+      listProfiles: async () => [],
+      reconcileConfig: async (path, enabled) => {
+        if (!enabled) {
+          removedPaths.push(path)
+        }
+      },
+      ensurePlugin: async () => 'plugin',
+      consentActive: true
+    })
+    const removeThenDeny = raceSvc.remove({ ...base, agentHookPrompt: 'never' })
+    await Promise.resolve()
+    void raceSvc.reconcile({ ...base, agentHookPrompt: 'never' })
+    releaseLogin?.()
+    const deniedResult = await removeThenDeny
+    expect(deniedResult.unresolved).toEqual([])
+    expect(removedPaths.length).toBeGreaterThan(0)
+
+    const removeThenEnable = raceSvc.remove({ ...base, agentHookPrompt: 'never' })
+    await Promise.resolve()
+    const enablePromise = raceSvc.reconcile({ ...base, agentHookPrompt: 'all' })
+    gateLogin = false
+    releaseLogin?.()
+    const interruptedResult = await removeThenEnable
+    await enablePromise
+    expect(interruptedResult.unresolved.length).toBeGreaterThan(0)
+
+    // Discovery failure (e.g., EACCES on claude-profiles) is reported in unresolved, never empty success.
+    const discoveryFailSvc = new ClaudeAgentViewService(testRoot, {
+      loginEnv: async () => ({}),
+      claudeOnPath: async () => true,
+      listProfiles: async () => {
+        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+      },
+      reconcileConfig: async () => ({ status: 'noop' }),
+      ensurePlugin: async () => 'plugin',
+      consentActive: true
+    })
+    const discoveryResult = await discoveryFailSvc.remove({ ...base, agentHookPrompt: 'never' })
+    expect(discoveryResult.unresolved.some((u) => u.detail.includes('EACCES'))).toBe(true)
+
+    // Automatic profile with absent CLI caches key after 1 probe across 10 identical settings notifications; force:true retries.
+    let probes = 0
+    let listings = 0
+    const cachedSvc = new ClaudeAgentViewService(testRoot, {
+      loginEnv: async () => ({}),
+      claudeOnPath: async () => {
+        probes += 1
+        return false
+      },
+      listProfiles: async () => {
+        listings += 1
+        return []
+      },
+      reconcileConfig: async () => ({ status: 'noop' }),
+      ensurePlugin: async () => 'plugin',
+      consentActive: false
+    })
+    for (let i = 0; i < 10; i++) {
+      await cachedSvc.reconcile({ agentStatusHooksEnabled: true })
+    }
+    expect(probes).toBe(1)
+    expect(listings).toBe(1)
+    await cachedSvc.reconcile({ agentStatusHooksEnabled: true }, { force: true })
+    expect(probes).toBe(2)
   })
 })

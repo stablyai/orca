@@ -33,21 +33,13 @@ type NavigationSettings = Partial<
 > &
   AgentHookConsentGlobalSettings
 
-export type ClaudeAgentViewCleanupIssue = {
-  configPath: string
-  detail: string
-}
-
 export type ClaudeAgentViewCleanupResult = {
   cleanedDirs: string[]
-  unresolved: ClaudeAgentViewCleanupIssue[]
+  unresolved: { configPath: string; detail: string }[]
 }
 
 type ServiceDeps = {
-  reconcileConfig: (
-    configPath: string,
-    enabled: boolean
-  ) => Promise<ClaudeAgentViewReconcileOutcome | void>
+  reconcileConfig: (p: string, e: boolean) => Promise<ClaudeAgentViewReconcileOutcome | void>
   ensurePlugin: typeof ensureClaudeAgentViewPluginAsync
   listProfiles: typeof listClaudeProfileHomesAsync
   loginEnv: typeof resolveLoginShellEnvironment
@@ -71,6 +63,7 @@ export class ClaudeAgentViewService {
   private tail: Promise<void> = Promise.resolve()
   private key?: string
   private generation = 0
+  private removeGeneration = 0
   private enabled = false
   private writesConfig = false
   private pluginRoot?: string
@@ -115,6 +108,7 @@ export class ClaudeAgentViewService {
     this.enabled = enabled
     this.pluginRoot = undefined
     const generation = ++this.generation
+    ++this.removeGeneration
     return this.enqueue(async () => {
       const birthProof = pendingAgentHookBirthProof()
       if (birthProof) {
@@ -144,15 +138,11 @@ export class ClaudeAgentViewService {
           this.configs.add(resolve(dir))
         }
       }
-      let hadUnresolved = false
       for (const dir of writesConfig ? this.configs : []) {
         if (generation !== this.generation || !this.isAllowed(this.latestSettings)) {
           return
         }
-        const outcome = await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled)
-        if (outcome?.status === 'unresolved') {
-          hadUnresolved = true
-        }
+        await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled)
       }
       if (generation !== this.generation || !this.isAllowed(this.latestSettings)) {
         return
@@ -160,14 +150,10 @@ export class ClaudeAgentViewService {
       const root = enabled ? await this.deps.ensurePlugin(this.userDataPath) : undefined
       if (generation === this.generation) {
         this.pluginRoot = root
-        if (enabled && (!writesConfig || hadUnresolved)) {
-          this.key = undefined
-        }
       }
     })
   }
 
-  /** Explicit off cleanup across all known Claude homes (including login-shell and custom dirs), preserving malformed files. */
   remove(
     settings?: NavigationSettings,
     options: { keepSharedEntries?: boolean } = {}
@@ -175,68 +161,62 @@ export class ClaudeAgentViewService {
     if (options.keepSharedEntries) {
       return this.tail.then(() => ({ cleanedDirs: [], unresolved: [] }))
     }
-    if (settings !== undefined) {
-      this.latestSettings = settings
-    }
-    this.key = undefined
-    this.enabled = false
-    this.writesConfig = false
-    this.pluginRoot = undefined
-    const generation = ++this.generation
-    const resultPromise = this.tail.then(async (): Promise<ClaudeAgentViewCleanupResult> => {
-      if (generation !== this.generation) {
-        return { cleanedDirs: [], unresolved: [] }
-      }
-      const [loginEnv, profiles] = await Promise.all([
-        this.deps.loginEnv().catch(() => ({}) as Record<string, string>),
-        this.deps.listProfiles(this.userDataPath).catch(() => [])
-      ])
-      if (generation !== this.generation) {
-        return { cleanedDirs: [], unresolved: [] }
-      }
-      const customConfig = (settings ?? this.latestSettings)?.agentDefaultEnv?.claude
-        ?.CLAUDE_CONFIG_DIR
-      const targets = new Set(
-        [
-          ...this.configs,
-          this.defaultConfig,
-          join(homedir(), '.claude'),
-          process.env.CLAUDE_CONFIG_DIR,
-          loginEnv.CLAUDE_CONFIG_DIR,
-          customConfig,
-          ...profiles
-        ]
-          .map((dir) => dir?.trim())
-          .filter((dir): dir is string => Boolean(dir))
-          .map((dir) => resolve(dir))
-      )
+    this.latestSettings = settings ?? this.latestSettings
+    this.key = this.pluginRoot = undefined
+    this.enabled = this.writesConfig = false
+    ++this.generation
+    const removeGen = ++this.removeGeneration
+    const interrupted = 'Claude Agent View cleanup was interrupted before completion.'
+    const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
+    const p = this.tail.then(async (): Promise<ClaudeAgentViewCleanupResult> => {
       const cleanedDirs: string[] = []
-      const unresolved: ClaudeAgentViewCleanupIssue[] = []
-      for (const dir of targets) {
-        if (generation !== this.generation) {
-          break
+      const unresolved: ClaudeAgentViewCleanupResult['unresolved'] = []
+      const fail = (configPath: string, detail: string) => unresolved.push({ configPath, detail })
+      const def = join(this.defaultConfig, 'keybindings.json')
+      if (removeGen !== this.removeGeneration) {
+        return { cleanedDirs, unresolved: [{ configPath: def, detail: interrupted }] }
+      }
+      const onErr =
+        <T>(path: string, fb: T) =>
+        (e: unknown) => (fail(path, errText(e)), fb)
+      const [loginEnv, profiles] = await Promise.all([
+        this.deps.loginEnv().catch(onErr(def, {} as Record<string, string>)),
+        this.deps
+          .listProfiles(this.userDataPath, { strictErrors: true })
+          .catch(onErr(join(this.userDataPath, 'claude-profiles'), [] as string[]))
+      ])
+      const custom = this.latestSettings?.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
+      const rawDirs = [
+        ...this.configs,
+        this.defaultConfig,
+        join(homedir(), '.claude'),
+        process.env.CLAUDE_CONFIG_DIR,
+        loginEnv.CLAUDE_CONFIG_DIR,
+        custom,
+        ...profiles
+      ]
+      for (const dir of new Set(rawDirs.filter(Boolean).map((d) => resolve(d!)))) {
+        const path = join(dir, 'keybindings.json')
+        if (removeGen !== this.removeGeneration) {
+          fail(path, interrupted)
+          continue
         }
         try {
-          const outcome = await this.deps.reconcileConfig(join(dir, 'settings.json'), false)
-          if (outcome?.status === 'unresolved') {
-            unresolved.push({ configPath: outcome.path, detail: outcome.detail })
+          const out = await this.deps.reconcileConfig(join(dir, 'settings.json'), false)
+          if (out?.status === 'unresolved') {
+            fail(out.path, out.detail)
           } else {
             cleanedDirs.push(dir)
           }
-        } catch (error) {
-          unresolved.push({
-            configPath: join(dir, 'keybindings.json'),
-            detail: error instanceof Error ? error.message : String(error)
-          })
+        } catch (e) {
+          fail(path, errText(e))
         }
       }
       return { cleanedDirs, unresolved }
     })
-    this.tail = resultPromise.then(
-      () => {},
-      () => {}
-    )
-    return resultPromise
+    const noop = () => undefined
+    this.tail = p.then(noop, noop)
+    return p
   }
 
   prepareProfile(configDir: string): Promise<void> {

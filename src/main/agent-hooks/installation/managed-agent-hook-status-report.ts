@@ -1,5 +1,8 @@
 import {
+  isAgentHookConsentProfile,
   isAgentHookInstallAllowed,
+  isLocalAgentStatusHooksEnabled,
+  readAgentHookPrompt,
   type AgentHookConsentGlobalSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type {
@@ -41,7 +44,10 @@ export function mergeManagedAgentHookReport(
   settings: HookReportSettings = null,
   consentActive?: boolean
 ): AgentHookInstallStatus[] {
-  const hooksEnabled = isAgentStatusHooksEnabled(settings)
+  const hooksEnabled = isAgentHookConsentProfile(settings, consentActive)
+    ? isLocalAgentStatusHooksEnabled(settings, consentActive) ||
+      readAgentHookPrompt(settings) !== 'never'
+    : isAgentStatusHooksEnabled(settings)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   return live.map((status) => {
     if (status.state !== 'not_installed' || status.managedHooksPresent) {
