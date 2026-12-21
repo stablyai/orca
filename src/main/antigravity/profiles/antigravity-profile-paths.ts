@@ -291,25 +291,23 @@ export async function reserveAntigravityProfile(userDataDir: string, userHome: s
   const id = profileDirectoryIdentity
   const [parent, dir] = [await id(root), await fs.mkdtemp(join(root, '.login-'))]
   const [created, appDir] = [await id(dir), antigravityProfileAppDataDir(dir)]
-  const retired = `${dir}.discard-${created}`
   const check = async (path: string, cli?: string) => {
     await profileContext(userDataDir, userHome)
     const ok = (await id(root)) === parent && (await id(path)) === created
     const same = ok && (!cli || (await id(antigravityProfileAppDataDir(path))) === cli)
     return void (same || fail('Sign-in directory was replaced'))
   }
+  let cli: string | undefined
   try {
     await fs.mkdir(appDir, { mode: 0o700 })
-    const cli = await id(appDir)
+    cli = await id(appDir)
     const assertReserved = (path = dir) => check(path, cli)
     await assertReserved()
-    return { dir, assertReserved, retired }
+    return { dir, assertReserved, retired: `${dir}.discard-${created}` }
   } catch (error) {
-    const drop = () =>
-      check(retired).then(() => fs.rm(retired, { recursive: true, force: true, maxRetries: 3 }))
-    await check(dir)
-      .then(() => fs.rename(dir, retired).then(drop, () => check(dir).then(() => fs.rmdir(dir))))
-      .catch(() => {})
+    const drop = (path: string, app?: string) => check(dir, app).then(() => fs.rmdir(path))
+    await (cli ? drop(appDir, cli).catch(() => {}) : undefined)
+    await drop(dir).catch(() => {})
     throw error
   }
 }

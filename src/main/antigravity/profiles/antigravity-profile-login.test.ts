@@ -14,30 +14,38 @@ import * as profileLogin from './antigravity-profile-login'
 import type { ManagedAntigravityAccount as Account } from './antigravity-profile-login'
 
 const { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, writeFile } = fs
-const { readAntigravityCredentialFile: readRaw, createAntigravityFileCredentialBackend: backend } =
-  files
+const { readAntigravityCredentialFile: readRaw } = files
 const posixIt = it.skipIf(process.platform === 'win32')
 type Spec = { args: string[]; env: Record<string, string> }
 const spawn = vi.hoisted(() => vi.fn<(spec: Spec) => unknown>())
 vi.mock('@orca/process-host', () => ({ spawnProcess: spawn }))
-const supported = { status: 'supported', binaryPath: 'agy', supportsUnified: true }
-vi.mock('./agy-isolation-capability', () => ({
-  probeAgyIsolationCapability: async () => supported
-}))
+const cap = { status: 'supported', binaryPath: 'agy', supportsUnified: true }
+vi.mock('./agy-isolation-capability', () => ({ probeAgyIsolationCapability: async () => cap }))
 const fail = vi.hoisted(() => ({ discard: 0, held: 0, save: 0, archive: 0, temp: 0, mkdir: '' }))
 const locked = new Set<string>()
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof fs>()
+  const put = async (dir: string, moved?: string) => {
+    await (moved ? real.rename(dir, join(home, moved)) : undefined)
+    await real.mkdir(dir, { mode: 0o700 })
+    await real.writeFile(join(dir, 'keep'), 'existing')
+  }
+  const hit = (path: string) => path.endsWith(cli) && path.includes('.login-')
   return {
     ...real,
+    lstat: async (path: string, options?: Parameters<typeof real.lstat>[1]) => {
+      const info = await real.lstat(path, options)
+      if (fail.mkdir === 'child' && hit(path)) {
+        fail.mkdir = ''
+        await put(path, 'replaced-cli')
+      }
+      return info
+    },
     mkdir: async (path: string, options: Parameters<typeof real.mkdir>[1]) => {
-      if (fail.mkdir && path.endsWith(cli) && path.includes('.login-')) {
-        if (fail.mkdir === 'replace') {
-          const dir = dirname(path)
-          await real.rename(dir, join(home, 'replaced-login'))
-          await real.mkdir(dir, { mode: 0o700 })
-          await real.writeFile(join(dir, 'keep'), 'existing')
-        }
+      if (fail.mkdir === 'eexist' && hit(path)) {
+        await put(path)
+      } else if (fail.mkdir && fail.mkdir !== 'child' && hit(path)) {
+        await (fail.mkdir === 'replace' ? put(dirname(path), 'replaced-login') : undefined)
         throw Object.assign(new Error('no space'), { code: 'ENOSPC' })
       }
       return real.mkdir(path, options)
@@ -56,9 +64,7 @@ vi.mock('node:fs/promises', async (original) => {
         throw Object.assign(new Error('archive'), { code: 'EACCES' })
       }
       await real.link(source, target)
-      if (fail.archive && target.endsWith(token)) {
-        await displaced?.write('mutation')
-      }
+      await (fail.archive && target.endsWith(token) ? displaced?.write('mutation') : undefined)
     },
     rm: async (path: string, options: Parameters<typeof real.rm>[1]) => {
       if (fail.temp > 0 && path.endsWith('.tmp')) {
@@ -237,9 +243,7 @@ it.each([false, true])('waits for child exit on cancel (reauth %s)', async (reau
   expect(phase()).toBe('cancelled')
   expect(await readdir(profiles)).toEqual(row ? [row.id] : [])
   expect(saved).toHaveLength(row ? 1 : 0)
-  if (row) {
-    expect(await read(row.profileDir, cli, token)).toBe(oldGrant())
-  }
+  expect(row ? await read(row.profileDir, cli, token) : oldGrant()).toBe(oldGrant())
 })
 it.each(['failure', 'missing', 'subject', 'email', 'success'])(
   'reauth %s preserves private state and commits only a matching login',
@@ -293,10 +297,11 @@ function direct(
   run = profileLogin.runProfileLogin
 ) {
   const launch = { command: 'agy', env: { HOME: home, USERPROFILE: home } }
+  const signal = new AbortController().signal
   return run(
     opts,
     launch,
-    new AbortController().signal,
+    signal,
     (_, __, dir) => login(dir),
     () => {}
   )
@@ -356,15 +361,9 @@ it.each(['token', 'marker', 'removal', 'revision'])(
     const row = await add()
     const path = join(row.profileDir, cli, token)
     const pending = await begin(row)
-    if (change === 'token') {
-      await writeFile(path, credential('one', email, 'newer'))
-    }
-    if (change === 'marker') {
-      await writeFile(`${path}-unified-session`, '')
-    }
-    if (change === 'revision' || change === 'removal') {
-      saved = change === 'revision' ? [{ ...row, updatedAt: 10 }] : []
-    }
+    await (change === 'token' ? writeFile(path, credential('one', email, 'newer')) : undefined)
+    await (change === 'marker' ? writeFile(`${path}-unified-session`, '') : undefined)
+    saved = change === 'revision' ? [{ ...row, updatedAt: 10 }] : change === 'removal' ? [] : saved
     const before = await readFile(path, 'utf8')
     expect(await finish(pending)).toBe('failed')
     expect(await readFile(path, 'utf8')).toBe(before)
@@ -527,10 +526,18 @@ it('cleans up failed reservation setup and leaves replaced directories untouched
   fail.mkdir = 'enospc'
   await expect(reserve()).rejects.toMatchObject({ code: 'ENOSPC' })
   expect(await readdir(profiles)).toEqual([])
-  fail.mkdir = 'replace'
-  await expect(reserve()).rejects.toMatchObject({ code: 'ENOSPC' })
-  const [kept] = await readdir(profiles)
-  expect(await read(profiles, kept, 'keep')).toBe('existing')
+  for (const [mode, err, parts] of [
+    ['replace', { code: 'ENOSPC' }, ['keep']],
+    ['eexist', { code: 'EEXIST' }, [cli, 'keep']],
+    ['child', { message: /replaced/ }, [cli, 'keep']]
+  ] as const) {
+    fail.mkdir = mode
+    await expect(reserve()).rejects.toMatchObject(err)
+    const entries = await readdir(profiles)
+    expect(entries).toEqual([expect.stringMatching(/^\.login-(?!.*\.discard-)/)])
+    expect(await read(profiles, entries[0], ...parts)).toBe('existing')
+    await rm(join(profiles, entries[0]), { recursive: true, force: true })
+  }
   fail.mkdir = ''
   const pending = await begin()
   await rename(pending.dir, join(home, 'moved'))
@@ -556,7 +563,7 @@ posixIt.each(['missing', 'empty', 'populated'] as const)(
     await expect(write).rejects.toThrow('changed during selection')
     spy.mockRestore()
     expect(await readFile(path, 'utf8').catch(() => null)).toBeNull()
-    const recovered = await backend(path).read()
+    const recovered = await files.createAntigravityFileCredentialBackend(path).read()
     const actual = await readFile(path, 'utf8').catch(() => null)
     expect([recovered?.contents ?? null, actual]).toEqual([expected, initial])
     expect(await readdir(join(dir, '.orca-credential-switch'))).toEqual([])
@@ -577,6 +584,6 @@ posixIt('retries temp unlink after link and never reports a 2-link commit as suc
   expect(await finish(await begin(saved[0]))).toBe('failed')
   expect(fail.temp).toBeLessThanOrEqual(7)
   fail.temp = 0
-  const recovered = await backend(path).read()
+  const recovered = await files.createAntigravityFileCredentialBackend(path).read()
   expect([recovered?.contents, (await stat(path)).nlink]).toEqual([credential(), 1])
 })
