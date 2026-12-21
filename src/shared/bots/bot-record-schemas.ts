@@ -25,9 +25,13 @@ import { LarkRegionSchema } from '../connector-bot-lark-contract'
 export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
 
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
-export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((agent) =>
-  agent === 'antigravity' ? [] : agent === 'pi' ? [agent, 'antigravity' as const] : [agent]
-)
+export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((agent) => {
+  // Unharnessed runs commands without approval. Require an explicit or saved choice.
+  if (agent === 'unharnessed') {
+    return []
+  }
+  return agent === 'antigravity' ? [] : agent === 'pi' ? [agent, 'antigravity' as const] : [agent]
+})
 
 export const BOT_NAME_MAX_LENGTH = 64
 export const BOT_HANDED_PAIRED_WORKSPACES_MAX = 50
