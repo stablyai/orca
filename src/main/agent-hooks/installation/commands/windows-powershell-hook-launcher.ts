@@ -103,7 +103,11 @@ const POWERSHELL_HOME_BRANCH =
   /^(?:\$homePath\s*=\s*\$env:HOME\s+-replace\s+'\^\/\(\[A-Za-z\]\)\/',\s*'\$1:\/';\s*\$scriptPath\s*=\s*Join-Path\s+\$homePath|\$scriptPath\s*=\s*Join-Path\s+\$env:USERPROFILE)\s+'\.orca\\agent-hooks\\([^'\\]+)';\s*if\s*\(\s*Test-Path\s+-LiteralPath\s+\$scriptPath\s+-PathType\s+Leaf\s*\)\s*\{\s*&\s*\$scriptPath;\s*exit\s+\$LASTEXITCODE\s*\}(.*)$/i
 
 export type PowerShellOwnershipDeps = {
-  isAllowedEnv: (key: string, value: string, options?: { runtimeHome?: boolean }) => boolean
+  isAllowedEnv: (
+    key: string,
+    value: string,
+    options?: { runtimeHome?: boolean; allowHistorical?: boolean }
+  ) => boolean
   scriptNames: ReadonlySet<string>
   agentName: string
   nativeExeSuffix: RegExp

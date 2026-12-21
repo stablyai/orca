@@ -54,7 +54,7 @@ export type PosixCommandParsers = {
   parseDirectShell: (
     command: string,
     ctx: PowerShellOwnershipDeps,
-    options?: { runtimeHome?: boolean; exactRawPath?: string }
+    options?: { runtimeHome?: boolean; exactRawPath?: string; allowHistorical?: boolean }
   ) => { env: ManagedHookEnvPair | null } | null
 }
 
@@ -127,7 +127,7 @@ function parseManagedPosixIfWrapper(
   command: string,
   ctx: PowerShellOwnershipDeps,
   parsers: PosixCommandParsers,
-  options: { runtimeHome?: boolean; exactRawPath?: string } = {}
+  options: { runtimeHome?: boolean; exactRawPath?: string; allowHistorical?: boolean } = {}
 ) {
   const trimmed = command.trim()
   if (!trimmed.startsWith('if ') || !trimmed.endsWith('; fi')) {
@@ -271,7 +271,9 @@ export function isManagedPosixWrapperCommand(
       isAllowedManagedHookReply(fb.reply, ctx, { allowHistorical: false, runtimeHome: true })
     )
   }
-  const parsedIf = parseManagedPosixIfWrapper(stripped.rest, ctx, parsers)
+  const parsedIf = parseManagedPosixIfWrapper(stripped.rest, ctx, parsers, {
+    allowHistorical: !stripped.hasPaneExit
+  })
   if (!parsedIf) {
     return false
   }
