@@ -28,7 +28,7 @@ import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { botItemWaitingCard } from './bot-item-waiting-card'
 
 type BotItemRowProps = {
-  /** The bot owning the row: its hover card answers Needs you questions as it, and looks up the card's PRs from its folder and host. */
+  /** The bot owning the row: its hover card answers as it and finds the card's PRs from its folder and host. */
   bot: Bot
   item: BotItem
   stale: boolean

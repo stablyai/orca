@@ -142,6 +142,16 @@ export function useBotRowCardKeyboard({
           event.stopPropagation()
           return
         }
+        // Chromium drops focus from a control that turns disabled or inert (a picked reply): keep it on the row.
+        if (
+          !to &&
+          event.target instanceof Element &&
+          event.target.matches(':disabled, [inert] *')
+        ) {
+          event.stopPropagation()
+          toRow({ preventScroll: true })
+          return
+        }
         // Focus left for elsewhere: the row's list hears it, as for a blur of the row itself.
         if (to) {
           root.onOpenChange(false)

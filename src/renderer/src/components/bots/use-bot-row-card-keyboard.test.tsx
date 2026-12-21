@@ -46,4 +46,19 @@ describe('useBotRowCardKeyboard', () => {
     expect(result.current.root.open).toBe(false)
     expect(document.activeElement).toBe(row)
   })
+
+  it('hands focus to the row when the focused control disables and the answer closes the card', () => {
+    const { result, row, chip } = clickedCard()
+    chip.blur()
+    chip.disabled = true
+    act(() =>
+      result.current.content.onBlur({
+        target: chip,
+        relatedTarget: null,
+        stopPropagation: () => {}
+      } as unknown as React.FocusEvent)
+    )
+    act(() => result.current.close())
+    expect(document.activeElement).toBe(row)
+  })
 })
