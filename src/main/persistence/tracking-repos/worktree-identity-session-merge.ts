@@ -3,6 +3,10 @@ import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
+import {
+  ownedEditorFileId,
+  parseOwnedEditorFileId
+} from '../../../shared/workspace-session/workspace-session-pane-ownership'
 import { editorFileKey } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { TabGroupLayoutNode } from '../../../shared/workspace-layout/tab-groups/tab-types'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -44,7 +48,7 @@ function normalizeMergedEditorFilePath(filePath: string): string {
     filePath.startsWith('\\\\') ||
     filePath.startsWith('//')
   ) {
-    return filePath.replace(/\\/g, '/').toLowerCase()
+    return filePath.replace(/\\/g, '/')
   }
   return filePath
 }
@@ -52,8 +56,9 @@ function normalizeMergedEditorFilePath(filePath: string): string {
 function mergeEditorFiles(
   kept: PersistedOpenFile[] = [],
   moved: PersistedOpenFile[] = []
-): PersistedOpenFile[] {
+): { merged: PersistedOpenFile[]; remappedFilePaths: Map<string, string> } {
   const files = new Map<string, PersistedOpenFile>()
+  const remappedFilePaths = new Map<string, string>()
   for (const file of [...kept, ...moved]) {
     const key = editorFileKey({
       filePath: normalizeMergedEditorFilePath(file.filePath),
@@ -63,11 +68,37 @@ function mergeEditorFiles(
     // A clean tab must not displace the only unsaved copy.
     if (!existing) {
       files.set(key, file)
-    } else if (existing.dirtyDraftContent === undefined && file.dirtyDraftContent !== undefined) {
-      files.set(key, { ...file, filePath: existing.filePath })
+    } else {
+      if (file.filePath !== existing.filePath) {
+        remappedFilePaths.set(file.filePath, existing.filePath)
+      }
+      if (existing.dirtyDraftContent === undefined && file.dirtyDraftContent !== undefined) {
+        files.set(key, { ...file, filePath: existing.filePath })
+      }
     }
   }
-  return [...files.values()]
+  return { merged: [...files.values()], remappedFilePaths }
+}
+
+function remapMergedFileId(
+  value: unknown,
+  remappedFilePaths: ReadonlyMap<string, string>
+): unknown {
+  if (typeof value !== 'string' || remappedFilePaths.size === 0) {
+    return value
+  }
+  const direct = remappedFilePaths.get(value)
+  if (direct !== undefined) {
+    return direct
+  }
+  const parsed = parseOwnedEditorFileId(value)
+  if (!parsed) {
+    return value
+  }
+  const remapped = remappedFilePaths.get(parsed.filePath)
+  return remapped !== undefined
+    ? ownedEditorFileId(remapped, parsed.worktreeId, parsed.runtimeKey)
+    : value
 }
 
 /**
@@ -91,6 +122,7 @@ export function foldWorktreeSessionDestination(
   }
   const next: Record<string, unknown> = { ...session }
   const mergedLists: Record<string, unknown> = {}
+  let remappedEditorPaths: ReadonlyMap<string, string> = new Map()
   for (const field of LIST_FIELDS) {
     const record = view[field]
     if (!record || !(newWorktreeId in record)) {
@@ -99,7 +131,12 @@ export function foldWorktreeSessionDestination(
     }
     let merged: unknown[]
     if (field === 'openFilesByWorktree') {
-      merged = mergeEditorFiles(session[field]?.[newWorktreeId], session[field]?.[oldWorktreeId])
+      const result = mergeEditorFiles(
+        session[field]?.[newWorktreeId],
+        session[field]?.[oldWorktreeId]
+      )
+      merged = result.merged
+      remappedEditorPaths = result.remappedFilePaths
     } else {
       const kept: unknown[] = Array.isArray(record[newWorktreeId]) ? record[newWorktreeId] : []
       const keptIds = idsOf(kept)
@@ -118,11 +155,28 @@ export function foldWorktreeSessionDestination(
     LIST_FIELDS.some((field) => idsOf(mergedLists[field]).has(activeTab))
   for (const field of VALUE_FIELDS) {
     const record = view[field]
-    if (!record || !(newWorktreeId in record)) {
+    if (!record) {
+      continue
+    }
+    if (!(newWorktreeId in record)) {
+      if (
+        field === 'activeFileIdByWorktree' &&
+        oldWorktreeId in record &&
+        remappedEditorPaths.size > 0
+      ) {
+        const remapped = remapMergedFileId(record[oldWorktreeId], remappedEditorPaths)
+        if (remapped !== record[oldWorktreeId]) {
+          next[field] = { ...record, [oldWorktreeId]: remapped }
+        }
+      }
       continue
     }
     const { [newWorktreeId]: kept, ...rest } = record
-    const value = keepDestination || !(oldWorktreeId in record) ? kept : record[oldWorktreeId]
+    const rawValue = keepDestination || !(oldWorktreeId in record) ? kept : record[oldWorktreeId]
+    const value =
+      field === 'activeFileIdByWorktree'
+        ? remapMergedFileId(rawValue, remappedEditorPaths)
+        : rawValue
     next[field] = { ...rest, [oldWorktreeId]: value }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a shallow copy of a session with only worktree-keyed record fields re-keyed.

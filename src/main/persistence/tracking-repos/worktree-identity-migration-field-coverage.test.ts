@@ -52,15 +52,27 @@ describe('migrateWorktreeIdentity worktree-reference coverage', () => {
     })
     const state = persistedState({
       ...getDefaultWorkspaceSession(),
+      activeFileIdByWorktree: {
+        [newId]: null,
+        [oldId]: 'C:\\work\\app\\shared.ts'
+      },
       openFilesByWorktree: {
         [newId]: [
           { ...file(newId, 'main.ts'), dirtyDraftContent: '' },
           file(newId, 'main.ts'),
-          file(newId, 'shared.ts')
+          file(newId, 'shared.ts'),
+          {
+            ...file(newId, 'A.ts', '\\\\wsl.localhost\\Ubuntu\\home\\me\\app\\A.ts'),
+            dirtyDraftContent: 'upper'
+          },
+          {
+            ...file(newId, 'a.ts', '\\\\wsl.localhost\\Ubuntu\\home\\me\\app\\a.ts'),
+            dirtyDraftContent: 'lower'
+          }
         ],
         [oldId]: [
           {
-            ...file(oldId, 'shared.ts', 'c:\\work\\app\\shared.ts'),
+            ...file(oldId, 'shared.ts', 'C:\\work\\app\\shared.ts'),
             dirtyDraftContent: 'edited'
           },
           { ...file(oldId, 'notes.ts', 'C:\\work\\app\\notes.ts'), dirtyDraftContent: 'unsaved' }
@@ -69,10 +81,21 @@ describe('migrateWorktreeIdentity worktree-reference coverage', () => {
     })
 
     migrateWorktreeIdentity(state, oldId, newId, true)
+    expect(state.workspaceSession.activeFileIdByWorktree).toEqual({
+      [newId]: 'C:/work/app/shared.ts'
+    })
     expect(state.workspaceSession.openFilesByWorktree).toEqual({
       [newId]: [
         { ...file(newId, 'main.ts'), dirtyDraftContent: '' },
         { ...file(newId, 'shared.ts'), dirtyDraftContent: 'edited' },
+        {
+          ...file(newId, 'A.ts', '\\\\wsl.localhost\\Ubuntu\\home\\me\\app\\A.ts'),
+          dirtyDraftContent: 'upper'
+        },
+        {
+          ...file(newId, 'a.ts', '\\\\wsl.localhost\\Ubuntu\\home\\me\\app\\a.ts'),
+          dirtyDraftContent: 'lower'
+        },
         { ...file(newId, 'notes.ts', 'C:\\work\\app\\notes.ts'), dirtyDraftContent: 'unsaved' }
       ]
     })
