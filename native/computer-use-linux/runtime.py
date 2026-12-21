@@ -3384,10 +3384,10 @@ def wayland_remote_desktop_sender(required_devices, require_caps=None, deadline=
 def ei_hotkey(sender, raw, redirect_hint="use paste_text for text entry on non-US layouts", window=None, before_key=None):
     modifiers, key_code = evdev_hotkey_sequence(raw)
     sender.ensure_us_layout(evdev_hotkey_layout_checks(raw), redirect_hint=redirect_hint)
-    if window is not None and not has_state(window, Atspi.StateType.ACTIVE):
-        raise RuntimeError("window_not_focused: the target window lost focus before the key was sent; nothing was sent")
     if before_key is not None:
         before_key()
+    if window is not None and not has_state(window, Atspi.StateType.ACTIVE):
+        raise RuntimeError("window_not_focused: the target window lost focus before the key was sent; nothing was sent")
     pressed = []
     try:
         for mod in modifiers:
@@ -3579,7 +3579,7 @@ def paste_text(value, send_hotkey=None, abort_on_mismatch=False):
         write_clipboard(text)
         wrote = True
         observed = read_clipboard()
-        if observed in (text, text + "\n"):
+        if observed == text:
             written = observed
         elif abort_on_mismatch:
             raise RuntimeError(
@@ -3600,7 +3600,7 @@ def paste_text(value, send_hotkey=None, abort_on_mismatch=False):
 
 
 def read_clipboard():
-    for command in (["wl-paste"], ["xclip", "-selection", "clipboard", "-o"], ["xsel", "--clipboard", "--output"]):
+    for command in (["wl-paste", "--no-newline"], ["xclip", "-selection", "clipboard", "-o"], ["xsel", "--clipboard", "--output"]):
         if shutil.which(command[0]):
             try:
                 result = subprocess.run(
@@ -3878,7 +3878,7 @@ def run_operation(operation):
                     require_post_consent_focus(window, "paste-text")
 
                     def verify_paste_clipboard():
-                        if read_clipboard() not in (text, text + "\n"):
+                        if read_clipboard() != text:
                             raise RuntimeError(
                                 "clipboard_changed: the clipboard no longer holds the requested text, so paste was aborted; retry"
                             )

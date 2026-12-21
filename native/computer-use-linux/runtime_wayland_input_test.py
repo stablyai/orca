@@ -596,13 +596,13 @@ class WaylandRemoteDesktopTest(unittest.TestCase):
         def fake_write(val):
             clipboard["value"] = val
 
-        # Normal paste restores previous value when clipboard still holds pasted text (even with wl-paste trailing newline).
-        wl_clipboard = {"value": "before"}
-        with mock.patch.object(runtime, "read_clipboard", side_effect=lambda: wl_clipboard["value"] + "\n"), \
-             mock.patch.object(runtime, "write_clipboard", side_effect=lambda val: wl_clipboard.__setitem__("value", val)), \
+        # Normal paste restores exact previous value without adding a trailing newline.
+        clipboard["value"] = "before"
+        with mock.patch.object(runtime, "read_clipboard", side_effect=fake_read), \
+             mock.patch.object(runtime, "write_clipboard", side_effect=fake_write), \
              mock.patch.object(runtime.time, "sleep"):
             runtime.paste_text("pasted", send_hotkey=lambda _spec: None)
-        self.assertEqual(wl_clipboard["value"], "before\n")
+        self.assertEqual(clipboard["value"], "before")
 
         # User copying new content during send_hotkey must survive cleanup.
         clipboard["value"] = "before"
@@ -961,21 +961,42 @@ class WaylandRemoteDesktopTest(unittest.TestCase):
 
     def test_clipboard_preserves_crlf_and_cr_line_endings(self):
         sent = []
-        raw_result = types.SimpleNamespace(returncode=0, stdout=b"a\r\nb\rc\n")
+        raw_result = types.SimpleNamespace(returncode=0, stdout=b"a\r\nb\rc")
         with mock.patch.object(runtime.shutil, "which", side_effect=lambda cmd: f"/usr/bin/{cmd}" if cmd in ("wl-paste", "wl-copy") else None), \
              mock.patch.object(runtime.subprocess, "run", side_effect=lambda cmd, **kw: (sent.append((cmd, kw.get("input"))), raw_result)[1]):
-            self.assertEqual(runtime.read_clipboard(), "a\r\nb\rc\n")
+            self.assertEqual(runtime.read_clipboard(), "a\r\nb\rc")
             runtime.write_clipboard("a\r\nb\rc")
+        self.assertEqual(sent[0][0], ["wl-paste", "--no-newline"])
         self.assertEqual(sent[1], (["wl-copy"], b"a\r\nb\rc"))
 
-        # Verify CRLF text passes Wayland abort_on_mismatch and sends ctrl+v cleanly.
+        # Verify CRLF text passes exact Wayland abort_on_mismatch comparison and sends ctrl+v cleanly.
         clipboard = {"value": "before"}
         pasted = []
-        with mock.patch.object(runtime, "read_clipboard", side_effect=lambda: clipboard["value"] + "\n"), \
+        with mock.patch.object(runtime, "read_clipboard", side_effect=lambda: clipboard["value"]), \
              mock.patch.object(runtime, "write_clipboard", side_effect=lambda val: clipboard.__setitem__("value", val)), \
              mock.patch.object(runtime.time, "sleep"):
             runtime.paste_text("a\r\nb", send_hotkey=pasted.append, abort_on_mismatch=True)
         self.assertEqual(pasted, ["ctrl+v"])
+        self.assertEqual(clipboard["value"], "before")
+
+    def test_ei_hotkey_rechecks_focus_after_before_key_hook(self):
+        fake_window = object()
+        active = {"value": True}
+
+        class ReadySender:
+            def ensure_us_layout(self, _checks, **_kwargs):
+                return ("dev", 0, 1)
+
+            def send_key(self, *_args):
+                raise AssertionError("must not emit key after focus dropped during before_key")
+
+        def lose_focus():
+            active["value"] = False
+
+        with mock.patch.object(runtime, "has_state", side_effect=lambda *_: active["value"]):
+            with self.assertRaises(RuntimeError) as ctx:
+                runtime.ei_hotkey(ReadySender(), "ctrl+v", window=fake_window, before_key=lose_focus)
+        self.assertIn("window_not_focused:", str(ctx.exception))
 
     def test_paste_text_rechecks_clipboard_after_layout_sync_and_requires_reader(self):
         fake_window = object()
