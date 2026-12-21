@@ -7,6 +7,8 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync
 } from 'node:fs'
@@ -619,5 +621,121 @@ it.skipIf(process.platform === 'linux')(
     const { data, staged } = unifiedHost()
     writeFileSync(join(data, 'antigravity-oauth-token-unified-session'), '')
     expect(await staged({})).toEqual(['antigravity-oauth-token-unified'])
+  }
+)
+
+const MARKER_TEST_NOW = Date.UTC(2026, 0, 15, 12, 0, 0)
+
+async function seedMarkerDiscovery(host: ReturnType<typeof fakeHost>, seedStaleTarget = false) {
+  const folder = await agyDiscoveryFolder(host.root)
+  const targetMarker = join(
+    folder.path,
+    'agy-home',
+    'antigravity-cli',
+    'cache',
+    'antigravity-keyring-unavailable'
+  )
+  if (seedStaleTarget) {
+    mkdirSync(dirname(targetMarker), { recursive: true })
+    writeFileSync(targetMarker, 'stale')
+  }
+  return { folder, targetMarker }
+}
+
+it('copies only active regular keyring-fallback markers with preserved timestamps and clears stale destinations', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(MARKER_TEST_NOW)
+  try {
+    const host = fakeHost()
+    const sourceCache = join(host.home, 'antigravity-cli', 'cache')
+    const sourceMarker = join(sourceCache, 'antigravity-keyring-unavailable')
+    mkdirSync(sourceCache, { recursive: true })
+
+    // Valid fresh regular marker is copied with its original mtime intact.
+    const freshTime = new Date(MARKER_TEST_NOW - 5 * 60_000)
+    writeFileSync(sourceMarker, freshTime.toISOString())
+    utimesSync(sourceMarker, freshTime, freshTime)
+    const fresh = await seedMarkerDiscovery(host)
+    await agyDiscoveryHomeArgs(fresh.folder.path, host.home, { env: host.env })
+    expect(existsSync(fresh.targetMarker)).toBe(true)
+    expect(Math.trunc(statSync(fresh.targetMarker).mtimeMs / 1000)).toBe(
+      Math.trunc(freshTime.getTime() / 1000)
+    )
+
+    // Future-dated marker (beyond skew) must not be copied and clears any stale destination marker.
+    const futureTime = new Date(MARKER_TEST_NOW + 60_000)
+    utimesSync(sourceMarker, futureTime, futureTime)
+    const future = await seedMarkerDiscovery(host, true)
+    await agyDiscoveryHomeArgs(future.folder.path, host.home, { env: host.env })
+    expect(existsSync(future.targetMarker)).toBe(false)
+
+    // Expired marker (>= 1h old) must not be copied and clears any stale destination marker.
+    const expiredTime = new Date(MARKER_TEST_NOW - 61 * 60_000)
+    utimesSync(sourceMarker, expiredTime, expiredTime)
+    const expired = await seedMarkerDiscovery(host, true)
+    await agyDiscoveryHomeArgs(expired.folder.path, host.home, { env: host.env })
+    expect(existsSync(expired.targetMarker)).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.skipIf(process.platform === 'win32')(
+  'never dereferences a symlinked fallback marker or follows a destination marker symlink',
+  async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(MARKER_TEST_NOW)
+    try {
+      const host = fakeHost()
+      const sourceCache = join(host.home, 'antigravity-cli', 'cache')
+      const sourceMarker = join(sourceCache, 'antigravity-keyring-unavailable')
+      mkdirSync(sourceCache, { recursive: true })
+      const outside = join(host.root, 'outside-marker')
+      const outsideTime = new Date(MARKER_TEST_NOW - 60_000)
+      writeFileSync(outside, 'outside-original')
+      utimesSync(outside, outsideTime, outsideTime)
+
+      // Source symlink must not be copied into the discovery home.
+      symlinkSync(outside, sourceMarker)
+      const fromLink = await seedMarkerDiscovery(host, true)
+      await agyDiscoveryHomeArgs(fromLink.folder.path, host.home, { env: host.env })
+      expect(existsSync(fromLink.targetMarker)).toBe(false)
+
+      // Valid source replacing a destination symlink must not overwrite the symlink's target.
+      rmSync(sourceMarker)
+      const freshTime = new Date(MARKER_TEST_NOW - 5 * 60_000)
+      writeFileSync(sourceMarker, 'fresh-marker')
+      utimesSync(sourceMarker, freshTime, freshTime)
+      const toLink = await seedMarkerDiscovery(host)
+      mkdirSync(dirname(toLink.targetMarker), { recursive: true })
+      symlinkSync(outside, toLink.targetMarker)
+      await agyDiscoveryHomeArgs(toLink.folder.path, host.home, { env: host.env })
+      expect(readFileSync(outside, 'utf8')).toBe('outside-original')
+      expect(readFileSync(toLink.targetMarker, 'utf8')).toBe('fresh-marker')
+
+      // A symlinked destination cache directory must never be written into or deleted from.
+      const outsideCache = join(host.root, 'outside-cache')
+      mkdirSync(outsideCache, { recursive: true })
+      const outsideCachedMarker = join(outsideCache, 'antigravity-keyring-unavailable')
+      writeFileSync(outsideCachedMarker, 'keep-me')
+      const redirectedPublish = await seedMarkerDiscovery(host)
+      mkdirSync(dirname(dirname(redirectedPublish.targetMarker)), { recursive: true })
+      symlinkSync(outsideCache, dirname(redirectedPublish.targetMarker))
+      await expect(
+        agyDiscoveryHomeArgs(redirectedPublish.folder.path, host.home, { env: host.env })
+      ).rejects.toThrow(/symlink/i)
+      expect(readFileSync(outsideCachedMarker, 'utf8')).toBe('keep-me')
+
+      rmSync(sourceMarker)
+      const redirectedCleanup = await seedMarkerDiscovery(host)
+      mkdirSync(dirname(dirname(redirectedCleanup.targetMarker)), { recursive: true })
+      symlinkSync(outsideCache, dirname(redirectedCleanup.targetMarker))
+      await expect(
+        agyDiscoveryHomeArgs(redirectedCleanup.folder.path, host.home, { env: host.env })
+      ).rejects.toThrow(/symlink/i)
+      expect(readFileSync(outsideCachedMarker, 'utf8')).toBe('keep-me')
+    } finally {
+      vi.useRealTimers()
+    }
   }
 )

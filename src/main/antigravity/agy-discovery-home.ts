@@ -1,6 +1,19 @@
-import { chmod, copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { constants } from 'node:fs'
+import {
+  chmod,
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  rename,
+  rm,
+  stat,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { copyPath } from '../../shared/copy-path'
 import {
   fileTooLargeError,
   openLocalRegularFile,
@@ -23,6 +36,7 @@ import {
   antigravityUsesFileStoreAsync,
   reconcileAbandonedAntigravityCredentialSwitch
 } from './native-file-credentials'
+import { isKeyringFallbackActiveAt } from './native-credential-backend'
 import {
   ANTIGRAVITY_UNIFIED_SESSION_FILE,
   antigravityTokenFileForSlot,
@@ -70,6 +84,97 @@ function isMissing(error: unknown): boolean {
 function ignoreMissing(error: unknown): void {
   if (!isMissing(error)) {
     throw error
+  }
+}
+
+const KEYRING_FALLBACK_MARKER_MAX_BYTES = 4096
+
+function isNoFollowRejection(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ELOOP'
+}
+
+async function ensureTrustedCacheDir(cacheDir: string, create: boolean): Promise<boolean> {
+  const listed = await lstat(cacheDir).catch((error: unknown) => {
+    ignoreMissing(error)
+    return null
+  })
+  if (listed) {
+    if (!listed.isDirectory()) {
+      throw new Error('Antigravity discovery cache directory must not be a symlink.')
+    }
+    return true
+  }
+  if (!create) {
+    return false
+  }
+  await mkdir(cacheDir, { recursive: true, mode: 0o700 })
+  const created = await lstat(cacheDir)
+  if (!created.isDirectory()) {
+    throw new Error('Antigravity discovery cache directory must not be a symlink.')
+  }
+  return true
+}
+
+async function copyKeyringFallbackMarker(source: string, destination: string): Promise<void> {
+  const cacheDir = dirname(destination)
+  const listed = await lstat(source, { bigint: true }).catch((error: unknown) => {
+    ignoreMissing(error)
+    return null
+  })
+  if (!listed?.isFile() || !isKeyringFallbackActiveAt(Number(listed.mtimeMs))) {
+    if (await ensureTrustedCacheDir(cacheDir, false)) {
+      await rm(destination, { force: true })
+    }
+    return
+  }
+  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+  const handle = await open(source, flags).catch((error: unknown) => {
+    if (isMissing(error) || isNoFollowRejection(error)) {
+      return null
+    }
+    throw error
+  })
+  if (!handle) {
+    if (await ensureTrustedCacheDir(cacheDir, false)) {
+      await rm(destination, { force: true })
+    }
+    return
+  }
+  let tmpPath: string | null = null
+  try {
+    const opened = await handle.stat({ bigint: true })
+    const sameFile = opened.dev === listed.dev && opened.ino === listed.ino
+    const mtimeMs = Number(opened.mtimeMs)
+    if (!opened.isFile() || !sameFile || !isKeyringFallbackActiveAt(mtimeMs)) {
+      if (await ensureTrustedCacheDir(cacheDir, false)) {
+        await rm(destination, { force: true })
+      }
+      return
+    }
+    const content = await readLocalFileBounded(
+      handle,
+      KEYRING_FALLBACK_MARKER_MAX_BYTES,
+      Number(opened.size)
+    )
+    await ensureTrustedCacheDir(cacheDir, true)
+    const writeFlags =
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0)
+    const candidate = `${destination}.${process.pid}-${randomUUID()}.tmp`
+    const tmpHandle = await open(candidate, writeFlags, 0o600)
+    tmpPath = candidate
+    try {
+      await tmpHandle.writeFile(content)
+      await tmpHandle.utimes(new Date(Number(opened.atimeMs)), new Date(mtimeMs))
+    } finally {
+      await tmpHandle.close().catch(() => undefined)
+    }
+    await rename(tmpPath, destination)
+    tmpPath = null
+  } finally {
+    await handle.close().catch(() => undefined)
+    if (tmpPath) {
+      await rm(tmpPath, { force: true }).catch(() => undefined)
+    }
   }
 }
 
@@ -196,10 +301,7 @@ export async function agyDiscoveryHomeArgs(
     }
     // agy uses the age of its keyring-timeout marker to decide which credential store to read.
     const marker = join('cache', 'antigravity-keyring-unavailable')
-    await copyPath(join(from, marker), join(target, marker), {
-      preserveTimestamps: true,
-      dereference: true
-    }).catch(ignoreMissing)
+    await copyKeyringFallbackMarker(join(from, marker), join(target, marker))
   }
   return ['--gemini-dir', home, '--app-data-dir', appData]
 }

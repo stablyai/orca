@@ -144,7 +144,7 @@ async function resolveAgyCollection(signal?: AbortSignal): Promise<string | null
   }
   if (locked.value.includes('<true>')) {
     throw new Error(
-      'Your Linux keyring is locked, so Orca cannot read or switch the Antigravity account. Unlock the keyring (for example in Passwords and Keys) and try again.'
+      'Your Linux keyring is locked, so Orca cannot read or switch the Antigravity account. Unlock the keyring (for example in Passwords and Keys) and try again. On a headless server that uses file-based Antigravity credentials, set AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 for both the Orca service and every shell that runs agy.'
     )
   }
   if (!locked.value.includes('<false>')) {
