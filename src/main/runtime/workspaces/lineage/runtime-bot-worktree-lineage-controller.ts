@@ -104,21 +104,25 @@ function resolveVisibleOriginChatSessionId(
     if (pendingPaneKey === null) {
       const sessions = chatClearChainSessionIds(current, seen.size === 1 ? sessionId : undefined)
       const panes = sessions.map(chatPaneKey)
-      // A structured worker stays under its parent even when it starts a nested dispatch.
-      if (
-        isStarter(sessions, panes) &&
-        !db.hasRecordedStructuredWorkerSession(current, structuredWorkerProcessIncarnation(current))
-      ) {
-        return current
-      }
+      // Later assignments do not change which chat started a structured worker.
       row = db.db
-        .prepare(
-          `SELECT creator_orca_session_id, creator_pane_key FROM dispatch_contexts
+        .prepare(`SELECT creator_orca_session_id, creator_pane_key FROM dispatch_contexts
+           WHERE assignee_orca_session_id = ? AND process_incarnation = ?
+           ORDER BY rowid LIMIT 1`)
+        .get(current, structuredWorkerProcessIncarnation(current))
+      if (!row) {
+        if (isStarter(sessions, panes)) {
+          return current
+        }
+        row = db.db
+          .prepare(
+            `SELECT creator_orca_session_id, creator_pane_key FROM dispatch_contexts
            WHERE assignee_orca_session_id IN (SELECT value FROM json_each(?1))
               OR assignee_pane_key IN (SELECT value FROM json_each(?2))
            ORDER BY rowid DESC LIMIT 1`
-        )
-        .get(JSON.stringify(sessions), JSON.stringify(panes))
+          )
+          .get(JSON.stringify(sessions), JSON.stringify(panes))
+      }
       if (!row || typeof row !== 'object') {
         return current
       }

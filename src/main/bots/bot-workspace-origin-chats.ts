@@ -62,14 +62,16 @@ export function readLocalWorkspaceOriginChats(
 export function createVisibleOriginChatResolver(
   shownChats: readonly { chatId: string }[],
   hiddenWorkerChats: readonly { chatId: string }[],
-  placed: readonly { dispatch: { workerSessionId?: string }; chatId: string }[],
+  placed: readonly { dispatch: { workerSessionId?: string; reassigned?: true }; chatId: string }[],
   rootOf: (sessionId: string) => string
 ): (sessionId: string) => string | undefined {
   const available = new Set(shownChats.map((chat) => chat.chatId))
   const hidden = new Set(hiddenWorkerChats.map((chat) => chat.chatId))
   const creatorChatByWorker = new Map(
     placed.flatMap(({ dispatch, chatId }) =>
-      dispatch.workerSessionId ? [[rootOf(dispatch.workerSessionId), chatId] as const] : []
+      dispatch.workerSessionId && !dispatch.reassigned
+        ? [[rootOf(dispatch.workerSessionId), chatId] as const]
+        : []
     )
   )
   return (sessionId) => {
@@ -84,7 +86,7 @@ export function resolveVisibleWorkspaceOriginChats(
   rawOrigins: Readonly<Record<string, string>> | undefined,
   shownChats: readonly { chatId: string }[],
   hiddenWorkerChats: readonly { chatId: string }[],
-  placed: readonly { dispatch: { workerSessionId?: string }; chatId: string }[],
+  placed: readonly { dispatch: { workerSessionId?: string; reassigned?: true }; chatId: string }[],
   rootOf: (sessionId: string) => string
 ): Record<string, string> | undefined {
   if (!rawOrigins) {

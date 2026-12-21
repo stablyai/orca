@@ -99,6 +99,10 @@ export class BotDispatchPlacement {
 
   private place(link: DispatchCreatorLink, depth: number, chatId: string | null, next: Creators) {
     this.found.set(link.id, { dispatch: dispatchOf(link, chatId), depth })
+    // Reusing a worker does not transfer its nested dispatches to the later caller.
+    if (link.reassigned) {
+      return
+    }
     if (link.assigneeOrcaSessionId && !this.workerSessions.has(link.assigneeOrcaSessionId)) {
       this.workerSessions.set(link.assigneeOrcaSessionId, { chatId, depth: depth + 1 })
       next.orcaSessionIds.push(link.assigneeOrcaSessionId)
@@ -210,6 +214,7 @@ function dispatchOf(link: DispatchCreatorLink, chatId: string | null): BotChatTr
     ...(link.serverEnvironmentId ? { serverEnvironmentId: link.serverEnvironmentId } : {}),
     ...(link.workerHostEnvironmentId ? { hostEnvironmentId: link.workerHostEnvironmentId } : {}),
     ...(link.serverAgent ? { agent: link.serverAgent } : {}),
+    ...(link.reassigned ? { reassigned: true as const } : {}),
     ...(link.assigneeOrcaSessionId ? { workerSessionId: link.assigneeOrcaSessionId } : {})
   }
 }
