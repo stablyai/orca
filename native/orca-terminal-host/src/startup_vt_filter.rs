@@ -831,8 +831,8 @@ impl WindowsStartupWriteQueue {
     /// Computes a UTF-8-safe split index <= `WINDOWS_WRITE_SLICE_BYTES`, stepping back up to 3
     /// bytes when a boundary lands on a UTF-8 continuation byte so preemption never splits a
     /// multi-byte UTF-8 code point.
-    fn utf8_safe_split_len(data: &[u8]) -> usize {
-        let mut split = data.len().min(WINDOWS_WRITE_SLICE_BYTES);
+    fn utf8_safe_split_len(data: &[u8], limit: usize) -> usize {
+        let mut split = data.len().min(limit);
         if split < data.len() {
             let mut back = 0;
             while back < 3 && split > back && (data[split - back] & 0xC0) == 0x80 {
@@ -847,7 +847,7 @@ impl WindowsStartupWriteQueue {
 
     fn push_back_sliced(target: &mut VecDeque<Vec<u8>>, mut data: &[u8]) {
         while !data.is_empty() {
-            let split = Self::utf8_safe_split_len(data);
+            let split = Self::utf8_safe_split_len(data, WINDOWS_WRITE_SLICE_BYTES);
             target.push_back(data[..split].to_vec());
             data = &data[split..];
         }
@@ -856,7 +856,13 @@ impl WindowsStartupWriteQueue {
     fn push_back_sequenced(target: &mut VecDeque<SequencedChunk>, seq: u64, mut data: &[u8]) {
         let mut split_paste = split_conpty_paste(data);
         while !data.is_empty() {
-            let split = Self::utf8_safe_split_len(data);
+            // Keep a priority interrupt out of the closing marker when it crosses 8 KiB.
+            let limit = if split_paste {
+                WINDOWS_WRITE_SLICE_BYTES - PASTE_OPEN.len()
+            } else {
+                WINDOWS_WRITE_SLICE_BYTES
+            };
+            let split = Self::utf8_safe_split_len(data, limit);
             target.push_back(SequencedChunk {
                 seq,
                 bytes: data[..split].to_vec(),
@@ -1268,17 +1274,19 @@ mod tests {
             assert_eq!(queue.enqueue(data, now, 6, 0, 0, false), Err(()));
             assert_eq!(queue.next_action(now, 6), NextWriteAction::Idle);
             assert_eq!(queue.enqueue(data, now, size, 0, 0, false), Ok(true));
-            let end = size.min(8192);
-            assert_eq!(
-                queue.next_action(now, size),
-                NextWriteAction::WritePasteStart(data[..end].to_vec())
-            );
+            let NextWriteAction::WritePasteStart(first) = queue.next_action(now, size) else {
+                panic!("missing paste start");
+            };
+            let end = first.len();
+            assert!(end > 6 && end <= 8192);
+            assert_eq!(first, data[..end]);
             assert_eq!(queue.enqueue(b"\x03", now, size, 0, 1, true), Ok(false));
             assert_eq!(
                 queue.next_action(now, size),
                 NextWriteAction::Write(vec![3])
             );
             if end < size {
+                assert!(data[end..].ends_with(b"x\x1b[201~"));
                 assert_eq!(
                     queue.next_action(now, size),
                     NextWriteAction::Write(data[end..].to_vec())
