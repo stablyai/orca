@@ -119,7 +119,9 @@ export async function resolveMobilePairedRedirectTarget(
   if (match) {
     return match
   }
-  for (const entry of direct) {
+  for (const entry of direct.sort(
+    (a, b) => Number(b.hostId === origin.hostId) - Number(a.hostId === origin.hostId)
+  )) {
     if (!current()) {
       return null
     }
