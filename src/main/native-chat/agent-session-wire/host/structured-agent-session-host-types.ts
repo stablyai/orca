@@ -231,7 +231,7 @@ export type StructuredAgentSessionHostDeps = {
     isEnabled: () => boolean
     isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
-    isWorkspaceAsleep: (workspaceId: string, hostId?: ExecutionHostId) => boolean
+    isWorkspaceAsleep: (id: string, host?: ExecutionHostId, awake?: boolean) => boolean
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],
