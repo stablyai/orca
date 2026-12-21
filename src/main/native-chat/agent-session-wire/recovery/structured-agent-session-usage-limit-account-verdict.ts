@@ -29,7 +29,7 @@ export type UsageLimitAccountHold = {
 
 const GRACE_MS = 15_000
 const READING_WAIT_MS = 120_000
-const UNKNOWN_RESET_ASK_MS = 10 * 60_000
+const RECOVERY_POLL_MS = 10 * 60_000
 
 export function accountHoldVerdict({
   cut,
@@ -121,10 +121,19 @@ export function accountHoldVerdict({
       hold.unknownReset = false
     }
   }
-  // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
+  // A provider can restore quota on the original account before the advertised reset.
+  const earlyReset =
+    !movedCut &&
+    !relaunched &&
+    cut.turnEndedAt !== undefined &&
+    now < cut.resetsAt &&
+    reading != null &&
+    reading.updatedAt > cut.turnEndedAt &&
+    reading.updatedAt <= now &&
+    now - reading.updatedAt <= RECOVERY_POLL_MS
   const room =
     !relaunched &&
-    movedCut &&
+    (movedCut || earlyReset) &&
     reading &&
     fresh(cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) &&
     now - reading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
@@ -141,7 +150,7 @@ export function accountHoldVerdict({
     (hold.unknownReset && hold.spentSeenAt) || cut.resetsAt
   )
   const roomReleases = room !== undefined && !hold.unknownReset && (awaitingRoom || room < heldTo)
-  const releasedByRoom = roomReleases && awaitingRoom
+  const releasedByRoom = roomReleases && (awaitingRoom || earlyReset)
   const resetsAt = roomReleases ? room : heldTo
   let waitFrom = resetsAt + GRACE_MS
   if (!account && scope?.bootstrap && now >= waitFrom) {
@@ -179,18 +188,22 @@ export function isAccountHoldReady({
 }): boolean {
   if (hold.awaitingRoom || hold.unknownReset) {
     if (hold.unknownReset) {
-      scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
+      scope?.account?.refresh(RECOVERY_POLL_MS)
     }
     return false
   }
   const waitUntil = hold.resetsAt + (hold.releasedByRoom || movedFree ? 0 : GRACE_MS)
+  const refresh = scope?.account?.refresh ?? scope?.bootstrap
+  // Background windows stop polling. Leave imminent resets to the normal post-reset check.
+  if (now + READING_WAIT_MS < hold.resetsAt && now >= notBefore) {
+    refresh?.(RECOVERY_POLL_MS)
+  }
   if (now < Math.max(waitUntil, notBefore)) {
     return false
   }
   if (movedFree) {
     return true
   }
-  const refresh = scope?.account?.refresh ?? scope?.bootstrap
   if (
     hold.awaitingReading &&
     record &&

@@ -262,6 +262,23 @@ it('does not release a moved chat from room that predates its turn', async () =>
   expect(holds.ready('chat', cut, SWITCHED)).toBe(false)
 })
 
+it('only releases the original account early on a post-stop usage check with quota', async () => {
+  const cut = { ...CUT, resetsAt: ENDED + 5 * 3_600_000 }
+  const limits = reading({ usedPercent: 0, resetsAt: cut.resetsAt })
+  const holds = await attributed(HIT, limits)
+  const now = SWITCHED + 30_000
+  limits.updatedAt = ENDED
+  expect(holds.ready('chat', cut, now)).toBe(false)
+  limits.updatedAt = SWITCHED
+  limits.usageMetadata = { source: 'live-session' }
+  expect(holds.ready('chat', cut, now)).toBe(false)
+  limits.usageMetadata = {}
+  limits.weekly = { ...limits.session!, usedPercent: 100, windowMinutes: 10_080 }
+  expect(holds.ready('chat', cut, now)).toBe(false)
+  limits.weekly.usedPercent = 30
+  expect(holds.ready('chat', cut, now)).toBe(true)
+})
+
 it('leaves an unknown reset unknown when the chat never moved accounts', async () => {
   const holds = await attributed(HIT, reading({ usedPercent: 10, resetsAt: SWITCHED + 3_600_000 }))
   const cut = holds.withSwitchReset('chat', CUT)
