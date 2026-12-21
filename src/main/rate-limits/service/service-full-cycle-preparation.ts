@@ -1,12 +1,10 @@
 import { RateLimitServiceAntigravityAccounts } from './service-antigravity-accounts'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
-import type { GatedUsageProvider } from './service-types'
+import type { FullFetchOptions, GatedUsageProvider } from './service-types'
+import * as claudeFresh from './service-claude-freshness'
 import { buildFullCycleStartState, resolveZcodePlanCredential } from './full-cycle-start-state'
-import {
-  hasOpenCodeGoConfiguredCredential,
-  hasZcodeConfiguredCredential
-} from './provider-usage-gate'
+import * as gate from './provider-usage-gate'
 import * as fetchers from './service-full-cycle-fetchers'
 import { applyOpenCodeGoApiKeyErrorFallback } from './opencode-go-credential-fallback'
 import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
@@ -14,7 +12,7 @@ import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider
 export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceAntigravityAccounts {
   protected async prepareFetchAllCycle(
     signal: AbortSignal,
-    options?: { force?: boolean; explicit?: boolean; explicitTargetKey?: string }
+    options?: FullFetchOptions
   ): Promise<FetchAllCyclePrepared | null> {
     if (signal.aborted) {
       return null
@@ -24,23 +22,28 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const isBlocked = (p: GatedUsageProvider): boolean =>
       providerSignals[p].aborted || !this.isProviderUsageEnabled(p)
     const claudeDisabledAtStart = isBlocked('claude')
+    const claudeFreshSkipped = claudeFresh.isFreshClaudeFullCycle(
+      options,
+      this.state.claude,
+      this.lastClaudeCheckCompletedAt
+    )
     const opencodeGen0 = this.opencodeFetchGeneration
     const miniMaxGen0 = this.minimaxFetchGeneration
     const zcodeGen0 = this.zcodeFetchGeneration
     const claudeTarget = this.claudeFetchTarget
     const claudeGeneration = this.claudeFetchGeneration
-    const claudeAuthPreparation = claudeDisabledAtStart
+    const skipClaudePrep = claudeDisabledAtStart || claudeFreshSkipped
+    const claudeAuthPreparation = skipClaudePrep
       ? undefined
       : await this.claudeAuthPreparationResolver?.(claudeTarget)
     if (signal.aborted) {
       return null
     }
-    if (!claudeDisabledAtStart && !isBlocked('claude')) {
+    if (!skipClaudePrep && !isBlocked('claude')) {
       this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration, claudeTarget)
     }
     const claudeProvenance = claudeAuthPreparation?.provenance ?? 'system'
-    const codexTarget = this.codexFetchTarget
-    const codexGeneration = this.codexFetchGeneration
+    const { codexFetchTarget: codexTarget, codexFetchGeneration: codexGeneration } = this
     const codexDisabledBeforeProbe = isBlocked('codex')
     const codexHome = codexDisabledBeforeProbe
       ? { skip: true, homePath: null }
@@ -49,11 +52,11 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     if (signal.aborted) {
       return null
     }
-    const shouldSkipProbe = (provider: 'opencode-go' | 'zcode'): boolean =>
-      providerSignals[provider].aborted ||
+    const shouldSkipProbe = (p: 'opencode-go' | 'zcode'): boolean =>
+      providerSignals[p].aborted ||
       this.providerUsageGate.isConfiguredOnlyPreSkipped(
-        provider,
-        this.providerUsageGate.getPolicy(provider, this.usageViewers > 0),
+        p,
+        this.providerUsageGate.getPolicy(p, this.usageViewers > 0),
         force
       )
     const opencodeBlockedBeforeProbe = shouldSkipProbe('opencode-go')
@@ -76,40 +79,35 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     if (signal.aborted) {
       return null
     }
-    const generationChanged =
-      claudeGeneration !== this.claudeFetchGeneration ||
+    const claudeGenChanged = claudeGeneration !== this.claudeFetchGeneration
+    if (
+      claudeGenChanged ||
       codexGeneration !== this.codexFetchGeneration ||
       opencodeGen0 !== this.opencodeFetchGeneration ||
       miniMaxGen0 !== this.minimaxFetchGeneration ||
       zcodeGen0 !== this.zcodeFetchGeneration
-    if (generationChanged) {
-      const [q, k, o] = [this.fullFetchQueued, this.claudeTargetKey(), options]
-      const ok = (x?: typeof o | null) => Boolean(x?.explicit && (x.explicitTargetKey ?? k) === k)
-      const [force, explicit] = [Boolean(q?.force || o?.force), ok(q) || ok(o)]
-      this.fullFetchQueued = { force, explicit, ...(explicit && { explicitTargetKey: k }) }
+    ) {
+      this.fullFetchQueued = claudeFresh.requeueFullFetchOnGenerationChange(
+        this.fullFetchQueued,
+        options,
+        this.claudeTargetKey(),
+        claudeGenChanged
+      )
       return null
     }
-    const settleCredentialProbe = (
-      provider: 'opencode-go' | 'zcode',
-      skipped: boolean,
-      hasCredential: boolean
-    ): boolean =>
+    const settleProbe = (p: 'opencode-go' | 'zcode', skipped: boolean, hasCred: boolean): boolean =>
       !skipped &&
-      !isBlocked(provider) &&
-      this.providerUsageGate.settleConfiguredOnlySkip(
-        provider,
-        this.usageViewers > 0,
-        hasCredential
-      )
-    const opencodeMissingCredential = settleCredentialProbe(
+      !isBlocked(p) &&
+      this.providerUsageGate.settleConfiguredOnlySkip(p, this.usageViewers > 0, hasCred)
+    const opencodeMissingCredential = settleProbe(
       'opencode-go',
       opencodeBlockedBeforeProbe,
-      hasOpenCodeGoConfiguredCredential(openCodeGoConfig)
+      gate.hasOpenCodeGoConfiguredCredential(openCodeGoConfig)
     )
-    const zcodeMissingCredential = settleCredentialProbe(
+    const zcodeMissingCredential = settleProbe(
       'zcode',
       zcodeBlockedBeforeProbe,
-      hasZcodeConfiguredCredential(zcodePlanConfigResult)
+      gate.hasZcodeConfiguredCredential(zcodePlanConfigResult)
     )
     const claudeDisabled = claudeDisabledAtStart || isBlocked('claude')
     const codexDisabled = isBlocked('codex')
@@ -164,11 +162,22 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const miniMaxGeneration = this.minimaxFetchGeneration
     const zcodeGeneration = this.zcodeFetchGeneration
     const zcodePlanCredential = resolveZcodePlanCredential(zcodePlanConfigResult)
+    // Live display does not waive automated Retry-After or 5-min freshness gates.
+    const cp = claudeFresh.resolveFullCycleClaudePlan(
+      options,
+      this.claudeTargetKey(claudeTarget),
+      claudeDisabled,
+      this.isClaudeOAuthUsageEnabled(),
+      claudeFreshSkipped ||
+        claudeGeneration !== this.claudeFetchGeneration ||
+        (!force && this.shouldSkipAutomatedFetch('claude', previousState.claude))
+    )
+    const claudeFetchGated = cp.gated
     this.updateState(
       buildFullCycleStartState({
         previousState,
         ...siblingGates,
-        claude: claudeDisabled
+        claude: cp.keepStartState
           ? previousState.claude
           : this.claudeStateAtCycleStart(previousState.claude),
         codexDisabled,
@@ -188,16 +197,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     )
     const missingWslCodexHome =
       codexFetchGated || codexHomePath ? null : this.getMissingWslCodexHomeResult(codexTarget)
-    // Live display does not waive automated Retry-After gates.
-    const claudeFetchGated =
-      claudeDisabled ||
-      !this.isClaudeOAuthUsageEnabled() ||
-      claudeGeneration !== this.claudeFetchGeneration ||
-      (!options?.force && this.shouldSkipAutomatedFetch('claude', previousState.claude))
     // A Retry-After hold can expire during preparation, so pace the read from here.
     if (
       !claudeFetchGated &&
-      !options?.force &&
+      !force &&
       previousState.claude?.usageMetadata?.retryAtMs !== undefined
     ) {
       this.lastActiveFailureRetryAtByProvider.claude = Date.now()
@@ -217,11 +220,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     if (await this.credentialChangeWatcher.watchFullCycleHost(claudeWatch, codexWatch, signal)) {
       return null
     }
-    const tk = this.claudeTargetKey(claudeTarget)
-    const explicit = Boolean(options?.explicit && (options.explicitTargetKey ?? tk) === tk)
     const { resultsPromise, ...siblingResultPromises } = fetchers.startFullCycleProviderFetches({
       force,
-      explicit,
+      explicit: cp.explicit,
+      requestedAt: cp.requestedAt,
       previousState,
       ...siblingGates,
       cycleSignal: signal,
@@ -246,27 +248,23 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       openCodeGoApiKey: openCodeGoConfig.apiKey,
       openCodeGoCookie: openCodeGoConfig.sessionCookie,
       openCodeGoWorkspaceIdOverride: openCodeGoConfig.workspaceIdOverride,
-      onOpenCodeGoApiKeyResolved: (resolution) => {
-        // A credential change invalidates stale in-flight presence results.
+      onOpenCodeGoApiKeyResolved: (r) => {
         if (
-          opencodeGeneration !== this.opencodeFetchGeneration ||
-          providerSignals['opencode-go'].aborted
+          opencodeGeneration === this.opencodeFetchGeneration &&
+          !providerSignals['opencode-go'].aborted
         ) {
-          return
+          // An undecryptable or briefly unreadable saved key still counts, so the bar stays up.
+          this.openCodeGoApiKeyConfigured =
+            r.status === 'found' ||
+            openCodeGoConfig.apiKeyError !== null ||
+            openCodeGoConfig.apiKeyReadSkipped
         }
-        // An undecryptable or briefly unreadable saved key still counts, so the bar stays up.
-        this.openCodeGoApiKeyConfigured =
-          resolution.status === 'found' ||
-          openCodeGoConfig.apiKeyError !== null ||
-          openCodeGoConfig.apiKeyReadSkipped
       },
       fetchKimi: (kimiSignal) => this.fetchKimiWithResolvedHome(kimiSignal),
       miniMaxConfigResult,
       grokAuthReadResult,
       geminiCliOAuthEnabled: this.geminiCliOAuthEnabledResolver?.() ?? false,
-      onCursorAuthConfigured: (configured) => {
-        this.cursorAuthConfigured = configured
-      },
+      onCursorAuthConfigured: (configured) => void (this.cursorAuthConfigured = configured),
       zcodePlanConfigResult,
       zcodePlanCredential
     })

@@ -1,4 +1,5 @@
 import { RateLimitServiceCursorRefresh } from './service-cursor-refresh'
+import { canRequestUsageReading, type AutomaticReadingMark } from './service-claude-freshness'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import {
@@ -78,12 +79,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
 
   /** When an automatic read of each provider was last admitted, and which account's reading
    *  source the service held then; it counts only for that account. */
-  private readonly automaticReadingAt: Partial<
-    Record<
-      'claude' | 'codex',
-      { at: number; source: { home: string; provenance: string } | undefined }
-    >
-  > = {}
+  private readonly automaticReadingAt: Partial<Record<'claude' | 'codex', AutomaticReadingMark>> =
+    {}
 
   /** An automatic, non-forced read of one provider's selected account. It waits out Retry-After
    *  and the failure backoff the poller keeps; with `notWithinMs` it also waits while a reading
@@ -101,21 +98,19 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     if (this.isFetching || this.isRetryAfterActive(limits)) {
       return false
     }
-    if (limits?.status === 'error' && !this.failureRetryDue(provider, now)) {
-      return false
-    }
-    if (options.notWithinMs !== undefined) {
-      const checkedAt = limits?.status === 'ok' ? this.providerCheckedAt(provider, limits) : null
-      const admitted = this.automaticReadingAt[provider]
-      // After a switch, another account's read says nothing about this one.
-      const sameAccount = admitted?.source === this.usageReadingAccounts[provider]
-      const last = Math.max(
-        (sameAccount && admitted?.at) || Number.NEGATIVE_INFINITY,
-        checkedAt ?? Number.NEGATIVE_INFINITY
+    if (
+      !canRequestUsageReading(
+        provider,
+        limits,
+        now,
+        limits ? this.providerCheckedAt(provider, limits) : null,
+        this.failureRetryDue(provider, now),
+        this.automaticReadingAt[provider],
+        this.usageReadingAccounts[provider],
+        options.notWithinMs
       )
-      if (now - last < options.notWithinMs) {
-        return false
-      }
+    ) {
+      return false
     }
     this.automaticReadingAt[provider] = { at: now, source: this.usageReadingAccounts[provider] }
     // Starts the failure clock as the poller's own retries do.
@@ -318,11 +313,11 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     const nextTarget = normalizeClaudeAccountSelectionTarget(target)
     const targetChanged = !this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
     this.claudeFetchTarget = nextTarget
-    this.claudeFetchGeneration += 1
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
     this.providerUsageGate.clearSuspendedReading('claude')
     if (targetChanged) {
+      this.claudeFetchGeneration += 1
       // Outgoing target posts must not land on the incoming target during the switch.
       this.clearAccountObservationState('claude')
     }

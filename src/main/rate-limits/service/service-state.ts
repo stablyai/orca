@@ -35,9 +35,7 @@ import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
-
-type QueuedGated = false | { allowDisabled: boolean; explicit?: boolean; targetKey?: string }
-type FullQueued = { force: boolean; explicit?: boolean; explicitTargetKey?: string }
+import type { QueuedFullFetch, QueuedGatedFetch } from './service-claude-freshness'
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
@@ -107,11 +105,11 @@ export abstract class RateLimitServiceState {
   protected isFetching = false
   // A thrown cycle saves no reading to pace the next automatic refresh.
   protected fetchThrewAt = 0
-  protected fullFetchQueued: FullQueued | null = null
-  protected codexOnlyFetchQueued: QueuedGated = false
-  protected claudeOnlyFetchQueued: QueuedGated = false
+  protected fullFetchQueued: QueuedFullFetch | null = null
+  protected codexOnlyFetchQueued: QueuedGatedFetch = false
+  protected claudeOnlyFetchQueued: QueuedGatedFetch = false
   protected grokOnlyFetchQueued = false
-  protected kimiOnlyFetchQueued: QueuedGated = false
+  protected kimiOnlyFetchQueued: QueuedGatedFetch = false
   protected cursorOnlyFetchQueued = false
   protected copilotOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false
