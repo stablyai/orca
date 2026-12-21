@@ -94,6 +94,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   readCommands: NonNullable<SessionAdapter['readCommands']> = (sessionId) =>
     this.sessions.get(sessionId)?.skillReport?.read()
 
+  commandsPending = (id: string) => this.sessions.get(id)?.skillReport?.pending()
+  refreshCommands = async (id: string) => this.sessions.get(id)?.skillReport?.refresh()
+
   readonly atRestCommands: CodexStructuredSessionAdapterDeps['atRestCommands']
 
   renameProviderSession: NonNullable<SessionAdapter['renameProviderSession']> = (input) =>
@@ -161,7 +164,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     if (event.type === 'notification') {
       turnEnd.noteCodexTurnOpened(session, event.method, event.params)
       if (event.method === CODEX_SKILLS_CHANGED_METHOD) {
-        session.skillReport?.refresh(true)
+        session.skillReport?.invalidate()
       }
       cliFreshness.observeCodexNotificationModelNotFound(session, event.method, event.params)
     }

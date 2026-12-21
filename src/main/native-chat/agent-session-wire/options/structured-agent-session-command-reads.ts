@@ -1,3 +1,4 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import { AT_REST_COMMANDS_READ_BUDGET_MS } from './at-rest-command-catalog'
 
@@ -23,26 +24,25 @@ export function createStructuredAgentSessionCommandReads(
   /** One-shot menu readers do not receive later scan updates. */
   async function settled(sessionId: string, commandsOnRequest = false) {
     const { adapter, store } = deps()
+    const pending = adapter.commandsPending?.(sessionId)
+    if (
+      adapter.refreshCommands &&
+      (pending !== undefined || adapter.readCommands?.(sessionId) !== undefined)
+    ) {
+      const refresh = adapter.refreshCommands(sessionId)
+      if (!commandsOnRequest) {
+        await withTimeout(refresh, LIVE_COMMANDS_REFRESH_BUDGET_MS, undefined)
+      }
+    }
     const live = adapter.readCommands?.(sessionId)
     const record = store.getRecord(sessionId)
     if (live !== undefined || !record) {
-      if (live !== undefined && adapter.refreshCommands) {
-        if (commandsOnRequest) {
-          // Desktop subscribes to publish updates, so refresh without blocking the `/` menu.
-          void adapter.refreshCommands(sessionId)
-        } else {
-          let timer: ReturnType<typeof setTimeout> | undefined
-          await Promise.race([
-            adapter.refreshCommands(sessionId),
-            new Promise<void>((resolve) => {
-              timer = setTimeout(resolve, LIVE_COMMANDS_REFRESH_BUDGET_MS)
-            })
-          ])
-          clearTimeout(timer)
-        }
+      return {
+        commands: live,
+        ...(commandsOnRequest
+          ? { commandsPending: adapter.commandsPending?.(sessionId) ?? false }
+          : {})
       }
-      const commands = adapter.readCommands?.(sessionId) ?? live
-      return { commands, ...(commandsOnRequest ? { commandsPending: false } : {}) }
     }
     const commands = adapter.atRestCommands?.settled
       ? await adapter.atRestCommands.settled(
@@ -60,7 +60,9 @@ export function createStructuredAgentSessionCommandReads(
       commands: current ?? (snapshot ? snapshot.commands : commands),
       ...(commandsOnRequest
         ? {
-            commandsPending: current === undefined && (snapshot?.commandsPending ?? false)
+            commandsPending:
+              adapter.commandsPending?.(sessionId) ||
+              (current === undefined && (snapshot?.commandsPending ?? false))
           }
         : {})
     }
