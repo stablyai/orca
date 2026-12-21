@@ -55,6 +55,7 @@ export function demoteInheritedForegroundEntry(
     agent: foreground.agent,
     ...(foreground.agentEvidence ? { agentEvidence: foreground.agentEvidence } : {}),
     ...(preserveRoutingRevoked ? { routingRevoked: true } : {}),
+    ...(foreground.displaySuperseded ? { displaySuperseded: true as const } : {}),
     shellForeground: false
   }
 }
@@ -133,6 +134,7 @@ export function createVisibleForegroundSampler(deps: VisibleForegroundSamplerDep
         agent: foreground.agent,
         agentEvidence: foreground.agentEvidence,
         routingRevoked: true,
+        ...(foreground.displaySuperseded ? { displaySuperseded: true as const } : {}),
         shellForeground: foreground.shellForeground
       })
     },

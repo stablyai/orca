@@ -10,6 +10,8 @@ import {
 import { resolveOpenTabOccupantAgent } from './open-tab-occupant-agent'
 import type { ConnectPanePtySession } from '@/components/terminal-pane/pty-connection/connect-pane-pty-session'
 import { installSleepingRecordAccess } from '@/components/terminal-pane/pty-connection/startup/sleeping-record-access'
+import { resolveWindowsShiftEnterEncoding } from '@/components/terminal-pane/input/keyboard/terminal-windows-shift-enter'
+import { hasCtrlEnterCsiUAuthorityForPane } from '@/components/terminal-pane/input/keyboard/terminal-ctrl-enter'
 
 const TAB_ID = 'tab-16540'
 const LEAF_ID = '22222222-2222-4222-8222-222222222222'
@@ -164,11 +166,12 @@ describe('stale foreground agent identity (#16540)', () => {
     expect(occupantAgent('Terminal 1')).toBe('codex')
   })
 
-  it('clears incompatible foreground entries on accepted live hooks while preserving routingRevoked and compatible wrappers', () => {
+  it('supersedes incompatible foreground display on accepted live hooks while preserving keyboard routing and compatible wrappers', () => {
     const store = useAppStore.getState()
     store.setPaneForegroundAgent(PANE_KEY, {
-      agent: 'claude',
+      agent: 'pi',
       agentEvidence: 'process-read',
+      routingTrusted: true,
       shellForeground: false
     })
     store.setAgentStatus(
@@ -178,7 +181,16 @@ describe('stale foreground agent identity (#16540)', () => {
       { updatedAt: 2000, turnStartedAt: 1000 },
       ROUTING
     )
-    expect(useAppStore.getState().paneForegroundAgentByPaneKey[PANE_KEY]).toBeUndefined()
+    const supersededPi = useAppStore.getState().paneForegroundAgentByPaneKey[PANE_KEY]
+    expect(supersededPi).toEqual({
+      agent: 'pi',
+      agentEvidence: 'process-read',
+      routingTrusted: true,
+      displaySuperseded: true,
+      shellForeground: false
+    })
+    expect(resolveWindowsShiftEnterEncoding({ foreground: supersededPi })).toBe('csi-u')
+    expect(confirmedForegroundProcessAgent(supersededPi)).toBeNull()
 
     store.setAgentStatus(
       PANE_KEY,
@@ -189,12 +201,24 @@ describe('stale foreground agent identity (#16540)', () => {
     )
     expect(occupantAgent('Terminal 1')).toBe('codex')
 
-    // Preserves routingRevoked tombstone when evicting a revoked stale foreground entry.
+    // A fresh process read clears displaySuperseded and restores confirmed display identity.
+    store.setPaneForegroundAgent(PANE_KEY, {
+      agent: 'pi',
+      agentEvidence: 'process-read',
+      routingTrusted: true,
+      shellForeground: false
+    })
+    expect(
+      confirmedForegroundProcessAgent(useAppStore.getState().paneForegroundAgentByPaneKey[PANE_KEY])
+    ).toBe('pi')
+
+    // Preserves revoked pending Ctrl+Enter capability while suppressing stale tab display.
     store.dropAgentStatus(PANE_KEY)
     store.setPaneForegroundAgent(PANE_KEY, {
-      agent: 'claude',
+      agent: 'droid',
       agentEvidence: 'process-read',
       routingRevoked: true,
+      routingConfirmationPending: true,
       shellForeground: false
     })
     store.setAgentStatus(
@@ -204,13 +228,19 @@ describe('stale foreground agent identity (#16540)', () => {
       { updatedAt: 4000, turnStartedAt: 3500 },
       ROUTING
     )
-    expect(useAppStore.getState().paneForegroundAgentByPaneKey[PANE_KEY]).toEqual({
-      agent: null,
+    const supersededDroid = useAppStore.getState().paneForegroundAgentByPaneKey[PANE_KEY]
+    expect(supersededDroid).toEqual({
+      agent: 'droid',
+      agentEvidence: 'process-read',
       routingRevoked: true,
+      routingConfirmationPending: true,
+      displaySuperseded: true,
       shellForeground: false
     })
+    expect(confirmedForegroundProcessAgent(supersededDroid)).toBeNull()
+    expect(hasCtrlEnterCsiUAuthorityForPane(useAppStore.getState(), PANE_KEY)).toBe(true)
 
-    // Compatible wrapper groups stay intact.
+    // Compatible wrapper groups stay intact without displaySuperseded.
     store.dropAgentStatus(PANE_KEY)
     store.setPaneForegroundAgent(PANE_KEY, {
       agent: 'omp',
@@ -224,7 +254,11 @@ describe('stale foreground agent identity (#16540)', () => {
       { updatedAt: 5000, turnStartedAt: 4500 },
       ROUTING
     )
-    expect(useAppStore.getState().paneForegroundAgentByPaneKey[PANE_KEY]?.agent).toBe('omp')
+    expect(useAppStore.getState().paneForegroundAgentByPaneKey[PANE_KEY]).toEqual({
+      agent: 'omp',
+      agentEvidence: 'process-read',
+      shellForeground: false
+    })
 
     store.dropAgentStatus(PANE_KEY)
     store.setPaneForegroundAgent(PANE_KEY, {
@@ -239,9 +273,13 @@ describe('stale foreground agent identity (#16540)', () => {
       { updatedAt: 6000, turnStartedAt: 5500 },
       ROUTING
     )
-    expect(useAppStore.getState().paneForegroundAgentByPaneKey[PANE_KEY]?.agent).toBe('claude')
+    expect(useAppStore.getState().paneForegroundAgentByPaneKey[PANE_KEY]).toEqual({
+      agent: 'claude',
+      agentEvidence: 'process-read',
+      shellForeground: false
+    })
 
-    // Restored unconfirmed rows and done hooks do not evict foreground entries.
+    // Restored unconfirmed rows and done hooks do not supersede foreground entries.
     store.dropAgentStatus(PANE_KEY)
     store.setPaneForegroundAgent(PANE_KEY, {
       agent: 'claude',
@@ -255,9 +293,18 @@ describe('stale foreground agent identity (#16540)', () => {
       { updatedAt: 7000, turnStartedAt: 6500 },
       ROUTING
     )
-    expect(useAppStore.getState().paneForegroundAgentByPaneKey[PANE_KEY]?.agent).toBe('claude')
+    expect(useAppStore.getState().paneForegroundAgentByPaneKey[PANE_KEY]).toEqual({
+      agent: 'claude',
+      agentEvidence: 'process-read',
+      shellForeground: false
+    })
 
     store.dropAgentStatus(PANE_KEY)
+    store.setPaneForegroundAgent(PANE_KEY, {
+      agent: 'claude',
+      agentEvidence: 'process-read',
+      shellForeground: false
+    })
     store.setAgentStatus(
       PANE_KEY,
       { state: 'done', prompt: 'finished', agentType: 'codex' },
@@ -265,7 +312,11 @@ describe('stale foreground agent identity (#16540)', () => {
       { updatedAt: 8000, turnStartedAt: 7500 },
       ROUTING
     )
-    expect(useAppStore.getState().paneForegroundAgentByPaneKey[PANE_KEY]?.agent).toBe('claude')
+    expect(useAppStore.getState().paneForegroundAgentByPaneKey[PANE_KEY]).toEqual({
+      agent: 'claude',
+      agentEvidence: 'process-read',
+      shellForeground: false
+    })
   })
 
   it('does not let daemon launch metadata overwrite a live confirmed process-read of a different agent', () => {

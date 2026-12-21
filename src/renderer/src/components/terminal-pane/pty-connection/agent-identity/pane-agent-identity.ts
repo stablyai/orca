@@ -275,11 +275,13 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     if (!usesShiftEnter && !usesLocalCtrlEnter) {
       return
     }
+    const superseded = foreground.displaySuperseded ? { displaySuperseded: true as const } : {}
     // No-OSC shells retain display hints but require fresh provider evidence before byte routing.
     useAppStore.getState().setPaneForegroundAgent(session.cacheKey, {
       agent: foreground.agent,
       agentEvidence: foreground.agentEvidence,
       routingRevoked: true,
+      ...superseded,
       shellForeground: false
     })
     session.visibleForegroundSamplePending = false
@@ -294,6 +296,7 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
         agent: foreground.agent,
         agentEvidence: foreground.agentEvidence,
         routingRevoked: true,
+        ...superseded,
         shellForeground: false,
         routingConfirmationPending: true
       })

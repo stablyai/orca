@@ -18,6 +18,8 @@ export type PaneForegroundAgentEntry = {
   routingRevoked?: boolean
   /** Pending revalidation retains previously trusted CSI-u routing (Shift+Enter and Ctrl+Enter) while process confirmation is in flight. */
   routingConfirmationPending?: boolean
+  /** True when an accepted live hook from an incompatible agent superseded this entry's tab icon without revoking keyboard routing authority. */
+  displaySuperseded?: true
   /** True once the foreground is proven back at the shell (OSC 133;D) —
    *  process-grade launched-agent exit evidence, independent of titles. */
   shellForeground: boolean
@@ -51,6 +53,7 @@ export const createPaneForegroundAgentSlice: StateCreator<
         current.routingTrusted === entry.routingTrusted &&
         current.routingRevoked === entry.routingRevoked &&
         current.routingConfirmationPending === entry.routingConfirmationPending &&
+        current.displaySuperseded === entry.displaySuperseded &&
         current.shellForeground === entry.shellForeground
       ) {
         return s
@@ -100,6 +103,7 @@ export function confirmedForegroundProcessAgent(
   if (
     !entry?.agent ||
     entry.shellForeground ||
+    entry.displaySuperseded === true ||
     entry.agentEvidence !== 'process-read' ||
     (entry.routingRevoked === true && entry.routingConfirmationPending !== true)
   ) {
@@ -115,6 +119,7 @@ export function reattachLaunchRecordAgent(
   if (
     !entry?.agent ||
     entry.shellForeground ||
+    entry.displaySuperseded === true ||
     entry.agentEvidence !== 'launch-record' ||
     entry.routingRevoked === true
   ) {

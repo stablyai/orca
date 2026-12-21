@@ -108,15 +108,14 @@ export function reduceAgentStatusLiveUpdate(
   )
   const incomingIconAgent = agentTypeToIconAgent(entry.agentType)
   const currentForeground = state.paneForegroundAgentByPaneKey[paneKey]
-  const foregroundReplacement: PaneForegroundAgentEntry | null | undefined =
+  const foregroundReplacement: PaneForegroundAgentEntry | undefined =
     !entry.restoredUnconfirmed &&
     entry.state !== 'done' &&
     incomingIconAgent &&
     currentForeground?.agent &&
+    currentForeground.displaySuperseded !== true &&
     !sameAgentIdentity(currentForeground.agent, incomingIconAgent)
-      ? currentForeground.routingRevoked === true
-        ? { agent: null, routingRevoked: true, shellForeground: false }
-        : null
+      ? { ...currentForeground, displaySuperseded: true }
       : undefined
   const patch: Partial<AppState> = {
     agentStatusByPaneKey: nextLive,
