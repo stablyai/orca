@@ -86,6 +86,14 @@ export function createClaimService(
       if (version === null || !held) {
         throw lost(ref)
       }
+      // Rolls back the renewal: a finished ticket must not carry a live claim again.
+      const [ticket] = await tx.query<{ status: string }>(
+        'SELECT status FROM tickets WHERE id = $1',
+        [ref.ticketId]
+      )
+      if (['done', 'cancelled'].includes(ticket.status)) {
+        throw lost(ref)
+      }
       if (version > 0) {
         await context.events.append(tx, {
           ticketId: ref.ticketId,
