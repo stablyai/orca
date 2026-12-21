@@ -9,7 +9,7 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import {
-  useAppRailTriggerFocus,
+  refocusTriggerIfFocusLost,
   useAppRailCustomizeLabel,
   useMenuHeldInPlace,
   type AppRailCustomizeRow
@@ -38,7 +38,6 @@ export function AppRailMoreMenuContent({
   // Why: Radix refocuses the trigger in a timeout after closing, which would land after (or before, on a cold page
   // load) the page's own focus; yielding makes the page's focus win every time.
   const yieldCloseFocusRef = useRef(false)
-  const refocusTrigger = useAppRailTriggerFocus(triggerRef)
   const customizeLabel = useAppRailCustomizeLabel()
   const customizeTriggerRef = useRef<HTMLDivElement>(null)
   const [customizeOpen, setCustomizeOpen] = useState(false)
@@ -55,8 +54,9 @@ export function AppRailMoreMenuContent({
         if (yieldCloseFocusRef.current) {
           yieldCloseFocusRef.current = false
           event.preventDefault()
+        } else {
+          refocusTriggerIfFocusLost(triggerRef.current)
         }
-        refocusTrigger(event)
       }}
     >
       {destinations.map((destination) => (

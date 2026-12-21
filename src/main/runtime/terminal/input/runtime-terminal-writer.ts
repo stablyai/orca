@@ -5,7 +5,7 @@ import {
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { iterateTerminalInputChunks } from '../../../../shared/terminal/input/terminal-input'
-import type { TerminalInputSource } from './terminal-input-admission'
+import { TerminalInputPreparationError, type TerminalInputSource } from './terminal-input-admission'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import {
   WRITE_ACCEPTED,
@@ -69,6 +69,9 @@ export class RuntimeTerminalWriter {
     } catch (error) {
       if (acknowledgedPrefix) {
         return writeUnverifiable('partial_write', true)
+      }
+      if (options.requireWriteSettlement && error instanceof TerminalInputPreparationError) {
+        return writeRefused('provider_refused_write')
       }
       throw error
     }

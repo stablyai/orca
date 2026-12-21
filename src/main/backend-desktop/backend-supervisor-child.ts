@@ -26,6 +26,7 @@ import {
   isBackendProcessAlive,
   isBackendReadyMessage,
   isBackendStartupProgressMessage,
+  stopBackendUtilityChild,
   terminateBackendChild,
   type BackendChildMessage
 } from './backend-desktop-capabilities'
@@ -37,7 +38,10 @@ import {
   createResettableTimer,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
-import { startBunAotHelperHealthProbe } from '../runtime/bun-aot-runtime-health'
+import {
+  recordBunAotStartupFailure,
+  startBunAotHelperHealthProbe
+} from '../runtime/bun-aot-runtime-health'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
 export function spawnBackendChild(args: {
@@ -63,24 +67,31 @@ export function spawnBackendChild(args: {
     'backend-entry.js'
   )
   const bridge = desktopAotRuntime
-    ? createBackendParentIpcBridge(
-        spawnProcess({
-          program: desktopAotRuntime,
-          args: buildOrcaInternalChildArgs('backend-entry'),
-          cwd: dirname(desktopAotRuntime),
-          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-          env: (() => {
-            const env = {
-              ...process.env,
-              ...withInheritedWorkerCompileCacheEnv().env,
-              ...desktopAppResourcesPathEnv()
-            }
-            deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
-            env.BUN_OPTIONS = '--smol'
-            return env
-          })()
-        })
-      )
+    ? (() => {
+        try {
+          return createBackendParentIpcBridge(
+            spawnProcess({
+              program: desktopAotRuntime,
+              args: buildOrcaInternalChildArgs('backend-entry'),
+              cwd: dirname(desktopAotRuntime),
+              stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+              env: (() => {
+                const env = {
+                  ...process.env,
+                  ...withInheritedWorkerCompileCacheEnv().env,
+                  ...desktopAppResourcesPathEnv()
+                }
+                deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
+                env.BUN_OPTIONS = '--smol'
+                return env
+              })()
+            })
+          )
+        } catch (error) {
+          recordBunAotStartupFailure('backend', 'startup_failed')
+          throw error
+        }
+      })()
     : null
   const child = bridge
     ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by the supervisor.
@@ -100,7 +111,21 @@ export function spawnBackendChild(args: {
   let isReady = false,
     settled = false,
     disposed = false,
-    exitHandled = false
+    exitHandled = false,
+    startupFailureRecorded = false
+  const recordUnexpectedAotStartupFailure = (): void => {
+    if (
+      bridge !== null &&
+      !isReady &&
+      !startupFailureRecorded &&
+      !disposed &&
+      !args.isIdleRetired(child) &&
+      args.isDesiredRunning()
+    ) {
+      startupFailureRecorded = true
+      recordBunAotStartupFailure('backend', 'startup_failed')
+    }
+  }
   let incarnation: string | undefined
   let childPid = child.pid
   let closeOwnerWatch: (() => void) | undefined
@@ -161,11 +186,13 @@ export function spawnBackendChild(args: {
     }
     exitHandled = true
     clearAll()
+    const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
+    recordUnexpectedAotStartupFailure()
     recordDurableCrashBreadcrumb('backend_process_exited', {
       pid: childPid ?? null,
       incarnation: incarnation ?? null,
       exitCode: code,
-      expected: disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
+      expected
     })
     failed(new Error(msg.disconnected))
     args.onExited(child)
@@ -178,6 +205,7 @@ export function spawnBackendChild(args: {
         return
       }
       settled = true
+      recordUnexpectedAotStartupFailure()
       startupTimer.clear()
       args.onDisposer(child, ready, () =>
         exitWatcher.ensureDeadForRetry()
@@ -215,5 +243,14 @@ export function spawnBackendChild(args: {
   child.on('error', () => (failed(new Error(msg.startFailed)), killAndWatch()))
   child.once('exit', (code) => finalizeExit(code))
   closeOwnerWatch = sendBackendBootstrap(child, port2, () => args.isCurrent(child), args.role)
-  return { child, control, ready, exited }
+  const stop = (deadlineMs: number): Promise<void> =>
+    stopBackendUtilityChild({
+      child,
+      control,
+      closeOwnerWatch,
+      exited,
+      isCurrentChild: args.isCurrent,
+      deadlineMs
+    })
+  return { child, control, ready, exited, stop }
 }
