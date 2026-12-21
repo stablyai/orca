@@ -17,6 +17,8 @@ type ChatRecord = Pick<AgentSessionRecord, 'provider' | 'location' | 'stagedTarg
 // Why: a retried send reuses its operation id; asking plugins again could change its text, and the
 // host refuses a replay whose fingerprint changed.
 const decided = new Map<string, Promise<AgentJournalMessageItem>>()
+/** The agent plugins decided a send for; admission must still be sending to it. */
+const decidedFor = new Map<string, string>()
 const MAX_REMEMBERED_SENDS = 256
 
 type QuotedSpans = NonNullable<AgentJournalMessageItem['quoted']>
@@ -126,10 +128,19 @@ function asSent(
   return texts.length === 1 ? withText(body, texts[0], sent.quoted) : body
 }
 
+const sendKey = (sessionId: string, operationId: string) => `${sessionId}\n${operationId}`
+
+function agentChanged(key: string, detail: string): PluginHookDeniedError {
+  decided.delete(key)
+  decidedFor.delete(key)
+  return new PluginHookDeniedError('agent.prompt.before', 'orca', `The chat's agent ${detail}.`)
+}
+
 async function firstDecision(
   input: Parameters<typeof structuredTurnPromptPluginHook>[0],
   prompt: string
 ): Promise<AgentJournalMessageItem> {
+  const key = sendKey(input.sessionId, input.operationId)
   // The chat keeps what an earlier try sent, past this cache and across restarts.
   const sent = await input.readSent?.().catch(() => null)
   if (sent) {
@@ -148,9 +159,29 @@ async function firstDecision(
     const decision = await decide(input.sessionId, target, input.body, prompt)
     // The staged agent can change while plugins decide: ask again for the one admission will use.
     const now = input.readRecord(input.sessionId)
-    if (!now || admitted(now, input.targetSelection).provider === target.provider || tries === 3) {
+    if (!now || admitted(now, input.targetSelection).provider === target.provider) {
+      decidedFor.set(key, target.provider)
       return decision
     }
+    if (tries === 3) {
+      throw agentChanged(key, 'kept changing while plugins checked this message')
+    }
+  }
+}
+
+/** Run inside the send's admission: refuses it when the chat's agent changed after plugins decided,
+ *  and forgets the decision so a retry asks again. */
+export function checkPromptDecisionAgent(input: {
+  sessionId: string
+  operationId: string
+  targetSelection?: StructuredAgentSessionTargetSelection
+  readRecord: (sessionId: string) => ChatRecord | null
+}): void {
+  const key = sendKey(input.sessionId, input.operationId)
+  const agent = decidedFor.get(key)
+  const record = agent === undefined ? null : input.readRecord(input.sessionId)
+  if (record && admitted(record, input.targetSelection).provider !== agent) {
+    throw agentChanged(key, 'changed after plugins checked this message')
   }
 }
 
@@ -171,7 +202,7 @@ export function structuredTurnPromptPluginHook(input: {
   readSent?: () => Promise<AgentJournalMessageItem | null>
 }): Promise<AgentJournalMessageItem> {
   const { body, sessionId } = input
-  const key = `${sessionId}\n${input.operationId}`
+  const key = sendKey(sessionId, input.operationId)
   // Before the subscription check: a plugin toggled since the first try must not change a retry.
   const known = decided.get(key)
   if (known) {
@@ -185,7 +216,9 @@ export function structuredTurnPromptPluginHook(input: {
   const prompt = textOf(body)
   const next = prompt === null ? Promise.resolve(body) : firstDecision(input, prompt)
   if (decided.size >= MAX_REMEMBERED_SENDS) {
-    decided.delete(decided.keys().next().value ?? '')
+    const oldest = decided.keys().next().value ?? ''
+    decided.delete(oldest)
+    decidedFor.delete(oldest)
   }
   decided.set(key, next)
   return next
