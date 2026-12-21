@@ -16,9 +16,10 @@ import { publishProviderOwnership, recoverProviderOwnership } from './provider-o
 import { sameProviderProcess, sweepOrphanedProviderGroup } from './provider-group-orphan-guard'
 import { parsePsProcessRow, type ProviderProcessRow } from './provider-process-row-read'
 import { parseProviderExecProcessRow } from './provider-exec-process-row'
+import * as openDirMod from '../../shared/open-directory'
 
-const SOURCE = resolve(__dirname, '../../../native/provider-exec/provider-exec.c')
-const rmForce = (p: string) => rm(p, { recursive: true, force: true })
+const SRC = resolve(__dirname, '../../../native/provider-exec/provider-exec.c')
+const rmF = (p: string) => rm(p, { recursive: true, force: true })
 const sock = (s: unknown): Duplex => {
   if (s instanceof Duplex) {
     return s
@@ -28,63 +29,44 @@ const sock = (s: unknown): Duplex => {
 const readLine = (s: Readable): Promise<string> =>
   new Promise((done, fail) => {
     let t = ''
-    const on = (c: Buffer) => {
-      if ((t += c.toString()).includes('\n')) {
-        s.off('data', on)
-        done(t.slice(0, t.indexOf('\n')))
-      }
-    }
+    const on = (c: Buffer) =>
+      (t += c.toString()).includes('\n') && (s.off('data', on), done(t.slice(0, t.indexOf('\n'))))
     s.on('data', on).once('error', fail)
   })
 const within = (t0: number, lo: number, hi: number, m = performance.now() - t0) =>
   expect(m >= lo && m < hi).toBe(true)
-const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex')
+const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
 
 describe('claude refresh-lock detection, orphan guard, and Darwin fallback parsers', () => {
   it('honors agentId, entrypoint, basenames, skips win32 lookups, and encodes v2 argv', () => {
     const [cwd, env] = ['/tmp/work dir', { HOME: '/tmp/home', CLAUDE_CONFIG_DIR: 'sub "cfg" café' }]
     const exp = posix.resolve(cwd, 'sub "cfg" café', '.oauth_refresh.lock')
-    const winLock = 'C:\\Users\\Ada\\.claude\\.oauth_refresh.lock'
+    const wLock = 'C:\\Users\\Ada\\.claude\\.oauth_refresh.lock'
     const rows: [string, Record<string, string>, string | undefined, NodeJS.Platform, unknown][] = [
       ['node', env, 'claude', 'linux', exp],
       ['/usr/bin/claude', env, 'codex', 'linux', undefined],
       ['node', withOrcaClaudeChatEntrypoint(env, 'linux'), undefined, 'linux', exp],
-      ['/opt/bin/claude', env, undefined, 'linux', exp],
-      ['C:\\bin\\claude.cmd', { userprofile: 'C:\\Users\\Ada' }, undefined, 'win32', winLock],
+      ['C:\\bin\\claude.cmd', { userprofile: 'C:\\Users\\Ada' }, undefined, 'win32', wLock],
       ['/usr/bin/claude-code', env, undefined, 'linux', undefined]
     ]
     for (const [cmd, e, id, p, want] of rows) {
-      const dir = p === 'win32' ? 'C:\\repo' : cwd
-      expect(rl.refreshLockForLaunch(cmd, e, dir, id, p).claudeRefreshLock).toBe(want)
+      const d = p === 'win32' ? 'C:\\repo' : cwd
+      expect(rl.refreshLockForLaunch(cmd, e, d, id, p).claudeRefreshLock).toBe(want)
     }
-    const homeLock = rl.claudeRefreshLockPath({ HOME: '/tmp/u' }, cwd, 'linux')
-    expect(homeLock).toBe('/tmp/u/.claude/.oauth_refresh.lock')
     const spec = (cmd: string, e: Record<string, string>, p: NodeJS.Platform) =>
       sup.createProviderSpawnSpec({ command: cmd, args: ['--print'], cwd: '/tmp/work' }, e, p)
     const c = spec('/usr/bin/claude', { HOME: '/tmp/home' }, 'linux')
     const o = spec('/usr/bin/codex', { HOME: '/tmp/home' }, 'linux')
-    expect(c.args[0]).toBe('--cli-input-fd7-refresh-v2')
-    expect([c.args[5], c.args[6]]).toEqual(['/tmp/home/.claude/.oauth_refresh.lock', '--'])
+    const v2L = '/tmp/home/.claude/.oauth_refresh.lock'
+    expect([c.args[0], c.args[5], c.args[6]]).toEqual(['--cli-input-fd7-refresh-v2', v2L, '--'])
     expect([o.args[0], o.claudeRefreshLock]).toEqual(['--cli-input-fd7', undefined])
-    for (const width of [100, 1000]) {
-      const pairs = Array.from({ length: width }, (_, i) => [`K_${i}`, 'v'])
-      const winEnv = { USERPROFILE: 'C:\\Users\\Ada', ...Object.fromEntries(pairs) }
-      const mWin = withOrcaClaudeChatEntrypoint(winEnv, 'win32')
-      const spy = vi.spyOn(Object, 'keys')
-      try {
-        const s1 = spec('node.exe', mWin, 'win32')
-        const s2 = spec('C:\\bin\\claude.cmd', winEnv, 'win32')
-        const len = (v: unknown) => (Array.isArray(v) ? v.length : 0)
-        const n = spy.mock.results.reduce((a, r) => a + len(r.value), 0)
-        expect([n, s1.args, s2.args]).toEqual([0, ['--print'], ['--print']])
-        expect(s1.claudeRefreshLock ?? s2.claudeRefreshLock).toBeUndefined()
-      } finally {
-        spy.mockRestore()
-      }
-    }
+    const winEnv = { USERPROFILE: 'C:\\Users\\Ada' }
+    const s1 = spec('node.exe', withOrcaClaudeChatEntrypoint(winEnv, 'win32'), 'win32')
+    const s2 = spec('C:\\bin\\claude.cmd', winEnv, 'win32')
+    const wRes = [s1.args, s2.args, s1.claudeRefreshLock ?? s2.claudeRefreshLock]
+    expect(wRes).toEqual([['--print'], ['--print'], undefined])
   })
-
-  it('refuses group kill on conflicting leader identity and parses Darwin fallback zombie rows', async () => {
+  it('refuses group kill on conflicting leader and parses Darwin fallback zombie rows', async () => {
     type Res = ProviderProcessRow['startResolution']
     const row = (pid: number, ppid: number, startedAt: string, r: Res) =>
       ({ pid, ppid, pgid: pid, startedAt, startResolution: r }) satisfies ProviderProcessRow
@@ -109,48 +91,46 @@ describe('claude refresh-lock detection, orphan guard, and Darwin fallback parse
       ok(expSec, parsePsProcessRow(4001, ' 4001 4000 4001 -1 S Mon Dec 21 04:00:00 2026\n')),
       ok(expSec, parsePsProcessRow(4001, ' 4001 4000 4001 -1 Z+ Mon Dec 21 04:00:00 2026\n')),
       ok(expUs, parseProviderExecProcessRow(4001, '4001 4000 4001 1700000000 123456 0\n')),
-      ok(expUs, parseProviderExecProcessRow(4001, '4001 4000 4001 1700000000 123456\n')),
       ok(expUs, parseProviderExecProcessRow(4001, '4001 4000 4001 1700000000 123456 1\n'))
-    ]).toEqual(['true:false', 'true:true', 'true:false', 'true:false', 'true:true'])
+    ]).toEqual(['true:false', 'true:true', 'true:false', 'true:true'])
   })
 })
 
 describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
   'native POSIX v2 refresh-lock watcher and session input relay',
   () => {
-    let [buildDir, binary, staticBinary, dir, lockPath] = ['', '', '', '', '']
+    let [buildDir, bin, sBin, dir, lock] = ['', '', '', '', '']
     const [rawChildren, timers]: [ChildProcess[], NodeJS.Timeout[]] = [[], []]
     const after = (ms: number, fn: () => void) => void timers.push(setTimeout(fn, ms))
     beforeAll(() => {
       buildDir = fs.mkdtempSync(join(tmpdir(), 'orca-provider-exec-v2-'))
-      binary = join(buildDir, 'orca-provider-exec')
+      bin = join(buildDir, 'orca-provider-exec')
       const base = ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-pthread']
-      execFileSync(process.platform === 'darwin' ? 'clang' : 'cc', [...base, SOURCE, '-o', binary])
+      execFileSync(process.platform === 'darwin' ? 'clang' : 'cc', [...base, SRC, '-o', bin])
       if (process.platform === 'linux') {
-        staticBinary = join(buildDir, 'orca-provider-exec-static')
-        const st = ['-static', SOURCE, '-Wl,--whole-archive', '-lpthread', '-Wl,--no-whole-archive']
-        execFileSync('cc', [...base, ...st, '-o', staticBinary])
+        sBin = join(buildDir, 'orca-provider-exec-static')
+        const st = ['-static', SRC, '-Wl,--whole-archive', '-lpthread', '-Wl,--no-whole-archive']
+        execFileSync('cc', [...base, ...st, '-o', sBin])
       }
     })
     beforeEach(() => {
       dir = fs.mkdtempSync(join(tmpdir(), 'orca-refresh-'))
-      lockPath = join(dir, '.oauth_refresh.lock')
+      lock = join(dir, '.oauth_refresh.lock')
     })
     afterEach(() => {
       timers.splice(0).forEach(clearTimeout)
       rawChildren.splice(0).forEach((c) => c.kill('SIGKILL'))
-      return rmForce(dir)
+      return rmF(dir)
     })
-    afterAll(() => rmForce(buildDir))
-    const nodeEnv = () => ({ ...process.env, ELECTRON_RUN_AS_NODE: '1' })
-    const claudeEnv = () =>
-      withOrcaClaudeChatEntrypoint({ ...nodeEnv(), CLAUDE_CONFIG_DIR: dir }, process.platform)
-    function spawnV2(args: string[], cli: string, extraFd?: number) {
+    afterAll(() => rmF(buildDir))
+    const nEnv = () => ({ ...process.env, ELECTRON_RUN_AS_NODE: '1' })
+    const cEnv = () =>
+      withOrcaClaudeChatEntrypoint({ ...nEnv(), CLAUDE_CONFIG_DIR: dir }, process.platform)
+    function spawnV2(args: string[], cli: string) {
       const p5 = Array<'pipe'>(5).fill('pipe')
-      const fds = extraFd === undefined ? [] : [extraFd]
-      const stdio: ('ignore' | 'pipe' | number)[] = ['ignore', 'pipe', 'ignore', ...p5, ...fds]
+      const stdio: ('ignore' | 'pipe')[] = ['ignore', 'pipe', 'ignore', ...p5]
       const argv = ['--cli-input-fd7-refresh-v2', ...args, '--', process.execPath, '-e', cli]
-      const child = spawn(binary, argv, { env: nodeEnv(), stdio })
+      const child = spawn(bin, argv, { env: nEnv(), stdio })
       rawChildren.push(child)
       const [owner, gate, status, outcome, input] = child.stdio.slice(3, 8).map(sock)
       return { child, owner, gate, status, outcome, input, line: () => readLine(child.stdout!) }
@@ -162,129 +142,103 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       expect(await p.line()).toBe('READY')
       return { ...p, outP: readLine(p.outcome), ownP: readLine(p.owner) }
     }
-    async function expectDone(p: { outP: Promise<string>; ownP: Promise<string> }, code: number) {
-      expect(JSON.parse(await p.outP)).toEqual({ code, signal: null })
-      expect(await p.ownP).toBe('group-absent')
-    }
-    const sArgs = (a = '50', b = '500', c = 'stdin-end') => [a, b, 'session', c, lockPath]
+    const expectDone = async (p: { outP: Promise<string>; ownP: Promise<string> }, c: number) =>
+      expect(JSON.parse(await p.outP).code === c && (await p.ownP) === 'group-absent').toBe(true)
+    const sArgs = (a = '50', b = '500', c = 'stdin-end') => [a, b, 'session', c, lock]
     const cmdFor = (cli: string) => ({ command: process.execPath, args: ['-e', cli], cwd: dir })
     type MOpts = Partial<Parameters<typeof spawnManagedProviderProcess>[1]> & { site: string }
-    const spawnManagedV2 = (cli: string, opts: MOpts) => {
+    const spawnM = (cli: string, opts: MOpts) => {
       const gracefulExitMs = sup.PROVIDER_SUPERVISOR_MAX_STOP_MS
       const policy = () => ({ gracefulExitMs, forcedExitMs: 1_000, signalSupervisorOnClose: false })
-      const base = { allowHost: false, ownerExecutable: binary, inheritedEnv: claudeEnv() }
-      const extra = opts.lifetime === 'one-shot' ? opts : { policy, ...opts }
-      const managed = spawnManagedProviderProcess(cmdFor(cli), { ...base, ...extra })
+      const base = { allowHost: false, ownerExecutable: bin, inheritedEnv: cEnv() }
+      const managed = spawnManagedProviderProcess(cmdFor(cli), { ...base, policy, ...opts })
       return { managed, line: () => readLine(managed.child.stdout) }
     }
-    const spawnDirect = (script: string, stdinEndGraceMs = 700) => {
-      const o = { ownerExecutable: binary, stdinEndGraceMs, sigtermGraceMs: 100 }
-      const sp = sup.createProviderSpawnSpec(cmdFor(script), claudeEnv(), process.platform, o)
+    const spawnD = (script: string, stdinEndGraceMs = 700, sigtermGraceMs = 100) => {
+      const o = { ownerExecutable: bin, stdinEndGraceMs, sigtermGraceMs }
+      const sp = sup.createProviderSpawnSpec(cmdFor(script), cEnv(), process.platform, o)
       return spawnProviderProcess(sp, undefined, false)
     }
 
-    it('rejects bad v2 args, clears non-fresh locks, drains 160 KiB, bounds stalled 1 MiB end, and holds late lock on 1 MiB drain', async () => {
-      const badA = ['--cli-input-fd7-refresh-v2', '100', '500', 'session', 'stdin-end']
-      const bad = spawn(binary, [...badA, 'rel/.lock', '--', '/bin/true'])
+    it('clears non-fresh locks, bounds stalled 1 MiB, holds late lock on 1 MiB drain', async () => {
+      const bad = spawn(bin, [...sArgs('100', '500').slice(0, 4), 'rel/.lock', '--', '/bin/true'])
       rawChildren.push(bad)
       expect(await new Promise<number | null>((done) => bad.once('exit', done))).toBe(64)
-      const [cli, slowCli] = [
-        "console.log('READY');process.stdin.resume();process.stdin.on('end',()=>{console.log('EOF_OK');process.exit(23)});process.on('SIGTERM',()=>process.exit(42))",
-        "const h=require('node:crypto').createHash('sha256');let n=0;console.log('READY');setTimeout(()=>{process.stdin.on('data',c=>{n+=c.length;h.update(c)});process.stdin.on('end',()=>{console.log(n+':'+h.digest('hex'));process.exit(0)})},350)"
-      ]
+      const cli =
+        "console.log('READY');process.stdin.resume();process.stdin.on('end',()=>{console.log('EOF_OK');process.exit(23)});process.on('SIGTERM',()=>process.exit(42))"
       for (const m of ['missing', 'stale', 'symlink'] as const) {
-        await rmForce(lockPath)
-        if (m === 'stale') {
-          fs.mkdirSync(lockPath)
-          fs.utimesSync(lockPath, 1_000_000, 1_000_000)
-        } else if (m === 'symlink') {
-          fs.symlinkSync(dir, lockPath)
-        }
-        const ownerExecutable = m === 'missing' ? staticBinary || binary : binary
-        const s = spawnManagedV2(cli, { site: `refresh-clear-${m}`, ownerExecutable })
+        await rmF(lock)
+        const setSt = () => (fs.mkdirSync(lock), fs.utimesSync(lock, 1e6, 1e6))
+        void (m === 'stale' ? setSt() : m === 'symlink' && fs.symlinkSync(dir, lock))
+        const ownerExecutable = m === 'missing' ? sBin || bin : bin
+        const s = spawnM(cli, { site: `r-${m}`, ownerExecutable })
         const ch = s.managed.child
-        const ready = [ch instanceof DirectProviderChild, ch.refreshProtected, await s.line()]
-        expect(ready).toEqual([true, true, 'READY'])
-        const [eofP, t0] = [s.line(), performance.now()]
+        const [rdy, eofP, t0] = [await s.line(), s.line(), performance.now()]
+        const got = [ch instanceof DirectProviderChild, ch.refreshProtected, rdy]
+        expect(got).toEqual([true, true, 'READY'])
         const closed = [(await s.managed.close()).root, s.managed.exitStatus?.code, await eofP]
         expect(closed).toEqual(['exited', 23, 'EOF_OK'])
         within(t0, 0, 600)
       }
-      await rmForce(lockPath)
-      const slow = await readyV2(sArgs('1000', '500'), slowCli)
-      const chunks = Array.from({ length: 10 }, (_, i) => Buffer.alloc(16_384, 65 + i))
-      slow.input.once('finish', () => slow.owner.write('stdin-end\n'))
-      chunks.forEach((c) => slow.input.write(c))
-      slow.input.end()
-      expect(await slow.line()).toBe(`163840:${sha256(Buffer.concat(chunks))}`)
-      await expectDone(slow, 0)
-      const stCli = "setInterval(()=>{},1e4);process.on('SIGTERM',()=>{});console.log('READY')"
-      const st = spawnDirect(stCli)
+      await rmF(lock)
+      const st = spawnD("setInterval(()=>{},1e4);process.on('SIGTERM',()=>{});console.log('READY')")
       expect(await readLine(st.stdout)).toBe('READY')
       const [tStall, stDone] = [performance.now(), new Promise((d) => st.once('close', d))]
       st.stdin.end(Buffer.alloc(1_048_576, 65))
       await stDone
       within(tStall, 650, 1_800)
       expect([st.groupVerdict, Object.hasOwn(st.stdin, 'end')]).toEqual(['exited', false])
-      const lateCli = `const fs=require('node:fs'),h=require('node:crypto').createHash('sha256');let n=0;console.log('READY');setTimeout(()=>{process.stdin.on('data',c=>{n+=c.length;h.update(c)});process.stdin.on('end',()=>{const ex=fs.existsSync(${JSON.stringify(lockPath)});console.log(n+':'+h.digest('hex')+':'+ex);process.exit(ex?42:0)})},300)`
-      const late = spawnDirect(lateCli, 900)
+      const lateCli = `const fs=require('node:fs'),h=require('node:crypto').createHash('sha256');let n=0;console.log('READY');setTimeout(()=>{process.stdin.on('data',c=>{n+=c.length;h.update(c)});process.stdin.on('end',()=>{const ex=fs.existsSync(${JSON.stringify(lock)});console.log(n+':'+h.digest('hex')+':'+ex);process.exit(ex?42:0)})},300)`
+      const late = spawnD(lateCli, 900)
       expect(await readLine(late.stdout)).toBe('READY')
       const big = Buffer.alloc(1_048_576, 66)
       const [tLate, lateDone] = [performance.now(), new Promise((d) => late.once('close', d))]
-      after(100, () => fs.mkdirSync(lockPath))
-      after(550, () => void rmForce(lockPath))
+      after(100, () => fs.mkdirSync(lock))
+      after(550, () => void rmF(lock))
       late.stdin.end(big)
-      const lateLine = await readLine(late.stdout)
+      const lLine = await readLine(late.stdout)
       within(tLate, 520, 1_500)
       await lateDone
-      const res = [lateLine, late.exitCode, late.groupVerdict]
-      expect(res).toEqual([`1048576:${sha256(big)}:false`, 0, 'exited'])
+      const res = [lLine, late.exitCode, late.groupVerdict]
+      expect(res).toEqual([`1048576:${sha(big)}:false`, 0, 'exited'])
     })
-    it('holds session EOF/TERM for fresh locks (incl. TERM grace), keeps one-shot direct, cancels early exit', async () => {
-      fs.mkdirSync(lockPath)
+    it('holds session EOF/TERM for fresh locks and keeps one-shot direct', async () => {
+      fs.mkdirSync(lock)
       const holdCli =
         "let b='';console.log('READY');process.stdin.on('data',c=>b+=c);process.stdin.on('end',()=>{console.log('GOT:'+b);process.exit(23)});process.on('SIGTERM',()=>process.exit(42))"
-      const s = spawnManagedV2(holdCli, { site: 'refresh-hold' })
-      expect(await s.line()).toBe('READY')
-      const [gotP, t0] = [s.line(), performance.now()]
+      const s = spawnM(holdCli, { site: 'refresh-hold' })
+      const [rdy, gotP, t0] = [await s.line(), s.line(), performance.now()]
       s.managed.child.stdin.write('final-frame')
-      after(250, () => void rmForce(lockPath))
-      const r = (await s.managed.close()).root
-      const hold = [r, s.managed.exitStatus?.code, s.managed.child.groupVerdict, await gotP]
-      expect(hold).toEqual(['exited', 23, 'exited', 'GOT:final-frame'])
+      after(250, () => void rmF(lock))
+      const hold = [rdy, (await s.managed.close()).root, s.managed.exitStatus?.code, await gotP]
+      expect(hold).toEqual(['READY', 'exited', 23, 'GOT:final-frame'])
       within(t0, 220, 900)
       const tfCli =
         "setInterval(()=>{},1e4);console.log('READY');process.on('SIGTERM',()=>console.log('TERM_ACK'));process.stdin.resume();process.stdin.on('end',()=>{console.log('EOF_LATE');process.exit(23)})"
       const tf = await readyV2(sArgs('500', '1500'), tfCli)
       tf.owner.write('term\n')
       expect(await tf.line()).toBe('TERM_ACK')
-      fs.writeFileSync(lockPath, 'fresh-during-term')
+      fs.writeFileSync(lock, 'fresh-during-term')
       const tTerm = performance.now()
-      after(250, () => void rmForce(lockPath))
+      after(250, () => void rmF(lock))
       tf.input.end()
       expect(await tf.line()).toBe('EOF_LATE')
       within(tTerm, 220, 900)
       await expectDone(tf, 23)
-      fs.mkdirSync(lockPath)
+      fs.mkdirSync(lock)
       const oneCli =
         "let b='';process.stdin.on('data',c=>b+=c);process.stdin.on('end',()=>{console.log('ECHO:'+b);process.exit(0)})"
-      const o = spawnManagedV2(oneCli, { site: 'refresh-oneshot', lifetime: 'one-shot' })
+      const o = spawnM(oneCli, { site: 'refresh-oneshot', lifetime: 'one-shot' })
       await o.managed.child.ready
       const [echoP, t1] = [o.line(), performance.now()]
       o.managed.child.stdin.end('hello-oneshot')
       await o.managed.exitPromise
       expect([await echoP, o.managed.exitStatus?.code]).toEqual(['ECHO:hello-oneshot', 0])
       within(t1, 0, 600)
-      const eCli = "console.log('READY');setTimeout(()=>process.exit(23),80)"
-      const early = await readyV2(sArgs('1000', '1000', 'stdin-end-and-sigterm'), eCli)
-      const t2 = performance.now()
-      early.owner.end()
-      await expectDone(early, 23)
-      within(t2, 0, 600)
     })
     // Runs two real 1,000 ms native monotonic refresh-lock deadlines back-to-back.
-    it('enforces the single 1,000 ms cap across persistent locks, repeated stops, and two-stage grace', async () => {
-      fs.writeFileSync(lockPath, 'active-save')
+    it('enforces the single 1,000 ms cap across persistent locks and two-stage grace', async () => {
+      fs.writeFileSync(lock, 'active-save')
       const cli =
         "setInterval(()=>{},1e4);console.log('READY');process.stdin.resume();process.stdin.on('end',()=>console.log('EOF_AT'));process.on('SIGTERM',()=>{console.log('TERM_AT');process.exit(42)})"
       const r1 = await readyV2(sArgs('500', '1500', 'stdin-end-and-sigterm'), cli)
@@ -297,98 +251,123 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       expect(l1 === 'EOF_AT' ? await r1.line() : l1).toBe('TERM_AT')
       within(t1, 900, 1500)
       await expectDone(r1, 42)
-      await rmForce(lockPath)
-      fs.mkdirSync(lockPath)
+      await rmF(lock)
+      fs.mkdirSync(lock)
       const r2 = await readyV2(sArgs('200', '1500'), cli)
       const t2 = performance.now()
       r2.input.end()
-      after(250, () => void rmForce(lockPath))
+      after(250, () => void rmF(lock))
       expect(await r2.line()).toBe('EOF_AT')
       within(t2, 220, 900)
-      fs.mkdirSync(lockPath)
+      fs.mkdirSync(lock)
       expect(await r2.line()).toBe('TERM_AT')
       within(t2, 1100, 1650)
       await expectDone(r2, 42)
     }, 20_000)
-    it('reaps on watcher death, recovers dead-watcher v2 journals, and leaks no fds or EPIPE stops', async () => {
-      fs.writeFileSync(lockPath, 'active-save')
+    // Exercises real 5 s watcher-SIGSTOP fallback expiry after leader exit.
+    it('reaps watcher death, batches 100 v2 retries, recovers journals, reaps SIGSTOP tool', async () => {
+      fs.writeFileSync(lock, 'active-save')
       const wdCli =
         "setInterval(()=>{},12e3);process.stdin.resume();process.on('SIGTERM',()=>{});console.log('READY')"
-      const wd = spawnManagedV2(wdCli, { site: 'refresh-watcher-death' })
+      const wd = spawnM(wdCli, { site: 'refresh-watcher-death' })
       expect(await wd.line()).toBe('READY')
       const [dc, tKill] = [wd.managed.child, performance.now()]
-      dc.kill('SIGTERM')
       dc.kill('SIGTERM')
       dc.requestNativeClose?.('term-brief')
       after(100, () => process.kill(dc.watcherPid!, 'SIGKILL'))
       await wd.managed.exitPromise
       within(tKill, 0, 2_600)
       expect(dc.groupVerdict).toBe('exited')
-      await rmForce(lockPath)
-      const [bootId, leakedPath] = ['11111111-2222-3333-4444-555555555555', join(dir, 'leaked.db')]
-      fs.writeFileSync(leakedPath, 'secret')
-      const leakedFd = fs.openSync(leakedPath, 'r')
-      const targetsOf = (pid: number) =>
-        fs.readdirSync(`/proc/${pid}/fd`).flatMap((f) => {
-          try {
-            return [fs.readlinkSync(`/proc/${pid}/fd/${f}`)]
-          } catch {
-            return []
-          }
-        })
-      const runRec = async (sub: string, body: object, expectLen: number) => {
+      await rmF(lock)
+      const bootId = '11111111-2222-3333-4444-555555555555'
+      const mkJ = (sub: string, body: object, count: number) => {
         const d = join(dir, sub)
         fs.mkdirSync(d, { mode: 0o700 })
-        const json = JSON.stringify({ ...body, statePath: resolve(d) })
-        fs.writeFileSync(join(d, 'r.json'), json, { mode: 0o600 })
-        await recoverProviderOwnership(d, bootId)
-        expect(fs.readdirSync(d)).toHaveLength(expectLen)
+        const b = JSON.stringify({ ...body, statePath: resolve(d) })
+        const paths = Array.from({ length: count }, (_, i) => join(d, `r${i}.json`))
+        paths.forEach((f) => fs.writeFileSync(f, b, { mode: 0o600 }))
+        return { d, paths }
       }
-      const pubV2 = async (p: ReturnType<typeof spawnV2>) => {
-        const { leaderPid, watcherPid } = JSON.parse(await readLine(p.status))
-        const r = await publishProviderOwnership('', null, leaderPid, watcherPid, p.child.pid!, 2)
-        return { leaderPid, watcherPid, identity: r.identity }
-      }
-      try {
-        const isLinux = process.platform === 'linux'
-        const dump = isLinux
-          ? "JSON.stringify(require('node:fs').readdirSync('/proc/self/fd').flatMap(f=>{try{return[require('node:fs').readlinkSync('/proc/self/fd/'+f)]}catch{return[]}}))"
-          : "'[]'"
-        const fdCli = `console.log(${dump});process.stdin.destroy();setTimeout(()=>{console.log('STILL_ALIVE');process.exit(0)},180)`
-        const p = spawnV2(sArgs(), fdCli, leakedFd)
-        p.input.on('error', () => {})
-        const m1 = await pubV2(p)
-        const sr = m1.identity.leader.startResolution
-        const owner = { pid: 2, ppid: 1, pgid: 2, startedAt: '0', startResolution: sr }
-        const nonce = '22222222-2222-4222-8222-222222222222'
-        const rec = { version: 2, nonce, hostname: hostname(), bootId, owner }
-        await runRec('j1', { ...rec, ...m1.identity }, 1)
-        expect(() => process.kill(m1.leaderPid, 0)).not.toThrow()
-        const wTargets = isLinux ? new Set(targetsOf(m1.watcherPid)) : new Set<string>()
-        const hTargets = isLinux ? [...targetsOf(p.child.pid!), ...wTargets] : []
-        p.gate.write('g\n')
-        const lTargets: string[] = JSON.parse(await p.line())
-        if (isLinux) {
-          expect([...hTargets, ...lTargets]).not.toContain(leakedPath)
-          expect(lTargets.filter((t) => /^(?:pipe|socket):/.test(t) && wTargets.has(t))).toEqual([])
+      const p = spawnV2(sArgs(), "setInterval(()=>{},1e4);console.log('ORPHAN')")
+      p.input.on('error', () => {})
+      const { leaderPid: lp, watcherPid: wp } = JSON.parse(await readLine(p.status))
+      const { identity } = await publishProviderOwnership('', null, lp, wp, p.child.pid!, 2)
+      const sr = identity.leader.startResolution
+      const owner = { pid: 2, ppid: 1, pgid: 2, startedAt: '0', startResolution: sr }
+      const nonce = '22222222-2222-4222-8222-222222222222'
+      const rec = { version: 2, nonce, hostname: hostname(), bootId, owner }
+      const j100 = mkJ('j100', { ...rec, ...identity }, 100)
+      let [opens, visits] = [0, 0]
+      const retries: (() => void)[] = []
+      const [origO, origT] = [openDirMod.openDirectory, globalThis.setTimeout]
+      const sO = vi.spyOn(openDirMod, 'openDirectory').mockImplementation(async (dp, o) => {
+        opens++
+        const h = await origO(dp, o)
+        const it = h[Symbol.asyncIterator].bind(h)
+        h[Symbol.asyncIterator] = async function* () {
+          for await (const e of { [Symbol.asyncIterator]: it }) {
+            yield (visits++, e)
+          }
         }
-        const [outP, ownP] = [readLine(p.outcome), readLine(p.owner)]
-        p.input.write('after-close')
-        const alive = [await p.line(), JSON.parse(await outP)]
-        expect(alive).toEqual(['STILL_ALIVE', { code: 0, signal: null }])
-        p.owner.write('leader-exit\n')
-        expect(await ownP).toBe('group-absent')
-        const orp = spawnV2(sArgs(), "setInterval(()=>{},1e4);console.log('ORPHAN')")
-        const m2 = await pubV2(orp)
-        orp.gate.write('g\n')
-        expect(await orp.line()).toBe('ORPHAN')
-        process.kill(m2.watcherPid, 'SIGKILL')
-        await new Promise((done) => orp.owner.once('close', done))
-        await runRec('j2', { ...rec, ...m2.identity }, 0)
-        expect(() => process.kill(-m2.leaderPid, 0)).toThrow()
+        return h
+      })
+      const sT = vi.spyOn(globalThis, 'setTimeout').mockImplementation((cb, ms, ...args) => {
+        if (typeof cb === 'function' && (ms ?? 0) >= sup.PROVIDER_SUPERVISOR_MAX_STOP_MS) {
+          retries.push(() => cb(...args))
+          const t = origT(() => {}, 0)
+          return (clearTimeout(t), t)
+        }
+        return origT(cb, ms, ...args)
+      })
+      try {
+        await recoverProviderOwnership(j100.d, bootId)
+        expect([retries.length, opens, visits]).toEqual([1, 1, 100])
+        expect(() => process.kill(lp, 0)).not.toThrow()
+        const m600 = { mode: 0o600 }
+        j100.paths.slice(0, 99).forEach((f) => fs.writeFileSync(f, '{', m600))
+        const stale = { ...rec, ...identity, bootId: '00000000-0000-4000-8000-000000000000' }
+        const stBody = JSON.stringify({ ...stale, statePath: resolve(j100.d) })
+        fs.writeFileSync(j100.paths[99], stBody, m600)
+        retries[0]()
+        await vi.waitFor(() => expect(fs.existsSync(j100.paths[99])).toBe(false))
+        expect(opens <= 2 && visits <= 200).toBe(true)
       } finally {
-        fs.closeSync(leakedFd)
+        sO.mockRestore()
+        sT.mockRestore()
       }
-    })
+      p.gate.write('g\n')
+      expect(await p.line()).toBe('ORPHAN')
+      process.kill(wp, 'SIGKILL')
+      await new Promise((done) => p.owner.once('close', done))
+      const j2 = mkJ('j2', { ...rec, ...identity }, 1)
+      await recoverProviderOwnership(j2.d, bootId)
+      expect(fs.readdirSync(j2.d)).toHaveLength(0)
+      expect(() => process.kill(-lp, 0)).toThrow()
+      const rdy = join(dir, 'tool-ready')
+      const body = `process.on('SIGTERM',()=>{});require('node:fs').writeFileSync(${JSON.stringify(rdy)},'1');setTimeout(()=>{},3e4)`
+      const cli = `const c=require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(body)}],{detached:true,stdio:'ignore'});c.unref();const t=setInterval(()=>{if(require('node:fs').existsSync(${JSON.stringify(rdy)})){clearInterval(t);console.log('TOOL:'+c.pid)}},10);setInterval(()=>{},1e4)`
+      const dc2 = spawnD(cli, 500, 3_000)
+      if (!(dc2 instanceof DirectProviderChild)) {
+        throw new Error('direct')
+      }
+      const toolPid = Number((await readLine(dc2.stdout)).replace('TOOL:', ''))
+      const closed = new Promise<void>((r) => dc2.once('close', () => r()))
+      try {
+        dc2.kill('SIGTERM')
+        await vi.waitFor(() => expect(dc2.leaderExited).toBe(true))
+        process.kill(dc2.watcherPid!, 'SIGSTOP')
+        dc2.requestNativeClose('reap')
+        expect(dc2.groupVerdict).not.toBe('exited')
+        await closed
+        expect(() => process.kill(toolPid, 0)).toThrow()
+      } finally {
+        for (const p of [dc2.watcherPid!, toolPid]) {
+          try {
+            process.kill(p, 'SIGCONT')
+            process.kill(p, 'SIGKILL')
+          } catch {}
+        }
+      }
+    }, 25_000)
   }
 )

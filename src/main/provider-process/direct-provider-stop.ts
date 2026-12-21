@@ -22,7 +22,7 @@ export type ProviderControlCommand = 'stdin-end' | 'term' | 'term-brief' | 'reap
 
 export function wireDirectProviderTransport(
   raw: ProviderOwnerProcess,
-  streams: { stdin: PassThrough; stdout: PassThrough; stderr: PassThrough },
+  s: Record<'stdin' | 'stdout' | 'stderr', PassThrough>,
   cb: Record<'stdinFinish' | 'stdinEnd' | 'watcherEnd' | 'cancel', () => void> & {
     stdinEndRequest?: () => void
     controlEnd: (c?: ProviderControlCompletion) => void
@@ -34,34 +34,19 @@ export function wireDirectProviderTransport(
   const control = c instanceof Duplex ? c : undefined
   const gate = g instanceof Writable ? g : undefined
   const status = dest && st instanceof Readable ? st : null
-  const input = pipeDirectProviderInput(
-    dest,
-    streams.stdin,
-    cb.stdinFinish,
-    cb.stdinEnd,
-    cb.stdinEndRequest
-  )
-  const releaseOut = pipeDirectProviderOutput(raw, streams.stdout, streams.stderr)
-  void (control
-    ? readProviderControlCompletion(control, (comp) => void (cb.controlEnd(comp), cb.watcherEnd()))
-    : cb.watcherEnd())
+  const { stdinFinish: f, stdinEnd: e, stdinEndRequest: er } = cb
+  const input = pipeDirectProviderInput(dest, s.stdin, f, e, er)
+  const releaseOut = pipeDirectProviderOutput(raw, s.stdout, s.stderr)
+  const onEnd = (comp?: ProviderControlCompletion) => void (cb.controlEnd(comp), cb.watcherEnd())
+  void (control ? readProviderControlCompletion(control, onEnd) : cb.watcherEnd())
   gate?.on('error', cb.cancel)
   raw.once('error', cb.error)
-  return {
-    control,
-    gate,
-    status,
-    input,
-    releaseRaw: (): void => {
-      raw.off('error', cb.error).on('error', ignoreProviderTransportError)
-      gate?.off('error', cb.cancel).on('error', ignoreProviderTransportError)
-      input.release()
-      releaseOut()
-      streams.stdin.destroy()
-      control?.destroy()
-      gate?.destroy()
-    }
+  const releaseRaw = (): void => {
+    raw.off('error', cb.error).on('error', ignoreProviderTransportError)
+    gate?.off('error', cb.cancel).on('error', ignoreProviderTransportError)
+    void [input.release(), releaseOut(), s.stdin.destroy(), control?.destroy(), gate?.destroy()]
   }
+  return { control, gate, status, input, releaseRaw }
 }
 
 /** The native watcher owns deadlines; this runtime backs up a stalled watcher and stands in for a lost one. */
@@ -82,25 +67,17 @@ export class DirectProviderStop {
   private get refreshAllowanceMs(): number {
     return this.spec.claudeRefreshLock ? CLAUDE_REFRESH_WAIT_MS : 0
   }
-
   remainingRefreshMs(): number {
-    const allow = this.refreshAllowanceMs
-    return allow
-      ? Math.max(0, (this.stopStartedAt ||= performance.now()) + allow - performance.now())
-      : 0
+    const a = this.refreshAllowanceMs
+    return a ? Math.max(0, (this.stopStartedAt ||= performance.now()) + a - performance.now()) : 0
   }
-
-  reapDelayMs(connected: boolean, expired: boolean, refreshMs: number): number {
-    return this.spec.claudeRefreshLock
-      ? refreshMs + (connected && !expired ? PROVIDER_GROUP_REAP_TIMEOUT_MS : 0)
-      : 0
+  reapDelayMs(conn: boolean, exp: boolean, refreshMs: number): number {
+    const g = conn && !exp ? PROVIDER_GROUP_REAP_TIMEOUT_MS : 0
+    return this.spec.claudeRefreshLock ? refreshMs + g : 0
   }
-
   get maxStopMs(): number {
-    const { stdinEndGraceMs, sigtermGraceMs } = this.spec
-    return (
-      stdinEndGraceMs + sigtermGraceMs + PROVIDER_GROUP_REAP_TIMEOUT_MS + this.refreshAllowanceMs
-    )
+    const { stdinEndGraceMs: i, sigtermGraceMs: t } = this.spec
+    return i + t + PROVIDER_GROUP_REAP_TIMEOUT_MS + this.refreshAllowanceMs
   }
 
   get reaping(): boolean {
@@ -112,21 +89,16 @@ export class DirectProviderStop {
 
   routeKill(
     sig: NodeJS.Signals | number,
-    released: boolean,
+    rel: boolean,
     cancel: () => boolean,
     term: () => boolean,
     root: (s: NodeJS.Signals | number) => boolean
   ): boolean {
-    if (!released && !isProviderProbeOrPause(sig)) {
+    if (!rel && !isProviderProbeOrPause(sig)) {
       return cancel()
     }
-    return isProviderReapSignal(sig)
-      ? this.forceReap()
-      : isProviderTermSignal(sig)
-        ? term()
-        : this.spec.claudeRefreshLock && sig !== 0
-          ? false
-          : root(sig)
+    const r = () => (this.spec.claudeRefreshLock && sig !== 0 ? false : root(sig))
+    return isProviderReapSignal(sig) ? this.forceReap() : isProviderTermSignal(sig) ? term() : r()
   }
 
   stdinEnded(): void {

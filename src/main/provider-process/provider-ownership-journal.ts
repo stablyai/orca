@@ -159,7 +159,7 @@ export function recoverProviderOwnership(directory: string, bootId: string): Pro
   return startup
 }
 
-async function scanOwnership(directory: string, bootId: string, onlyFile?: string): Promise<void> {
+async function scanOwnership(directory: string, bootId: string, only?: string[]): Promise<void> {
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const info = await lstat(directory)
   if (
@@ -171,12 +171,13 @@ async function scanOwnership(directory: string, bootId: string, onlyFile?: strin
   }
   const owners = new Map<string, ReturnType<typeof readPosixProcessRow>>()
   const localHostname = hostname()
-  const dir = await openDirectory(directory)
-  for await (const entry of dir) {
-    if (!entry.isFile() || !entry.name.endsWith('.json') || (onlyFile && entry.name !== onlyFile)) {
+  const deferred: string[] = []
+  for await (const item of only ?? (await openDirectory(directory))) {
+    const name = typeof item === 'string' ? item : item.isFile() ? item.name : ''
+    if (!name.endsWith('.json')) {
       continue
     }
-    const path = join(directory, entry.name)
+    const path = join(directory, name)
     const record = await readRecord(path)
     if (!record || record.statePath !== directory) {
       continue
@@ -211,12 +212,8 @@ async function scanOwnership(directory: string, bootId: string, onlyFile?: strin
     ) {
       continue
     }
-    if (record.version === 2 && !onlyFile && !(await isOriginalProcessGone(record.watcher))) {
-      const retry = (): void => void scanOwnership(directory, bootId, entry.name).catch(() => {})
-      const grace = PROVIDER_SUPERVISOR_MAX_STOP_MS + CLAUDE_REFRESH_WAIT_MS
-      await (providerOwnershipAbsent(record)
-        ? unlink(path).catch(() => {})
-        : void setTimeout(retry, grace).unref?.())
+    if (record.version === 2 && !only && !(await isOriginalProcessGone(record.watcher))) {
+      await (providerOwnershipAbsent(record) ? unlink(path).catch(() => {}) : deferred.push(name))
       continue
     }
     const originalLeaderGone = await isOriginalProcessGone(record.leader)
@@ -232,6 +229,10 @@ async function scanOwnership(directory: string, bootId: string, onlyFile?: strin
     ) {
       await unlink(path).catch(() => {})
     }
+  }
+  if (deferred.length > 0) {
+    const retry = (): void => void scanOwnership(directory, bootId, deferred).catch(() => {})
+    setTimeout(retry, PROVIDER_SUPERVISOR_MAX_STOP_MS + CLAUDE_REFRESH_WAIT_MS).unref?.()
   }
 }
 

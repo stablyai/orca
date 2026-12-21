@@ -131,14 +131,8 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
       throw new Error('Provider launch canceled before registration')
     }
     const dir = this.bootId !== null ? providerOwnershipDirectory() : ''
-    this.publication = publishProviderOwnership(
-      dir,
-      this.bootId,
-      leaderPid,
-      watcherPid,
-      this.raw.pid,
-      this.refreshProtected ? 2 : 1
-    )
+    const base = [dir, this.bootId, leaderPid, watcherPid, this.raw.pid] as const
+    this.publication = publishProviderOwnership(...base, this.refreshProtected ? 2 : 1)
     this.ownership = await this.publication
     if (this.canceled) {
       await this.ownership.remove()
@@ -161,30 +155,22 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     notifyProviderChild(this, 'spawn')
   }
 
+  private get active(): boolean {
+    return !this.settled && this.groupVerdict !== 'exited'
+  }
   cancelPendingLaunch(): boolean {
-    return !this.released && !this.settled && this.groupVerdict !== 'exited'
-      ? (this.cancelLaunch(), true)
-      : false
+    return !this.released && this.active && (this.cancelLaunch(), true)
   }
-  requestNativeClose(intent: 'term-brief' | 'reap'): boolean {
-    return this.settled || this.groupVerdict === 'exited'
-      ? false
-      : !this.released
-        ? this.cancelLaunch()
-        : intent === 'reap'
-          ? this.forceReap()
-          : this.startTerm(false, true)
+  requestNativeClose(i: 'term-brief' | 'reap'): boolean {
+    const go = () => (i === 'reap' ? this.forceReap() : this.startTerm(false, true))
+    return this.active && (this.released ? go() : this.cancelLaunch())
   }
-  kill(signal: NodeJS.Signals | number = 'SIGTERM'): boolean {
-    return this.settled || this.groupVerdict === 'exited'
-      ? false
-      : this.stop.routeKill(
-          signal,
-          this.released,
-          this.cancelLaunch,
-          () => this.startTerm(),
-          (s) => group.signalLiveDirectProviderRoot(this, s)
-        )
+  kill(s: NodeJS.Signals | number = 'SIGTERM'): boolean {
+    const r = (sig: NodeJS.Signals | number) => group.signalLiveDirectProviderRoot(this, sig)
+    return (
+      this.active &&
+      this.stop.routeKill(s, this.released, this.cancelLaunch, () => this.startTerm(), r)
+    )
   }
 
   private readonly cancelLaunch = (): boolean => {
@@ -193,14 +179,20 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     return this.forceReap()
   }
 
+  private defer(kind: 'stdin-end' | 'term' | 'reap', fn: () => void, cap = true): boolean {
+    const ok = cap && this.refreshProtected && this.released && !this.leaderExited
+    return this.faultOwnership.deferStop(kind, fn, ok ? this.publication : undefined)
+  }
+
   private stdinEnded(): void {
     if (this.stop.canEndStdin && !this.settled) {
-      void (this.released ? this.stop.stdinEnded() : this.cancelLaunch())
+      const go = () => this.defer('stdin-end', () => this.stdinEnded()) || this.stop.stdinEnded()
+      void (this.released ? go() : this.cancelLaunch())
     }
   }
 
   private startTerm(resend = false, brief = false): boolean {
-    if (this.faultOwnership.deferStop('term', () => this.startTerm(resend, brief))) {
+    if (this.defer('term', () => this.startTerm(resend, brief))) {
       return false
     }
     const started = this.stop.term(brief)
@@ -242,7 +234,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   private forceReap(completion = this.nativeCompletion, expired = false): boolean {
     const fallback = this.refreshProtected && !completion && (!this.connected || expired)
     const busy = this.settled || (this.reapTask && !completion && !(fallback && !this.fallbackReap))
-    if (busy || this.faultOwnership.deferStop('reap', () => this.forceReap(completion, expired))) {
+    if (busy || this.defer('reap', () => this.forceReap(completion, expired), !completion)) {
       return false
     }
     this.nativeCompletion = completion
@@ -255,6 +247,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
       }
     }
     void (completion || gated ? this.stop.complete() : this.stop.reap())
+    void (completion === 'group-absent' && this.faultOwnership.finish())
     if (completion || gated || fallback) {
       this.fallbackReap ||= fallback
       this.reapAbort?.abort()
@@ -262,19 +255,22 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     this.reapAbort = new AbortController()
     const skip = completion || gated || this.refreshProtected
     const delivered = skip ? false : group.signalDirectProviderGroup(this, 'SIGKILL')
-    const setVerdict = (v: 'exited' | 'unverifiable'): void =>
+    const setV = (v: 'exited' | 'unverifiable') =>
       void (this.groupVerdict = this.groupVerdict === 'exited' ? 'exited' : v)
     const r = this.remainingRefreshMs()
     const delayMs = completion || gated ? 0 : this.stop.reapDelayMs(this.connected, expired, r)
+    const fb = this.refreshProtected && !completion && !gated
+    const onFb = fb ? () => this.faultOwnership.terminate(this.publication) : undefined
     this.reapTask = group.reapDirectProviderGroup(
       delivered,
       () => this.writerPid,
       () => this.publication,
-      setVerdict,
+      setV,
       () => this.faultOwnership.descendantsCleaned(),
       completion,
       this.reapAbort.signal,
-      delayMs
+      delayMs,
+      onFb
     )
     this.reapRequested.resolve()
     return delivered
@@ -300,6 +296,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     await group.joinCurrentProviderReap(() => this.reapTask)
     await drainDirectProviderOutput(this.raw.stdout, this.raw.stderr, this.stdout, this.stderr)
     await group.joinCurrentProviderReap(() => this.reapTask)
+    await this.faultOwnership.finish()
     this.settled = true
     this.connected = false
     this.wired.releaseRaw()

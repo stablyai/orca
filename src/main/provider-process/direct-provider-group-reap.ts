@@ -18,7 +18,8 @@ export function reapDirectProviderGroup(
   descendantsCleaned: () => Promise<boolean>,
   completion?: ProviderControlCompletion,
   canceled?: AbortSignal,
-  sweepDelayMs = 0
+  sweepDelayMs = 0,
+  onFallback?: () => Promise<unknown>
 ): Promise<void> {
   const proof = new AbortController()
   const abort = (): void => proof.abort()
@@ -46,9 +47,12 @@ export function reapDirectProviderGroup(
     if (!delivered && registered) {
       const exited =
         sweepDelayMs > 0 &&
-        (await waitForProviderGroupReap(registered.identity.pgid, sweepDelayMs, proof.signal))
+        (await (onFallback
+          ? waitForProviderOwnershipReap(registered.identity, sweepDelayMs, proof.signal)
+          : waitForProviderGroupReap(registered.identity.pgid, sweepDelayMs, proof.signal)))
       if (!exited && !proof.signal.aborted) {
         await sweepOrphanedProviderGroup(registered.identity, { signal: proof.signal })
+        await onFallback?.()
       }
     }
     if (proof.signal.aborted) {

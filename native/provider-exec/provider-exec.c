@@ -1722,41 +1722,24 @@ static void watcher_stdin_grace(struct watcher *w) {
 
 static void watcher_apply_action(struct watcher *w, enum refresh_action action, int want_eof) {
     if (want_eof) session_input_release_eof(&w->relay);
-    if (action == REFRESH_ACT_STDIN_END) {
-        if (w->session && w->phase == WATCH_IDLE) watcher_stdin_grace(w);
-    } else if (action == REFRESH_ACT_TERM) {
-        if (w->phase != WATCH_TERM_GRACE && w->phase != WATCH_REAP) watcher_term_with_grace(w, w->sigterm_grace_ms);
-    } else if (action == REFRESH_ACT_TERM_BRIEF) {
-        unsigned grace = w->sigterm_grace_ms < BRIEF_SIGTERM_GRACE_MS ? w->sigterm_grace_ms : BRIEF_SIGTERM_GRACE_MS;
-        if (w->phase != WATCH_TERM_GRACE && w->phase != WATCH_REAP) watcher_term_with_grace(w, grace);
-        else if (w->phase == WATCH_TERM_GRACE) {
-            long long brief_dl = w->term_started_ns + (long long)grace * 1000000LL;
-            if (brief_dl < w->deadline_ns) w->deadline_ns = brief_dl;
-        }
+    if (action == REFRESH_ACT_STDIN_END) { if (w->session && w->phase == WATCH_IDLE) watcher_stdin_grace(w); }
+    else if (action == REFRESH_ACT_TERM) { if (w->phase != WATCH_TERM_GRACE && w->phase != WATCH_REAP) watcher_term_with_grace(w, w->sigterm_grace_ms); }
+    else if (action == REFRESH_ACT_TERM_BRIEF) {
+        unsigned g = w->sigterm_grace_ms < BRIEF_SIGTERM_GRACE_MS ? w->sigterm_grace_ms : BRIEF_SIGTERM_GRACE_MS;
+        if (w->phase != WATCH_TERM_GRACE && w->phase != WATCH_REAP) watcher_term_with_grace(w, g);
+        else if (w->phase == WATCH_TERM_GRACE && w->term_started_ns + (long long)g * 1000000LL < w->deadline_ns) w->deadline_ns = w->term_started_ns + (long long)g * 1000000LL;
     } else if (action == REFRESH_ACT_REAP) kill_group(w);
 }
 static void watcher_request_action(struct watcher *w, enum refresh_action action, int want_eof) {
-    if (!w->refresh.enabled || (action == REFRESH_ACT_TERM_BRIEF && w->phase == WATCH_TERM_GRACE && !w->refresh.probe_active)) {
-        watcher_apply_action(w, action, want_eof); return;
-    }
-    if (w->refresh.probe_active) {
-        if (action > w->refresh.pending_action) w->refresh.pending_action = action;
-        if (want_eof) w->refresh.pending_stdin_eof = 1;
-        return;
-    }
-    int leader_gone = getppid() != w->group;
-    if (leader_gone || w->refresh.permanently_stopped || w->refresh.remaining_ns <= 0) {
-        if (leader_gone) refresh_cancel_permanent(&w->refresh);
-        watcher_apply_action(w, action, want_eof); return;
-    }
+    if (!w->refresh.enabled || (action == REFRESH_ACT_TERM_BRIEF && w->phase == WATCH_TERM_GRACE && !w->refresh.probe_active)) { watcher_apply_action(w, action, want_eof); return; }
+    if (w->refresh.probe_active) { if (action > w->refresh.pending_action) w->refresh.pending_action = action; if (want_eof) w->refresh.pending_stdin_eof = 1; return; }
+    int gone = getppid() != w->group;
+    if (gone || w->refresh.permanently_stopped || w->refresh.remaining_ns <= 0) { if (gone) refresh_cancel_permanent(&w->refresh); watcher_apply_action(w, action, want_eof); return; }
     w->refresh.pending_action = action; w->refresh.pending_stdin_eof = want_eof;
-    if (refresh_start_probe(&w->refresh, monotonic_ns(w)) != 0) {
-        refresh_cancel_permanent(&w->refresh); watcher_apply_action(w, action, want_eof);
-    }
+    if (refresh_start_probe(&w->refresh, monotonic_ns(w)) != 0) { refresh_cancel_permanent(&w->refresh); watcher_apply_action(w, action, want_eof); }
 }
 static void watcher_on_leader_exit(struct watcher *w) {
-    int probing = w->refresh.probe_active;
-    enum refresh_action pending = w->refresh.pending_action;
+    int probing = w->refresh.probe_active; enum refresh_action pending = w->refresh.pending_action;
     if (w->refresh.enabled) refresh_cancel_permanent(&w->refresh);
     if (probing) session_input_release_eof(&w->relay);
     if (!w->session || w->phase != WATCH_TERM_GRACE || (probing && pending == REFRESH_ACT_REAP)) kill_group(w);
@@ -1766,20 +1749,16 @@ static void watcher_on_leader_exit(struct watcher *w) {
 static void watcher_command(struct watcher *w) {
     size_t n = w->line_length;
     if (n == 9 && memcmp(w->line, "stdin-end", 9) == 0) {
-        int want_eof = w->relay.in_eof && !w->relay.eof_released;
-        enum refresh_action act = w->phase == WATCH_IDLE ? REFRESH_ACT_STDIN_END : REFRESH_ACT_NONE;
-        if (w->session && w->phase != WATCH_REAP && (act != REFRESH_ACT_NONE || want_eof))
-            watcher_request_action(w, act, want_eof);
+        int eof = w->relay.in_eof && !w->relay.eof_released;
+        enum refresh_action a = w->phase == WATCH_IDLE ? REFRESH_ACT_STDIN_END : REFRESH_ACT_NONE;
+        if (w->session && w->phase != WATCH_REAP && (a != REFRESH_ACT_NONE || eof)) watcher_request_action(w, a, eof);
     } else if (n == 4 && memcmp(w->line, "term", 4) == 0) {
-        if (w->phase != WATCH_TERM_GRACE && w->phase != WATCH_REAP)
-            watcher_request_action(w, REFRESH_ACT_TERM, 0);
+        if (w->phase != WATCH_TERM_GRACE && w->phase != WATCH_REAP) watcher_request_action(w, REFRESH_ACT_TERM, 0);
     } else if (n == 10 && memcmp(w->line, "term-brief", 10) == 0) {
         if (w->phase != WATCH_REAP) watcher_request_action(w, REFRESH_ACT_TERM_BRIEF, 0);
     } else if (n == 4 && memcmp(w->line, "reap", 4) == 0) {
         if (w->phase != WATCH_REAP) watcher_request_action(w, REFRESH_ACT_REAP, 0);
-    } else if (n == 11 && memcmp(w->line, "leader-exit", 11) == 0) {
-        watcher_on_leader_exit(w);
-    }
+    } else if (n == 11 && memcmp(w->line, "leader-exit", 11) == 0) watcher_on_leader_exit(w);
 }
 
 // Complete lines only; an overlong or unknown line is dropped through its newline.
@@ -1811,11 +1790,9 @@ static void watcher_owner_eof(struct watcher *w) {
 
 static void watcher_resume_probe(struct watcher *w, int timed_out) {
     refresh_finish_probe(&w->refresh, monotonic_ns(w), timed_out);
-    enum refresh_action action = w->refresh.pending_action;
-    int want_eof = w->refresh.pending_stdin_eof;
-    w->refresh.pending_action = REFRESH_ACT_NONE;
-    w->refresh.pending_stdin_eof = 0;
-    watcher_apply_action(w, action, want_eof);
+    enum refresh_action a = w->refresh.pending_action; int eof = w->refresh.pending_stdin_eof;
+    w->refresh.pending_action = REFRESH_ACT_NONE; w->refresh.pending_stdin_eof = 0;
+    watcher_apply_action(w, a, eof);
 }
 
 // Idle blocks indefinitely; stopping probes the CLI group, then the tree once that group is gone.
@@ -1827,8 +1804,7 @@ static _Noreturn void watch_owner(struct watcher *w) {
             if (getppid() != w->group) { watcher_on_leader_exit(w); continue; }
             long long left = w->refresh.probe_deadline_ns - monotonic_ns(w);
             if (left <= 0) { watcher_resume_probe(w, 1); continue; }
-            timeout = (int)((left + 999999LL) / 1000000LL);
-            if (timeout > WATCH_POLL_MS) timeout = WATCH_POLL_MS;
+            timeout = (int)((left + 999999LL) / 1000000LL); if (timeout > WATCH_POLL_MS) timeout = WATCH_POLL_MS;
         } else if (w->phase != WATCH_IDLE) {
             int sweep_signal = w->phase == WATCH_REAP         ? SIGKILL
                                : w->phase == WATCH_TERM_GRACE ? SIGTERM
@@ -1845,22 +1821,12 @@ static _Noreturn void watch_owner(struct watcher *w) {
             timeout = (int)((remaining + 999999LL) / 1000000LL);
             if (timeout > WATCH_POLL_MS) timeout = WATCH_POLL_MS;
         }
-        struct pollfd pfds[4] = {
-            {.fd = owner_open ? OWNER_FD : -1, .events = POLLIN},
-            {.fd = w->refresh.wake_read_fd, .events = POLLIN},
-        };
+        struct pollfd pfds[4] = {{.fd = owner_open ? OWNER_FD : -1, .events = POLLIN}, {.fd = w->refresh.wake_read_fd, .events = POLLIN}};
         session_input_prepare_poll(&w->relay, &pfds[2], &pfds[3]);
         int ready = poll(pfds, 4, timeout);
-        if (ready < 0) {
-            if (errno == EINTR) continue;
-            owner_open = 0;
-            watcher_request_action(w, REFRESH_ACT_REAP, w->session ? 1 : 0);
-            continue;
-        }
+        if (ready < 0) { if (errno != EINTR) { owner_open = 0; watcher_request_action(w, REFRESH_ACT_REAP, w->session ? 1 : 0); } continue; }
         if (ready == 0) continue;
-        if (pfds[1].fd >= 0 && (pfds[1].revents & (POLLIN | POLLHUP | POLLERR)) &&
-                refresh_drain_wake(&w->refresh))
-            watcher_resume_probe(w, 0);
+        if (pfds[1].fd >= 0 && (pfds[1].revents & (POLLIN | POLLHUP | POLLERR)) && refresh_drain_wake(&w->refresh)) watcher_resume_probe(w, 0);
         if (owner_open && (pfds[0].revents & (POLLIN | POLLHUP | POLLERR))) {
             // One bounded read per wake, so steady input cannot hold off a deadline.
             char data[WATCH_READ_MAX];
@@ -1873,8 +1839,7 @@ static _Noreturn void watch_owner(struct watcher *w) {
             }
         }
         if (pfds[3].fd >= 0 && pfds[3].revents) session_input_step_write(&w->relay, pfds[3].revents);
-        if (pfds[2].fd >= 0 && pfds[2].revents &&
-                session_input_step_read(&w->relay, pfds[2].revents)) {
+        if (pfds[2].fd >= 0 && pfds[2].revents && session_input_step_read(&w->relay, pfds[2].revents)) {
             if (w->phase == WATCH_REAP) session_input_release_eof(&w->relay);
             else watcher_request_action(w, w->phase == WATCH_IDLE ? REFRESH_ACT_STDIN_END : REFRESH_ACT_NONE, 1);
         }
@@ -1915,13 +1880,9 @@ static _Noreturn void run_watcher(int report_fd, struct watcher *w) {
     close(STATUS_FD);
     if (w->refresh.enabled && w->session) {
         if (w->session_reader_fd >= 0) { close(w->session_reader_fd); w->session_reader_fd = -1; }
-        if (set_cloexec(INPUT_FD, 1) != 0 ||
-                session_input_init(&w->relay, INPUT_FD, w->session_writer_fd) != 0)
-            goto failed;
+        if (set_cloexec(INPUT_FD, 1) != 0 || session_input_init(&w->relay, INPUT_FD, w->session_writer_fd) != 0) goto failed;
         w->session_writer_fd = -1;
-    } else {
-        close(INPUT_FD);
-    }
+    } else close(INPUT_FD);
     struct timespec probe;
     if (chdir("/") != 0 || clock_gettime(CLOCK_MONOTONIC, &probe) != 0) {
         goto failed;
@@ -2075,10 +2036,8 @@ static _Noreturn void run_leader(struct watcher *watcher, char *command[]) {
 #endif
 
     if (watcher->refresh.enabled && watcher->session) {
-        int sv[2];
-        if (session_input_create_pair(sv) != 0) fail(EXIT_BOOTSTRAP);
-        watcher->session_reader_fd = sv[0];
-        watcher->session_writer_fd = sv[1];
+        int sv[2]; if (session_input_create_pair(sv) != 0) fail(EXIT_BOOTSTRAP);
+        watcher->session_reader_fd = sv[0]; watcher->session_writer_fd = sv[1];
     }
     // Stop signals stay blocked from the parent's fork, so the watcher installs its ignores first.
     int started = start_watcher(watcher);
