@@ -1,3 +1,7 @@
+import {
+  compareAppVersions,
+  isValidAppVersion
+} from '../../../shared/app-lifecycle/identity/app-version'
 import { findTeamPluginBlock } from '../installation/plugin-team-install-policy'
 import {
   PLUGIN_BLOCKED_CODE,
@@ -111,6 +115,43 @@ export function assertInstallAllowed(
       nextSteps: ['Do not try to install this plugin another way.']
     })
   }
+}
+
+/** The CLI, Settings and plugin panels follow the same recorded Git ref. */
+export async function gitUpdateCandidate(
+  host: PluginCliCandidateHost,
+  source: Extract<PluginInstallSource, { kind: 'git' }>,
+  installedCommit: string | null,
+  expected?: { ref: string; commit: string }
+): Promise<PluginCliInstallCandidate | PluginCliSettledCandidate> {
+  const followsTags = source.refKind !== 'branch' && isValidAppVersion(source.ref)
+  let reason = 'Nothing newer.'
+  const candidate = await gitInstallCandidate(
+    host,
+    {
+      url: source.url,
+      ref: followsTags ? '' : source.ref,
+      requiredRefKind: source.refKind === 'branch' ? 'branch' : undefined
+    },
+    (resolved) => {
+      if (expected && (resolved.ref !== expected.ref || resolved.commit !== expected.commit)) {
+        return 'stop'
+      }
+      if (resolved.commit === installedCommit) {
+        reason = `${resolved.ref} is installed.`
+        return 'stop'
+      }
+      if (
+        followsTags &&
+        (resolved.kind !== 'latest-tag' || compareAppVersions(resolved.ref, source.ref) <= 0)
+      ) {
+        reason = `No version newer than ${source.ref}.`
+        return 'stop'
+      }
+      return 'continue'
+    }
+  )
+  return candidate ?? { status: 'up-to-date', reason }
 }
 
 /** Pins a Git input to one commit (no ref: the newest version tag) and stages that commit. */

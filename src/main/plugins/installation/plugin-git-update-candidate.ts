@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { gt, valid } from 'semver'
 import type { PluginUpdateAccessGrowth } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import type { PluginGitUpdateReview } from '../../../shared/plugins/installation/plugin-git-update-review'
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
@@ -10,7 +9,7 @@ import {
 import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { candidateHost } from '../cli/plugin-cli-install'
 import {
-  gitInstallCandidate,
+  gitUpdateCandidate,
   type PluginCliInstallCandidate
 } from '../cli/plugin-cli-install-candidates'
 
@@ -42,39 +41,22 @@ export async function stageGitUpdateCandidate(
   previous: GitEntry,
   expected?: CandidateIdentity
 ): Promise<Candidate | null> {
-  const { source } = previous
-  const followsTags = source.refKind !== 'branch' && valid(source.ref) !== null
   const host = candidateHost({
     service,
     executionHost: 'this Orca desktop'
   })
-  const candidate = await gitInstallCandidate(
+  const candidate = await gitUpdateCandidate(
     host,
-    {
-      url: source.url,
-      ref: followsTags ? '' : source.ref,
-      followDefaultBranch: source.ref === '',
-      requiredRefKind: source.refKind === 'branch' ? 'branch' : undefined
-    },
-    (resolved) => {
-      if (expected && (resolved.ref !== expected.ref || resolved.commit !== expected.commit)) {
-        return 'stop'
-      }
-      if (
-        followsTags &&
-        (resolved.kind !== 'latest-tag' || !valid(resolved.ref) || !gt(resolved.ref, source.ref))
-      ) {
-        return 'stop'
-      }
-      return resolved.commit === previous.resolvedCommit ? 'stop' : 'continue'
-    }
+    previous.source,
+    previous.resolvedCommit,
+    expected
   ).catch((error: unknown) => {
     if (expected && error instanceof PluginCliError && error.code === PLUGIN_NOT_FOUND_CODE) {
       return null
     }
     throw error
   })
-  if (!candidate) {
+  if (!candidate || 'status' in candidate) {
     return null
   }
   if (candidate.pluginKey !== previous.pluginKey) {
@@ -87,8 +69,7 @@ export async function stageGitUpdateCandidate(
   if (
     candidate.source.ref === null ||
     !candidate.resolvedCommit ||
-    !valid(candidate.manifest.version) ||
-    !gt(candidate.manifest.version, previous.version) ||
+    candidate.contentHash === previous.contentHash ||
     (expected && !matchesGitUpdateCandidate(expected, candidate))
   ) {
     await candidate.dispose()

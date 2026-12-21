@@ -1,4 +1,4 @@
-import { valid } from 'semver'
+import { isValidAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type { PluginSelfUpdateSourceFilter } from '../../../shared/plugins/workers/plugin-host-api-self-update'
 import type { GitEntry } from './plugin-git-update-candidate'
@@ -78,7 +78,7 @@ function configuredGitOrigin(url: string): string | null {
 }
 
 export function isVersionTagSource(source: GitEntry['source']): boolean {
-  return source.refKind === 'tag' && valid(source.ref) !== null
+  return source.refKind === 'tag' && isValidAppVersion(source.ref)
 }
 
 export function matchesGitUpdateSource(
@@ -94,7 +94,7 @@ export async function resolvePreviewedVersionRef(
   ref: string,
   expectedCommit: string | undefined
 ): Promise<{ refKind?: 'tag' | 'branch'; checkoutRef: string }> {
-  if (!expectedCommit || !valid(ref)) {
+  if (!expectedCommit || !isValidAppVersion(ref)) {
     return { checkoutRef: ref }
   }
   const resolution = await resolvePluginGitSource({ url, ref })

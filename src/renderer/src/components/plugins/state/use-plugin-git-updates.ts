@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { PluginListEntry } from '../list/plugin-list-entries'
+import { announceGitUpdate } from './plugin-update-approval'
 import { pluginUpdateAction, type CheckedGitUpdate } from './plugin-git-updates'
 
 export function usePluginGitUpdates(openCatalog: (entries: PluginListEntry[]) => void) {
@@ -75,17 +76,10 @@ async function runGitUpdate(
         toast.info(t('plugins.gitUpdate.current', '{{name}} is up to date.', { name }))
         break
       case 'updated':
-        if (result.needsReview) {
-          toast.info(
-            t(
-              'plugins.gitUpdateReview.installedNeedsReview',
-              'Update installed. Review the plugin in Settings → Plugins.'
-            )
-          )
-        }
+        announceGitUpdate(name, result)
         break
       case 'review-required':
-        break
+        return previous
       case 'busy':
         toast.info(t('plugins.gitUpdateReview.busy', 'The plugin is busy. Try again.'))
         return previous

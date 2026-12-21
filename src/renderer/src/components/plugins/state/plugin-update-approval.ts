@@ -97,21 +97,43 @@ export async function installUpdates(
   return results
 }
 
+function announcePluginUpdated(name: string, version: string): void {
+  toast.success(
+    translate('auto.store.pluginAutoUpdates.one', '{{value0}} updated to {{value1}}', {
+      value0: name,
+      value1: version
+    })
+  )
+}
+
+export function announceGitUpdate(
+  name: string,
+  result: { version: string; needsReview?: boolean }
+): void {
+  if (result.needsReview) {
+    toast.info(
+      translate(
+        'plugins.gitUpdateReview.installedNeedsReview',
+        'Update installed. Review the plugin in Settings → Plugins.'
+      )
+    )
+  } else {
+    announcePluginUpdated(name, result.version)
+  }
+}
+
 function announceInstalled(
   approved: readonly UpdateToInstall[],
   held: readonly UpdateToInstall[]
 ): void {
   const [one] = approved
-  if (one) {
+  if (approved.length === 1 && one) {
+    announcePluginUpdated(one.name, one.preview.manifest.version)
+  } else if (approved.length > 1) {
     toast.success(
-      approved.length === 1
-        ? translate('auto.store.pluginAutoUpdates.one', '{{value0}} updated to {{value1}}', {
-            value0: one.name,
-            value1: one.preview.manifest.version
-          })
-        : translate('auto.store.pluginAutoUpdates.many', '{{value0}} plugins updated', {
-            value0: approved.length
-          })
+      translate('auto.store.pluginAutoUpdates.many', '{{value0}} plugins updated', {
+        value0: approved.length
+      })
     )
   }
   for (const { name } of held) {

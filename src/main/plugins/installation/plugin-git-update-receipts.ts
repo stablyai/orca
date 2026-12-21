@@ -1,9 +1,19 @@
+import { randomUUID } from 'node:crypto'
 import type {
   PluginSelfUpdateLastResult,
   PluginSelfUpdateRequest
 } from '../../../shared/plugins/workers/plugin-host-api-self-update'
 import type { PluginGitUpdateReview } from '../../../shared/plugins/installation/plugin-git-update-review'
-import type { CandidateIdentity, GitEntry } from './plugin-git-update-candidate'
+import {
+  identifyGitUpdate,
+  matchesGitUpdateCandidate,
+  type Candidate,
+  type CandidateIdentity,
+  type GitEntry
+} from './plugin-git-update-candidate'
+import { sameInstall } from './plugin-git-update-source'
+
+const TICKET_TTL_MS = 10 * 60_000
 
 export type GitUpdateTicket = {
   owner: number
@@ -13,6 +23,55 @@ export type GitUpdateTicket = {
   candidate: CandidateIdentity
 }
 export type HeldGitUpdateReview = { ticket: GitUpdateTicket; payload: PluginGitUpdateReview }
+
+function ticketKey(pluginKey: string, owner: number): string {
+  return `${owner}:${pluginKey}`
+}
+
+export class PluginGitUpdateTickets {
+  private readonly tickets = new Map<string, GitUpdateTicket>()
+
+  get(pluginKey: string, owner: number): GitUpdateTicket | undefined {
+    return this.tickets.get(ticketKey(pluginKey, owner))
+  }
+
+  issue(previous: GitEntry, owner: number, candidate: Candidate): string {
+    const now = Date.now()
+    for (const [key, ticket] of this.tickets) {
+      if (ticket.expiresAt <= now) {
+        this.tickets.delete(key)
+      }
+    }
+    const key = ticketKey(previous.pluginKey, owner)
+    const existing = this.tickets.get(key)
+    const candidateId =
+      existing &&
+      sameInstall(existing.previous, previous) &&
+      matchesGitUpdateCandidate(existing.candidate, candidate)
+        ? existing.candidateId
+        : randomUUID()
+    this.tickets.set(key, {
+      previous,
+      owner,
+      candidateId,
+      expiresAt: now + TICKET_TTL_MS,
+      candidate: identifyGitUpdate(candidate)
+    })
+    return candidateId
+  }
+
+  clear(pluginKey: string, owner: number): void {
+    this.tickets.delete(ticketKey(pluginKey, owner))
+  }
+
+  /** A decision on an older review must not drop a ticket a later check issued. */
+  drop(ticket: GitUpdateTicket): void {
+    const { previous, owner } = ticket
+    if (this.get(previous.pluginKey, owner) === ticket) {
+      this.clear(previous.pluginKey, owner)
+    }
+  }
+}
 
 type Receipt = {
   owner: number
@@ -48,7 +107,7 @@ export class PluginGitUpdateReceipts {
         owner: ticket.owner,
         contentHash:
           status === 'updated' ? ticket.candidate.contentHash : ticket.previous.contentHash,
-        expiresAt: Date.now() + 10 * 60_000,
+        expiresAt: Date.now() + TICKET_TTL_MS,
         status
       })
     }

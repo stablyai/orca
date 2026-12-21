@@ -2160,6 +2160,7 @@
     "plugins.gitUpdateReview.busy",
     "plugins.gitUpdateReview.cancelFailed",
     "plugins.gitUpdateReview.changed",
+    "plugins.gitUpdateReview.installFailed",
     "plugins.gitUpdateReview.installedNeedsReview",
     "profileState.copyChoice.archiveNote",
     "profileState.copyChoice.cause",

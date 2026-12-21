@@ -35175,6 +35175,7 @@
       "catalogOnly": "Update catalog plugins…"
     },
     "gitUpdateReview": {
+      "installFailed": "Couldn’t install this update. Check for updates again.",
       "changed": "The plugin or update changed. Check for updates again.",
       "busy": "The plugin is busy. Try again.",
       "cancelFailed": "Couldn’t cancel the review. Try again.",

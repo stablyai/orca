@@ -133,6 +133,11 @@ in **Updates**. Choose **Update** to install it. If it asks for more access, Orc
 the same review as a panel request and keeps the current version until you approve.
 Commit pins have no update action.
 
+Settings and panels follow the same Git revisions as `orca plugin update`. Branch installs
+follow the branch head, even when the manifest version stays the same. Version tags follow
+the newest version tag. An empty ref selects the newest version tag or, if there are none,
+the default branch head. A commit with unchanged plugin contents needs no update.
+
 An installed Git plugin can show an update action in its desktop panel when
 `orca.host.has('plugin.checkForUpdate')` and `orca.host.has('plugin.requestUpdate')` are both true.
 The host checks the panel's own install and Git source. When

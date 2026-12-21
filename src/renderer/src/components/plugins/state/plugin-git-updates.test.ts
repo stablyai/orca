@@ -48,6 +48,7 @@ it('only offers a checked Git candidate for the original install, even with a ma
   const row = (installed: PluginHostListEntry = plugin) =>
     buildPluginListEntries([installed], [listing], { gitUpdates }).installed[0]!
 
+  expect(buildPluginListEntries([plugin], [listing]).installed[0]?.updatable).toBe(false)
   expect(row()).toMatchObject({ updatable: true, updateVersion: null })
   expect(pluginUpdateAction(row(), 'update')).toBeNull()
   gitUpdates.set('demo.theme', {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { announceGitUpdate } from '../state/plugin-update-approval'
 import type { PluginGitUpdateReview } from '../../../../../shared/plugins/installation/plugin-git-update-review'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
@@ -74,14 +74,7 @@ export function PluginGitUpdateReviewDialog({
     const outcome = await decide({ reviewId: review.reviewId, approve }).catch(() => null)
     setBusy(false)
     if (outcome?.status === 'updated') {
-      if (outcome.needsReview) {
-        toast.info(
-          t(
-            'plugins.gitUpdateReview.installedNeedsReview',
-            'Update installed. Review the plugin in Settings → Plugins.'
-          )
-        )
-      }
+      announceGitUpdate(review.installedManifest.name, outcome)
       onClose()
       return
     }
@@ -108,8 +101,8 @@ export function PluginGitUpdateReviewDialog({
     )
   } else if (failure === 'failed') {
     errorMessage = t(
-      'auto.components.settings.PluginUpdateAllDialog.previewError',
-      'Couldn’t read this update'
+      'plugins.gitUpdateReview.installFailed',
+      'Couldn’t install this update. Check for updates again.'
     )
   } else if (failure === 'changed' || entry === null) {
     errorMessage = t(

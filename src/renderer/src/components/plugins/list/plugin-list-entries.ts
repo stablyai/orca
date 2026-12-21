@@ -177,7 +177,7 @@ export function pluginListEntryFromInstalled(
     autoUpdates?: PluginAutoUpdateState | null
   } = {}
 ): PluginListEntry {
-  const git = gitUpdates !== null && canCheckGitUpdate(plugin)
+  const git = Boolean(gitUpdates && canCheckGitUpdate(plugin))
   const candidate = git ? currentGitCandidate(plugin, gitUpdates?.get(plugin.pluginKey)) : null
   const updateVersion = candidate?.version ?? newerCatalogVersion(plugin, listing, orcaVersion)
   return {

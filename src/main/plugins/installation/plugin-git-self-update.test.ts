@@ -191,7 +191,7 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
     let approvalAvailable = true
     const updater = new PluginGitSelfUpdater({
       service: plugins,
-      isCurrentWindow: (id) => id === 1,
+      isCurrentWindow: (id) => id === 1 || id === 2,
       approve: async (_key, fingerprint, stillApplies) => {
         if (!approvalAvailable || !stillApplies()) {
           throw new Error('approval no longer applies')
@@ -201,6 +201,7 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
     })
     let head = '2'.repeat(40)
     let version = '1.0.0+build.2'
+    let tag = 'v1.0.0+build.2'
     let allowGit = false
     vi.mocked(resolvePluginGitSource).mockImplementation(async ({ url }) => {
       if (!allowGit) {
@@ -210,7 +211,7 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
         ok: true,
         kind: 'latest-tag',
         url,
-        ref: version === '1.0.0+build.2' ? 'v2.0.0' : `v${version}`,
+        ref: tag,
         commit: head
       }
     })
@@ -232,6 +233,11 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
       status: 'up-to-date',
       currentVersion: '1.0.0'
     })
+    tag = 'v2.0.0'
+    expect(await updater.check('samples.demo', 1, requireSource)).toMatchObject({
+      status: 'available',
+      version: '1.0.0+build.2'
+    })
     version = '2.0.0'
     const candidate = await updater.check('samples.demo', 1, requireSource)
     if (candidate.status !== 'available') {
@@ -245,6 +251,7 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
     expect(await updater.request('samples.other', 1, candidate.candidateId, review)).toEqual({
       status: 'changed'
     })
+    expect(await updater.check('samples.demo', 2)).toMatchObject({ status: 'available' })
     expect(await updater.request('samples.demo', 2, candidate.candidateId, review)).toEqual({
       status: 'changed'
     })
@@ -268,6 +275,7 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
 
     head = '3'.repeat(40)
     version = '3.0.0'
+    tag = 'v3.0.0'
     expect(await updater.decide(1, reviews[0]!.reviewId, true)).toEqual({ status: 'changed' })
     expect((await readPluginLockfile(pluginsDir)).plugins['samples.demo']?.version).toBe('1.0.0')
     expect(consents['samples.demo']).toBe(installed.consentFingerprint)
@@ -292,6 +300,7 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
 
     head = '4'.repeat(40)
     version = '3.1.0'
+    tag = 'v3.1.0'
     growsAccess = false
     const checking = updater.check('samples.demo', 1)
     expect(await updater.check('samples.demo', 1)).toEqual({ status: 'busy' })
@@ -308,6 +317,7 @@ it('binds a Git update to its owner and reviewed commit while access grows', asy
 
     head = '5'.repeat(40)
     version = '3.2.0'
+    tag = 'v3.2.0'
     growsAccess = true
     approvalAvailable = false
     const reviewable = await updater.check('samples.demo', 1)
@@ -440,6 +450,12 @@ it('keeps Git update results, reviews and tickets tied to the install and ticket
     })
     expect(await updater.decide(1, reviews[2]!.reviewId, false)).toEqual({ status: 'cancelled' })
 
+    expect(await updater.request('samples.demo', 1, later.candidateId, review)).toEqual({
+      status: 'review-required'
+    })
+    expect(await updater.decide(1, reviews[2]!.reviewId, true)).toEqual({ status: 'changed' })
+    expect(await updater.decide(1, reviews[3]!.reviewId, false)).toEqual({ status: 'cancelled' })
+
     // A ticket that expires while the review is prepared opens no review.
     const expiring = await updater.check('samples.demo', 1)
     if (expiring.status !== 'available') {
@@ -453,7 +469,7 @@ it('keeps Git update results, reviews and tickets tied to the install and ticket
     expect(await updater.request('samples.demo', 1, expiring.candidateId, review)).toEqual({
       status: 'changed'
     })
-    expect(reviews).toHaveLength(3)
+    expect(reviews).toHaveLength(4)
 
     // A cleanup failure after publishing does not turn the update into an error.
     const stageActual = vi.mocked(stageGitUpdateCandidate).getMockImplementation()!
