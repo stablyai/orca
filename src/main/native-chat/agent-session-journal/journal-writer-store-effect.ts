@@ -1,6 +1,7 @@
 import { writeDeletedChat } from './journal-deleted-chats'
 import type Database from '../../sqlite/sync-database'
 import { writeAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
+import { writeAgentSessionOwnedConversations } from '../../runtime/agent-session/records/agent-session-owned-conversations-table'
 import type {
   JournalWriterEffect,
   JournalWriterStoreResult,
@@ -34,6 +35,9 @@ export function applyJournalWriterStoreEffect(
     commitAgentSessionPublicationFence(input.command.writerFence)
   }
   writeAgentSessionStoreRows(db, resolved.writes)
+  const ownedConversations = resolved.ownedConversations
+    ? writeAgentSessionOwnedConversations(db, resolved.ownedConversations)
+    : undefined
   if (
     input.kind === 'command' &&
     input.command.kind === 'rekey-workspace-locations' &&
@@ -81,6 +85,7 @@ export function applyJournalWriterStoreEffect(
     kind: 'store',
     disposition: resolved.changed ? 'applied' : 'noop',
     writes: resolved.acknowledged,
+    ...(ownedConversations ? { ownedConversations } : {}),
     value: resolved.value
   }
 }

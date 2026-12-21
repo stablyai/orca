@@ -27,6 +27,8 @@ import {
 } from '../../native-chat/conversation-adoption/structured-conversation-key'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
+  displacedForEntry,
+  listOwnershipWithDisplaced,
   listStructuredProviderSessionOwnership,
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
@@ -71,9 +73,20 @@ export function historyRowOwnershipLookup():
         .flatMap((view) => ownedBy(view).get(key) ?? [])
       return owned.find((ownership) => ownership.role === 'head') ?? owned[0] ?? []
     })
-    const matched = found.find((ownership) => ownership.role === 'head') ?? found[0] ?? null
-    if (matched || row.filePath) {
-      return matched
+    const live = found.find((ownership) => ownership.role === 'head') ?? found[0] ?? null
+    if (live) {
+      return live
+    }
+    for (const owner of owners) {
+      for (const entry of store.findOwnedConversations?.(owner, row.sessionId) ?? []) {
+        const displaced = displacedForEntry(store, entry)
+        if (displaced) {
+          return displaced
+        }
+      }
+    }
+    if (row.filePath) {
+      return null
     }
     // Redacted search rows without a filePath may carry an Orca sessionId when no provider handle exists yet.
     const direct = store.getConversation(row.sessionId)
@@ -158,13 +171,16 @@ export function historyRowOfDeletedChat():
   | ((row: { agent: string; sessionId: string }) => boolean)
   | null {
   // Absent on a store opened before any delete could be read.
-  const deleted = getStructuredAgentSessionHost()?.deps.store.deletedChats
-  if (!deleted) {
+  const store = getStructuredAgentSessionHost()?.deps.store
+  const deleted = store?.deletedChats
+  if (!store || !deleted) {
     return null
   }
   return (row) =>
-    historyRowOwners(row.agent).some((provider) =>
-      deleted.hasConversation({ provider, providerSessionId: row.sessionId })
+    historyRowOwners(row.agent).some(
+      (provider) =>
+        store.isDeletedConversation?.(provider, row.sessionId) ??
+        deleted.hasConversation({ provider, providerSessionId: row.sessionId })
     )
 }
 
@@ -230,11 +246,23 @@ export function resumeCommandOwners(invocations: readonly ResumeInvocation[]) {
   const [one] = invocations
   if (invocations.length === 1 && one?.target && !one.history.resumeTargetMatches) {
     const key = ownershipKey({ provider: one.provider, providerSessionId: one.target })
-    return listStructuredProviderSessionOwnership(
+    const live = listStructuredProviderSessionOwnership(
       store.conversationsKeyedBy(ownershipKeys, key.toLowerCase())
     )
+    const displaced = (store.findOwnedConversationsIgnoreCase?.(one.provider, one.target) ?? [])
+      .filter(
+        (entry) =>
+          !live.some(
+            (o) =>
+              o.sessionId === entry.sessionId &&
+              o.provider === entry.provider &&
+              o.providerSessionId.toLowerCase() === entry.providerSessionId.toLowerCase()
+          )
+      )
+      .flatMap((entry) => displacedForEntry(store, entry) ?? [])
+    return displaced.length > 0 ? [...live, ...displaced] : live
   }
-  return listStructuredProviderSessionOwnership(store.listConversations())
+  return listOwnershipWithDisplaced(store, store.listConversations())
 }
 
 export function resumesOwnedSession(

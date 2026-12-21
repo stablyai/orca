@@ -27,6 +27,13 @@ export function historyRowsOfChatsNamed(query: string): AiVaultSearchNamedSessio
       sessionId: ownership.providerSessionId,
       conversationName: ownership.conversationName
     })),
+    ...named.flatMap((chat) =>
+      (store.listOwnedConversationsForSession?.(chat.sessionId) ?? []).map((entry) => ({
+        provider: entry.provider,
+        sessionId: entry.providerSessionId,
+        conversationName: chat.conversationName
+      }))
+    ),
     ...named
   ]
   // A chat resumed many times repeats one provider id; each row is named once, by its closest name.

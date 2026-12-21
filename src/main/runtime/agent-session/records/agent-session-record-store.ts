@@ -1,12 +1,12 @@
 import { recordHomeTitles, type TeammateHomeBots } from './agent-session-record-home-names'
 import type * as usageLimitContinue from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { AgentSessionClearIndex } from './agent-session-record-lineage'
+import { AgentSessionOwnedConversationsIndex } from './agent-session-owned-conversations-index'
 import type { createAgentSessionOwnerProof } from '../ownership/agent-session-owner-proof'
 import { backfillAgentSessionPermissionModes } from '../ownership/agent-session-permission-backfill'
 import { createAgentSessionConversationReceipts } from './agent-session-conversation-receipts'
 import {
   agentSessionOperationKey,
-  type AgentSessionOperationDecision,
   type AgentSessionOperationRow
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import {
@@ -110,13 +110,15 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     deletedChats?: readonly DeletedChat[]
     teammateHomeBots: TeammateHomeBots
   }): AgentSessionRecordStore {
-    const { clearPredecessors, localFolderWorkspaceIds, ...records } = args.records
+    const { clearPredecessors, localFolderWorkspaceIds, ownedConversations, ...records } =
+      args.records
     const transactions = new AgentSessionStoreTransactions(
       args.journalDatabase,
       records,
       args.hostId,
       args.legacySessionTabIds,
-      new AgentSessionClearIndex(clearPredecessors)
+      new AgentSessionClearIndex(clearPredecessors),
+      new AgentSessionOwnedConversationsIndex(ownedConversations ?? [], records.records)
     )
     return new AgentSessionRecordStore(
       transactions,
@@ -314,13 +316,11 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     return this.commitStoreCommand({ kind: 'restart', probes, now: args.now })
   }
 
-  admitOperation = (args: AgentSessionOperationAdmission): Promise<AgentSessionOperationDecision> =>
+  admitOperation = (args: AgentSessionOperationAdmission) =>
     this.commitStoreCommand({ kind: 'admit', args })
 
   /** Global send ids survive caller reconnect/identity changes. */
-  admitGlobalOperation = (
-    args: AgentSessionOperationAdmission
-  ): Promise<AgentSessionOperationDecision> =>
+  admitGlobalOperation = (args: AgentSessionOperationAdmission) =>
     this.commitStoreCommand({ kind: 'global-admit', args })
 
   admitMutationOperation = (args: AgentSessionMutationOperationAdmission) =>
@@ -337,9 +337,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   admitAndClaimOperation = (args: Parameters<typeof admitAndClaimAgentSessionOperationInto>[1]) =>
     this.commitStoreCommand({ kind: 'admit-launch', args })
 
-  recordOperationOutcome = (
-    args: Parameters<typeof settleAgentSessionOperationInto>[1]
-  ): Promise<void> =>
+  recordOperationOutcome = (args: Parameters<typeof settleAgentSessionOperationInto>[1]) =>
     this.transactions.commitReceipt(
       this.transactions.mutationReceipt({ kind: 'operation', operation: args })
     )
@@ -377,7 +375,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   readCommandReceipt = (...args: Parameters<AgentSessionStoreTransactions['readCommandReceipt']>) =>
     this.transactions.readCommandReceipt(...args)
 
-  replaceSessionOptions = (args: AgentSessionOptionsReplacement): Promise<AgentSessionRecord> =>
+  replaceSessionOptions = (args: AgentSessionOptionsReplacement) =>
     this.updateRecord(args.sessionId, { kind: 'options', args })
 
   replaceAtRestOptions = (replacements: readonly AtRestAgentSessionOptionsReplacement[]) =>

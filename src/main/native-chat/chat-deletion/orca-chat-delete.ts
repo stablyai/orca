@@ -56,14 +56,25 @@ function chatLineage(
   }
 }
 
-/** Every provider conversation the chat's records name, as Session History rows them. */
-function chatConversations(records: readonly AgentSessionRecord[]): DeletedChatConversation[] {
+/** Every provider conversation the chat's records or displaced index name, as Session History rows them. */
+function chatConversations(
+  store: ChatHost['deps']['store'],
+  sessionIds: readonly string[],
+  records: readonly AgentSessionRecord[]
+): DeletedChatConversation[] {
   const conversations = new Map<string, DeletedChatConversation>()
+  const add = (provider: string, providerSessionId: string) => {
+    conversations.set(`${provider}\0${providerSessionId}`, { provider, providerSessionId })
+  }
   for (const { provider, providerHandleChain } of records) {
     const history = structuredAgentRuntimeMetadata(provider)?.sessionHistory
     for (const link of providerHandleChain) {
-      const providerSessionId = history ? history.rowSessionId(link) : link.handle.nativeId
-      conversations.set(`${provider}\0${providerSessionId}`, { provider, providerSessionId })
+      add(provider, history ? history.rowSessionId(link) : link.handle.nativeId)
+    }
+  }
+  for (const sessionId of sessionIds) {
+    for (const entry of store.listOwnedConversationsForSession?.(sessionId) ?? []) {
+      add(entry.provider, entry.providerSessionId)
     }
   }
   return [...conversations.values()]
@@ -102,7 +113,11 @@ function commitChatDeletion(
       return 'worker'
     }
     const forgotten = await host.deps.store
-      .forgetChat({ chatId, sessionIds, conversations: chatConversations(current) })
+      .forgetChat({
+        chatId,
+        sessionIds,
+        conversations: chatConversations(host.deps.store, sessionIds, current)
+      })
       .catch((error: unknown) => {
         console.warn('[chat-delete] the chat store refused the delete', error)
         return false

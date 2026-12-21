@@ -11,6 +11,7 @@ import {
   type AgentSessionWorkspaceRekey
 } from './agent-session-workspace-rekey'
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
+import type { IndexedOwnedConversation } from './agent-session-owned-conversations-index'
 import { AgentSessionRecordTabs } from './agent-session-tab-table'
 
 /** Every deleted chat's tombstone, read once as the store opens. */
@@ -53,6 +54,27 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
 
   hasLoadedLocalFolderWorkspace = (workspaceId: string): boolean =>
     this.loadedLocalFolderWorkspaceIds.has(workspaceId)
+
+  findOwnedConversations = (
+    provider: string,
+    providerSessionId: string
+  ): IndexedOwnedConversation[] =>
+    this.transactions.ownedConversations.findExact(provider, providerSessionId)
+
+  findOwnedConversationsIgnoreCase = (
+    provider: string,
+    target: string
+  ): readonly IndexedOwnedConversation[] =>
+    this.transactions.ownedConversations.findIgnoreCase(provider, target)
+
+  listOwnedConversationsForSession = (sessionId: string): readonly IndexedOwnedConversation[] =>
+    this.transactions.ownedConversations.forOwner(sessionId)
+
+  isDeletedConversation = (provider: string, providerSessionId: string): boolean =>
+    this.deletedChats.hasConversation({ provider, providerSessionId }) ||
+    this.transactions.ownedConversations
+      .findExact(provider, providerSessionId)
+      .some((entry) => this.deletedChats.hasSession(entry.sessionId))
 
   /** The chats that hold a message by this id: a send Orca lost track of, found again by its id. */
   chatsHoldingMessage = async (messageId: string): Promise<string[]> => {

@@ -3,6 +3,7 @@ import { drainSerializedPromiseQueue } from '../../../../shared/concurrency/keye
 import { AgentSessionRecordsChanged } from './agent-session-records-changed'
 import { AgentSessionLeaseHolderIndex } from './agent-session-lease-holder-index'
 import type { AgentSessionClearIndex } from './agent-session-record-lineage'
+import type { AgentSessionOwnedConversationsIndex } from './agent-session-owned-conversations-index'
 import type {
   AgentSessionStoreCommand,
   AgentSessionStoreCommandResult
@@ -66,7 +67,8 @@ export class AgentSessionStoreTransactions {
     loaded: AgentSessionStoreState,
     hostId: string,
     readonly legacySessionTabIds: readonly string[],
-    readonly clearIndex: AgentSessionClearIndex
+    readonly clearIndex: AgentSessionClearIndex,
+    readonly ownedConversations: AgentSessionOwnedConversationsIndex
   ) {
     this.published = {
       ...loaded,
@@ -241,23 +243,23 @@ export class AgentSessionStoreTransactions {
   private publishResults(results: readonly JournalWriterEffectResult[]) {
     try {
       const stores = results.map((result) => {
-        if (
-          !result ||
-          typeof result !== 'object' ||
-          !('kind' in result) ||
-          result.kind !== 'store'
-        ) {
-          throw new Error('the writer returned a different store result')
+        if (result && typeof result === 'object' && 'kind' in result && result.kind === 'store') {
+          return result
         }
-        return result
+        throw new Error('the writer returned a different store result')
       })
       const patch = prepareAgentSessionStoreCachePatch(
         this.published,
         stores.map((result) => result.writes)
       )
-      this.publish(patch.next, patch.before, patch.writes, () => {
-        adoptAgentSessionStoreCachePatch(this.published, patch.next, patch.writes!)
-      })
+      if (!patch.writes) {
+        this.ownedConversations.applyResults(stores)
+      } else {
+        this.publish(patch.next, patch.before, patch.writes, () => {
+          adoptAgentSessionStoreCachePatch(this.published, patch.next, patch.writes!)
+          this.ownedConversations.applyResults(stores)
+        })
+      }
       return stores
     } catch (error) {
       this.journalDatabase.fault(error instanceof Error ? error : new Error(String(error)))

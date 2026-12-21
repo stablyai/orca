@@ -29,6 +29,10 @@ import {
   attributeAgentSessionRuntimeRecord,
   type AgentSessionRuntimeFacts
 } from '../../runtime/agent-session/records/agent-session-runtime-attribution'
+import {
+  deriveOwnedConversationsDelta,
+  type OwnedConversationsDelta
+} from '../../runtime/agent-session/records/agent-session-owned-conversations-table'
 
 export function emptyJournalWriterStoreRows(): AgentSessionStoreRowWrites {
   return {
@@ -49,6 +53,7 @@ export function resolveJournalWriterStoreMutation(
 ): {
   writes: AgentSessionStoreRowWrites
   acknowledged: AgentSessionStoreRowWrites
+  ownedConversations: OwnedConversationsDelta | null
   value: unknown
   changed: boolean
 } {
@@ -253,6 +258,9 @@ export function resolveJournalWriterStoreMutation(
   }
   const changed = agentSessionStoreRowChanges(state, draft)
   const writes = changed ?? emptyJournalWriterStoreRows()
+  // Derive from actual changed records before acknowledgement appends untouched identity IDs.
+  const ownedConversations =
+    changed !== null ? deriveOwnedConversationsDelta(mutation, state, draft, writes, value) : null
   const acknowledged = {
     ...writes,
     records: { upsert: [...writes.records.upsert], remove: [...writes.records.remove] },
@@ -290,7 +298,8 @@ export function resolveJournalWriterStoreMutation(
   return {
     writes,
     acknowledged,
+    ownedConversations,
     value,
-    changed: changed !== null || touched.operations.remove.length > 0
+    changed: changed !== null || ownedConversations !== null || touched.operations.remove.length > 0
   }
 }

@@ -70,8 +70,10 @@ export async function findStructuredAgentSessionAdoptionTranscript(
     candidateAccountHomes: admitted ? [admitted.accountHome] : candidates,
     resolveTranscript: async (args) => {
       // A deleted chat's conversation is never adopted again.
+      const recordStore = getStructuredAgentSessionHost()?.deps.store
       if (
-        getStructuredAgentSessionHost()?.deps.store.deletedChats.hasConversation({
+        recordStore?.isDeletedConversation?.(input.agent, input.providerSessionId) ??
+        recordStore?.deletedChats.hasConversation({
           provider: input.agent,
           providerSessionId: input.providerSessionId
         })

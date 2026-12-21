@@ -4,7 +4,6 @@ import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -100,12 +99,16 @@ export type StructuredAgentResumeInvocation = {
   scope?: 'cwd'
 }
 
+export type StructuredAgentRowSessionIdLink = {
+  readonly handle: { readonly nativeId: string }
+}
+
 export type StructuredAgentSessionHistory = {
   /** One CLI may own rows under several names; these also identify terminal-resume binaries. */
   rowAgents: readonly AiVaultAgent[]
   /** Terminal-resume agents when this CLI has no Session History scanner row agent yet. */
   resumeAgents?: readonly TuiAgent[]
-  rowSessionId: (link: AgentSessionProviderHandleLink) => string
+  rowSessionId: (link: StructuredAgentRowSessionIdLink) => string
   /** Receives only the words before `--` unless `parseResumeAfterTerminator` is set. */
   parseResumeArgs: (args: readonly string[]) => StructuredAgentResumeInvocation | null
   /** Pass full argv including `--` when the CLI can still parse resume flags after `--`. */

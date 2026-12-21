@@ -16,6 +16,7 @@ import type {
 } from '../checkpoints/rewind-checkpoint-schema'
 import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import type { AgentSessionStoreRowWrites } from './journal-writer-store-row-changes'
+import type { OwnedConversationsDelta } from '../../runtime/agent-session/records/agent-session-owned-conversations-table'
 import type { AgentSessionStoreMutation } from '../../runtime/agent-session/records/agent-session-store-mutation'
 import type { AgentSessionRuntimeFacts } from '../../runtime/agent-session/records/agent-session-runtime-attribution'
 import { applyJournalWriterStoreEffect } from './journal-writer-store-effect'
@@ -99,6 +100,7 @@ export type JournalWriterStoreResult = {
   kind: 'store'
   disposition: 'applied' | 'noop'
   writes: AgentSessionStoreRowWrites
+  ownedConversations?: OwnedConversationsDelta
   value?: unknown
 }
 

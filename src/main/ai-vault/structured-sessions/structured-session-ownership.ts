@@ -42,7 +42,7 @@ import {
 } from './history-row-ownership-lookup'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import {
-  listStructuredProviderSessionOwnership,
+  listOwnershipWithDisplaced,
   terminalResumeBlocked,
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
@@ -85,7 +85,7 @@ export function projectStructuredAiVaultSessions(
           ? []
           : [{ row: session, ownership, filePath: session.filePath }]
       }
-      if (!opensChat(ownership.provider)) {
+      if (!opensChat(ownership.ownerProvider ?? ownership.provider)) {
         return []
       }
       const row = {
@@ -150,7 +150,7 @@ export function projectStructuredAiVaultSearchResponse(
           ? []
           : [{ row: redactForTransport(hit, transport), ownership, filePath }]
       }
-      if (!opensChat(ownership.provider)) {
+      if (!opensChat(ownership.ownerProvider ?? ownership.provider)) {
         return []
       }
       const { resumeCommand: _resumeCommand, ...owned } = hit
@@ -217,14 +217,18 @@ function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnershi
   }
   const title =
     ownership.conversationName ??
-    (historyRowFallsBackToChatLabel(rowAgent) ? defaultAgentChatLabel(ownership.provider) : null)
+    (historyRowFallsBackToChatLabel(rowAgent)
+      ? defaultAgentChatLabel(ownership.ownerProvider ?? ownership.provider)
+      : null)
   return title === null
     ? { structuredSession, ...account }
     : { title, structuredSession, ...account }
 }
 
 function projectedAccountHome(ownership: StructuredProviderSessionOwnership) {
-  const home = acquiredAccountHome(ownership.sessionId) ?? ownership.key.home
+  const home = ownership.displaced
+    ? ownership.key.home
+    : (acquiredAccountHome(ownership.sessionId) ?? ownership.key.home)
   if (!home) {
     return undefined
   }
@@ -295,7 +299,9 @@ function resumeOwnerships(
 
 function listOwnership(): StructuredProviderSessionOwnership[] {
   const host = getStructuredAgentSessionHost()
-  return host ? listStructuredProviderSessionOwnership(host.deps.store.listConversations()) : []
+  return host
+    ? listOwnershipWithDisplaced(host.deps.store, host.deps.store.listConversations())
+    : []
 }
 
 function refuseLegacyWriter(ownership: StructuredProviderSessionOwnership): never {

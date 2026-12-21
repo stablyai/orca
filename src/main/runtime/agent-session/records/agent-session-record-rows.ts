@@ -30,6 +30,7 @@ import {
   readAgentSessionBackgroundMeta,
   writeAgentSessionBackgroundMeta
 } from './agent-session-background-meta'
+import { readAgentSessionOwnedConversations } from './agent-session-owned-conversations-table'
 
 /** Never-recorded differs from recorded-empty; legacy fallback cannot infer this from row count (#17439). */
 export const AGENT_SESSION_TABS_RECORDED = 'session_tabs_recorded'
@@ -53,17 +54,12 @@ export function withoutRetiredLeaseLatches(lease: AgentSessionLease): AgentSessi
   return current
 }
 
-function text(row: SqliteRow, column: string): string | null {
-  const value = row[column]
-  return typeof value === 'string' ? value : null
-}
+const text = (row: SqliteRow, column: string): string | null =>
+  typeof row[column] === 'string' ? row[column] : null
 
 function parseJson(json: string | null): { ok: true; value: unknown } | { ok: false } {
-  if (json === null) {
-    return { ok: false }
-  }
   try {
-    return { ok: true, value: JSON.parse(json) }
+    return json === null ? { ok: false } : { ok: true, value: JSON.parse(json) }
   } catch {
     return { ok: false }
   }
@@ -132,12 +128,13 @@ export function loadAgentSessionStoreRows(
     sessionTabs: null
   }
   // Read-only newer databases may lack tables; report no chats without creating them.
-  if (
-    !db
-      .prepare("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .get('agent_session_records')
-  ) {
-    return { ...state, clearPredecessors: new Map() }
+  const hasRecords = db
+    .prepare(
+      "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'agent_session_records'"
+    )
+    .get()
+  if (!hasRecords) {
+    return { ...state, clearPredecessors: new Map(), ownedConversations: [] }
   }
   const clearPredecessors = collectClearPredecessors()
   for (const row of db
@@ -173,7 +170,8 @@ export function loadAgentSessionStoreRows(
   return {
     ...state,
     clearPredecessors: clearPredecessors.finish(),
-    localFolderWorkspaceIds: clearPredecessors.localFolderWorkspaceIds
+    localFolderWorkspaceIds: clearPredecessors.localFolderWorkspaceIds,
+    ownedConversations: readAgentSessionOwnedConversations(db)
   }
 }
 
