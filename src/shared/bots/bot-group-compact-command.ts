@@ -1,5 +1,5 @@
 import type { AgentJournalMessageItem } from '../agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionCompactArgument } from '../agent-session/view/structured-agent-session-composer'
+import { agentSessionCompactCommandArgument } from '../agent-session/conversation-context/agent-session-conversation-command'
 import type { BotGroupMention } from './bot-group-mentions'
 
 // What may stand between an address list and its command, full-width punctuation escaped.
@@ -14,7 +14,7 @@ export function botGroupCompactCommand(
 ): { at: number; command: NonNullable<AgentJournalMessageItem['command']> } | null {
   const named = mentions.findLast(({ leading, match }) => leading && match !== 'none')?.end ?? 0
   const at = named + (LEADING_SEPARATORS.exec(text.slice(named))?.[0].length ?? 0)
-  const instructions = structuredAgentSessionCompactArgument(text.slice(at))
+  const instructions = agentSessionCompactCommandArgument(text.slice(at))
   if (instructions === null || INDENTED_CODE.test(text.slice(0, at))) {
     return null
   }
