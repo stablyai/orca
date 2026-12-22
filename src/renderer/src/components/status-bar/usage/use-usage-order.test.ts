@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { saveUsageOrder, useUsageOrder } from './use-usage-order'
+import { moveUsageProviderFirst, resetUsageOrder, useUsageOrder } from './use-usage-order'
 
 const key = 'orca.statusBar.usageOrder'
 
 afterEach(() => {
   cleanup()
-  saveUsageOrder([])
+  resetUsageOrder()
 })
 
 it('picks up moves and resets made by another window while the bar was unmounted', () => {
@@ -19,4 +19,15 @@ it('picks up moves and resets made by another window while the bar was unmounted
   moved.unmount()
   localStorage.removeItem(key)
   expect(renderHook(useUsageOrder).result.current).toEqual([])
+})
+
+it('applies a move to the latest saved order before the storage event arrives', () => {
+  const visible = ['claude', 'codex', 'gemini']
+  localStorage.setItem(key, '["gemini","cursor","claude","codex"]')
+  moveUsageProviderFirst('codex', visible)
+  expect(localStorage.getItem(key)).toBe('["codex","gemini","cursor","claude"]')
+
+  localStorage.removeItem(key)
+  moveUsageProviderFirst('codex', visible)
+  expect(localStorage.getItem(key)).toBe('["codex","claude","gemini"]')
 })

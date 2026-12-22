@@ -302,7 +302,7 @@ export function UsageRosterPanel({
             isRefreshing={isRefreshing}
             onRefresh={onRefresh}
           />
-          <UsageOptionsMenu providers={sorted} />
+          <UsageOptionsMenu providers={providers} />
         </div>
       </div>
       <div className="border-t border-border/70" />

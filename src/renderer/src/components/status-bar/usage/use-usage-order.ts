@@ -56,7 +56,17 @@ export function useUsageOrder(): readonly string[] {
   return useSyncExternalStore(subscribe, () => order)
 }
 
-export function saveUsageOrder(next: string[]): void {
+export function moveUsageProviderFirst(provider: string, visibleByUsage: readonly string[]): void {
+  // Another window may have saved or reset the order before its storage event arrives.
+  refreshOrder()
+  saveUsageOrder([...new Set([provider, ...order, ...visibleByUsage])])
+}
+
+export function resetUsageOrder(): void {
+  saveUsageOrder([])
+}
+
+function saveUsageOrder(next: string[]): void {
   order = next
   try {
     if (next.length) {

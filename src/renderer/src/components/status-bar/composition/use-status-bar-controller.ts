@@ -166,25 +166,23 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
   // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
-  const rosterProviders = sortUsageRosterProviders(
-    [
-      showClaude ? visibleClaude : null,
-      showCodex ? visibleCodex : null,
-      showGemini ? visibleGemini : null,
-      showAntigravity ? visibleAntigravity : null,
-      credentialUsage('opencode-go', rateLimits.opencodeGo),
-      showKimi ? visibleKimi : null,
-      credentialUsage('minimax', rateLimits.minimax),
-      showGrok ? visibleGrok : null,
-      credentialUsage('cursor', rateLimits.cursor),
-      credentialUsage('copilot', rateLimits.copilot),
-      showZcode ? visibleZcode : null,
-      showMuse ? visibleMuse : null,
-      credentialUsage('deepseek', rateLimits.deepseek),
-      credentialUsage('mistral-vibe', rateLimits.mistralVibe)
-    ].filter((p): p is ProviderRateLimits => p !== null),
-    usageOrder
-  )
+  const availableProviders = [
+    showClaude ? visibleClaude : null,
+    showCodex ? visibleCodex : null,
+    showGemini ? visibleGemini : null,
+    showAntigravity ? visibleAntigravity : null,
+    credentialUsage('opencode-go', rateLimits.opencodeGo),
+    showKimi ? visibleKimi : null,
+    credentialUsage('minimax', rateLimits.minimax),
+    showGrok ? visibleGrok : null,
+    credentialUsage('cursor', rateLimits.cursor),
+    credentialUsage('copilot', rateLimits.copilot),
+    showZcode ? visibleZcode : null,
+    showMuse ? visibleMuse : null,
+    credentialUsage('deepseek', rateLimits.deepseek),
+    credentialUsage('mistral-vibe', rateLimits.mistralVibe)
+  ].filter((p): p is ProviderRateLimits => p !== null)
+  const rosterProviders = sortUsageRosterProviders(availableProviders, usageOrder)
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
@@ -285,6 +283,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     petEnabled,
     recordFeatureInteraction,
     remoteOwner,
+    availableProviders,
     rosterProviders,
     setMenuOpen,
     setMenuPoint,

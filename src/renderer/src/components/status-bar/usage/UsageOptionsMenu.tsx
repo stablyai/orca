@@ -23,7 +23,8 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-
 import { appStoreActions } from '@/store/actions'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getUsageRowProviderName } from './usage-chip-title'
-import { saveUsageOrder, useUsageOrder } from './use-usage-order'
+import { sortUsageRosterProviders } from './usage-headline-sections'
+import { moveUsageProviderFirst, resetUsageOrder, useUsageOrder } from './use-usage-order'
 
 type UsageOptionsProps = { providers: readonly ProviderRateLimits[] }
 
@@ -118,8 +119,6 @@ export function UsageOptionsMenu({ providers }: UsageOptionsProps): React.JSX.El
 function UsageOptionsMenuContent({ providers }: UsageOptionsProps): React.JSX.Element {
   const t = useTranslate()
   const order = useUsageOrder()
-  const ids = providers.map((p) => p.provider)
-  const positions = [...new Set([...order, ...ids])]
 
   return (
     <DropdownMenuContent
@@ -139,13 +138,16 @@ function UsageOptionsMenuContent({ providers }: UsageOptionsProps): React.JSX.El
           <DropdownMenuLabel>
             {t('auto.components.status.bar.UsageOptionsMenu.moveFirst', 'Move to front')}
           </DropdownMenuLabel>
-          {providers.map((p, index) => (
+          {sortUsageRosterProviders(providers, order).map((p) => (
             <DropdownMenuItem
               key={p.provider}
-              disabled={index === 0 && order[0] === p.provider}
+              disabled={order[0] === p.provider}
               onSelect={(event) => {
                 event.preventDefault()
-                saveUsageOrder([p.provider, ...positions.filter((id) => id !== p.provider)])
+                moveUsageProviderFirst(
+                  p.provider,
+                  sortUsageRosterProviders(providers).map((item) => item.provider)
+                )
               }}
             >
               <ArrowUpToLine />
@@ -156,7 +158,7 @@ function UsageOptionsMenuContent({ providers }: UsageOptionsProps): React.JSX.El
             disabled={!order.length}
             onSelect={(event) => {
               event.preventDefault()
-              saveUsageOrder([])
+              resetUsageOrder()
             }}
           >
             <RotateCcw />
