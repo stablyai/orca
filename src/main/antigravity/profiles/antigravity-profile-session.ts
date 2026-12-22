@@ -15,7 +15,7 @@ import { copyProfileLogin } from './antigravity-slot-credentials'
 import { agySessionModelDiscovery } from '../agy-session-model-discovery'
 import { homedir } from 'node:os'
 import assert from 'node:assert/strict'
-import { chmod, copyFile, mkdir, readdir, rm } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import * as homes from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -81,27 +81,11 @@ export async function ensurePrivateSlot(slot: string) {
   await rm(join(slot, 'cache', 'acp-auth-state.json'), { force: true })
   return identity
 }
-/** The agy folder of every saved account, for finding a conversation started on any of them. */
-export async function savedProfileStores(userDataDir: string): Promise<string[]> {
-  const { root } = await profiles.profileContext(userDataDir)
-  const ids = await readdir(root).catch((e) => (isENOENT(e) ? [] : Promise.reject(e)))
-  const stores: string[] = []
-  for (const id of ids.filter(profiles.isValidAntigravityAccountId)) {
-    const dir = join(root, id)
-    const app = profiles.antigravityProfileAppDataDir(dir)
-    if ((await privateEntry(dir))?.isDirectory() && (await privateEntry(app))?.isDirectory()) {
-      stores.push(app)
-    }
-  }
-  return stores
-}
-
 type Src = { data: string; user: string; id: string }
 /** Where a conversation with no database in its chat's own folder yet is copied from. */
 export async function chatHistorySource(i: Src, assertCurrent?: () => void) {
   const sources = [
     ...[i.user, homedir()].map((h) => join(h, '.gemini', 'antigravity-cli')),
-    ...(await savedProfileStores(i.data)),
     join(i.data, ANTIGRAVITY_AGY_CHAT_HOME_FOLDER, ANTIGRAVITY_ACP_HOME),
     join(i.data, ANTIGRAVITY_CHAT_HOME_FOLDER, ANTIGRAVITY_ACP_HOME)
   ]

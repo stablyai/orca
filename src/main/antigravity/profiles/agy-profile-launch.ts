@@ -7,7 +7,7 @@ import * as credentials from '../native-credential-codec'
 import { decodeUtf8CredentialBytes } from '../native-file-credential-stage'
 import { privateEntry, readPrivateBytes } from '../antigravity-private-file'
 import { pinAgyWorkerPath } from './agy-worker-path'
-import { antigravityUserHome } from '../antigravity-chat-user-skills'
+import { antigravityUserHome, linkAntigravityFolder } from '../antigravity-chat-user-skills'
 import { homedir } from 'node:os'
 import { scrubAgyOrcaHomeEnvironment } from '../antigravity-agy-orca-home-environment'
 import { isNativeExecutable, resolveAgyBinary } from './agy-isolation-binary'
@@ -187,6 +187,16 @@ export async function resolveAgyProfileLaunch(
   env.GEMINI_HOME = profile
   await pinAgyWorkerPath(env, capability.binaryPath)
   const profileIdentity = agyProfileRoutingEnabled() ? await avatarIdentity(profile) : undefined
+  if (profileIdentity) {
+    for (const name of ['conversations', 'brain']) {
+      const shared = join(user, '.gemini', app, name)
+      await mkdir(shared, { recursive: true, mode: 0o700 })
+      assert((await privateEntry(shared))?.isDirectory())
+      const link = join(profile, app, name)
+      await linkAntigravityFolder(link, shared, process.platform)
+      assert((await privateEntry(link))?.isSymbolicLink())
+    }
+  }
   await pinnedProfile(data, basename(profile), user, false)
   return {
     program: capability.binaryPath,

@@ -1,4 +1,5 @@
-import { isProfilePath, savedProfileStores } from './profiles/antigravity-profile-session'
+import { selectedAgyAccountId } from './profiles/agy-profile-launch'
+import { isProfilePath } from './profiles/antigravity-profile-session'
 import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -37,11 +38,6 @@ import {
 const AGY_CONVERSATION_FOLDER = 'antigravity-cli'
 // agy may compact transcript.jsonl; the full transcript keeps every step.
 const externalStore = () => join(homedir(), '.gemini', AGY_CONVERSATION_FOLDER)
-/** Terminals keep a conversation in the store of the account they ran on, which may not be picked now. */
-const accountStores = async (): Promise<string[]> =>
-  agyProfileRoutingEnabled() && hasAppEnvironment()
-    ? savedProfileStores(getProfileUserDataPath())
-    : []
 const FULL_TRANSCRIPT = 'transcript_full.jsonl'
 const COMPACT_TRANSCRIPT = 'transcript.jsonl'
 const CONVERSATION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/
@@ -49,16 +45,6 @@ const CONVERSATION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/
 const isAgyHome = (path: string) => isAntigravityHostAccountHome({ variable: 'GEMINI_HOME', path })
 const isAgyOrcaChatHome = (path: string) =>
   antigravityOrcaHomeFolder({ variable: 'GEMINI_HOME', path }) === ANTIGRAVITY_AGY_CHAT_HOME_FOLDER
-
-async function firstFound<T>(from: readonly T[], find: (item: T) => Promise<string | null>) {
-  for (const item of from) {
-    const found = await find(item)
-    if (found) {
-      return found
-    }
-  }
-  return null
-}
 
 async function findTranscriptInStore(store: string, id: string): Promise<string | null> {
   if (!CONVERSATION_ID.test(id)) {
@@ -111,9 +97,6 @@ const directories = directoryTranscriptImport({
     (isProfilePath(dirname(store))
       ? await findTranscriptInStore(externalStore(), providerSessionId)
       : null) ??
-    (await firstFound(await accountStores(), (dir) =>
-      findTranscriptInStore(dir, providerSessionId)
-    )) ??
     (hasAppEnvironment()
       ? findAntigravitySlotTranscript(getProfileUserDataPath(), providerSessionId)
       : null)
@@ -125,10 +108,7 @@ async function admitInStoreOrSlot(store: string, transcriptPath: string): Promis
     (await directories.admitTranscriptPath({ store, transcriptPath })) ??
     (profile
       ? await directories.admitTranscriptPath({ store: externalStore(), transcriptPath })
-      : null) ??
-    (await firstFound(await accountStores(), (dir) =>
-      directories.admitTranscriptPath({ store: dir, transcriptPath })
-    ))
+      : null)
   const name = basename(transcriptPath)
   if (direct || (name !== FULL_TRANSCRIPT && name !== COMPACT_TRANSCRIPT)) {
     return direct
@@ -180,6 +160,14 @@ export const ANTIGRAVITY_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = {
       }
     }
     const homes = await directories.accountHomeCandidates(input)
+    if (
+      agyProfileRoutingEnabled() &&
+      hasAppEnvironment() &&
+      isAgyHome(selectedPath) &&
+      (await selectedAgyAccountId(getProfileUserDataPath(), dirname(selectedPath)))
+    ) {
+      return homes
+    }
     const usable = await Promise.all(
       homes.map(
         async (home) => !(await agyUsesApiKey(dirname(agentSessionAccountHomePath(home) ?? '')))
