@@ -76,7 +76,7 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   `--worktree new-top-level --repo id:<repoId> --name <short-name>`
   (`ORCA repo list --json` gives the id). If nothing needs to come back to you
   (the user will work in those chats), don't start workers; per workspace run
-  `ORCA worktree create --name <name> --no-parent --agent <agent> --prompt "<brief>" --json`
+  `ORCA worktree create --name <name> --no-parent --agent <agent> --standalone --prompt "<brief>" --json`
   and end your turn.
 - Pick the machine before you start when the user named another machine for
   this project, now or earlier in this Run, when the work is for another

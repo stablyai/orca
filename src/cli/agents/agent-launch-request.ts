@@ -1,6 +1,8 @@
 // agent.launch shares desktop/mobile policy; absent --surface uses the host's Chat | CLI choice for the agent.
 
 import { randomUUID } from 'node:crypto'
+import { hasStructuredSessionMarker } from '../../shared/agent-launch/environment/structured-session-marker'
+import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type {
   AgentLaunchPrompt,
   AgentLaunchResult
@@ -50,6 +52,11 @@ export type CliAgentLaunch = {
   surface?: AgentLaunchSurface
 }
 
+export type CliAgentLaunchResult = AgentLaunchResult & {
+  operationId?: string
+  reporting: { automatic: false; guideCommand: string }
+}
+
 function readSurfaceFlag(flags: Flags): AgentLaunchSurface | undefined {
   if (!flags.has('surface')) {
     return undefined
@@ -94,6 +101,19 @@ export function readCliAgentLaunch(
   if (operationId !== undefined && parseAgentSessionOperationTimestamp(operationId) === null) {
     throw new RuntimeClientError('invalid_argument', 'Malformed --retry-launch operation ID')
   }
+  if (
+    prompt !== undefined &&
+    operationId === undefined &&
+    flags.get('standalone') !== true &&
+    (readInjectedAgentSessionId() || hasStructuredSessionMarker())
+  ) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'No agent was launched. This command opens an independent session with no automatic report. ' +
+        'For delegated work, run orca skills get orchestration and use orca orchestration worker-start. ' +
+        'Use --standalone only if the user explicitly wants an independent chat or a one-way handoff.'
+    )
+  }
   return {
     agent,
     ...(surface ? { surface } : {}),
@@ -125,7 +145,7 @@ export async function callAgentLaunch(
   request: { target: CliAgentLaunchTarget; presentation?: 'focused' | 'background' },
   capabilities: readonly string[],
   rawArgs?: readonly string[]
-): Promise<RuntimeRpcSuccess<AgentLaunchResult & { operationId?: string }>> {
+): Promise<RuntimeRpcSuccess<CliAgentLaunchResult>> {
   const replaySupported = capabilities.includes(AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY)
   if (launch.operationId && !replaySupported) {
     throw new RuntimeClientError(
@@ -181,10 +201,17 @@ export async function callAgentLaunch(
     client.call<AgentLaunchResult>(operationId ? 'agent.launchReplay' : 'agent.launch', params),
     { operationId, replayed: launch.operationId !== undefined, rawArgs, params }
   )
-  return { ...result, result: { ...result.result, ...(operationId ? { operationId } : {}) } }
+  return {
+    ...result,
+    result: {
+      ...result.result,
+      ...(operationId ? { operationId } : {}),
+      reporting: { automatic: false, guideCommand: 'orca skills get orchestration' }
+    }
+  }
 }
 
-export function formatAgentLaunch(result: AgentLaunchResult & { operationId?: string }): string {
+export function formatAgentLaunch(result: CliAgentLaunchResult): string {
   const { outcome, receipt } = result
   return [
     `agent: ${outcome.kind === 'structured' ? 'chat session' : 'terminal'}`,
@@ -194,6 +221,7 @@ export function formatAgentLaunch(result: AgentLaunchResult & { operationId?: st
     ...(result.operationId ? [`operationId: ${result.operationId}`] : []),
     `why: ${receipt.detail}`,
     ...(result.prompt ? [`prompt: ${result.prompt.outcome}`] : []),
+    `reporting: independent launch; completion is not automatically reported to the caller. For report-back workers, run ${result.reporting.guideCommand}.`,
     ...(result.warning ? [`warning: ${result.warning}`] : [])
   ].join('\n')
 }

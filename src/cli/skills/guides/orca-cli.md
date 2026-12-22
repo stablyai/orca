@@ -27,7 +27,13 @@ Prefer `--json` for agent-driven calls, but run `skills get` without it so the g
 
 ## Full Handoffs
 
-A full handoff transfers ownership to another agent or worktree, then the original agent stops. Treat requests phrased as "hand off", "handoff", "handover", "give this to another agent", "give this to another worktree", "another agent", or "another worktree" as full handoffs unless the user expects the result back ("have another agent review this and report") or explicitly asks to supervise, monitor, wait for results, track completion, coordinate a DAG, use decision gates, or manage ask/reply.
+If a chat launch is refused because the result would have no return path,
+load `ORCA skills get orchestration` and use `worker-start`. Use `--standalone`
+only for an explicit independent session or transfer of ownership. An audit,
+review or implementation assigned to a named agent normally needs a result
+back, even when the user does not mention a report.
+
+A full handoff transfers ownership to another agent or worktree, then the original agent stops.
 
 A handoff is done when the new worktree id and agent handle have been reported and the prompt was delivered: the launch's `prompt.outcome` is `journaled` or `handed-to-terminal`, or, for an agent that was already running, `orchestration send` returned a message ID. Do not wait for the receiving agent to finish.
 
@@ -38,7 +44,7 @@ For local work in the caller’s project, omit `--repo` and `--project`. Pass on
 Independent new-worktree handoff:
 
 ```text
-ORCA worktree create --name <task-name> --no-parent --agent codex --prompt "<task brief>" --json
+ORCA worktree create --name <task-name> --no-parent --agent codex --standalone --prompt "<task brief>" --json
 ```
 
 Use `--no-parent` and omit `--base-branch` for independent top-level handoffs unless the user explicitly asks for stacked work, "branch from current", or a specific base. Put any current-branch context in the prompt.
@@ -46,7 +52,7 @@ Use `--no-parent` and omit `--base-branch` for independent top-level handoffs un
 For a requested model or effort, such as `gpt-6-astra high`, add `--model` and `--effort` to the same command:
 
 ```text
-ORCA worktree create --name <task-name> --no-parent --agent codex --model gpt-6-astra --effort high --prompt "<task brief>" --json
+ORCA worktree create --name <task-name> --no-parent --agent codex --model gpt-6-astra --effort high --standalone --prompt "<task brief>" --json
 ```
 
 Read what started from `result.launch`: `outcome.kind` is `structured` (a chat) or `terminal`, `outcome.handle` is the agent handle, `receipt.detail` says why, and `prompt.outcome` says whether the brief arrived. An Orca host older than this returns the terminal handle in `result.agentTerminalHandle` and refuses `--model`/`--effort`.
@@ -54,7 +60,7 @@ Read what started from `result.launch`: `outcome.kind` is `structured` (a chat) 
 For a fresh agent in a worktree that already exists, use `agent launch`, which takes the same `--prompt`, `--model` and `--effort`:
 
 ```text
-ORCA agent launch --agent codex --worktree id:<repoId>::<worktreePath> --prompt "<task brief>" --json
+ORCA agent launch --agent codex --worktree id:<repoId>::<worktreePath> --standalone --prompt "<task brief>" --json
 ```
 
 Handoff to an agent that is already running:
@@ -64,6 +70,8 @@ ORCA orchestration send --to <terminal handle or orca_session_id:<chat id>> --su
 ```
 
 ## Starting agents
+
+`agent launch` and `worktree create --agent` start independent sessions. Their completion does not automatically report back to the caller. If you expect a result back, run `ORCA skills get orchestration` and use `ORCA orchestration worker-start` before launching work. An independent launch receipt with `prompt.outcome: journaled` proves prompt delivery, not a return channel.
 
 `worktree create --agent` (new checkout) and `agent launch` (existing worktree) are how to start an agent. They go through Orca's agent launch, the same one the app's new-agent tab uses: the user's Chat | CLI choice for that agent decides whether it opens as a chat or a terminal, and the result reports which (`outcome.kind`) and why (`receipt.detail`). When a chat is not possible, such as for an agent without chat support, the launch starts a terminal and the receipt says so. `--surface chat|terminal` picks one for that launch instead of the setting; pass it only when the user asked for a chat or a terminal. `--surface chat` is refused when Orca can establish before starting anything that the agent cannot open as a chat. If support cannot be checked, the launch can fall back to a terminal. If chat becomes unavailable only after a new workspace is created, Orca keeps that workspace, its setup and default tabs, then opens a terminal; the receipt explains the fallback. `terminal create` makes a terminal for shells and commands.
 
@@ -123,7 +131,7 @@ Same-project creation:
 
 ```text
 ORCA worktree create --name related-task --parent-worktree active --json
-ORCA worktree create --name child-task --parent-worktree active --agent codex --prompt "hi" --json
+ORCA worktree create --name child-task --parent-worktree active --agent codex --standalone --prompt "hi" --json
 ORCA worktree create --name independent-task --no-parent --json
 ORCA worktree create --name review-task --parent-worktree active --pr 123 --json
 ```
@@ -204,7 +212,7 @@ Lineage rules:
 Agent/setup flags:
 
 ```text
-ORCA worktree create --name task --parent-worktree active --agent codex --prompt "hi" --json
+ORCA worktree create --name task --parent-worktree active --agent codex --standalone --prompt "hi" --json
 ORCA worktree create --name task --parent-worktree active --agent claude --setup run --json
 ORCA worktree create --name task --parent-worktree active --setup skip --json
 ```
