@@ -15,7 +15,12 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
     updateStatus: { state: 'idle' },
     retainedUpdateTarget: null,
     setUpdateStatus: (status) => {
-      const { updateStatus: previousStatus, retainedUpdateTarget, updateUserInitiatedCycle } = get()
+      const {
+        updateStatus: previousStatus,
+        retainedUpdateTarget,
+        updateUserInitiatedCycle,
+        updateSettingsRun
+      } = get()
       const update: Partial<
         Pick<
           UISlice,
@@ -24,6 +29,7 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
           | 'updateChangelog'
           | 'updateCardCollapsed'
           | 'updateUserInitiatedCycle'
+          | 'updateSettingsRun'
         >
       > = {
         updateStatus: status,
@@ -33,6 +39,20 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
         update.updateUserInitiatedCycle = status.userInitiated === true
       } else if (status.state === 'idle') {
         update.updateUserInitiatedCycle = false
+      }
+      const startsRun =
+        (status.state === 'checking' && previousStatus.state !== 'checking') ||
+        (status.state === 'downloading' &&
+          !status.automaticDownload &&
+          previousStatus.state !== 'downloading') ||
+        (status.state === 'downloaded' &&
+          status.installing === true &&
+          !(previousStatus.state === 'downloaded' && previousStatus.installing))
+      // The first status after a Settings action belongs to it; a later run start came from elsewhere.
+      if (updateSettingsRun === 'requested') {
+        update.updateSettingsRun = 'running'
+      } else if (startsRun) {
+        update.updateSettingsRun = null
       }
       if (status.state === 'available') {
         // Why: always overwrite (even with null) so a prior version's changelog can't leak into a later simple-mode update.
@@ -75,6 +95,9 @@ export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial
     },
     updateChangelog: null,
     updateUserInitiatedCycle: false,
+    updateSettingsRun: null,
+    setUpdateStartedInSettings: (startedInSettings) =>
+      set({ updateSettingsRun: startedInSettings ? 'requested' : null }),
     dismissedUpdateVersion: null,
     dismissedUnexpectedSignoutVersion: null,
     unexpectedSignoutDismissedVersions: [],

@@ -35,7 +35,7 @@ export class StructuredAgentSessionHost {
     delivery: () => this.conversationDelivery,
     opened: (id) => usageLimit.opened(this.usageLimitContinue, this.queued, id),
     workChanged: (id) => this.runtimeState.refreshActivity(id),
-    logger: () => this.deps.logger,
+    deps: () => this.deps,
     now: () => this.now(),
     observeRows: () =>
       this.rewindCheckpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)
@@ -48,7 +48,15 @@ export class StructuredAgentSessionHost {
     () => this.deps,
     this.queued,
     (sessionId) => this.restartResume.onAgentStarted(sessionId),
-    (sessionId) => this.background.publish(sessionId),
+    (sessionId) => {
+      this.background.publish(sessionId)
+      if (
+        this.conversationDelivery?.hasPendingOffAccount(sessionId) &&
+        !this.clientDelivery.childWorkOpen(sessionId)
+      ) {
+        this.conversationDelivery.retryOffAccount(sessionId)
+      }
+    },
     (sessionId) => this.background.read(sessionId),
     (sessionId) => this.runtimeState?.startFlights.projectsStarting(sessionId) ?? false,
     this.sessions,
@@ -74,10 +82,11 @@ export class StructuredAgentSessionHost {
     this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
     deps.rewindCheckpoints = this.rewindCheckpoints
     this.clientDelivery.watchAtRestCommands(deps.adapter)
+    const { subscribers } = this.clientDelivery
     this.background = new Background(
       deps,
       this.sessions,
-      this.clientDelivery.subscribers,
+      subscribers,
       (sessionId) => this.lifetime.conversation(sessionId),
       this.clientDelivery.readCurrentWork,
       this.clientDelivery,
@@ -89,7 +98,8 @@ export class StructuredAgentSessionHost {
       (id, e) => this.eventRecovery.recoverAfterSinkFailure(id, e),
       (expired) => this.lifetime.expireStartup(expired),
       (id) => this.conversationDelivery?.loop.isRunning(id) ?? false,
-      this.clientDelivery
+      this.clientDelivery,
+      (id) => this.conversationDelivery?.retryOffAccount(id)
     )
     this.conversationDelivery = conversation.createStructuredAgentSessionConversationDelivery({
       deps,
@@ -134,23 +144,25 @@ export class StructuredAgentSessionHost {
       deliveryActive: (id) => this.runtimeState.hasDeliveryWork(id),
       closeStatus: usageLimit.closeStatus(() => this.usageLimitContinue, this.tabs),
       childWorkOpen: this.clientDelivery.childWorkOpen,
-      viewed: (sessionId) => this.clientDelivery.subscribers.subscriberCount(sessionId) > 0
+      viewed: (sessionId) => subscribers.subscriberCount(sessionId) > 0
     })
     this.continuationContext = contextReader(deps, this.lifetime.conversation)
     this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.collaborators())
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
-    this.stopWatchingWriterOwners = watchWriterOwners(
-      deps,
-      this.sessions,
-      this.clientDelivery.subscribers
-    )
+    this.stopWatchingWriterOwners = watchWriterOwners(deps, this.sessions, subscribers)
   }
 
   private now = (): number => this.deps.now?.() ?? Date.now()
 
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
   loadedSessionIds = this.sessions.loadedSessionIds
+  startingSessionIds = (): string[] => [
+    ...new Set([
+      ...this.runtimeState.startFlights.startingSessionIds(),
+      ...this.runtimeState.acquireAborts.activeSessionIds()
+    ])
+  ]
   chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
   private readonly contexts = createStructuredAgentSessionHostContexts(() => ({
     deps: this.deps,
@@ -197,6 +209,7 @@ export class StructuredAgentSessionHost {
   isSessionTabVisible = this.tabs.isSessionTabVisible
   getPersistedVisibleSessionTabIndex = this.tabs.getPersistedVisibleSessionTabIndex
   getSessionTabId = this.tabs.getSessionTabId
+  finishHiddenSessionTabs = this.tabs.finishHiddenSessionTabs
   showSessionTabs = this.tabs.showSessionTabs
   setSessionTabVisibility = this.tabs.setSessionTabVisibility
   notifySessionTabHidden = this.tabs.notifySessionTabHidden

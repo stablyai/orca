@@ -8,10 +8,61 @@ import {
 import type { AttachmentScope } from '../../agent-session-attachments/agent-session-attachment-evidence'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { AttachmentSnapshot } from '../../agent-session-journal/queued-messages/journal-attachment-check'
-import { writerTarget } from '../../agent-session-journal/queued-messages/journal-writer-intent'
+import {
+  isWriterConflictCard,
+  refuseWriterDestination,
+  writerTarget
+} from '../../agent-session-journal/queued-messages/journal-writer-intent'
+import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import { isLocalBotQueue } from './structured-agent-session-queued-gate'
 import { hasWriterOwner, matchesWriterRevision } from './structured-agent-session-writer-ownership'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import type { StructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
+
+export type QueuedWriterRetryInput = {
+  context: StructuredAgentSessionMutationContext
+  journal: SqlAgentSessionJournal
+  sessionId: string
+  record: AgentSessionRecord | null
+  row: QueuedMessageRow
+  origin: { hasWriterTarget: boolean; nonBotAtAdmission: boolean }
+  work: StructuredAgentSessionCurrentWork
+}
+
+export function queuedWriterRetry(args: QueuedWriterRetryInput, picksOtherAgent: boolean) {
+  const { context, record, row, work, journal, sessionId } = args
+  const returned = row.state === 'returned'
+  const writer = returned && isWriterConflictCard(row)
+  const bound = writer && args.origin.hasWriterTarget
+  const botRetry = bound
+    ? hasWriterOwner(journal, context.deps, context.deps.store.getRecord(sessionId))
+    : returned && isLocalBotQueue(context.deps, record)
+  const ordinary = args.origin.nonBotAtAdmission && !botRetry
+  if (writer && !(bound ? botRetry : ordinary)) {
+    refuseWriterDestination()
+  }
+  if (writer && botRetry) {
+    const head = record && activeProviderContext(record).head
+    if (
+      picksOtherAgent ||
+      record?.provider !== 'codex' ||
+      !head ||
+      head.handle.agent !== 'codex' ||
+      head.handle.nativeId !== journal.identity.providerHandle?.nativeId ||
+      work.working()
+    ) {
+      return {
+        kind: 'refused' as const,
+        refusal: refuseUnclassified(
+          'agent_session_operation_invalid',
+          'Retry this message in the original Codex thread once the current turn has ended.'
+        )
+      }
+    }
+  }
+  return { kind: 'ready' as const, botRetry }
+}
 
 export function writerScope(
   journal: SqlAgentSessionJournal,

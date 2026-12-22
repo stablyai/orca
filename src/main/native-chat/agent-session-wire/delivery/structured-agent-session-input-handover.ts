@@ -2,6 +2,7 @@ import {
   accountSwitchRefreshDue,
   createFreshInputAdmission
 } from './structured-agent-session-fresh-input-admission'
+import { assertRestartKeptConversation } from './structured-agent-session-lost-conversation'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -36,9 +37,7 @@ import { structuredAgentSessionEndedChildFailure } from '../termination/structur
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
 
-const neverReachedAgent = () => ({
-  failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true })
-})
+const unreached = { failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true }) }
 
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
@@ -121,7 +120,7 @@ export async function beginStructuredAgentSessionInputHandover(
           )
         // Never reached a child; a kept child lacking the launch's tools gets nothing, so a retry works.
         const restartFailed = () =>
-          deps.serialize(sessionId, () => failed(neverReachedAgent(), binding.fence))
+          deps.serialize(sessionId, () => failed(unreached, binding.fence))
         try {
           const mode = await waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
@@ -185,7 +184,7 @@ export async function beginStructuredAgentSessionInputHandover(
                 return null
               }
               await (deps.stopPermissionTransitionChild
-                ? deps.stopPermissionTransitionChild(sessionId)
+                ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`)
                 : deps.retireOutgrownChild(sessionId, next.clientMessageId))
               signal?.throwIfAborted()
               const ended = session.lastEndedChild
@@ -240,6 +239,7 @@ export async function beginStructuredAgentSessionInputHandover(
                 )
               }
               binding = current
+              await assertRestartKeptConversation(reason, next, deps.record(sessionId), session)
               recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
               await guard?.verify(signal)
               await rebind(current.fence)

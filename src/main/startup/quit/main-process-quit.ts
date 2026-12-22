@@ -4,7 +4,7 @@ import {
   getLoadedBrowserHub,
   type BrowserHub
 } from '../../browser/hub/browser-hub-loader'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import {
   clearHostQuitPending,
   markHostQuitPending,
@@ -41,6 +41,7 @@ import {
 } from '../../window/ownership/window-ownership-quit'
 import { quitAttemptCoordinator } from '../../window/quit-attempt-coordinator'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
+import { drainBackendShutdownCheckpoint } from '../../ipc/runtime-client/backend-shutdown-checkpoint'
 import { stopQuitService } from './quit-service-stop'
 import { installedBundleRestart } from './installed-bundle-restart'
 
@@ -158,7 +159,7 @@ function installWillQuitHandler(): void {
     stopQuitService('keep-awake', () => state.agentAwakeService?.dispose())
     state.agentAwakeService = null
     const updateQuitInProgress = isQuittingForUpdate()
-    const isBackendOwned = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode
+    const isBackendOwned = isDesktopCoreOwnerBackend() && !state.isServeMode
     const hasDesktopCore = !isBackendOwned && Boolean(state.core.runtime || state.store)
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
     if (hasDesktopCore && (state.core.pluginService || state.core.pendingPluginInitialization)) {
@@ -228,8 +229,18 @@ function installWillQuitHandler(): void {
           // Backend-owned or early pre-store quit: avoid desktop-core chunks and keep any startup admission held until exit.
           markHostShuttingDown()
           stopNativeObserversAndTray(updateQuitInProgress)
+          const pendingCheckpoint = state.awaitPendingBackendShutdownCheckpoint
+          state.awaitPendingBackendShutdownCheckpoint = null
+          const checkpointDrainMs = Math.max(
+            1_000,
+            Math.floor(quitTeardownDeadlineMs(updateQuitInProgress) / 2)
+          )
+          const backendStop = (async () => {
+            await drainBackendShutdownCheckpoint(pendingCheckpoint, checkpointDrainMs)
+            await state.backend?.stop()
+          })()
           coreTeardowns = [
-            { name: 'backend', promise: state.backend?.stop() ?? Promise.resolve() },
+            { name: 'backend', promise: backendStop },
             { name: 'browser-startup', promise: hub ?? Promise.resolve() }
           ]
         }

@@ -2,6 +2,33 @@ export function isChromiumInternalErrorUrl(url: string): boolean {
   return url.startsWith('chrome-error://')
 }
 
+export type GuestHttpStatusEntry = { status: number; pathKey: string }
+
+export function httpStatusPathKey(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl)
+    return `${parsed.origin}${parsed.pathname}`
+  } catch {
+    return rawUrl
+  }
+}
+
+export function recordGuestHttpStatus(
+  statuses: Map<number, GuestHttpStatusEntry>,
+  guest: Pick<Electron.WebContents, 'id' | 'getURL'>,
+  url: string,
+  httpResponseCode?: number
+): void {
+  if (typeof httpResponseCode === 'number' && httpResponseCode > 0) {
+    statuses.set(guest.id, {
+      status: httpResponseCode,
+      pathKey: httpStatusPathKey(guest.getURL() || url)
+    })
+  } else {
+    statuses.delete(guest.id)
+  }
+}
+
 export type PendingMainFrameNavigation = {
   currentUrl: string
   supersededUrls: string[]

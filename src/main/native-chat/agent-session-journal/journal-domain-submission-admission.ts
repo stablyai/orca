@@ -31,7 +31,7 @@ import {
   retireJournalDomainEditHolds
 } from './journal-domain-edit-leases'
 import { readJournalDomainTurnScope } from './journal-domain-turn-scope'
-import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
+import * as pauses from './journal-domain-queue-pauses'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { advanceJournalDomainSubmissionRevision } from './journal-domain-submission-revision'
 import {
@@ -111,9 +111,9 @@ export function applyJournalDomainSubmission(
   if (floor?.epoch === target.epoch) {
     const sequence = initial.sequence + 1
     // Each standing floor is written with its own cause: a close part waits for the person.
-    writeJournalDomainQueueReopenMark(db, target, sequence, floor.sequence, 'restart')
+    pauses.writeJournalDomainQueueReopenMark(db, target, sequence, floor.sequence, 'restart')
     if (floor.held) {
-      writeJournalDomainQueueReopenMark(db, target, sequence, floor.held, 'close')
+      pauses.writeJournalDomainQueueReopenMark(db, target, sequence, floor.held, 'close')
     }
     appendJournalSqlEvent(
       db,
@@ -131,6 +131,7 @@ export function applyJournalDomainSubmission(
     })
   }
   const sequence = initial.sequence + result.coordinates.length + 1
+  pauses.protectDraftsOnMailRelease(db, target, sequence, facts, input.body.from)
   const cursor = { epoch: target.epoch, sequence }
   const familyId = operation.consume?.messageId ?? input.queuedMessageId
   const options = readAgentSessionExecutionOptions(input.options)
@@ -192,6 +193,7 @@ export function applyJournalDomainSubmission(
   // A retry inherits its own admission facts, never the workspace's current classification.
   const members = batch && batch.length > 1 ? batch : undefined
   const proof = members ? undefined : (selected ?? facts)
+  const targets = members?.map(({ writerTarget }) => writerTarget ?? null)
   advanceJournalDomainSubmissionRevision(db, target, input.clientMessageId, payload)
   db.prepare(`INSERT INTO journal_submission_attempts(session_id,epoch,message_id,attempt_sequence,attempt_index,current,
     item_id,ordinal,candidate,admitted_personal,payload_json,
@@ -226,9 +228,7 @@ export function applyJournalDomainSubmission(
         sourceKind: input.source?.kind ?? null,
         options: input.options ?? null,
         batchMessageIds: members?.map(({ card }) => card.messageId),
-        batchWriterTargets: members?.some((row) => row.writerTarget)
-          ? members.map((row) => row.writerTarget ?? null)
-          : undefined
+        batchWriterTargets: targets?.some(Boolean) ? targets : undefined
       },
       handover: null,
       handoverPlace: null,

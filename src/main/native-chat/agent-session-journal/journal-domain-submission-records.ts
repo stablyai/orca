@@ -27,6 +27,7 @@ export type JournalDomainSubmissionTarget = { sessionId: string; epoch: string }
 export type JournalDomainSubmissionFacts = WriterRetryFacts & {
   identity: AgentSessionJournalIdentity
   reopenFloor?: JournalReopenFloor | null
+  releasedMailTurn?: string
   owed?: QueuedMessageOwed
   mail?: JournalMailCustody
 }

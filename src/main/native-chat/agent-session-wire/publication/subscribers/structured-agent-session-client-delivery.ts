@@ -112,7 +112,8 @@ export class StructuredAgentSessionClientDelivery {
       readForkJournal: (id) => this.sessions.get(id)?.journal,
       readSessionJournal: (id) => this.sessions.get(id)?.journal,
       readForkMarker: (sessionId) => readForkMarker(this.deps().store, sessionId),
-      readCommands: (id, onReq) => this.readCommands(id, onReq),
+      commandsPending: (id) => this.deps().adapter.commandsPending?.(id) ?? false,
+      readCommands: this.commandReads.read,
       readQueuePublication: (sessionId, work, inLane) => {
         const { store, isBotHome } = this.deps()
         const gate = structuredQueueSendGate({ store, sessions, isBotHome }, sessionId, now, work)
@@ -144,7 +145,6 @@ export class StructuredAgentSessionClientDelivery {
       ) ?? (() => undefined)
   }
 
-  readCommands = this.commandReads.read
   readCommandsSettled = this.commandReads.settled
   readUsageLimitCut = (id: string, sweep = false) =>
     Promise.resolve(this.journalProjection(id)).then(

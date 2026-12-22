@@ -31,6 +31,7 @@ import {
 import { queuedMessageUpdateDecision } from './queued-messages/queued-message-update'
 import { checkAttachmentEdit } from './queued-messages/journal-attachment-check'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
+import { extendDraftMailHold } from './journal-domain-queue-pauses'
 import { STOP_WITHDRAWAL } from './journal-domain-control-command'
 import {
   recordJournalConnectorReplies,
@@ -39,7 +40,10 @@ import {
 
 type Target = { sessionId: string; epoch: string }
 
-export type JournalDomainQueueOperation = JournalSqlQueueWrite
+/** `queue-unsteer` is writer-internal: a steer the running turn can't take waits as a card. */
+export type JournalDomainQueueOperation =
+  | JournalSqlQueueWrite
+  | { kind: 'queue-unsteer'; messageId: string }
 
 export type JournalDomainQueueResult =
   | { kind: 'queue-insert'; card: QueuedMessageRow }
@@ -49,6 +53,7 @@ export type JournalDomainQueueResult =
   | { kind: 'queue-withdraw'; cards: QueuedMessageRow[] }
   | { kind: 'queue-move'; move: AgentSessionQueuedMessageMoveResult }
   | { kind: 'queue-steer'; card: QueuedMessageRow | null }
+  | { kind: 'queue-unsteer' }
 
 export type JournalDomainQueuePlacement = { messageId: string; position: number }
 
@@ -144,6 +149,7 @@ export function applyJournalDomainQueueCommand(
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }
+      extendDraftMailHold(db, target, card, cursor.sequence + 1)
       changes = [{ prior: null, card }]
       result = { kind: 'queue-insert', card }
       recordJournalConnectorReplies(db, target, input.messageId, true, input.body)
@@ -159,20 +165,13 @@ export function applyJournalDomainQueueCommand(
         result = { kind: 'queue-update', update: decision }
         break
       }
-      referencedUploads = claim(decision.body, true, decision.previous)
-      changes = [
-        {
-          prior: checkAttachmentEdit(db, target, prior!, operation.attachmentEdit),
-          card: { ...prior!.card, body: decision.body, fingerprint: decision.fingerprint }
-        }
-      ]
+      const { body, fingerprint } = decision
+      referencedUploads = claim(body, true, decision.previous)
+      const checked = checkAttachmentEdit(db, target, prior!, operation.attachmentEdit)
+      changes = [{ prior: checked, card: { ...checked.card, body, fingerprint } }]
       result = {
         kind: 'queue-update',
-        update: {
-          status: 'updated',
-          messageId: input.messageId,
-          fingerprint: decision.fingerprint
-        }
+        update: { status: 'updated', messageId: input.messageId, fingerprint }
       }
       break
     }
@@ -245,14 +244,19 @@ export function applyJournalDomainQueueCommand(
       result = { kind: 'queue-steer', card: changes[0]?.card ?? prior?.card ?? null }
       break
     }
+    case 'queue-unsteer': {
+      const prior = current(operation.messageId)
+      const steers = prior?.card.state === 'waiting' && prior.card.deliveryMode === 'steer'
+      changes = steers ? [{ prior, card: { ...prior.card, deliveryMode: 'queue' } }] : []
+      result = { kind: 'queue-unsteer' }
+      break
+    }
   }
   const commit: JournalDomainQueueCommit = {
     cursor,
     result,
     cards: changes.map(({ card }) => card),
-    insertedCardIds: changes
-      .filter(({ prior }) => prior === null)
-      .map(({ card }) => card.messageId),
+    insertedCardIds: changes.flatMap(({ prior, card }) => (prior ? [] : [card.messageId])),
     placements,
     inputChanged: changes.length > 0 || placements.length > 0,
     ...(referencedUploads?.length ? { referencedUploads } : {})
@@ -260,12 +264,8 @@ export function applyJournalDomainQueueCommand(
   const sequence = cursor.sequence + 1
   for (const { prior, card, holdOnly } of changes) {
     if (!prior) {
-      insertJournalDomainQueueRow(
-        db,
-        target,
-        card,
-        operation.kind === 'queue-insert' ? operation.retryFacts : undefined
-      )
+      const proof = operation.kind === 'queue-insert' ? operation.retryFacts : undefined
+      insertJournalDomainQueueRow(db, target, card, proof)
     } else if (holdOnly) {
       holdJournalDomainQueueRow(db, target, prior, card.holdReason)
     } else {

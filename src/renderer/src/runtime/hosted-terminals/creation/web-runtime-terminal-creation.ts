@@ -1,4 +1,3 @@
-import { claimMenuTerminalCreate } from '@/components/terminal-pane/input/focus/terminal-menu-handoff'
 import { createWebRuntimeSessionTerminalResult } from './web-runtime-terminal-create-operation'
 import { resolveWebRuntimeSessionEnvironmentId } from '../../web-session-tabs-sync/workspace-selection/web-runtime-session-workspace-routing'
 import { useAppStore } from '../../../store/index'
@@ -37,39 +36,21 @@ export async function createWebRuntimeSessionTerminal(
     args.environmentId,
     useAppStore.getState().settings?.activeRuntimeEnvironmentId
   )
-  return await createWebRuntimeTerminal(args, environmentId, options)
+  return await createWebRuntimeTerminal(args, environmentId, options, () =>
+    createWebRuntimeSessionTerminalResult({ ...args, environmentId })
+  )
 }
 
 export async function createWebRuntimeSessionTerminalOnHost(
   args: CreateWebRuntimeSessionTerminalOnHostArgs,
   options: TerminalCreateOptions = {}
 ): Promise<WebRuntimeTerminalCreateOutcome> {
-  return await createWebRuntimeTerminal(args, args.environmentId, options)
+  return await createWebRuntimeTerminal(args, args.environmentId, options, () =>
+    createWebRuntimeSessionTerminalResult(args)
+  )
 }
 
 async function createWebRuntimeTerminal(
-  args: CreateWebRuntimeSessionTerminalArgs,
-  environmentId: string | null,
-  options: TerminalCreateOptions
-): Promise<WebRuntimeTerminalCreateOutcome> {
-  const settleMenuFocus =
-    args.settleMenuFocus ??
-    (args.autoFocus === false ? claimMenuTerminalCreate(args.worktreeId) : undefined)
-  try {
-    const outcome = await prepareAndCreateTerminal(args, environmentId, options, () =>
-      createWebRuntimeSessionTerminalResult({ ...args, environmentId, settleMenuFocus })
-    )
-    if (outcome.status === 'failed') {
-      settleMenuFocus?.(null)
-    }
-    return outcome
-  } catch (error) {
-    settleMenuFocus?.(null)
-    throw error
-  }
-}
-
-async function prepareAndCreateTerminal(
   args: CreateWebRuntimeSessionTerminalArgs,
   environmentId: string | null,
   options: TerminalCreateOptions,

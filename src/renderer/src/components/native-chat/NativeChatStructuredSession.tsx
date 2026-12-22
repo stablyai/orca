@@ -148,13 +148,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const prompt = useBotLinkPrompt(props.sessionId, controller.prompts)
   // Unknown prompts leave the composer usable; a send starts a turn whose cancel can resolve them.
   const promptsUnanswerable = pendingPromptsAllUnanswerableHere(controller.prompts)
-  const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
-  const pageBot = useBotForChat(home)
-  // A bot's page whose server is down keeps its last read; the recovery card stands in for the composer.
-  const botServerDown = pageBot !== null && hostOutage !== null && hostOutage.kind !== 'stopped'
   const subagents = useStructuredNativeChatSubagents({ ...activeProps, paneKey, controller })
-  const composerShown =
-    (prompt === null || promptsUnanswerable) && readFailure?.final !== true && !botServerDown
+  const composerShown = (prompt === null || promptsUnanswerable) && readFailure?.final !== true
   // An owned prompt keeps its card; otherwise a missing program leaves the composer disabled.
   const sessionActive = hostExecution.phase === 'ready' || controller.turnId !== null
   const installLayout = viewState.kind === 'empty' ? 'hero' : 'strip'
@@ -180,8 +175,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     questionAnswerInputRef,
     transcriptRef: submits.messageListRef,
     fileLinkContext,
-    composerReady: composerShown && install.slot.kind !== 'install',
-    surfaceReady: !composerShown || install.slot.kind === 'install',
+    composerReady: composerShown && install.unavailableHint === undefined,
+    surfaceReady: !composerShown || install.unavailableHint !== undefined,
     conversationShown: viewState.kind === 'ready',
     ...paneCommands
   })
@@ -218,6 +213,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     transport
   })
 
+  const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
+  const pageBot = useBotForChat(home)
   const bot = useNativeChatBotHome(session, controller, transport, home, hostExecution)
   const retryAgent = hostExecution.stagedTargetSelection?.agent ?? activeAgent
   const localRetry = isLocalBotRetry(props.target, pageBot?.hostId, fileLinkContext?.worktreePath)
@@ -238,7 +235,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     install,
     sessionActive,
     hostSendGate,
-    hostNotice: botServerDown ? null : hostNotice,
+    hostNotice,
     kickoffSignIn: bot.signInOwed
   })
   const usageProviderProps = {
@@ -388,8 +385,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 paneKey={paneKey}
                 composerRef={composerRef}
                 composerShown={composerShown}
-                botServerDown={botServerDown}
-                hostOutage={hostOutage}
                 install={install}
                 setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
                 composerStopControls={bot.stopControls.composer}

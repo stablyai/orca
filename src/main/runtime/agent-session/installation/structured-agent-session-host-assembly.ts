@@ -1,3 +1,4 @@
+import { structuredQuestionStatusObserver } from './structured-agent-session-question-status-observer'
 import { pruneSharedCodexProofs } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
 // Loaded on first host install: the host, router and every provider adapter stay out of startup.
 
@@ -48,7 +49,6 @@ export async function installOnJournal(
   { journalDatabase, store }: OpenedAgentSessionRecordStore,
   catalogOwner: CatalogOwner
 ): Promise<InstalledRuntime> {
-  const envResolvers = catalogOwner.environment
   let host: StructuredAgentSessionHost | null = null
   let chatFileCleanup: ChatFileCleanup | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({
@@ -66,7 +66,7 @@ export async function installOnJournal(
     deps,
     store,
     journalDatabase,
-    environment: envResolvers,
+    environment: catalogOwner.environment,
     deliverLifecycle: lifecycle.deliver,
     followUps: createStructuredAgentSessionDispatchFollowUps({
       host: () => host,
@@ -113,6 +113,9 @@ export async function installOnJournal(
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.createWorkspacePathResolver
+      ? { createWorkspacePathResolver: deps.createWorkspacePathResolver }
+      : {}),
     ...(deps.isWorkspaceGone ? { isWorkspaceGone: deps.isWorkspaceGone } : {}),
     ...(deps.resolveSwitchAccountHome
       ? { resolveSwitchAccountHome: deps.resolveSwitchAccountHome }
@@ -125,6 +128,7 @@ export async function installOnJournal(
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
     ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
     ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
+    ...(deps.onContextCleared ? { onContextCleared: deps.onContextCleared } : {}),
     ...(deps.resolveDefaultTargetSelection
       ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
       : {}),
@@ -136,7 +140,7 @@ export async function installOnJournal(
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
     },
     observeCommittedRows: observePRWatchCommittedRows,
-    ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
+    onSessionStatusChanged: structuredQuestionStatusObserver(deps, store),
     bindWorkerRuntime: deps.bindWorkerRuntime,
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
     ...(deps.sessionMembershipCurrent
@@ -165,16 +169,14 @@ export async function installOnJournal(
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
   })
-  let turnAttention:
-    | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
-    | undefined
+  let turnAttention: ReturnType<NonNullable<typeof deps.createTurnAttention>> | undefined
   let stopCodexProofPruning: (() => void) | undefined
   let stopAccountRecovery: (() => void) | undefined
   let stopTurnAttention: (() => void) | undefined
   let stopChatFileSweep: (() => void) | undefined
   let stopCommands: (() => void) | undefined
   let detachCatalog: (() => void) | undefined
-  const stopBackgroundWork = () => {
+  const stopOwnedWork = (): Promise<void> => {
     stopAccountRecovery?.()
     stopCodexProofPruning?.()
     turnAttention?.stop()
@@ -184,10 +186,10 @@ export async function installOnJournal(
     stopCommands?.()
     stopChatFileSweep?.()
     deps.turnContext?.dispose?.()
+    deps.attentionDelivery?.clear()
     return namingStopped
   }
   try {
-    const installedHost = host
     // Relayed output is acked once the writes covering it landed; streamed text is flushed only on
     // ask. A forced ack (the daemon's ask, a hand-off) saves all streamed text, deferrable included.
     installProviderRelayDurability((sessionId, force) =>
@@ -203,7 +205,7 @@ export async function installOnJournal(
     stopCodexProofPruning = store.onRecordsChanged(pruneSharedCodexProofs)
     if (deps.attentionDelivery) {
       const delivery = deps.attentionDelivery
-      installedHost.subscribeTurnCompletions({
+      host.subscribeTurnCompletions({
         id: 'host-attention-delivery',
         includePrompts: true,
         emit: (event) => {
@@ -212,16 +214,17 @@ export async function installOnJournal(
           }
           const sessionId =
             event.type === 'prompt' ? event.prompt.sessionId : event.completion.sessionId
-          delivery.deliver(event, installedHost.readStatusSummary(sessionId))
+          delivery.deliver(event, host.readStatusSummary(sessionId))
         },
-        onState: delivery.reconcile
+        onState: delivery.reconcile,
+        onClosed: delivery.forget
       })
     }
     subscribeTurnContextFeeds(
-      installedHost,
+      host,
       deps.turnContext,
       (sessionId, clientMessageId, body) =>
-        writeStructuredAgentSessionOrcaNote(installedHost, sessionId, clientMessageId, body),
+        writeStructuredAgentSessionOrcaNote(host, sessionId, clientMessageId, body),
       (sessionId, keys) =>
         void store.updateRecord(sessionId, { kind: 'bot-context-keys', keys }).catch(() => {})
     )
@@ -234,10 +237,10 @@ export async function installOnJournal(
     turnAttention = deps.createTurnAttention?.()
     if (turnAttention) {
       const onTurnAttention = turnAttention.onTurnAttention
-      stopTurnAttention = installedHost.subscribeTurnCompletions({
+      stopTurnAttention = host.subscribeTurnCompletions({
         id: 'host-turn-attention',
         includePrompts: true,
-        emit: (event) => onTurnAttention(event, installedHost.readStatusSummary)
+        emit: (event) => onTurnAttention(event, host.readStatusSummary)
       })
     }
     installAgentSessionAttachments({
@@ -254,10 +257,10 @@ export async function installOnJournal(
       listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
       listRecords: () => (store.readOnly ? null : store.listRecords()),
       getRecord: (sessionId) => store.getRecord(sessionId),
-      hasLiveChild: (sessionId) => installedHost.agentRunning(sessionId),
-      serialize: (sessionId, task) => installedHost.serialize(sessionId, task),
-      reconcileRestartLeases: () => installedHost.reconcileRestartLeases(),
-      deleteSessionCheckpoints: (sessionId) => installedHost.deleteSessionCheckpoints(sessionId),
+      hasLiveChild: (sessionId) => host.agentRunning(sessionId),
+      serialize: (sessionId, task) => host.serialize(sessionId, task),
+      reconcileRestartLeases: () => host.reconcileRestartLeases(),
+      deleteSessionCheckpoints: (sessionId) => host.deleteSessionCheckpoints(sessionId),
       extraEntries: [
         createAgentHomeSessionFileEntry({
           stateDirectory: deps.stateDirectory,
@@ -268,7 +271,7 @@ export async function installOnJournal(
       ],
       logger: deps.logger
     })
-    bindHostChatFileCleanup(installedHost, chatFileCleanup)
+    bindHostChatFileCleanup(host, chatFileCleanup)
     stopChatFileSweep = chatFileCleanup.start()
     stopCommands = bindAtRestCommandContexts(
       registrations.map(({ adapter }) => adapter.atRestCommands)
@@ -283,7 +286,7 @@ export async function installOnJournal(
       if (registry.getStructuredAgentSessionHost() === host) {
         registry.setStructuredAgentSessionHost(null)
       }
-      await stopBackgroundWork()
+      await stopOwnedWork()
     } catch (cleanup) {
       host.deps.logger.warn('Host cleanup failed', { scope: 'host-install', error: cleanup })
     }
@@ -299,6 +302,6 @@ export async function installOnJournal(
       store,
       deps.logger
     ),
-    stopBackgroundWork
+    stopBackgroundWork: stopOwnedWork
   }
 }

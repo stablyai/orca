@@ -1,4 +1,4 @@
-import { ChevronRight, Laptop, Monitor, Server, type LucideIcon } from 'lucide-react-native'
+import { Laptop, Monitor, Server, type LucideIcon } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -16,7 +16,8 @@ import {
   type HostWorktreeInfo
 } from '../worktree/catalog/home-worktree-info'
 import { homeListStylesSheet as stylesSheet } from './home-list-styles'
-import { useThemedStyles } from '../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { spacing, type } from '../theme/mobile-theme'
 
 const MACHINE_GLYPHS: Record<'laptop' | 'desktop' | 'server', LucideIcon> = {
   laptop: Laptop,
@@ -74,6 +75,7 @@ export function MobileHomeDesktopRow(props: {
   onLongPress: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const ownStyles = useThemedStyles(ownStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const credentialUnavailable = props.credentialStatus === 'temporarily-unavailable'
@@ -125,7 +127,13 @@ export function MobileHomeDesktopRow(props: {
     ...[credentialHint, verdictDetail].flatMap((text) => (text ? [{ key: text, text }] : [])),
     ...tooLarge
   ]
-  const statusLine = connected && worktreeSummary.visual ? worktreeSummary.visual : statusLabel
+  const active = props.worktreeInfo?.activeCount ?? 0
+  // Connected, it says how many of its workspaces are active; otherwise what is wrong.
+  const state = connected
+    ? active > 0
+      ? t('home.hostCard.activeCount', '{{count}} active', { count: active })
+      : null
+    : statusLabel
   const needsYou = connected ? props.needsYou : 0
   const needsYouLabel =
     needsYou > 0
@@ -166,29 +174,31 @@ export function MobileHomeDesktopRow(props: {
       <View style={styles.status}>
         <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
       </View>
-      <View style={styles.text}>
-        <Text style={styles.title} numberOfLines={1}>
-          {display.title}
-        </Text>
-        {/* State then machine on one line keeps a desktop to two lines; a cut-off loses the machine. */}
-        <Text style={styles.subtitle} numberOfLines={connected ? 1 : 2}>
-          <Text style={{ color: statusColor }}>{statusLine}</Text>
-          {display.machineLine ? ` · ${display.machineLine}` : ''}
-        </Text>
+      <View style={[styles.text, ownStyles.text]}>
+        {/* One line: the name, then how it is on the right; a problem's hint follows under it. */}
+        <View style={ownStyles.line}>
+          <Text style={[styles.title, ownStyles.name]} numberOfLines={1}>
+            {display.title}
+          </Text>
+          {state ? (
+            <Text style={[ownStyles.state, { color: statusColor }]} numberOfLines={1}>
+              {state}
+            </Text>
+          ) : null}
+        </View>
         {details.map((line) => (
           <Text key={line.key} style={styles.detail} numberOfLines={3}>
             {line.text}
           </Text>
         ))}
       </View>
-      <View style={styles.trailing}>
-        {needsYou > 0 ? (
-          <View style={styles.countBadge}>
-            <Text style={styles.countBadgeText}>{needsYou}</Text>
-          </View>
-        ) : null}
-        <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
-      </View>
     </Pressable>
   )
 }
+
+const ownStylesSheet = themedStyleSheet(() => ({
+  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 24 },
+  text: { paddingBottom: 11, paddingRight: spacing.lg },
+  name: { flexShrink: 1, fontWeight: '400' },
+  state: { ...type.rowSubtitle, marginLeft: 'auto', flexShrink: 0, maxWidth: '55%' }
+}))

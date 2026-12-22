@@ -13,7 +13,6 @@ import {
   visibleResumableQueuePause,
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
-import { structuredQueuePauses } from './structured-agent-session-queued-pause'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
 import { localWriterCards } from './structured-agent-session-writer-ownership'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
@@ -170,14 +169,15 @@ function publishBatchBlock(
 
 async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMemo> {
   const picksApply = isAgentSessionProviderSwitchReleased()
-  const key = `${journal.queuedMessages.revision()}:${Number(picksApply)}`
+  const queue = journal.queuedMessages
+  const key = `${queue.revision()}:${Number(picksApply)}:${queue.releasedMailTurn ?? ''}`
   const floor = JSON.stringify(journal.reopenFloor())
   const memo = listMemos.get(journal)
   if (memo && memo.key === key && memo.floor === floor) {
     return memo
   }
-  const rows = await journal.queuedMessages.list()
-  const pauses = await structuredQueuePauses(journal)
+  // Both reads capture queue facts synchronously with the memo key.
+  const [rows, pauses] = await Promise.all([queue.list(), queue.pauses()])
   const { list, localWriterList, hasWriterRetry } = publishedQueueCardList(
     journal,
     rows,

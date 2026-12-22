@@ -20,6 +20,7 @@ import type {
   JournalSendAdmissionResult
 } from '../../agent-session-journal/journal-send-admission'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
+import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import {
   type AgentSessionTurnContext,
@@ -27,6 +28,8 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { codexSteerNeedsNewTurn } from '../options/structured-agent-session-message-options'
+import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 import { sessionProviderSwitchOwedWorkBlock } from '../operations/structured-agent-session-provider-switch-commit'
 import {
@@ -176,6 +179,30 @@ export async function admitStructuredAgentSessionSend(
         ? (await sessionProviderSwitchOwedWorkBlock(context, ctx.sessionId, session)) !== null
         : context.deps.hasOpenDispatch?.(record) === true
       : false
+  // Never steer a message meant for a newly selected harness into the old harness's running turn.
+  const requested = structuredAgentSessionSendDelivery({
+    requested: params.delivery,
+    targetAgent: targetSelection?.agent,
+    currentAgent: record?.provider
+  })
+  const host = { store: context.deps.store, sessions: context.sessions }
+  // The drain judges this card by its turn options: a same-agent pick's own win over the captured ones.
+  const deliveryMode =
+    requested === 'steer' &&
+    record?.provider === 'codex' &&
+    (await codexSteerNeedsNewTurn(
+      record,
+      queuedCardTurnOptions(
+        { options: captured.options, optionsAgent: record.provider, targetSelection },
+        true,
+        record
+      ),
+      context.sessions.get(ctx.sessionId)?.child,
+      () => hostStructuredAgentSessionCurrentWork(host, ctx.sessionId),
+      context.deps.adapter
+    ))
+      ? 'queue'
+      : requested
   let refused: { error: unknown } | undefined
   try {
     const ordinary =
@@ -186,6 +213,8 @@ export async function admitStructuredAgentSessionSend(
       params.userSend && !switchesAgent && !queueOnly
         ? await initialBotRetryFacts(context, ctx, params.envelope.clientOperationId, params.body)
         : undefined
+    const stillOrdinary = () =>
+      isOrdinaryAdmission(ctx.journal, context.deps, context.deps.store.getRecord(ctx.sessionId))
     const commit = await ctx.journal.write(
       {
         kind: 'send-admission',
@@ -205,12 +234,7 @@ export async function admitStructuredAgentSessionSend(
         },
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
-        // Never steer a message meant for a newly selected harness into the old harness's running turn.
-        deliveryMode: structuredAgentSessionSendDelivery({
-          requested: params.delivery,
-          targetAgent: targetSelection?.agent,
-          currentAgent: record?.provider
-        }),
+        deliveryMode,
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
@@ -237,21 +261,10 @@ export async function admitStructuredAgentSessionSend(
         return {
           facts: {
             ...retryFacts,
-            ...(ordinary &&
-            !retryFacts?.writerTarget &&
-            isOrdinaryAdmission(
-              ctx.journal,
-              context.deps,
-              context.deps.store.getRecord(ctx.sessionId)
-            )
-              ? { nonBotAtAdmission: true as const }
-              : {}),
+            nonBotAtAdmission:
+              ordinary && !retryFacts?.writerTarget && stillOrdinary() ? true : undefined,
             send: copyJournalCurrentWorkAuthority(
-              captureHostStructuredAgentSessionWork(
-                { store: context.deps.store, sessions: context.sessions },
-                ctx.sessionId,
-                ctx.journal
-              )
+              captureHostStructuredAgentSessionWork(host, ctx.sessionId, ctx.journal)
             )
           },
           custody: (sender) =>

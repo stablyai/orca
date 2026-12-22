@@ -318,6 +318,7 @@ export class StructuredAgentSessionDeliveryLoop {
     this.running.delete(sessionId)
     this.deps.activityChanged?.(sessionId)
     this.deps.deliveryOrder.parkSends(sessionId)
+    this.deps.onParked?.(sessionId)
     return 'stop'
   }
 }
