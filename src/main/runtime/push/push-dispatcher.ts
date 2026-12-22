@@ -131,9 +131,13 @@ export class PushDispatcher {
       })
   }
 
-  // A lost registration reply leaves the previous token uncertain until the next confirmed registration.
+  // An accepted token switch invalidates older receipts, even if the local save fails.
   suspendCoverage(registrationId: string): void {
     this.setRecipientVersion(registrationId, null)
+  }
+
+  beginRegistration(deviceId: string, tokenDigest: string): () => void {
+    return this.slots.beginRegistration(this.registry, deviceId, tokenDigest)
   }
 
   confirmCoverage(registrationId: string): void {
@@ -240,7 +244,7 @@ export class PushDispatcher {
       const { deviceId, registration } = target
       if (
         !allowsMobilePushDelivery(registration.filter, event) ||
-        (registration.tokenDigest !== undefined && covered.has(registration.tokenDigest))
+        this.slots.isCovered(target, covered, this.recipientVersions)
       ) {
         return []
       }

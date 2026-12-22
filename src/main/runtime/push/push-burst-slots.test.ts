@@ -31,7 +31,7 @@ describe('PushBurstSlots', () => {
       })
     slots.recordDelivery(
       slot,
-      Promise.resolve({ digest: 'phone', registrationId: 'reg-phone', expiresAt: 61_001 }),
+      Promise.resolve({ digest: 'phone', registrationId: 'reg-phone', expiresAt: 65_501 }),
       alertId(1_000)
     )
 
@@ -56,7 +56,29 @@ describe('PushBurstSlots', () => {
     await setImmediate()
     now = 61_001
     retry.resolve({ digest: 'other', registrationId: 'reg-other', expiresAt: 0 })
-    expect(await pending).toEqual(['other'])
+    expect(await pending).toEqual([])
+  })
+
+  it('keeps a fallback when a timed-out registration could still replace the recipient', async () => {
+    const slots = new PushBurstSlots(() => 1_000)
+    const phone = device('phone')
+    const registry = { listDevices: () => [phone] }
+    const request = { subject: 'subject', tokenDigests: ['phone'] }
+    const key = slots.reserve(pushBurstHolder(phone.deviceId, 'phone'), request.subject, 1_000)
+    if (!key) {
+      throw new Error('the first push must hold its slot')
+    }
+    slots.recordDelivery(
+      key,
+      Promise.resolve({ digest: 'phone', registrationId: 'reg-phone', expiresAt: 0 })
+    )
+    const renewal = slots.beginRegistration(registry, phone.deviceId, 'phone')
+    expect(await slots.coveredDigests(registry, request)).toEqual(['phone'])
+    renewal()
+    slots.beginRegistration(registry, phone.deviceId, 'other')
+    const retry = slots.beginRegistration(registry, phone.deviceId, 'phone')
+    retry()
+    expect(await slots.coveredDigests(registry, request)).toEqual([])
   })
 
   it('releases stale coverage and admits a new push after the clock moves backwards', async () => {

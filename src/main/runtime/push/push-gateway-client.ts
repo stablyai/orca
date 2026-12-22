@@ -14,7 +14,6 @@ import {
   PUSH_REQUEST_DEADLINE_MS,
   readPushGatewayJson,
   type PushGatewayFailure,
-  type PushGatewayResponse,
   type PushGatewayResult
 } from './push-gateway-response'
 import { PushGatewaySession } from './push-gateway-session'
@@ -65,7 +64,8 @@ type PushGatewayClientOptions = {
   now?: () => number
 }
 
-type AuthorizedResponse = { ok: true; response: Response; token: string } | PushGatewayFailure
+type GatewayRequestFailure = PushGatewayFailure & { unknownOutcome?: true }
+type AuthorizedResponse = { ok: true; response: Response; token: string } | GatewayRequestFailure
 
 export class PushGatewayClient {
   private readonly origin: string
@@ -100,7 +100,7 @@ export class PushGatewayClient {
     platform: MobilePushPlatform
     token: string
     apnsEnvironment?: MobilePushApnsEnvironment
-  }): Promise<PushGatewayResult<{ registrationId: string }>> {
+  }): Promise<{ ok: true; registrationId: string } | GatewayRequestFailure> {
     const response = await this.authorized('/v1/devices', {
       method: 'POST',
       body: {
@@ -111,8 +111,17 @@ export class PushGatewayClient {
         ...(input.apnsEnvironment ? { apnsEnvironment: input.apnsEnvironment } : {})
       }
     })
+    if (!response.ok) {
+      return response
+    }
     const parsed = await readPushGatewayJson(response, RegisterResponseSchema)
-    return parsed.ok ? { ok: true, registrationId: parsed.value.registrationId } : parsed
+    if (parsed.ok) {
+      return { ok: true, registrationId: parsed.value.registrationId }
+    }
+    // A broken success response or upstream error can hide an accepted registration.
+    return response.response.ok || response.response.status >= 500
+      ? { ...parsed, unknownOutcome: true }
+      : parsed
   }
 
   async deleteDevice(registrationId: string): Promise<boolean> {
@@ -167,7 +176,7 @@ export class PushGatewayClient {
   private async authorized(
     path: string,
     init: { method: string; body?: unknown }
-  ): Promise<PushGatewayResponse> {
+  ): Promise<AuthorizedResponse> {
     const first = await this.sendAuthorized(path, init, null)
     if (!first.ok || first.response.status !== 401) {
       return first
@@ -205,7 +214,7 @@ export class PushGatewayClient {
       })
       return { ok: true, response, token: outcome.session.token }
     } catch {
-      return { ok: false, reason: 'unreachable' }
+      return { ok: false, reason: 'unreachable', unknownOutcome: true }
     }
   }
 }

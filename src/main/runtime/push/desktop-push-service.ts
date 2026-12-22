@@ -185,27 +185,28 @@ export class DesktopPushService {
       return { registered: false, reason: 'gateway_unreachable' }
     }
     const previous = this.registry.getDevice(input.deviceId)?.pushRegistration
-    // The worker can switch recipients before the gateway reply reaches this host.
-    if (previous?.tokenDigest && previous.tokenDigest !== tokenDigest) {
-      this.dispatcher.suspendCoverage(previous.registrationId)
-    }
+    const settled = this.dispatcher.beginRegistration(input.deviceId, tokenDigest)
     const result = await this.client.registerDevice(input)
     if (!result.ok) {
-      return {
-        registered: false,
-        reason: result.reason === 'unreachable' ? 'gateway_unreachable' : 'gateway_rejected'
+      if (!result.unknownOutcome) {
+        settled()
       }
+      const reason = result.reason === 'unreachable' ? 'gateway_unreachable' : 'gateway_rejected'
+      return { registered: false, reason }
+    }
+    settled()
+    if (previous?.tokenDigest && previous.tokenDigest !== tokenDigest) {
+      this.dispatcher.suspendCoverage(previous.registrationId)
     }
     const failure = storeDevicePushRegistration(this.registry, input, result.registrationId)
     if (failure) {
       // Gateway accepted an unstorable token; durably queue deletion rather than leak it.
       this.outbox.enqueue({ registrationId: result.registrationId, deviceId: input.deviceId })
-    }
-    void this.flushUnregisterOutbox()
-    if (!failure) {
+    } else {
       this.dispatcher.confirmCoverage(result.registrationId)
       this.badgeSync.noteRegistered(result.registrationId, input, previous)
     }
+    void this.flushUnregisterOutbox()
     return failure
       ? { registered: false, reason: failure }
       : { registered: true, registrationId: result.registrationId }

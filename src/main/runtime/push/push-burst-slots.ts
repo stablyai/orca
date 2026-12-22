@@ -7,7 +7,7 @@ import {
   type NotificationPushCoverageRequest
 } from '../../../shared/rpc-contract/notifications/notifications-params'
 import type { PushCoverageWindow } from './push-gateway-client'
-import type { PushDispatcherRegistry } from './push-target-registry'
+import type { PushDispatcherRegistry, PushTarget } from './push-target-registry'
 import type { MobileNotificationDispatchEvent } from './notifications/runtime-mobile-notification-controller'
 
 // Keyed news is announced once by its producer, so only its own repeat may collapse it.
@@ -48,6 +48,7 @@ const digestHolder = (tokenDigest: string): string => `digest:${tokenDigest}`
 
 /** Room for a host's 2 s send retry after a fast failure; the asker adds network headroom on top. */
 export const PUSH_COVERAGE_ANSWER_BUDGET_MS = 3_000
+export const PUSH_COVERAGE_TIMEOUT_MS = PUSH_COVERAGE_ANSWER_BUDGET_MS + 1_500
 
 /** A phone's re-paired rows share its token digest, so they share one slot; a legacy row holds its own. */
 export function pushBurstHolder(deviceId: string, tokenDigest: string | undefined): string {
@@ -71,6 +72,8 @@ type PushReceipt = PushCoverageWindow & {
 
 /** One push per phone and subject per cooldown, whichever host's push the gateway took first. */
 export class PushBurstSlots {
+  // A timed-out upsert can complete even after a newer registration succeeds for the same device.
+  private readonly uncertainTokens = new Map<string, string | null>()
   private readonly reservedAt = new Map<string, number>()
   private readonly deliveries = new Map<
     string,
@@ -78,6 +81,53 @@ export class PushBurstSlots {
   >()
 
   constructor(private readonly now: () => number = Date.now) {}
+
+  // Registrations serialize per device. A lost reply leaves the possible write outstanding.
+  beginRegistration(
+    registry: Pick<PushDispatcherRegistry, 'listDevices'>,
+    deviceId: string,
+    tokenDigest: string
+  ): () => void {
+    if (this.uncertainTokens.size) {
+      const devices = new Set(registry.listDevices().map((device) => device.deviceId))
+      for (const id of this.uncertainTokens.keys()) {
+        if (!devices.has(id)) {
+          this.uncertainTokens.delete(id)
+        }
+      }
+    }
+    const previous = this.uncertainTokens.get(deviceId)
+    this.uncertainTokens.set(
+      deviceId,
+      previous === undefined || previous === tokenDigest ? tokenDigest : null
+    )
+    return () => {
+      if (previous === undefined) {
+        this.uncertainTokens.delete(deviceId)
+      } else {
+        this.uncertainTokens.set(deviceId, previous)
+      }
+    }
+  }
+
+  private matchesRecipient(deviceId: string, digest: string): boolean {
+    const uncertain = this.uncertainTokens.get(deviceId)
+    return uncertain === undefined || uncertain === digest
+  }
+
+  isCovered(
+    { deviceId, registration }: PushTarget,
+    covered: ReadonlySet<string>,
+    versions: ReadonlyMap<string, symbol | null | undefined>
+  ): boolean {
+    const digest = registration.tokenDigest
+    return (
+      digest !== undefined &&
+      covered.has(digest) &&
+      versions.get(registration.registrationId) !== null &&
+      this.matchesRecipient(deviceId, digest)
+    )
+  }
 
   /** The slot this push holds for a pushBurstHolder key, or null while an earlier push holds it. */
   reserve(holder: string, subject: string, at: number): string | null {
@@ -111,7 +161,7 @@ export class PushBurstSlots {
       registry.listDevices().flatMap(({ pushRegistration }) => pushRegistration?.tokenDigest ?? [])
     )
     const asked = [...new Set(request.tokenDigests)].filter((digest) => registered.has(digest))
-    // Answer before the asker gives up, so one stalled retry doesn't cost the other phones their coverage.
+    // Keep a stalled retry within the asker's deadline.
     let answerNow = (): void => {}
     const late = new Promise<undefined>((resolve) => {
       answerNow = () => resolve(undefined)
@@ -127,8 +177,9 @@ export class PushBurstSlots {
           return
         }
         // A late mirror may reuse this slot only for the very same alert.
+        const sameAlert = !!request.alertId && request.alertId === delivery.alertId
         const held = isNotificationCooldownActive(at, askedAt)
-        if (!held && (askedAt < at || !request.alertId || request.alertId !== delivery.alertId)) {
+        if (!held && (askedAt < at || !sameAlert)) {
           return
         }
         const receipt = await Promise.race([delivery.receipt, late])
@@ -137,7 +188,7 @@ export class PushBurstSlots {
         }
         // A retry can run after a clock correction, but its first attempt may already be queued.
         const origin = Math.max(delivery.origin, receipt.origin ?? delivery.origin)
-        return { ...receipt, digest, held, origin }
+        return { ...receipt, digest, at, held, sameAlert, origin }
       })
       const receipts = await Promise.all(answers)
       if (!receipts.some(Boolean)) {
@@ -148,9 +199,11 @@ export class PushBurstSlots {
       const ticks = performance.now()
       // A second pairing shares the token but cannot receive work queued for a removed registration.
       const registeredById = new Map<string, string>()
-      for (const { pushRegistration } of registry.listDevices()) {
-        if (pushRegistration?.tokenDigest) {
-          registeredById.set(pushRegistration.registrationId, pushRegistration.tokenDigest)
+      // A local lease limits new sends. Its expiry doesn't cancel an already queued gateway delivery.
+      for (const { deviceId, pushRegistration } of registry.listDevices()) {
+        const digest = pushRegistration?.tokenDigest
+        if (digest && this.matchesRecipient(deviceId, digest)) {
+          registeredById.set(pushRegistration.registrationId, digest)
         }
       }
       return receipts.flatMap((receipt) => {
@@ -161,11 +214,16 @@ export class PushBurstSlots {
         ) {
           return []
         }
-        if (!receipt.expiresAt) {
-          return receipt.held ? [receipt.digest] : []
+        const held = receipt.held && isNotificationCooldownActive(receipt.at, answeredAt)
+        if (!held && (!receipt.sameAlert || answeredAt < askedAt || answeredAt < receipt.at)) {
+          return []
         }
-        const valid = Math.max(answeredAt, receipt.origin + ticks) < receipt.expiresAt
-        return valid && (receipt.held || answeredAt >= askedAt) ? [receipt.digest] : []
+        // Only the digest travels back. Leave enough lifetime for the reply to reach the mirror.
+        const valid = receipt.expiresAt
+          ? Math.max(answeredAt, receipt.origin + ticks) + PUSH_COVERAGE_TIMEOUT_MS <
+            receipt.expiresAt
+          : held
+        return valid ? [receipt.digest] : []
       })
     } finally {
       clearTimeout(timer)
