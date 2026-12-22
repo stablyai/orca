@@ -80,15 +80,29 @@ type CardProps = {
   tag?: React.ReactNode
   /** A row that needs nothing: an answered ask or an event. */
   quiet?: boolean
+  /** The item's own agent: no header, its avatar leads the first line and the time shows on hover or keyboard focus. */
+  avatarInText?: boolean
   children?: React.ReactNode
 } & Omit<React.HTMLAttributes<HTMLDivElement>, 'children'>
 
 export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
   function BotItemActivityCard(
-    { avatar, name, heading, at, tag, quiet = false, children, className, ...surface },
+    {
+      avatar,
+      name,
+      heading,
+      at,
+      tag,
+      quiet = false,
+      avatarInText = false,
+      children,
+      className,
+      ...surface
+    },
     ref
   ) {
     const hasHeader = Boolean(avatar || name || heading || tag)
+    const tint = quiet ? 'bg-foreground/[0.032]' : 'bg-foreground/[0.035] dark:bg-muted'
     return (
       // Opaque under the surface's tint so the Activity rail never shows through.
       <div className="relative my-1.5 rounded-[12px] bg-sidebar">
@@ -97,15 +111,41 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
           {...surface}
           data-item-activity-card=""
           className={cn(
-            'rounded-[12px] px-4 py-3.5 outline-none focus:ring-2 focus:ring-ring/50',
+            'group/activity-card rounded-[12px] px-4 py-3.5 outline-none focus:ring-2 focus:ring-ring/50',
             // In dark, the muted surface: a tint alone lost the card's edge on the page.
-            quiet
-              ? 'bg-foreground/[0.032] inset-ring inset-ring-foreground/[0.045]'
-              : 'bg-foreground/[0.035] inset-ring inset-ring-border dark:bg-muted',
+            tint,
+            quiet ? 'inset-ring inset-ring-foreground/[0.045]' : 'inset-ring inset-ring-border',
+            // A leading list sits beside the avatar as one block, its markers inside it.
+            avatarInText &&
+              '[&_.native-chat-markdown:first-child>:is(ul,ol):first-child]:overflow-hidden [&_.native-chat-markdown:first-child>:is(ul,ol):first-child]:ps-5',
             className
           )}
         >
-          {hasHeader ? (
+          {avatarInText ? (
+            <>
+              {/* Over the first line's end, faded in from the card's own surface; typing in a field doesn't show it. */}
+              <span
+                aria-hidden
+                className="pointer-events-none absolute top-3.5 right-4 bg-sidebar opacity-0 transition-opacity [mask-image:linear-gradient(to_right,transparent,#000_20px)] group-hover/activity-card:opacity-100 group-focus-visible/activity-card:opacity-100 group-has-[:focus-visible:not(input,textarea)]/activity-card:opacity-100"
+              >
+                <span
+                  className={cn(
+                    'flex ps-6',
+                    tint,
+                    'group-data-[flash=on]/activity-card:bg-foreground/8'
+                  )}
+                >
+                  <NativeChatMessageTimestamp
+                    timestamp={at}
+                    className="text-2xs leading-[19px] text-muted-foreground"
+                  />
+                </span>
+              </span>
+              {/* 19 px tall in the flow: exactly the first line, so nothing after a one-line body moves aside. */}
+              <span className="float-left mr-2 -mb-px">{avatar}</span>
+              {children}
+            </>
+          ) : hasHeader ? (
             <>
               {/* A narrow card moves the time under the name rather than cut the name short. */}
               <div

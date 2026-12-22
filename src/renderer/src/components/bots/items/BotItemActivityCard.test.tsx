@@ -76,7 +76,11 @@ it('hides the sender header on Orca-authored comments while keeping person and a
   expect(cards).toHaveLength(4)
 
   const [agentCard, checkBackCard, statusNoteCard, ownerCard] = cards
-  expect(agentCard?.querySelector('b')?.textContent).toBe(fixtureCos.name)
+  // The item's own agent: no header, its name on the avatar.
+  expect(agentCard?.querySelector('b')).toBeNull()
+  expect(agentCard?.querySelector('[role="img"]')?.getAttribute('aria-label')).toContain(
+    fixtureCos.name
+  )
   expect(agentCard?.querySelector('[aria-hidden]')).not.toBeNull()
   expect(ownerCard?.querySelector('b')?.textContent).toBe('You')
   expect(ownerCard?.querySelector('[aria-hidden]')).not.toBeNull()

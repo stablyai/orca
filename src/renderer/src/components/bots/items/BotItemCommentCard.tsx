@@ -146,16 +146,33 @@ export function BotItemCommentCard({
   const showSender = showsBotItemSenderHeader(event.actor)
   const name = showSender ? botItemActorName(event, item, t, bot, viewerAccountId) : undefined
   const fullTime = useNativeChatMessageTimeLabel(event.at)
+  // The item's own agent is always the one asking here: its name and time move to the avatar's label.
+  const ownAgent = event.actor.kind === 'bot' && event.actor.botId === item.owner.botId
+  const avatar =
+    showSender && name !== undefined ? (
+      <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />
+    ) : undefined
+  const avatarLabel = [name, waiting && t('bots.items.status.needsYou', 'Needs you'), fullTime]
+    .filter(Boolean)
+    .join(' · ')
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
   return (
     <BotItemActivityCard
       ref={article}
       avatar={
-        showSender && name !== undefined ? (
-          <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />
-        ) : undefined
+        ownAgent ? (
+          <span role="img" aria-label={avatarLabel} title={avatarLabel} className="relative block">
+            {avatar}
+            {waiting ? (
+              <span className="absolute -top-[3px] -right-[3px] size-2 rounded-full bg-agent-question ring-2 ring-sidebar dark:ring-muted" />
+            ) : null}
+          </span>
+        ) : (
+          avatar
+        )
       }
+      avatarInText={ownAgent}
       name={name}
       at={event.at}
       tag={waiting ? <NeedsYouTag /> : null}
@@ -200,7 +217,11 @@ export function BotItemCommentCard({
           type="button"
           aria-expanded={false}
           title={total === 1 ? `${shape.decisions[0]!.question}: ${lineWords[0]}` : undefined}
-          className="group/fold -mx-1 flex w-[calc(100%+var(--spacing)*2)] min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          className={cn(
+            'group/fold flex min-w-0 items-center gap-1 rounded-sm px-1 text-left text-[13px] leading-[19px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50',
+            // Beside the avatar, less its 20 px and 8 px gap, or it would drop below it.
+            ownAgent ? 'max-w-[calc(100%-1.75rem)]' : '-mx-1 w-[calc(100%+var(--spacing)*2)]'
+          )}
           ref={summary}
           onClick={() => {
             setUnfolded(true)

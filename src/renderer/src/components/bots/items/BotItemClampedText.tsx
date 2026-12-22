@@ -83,7 +83,8 @@ export function BotItemClampedText({
               }
             : undefined
         }
-        className={clamped && !open ? cn('overflow-hidden', clampClassName) : undefined}
+        // Clip, not hidden: no new formatting context, so a comment's floated avatar still wraps its lines.
+        className={clamped && !open ? cn('overflow-clip', clampClassName) : undefined}
       >
         <BotItemMarkdown text={text} />
       </div>
