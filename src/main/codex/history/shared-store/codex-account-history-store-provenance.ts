@@ -46,3 +46,9 @@ export async function hasUnaccountedHistoryLinks(accountHome: string): Promise<b
   )
   return links.some(Boolean)
 }
+
+export async function assertPrivateCodexHistory(accountHome: string): Promise<void> {
+  if (await hasUnaccountedHistoryLinks(accountHome)) {
+    throw new Error('Detach shared Codex history before resuming with private history.')
+  }
+}

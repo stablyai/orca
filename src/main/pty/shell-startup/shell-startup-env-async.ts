@@ -24,7 +24,8 @@ async function readTextOrNull(path: string): Promise<string | null> {
 async function readShellStartupFileContents(
   home: string,
   shell: string | undefined,
-  configHome: string | undefined
+  configHome: string | undefined,
+  collectCandidates: boolean
 ): Promise<{
   contents: (string | null)[]
   syntax: StartupFileSyntax
@@ -46,7 +47,9 @@ async function readShellStartupFileContents(
       BASH_LOGIN_FILES.map((file) => readTextOrNull(posix.join(home, file)))
     )
     return {
-      contents: [contents.find((content) => content !== null) ?? null],
+      contents: collectCandidates
+        ? contents
+        : [contents.find((content) => content !== null) ?? null],
       syntax: 'export'
     }
   }
@@ -74,7 +77,8 @@ export async function readShellStartupEnvVarsAsync<T extends string>(
   names: readonly T[],
   home: string | undefined,
   shell: string | undefined,
-  configHome: string | undefined
+  configHome: string | undefined,
+  { collectCandidates = false }: { collectCandidates?: boolean } = {}
 ): Promise<Partial<Record<T, string[]>>> {
   if (process.platform === 'win32' || !home) {
     return {}
@@ -83,7 +87,7 @@ export async function readShellStartupEnvVarsAsync<T extends string>(
   if (validNames.length === 0) {
     return {}
   }
-  const loaded = await readShellStartupFileContents(home, shell, configHome)
+  const loaded = await readShellStartupFileContents(home, shell, configHome, collectCandidates)
   if (!loaded) {
     return {}
   }
@@ -103,6 +107,9 @@ export async function readShellStartupEnvVarsAsync<T extends string>(
     }
     for (const name of validNames) {
       lastByName[name] = parseAssignedValue(content, name, home, loaded.syntax, lastByName[name])
+      if (collectCandidates && lastByName[name] !== undefined) {
+        record(name, lastByName[name] ?? '')
+      }
     }
   }
   for (const name of validNames) {

@@ -1,5 +1,6 @@
 import {
   mkdirSync,
+  chmodSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -14,7 +15,11 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 import { snapshotCodexRuntimeSettingsBaseline } from './config-settings-promotion'
-import { assertCodexLaunchSource } from './config-settings-baseline'
+import {
+  assertCodexLaunchSource,
+  readCodexSettingsBaseline,
+  writeCodexSettingsBaseline
+} from './config-settings-baseline'
 import { codexHomeStateKey } from '../homes/codex-home-state'
 import { digestFileContent } from '../../../filesystem/file-content-observation'
 
@@ -70,6 +75,85 @@ it('keeps a system setting saved after promotion planned a different value', () 
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it('rejects a stale no-op baseline snapshot without overwriting a newer writer', () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-codex-baseline-cas-'))
+  try {
+    const runtime = join(root, 'managed')
+    mkdirSync(runtime)
+    expect(snapshotCodexRuntimeSettingsBaseline(runtime, { systemHomePath: root })).toBe(true)
+    const baseline = readCodexSettingsBaseline(runtime)
+    if (!baseline?.observed) {
+      throw new Error('Missing baseline')
+    }
+    const path = join(runtime, '.orca-config-settings-baseline.json')
+    const newer = baseline.observed.replace('"version": 3', '"version": 2')
+    writeFileSync(path, newer)
+    expect(() => writeCodexSettingsBaseline(runtime, baseline, baseline.observed)).toThrow(
+      'baseline changed'
+    )
+    expect(readFileSync(path, 'utf8')).toBe(newer)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'blocks an unreadable successor instruction copy and acknowledges the source only after a successful retry',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-codex-instruction-copy-'))
+    const runtime = join(root, 'managed')
+    const first = join(root, 'first')
+    const second = join(root, 'second')
+    const source = join(second, 'AGENTS.md')
+    const sync = (systemHomePath: string) =>
+      syncSystemConfigIntoManagedCodexHome({
+        runtimeHomePath: runtime,
+        systemHomePath,
+        syncResources: true
+      })
+    try {
+      for (const home of [runtime, first, second]) {
+        mkdirSync(home)
+      }
+      writeFileSync(join(first, 'config.toml'), 'model = "A"\n')
+      writeFileSync(join(second, 'config.toml'), 'model = "B"\n')
+      expect(sync(first)).toBe(true)
+      writeFileSync(join(runtime, 'AGENTS.md'), 'old instructions')
+      mkdirSync(join(runtime, '.orca-resource-copies'), { recursive: true })
+      writeFileSync(
+        join(runtime, '.orca-resource-copies', 'AGENTS.md.json'),
+        JSON.stringify({
+          sourcePath: join(first, 'AGENTS.md'),
+          digest: digestFileContent('old instructions')
+        })
+      )
+      writeFileSync(source, 'new instructions')
+      chmodSync(source, 0o000)
+      expect(sync(second)).toBe(false)
+      expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(
+        codexHomeStateKey(first)
+      )
+      expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe('old instructions')
+      await expect(
+        assertCodexLaunchSource({ runtimeHomePath: runtime, systemHomePath: second })
+      ).rejects.toThrow('global instructions')
+      chmodSync(source, 0o600)
+      expect(sync(second)).toBe(true)
+      expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(
+        codexHomeStateKey(second)
+      )
+      expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe('new instructions')
+      chmodSync(source, 0o000)
+      expect(sync(second)).toBe(true)
+      await expect(
+        assertCodexLaunchSource({ runtimeHomePath: runtime, systemHomePath: second })
+      ).resolves.toBeUndefined()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
 
 it.each([
   ['approval_policy = "on-request"\n', 'approval_policy = "never"\n'],
@@ -328,10 +412,10 @@ it.skipIf(process.platform === 'win32')(
       rmSync(join(runtimeHomePath, '.orca-resource-copies', 'AGENTS.md.json'))
       const nextInstructions = join(second, 'AGENTS.md')
       symlinkSync(nextInstructions, nextInstructions)
-      expect(() => sync(second)).toThrow('Cannot verify global instructions')
+      expect(sync(second)).toBe(false)
       await expect(
         assertCodexLaunchSource({ runtimeHomePath, systemHomePath: second })
-      ).rejects.toThrow()
+      ).rejects.toThrow('global instructions')
       expect(readFileSync(join(runtimeHomePath, 'AGENTS.md'), 'utf8')).toBe('instructions A')
       rmSync(nextInstructions)
       writeFileSync(nextInstructions, 'instructions B')

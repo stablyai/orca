@@ -25,9 +25,9 @@ Many Codex users run multiple accounts to stretch rate limits. Orca's account sw
 
 If a launch environment or supported shell startup file selects a different home, Orca refuses the shared mirror instead of supplying another home's credentials or policy. Restart Orca with the requested `CODEX_HOME`. Shell startup discovery is static; dynamic expressions and conflicting Windows shell profiles cannot establish a safe source.
 
-When turning history sharing off after switching homes, Orca detaches links whose store ownership it can verify. If a previous sharing pass was interrupted before recording ownership, remaining history links keep the pass incomplete and block new managed launches with private history. Return to the original home and finish detaching them. Previously shared transcripts remain in the original store.
+When turning history sharing off after switching homes, Orca detaches links whose store ownership it can verify. If a previous sharing pass was interrupted before recording ownership, remaining history links keep the pass incomplete and block new managed launches with private history. Resuming a conversation pinned to a home with remaining history links is also refused while sharing is off. Return to the original home and finish detaching them. Previously shared transcripts remain in the original store.
 
-A managed account also refuses to launch after a home switch while the new home's global instructions cannot be checked. Retry when the source is available; Orca keeps the previous instruction provenance so the retry can replace or remove its old managed link.
+A managed account also refuses to launch after a home switch while the new home's global instructions cannot be checked, including unreadable instruction files that would leave an old managed copy in place. Retry when the source is available; Orca keeps the previous instruction provenance so the retry can replace or remove its old managed link or copy. A successful resource sync records the new source, so later temporary read failures are not mistaken for an unfinished switch.
 
 ## Wrapper scripts that set `CODEX_HOME`
 

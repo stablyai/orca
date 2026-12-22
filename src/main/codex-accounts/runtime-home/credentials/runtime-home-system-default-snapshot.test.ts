@@ -235,11 +235,15 @@ describe('CodexRuntimeHomeService', () => {
     process.env.CODEX_HOME = join(testState.fakeHomeDir, 'next-store')
     await expect(service.prepareForCodexLaunch()).rejects.toThrow('private history')
     await expect(service.prepareForCodexLaunchAsync()).rejects.toThrow('private history')
+    await expect(service.prepareAccountHistoryForPinnedHome(home)).rejects.toThrow(
+      'private history'
+    )
     expect(lstatSync(join(home, 'sessions')).isSymbolicLink()).toBe(true)
     process.env.CODEX_HOME = first
     expect(await service.prepareForCodexLaunchAsync()).toBe(home)
     expect(lstatSync(join(home, 'sessions')).isSymbolicLink()).toBe(false)
     expect(lstatSync(join(home, 'archived_sessions')).isSymbolicLink()).toBe(false)
+    await expect(service.prepareAccountHistoryForPinnedHome(home)).resolves.toBeUndefined()
   })
 
   it('keeps a runtime logout with its home when two homes have identical logins', async () => {

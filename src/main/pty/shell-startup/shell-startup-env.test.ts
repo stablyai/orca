@@ -48,6 +48,11 @@ describe('readBashStartupEnvVar', () => {
       expect(
         await readShellStartupEnvVarsAsync(['CODEX_HOME'], dir, '/bin/bash', undefined)
       ).toEqual({})
+      expect(
+        await readShellStartupEnvVarsAsync(['CODEX_HOME'], dir, '/bin/bash', undefined, {
+          collectCandidates: true
+        })
+      ).toEqual({ CODEX_HOME: ['/unused-login', '/unused-profile'] })
       rmSync(join(dir, '.bash_profile'))
       __resetShellStartupEnvCache()
       expect(readBashStartupEnvVar('CODEX_HOME', dir)).toBe('/unused-login')

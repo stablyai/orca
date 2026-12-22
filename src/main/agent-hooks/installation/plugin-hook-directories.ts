@@ -249,7 +249,8 @@ export async function resolvePluginHookDirectories(
     SHELL_STARTUP_ENV_KEYS,
     home,
     env.SHELL,
-    env.XDG_CONFIG_HOME
+    env.XDG_CONFIG_HOME,
+    { collectCandidates: true }
   )
   const [openCodeConfigDirs, uniquePiDirs] = await Promise.all([
     dedupeByCanonicalPath(collectOpenCodeConfigDirs(home, env, shellEnv, locations), (dir) =>

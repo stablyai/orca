@@ -39,22 +39,8 @@ import {
   startCodexNativeSourceCheck
 } from './codex-native-source-check'
 import { migrateGuestCarryForward } from './codex-config-guest-carry-forward'
-
-export type CodexSettingsBaselineSnapshotOptions = {
-  resourceSourceHomeKey?: string
-  expectedBaseline?: string
-  publishedConfig?: string
-  conflicts?: ReadonlyMap<string, CodexSettingsConflict>
-  /** False for bootstrap baselines, which cannot establish canonical registration ownership. */
-  mirroredRegistrations?: boolean
-  /** Names copied from the canonical source in this mirror pass. */
-  mirroredMcpServers?: ReadonlySet<string>
-  mirroredMcpServerRoot?: boolean
-  nativeSource?: boolean
-  systemHomePath?: string
-  /** Source config whose native-source mark this pass trusted without resolving it. */
-  confirmNativeSource?: string
-}
+import type { CodexSettingsBaselineSnapshotOptions } from './config-settings-snapshot-options'
+export type { CodexSettingsBaselineSnapshotOptions } from './config-settings-snapshot-options'
 
 /** Snapshot only after a successful mirror so pending runtime changes remain promotable. */
 export function snapshotCodexRuntimeSettingsBaseline(
@@ -71,8 +57,17 @@ export function snapshotCodexRuntimeSettingsBaseline(
     const runtimeConfig =
       options.publishedConfig ?? (observation.kind === 'present' ? observation.value : '')
     const source = options.systemHomePath ?? getSystemCodexHomePath()
-    const baseline = snapshotSettings(runtimeConfig, source, options)
-    writeCodexSettingsBaseline(runtimeHomePath, baseline, options.expectedBaseline)
+    const baseline = options.existingBaseline ?? snapshotSettings(runtimeConfig, source, options)
+    let expected = options.expectedBaseline ?? options.existingBaseline?.observed
+    const snapshots = options.reconcileResources
+      ? [baseline, { ...baseline, resourceSourceHomeKey: baseline.sourceHomeKey ?? '' }]
+      : [baseline]
+    for (const [index, snapshot] of snapshots.entries()) {
+      if (index > 0) {
+        options.reconcileResources?.()
+      }
+      expected = writeCodexSettingsBaseline(runtimeHomePath, snapshot, expected)
+    }
     if (options.confirmNativeSource) {
       startCodexNativeSourceCheck(runtimeHomePath, options.confirmNativeSource)
     }

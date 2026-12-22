@@ -63,6 +63,7 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
   ran: boolean
   complete: boolean
 } {
+  const { runtimeHomePath: runtime, systemHomePath: system } = homes
   // Promote in-chat changes before mirroring ~/.codex or this pass would revert them.
   const plan = promoteCodexRuntimeSettingsToSystem(homes)
   if (!plan) {
@@ -96,18 +97,18 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
     reportCodexConfigSyncOutcome(homes.runtimeHomePath, getCodexConfigSyncStatus(homes))
   }
   // Bootstrap seeded homes only; advancing an existing baseline would strand unmirrored changes.
-  const existing =
-    result.status === 'skipped-missing-source' && readCodexSettingsBaseline(homes.runtimeHomePath)
+  const existing = result.status === 'skipped-missing-source' && readCodexSettingsBaseline(runtime)
+  const reconcileResources =
+    homes.syncResources && !homes.guestHome
+      ? () => syncSystemCodexResourcesIntoManagedHome(runtime, system, plan.resourceSourceHomeKey)
+      : undefined
   const complete =
-    (existing && !existing.pendingSourceChange) ||
-    snapshotCodexRuntimeSettingsBaseline(homes.runtimeHomePath, mirrorSnapshotOptions(plan, result))
-  if (complete && homes.syncResources && !homes.guestHome) {
-    syncSystemCodexResourcesIntoManagedHome(
-      homes.runtimeHomePath,
-      homes.systemHomePath,
-      plan.resourceSourceHomeKey
-    )
-  }
+    (existing && !existing.pendingSourceChange && !reconcileResources) ||
+    snapshotCodexRuntimeSettingsBaseline(runtime, {
+      ...mirrorSnapshotOptions(plan, result),
+      existingBaseline: existing && !existing.pendingSourceChange ? existing : undefined,
+      reconcileResources
+    })
   return { ran: true, complete }
 }
 

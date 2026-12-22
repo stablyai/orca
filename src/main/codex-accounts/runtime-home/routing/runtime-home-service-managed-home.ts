@@ -5,6 +5,7 @@ import * as codexHomes from '../../../codex/configuration/homes/codex-home-paths
 import { assertCodexLaunchSource } from '../../../codex/configuration/settings/config-settings-baseline'
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
 import { CodexAccountHistoryPasses } from '../../../codex/history/shared-store/codex-account-history-passes'
+import { assertPrivateCodexHistory } from '../../../codex/history/shared-store/codex-account-history-store-provenance'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
 import { resolveHostCodexSessionSourceHome } from '../../../codex/history/rollouts/codex-session-source-home'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -179,7 +180,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
    */
   async prepareAccountHistoryForPinnedHome(home: string): Promise<void> {
     if (!isCodexHistorySharedAcrossAccounts(this.store.getSettings())) {
-      return
+      return assertPrivateCodexHistory(home)
     }
     const key = normalizeRuntimePathForComparison(home)
     const accountHome = this.getManagedHostAccountHomesForSessionDiscovery().find(

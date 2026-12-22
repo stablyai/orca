@@ -18,6 +18,7 @@ import { codexHomeStateKey, codexRuntimeHomePath } from './codex-home-state'
 import { getSystemCodexHomePath } from './codex-home-override'
 import {
   clearCopiedResourceMarker,
+  linkTargetsMatch,
   markCopiedResource,
   readResourceMarker,
   targetIsOwnedFallbackCopy
@@ -196,6 +197,13 @@ function linkSystemCodexResource(
     // Avoid rewriting unchanged instructions across UNC on every WSL launch.
     if (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
       const contentsMatch = copiedFileContentsMatch(sourcePath, targetPath)
+      if (
+        contentsMatch === 'indeterminate' &&
+        previousSourceKey !== undefined &&
+        previousSourceKey !== codexHomeStateKey(systemHomePath)
+      ) {
+        throw new Error('Cannot verify copied global instructions after a CODEX_HOME switch')
+      }
       if (contentsMatch === 'match' || contentsMatch === 'indeterminate') {
         // Failed comparisons must preserve the potentially only readable copy.
         return
@@ -300,17 +308,6 @@ function copiedFileContentsMatch(
   } catch {
     return 'indeterminate'
   }
-}
-
-function linkTargetsMatch(actualTarget: string, expectedTarget: string): boolean {
-  if (process.platform !== 'win32') {
-    return actualTarget === expectedTarget
-  }
-  return normalizeWindowsLinkTarget(actualTarget) === normalizeWindowsLinkTarget(expectedTarget)
-}
-
-function normalizeWindowsLinkTarget(linkTarget: string): string {
-  return linkTarget.replace(/^\\\\\?\\/, '').toLowerCase()
 }
 
 function removeSymlinkEntry(targetPath: string): boolean {

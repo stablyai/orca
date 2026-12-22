@@ -154,7 +154,7 @@ export class CodexAccountHistoryPasses {
     // A launch's own pass goes ahead of background ones, never behind a queued one.
     return this.requests.request(
       { queue: 'host', home: key, shared, forLaunch: options.forLaunch ?? false },
-      async () => {
+      async (forLaunch) => {
         if (options.stillWanted && !options.stillWanted()) {
           return
         }
@@ -178,7 +178,6 @@ export class CodexAccountHistoryPasses {
         this.activePasses += 1
         this.startedPasses += 1
         try {
-          const forLaunch = options.forLaunch === true
           await this.runPass(key, accountHome, storeHome, indexPendingDir, shared, forLaunch)
         } finally {
           this.activePasses -= 1

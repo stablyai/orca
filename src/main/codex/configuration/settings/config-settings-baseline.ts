@@ -6,7 +6,6 @@ import {
   readNodeFileWithinLimit
 } from '../../../../shared/file-content/node-bounded-file-reader'
 import { join } from 'node:path'
-import { stat } from 'node:fs/promises'
 import {
   MAX_AGENT_STATE_FILE_BYTES,
   readAgentStateFileSync,
@@ -266,16 +265,19 @@ export function writeCodexSettingsBaseline(
   const serialized = `${JSON.stringify(file, null, 2)}\n`
   let existing: string | null = null
   try {
-    existing = expected ?? readAgentStateFileSync(baselinePath)
+    existing = readAgentStateFileSync(baselinePath)
   } catch (error) {
     // Preserve state that could not be read; only absent or invalid state can be replaced.
-    if (isRebuildableBaselineError(error)) {
+    if (expected === undefined && isRebuildableBaselineError(error)) {
       writeFileAtomically(baselinePath, serialized, { mode: 0o600 })
       return serialized
     }
-    if (!isDefinitiveAbsence(error)) {
+    if (expected !== undefined || !isDefinitiveAbsence(error)) {
       throw error
     }
+  }
+  if (expected !== undefined && existing !== expected) {
+    throw new Error('Codex settings baseline changed during publication')
   }
   // Avoid disk metadata churn during repeated launch preparation.
   if (
@@ -336,10 +338,9 @@ export async function assertCodexLaunchSource(homes: CodexSettingsPromotionHomes
       throw new Error('Sync pending settings with the previous CODEX_HOME before launching Codex.')
     }
     if (parsed.resourceSourceHomeKey !== undefined && parsed.resourceSourceHomeKey !== source) {
-      const instructions = join(homes.systemHomePath, 'AGENTS.md')
-      if ((await stat(instructions)).isFile()) {
-        await readBaselineText(instructions)
-      }
+      throw new Error(
+        'Sync global instructions with the selected CODEX_HOME before launching Codex.'
+      )
     }
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {

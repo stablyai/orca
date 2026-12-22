@@ -25,6 +25,12 @@ export function markCopiedResource(
 
 type Marker = { sourcePath: string; link: boolean; digest?: string }
 
+export function linkTargetsMatch(actualTarget: string, expectedTarget: string): boolean {
+  const normalize = (target: string) =>
+    process.platform === 'win32' ? target.replace(/^\\\\\?\\/, '').toLowerCase() : target
+  return normalize(actualTarget) === normalize(expectedTarget)
+}
+
 function parseMarker(text: string): Marker | null {
   try {
     const parsed: unknown = JSON.parse(text)

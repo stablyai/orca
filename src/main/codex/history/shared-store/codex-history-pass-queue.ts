@@ -82,7 +82,7 @@ export class CodexHistoryPassRequests {
 
   request(
     target: { queue: string; home: string; shared: boolean; forLaunch: boolean },
-    work: () => Promise<void>
+    work: (forLaunch: boolean) => Promise<void>
   ): Promise<void> {
     const { home, shared } = target
     const previous = this.latest.get(home)
@@ -102,7 +102,7 @@ export class CodexHistoryPassRequests {
         if (!isNewest()) {
           return false
         }
-        await work()
+        await work(forLaunch)
         return true
       },
       { forLaunch }
