@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AgentHookServer } from './agent-hook-server'
-import { buildBody, PANE, GOOD_PANE, LEAF_1, postHookEvent } from './testing/server.test-fixtures'
+import {
+  buildBody,
+  PANE,
+  GOOD_PANE,
+  LEAF_1,
+  LEAF_2,
+  postHookEvent
+} from './testing/server.test-fixtures'
 import { AgentTransitionDetector } from '../observations/agent-transition-detector'
 import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
 import {
@@ -187,15 +194,18 @@ function signedOut(pending: Pending, paneKey: string) {
   )
 }
 
-async function startCodex(transcript?: string) {
+async function startCodex(transcript?: string, exported: string = PANE) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-  const body = buildBody({
-    hook_event_name: 'UserPromptSubmit',
-    prompt: 'Continue',
-    session_id: session.providerSession.id,
-    turn_id: 'turn-1',
-    transcript_path: transcript
-  })
+  const body = buildBody(
+    {
+      hook_event_name: 'UserPromptSubmit',
+      prompt: 'Continue',
+      session_id: session.providerSession.id,
+      turn_id: 'turn-1',
+      transcript_path: transcript
+    },
+    { paneKey: exported, tabId: exported.split(':')[0] }
+  )
   expect((await postHookEvent(server, body, '/hook/codex')).status).toBe(204)
   expect(server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
 }
@@ -212,13 +222,35 @@ it.each([
   ['two drags', lastTab, 'reading'],
   ['away and back', PANE, 'reading'],
   ['exported key first', lastTab, 'idle'],
-  ['empty source', PANE, 'idle']
+  ['empty source', PANE, 'idle'],
+  ['startup repair', PANE, 'idle', `tab-1:${LEAF_2}`],
+  ['saved alias', PANE, 'idle', lastTab],
+  ['follower or early terminal report', PANE, 'idle', lastTab]
 ])(
   'delivers one transcript-only limit after %s to %s while %s',
-  async (route, destination, phase) => {
+  async (route, destination, phase, exported?: string) => {
     const path = join(root, 'rollout.jsonl')
     writeFileSync(path, '')
-    await startCodex(path)
+    if (exported) {
+      server.ingestTerminalStatus({
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        ptyId: 'pty-1',
+        payload: { agentType: 'codex', state: 'working', prompt: 'from terminal' }
+      })
+      server.transferPaneAuthority(exported, PANE, 'pty-1', 5, {
+        authorityVerified: route !== 'saved alias'
+      })
+    }
+    await startCodex(path, exported)
+    if (exported) {
+      expect(server.getStatusSnapshotForPane(exported)).toEqual([])
+      expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('Continue')
+      expect(server['getPersistedPaneKeyAliases']()).toEqual([
+        { legacyPaneKey: exported, stablePaneKey: PANE, ptyId: 'pty-1', updatedAt: 5 }
+      ])
+    }
     const ends: string[] = []
     server.subscribeEnrichedStatus((row) => {
       if (row.payload.state === 'done') {
@@ -235,7 +267,7 @@ it.each([
     vi.advanceTimersByTime(phase === 'reading' ? 1000 : 750)
     if (route === 'empty source') {
       server.transferPaneAuthority(moved, PANE)
-    } else {
+    } else if (!exported) {
       drag(PANE, moved)
       if (route === 'exported key first') {
         server.transferPaneAuthority(PANE, destination, 'pty-1', Date.now(), {
