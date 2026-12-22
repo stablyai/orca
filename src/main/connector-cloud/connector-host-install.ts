@@ -23,6 +23,8 @@ import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
 import { PhoneAccountAccess } from '../phone-account-access/phone-account-access'
+import { PhonePassVerifier } from '../phone-account-access/phone-pass-verifier'
+import { mainSessionFetch } from '../network/main-session-fetch'
 import { displayText } from './connector-places'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -144,6 +146,10 @@ export function installConnectorHost({
         return publicKey && name ? { name, platform: process.platform, publicKey } : null
       },
       onComputerReady: (listener) => runtime.onBotShareHostKeyReady(listener),
+      passes: new PhonePassVerifier({
+        origin: authConfig.configured ? authConfig.config.apiBaseUrl : '',
+        fetchImpl: mainSessionFetch
+      }),
       mintCode: async (deviceName) =>
         await runtime.botShareDevices?.createAccountPhoneOffer(deviceName),
       discardCode: (deviceId) =>

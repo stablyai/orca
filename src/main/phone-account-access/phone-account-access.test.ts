@@ -1,5 +1,6 @@
 // A signed-in computer and Orca Cloud, through the real connector link, pairing code maker and device
 // list; the cloud is a fake that holds this computer to the contract's own schemas.
+import { createHmac, generateKeyPairSync, sign } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -29,6 +30,7 @@ import { publishSystemResume, publishSystemSuspend } from '../power/system-power
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import { PhoneAccountAccess } from './phone-account-access'
+import { PhonePassVerifier } from './phone-pass-verifier'
 
 const NOW = 1_800_000_000_000
 const MINUTE_MS = 60_000
@@ -45,6 +47,61 @@ const identity = {
 }
 const profile = { ...createDefaultLocalOrcaProfile(1), cloud: identity }
 const phone = nacl.box.keyPair()
+const thief = nacl.box.keyPair()
+const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64')
+
+const AUTH = 'https://login.example.test'
+const signingKey = (kid: string) => ({
+  kid,
+  ...generateKeyPairSync('ec', { namedCurve: 'P-256' })
+})
+const firstKey = signingKey('key-1')
+const secondKey = signingKey('key-2')
+let auth: { online: boolean; published: (typeof firstKey)[]; ahead: number; fetches: string[] }
+
+const authFetch: typeof globalThis.fetch = async (input) => {
+  auth.fetches.push(String(input))
+  if (!auth.online) {
+    throw new TypeError('fetch failed')
+  }
+  return Response.json(
+    {
+      keys: auth.published.map(({ kid, publicKey }) => ({
+        ...publicKey.export({ format: 'jwk' }),
+        kid,
+        use: 'sig',
+        alg: 'ES256'
+      }))
+    },
+    { headers: { date: new Date(Date.now() + auth.ahead).toUTCString() } }
+  )
+}
+
+const part = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url')
+/** A pass as the sign-in service signs it, on that service's clock. */
+function pass(
+  over: Record<string, unknown> = {},
+  key = firstKey,
+  header: Record<string, unknown> = { alg: 'ES256', kid: key.kid }
+): string {
+  const iat = Math.floor((Date.now() + auth.ahead) / 1000)
+  const signed = `${part(header)}.${part({
+    iss: AUTH,
+    aud: 'orca-phone-pass',
+    purpose: 'phone-pass',
+    sub: 'ada',
+    sid: 'rtf_phone',
+    phoneKey: b64(phone.publicKey),
+    iat,
+    exp: iat + 135 * 60,
+    ...over
+  })}`
+  const signature = sign('sha256', Buffer.from(signed), {
+    key: key.privateKey,
+    dsaEncoding: 'ieee-p1363'
+  })
+  return `${signed}.${signature.toString('base64url')}`
+}
 
 let root = ''
 let server: OrcaRuntimeRpcServer
@@ -136,7 +193,8 @@ const ask = (over: Record<string, unknown> = {}) => ({
   requestId: 'open-1',
   accountId: 'ada',
   sessionId: 'rtf_phone',
-  sealKey: Buffer.from(phone.publicKey).toString('base64'),
+  sealKey: b64(phone.publicKey),
+  phonePass: pass(),
   deviceName: "Ada's\u202e iPhone",
   expiresAt: Date.now() + 2 * MINUTE_MS,
   ...over
@@ -177,6 +235,7 @@ function build(kind: 'desktop' | 'serve' = 'desktop'): PhoneAccountAccess {
       publicKey: server.getE2EEPublicKey() ?? ''
     }),
     onComputerReady: () => () => {},
+    passes: new PhonePassVerifier({ origin: AUTH, fetchImpl: authFetch }),
     mintCode: (name) => server.createAccountPhoneOffer(name),
     discardCode: (deviceId) => server.discardPendingMobilePairingDevice(deviceId),
     random: () => 0.5
@@ -245,6 +304,7 @@ beforeEach(async () => {
     answerStatus: 204,
     losesReply: false
   }
+  auth = { online: true, published: [firstKey], ahead: 0, fetches: [] }
   account = 'ada'
   freshWakeToken = async () => ({ token: 'wake-token', expiresAt: Date.now() + HOUR_MS })
   connectorCloud = new FakeConnectorCloud()
@@ -297,6 +357,7 @@ describe('when a computer calls Orca Cloud', () => {
     await settle(2 * HOUR_MS)
     headless.stop()
     expect(cloud.requests).toEqual([])
+    expect(auth.fetches).toEqual([])
     expect(connectorCloud.requests).toEqual([])
     expect(wake.dialed).toEqual([])
 
@@ -627,8 +688,8 @@ describe('a phone that asks to open this computer', () => {
     await start()
     cloud.removed = ['rtf_lost']
     cloud.asks = [
-      ask({ requestId: 'other', accountId: 'bob' }),
-      ask({ requestId: 'lost', sessionId: 'rtf_lost' }),
+      ask({ requestId: 'other', phonePass: pass({ sub: 'bob' }) }),
+      ask({ requestId: 'lost', phonePass: pass({ sid: 'rtf_lost' }) }),
       ask({ requestId: 'late', expiresAt: Date.now() })
     ]
     await wakeUp()
@@ -654,5 +715,116 @@ describe('a phone that asks to open this computer', () => {
     await wakeUp()
     expect(cloud.answers).toEqual([])
     expect(rows()).toEqual([])
+  })
+
+  const hmacPass = (): string => {
+    const signed = pass({}, firstKey, { alg: 'HS256', kid: 'key-1' })
+      .split('.')
+      .slice(0, 2)
+      .join('.')
+    const secret = firstKey.publicKey.export({ type: 'spki', format: 'pem' })
+    return `${signed}.${createHmac('sha256', secret).update(signed).digest('base64url')}`
+  }
+  const unsigned = (): string =>
+    `${pass({}, firstKey, { alg: 'none', kid: 'key-1' }).split('.').slice(0, 2).join('.')}.`
+  const altered = (): string => {
+    const [head, , signature] = pass({ sub: 'bob' }).split('.')
+    return `${head}.${pass().split('.')[1]}.${signature}`
+  }
+  const HOUR_S = 60 * 60
+  const nowS = () => Math.floor(Date.now() / 1000)
+  it.each<[string, () => string | undefined, string]>([
+    ['missing', () => undefined, 'bad_pass'],
+    ['not a pass', () => 'a.b.c', 'bad_pass'],
+    ['signed by someone else', () => pass({}, { ...secondKey, kid: 'key-1' }), 'bad_pass'],
+    ['changed after signing', altered, 'bad_pass'],
+    ['unsigned', unsigned, 'bad_pass'],
+    ['signed with the published key as a secret', hmacPass, 'bad_pass'],
+    ['signed by an unpublished key', () => pass({}, secondKey), 'bad_pass'],
+    ['from another issuer', () => pass({ iss: 'https://other.example.test' }), 'bad_pass'],
+    ['made for something else', () => pass({ aud: 'orca-connector-wake' }), 'bad_pass'],
+    ['made for another purpose', () => pass({ purpose: 'connector-wake' }), 'bad_pass'],
+    ['dated ahead', () => pass({ iat: nowS() + 600, exp: nowS() + HOUR_S }), 'bad_pass'],
+    ['made to last too long', () => pass({ exp: nowS() + 4 * HOUR_S }), 'bad_pass'],
+    ['expired', () => pass({ iat: nowS() - HOUR_S, exp: nowS() - 301 }), 'pass_expired'],
+    ['another account’s', () => pass({ sub: 'bob' }), 'not_this_account']
+  ])('is refused, with no code made, when its pass is %s', async (_name, made, reason) => {
+    await start()
+    // Whatever Orca Cloud says of it.
+    cloud.asks = [ask({ phonePass: made() })]
+    await wakeUp()
+    expect(cloud.answers).toEqual([{ id: 'open-1', answer: { v: 1, state: 'refused', reason } }])
+    expect(rows()).toEqual([])
+  })
+
+  it('is the phone its pass names, whatever Orca Cloud claims, and no other can read its code', async () => {
+    await start()
+    cloud.removed = ['rtf_lost']
+    cloud.asks = [ask({ accountId: 'bob', sessionId: 'rtf_lost', sealKey: b64(thief.publicKey) })]
+    await wakeUp()
+    expect(opened(0, thief.secretKey)).toBeNull()
+    expect(opened()).not.toBeNull()
+  })
+
+  it('follows the sign-in service to a new signing key, and drops the one it withdrew', async () => {
+    await start()
+    cloud.asks = [ask()]
+    await wakeUp()
+    auth.published = [secondKey]
+    await settle(2 * MINUTE_MS)
+    cloud.asks = [
+      ask({ requestId: 'new-key', phonePass: pass({}, secondKey) }),
+      ask({ requestId: 'old-key' })
+    ]
+    await wakeUp()
+    expect(cloud.answers.map(({ id, answer }) => [id, answer.state])).toEqual([
+      ['open-1', 'opened'],
+      ['new-key', 'opened'],
+      ['old-key', 'refused']
+    ])
+  })
+
+  it.each([-6, 6])('is judged on the sign-in service’s clock, here %i hours off', async (hours) => {
+    auth.ahead = hours * HOUR_MS
+    await start()
+    const servedAt = Math.floor((Date.now() + auth.ahead) / 1000)
+    cloud.asks = [
+      ask(),
+      ask({
+        requestId: 'old',
+        phonePass: pass({ iat: servedAt - HOUR_S, exp: servedAt - 301 })
+      })
+    ]
+    await wakeUp()
+    expect(opened()).not.toBeNull()
+    expect(cloud.answers[1].answer).toMatchObject({ state: 'refused', reason: 'pass_expired' })
+  })
+
+  it('waits while the keys can’t be fetched, and is let in on keys held through an outage', async () => {
+    auth.online = false
+    await start()
+    cloud.asks = [ask()]
+    await wakeUp()
+    expect(cloud.answers).toEqual([])
+    expect(rows()).toEqual([])
+    auth.online = true
+    await settle(11_000)
+    expect(opened()).not.toBeNull()
+
+    auth.online = false
+    await settle(2 * HOUR_MS)
+    cloud.asks = [ask({ requestId: 'open-2' })]
+    await wakeUp()
+    expect(opened(1, phone.secretKey, 'open-2')).not.toBeNull()
+  })
+
+  it('asks the sign-in service at most once a minute, however many bad passes arrive', async () => {
+    await start()
+    for (let index = 0; index < 20; index++) {
+      cloud.asks = [ask({ requestId: `bad-${index}`, phonePass: pass({}, secondKey) })]
+      await wakeUp()
+    }
+    expect(cloud.answers).toHaveLength(20)
+    expect(auth.fetches).toEqual([`${AUTH}/.well-known/jwks.json`])
   })
 })
