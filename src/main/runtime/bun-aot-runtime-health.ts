@@ -22,6 +22,7 @@ export type BunAotStartupFailureDetails = {
   elapsedMs?: number
   exitCode?: number | null
   deferTelemetry?: boolean
+  enrollment?: BunAotRolloutEnrollment
 }
 
 export type BunAotRuntimeHealthSink = {
@@ -65,16 +66,21 @@ export function recordBunAotChildPreReadyFault(
   child: object,
   reason = 'startup_failed',
   details?: BunAotStartupFailureDetails
-): { role: BunAotHealthRole; elapsedMs: number } | null {
+): {
+  role: BunAotHealthRole
+  elapsedMs: number
+  enrollment: BunAotRolloutEnrollment | undefined
+} | null {
   const tracked = trackedStartupChildren.get(child)
   if (!tracked) {
     return null
   }
   trackedStartupChildren.delete(child)
+  const enrollment = details?.enrollment ?? activeEnrollment
   const elapsedMs =
     details?.elapsedMs ?? Math.max(0, Math.round(performance.now() - tracked.startedAt))
-  recordBunAotStartupFailure(tracked.role, reason, { ...details, elapsedMs })
-  return { role: tracked.role, elapsedMs }
+  recordBunAotStartupFailure(tracked.role, reason, { ...details, elapsedMs, enrollment })
+  return { role: tracked.role, elapsedMs, enrollment }
 }
 
 export function setBunAotRuntimeHealthSink(sink: BunAotRuntimeHealthSink | null): void {
@@ -224,7 +230,7 @@ export function trackBunAotStartupDiagnostic(
     'bun_aot',
     childRole,
     sanitizeFailureReason(failureReason),
-    activeEnrollment,
+    details?.enrollment ?? activeEnrollment,
     details
   )
 }

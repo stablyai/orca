@@ -150,7 +150,7 @@ export async function readNodeFileHandleWithinLimit(
 export function readNodeFileSyncWithinLimit(
   filePath: string,
   maxBytes: number,
-  options: { regularFileOnly?: boolean; noFollow?: boolean } = {}
+  options: { regularFileOnly?: boolean } = {}
 ): BoundedNodeFileRead {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
     throw new RangeError('File read limit must be a non-negative safe integer')
@@ -160,15 +160,9 @@ export function readNodeFileSyncWithinLimit(
     throw new NodeFileNotRegularError()
   }
   // Nonblocking open also fences replacement with a FIFO after the path check.
-  const noFollow =
-    options.noFollow && process.platform !== 'win32' && constants.O_NOFOLLOW
-      ? constants.O_NOFOLLOW
-      : 0
   const flags = options.regularFileOnly
-    ? constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NONBLOCK) | noFollow
-    : noFollow
-      ? constants.O_RDONLY | noFollow
-      : 'r'
+    ? constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NONBLOCK)
+    : 'r'
   const descriptor = openSync(filePath, flags)
   try {
     const stats = fstatSync(descriptor)

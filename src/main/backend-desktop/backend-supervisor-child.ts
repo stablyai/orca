@@ -201,7 +201,7 @@ export function spawnBackendChild(args: {
     exitHandled = true
     clearAll()
     const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
-    recordUnexpectedAotStartupFailure('exit_before_ready', code)
+    recordUnexpectedAotStartupFailure('exit_before_ready', bridge ? bridge.rawExitCode : code)
     recordDurableCrashBreadcrumb('backend_process_exited', {
       pid: childPid ?? null,
       incarnation: incarnation ?? null,

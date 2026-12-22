@@ -38,7 +38,7 @@ import {
 } from './orcad-lock-clone-machine'
 import {
   MAX_ORCAD_LOCK_BYTES,
-  readBoundedLockFile,
+  readLockEntry,
   reclaimAndPublish,
   unlinkQuietly,
   type OrcadLockRecoveryOwner
@@ -187,12 +187,12 @@ export function acquireOrcadInstanceLock(
     if (publish()) {
       return lockFor()
     }
-    let missing = false
-    existingContents = readBoundedLockFile(lockPath, () => ((missing = true), undefined))
-    if (existingContents !== null) {
+    const entry = readLockEntry(lockPath)
+    if (entry.state === 'present') {
+      existingContents = entry.record
       break
     }
-    if (!missing) {
+    if (entry.state === 'unreadable') {
       throw new OrcadInstanceLockError(
         'orcad_instance_lock_unreadable',
         `The orcad instance lock at ${lockPath} is unreadable or larger than ${MAX_ORCAD_LOCK_BYTES} bytes. Refusing to reclaim it without proof that its holder has exited. Stop orcad and remove the stale lock manually.`

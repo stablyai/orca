@@ -167,7 +167,8 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
       expect(typesAfterInit[0]).toBe('invalidate')
       expect(typesAfterInit[1]).toBe('request')
 
-      // Faulting after settling must still mark search unsettled and respawn after backoff.
+      // Even after the 5s busy-lane invalidation timer elapses, crashing before ack must replay deferred paths on respawn.
+      vi.advanceTimersByTime(5_500)
       second.emit('message', {
         type: 'searchState',
         idle: true,
@@ -179,6 +180,17 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
       await expect(scanPromise).rejects.toThrow()
       vi.advanceTimersByTime(1_000)
       expect(children).toHaveLength(3)
+      const third = children[2]!
+      third.emit('message', {
+        type: 'ready',
+        protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION,
+        pid: 103
+      })
+      await Promise.resolve()
+      expect(third.sent[1]).toMatchObject({
+        type: 'invalidate',
+        paths: ['/transcripts/a.jsonl', '/transcripts/b.jsonl', '/transcripts/c.jsonl']
+      })
     } finally {
       client.dispose()
     }
