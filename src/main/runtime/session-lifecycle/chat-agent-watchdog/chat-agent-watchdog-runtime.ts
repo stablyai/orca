@@ -51,8 +51,6 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
 
   override async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
     const status = await super.getTerminalAgentStatus(handle)
-    this.kickChatAgentHeartbeat()
-    await this.chatAgentWatchdogLoaded
     const chatAgent = await this.chatAgentStateForHandle(handle)
     return chatAgent ? { ...status, chatAgent } : status
   }
@@ -60,8 +58,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
   /** A window's own chat pane, which it names by pane key rather than by terminal handle. The launch recipe comes
    *  without its env, which never leaves the host: a Resume keeps the model and flags after Orca restarted. */
   async chatAgentStateForPaneKey(paneKey: string): Promise<ChatAgentWatchdogState | null> {
-    this.kickChatAgentHeartbeat()
-    await this.chatAgentWatchdogLoaded
+    await this.chatAgentRecordsReady()
     const record = this.chatAgentWatchdogInstance?.recordOf(paneKey)
     if (!record) {
       return null
@@ -73,6 +70,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
   }
 
   async chatAgentStateForHandle(handle: string): Promise<ChatAgentWatchdogState | null> {
+    await this.chatAgentRecordsReady()
     const paneKey = this.chatAgentPaneKeyForHandle(handle)
     const state = paneKey ? this.chatAgentWatchdogInstance?.recordOf(paneKey)?.state : null
     return state && paneKey
@@ -85,6 +83,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
     paneKey?: string
     terminal?: string
   }): Promise<string | null> {
+    await this.chatAgentRecordsReady()
     const paneKey = target.terminal
       ? this.chatAgentPaneKeyForHandle(target.terminal)
       : target.paneKey
@@ -98,6 +97,12 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
   chatAgentResumeRecord(handle: string): ChatAgentWatchdogRecord | null {
     const paneKey = this.chatAgentPaneKeyForHandle(handle)
     return (paneKey ? this.chatAgentWatchdogInstance?.recordOf(paneKey) : null) ?? null
+  }
+
+  /** Every chat lookup waits for the last run's records, so none answers before they are restored. */
+  private async chatAgentRecordsReady(): Promise<void> {
+    this.kickChatAgentHeartbeat()
+    await this.chatAgentWatchdogLoaded
   }
 
   private chatAgentPaneKeyForHandle(handle: string): string | null {

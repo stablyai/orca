@@ -273,6 +273,12 @@ export class ChatAgentWatchdog {
       this.update(paneKey, withChatAgentState(record, { phase: 'gave-up' }))
       return
     }
+    // In flight from its first read, so no heartbeat schedules a second attempt meanwhile.
+    this.restartsInFlight.add(paneKey)
+    await this.attemptRestart(pane, paneKey).finally(() => this.restartsInFlight.delete(paneKey))
+  }
+
+  private async attemptRestart(pane: ChatAgentWatchdogPane, paneKey: string): Promise<void> {
     // Someone resumed it by hand meanwhile: never two agents on one session.
     const { foreground, isCurrent } = await this.generations.read(pane)
     const current = this.records.get(paneKey)
@@ -287,19 +293,13 @@ export class ChatAgentWatchdog {
     const attempts = [...recentChatAgentRestarts(current.state.attempts, now), now]
     const started = withChatAgentState(current, { attempts, nextAttemptAt: undefined })
     this.update(paneKey, started)
-    this.restartsInFlight.add(paneKey)
     // Read again last before the stop: an agent the user started in this terminal meanwhile is recorded as running.
     const stillCurrent = this.generations.confirmShell(pane, isCurrent, () =>
       this.noteRunning(pane, this.records.get(paneKey))
     )
-    let outcome: ChatAgentRestartOutcome
-    try {
-      outcome = await this.deps.restart(pane, started, { isCurrent, stillCurrent })
-    } catch {
-      outcome = { ok: false, reason: 'failed' }
-    } finally {
-      this.restartsInFlight.delete(paneKey)
-    }
+    const outcome: ChatAgentRestartOutcome = await this.deps
+      .restart(pane, started, { isCurrent, stillCurrent })
+      .catch(() => ({ ok: false, reason: 'failed' }))
     if (!isCurrent()) {
       return
     }

@@ -138,8 +138,13 @@ export function useNativeChatAgentRestart(args: {
               if (!prompt) {
                 return { ok: false as const, reason: 'no_history' as const }
               }
-              holdNativeChatHistoryPrompt(paneKey, prompt)
-              return run()
+              // Held only once the replacement runs, so no other agent in the pane meanwhile receives it.
+              return run().then((result) => {
+                if (result.ok && isCurrent()) {
+                  holdNativeChatHistoryPrompt(paneKey, prompt)
+                }
+                return result
+              })
             })
           : run()
       ).then((result) => {

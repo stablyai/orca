@@ -48,14 +48,14 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
         params.mode === 'resume' ? runtime.chatAgentResumeRecord(params.terminal) : null
       const saved = record?.state.agent === params.agent ? record : null
       const sessionId = params.sessionId ?? saved?.state.sessionId ?? null
+      const sameSession = saved?.state.sessionId === sessionId ? saved : null
       const request = {
         mode: params.mode,
         agent: params.agent,
         sessionId,
-        transcriptPath: params.transcriptPath,
-        ...(saved?.launchConfig && saved.state.sessionId === sessionId
-          ? { launchConfig: saved.launchConfig }
-          : {})
+        // Some agents resume only from their session file, which a phone does not know.
+        transcriptPath: params.transcriptPath ?? sameSession?.state.transcriptPath ?? null,
+        ...(sameSession?.launchConfig ? { launchConfig: sameSession.launchConfig } : {})
       }
       let windowId: number | null = null
       try {

@@ -21,6 +21,9 @@ const AGENT_RESTART_READ_MS = 2_000
 const AGENT_RESTART_SETTLE_MS = 60_000
 // Longer than the host's own waits: 15 s on its window, then its in-place restart.
 const AGENT_RESTART_REQUEST_TIMEOUT_MS = 30_000
+/** Each terminal's unsent history prompt, kept as long as the queue holding it: any later choice in that terminal
+ *  withdraws it, another terminal's choice leaves it. */
+const withdrawHistoryByTerminal = new Map<string, () => void>()
 
 export type MobileNativeChatAgentRestartPhase =
   | { kind: 'idle' }
@@ -74,9 +77,6 @@ export function useMobileNativeChatAgentRestart(args: {
   const [phase, setPhase] = useState<MobileNativeChatAgentRestartPhase>({ kind: 'idle' })
   // Only the newest request on this terminal may report back.
   const operationRef = useRef(0)
-  // Each terminal's held history prompt belongs to its attempt: a refusal or any later choice in that terminal
-  // withdraws it if still unsent; another terminal's choice leaves it.
-  const withdrawHistoryRef = useRef(new Map<string, () => void>())
   // A new exit drops the last failure; a restart in flight rides through its own stop; a new terminal starts clean.
   const [seen, setSeen] = useState({ exited, terminal })
   if (seen.exited !== exited || seen.terminal !== terminal) {
@@ -103,22 +103,11 @@ export function useMobileNativeChatAgentRestart(args: {
   const restart = useCallback(
     (mode: PaneAgentRestartMode, history?: MobileNativeChatAgentRestartHistory) => {
       const operation = ++operationRef.current
-      const withdrawHistory = (): void => {
-        if (terminal) {
-          withdrawHistoryRef.current.get(terminal)?.()
-          withdrawHistoryRef.current.delete(terminal)
-        }
+      if (terminal) {
+        withdrawHistoryByTerminal.get(terminal)?.()
+        withdrawHistoryByTerminal.delete(terminal)
       }
-      withdrawHistory()
-      // This attempt's own held prompt: its refusal withdraws it even once its report is stale.
-      let ownHistory: (() => void) | undefined
       const report = (next: MobileNativeChatAgentRestartPhase): void => {
-        if (next.kind === 'failed' && ownHistory && terminal) {
-          ownHistory()
-          if (withdrawHistoryRef.current.get(terminal) === ownHistory) {
-            withdrawHistoryRef.current.delete(terminal)
-          }
-        }
         if (operationRef.current === operation) {
           setPhase(next)
         }
@@ -143,7 +132,7 @@ export function useMobileNativeChatAgentRestart(args: {
           ? { kind: 'restarting', mode, sessionId: target }
           : { kind: 'restarting', mode }
       )
-      const run = (): Promise<void> =>
+      const run = (): Promise<boolean> =>
         nativeChatTerminalAgentRestart
           .request(
             client,
@@ -158,6 +147,7 @@ export function useMobileNativeChatAgentRestart(args: {
             if (!result.ok) {
               report(failed(result.reason))
             }
+            return result.ok
           })
       void (
         history
@@ -169,9 +159,12 @@ export function useMobileNativeChatAgentRestart(args: {
                 report(failed('no_history'))
                 return undefined
               }
-              ownHistory = history.hold(prompt)
-              withdrawHistoryRef.current.set(terminal, ownHistory)
-              return run()
+              // Held only once the replacement runs, so no other agent in the terminal meanwhile receives it.
+              return run().then((ok) => {
+                if (ok && operationRef.current === operation) {
+                  withdrawHistoryByTerminal.set(terminal, history.hold(prompt))
+                }
+              })
             })
           : run()
       ).catch(() => report(failed('failed')))

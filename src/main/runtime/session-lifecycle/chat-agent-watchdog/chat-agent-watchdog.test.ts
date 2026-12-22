@@ -295,3 +295,50 @@ describe('ChatAgentWatchdog generation checks at the point of use', () => {
     expect(state.exit?.cause).toBe('interrupted')
   })
 })
+
+describe('ChatAgentWatchdog resume in flight', () => {
+  it('schedules no second resume while the first one is still reading the terminal', async () => {
+    const timers: (() => void)[] = []
+    const reads: ((foreground: 'shell') => void)[] = []
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: 'session-1'
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: () => new Promise((resolve) => reads.push(resolve)),
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: (run) => {
+        timers.push(run)
+        return () => {}
+      }
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: pane.ptyId,
+          state: { phase: 'restarting', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+    const firstTick = watchdog.tick()
+    reads.shift()?.('shell')
+    await firstTick
+    timers.splice(0).forEach((run) => run())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(reads).toHaveLength(1)
+
+    const secondTick = watchdog.tick()
+    reads.pop()?.('shell')
+    await secondTick
+    expect(timers).toEqual([])
+  })
+})
