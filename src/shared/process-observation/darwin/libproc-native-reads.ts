@@ -18,16 +18,17 @@ type NativeRead = {
 const sharedReads = new Map<string, NativeRead>()
 let nextSequence = 0
 let outstandingReads = 0
-// Workers queued behind a saturated libuv pool would otherwise pile up one per poll.
+// Bound the work left behind by callers that reach their deadlines.
 const MAX_OUTSTANDING_READS = 8
 const slotWaiters = new Set<() => void>()
-// A pool pinned at the cap past a caller's whole deadline is stalled: hand callers back to ps for a while.
-const STALLED_POOL_COOL_DOWN_MS = 30_000
-let unhealthyUntil = Number.NEGATIVE_INFINITY
-// Set when the cap outlived a caller's deadline; cleared once any read settles.
+// A timeout at capacity only warrants fallback until the next completion.
 let poolStalled = false
-// A rejecting addon (failed sysctl) backs off 1s, 2s, 4s… up to the stalled cool-down instead of retrying every poll.
+let nextStallWarning = Number.NEGATIVE_INFINITY
+const STALL_WARNING_INTERVAL_MS = 30_000
+let retryAfterRejection = Number.NEGATIVE_INFINITY
+// A rejecting addon (failed sysctl) backs off 1s, 2s, 4s… up to 30s instead of retrying every poll.
 const REJECTION_BACKOFF_MS = 1_000
+const MAX_REJECTION_BACKOFF_MS = 30_000
 let consecutiveRejections = 0
 
 function noteSettled(ok: boolean): void {
@@ -36,11 +37,11 @@ function noteSettled(ok: boolean): void {
     return
   }
   const backoff = Math.min(
-    STALLED_POOL_COOL_DOWN_MS,
+    MAX_REJECTION_BACKOFF_MS,
     REJECTION_BACKOFF_MS * 2 ** Math.min(consecutiveRejections, 15)
   )
   consecutiveRejections += 1
-  unhealthyUntil = Math.max(unhealthyUntil, monotonicNow() + backoff)
+  retryAfterRejection = Math.max(retryAfterRejection, monotonicNow() + backoff)
 }
 
 export function hasNativeReadSlot(): boolean {
@@ -48,7 +49,7 @@ export function hasNativeReadSlot(): boolean {
 }
 
 export function isNativeReaderHealthy(): boolean {
-  return monotonicNow() >= unhealthyUntil
+  return !poolStalled && monotonicNow() >= retryAfterRejection
 }
 
 /** Register a request: only reads submitted from now on may serve it, so an earlier poll's abandoned read
@@ -136,21 +137,25 @@ export async function readFreshNativeTable(
     } else if (hasNativeReadSlot()) {
       read = submitRead(addon, query, key)
     } else if (poolStalled) {
-      // Cool-down over but the stalled reads still hold the cap: no caller should wait its timeout to learn that.
-      unhealthyUntil = monotonicNow() + STALLED_POOL_COOL_DOWN_MS
       return 'stalled'
     } else {
-      // Queue behind the cap (a startup-restore burst) instead of bursting ps.
-      if (!(await waitForSlot(deadline))) {
-        if (outstandingReads >= MAX_OUTSTANDING_READS) {
-          poolStalled = true
-          unhealthyUntil = monotonicNow() + STALLED_POOL_COOL_DOWN_MS
-          console.warn('[process-table] libuv pool stalled; using ps for 30s')
-          return 'stalled'
+      if (await waitForSlot(deadline)) {
+        // A completion can wake an overdue caller before its timer. Spend no more time on either path.
+        if (monotonicNow() >= deadline) {
+          return DEADLINE_PASSED
         }
+        continue
+      }
+      if (hasNativeReadSlot()) {
         return DEADLINE_PASSED
       }
-      continue
+      poolStalled = true
+      const now = monotonicNow()
+      if (now >= nextStallWarning) {
+        nextStallWarning = now + STALL_WARNING_INTERVAL_MS
+        console.warn('[process-table] native reads at capacity; using ps until a slot opens')
+      }
+      return 'stalled'
     }
     const settled = await read.wait(deadline)
     if (settled === DEADLINE_PASSED) {

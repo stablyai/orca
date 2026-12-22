@@ -105,7 +105,7 @@ export async function terminateProviderFaultDescendants(
     sameProviderProcess(expected, row) &&
     (expected.startResolution !== 'second' ||
       hasUnambiguousStartTime(expected.startedAt, capturedAtMs))
-  const ownedTable: ProcessTableReader = async (timeoutMs) => {
+  const ownedTable: ProcessTableReader = async (timeoutMs, nativeBudgetMs) => {
     const sequence = ++readSequence
     const before = rootRetired ? null : await readRow(expected.pid, expected.startResolution)
     if (before === 'unverifiable') {
@@ -114,7 +114,7 @@ export async function terminateProviderFaultDescendants(
     if (sequence === 1 && !matchesRoot(before, Date.now())) {
       return { rows: [], capturedAtMs: Date.now() }
     }
-    const capture = await readTable(timeoutMs)
+    const capture = await readTable(timeoutMs, nativeBudgetMs)
     const roots = capture.rows.filter((row) => row.pid === expected.pid)
     const root = roots.length === 1 ? roots[0] : undefined
     const after = rootRetired ? null : await readRow(expected.pid, expected.startResolution)
@@ -147,8 +147,8 @@ export async function terminateProviderFaultDescendants(
     return capture
   }
   // The table keeps its own budget; the two bounded identity reads surround it.
-  ownedTable.deadlineAllowanceMs = (timeoutMs) =>
-    2 * PROCESS_ROW_TIMEOUT_MS + (readTable.deadlineAllowanceMs?.(timeoutMs) ?? 0)
+  ownedTable.nativeBudgetMs = readTable.nativeBudgetMs
+  ownedTable.verificationMs = 2 * PROCESS_ROW_TIMEOUT_MS + (readTable.verificationMs ?? 0)
   const snapshot = await captureDescendantSnapshot(expected.pid, { readTable: ownedTable })
   if (!snapshot?.root || rootRetired) {
     return 'unverifiable'
