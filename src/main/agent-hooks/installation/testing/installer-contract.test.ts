@@ -20,6 +20,8 @@ import { writeHooksJson } from '../configuration/hooks-json-write'
 import type { HooksConfig } from '../configuration/hook-config-schema'
 import '../scripts/hook-post-command'
 import { wrapRuntimeHomeHookCommand } from '../commands/runtime-home-hook-command'
+import { collectContractDigests } from './installer-contract-digests.test-fixture'
+import frozen319Digests from './installer-contract-digests.json'
 
 // Windows file symlinks need elevation, and a junction can only link a directory.
 const itFileLinks = it.skipIf(process.platform === 'win32')
@@ -244,5 +246,11 @@ describe('wrapRuntimeHomeHookCommand', () => {
     expect(result.timedOut).toBe(false)
     expect(result.code, result.stderr.toString()).toBe(0)
     expect(JSON.parse(result.stdout.toString().trim())).toEqual({})
+  })
+})
+
+describe('frozen .319 command digests', () => {
+  it('keeps every non-Antigravity Windows agent and all macOS, Linux, WSL, and SSH commands byte-identical', async () => {
+    expect(await collectContractDigests()).toEqual(frozen319Digests)
   })
 })

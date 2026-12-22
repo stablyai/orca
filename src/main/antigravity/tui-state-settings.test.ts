@@ -120,3 +120,68 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it('refreshes stale Windows TUI slots without creating files, preserves safe orphans/siblings, and respects cancellation', async () => {
+  const prevPlatform = process.platform
+  const prevRoot = process.env.SystemRoot
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+  process.env.SystemRoot = 'C:\\Windows'
+  const dir = fs.mkdtempSync(join(tmpdir(), 'orca-agy-tui-refresh-'))
+  try {
+    const settingsPath = join(dir, 'settings.json')
+    const scriptPath = join(dir, 'antigravity-tui-state.cmd')
+    const quotedTui =
+      'C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist C:\\Users\\alice\\.orca\\agent-hooks\\antigravity-tui-state.cmd (call C:\\Users\\alice\\.orca\\agent-hooks\\antigravity-tui-state.cmd 2>nul || exit /b 0)"'
+    const hourlyEncTui =
+      'C:\\Windows\\System32\\cmd.exe /d /v:off /c (if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE exit 0) ^& C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -EncodedCommand JABQAHIAbwBnAHIAZQBzAHMAUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwBpAGwAZQBuAHQAbAB5AEMAbwBuAHQAaQBuAHUAZQAnADsAIABpAGYAIAAoAC0AbgBvAHQAIAAoACQAZQBuAHYAOgBPAFIAQwBBAF8AUABBAE4ARQBfAEsARQBZACAALQBvAHIAIAAkAGUAbgB2ADoATwBSAEMAQQBfAEEARwBFAE4AVABfAFAAQQBOAEUAKQApACAAewAgAGUAeABpAHQAIAAwACAAfQA7ACAAdAByAHkAIAB7ACAAUwBlAHQALQBFAHgAZQBjAHUAdABpAG8AbgBQAG8AbABpAGMAeQAgAC0AUwBjAG8AcABlACAAUAByAG8AYwBlAHMAcwAgAC0ARQB4AGUAYwB1AHQAaQBvAG4AUABvAGwAaQBjAHkAIABCAHkAcABhAHMAcwAgAC0ARgBvAHIAYwBlACAALQBFAHIAcgBvAHIAQQBjAHQAaQBvAG4AIABTAGkAbABlAG4AdABsAHkAQwBvAG4AdABpAG4AdQBlACAAfQAgAGMAYQB0AGMAaAAgAHsAfQA7ACAAaQBmACAAKABUAGUAcwB0AC0AUABhAHQAaAAgAC0ATABpAHQAZQByAGEAbABQAGEAdABoACAAJwBDADoAXABVAHMAZQByAHMAXABKAGEAbgBlACAARABvAGUAXAAuAG8AcgBjAGEAXABhAGcAZQBuAHQALQBoAG8AbwBrAHMAXABhAG4AdABpAGcAcgBhAHYAaQB0AHkALQB0AHUAaQAtAHMAdABhAHQAZQAuAGMAbQBkACcAIAAtAFAAYQB0AGgAVAB5AHAAZQAgAEwAZQBhAGYAKQAgAHsAIAAmACAAJwBDADoAXABVAHMAZQByAHMAXABKAGEAbgBlACAARABvAGUAXAAuAG8AcgBjAGEAXABhAGcAZQBuAHQALQBoAG8AbwBrAHMAXABhAG4AdABpAGcAcgBhAHYAaQB0AHkALQB0AHUAaQAtAHMAdABhAHQAZQAuAGMAbQBkACcAOwAgAGUAeABpAHQAIAAkAEwAQQBTAFQARQBYAEkAVABDAE8ARABFACAAfQA7ACAAZQB4AGkAdAAgADAA'
+    const safeEncOrphan =
+      'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -EncodedCommand JABQAHIAbwBnAHIAZQBzAHMAUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwBpAGwAZQBuAHQAbAB5AEMAbwBuAHQAaQBuAHUAZQAnADsAIAB0AHIAeQAgAHsAIABTAGUAdAAtAEUAeABlAGMAdQB0AGkAbwBuAFAAbwBsAGkAYwB5ACAALQBTAGMAbwBwAGUAIABQAHIAbwBjAGUAcwBzACAALQBFAHgAZQBjAHUAdABpAG8AbgBQAG8AbABpAGMAeQAgAEIAeQBwAGEAcwBzACAALQBGAG8AcgBjAGUAIAAtAEUAcgByAG8AcgBBAGMAdABpAG8AbgAgAFMAaQBsAGUAbgB0AGwAeQBDAG8AbgBuAHQAaQBuAHUAZQAgAH0AIABjAGEAdABjAGgAIAB7AH0AOwAgAGkAZgAgACgAVABlAHMAdAAtAFAAYQB0AGgAIAAtAEwAaQB0AGUAcgBhAGwAUABhAHQAaAAgACcAQwA6AFwAVQBzAGUAcgBzAFwASgBhAG4AZQAgAEQAbwBlAFwALgBvAHIAYwBhAFwAYQBnAGUAbgB0AC0AaABvAG8AawBzAFwAYQBuAHQAaQBnAHIAYQB2AGkAdAB5AC0AdAB1AGkALQBzAHQAYQB0AGUALgBjAG0AZAAnACAALQBQAGEAdABoAFQAeQBwAGUAIABMAGUAYQBmACkAIAB7ACAAJgAgACcAQwA6AFwAVQBzAGUAcgBzAFwASgBhAG4AZQAgAEQAbwBlAFwALgBvAHIAYwBhAFwAYQBnAGUAbgB0AC0AaABvAG8AawBzAFwAYQBuAHQAaQBnAHIAYQB2AGkAdAB5AC0AdAB1AGkALQBzAHQAYQB0AGUALgBjAG0AZAAnADsAIABlAHgAaQB0ACAAJABMAEEAUwBUAEUAWABJAFQAQwBPAEQARQAgAH0AOwAgAGUAeABpAHQAIAAwAA='
+
+    // Missing settings.json: refresh creates nothing.
+    await tui.refreshLocalAntigravityTuiStateSettings({ settingsPath, scriptPath })
+    expect(fs.existsSync(settingsPath)).toBe(false)
+    expect(fs.existsSync(scriptPath)).toBe(false)
+
+    // Cancellation stops before writing.
+    const initial = `${JSON.stringify({ title: { type: 'command', command: quotedTui, extra: 1 } })}\n`
+    fs.writeFileSync(settingsPath, initial)
+    await tui.refreshLocalAntigravityTuiStateSettings({
+      settingsPath,
+      scriptPath,
+      shouldContinue: () => false
+    })
+    expect(fs.readFileSync(settingsPath, 'utf8')).toBe(initial)
+
+    // Missing script: repairs #73558 encoded slot while preserving siblings and custom slot; skips second write.
+    fs.writeFileSync(
+      settingsPath,
+      `${JSON.stringify({ title: { type: 'command', command: 'echo user' }, statusLine: { type: 'command', command: hourlyEncTui, stack_with_default: true, keep: 1 } })}\n`
+    )
+    await tui.refreshLocalAntigravityTuiStateSettings({ settingsPath, scriptPath })
+    const afterFirst = fs.readFileSync(settingsPath, 'utf8')
+    const parsed = JSON.parse(afterFirst)
+    expect(parsed.title).toEqual({ type: 'command', command: 'echo user' })
+    expect(parsed.statusLine.stack_with_default).toBe(true)
+    expect(parsed.statusLine.keep).toBe(1)
+    expect(parsed.statusLine.command).not.toBe(hourlyEncTui)
+    expect(fs.existsSync(scriptPath)).toBe(false)
+    fs.rmSync(`${settingsPath}.bak`, { force: true })
+    await tui.refreshLocalAntigravityTuiStateSettings({ settingsPath, scriptPath })
+    expect(fs.existsSync(`${settingsPath}.bak`)).toBe(false)
+    expect(fs.readFileSync(settingsPath, 'utf8')).toBe(afterFirst)
+
+    // Missing script: preserves ordinary safe encoded orphan byte-for-byte.
+    const safeRaw = `${JSON.stringify({ title: { type: 'command', command: safeEncOrphan } })}\n`
+    fs.writeFileSync(settingsPath, safeRaw)
+    await tui.refreshLocalAntigravityTuiStateSettings({ settingsPath, scriptPath })
+    expect(fs.readFileSync(settingsPath, 'utf8')).toBe(safeRaw)
+  } finally {
+    Object.defineProperty(process, 'platform', { configurable: true, value: prevPlatform })
+    if (prevRoot === undefined) {
+      delete process.env.SystemRoot
+    } else {
+      process.env.SystemRoot = prevRoot
+    }
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
