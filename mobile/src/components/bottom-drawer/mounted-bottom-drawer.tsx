@@ -34,7 +34,12 @@ import {
   subscribeSoftKeyboard
 } from '../../platform/keyboard/keyboard-occlusion'
 import { hostOs } from '../../platform/host-os'
-import { hideDrawer, showDrawer, useBottomDrawerDrag } from './use-bottom-drawer-drag'
+import {
+  hideDrawer,
+  showDrawer,
+  useBottomDrawerDrag,
+  useDrawerDismissal
+} from './use-bottom-drawer-drag'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useThemedStyles } from '../../theme/themed-styles'
 
@@ -191,15 +196,16 @@ export function MountedBottomDrawer({
     }
   }, [visible, interactive, insets.bottom, fillAvailable])
 
+  const dismissal = useDrawerDismissal(onDismissChange)
   const dismiss = useCallback(() => {
     // Never restart hide mid-close: cancellation prevents onHidden and leaves invisible Modal swallowing taps (Android Back).
     if (!visible || !dismissible) {
       return
     }
     Keyboard.dismiss()
-    onDismissChange?.(true)
+    dismissal?.begin()
     hideDrawer(motion, onClose)
-  }, [dismissible, onClose, onDismissChange, motion, visible])
+  }, [dismissible, onClose, dismissal, motion, visible])
 
   // Top interactive sheet claims native/shell Back so Android closes drawer rather than screen; pinned-under sheet never owns key.
   useBackClaim(
@@ -219,7 +225,7 @@ export function MountedBottomDrawer({
       screenHeight,
       scrollOffsetY,
       onDismiss: onClose,
-      onDismissChange,
+      onDragDismissChange: dismissal?.onDrag,
       // A gesture in progress must not cancel the committed hide and strand its Modal.
       dismissible: visible && dismissible
     }

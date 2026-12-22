@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { Gesture } from 'react-native-gesture-handler'
 import {
   Easing,
@@ -91,6 +91,32 @@ export function hideDrawer(
   )
 }
 
+// A drag reset queued before Back must not release that newer dismissal.
+export function useDrawerDismissal(onChange?: (dismissing: boolean) => void) {
+  const latest = useRef(0)
+  const revision = useSharedValue(0)
+  return useMemo(() => {
+    if (!onChange) {
+      return
+    }
+    const notify = (dismissing: boolean, id: number) => {
+      if (id === latest.current) {
+        onChange(dismissing)
+      }
+    }
+    return {
+      begin: () => {
+        revision.value = ++latest.current
+        onChange(true)
+      },
+      onDrag: (dismissing: boolean) => {
+        'worklet'
+        runOnJS(notify)(dismissing, revision.value)
+      }
+    }
+  }, [onChange, revision])
+}
+
 /**
  * A drawer's drag along one axis: the finger moves the same progress value that opens and closes
  * it, so a grab mid-open or mid-close takes it where it is, and release carries the finger's speed.
@@ -101,10 +127,11 @@ export function useDrawerDrag(
     extent: SharedValue<number>
     screenExtent: number
     onDismiss: () => void
-    onDismissChange?: (dismissing: boolean) => void
+    onDragDismissChange?: (dismissing: boolean) => void
   }
 ) {
-  const { progress, fade, extent, screenExtent, reducedMotion, onDismiss, onDismissChange } = args
+  const { progress, fade, extent, screenExtent, reducedMotion, onDismiss, onDragDismissChange } =
+    args
   const dragging = useSharedValue(false)
   const dragStartOffset = useSharedValue(0)
 
@@ -120,8 +147,8 @@ export function useDrawerDrag(
       if (!dragging.value) {
         cancelAnimation(progress)
         // A second drag takes over a slide out. Under Reduce Motion the fade still finishes.
-        if (!reducedMotion && onDismissChange) {
-          runOnJS(onDismissChange)(false)
+        if (!reducedMotion) {
+          onDragDismissChange?.(false)
         }
         dragStartOffset.value = bottomDrawerOffset(progress.value, travel) - translation
         dragging.value = true
@@ -137,9 +164,7 @@ export function useDrawerDrag(
         return
       }
       // Back can start dismissal while a drag is already active.
-      if (onDismissChange) {
-        runOnJS(onDismissChange)(false)
-      }
+      onDragDismissChange?.(false)
       const travel = bottomDrawerTravel(extent.value, screenExtent)
       progress.value = withSpring(1, {
         ...SETTLE_SPRING,
@@ -159,9 +184,7 @@ export function useDrawerDrag(
         settle(velocity)
         return
       }
-      if (onDismissChange) {
-        runOnJS(onDismissChange)(true)
-      }
+      onDragDismissChange?.(true)
       if (reducedMotion) {
         fadeTo(fade, 0, REDUCED_MOTION_DISMISS_FADE_MS, onDismiss)
         return
@@ -191,7 +214,7 @@ export function useDrawerDrag(
     screenExtent,
     reducedMotion,
     onDismiss,
-    onDismissChange,
+    onDragDismissChange,
     dragging,
     dragStartOffset
   ])
@@ -204,7 +227,7 @@ export function useBottomDrawerDrag(
     screenHeight: number
     scrollOffsetY: SharedValue<number>
     onDismiss: () => void
-    onDismissChange?: (dismissing: boolean) => void
+    onDragDismissChange?: (dismissing: boolean) => void
     /** False leaves the sheet in place under every drag, e.g. while it is busy. */
     dismissible?: boolean
   }
