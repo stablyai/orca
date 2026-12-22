@@ -115,6 +115,7 @@ function formatAgentRow(row: AgentConversationRow): string {
   return [
     `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${row.state}`,
     `  id: ${address(row)}`,
+    ...(row.nativeSessionId ? [`  native id: ${row.nativeSessionId}`] : []),
     ...(row.title ? [`  title: ${row.title}`] : []),
     ...(row.lastAssistantMessage
       ? [
@@ -145,7 +146,8 @@ function formatAgentList(result: WithAnnotatedHostScope<AgentListResult>): strin
 function formatAgentShow(result: AgentShowResult): string {
   const id = `${ORCA_SESSION_ADDRESS_PREFIX}${result.orcaSessionId}`
   if (result.places.length === 0) {
-    return `Agent ${id} (${result.kind}) isn't open in any workspace right now.`
+    const native = result.nativeSessionId ? `\n  native id: ${result.nativeSessionId}` : ''
+    return `Agent ${id} (${result.kind}) isn't open in any workspace right now.${native}`
   }
   return result.places.map(formatAgentRow).join('\n\n')
 }

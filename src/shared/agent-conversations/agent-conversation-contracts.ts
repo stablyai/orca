@@ -10,6 +10,9 @@ export type AgentConversationRow = {
   orcaSessionId: string | null
   kind: AgentConversationKind
   agent: string | null
+  /** The provider's own id for this conversation (Claude session UUID, Codex thread id), the one
+   *  its transcript is named by; null when unknown. Absent from hosts that predate it. */
+  nativeSessionId?: string | null
   state: AgentStatusState
   worktreeId: string
   workspace: string
@@ -32,6 +35,8 @@ export type AgentListResult = {
 export type AgentShowResult = {
   orcaSessionId: string
   kind: AgentConversationKind
+  /** As on a list row; a closed chat keeps its last one. Absent from hosts that predate it. */
+  nativeSessionId?: string | null
   /** Open places, each with the same title and last reply as its `list` row. */
   places: AgentConversationRow[]
 }

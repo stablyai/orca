@@ -18,6 +18,10 @@ import {
   projectAgentConversationList
 } from '../../../agent-conversations/agent-conversation-list'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
+import {
+  chatNativeSessionId,
+  createNativeSessionIdReader
+} from '../../../agent-conversations/agent-conversation-native-id'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
@@ -38,7 +42,8 @@ export const AGENT_CONVERSATION_METHODS = [
         await runtime.getWorktreePs(AGENT_LIST_WORKTREE_LIMIT, true, false, params.worktreeId, {
           includeSidebarHidden: true
         }),
-        params
+        params,
+        await createNativeSessionIdReader(runtime)
       )
   }),
   defineMethod({
@@ -48,10 +53,16 @@ export const AGENT_CONVERSATION_METHODS = [
     params: AgentShowParams,
     handler: async (params, { runtime }): Promise<AgentShowResult> => {
       const resolved = await resolveAgentConversation(runtime, params.id)
+      const places = await agentConversationPlaces(runtime, resolved)
       return {
         orcaSessionId: resolved.orcaSessionId,
         kind: resolved.kind,
-        places: await agentConversationPlaces(runtime, resolved)
+        // A chat's record keeps its id while closed; a terminal agent's lives on its open panes.
+        nativeSessionId:
+          resolved.kind === 'chat'
+            ? chatNativeSessionId(resolved.store, resolved.orcaSessionId)
+            : (places.find((place) => place.nativeSessionId)?.nativeSessionId ?? null),
+        places
       }
     }
   }),
