@@ -38,13 +38,20 @@ export type MobileNativeChatAgentRestart = {
   phase: MobileNativeChatAgentRestartPhase
   /** The phone knows a session to name; the host can still refuse it. */
   canResume: boolean
-  restart: (mode: PaneAgentRestartMode) => void
+  restart: (mode: PaneAgentRestartMode, history?: MobileNativeChatAgentRestartHistory) => void
   /** Stops the host's automatic resumes of this chat's agent. */
   stopRetrying: () => void
   /** Closes the chat's terminal, and with it the chat. */
   close: () => void
   /** Orca's saved history of the chat (stopping automatic resumes); null when the host kept none. */
   fetchSavedHistory: () => Promise<string | null>
+}
+
+/** Restart with history: the prompt is read first, held only for a restart that still runs, and without it nothing
+ *  restarts (starting without the history is the separate Start fresh). */
+export type MobileNativeChatAgentRestartHistory = {
+  read: () => Promise<string | null>
+  hold: (prompt: string) => void
 }
 
 /** Asks the host to restart the chat's agent in its own terminal, then waits for it to run. */
@@ -91,7 +98,7 @@ export function useMobileNativeChatAgentRestart(args: {
     }
   }
   const restart = useCallback(
-    (mode: PaneAgentRestartMode) => {
+    (mode: PaneAgentRestartMode, history?: MobileNativeChatAgentRestartHistory) => {
       const operation = ++operationRef.current
       const report = (next: MobileNativeChatAgentRestartPhase): void => {
         if (operationRef.current === operation) {
@@ -101,11 +108,12 @@ export function useMobileNativeChatAgentRestart(args: {
       // Why: the exit of the agent a resume replaced can move `sessionId` to that stopped one.
       const retried = phase.kind === 'failed' && mode === 'resume' ? phase.sessionId : undefined
       const target = retried ?? sessionId
+      // A named resume keeps its target through a failure, even when the stop it caused moved `sessionId`.
       const failed = (reason: PaneAgentRestartRefusal): MobileNativeChatAgentRestartPhase => ({
         kind: 'failed',
         mode,
         reason,
-        ...(retried ? { sessionId: retried } : {})
+        ...(mode === 'resume' && target ? { sessionId: target } : {})
       })
       if (!client || !terminal || !agent) {
         report(failed('pane_unavailable'))
@@ -117,22 +125,37 @@ export function useMobileNativeChatAgentRestart(args: {
           ? { kind: 'restarting', mode, sessionId: target }
           : { kind: 'restarting', mode }
       )
-      void nativeChatTerminalAgentRestart
-        .request(
-          client,
-          { terminal, mode, agent, sessionId: target, transcriptPath: null },
-          { timeoutMs: AGENT_RESTART_REQUEST_TIMEOUT_MS }
-        )
-        .then((response) => {
-          const verdict = nativeChatTerminalAgentRestart.interpret(response)
-          const result = verdict.accepted
-            ? verdict.value
-            : { ok: false as const, reason: 'failed' as const }
-          if (!result.ok) {
-            report(failed(result.reason))
-          }
-        })
-        .catch(() => report(failed('failed')))
+      const run = (): Promise<void> =>
+        nativeChatTerminalAgentRestart
+          .request(
+            client,
+            { terminal, mode, agent, sessionId: target, transcriptPath: null },
+            { timeoutMs: AGENT_RESTART_REQUEST_TIMEOUT_MS }
+          )
+          .then((response) => {
+            const verdict = nativeChatTerminalAgentRestart.interpret(response)
+            const result = verdict.accepted
+              ? verdict.value
+              : { ok: false as const, reason: 'failed' as const }
+            if (!result.ok) {
+              report(failed(result.reason))
+            }
+          })
+      void (
+        history
+          ? history.read().then((prompt) => {
+              if (operationRef.current !== operation) {
+                return undefined
+              }
+              if (!prompt) {
+                report(failed('no_history'))
+                return undefined
+              }
+              history.hold(prompt)
+              return run()
+            })
+          : run()
+      ).catch(() => report(failed('failed')))
     },
     [client, terminal, agent, sessionId, phase]
   )

@@ -25350,6 +25350,7 @@
           "paneUnavailable": "Bu terminal bir Orca penceresinde açık değil, bu yüzden {{agent}} burada yeniden başlatılamaz.",
           "noLaunchCommand": "Orca, {{agent}} uygulamasını burada başlatacak bir komut oluşturamadı.",
           "didNotStart": "{{agent}} başlamadı. Terminali kontrol edip tekrar deneyin.",
+          "noHistory": "Orca bu sohbetin kayıtlı geçmişini okuyamadı, bu yüzden hiçbir şey yeniden başlatılmadı. Tekrar deneyin veya sıfırdan başlayın.",
           "suspended": "{{agent}} bu terminalde askıya alındı. Yeniden sürdürmek yerine fg ile geri getirin."
         }
       },

@@ -25337,6 +25337,7 @@
           "paneUnavailable": "此終端機未在 Orca 視窗中開啟，因此無法在其中重新啟動 {{agent}}。",
           "noLaunchCommand": "Orca 無法在此處產生啟動 {{agent}} 的指令。",
           "didNotStart": "{{agent}} 未啟動。請檢查終端機，然後再試一次。",
+          "noHistory": "Orca 無法讀取此聊天已儲存的歷程記錄，因此未重新啟動任何內容。請再試一次，或重新開始。",
           "suspended": "{{agent}} 在此終端機中已暫停。請用 fg 將其帶回，而不是再次繼續工作階段。"
         }
       },

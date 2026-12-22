@@ -1,7 +1,5 @@
-import {
-  holdNativeChatSend,
-  useDeliverNativeChatHeldSends
-} from '../../session/status/native-chat-held-sends'
+import { useDeliverNativeChatHeldSends } from '../../session/status/native-chat-held-sends'
+import { holdNativeChatComposerDraft } from './native-chat-composer-held-draft'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -257,9 +255,10 @@ export function useNativeChatComposerSubmit(args: {
           setGoal(intent)
         }
       } else if (!structuredTransport && agentGone) {
-        holdNativeChatSend(draftScopeKey, draft)
-        setDraft('')
-        setCaret(0)
+        if (holdNativeChatComposerDraft(draftScopeKey, draft, imageAttachments.length)) {
+          setDraft('')
+          setCaret(0)
+        }
       } else if (!structuredTransport) {
         sendPty()
       } else if (!disabled && draft.trim() === '' && imageAttachments.length === 0) {

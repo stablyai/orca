@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 const EMPTY: readonly string[] = []
+/** A refused send (a session option still being applied) is tried again this much later, not in a loop. */
+const REFUSED_RETRY_MS = 2_000
 const heldByPane = new Map<string, readonly string[]>()
 const listeners = new Set<() => void>()
 
@@ -21,6 +23,12 @@ export function holdNativeChatSend(paneKey: string, text: string): void {
     return
   }
   heldByPane.set(paneKey, [...(heldByPane.get(paneKey) ?? EMPTY), text])
+  notify()
+}
+
+/** Puts `text` ahead of whatever waits now, leaving the rest of the queue as the user left it. */
+export function holdNativeChatSendFirst(paneKey: string, text: string): void {
+  heldByPane.set(paneKey, [text, ...(heldByPane.get(paneKey) ?? EMPTY)])
   notify()
 }
 
@@ -51,8 +59,18 @@ export function useDeliverNativeChatHeldSends(
   send: (retry: { text: string }) => boolean
 ): void {
   const held = useNativeChatHeldSends(paneKey)
-  // A send the composer refused waits for the next block-and-return, so a refusal cannot spin.
+  // A send the composer refused is tried again after a pause or the next block-and-return, so it cannot spin.
   const stalled = useRef(false)
+  const [retry, setRetry] = useState(0)
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (retryTimer.current) {
+        clearTimeout(retryTimer.current)
+      }
+    },
+    []
+  )
   useEffect(() => {
     if (blocked) {
       stalled.current = false
@@ -62,11 +80,18 @@ export function useDeliverNativeChatHeldSends(
       return
     }
     const texts = takeNativeChatHeldSends(paneKey)
-    const unsent = texts.filter((text) => !send({ text }))
-    if (unsent.length > 0) {
-      stalled.current = true
-      heldByPane.set(paneKey, unsent)
-      notify()
+    // In order: once one is refused, the rest wait behind it.
+    const refused = texts.findIndex((text) => !send({ text }))
+    if (refused === -1) {
+      return
     }
-  }, [blocked, held, paneKey, send])
+    stalled.current = true
+    heldByPane.set(paneKey, [...texts.slice(refused), ...(heldByPane.get(paneKey) ?? EMPTY)])
+    notify()
+    retryTimer.current ??= setTimeout(() => {
+      retryTimer.current = null
+      stalled.current = false
+      setRetry((count) => count + 1)
+    }, REFUSED_RETRY_MS)
+  }, [blocked, held, paneKey, send, retry])
 }

@@ -25221,6 +25221,7 @@
           "paneUnavailable": "Ce terminal n’est ouvert dans aucune fenêtre Orca, donc {{agent}} ne peut pas y être redémarré.",
           "noLaunchCommand": "Orca n’a pas pu construire de commande pour démarrer {{agent}} ici.",
           "didNotStart": "{{agent}} n’a pas démarré. Vérifiez le terminal, puis réessayez.",
+          "noHistory": "Orca n'a pas pu lire l'historique enregistré de ce chat, rien n'a donc été redémarré. Réessayez ou repartez de zéro.",
           "suspended": "{{agent}} est suspendu dans ce terminal. Ramenez-le avec fg au lieu de le reprendre à nouveau."
         }
       },

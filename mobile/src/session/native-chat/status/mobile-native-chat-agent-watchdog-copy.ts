@@ -60,7 +60,11 @@ export function mobileNativeChatAgentWatchdogText(
       '{{cause}} Resuming it in the same session (try {{attempt}} of {{max}})…',
       {
         cause,
-        attempt: Math.min(state.attempts.length + 1, CHAT_AGENT_RESTART_MAX_ATTEMPTS),
+        // A scheduled try is the next one; a running try is already counted.
+        attempt: Math.min(
+          Math.max(state.attempts.length + (state.nextAttemptAt === undefined ? 0 : 1), 1),
+          CHAT_AGENT_RESTART_MAX_ATTEMPTS
+        ),
         max: CHAT_AGENT_RESTART_MAX_ATTEMPTS
       }
     )
@@ -72,7 +76,11 @@ export function mobileNativeChatAgentWatchdogText(
       { cause }
     )
   }
-  if (state.phase === 'gave-up') {
+  // Only a spent restart budget reads as repeated crashes; a user's stop or a refusal reads as a plain exit.
+  if (
+    state.phase === 'gave-up' &&
+    (state.lastFailure === 'no_resume' || state.attempts.length >= CHAT_AGENT_RESTART_MAX_ATTEMPTS)
+  ) {
     return state.lastFailure === 'no_resume'
       ? t(
           'chat.agentWatchdog.cannotResume',

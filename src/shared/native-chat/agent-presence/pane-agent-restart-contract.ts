@@ -14,6 +14,8 @@ export type PaneAgentRestartRefusal =
   | 'pane_unavailable'
   /** No launch command could be built for this agent on this host. */
   | 'no_launch_command'
+  /** Restart with history could not read the saved history, so nothing restarted; the client's own refusal. */
+  | 'no_history'
   | 'failed'
 
 export type PaneAgentRestartRequest = {

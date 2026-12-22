@@ -38,6 +38,11 @@ export function nativeChatAgentRestartFailureText(
         'Orca could not build a command to start {{agent}} here.',
         { agent }
       )
+    case 'no_history':
+      return t(
+        'components.native-chat.agentPresence.failed.noHistory',
+        "Orca couldn't read this chat's saved history, so nothing was restarted. Try again, or start fresh."
+      )
     case 'failed':
       return t(
         'components.native-chat.agentPresence.failed.didNotStart',

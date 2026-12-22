@@ -219,14 +219,20 @@ export function mergeSettings(
   }
 }
 
-/** The host's new-chat permission default (the host seeds from it), kept only when a known mode. */
-export function runtimeChatPermissionSetting(
+/** Chat settings the host acts on: its new-chat permission default (kept only when a known mode) and whether its
+ *  watchdog restarts exited chat agents. */
+export function runtimeChatHostSettings(
   settings: Partial<GlobalSettings>,
   _includeAgentOverrides = true
-): Pick<GlobalSettings, 'nativeChatPermissionMode'> {
-  return isAgentChatPermissionMode(settings.nativeChatPermissionMode)
-    ? { nativeChatPermissionMode: settings.nativeChatPermissionMode }
-    : {}
+): Pick<GlobalSettings, 'nativeChatPermissionMode' | 'nativeChatAgentAutoRestart'> {
+  return {
+    ...(isAgentChatPermissionMode(settings.nativeChatPermissionMode)
+      ? { nativeChatPermissionMode: settings.nativeChatPermissionMode }
+      : {}),
+    ...(typeof settings.nativeChatAgentAutoRestart === 'boolean'
+      ? { nativeChatAgentAutoRestart: settings.nativeChatAgentAutoRestart }
+      : {})
+  }
 }
 
 export function isStoredSettingsObject(raw: string | null): boolean {

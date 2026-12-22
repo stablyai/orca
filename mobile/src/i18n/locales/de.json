@@ -1587,6 +1587,7 @@
         "paneUnavailable": "Dieses Terminal ist auf deinem Computer in keinem Orca-Fenster geöffnet, daher kann {{agent}} darin nicht neu gestartet werden.",
         "noLaunchCommand": "Orca konnte keinen Befehl zum Starten von {{agent}} erstellen.",
         "didNotStart": "{{agent}} wurde nicht gestartet. Prüfe das Terminal und versuche es erneut.",
+        "noHistory": "Orca konnte den gespeicherten Verlauf dieses Chats nicht lesen, daher wurde nichts neu gestartet. Versuche es erneut oder starte neu.",
         "suspended": "{{agent}} ist in diesem Terminal angehalten. Hole es mit fg zurück, statt es erneut fortzusetzen."
       }
     },

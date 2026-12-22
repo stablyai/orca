@@ -10,7 +10,7 @@ import type { NativeChatAgentWatchdogControls } from './native-chat-agent-exit-a
 import type { NativeChatAgentRestart } from './use-native-chat-agent-restart'
 import {
   discardNativeChatHeldSends,
-  holdNativeChatSend,
+  holdNativeChatSendFirst,
   useNativeChatHeldSends
 } from './native-chat-held-sends'
 
@@ -33,21 +33,6 @@ function stopHostRestarts(paneKey: string, history?: true): Promise<string | nul
   )
 }
 
-/** Holds the history prompt ahead of any kept messages, then starts a new session that sends them once it runs. */
-function restartWithPrompt(
-  paneKey: string,
-  prompt: string,
-  kept: readonly string[],
-  restart: NativeChatAgentRestart
-): void {
-  discardNativeChatHeldSends(paneKey)
-  holdNativeChatSend(paneKey, prompt)
-  for (const text of kept) {
-    holdNativeChatSend(paneKey, text)
-  }
-  restart.restart('fresh')
-}
-
 /** What the exit notice can do beyond Resume / Start fresh: stop the host's retries, restart with the old
  *  history, drop kept messages, or close the chat. */
 export function useNativeChatAgentWatchdogControls(args: {
@@ -64,37 +49,25 @@ export function useNativeChatAgentWatchdogControls(args: {
       heldCount: held.length,
       onDiscardHeld: () => discardNativeChatHeldSends(paneKey),
       onStopRetrying: () => void stopHostRestarts(paneKey),
-      ...(restart && transcriptPath
+      ...(restart && (transcriptPath || state?.savedHistory)
         ? {
-            // The prompt waits with any kept messages and goes first, once the new session runs.
-            onRestartWithHistory: () => {
-              void stopHostRestarts(paneKey)
-              restartWithPrompt(
-                paneKey,
-                chatAgentHistoryRestartPrompt(transcriptPath),
-                [...held],
-                restart
-              )
-            }
-          }
-        : restart && state?.savedHistory
-          ? {
-              // The session file is gone: the new session gets Orca's own saved copy of the chat.
-              onRestartWithHistory: () => {
-                const kept = [...held]
-                void stopHostRestarts(paneKey, true).then((history) =>
-                  history
-                    ? restartWithPrompt(
-                        paneKey,
-                        chatAgentSavedHistoryRestartPrompt(history),
-                        kept,
-                        restart
+            // The prompt goes ahead of whatever waits then, once the new session runs. Once the session file is gone
+            // the new session gets Orca's own saved copy of the chat.
+            onRestartWithHistory: () =>
+              restart.restart('fresh', {
+                read: transcriptPath
+                  ? () =>
+                      stopHostRestarts(paneKey).then(() =>
+                        chatAgentHistoryRestartPrompt(transcriptPath)
                       )
-                    : restart.restart('fresh')
-                )
-              }
-            }
-          : {}),
+                  : () =>
+                      stopHostRestarts(paneKey, true).then((history) =>
+                        history ? chatAgentSavedHistoryRestartPrompt(history) : null
+                      ),
+                hold: (prompt) => holdNativeChatSendFirst(paneKey, prompt)
+              })
+          }
+        : {}),
       onClose: () => {
         const tabId = parsePaneKey(paneKey)?.tabId
         if (tabId) {

@@ -11,20 +11,29 @@ const AGENT_RESTART_SETTLE_MS = 60_000
 
 export type NativeChatAgentRestartPhase =
   | { kind: 'idle' }
-  /** `sessionId` is set when a running agent is replaced: done once the chat shows that session. */
-  | { kind: 'restarting'; mode: PaneAgentRestartMode; sessionId?: string }
-  /** `sessionId` keeps the conversation the failed attempt targeted, so a retry asks for it again. */
-  | {
+  /** `sessionId` is set for a named resume: done once the chat shows that session. */
+  | ({ kind: 'restarting'; mode: PaneAgentRestartMode } & Partial<NativeChatAgentRestartTarget>)
+  /** A named resume keeps the conversation it targeted, so a retry asks for it again. */
+  | ({
       kind: 'failed'
       mode: PaneAgentRestartMode
       reason: PaneAgentRestartRefusal
-      sessionId?: string
-    }
+    } & Partial<NativeChatAgentRestartTarget>)
+
+/** The conversation a named resume asked for, with the transcript some agents need to find it. */
+type NativeChatAgentRestartTarget = { sessionId: string; transcriptPath: string | null }
 
 export type NativeChatAgentRestart = {
   phase: NativeChatAgentRestartPhase
   canResume: boolean
-  restart: (mode: PaneAgentRestartMode) => void
+  restart: (mode: PaneAgentRestartMode, history?: NativeChatAgentRestartHistory) => void
+}
+
+/** Restart with history: the prompt is read first, held only for a restart that still runs, and without it nothing
+ *  restarts (starting without the history is the separate Start fresh). */
+export type NativeChatAgentRestartHistory = {
+  read: () => Promise<string | null>
+  hold: (prompt: string) => void
 }
 
 /** Resume or start the pane's agent again in place; settles when the chat sees it running. */
@@ -79,33 +88,44 @@ export function useNativeChatAgentRestart(args: {
     [paneKey, agent, sessionId, transcriptPath]
   )
   const restart = useCallback(
-    (mode: PaneAgentRestartMode) => {
+    (mode: PaneAgentRestartMode, history?: NativeChatAgentRestartHistory) => {
       // Why: the exit of the agent a resume replaced can move `sessionId` to that stopped one.
-      const retried = phase.kind === 'failed' && mode === 'resume' ? phase.sessionId : undefined
-      const target = retried ?? sessionId
+      const retried =
+        phase.kind === 'failed' && mode === 'resume' && phase.sessionId
+          ? { sessionId: phase.sessionId, transcriptPath: phase.transcriptPath ?? null }
+          : null
+      const target: Partial<NativeChatAgentRestartTarget> =
+        retried ?? (mode === 'resume' && sessionId ? { sessionId, transcriptPath } : {})
       const operation = ++operationRef.current
       // A named resume waits for its own session, exited or not; a fresh start takes any new one.
-      setPhase(
-        mode === 'resume' && target
-          ? { kind: 'restarting', mode, sessionId: target }
-          : { kind: 'restarting', mode }
-      )
-      void restartPaneAgent({
-        paneKey,
-        mode,
-        agent,
-        sessionId: target,
-        transcriptPath: retried && retried !== sessionId ? null : transcriptPath,
-        ...(launchConfig && target === sessionId ? { launchConfig } : {})
-      }).then((result) => {
+      setPhase({ kind: 'restarting', mode, ...target })
+      const run = (): ReturnType<typeof restartPaneAgent> =>
+        restartPaneAgent({
+          paneKey,
+          mode,
+          agent,
+          sessionId: target.sessionId ?? sessionId,
+          transcriptPath: target.sessionId ? (target.transcriptPath ?? null) : transcriptPath,
+          ...(launchConfig && (target.sessionId ?? sessionId) === sessionId ? { launchConfig } : {})
+        })
+      const isCurrent = (): boolean => operationRef.current === operation
+      void (
+        history
+          ? history.read().then((prompt) => {
+              if (!isCurrent()) {
+                return { ok: true as const }
+              }
+              if (!prompt) {
+                return { ok: false as const, reason: 'no_history' as const }
+              }
+              history.hold(prompt)
+              return run()
+            })
+          : run()
+      ).then((result) => {
         // Only the newest request may report back.
-        if (!result.ok && operationRef.current === operation) {
-          setPhase({
-            kind: 'failed',
-            mode,
-            reason: result.reason,
-            ...(retried ? { sessionId: retried } : {})
-          })
+        if (!result.ok && isCurrent()) {
+          setPhase({ kind: 'failed', mode, reason: result.reason, ...target })
         }
       })
     },
@@ -121,7 +141,8 @@ export function useNativeChatAgentRestart(args: {
           kind: 'failed',
           mode: phase.mode,
           reason: 'failed',
-          ...(phase.sessionId ? { sessionId: phase.sessionId } : {})
+          sessionId: phase.sessionId,
+          transcriptPath: phase.transcriptPath
         }),
       AGENT_RESTART_SETTLE_MS
     )

@@ -210,7 +210,11 @@ export async function restartPaneAgent(
   let startup: PaneAgentRestartStartup | null
   try {
     if (request.mode === 'fresh') {
-      startup = buildPaneAgentFreshStartup(source.agent, target, source.launchConfig)
+      startup = buildPaneAgentFreshStartup(
+        source.agent,
+        target,
+        withLaunchModelArgs(source.launchConfig)
+      )
     } else {
       const { providerSession, agent } = source
       if (!providerSession || !isResumableTuiAgent(agent)) {
