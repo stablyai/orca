@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { privateEntry } from '../../antigravity/antigravity-private-file'
 import {
@@ -23,13 +23,23 @@ import { managedAntigravitySettingsPath, editManagedTrust } from './antigravity-
  * any the user had or changed. Runs on the Codex project trust worker so its reads and Windows
  * rename retries stay off Electron main. Never throws.
  */
-export function removeOrcaCreatedAntigravityTrust(ledgerPath: string, workspacePath: string): void {
+export function removeOrcaCreatedAntigravityTrust(
+  ledgerPath: string,
+  workspacePath: string,
+  hostOnly = false
+): void {
   // Why resolve, not realpath: removal runs after the worktree directory is gone.
   const ownership = createAgentTrustOwnershipLedger(
     () => ledgerPath,
     (projectPath) => resolve(projectPath)
   )
   for (const settingsPath of ownership.listConfigFiles(workspacePath)) {
+    if (
+      hostOnly &&
+      !settingsPath.endsWith(join(sep, '.gemini', 'antigravity-cli', 'settings.json'))
+    ) {
+      continue
+    }
     try {
       const entry = ownership.getWritten(settingsPath, workspacePath)
       if (entry !== null && existsSync(settingsPath)) {
@@ -70,6 +80,7 @@ export async function removeOrcaCreatedAntigravityProfileTrust(
     typeof data === 'string' && isAbsolute(data) && !/^[\\/]{2}/.test(data),
     'Expected local absolute profile directory.'
   )
+  removeOrcaCreatedAntigravityTrust(ledgerPath, workspacePath, true)
   const ownership = createAgentTrustOwnershipLedger(() => ledgerPath, resolve)
   const root = antigravityProfilesRoot(data)
   const candidates = ownership.listRecords(workspacePath).flatMap((record) => {

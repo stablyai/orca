@@ -129,12 +129,14 @@ async function withUnlockedCasSettings(
 }
 
 export async function installLocalAntigravityTuiStateSettings(options?: {
+  settingsPath?: string
+  markerPath?: string
   runtimePath?: string
   shouldContinue?: () => boolean
 }): Promise<void> {
-  const settingsPath = getSettingsPath()
+  const settingsPath = options?.settingsPath ?? getSettingsPath()
   const scriptPath = getAntigravityTuiStateScriptPath()
-  const markerPath = getMarkerPath()
+  const markerPath = options?.markerPath ?? getMarkerPath()
   const command =
     process.platform === 'win32'
       ? wrapWindowsGuardedBatchHookCommand(scriptPath, { stdinMayStayOpen: true })
@@ -161,7 +163,7 @@ export async function installLocalAntigravityTuiStateSettings(options?: {
         await writeHooksJsonAsync(settingsPath, result.config, { expectedRaw: raw, shouldContinue })
       }
       if (shouldContinue?.() !== false) {
-        await writeFile(markerPath, '').catch(() => undefined)
+        await writeFile(markerPath, '', { flag: 'wx' }).catch(() => undefined)
       }
     },
     { shouldContinue }

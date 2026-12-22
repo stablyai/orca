@@ -102,7 +102,7 @@ export class AntigravityHookService {
       )
     }
     if (agyProfileRoutingEnabled()) {
-      return void (await profileHooks.reconcile('refresh'))
+      await profileHooks.reconcile('refresh')
     }
     const configPath = getAntigravityHookConfigPath()
     const raw = await readFile(configPath, 'utf8').catch(() => null)
@@ -209,15 +209,20 @@ export class AntigravityHookService {
   }
 
   async install(options?: { shouldContinue?: () => boolean }): Promise<AgentHookInstallStatus> {
+    const host = this.installHost(options)
+    return agyProfileRoutingEnabled()
+      ? profileHooks.withHost(host, 'install', options?.shouldContinue)
+      : host
+  }
+
+  private async installHost(options?: {
+    shouldContinue?: () => boolean
+  }): Promise<AgentHookInstallStatus> {
     const runtimePath =
       process.platform === 'win32' ? await this.getWindowsRuntimePath() : undefined
     // A disable that removed the hooks during the await must not be undone by this write.
     if (options?.shouldContinue && !options.shouldContinue()) {
-      return agyProfileRoutingEnabled() ? profileHooks.reconcile('status') : this.getStatus()
-    }
-    if (agyProfileRoutingEnabled()) {
-      this.writeLocalManagedScripts(scriptPathForHost(), runtimePath)
-      return profileHooks.reconcile('install', options?.shouldContinue)
+      return this.getStatus()
     }
     const configPath = getAntigravityHookConfigPath()
     const scriptPath = scriptPathForHost()
@@ -267,23 +272,15 @@ export class AntigravityHookService {
   }
 
   async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
-    if (agyProfileRoutingEnabled()) {
-      const detail = 'Managed profile hooks are unavailable on this remote host.'
-      return {
-        agent: 'antigravity',
-        state: 'error',
-        configPath: '',
-        managedHooksPresent: false,
-        detail
-      }
-    }
     return await installAntigravityHooksRemote(sftp, remoteHome, posixCommand)
   }
 
   async remove(): Promise<AgentHookInstallStatus> {
-    if (agyProfileRoutingEnabled()) {
-      return profileHooks.reconcile('remove')
-    }
+    const host = this.removeHost()
+    return agyProfileRoutingEnabled() ? profileHooks.withHost(host, 'remove') : host
+  }
+
+  private async removeHost(): Promise<AgentHookInstallStatus> {
     const configPath = getAntigravityHookConfigPath()
     const status = await withHooksJsonPathLock(configPath, async () => {
       for (let attempt = 0; attempt < MAX_INSTALL_CAS_ATTEMPTS; attempt++) {
@@ -316,5 +313,7 @@ export class AntigravityHookService {
 
 export const profileHooks = createProfileHooks(AntigravityHookService.configStatus)
 export const antigravityHookService = new AntigravityHookService()
-export const readAntigravityHookStatus = () =>
-  agyProfileRoutingEnabled() ? profileHooks.reconcile('status') : antigravityHookService.getStatus()
+export function readAntigravityHookStatus() {
+  const host = antigravityHookService.getStatus()
+  return agyProfileRoutingEnabled() ? profileHooks.withHost(host, 'status') : host
+}

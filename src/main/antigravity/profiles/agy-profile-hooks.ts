@@ -11,6 +11,10 @@ import { openPinnedSubdirectory } from '../antigravity-orca-home-config-sync'
 import { privateEntry, readPrivateBytes } from '../antigravity-private-file'
 import { getAntigravityManagedCommand, getAntigravityManagedScriptPath } from '../hook-command'
 import type { AntigravityHookService as Hooks } from '../hook-service'
+import {
+  installLocalAntigravityTuiStateSettings,
+  removeLocalAntigravityTuiStateSettings
+} from '../tui-state-settings'
 import { parseTree } from 'jsonc-parser'
 import { refreshAntigravityHookEntries } from '../hook-entry-refresh'
 import * as bundle from '../hooks-json-bundle'
@@ -25,8 +29,14 @@ function missing(dir: string): Status {
   const state = 'not_installed'
   return { agent: 'antigravity', state, managedHooksPresent: false, configPath, detail: null }
 }
-function profileHookStatus(): Status {
+function profileHookStatus(host?: Status): Status {
   const statuses = Array.from(verified.values(), (v) => v.status)
+  if (host) {
+    if (!statuses.length) {
+      return host
+    }
+    statuses.unshift(host)
+  }
   const first = statuses[0] ?? missing('')
   const error = statuses.find((s) => s.state === 'error')
   const mixed = statuses.some((s) => s.state !== first.state)
@@ -69,6 +79,32 @@ export function createProfileHooks(configStatus: typeof Hooks.configStatus) {
       assert.equal(await paths.profileDirectoryIdentity(dir), identity)
     }
     const options = { create: mode === 'install', rejectLinks: true }
+    if (mode === 'install' || mode === 'remove') {
+      const app = await openPinnedSubdirectory(
+        dir,
+        [paths.ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME],
+        options,
+        verifyHome
+      )
+      if (app) {
+        try {
+          await app.assertStillContained()
+          const settingsPath = join(app.dirPath, 'settings.json')
+          const markerPath = join(app.dirPath, 'antigravity-tui-state.installed')
+          if (mode === 'install') {
+            await installLocalAntigravityTuiStateSettings({
+              settingsPath,
+              markerPath,
+              shouldContinue: current
+            })
+          } else if (current()) {
+            await removeLocalAntigravityTuiStateSettings(settingsPath, markerPath)
+          }
+        } finally {
+          await app.close()
+        }
+      }
+    }
     const pinned = await openPinnedSubdirectory(dir, ['config'], options, verifyHome)
     if (!pinned) {
       return { status: missing(dir) }
@@ -172,5 +208,13 @@ export function createProfileHooks(configStatus: typeof Hooks.configStatus) {
     const mode = desired
     await reconcileOne(data, dir, mode, () => mode === desired)
   }
-  return { reconcile, afterLogin }
+  async function withHost(
+    host: Status | Promise<Status>,
+    mode: Mode,
+    shouldContinue?: () => boolean
+  ) {
+    const [status] = await Promise.all([host, reconcile(mode, shouldContinue)])
+    return profileHookStatus(status)
+  }
+  return { reconcile, afterLogin, withHost }
 }
