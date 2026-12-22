@@ -28,7 +28,12 @@ export type RunChatSessions = {
   viewedNow: (run: RunChat) => boolean
   /** False once its tab is closed. */
   open: (run: RunChat) => boolean
-  close: (run: RunChat, reason: AutomationRunSessionClosedReason) => Promise<boolean>
+  /** `observed`: what the close was decided on; a chat that changed since keeps running. */
+  close: (
+    run: RunChat,
+    reason: AutomationRunSessionClosedReason,
+    observed: ObservedRunSession
+  ) => Promise<boolean>
   /** Why a chat that closed without the sweep closed, if a run's timer asked for it. */
   closedReason: (run: RunChat) => AutomationRunSessionClosedReason | undefined
 }
@@ -121,18 +126,22 @@ export function automationRunChats(
     observe: observeRunChat,
     viewedNow: runChatViewedNow,
     open: runChatOpen,
-    close: async (run) => {
+    close: async (run, _reason, observed) => {
       const host = getStructuredAgentSessionHost()
       if (!host) {
         return false
       }
       const live = liveSession(run.chatSessionId)
-      // A tab replaced meanwhile is not this run's to close: its session stays tracked. A message
-      // or a viewer before the tab goes keeps both; one after it went keeps the agent running.
+      // A tab replaced meanwhile is not this run's to close: its session stays tracked. A message,
+      // a viewer or new work before the tab goes keeps both; after it went, the agent runs on.
       let kept = false
       const committed = await closeChatTab(runtime, live, () => host, {
         onlyIfClosed: true,
-        keepAgent: () => (kept = typedSinceFirstSight(run, live) || runChatViewedNow(run))
+        keepAgent: () => {
+          const current = observeRunChat(run)
+          kept = current.typedByUser || current.phase !== observed.phase || runChatViewedNow(run)
+          return kept
+        }
       })
       if (committed && !kept) {
         runOwnSends.delete(live)

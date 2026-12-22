@@ -1,4 +1,3 @@
-import type { ChatWorkerRelease } from '../records/runtime-terminal-state-records'
 import { OrcaRuntimeWithAgentGeneratedTabTitles } from '../layout/agent-generated-tab-titles-runtime'
 import {
   includeTargetResolvedWorktree,
@@ -7,7 +6,10 @@ import {
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-deadline'
 import { sleptNothing } from './worktree-terminal-sleep-result'
-import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
+import type {
+  WorktreeSleepScope,
+  WorktreeTerminalSleepOptions
+} from './worktree-terminal-sleep-key'
 import { withoutCwdGuesses } from './worktree-pty-collection'
 // Renderer waits 15s; release the spawn fence and return verified failure before its deadline.
 const WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS = 12_000
@@ -16,10 +18,7 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
   protected async sleepResolvedWorktreeTerminals(
     worktree: ResolvedWorktree,
     scope: WorktreeSleepScope,
-    {
-      soleLivePtyId,
-      workerRelease
-    }: { soleLivePtyId?: string; workerRelease?: ChatWorkerRelease } = {}
+    { soleLivePtyId, stillWanted, workerRelease }: WorktreeTerminalSleepOptions = {}
   ): Promise<RuntimeWorktreeTerminalSleepResult> {
     const sleepDeadline = Date.now() + WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS
     const releaseMutation = await this.acquireWorktreeTerminalMutation(
@@ -97,7 +96,10 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
       }
       const livePtyIds = liveHere(refreshedPtyLiveness)
       // Why under the lock: any other live terminal here is a user's, and no spawn can slip in now.
-      if (soleLivePtyId && [...livePtyIds].some((ptyId) => ptyId !== soleLivePtyId)) {
+      if (
+        (soleLivePtyId && [...livePtyIds].some((ptyId) => ptyId !== soleLivePtyId)) ||
+        (stillWanted && !stillWanted())
+      ) {
         return sleptNothing(livePtyIds)
       }
       generation = ++this.terminalSleepGeneration

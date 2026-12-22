@@ -53,26 +53,31 @@ export function createRuntimeRunTerminalRetention(
     // Why: a client-origin label names another owner's run, never one of this host's.
     return provenance?.origin !== 'client' && provenance?.automationRunId === run.id
   }
-  /** Preserve the resumable tab; false if another terminal is live or sleep fails. */
-  const sleepRunWorkspace = async (run: AutomationRun): Promise<boolean> => {
+  /** Sleep only the run's PTY, preserving other live terminals and the agent resume state; false
+   *  if another terminal is live, `stillWanted` fails under the sleep's lock, or sleep fails. */
+  const sleepRunPty = async (run: AutomationRun, stillWanted?: () => boolean): Promise<boolean> => {
     const ptyId = run.terminalPtyId
     if (!run.workspaceId || !ptyId) {
       return false
     }
     try {
-      // Sleep only this PTY, preserving other live terminals and the agent resume state.
       const sleep = await runtime.sleepTerminalsForWorktree(`id:${run.workspaceId}`, {
-        soleLivePtyId: ptyId
+        soleLivePtyId: ptyId,
+        stillWanted
       })
       // A retry may find no live PTYs if an earlier sleep stopped the process before failing.
-      const slept =
+      return (
         sleep.livePtyIds.length === 0 ||
         (sleep.stoppedPtyIds.includes(ptyId) && !sleep.remainingLivePtyIds?.includes(ptyId))
-      if (!slept) {
-        return false
-      }
+      )
     } catch (error) {
       console.error('[automations] could not sleep a run workspace:', error)
+      return false
+    }
+  }
+  /** Preserve the resumable tab; false if another terminal is live or sleep fails. */
+  const sleepRunWorkspace = async (run: AutomationRun): Promise<boolean> => {
+    if (!(await sleepRunPty(run))) {
       return false
     }
     // Preserve tab and pane keys for resuming the slept agent.
@@ -98,7 +103,7 @@ export function createRuntimeRunTerminalRetention(
         : Boolean(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId)),
     closeRunTab: async (run, reason, observed) => {
       if (isChatRun(run)) {
-        return (await chats.close(run, reason)) && 'closed'
+        return (await chats.close(run, reason, observed)) && 'closed'
       }
       const handle = runOwnHandle(runtime, run)
       if (!handle) {
@@ -114,21 +119,25 @@ export function createRuntimeRunTerminalRetention(
           outputSnapshot
         })
       }
-      // A person may have opened or typed in it while the snapshot was read, or a reused run may
-      // have sent it a new prompt.
-      const current = observeRunSession(runtime, run)
-      if (
-        runOwnHandle(runtime, run) !== handle ||
-        current.typedByUser ||
-        current.phase !== observed.phase ||
-        current.since !== observed.since ||
-        Boolean(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId))
-      ) {
+      // A person may have opened or typed in it while the snapshot was read or the sleep waited, or
+      // a reused run may have sent it a new prompt.
+      const unchanged = (): boolean => {
+        const current = observeRunSession(runtime, run)
+        return (
+          runOwnHandle(runtime, run) === handle &&
+          !current.typedByUser &&
+          current.phase === observed.phase &&
+          current.since === observed.since &&
+          !(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId))
+        )
+      }
+      if (!unchanged()) {
         return false
       }
-      // A completed run's own workspace sleeps, as retention always did, so its tab stays resumable.
+      // A completed run's own workspace sleeps, as retention always did, so its tab stays resumable;
+      // recordRunSession clears its PTY with the closed session in one write.
       if (run.status === 'completed' && runOwnsWorkspace(run)) {
-        return (await sleepRunWorkspace(run)) && 'slept'
+        return (await sleepRunPty(run, unchanged)) && 'slept'
       }
       // Pane-scoped, so a person's split in the run's tab keeps running; the tab goes with its last pane.
       return (await closeRunPane(runtime, handle)) && 'closed'
