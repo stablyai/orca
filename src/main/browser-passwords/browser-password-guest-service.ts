@@ -183,7 +183,7 @@ function installGuestHandlers(): void {
       clearFocus(context.state)
     }
   })
-  onGuest(channels.usernamePicked, readBrowserPasswordPickedUsername, (ctx, username) =>
+  onGuest(channels.usernamePicked, readBrowserPasswordPickedUsername, (ctx, { username }) =>
     ctx.state.tracker.pickedUsername(ctx.origin, username)
   )
   onGuest(channels.fillResult, readBrowserPasswordFillResult, (_ctx, result) => {

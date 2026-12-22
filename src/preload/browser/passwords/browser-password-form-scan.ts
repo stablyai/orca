@@ -3,6 +3,7 @@
  * outermost `<form>` (one formless group per document), walks open shadow roots, and hands the
  * descriptors to the pure parser. All state stays in this closure, never on page elements.
  */
+import { submitLabels } from './browser-password-submit-labels'
 import type {
   BrowserPasswordFieldRole,
   BrowserPasswordFormSummary
@@ -46,7 +47,7 @@ export type BrowserPasswordFormScanner = {
 
 const FORM_TEXT_LIMIT = 2000
 const BUTTON_SELECTOR = 'button, input[type="submit"], input[type="button"], [role="button"]'
-const BUTTON_LIMIT = 30
+const FORMLESS_BUTTON_LIMIT = 30
 
 /** True when laid out with a box and not hidden by style; ancestors' display:none collapses the box. */
 export function isRenderedElement(element: Element): boolean {
@@ -108,28 +109,10 @@ function formTextOf(root: BrowserPasswordFormRoot): string {
     return `${(root.textContent ?? '').slice(0, FORM_TEXT_LIMIT)} ${buttonValues}`.toLowerCase()
   }
   return Array.from(root.querySelectorAll(BUTTON_SELECTOR))
-    .slice(0, BUTTON_LIMIT)
+    .slice(0, FORMLESS_BUTTON_LIMIT)
     .map((button) => controlText(button).slice(0, 100))
     .join(' ')
     .toLowerCase()
-}
-
-function submitLabels(form: HTMLFormElement): string {
-  const labels: string[] = []
-  const root = form.getRootNode()
-  const scope = form.id && (root instanceof Document || root instanceof ShadowRoot) ? root : form
-  const buttons = scope.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
-    'button[aria-label], input[type="submit"][aria-label], input[type="image"][aria-label]'
-  )
-  for (const button of buttons) {
-    if (button.form === form && (button.type === 'submit' || button.type === 'image')) {
-      labels.push(button.getAttribute('aria-label')?.slice(0, 100) ?? '')
-      if (labels.length === BUTTON_LIMIT) {
-        break
-      }
-    }
-  }
-  return labels.join('\n')
 }
 
 function labelTextOf(input: HTMLInputElement): string {
@@ -263,7 +246,9 @@ export function createBrowserPasswordFormScanner(
       return null
     }
     const pickerLabels =
-      purpose === 'picker' && root instanceof HTMLFormElement ? () => submitLabels(root) : undefined
+      purpose === 'picker' && root instanceof HTMLFormElement
+        ? (field: DomPasswordField) => (field.element.form === root ? submitLabels(root) : '')
+        : undefined
     const parsed = parsePasswordForm({ fields, text: formTextOf(root), pickerLabels })
     return parsed ? { root, signature: formSignatures.tokenFor(root), parsed } : null
   }

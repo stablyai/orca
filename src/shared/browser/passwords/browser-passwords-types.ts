@@ -14,6 +14,8 @@ export type BrowserPasswordsGlobalSettings = {
   browserPasswordsFillRequiresReauth?: boolean
 }
 
+export const MAX_BROWSER_PASSWORD_CAPTURE_LENGTH = 1000
+
 /** Channels the guest preload sends on. The preload writes these out literally (see its test). */
 export const BROWSER_PASSWORDS_GUEST_CHANNELS = {
   /** Debounced snapshot of the credential forms currently on the page. */

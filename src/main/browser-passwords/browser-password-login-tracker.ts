@@ -76,10 +76,31 @@ export class BrowserPasswordLoginTracker {
     }
   }
 
-  pickedUsername(origin: string, username: string): void {
-    if (this.peekUsername(origin) !== username) {
-      this.rememberUsername(origin, null)
+  pickedUsername(origin: string, username: string | null): void {
+    const site = registrableDomainOf(origin)
+    if (!site) {
+      return
     }
+    const attempt = this.attempt
+    if (
+      attempt &&
+      !attempt.capture.username &&
+      (!username || attempt.fallbackUsername !== username) &&
+      registrableDomainOf(attempt.origin) === site
+    ) {
+      this.cancelTimer()
+      this.attempt = null
+    }
+    const previous = this.peekUsername(origin)
+    if (previous === username) {
+      return
+    }
+    const recent = this.lastSameDocSuccess
+    const matchesRetry =
+      previous === undefined &&
+      recent?.username === username &&
+      registrableDomainOf(recent.origin) === site
+    this.rememberUsername(origin, matchesRetry ? username : null)
   }
 
   submitted(origin: string, capture: BrowserPasswordGuestCapture): void {
@@ -192,8 +213,8 @@ export class BrowserPasswordLoginTracker {
     this.pendingCapture = null
     this.lastSameDocSuccess = null
     const fallback = capture.username ? undefined : this.peekUsername(origin)
-    // An unidentified password change would overwrite the only exact-origin account.
-    if (fallback === null && capture.kind === 'change') {
+    // Even an unnamed Save could replace an existing blank-username login.
+    if (fallback === null) {
       this.dropAttempt()
       return
     }
@@ -283,7 +304,7 @@ export class BrowserPasswordLoginTracker {
     const site = registrableDomainOf(origin)
     const cutoff = this.options.now() - USERNAME_CANDIDATE_TTL_MS
     const candidate = this.usernameCandidates.find(
-      (entry) => entry.site === site && entry.at >= cutoff
+      (entry) => entry.site === site && (entry.username === null || entry.at >= cutoff)
     )
     return candidate?.username
   }

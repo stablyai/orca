@@ -23,7 +23,7 @@ export type PasswordFormDescriptor<F extends PasswordFieldDescriptor> = {
   /** Lowercase text of the form; for a formless group, the text of its buttons only. */
   text: string
   /** Submit labels can suggest an account, but cannot identify a submitted or returning login. */
-  pickerLabels?: () => string
+  pickerLabels?: (field: F) => string
 }
 
 export type ParsedPasswordForm<F extends PasswordFieldDescriptor> = {
@@ -128,10 +128,10 @@ function findUsernameOnlyField<F extends PasswordFieldDescriptor>(
   if (mentionsUsernameStep(form.text)) {
     return { username: only }
   }
-  if (only.type !== 'email' && !matchesUsernameWords(only)) {
+  if (only.type === 'number' || (only.type !== 'email' && !matchesUsernameWords(only))) {
     return null
   }
-  const labels = form.pickerLabels?.()
+  const labels = form.pickerLabels?.(only)
   return labels && mentionsUsernameStep(labels) && !isNewsletterForm(labels, [])
     ? { username: only, pickerOnly: true }
     : null

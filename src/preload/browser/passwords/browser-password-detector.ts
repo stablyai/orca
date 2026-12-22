@@ -3,6 +3,7 @@
  * script: it only describes credential forms, reports what the user typed and submitted, and
  * applies a fill main hands it. Main owns origins and every decision.
  */
+import { MAX_BROWSER_PASSWORD_CAPTURE_LENGTH } from '../../../shared/browser/passwords/browser-passwords-types'
 import type {
   BrowserPasswordGuestCapture,
   BrowserPasswordGuestPageForms
@@ -60,6 +61,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
   const valueOf = (input: HTMLInputElement): string => trackedValues.get(input) ?? ''
   const scanner = createBrowserPasswordFormScanner(valueOf)
   const fieldTokens = createBrowserPasswordElementTokens<HTMLInputElement>()
+  const pickedFields = new WeakSet<HTMLInputElement>()
   const pickerTokens = createBrowserPasswordElementTokens<HTMLInputElement>()
   let muted = false
 
@@ -92,6 +94,10 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
       return
     }
     observeShadowRoots(input)
+    if (pickedFields.delete(input)) {
+      // The first edit invalidates the pick. This form does not otherwise report a username.
+      port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.usernamePicked, null)
+    }
     trackedValues.set(input, input.value)
     if (typedInput && typedInput !== input && formRootOf(typedInput) !== formRootOf(input)) {
       flushTyped()
@@ -208,7 +214,11 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
         recordFilledValue: (input, value) => {
           trackedValues.set(input, value)
           if (input === pickerTarget) {
-            port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.usernamePicked, value)
+            pickedFields.add(input)
+            port.send(
+              PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.usernamePicked,
+              value.length <= MAX_BROWSER_PASSWORD_CAPTURE_LENGTH ? value : null
+            )
           }
         }
       })

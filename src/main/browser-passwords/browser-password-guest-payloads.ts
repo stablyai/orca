@@ -1,3 +1,4 @@
+import { MAX_BROWSER_PASSWORD_CAPTURE_LENGTH as MAX_SECRET_TEXT } from '../../shared/browser/passwords/browser-passwords-types'
 import type {
   BrowserPasswordFillResult,
   BrowserPasswordFormKind,
@@ -18,7 +19,6 @@ const FORM_KINDS: readonly string[] = [
   'username-only'
 ] satisfies BrowserPasswordFormKind[]
 const MAX_SHORT_TEXT = 2048
-const MAX_SECRET_TEXT = 1000
 const MAX_FORMS = 50
 
 type Payload = Record<string, unknown>
@@ -146,8 +146,13 @@ export function readBrowserPasswordToken(value: unknown, key: string): string | 
   return isText(token, MAX_SHORT_TEXT) ? token : null
 }
 
-export function readBrowserPasswordPickedUsername(value: unknown): string | null {
-  return isText(value, MAX_SECRET_TEXT) ? value : null
+export function readBrowserPasswordPickedUsername(
+  value: unknown
+): { username: string | null } | null {
+  if (value !== null && typeof value !== 'string') {
+    return null
+  }
+  return { username: isText(value, MAX_SECRET_TEXT) ? value : null }
 }
 
 export function readBrowserPasswordFillResult(value: unknown): BrowserPasswordFillResult | null {

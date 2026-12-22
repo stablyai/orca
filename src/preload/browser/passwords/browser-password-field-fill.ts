@@ -154,7 +154,9 @@ export function applyBrowserPasswordFill(
     }
     const username = request.username
     // A page can synchronously submit a recognized form from its input handler.
-    writeValue(usernameInput, username, () => context.recordFilledValue(usernameInput, username))
+    writeValue(usernameInput, username, () =>
+      context.recordFilledValue(usernameInput, usernameInput.value)
+    )
     return { requestId: request.requestId, ok: true }
   }
   if (refusal) {
