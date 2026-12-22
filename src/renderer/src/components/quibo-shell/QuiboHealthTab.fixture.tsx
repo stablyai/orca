@@ -1,13 +1,5 @@
 import type React from 'react'
-import type {
-  QuiboAgentClaim,
-  QuiboEngineTicket,
-  QuiboFailureReport,
-  QuiboMachineHealth,
-  QuiboMachineSummary,
-  QuiboOrgSnapshot,
-  QuiboOrgSummary
-} from '../../../../shared/quibo/control-room-types'
+import type { QuiboFailureReport } from '../../../../shared/quibo/control-room-types'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { defineFixture, type ComponentFixture } from '../../component-fixtures/component-fixture'
@@ -17,163 +9,24 @@ import {
   type QuiboComputerOption,
   type QuiboMachineOverview
 } from './quibo-shell-types'
-import { collectQuiboWorkItems } from './quibo-work-items'
-
-const MINUTE = 60_000
-const DAY = 24 * 60 * MINUTE
-const ago = (ms: number): string => new Date(Date.now() - ms).toISOString()
-
-const org: QuiboOrgSummary = {
-  id: 'acme',
-  name: 'Acme',
-  initials: 'AC',
-  engineUrl: '',
-  online: true,
-  needsYouCount: 0,
-  openTasksCount: 0,
-  runningAgentsCount: 0,
-  error: null
-}
-const studio: QuiboComputerOption = {
-  id: 'local',
-  label: 'This computer',
-  subtitle: 'Local',
-  target: { kind: 'local' },
-  online: true,
-  connection: 'connected',
-  transport: 'local',
-  isLocal: true,
-  address: null
-}
-const builder: QuiboComputerOption = {
-  ...studio,
-  id: 'builder',
-  label: 'Builder',
-  target: { kind: 'environment', environmentId: 'builder' },
-  transport: 'tailnet',
-  isLocal: false
-}
-const laptop: QuiboComputerOption = {
-  ...builder,
-  id: 'laptop',
-  label: 'Laptop',
-  target: { kind: 'environment', environmentId: 'laptop' },
-  online: false,
-  connection: 'offline'
-}
-const allMachines: QuiboComputerOption = {
-  ...studio,
-  id: 'all',
-  label: 'All Machines',
-  isLocal: false,
-  isAllMachines: true
-}
-
-const uuid = (number: number): string => `00000${number}-0000-4000-8000-000000000000`
-const ticket = (
-  number: number,
-  title: string,
-  status: string,
-  reason: string | null = null,
-  createdAgo = 3 * DAY
-): QuiboEngineTicket => ({
-  id: uuid(number),
-  number,
-  cardId: `T-${number}`,
-  title,
-  body: '',
-  status,
-  reason,
-  workflowName: 'feature',
-  createdAt: ago(createdAgo),
-  updatedAt: ago(createdAgo / 12)
-})
-const claim = (number: number, machineId: string): QuiboAgentClaim => ({
-  ticketId: uuid(number),
-  cardId: `T-${number}`,
-  ticketTitle: '',
-  machineId,
-  machineName: machineId,
-  role: null,
-  claimedAt: ago(MINUTE),
-  expiresAt: ago(-MINUTE),
-  status: 'running'
-})
-const machine = (
-  name: string,
-  changes: Partial<QuiboMachineSummary> = {}
-): QuiboMachineSummary => ({
-  id: name,
-  name: `${name}.local`,
-  kind: 'computer',
-  runAgents: true,
-  lastSeenAt: ago(10_000),
-  online: true,
-  maxConcurrent: 2,
-  blockedReason: null,
-  ...changes
-})
-const snapshot = (changes: Partial<QuiboOrgSnapshot> = {}): QuiboOrgSnapshot => ({
+import {
+  MINUTE,
+  DAY,
+  ago,
   org,
-  online: true,
-  error: null,
-  actorKind: 'person',
-  notionConnected: false,
-  notionDataSourceName: null,
-  tickets: [
-    ticket(101, 'Checkout page keeps the cart after sign-in', 'running'),
-    ticket(100, 'Show the delivery date', 'done')
-  ],
-  approvals: [],
-  claims: [claim(101, 'studio')],
-  machines: [machine('studio')],
-  projects: [],
-  unread: [],
-  syncedAt: ago(0),
-  ...changes
-})
-const health = (
-  hostname: string,
-  changes: Partial<QuiboMachineHealth> = {}
-): QuiboMachineHealth => ({
-  hostname,
-  address: null,
-  cpuPercent: 31,
-  memoryUsedGb: 18.4,
-  memoryTotalGb: 32,
-  memoryFreeGb: 13.6,
-  memoryFreePercent: 43,
-  workerSlotsActive: 1,
-  workerSlotsMax: 2,
-  engineOnline: true,
-  notionConnected: false,
-  loadAvg1m: 2.41,
-  loadAvg5m: 2.1,
-  loadAvg15m: 1.87,
-  diskTotalGb: 494,
-  diskUsedGb: 282,
-  diskFreeGb: 212,
-  ...changes
-})
-const overview = (
-  computer: QuiboComputerOption,
-  reading: QuiboOrgSnapshot | null,
-  measured: QuiboMachineHealth | null
-): QuiboMachineOverview => ({
-  computer,
-  health: measured,
-  orgs: reading ? [reading.org] : [],
-  orgsAnswered: reading !== null,
-  snapshot: reading,
-  otherOrgSnapshots: [],
-  claudeLimits: {
-    fiveHourPercent: null,
-    fiveHourReset: null,
-    weeklyPercent: null,
-    weeklyReset: null
-  }
-})
-
+  studio,
+  builder,
+  laptop,
+  allMachines,
+  uuid,
+  ticket,
+  claim,
+  machine,
+  snapshot,
+  health,
+  overview
+} from './quibo-health-test-fixture'
+import { collectQuiboWorkItems } from './quibo-work-items'
 const none: QuiboFailureReport = { status: 'ready', failures: [] }
 const failing: QuiboFailureReport = {
   status: 'ready',
@@ -357,6 +210,31 @@ export const healthy = healthTab(
 export const slotsFull = healthTab(
   { fleet: [overview(studio, fullSlots, health('studio', { cpuPercent: 88, loadAvg1m: 9.7 }))] },
   'agent slots are in use'
+)
+/** Two of three runs wait for a person, so one of the two slots is free. T-102 also failed before. */
+export const agentsWaiting = healthTab(
+  {
+    fleet: [
+      overview(
+        studio,
+        snapshot({
+          tickets: [
+            ...snapshot().tickets,
+            ticket(102, 'Retry failed payments', 'needs-owner', 'Which retry limit should I use?'),
+            ticket(105, 'Faster product search', 'needs-approval')
+          ],
+          claims: [
+            claim(101, 'studio'),
+            claim(102, 'studio', 'needs-owner'),
+            claim(105, 'studio', 'needs-approval')
+          ]
+        }),
+        health('studio')
+      )
+    ]
+  },
+  '2 waiting',
+  failing
 )
 export const diskLow = healthTab(
   { fleet: [overview(studio, lowDisk, health('studio', { diskFreeGb: 1.4 }))] },

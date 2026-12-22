@@ -4427,7 +4427,9 @@
         "otherSessions": "Other sessions",
         "openNeedsYou": "Open Needs you",
         "placeCloud": "Cloud",
-        "placeLocal": "Local"
+        "placeLocal": "Local",
+        "waitingCount": "{{count}} waiting",
+        "waiting": "Waiting"
       },
       "cloud": {
         "statusBranch": "Branch pushed",

@@ -117,12 +117,12 @@ function Slots({ machine }: Pick<HealthRow, 'machine'>): React.JSX.Element {
       </span>
     )
   }
-  const { used, maxConcurrent } = machine
+  const { used, waiting, maxConcurrent } = machine
   // An engine that stopped reporting offers no slot anyone can count on.
   if (used === null || !machine.online) {
     return <NotKnown />
   }
-  return maxConcurrent ? (
+  const slots = maxConcurrent ? (
     <span className={`tabular-nums ${used >= maxConcurrent ? WARNING : ''}`}>
       {t('quibo.shell.factoryHealth.slots', '{{used}} of {{total}} in use', {
         used,
@@ -133,6 +133,16 @@ function Slots({ machine }: Pick<HealthRow, 'machine'>): React.JSX.Element {
     <span className="tabular-nums">
       {t('quibo.shell.factoryHealth.slotsNoTotal', '{{used}} in use, total not known', { used })}
     </span>
+  )
+  return (
+    <>
+      {slots}
+      {waiting ? (
+        <div className={`mt-0.5 text-2xs tabular-nums ${WARNING}`}>
+          {t('quibo.shell.agents.waitingCount', '{{count}} waiting', { count: waiting })}
+        </div>
+      ) : null}
+    </>
   )
 }
 
@@ -323,10 +333,13 @@ function ticketState(status: string, t: Translate): string {
 export function FailuresTable({
   failures,
   tickets,
+  waitingIds,
   onFindInPipeline
 }: {
   failures: readonly QuiboRepeatedFailure[]
   tickets: readonly QuiboEngineTicket[]
+  /** Tickets whose agent still holds them and waits for a person. */
+  waitingIds: ReadonlySet<string>
   onFindInPipeline: (search: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -375,7 +388,15 @@ export function FailuresTable({
               <td className={CELL}>
                 <TimeAgo at={failure.lastFailedAt} />
               </td>
-              <td className={CELL}>{ticket ? ticketState(ticket.status, t) : <NotKnown />}</td>
+              <td className={CELL}>
+                {!ticket ? (
+                  <NotKnown />
+                ) : waitingIds.has(ticket.id) ? (
+                  t('quibo.shell.agents.waiting', 'Waiting')
+                ) : (
+                  ticketState(ticket.status, t)
+                )}
+              </td>
             </tr>
           )
         })}

@@ -14,6 +14,7 @@ type QuiboStatusBarProps = {
   healthChecking: boolean
   claudeLimits: QuiboClaudeLimits
   runningAgentsCount: number
+  waitingAgentsCount: number
   onNavigate: (section: QuiboSectionId) => void
   onOpenAccounts: () => void
   onRefresh: () => void
@@ -25,6 +26,7 @@ export function QuiboStatusBar({
   healthChecking,
   claudeLimits,
   runningAgentsCount,
+  waitingAgentsCount,
   onNavigate,
   onOpenAccounts,
   onRefresh
@@ -153,6 +155,14 @@ export function QuiboStatusBar({
             count: runningAgentsCount,
             defaultValue_one: '{{count}} agent'
           })}
+          {waitingAgentsCount > 0 ? (
+            <span className="text-status-warning-text">
+              {'· '}
+              {t('quibo.shell.agents.waitingCount', '{{count}} waiting', {
+                count: waitingAgentsCount
+              })}
+            </span>
+          ) : null}
         </button>
       </div>
     </footer>

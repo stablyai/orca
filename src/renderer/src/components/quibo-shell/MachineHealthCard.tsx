@@ -54,6 +54,7 @@ export type MachineHealthCardProps = {
   healthChecking?: boolean
   /** Overrides engine-only slots so Home matches Agents badge / open sessions. */
   workerSlotsActive?: number
+  workerSlotsWaiting?: number
   claudeLimits?: QuiboClaudeLimits
   onSelectMachine?: () => void
 }
@@ -63,6 +64,7 @@ export function MachineHealthCard({
   health,
   healthChecking = false,
   workerSlotsActive,
+  workerSlotsWaiting,
   claudeLimits,
   onSelectMachine
 }: MachineHealthCardProps): React.JSX.Element {
@@ -73,6 +75,7 @@ export function MachineHealthCard({
     healthChecking
   )
   const activeWorkers = workerSlotsActive ?? health?.workerSlotsActive ?? 0
+  const waitingWorkers = workerSlotsWaiting ?? health?.workerSlotsWaiting ?? 0
   const cpuPct = health?.cpuPercent ?? 0
   const memPct = health
     ? Math.round((health.memoryUsedGb / Math.max(1, health.memoryTotalGb)) * 100)
@@ -247,6 +250,11 @@ export function MachineHealthCard({
           ) : (
             <WorkersPlaceholder checking={healthChecking} />
           )}
+          {health && waitingWorkers > 0 ? (
+            <span className="block text-status-warning-text">
+              {t('quibo.shell.agents.waitingCount', '{{count}} waiting', { count: waitingWorkers })}
+            </span>
+          ) : null}
         </span>
         <span>{computerEngineLabel(engineState, t)}</span>
       </div>

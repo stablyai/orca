@@ -5,6 +5,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
 import { QuiboAgentPlaceBadge } from './QuiboAgentPlaceBadge'
+import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
 import { QuiboFleetTree } from './QuiboFleetTree'
 import { ticketForSession } from './quibo-session-ticket'
 import type { QuiboComputerOption, QuiboMachineOverview, QuiboSectionId } from './quibo-shell-types'
@@ -16,6 +17,8 @@ export type QuiboSessionTab = {
   subtitle: string
   active: boolean
   live: boolean
+  /** Its ticket's agent waits for a person, so it is not counted as running. */
+  waiting: boolean
   /** Engine ticket slug (`ticket-<n>-<id>`) of the session's workspace, when it runs one. */
   ticketSlug: string | null
 }
@@ -131,6 +134,7 @@ export function QuiboAgentsView({
               <button
                 key={tab.id}
                 type="button"
+                data-agent-waiting={tab.waiting || undefined}
                 onClick={() => onSelectSession(tab.id)}
                 className={`inline-flex max-w-[240px] shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] transition-colors ${
                   tab.active
@@ -141,7 +145,11 @@ export function QuiboAgentsView({
                 <span className="text-[#d97757]">✳</span>
                 <span className="truncate">{tab.label}</span>
                 <QuiboAgentPlaceBadge place="local" />
-                {tab.live ? <span className="size-1.5 shrink-0 rounded-full bg-[#34d399]" /> : null}
+                {tab.waiting ? (
+                  <QuiboAgentWaitingBadge />
+                ) : tab.live ? (
+                  <span className="size-1.5 shrink-0 rounded-full bg-[#34d399]" />
+                ) : null}
               </button>
             ))}
             <button
@@ -242,7 +250,11 @@ export function QuiboAgentsView({
 
               <div className="grid grid-cols-[84px_1fr] gap-y-2 border-t border-[#1c1c20] pt-3 text-[12px]">
                 <span className="text-[#6e6e77]">{t('quibo.shell.agents.status', 'Status')}</span>
-                <span className="font-medium text-[#ececef]">{matchedTicket.status}</span>
+                <span className="font-medium text-[#ececef]">
+                  {activeTab?.waiting
+                    ? t('quibo.shell.agents.waiting', 'Waiting')
+                    : matchedTicket.status}
+                </span>
                 <span className="text-[#6e6e77]">
                   {t('quibo.shell.agents.organisation', 'Organisation')}
                 </span>
@@ -299,7 +311,9 @@ export function QuiboAgentsView({
                         <div className="truncate text-[11px] text-[#6e6e77]">{tab.subtitle}</div>
                       </div>
                       <QuiboAgentPlaceBadge place="local" />
-                      {tab.live ? (
+                      {tab.waiting ? (
+                        <QuiboAgentWaitingBadge />
+                      ) : tab.live ? (
                         <span className="size-1.5 shrink-0 rounded-full bg-[#34d399]" />
                       ) : null}
                     </button>

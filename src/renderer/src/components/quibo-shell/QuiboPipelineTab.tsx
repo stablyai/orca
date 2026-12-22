@@ -211,7 +211,9 @@ export function QuiboPipelineTab({
         status={
           openRow.cancelled
             ? t('quibo.shell.factory.cancelled', 'Cancelled')
-            : pipelinePhaseLabel(COLUMNS[openRow.phase].id, t)
+            : openRow.waiting
+              ? t('quibo.shell.agents.waiting', 'Waiting')
+              : pipelinePhaseLabel(COLUMNS[openRow.phase].id, t)
         }
         prUrl={openRow.prUrl}
         onOpenUrl={onOpenUrl}

@@ -26,7 +26,8 @@ updates it now.
 A summary of the selected organisation:
 
 - **Needs you**: up to three items. **Approve** here, or **Review** to open the full list.
-- **Agents running**: up to three tickets being worked on. With none, it lists your open sessions.
+- **Agents running**: up to three tickets that agents hold, working ones first. When no agent works, it lists
+  the waiting ones, then your open sessions. See [Agents that wait](#agents-that-wait).
 - **Sprint tasks**: ticket counts by status.
 - **Recent automations**: scheduled jobs on this computer.
 - **Machine health**: see [Health card](#health-card).
@@ -67,6 +68,7 @@ its tickets. Click a session to open its terminal.
 | Green `○`     | Running ticket, or a live session  |
 | Green `○` `◆` | An agent has this ticket right now |
 | Amber `○`     | Needs you                          |
+| Amber `○` `◆` | Its agent waits for you            |
 | Grey `·`      | Not started                        |
 | Green `✓`     | Done                               |
 
@@ -77,9 +79,9 @@ connect you to an agent on another computer; for that, see [Remote runners](REMO
 
 One screen for the selected organisation and computer. **Pipeline** lists each ticket with its phase, PR,
 CI, review and merged state. **Local** or **Cloud** shows where its agent runs; no badge means the agent
-is not known. PR and CI come from the open workspace, else from the engine, else from a recorded cloud
-session (PR only). Review needs an open workspace. A dash means there is no data; an engine from before
-these facts shows more of them.
+is not known. **Waiting** means the agent still holds the ticket and waits for you. PR and CI come from the
+open workspace, else from the engine, else from a recorded cloud session (PR only). Review needs an open
+workspace. A dash means there is no data; an engine from before these facts shows more of them.
 
 The row links to what is known, and shows nothing for the rest. Only `https` links open, in your browser:
 
@@ -151,8 +153,9 @@ the merged pull request and lists each requirement it finds as met, partly, not 
 
 **Health** shows whether the factory can work. Problems come first, each with what to do. Below them:
 
-- **Computers**: connection, when the engine last saw it, agent slots, memory, disk and load. The list also
-  has computers that only the engine knows.
+- **Computers**: connection, when the engine last saw it, agent slots, memory, disk and load. Agents that
+  wait for you use no slot, so they are counted apart. The list also has computers that only the engine
+  knows.
 - **Queue**: waiting tickets, oldest first, and why each one waits: no free slot, a computer that cannot take
   it, budget or approval.
 - **Repeated failures**: tickets that failed more than once in the last 7 days, with the last error. A
@@ -221,6 +224,13 @@ amber at 85%. In **Workers: 2 / 5**, the active count is the same live figure as
 
 With **All Machines**, the cards do not show **Checking…**. They can say **Engine offline** for a
 moment while they load.
+
+### Agents that wait
+
+An agent can keep its ticket while it waits for your answer or approval. The engine gives its slot to
+another ticket, so the counts of running agents leave it out, and so does its open session. It shows as
+**Waiting**, with its own count such as **2 waiting**. Sessions that belong to no ticket count as before.
+A computer with an older Quibo sends one count for both; this app then works the two out from its tickets.
 
 ### Connection dots
 

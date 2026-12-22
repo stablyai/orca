@@ -78,6 +78,17 @@ const fleet: QuiboMachineOverview[] = [
           claimedAt: at,
           expiresAt: at,
           status: 'running'
+        },
+        {
+          ticketId: 't2',
+          cardId: 'T-102',
+          ticketTitle: 'Retry failed payments',
+          machineId: 'builder',
+          machineName: 'Builder',
+          role: 'implementer',
+          claimedAt: at,
+          expiresAt: at,
+          status: 'needs-owner'
         }
       ],
       machines: [],
@@ -134,6 +145,7 @@ function Sample(): React.JSX.Element {
             subtitle: 'shop',
             active: true,
             live: true,
+            waiting: false,
             ticketSlug: null
           },
           {
@@ -142,6 +154,16 @@ function Sample(): React.JSX.Element {
             subtitle: 'website',
             active: false,
             live: true,
+            waiting: false,
+            ticketSlug: null
+          },
+          {
+            id: 's3',
+            label: 'Search by order number',
+            subtitle: 'shop',
+            active: false,
+            live: true,
+            waiting: true,
             ticketSlug: null
           }
         ]}

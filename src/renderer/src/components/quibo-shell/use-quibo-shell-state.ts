@@ -13,6 +13,7 @@ import { LOCAL_ID, useQuiboPhysicalComputers } from './use-quibo-physical-comput
 import { useQuiboItemRefresh } from './use-quibo-item-refresh'
 import { useQuiboMachineDetails } from './use-quibo-machine-details'
 import { useQuiboShellActions } from './use-quibo-shell-actions'
+import { withWaitingAgents } from './quibo-waiting-agents'
 import {
   collectQuiboWorkItems,
   countNeedsYou,
@@ -244,13 +245,12 @@ export function useQuiboShellState() {
   )
   const workItems = useMemo(() => collectQuiboWorkItems(workItemsInput), [workItemsInput])
 
-  const effectiveOrgs = useMemo<QuiboOrgSummary[]>(
-    () =>
-      activeComputer.isAllMachines
-        ? withFleetNeedsYouCounts(mergeFleetOrgs(live.orgs, fleet), workItemsInput)
-        : live.orgs,
-    [activeComputer.isAllMachines, live.orgs, fleet, workItemsInput]
-  )
+  const effectiveOrgs = useMemo<QuiboOrgSummary[]>(() => {
+    const orgs = withWaitingAgents(live.orgs, [live.snapshot])
+    return activeComputer.isAllMachines
+      ? withFleetNeedsYouCounts(mergeFleetOrgs(orgs, fleet), workItemsInput)
+      : orgs
+  }, [activeComputer.isAllMachines, live.orgs, live.snapshot, fleet, workItemsInput])
 
   const activeOrg = useMemo(
     () => effectiveOrgs.find((o) => o.name === selectedOrgName) ?? effectiveOrgs[0] ?? null,

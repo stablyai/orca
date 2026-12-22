@@ -7,6 +7,7 @@ import type {
   QuiboOrgSummary,
   QuiboRepeatedFailure
 } from '../../../../shared/quibo/control-room-types'
+import { waitsForPerson } from '../../../../shared/quibo/waiting-agents'
 import { pipelineComputers, type QuiboPipelineComputer } from './quibo-pipeline-computers'
 import type { QuiboComputerOption, QuiboMachineOverview } from './quibo-shell-types'
 
@@ -19,6 +20,8 @@ export type HealthReading = QuiboPipelineComputer & {
 export type HealthMachine = QuiboMachineSummary & {
   /** Agents at work; null when that could not be read. */
   used: number | null
+  /** Agents that wait for a person and use no slot; null like `used`. */
+  waiting: number | null
 }
 
 /** A connected computer, a computer only the engine knows, or both when their names match. */
@@ -86,12 +89,14 @@ function readMachines(readings: readonly HealthReading[]): HealthMachine[] {
       continue
     }
     for (const machine of snapshot.machines) {
-      // A run that waits for approval gives its slot back.
-      const working = snapshot.claims.filter(
-        ({ machineId, status }) => machineId === machine.id && status !== 'needs-approval'
-      )
+      const held = snapshot.claims.filter(({ machineId }) => machineId === machine.id)
+      const waiting = held.filter(({ status }) => waitsForPerson(status)).length
       const claimsKnown = snapshot.unread && !snapshot.unread.includes('claims')
-      const candidate = { ...machine, used: claimsKnown ? working.length : null }
+      const candidate = {
+        ...machine,
+        used: claimsKnown ? held.length - waiting : null,
+        waiting: claimsKnown ? waiting : null
+      }
       const current = byId.get(machine.id)
       const isNewer = (candidate.lastSeenAt ?? '') > (current?.lastSeenAt ?? '')
       const knowsMore = current?.used === null && candidate.used !== null

@@ -18,6 +18,7 @@ type QuiboShellContentProps = {
   sprintCounts: HomeProps['sprintCounts']
   runningSessions: HomeProps['runningSessions']
   liveAgentCount: HomeProps['liveAgentCount']
+  waitingAgentCount: HomeProps['waitingAgentCount']
   factorySlot: React.JSX.Element
   automationsSlot: React.ReactNode
   settingsSlot: React.ReactNode
@@ -43,6 +44,7 @@ export function QuiboShellContent({
   sprintCounts,
   runningSessions,
   liveAgentCount,
+  waitingAgentCount,
   factorySlot,
   automationsSlot,
   settingsSlot
@@ -84,6 +86,7 @@ export function QuiboShellContent({
       claudeLimits={state.claudeLimits}
       runningSessions={runningSessions}
       liveAgentCount={liveAgentCount}
+      waitingAgentCount={waitingAgentCount}
       busyActionId={state.busyActionId}
       actionNotice={state.actionNotice}
       onNavigate={state.setSection}

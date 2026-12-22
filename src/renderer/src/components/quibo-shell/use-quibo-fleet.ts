@@ -21,6 +21,7 @@ import {
   type QuiboComputerOption,
   type QuiboMachineOverview
 } from './quibo-shell-types'
+import { withWaitingAgents, withWaitingWorkers } from './quibo-waiting-agents'
 
 const FLEET_POLL_MS = 12_000
 
@@ -165,7 +166,9 @@ export function useQuiboFleet(
     () =>
       physicalComputers.map((computer) => {
         const { healthChecked, ...reading } = readings[computer.id] ?? NO_READINGS
-        const live = liveReadings(computer.connection, reading)
+        const read = liveReadings(computer.connection, reading)
+        const orgs = withWaitingAgents(read.orgs, [read.snapshot, ...read.otherOrgSnapshots])
+        const live = { ...read, orgs, health: withWaitingWorkers(read.health, orgs) }
         // A failed read while the computer is still connecting does not mean its engine is offline.
         const pending =
           computer.connection === 'connecting' ||

@@ -1,7 +1,13 @@
 import type { ComponentFixture } from '../../component-fixtures/component-fixture'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { PluginDeclaredSettingsSnapshot } from '../../../../shared/plugins/contributions/plugin-settings-values'
-import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
+import type {
+  QuiboMachineHealth,
+  QuiboOrgSnapshot,
+  QuiboOrgSummary
+} from '../../../../shared/quibo/control-room-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../shared/worktree/types'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
@@ -90,7 +96,11 @@ const pairedStore = (online: boolean): ComponentFixture['store'] => ({
 type OrgsAnswer = () => Promise<QuiboOrgSummary[]>
 
 /** Answers only the calls these fixtures need; every other call fails like an unpaired client. */
-function stubShell(listOrgs: OrgsAnswer): () => void {
+function stubShell(
+  listOrgs: OrgsAnswer,
+  snapshot = SNAPSHOT,
+  health?: QuiboMachineHealth
+): () => void {
   return () => {
     const { runtime, runtimeEnvironments, plugins } = window.api
     const answer = async (method: string): Promise<RuntimeRpcResponse<unknown>> => {
@@ -98,8 +108,10 @@ function stubShell(listOrgs: OrgsAnswer): () => void {
         method === 'quibo.listOrgs'
           ? await listOrgs()
           : method === 'quibo.getOrgSnapshot'
-            ? SNAPSHOT
-            : undefined
+            ? snapshot
+            : method === 'quibo.getMachineHealth'
+              ? health
+              : undefined
       return result === undefined
         ? {
             id: 'fixture',
@@ -225,3 +237,133 @@ export const addMenu = shell(
     await waitFor('[role="menu"]')
   }
 )
+
+const AT = '2026-01-01T00:00:00.000Z'
+const AGENT_TICKETS = [
+  { number: 101, title: 'Checkout page keeps the cart', status: 'running' },
+  { number: 102, title: 'Retry failed payments', status: 'needs-owner' },
+  { number: 105, title: 'Search by order number', status: 'needs-approval' }
+].map((ticket) => ({
+  ...ticket,
+  id: `00000${ticket.number}-0000-4000-8000-000000000000`,
+  cardId: `T-${ticket.number}`,
+  body: '',
+  reason: null,
+  workflowName: 'feature',
+  updatedAt: AT
+}))
+
+const agentSnapshot = (org: QuiboOrgSummary, tickets: typeof AGENT_TICKETS): QuiboOrgSnapshot => ({
+  ...SNAPSHOT,
+  org,
+  tickets,
+  claims: tickets.map(({ id, cardId, title, status }) => ({
+    ticketId: id,
+    cardId,
+    ticketTitle: title,
+    machineId: 'studio',
+    machineName: 'Studio',
+    role: 'implementer',
+    claimedAt: AT,
+    expiresAt: AT,
+    status
+  }))
+})
+
+const HEALTH: QuiboMachineHealth = {
+  hostname: 'studio',
+  address: null,
+  cpuPercent: 31,
+  memoryUsedGb: 18.4,
+  memoryTotalGb: 32,
+  memoryFreeGb: 13.6,
+  memoryFreePercent: 43,
+  workerSlotsActive: 1,
+  workerSlotsMax: 2,
+  engineOnline: true,
+  notionConnected: false
+}
+
+const agentWorkspace = ({ id, number, title }: (typeof AGENT_TICKETS)[number]): Worktree => {
+  const slug = `ticket-${number}-${id.slice(0, 8)}`
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shell reads only these fields
+  return {
+    id: `shop::${number}`,
+    repoId: 'shop',
+    path: `/work/quibo-${slug}`,
+    branch: `refs/heads/quibo/${slug}`,
+    displayName: title,
+    isArchived: false,
+    lastActivityAt: 1
+  } as Worktree
+}
+
+const AGENT_STORE: ComponentFixture['store'] = {
+  settings: getDefaultSettings('/home/fixture'),
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shell reads only these fields
+  repos: [{ id: 'shop', path: '/work/shop', displayName: 'shop' } as Repo],
+  worktreesByRepo: { shop: AGENT_TICKETS.map(agentWorkspace) }
+}
+
+function agentsShell(
+  org: QuiboOrgSummary,
+  tickets: typeof AGENT_TICKETS,
+  health: QuiboMachineHealth,
+  store = AGENT_STORE,
+  interact: ComponentFixture['interact'] = settled
+): ComponentFixture {
+  return {
+    ...shell(async () => [org], interact, 1280, store),
+    setup: stubShell(async () => [org], agentSnapshot(org, tickets), health)
+  }
+}
+
+const COUNTED = { ...ORG, needsYouCount: 2, openTasksCount: 3 }
+
+/** Three claims with open terminals, two of them waiting for a person: one agent runs. */
+export const agentsWaiting = agentsShell(
+  { ...COUNTED, runningAgentsCount: 1, waitingAgentsCount: 2 },
+  AGENT_TICKETS,
+  { ...HEALTH, workerSlotsWaiting: 2 }
+)
+
+export const agentsAllWaiting = agentsShell(
+  { ...COUNTED, runningAgentsCount: 0, waitingAgentsCount: 2 },
+  AGENT_TICKETS.slice(1),
+  { ...HEALTH, workerSlotsActive: 0, workerSlotsWaiting: 2 },
+  { ...AGENT_STORE, worktreesByRepo: { shop: AGENT_TICKETS.slice(1).map(agentWorkspace) } }
+)
+
+const OLDER_HOST = [
+  { ...COUNTED, runningAgentsCount: 3 },
+  AGENT_TICKETS,
+  { ...HEALTH, workerSlotsActive: 3 }
+] as const
+
+/** A paired computer whose version still counts every claim as running. */
+export const agentsWaitingOlderComputer = agentsShell(
+  ...OLDER_HOST,
+  pairedStore(true),
+  async () => {
+    await settled()
+    await selectMini()
+    await waitFor('[data-testid="machine-health-card-mini"]')
+    await waitFor('[data-testid="quibo-sidebar-agents-running"]')
+  }
+)
+
+/** The same computer in the cards of All Machines, which show each host's own count. */
+export const agentsWaitingAllMachines = agentsShell(...OLDER_HOST, pairedStore(true), async () => {
+  await settled()
+  const switcher = await waitFor('[data-testid="quibo-computer-switcher"]')
+  switcher.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await waitFor('[role="menu"]')
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  items.find((item) => item.textContent?.includes('All Machines'))?.click()
+  const waiting = await waitFor(
+    '[data-testid="machine-health-card-mini"] .text-status-warning-text'
+  )
+  // The other readings still change the layout above it.
+  await new Promise((resolve) => setTimeout(resolve, 150))
+  waiting.scrollIntoView({ block: 'end' })
+})

@@ -16,6 +16,7 @@ import type { HealthProblem } from './quibo-health-computer-problems'
 import { healthProblems } from './quibo-health-problems'
 import { ComputersTable, FailuresTable, QueueTable, TimeAgo } from './QuiboHealthTables'
 import type { QuiboPipelineTabProps } from './QuiboPipelineTab'
+import { waitingTicketIds } from './quibo-waiting-agents'
 import { useQuiboRepeatedFailures } from './use-quibo-repeated-failures'
 
 function Problems({
@@ -115,6 +116,7 @@ export function QuiboHealthTab({
     )
   const tickets = workItems.tickets.filter(({ source }) => source?.orgName === activeOrg.name)
   const waiting = waitingTickets(tickets, rows, machinesKnown)
+  const waitingIds = new Set(ready.flatMap(({ snapshot }) => [...waitingTicketIds(snapshot)]))
   const answers = ready.map(({ computer }) => reports[computer.id])
   const failures = mergeFailures(answers)
   const failuresRead = answers.some((report) => report?.status === 'ready')
@@ -227,6 +229,7 @@ export function QuiboHealthTab({
           <FailuresTable
             failures={failures}
             tickets={tickets}
+            waitingIds={waitingIds}
             onFindInPipeline={onFindInPipeline}
           />
         ) : (

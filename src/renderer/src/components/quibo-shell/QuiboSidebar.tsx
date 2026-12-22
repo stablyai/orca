@@ -8,13 +8,16 @@ import type {
   QuiboProjectSummary
 } from '../../../../shared/quibo/control-room-types'
 import { WorkersPlaceholder } from './HealthPlaceholder'
+import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
 import { resolveLiveAgentCount } from './quibo-live-agent-count'
 import type { QuiboSectionId } from './quibo-shell-types'
+
+export type QuiboSidebarProject = QuiboProjectSummary & { waitingSessions?: number }
 
 type QuiboSidebarProps = {
   activeOrg: QuiboOrgSummary | null
   snapshot: QuiboOrgSnapshot | null
-  projects: readonly QuiboProjectSummary[]
+  projects: readonly QuiboSidebarProject[]
   section: QuiboSectionId
   onSelectSection: (section: QuiboSectionId) => void
   onSelectProject: (projectId: string) => void
@@ -23,6 +26,8 @@ type QuiboSidebarProps = {
   lastSyncedAt: number | null
   needsYouCount: number
   runningSessionsCount: number
+  /** Agents that wait for a person; the counts above leave them out. */
+  waitingAgentsCount?: number
   openTasksCount: number
 }
 
@@ -51,6 +56,7 @@ export function QuiboSidebar({
   lastSyncedAt,
   needsYouCount,
   runningSessionsCount,
+  waitingAgentsCount = 0,
   openTasksCount
 }: QuiboSidebarProps): React.JSX.Element {
   const t = useTranslate()
@@ -114,10 +120,18 @@ export function QuiboSidebar({
       label: t('quibo.shell.nav.agents', 'Agents'),
       icon: <Bot className="size-3.5 shrink-0" />,
       badge:
-        agentsCount > 0 ? (
-          <span className="inline-flex h-[18px] items-center gap-1 rounded-full border border-[#34d399]/30 bg-[#34d399]/15 px-1.5 font-mono text-[11px] font-medium text-[#34d399]">
-            <span className="size-1.5 rounded-full bg-[#34d399]" />
-            {agentsCount}
+        agentsCount > 0 || waitingAgentsCount > 0 ? (
+          <span className="inline-flex items-center gap-1">
+            {agentsCount > 0 ? (
+              <span
+                data-testid="quibo-sidebar-agents-running"
+                className="inline-flex h-[18px] items-center gap-1 rounded-full border border-[#34d399]/30 bg-[#34d399]/15 px-1.5 font-mono text-[11px] font-medium text-[#34d399]"
+              >
+                <span className="size-1.5 rounded-full bg-[#34d399]" />
+                {agentsCount}
+              </span>
+            ) : null}
+            {waitingAgentsCount > 0 ? <QuiboAgentWaitingBadge count={waitingAgentsCount} /> : null}
           </span>
         ) : undefined
     },
@@ -197,8 +211,11 @@ export function QuiboSidebar({
                       count: project.liveSessions
                     })}
                   </span>
-                ) : project.branch ? (
+                ) : project.branch && !project.waitingSessions ? (
                   <span className="font-mono text-[11px] text-[#52525b]">{project.branch}</span>
+                ) : null}
+                {project.waitingSessions ? (
+                  <QuiboAgentWaitingBadge count={project.waitingSessions} />
                 ) : null}
               </button>
             ))

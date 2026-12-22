@@ -22,7 +22,14 @@ export function allMachinesTarget(
 }
 
 export function dropOrgItems(org: QuiboOrgSummary): QuiboOrgSummary {
-  return { ...org, online: false, needsYouCount: 0, openTasksCount: 0, runningAgentsCount: 0 }
+  return {
+    ...org,
+    online: false,
+    needsYouCount: 0,
+    openTasksCount: 0,
+    runningAgentsCount: 0,
+    waitingAgentsCount: 0
+  }
 }
 
 export function dropSnapshotItems(snapshot: QuiboOrgSnapshot): QuiboOrgSnapshot {

@@ -8,6 +8,7 @@ import type {
   QuiboOrgSummary
 } from '../../../../shared/quibo/control-room-types'
 import { ControlRoomBottomCards } from './ControlRoomBottomCards'
+import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
 import { QuiboSourceActionButton } from './QuiboSourceActionButton'
 import { countNeedsYou, type QuiboSourcedApproval, type QuiboWorkItems } from './quibo-work-items'
 import type {
@@ -24,6 +25,7 @@ type RunningSessionItem = {
   title: string
   subtitle: string
   detail: string
+  waiting?: boolean
   onOpen: () => void
 }
 
@@ -42,6 +44,8 @@ type QuiboControlRoomHomeProps = {
   runningSessions: readonly RunningSessionItem[]
   /** Same live count as Agents badge / Workers footer (engine or open sessions). */
   liveAgentCount: number
+  /** Agents that wait for a person, which the live count leaves out. */
+  waitingAgentCount?: number
   busyActionId: string | null
   actionNotice: string | null
   onNavigate: (section: QuiboSectionId) => void
@@ -79,6 +83,7 @@ export function QuiboControlRoomHome({
   claudeLimits,
   runningSessions,
   liveAgentCount,
+  waitingAgentCount = 0,
   busyActionId,
   actionNotice,
   onNavigate,
@@ -279,6 +284,7 @@ export function QuiboControlRoomHome({
                   count: liveAgentCount
                 })}
               </span>
+              {waitingAgentCount > 0 ? <QuiboAgentWaitingBadge count={waitingAgentCount} /> : null}
             </div>
             <button
               type="button"
@@ -307,6 +313,7 @@ export function QuiboControlRoomHome({
                     <div className="flex min-w-0 items-center gap-2 text-[12.5px] font-semibold text-[#ececef]">
                       <span className="text-[#d97757]">✳</span>
                       <span className="truncate">{session.title}</span>
+                      {session.waiting ? <QuiboAgentWaitingBadge /> : null}
                     </div>
                     <button
                       type="button"
@@ -335,6 +342,7 @@ export function QuiboControlRoomHome({
         health={health}
         healthChecking={healthChecking}
         workerSlotsActive={liveAgentCount}
+        workerSlotsWaiting={waitingAgentCount}
         claudeLimits={claudeLimits}
         activeComputer={activeComputer}
         fleet={fleet}

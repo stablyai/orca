@@ -50,6 +50,8 @@ told it how to go on.
   would otherwise stop the machine. A resumed agent is already at work, so it counts again at once
   even if all slots are full. The machine can then be over `maxConcurrent` for a while, and starts
   nothing new until it is below it. A waiting agent does keep its memory.
+- **In the app.** The same rule decides what counts as running: a claim whose ticket is `needs-owner` or
+  `needs-approval` shows as Waiting and is counted apart (`src/shared/quibo/waiting-agents.ts`).
 - **Cost.** It is recorded once, when the run ends, from the whole transcript and under the same id
   as always. A question on its own records nothing, so a budget sees the money when the run ends.
 - **Triage.** It does not start for a question. If the agent goes on and then fails, it does.

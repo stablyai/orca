@@ -3,7 +3,9 @@ import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
+import { waitsForPerson } from '../../../../shared/quibo/waiting-agents'
 import { QuiboAgentPlaceBadge } from './QuiboAgentPlaceBadge'
+import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
 import { QuiboCloudSessionList } from './QuiboCloudSessionList'
 import {
   computerDotClass,
@@ -23,6 +25,8 @@ export type FleetSessionEntry = {
   label: string
   active: boolean
   live: boolean
+  /** Its ticket's agent waits for a person. */
+  waiting?: boolean
 }
 
 type QuiboFleetTreeProps = {
@@ -45,7 +49,7 @@ function ticketGlyph(status: string): { symbol: string; tone: string } {
   if (status === 'running' || status === 'stopping') {
     return { symbol: '○', tone: 'text-[#34d399]' }
   }
-  if (status === 'needs-approval' || status === 'needs-owner') {
+  if (waitsForPerson(status)) {
     return { symbol: '○', tone: 'text-[#fbbf24]' }
   }
   if (status === 'failed' || status === 'blocked') {
@@ -156,10 +160,19 @@ export function QuiboFleetTree({
                               : 'text-[#a1a1aa] hover:bg-[#18181c] hover:text-[#ececef]'
                           }`}
                         >
-                          <span className={tab.live ? 'text-[#34d399]' : 'text-[#f87171]'}>
+                          <span
+                            className={
+                              !tab.live
+                                ? 'text-[#f87171]'
+                                : tab.waiting
+                                  ? 'text-[#fbbf24]'
+                                  : 'text-[#34d399]'
+                            }
+                          >
                             {tab.live ? '○' : '×'}
                           </span>
                           <span className="min-w-0 flex-1 truncate">{tab.label}</span>
+                          {tab.waiting ? <QuiboAgentWaitingBadge /> : null}
                           <QuiboAgentPlaceBadge place="local" />
                         </button>
                       ))}
@@ -216,13 +229,23 @@ export function QuiboFleetTree({
                             {claims.map((claim) => (
                               <div
                                 key={claim.ticketId}
+                                title={`${claim.cardId} · ${claim.role ?? claim.machineName}`}
                                 className="flex items-center gap-1.5 px-1 py-0.5 text-[#d4d4dc]"
                               >
-                                <span className="text-[#34d399]">○</span>
+                                <span
+                                  className={
+                                    waitsForPerson(claim.status)
+                                      ? 'text-[#fbbf24]'
+                                      : 'text-[#34d399]'
+                                  }
+                                >
+                                  ○
+                                </span>
                                 <span className="text-[#7db4fb]">◆</span>
                                 <span className="min-w-0 flex-1 truncate">
                                   {claim.cardId} · {claim.role ?? claim.machineName}
                                 </span>
+                                {waitsForPerson(claim.status) ? <QuiboAgentWaitingBadge /> : null}
                                 <QuiboAgentPlaceBadge place="local" />
                               </div>
                             ))}

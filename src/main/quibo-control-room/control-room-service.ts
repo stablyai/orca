@@ -5,6 +5,7 @@ import type {
   QuiboOrgSnapshot,
   QuiboOrgSummary
 } from '../../shared/quibo/control-room-types'
+import { countEngineAgents } from '../../shared/quibo/waiting-agents'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { EngineClientError, engineConnect, engineRpc } from './engine-http-client'
 import {
@@ -56,7 +57,7 @@ async function probeOrgSummary(org: ConfiguredQuiboOrg): Promise<QuiboOrgSummary
     const pendingApprovals = approvals.filter((a) => a.decision === 'pending')
     const needsHumanTickets = tickets.filter((t) => NEEDS_HUMAN_STATUSES.has(t.status))
     const openTasks = tickets.filter((t) => !DONE_STATUSES.has(t.status))
-    const runningTickets = tickets.filter((t) => t.status === 'running')
+    const agents = countEngineAgents(tickets, claims)
     return {
       id: org.id,
       name: org.name,
@@ -66,7 +67,8 @@ async function probeOrgSummary(org: ConfiguredQuiboOrg): Promise<QuiboOrgSummary
       needsYouCount: Math.max(pendingApprovals.length, needsHumanTickets.length),
       needsYouMarker: needsYouMarker(tickets, approvals),
       openTasksCount: openTasks.length,
-      runningAgentsCount: Math.max(claims.length, runningTickets.length),
+      runningAgentsCount: agents.running,
+      waitingAgentsCount: agents.waiting,
       error: null
     }
   } catch (error) {

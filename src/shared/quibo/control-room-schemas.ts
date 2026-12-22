@@ -13,6 +13,8 @@ export const QuiboOrgSummarySchema = lazyZodSchema(() =>
     needsYouMarker: z.string().optional(),
     openTasksCount: z.number(),
     runningAgentsCount: z.number(),
+    // Agents that hold a ticket but wait for a person; older hosts count them as running.
+    waitingAgentsCount: z.number().optional(),
     error: z.string().nullable()
   })
 )
@@ -149,6 +151,8 @@ export const QuiboMachineHealthSchema = lazyZodSchema(() =>
     memoryFreeGb: z.number(),
     memoryFreePercent: z.number(),
     workerSlotsActive: z.number(),
+    // Older hosts do not send it.
+    workerSlotsWaiting: z.number().optional(),
     workerSlotsMax: z.number(),
     engineOnline: z.boolean(),
     notionConnected: z.boolean(),

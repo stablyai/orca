@@ -107,19 +107,19 @@ const seeded = snapshotWith({
   machines: [
     { id: 'm1', name: 'Studio', kind: 'computer', runAgents: true, lastSeenAt: at, online: true }
   ],
-  claims: [
-    {
-      ticketId: uuid(101),
-      cardId: 'T-101',
-      ticketTitle: tickets[0].title,
+  claims: tickets
+    .filter(({ number }) => [101, 102, 105].includes(number))
+    .map(({ id, cardId, title, status }) => ({
+      ticketId: id,
+      cardId,
+      ticketTitle: title,
       machineId: 'm1',
       machineName: 'Studio',
       role: null,
       claimedAt: at,
       expiresAt: at,
-      status: 'running'
-    }
-  ]
+      status
+    }))
 })
 const facts = (changes: Partial<QuiboTicketFacts>): QuiboTicketFacts => ({
   sourceUrl: null,
@@ -347,7 +347,7 @@ function Sample({
   )
 }
 
-/** T-101 and T-102 local, T-103 and T-106 cloud, the rest with no known agent. */
+/** T-101 and T-102 local, with T-102 and T-105 waiting for a person, T-103 and T-106 cloud, the rest with no known agent. */
 export const rows = defineFixture({
   width: 1240,
   setup: seedReview,

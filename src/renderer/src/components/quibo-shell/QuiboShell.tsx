@@ -5,7 +5,7 @@ import { toggleWorktreePaletteFromShortcut } from '@/hooks/app-commands/settings
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
-import type { QuiboProjectSummary } from '../../../../shared/quibo/control-room-types'
+import { waitsForPerson } from '../../../../shared/quibo/waiting-agents'
 import { QuiboAgentsView, type QuiboSessionTab } from './QuiboAgentsView'
 import { QuiboFactoryView } from './QuiboFactoryView'
 import { QuiboAddOrganisationDialogs } from './QuiboAddOrganisationDialogs'
@@ -16,8 +16,9 @@ import { resolveLiveAgentCount } from './quibo-live-agent-count'
 import { sectionToTopLevelView } from './quibo-section-view'
 import { sessionTicketSlug } from './quibo-session-ticket'
 import { QuiboShellContent } from './QuiboShellContent'
-import { QuiboSidebar } from './QuiboSidebar'
+import { QuiboSidebar, type QuiboSidebarProject } from './QuiboSidebar'
 import { QuiboStatusBar } from './QuiboStatusBar'
+import { waitingTicketSlugs } from './quibo-waiting-agents'
 import { useLhSprintCounts } from './use-lh-sprint-counts'
 import { QUIBO_SHELL_THEME_VARS, type QuiboComputerOption } from './quibo-shell-types'
 import { QuiboTopBar } from './QuiboTopBar'
@@ -87,11 +88,16 @@ export function QuiboShell({
     )
   }, [repos, state.activeComputer])
 
+  const waitingSlugs = useMemo(
+    () => waitingTicketSlugs(state.snapshot, state.fleet),
+    [state.snapshot, state.fleet]
+  )
   const sessionTabs = useMemo<QuiboSessionTab[]>(() => {
     const tabs: QuiboSessionTab[] = []
     for (const repo of hostRepos) {
       const worktrees = (worktreesByRepo?.[repo.id] ?? []).filter((w) => !w.isArchived)
       for (const wt of worktrees) {
+        const ticketSlug = sessionTicketSlug(wt)
         tabs.push({
           id: wt.id,
           label: wt.displayName || repo.displayName,
@@ -100,25 +106,32 @@ export function QuiboShell({
             : repo.displayName,
           active: wt.id === activeWorktreeId,
           live: true,
-          ticketSlug: sessionTicketSlug(wt)
+          waiting: ticketSlug !== null && waitingSlugs.has(ticketSlug),
+          ticketSlug
         })
       }
     }
     return tabs
-  }, [hostRepos, worktreesByRepo, activeWorktreeId, t])
+  }, [hostRepos, worktreesByRepo, activeWorktreeId, waitingSlugs, t])
+  const waitingSessionsCount = sessionTabs.filter((tab) => tab.waiting).length
+  const runningSessionsCount = sessionTabs.length - waitingSessionsCount
 
-  const projects = useMemo<QuiboProjectSummary[]>(() => {
-    const byName = new Map<string, QuiboProjectSummary>()
+  const projects = useMemo<QuiboSidebarProject[]>(() => {
+    const byName = new Map<string, QuiboSidebarProject>()
     for (const repo of hostRepos) {
       if (isHomeFolderRepo(repo.displayName)) {
         continue
       }
-      const liveCount = (worktreesByRepo?.[repo.id] ?? []).filter((w) => !w.isArchived).length
+      const open = (worktreesByRepo?.[repo.id] ?? []).filter((w) => !w.isArchived)
+      const waitingSessions = open.filter((w) =>
+        waitingSlugs.has(sessionTicketSlug(w) ?? '')
+      ).length
       byName.set(repo.displayName, {
         id: repo.id,
         name: repo.displayName,
         branch: 'main',
-        liveSessions: liveCount
+        liveSessions: open.length - waitingSessions,
+        waitingSessions
       })
     }
     for (const engineProj of state.snapshot?.projects ?? []) {
@@ -127,7 +140,7 @@ export function QuiboShell({
       }
     }
     return [...byName.values()]
-  }, [hostRepos, worktreesByRepo, state.snapshot?.projects])
+  }, [hostRepos, worktreesByRepo, state.snapshot?.projects, waitingSlugs])
 
   const handleSelectSession = useCallback(
     (worktreeId: string) => {
@@ -161,23 +174,34 @@ export function QuiboShell({
 
   // Why: keep the full list for the active count; the home card only previews the first few.
   const runningSessionsForHome = useMemo(() => {
-    const claimItems = (state.snapshot?.claims ?? []).map((claim) => ({
-      id: `claim:${claim.ticketId}`,
-      title: `${claim.cardId} · ${claim.ticketTitle}`,
-      subtitle: `${claim.role || t('quibo.shell.session.agent', 'Agent')} · ${claim.machineName}`,
-      detail: t('quibo.shell.session.status', 'Status: {{status}}', { status: claim.status }),
-      onOpen: () => setSection('agents')
-    }))
-    if (claimItems.length > 0) {
-      return claimItems
+    const claimItems = (state.snapshot?.claims ?? []).map((claim) => {
+      const waiting = waitsForPerson(claim.status)
+      return {
+        id: `claim:${claim.ticketId}`,
+        title: `${claim.cardId} · ${claim.ticketTitle}`,
+        subtitle: `${claim.role || t('quibo.shell.session.agent', 'Agent')} · ${claim.machineName}`,
+        detail: t('quibo.shell.session.status', 'Status: {{status}}', {
+          status: waiting ? t('quibo.shell.agents.waiting', 'Waiting') : claim.status
+        }),
+        waiting,
+        onOpen: () => setSection('agents')
+      }
+    })
+    const waitingItems = claimItems.filter((item) => item.waiting)
+    if (claimItems.length > waitingItems.length) {
+      return [...claimItems.filter((item) => !item.waiting), ...waitingItems]
     }
-    return sessionTabs.map((tab) => ({
-      id: tab.id,
-      title: tab.label,
-      subtitle: `${tab.subtitle} · ${state.activeComputer.label}`,
-      detail: t('quibo.shell.session.activeTerminal', 'Active terminal session'),
-      onOpen: () => handleSelectSession(tab.id)
-    }))
+    const sessionItems = sessionTabs
+      .filter((tab) => !tab.waiting || waitingItems.length === 0)
+      .map((tab) => ({
+        id: tab.id,
+        title: tab.label,
+        subtitle: `${tab.subtitle} · ${state.activeComputer.label}`,
+        detail: t('quibo.shell.session.activeTerminal', 'Active terminal session'),
+        waiting: tab.waiting,
+        onOpen: () => handleSelectSession(tab.id)
+      }))
+    return [...waitingItems, ...sessionItems]
   }, [
     state.snapshot?.claims,
     sessionTabs,
@@ -227,7 +251,11 @@ export function QuiboShell({
 
   const runningAgentsCount = resolveLiveAgentCount(
     state.activeOrg?.runningAgentsCount ?? 0,
-    sessionTabs.length
+    runningSessionsCount
+  )
+  const waitingAgentsCount = resolveLiveAgentCount(
+    state.activeOrg?.waitingAgentsCount ?? 0,
+    waitingSessionsCount
   )
 
   const lhSprintCounts = useLhSprintCounts(
@@ -283,7 +311,8 @@ export function QuiboShell({
             healthChecking={state.healthChecking}
             lastSyncedAt={state.lastSyncedAt}
             needsYouCount={state.needsYouCount}
-            runningSessionsCount={sessionTabs.length}
+            runningSessionsCount={runningSessionsCount}
+            waitingAgentsCount={waitingAgentsCount}
             openTasksCount={state.activeOrg?.openTasksCount ?? 0}
           />
         ) : null}
@@ -299,6 +328,7 @@ export function QuiboShell({
             sprintCounts={lhSprintCounts}
             runningSessions={runningSessionsForHome}
             liveAgentCount={runningAgentsCount}
+            waitingAgentCount={waitingAgentsCount}
             factorySlot={
               <QuiboFactoryView
                 state={state}
@@ -344,6 +374,7 @@ export function QuiboShell({
         healthChecking={state.healthChecking}
         claudeLimits={state.claudeLimits}
         runningAgentsCount={runningAgentsCount}
+        waitingAgentsCount={waitingAgentsCount}
         onNavigate={state.setSection}
         onOpenAccounts={() => openSettingsForActiveHost('accounts')}
         onRefresh={() => void state.refreshAll()}

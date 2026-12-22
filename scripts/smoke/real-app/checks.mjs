@@ -24,16 +24,19 @@ async function checkHome({ page, timeoutMs, settleMs }) {
   return pending ? fail(pending) : pass('Home rendered')
 }
 
+// One rule with the app: an agent that waits for a person is not live, in the engine's count or as a session.
 function readAgentCounts(agentsView) {
   const firstNumber = (node) => Number(node?.textContent.match(/\d+/)?.[0] ?? Number.NaN)
-  const badge = document.querySelector('[data-testid="quibo-nav-agents"]')
+  const badge = document.querySelector('[data-testid="quibo-sidebar-agents-running"]')
   const statusBar = document.querySelector('[data-quibo-status-bar]')
   const tile = document.querySelector('[data-testid^="quibo-org-tile-"][aria-current="true"]')
   return {
     orgId: tile?.dataset.testid.replace('quibo-org-tile-', '') ?? null,
-    openSessions: [...document.querySelectorAll(`${agentsView} button > span:first-child`)].filter(
-      (node) => node.textContent === '✳'
-    ).length,
+    openSessions: [
+      ...document.querySelectorAll(
+        `${agentsView} button:not([data-agent-waiting]) > span:first-child`
+      )
+    ].filter((node) => node.textContent === '✳').length,
     shown: {
       'Home workers': firstNumber(document.querySelector('[data-testid="machine-health-workers"]')),
       'sidebar workers': firstNumber(

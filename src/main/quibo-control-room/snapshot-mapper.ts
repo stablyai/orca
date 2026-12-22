@@ -7,6 +7,7 @@ import type {
   QuiboOrgSummary,
   QuiboProjectSummary
 } from '../../shared/quibo/control-room-types'
+import { countEngineAgents } from '../../shared/quibo/waiting-agents'
 import type {
   RawEngineApproval,
   RawEngineClaim,
@@ -130,7 +131,7 @@ export function mapOnlineSnapshot(input: {
 
   const needsHumanCount = tickets.filter((t) => NEEDS_HUMAN_STATUSES.has(t.status)).length
   const openTasksCount = tickets.filter((t) => !DONE_STATUSES.has(t.status)).length
-  const runningTicketsCount = tickets.filter((t) => t.status === 'running').length
+  const agents = countEngineAgents(tickets, claims)
 
   const summary: QuiboOrgSummary = {
     id: input.org.id,
@@ -141,7 +142,8 @@ export function mapOnlineSnapshot(input: {
     needsYouCount: Math.max(approvals.length, needsHumanCount),
     needsYouMarker: needsYouMarker(input.rawTickets, input.rawApprovals),
     openTasksCount,
-    runningAgentsCount: Math.max(claims.length, runningTicketsCount),
+    runningAgentsCount: agents.running,
+    waitingAgentsCount: agents.waiting,
     error: null
   }
 

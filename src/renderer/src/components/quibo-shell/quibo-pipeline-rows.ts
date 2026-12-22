@@ -1,9 +1,11 @@
 import { engineTicketSlug } from '../../../../packages/quibo/src/workers/worker-list'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
 import type {
+  QuiboAgentClaim,
   QuiboOrgSnapshot,
   QuiboTicketFacts
 } from '../../../../shared/quibo/control-room-types'
+import { waitsForPerson } from '../../../../shared/quibo/waiting-agents'
 import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { checkedHttpsUrl } from './quibo-https-url'
@@ -32,6 +34,8 @@ export type QuiboPipelineRow = PipelineEntry & {
   key: string
   computerName: string | null
   cancelled: boolean
+  /** Its agent holds the ticket and waits for a person. */
+  waiting: boolean
   /** Where the ticket's known agents ran; empty when none is known. */
   places: readonly ('local' | 'cloud')[]
   prState: 'open' | 'draft' | 'closed' | 'merged' | null
@@ -109,8 +113,10 @@ function sourceCardId(title: string): string | null {
   return id && !/^T-\d+$/.test(id) ? id : null
 }
 
-function claimPlace(snapshot: QuiboOrgSnapshot | null, ticketId: string): 'local' | 'cloud' | null {
-  const claim = snapshot?.claims.find((entry) => entry.ticketId === ticketId)
+function claimPlace(
+  snapshot: QuiboOrgSnapshot | null,
+  claim: QuiboAgentClaim | undefined
+): 'local' | 'cloud' | null {
   const kind = claim && snapshot?.machines.find(({ id }) => id === claim.machineId)?.kind
   return kind ? (kind === 'cloud' ? 'cloud' : 'local') : null
 }
@@ -193,7 +199,9 @@ function buildRow(
     return null
   }
 
-  const claimed = claimPlace(snapshotOf(ticket), ticket.id)
+  const snapshot = snapshotOf(ticket)
+  const claim = snapshot?.claims.find(({ ticketId }) => ticketId === ticket.id)
+  const claimed = claimPlace(snapshot, claim)
   const places = (['local', 'cloud'] as const).filter((place) =>
     place === 'local'
       ? claimed === 'local' || workspace !== null
@@ -228,6 +236,7 @@ function buildRow(
     key: ticket.key,
     computerName: ticket.source?.computerName ?? null,
     cancelled: ticket.status === 'cancelled',
+    waiting: claim !== undefined && waitsForPerson(ticket.status),
     places,
     prState,
     prUrl,
