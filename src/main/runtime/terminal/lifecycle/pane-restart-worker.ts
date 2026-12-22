@@ -104,6 +104,7 @@ export function capturePaneRestartWorker(host: Host, pane: AutomaticSwitchTermin
     (!expected || (host.process(pty.ptyId) === lost && !host.resume.isHeld(expected.id)))
   return {
     eligible,
+    dispatchId: expected?.id ?? null,
     dispatched: !!expected,
     get stopStarted() {
       return !!rollback

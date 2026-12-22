@@ -85,6 +85,7 @@ export const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
 
 export async function continueLimitedTerminal(
   args: Omit<Parameters<typeof runTerminalSwitch>[0], 'hostLaunchHome' | 'onward'> & {
+    dispatchId?: string | null
     worker?: PaneRestartWorker
     onward: ActiveTerminalOnward | null
     inFlightMap: Map<AutomaticSwitchProvider, InFlightTerminalSwitch>
@@ -145,7 +146,7 @@ export async function continueLimitedTerminal(
     isCurrent,
     deadline
   })
-  if (!switched.ok || !isCurrent()) {
+  if (!switched.ok || !isCurrent() || args.worker?.dispatchId !== args.dispatchId) {
     return UNMOVED
   }
   const denied = prediction || onward?.cause === 'quota'

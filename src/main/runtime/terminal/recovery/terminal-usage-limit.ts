@@ -135,7 +135,13 @@ export class TerminalUsageLimit {
         this.settledOutcomeKeys,
         change.paneKey,
         eligibleRow,
-        (entry) => this.handle(eligibleRow, adapter, failure, onward, isRestored, entry, warmRetry),
+        async (next) => {
+          next.dispatchId =
+            entry?.unhydrated && entry.stateStartedAt === next.stateStartedAt
+              ? entry.dispatchId
+              : this.deps.paneMover().paneRestartDispatchId?.(change.paneKey)
+          return this.handle(eligibleRow, adapter, failure, onward, isRestored, next, warmRetry)
+        },
         true
       )
     }
@@ -226,6 +232,7 @@ export class TerminalUsageLimit {
       this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
     return continueLimitedTerminal({
+      dispatchId: entry.dispatchId,
       worker: worker ?? capture?.(pane),
       inFlightMap: this.inFlightSwitchByProvider,
       pendingOnwardByPane: this.pendingOnwardByPane,

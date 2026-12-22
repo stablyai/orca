@@ -86,10 +86,37 @@ export const makeMockRuntime = (
     ...overrides
   }) as unknown as AutomaticTerminalRuntime
 
+export const restartCases = [
+  ['stop', 'untouched'],
+  ['missing session', 'untouched'],
+  ['reassignment', 'untouched'],
+  ['failed create', 'failed'],
+  ['success', 'continued'],
+  ['codex', 'continued'],
+  ['deadline before stop', 'untouched'],
+  ['deadline during stop', 'continued'],
+  ['deadline after stop', 'continued'],
+  ['deadline during spawn', 'continued'],
+  ['deadline awaiting bind', 'continued'],
+  ['failed stop after exit', 'failed'],
+  ['settled during switch', 'untouched'],
+  ['reassigned while warming', 'untouched'],
+  ['settled', 'untouched', 'hidden'],
+  ['reassigned', 'untouched', 'hidden'],
+  ['settled', 'untouched', 'reattach'],
+  ['reassigned', 'untouched', 'reattach'],
+  ['settled', 'untouched', 'late'],
+  ['reassigned', 'untouched', 'late'],
+  ['reused id', 'failed'],
+  ['account changed during spawn', 'failed']
+] as const
+
 export function observeTerminalLimit(
   adapter: AutomaticSwitchAdapter,
   mover: AutomaticPaneMover,
-  paneKey: string
+  paneKey: string,
+  timing: 'hidden' | 'late' | 'reattach' | undefined,
+  changeAssignment: () => void
 ) {
   const row = makeRow({ paneKey, agentType: adapter.provider })
   const trigger = new TerminalUsageLimit({
@@ -105,6 +132,31 @@ export function observeTerminalLimit(
     readCooldowns: () => undefined,
     now: Date.now
   })
-  trigger.observe(movedToDone({ paneKey: row.paneKey }))
-  return trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)
+  const terminal = adapter.terminal!
+  const paneForKey = terminal.paneForKey!
+  let hidden = timing === 'hidden' || timing === 'reattach'
+  terminal.paneForKey = (key) => (hidden ? null : paneForKey(key))
+  if (timing === 'reattach') {
+    trigger.reconcileHydratedPane(paneKey)
+    void trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)!.then(() => {
+      changeAssignment()
+      hidden = false
+      trigger.reconcileHydratedPane(paneKey)
+    })
+  } else {
+    if (timing) {
+      const warm = Promise.withResolvers<boolean>()
+      terminal.warm = () => warm.promise
+      setTimeout(
+        () => {
+          changeAssignment()
+          hidden = false
+          warm.resolve(true)
+        },
+        timing === 'late' ? 91_000 : 1
+      )
+    }
+    trigger.observe(movedToDone({ paneKey }))
+  }
+  return () => trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)
 }

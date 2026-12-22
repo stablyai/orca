@@ -1,5 +1,9 @@
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
-import { observeTerminalLimit, NOW } from '../recovery/terminal-usage-limit.test-fixture'
+import {
+  observeTerminalLimit,
+  NOW,
+  restartCases
+} from '../recovery/terminal-usage-limit.test-fixture'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import type { OwnedMobileTerminalCreateOptions } from '../launch/mobile-terminal-create'
@@ -639,24 +643,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
     }
   })
 
-  it.each([
-    ['stop', 'untouched'],
-    ['missing session', 'untouched'],
-    ['reassignment', 'untouched'],
-    ['failed create', 'failed'],
-    ['success', 'continued'],
-    ['codex', 'continued'],
-    ['deadline before stop', 'untouched'],
-    ['deadline during stop', 'continued'],
-    ['deadline after stop', 'continued'],
-    ['deadline during spawn', 'continued'],
-    ['deadline awaiting bind', 'continued'],
-    ['failed stop after exit', 'failed'],
-    ['settled during switch', 'untouched'],
-    ['reassigned while warming', 'untouched'],
-    ['reused id', 'failed'],
-    ['account changed during spawn', 'failed']
-  ] as const)('quota restart with %s leaves the worker %s', async (scenario, expected) => {
+  it.each(restartCases)('quota restart %s → %s %s', async (...[scenario, expected, timing]) => {
     const db = new OrchestrationDb(':memory:')
     try {
       vi.useFakeTimers({ now: NOW })
@@ -785,6 +772,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         session: { key: 'session_id', id: SESSION_ID }
       } as const
       const mover = new AutomaticPaneMover({
+        paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
         capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
         isSwitchingEnabled: () => true,
         continuesAfterUsageLimit: () => true,
@@ -822,9 +810,14 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
           return { ...cuts[0], movedTo: 'B' }
         }
       }
-      const outcome = observeTerminalLimit(adapter, mover, PANE_KEY)
+      const outcome = observeTerminalLimit(adapter, mover, PANE_KEY, timing, () => {
+        db.completeDispatch(dispatchId)
+        if (scenario === 'reassigned') {
+          seedReadyWorker(db)
+        }
+      })
       await vi.advanceTimersByTimeAsync(92_000)
-      const result = await outcome
+      const result = await outcome()
       expect(runtime.restartResume.isHeld(dispatchId)).toBe(false)
       expect(account).not.toBe('a')
       if (expected === 'continued') {

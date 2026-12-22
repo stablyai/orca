@@ -12,6 +12,7 @@ import type { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pan
 import { AutomaticPaneHolderStore } from './automatic-pane-holders'
 
 export type AutomaticPaneMoveDeps = {
+  paneRestartDispatchId?: (paneKey: string) => string | null | undefined
   capturePaneRestartWorker?: OrcaRuntimeWithRestartAgentPaneInPlace['capturePaneRestartWorker']
   isSwitchingEnabled: () => boolean
   continuesAfterUsageLimit?: () => boolean
@@ -46,6 +47,10 @@ export class AutomaticPaneMover {
   private readonly holders = new AutomaticPaneHolderStore()
 
   constructor(private readonly deps: AutomaticPaneMoveDeps) {}
+
+  get paneRestartDispatchId() {
+    return this.deps.paneRestartDispatchId
+  }
 
   get capturePaneRestartWorker() {
     return this.deps.capturePaneRestartWorker
