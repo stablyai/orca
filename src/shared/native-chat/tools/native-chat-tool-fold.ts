@@ -7,6 +7,7 @@ import {
   type NativeChatBlock,
   type NativeChatMessage
 } from '../native-chat-types'
+import { isAskWrittenInProse } from '../input/questions/native-chat-ask-row'
 import { isKnownHarnessInjectedUserTurnText } from '../../agent-session/journal/harness-injected-user-turns'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
 import { isTaskListProviderFrame } from '../input/task-lists/native-chat-task-list-frames'
@@ -195,5 +196,8 @@ export function splitNativeChatBlocks(blocks: readonly NativeChatBlock[]): {
       }
     }
   }
-  return { prose, tools }
+  return {
+    prose,
+    tools: prose.length > 0 ? tools.filter((block) => !isAskWrittenInProse(block, prose)) : tools
+  }
 }
