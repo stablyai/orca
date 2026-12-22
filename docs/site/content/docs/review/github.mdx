@@ -39,12 +39,12 @@ Bitbucket Cloud connects in-app from the same pane — **Connect** with **Email 
 - The **Files** tab of a GitLab merge request uses the same Monaco diff viewer as GitHub pull requests: line numbers, syntax colors, changed words, a file tree, and split or unified layout. Add an inline comment on any added or unchanged line GitLab shows in the diff.
 
 <Callout title="GitLab versions">
-  Orca reads each file at the merge request's `diff_refs` commits with GitLab's raw file endpoint
-  (`GET /projects/:id/repository/files/:file_path/raw`). This is confirmed on GitLab 19.6. GitLab
-  before 15.7 has no merge request `diffs` endpoint, so Orca lists files through the older `changes`
-  endpoint and still opens them in the viewer. When a merge request has no `diff_refs` yet (GitLab
-  fills them in after creation), or a file cannot be read, that file shows its patch as colored rows
-  instead. Orca reads every changed file in full, up to its normal size limit.
+  Orca reads each file at the merge request's `diff_refs` commits through GitLab's raw file endpoint
+  (`GET /projects/:id/repository/files/:file_path/raw`). GitLab before 15.7 has no merge request
+  `diffs` endpoint, so Orca lists files through the older `changes` endpoint and still opens them in
+  the viewer. Orca reads every changed file in full, up to its normal size limit. GitLab fills in
+  `diff_refs` shortly after it creates a merge request. Until then, every file shows its patch as
+  colored rows. A file Orca cannot read shows the same rows with a Retry button.
 </Callout>
 
 ### Auto-merge
