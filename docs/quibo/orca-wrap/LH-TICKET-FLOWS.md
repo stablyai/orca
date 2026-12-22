@@ -121,5 +121,19 @@ Personal workflows and tickets already in progress must behave as before in each
 
 1. The owner's OK.
 2. The LH engine backed up and updated, then the definitions applied, with `run-agents` still off.
-3. One invented canary ticket, limited so that the engine cannot pick up any other. The current factory must not pick up the canary.
-4. A decision on `lessons.md`.
+3. A second computer that can approve, registered and tried **before** `run-agents` goes on (see below).
+4. One invented canary ticket, limited so that the engine cannot pick up any other. The current factory must not pick up the canary.
+5. A decision on `lessons.md`.
+
+### Approving once `run-agents` is on
+
+A computer that runs agents no longer speaks for a person, because its agents can read its token. The app on the Mac mini uses the mini's own token, so once `run-agents` is on there:
+
+| Where                      | Can the owner pass a gate?                                                     |
+| -------------------------- | ------------------------------------------------------------------------------ |
+| App or CLI on the mini     | No. The app hides Approve and Reject, and the engine refuses the decision      |
+| App or CLI on the MacBook  | Yes, with its own LH token and `run-agents` off there                          |
+| GitHub, for a pull request | Yes, at `merge`: the engine sees the merge. Other gates still need the MacBook |
+| Slack                      | Not yet. The handler exists, but nothing starts it                             |
+
+The LH engine knows only the mini (checked 22 Dec), so register the MacBook first. Afterwards the mini can neither add a computer nor turn its own `run-agents` off. Issue the token straight onto the MacBook: a copy left on the mini could be read by its agents.
