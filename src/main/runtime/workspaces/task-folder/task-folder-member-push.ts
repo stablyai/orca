@@ -69,7 +69,7 @@ async function matchesConfiguredUpstream(
   sourceRef: string,
   remote: string,
   branch: string,
-  name: string
+  { upstreamName: name, upstreamOid }: GitPushLease
 ): Promise<boolean> {
   const destination = `${remote}/${branch}`
   const disambiguated = name === `remotes/${destination}`
@@ -77,19 +77,46 @@ async function matchesConfiguredUpstream(
     return false
   }
   // The same short name can refer to a different remote when pushRemote contains a slash.
-  const [tracking, remotes] = await Promise.all([
+  const tracking = await runTaskFolderGit(cwd, [
+    'for-each-ref',
+    '--format=%(refname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)%00%(upstream:short)',
+    sourceRef
+  ])
+  const trackingRef = `refs/remotes/${destination}`
+  const branchRef = `refs/heads/${branch}`
+  if (tracking === [sourceRef, remote, branchRef, trackingRef, name].join('\0')) {
+    if (!disambiguated) {
+      return true
+    }
+    const remotes = await runTaskFolderGit(cwd, ['remote'])
+    return !remotes.split(/\r?\n/).some((candidate) => name.startsWith(`${candidate}/`))
+  }
+
+  // Status can synthesize origin/<branch> even before a local branch has an upstream.
+  if (
+    disambiguated ||
+    remote !== 'origin' ||
+    sourceRef !== branchRef ||
+    tracking !== [sourceRef, '', '', '', ''].join('\0')
+  ) {
+    return false
+  }
+  const [remotes, ref, keys] = await Promise.all([
+    runTaskFolderGit(cwd, ['remote']),
     runTaskFolderGit(cwd, [
       'for-each-ref',
-      '--format=%(refname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)%00%(upstream:short)',
-      sourceRef
+      '--format=%(refname)%00%(refname:short)%00%(objectname)',
+      trackingRef
     ]),
-    disambiguated ? runTaskFolderGit(cwd, ['remote']) : ''
+    runTaskFolderGit(cwd, ['config', '--null', '--list', '--name-only'])
   ])
+  const config = new Set(keys.split('\0'))
   return (
-    tracking ===
-      [sourceRef, remote, `refs/heads/${branch}`, `refs/remotes/${destination}`, name].join('\0') &&
-    (!disambiguated ||
-      !remotes.split(/\r?\n/).some((candidate) => name.startsWith(`${candidate}/`)))
+    remotes === 'origin' &&
+    ref === [trackingRef, name, upstreamOid].join('\0') &&
+    !config.has(`branch.${branch}.remote`) &&
+    !config.has(`branch.${branch}.merge`) &&
+    !config.has(`branch.${branch}.pushremote`)
   )
 }
 
@@ -176,10 +203,14 @@ export async function pushFoundCompanionMember(
             sourceRef,
             effectiveRemote,
             destinationBranch,
-            upstreamName
+            forceWithLease
           )))
     ) {
-      throw new Error('The push destination changed. Refresh and review the remote branch.')
+      throw new Error(
+        pushTarget
+          ? 'The push destination changed. Refresh and review the remote branch.'
+          : 'Could not verify the push destination. Set the branch upstream or choose an explicit destination, then refresh and review.'
+      )
     }
     pushFlags.push(`--force-with-lease=refs/heads/${destinationBranch}:${upstreamOid}`)
   } else if (forceWithLease && !pushFlags.some((flag) => flag.startsWith('--force-with-lease'))) {
