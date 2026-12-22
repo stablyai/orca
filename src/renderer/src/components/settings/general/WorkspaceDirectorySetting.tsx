@@ -242,7 +242,7 @@ function LocalWorkspaceDirectorySetting({
               }
             }}
             adornment={hasOverride ? 'trailing' : 'none'}
-            className="text-xs"
+            density="smallNarrow"
           />
           {hasOverride && <FieldResetButton onReset={resetOverride} />}
         </div>

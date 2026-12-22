@@ -1,7 +1,6 @@
 import { useId, useState } from 'react'
 import { BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS } from '../../../../../shared/speech/dictation/dictation-cleanup'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
 import { FieldResetButton } from '../../ui/field-reset-button'
 import { Label } from '../../ui/label'
@@ -68,7 +67,7 @@ export function VoiceCleanupInstructionsSetting({
           id={fieldId}
           value={draft}
           rows={4}
-          className={cn(draftChanged && 'pr-10')}
+          adornment={draftChanged ? 'trailing' : 'none'}
           onChange={(event) => setDraft(event.target.value)}
         />
         {draftChanged ? (
