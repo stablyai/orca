@@ -1,3 +1,4 @@
+import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
 import {
   readObservedFileSync as readFileSync,
   observedExistsSync as existsSync,
@@ -44,6 +45,8 @@ export function writeManagedScript(
     }
     renameOverLockedTarget(tmpPath, scriptPath, options.moveLockedTargetAside === true)
     observeFilePublication(scriptPath, content)
+  } catch (error) {
+    rethrowFileWriteError(error, scriptPath)
   } finally {
     if (existsSync(tmpPath)) {
       try {

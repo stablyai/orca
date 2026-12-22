@@ -49,9 +49,10 @@ export async function removeCodexHooksExclusively(
   // Rebuild leaves runtime hooks untouched when system hooks are unreadable, so strip them here too.
   const stripped = stripCodexManagedHookEffects(runtimeHomePath, codexHashes)
   // A malformed runtime file must not strand real-home or legacy hooks after disabling.
-  await removeRealHomeCodexHookForOptOut(codexHashes)
+  const cleanup = await removeRealHomeCodexHookForOptOut(codexHashes)
   await cleanupLegacyManagedHookRepresentations()
-  return stripped.kind === 'status' ? stripped.status : getStatus()
+  const status = stripped.kind === 'status' ? stripped.status : getStatus()
+  return typeof cleanup === 'string' ? status : cleanup
 }
 
 export async function removeCodexAccountHooks(

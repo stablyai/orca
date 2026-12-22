@@ -53,6 +53,7 @@ export type AgentHookInstallStatus = {
   hasManagedEntries?: boolean
   detail: string | null
   skipReason?: AgentHookInstallSkipReason
+  errorCode?: string
   failureKind?: AgentHookInstallFailureKind
 }
 

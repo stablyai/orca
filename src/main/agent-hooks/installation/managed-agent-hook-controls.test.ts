@@ -300,7 +300,7 @@ describe('managed hook selection', () => {
     }
   )
 
-  function startAccount(home: string, getSettings: () => AgentHookConsentGlobalSettings) {
+  function startAccount(home: string | null, getSettings: () => AgentHookConsentGlobalSettings) {
     vi.spyOn(hashes, 'resolveCodexHookAnswer').mockResolvedValue(hashes.CODEX_ANSWER_AWAITED)
     vi.spyOn(hashes, 'resolveCodexHookAnswerForLaunch').mockResolvedValue(
       hashes.CODEX_ANSWER_AWAITED
@@ -316,11 +316,68 @@ describe('managed hook selection', () => {
       isPackaged: false,
       installManagedHooks: false,
       isQuitting: () => false,
-      resolveCodexAccountHomes: () => [home],
+      resolveCodexAccountHomes: () => (home ? [home] : []),
       resolveCodexLaunchHome: () => home
     })
     return reconciliation.settledForTesting()
   }
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'reports the failed Codex destination only until the next successful edit',
+    async () => {
+      const home = join(testHome, '.codex')
+      mkdirSync(home)
+      let settings = admitted
+      createFakeBin(join(testHome, 'bin'), 'codex')
+      await startAccount(null, () => settings)
+      settings = allSelected
+      const denied = {
+        state: 'error',
+        errorCode: 'EACCES',
+        detail: expect.stringContaining('EACCES')
+      }
+      try {
+        chmodSync(home, 0o555)
+        expect(await codexHookService.reconcileHooks()).toMatchObject({
+          ...denied,
+          configPath: join(home, 'config.toml')
+        })
+        chmodSync(home, 0o755)
+        expect((await codexHookService.reconcileHooks()).state).toBe('installed')
+        chmodSync(home, 0o555)
+        expect(await codexHookService.remove()).toMatchObject({
+          ...denied,
+          configPath: join(home, 'hooks.json')
+        })
+        chmodSync(home, 0o755)
+        expect((await codexHookService.remove()).state).toBe('not_installed')
+      } finally {
+        chmodSync(home, 0o755)
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'returns a managed account write failure only for the repair that ran',
+    async () => {
+      const { runtimeHomePath } = codexHomes()
+      let settings = admitted
+      await startAccount(runtimeHomePath, () => settings)
+      settings = allSelected
+      try {
+        chmodSync(runtimeHomePath, 0o555)
+        expect(await codexHookService.reconcileHooks()).toMatchObject({
+          state: 'error',
+          errorCode: 'EACCES',
+          configPath: join(runtimeHomePath, 'config.toml')
+        })
+        settings = admitted
+        expect((await codexHookService.reconcileHooks()).state).toBe('not_installed')
+      } finally {
+        chmodSync(runtimeHomePath, 0o755)
+      }
+    }
+  )
 
   it('removes managed hooks from a separate account on explicit off, preserving user hooks', async () => {
     const { runtimeHomePath, runtimeHooks, systemHooks } = codexHomes()
