@@ -266,7 +266,12 @@ export function profileAccounts(data = getProfileUserDataPath()) {
     return { state: dir ? await withCredentialLock(dir, run) : await run(), changed }
   }
   const rebuildPointer = () => repairs.run(file, () => read().then(() => tx(async (s) => s)))
-  const index = { locked, load, publish, root, ptr }
+  const saveUsage = (update: (s: ProfileAccounts) => ProfileAccounts['accounts'] | undefined) =>
+    tx(async (s) => {
+      const accounts = update(s)
+      return accounts ? metadata.parse({ ...s, accounts }) : s
+    }, true)
+  const index = { locked, load, publish, root, ptr, saveUsage }
   return { fill, read, renew, login, edit, select, signedOut, ledgerAt, rebuildPointer, ...index }
 }
 export function profileAccountState(state: ProfileAccounts): AntigravityAccountState {

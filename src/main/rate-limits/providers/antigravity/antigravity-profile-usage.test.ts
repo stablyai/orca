@@ -64,6 +64,11 @@ it('requires silent usage and keeps refreshed credentials in the private profile
   expect((await inactive(account, runner)).kind).toBe('ok')
   const input = toInactiveAntigravityRecordInput(account, result)!
   await recorder.recordInactiveReadings!(host, [input])
+  const saved = JSON.parse(await readFile(join(root, '.accounts.json'), 'utf8'))
+  expect(saved.revision).toBe('inactive')
+  expect(storedAntigravityReading(saved.accounts[0], host, 'darwin')?.updatedAt).toBe(
+    input.limits!.updatedAt
+  )
   expect((await candidates()).accounts[0]?.storedReading?.status).toBe('ok')
   await expect(access(join(data, 'antigravity-accounts'))).rejects.toMatchObject({ code: 'ENOENT' })
   await writeFile(token('a1'), credential('a1', 2))

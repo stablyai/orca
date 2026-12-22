@@ -99,7 +99,12 @@ it('accepts stderr ACP help in a disposable private home and invalidates on same
     supportsUnified: false
   })
   version = '1.5.30'
-  expect(await probe()).toEqual(result)
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 120_000)
+  try {
+    expect(await probe()).toEqual(result)
+  } finally {
+    clock.mockRestore()
+  }
   const next = join(dir, 'replacement')
   await writeBinary(next)
   await rename(next, command)
