@@ -99,7 +99,7 @@ it('reconciles stale workspace, anchor and launch setup before accepting a moved
     baseBranch: null,
     reuseSession: true,
     dtstart: 2,
-    launchSetupPatch: { copy: { surface: 'chat' } }
+    launchSetupPatch: { surface: 'chat' }
   })
   const setup = applyAutomationLaunchSetupPatch(updates, copy)
   const reconciled = automationWithLaunchSetup({
@@ -132,4 +132,42 @@ it('compares normalized branch, reuse and legacy arguments', () => {
   expect(
     movedAutomationCopyCarriesRequest(copy, { ...request, extraAgentArgs: '--model opus' })
   ).toBe(false)
+})
+
+it('preserves grace and supports legacy terminal copies and agent changes', () => {
+  const copy = makeAutomation({ missedRunGraceMinutes: 720 })
+  const request = makeRequest({
+    missedRunGraceMinutes: 60,
+    launchSetupPatch: { surface: 'terminal' }
+  })
+  expect(movedAutomationCopyCarriesRequest(copy, request)).toBe(false)
+  expect(movedAutomationCopyRequestUpdates(request, copy).missedRunGraceMinutes).toBe(60)
+  expect(movedAutomationCopyCarriesRequest({ ...copy, missedRunGraceMinutes: 60 }, request)).toBe(
+    true
+  )
+  expect(
+    movedAutomationCopyCarriesRequest(copy, {
+      ...request,
+      missedRunGraceMinutes: 720,
+      launchSetupPatch: { surface: 'chat' }
+    })
+  ).toBe(false)
+  expect(
+    movedAutomationCopyRequestUpdates({ ...request, agentId: 'codex' }, copy).launchSetupPatch
+  ).toEqual({ surface: 'terminal' })
+})
+
+it('clears legacy arguments from canonical setup when reconciling', () => {
+  const copy = makeAutomation({
+    agentId: 'claude',
+    launchSetup: { surface: 'terminal', extraAgentArgs: '--model opus' }
+  })
+  const request = makeRequest({ agentId: 'codex', launchSetupPatch: { surface: 'terminal' } })
+  const updates = movedAutomationCopyRequestUpdates(request, copy)
+  expect(updates.launchSetupPatch).toEqual({
+    surface: 'terminal',
+    arguments: { kind: 'legacy-extras', value: '' }
+  })
+  const setup = applyAutomationLaunchSetupPatch(updates, copy)
+  expect(setup.extraAgentArgs).toBeUndefined()
 })

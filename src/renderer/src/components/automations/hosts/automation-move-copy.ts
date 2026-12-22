@@ -42,12 +42,17 @@ export function movedAutomationCopyCarriesRequest(
   copy: Automation,
   requested: AutomationCreateInput
 ): boolean {
+  const setup = automationCanonicalLaunchSetup(copy)
+  const requestedSetup = requestedLaunchSetup(requested)
+  if (setup.surface === undefined && requestedSetup.surface === 'terminal') {
+    setup.surface = 'terminal'
+  }
   return (
     copy.name === (requested.name.trim() || 'Untitled automation') &&
     copy.prompt === requested.prompt &&
     prechecksMatch(copy.precheck, requested.precheck) &&
     copy.agentId === requested.agentId &&
-    sameValue(automationCanonicalLaunchSetup(copy), requestedLaunchSetup(requested)) &&
+    sameValue(setup, requestedSetup) &&
     copy.workspaceMode === requested.workspaceMode &&
     copy.workspaceId ===
       (requested.workspaceMode === 'existing' ? (requested.workspaceId ?? null) : null) &&
@@ -57,6 +62,7 @@ export function movedAutomationCopyCarriesRequest(
       (requested.workspaceMode === 'existing' && requested.reuseSession === true) &&
     canonicalAutomationSchedule(copy.rrule) === canonicalAutomationSchedule(requested.rrule) &&
     copy.dtstart === requested.dtstart &&
+    copy.missedRunGraceMinutes === (requested.missedRunGraceMinutes ?? 720) &&
     copy.enabled === (requested.enabled ?? true) &&
     copy.timezone === requested.timezone &&
     (copy.timezoneExplicit === undefined ||
@@ -70,6 +76,7 @@ export function movedAutomationCopyRequestUpdates(
   copy: Automation
 ): AutomationUpdateInput {
   const launchSetup = requestedLaunchSetup(requested)
+  const copySetup = automationCanonicalLaunchSetup(copy)
   return {
     name: requested.name,
     prompt: requested.prompt,
@@ -77,9 +84,28 @@ export function movedAutomationCopyRequestUpdates(
       ? { precheck: normalizeAutomationPrecheck(requested.precheck) }
       : {}),
     ...(copy.agentId !== requested.agentId ? { agentId: requested.agentId } : {}),
-    ...(copy.agentId !== requested.agentId ||
-    !sameValue(automationCanonicalLaunchSetup(copy), launchSetup)
-      ? { launchSetupPatch: { copy: launchSetup } }
+    ...(copy.agentId !== requested.agentId || !sameValue(copySetup, launchSetup)
+      ? {
+          launchSetupPatch:
+            launchSetup.surface !== undefined &&
+            launchSetup.launchPreferences === undefined &&
+            launchSetup.agentArgs === undefined &&
+            copySetup.launchPreferences === undefined &&
+            copySetup.agentArgs === undefined
+              ? {
+                  surface: launchSetup.surface,
+                  ...(launchSetup.extraAgentArgs !== undefined ||
+                  copySetup.extraAgentArgs !== undefined
+                    ? {
+                        arguments: {
+                          kind: 'legacy-extras' as const,
+                          value: launchSetup.extraAgentArgs ?? ''
+                        }
+                      }
+                    : {})
+                }
+              : { copy: launchSetup }
+        }
       : {}),
     workspaceMode: requested.workspaceMode,
     workspaceId: requested.workspaceMode === 'existing' ? (requested.workspaceId ?? null) : null,
@@ -91,6 +117,7 @@ export function movedAutomationCopyRequestUpdates(
     timezone: requested.timezone,
     timezoneExplicit: requested.timezoneExplicit ?? false,
     ...(copy.dtstart !== requested.dtstart ? { dtstart: requested.dtstart } : {}),
+    missedRunGraceMinutes: requested.missedRunGraceMinutes ?? 720,
     enabled: requested.enabled ?? true,
     skipScheduleSpread: requested.skipScheduleSpread ?? false
   }
