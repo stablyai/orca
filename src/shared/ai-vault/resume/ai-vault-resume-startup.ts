@@ -43,6 +43,11 @@ export type AiVaultResumeCommandSession = Pick<
     Pick<AiVaultSession, 'executionHostId' | 'executionHostPlatform' | 'resumeCommand' | 'filePath'>
   >
 
+/** `codexHome` is undefined for a source with no record, so the fork neither pins nor clears an account. */
+export type AiVaultForkCommandSession = Omit<AiVaultResumeCommandSession, 'codexHome'> & {
+  codexHome: string | null | undefined
+}
+
 export type AiVaultResumeStartup = {
   agent?: AiVaultSession['agent']
   command: string
@@ -65,8 +70,8 @@ export type AiVaultResumeHostShell = {
   liveShell: AgentStartupShell | undefined
 }
 
-type AiVaultResumeStartupArgs = {
-  session: AiVaultResumeCommandSession
+type AiVaultResumeStartupArgs<Session = AiVaultResumeCommandSession> = {
+  session: Session
   host: AiVaultResumeHostShell
   settings: AiVaultResumeLaunchSettings | null | undefined
   commandOverride?: string | null
@@ -97,7 +102,7 @@ export function getAiVaultAgentProviderSession(
 }
 
 function resumeCommandOverrides(
-  args: AiVaultResumeStartupArgs
+  args: AiVaultResumeStartupArgs<Pick<AiVaultSession, 'agent'>>
 ): NonNullable<GlobalSettings['agentCmdOverrides']> {
   return {
     ...args.settings?.agentCmdOverrides,
@@ -220,7 +225,7 @@ export function buildAiVaultLocalResumeStartup(
 
 /** Return null without fork support: plain resume would create a second writer on the chat's conversation. Omit providerSession because the copy owns a new ID and cold restore must not resume the source. */
 export function buildAiVaultForkStartup(
-  args: AiVaultResumeStartupArgs
+  args: AiVaultResumeStartupArgs<AiVaultForkCommandSession>
 ): AiVaultResumeStartup | null {
   const { session, settings } = args
   const { platform, codexHome, liveShell } = args.host
