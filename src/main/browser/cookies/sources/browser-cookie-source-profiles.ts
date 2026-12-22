@@ -5,7 +5,11 @@ import {
   discoverFirefoxProfilesWithFs,
   type DiscoveredFirefoxProfile
 } from './firefox-profile-discovery'
-import { firefoxInstallLocations } from './firefox-profiles-ini'
+import {
+  firefoxDisplayLabel,
+  firefoxInstallLocations,
+  firefoxLabelKey
+} from './firefox-profiles-ini'
 import { resolveLinuxBrowserRoot } from './linux-browser-root'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
 
@@ -257,17 +261,22 @@ export type FirefoxProfileFolder = DiscoveredFirefoxProfile
 
 export function firefoxImportProfiles(rows: { profile: BrowserProfile }[]): BrowserProfile[] {
   const counts = new Map<string, number>()
-  for (const { profile } of rows) {
-    counts.set(profile.name, (counts.get(profile.name) ?? 0) + 1)
+  const labels = rows.map(({ profile }) => firefoxDisplayLabel(profile.name))
+  const keys = labels.map(firefoxLabelKey)
+  for (const key of keys) {
+    counts.set(key, (counts.get(key) ?? 0) + 1)
   }
-  const profiles = rows.map(({ profile: { name, directory } }) => ({
-    name: counts.get(name) === 1 ? name : `${directory} · ${name}`,
+  const profiles = rows.map(({ profile: { directory } }, i) => ({
+    name:
+      keys[i] && counts.get(keys[i]) === 1
+        ? labels[i]
+        : `${firefoxDisplayLabel(directory)} · ${labels[i]}`,
     directory
   }))
   // A registered name can itself equal a generated label.
-  if (new Set(profiles.map(({ name }) => name)).size !== profiles.length) {
+  if (new Set(profiles.map(({ name }) => firefoxLabelKey(name))).size !== profiles.length) {
     profiles.forEach((profile, i) => {
-      profile.name = `${i + 1}. ${profile.directory} · ${rows[i].profile.name}`
+      profile.name = `${i + 1}. ${firefoxDisplayLabel(profile.directory)} · ${labels[i]}`
     })
   }
   return profiles

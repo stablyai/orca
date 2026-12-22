@@ -108,6 +108,18 @@ function resolveFirefoxProfilePath(
   return resolved
 }
 
+export function firefoxLabelKey(name: string): string {
+  return name
+    .replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}\u2800]/gu, '')
+    .normalize('NFKC')
+    .replace(/\s+/gu, ' ')
+    .trim()
+}
+
+export function firefoxDisplayLabel(value: string): string {
+  return value.replace(/[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/gu, '�')
+}
+
 export function parseFirefoxProfilesIni(
   text: string,
   iniDir: string,
@@ -166,7 +178,11 @@ export function parseFirefoxProfilesIni(
       } else if (key === 'name') {
         // Registered names also reach approval prompts and terminal output.
         currentProfile.name =
-          value.length <= MAX_PROFILE_NAME_LENGTH && !/\p{Cc}/u.test(value) ? value : undefined
+          value.length <= MAX_PROFILE_NAME_LENGTH &&
+          firefoxDisplayLabel(value) === value &&
+          firefoxLabelKey(value)
+            ? value
+            : undefined
       } else if (key === 'default') {
         currentProfile.isDefault = value === '1'
       }
