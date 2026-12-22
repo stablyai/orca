@@ -71,6 +71,7 @@ function publishRepoReadoptions(repoReadoptions: SshRepoReadoption[]): SshRepoRe
 function omitRendererSshTargetGeneration<
   T extends {
     generation?: unknown
+    pendingWorkspaceCleanup?: unknown
     orcadProvisioning?: unknown
     orcadFence?: unknown
     managedServerUnavailable?: unknown
@@ -85,6 +86,7 @@ function omitRendererSshTargetGeneration<
 ): Omit<
   T,
   | 'generation'
+  | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
   | 'orcadFence'
   | 'managedServerUnavailable'
@@ -96,6 +98,7 @@ function omitRendererSshTargetGeneration<
 > {
   const {
     generation: _generation,
+    pendingWorkspaceCleanup: _pendingWorkspaceCleanup,
     orcadProvisioning: _orcadProvisioning,
     orcadFence: _orcadFence,
     managedServerUnavailable: _managedServerUnavailable,
@@ -208,7 +211,7 @@ async function removeTargetWithCleanup(
     // A deploy queued ahead can claim a host that is direct right now.
     const failedIds = await removeRegisteredSshTarget(id, async () => {
       await assertNotManagedServerHost(id)
-      if (selection) {
+      if (selection || getSshTargetRegistryStore()?.getTarget(id)?.pendingWorkspaceCleanup) {
         projects = prepareSshProjectRemoval(id, selection)
         await projects.remove()
       }
@@ -217,7 +220,7 @@ async function removeTargetWithCleanup(
     requestDesktopBrowserBridgeReconcile()
     return { failedIds }
   } catch (error) {
-    if (!projects) {
+    if (!projects || !selection) {
       throw error
     }
     // A target error cannot undo saved project deletions. The window must still retire their tabs.

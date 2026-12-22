@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { setImmediate as yieldToHost } from 'node:timers/promises'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { getRepoIdFromWorktreeId, getRepoMainWorktreeId } from '../../../shared/worktree/id'
+import {
+  getRepoIdFromWorktreeId,
+  getRepoMainWorktreeId,
+  splitWorktreeId
+} from '../../../shared/worktree/id'
 import {
   beginWorkspaceCleanupRemovalSnapshotPruneBatch,
   finishWorkspaceCleanupRemovalSnapshotPruneBatch
@@ -18,8 +22,9 @@ export type ConfirmedSshProjects = { projectIds: string[]; worktreeIds: string[]
 // Called inside the SSH target lifecycle. Retire confirmed workspaces only once their project is gone.
 export function prepareSshProjectRemoval(
   targetId: string,
-  { projectIds, worktreeIds }: ConfirmedSshProjects
+  selection?: ConfirmedSshProjects
 ): { remaining: () => string[]; remove: () => Promise<void> } {
+  const { projectIds, worktreeIds } = selection ?? { projectIds: [], worktreeIds: [] }
   const store = persistedStore
   const runtime = currentRuntime
   const target = store?.getSshTarget(targetId)
@@ -34,7 +39,27 @@ export function prepareSshProjectRemoval(
     throw new Error('Invalid SSH project selection')
   }
   const hostId = toSshExecutionHostId(targetId)
-  const owned = () => store.getRepos().filter((repo) => getRepoExecutionHostId(repo) === hostId)
+  const owned = () =>
+    selection ? store.getRepos().filter((repo) => getRepoExecutionHostId(repo) === hostId) : []
+  let generation = target.generation
+  let pending = target.pendingWorkspaceCleanup
+  const isCurrentRegistration = () => {
+    const live = store.getSshTarget(targetId)
+    return (
+      live !== undefined &&
+      live.generation === generation &&
+      live.pendingWorkspaceCleanup === pending
+    )
+  }
+  const savePending = async (ids: string[]) => {
+    if (!isCurrentRegistration()) {
+      throw new Error('SSH target unavailable')
+    }
+    generation ??= store.allocateSshTargetGeneration()
+    pending = ids.length ? { generation, worktreeIds: ids } : undefined
+    store.updateSshTarget(targetId, { generation, pendingWorkspaceCleanup: pending })
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+  }
   const remove = async () => {
     const projects = owned()
     const confirmed = new Set(projectIds)
@@ -42,10 +67,24 @@ export function prepareSshProjectRemoval(
     if (projects.some((repo) => !confirmed.has(repo.id))) {
       return
     }
-    const selected = new Set(worktreeIds)
+    const selected = new Set(worktreeIds.filter((id) => confirmed.has(getRepoIdFromWorktreeId(id))))
+    if (pending && pending.generation === generation && Array.isArray(pending.worktreeIds)) {
+      for (const id of pending.worktreeIds) {
+        const repoId = typeof id === 'string' && splitWorktreeId(id)?.repoId
+        if (repoId && !store.getRepoForHost(repoId, hostId)) {
+          selected.add(id)
+        }
+      }
+    }
     for (const repo of projects) {
       selected.add(getRepoMainWorktreeId(repo))
     }
+    if (!selected.size) {
+      return
+    }
+    // After a restart the dialog can only list surviving roots. Save its scope before deleting any.
+    await savePending([...selected])
+    const failed: string[] = []
     const byProject = Map.groupBy(selected, getRepoIdFromWorktreeId)
     const directory = store.getProfileStorageDirectory()
     let failure: string | undefined
@@ -65,14 +104,17 @@ export function prepareSshProjectRemoval(
           if (index > 0) {
             await yieldToHost()
           }
-          if (store.getRepoForHost(repoId, hostId)) {
+          if (!isCurrentRegistration() || store.getRepoForHost(repoId, hostId)) {
             break
           }
           await runtime
             .removeWorktreeMetadataAndHistory(store, id, hostId, {
               snapshotPruneBatchId: batch.batchId
             })
-            .catch(recordFailure)
+            .catch((error) => {
+              failed.push(id)
+              recordFailure(error)
+            })
         }
       } finally {
         await finishWorkspaceCleanupRemovalSnapshotPruneBatch(directory, batch)
@@ -82,8 +124,10 @@ export function prepareSshProjectRemoval(
       await runtime
         .removeProject(repo, {
           isCurrent: () => {
-            const current = store.getRepoForHost(repo.id, hostId)
-            return current?.addedAt === repo.addedAt && current.path === repo.path
+            const live = store.getRepoForHost(repo.id, hostId)
+            return (
+              isCurrentRegistration() && live?.addedAt === repo.addedAt && live.path === repo.path
+            )
           },
           retireWorkspaces: () => retire(repo.id).catch(recordFailure)
         })
@@ -93,11 +137,12 @@ export function prepareSshProjectRemoval(
     }
     // Another caller or a partial failure can leave a confirmed root already gone.
     for (const repoId of byProject.keys()) {
-      if (confirmed.has(repoId) && !store.getRepoForHost(repoId, hostId)) {
+      if (!store.getRepoForHost(repoId, hostId)) {
         await yieldToHost()
         await retire(repoId).catch(recordFailure)
       }
     }
+    await savePending(failed)
     // Keep the saved host if any confirmed cleanup failed, even after its last project is gone.
     if (failure !== undefined) {
       throw new Error(failure)
