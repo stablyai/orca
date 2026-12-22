@@ -65,7 +65,9 @@ export function GrokAccountsSection(): React.JSX.Element {
     status?.usageSupported === false || grokUsage?.usageMetadata?.unsupportedUsage === true
   // Unified billing has monthly included usage instead of weekly credits; keep its usage row visible.
   const liveWindow = currentUsage.limits?.weekly ?? currentUsage.limits?.monthly ?? null
-  const usageWindow = liveWindow ?? currentUsage.lastReset?.window ?? null
+  // The row and its account stay for any reading; only a live window gives it a number.
+  const usageWindow =
+    liveWindow ?? currentUsage.lastReset?.window ?? grokUsage?.weekly ?? grokUsage?.monthly ?? null
   const usageIsWeekly = usageWindow !== null && usageWindow === grokUsage?.weekly
   const usageTitle = usageIsWeekly
     ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
@@ -198,9 +200,9 @@ export function GrokAccountsSection(): React.JSX.Element {
               <Badge variant="secondary" className="tabular-nums">
                 {Math.round(liveWindow.usedPercent)}%
               </Badge>
-            ) : (
+            ) : currentUsage.lastReset ? (
               <LastResetUsage label={usageTitle} window={usageWindow} now={currentUsage.now} />
-            )}
+            ) : null}
             {liveWindow?.resetDescription ? (
               <span className="text-muted-foreground">
                 {t('auto.components.settings.GrokAccountsSection.c6d1a8f4e2', 'Resets {{when}}', {
