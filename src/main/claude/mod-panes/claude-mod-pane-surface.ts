@@ -260,6 +260,10 @@ export class ClaudeModPaneSurface {
       const answer = await send(claudeModPaneRequest(operation, pressId), {
         timeoutMs: REQUEST_TIMEOUT_MS
       })
+      // The pane took the keyboard after all, so its turn goes on.
+      if (operation.action === 'focus' && operation.paneId === this.unansweredFocus?.paneId) {
+        this.unansweredFocus = null
+      }
       return readClaudeModPaneAnswer(operation.action, answer)
     } catch (error) {
       if (connection.closed || isClaudeQueryClosed(error)) {

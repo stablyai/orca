@@ -46,7 +46,7 @@ it('tells what a press asks for to the window that pressed, and to no other read
   expect(JSON.stringify([heard.other, heard.unnamed])).not.toContain('secret')
 })
 
-it('ends the turn of a pane left waiting by a failed attach, unless that pane closed first', async () => {
+it('ends the turn of a pane left waiting by a failed attach, unless that pane closed or was focused', async () => {
   vi.useFakeTimers()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const pane = { id: 'ask', title: 'Ask', plugin: 'mod' }
@@ -56,19 +56,28 @@ it('ends the turn of a pane left waiting by a failed attach, unless that pane cl
     panes,
     focus_requested_id: focus
   })
-  for (const [later, ended] of [
-    [push([pane]), 1],
-    [push([]), 0]
+  for (const [later, focuses, ended] of [
+    [push([pane]), false, 1],
+    [push([]), false, 0],
+    [push([pane]), true, 0]
   ] as const) {
     const hub = new ClaudeModPaneHub()
     const endTurn = vi.fn()
     const connection: ClaudeModPaneConnection = {
       closed: false,
-      uiRequest: () => Promise.reject(new Error('no answer'))
+      uiRequest: async ({ subtype }) => {
+        if (subtype !== 'ui_pane_focus') {
+          throw new Error('no answer')
+        }
+        return {}
+      }
     }
     hub.attach('chat', connection, [CLAUDE_UI_SURFACE_CAPABILITY])
     expect(hub.observe('chat', connection, push([pane], 'ask'), endTurn)).toBe(true)
     hub.observe('chat', connection, later)
+    if (focuses) {
+      await hub.act('chat', { action: 'focus', paneId: 'ask' })
+    }
     await vi.advanceTimersByTimeAsync(10_000)
     expect(endTurn).toHaveBeenCalledTimes(ended)
   }
