@@ -102,7 +102,7 @@ The first two are stricter than LH, so no gate is lost.
 
 - **Engine:** kinds, returns and gates are general features, in `src/packages/quibo-engine`. Nothing there names LH.
 - **Definitions:** the LH workflows and roles stay in the LH org config repo, not in this public one. The new version waits on a branch, because the engine running today rejects files with unknown fields. It is applied together with the LH engine update in step 2.
-- **Tests:** a neutral copy of the three flows, with invented names.
+- **Tests:** a neutral copy of the three flows, with invented names, runs from its definition files to done in `src/packages/quibo-engine/src/dispatcher/ticket-flows.test.ts`: real dispatcher, reconciler and database, invented GitHub and agents.
 
 ## Work
 

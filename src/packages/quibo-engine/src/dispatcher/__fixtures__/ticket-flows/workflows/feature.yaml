@@ -1,0 +1,9 @@
+name: feature
+steps:
+  - { id: spec, kind: agent, role: specer }
+  - { id: approve-spec, kind: person, gate: true, returnsTo: spec }
+  - { id: implementation, kind: agent, role: worker }
+  - { id: verification, kind: agent, role: tester, verdict: true, returnsTo: implementation }
+  - { id: review, kind: check, returnsTo: implementation }
+  - { id: merge, kind: person, gate: true, passesOn: merge }
+  - { id: deploy, kind: person, gate: true, requires: merge }

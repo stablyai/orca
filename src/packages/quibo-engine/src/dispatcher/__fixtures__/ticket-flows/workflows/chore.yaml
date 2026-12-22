@@ -1,0 +1,6 @@
+name: chore
+steps:
+  - { id: approve-brief, kind: person, gate: true }
+  - { id: implementation, kind: agent, role: worker }
+  - { id: review, kind: check, returnsTo: implementation }
+  - { id: merge, kind: person, gate: true, passesOn: merge }
