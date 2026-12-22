@@ -1,3 +1,7 @@
+import {
+  applyAutomationLaunchSetupPatch,
+  automationWithLaunchSetup
+} from '../../../../../shared/automations/launch/automation-launch-setup'
 import { expect, it } from 'vitest'
 import type { AutomationCreateInput } from '../../../../../shared/automations/automation-definition'
 import { makeAutomation } from '../automations-page-fixtures'
@@ -74,4 +78,58 @@ it('clears the named-zone flag and execution settings only where the copy differ
   expect(changed.rrule).toBe('FREQ=WEEKLY;BYDAY=MO')
   expect(changed.dtstart).toBe(2)
   expect(changed).not.toHaveProperty('agentId')
+})
+
+it('reconciles stale workspace, anchor and launch setup before accepting a moved copy', () => {
+  const copy = makeAutomation({ agentId: 'claude', surface: 'terminal', dtstart: 1 })
+  const request = makeRequest({
+    agentId: 'codex',
+    workspaceMode: 'existing',
+    workspaceId: 'workspace-2',
+    reuseSession: true,
+    dtstart: 2,
+    launchSetupPatch: { surface: 'chat' }
+  })
+  expect(movedAutomationCopyCarriesRequest(copy, request)).toBe(false)
+  const updates = movedAutomationCopyRequestUpdates(request, copy)
+  expect(updates).toMatchObject({
+    agentId: 'codex',
+    workspaceMode: 'existing',
+    workspaceId: 'workspace-2',
+    baseBranch: null,
+    reuseSession: true,
+    dtstart: 2,
+    launchSetupPatch: { copy: { surface: 'chat' } }
+  })
+  const setup = applyAutomationLaunchSetupPatch(updates, copy)
+  const reconciled = automationWithLaunchSetup({
+    ...copy,
+    ...setup,
+    dtstart: 2,
+    workspaceMode: 'existing',
+    workspaceId: 'workspace-2',
+    baseBranch: null,
+    reuseSession: true
+  })
+  expect(movedAutomationCopyCarriesRequest(reconciled, request)).toBe(true)
+  expect(movedAutomationCopyCarriesRequest(reconciled, { ...request, dtstart: 3 })).toBe(false)
+  expect(movedAutomationCopyCarriesRequest(reconciled, { ...request, workspaceId: 'other' })).toBe(
+    false
+  )
+  expect(
+    movedAutomationCopyCarriesRequest(reconciled, {
+      ...request,
+      launchSetupPatch: { surface: 'terminal' }
+    })
+  ).toBe(false)
+})
+
+it('compares normalized branch, reuse and legacy arguments', () => {
+  const request = makeRequest({ baseBranch: 'main', extraAgentArgs: '   ' })
+  const copy = makeAutomation({ baseBranch: 'main' })
+  expect(movedAutomationCopyCarriesRequest(copy, request)).toBe(true)
+  expect(movedAutomationCopyCarriesRequest(copy, { ...request, baseBranch: 'other' })).toBe(false)
+  expect(
+    movedAutomationCopyCarriesRequest(copy, { ...request, extraAgentArgs: '--model opus' })
+  ).toBe(false)
 })
