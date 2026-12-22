@@ -10,19 +10,22 @@ import type {
   WindowMoveTabsRequest,
   WindowOwnershipListResult
 } from '../../shared/window-ownership/window-ownership-contracts'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../shared/worktree/host-qualified-identity'
+import { isBrowserTabSplitDirection } from '../../shared/browser/workspaces/browser-tab-split-direction'
+import { isPaneColumnSplitDropNoOp } from '../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
+import type { GroupSide } from '../../shared/workspace-layout/workspace-layout-command-types'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { copiedTabValue } from '../tab-reference/copied-tab-reference'
+import { findTabInGroups } from '../tab-reference/tab-group-reference'
 import { resolveWindowFocusKey } from './window-commands'
 
 type TabWorkspace = { readonly hostId: ExecutionHostId; readonly workspaceKey: string }
@@ -31,10 +34,20 @@ type TabMoveTarget =
   | { readonly kind: 'new-window' }
   | { readonly kind: 'window'; readonly selector: string }
   | { readonly kind: 'back' }
+  | { readonly kind: 'split'; readonly direction: GroupSide; readonly of?: string }
 
 function readMoveTarget(flags: Map<string, string | boolean>): TabMoveTarget {
   const windowSelector = getOptionalStringFlag(flags, 'window')
+  const split = getOptionalStringFlag(flags, 'split')
+  const of = getOptionalStringFlag(flags, 'of')
+  if (split !== undefined && !isBrowserTabSplitDirection(split)) {
+    throw new RuntimeClientError('invalid_argument', '--split must be right, left, down, or up')
+  }
+  if (of !== undefined && split === undefined) {
+    throw new RuntimeClientError('invalid_argument', '--of only applies with --split.')
+  }
   const targets: TabMoveTarget[] = [
+    ...(split ? [{ kind: 'split', direction: split, of } as const] : []),
     ...(flags.get('new-window') === true ? [{ kind: 'new-window' } as const] : []),
     ...(windowSelector ? [{ kind: 'window', selector: windowSelector } as const] : []),
     ...(flags.get('back') === true ? [{ kind: 'back' } as const] : [])
@@ -42,7 +55,7 @@ function readMoveTarget(flags: Map<string, string | boolean>): TabMoveTarget {
   if (targets.length !== 1) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Pass exactly one of --new-window, --window <window> or --back.'
+      'Pass exactly one of --new-window, --window <window>, --back or --split <direction>.'
     )
   }
   return targets[0]
@@ -56,25 +69,6 @@ function workspaceOfWorktree(worktree: string): TabWorkspace {
     hostId: getExecutionHostIdFromWorktreeHostIdentity(worktree) ?? LOCAL_EXECUTION_HOST_ID,
     workspaceKey: getWorktreeIdFromHostIdentity(worktree)
   }
-}
-
-/** The workspace whose layout lists this tab; every group is listed whichever window draws it. */
-async function findTabWorkspace(client: RuntimeClient, tabId: string): Promise<TabWorkspace> {
-  const inventory = (
-    await client.call<{ snapshots: RuntimeMobileSessionTabsSnapshot[] }>(
-      'session.tabs.listAll',
-      null
-    )
-  ).result
-  for (const snapshot of inventory.snapshots ?? []) {
-    if (snapshot.tabGroups?.some((group) => group.tabOrder.includes(tabId))) {
-      return workspaceOfWorktree(snapshot.worktree)
-    }
-  }
-  throw new RuntimeClientError(
-    'tab_not_found',
-    `Tab not found: ${tabId}. Copy its id from the tab's menu (Copy Tab ID).`
-  )
 }
 
 function moveTabsInto(
@@ -91,7 +85,7 @@ async function runTabMove(
   client: RuntimeClient,
   workspace: TabWorkspace,
   tabId: string,
-  target: TabMoveTarget,
+  target: Exclude<TabMoveTarget, { kind: 'split' }>,
   focus: boolean
 ): Promise<RuntimeRpcSuccess<ClaimResult>> {
   if (target.kind === 'new-window') {
@@ -115,6 +109,54 @@ async function runTabMove(
   return await moveTabsInto(client, workspace, tabId, resolved.windowKey)
 }
 
+async function runTabSplit(
+  client: RuntimeClient,
+  inventory: readonly RuntimeMobileSessionTabsResult[],
+  reference: string,
+  target: Extract<TabMoveTarget, { kind: 'split' }>,
+  json: boolean
+): Promise<void> {
+  const moved = findTabInGroups(inventory, reference)
+  const beside = target.of === undefined ? moved : findTabInGroups(inventory, target.of)
+  if (beside.snapshot.worktree !== moved.snapshot.worktree) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--of must name a tab in the same workspace as --tab.'
+    )
+  }
+  // The window-owned move reports success for this no-op, so refuse it here.
+  const noOp = isPaneColumnSplitDropNoOp({
+    sourceGroupId: moved.group.id,
+    targetGroupId: beside.group.id,
+    splitDirection: target.direction,
+    sourceTabCount: moved.group.tabOrder.length,
+    layout: moved.snapshot.tabGroupLayout ?? undefined
+  })
+  if (noOp) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      beside.group.id === moved.group.id
+        ? `Tab ${moved.tabId} is the only tab in its pane; pass --of <tab id> to split beside another pane.`
+        : `Tab ${moved.tabId} is already in a pane of its own on that side.`
+    )
+  }
+  const response = await client.call('session.tabs.move', {
+    worktree: `id:${moved.snapshot.worktree}`,
+    tabId: moved.tabId,
+    targetGroupId: beside.group.id,
+    kind: 'split',
+    splitDirection: target.direction
+  })
+  printResult(
+    {
+      ...response,
+      result: { tabId: moved.tabId, split: target.direction, besideGroupId: beside.group.id }
+    },
+    json,
+    (result) => `Moved tab ${result.tabId} to a new ${result.split} split`
+  )
+}
+
 function moveFailureMessage(code: ClaimRefusalCode): string {
   switch (code) {
     case 'busy':
@@ -136,10 +178,23 @@ function moveFailureMessage(code: ClaimRefusalCode): string {
 
 export const TAB_WINDOW_MOVE_HANDLERS: Record<string, CommandHandler> = {
   'tab move': async ({ flags, client, json }) => {
-    const tabId = copiedTabValue(getRequiredStringFlag(flags, 'tab'))
+    const reference = getRequiredStringFlag(flags, 'tab')
     const target = readMoveTarget(flags)
-    const workspace = await findTabWorkspace(client, tabId)
     const focus = flags.get('focus') === true
+    if (target.kind === 'split' && focus) {
+      throw new RuntimeClientError('invalid_argument', '--focus does not apply to --split.')
+    }
+    const listed = await client.call<{ snapshots: RuntimeMobileSessionTabsResult[] }>(
+      'session.tabs.listAll',
+      null
+    )
+    const inventory = listed.result.snapshots ?? []
+    if (target.kind === 'split') {
+      await runTabSplit(client, inventory, reference, target, json)
+      return
+    }
+    const { tabId, snapshot } = findTabInGroups(inventory, reference)
+    const workspace = workspaceOfWorktree(snapshot.worktree)
     const response = await runTabMove(client, workspace, tabId, target, focus)
     const result = response.result
     if (!result.ok) {

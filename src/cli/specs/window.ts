@@ -26,18 +26,30 @@ export const WINDOW_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['tab', 'move'],
     summary:
-      'Move a workspace tab to a window of its own, another window of its workspace, or back',
+      'Move a workspace tab into a split pane, to a window of its own, another window of its workspace, or back',
     usage:
-      'orca tab move --tab <id> (--new-window | --window <window> | --back) [--focus] [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'tab', 'new-window', 'window', 'back', 'focus'],
+      'orca tab move --tab <id> (--split <right|left|down|up> [--of <id>] | --new-window | --window <window> | --back) [--focus] [--json]',
+    allowedFlags: [
+      ...LOCAL_COMMAND_FLAGS,
+      'tab',
+      'split',
+      'of',
+      'new-window',
+      'window',
+      'back',
+      'focus'
+    ],
     booleanFlags: ['new-window', 'back', 'focus'],
-    valueFlags: ['tab'],
+    valueFlags: ['tab', 'split', 'of'],
     notes: [
-      "Moves a workspace tab (terminal, editor, chat), not a browser page. --tab takes the `tab <id>` shown by `orca terminal list`, or the id from the tab menu's Copy Tab ID.",
+      "Window moves take terminal, editor and chat tabs; split moves take any tab, including browser and emulator. --tab and --of take the `tab <id>` shown by `orca terminal list`, a terminal handle, a browser page id from `orca tab list`, or the id from the tab menu's Copy Tab ID.",
+      "--split always opens a new pane beside the group holding --of (default: the tab's own group). It does not take --focus.",
       '--window accepts a window key, a unique key prefix or a unique title from `orca window list`; it must be the workspace window or one of its tab windows. --back returns the tab to its workspace window.',
       'The tab moves without raising any window; --focus brings its new window forward.'
     ],
     examples: [
+      'orca tab move --tab <id> --split right',
+      'orca tab move --tab <id> --split down --of <id>',
       'orca tab move --tab <id> --new-window',
       'orca tab move --tab <id> --window <key>',
       'orca tab move --tab <id> --back'
