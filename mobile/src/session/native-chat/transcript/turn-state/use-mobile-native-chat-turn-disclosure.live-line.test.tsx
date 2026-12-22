@@ -332,6 +332,33 @@ describe('where the turn line draws', () => {
       start.id,
       reply.id
     ])
+    // After words, the line goes under them: the start row can't draw it.
+    expect(drawn(disclose([ask, reply, start], { turnJournal }))).toEqual([
+      ask.id,
+      reply.id,
+      'line',
+      start.id
+    ])
+  })
+
+  it('keeps the line over a background step that failed, which stays out of the fold', () => {
+    const failed: NativeChatMessage = {
+      ...commands,
+      id: 'failed-task',
+      blocks: [
+        {
+          type: 'background-task',
+          taskId: 't2',
+          kind: 'command',
+          label: 'Build',
+          state: 'blocked'
+        }
+      ]
+    }
+    const rows = [ask, failed, answer]
+    const line = [ask.id, 'line', failed.id, answer.id]
+    expect(drawn(disclose(rows))).toEqual(line)
+    expect(drawn(disclose(rows, settled('success')))).toEqual(line)
   })
 
   it('keeps a stopped turn’s line off a card that cannot draw it', () => {

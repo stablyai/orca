@@ -54,8 +54,9 @@ function runningLine(top: Side, turn: TurnRows): Side | null {
     return top
   }
   const folds = rowsThatFold(turn)
+  let before = top
   for (const index of indices) {
-    const { replyEnd, asks } = foldRowAt(index)
+    const { replyEnd, asks, draws } = foldRowAt(index)
     if (replyEnd === 'work' && !asks) {
       return { index, side: 'within' }
     }
@@ -64,9 +65,10 @@ function runningLine(top: Side, turn: TurnRows): Side | null {
       if (index === first) {
         return top
       }
-      if (ownedAt(index)) {
-        return { index, side: 'above' }
-      }
+      return ownedAt(index) ? { index, side: 'above' } : before
+    }
+    if (draws && ownedAt(index)) {
+      before = { index, side: 'below' }
     }
   }
   return null
@@ -136,6 +138,9 @@ export function mobileNativeChatTurnLineSides({
         return row.draws && !row.outlivesTurn && ownedAt(index)
       })
       line = last === undefined ? top : { index: last, side: 'below' }
+    } else if (turn.indices.some((index) => worksAt(index) && ownedAt(index))) {
+      // A background step that failed or still runs stays out of the fold, and so keeps its line.
+      line = runningLine(top, turn)
     }
     if (line) {
       sides.set(line.index, line.side)
