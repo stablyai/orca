@@ -7,8 +7,9 @@ import {
   useSyncExternalStore
 } from 'react'
 
-/** One held message; its identity, not its text, is what a withdrawal removes. */
-type HeldSend = { readonly text: string }
+/** One held message; its identity, not its text, is what a withdrawal removes. `gated` holds it, and all behind it,
+ *  until its restart runs. */
+type HeldSend = { readonly text: string; readonly gated?: true }
 
 const EMPTY: readonly HeldSend[] = []
 /** A refused send (a session option still being applied) is tried again this much later, not in a loop. */
@@ -39,12 +40,28 @@ export function holdNativeChatSend(paneKey: string, text: string): void {
 }
 
 /** Puts a restart's history prompt ahead of whatever waits now, leaving the rest of the queue as the user left it;
- *  it replaces the pane's earlier one if that is still unsent. */
+ *  it replaces the pane's earlier one if that is still unsent. Nothing goes until the restart releases it. */
 export function holdNativeChatHistoryPrompt(paneKey: string, text: string): void {
   withdrawNativeChatHistoryPrompt(paneKey)
-  const prompt = { text }
+  const prompt: HeldSend = { text, gated: true }
   historyPromptByPane.set(paneKey, prompt)
   heldByPane.set(paneKey, [prompt, ...(heldByPane.get(paneKey) ?? EMPTY)])
+  notify()
+}
+
+/** The restart runs: the pane's history prompt, and the queue behind it, may go. */
+export function releaseNativeChatHistoryPrompt(paneKey: string): void {
+  const prompt = historyPromptByPane.get(paneKey)
+  const held = heldByPane.get(paneKey) ?? EMPTY
+  if (!prompt?.gated || !held.includes(prompt)) {
+    return
+  }
+  const released = { text: prompt.text }
+  historyPromptByPane.set(paneKey, released)
+  heldByPane.set(
+    paneKey,
+    held.map((send) => (send === prompt ? released : send))
+  )
   notify()
 }
 
@@ -71,11 +88,17 @@ export function discardNativeChatHeldSends(paneKey: string): void {
 
 function takeNativeChatHeldSends(paneKey: string): readonly HeldSend[] {
   const held = heldByPane.get(paneKey) ?? EMPTY
-  if (held.length > 0) {
-    heldByPane.delete(paneKey)
+  const gate = held.findIndex((send) => send.gated)
+  const ready = gate === -1 ? held : held.slice(0, gate)
+  if (ready.length > 0) {
+    if (gate === -1) {
+      heldByPane.delete(paneKey)
+    } else {
+      heldByPane.set(paneKey, held.slice(gate))
+    }
     notify()
   }
-  return held
+  return ready
 }
 
 export function useNativeChatHeldSends(paneKey: string): readonly HeldSend[] {

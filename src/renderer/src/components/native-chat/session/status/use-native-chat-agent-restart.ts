@@ -7,6 +7,7 @@ import type {
 import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   holdNativeChatHistoryPrompt,
+  releaseNativeChatHistoryPrompt,
   withdrawNativeChatHistoryPrompt
 } from './native-chat-held-sends'
 import { stopNativeChatHostRestarts } from './native-chat-host-restarts-stop'
@@ -138,22 +139,27 @@ export function useNativeChatAgentRestart(args: {
               if (!prompt) {
                 return { ok: false as const, reason: 'no_history' as const }
               }
-              // Held only once the replacement runs, so no other agent in the pane meanwhile receives it.
+              // Held first so waiting messages stay behind it; released only once the replacement runs, so no other
+              // agent in the pane meanwhile receives it.
+              holdNativeChatHistoryPrompt(paneKey, prompt)
               return run().then((result) => {
                 if (result.ok && isCurrent()) {
-                  holdNativeChatHistoryPrompt(paneKey, prompt)
+                  releaseNativeChatHistoryPrompt(paneKey)
                 }
                 return result
               })
             })
           : run()
-      ).then((result) => {
-        // Only the newest request may report back.
-        if (!result.ok && isCurrent()) {
-          withdrawNativeChatHistoryPrompt(paneKey)
-          setPhase({ kind: 'failed', mode, reason: result.reason, ...target })
-        }
-      })
+      )
+        // A thrown attempt must not leave its prompt holding the queue.
+        .catch(() => ({ ok: false as const, reason: 'failed' as const }))
+        .then((result) => {
+          // Only the newest request may report back.
+          if (!result.ok && isCurrent()) {
+            withdrawNativeChatHistoryPrompt(paneKey)
+            setPhase({ kind: 'failed', mode, reason: result.reason, ...target })
+          }
+        })
     },
     [paneKey, agent, sessionId, transcriptPath, launchConfig, phase]
   )
