@@ -24,8 +24,8 @@ import {
 } from './antigravity-agy-orca-home'
 import { agyUsesApiKey, isAntigravityHostAccountHome } from './antigravity-host-acp'
 import {
-  antigravitySessionSlotRoots,
-  findInAntigravitySlots
+  findInAntigravitySlots,
+  validAntigravitySessionSlotRoots
 } from './antigravity-session-slot-lookup'
 import {
   antigravitySessionSlotDir,
@@ -94,25 +94,29 @@ const directories = directoryTranscriptImport({
     (await findTranscriptInStore(store, providerSessionId)) ??
     (isProfilePath(dirname(store))
       ? ((await findAntigravitySlotTranscript(dirname(store), providerSessionId)) ??
-        findTranscriptInStore(externalStore(), providerSessionId))
-      : hasAppEnvironment()
-        ? findAntigravitySlotTranscript(getProfileUserDataPath(), providerSessionId)
-        : null)
+        (await findTranscriptInStore(externalStore(), providerSessionId)))
+      : null) ??
+    (hasAppEnvironment()
+      ? findAntigravitySlotTranscript(getProfileUserDataPath(), providerSessionId)
+      : null)
 })
 
 async function admitInStoreOrSlot(store: string, transcriptPath: string): Promise<string | null> {
+  const profile = isProfilePath(dirname(store))
   const direct =
     (await directories.admitTranscriptPath({ store, transcriptPath })) ??
-    (isProfilePath(dirname(store))
+    (profile
       ? await directories.admitTranscriptPath({ store: externalStore(), transcriptPath })
       : null)
   const name = basename(transcriptPath)
-  if (direct || !hasAppEnvironment() || (name !== FULL_TRANSCRIPT && name !== COMPACT_TRANSCRIPT)) {
+  if (direct || (name !== FULL_TRANSCRIPT && name !== COMPACT_TRANSCRIPT)) {
     return direct
   }
-  for (const root of antigravitySessionSlotRoots(
-    isProfilePath(dirname(store)) ? dirname(store) : getProfileUserDataPath()
-  )) {
+  const roots = new Set([
+    ...(profile ? await validAntigravitySessionSlotRoots(dirname(store)) : []),
+    ...(hasAppEnvironment() ? await validAntigravitySessionSlotRoots(getProfileUserDataPath()) : [])
+  ])
+  for (const root of roots) {
     const [admitted, realRoot] = await Promise.all([
       directories.admitTranscriptPath({ store: root, transcriptPath }),
       realpath(root).catch(() => null)

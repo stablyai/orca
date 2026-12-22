@@ -62,7 +62,7 @@ function zshReadsMultiLineWhole(line: string): boolean {
 
 type StartupPlanInputs = Omit<
   Parameters<typeof buildAgentStartupPlan>[0],
-  'prompt' | 'allowEmptyPromptLaunch'
+  'prompt' | 'allowEmptyPromptLaunch' | 'pastesPromptAfterStart'
 >
 
 export function planStartupWithPromptCandidate(
@@ -84,7 +84,12 @@ export function planStartupWithPromptCandidate(
     }
   }
   return {
-    plan: buildAgentStartupPlan({ ...inputs, prompt: '', allowEmptyPromptLaunch: true }),
+    plan: buildAgentStartupPlan({
+      ...inputs,
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      pastesPromptAfterStart: Boolean(prompt.trim())
+    }),
     promptCarried: false
   }
 }
