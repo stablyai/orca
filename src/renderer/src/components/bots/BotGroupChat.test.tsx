@@ -113,7 +113,12 @@ vi.mock('./BotGroupTranscriptOwner', () => ({
   useBotGroupFileContexts: () => new Map()
 }))
 vi.mock('./use-bot-group-composer-room', () => ({
-  useBotGroupComposerRoom: () => ({ room: undefined, mentionNames: [], recipientId: null }),
+  useBotGroupComposerRoom: () => ({
+    room: undefined,
+    mentionNames: [],
+    recipientId: null,
+    localBots: []
+  }),
   useBotGroupRoomNotices: () => ({ notices: [], setError: () => {} })
 }))
 vi.mock('./use-bot-group-composer-transport', () => ({

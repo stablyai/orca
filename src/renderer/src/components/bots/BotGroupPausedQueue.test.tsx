@@ -17,6 +17,8 @@ import type { BotGroupSession } from './BotGroupSessionReader'
 type Args = Parameters<typeof useStructuredAgentSessionQueuedMessages>[0]
 type Write = Args['editTransport']['write']
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Resume reads its answer as this shape.
+const resumed = { resumed: true } as never
 const ROOM_TAB = { tabId: 'room-tab', worktreeId: 'wt-1', conversation: 'room:group-1' }
 const bots = [
   makeTestBot({ id: 'scout', name: 'Scout' }),
@@ -94,7 +96,7 @@ it('one press resumes every paused member of a room tab once, and names the one 
                 notice: "The command didn't run.",
                 failure: { kind: 'unconfirmed' }
               }
-            : { kind: 'done', value: { resumed: true } as never }
+            : { kind: 'done', value: resumed }
         }}
       />
     </NativeChatViewTabContext>
