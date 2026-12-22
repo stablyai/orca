@@ -125,8 +125,8 @@ export async function readFolderAwareDiff(
       '--no-textconv'
     ],
     gitReadOptionsForWorktree(worktreePath, request.gitOptions)
-  ).catch(() => null)
-  const fields = renames?.stdout.split('\0') ?? []
+  )
+  const fields = renames.stdout.split('\0')
   const target = gitReportedPath(filePath, worktreePath, request.gitOptions)
   for (let i = 0; i + 2 < fields.length; i += 3) {
     if (fields[i + 2] === target) {
