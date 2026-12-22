@@ -17,12 +17,8 @@ import {
   updateLarkMessage,
   type LarkActionHost
 } from './lark-action-context'
-import {
-  formatLarkMessageRef,
-  mapLarkActionError,
-  normalizeLarkCardMentions,
-  type ParsedLarkRef
-} from './lark-action-refs'
+import { formatLarkMessageRef, mapLarkActionError, type ParsedLarkRef } from './lark-action-refs'
+import { larkMentionText } from './lark-mentions'
 
 type OwnMessageDest = Extract<ParsedLarkRef, { kind: 'message' }>
 
@@ -169,14 +165,15 @@ export async function handleLarkEdit(
     if ('refusal' in owned) {
       return owned.refusal
     }
+    const { client, existing } = owned
+    const place = { chatId: existing.chatId ?? owned.dest.chatId }
+    const text = await larkMentionText(client, place, rawText)
     const aborted = abortedLarkAction(context.signal, 'Nothing changed.')
     if (aborted) {
       return aborted
     }
-    const { client, existing } = owned
-    const text = normalizeLarkCardMentions(rawText)
     if (existing.msgType === 'interactive') {
-      const card = buildAnswerCard({ markdown: text })
+      const card = buildAnswerCard(text)
       if (serializedCardByteLength(card) > LARK_CARD_MAX_BYTES) {
         return {
           ok: false,
@@ -188,7 +185,7 @@ export async function handleLarkEdit(
       await client.patchCardMessage(owned.dest.messageId, card)
     } else if (existing.msgType === 'text') {
       writeAttempted = true
-      await updateLarkMessage(client, owned.dest.messageId, 'text', { text: rawText })
+      await updateLarkMessage(client, owned.dest.messageId, 'text', { text: text.message })
     } else {
       return {
         ok: false,
@@ -196,7 +193,7 @@ export async function handleLarkEdit(
         message: `Feishu / Lark doesn't support editing ${existing.msgType} messages. Nothing changed.`
       }
     }
-    recordLarkSentReply(owned.dest.messageId, text)
+    recordLarkSentReply(owned.dest.messageId, text.plain)
     return {
       ok: true,
       result: {

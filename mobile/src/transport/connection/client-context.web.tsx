@@ -6,7 +6,11 @@ import type {
   PageBackConsumer,
   PageBackHold
 } from '../../mobile-web-shell/bridge/page-lifecycle/page-back-consumers'
-import { BackClaimScopeContext, RouteShownContext } from '../../navigation/route-shown'
+import {
+  BackClaimScopeContext,
+  RouteBackActiveContext,
+  RouteShownContext
+} from '../../navigation/route-shown'
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import {
@@ -100,7 +104,8 @@ export function usePageBackClaim(
   placement: PageBackHold['placement'] = 'top'
 ): void {
   const scope = useContext(BackClaimScopeContext)
-  const shown = useContext(RouteShownContext)
+  const active = useContext(RouteBackActiveContext)
+  const shown = useContext(RouteShownContext) && active
   const client = useContext(PageClientCtx) ?? null
   const latest = useRef({ claim, client, shown })
   // Refresh refs after commit before registration so discarded renders cannot change active behavior.
