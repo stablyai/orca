@@ -113,6 +113,8 @@ export function useMobileMarkdownWordFade(
   }, [root, growing, on])
   useLayoutEffect(() => {
     if (fade.length === undefined) {
+      // Reduce Motion came on: the next draw with it off starts over, so drawn words stay put.
+      samples.current = null
       return
     }
     const now = performance.now()
@@ -120,6 +122,10 @@ export function useMobileMarkdownWordFade(
     if (history === null) {
       samples.current = [{ at: -Infinity, length: fade.length }]
       return
+    }
+    // A closing marker (`**`) stops counting as text: what follows the shorter drawing is new.
+    for (const sample of history) {
+      sample.length = Math.min(sample.length, fade.length)
     }
     history.push({ at: now, length: fade.length })
     while (history.length > 1 && history[1]!.at <= now - FADE_WINDOW_MS) {
