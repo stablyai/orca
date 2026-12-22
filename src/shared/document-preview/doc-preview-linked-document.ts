@@ -75,6 +75,7 @@ export async function resolveLinkedDocPreviewTarget(
   const isRegisteredEntry = sources.some(
     (source, index) =>
       source !== null &&
+      isInsideCanonicalRoot(links[index].linkPath, entryPath) &&
       isInsideCanonicalRoot(source, entry) &&
       registeredEntries[index] === entry &&
       (isFileLink || registeredFolders[index] === entryFolder)

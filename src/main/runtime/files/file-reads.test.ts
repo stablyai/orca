@@ -282,6 +282,9 @@ it.each([
     await linkFolder(join(project, 'secrets'), join(task, 'swapped'))
     await linkFolder(companion, join(task, 'assets', 'unregistered'))
     await linkFolder(join(project, 'decoy'), join(task, 'aliased'))
+    await linkFolder(join(project, 'decoy'), join(task, 'decoy'))
+    await linkFolder(companion, join(base, 'companion-alias'))
+    await linkFolder(companion, join(task, 'companion-alias'))
     await linkFolder(join(project, 'bundle.html'), join(task, 'bundle.html'))
     const fileLinks = process.platform !== 'win32'
     if (fileLinks) {
@@ -373,6 +376,8 @@ it.each([
     expect(await preview('shared/guide.html', 'assets/unregistered/guide.css', ['assets'])).toBe(
       denied
     )
+    // Relative to the companion's link this climbs to a sibling alias of its source, which was never registered.
+    expect(await preview('companion-alias/guide.html', 'companion-alias/guide.css')).toBe(denied)
     // Terminal previews send an approved folder as the entry; a folder named like a document is not one.
     expect(await preview('bundle.html', 'bundle.html/data.json', ['bundle.html'])).toBe(denied)
 
@@ -393,6 +398,8 @@ it.each([
       expect(await preview('reports/run/env.html', 'reports/run/env.html')).toBe(denied)
       // The swapped-in folder links back to the registered document, so only the folder check can refuse it.
       expect(await preview('aliased/index.html', 'aliased/token')).toBe(denied)
+      // Through its own link, a document that is itself a link still loads files from the linked folder.
+      expect(await preview('decoy/index.html', 'decoy/token')).toBe('/project/decoy/token')
     }
   }
 )
