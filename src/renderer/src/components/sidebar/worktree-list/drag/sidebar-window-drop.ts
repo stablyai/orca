@@ -75,15 +75,16 @@ function buildWorkspaceDrop(copies: DraggedWorktreeCopies): WindowDropPayload {
 }
 
 export function dropProjectOutsideWindow(event: PointerEvent, repo: Repo): boolean {
-  return dropOutsideWindow(event, (target, point) =>
+  const drop = dropOutsideWindow(event, (target, point) =>
     dispatchWindowDropClaims(buildProjectDropItems(repo), target, point)
   )
+  return drop !== false
 }
 
 export function dropWorkspacesOutsideWindow(
   event: PointerEvent,
   copies: DraggedWorktreeCopies
-): boolean {
+): false | Promise<void> {
   return dropOutsideWindow(event, (target, point) =>
     dispatchWindowDropClaims(buildWorkspaceDrop(copies).items, target, point)
   )

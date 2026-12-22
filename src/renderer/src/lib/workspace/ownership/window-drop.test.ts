@@ -171,7 +171,7 @@ describe('dropOutsideWindow', () => {
         makePointerEvent({ clientX: -1, clientY: 300, screenX: -1, screenY: 300 }),
         move
       )
-    ).toBe(true)
+    ).toBeInstanceOf(Promise)
     expect(
       dropOutsideWindow(
         makePointerEvent({
@@ -182,7 +182,7 @@ describe('dropOutsideWindow', () => {
         }),
         move
       )
-    ).toBe(true)
+    ).toBeInstanceOf(Promise)
     await Promise.resolve()
     await Promise.resolve()
 
@@ -205,7 +205,7 @@ describe('dropOutsideWindow', () => {
       }),
       move
     )
-    expect(consumed).toBe(true)
+    expect(consumed).toBeInstanceOf(Promise)
     await Promise.resolve()
     await Promise.resolve()
 
@@ -223,13 +223,13 @@ describe('dropOutsideWindow', () => {
         makePointerEvent({ clientX: 1012, clientY: 300, screenX: 1012, screenY: 300 }),
         move
       )
-    ).toBe(true)
+    ).toBeInstanceOf(Promise)
     expect(
       dropOutsideWindow(
         makePointerEvent({ clientX: Number.NaN, clientY: 300, screenX: 1012, screenY: 300 }),
         move
       )
-    ).toBe(true)
+    ).toBeInstanceOf(Promise)
     await Promise.resolve()
     await Promise.resolve()
 
@@ -251,7 +251,7 @@ describe('dropOutsideWindow', () => {
       }),
       move
     )
-    expect(consumed).toBe(true)
+    expect(consumed).toBeInstanceOf(Promise)
     await Promise.resolve()
     await Promise.resolve()
 
@@ -273,7 +273,7 @@ describe('dropOutsideWindow', () => {
       }),
       move
     )
-    expect(consumed).toBe(true)
+    expect(consumed).toBeInstanceOf(Promise)
     await Promise.resolve()
     await Promise.resolve()
 

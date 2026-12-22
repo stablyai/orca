@@ -68,7 +68,8 @@ export type WorktreeDropCommitContext = {
     /** Where it dropped: a folder's child dropped inside its folder's card reorders, not unnests. */
     dropPoint?: WorktreeReorderDropPoint
   }) => void
-  clearWorktreeDrag: () => void
+  /** With a window drop, the list stays as it was let go until that is answered. */
+  clearWorktreeDrag: (windowDrop?: Promise<void>) => void
   onMoveWorktreesToStatus: (
     worktreeIds: readonly string[],
     status: WorkspaceStatus,

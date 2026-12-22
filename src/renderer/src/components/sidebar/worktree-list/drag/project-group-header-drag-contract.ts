@@ -38,7 +38,8 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
   /** Drag a floating copy of the row, as workspace rows do, rather than lifting it in place. */
   floatingPreview?: boolean
   getLiftedRow?: () => SidebarDragPreview | undefined
-  onWindowDrop?: (event: globalThis.PointerEvent, groupId: string) => boolean
+  /** Truthy when it took the drop; a promise while another window is still taking it. */
+  onWindowDrop?: (event: globalThis.PointerEvent, groupId: string) => boolean | Promise<void>
   getWindowDropSource?: (groupId: string) => WindowDropHighlightSource | null
   /** Sees every move and frame first; true when it finds the drop itself. */
   placeDrag?: (point: DragPoint) => boolean

@@ -175,7 +175,8 @@ export function isLeavingList(event: RowPointerEvent, lifted: SidebarDragPreview
 export type FloatingDragRow = {
   move: (event: RowPointerEvent) => void
   nestingChanged: () => void
-  close: () => void
+  /** With a drop, the row waits where it was let go until that is answered. */
+  close: (drop?: Promise<void>) => void
 }
 
 /**
@@ -205,6 +206,7 @@ export function openFloatingDragRow(
   let size = { width: 0, height: 0 }
   let grab = sidebarDragPreviewGrab(lifted)
   let frame = 0
+  let released = false
 
   const enter = (next: Stage): void => {
     window.cancelAnimationFrame(frame)
@@ -249,7 +251,9 @@ export function openFloatingDragRow(
     if (message.type === 'ping') {
       api.send({ type: 'alive', drag })
     } else if (message.type === 'refused') {
-      copy?.setRefused(message.refused)
+      if (!released) {
+        copy?.setRefused(message.refused)
+      }
     } else if (message.type === 'closed') {
       lose()
     } else if (stage === 'asked') {
@@ -317,6 +321,12 @@ export function openFloatingDragRow(
     lose()
   }
 
+  const close = (): void => {
+    stopEvents()
+    lose()
+    copy?.close()
+  }
+
   return {
     move: (next) => {
       event = next
@@ -327,10 +337,13 @@ export function openFloatingDragRow(
         follow()
       }
     },
-    close: () => {
-      stopEvents()
-      lose()
-      copy?.close()
+    close: (drop) => {
+      if (drop) {
+        released = true
+        void drop.then(close)
+      } else {
+        close()
+      }
     }
   }
 }

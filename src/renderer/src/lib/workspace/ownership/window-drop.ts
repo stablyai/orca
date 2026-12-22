@@ -11,6 +11,7 @@ import {
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import type { SidebarDragPreview } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
 import { isLeavingList, openFloatingDragRow, type FloatingDragRow } from './floating-drag-row'
+import { untilOwnedElsewhere, withinAnswerLimit } from './window-drop-answer'
 import {
   claimWindowItems,
   currentWindowKey,
@@ -105,7 +106,8 @@ export type WindowDropHighlightTracker = {
   ) => void
   /** The page moved its row for nesting without the pointer moving. */
   nestingChanged: () => void
-  clear: () => void
+  /** Ends the drag; a drop still being answered keeps its floating row until then. */
+  clear: (drop?: Promise<void>) => void
 }
 
 function sameDeps(a: readonly unknown[] | null, b: readonly unknown[]): boolean {
@@ -197,8 +199,8 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
       }
     },
     nestingChanged: () => floatingRow?.nestingChanged(),
-    clear: () => {
-      floatingRow?.close()
+    clear: (drop) => {
+      floatingRow?.close(drop)
       floatingRow = null
       clear()
     }
@@ -218,9 +220,7 @@ export function useWindowDropHighlightTracker(): WindowDropHighlightTracker {
         trackerRef.current.update(event, source, lifted)
       },
       nestingChanged: () => trackerRef.current?.nestingChanged(),
-      clear: () => {
-        trackerRef.current?.clear()
-      }
+      clear: (drop) => trackerRef.current?.clear(drop)
     }),
     []
   )
@@ -262,22 +262,23 @@ export function dispatchWindowDropClaims(
           : releaseWindowItemsToTarget(claims, { targetWindowKey: target, sourceWindowKey })
         : claimWindowItems(claims, { windowKey: target }, { dropPoint, sourceWindowKey })
 
-  const onSuccess = options?.onSuccess
-  return onSuccess
-    ? move.then((result) => {
-        if (result.ok) {
-          onSuccess()
-        }
-        return result
-      })
-    : move
+  return move.then(async (result) => {
+    if (result.ok) {
+      options?.onSuccess?.()
+      await untilOwnedElsewhere(claims, sourceWindowKey)
+    }
+    return result
+  })
 }
 
-/** Consume an outside release synchronously, before a stale local drop preview can commit. */
+/**
+ * Consume an outside release synchronously, before a stale local drop preview can commit.
+ * Settles, never rejects, once main has moved the items or it is clear that they stay.
+ */
 export function dropOutsideWindow(
   event: PointerEvent,
   move: (target: string | null, point: WindowDropPoint) => Promise<DropResult> | undefined
-): boolean {
+): false | Promise<void> {
   const resolve = window.api?.ownership?.dropTarget
   if (!resolve || event.pointerType === 'touch') {
     return false
@@ -298,12 +299,12 @@ export function dropOutsideWindow(
     !Number.isFinite(point.x) ||
     !Number.isFinite(point.y)
   ) {
-    return true
+    return Promise.resolve()
   }
   const failed = (): void => {
     toast.error(translate('tabWindow.failed', 'Could not move to that window.'))
   }
-  void resolve(point.x, point.y)
+  const answer = resolve(point.x, point.y)
     .then((target) => {
       if (target === currentWindowKey()) {
         return undefined
@@ -323,5 +324,5 @@ export function dropOutsideWindow(
       }
     })
     .catch(failed)
-  return true
+  return withinAnswerLimit(answer)
 }

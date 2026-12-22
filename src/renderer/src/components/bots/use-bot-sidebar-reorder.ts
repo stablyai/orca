@@ -13,6 +13,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
+import type { ProjectGroupDragState } from '@/components/sidebar/worktree-list/drag/project-group-header-drag-contract'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
 import {
   ROOT_PROJECT_GROUP_HEADER_BUCKET,
@@ -133,11 +134,11 @@ export function useBotSidebarReorder(
     [entries]
   )
   const [draggedKeys, setDraggedKeys] = useState<string[]>([])
-  // Entries can leave the catalog mid-drag; the rest still move.
-  const multiKeys = useMemo(
-    () => (draggedKeys.length > 1 ? draggedKeys.filter((key) => dragItemById.has(key)) : NO_KEYS),
-    [draggedKeys, dragItemById]
-  )
+  // The list as it was let go over another window, held until that drop is answered.
+  const [windowDrop, setWindowDrop] = useState<{
+    state: ProjectGroupDragState
+    keys: readonly string[]
+  } | null>(null)
   const batchRef = useRef<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
 
   const buildBotDrop = useCallback(
@@ -205,12 +206,18 @@ export function useBotSidebarReorder(
     // Capture the batch reference synchronously before awaiting dropTarget; new drags replace the array.
     const draggedIds = draggedIdsFor(id)
     const clearSelection = batchRef.current.clearSelection
-    return dropOutsideWindow(event, (target, dropPoint) => {
+    const drop = dropOutsideWindow(event, (target, dropPoint) => {
       const payload = buildBotDrop(draggedIds)
       return payload
         ? dispatchWindowDropClaims(payload.items, target, dropPoint, { onSuccess: clearSelection })
         : undefined
     })
+    if (drop) {
+      const held = { state: drag.state, keys: draggedIds }
+      setWindowDrop(held)
+      void drop.then(() => setWindowDrop((current) => (current === held ? null : current)))
+    }
+    return drop
   }
 
   const drag = useFloatingProjectGroupHeaderDrag({
@@ -218,17 +225,18 @@ export function useBotSidebarReorder(
     projectGroupById: dragItemById,
     onCommitProjectGroupTabOrder: canReorder && !folderDrag ? commitOrder : () => {},
     getWindowDropSource: getBotDropSource,
-    placeDrag: (point) => multi.placeDrag(point),
+    placeDrag: (point) => {
+      setWindowDrop(null)
+      return multi.placeDrag(point)
+    },
     onWindowDrop:
       folderDrag || window.api?.ownership?.dropTarget
         ? (event, id) => {
             if (folderDrag) {
-              if (
-                !id.startsWith('folder:') &&
-                window.api?.ownership?.dropTarget &&
-                outside(event, id)
-              ) {
-                return true
+              const drop =
+                !id.startsWith('folder:') && window.api?.ownership?.dropTarget && outside(event, id)
+              if (drop) {
+                return drop
               }
               const keys = batchRef.current.keys
               if (multiId) {
@@ -257,7 +265,16 @@ export function useBotSidebarReorder(
         : undefined,
     getScrollContainer: () => listRef.current
   })
-  const draggingId = drag.state.draggingGroupId
+  const liveId = drag.state.draggingGroupId
+  const heldId = windowDrop?.state.draggingGroupId
+  // Once the grabbed row has left the list there is nothing to hold a place for.
+  const held = liveId === null && heldId && dragItemById.has(heldId) ? windowDrop : null
+  const state = held?.state ?? drag.state
+  const shownKeys = held?.keys ?? draggedKeys
+  // Entries can leave the catalog mid-drag; the rest still move.
+  const multiKeys =
+    shownKeys.length > 1 ? shownKeys.filter((key) => dragItemById.has(key)) : NO_KEYS
+  const draggingId = state.draggingGroupId
   const multiId = draggingId !== null && multiKeys.length > 0 ? draggingId : null
   const multi = useBotMultiDrag({
     listRef,
@@ -267,7 +284,7 @@ export function useBotSidebarReorder(
     folderDrag,
     manual
   })
-  useBotFolderDrag(listRef, folderDrag && !multiId ? draggingId : null, drag.sessionRef, canReorder)
+  useBotFolderDrag(listRef, folderDrag && !multiId ? liveId : null, drag.sessionRef, canReorder)
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
     const selected = selection?.selectedEntries ?? folderDrag?.selectedEntries
     const clearSelection = selection?.clearSelection ?? folderDrag?.clearSelection
@@ -284,12 +301,11 @@ export function useBotSidebarReorder(
     }
   }
   return {
-    state: drag.state,
-    draggedKeys,
+    state,
+    draggedKeys: shownKeys,
     onHandlePointerDown,
     listDrag: multi.listDrag,
-    offsets:
-      canReorder && !folderDrag && !multi.outside ? drag.state.previewOffsetsById : undefined,
-    dropIndicatorY: canReorder && !multi.outside ? drag.state.dropIndicatorY : null
+    offsets: canReorder && !folderDrag && !multi.outside ? state.previewOffsetsById : undefined,
+    dropIndicatorY: canReorder && !multi.outside ? state.dropIndicatorY : null
   }
 }

@@ -33,8 +33,13 @@ export function useWorktreePointerDragWindowEvents(args: {
     onWorkspaceBoardDragPreviewCommit,
     onDropWorktreesOnWorkspaceBoard
   } = args
-  const { worktreePointerDragRef, dropHighlight, clearWorktreeDrag, followWindowEdge } =
-    args.runtime
+  const {
+    worktreePointerDragRef,
+    dropHighlight,
+    clearWorktreeDrag,
+    followWindowEdge,
+    settleWindowDrop
+  } = args.runtime
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent): void => {
@@ -54,6 +59,7 @@ export function useWorktreePointerDragWindowEvents(args: {
         if (distance < SIDEBAR_POINTER_DRAG_THRESHOLD_PX) {
           return
         }
+        settleWindowDrop()
         beginWorktreePointerDrag(drag)
       }
       followWindowEdge(drag)
@@ -79,7 +85,6 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       event.preventDefault()
       event.stopPropagation()
-      dropHighlight.clear()
       followWindowEdge(drag)
       commitWorktreePointerDrop({
         event,
@@ -140,6 +145,7 @@ export function useWorktreePointerDragWindowEvents(args: {
     onDropWorktreesOnWorkspaceBoard,
     onWorkspaceBoardDragPreviewCommit,
     scheduleWorktreePointerDragFrame,
+    settleWindowDrop,
     worktreePointerDragRef
   ])
 }

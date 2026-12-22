@@ -293,6 +293,14 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
 
   const draggingWorktreeId = runtime.worktreeDragState.draggingWorktreeId
   const hiddenDragRanges = useDraggedSubtreeRanges(projection, draggingWorktreeId)
+  const draggedCardLeft =
+    draggingWorktreeId !== null && !projection.occurrencesByIdentity.has(draggingWorktreeId)
+  const { settleWindowDrop } = runtime
+  useLayoutEffect(() => {
+    if (draggedCardLeft) {
+      settleWindowDrop()
+    }
+  }, [draggedCardLeft, settleWindowDrop])
   const rowContext = buildWorktreeVirtualRowContext({
     dragUnitsByRow:
       runtime.worktreeDragState.previewOffsetsByWorktreeId.size > 0

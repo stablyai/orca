@@ -52,12 +52,9 @@ function commitStatusOrPinDrop(
 
 export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
   const { event, drag, ctx } = args
-  if (
-    dropWorkspacesOutsideWindow(event, drag.pickedCopies) ||
-    drag.windowOnly ||
-    !ctx.refreshWorktreeDragSession()
-  ) {
-    ctx.clearWorktreeDrag()
+  const windowDrop = dropWorkspacesOutsideWindow(event, drag.pickedCopies)
+  if (windowDrop || drag.windowOnly || !ctx.refreshWorktreeDragSession()) {
+    ctx.clearWorktreeDrag(windowDrop || undefined)
     return
   }
   const boardDropTarget = resolveWorkspaceKanbanCardDropCommitTarget({
