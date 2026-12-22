@@ -84,7 +84,8 @@ describe('smoke arguments', () => {
       outDir: undefined,
       settleMs: 800,
       readyTimeoutMs: 30000,
-      machines: 1
+      machines: 1,
+      notion: false
     })
     expect(() => parseSmokeArgs(['--port', '70000'])).toThrow(/--port/)
   })

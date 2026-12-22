@@ -1,7 +1,7 @@
 // The CDP smoke steps that need the second fake computer (quibo-cdp-smoke-computer.mjs).
 const POLL_MS = 100
 const NEEDS_YOU_NAV = '[data-testid="quibo-nav-needs-you"]'
-const HOME_VIEW = '[data-testid="quibo-control-room-home"]'
+export const HOME_VIEW = '[data-testid="quibo-control-room-home"]'
 export const COMPUTER_SWITCHER = '[data-testid="quibo-computer-switcher"]'
 
 export const THIS_COMPUTER_STEP = {

@@ -3,12 +3,14 @@
 import { createServer } from 'node:http'
 import nacl from 'tweetnacl'
 import { WebSocketServer } from 'ws'
+import { NOTION_METHODS, NOTION_ORG, NOTION_SNAPSHOT } from './quibo-cdp-smoke-notion.mjs'
 
 const DEVICE_TOKEN = 'smoke-device-token'
 const COMPUTER_NAME = 'smoke-mini'
 const ORG_NAME = 'Globex Labs'
 // Id prefix per org; the smoke never selects the last two, so they are read only for their badges.
 const ORGS = { [ORG_NAME]: 'g', 'Side Lab': 'side-g', 'Field Ops': 'field-g' }
+const orgsOf = (state) => (state.notion ? { [NOTION_ORG.name]: 'g' } : ORGS)
 const RUNTIME_ID = 'smoke-mini-runtime'
 
 function buildSnapshot(state, orgName, now = Date.now()) {
@@ -48,9 +50,13 @@ function buildSnapshot(state, orgName, now = Date.now()) {
   const count = (...statuses) => tickets.filter((t) => statuses.includes(t.status)).length
   return {
     org: {
-      id: orgName.toLowerCase().replace(' ', '-'),
+      id: state.notion ? NOTION_ORG.id : orgName.toLowerCase().replace(' ', '-'),
       name: orgName,
-      initials: orgName.replace(/[^A-Z]/g, ''),
+      initials: orgName
+        .split(' ')
+        .slice(0, 2)
+        .map((word) => word[0])
+        .join(''),
       engineUrl: 'http://127.0.0.1:2',
       online: true,
       needsYouCount: count('needs-approval', 'needs-owner'),
@@ -67,6 +73,7 @@ function buildSnapshot(state, orgName, now = Date.now()) {
     actorKind: 'person',
     notionConnected: false,
     notionDataSourceName: null,
+    ...(state.notion ? NOTION_SNAPSHOT : {}),
     tickets,
     approvals,
     claims: [
@@ -100,8 +107,7 @@ const HEALTH = {
   memoryFreePercent: 63,
   workerSlotsActive: 1,
   workerSlotsMax: 3,
-  engineOnline: true,
-  notionConnected: false
+  engineOnline: true
 }
 
 const METHODS = {
@@ -121,16 +127,17 @@ const METHODS = {
     hostPlatform: 'darwin',
     headlessServer: true
   }),
-  'quibo.listOrgs': (state) => Object.keys(ORGS).map((name) => buildSnapshot(state, name).org),
-  'quibo.getMachineHealth': () => HEALTH,
+  'quibo.listOrgs': (state) =>
+    Object.keys(orgsOf(state)).map((name) => buildSnapshot(state, name).org),
+  'quibo.getMachineHealth': (state) => ({ ...HEALTH, notionConnected: state.notion }),
   'quibo.getOrgSnapshot': (state, { orgName }) => {
-    if (!Object.hasOwn(ORGS, orgName)) {
+    if (!Object.hasOwn(orgsOf(state), orgName)) {
       throw new Error(`Unknown organisation: ${orgName}`)
     }
     return buildSnapshot(state, orgName)
   },
   'quibo.decideApproval': (state, { orgName, approvalId, decision }) => {
-    if (!Object.hasOwn(ORGS, orgName) || approvalId !== `${ORGS[orgName]}a1`) {
+    if (!Object.hasOwn(orgsOf(state), orgName) || approvalId !== `${orgsOf(state)[orgName]}a1`) {
       return { ok: false, error: 'Unknown approval' }
     }
     state.received.push({ orgName, approvalId, decision })
@@ -165,11 +172,12 @@ function answer(state, { id, method, params }) {
   const call = params?.orgName ? `${method} ${params.orgName}` : method
   state.calls[call] = (state.calls[call] ?? 0) + 1
   const fail = (code, message) => ({ id, ok: false, error: { code, message }, _meta })
-  if (!Object.hasOwn(METHODS, method)) {
+  const methods = state.notion ? { ...METHODS, ...NOTION_METHODS } : METHODS
+  if (!Object.hasOwn(methods, method)) {
     return fail('method_not_found', `Unknown method: ${method}`)
   }
   try {
-    return { id, ok: true, result: METHODS[method](state, params ?? {}), _meta }
+    return { id, ok: true, result: methods[method](state, params ?? {}), _meta }
   } catch (error) {
     return fail('runtime_error', error.message)
   }
@@ -243,10 +251,14 @@ const CONTROLS = {
   }
 }
 
-/** Starts the computer; `environment` is its saved pairing for the profile's orca-environments.json. */
-export async function startSmokeComputer(port = 0) {
+/**
+ * Starts the computer; `environment` is its saved pairing for the profile's orca-environments.json.
+ * With `notion`, its org is Notion-backed.
+ */
+export async function startSmokeComputer({ port = 0, notion = false } = {}) {
   const { publicKey, secretKey } = nacl.box.keyPair()
   const state = {
+    notion,
     tickets: new Map(),
     decisions: new Map(),
     received: [],

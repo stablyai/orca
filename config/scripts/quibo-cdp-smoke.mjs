@@ -3,19 +3,23 @@
 // console error, or on a screen that does not become selected. Each Layout B step waits for its data
 // (up to --ready-timeout-ms); --settle-ms is only extra time to catch late errors.
 // Usage: node config/scripts/quibo-cdp-smoke.mjs [--port 9229] [--out-dir <dir>] [--settle-ms 800]
-//   [--ready-timeout-ms 30000] [--theme dark|light|both] [--machines 2]
-// --machines 2 adds the All Machines steps, with the second computer slow and then dropped; the
-// seeded engine must be started with it too. XFAIL marks a known gap, and it fails once it is fixed.
+//   [--ready-timeout-ms 30000] [--theme dark|light|both] [--machines 2 | --notion]
+// --machines 2 adds the All Machines steps, with the second computer slow and then dropped, and
+// --notion the Notion-backed org's Tasks steps; the seeded engine must be started with the same
+// option. XFAIL marks a known gap, and it fails once it is fixed.
 // --out-dir needs the app started with QUIBO_SMOKE_DISPLAY=1, so screenshots show a fixed machine.
 // Seeded data: node config/scripts/quibo-cdp-smoke-engine.mjs --profile <dir>, then run the launch
 // command it prints (hidden window, disposable HOME, mock keychain and QUIBO_SMOKE_DISPLAY=1).
-import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { DROP_STEPS, SLOW_STEP } from './quibo-cdp-smoke-fault-steps.mjs'
+import {
+  findMachineDataLeaks,
+  realMachineStrings,
+  VISIBLE_TEXT_EXPRESSION
+} from './quibo-cdp-smoke-leak-guard.mjs'
 import {
   ALL_MACHINES_STEP,
   APPROVE_STEP,
@@ -25,6 +29,11 @@ import {
   COMPUTER_SWITCHER,
   THIS_COMPUTER_STEP
 } from './quibo-cdp-smoke-machine-steps.mjs'
+import {
+  buildLaunchPendingExpression,
+  buildSelectTaskExpression,
+  NOTION_STEPS
+} from './quibo-cdp-smoke-notion.mjs'
 
 export const FACTORY_TABS = [
   'Needs you',
@@ -68,24 +77,24 @@ export const LAYOUT_B_STEPS = [
   ...SETTINGS_STEPS
 ]
 
-export function layoutBSteps(machines) {
-  if (machines < 2) {
+export function layoutBSteps(machines, notion = false) {
+  if (machines < 2 && !notion) {
     return LAYOUT_B_STEPS
   }
   return [
     ...LAYOUT_B_STEPS.filter((step) => step.kind !== 'settings'),
-    // First, because it reloads the page.
-    SLOW_STEP,
-    ALL_MACHINES_STEP,
-    APPROVE_STEP,
-    ...DROP_STEPS,
-    // Back before Settings and the next theme pass, or both would use the second computer.
-    THIS_COMPUTER_STEP,
+    // Back to this computer before Settings and the next theme pass, or both would use the second.
+    ...(notion
+      ? NOTION_STEPS
+      : // SLOW_STEP first, because it reloads the page.
+        [SLOW_STEP, ALL_MACHINES_STEP, APPROVE_STEP, ...DROP_STEPS, THIS_COMPUTER_STEP]),
     ...SETTINGS_STEPS
   ]
 }
 
 // Null until either shell has mounted, so a cold start is not mistaken for the legacy layout.
+export { findMachineDataLeaks, realMachineStrings }
+
 export const DETECT_LAYOUT_EXPRESSION = `(() => {
   if (document.querySelector('[data-quibo-shell]')) return 'b'
   const label = (node) => (node.getAttribute('aria-label') || node.textContent || '').trim()
@@ -115,7 +124,8 @@ export function parseSmokeArgs(argv) {
       'settle-ms': { type: 'string', default: '800' },
       'ready-timeout-ms': { type: 'string', default: '30000' },
       theme: { type: 'string' },
-      machines: { type: 'string', default: '1' }
+      machines: { type: 'string', default: '1' },
+      notion: { type: 'boolean', default: false }
     }
   })
   const port = Number(values.port)
@@ -138,13 +148,17 @@ export function parseSmokeArgs(argv) {
   if (!['1', '2'].includes(values.machines)) {
     throw new Error(`--machines must be 1 or 2, got "${values.machines}"`)
   }
+  if (values.notion && values.machines === '2') {
+    throw new Error('use --machines 2 or --notion, not both')
+  }
   return {
     port,
     outDir: values['out-dir'],
     settleMs,
     readyTimeoutMs,
     theme: values.theme,
-    machines: Number(values.machines)
+    machines: Number(values.machines),
+    notion: values.notion
   }
 }
 
@@ -207,42 +221,6 @@ export function createErrorLog() {
       entries.push({ step, message })
     }
   }
-}
-
-const VISIBLE_TEXT_EXPRESSION = `[
-  document.body.innerText,
-  ...[...document.querySelectorAll('input, textarea')].flatMap((node) => [node.value, node.placeholder]),
-  ...[...document.querySelectorAll('[title], [aria-label]')].flatMap((node) => [
-    node.title,
-    node.getAttribute('aria-label')
-  ])
-].filter(Boolean).join('\\n')`
-
-export function realMachineStrings() {
-  const names = [homedir(), hostname(), hostname().replace(/\.local$/i, '')]
-  if (process.platform === 'darwin') {
-    try {
-      names.push(
-        execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], { encoding: 'utf8' }).trim()
-      )
-    } catch {
-      // No friendly name set: the hostname still applies.
-    }
-  }
-  return [...new Set(names)].filter(Boolean)
-}
-
-/** Kinds of real machine data in the page text; never the values, since the log may be shared. */
-export function findMachineDataLeaks(text, machineStrings) {
-  const haystack = text.toLowerCase()
-  const leaks = machineStrings.some((value) => haystack.includes(value.toLowerCase()))
-    ? ['this computer’s name or home path']
-    : []
-  const emails = text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? []
-  if (emails.some((email) => !email.toLowerCase().endsWith('@example.com'))) {
-    leaks.push('an email address')
-  }
-  return leaks
 }
 
 function layoutBTargetSelector(step) {
@@ -329,6 +307,9 @@ export function buildClickExpression(step) {
   if (step.kind === 'approve') {
     return buildApproveExpression(step)
   }
+  if (step.kind === 'task') {
+    return buildSelectTaskExpression(step)
+  }
   if (step.kind === 'org' || step.kind === 'nav') {
     return `(() => {
       const hit = document.querySelector(${JSON.stringify(layoutBTargetSelector(step))})
@@ -364,7 +345,7 @@ export function buildSelectedExpression(step) {
   if (step.kind === 'machine') {
     return `document.querySelector(${JSON.stringify(COMPUTER_SWITCHER)})?.textContent.endsWith(${JSON.stringify(`· ${step.subtitle}`)})`
   }
-  if (['org', 'nav', 'approve'].includes(step.kind)) {
+  if (['org', 'nav', 'approve', 'task'].includes(step.kind)) {
     const want = step.kind === 'org' ? 'true' : 'page'
     return `document.querySelector(${JSON.stringify(layoutBTargetSelector(step))})?.getAttribute('aria-current') === ${JSON.stringify(want)}`
   }
@@ -508,7 +489,9 @@ async function runLayoutBStep(session, step, readyTimeoutMs) {
     return 'not found'
   }
   const pending = await waitUntilReady(
-    () => evaluate(session, buildScreenPendingExpression(step)),
+    async () =>
+      (await evaluate(session, buildScreenPendingExpression(step))) ??
+      (step.kind === 'task' ? evaluate(session, buildLaunchPendingExpression(step)) : null),
     readyTimeoutMs
   )
   return step.kind === 'approve'
@@ -542,6 +525,7 @@ export async function runSmoke({
   readyTimeoutMs,
   theme,
   machines = 1,
+  notion = false,
   log = console.log,
   fetchImpl = fetch,
   connect = openCdpSession,
@@ -586,7 +570,7 @@ export async function runSmoke({
       }
       mkdirSync(outDir, { recursive: true })
     }
-    const smokeSteps = layout === 'b' ? layoutBSteps(machines) : SMOKE_STEPS
+    const smokeSteps = layout === 'b' ? layoutBSteps(machines, notion) : SMOKE_STEPS
     log(`Layout: ${layout === 'b' ? 'Layout B' : 'Factory'}`)
     for (const pass of themesFor(theme)) {
       if (pass) {
