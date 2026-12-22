@@ -26,12 +26,21 @@ function plugin(revision: string): ValidDiscoveredPlugin {
   }
 }
 
-type FakeWorker = PluginWorkerHandle & { busy: number; disposed: boolean }
+type FakeWorker = PluginWorkerHandle & { disposed: boolean; finish: () => void }
 
-function worker(): FakeWorker {
+function worker(busy = false): FakeWorker {
+  const idle = Promise.withResolvers<void>()
+  let inFlight = busy ? 1 : 0
+  const finish = (): void => {
+    inFlight = 0
+    idle.resolve()
+  }
+  if (!busy) {
+    finish()
+  }
   const handle: FakeWorker = {
-    busy: 0,
     disposed: false,
+    finish,
     commands: [],
     invokeCommand: async () => undefined,
     deliverEvent: () => undefined,
@@ -39,7 +48,8 @@ function worker(): FakeWorker {
     runHook: async () => undefined,
     notifyDataChanged: () => undefined,
     lastActivityAt: () => 0,
-    inFlightCount: () => handle.busy,
+    inFlightCount: () => inFlight,
+    whenIdle: () => idle.promise,
     dispose: async () => {
       handle.disposed = true
     },
@@ -49,10 +59,11 @@ function worker(): FakeWorker {
   return handle
 }
 
-async function running(old: FakeWorker): Promise<PluginWorkerController> {
-  const handles = [old, worker()]
+/** Starts the first worker as revision 1; one slot, so a replacement cannot wait for the old one's. */
+async function running(...handles: FakeWorker[]): Promise<PluginWorkerController> {
   const workers = new PluginWorkerController({
     entryPath: '',
+    maxActive: 1,
     workerFactory: async () => handles.shift() ?? worker(),
     contentVerifier: new PluginContentVerifier(),
     capabilities: () => [],
@@ -65,8 +76,7 @@ async function running(old: FakeWorker): Promise<PluginWorkerController> {
   return workers
 }
 
-function update(workers: PluginWorkerController): Promise<void> {
-  const next = plugin('2')
+function update(workers: PluginWorkerController, next = plugin('2')): Promise<void> {
   return workers.reconcile(
     new Map([[next.pluginKey, buildPluginWorkerSpawnSpec(next, [])]]),
     () => next
@@ -81,36 +91,50 @@ afterEach(() => {
 })
 
 describe('PluginWorkerController.reconcile', () => {
-  it('lets an updated worker finish its requests before it stops', async () => {
-    const old = worker()
-    const workers = await running(old)
-    old.busy = 1
-    vi.useFakeTimers()
-    const updating = update(workers)
-    await vi.advanceTimersByTimeAsync(60_000)
+  it('serves from the new worker at once while the old one finishes what it took', async () => {
+    const [old, fresh] = [worker(true), worker(true)]
+    const workers = await running(old, fresh)
+    const next = plugin('2')
+    await update(workers, next)
+    await expect(workers.ensure(next)).resolves.toBe(fresh)
     expect(old.disposed).toBe(false)
-    old.busy = 0
-    await vi.advanceTimersByTimeAsync(1000)
-    await updating
-    expect(old.disposed).toBe(true)
+    old.finish()
+    await vi.waitFor(() => expect(old.disposed).toBe(true))
+    expect(fresh.disposed).toBe(false)
+    expect(workers.runningHandle(next.pluginKey)).toBe(fresh)
   })
 
-  it('gives up waiting after five minutes', async () => {
-    const old = worker()
+  it('keeps the accepted work when a request starts the new worker before the refresh does', async () => {
+    const [old, fresh] = [worker(true), worker()]
+    const workers = await running(old, fresh)
+    const next = plugin('2')
+    await expect(workers.ensure(next)).resolves.toBe(fresh)
+    await update(workers, next)
+    expect(old.disposed).toBe(false)
+    expect(fresh.disposed).toBe(false)
+  })
+
+  it('stops an old worker that is still busy after five minutes', async () => {
+    const old = worker(true)
     const workers = await running(old)
-    old.busy = 1
     vi.useFakeTimers()
-    const updating = update(workers)
-    await vi.advanceTimersByTimeAsync(5 * 60_000 + 1000)
-    await updating
+    const updated = update(workers)
+    await vi.advanceTimersByTimeAsync(5 * 60_000 - 1000)
+    await updated
+    expect(old.disposed).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
     expect(old.disposed).toBe(true)
   })
 
-  it('stops a busy worker at once when it is no longer approved', async () => {
-    const old = worker()
-    const workers = await running(old)
-    old.busy = 1
-    await workers.reconcile(new Map(), () => null)
-    expect(old.disposed).toBe(true)
+  it.each([
+    ['its approval is gone', (workers: PluginWorkerController) => workers.reconcile(new Map())],
+    ['it is removed', (workers: PluginWorkerController) => workers.deactivate('samples.demo')],
+    ['Orca quits', (workers: PluginWorkerController) => workers.dispose()]
+  ])('stops the old and the new worker at once when %s', async (_case, stop) => {
+    const [old, fresh] = [worker(true), worker(true)]
+    const workers = await running(old, fresh)
+    await update(workers)
+    await stop(workers)
+    expect([old.disposed, fresh.disposed]).toEqual([true, true])
   })
 })

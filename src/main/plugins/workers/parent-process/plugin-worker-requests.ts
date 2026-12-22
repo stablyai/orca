@@ -21,6 +21,7 @@ export type PluginWorkerRequestChannel = {
   send: (message: PluginEnvelope) => void
   nextId: () => number
   isRunning: () => boolean
+  onSettled: () => void
   tag: string
 }
 
@@ -49,6 +50,7 @@ export function sendPluginWorkerRequest(
         // Tell the handler too, so it stops instead of running on unobserved.
         send(pluginCancel(callId))
         reject(error)
+        channel.onSettled()
       }
     }
     const onAbort = (): void => stop(requestError('cancelled', `${tag} ${label} was cancelled`))

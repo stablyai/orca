@@ -19,6 +19,7 @@ const handle: PluginWorkerHandle = {
   notifyDataChanged: () => undefined,
   lastActivityAt: () => 0,
   inFlightCount: () => 0,
+  whenIdle: async () => undefined,
   dispose: async () => undefined,
   kill: () => undefined,
   onExit: () => undefined

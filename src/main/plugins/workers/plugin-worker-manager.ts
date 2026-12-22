@@ -7,16 +7,12 @@ import {
   type PluginRestartDecision,
   type PluginRunState
 } from './worker-supervision/plugin-supervisor'
-import type {
-  PluginWorkerHandle,
-  PluginWorkerHostCallExecutor
-} from './parent-process/plugin-host-process-types'
-import type { PluginWorkerPanelPost } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginWorkerHandle } from './parent-process/plugin-host-process-types'
+import type { PluginWorkerManagerOptions } from './worker-supervision/plugin-worker-manager-options'
 import { PluginWorkerSlots } from './worker-supervision/plugin-worker-slot-pool'
 import {
   startPluginWorkerAttempt,
   type PluginWorkerAdmission,
-  type PluginWorkerFactory,
   type PluginWorkerSpawnSpec,
   type StartedPluginWorker
 } from './worker-supervision/plugin-worker-startup'
@@ -30,23 +26,8 @@ import {
   finishPluginWorkerActivation,
   pluginWorkerErrorText
 } from './worker-supervision/plugin-worker-lifecycle'
+import { PluginWorkerDrains } from './worker-supervision/plugin-worker-drains'
 import { PluginWorkerIdleClock } from './worker-supervision/plugin-worker-idle-clock'
-
-export type PluginWorkerManagerOptions = {
-  entryPath: string
-  maxActive?: number
-  idleReapMs?: number
-  workerFactory?: PluginWorkerFactory
-  executeHostCall: (
-    pluginKey: string,
-    method: string,
-    params: unknown,
-    signal?: AbortSignal
-  ) => ReturnType<PluginWorkerHostCallExecutor>
-  onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
-  log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
-  onWorkerStateChange: (pluginKey: string) => void
-}
 
 type ActivationRecord = {
   spec: PluginWorkerSpawnSpec
@@ -62,6 +43,7 @@ export class PluginWorkerManager {
   private readonly known = new Map<string, PluginWorkerAdmission>()
   private readonly generations = new Map<string, number>()
   private readonly stoppingWorkers = new Set<Promise<void>>()
+  readonly replaced = new PluginWorkerDrains()
   private readonly slots: PluginWorkerSlots
   private readonly idleClock: PluginWorkerIdleClock
   private disposed = false
@@ -115,8 +97,8 @@ export class PluginWorkerManager {
       if (pluginWorkerSpawnSpecsEqual(activeSpec, spec) && !pending?.controller.signal.aborted) {
         return existing?.handle ?? pending!.task
       }
-      // Refresh may replace a dev manifest mid-activation, and an aborted activation must not be joined; cancel and recheck.
-      await this.deactivate(spec.pluginKey)
+      // Refresh may replace a dev manifest mid-activation, and an aborted activation must not be joined; replace and recheck.
+      await this.replace(spec.pluginKey)
       if (this.disposed) {
         throw new Error('plugin workers are shut down')
       }
@@ -162,8 +144,7 @@ export class PluginWorkerManager {
           slots: this.slots.for(spec, log),
           entryPath: this.options.entryPath,
           factory: this.options.workerFactory,
-          executeHostCall: (method, params, callSignal) =>
-            this.options.executeHostCall(spec.pluginKey, method, params, callSignal),
+          executeHostCall: (...call) => this.options.executeHostCall(spec, ...call),
           onPanelPost: (post) => this.options.onPanelPost?.(spec.pluginKey, post),
           log,
           assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),
@@ -233,7 +214,28 @@ export class PluginWorkerManager {
     return true
   }
 
+  /** Stops every worker of the plugin now, also one an update replaced. */
   async deactivate(pluginKey: string): Promise<void> {
+    await Promise.all([this.replaced.stop((key) => key === pluginKey), this.stopCurrent(pluginKey)])
+  }
+
+  /** Makes way for another revision: a busy worker finishes in the background what it took. */
+  async replace(pluginKey: string): Promise<void> {
+    const record = this.workers.get(pluginKey)
+    if (!record || record.handle.inFlightCount() === 0) {
+      await this.stopCurrent(pluginKey)
+      return
+    }
+    this.nextGeneration(pluginKey)
+    this.activations.get(pluginKey)?.controller.abort()
+    this.workers.delete(pluginKey)
+    this.supervisor.reset(pluginKey)
+    this.known.delete(pluginKey)
+    this.replaced.start(pluginKey, record)
+  }
+
+  /** Stops the current worker or activation; a replaced worker keeps finishing its work. */
+  async stopCurrent(pluginKey: string): Promise<void> {
     this.nextGeneration(pluginKey)
     const activation = this.activations.get(pluginKey)
     activation?.controller.abort()
@@ -288,6 +290,7 @@ export class PluginWorkerManager {
     const stoppingWorkers = [...this.stoppingWorkers]
     await Promise.all([
       ...stoppingWorkers,
+      this.replaced.stop(() => true),
       ...activations.map((activation) => activation.task.catch(() => undefined)),
       ...workers.map(async (record) => {
         await record.handle.dispose().catch(() => undefined)
