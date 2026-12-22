@@ -22,6 +22,8 @@ export type FeedSearchProps = {
   data: MobileHomeData
   active: boolean
   onOpenBot: (row: HomeBotRow, paneKey?: string) => void
+  /** Shows Feed's menu with a bot's settings, for a found bot's long press. */
+  onLongPressBot?: (row: HomeBotRow) => void
   agentHandlers: AgentListRowHandlers
   onNewWorkspace?: () => void
   onNewBot?: () => void
@@ -126,6 +128,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
         bottomInset={barHeight}
         agentHandlers={agentHandlers}
         onOpenBot={then(onOpenBot)}
+        onLongPressBot={props.onLongPressBot}
         onOpenWorkspace={then(openWorkspace)}
         onNewWorkspace={props.onNewWorkspace ? then(props.onNewWorkspace) : undefined}
         onNewBot={props.onNewBot ? then(props.onNewBot) : undefined}

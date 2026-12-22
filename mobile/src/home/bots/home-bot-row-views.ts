@@ -78,7 +78,7 @@ export type HomeBotRow =
       /** The people asking it for access; absent on a kept row. */
       accessRequests?: readonly ConnectorAccessRequest[]
       /** Its computer opens its settings for phones, through the route this read took; absent on a
-       *  kept row, so its "…" waits for a live read. */
+       *  kept row, so its settings wait for a live read. */
       takesSettings?: true
     })
   | HomeSharedAgentRow

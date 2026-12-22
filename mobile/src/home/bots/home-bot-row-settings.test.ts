@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import { mobileBotRowActions } from '../../bots/mobile-bot-row-actions'
 import type { HomeBotRow } from './home-bot-rows'
-import { homeBotRowSettings } from './home-bot-row-settings'
+import { homeBotRowSettings, homeBotSettingsTarget } from './home-bot-row-settings'
 
 const row = (fields: Partial<HomeBotRow> & { kind: string }) => fields as unknown as HomeBotRow
 
-describe('Home bot row settings button', () => {
+describe('Home bot row settings', () => {
   it('opens the bot with its settings pane', () => {
     const onOpen = vi.fn()
     const bot = row({ kind: 'bot', key: 'b1', takesSettings: true })
@@ -51,6 +51,31 @@ describe('Home bot row settings button', () => {
     const onSettings = homeBotRowSettings(row({ kind: 'bot', key: 'b1' }), true, onOpen)
     expect(onSettings).toBeUndefined()
     expect(mobileBotRowActions(undefined, 'Settings', onSettings)).toEqual({})
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+})
+
+describe("a long-pressed Home bot's menu", () => {
+  const scout = row({ kind: 'bot', key: 'mac\nbot:a', title: 'Scout', takesSettings: true })
+  const pilot = row({ kind: 'bot', key: 'mac\nbot:b', title: 'Pilot', takesSettings: true })
+
+  it("names the bot and opens that bot's settings, found by its key", () => {
+    const onOpen = vi.fn()
+    const target = homeBotSettingsTarget([scout, pilot], 'mac\nbot:b', onOpen)
+    expect(target?.title).toBe('Pilot')
+    target?.open()
+    expect(onOpen).toHaveBeenCalledWith(pilot, BOT_SETTINGS_OPEN_PANE_KEY)
+    expect(onOpen).not.toHaveBeenCalledWith(scout, expect.anything())
+  })
+
+  it('is gone once the bot leaves the rows or can no longer open its settings', () => {
+    const onOpen = vi.fn()
+    expect(homeBotSettingsTarget([scout], 'mac\nbot:b', onOpen)).toBeUndefined()
+    // Its computer dropped, or it is read from before this connection.
+    const down = row({ ...pilot, offline: true } as never)
+    expect(homeBotSettingsTarget([scout, down], 'mac\nbot:b', onOpen)).toBeUndefined()
+    const kept = row({ ...pilot, takesSettings: undefined } as never)
+    expect(homeBotSettingsTarget([scout, kept], 'mac\nbot:b', onOpen)).toBeUndefined()
     expect(onOpen).not.toHaveBeenCalled()
   })
 })

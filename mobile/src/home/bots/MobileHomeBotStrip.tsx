@@ -1,9 +1,12 @@
 import { memo } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { triggerMediumImpact } from '../../platform/haptics/haptics'
+import { mobileBotRowActions } from '../../bots/mobile-bot-row-actions'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { HomeBotRow } from './home-bot-row-views'
+import { homeBotRowSettings } from './home-bot-row-settings'
 import { botFaceState, MobileHomeBotFace } from './MobileHomeBotFace'
 import type { BotFaceState } from '../../bots/BotFace'
 
@@ -16,7 +19,9 @@ const PLACEHOLDER_KEYS = ['a', 'b', 'c', 'd', 'e', 'f']
 /** Feed's top strip: every bot and room, asks first as Home sorts them, each with its state on its avatar. */
 export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
   rows: readonly HomeBotRow[]
-  onOpen: (row: HomeBotRow) => void
+  onOpen: (row: HomeBotRow, paneKey?: string) => void
+  /** Shows Feed's menu with a bot's settings. */
+  onLongPress?: (row: HomeBotRow) => void
   /** Bots not read yet: grey circles keep the strip's room. */
   placeholders: number
   /** Keeps their room without drawing them, so a quick read never flashes them. */
@@ -40,6 +45,7 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
           row={row}
           state={botFaceState(row, props.askingBotIds)}
           onOpen={props.onOpen}
+          onLongPress={props.onLongPress}
         />
       ))}
       {PLACEHOLDER_KEYS.slice(0, props.placeholders).map((key) => (
@@ -57,11 +63,12 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
 const BotTile = memo(function BotTile(props: {
   row: HomeBotRow
   state: BotFaceState
-  onOpen: (row: HomeBotRow) => void
+  onOpen: (row: HomeBotRow, paneKey?: string) => void
+  onLongPress?: (row: HomeBotRow) => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const { row, state } = props
+  const { row, state, onLongPress } = props
   const stateWord = {
     ask: t('agents.sections.needsYou', 'Needs you'),
     work: t('agents.sections.working', 'Working'),
@@ -69,11 +76,27 @@ const BotTile = memo(function BotTile(props: {
     asleep: row.offline ? t('agents.sections.offline', 'Offline') : t('bots.row.paused', 'Paused'),
     idle: null
   }[state]
+  // As the Bots tab's rows: its settings in Feed's menu, and as a screen reader action.
+  const onSettings = homeBotRowSettings(row, true, props.onOpen)
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[row.title, stateWord].filter(Boolean).join(', ')}
+      {...mobileBotRowActions(
+        undefined,
+        `${row.title}, ${t('bots.sheet.settings', 'Settings')}`,
+        onSettings
+      )}
       onPress={() => props.onOpen(row)}
+      onLongPress={
+        onSettings && onLongPress
+          ? () => {
+              triggerMediumImpact()
+              onLongPress(row)
+            }
+          : undefined
+      }
+      delayLongPress={400}
       style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
     >
       <MobileHomeBotFace row={row} state={state} size="strip" />

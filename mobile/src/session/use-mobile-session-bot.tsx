@@ -263,7 +263,7 @@ export function useMobileSessionBot(
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })
     } else if (readBotSettingsPaneKey(paneRequest?.value)) {
       openedPaneRequest.current = paneRequest
-      // A row's "…" opens settings over the chat beneath, so their Back returns to it in one step.
+      // A row's menu opens settings over the chat beneath, so their Back returns to it in one step.
       openBotPanel({ settings: undefined, fromChat: true })
     }
   }, [paneRequest, itemsOnPhone, initial, openBotPanel, openBotPanelWithOptions])

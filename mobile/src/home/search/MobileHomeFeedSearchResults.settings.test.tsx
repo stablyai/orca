@@ -3,7 +3,7 @@ import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import type { HomeSearchResults } from './home-search-model'
 
-// Only the wiring is under test: the bot results keep their rows' settings button.
+// Only the wiring is under test: the bot results keep their rows' settings, in Feed's menu.
 vi.mock('react-native', () => ({ ScrollView: 'ScrollView', Text: 'Text', View: 'View' }))
 vi.mock('lucide-react-native', () => ({ FolderGit2: 'FolderGit2' }))
 vi.mock('./feed-start-actions', () => ({ feedStartActions: () => [] }))
@@ -33,8 +33,9 @@ vi.mock('../MobileHomeSectionHeading', () => ({
 const { MobileHomeFeedSearchResults } = await import('./MobileHomeFeedSearchResults')
 
 describe('Feed search bot results', () => {
-  it('leaves the settings button on and opens through the Home bot opener', () => {
+  it("leaves the settings on, long pressed into Feed's menu, and opens through the Home bot opener", () => {
     const onOpenBot = vi.fn()
+    const onLongPressBot = vi.fn()
     const results = {
       bots: [{ key: 'b1', pairedHostId: 'h1' }],
       workspaces: [],
@@ -50,6 +51,7 @@ describe('Feed search bot results', () => {
           bottomInset: 0,
           agentHandlers: {} as never,
           onOpenBot,
+          onLongPressBot,
           onOpenWorkspace: () => {}
         })
       )
@@ -57,5 +59,6 @@ describe('Feed search bot results', () => {
     const rows = tree!.root.findByType('MobileHomeBotRows' as never)
     expect(rows.props.settings).toBeUndefined()
     expect(rows.props.onOpen).toBe(onOpenBot)
+    expect(rows.props.onLongPress).toBe(onLongPressBot)
   })
 })

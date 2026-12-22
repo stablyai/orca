@@ -1,6 +1,7 @@
 import type { AccessibilityActionEvent } from 'react-native'
 
-/** VoiceOver reads a bot's row as one element, so its inner controls are offered as the row's actions. */
+/** VoiceOver reads a bot's row as one element, so its fold and its settings (which a long press
+ *  offers too) are offered as the row's actions. */
 export function mobileBotRowActions(
   fold: { label: string; run: () => void } | undefined,
   settingsLabel: string,

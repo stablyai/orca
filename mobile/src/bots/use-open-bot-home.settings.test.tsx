@@ -6,7 +6,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/exec
 import { BOT_SETTINGS_OPEN_PANE_KEY, botSettingsPaneKey } from './bot-items-page-host'
 import type { HostBot } from './host-bots-read'
 
-// A row's "…" through Home's opener: its settings land over the bot's Home Chat once the host answers.
+// A row's menu Settings through Home's opener: they land over the bot's Home Chat once the host answers.
 const openSession = vi.fn()
 const client = {}
 vi.mock('react-native', () => ({ Alert: { alert: vi.fn() } }))

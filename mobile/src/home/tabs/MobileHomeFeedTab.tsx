@@ -22,6 +22,9 @@ import { MobileHomeAppMoveBanner } from '../MobileHomeAppMoveBanner'
 import { FeedSkeletonRows } from './FeedSkeletonRows'
 import { FEED_WORKING_SHOWN, MobileHomeFeedAgents } from '../MobileHomeFeedAgents'
 import { MobileHomeBotStrip } from '../bots/MobileHomeBotStrip'
+import { homeBotSettingsTarget } from '../bots/home-bot-row-settings'
+import type { HomeBotRow } from '../bots/home-bot-rows'
+import { useBotSettingsMenu } from '../../bots/use-bot-settings-menu'
 import {
   recordFeedPreviewLayout,
   useDelayedReveal,
@@ -57,6 +60,10 @@ export function MobileHomeFeedTab(
   const animate = useFeedMotion(props.active)
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.feed', 'Feed')
+  // Feed's one menu for a long-pressed bot, the strip's or a search's, found again among its rows.
+  const settingsMenu = useBotSettingsMenu((pressed: HomeBotRow) =>
+    homeBotSettingsTarget(data.bots.rows, pressed.key, props.onOpenBot)
+  )
   // Settings lives here only, so it shows on every Feed state, pairing and loading included.
   const header = (
     <MobileHomeTabHeader
@@ -140,7 +147,7 @@ export function MobileHomeFeedTab(
   return (
     <>
       {header}
-      <FeedSearch {...props}>
+      <FeedSearch {...props} onLongPressBot={settingsMenu.show}>
         <ScrollAnimated.ScrollView
           {...tabTitle.scrollProps}
           contentContainerStyle={[
@@ -167,6 +174,7 @@ export function MobileHomeFeedTab(
                 placeholdersHidden={!revealed}
                 askingBotIds={askingBotIds}
                 onOpen={props.onOpenBot}
+                onLongPress={settingsMenu.show}
               />
             </FeedSection>
             <FeedSection
@@ -228,6 +236,7 @@ export function MobileHomeFeedTab(
           </FeedMotionContext>
         </ScrollAnimated.ScrollView>
       </FeedSearch>
+      {settingsMenu.sheet}
     </>
   )
 }

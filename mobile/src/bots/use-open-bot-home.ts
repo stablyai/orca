@@ -137,7 +137,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
         )
         return
       }
-      // Settings end at once on a dropped connection, as the computer screen's "…" does, rather
+      // Settings end at once on a dropped connection, as the computer screen's menu does, rather
       // than opening whenever it comes back.
       void ensureBotHomeChat(
         scoped,

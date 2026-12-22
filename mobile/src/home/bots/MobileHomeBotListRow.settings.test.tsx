@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import type { HomeBotRow } from './home-bot-rows'
 
+const haptic = vi.fn()
 vi.mock('react-native', () => ({ Pressable: 'Pressable', Text: 'Text', View: 'View' }))
 vi.mock('lucide-react-native', () => ({ Users: 'Users' }))
 vi.mock('../../components/markdown/parsing/markdown-preview-line', () => ({
@@ -18,15 +19,13 @@ vi.mock('../../theme/themed-styles', () => ({
   themedStyleSheet: () => ({})
 }))
 vi.mock('../../theme/use-mobile-color-scheme', () => ({ useMobileColors: () => ({}) }))
+vi.mock('../../platform/haptics/haptics', () => ({ triggerMediumImpact: () => haptic() }))
 vi.mock('./MobileHomeBotFace', () => ({ MobileHomeBotFace: 'MobileHomeBotFace' }))
 vi.mock('../../bots/BotFace', () => ({ BOT_LANE: 42 }))
 vi.mock('./MobileHomeBotRow', () => ({
   useHomeBotRowLimit: () => ({ limitText: null, previewPaneKey: undefined })
 }))
 vi.mock('../list-style/LineageRail', () => ({ LineageRail: 'LineageRail' }))
-vi.mock('../../bots/MobileBotRowSettingsButton', () => ({
-  MobileBotRowSettingsButton: 'MobileBotRowSettingsButton'
-}))
 
 const { MobileHomeBotListRow } = await import('./MobileHomeBotListRow')
 
@@ -41,41 +40,59 @@ const bot = (fields: object = {}) =>
     ...fields
   }) as unknown as HomeBotRow
 
-function render(row: HomeBotRow, onOpen = vi.fn()) {
+function render(row: HomeBotRow, onOpen = vi.fn(), onLongPress = vi.fn()) {
   let tree: ReturnType<typeof create> | undefined
   act(() => {
-    tree = create(createElement(MobileHomeBotListRow, { row, state: 'idle', onOpen }))
+    tree = create(createElement(MobileHomeBotListRow, { row, state: 'idle', onOpen, onLongPress }))
   })
-  return tree!.root
+  return tree!.root.findByType('Pressable' as never).props
 }
 
-describe('Bots tab row settings button', () => {
-  it('opens the bot settings from the button and from the screen reader action', () => {
+describe('Bots tab row long press', () => {
+  it("shows the list's settings menu for the bot, pressed and buzzed as the group rows", () => {
+    const onOpen = vi.fn()
+    const onLongPress = vi.fn()
+    const row = bot()
+    haptic.mockClear()
+    const pressable = render(row, onOpen, onLongPress)
+    expect(pressable.delayLongPress).toBe(400)
+    act(() => pressable.onLongPress())
+    expect(onLongPress).toHaveBeenCalledWith(row)
+    expect(haptic).toHaveBeenCalledTimes(1)
+    // The menu opens the settings; the long press itself opens nothing.
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('still opens the chat on a short press', () => {
     const onOpen = vi.fn()
     const row = bot()
-    const root = render(row, onOpen)
-    const button = root.findByType('MobileBotRowSettingsButton' as never)
-    expect(button.props.label).toBe('IT, Settings')
-    act(() => button.props.onPress())
+    const pressable = render(row, onOpen)
+    act(() => pressable.onPress())
+    expect(onOpen).toHaveBeenCalledWith(row, undefined)
+  })
+
+  it('keeps the screen reader action that opens the bot settings', () => {
+    const onOpen = vi.fn()
+    const row = bot()
+    const pressable = render(row, onOpen)
+    expect(pressable.accessibilityActions).toEqual([{ name: 'settings', label: 'IT, Settings' }])
+    act(() => pressable.onAccessibilityAction({ nativeEvent: { actionName: 'settings' } }))
     expect(onOpen).toHaveBeenLastCalledWith(row, BOT_SETTINGS_OPEN_PANE_KEY)
-    const pressable = root.findByType('Pressable' as never)
-    expect(pressable.props.accessibilityActions).toEqual([
-      { name: 'settings', label: 'IT, Settings' }
-    ])
   })
 
   it.each([{ offline: true }, { kind: 'shared' }, { kind: 'group' }])(
-    'draws none for %o',
+    'offers no menu for %o',
     (fields) => {
-      const root = render(bot(fields))
-      expect(root.findAllByType('MobileBotRowSettingsButton' as never)).toHaveLength(0)
+      const pressable = render(bot(fields))
+      expect(pressable.onLongPress).toBeUndefined()
+      expect(pressable.accessibilityActions).toBeUndefined()
     }
   )
 
-  it("draws no button or screen reader action while its computer can't open settings", () => {
+  it("offers no menu or screen reader action while its computer can't open settings", () => {
     // An older computer, or one not read live yet.
-    const root = render(bot({ takesSettings: undefined }))
-    expect(root.findAllByType('MobileBotRowSettingsButton' as never)).toHaveLength(0)
-    expect(root.findByType('Pressable' as never).props.accessibilityActions).toBeUndefined()
+    const pressable = render(bot({ takesSettings: undefined }))
+    expect(pressable.onLongPress).toBeUndefined()
+    expect(pressable.accessibilityActions).toBeUndefined()
   })
 })

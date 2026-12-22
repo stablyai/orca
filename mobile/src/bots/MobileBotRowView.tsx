@@ -11,7 +11,6 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { BOT_LANE } from './BotFace'
 import { BoldMatches } from './MobileBotPreviewMatches'
-import { MobileBotRowSettingsButton } from './MobileBotRowSettingsButton'
 import { mobileBotRowActions } from './mobile-bot-row-actions'
 
 /** The Bots list's row, a bot's or a group's: picture, name, then its newest line and how long ago. */
@@ -60,7 +59,8 @@ export function MobileBotRowView({
   disabled?: boolean
   onPress: () => void
   onLongPress?: () => void
-  /** Draws the "…" after the name: the bot's settings without opening its chat first. */
+  /** The bot's settings, offered to the screen reader as a row action; a long press offers them in
+   *  the list's menu. */
   onSettings?: () => void
   titleTrailing?: React.ReactNode
   /** Right after the title, e.g. a shared agent's people mark. */
@@ -98,9 +98,6 @@ export function MobileBotRowView({
           </>
         ) : null}
         {titleTrailing}
-        {onSettings ? (
-          <MobileBotRowSettingsButton label={settingsLabel} onPress={onSettings} />
-        ) : null}
       </View>
       <View style={styles.activity}>
         {previewLeading}

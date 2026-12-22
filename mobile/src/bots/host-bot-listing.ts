@@ -72,7 +72,7 @@ export type ListedHostBots = {
   /** The host makes bots from template packages (`bots.templates.v2`). */
   takesTemplates?: boolean
   /** The host serves its bots' items and settings to phones (`bots.items.v1`); absent from a kept
-   *  listing, so a row's "…" waits for a live read. */
+   *  listing, so a row's settings wait for a live read. */
   takesItems?: true
   /** Its groups, which list as their rooms among its bots, never as folders; absent while their read fails. */
   groups?: readonly BotGroup[]

@@ -25,6 +25,8 @@ export function MobileHomeFeedSearchResults(props: {
   bottomInset: number
   agentHandlers: AgentListRowHandlers
   onOpenBot: (row: HomeBotRow, paneKey?: string) => void
+  /** Shows Feed's menu with a bot's settings. */
+  onLongPressBot?: (row: HomeBotRow) => void
   onOpenWorkspace: (row: HomeSearchWorkspace) => void
   /** Absent while no computer is connected to start one on. */
   onNewWorkspace?: () => void
@@ -91,6 +93,7 @@ export function MobileHomeFeedSearchResults(props: {
                   : undefined
               }
               onOpen={props.onOpenBot}
+              onLongPress={props.onLongPressBot}
             />
           </View>
         </>

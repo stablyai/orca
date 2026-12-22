@@ -14,7 +14,7 @@ import type { BotPanelOpen } from './MobileBotPanel'
 
 /** One-shot session route param value telling a restored/handed-off session to open its Items page. */
 export const BOT_ITEMS_OPEN_PANE_KEY = 'bot-items'
-/** The same for the bot's settings, which a bot row's "…" opens. */
+/** The same for the bot's settings, which a bot row's long press menu opens. */
 export const BOT_SETTINGS_OPEN_PANE_KEY = 'bot-settings'
 const BOT_SETTINGS_OVER_CHAT = `${BOT_SETTINGS_OPEN_PANE_KEY}:`
 

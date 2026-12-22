@@ -45,11 +45,11 @@ function backFrom(open: BotPanelOpen, docked = false) {
 
 describe("Back from a bot's settings", () => {
   it('pops to the Items list when settings open without naming the chat beneath', () => {
-    // What the row's "…" opened before: Back showed the Items list first.
+    // What a row's settings opened before: Back showed the Items list first.
     expect(backFrom({ settings: undefined })).toEqual({ leftPanel: 0, toList: 1 })
   })
 
-  it("leaves the page in one step when a row's \u201c\u2026\u201d opened it over the chat", () => {
+  it("leaves the page in one step when a row's menu opened it over the chat", () => {
     expect(backFrom({ settings: undefined, fromChat: true })).toEqual({ leftPanel: 1, toList: 0 })
   })
 

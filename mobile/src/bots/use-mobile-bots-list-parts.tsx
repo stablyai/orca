@@ -3,6 +3,7 @@ import type { HostInstance } from 'react-native'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
+import { isConnectionOutage } from '../transport/connection/connection-health'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type {
   Section,
@@ -24,6 +25,7 @@ import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import type { MobileBotGroupEditor } from './use-mobile-bot-group-editor'
+import { useBotSettingsMenu } from './use-bot-settings-menu'
 
 /** A row of the Bots list, which draws its own dividers: above each bot or group after the first,
  *  none between a bot's chats and lines, which nest by indent alone, as the desktop's do. */
@@ -85,11 +87,43 @@ export function useMobileBotsListParts(
     },
     [openWorktreeSession, navigationSeqRef, client, hostCapabilities]
   )
-  /** A bot row's "…": its settings, where its computer opens them for phones; none until known. */
+  /** A bot row's settings, where its computer opens them for phones; none until known. */
   const botSettings = (view: WorktreeRowView) =>
     view.botFacts &&
     hostBotTakesSettings(bots, hostCapabilities, view.botFacts.host?.id ?? LOCAL_EXECUTION_HOST_ID)
       ? openBotChat
+      : undefined
+  const offline = isConnectionOutage(controller.connectionVerdict)
+  // The list's one menu for a long-pressed bot, found again in its computer's listing as it is now.
+  const settingsMenu = useBotSettingsMenu(
+    ({ item, view }: { item: Worktree; view: WorktreeRowView }) => {
+      const facts = view.botFacts
+      const listing = bots.find(
+        (entry) => entry.hostId === (facts?.host?.id ?? LOCAL_EXECUTION_HOST_ID)
+      )
+      // Gone from its computer's list, or that computer down or older: no menu, never another's.
+      if (
+        !facts ||
+        offline ||
+        controller.hidden ||
+        listing?.kind !== 'listed' ||
+        listing.offline !== undefined ||
+        !listing.bots.some((bot) => bot.id === facts.botId) ||
+        !botSettings(view)
+      ) {
+        return undefined
+      }
+      const chatPane = facts.line.chatSessionId ? chatPaneKey(facts.line.chatSessionId) : undefined
+      return {
+        title: item.displayName,
+        open: () => openBotChat(item, botSettingsPaneKey(chatPane), facts.botId)
+      }
+    }
+  )
+  /** A bot row's long press: the menu with its settings, where they open; none while offline. */
+  const botMenu = (view: WorktreeRowView) =>
+    botSettings(view) && !offline
+      ? (item: Worktree) => settingsMenu.show({ item, view })
       : undefined
   /** Opens or folds a bot's chats on this phone alone. */
   const toggleBot = useCallback(
@@ -186,5 +220,13 @@ export function useMobileBotsListParts(
       />
     ) : null
   }
-  return { header, footer, groupRow, toggleBot, botSettings }
+  return {
+    header,
+    footer,
+    groupRow,
+    toggleBot,
+    botSettings,
+    botMenu,
+    botMenuSheet: settingsMenu.sheet
+  }
 }

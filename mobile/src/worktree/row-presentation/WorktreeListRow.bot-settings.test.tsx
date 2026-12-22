@@ -5,6 +5,7 @@ import { botSettingsPaneKey } from '../../bots/bot-items-page-host'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 
 // The computer screen's chain: the list row, the bot's home row, and what it hands the drawn row.
+const haptic = vi.fn()
 vi.mock('lucide-react-native', () => ({
   Bell: 'Bell',
   ChevronDown: 'ChevronDown',
@@ -16,7 +17,7 @@ vi.mock('lucide-react-native', () => ({
   PinOff: 'PinOff'
 }))
 vi.mock('react-native', () => ({ Pressable: 'Pressable', Text: 'Text', View: 'View' }))
-vi.mock('../../platform/haptics/haptics', () => ({ triggerMediumImpact: () => {} }))
+vi.mock('../../platform/haptics/haptics', () => ({ triggerMediumImpact: () => haptic() }))
 vi.mock('../../theme/mobile-theme', () => ({ spacing: {}, type: {} }))
 vi.mock('../../theme/themed-styles', () => ({
   useThemedStyles: () => ({}),
@@ -96,6 +97,8 @@ function rowSettings(props: {
   noSettings?: boolean
 }) {
   const onBotSettings = vi.fn()
+  const onLongPress = vi.fn()
+  const onAgentPress = vi.fn()
   const view = {
     botFacts: {
       botId: 'b1',
@@ -115,18 +118,38 @@ function rowSettings(props: {
         pairedHostId: 'h1',
         cardDetails: {},
         onPress: () => {},
-        onBotSettings: props.noSettings ? undefined : onBotSettings
+        onAgentPress,
+        onBotSettings: props.noSettings ? undefined : onBotSettings,
+        // The list hands a bot row its menu, as it hands the opener, only where settings open.
+        onLongPress: props.noSettings ? undefined : onLongPress
       } as never)
     )
   })
-  const onSettings = tree!.root.findByType('MobileBotRowView' as never).props.onSettings as
-    | (() => void)
-    | undefined
-  return { onSettings, onBotSettings }
+  const drawn = tree!.root.findByType('MobileBotRowView' as never).props as {
+    onPress: () => void
+    onLongPress?: () => void
+    onSettings?: () => void
+  }
+  return {
+    ...drawn,
+    onBotSettings,
+    onLongPress: drawn.onLongPress,
+    onMenu: onLongPress,
+    onAgentPress
+  }
 }
 
-describe('computer screen bot row settings button', () => {
-  it('opens the settings over the bot chat', () => {
+describe('computer screen bot row long press', () => {
+  it("shows the list's settings menu for the bot, with the screen's buzz", () => {
+    haptic.mockClear()
+    const { onLongPress, onMenu, onAgentPress } = rowSettings({})
+    onLongPress?.()
+    expect(onMenu).toHaveBeenCalledWith(item)
+    expect(haptic).toHaveBeenCalledTimes(1)
+    expect(onAgentPress).not.toHaveBeenCalled()
+  })
+
+  it('keeps the screen reader action that opens the settings over the bot chat', () => {
     const { onSettings, onBotSettings } = rowSettings({})
     onSettings?.()
     expect(onBotSettings).toHaveBeenCalledWith(
@@ -136,11 +159,20 @@ describe('computer screen bot row settings button', () => {
     )
   })
 
-  // noSettings: the list hands no opener where the bot's computer can't open its settings.
+  it('still opens the chat on a short press', () => {
+    const { onPress, onAgentPress, onBotSettings } = rowSettings({})
+    onPress()
+    expect(onAgentPress).toHaveBeenCalledWith(item, chatPaneKey('chat-1'))
+    expect(onBotSettings).not.toHaveBeenCalled()
+  })
+
+  // noSettings: the list hands no opener or menu where the bot's computer can't open its settings.
   it.each([{ offline: true }, { isReadOnly: true }, { down: true }, { noSettings: true }])(
-    'draws none for %o',
+    'offers no menu for %o',
     (props) => {
-      expect(rowSettings(props).onSettings).toBeUndefined()
+      const row = rowSettings(props)
+      expect(row.onSettings).toBeUndefined()
+      expect(row.onLongPress).toBeUndefined()
     }
   )
 })

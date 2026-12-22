@@ -7,7 +7,7 @@ import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
-import { MobileBotRowSettingsButton } from '../../bots/MobileBotRowSettingsButton'
+import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { mobileBotRowActions } from '../../bots/mobile-bot-row-actions'
 import { homeBotRowSettings } from './home-bot-row-settings'
 import type { HomeBotRow } from './home-bot-rows'
@@ -43,6 +43,8 @@ function HomeBotListRowComponent(props: {
   /** Inside an open folder: indented under its line, which fades out after the last bot. */
   nested?: 'middle' | 'last'
   onOpen: (row: HomeBotRow, paneKey?: string) => void
+  /** Shows the list's menu with the bot's settings. */
+  onLongPress?: (row: HomeBotRow) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -66,6 +68,7 @@ function HomeBotListRowComponent(props: {
   const asleep = state === 'asleep'
   const onSettings = homeBotRowSettings(row, true, props.onOpen)
   const settingsLabel = `${row.title}, ${t('bots.sheet.settings', 'Settings')}`
+  const { onLongPress } = props
   return (
     <View style={styles.cell}>
       {props.nested ? (
@@ -84,6 +87,15 @@ function HomeBotListRowComponent(props: {
           .filter(Boolean)
           .join(', ')}
         onPress={ask ? ask.onPress : () => props.onOpen(row, previewPaneKey)}
+        onLongPress={
+          onSettings && onLongPress
+            ? () => {
+                triggerMediumImpact()
+                onLongPress(row)
+              }
+            : undefined
+        }
+        delayLongPress={400}
         style={({ pressed }) => [
           styles.row,
           props.nested && { paddingLeft: NESTED_INSET },
@@ -105,12 +117,6 @@ function HomeBotListRowComponent(props: {
             </Text>
             {row.kind === 'shared' ? (
               <Users size={14} color={colors.textMuted} accessibilityLabel={row.preview} />
-            ) : null}
-            {onSettings ? (
-              <>
-                <View style={styles.fill} />
-                <MobileBotRowSettingsButton label={settingsLabel} onPress={onSettings} />
-              </>
             ) : null}
           </View>
           <View style={styles.subLine}>

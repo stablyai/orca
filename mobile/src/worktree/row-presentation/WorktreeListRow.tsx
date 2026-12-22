@@ -66,7 +66,8 @@ type Props = {
   status: WorktreeStatus | null
   onPress: (item: Worktree) => void
   onAgentPress?: (item: Worktree, paneKey: string) => void
-  /** Opens a bot row's settings, starting its Home Chat first when `paneKey` names none. */
+  /** Opens a bot row's settings (its screen reader action), starting its Home Chat first when
+   *  `paneKey` names none. */
   onBotSettings?: (item: Worktree, paneKey: string, botId: string) => void
   statusLive?: boolean
   onLongPress?: (item: Worktree) => void
@@ -196,7 +197,8 @@ function WorktreeListRowComponent({
             onPress(item)
           }
         }}
-        onLongPress={openActions}
+        // A bot's long press offers only its settings, so it goes where they open.
+        onLongPress={onBotSettings && !offline ? openActions : undefined}
         onSettings={
           onBotSettings && !offline
             ? () => onBotSettings(item, botSettingsPaneKey(homeChatPane), botId)
