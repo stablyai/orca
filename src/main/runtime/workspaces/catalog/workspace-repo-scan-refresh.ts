@@ -8,6 +8,7 @@ import {
 } from './runtime-worktree-scan-cache'
 import { getLocalProjectWorktreeGitOptionsForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { createLocalAdminFingerprintVerifier } from './repo-worktree-admin-fingerprint'
+import { withoutUnprovenReuse } from '../../../workspaces/catalog/repo-worktree-catalog-verification'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import { scanLocalRepoWorktreesForResolution } from './repo-worktree-resolution-scan'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -116,14 +117,16 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     const adminVerifier = gitOptions.wslDistro
       ? undefined
       : createLocalAdminFingerprintVerifier(repo, known?.current ? known.observation : undefined)
-    const verifier = adminVerifier && ttlMs < adminVerifier.ceilingMs ? adminVerifier : undefined
+    const sinceRecheckMs = now - (this.repoRecheckedAt.get(repo.id) ?? 0)
+    const usable = adminVerifier && ttlMs < adminVerifier.ceilingMs ? adminVerifier : undefined
+    const verifier = usable && sinceRecheckMs < ttlMs ? withoutUnprovenReuse(usable) : usable
     const store = this.store
     const { observation, superseded } = await readWorktreeCatalog(
       repo,
       runtimeKey,
       {
         kind: 'runtime',
-        maxAgeMs: Math.min(ttlMs, now - (this.repoRecheckedAt.get(repo.id) ?? 0) - 1),
+        maxAgeMs: Math.min(ttlMs, sinceRecheckMs - 1),
         reusesFailure: true,
         failureMaxAgeMs: Math.min(ttlMs, MAX_RUNTIME_SCAN_FAILURE_REUSE_MS),
         // Readers that joined an overtaken scan follow current truth, within the detected listing's bound.

@@ -251,6 +251,17 @@ export async function verify(
     : { renew: false, probe }
 }
 
+/** For a reader that already saw a miss: probe anew, and scan when the probe times out. */
+export function withoutUnprovenReuse(verifier: WorktreeCatalogVerifier): WorktreeCatalogVerifier {
+  return {
+    ceilingMs: verifier.ceilingMs,
+    probe: async () => {
+      const result = await verifier.probe({ fresh: true })
+      return result === 'timeout' ? { fingerprint: null } : result
+    }
+  }
+}
+
 /**
  * Arm settled rows with a new hygiene witness instead of rescanning. The witness is captured before a
  * fresh probe, exactly as a flight captures it before Git, and only a probe that proves the pre-scan
