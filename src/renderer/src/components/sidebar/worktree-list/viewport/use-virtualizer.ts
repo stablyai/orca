@@ -56,7 +56,7 @@ export function useWorktreeListVirtualizer(args: {
     groupPush: null
   })
   const stickyRangeStartIndexRef = useRef(0)
-  const cardResized = useRef(false)
+  const pendingCardResize = useRef(false)
   const [, commitRowPositions] = useReducer((revision: number) => revision + 1, 0)
 
   const getVirtualItemKey = useCallback(
@@ -94,6 +94,10 @@ export function useWorktreeListVirtualizer(args: {
       entry: ResizeObserverEntry | undefined,
       instance: Parameters<typeof measureVirtualElementSize<HTMLDivElement>>[2]
     ) => {
+      // A sync scroll correction can mount refs before TanStack delivers the outer resize notification.
+      if (!entry) {
+        pendingCardResize.current = false
+      }
       if (!isCurrentVirtualRowElement(element)) {
         const index = getVirtualRowIndex(element)
         const measured = instance.getVirtualItems().find((item) => item.index === index)
@@ -128,7 +132,7 @@ export function useWorktreeListVirtualizer(args: {
           const height = Math.ceil(box.blockSize)
           const previous = instance.itemSizeCache.get(getRenderRowKey(row))
           if (previous !== undefined && previous !== height) {
-            cardResized.current = true
+            pendingCardResize.current = true
           }
           return height
         }
@@ -165,8 +169,8 @@ export function useWorktreeListVirtualizer(args: {
     },
     measureElement: measureCurrentVirtualRowElement,
     onChange: (_, sync) => {
-      if (cardResized.current) {
-        cardResized.current = false
+      if (pendingCardResize.current) {
+        pendingCardResize.current = false
         // TanStack already flushes scroll corrections. In-view resizes also need offsets before paint.
         if (!sync) {
           flushSync(commitRowPositions)
