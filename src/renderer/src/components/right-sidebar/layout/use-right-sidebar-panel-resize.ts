@@ -9,6 +9,13 @@ import { useRightSidebarPanelWidth } from './use-right-sidebar-panel-width'
 const STACKED_MIN_HEIGHT = 160
 /** Fits a chat's tab row, header actions and composer, with the floating workspace button clear of them. */
 const STACKED_WORKSPACE_MIN_HEIGHT = 328
+const STACKED_MAX_SHARE = 0.95
+
+/** The share saved for a stacked height. The min height over a shorter shell would give 1 or more,
+ *  which hydration and the per-window reader drop, so it stays inside (0, 1). */
+export function stackedPanelShare(height: number, shellHeight: number): number {
+  return Math.min(STACKED_MAX_SHARE, height / shellHeight)
+}
 
 /** The panel's resizable size: its width beside the workspace, or its height when stacked above it. */
 export function useRightSidebarPanelResize({
@@ -35,7 +42,7 @@ export function useRightSidebarPanelResize({
   const setSize = useCallback(
     (next: number) =>
       stacked
-        ? appStoreActions.setRightSidebarTopShare(next / shellHeight)
+        ? appStoreActions.setRightSidebarTopShare(stackedPanelShare(next, shellHeight))
         : appStoreActions.setRightSidebarWidth(next),
     [shellHeight, stacked]
   )

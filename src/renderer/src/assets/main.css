@@ -2131,10 +2131,12 @@ body[data-modal-overlay-open]
   margin-top: var(--app-header-height);
 }
 
-/* The card's tab row is below the window header here, so it keeps no room for the collapsed left controls. */
+/* The card's tab row is below the window header here, so it keeps no room for the collapsed left controls.
+   The panel's bottom border is the seam, so a non-workspace page's top hairline would draw it twice. */
 [data-shell-card][data-right-sidebar-stacked] [data-workspace-shell-content] {
   --collapsed-sidebar-header-width: 0px;
   grid-area: 2 / 2;
+  border-top: none;
   border-right: none;
   border-radius: 0;
 }
