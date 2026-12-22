@@ -7,8 +7,14 @@ import type {
   PRWatchStorage
 } from './pr-watch-storage'
 
+const storageByDatabase = new WeakMap<JournalSqlDatabase, PRWatchStorage>()
+
 export function prWatchStorage(database: JournalSqlDatabase): PRWatchStorage {
-  return {
+  const existing = storageByDatabase.get(database)
+  if (existing) {
+    return existing
+  }
+  const storage: PRWatchStorage = {
     get readOnly() {
       return database.readOnly
     },
@@ -32,4 +38,6 @@ export function prWatchStorage(database: JournalSqlDatabase): PRWatchStorage {
       return result.prWatch as PRWatchEffectValues[O['kind']]
     }
   }
+  storageByDatabase.set(database, storage)
+  return storage
 }

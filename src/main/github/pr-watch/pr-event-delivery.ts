@@ -86,7 +86,7 @@ type PendingDelivery = {
   checksWaiters: Set<() => void>
   done: Promise<void>
 }
-const draining = new Map<string, PendingDelivery>()
+const drainsByDatabase = new WeakMap<PRWatchStorage, Map<string, PendingDelivery>>()
 
 /**
  * Appends a chat's pending PR notices, each in the transaction that marks it delivered.
@@ -96,6 +96,8 @@ export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<v
   if (input.signal?.aborted) {
     return Promise.resolve()
   }
+  const draining = drainsByDatabase.get(input.database) ?? new Map<string, PendingDelivery>()
+  drainsByDatabase.set(input.database, draining)
   const running = draining.get(input.sessionId)
   if (running) {
     running.input = input
