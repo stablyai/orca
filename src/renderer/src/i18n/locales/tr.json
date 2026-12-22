@@ -35273,10 +35273,10 @@
       "keep": "Tut",
       "keepFailed": "Uygulama çubuğu kaydedilemedi. Tekrar deneyin.",
       "keptTitle": "Uygulama çubuğu ve Etkinlik Merkezi açık",
-      "keptDescription": "Bunları istediğiniz zaman Ayarlar › Deneysel bölümünden değiştirebilir veya kapatabilirsiniz.",
+      "keptDescription": "Bunları istediğiniz zaman Ayarlar bölümünden değiştirebilir veya kapatabilirsiniz.",
       "openSettings": "Ayarları Aç",
       "declinedTitle": "Uygulama çubuğu kapalı kalacak",
-      "declinedDescription": "Uygulama çubuğunu istediğiniz zaman Ayarlar › Deneysel bölümünden açabilirsiniz."
+      "declinedDescription": "Uygulama çubuğunu istediğiniz zaman Ayarlar › Görünüm bölümünden açabilirsiniz."
     }
   },
   "chats": {

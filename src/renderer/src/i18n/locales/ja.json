@@ -35495,10 +35495,10 @@
       "keep": "保持する",
       "keepFailed": "アプリレールを保存できませんでした。もう一度お試しください。",
       "keptTitle": "アプリレールとアクティビティセンターがオンになりました",
-      "keptDescription": "「設定 › 実験的機能」からいつでも変更またはオフにできます。",
+      "keptDescription": "「設定」からいつでも変更またはオフにできます。",
       "openSettings": "設定を開く",
       "declinedTitle": "アプリレールはオフのままです",
-      "declinedDescription": "アプリレールは「設定 › 実験的機能」からいつでもオンにできます。"
+      "declinedDescription": "アプリレールは「設定 › 外観」からいつでもオンにできます。"
     }
   },
   "chats": {
