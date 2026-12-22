@@ -11,7 +11,12 @@ import {
   useRuntimeHostStatusSelector
 } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useSupportedGroupHookSettings } from '../repository/hooks/use-supported-group-hook-settings'
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
+import { recomputeOn } from '@/lib/recompute-on'
+import {
+  relayedWslHostOf,
+  subscribeRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
@@ -142,14 +147,21 @@ export function useSettingsNavigationMetadata(
     (fields) => fields,
     null
   )
+  const relay = useSyncExternalStore(subscribeRelayedWslHosts, () =>
+    browserCatalog ? relayedWslHostOf(browserHost) : null
+  )
   const showLocalBrowserSettings = useMemo(() => {
     if (browserCatalog) {
-      return !buildExecutionHostRegistry({ ...browserCatalog, settings: null }).some(
-        (host) => host.id === browserHost
+      return recomputeOn(
+        [relay],
+        () =>
+          !buildExecutionHostRegistry({ ...browserCatalog, settings: null }).some(
+            (host) => host.id === browserHost
+          )
       )
     }
     return browserHost ? browserHost === LOCAL_EXECUTION_HOST_ID : runtimeTarget.kind === 'local'
-  }, [browserCatalog, browserHost, runtimeTarget.kind])
+  }, [browserCatalog, browserHost, relay, runtimeTarget.kind])
   const showLocalNotifications = isLocalNotificationsPaneVisible({
     isWebClient,
     pickedHost,
