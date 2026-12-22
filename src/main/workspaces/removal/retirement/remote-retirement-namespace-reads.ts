@@ -22,6 +22,13 @@ export type RetirementPathSettings = Pick<
   wslMirrorDistro?: string
 }
 
+/** Where a host that did not receive this client's per-host directory places the same project. */
+export function withoutHostWorkspaceDirectory(
+  settings: RetirementPathSettings
+): RetirementPathSettings {
+  return { ...settings, hostSettingOverrides: undefined }
+}
+
 /** Read the pre-host-directory sibling namespace during upgrade; new writes use only the canonical path. */
 export function getRemoteRetirementNamespaceKeysToRead(
   repo: Repo,

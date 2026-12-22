@@ -9,7 +9,8 @@ import type { PersistedState } from '../../../shared/orca-profiles/persisted-sta
 
 export function extractRetiredNameRegistriesByNamespace(
   sourceState: PersistedState,
-  sourceRepo: Repo
+  sourceRepo: Repo,
+  targetSettings: PersistedState['settings']
 ): Record<string, RetiredNameRegistry> {
   const lookup = (targetId: string) =>
     sourceState.sshTargets.find((target) => target.id === targetId)
@@ -30,7 +31,9 @@ export function extractRetiredNameRegistriesByNamespace(
       merged = merged ? mergeRetiredNameRegistries(merged, registry) : registry
     }
   }
-  return merged ? { [namespaceKey]: merged } : {}
+  // The target reads the names under the path its own settings give this project.
+  const targetKey = getRemoteRetirementNamespaceKey(sourceRepo, targetSettings, lookup)
+  return merged && targetKey ? { [targetKey]: merged } : {}
 }
 
 export function mergeRetiredNameRegistryMaps(

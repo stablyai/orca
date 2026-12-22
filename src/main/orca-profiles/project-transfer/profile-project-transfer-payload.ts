@@ -147,9 +147,10 @@ export function createTransferPayload(args: {
   sourceState: PersistedState
   sourceRepo: Repo
   targetRepo: Repo
+  targetSettings: PersistedState['settings']
   includeSessions: boolean
 }): TransferPayload {
-  const { sourceState, sourceRepo, targetRepo, includeSessions } = args
+  const { sourceState, sourceRepo, targetRepo, targetSettings, includeSessions } = args
   const oldRepoId = sourceRepo.id
   const newRepoId = targetRepo.id
   assertRepoHasNoCrossStoreLinkedWorkspace(sourceState, oldRepoId)
@@ -166,7 +167,8 @@ export function createTransferPayload(args: {
     retiredNameRegistry: sourceState.retiredWorktreeNamesByRepo?.[oldRepoId],
     retiredNameRegistriesByNamespace: extractRetiredNameRegistriesByNamespace(
       sourceState,
-      sourceRepo
+      sourceRepo,
+      targetSettings
     ),
     worktreeMeta: rekeyWorktreeIdRecord(
       sourceState.worktreeMeta,
