@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { DirCache, TreeNode } from '../tree/file-explorer-types'
 import { useCachedFolderPaths } from './use-cached-folder-paths'
@@ -36,20 +36,44 @@ const dirCache: Record<string, DirCache> = {
   }
 }
 
-afterEach(cleanup)
+const noIgnoredPaths = new Set<string>()
 
-it('drops an ignored folder that sits under a collapsed parent', async () => {
-  checkIgnored.mockResolvedValue(['packages/dist'])
-  const { result } = renderHook(() =>
+afterEach(() => {
+  cleanup()
+  checkIgnored.mockReset()
+})
+
+function renderCachedFolders(hideIgnored = true) {
+  return renderHook(() =>
     useCachedFolderPaths({
       enabled: true,
       activeWorktreeId: 'wt',
       worktreePath: '/repo',
       dirCache,
-      treeIgnoredSet: new Set(),
-      hideIgnored: true
+      treeIgnoredSet: noIgnoredPaths,
+      hideIgnored
     })
   )
+}
+
+it('drops an ignored folder that sits under a collapsed parent', async () => {
+  checkIgnored.mockResolvedValue(['packages/dist'])
+  const { result } = renderCachedFolders()
+  expect(result.current).toEqual([])
   await waitFor(() => expect(result.current).toEqual(['packages', 'packages/app']))
   expect(checkIgnored.mock.calls[0]?.[1]).toEqual(['packages', 'packages/app', 'packages/dist'])
+})
+
+it('leaves unchecked folders out when the ignore check fails', async () => {
+  checkIgnored.mockRejectedValue(new Error('offline'))
+  const { result } = renderCachedFolders()
+  await act(async () => {})
+  expect(checkIgnored).toHaveBeenCalledOnce()
+  expect(result.current).toEqual([])
+})
+
+it('lists every cached folder without a check when ignored files are shown', () => {
+  const { result } = renderCachedFolders(false)
+  expect(result.current).toEqual(['packages', 'packages/app', 'packages/dist'])
+  expect(checkIgnored).not.toHaveBeenCalled()
 })

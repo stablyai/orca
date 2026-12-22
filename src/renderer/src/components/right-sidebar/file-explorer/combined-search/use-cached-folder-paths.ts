@@ -1,11 +1,13 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
+import { getRuntimeGitIgnoredPaths } from '@/runtime/source-control/git/runtime-git-status-client'
 import {
   buildIgnoredSet,
   isPathIgnored
 } from '../../../../../../shared/git/status/git-path-decoration'
 import { useFileListOperationOwner } from '../navigation/file-explorer-operation-owner'
 import type { DirCache } from '../tree/file-explorer-types'
-import { useFileExplorerIgnoredPaths } from '../tree/use-file-explorer-ignored-paths'
+import { getWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-git-owner-target'
 import { collectListedFolders } from './listed-folder-paths'
 
 const NO_FOLDERS: string[] = []
@@ -40,19 +42,43 @@ export function useCachedFolderPaths({
     })
     return hideIgnored ? folders.slice(0, MAX_CHECKED_FOLDERS) : folders
   }, [dirCache, enabled, hideIgnored, operationOwner, treeIgnoredSet, worktreePath])
+  const scope = JSON.stringify([activeWorktreeId, worktreePath, operationOwner])
+  const [checked, setChecked] = useState<{ scope: string; allowed: Set<string> } | null>(null)
+
   // Why: the tree checks only its visible rows, so a folder under a collapsed parent is unchecked.
-  const ignoredPaths = useFileExplorerIgnoredPaths({
-    activeWorktreeId,
-    canLoadIgnoredPaths: hideIgnored && candidates.length > 0,
-    relativePaths: candidates,
-    shouldDebounceIgnoredQuery: false,
-    worktreePath
-  })
+  useEffect(() => {
+    if (!hideIgnored || candidates.length === 0 || !activeWorktreeId || !worktreePath) {
+      return
+    }
+    const target = getWorktreeGitOwnerTarget(activeWorktreeId)
+    if (!target) {
+      return
+    }
+    let canceled = false
+    const connectionId = getConnectionId(activeWorktreeId) ?? undefined
+    getRuntimeGitIgnoredPaths(
+      { target, worktreeId: activeWorktreeId, worktreePath, connectionId },
+      [...candidates]
+    )
+      .then((ignoredPaths) => {
+        if (!canceled) {
+          const ignoredSet = buildIgnoredSet(ignoredPaths, worktreePath)
+          const allowed = candidates.filter((path) => !isPathIgnored(ignoredSet, path))
+          setChecked({ scope, allowed: new Set(allowed) })
+        }
+      })
+      // The folders stay out of the results; the walk still lists the ones that are not ignored.
+      .catch(() => {})
+    return () => {
+      canceled = true
+    }
+  }, [activeWorktreeId, candidates, hideIgnored, scope, worktreePath])
+
   return useMemo(() => {
-    if (ignoredPaths.length === 0) {
+    if (!hideIgnored) {
       return candidates
     }
-    const ignoredSet = buildIgnoredSet(ignoredPaths, worktreePath)
-    return candidates.filter((path) => !isPathIgnored(ignoredSet, path))
-  }, [candidates, ignoredPaths, worktreePath])
+    const allowed = checked?.scope === scope ? checked.allowed : null
+    return allowed ? candidates.filter((path) => allowed.has(path)) : NO_FOLDERS
+  }, [candidates, checked, hideIgnored, scope])
 }
