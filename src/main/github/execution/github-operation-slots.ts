@@ -52,3 +52,12 @@ export function release(): void {
   const next = queue.shift()
   next?.start()
 }
+
+export async function withGitHubOperationSlot<T>(run: () => Promise<T>): Promise<T> {
+  await acquire()
+  try {
+    return await run()
+  } finally {
+    release()
+  }
+}

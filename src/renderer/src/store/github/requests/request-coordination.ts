@@ -13,6 +13,8 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { GetProjectViewTableResult } from '../../../../../shared/github/projects/project-result-types'
 import type { LinkedReviewClearScope } from '../pull-requests/linked-review-clear'
 import type { AppState } from '../../types'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
 import { matchesRepoCacheEviction, type RepoCacheEviction } from '../cache/cache-identity'
 import type { PromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
 
@@ -117,6 +119,22 @@ export function releaseProviderRequestSlot(): void {
     return
   }
   providerRequestsInFlight -= 1
+}
+
+// Main batches local searches and caps their gh processes; a small cap here only splits the batches.
+const localWorkItemSlots = new PrioritySemaphore(64)
+
+/** Resolves to the release. RPC reads (remote hosts, web clients) keep the shared cap, and so do cancellable ones:
+ * local IPC cannot be cancelled, so a superseded search is only dropped while it queues here. */
+export async function acquireWorkItemSlot(
+  target: { kind: 'local' | 'environment' },
+  signal?: AbortSignal
+): Promise<() => void> {
+  if (target.kind === 'local' && !signal && !isWebClientLocation()) {
+    return localWorkItemSlots.acquire(0)
+  }
+  await acquireProviderRequestSlot()
+  return releaseProviderRequestSlot
 }
 
 export function clearInflightWorkItemsForRepo(eviction: RepoCacheEviction): void {

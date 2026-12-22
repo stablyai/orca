@@ -16,13 +16,12 @@ import { workItemsCacheKey } from '../cache/cache-identity'
 import { sharedPromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
 import { isFresh, withBoundedCacheEntry, WORK_ITEMS_CACHE_TTL } from '../cache/cache-policy'
 import {
-  acquireProviderRequestSlot as acquireWorkItemSlot,
+  acquireWorkItemSlot,
   inflightWorkItemsRequests,
   type InflightWorkItems,
   waitForWorkItems,
   nextProviderRequestId,
-  ownsInflightRequest,
-  releaseProviderRequestSlot as releaseWorkItemSlot
+  ownsInflightRequest
 } from '../requests/request-coordination'
 import {
   getGitHubWorkItemRequestContext,
@@ -175,7 +174,7 @@ export const createWorkItemFetchActions = (
     const requestId = nextProviderRequestId()
     const controller = new AbortController()
     const request = (async () => {
-      await acquireWorkItemSlot()
+      const releaseWorkItemSlot = await acquireWorkItemSlot(requestContext.target, options?.signal)
       try {
         if (controller.signal.aborted || !get().githubSourceCollections.current(attempt)) {
           return undefined
