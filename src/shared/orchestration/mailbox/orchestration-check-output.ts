@@ -41,6 +41,34 @@ export type LegacyCompatibilityResult = {
   resumeCommand?: string
 }
 
+export const MAILBOX_PROGRESS_STAGES = [
+  'delivered',
+  'acknowledged',
+  'acted',
+  'verified',
+  'released'
+] as const
+
+export type DeliveryProgressState = {
+  stage: 'delivered' | 'acknowledged'
+  consumed: boolean
+  acted: false
+  verified: false
+  released: false
+  proofScope: 'delivery_consumed_only'
+}
+
+export function buildDeliveryProgress(deliveryAcknowledged: boolean): DeliveryProgressState {
+  return {
+    stage: deliveryAcknowledged ? 'acknowledged' : 'delivered',
+    consumed: deliveryAcknowledged,
+    acted: false,
+    verified: false,
+    released: false,
+    proofScope: 'delivery_consumed_only'
+  }
+}
+
 export type OrchestrationCheckOutput = {
   messages: OrchestrationMessageSummary[]
   count: number
@@ -48,6 +76,7 @@ export type OrchestrationCheckOutput = {
   deliveryId?: string | null
   // Older runtimes omit it and replay the batch until an explicit --ack.
   deliveryAcknowledged?: boolean
+  deliveryProgress?: DeliveryProgressState
   acknowledged?: string | null
   timedOut?: boolean
   cancelled?: boolean

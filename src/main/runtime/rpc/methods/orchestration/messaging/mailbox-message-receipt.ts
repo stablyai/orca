@@ -9,6 +9,7 @@ import { replyFollowUp } from './reply-follow-up'
 import { botItemOfReport } from '../../../../../bots/bot-item-report-fact'
 import type { BotItemReportFact } from '../../../../../../shared/bots/bot-item-report-hint'
 import type { ReportFollowUpAction } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import { buildDeliveryProgress } from '../../../../../../shared/orchestration/mailbox/orchestration-check-output'
 
 // Hide read/sequence, pointer_* and sender_pane_key: they are runtime delivery plumbing, not caller mailbox truth.
 const INTERNAL_MESSAGE_COLUMNS = [
@@ -75,7 +76,12 @@ export function deliveryReceipt(args: {
     messages: exposeMessages(batch?.messages ?? []),
     count: batch?.messages.length ?? 0,
     replayed: batch?.replayed ?? false,
-    ...(batch ? { deliveryAcknowledged: true } : {}),
+    ...(batch
+      ? {
+          deliveryAcknowledged: true,
+          deliveryProgress: buildDeliveryProgress(true)
+        }
+      : {}),
     acknowledged: args.acknowledged ?? null,
     timedOut: false,
     cancelled: false,
@@ -98,6 +104,7 @@ export function acknowledgedOnlyReceipt(
 ) {
   return {
     ...deliveryReceipt({ mailbox, batch: undefined, acknowledged: deliveryId, format: false }),
+    deliveryProgress: buildDeliveryProgress(true),
     next: 'A plain check already acknowledges the mail it shows, so --ack is not needed. Run check without --ack to read new mail.'
   }
 }
