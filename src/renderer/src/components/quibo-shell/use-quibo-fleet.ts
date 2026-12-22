@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Translate } from '@/i18n/use-translate'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
@@ -25,26 +25,28 @@ const EMPTY_LIMITS: QuiboClaudeLimits = {
   weeklyReset: null
 }
 
-type MachineStats = Omit<QuiboMachineOverview, 'computer'>
+type MachineReadings = Omit<QuiboMachineOverview, 'computer' | 'healthChecking'> & {
+  healthChecked: boolean
+}
 
-async function fetchMachineStats(
-  computer: QuiboComputerOption,
+const NO_READINGS: MachineReadings = {
+  health: null,
+  healthChecked: false,
+  orgs: [],
+  snapshot: null,
+  claudeLimits: EMPTY_LIMITS
+}
+
+function pickFleetOrg(
+  orgs: readonly QuiboOrgSummary[],
   preferredOrgName: string | null
-): Promise<MachineStats> {
-  const [health, orgs, claudeLimits] = await Promise.all([
-    getQuiboMachineHealthRpc(computer.target).catch(() => null),
-    listQuiboOrgsRpc(computer.target).catch(() => []),
-    getQuiboClaudeLimitsRpc(computer.target).catch(() => EMPTY_LIMITS)
-  ])
-  const chosenOrg =
+): string | null {
+  return (
     (preferredOrgName && orgs.find((o) => o.name === preferredOrgName)?.name) ??
     orgs.find((o) => o.name.toLowerCase().includes('learning heroes'))?.name ??
     orgs[0]?.name ??
     null
-  const snapshot = chosenOrg
-    ? await getQuiboOrgSnapshotRpc(computer.target, chosenOrg).catch(() => null)
-    : null
-  return { health, orgs, snapshot, claudeLimits }
+  )
 }
 
 export function useQuiboFleet(
@@ -55,28 +57,53 @@ export function useQuiboFleet(
   refreshFleet: () => Promise<void>
   refreshFleetComputer: (computerId: string) => Promise<void>
 } {
-  const [statsById, setStatsById] = useState<ReadonlyMap<string, MachineStats>>(new Map())
+  const [readings, setReadings] = useState<Readonly<Record<string, MachineReadings>>>({})
+  const preferredOrgRef = useRef(preferredOrgName)
+  useEffect(() => {
+    preferredOrgRef.current = preferredOrgName
+  }, [preferredOrgName])
 
+  const readComputer = useCallback(
+    async ({ id, target }: QuiboComputerOption): Promise<void> => {
+      const apply = (patch: Partial<MachineReadings>): void =>
+        setReadings((prev) => ({ ...prev, [id]: { ...(prev[id] ?? NO_READINGS), ...patch } }))
+      const readOrgs = async (): Promise<void> => {
+        const orgs = await listQuiboOrgsRpc(target).catch(() => [])
+        apply({ orgs })
+        const orgName = pickFleetOrg(orgs, preferredOrgName)
+        const snapshot = orgName
+          ? await getQuiboOrgSnapshotRpc(target, orgName).catch(() => null)
+          : null
+        if (preferredOrgRef.current === preferredOrgName) {
+          apply({ snapshot })
+        }
+      }
+      await Promise.all([
+        getQuiboMachineHealthRpc(target)
+          .catch(() => null)
+          .then((health) => apply({ health, healthChecked: true })),
+        readOrgs(),
+        getQuiboClaudeLimitsRpc(target)
+          .catch(() => EMPTY_LIMITS)
+          .then((claudeLimits) => apply({ claudeLimits }))
+      ])
+    },
+    [preferredOrgName]
+  )
+
+  // Each reading lands on its own, so one slow computer never holds back the others.
   const refreshFleet = useCallback(async () => {
-    const next = await Promise.all(
-      physicalComputers.map(
-        async (computer) =>
-          [computer.id, await fetchMachineStats(computer, preferredOrgName)] as const
-      )
-    )
-    setStatsById(new Map(next))
-  }, [physicalComputers, preferredOrgName])
+    await Promise.all(physicalComputers.map(readComputer))
+  }, [physicalComputers, readComputer])
 
   const refreshFleetComputer = useCallback(
     async (computerId: string) => {
       const computer = physicalComputers.find((c) => c.id === computerId)
-      if (!computer) {
-        return
+      if (computer) {
+        await readComputer(computer)
       }
-      const stats = await fetchMachineStats(computer, preferredOrgName)
-      setStatsById((prev) => new Map(prev).set(computerId, stats))
     },
-    [physicalComputers, preferredOrgName]
+    [physicalComputers, readComputer]
   )
 
   useEffect(() => {
@@ -89,14 +116,18 @@ export function useQuiboFleet(
     return () => uninstall()
   }, [refreshFleet])
 
-  // Why: joined at render so connection changes show at once instead of waiting for slow stats.
-  const fleet = useMemo(
+  const fleet = useMemo<QuiboMachineOverview[]>(
     () =>
-      physicalComputers.flatMap((computer) => {
-        const stats = statsById.get(computer.id)
-        return stats ? [{ computer, ...liveReadings(computer.connection, stats) }] : []
+      physicalComputers.map((computer) => {
+        const { healthChecked, ...reading } = readings[computer.id] ?? NO_READINGS
+        const live = liveReadings(computer.connection, reading)
+        // A failed read while the computer is still connecting does not mean its engine is offline.
+        const pending =
+          computer.connection === 'connecting' ||
+          (computer.connection === 'connected' && !healthChecked)
+        return { computer, ...live, healthChecking: live.health === null && pending }
       }),
-    [physicalComputers, statsById]
+    [physicalComputers, readings]
   )
 
   return { fleet, refreshFleet, refreshFleetComputer }

@@ -28,18 +28,10 @@ export function QuiboNeedsYouOrcaCard(props: QuiboNeedsYouOrcaCardProps): ReactE
         {props.gate.ticketKey}: {props.gate.summary}
       </h4>
       <footer>
-        <button
-          type="button"
-          disabled={!canAct}
-          onClick={() => props.onDecision?.('approve')}
-        >
+        <button type="button" disabled={!canAct} onClick={() => props.onDecision?.('approve')}>
           Approve ({props.gate.kind})
         </button>
-        <button
-          type="button"
-          disabled={!canAct}
-          onClick={() => props.onDecision?.('reject')}
-        >
+        <button type="button" disabled={!canAct} onClick={() => props.onDecision?.('reject')}>
           Reject
         </button>
       </footer>

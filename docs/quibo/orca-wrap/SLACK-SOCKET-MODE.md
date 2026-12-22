@@ -24,12 +24,12 @@ flowchart LR
 
 ## Components (proposed under `src/packages/quibo-engine/src/slack/`)
 
-| File (proposed) | Responsibility |
-|---|---|
-| `socket-client.ts` | Maintains outbound Slack Socket Mode WebSocket using `SLACK_APP_TOKEN` (`xapp-...`), acknowledges envelopes within 3 s, reconnects with backoff. |
-| `member-map.ts` | Maps Slack `user_id` + `team_id` to a Postgres `org_id`, `member_id`, and `OrcaRole`. Unmapped users default to `anonymous` (denied). |
-| `needs-you-mirror.ts` | Posts new `Needs you` gates (spec, merge, deploy, agent question) to the org's configured channel (e.g. `#lh-factory-alerts`) using `SLACK_BOT_TOKEN` (`xoxb-...`). |
-| `gate-actions.ts` | Handles interactive button/reply approvals: verifies `caller.role === 'owner'`, records a signed Postgres approval event first, then calls `adapter.resolveHumanGate`. |
+| File (proposed)       | Responsibility                                                                                                                                                         |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `socket-client.ts`    | Maintains outbound Slack Socket Mode WebSocket using `SLACK_APP_TOKEN` (`xapp-...`), acknowledges envelopes within 3 s, reconnects with backoff.                       |
+| `member-map.ts`       | Maps Slack `user_id` + `team_id` to a Postgres `org_id`, `member_id`, and `OrcaRole`. Unmapped users default to `anonymous` (denied).                                  |
+| `needs-you-mirror.ts` | Posts new `Needs you` gates (spec, merge, deploy, agent question) to the org's configured channel (e.g. `#lh-factory-alerts`) using `SLACK_BOT_TOKEN` (`xoxb-...`).    |
+| `gate-actions.ts`     | Handles interactive button/reply approvals: verifies `caller.role === 'owner'`, records a signed Postgres approval event first, then calls `adapter.resolveHumanGate`. |
 
 ## Security & RBAC rules
 
@@ -46,7 +46,7 @@ flowchart LR
 
 ## Alternative evaluated: Option C (self-hosted local Orca Cloud shim)
 
-Before committing exclusively to Option A, we evaluated **Option C**: running a minimal local HTTP server inside `quibo-engine` on the Mac mini that implements Orca's public `connector-contract` + minimal desktop auth endpoints so Orca's **native** Slack, GitHub, and webhook connectors talk to *our* server on the mini instead of Stably's hosted Orca Cloud.
+Before committing exclusively to Option A, we evaluated **Option C**: running a minimal local HTTP server inside `quibo-engine` on the Mac mini that implements Orca's public `connector-contract` + minimal desktop auth endpoints so Orca's **native** Slack, GitHub, and webhook connectors talk to _our_ server on the mini instead of Stably's hosted Orca Cloud.
 
 ### What is actually in the Orca repo
 
@@ -64,17 +64,17 @@ Before committing exclusively to Option A, we evaluated **Option C**: running a 
 
 ### Could `quibo-engine` implement Option C locally?
 
-**Yes, technically feasible**, because `hello` negotiates `CONNECTOR_CLOUD_FEATURES` and an implementation only needs to advertise the subset it supports (e.g. `hello`, `poll`, `acks`, `events`, `replies`, `bots/:id/slack`, plus minimal OAuth/PKCE or dev-auth token endpoints for `authorize`, `session`, `refresh`, `capabilities`, `profile`, `connectorToken`). However, our local shim would *still* have to hold the Slack Socket Mode / Events API connection, translate Slack events into Orca's `delivery-messages` / `event-messages` envelopes, render Orca's `slack-card` Block Kit schema, and manage connector tokens + polling + acks.
+**Yes, technically feasible**, because `hello` negotiates `CONNECTOR_CLOUD_FEATURES` and an implementation only needs to advertise the subset it supports (e.g. `hello`, `poll`, `acks`, `events`, `replies`, `bots/:id/slack`, plus minimal OAuth/PKCE or dev-auth token endpoints for `authorize`, `session`, `refresh`, `capabilities`, `profile`, `connectorToken`). However, our local shim would _still_ have to hold the Slack Socket Mode / Events API connection, translate Slack events into Orca's `delivery-messages` / `event-messages` envelopes, render Orca's `slack-card` Block Kit schema, and manage connector tokens + polling + acks.
 
 ### Comparison: Option A vs Option C
 
-| Dimension | Option A: `quibo-engine` Slack Socket Mode + Adapter (chosen) | Option C: Local `connector-contract` + auth shim in `quibo-engine` |
-|---|---|---|
-| **Implementation effort** | **Low (~4 small files, ~300-500 LOC).** Direct Slack Socket Mode WS -> RBAC -> `OrcaAdapter`. | **Medium-High (~1,500-3,000+ LOC).** Must implement desktop auth endpoints (PKCE/session/refresh/capabilities/connectorToken), `hello`/`poll`/`acks`/`events`/`replies`, Slack card rendering (`slack-card.ts`), HTTPS cert for packaged builds, and per-connector routes if GitHub/webhooks are added. |
-| **Upstream-drift risk** | **Very low.** Depends only on our narrow `OrcaAdapter` boundary (`invoke` / `stream` / `resolveHumanGate`). | **Medium-High.** Every upstream Orca rebase can bump `connector-contract` schemas, add required auth/capability fields, or change `hello`/`poll`/`slack-card` semantics — forcing us to chase a private server's protocol. |
-| **Orca UX kept** | None of Orca's built-in Slack/GitHub/webhook Settings UI; Quibo owns the UI, RBAC, and `Needs you` cards cleanly. | **Keeps Orca's native desktop Connector UI**, native Slack question cards (`item.ask.card`), native thread ownership, and native GitHub/webhook trigger rules inside Orca's UI. |
-| **RBAC & Quibo control** | **Strongest.** Strict deny-by-default RBAC and Postgres-signed approvals happen *before* any call enters Orca. Zero Orca sign-in state needed. | **Weaker / split.** Orca's own "Who can ask" / access-request model lives inside Orca alongside Quibo's RBAC; we must still enforce Quibo RBAC inside the shim and reconcile two permission models. |
-| **Operational footprint (16 GB mini)** | **Minimal.** Single outbound WebSocket inside `quibo-engine`; no extra auth service or Postgres tables for Orca sessions. | **Heavier.** Extra local HTTPS auth + connector-poll server; if paired with `cloud/apps/relay` + `push`, adds more processes on the 16 GB mini. |
+| Dimension                              | Option A: `quibo-engine` Slack Socket Mode + Adapter (chosen)                                                                                  | Option C: Local `connector-contract` + auth shim in `quibo-engine`                                                                                                                                                                                                                                      |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Implementation effort**              | **Low (~4 small files, ~300-500 LOC).** Direct Slack Socket Mode WS -> RBAC -> `OrcaAdapter`.                                                  | **Medium-High (~1,500-3,000+ LOC).** Must implement desktop auth endpoints (PKCE/session/refresh/capabilities/connectorToken), `hello`/`poll`/`acks`/`events`/`replies`, Slack card rendering (`slack-card.ts`), HTTPS cert for packaged builds, and per-connector routes if GitHub/webhooks are added. |
+| **Upstream-drift risk**                | **Very low.** Depends only on our narrow `OrcaAdapter` boundary (`invoke` / `stream` / `resolveHumanGate`).                                    | **Medium-High.** Every upstream Orca rebase can bump `connector-contract` schemas, add required auth/capability fields, or change `hello`/`poll`/`slack-card` semantics — forcing us to chase a private server's protocol.                                                                              |
+| **Orca UX kept**                       | None of Orca's built-in Slack/GitHub/webhook Settings UI; Quibo owns the UI, RBAC, and `Needs you` cards cleanly.                              | **Keeps Orca's native desktop Connector UI**, native Slack question cards (`item.ask.card`), native thread ownership, and native GitHub/webhook trigger rules inside Orca's UI.                                                                                                                         |
+| **RBAC & Quibo control**               | **Strongest.** Strict deny-by-default RBAC and Postgres-signed approvals happen _before_ any call enters Orca. Zero Orca sign-in state needed. | **Weaker / split.** Orca's own "Who can ask" / access-request model lives inside Orca alongside Quibo's RBAC; we must still enforce Quibo RBAC inside the shim and reconcile two permission models.                                                                                                     |
+| **Operational footprint (16 GB mini)** | **Minimal.** Single outbound WebSocket inside `quibo-engine`; no extra auth service or Postgres tables for Orca sessions.                      | **Heavier.** Extra local HTTPS auth + connector-poll server; if paired with `cloud/apps/relay` + `push`, adds more processes on the 16 GB mini.                                                                                                                                                         |
 
 ### Verdict
 

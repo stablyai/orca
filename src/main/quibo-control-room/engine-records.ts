@@ -4,7 +4,13 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 // Only the fields the control room reads; engines of other versions may omit the nullish ones.
 export const EngineConnectInfoSchema = lazyZodSchema(() =>
   z.object({
-    actor: z.object({ kind: z.string().nullish(), role: z.string().nullish() }).nullish()
+    actor: z
+      .object({
+        kind: z.string().nullish(),
+        role: z.string().nullish(),
+        machineId: z.string().nullish()
+      })
+      .nullish()
   })
 )
 
@@ -54,6 +60,7 @@ export const EngineMachinesSchema = lazyZodSchema(() =>
       id: z.string(),
       name: z.string(),
       runAgents: z.boolean().nullish(),
+      maxConcurrent: z.number().int().positive().nullish().catch(null),
       lastSeenAt: z.string().nullish()
     })
   )

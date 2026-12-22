@@ -225,7 +225,9 @@ export function QuiboFleetTree({
                   ) ||
                     sessionTabs.length === 0) ? (
                     <div className="px-1.5 py-0.5 text-[11px] text-[#52525b]">
-                      {t('quibo.shell.fleet.noOrgs', '· no orgs')}
+                      {entry.healthChecking
+                        ? t('quibo.shell.engine.checking', 'Checking…')
+                        : t('quibo.shell.fleet.noOrgs', '· no orgs')}
                     </div>
                   ) : null}
                 </div>

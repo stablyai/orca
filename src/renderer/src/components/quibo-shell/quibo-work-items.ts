@@ -70,7 +70,8 @@ export function collectQuiboWorkItems({
   physicalComputers: readonly QuiboComputerOption[]
 }): QuiboWorkItems {
   const origins: SnapshotOrigin[] =
-    allMachines && fleet.length > 0
+    // Until a machine's snapshot arrives, the selected computer's own snapshot is the best known.
+    allMachines && fleet.some((entry) => entry.snapshot)
       ? fleet.flatMap(({ snapshot, computer, health }) =>
           snapshot ? [{ snapshot, computerId: computer.id, hostname: health?.hostname }] : []
         )

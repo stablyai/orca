@@ -195,7 +195,8 @@ export async function readNotionConnected(runtime: OrcaRuntimeService): Promise<
 
 export async function buildMachineHealth(
   runtime: OrcaRuntimeService,
-  orgs: readonly QuiboOrgSummary[]
+  orgs: readonly QuiboOrgSummary[],
+  workerSlotsMax: number
 ): Promise<QuiboMachineHealth> {
   const totalBytes = totalmem()
   const [freeBytes, notionConnected, swap, disk, topProcesses] = await Promise.all([
@@ -232,7 +233,7 @@ export async function buildMachineHealth(
     memoryFreeGb: toGb(freeBytes),
     memoryFreePercent: totalBytes > 0 ? Math.round((freeBytes / totalBytes) * 100) : 0,
     workerSlotsActive: activeWorkers,
-    workerSlotsMax: 5,
+    workerSlotsMax,
     engineOnline: orgs.some((o) => o.online),
     notionConnected,
     loadAvg1m: load1m,

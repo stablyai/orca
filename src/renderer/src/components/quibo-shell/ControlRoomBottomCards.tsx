@@ -205,6 +205,7 @@ export function ControlRoomBottomCards({
               key={entry.computer.id}
               computer={entry.computer}
               health={entry.health}
+              healthChecking={entry.healthChecking}
               claudeLimits={entry.claudeLimits}
               onSelectMachine={
                 onSelectComputer ? () => onSelectComputer(entry.computer.id) : undefined

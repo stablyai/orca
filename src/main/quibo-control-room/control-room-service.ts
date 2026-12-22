@@ -17,6 +17,7 @@ import {
 import { buildMachineHealth, readNotionConnected } from './machine-health'
 import { listConfiguredOrgs, readOrgEngineToken, type ConfiguredQuiboOrg } from './org-registry'
 import { mapOnlineSnapshot, offlineSnapshot } from './snapshot-mapper'
+import { readOrgWorkerCap, totalWorkerCap } from './worker-cap'
 
 const NEEDS_HUMAN_STATUSES = new Set(['needs-approval', 'needs-owner'])
 const DONE_STATUSES = new Set(['done', 'cancelled'])
@@ -234,6 +235,16 @@ export async function getQuiboMachineHealth(
   runtime: OrcaRuntimeService,
   userDataPath?: string
 ): Promise<QuiboMachineHealth> {
-  const orgs = await listQuiboOrgs(userDataPath).catch(() => [])
-  return buildMachineHealth(runtime, orgs)
+  const configured = await listConfiguredOrgs(userDataPath).catch(() => [])
+  const orgs = await Promise.all(
+    configured.map(async (org) => {
+      const [summary, cap] = await Promise.all([probeOrgSummary(org), readOrgWorkerCap(org)])
+      return { summary, cap }
+    })
+  )
+  return buildMachineHealth(
+    runtime,
+    orgs.map((org) => org.summary),
+    totalWorkerCap(orgs)
+  )
 }

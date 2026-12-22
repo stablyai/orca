@@ -44,12 +44,14 @@ export function resolveMacBookRunnerState(
   if (!host || !isValidTailscaleHost(host)) {
     return {
       enabled: false,
-      reason: 'Missing or non-Tailscale QUIBO_MACBOOK_TAILSCALE_HOST (.ts.net or 100.64.0.0/10 required)'
+      reason:
+        'Missing or non-Tailscale QUIBO_MACBOOK_TAILSCALE_HOST (.ts.net or 100.64.0.0/10 required)'
     }
   }
 
   const parsedPort = Number.parseInt(env.QUIBO_MACBOOK_ORCAD_PORT ?? '17745', 10)
-  const port = Number.isFinite(parsedPort) && parsedPort > 0 && parsedPort <= 65535 ? parsedPort : 17745
+  const port =
+    Number.isFinite(parsedPort) && parsedPort > 0 && parsedPort <= 65535 ? parsedPort : 17745
 
   const parsedWorkers = Number.parseInt(env.QUIBO_MACBOOK_MAX_WORKERS ?? '2', 10)
   const maxWorkers = Math.max(

@@ -42,7 +42,9 @@ export class SlackGateActionHandler {
     this.recordSignedApproval = options.recordSignedApproval
   }
 
-  async handle(payload: SlackGateActionPayload): Promise<{ signedApprovalId: string; result: unknown }> {
+  async handle(
+    payload: SlackGateActionPayload
+  ): Promise<{ signedApprovalId: string; result: unknown }> {
     const caller = this.memberMap.resolveCaller(payload.teamId, payload.slackUserId, payload.orgId)
     if (caller.role !== 'owner' || caller.orgId !== payload.orgId) {
       throw new OrcaAdapterError(

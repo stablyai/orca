@@ -61,7 +61,7 @@ export function buildSmokeEngineData(now = Date.now()) {
       }
     ],
     'machines.list': [
-      { id: 'm1', name: 'build-box-1', runAgents: true, lastSeenAt: ago(0) },
+      { id: 'm1', name: 'build-box-1', runAgents: true, maxConcurrent: 3, lastSeenAt: ago(0) },
       { id: 'm2', name: 'build-box-2', runAgents: true, lastSeenAt: ago(0) },
       { id: 'm3', name: 'old-laptop', runAgents: false, lastSeenAt: ago(600) }
     ],

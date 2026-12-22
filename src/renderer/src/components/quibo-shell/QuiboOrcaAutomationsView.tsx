@@ -33,7 +33,9 @@ export function QuiboOrcaAutomationsView(props: QuiboOrcaAutomationsViewProps): 
           <h2>{props.orgLabel} · Orca Bots &amp; Automations</h2>
           <p>
             Profile: <code>{props.quota.profileId}</code> · Zero Orca Cloud enforced · Mode:{' '}
-            <strong>{props.runtimeMode === 'watch-only' ? 'WATCH-ONLY (DRY-RUN)' : 'ACTIVE'}</strong>
+            <strong>
+              {props.runtimeMode === 'watch-only' ? 'WATCH-ONLY (DRY-RUN)' : 'ACTIVE'}
+            </strong>
           </p>
         </div>
       </header>
