@@ -193,6 +193,7 @@ export function attachPersistantWorkBoard(ctor: { prototype: object }): void {
           workers,
           progress,
           decisions,
+          evidence: this.getPersistantWorkEvidence(work.id),
           lastActivityAt: Math.max(
             work.updatedAt,
             progress?.at ?? 0,

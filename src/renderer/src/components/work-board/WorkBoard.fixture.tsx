@@ -35,6 +35,7 @@ function item(
     workers: { total: 0, running: 0, failed: 0 },
     progress: null,
     decisions: [],
+    evidence: { tasks: [], dispatches: [], decisions: [] },
     lastActivityAt: NOW - 30 * MIN,
     ...extra
   }

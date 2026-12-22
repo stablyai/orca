@@ -127,15 +127,17 @@ function workersText(t: ReturnType<typeof useTranslate>, item: PersistantWorkBoa
   if (total === 0) {
     return t('workBoard.noWorkers', 'No workers yet')
   }
-  return running > 0
-    ? t('workBoard.workersRunning', '{{count}} workers running', {
-        count: running,
-        defaultValue_one: '{{count}} worker running'
-      })
-    : t('workBoard.workersTotal', '{{count}} workers', {
-        count: total,
-        defaultValue_one: '{{count}} worker'
-      })
+  const workers =
+    running > 0
+      ? t('workBoard.workersRunning', '{{count}} workers running', {
+          count: running,
+          defaultValue_one: '{{count}} worker running'
+        })
+      : t('workBoard.workersTotal', '{{count}} workers', {
+          count: total,
+          defaultValue_one: '{{count}} worker'
+        })
+  return `${workers} · ${item.evidence.tasks.length} ${t('workBoard.tasksShort', 'tasks')} · ${item.evidence.dispatches.length} ${t('workBoard.dispatchesShort', 'dispatches')}`
 }
 
 function KnowledgeSection({ props }: { props: WorkBoardProps }): React.JSX.Element {
