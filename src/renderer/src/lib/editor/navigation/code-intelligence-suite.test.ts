@@ -510,6 +510,26 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       'f:property'
     ])
   })
+
+  it('lists C and C++ structs, classes and enums only where they have a body', async () => {
+    const symbols = await findAllDefinitionsInText(
+      'cpp',
+      [
+        'struct foo { int x; };',
+        'class Bar {};',
+        'enum color { RED };',
+        'struct foo *make(class Bar *bar, enum color c);',
+        ''
+      ].join('\n')
+    )
+    expect(symbols.map((s) => `${s.line}:${s.name}`)).toEqual([
+      '1:foo',
+      '1:x',
+      '2:Bar',
+      '3:color',
+      '4:make'
+    ])
+  })
 })
 
 describe('Honest Definition-Signature Hover & Markdown injection safety', () => {
