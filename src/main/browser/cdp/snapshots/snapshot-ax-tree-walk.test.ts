@@ -55,4 +55,26 @@ describe('walkAXNodes', () => {
       { ref: '@e3', role: 'text input', name: 'Search', backendDOMNodeId: 50, depth: 1 }
     ])
   })
+
+  it('keeps interactive descendants inside headings without duplicating heading text', () => {
+    expect(
+      walk([
+        axNode('1', 'RootWebArea', undefined, undefined, ['2', '4', '7']),
+        axNode('2', 'heading', 'Plain Heading', 20, ['3']),
+        axNode('3', 'StaticText', 'Plain Heading', 21),
+        axNode('4', 'heading', 'Article Title', 40, ['5']),
+        axNode('5', 'link', 'Article Title', 41, ['6']),
+        axNode('6', 'StaticText', 'Article Title', 42),
+        axNode('7', 'heading', 'FAQ Question', 70, ['8']),
+        axNode('8', 'generic', undefined, 71, ['9']),
+        axNode('9', 'button', 'FAQ Question', 72)
+      ])
+    ).toEqual([
+      { ref: '', role: 'heading', name: 'Plain Heading', backendDOMNodeId: 20, depth: 0 },
+      { ref: '', role: 'heading', name: 'Article Title', backendDOMNodeId: 40, depth: 0 },
+      { ref: '@e1', role: 'link', name: 'Article Title', backendDOMNodeId: 41, depth: 1 },
+      { ref: '', role: 'heading', name: 'FAQ Question', backendDOMNodeId: 70, depth: 0 },
+      { ref: '@e2', role: 'button', name: 'FAQ Question', backendDOMNodeId: 72, depth: 1 }
+    ])
+  })
 })

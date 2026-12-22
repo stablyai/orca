@@ -74,10 +74,11 @@ function walkTree(
   nodeById: Map<string, AXNode>,
   depth: number,
   entries: SnapshotEntry[],
-  nextRef: () => number
+  nextRef: () => number,
+  interactiveOnly = false
 ): void {
   if (node.ignored) {
-    walkChildren(node, nodeById, depth, entries, nextRef)
+    walkChildren(node, nodeById, depth, entries, nextRef, interactiveOnly)
     return
   }
 
@@ -85,7 +86,7 @@ function walkTree(
   const name = node.name?.value ?? ''
 
   if (SKIP_ROLES.has(role)) {
-    walkChildren(node, nodeById, depth, entries, nextRef)
+    walkChildren(node, nodeById, depth, entries, nextRef, interactiveOnly)
     return
   }
 
@@ -95,48 +96,63 @@ function walkTree(
   const isStaticText = role === 'staticText' || role === 'StaticText'
 
   if (!isInteractive && !isHeading && !isLandmark && !isStaticText) {
-    walkChildren(node, nodeById, depth, entries, nextRef)
+    walkChildren(node, nodeById, depth, entries, nextRef, interactiveOnly)
     return
   }
 
   if (!name && !isLandmark && !isInteractive) {
-    walkChildren(node, nodeById, depth, entries, nextRef)
+    walkChildren(node, nodeById, depth, entries, nextRef, interactiveOnly)
     return
   }
 
   const hasFocusable = isInteractive && isFocusable(node)
 
   if (isLandmark) {
-    entries.push({
-      ref: '',
-      role: formatLandmarkRole(role, name),
-      name: name || role,
-      backendDOMNodeId: node.backendDOMNodeId ?? 0,
-      depth
-    })
-    walkChildren(node, nodeById, depth + 1, entries, nextRef)
+    if (!interactiveOnly) {
+      entries.push({
+        ref: '',
+        role: formatLandmarkRole(role, name),
+        name: name || role,
+        backendDOMNodeId: node.backendDOMNodeId ?? 0,
+        depth
+      })
+    }
+    walkChildren(
+      node,
+      nodeById,
+      interactiveOnly ? depth : depth + 1,
+      entries,
+      nextRef,
+      interactiveOnly
+    )
     return
   }
 
   if (isHeading) {
-    entries.push({
-      ref: '',
-      role: 'heading',
-      name,
-      backendDOMNodeId: node.backendDOMNodeId ?? 0,
-      depth
-    })
+    if (!interactiveOnly) {
+      entries.push({
+        ref: '',
+        role: 'heading',
+        name,
+        backendDOMNodeId: node.backendDOMNodeId ?? 0,
+        depth
+      })
+    }
+    // Keep interactive controls inside headings (e.g. `<h2><a ...>`, `<h3><button ...>`) without duplicating heading text.
+    walkChildren(node, nodeById, interactiveOnly ? depth : depth + 1, entries, nextRef, true)
     return
   }
 
   if (isStaticText && name.trim().length > 0) {
-    entries.push({
-      ref: '',
-      role: 'text',
-      name: name.trim(),
-      backendDOMNodeId: node.backendDOMNodeId ?? 0,
-      depth
-    })
+    if (!interactiveOnly) {
+      entries.push({
+        ref: '',
+        role: 'text',
+        name: name.trim(),
+        backendDOMNodeId: node.backendDOMNodeId ?? 0,
+        depth
+      })
+    }
     return
   }
 
@@ -151,12 +167,12 @@ function walkTree(
     })
     // Unlabeled editors and ARIA 1.1 combobox wrappers keep their text and inner controls.
     if (!name) {
-      walkChildren(node, nodeById, depth + 1, entries, nextRef)
+      walkChildren(node, nodeById, depth + 1, entries, nextRef, false)
     }
     return
   }
 
-  walkChildren(node, nodeById, depth, entries, nextRef)
+  walkChildren(node, nodeById, depth, entries, nextRef, interactiveOnly)
 }
 
 function walkChildren(
@@ -164,7 +180,8 @@ function walkChildren(
   nodeById: Map<string, AXNode>,
   depth: number,
   entries: SnapshotEntry[],
-  nextRef: () => number
+  nextRef: () => number,
+  interactiveOnly: boolean
 ): void {
   if (!node.childIds) {
     return
@@ -172,7 +189,7 @@ function walkChildren(
   for (const childId of node.childIds) {
     const child = nodeById.get(childId)
     if (child) {
-      walkTree(child, nodeById, depth, entries, nextRef)
+      walkTree(child, nodeById, depth, entries, nextRef, interactiveOnly)
     }
   }
 }
