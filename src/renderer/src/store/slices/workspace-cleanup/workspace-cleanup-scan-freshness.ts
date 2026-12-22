@@ -37,6 +37,7 @@ export type WorkspaceCleanupFreshnessState = Pick<
         locked?: boolean
         branch?: string
         head?: string
+        displayName?: string
       }[]
     >
     detectedWorktreesByRepo?: Record<
@@ -50,6 +51,7 @@ export type WorkspaceCleanupFreshnessState = Pick<
           locked?: boolean
           branch?: string
           head?: string
+          displayName?: string
         }[]
       }
     >
@@ -64,7 +66,7 @@ export type WorkspaceCleanupFreshnessState = Pick<
     sshConnectionStates?: ReadonlyMap<string, { status: string; connectionGeneration?: number }>
   }
 
-/** Structural fleet signature: changes on workspace creation/removal, repo edits, or host state changes, not on view/focus. */
+/** Structural fleet signature: changes on workspace creation/removal, rename, repo edits, or host state changes, not on view/focus. */
 export function getWorkspaceCleanupFleetSignature(state: WorkspaceCleanupFreshnessState): string {
   const repos = state.repos ?? []
   const repoHostIdsByRepoId = new Map<string, Set<ExecutionHostId>>()
@@ -92,7 +94,7 @@ export function getWorkspaceCleanupFleetSignature(state: WorkspaceCleanupFreshne
     for (const worktree of worktrees ?? []) {
       const hostId = normalizeExecutionHostId(worktree.hostId) ?? fallbackHost
       worktreeKeySet.add(
-        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}\0${worktree.locked === true ? '1' : '0'}\0${worktree.branch ?? ''}\0${worktree.head ?? ''}`
+        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}\0${worktree.locked === true ? '1' : '0'}\0${worktree.branch ?? ''}\0${worktree.head ?? ''}\0${worktree.displayName ?? ''}`
       )
     }
   }
@@ -102,7 +104,7 @@ export function getWorkspaceCleanupFleetSignature(state: WorkspaceCleanupFreshne
     for (const worktree of entry?.worktrees ?? []) {
       const hostId = normalizeExecutionHostId(worktree.hostId) ?? fallbackHost
       worktreeKeySet.add(
-        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}\0${worktree.locked === true ? '1' : '0'}\0${worktree.branch ?? ''}\0${worktree.head ?? ''}`
+        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}\0${worktree.locked === true ? '1' : '0'}\0${worktree.branch ?? ''}\0${worktree.head ?? ''}\0${worktree.displayName ?? ''}`
       )
     }
   }

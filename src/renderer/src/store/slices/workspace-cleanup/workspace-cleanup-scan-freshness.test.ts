@@ -108,6 +108,15 @@ describe('workspace cleanup scan freshness & invalidation', () => {
     }
   )
 
+  it('invalidates when a workspace is renamed without a branch change', () => {
+    const before = { worktreesByRepo: { [REPO.id]: [{ ...WT, displayName: 'Checkout' }] } }
+    const after = { worktreesByRepo: { [REPO.id]: [{ ...WT, displayName: 'Invoice retry' }] } }
+
+    expect(canReuseWorkspaceCleanupScan({ ...makeFreshState(before), ...after }, T0 + 70_000)).toBe(
+      false
+    )
+  })
+
   it('invalidates on workspace/pin/folder/repo/host changes while surviving periodic health polls', () => {
     const base = makeFreshState()
     const baseSig = base.workspaceCleanupScanFleetSignature!
