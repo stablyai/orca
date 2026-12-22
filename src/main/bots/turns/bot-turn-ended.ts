@@ -22,6 +22,7 @@ import { botOfSession } from '../chats/bot-session-tabs'
 import { createBotIdleItemChatRouter } from '../chats/bot-idle-item-chat'
 import { botSessionAgent } from './bot-preamble'
 import { noteBotGroupMemberReply } from '../groups/bot-group-latest'
+import { moveBotChatOffUnresponsiveAgent } from '../bot-agent-fallback'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -172,12 +173,16 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   return {
     turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),
     turnReplied: (sessionId, turnId, placed) => botTurnReplied(runtime, sessionId, turnId, placed),
-    requestFailed: (failure) =>
+    requestFailed: (failure) => {
+      if (botOfSession(runtime.bots, failure.sessionId, getStructuredAgentSessionHost())) {
+        moveBotChatOffUnresponsiveAgent(failure, getStructuredAgentSessionHost())
+      }
       void import('../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
         .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))
         .catch((error: unknown) =>
           console.warn('[bots] could not settle a failed bot request', error)
-        ),
+        )
+    },
     groupRoomOf: (sessionId) => botGroupRoomOfSession(runtime, sessionId),
     recentChats: notes.recentChats,
     unansweredQuestionNote: notes.turnNote,

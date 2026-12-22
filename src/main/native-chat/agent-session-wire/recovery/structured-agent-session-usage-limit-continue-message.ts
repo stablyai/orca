@@ -20,6 +20,8 @@ export async function usageLimitContinueMutation(input: {
   expectedRuntimeFence: number
   /** The agent the chat moves to with this continue, when a limit moves it rather than waits. */
   targetSelection?: StructuredAgentSessionTargetSelection
+  /** The cut is a turn its agent failed, not a usage limit: admitted only while it is the latest. */
+  failedTurn?: boolean
 }) {
   const { sessionId, cut } = input
   const claim = await connectorClaimFor(sessionId, { turnId: cut.turnItemId, kind: 'usage_limit' })
@@ -37,7 +39,9 @@ export async function usageLimitContinueMutation(input: {
       blocks: [{ type: 'text', text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }],
       ...(claim ? { connectorClaim: claim } : {})
     },
-    usageLimitContinuationOfTurnItemId: cut.turnItemId,
+    ...(input.failedTurn
+      ? { failedTurnContinuationOfTurnItemId: cut.turnItemId }
+      : { usageLimitContinuationOfTurnItemId: cut.turnItemId }),
     ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
     ...(cut.resetFromSwitch && cut.resetsAt !== undefined
       ? {

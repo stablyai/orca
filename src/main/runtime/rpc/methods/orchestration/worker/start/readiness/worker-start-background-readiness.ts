@@ -146,6 +146,7 @@ async function watch(
     return
   }
   const ptyId = () => workerPanePtyId(runtime, terminalHandle, start.readiness)
+  let blocked = start.blockedReason
   const reportBlocked = (reason: RuntimeTerminalWaitBlockedReason) =>
     reportBlockedWorkerStart(
       runtime,
@@ -167,7 +168,7 @@ async function watch(
     }
     const hold = await readReusedTerminalPersonHold(start, shown)
     if (!hold) {
-      await failNeverReady(start)
+      await failNeverReady(start, blocked === undefined)
       return undefined
     }
     clock.restart()
@@ -193,7 +194,7 @@ async function watch(
         return
       }
     }
-    let blocked = start.blockedReason
+    blocked = start.blockedReason
     if (blocked) {
       await reportBlocked(blocked)
     }
@@ -289,7 +290,7 @@ async function watch(
 }
 
 /** Ten minutes on, the start fails once with what its screen shows; the terminal stays for a look. */
-async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
+async function failNeverReady(start: AwaitingWorkerStart, unresponsive: boolean): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
   const screen = await readWorkerStartScreen(runtime, terminalHandle)
   if (!isAwaitingAgent(db, dispatchId)) {
@@ -306,7 +307,12 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
     'agent_readiness',
     `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
   )
-  reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
-    runtime.notifyMessageArrived(handle, type)
+  // An agent that never answered moves to a fallback agent; one held on a person's screen does not.
+  reportNeverReadyWorkerStart(
+    db,
+    failed,
+    screen,
+    (handle, type) => runtime.notifyMessageArrived(handle, type),
+    unresponsive ? workerAgentFallbackHandOff(runtime) : undefined
   )
 }

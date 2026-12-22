@@ -3,6 +3,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   decideWorkerAgentFallback,
   readWorkerFallbackEntries,
+  workerFallbackAfterEnd,
   workerFallbackTrigger,
   type WorkerFallbackEntry,
   type WorkerFallbackTrigger
@@ -10,7 +11,7 @@ import {
 import { parseRecordedWorkerLaunchOptions } from '../../../rpc/methods/orchestration/worker/start/launch/recorded-worker-launch-options'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { DispatchContextRow } from '../../db/orchestration-records'
+import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 import { WORKER_SETTLED_STATES } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { WorkerTurnStop } from './worker-turn-stop-report'
 
@@ -24,6 +25,8 @@ export type WorkerAgentFallbackMove = {
   candidates: WorkerFallbackEntry[]
   /** Every agent the Task ran on before this move, the stopped worker's last. */
   ran: string[]
+  /** The worker already ended and its Dispatch failed, so there is nothing to stop. */
+  ended: boolean
   /** Sends the usual stop report; one that cannot be written now is retried. */
   report: () => boolean
   /** Writes the move's own outcome mail, true once it exists; one that cannot be written now is retried. */
@@ -46,14 +49,15 @@ export function planWorkerAgentFallback(
   stop: WorkerTurnStop
 ): Omit<WorkerAgentFallbackMove, 'report' | 'deliver'> | null {
   const trigger = workerFallbackTrigger(stop)
-  if (!trigger || (dispatch.status !== 'pending' && dispatch.status !== 'dispatched')) {
+  if (!trigger) {
     return null
   }
-  const worker = db.workerDispatches.getWorkerDispatch(dispatch.id)
+  const ended = workerFallbackAfterEnd(stop)
+  const worker = db.getWorkerDispatch(dispatch.id)
   if (
     !worker ||
-    WORKER_SETTLED_STATES.includes(worker.state) ||
-    db.workerStops.isWorkerStopRequested(dispatch.id)
+    db.isWorkerStopRequested(dispatch.id) ||
+    (ended ? !endedOnItsOwn(db, dispatch, stop) : !isRunning(dispatch, worker.state))
   ) {
     return null
   }
@@ -78,8 +82,29 @@ export function planWorkerAgentFallback(
     trigger,
     fromAgent,
     candidates: [decision.next, ...decision.remaining],
-    ran: recorded?.agentFallback?.ran ?? (fromAgent ? [fromAgent] : [])
+    ran: recorded?.agentFallback?.ran ?? (fromAgent ? [fromAgent] : []),
+    ended
   }
+}
+
+function isRunning(dispatch: DispatchContextRow, state: WorkerDispatchRow['state']): boolean {
+  return (
+    (dispatch.status === 'pending' || dispatch.status === 'dispatched') &&
+    !WORKER_SETTLED_STATES.includes(state)
+  )
+}
+
+/** Its end failed the Dispatch, which is still the Task's latest; a broken circuit never moves. */
+function endedOnItsOwn(
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow,
+  stop: WorkerTurnStop
+): boolean {
+  return (
+    stop.settled === 'failed' &&
+    db.getDispatchContextById(dispatch.id)?.status === 'failed' &&
+    db.getDispatchContext(dispatch.task_id)?.id === dispatch.id
+  )
 }
 
 function readRecordedFallback(raw: string): z.infer<typeof RecordedFallback> | undefined {

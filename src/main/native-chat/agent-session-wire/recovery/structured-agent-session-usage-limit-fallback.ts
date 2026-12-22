@@ -55,6 +55,8 @@ export async function sendUsageLimitProviderFallback(args: {
   /** Takes this pass's launch for the move and returns how to give it back; null leaves the
    *  chat for a later pass. */
   admit?: (id: string) => (() => void) | null
+  /** Reads the cut again when the move is admitted; a usage-limit cut by default. */
+  reread?: (id: string) => Promise<HostUsageLimitCut | null>
 }): Promise<UsageLimitFallbackOutcome> {
   const { deps, cold, attempts, id, cut } = args
   const fallback = deps.host.usageLimitProviderFallback
@@ -118,7 +120,8 @@ export async function sendUsageLimitProviderFallback(args: {
       cut,
       at: now,
       expectedRuntimeFence: record.lease.runtimeFence,
-      targetSelection: target
+      targetSelection: target,
+      failedTurn: 'unresponsive' in cut
     })
     fallback.begin(id, to, mutation.envelope.clientOperationId, runsOnEntry(record))
     const result = await deps.send({
@@ -128,7 +131,7 @@ export async function sendUsageLimitProviderFallback(args: {
         launchFence: record.launchedAccount?.fence
       },
       beforeRun: async () => {
-        const read = await cold.read(id)
+        const read = args.reread ? await args.reread(id) : await cold.read(id)
         const current = deps.host.store.getRecord(id)
         if (
           !read ||
@@ -219,6 +222,9 @@ function isMovableCut(
 /** Keeps each chat's fallback attempts for the sweep, which hands it the chats it is about to read. */
 export class UsageLimitProviderFallbackRunner {
   private readonly attempts = new Map<string, UsageLimitFallbackAttempt>()
+  /** Kept apart from usage-limit cuts, which the sweep clears for chats it reads none in. */
+  private readonly unresponsiveAttempts = new Map<string, UsageLimitFallbackAttempt>()
+  private readonly unresponsiveRetries = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(
     private readonly deps: UsageLimitContinueDeps,
@@ -263,8 +269,42 @@ export class UsageLimitProviderFallbackRunner {
     return rest
   }
 
+  /** A chat whose agent could not start, ended mid-turn or lost its provider makes the same move a
+   *  usage limit makes: same order, attempts, refusals and launch slots. A refused move is tried
+   *  again a minute later, since the sweep never reads these cuts. */
+  async moveUnresponsive(id: string): Promise<UsageLimitFallbackOutcome> {
+    const { deps, cold, restarts, unresponsiveAttempts: attempts } = this
+    const read = deps.readUnresponsiveCut
+    clearTimeout(this.unresponsiveRetries.get(id))
+    this.unresponsiveRetries.delete(id)
+    const cut = read && deps.host.usageLimitProviderFallback ? await read(id) : null
+    if (!cut || !read) {
+      attempts.delete(id)
+      return 'none'
+    }
+    pruneUsageLimitRestarts(deps, restarts, deps.now())
+    const outcome = await sendUsageLimitProviderFallback({
+      deps,
+      cold,
+      attempts,
+      id,
+      cut,
+      reread: read,
+      admit: (next) => reserveUsageLimitLaunch(deps, restarts, { sent: 0 }, next, true)
+    })
+    if (outcome === 'waiting' && attempts.get(id)?.sent !== true) {
+      const retry = setTimeout(() => void this.moveUnresponsive(id), FALLBACK_RETRY_MS)
+      retry.unref?.()
+      this.unresponsiveRetries.set(id, retry)
+    }
+    return outcome
+  }
+
   clear(): void {
     this.attempts.clear()
+    this.unresponsiveAttempts.clear()
+    this.unresponsiveRetries.forEach((retry) => clearTimeout(retry))
+    this.unresponsiveRetries.clear()
   }
 
   private async moveIfLimited(

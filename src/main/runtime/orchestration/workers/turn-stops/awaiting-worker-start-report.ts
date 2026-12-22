@@ -99,7 +99,9 @@ export function reportNeverReadyWorkerStart(
   db: OrchestrationDb,
   worker: WorkerDispatchRow,
   screen: string | undefined,
-  notify: (handle: string, messageType: string) => void
+  notify: (handle: string, messageType: string) => void,
+  /** Given only when no screen a person answers was up: the agent itself never got ready. */
+  agentFallback?: WorkerTurnStopReportDeps['agentFallback']
 ): void {
   const dispatch = db.dispatches.getDispatchContextById(worker.dispatch_id)
   if (!dispatch || worker.state !== 'failed') {
@@ -120,11 +122,17 @@ export function reportNeverReadyWorkerStart(
         from: worker.agent_terminal_handle ?? `dispatch:${dispatch.id}`,
         reason: 'never-ready',
         cause: worker.last_error ?? undefined,
-        lastOutput: screen
+        lastOutput: screen,
+        ...(agentFallback ? { agentUnresponsive: true as const } : {})
       },
       settle: () => settled
     },
-    { getDb: () => db, isWaitingForMail: () => false, notify }
+    {
+      getDb: () => db,
+      isWaitingForMail: () => false,
+      notify,
+      ...(agentFallback ? { agentFallback } : {})
+    }
   )
 }
 

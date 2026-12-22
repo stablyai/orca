@@ -13,6 +13,10 @@ import {
 import { moveWorkerToFallbackAgent } from './worker-agent-fallback-move'
 import { stopWorkerAndHelpers } from '../worker-stop'
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
+import { reportWorkerModelWait } from '../../../../../orchestration/workers/turn-stops/worker-model-wait-report'
+import { observeWorker } from '../../../../../orchestration/workers/turn-stops/worker-presence-report'
+import { reportNeverReadyWorkerStart } from '../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
+import { observeWorkerEnd } from '../../../../../orchestration/workers/lifecycle/worker-exit-observation'
 
 const usageLimit: Pick<WorkerTurnStop, 'reason' | 'requestError'> = {
   reason: 'errored',
@@ -510,5 +514,215 @@ describe('worker fallback agents', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('worker fallback agents when the agent stops answering', () => {
+  let db: OrchestrationDb | null = null
+  afterEach(() => {
+    db?.close()
+    db = null
+    vi.restoreAllMocks()
+  })
+
+  function listedWorker(fallbackAgents: string[] = ['claude', 'gemini']) {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const deps = {
+      getDb: () => fixture.db,
+      isWaitingForMail: () => false,
+      notify: () => {},
+      agentFallback: workerAgentFallbackHandOff(fixture.runtime)
+    }
+    return { fixture, deps, start: () => startWithFallback(fixture, { fallbackAgents }) }
+  }
+
+  async function movedTo(
+    fixture: ReturnType<typeof createWorkerReleaseFixture>,
+    first: { taskId: string; dispatchId: string }
+  ) {
+    await vi.waitFor(() =>
+      expect(
+        fixture.db.getMessageById(stopReportId(first.dispatchId, 'agent-fallback'))
+      ).toBeDefined()
+    )
+    const next = fixture.db.getDispatchContext(first.taskId)!
+    expect(next.retry_of_dispatch_id).toBe(first.dispatchId)
+    return startOptions(fixture.db, next.id)
+  }
+
+  it.each([
+    ['could not start', 'providerStartFailed', 'start-failed'],
+    ['is not installed', 'cliMissing', 'start-failed'],
+    ['ended mid-turn', 'providerExited', 'crashed'],
+    ['found its provider busy', 'providerUnavailable', 'provider-unavailable']
+  ])('moves a chat worker whose agent %s', async (_name, kind, trigger) => {
+    const { fixture, deps, start } = listedWorker()
+    const first = await start()
+    const usualReport = stopReportId(first.dispatchId, 'request')
+    const stop: WorkerTurnStop = {
+      from: 'term_worker_1',
+      reason: 'errored',
+      lastOutput: undefined,
+      requestError: { text: 'The agent failed.', kind, facts: {} }
+    }
+    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+
+    expect(sendWorkerReport(fixture.db, { kind: 'local', dispatch }, stop, usualReport, deps)).toBe(
+      true
+    )
+
+    expect(await movedTo(fixture, first)).toMatchObject({
+      agent: 'claude',
+      fallbackAgents: ['gemini'],
+      agentFallback: { trigger, ran: ['codex', 'claude'] }
+    })
+    expect(fixture.db.getMessageById(usualReport)).toBeUndefined()
+    expect(fixture.db.getWorkerDispatch(first.dispatchId)?.state).toBe('stopped')
+  })
+
+  it('moves a worker silent with no tool running, never one whose tool runs quietly', async () => {
+    const { fixture, deps, start } = listedWorker()
+    const first = await start()
+    const target = {
+      kind: 'local' as const,
+      dispatch: fixture.db.getDispatchContextById(first.dispatchId)!
+    }
+    const notice = { from: 'term_worker_1', stretchKey: 'turn-1', waitedMs: 15 * 60_000 }
+
+    // A long tool run is told to the coordinator, and the worker keeps running.
+    expect(
+      reportWorkerModelWait(
+        fixture.db,
+        target,
+        { ...notice, kind: 'tool-quiet', toolName: 'bash' },
+        deps
+      )
+    ).toBe(true)
+    expect(fixture.db.getWorkerDispatch(first.dispatchId)?.state).not.toBe('stopped')
+    expect(fixture.db.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
+
+    expect(reportWorkerModelWait(fixture.db, target, { ...notice, kind: 'waiting' }, deps)).toBe(
+      true
+    )
+    expect(await movedTo(fixture, first)).toMatchObject({
+      agent: 'claude',
+      agentFallback: { trigger: 'hung' }
+    })
+    expect(
+      fixture.db.getMessageById(stopReportId(first.dispatchId, 'model-waiting:turn-1'))
+    ).toBeUndefined()
+  })
+
+  it('starts the next agent for a worker whose agent ended mid-turn, never one that ended at rest', async () => {
+    const { fixture, deps, start } = listedWorker()
+    const crashed = await start()
+    const rested = await start()
+    const end = (dispatchId: string) =>
+      observeWorkerEnd(
+        fixture.db,
+        fixture.runtime.getRuntimeId(),
+        fixture.db.getDispatchContextById(dispatchId)!,
+        {
+          fence: `pty:${dispatchId}`,
+          from: 'term_worker',
+          error: 'The worker exited',
+          options: { workerProcessExited: true, terminationReason: 'exited' },
+          processExited: true,
+          gone: { reason: 'exited', cause: 'its agent exited', lastOutput: undefined }
+        },
+        deps
+      )
+    observeWorker(
+      fixture.db,
+      { kind: 'local', dispatch: fixture.db.getDispatchContextById(crashed.dispatchId)! },
+      { presence: 'working' },
+      deps
+    )
+
+    end(crashed.dispatchId)
+    end(rested.dispatchId)
+
+    expect(await movedTo(fixture, crashed)).toMatchObject({
+      agent: 'claude',
+      agentFallback: { fromDispatchId: crashed.dispatchId, trigger: 'crashed' }
+    })
+    expect(fixture.db.getDispatchContext(rested.taskId)?.id).toBe(rested.dispatchId)
+    expect(fixture.db.getDispatchContextById(rested.dispatchId)?.status).toBe('failed')
+  })
+
+  it('starts the next agent when the agent never got ready, never when a person had a screen to answer', async () => {
+    const { fixture, start } = listedWorker()
+    const silent = await start()
+    const screened = await start()
+    const neverReady = (dispatchId: string, unresponsive: boolean) => {
+      // The fixture's start already ran; this one is still waiting on its agent.
+      fixture.db.db
+        .prepare(`UPDATE worker_dispatches SET state='starting' WHERE dispatch_id=?`)
+        .run(dispatchId)
+      const failed = fixture.db.failWorkerStart(dispatchId, 'agent_readiness', 'not ready in time')
+      reportNeverReadyWorkerStart(
+        fixture.db,
+        failed,
+        'screen',
+        () => {},
+        unresponsive ? workerAgentFallbackHandOff(fixture.runtime) : undefined
+      )
+    }
+
+    neverReady(silent.dispatchId, true)
+    neverReady(screened.dispatchId, false)
+
+    expect(await movedTo(fixture, silent)).toMatchObject({
+      agent: 'claude',
+      agentFallback: { trigger: 'start-failed' }
+    })
+    expect(fixture.db.getDispatchContext(screened.taskId)?.id).toBe(screened.dispatchId)
+  })
+
+  it('leaves a refused message, a failed response and a worker at the end of its list alone', async () => {
+    const { fixture, start } = listedWorker(['claude'])
+    const first = await start()
+    const handOff = (dispatchId: string, kind: string) =>
+      workerAgentFallbackHandOff(fixture.runtime)(
+        fixture.db,
+        fixture.db.getDispatchContextById(dispatchId)!,
+        {
+          from: 'term_worker',
+          reason: 'errored',
+          lastOutput: undefined,
+          requestError: { text: 'failed', kind, facts: {} }
+        },
+        () => true
+      )
+    expect(handOff(first.dispatchId, 'providerRejected')).toBe(false)
+    expect(handOff(first.dispatchId, 'providerResponseFailed')).toBe(false)
+    expect(handOff(first.dispatchId, 'providerSafetyStopped')).toBe(false)
+
+    expect(handOff(first.dispatchId, 'providerExited')).toBe(true)
+    await movedTo(fixture, first)
+    // The worker on its last agent has no list left, so another crash is reported as before.
+    const last = fixture.db.getDispatchContext(first.taskId)!
+    expect(handOff(last.id, 'providerExited')).toBe(false)
+  })
+
+  it('never moves a worker whose end broke the circuit', async () => {
+    const { fixture, start } = listedWorker()
+    const first = await start()
+    const dispatch = fixture.db.getDispatchContextById(first.dispatchId)!
+    fixture.db.failDispatch(first.dispatchId, 'The worker exited', { workerProcessExited: true })
+    const crash = (settled: 'failed' | 'circuit_broken'): WorkerTurnStop => ({
+      from: 'term_worker_1',
+      reason: 'exited',
+      midTurn: true,
+      settled,
+      lastOutput: undefined
+    })
+    expect(planWorkerAgentFallback(fixture.db, dispatch, crash('failed'))).toMatchObject({
+      ended: true,
+      trigger: 'crashed'
+    })
+    expect(planWorkerAgentFallback(fixture.db, dispatch, crash('circuit_broken'))).toBeNull()
   })
 })

@@ -1,6 +1,7 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { UsageLimitContinueSendCut } from './structured-agent-session-usage-limit-send'
 import type {
+  HostUsageLimitCut,
   MigratedUsageLimitCutRead,
   SwitchReset
 } from './structured-agent-session-usage-limit-chain'
@@ -56,6 +57,8 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
     params: Parameters<typeof sendStructuredAgentSessionTurn>[2]
   ) => ReturnType<typeof sendStructuredAgentSessionTurn>
   publish: (id: string) => void
+  /** The loaded chat's latest turn its agent could not run, crashed in, or lost to a busy provider. */
+  readUnresponsiveCut?: (id: string) => Promise<HostUsageLimitCut | null>
   /** Whether the host can move the chat to `agent`; absent counts every agent as one it can. */
   canSwitchTo?: (record: AgentSessionRecord, agent: StructuredAgentId) => boolean
   /** Runs after the automatic continue `continueId` was accepted; never rejects. */

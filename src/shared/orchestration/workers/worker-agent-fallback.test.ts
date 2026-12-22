@@ -57,6 +57,34 @@ describe('workerFallbackTrigger', () => {
     expect(workerFallbackTrigger({ reason: 'finished' })).toBeNull()
     expect(workerFallbackTrigger({ reason: 'start-blocked', blockedStart: {} })).toBeNull()
   })
+
+  it('moves on an agent that stops answering, only when it cut a turn short or never got ready', () => {
+    const kind = (k: string) =>
+      workerFallbackTrigger({ reason: 'errored', requestError: { kind: k } })
+    expect(kind('providerStartFailed')).toBe('start-failed')
+    expect(kind('cliMissing')).toBe('start-failed')
+    expect(kind('providerExited')).toBe('crashed')
+    expect(kind('providerUnavailable')).toBe('provider-unavailable')
+    expect(workerFallbackTrigger({ reason: 'errored', hung: true })).toBe('hung')
+    expect(workerFallbackTrigger({ reason: 'exited', midTurn: true })).toBe('crashed')
+    expect(workerFallbackTrigger({ reason: 'never-ready', agentUnresponsive: true })).toBe(
+      'start-failed'
+    )
+    // A retry still running, a refusal, a cancel, an idle exit or a screen a person answers never does.
+    for (const other of [
+      'providerRetrying',
+      'providerRejected',
+      'providerResponseFailed',
+      'cancelled'
+    ]) {
+      expect(kind(other)).toBeNull()
+    }
+    expect(workerFallbackTrigger({ reason: 'exited' })).toBeNull()
+    expect(
+      workerFallbackTrigger({ reason: 'exited', midTurn: true, restartsOnMail: true })
+    ).toBeNull()
+    expect(workerFallbackTrigger({ reason: 'never-ready' })).toBeNull()
+  })
 })
 
 describe('decideWorkerAgentFallback', () => {

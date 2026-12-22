@@ -13,7 +13,7 @@ export function getFallbackAgentsTitle(t: Translate = translate): string {
 export function getFallbackAgentsDescription(t: Translate = translate): string {
   return t(
     'settings.fallbackAgents.sharedDescription',
-    'Used by bot chats and workers when their agent hits a usage limit, in this order. The same chat continues on the next agent; empty turns it off.'
+    'Used by bot chats and workers when their agent hits a usage limit or stops responding, in this order. The same chat continues on the next agent; empty turns it off.'
   )
 }
 

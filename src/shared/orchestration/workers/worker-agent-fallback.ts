@@ -8,6 +8,10 @@ import {
   type FallbackAgentEntry
 } from '../../settings/fallback-agent-entries'
 import { parseFallbackEntrySpec } from '../../settings/fallback-agent-entry-spec'
+import {
+  agentFallbackFailureTrigger,
+  type AgentFallbackFailureTrigger
+} from '../../agent-session/failures/agent-fallback-failure-trigger'
 
 export const WORKER_FALLBACK_AGENTS_MAX = 8
 
@@ -95,23 +99,45 @@ export function workerFallbackFields(entries: readonly WorkerFallbackEntry[]): {
   }
 }
 
-export type WorkerFallbackTrigger = 'usage-limit' | 'sign-in'
+export type WorkerFallbackTrigger = AgentFallbackFailureTrigger | 'hung'
 
 /** What a stop shows of why the worker cannot go on, in the fields every report already carries. */
 export type WorkerStopFacts = {
   reason: string
   requestError?: { kind?: string | undefined } | undefined
   blockedStart?: { signIn?: true | undefined } | undefined
+  /** The turn made no progress, with no tool running, past the model-wait limit. */
+  hung?: true | undefined
+  /** For `exited`: the worker was working when its agent ended. */
+  midTurn?: true | undefined
+  /** For `exited`: an idle chat that mail starts again, which lost no turn. */
+  restartsOnMail?: true | undefined
+  /** For `never-ready`: no screen only a person answers was up, so the agent itself never got ready. */
+  agentUnresponsive?: true | undefined
 }
 
-/** Only a typed usage, quota or rate limit failure, a start parked on a sign-in screen, or a chat agent
- *  that says it is signed out qualifies: an ordinary error, a failed build or a review comment never does. */
+/** Only a typed failure of the agent itself qualifies: a usage limit, a sign-in wait, a start that
+ *  never got going, an agent that ended mid-turn or went silent, or a busy or unreachable provider. An
+ *  ordinary error, a failed build, a refusal, a finished turn or a review comment never does. */
 export function workerFallbackTrigger(stop: WorkerStopFacts): WorkerFallbackTrigger | null {
   if (stop.reason === 'start-blocked') {
     return stop.blockedStart?.signIn === true ? 'sign-in' : null
   }
-  const kind = stop.requestError?.kind
-  return kind === 'usageLimitReached' ? 'usage-limit' : kind === 'notSignedIn' ? 'sign-in' : null
+  if (stop.hung) {
+    return 'hung'
+  }
+  if (stop.reason === 'never-ready') {
+    return stop.agentUnresponsive ? 'start-failed' : null
+  }
+  if (stop.reason === 'exited' && !stop.requestError) {
+    return stop.midTurn && !stop.restartsOnMail ? 'crashed' : null
+  }
+  return agentFallbackFailureTrigger(stop.requestError?.kind)
+}
+
+/** A stop whose Dispatch already ended on its own: the move starts the next agent without a stop. */
+export function workerFallbackAfterEnd(stop: WorkerStopFacts): boolean {
+  return stop.reason === 'exited' || stop.reason === 'never-ready'
 }
 
 export type WorkerFallbackDecision =

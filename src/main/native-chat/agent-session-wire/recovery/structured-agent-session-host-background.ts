@@ -111,6 +111,8 @@ export function start(
     sessions: context.sessions,
     readLoadedCut: readLoaded,
     readSavedCut: (id) => readSavedUsageLimitSweepCut(db, id),
+    readUnresponsiveCut: async (id) =>
+      (await context.sessions.get(id)?.journal.reads.unresponsiveCut()) ?? null,
     readUsageLimitCandidates: (ids) => readUsageLimitCandidateSessions(db, ids),
     readMigratedSavedCut: (id, options) => readMigratedSavedUsageLimitCut(db, id, options),
     onReadSuccess: () => conversationDelivery.pendingGoneRunRepairs?.promoteOnReaderSuccess(),

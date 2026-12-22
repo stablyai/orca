@@ -111,7 +111,7 @@ export function BotFallbackSettings({
           <p className="text-xs leading-4 text-muted-foreground">
             {t(
               'settings.bots.fallbackDescription',
-              'When the agent hits a usage limit, the same chat continues on the next agent. The shared list is in Settings → Agents.'
+              'When the agent hits a usage limit or stops responding, the same chat continues on the next agent. The shared list is in Settings → Agents.'
             )}
           </p>
         </div>

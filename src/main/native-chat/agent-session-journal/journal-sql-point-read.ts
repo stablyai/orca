@@ -40,6 +40,7 @@ import { readJournalSqlQueue } from './queued-messages/journal-sql-queue-read'
 import { readJournalDomainItems } from './history/journal-sql-item-reads'
 import { readJournalFindRows } from './find/journal-domain-find'
 import type { JournalFindTextsRead, JournalFindTextsResult } from './find/journal-find-reads'
+import { readJournalSqlUnresponsiveCut } from './journal-sql-unresponsive-cut'
 import {
   readJournalDomainAcpHistory,
   readJournalDomainAcpHistoryItems,
@@ -218,8 +219,12 @@ function read(
     case 'usage-limit-cut':
     case 'usage-limit-sweep-cut':
     case 'usage-limit-cut-bounded':
-    case 'orca-stop-cut': {
+    case 'orca-stop-cut':
+    case 'unresponsive-cut': {
       const state = new JournalSqlStatusContext(scope)
+      if (operation.kind === 'unresponsive-cut') {
+        return { kind: 'unresponsive-cut', cut: readJournalSqlUnresponsiveCut(state) }
+      }
       if (operation.kind === 'usage-limit-cut-bounded') {
         return {
           kind: 'usage-limit-cut-bounded',
