@@ -73,6 +73,7 @@ export function useManagedServerLifecycle({
   const [status, setStatus] = useState<OrcadManagedRuntimeStatus | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
   const [busy, setBusy] = useState<ManagedServerAction | 'status' | null>(null)
+  const statusReadId = useRef(0)
   const [confirmingStop, setStopConfirmation] = useState(false)
   const [confirmingForget, setForgetConfirmation] = useState(false)
   const [confirmingRestore, setRestoreConfirmation] = useState(false)
@@ -103,14 +104,16 @@ export function useManagedServerLifecycle({
       : null
 
   const readStatus = useCallback(async () => {
+    // Only the latest read may publish: an older reconnect read must not clear a newer Refresh's error.
+    const readId = ++statusReadId.current
     try {
       const next = await api.getStatus({ selector: environment.id })
-      if (mountedRef.current) {
+      if (mountedRef.current && readId === statusReadId.current) {
         setStatus(next)
         setStatusError(null)
       }
     } catch (error) {
-      if (mountedRef.current) {
+      if (mountedRef.current && readId === statusReadId.current) {
         setStatusError(readIpcErrorDetail(error) ?? String(error))
       }
     }
