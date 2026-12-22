@@ -47,6 +47,8 @@ export function DesktopPairingNotificationCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const [status, setStatus] = useState<'active' | 'revoking' | 'revoked' | 'error'>(initialStatus)
+  // Manage is where a phone that signed in is removed.
+  const viaAccount = notification.kind === 'device-paired' && notification.viaAccount === true
   const attention = isAttentionNotice(notification)
   const isRevoking = status === 'revoking'
 
@@ -118,18 +120,24 @@ export function DesktopPairingNotificationCard({
             'auto.components.mobile.DesktopPairingNotificationToast.cliRuntimeTitle',
             'Remote access link created'
           )
-      : notification.scope === 'mobile'
+      : viaAccount
         ? t(
-            'auto.components.mobile.DesktopPairingNotificationToast.pairedMobileTitle',
-            'Phone paired'
+            'auto.components.mobile.DesktopPairingNotificationToast.accountPhoneTitle',
+            'Phone connected'
           )
-        : t(
-            'auto.components.mobile.DesktopPairingNotificationToast.pairedRuntimeTitle',
-            'Remote client paired'
-          )
+        : notification.scope === 'mobile'
+          ? t(
+              'auto.components.mobile.DesktopPairingNotificationToast.pairedMobileTitle',
+              'Phone paired'
+            )
+          : t(
+              'auto.components.mobile.DesktopPairingNotificationToast.pairedRuntimeTitle',
+              'Remote client paired'
+            )
 
-  const badgeLabel =
-    notification.kind === 'cli-offer-created'
+  const badgeLabel = viaAccount
+    ? null
+    : notification.kind === 'cli-offer-created'
       ? t('auto.components.mobile.DesktopPairingNotificationToast.cliBadge', 'CLI')
       : notification.source === 'loopback'
         ? t('auto.components.mobile.DesktopPairingNotificationToast.localBadge', 'This computer')
@@ -158,6 +166,12 @@ export function DesktopPairingNotificationCard({
           )
         }}
       />
+    ) : viaAccount ? (
+      t(
+        'auto.components.mobile.DesktopPairingNotificationToast.accountPhoneBody',
+        '{{deviceName}} connected using your Orca account.',
+        { deviceName }
+      )
     ) : notification.source === 'loopback' ? (
       t(
         'auto.components.mobile.DesktopPairingNotificationToast.pairedLoopbackBody',
@@ -231,23 +245,25 @@ export function DesktopPairingNotificationCard({
         ) : null}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button
-          type="button"
-          variant={attention ? 'ghost-destructive' : 'ghost-muted-destructive'}
-          size="sm-notice"
-          className="-ml-3 mr-auto"
-          disabled={isRevoking}
-          onClick={handleRevoke}
-        >
-          {isRevoking ? (
-            <>
-              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-              {t('auto.components.mobile.DesktopPairingNotificationToast.revoking', 'Revoking…')}
-            </>
-          ) : (
-            t('auto.components.mobile.DesktopPairingNotificationToast.revoke', 'Revoke')
-          )}
-        </Button>
+        {viaAccount ? null : (
+          <Button
+            type="button"
+            variant={attention ? 'ghost-destructive' : 'ghost-muted-destructive'}
+            size="sm-notice"
+            className="-ml-3 mr-auto"
+            disabled={isRevoking}
+            onClick={handleRevoke}
+          >
+            {isRevoking ? (
+              <>
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                {t('auto.components.mobile.DesktopPairingNotificationToast.revoking', 'Revoking…')}
+              </>
+            ) : (
+              t('auto.components.mobile.DesktopPairingNotificationToast.revoke', 'Revoke')
+            )}
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost-muted"

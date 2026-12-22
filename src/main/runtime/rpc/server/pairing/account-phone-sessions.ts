@@ -6,7 +6,7 @@ import {
 } from '../../../../../shared/phone-pass-contract'
 import type { PhoneAccountAccess } from '../../../../phone-account-access/phone-account-access'
 import type { AuthenticatedMobileSocket } from '../../mobile/mobile-socket-wiring'
-import type { AccountPhone } from './device-entry'
+import type { AccountPhone, DeviceEntry } from './device-entry'
 
 // A phone whose pass doesn't count has one to two of these to show a newer one.
 const CHECK_MS = 30_000
@@ -21,7 +21,9 @@ export class AccountPhoneSessions {
     private readonly deps: {
       phoneOf: (deviceId: string) => AccountPhone | undefined
       closeSockets: (ended: (socket: AuthenticatedMobileSocket) => boolean) => void
-      access: () => Pick<PhoneAccountAccess, 'renew'> | null
+      access: () => Pick<PhoneAccountAccess, 'renew' | 'phones'> | null
+      devices: () => readonly DeviceEntry[]
+      revoke: (device: DeviceEntry) => boolean
     }
   ) {}
 
@@ -31,6 +33,7 @@ export class AccountPhoneSessions {
       return { v: 1, state: 'refused', reason: pass }
     }
     this.extend(pass)
+    void this.deps.access()?.phones.letIn(pass)
     return { v: 1, state: 'ok' }
   }
 
@@ -43,13 +46,18 @@ export class AccountPhoneSessions {
   }
 
   connected(socket: AuthenticatedMobileSocket): void {
-    if (!this.timer && this.deps.phoneOf(socket.device.deviceId)) {
+    const phone = this.deps.phoneOf(socket.device.deviceId)
+    if (phone && this.holds(phone)) {
+      void this.deps.access()?.phones.letIn(phone)
+    }
+    if (!this.timer && phone) {
       this.timer = setInterval(() => this.check(), CHECK_MS)
       this.timer.unref?.()
     }
   }
 
-  /** Cuts off the phones of these sign-ins now, or every phone opened by sign-in. */
+  /** Cuts off phones opened by sign-in: all until each shows its pass again, or removed sign-ins' for
+   *  good. Cut off first, so a cleanup that fails keeps the row, not the access. */
   end(sessionIds?: readonly string[]): void {
     for (const sessionId of sessionIds ?? [...this.passes.keys()]) {
       this.passes.delete(sessionId)
@@ -58,6 +66,40 @@ export class AccountPhoneSessions {
       const phone = this.deps.phoneOf(socket.device.deviceId)
       return phone !== undefined && sessionIds?.includes(phone.sessionId) !== false
     })
+    for (const device of sessionIds ? this.deps.devices() : []) {
+      const { accountPhone, forkedFrom } = device
+      if (!forkedFrom && accountPhone && sessionIds?.includes(accountPhone.sessionId)) {
+        this.deps.revoke(device)
+      }
+    }
+  }
+
+  /** Removes phones opened with any account but this one: signed out, or another account's. */
+  forget(keptAccount: string | null): void {
+    const forgotten = this.deps
+      .devices()
+      .flatMap(({ accountPhone }) =>
+        accountPhone && accountPhone.accountId !== keptAccount ? [accountPhone.sessionId] : []
+      )
+    if (forgotten.length > 0) {
+      this.end(forgotten)
+    }
+  }
+
+  /** Remove, as a person asks for it: a phone opened by sign-in is signed out of Orca too, which
+   *  `signedOut` tells once tried. */
+  remove(device: DeviceEntry): { revoked: boolean; signedOut?: Promise<boolean> } {
+    const { access, devices, revoke } = this.deps
+    const { accountPhone, deviceId } = device
+    // A damaged record names no sign-in to end.
+    const phones = accountPhone?.sessionId ? access()?.phones : undefined
+    if (!accountPhone || !phones) {
+      return { revoked: revoke(device) }
+    }
+    const signedOut = phones.remove(accountPhone)
+    // Not every caller waits for it.
+    signedOut.catch((error: unknown) => console.warn('[phone-access] sign-out failed', error))
+    return { revoked: !devices().some((each) => each.deviceId === deviceId), signedOut }
   }
 
   private holds(phone: AccountPhone): boolean {
