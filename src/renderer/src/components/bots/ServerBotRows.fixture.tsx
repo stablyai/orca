@@ -161,7 +161,7 @@ function worker({ id, title, repo: owner }: Line): Worktree {
     isUnread: false,
     isPinned: false,
     sortOrder: 0,
-    lastActivityAt: 1
+    lastActivityAt: now - 20 * MIN
   }
 }
 

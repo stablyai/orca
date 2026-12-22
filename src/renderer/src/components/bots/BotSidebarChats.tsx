@@ -387,14 +387,13 @@ function BotSidebarChat({
         </div>
       </BotChatContextMenu>
       {open ? (
-        <div className="flex flex-col gap-1">
-          <BotSidebarWorkerLines
-            roots={lines}
-            lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-            lineOwnerHostId={bot.hostId}
-            {...workerLines}
-            onOpen={onOpen}
-          />
+        <BotSidebarWorkerLines
+          roots={lines}
+          lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+          lineOwnerHostId={bot.hostId}
+          {...workerLines}
+          onOpen={onOpen}
+        >
           <BotChatPaging
             more={
               paging
@@ -409,7 +408,7 @@ function BotSidebarChat({
             onFewer={steps > 0 ? () => onStep(0) : null}
             className="pr-2 pb-1 pl-4.75"
           />
-        </div>
+        </BotSidebarWorkerLines>
       ) : null}
     </div>
   )
