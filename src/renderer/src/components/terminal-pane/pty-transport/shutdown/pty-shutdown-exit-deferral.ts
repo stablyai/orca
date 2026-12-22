@@ -13,7 +13,8 @@ const deferredExitCallbacksByPtyId = new Map<
   Set<(settlement: PtyShutdownSettlement) => void>
 >()
 const committedExitExpiresAtByPtyId = new Map<string, number>()
-const committedPendingSettlements = new Set<string>()
+type ReleaseStoppedPtys = (ids: Set<string>) => void
+const committedPendingSettlements = new Map<string, ReleaseStoppedPtys | undefined>()
 const hostSleepDispositionByPtyId = new Map<
   string,
   {
@@ -105,9 +106,12 @@ export function markCommittedPtyShutdowns(ptyIds: readonly string[]): void {
   pruneCommittedExitGuards()
 }
 
-export function noteCommittedPtyShutdownSettlements(ptyIds: readonly string[]): void {
+export function noteCommittedPtyShutdownSettlements(
+  ptyIds: readonly string[],
+  release?: ReleaseStoppedPtys
+): void {
   for (const ptyId of ptyIds) {
-    committedPendingSettlements.add(ptyId)
+    committedPendingSettlements.set(ptyId, release ?? committedPendingSettlements.get(ptyId))
   }
 }
 
@@ -115,9 +119,23 @@ export function hasCommittedPtyShutdownSettlement(ptyId: string): boolean {
   return committedPendingSettlements.has(ptyId)
 }
 
-export function clearCommittedPtyShutdownSettlements(ptyIds: readonly string[]): void {
-  for (const ptyId of ptyIds) {
+// A completed sleep owns its wake hints. Only a partial stop or rollback still needs retirement.
+export function clearCommittedPtyShutdownSettlements(ids: readonly string[], retire = false): void {
+  const releases = new Map<ReleaseStoppedPtys, Set<string>>()
+  for (const ptyId of ids) {
+    const release = committedPendingSettlements.get(ptyId)
     committedPendingSettlements.delete(ptyId)
+    if (retire && release) {
+      const batch = releases.get(release) ?? new Set<string>()
+      releases.set(release, batch.add(ptyId))
+    }
+  }
+  for (const [release, batch] of releases) {
+    try {
+      release(batch)
+    } catch (error) {
+      console.error('[terminal] could not release a stopped PTY', error)
+    }
   }
 }
 

@@ -71,6 +71,7 @@ export function createTerminalShutdownActions(
         get,
         keepIdentifiers,
         rendererShutdownPtyIds,
+        preserveWorkspace: opts?.preserveWorkspace,
         runtimeOwnsRemotePtys: runtimeEnvironmentId !== null,
         set,
         tabs

@@ -295,7 +295,7 @@ export async function runKillAllTerminalSurfaces(
   // The sweep already settled daemon IDs; await reserved exact kills once per provider identity.
   const exactKillResults = await Promise.allSettled(exactKillTasks)
   const exactKillAcceptedCount = exactKillResults.filter(
-    (result) => result.status === 'fulfilled'
+    (result) => result.status === 'fulfilled' && result.value !== false
   ).length
   const finalTargetIds = new Set(snapshotKillAllTerminalSurfaceIds(deps.getState()))
   const absentTargetCount = targetIds.filter((targetId) => !finalTargetIds.has(targetId)).length

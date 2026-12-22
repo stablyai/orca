@@ -15,6 +15,7 @@ import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/r
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { disposeRemovedWorktreeParkedTerminalWatchers } from '../../../../components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { detachedHeadAutoDerivedDisplayNames } from '../metadata/detached-head-display-name'
+import { preservesSameIdRendererState } from './host-qualified-worktree-row-removal'
 import { applyRemoveWorktreeSuccessState } from './remove-worktree-store-cleanup'
 import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
 import { deleteWorkspaceChatDrafts } from './removed-worktree-chat-drafts'
@@ -93,17 +94,28 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   if (!canClearWorkspace()) {
     return finishDetached()
   }
-  await get().shutdownWorktreeTerminals(worktreeId, {
-    shutdownReason: 'remove-worktree',
-    // The backend removal above already killed the workspace's PTYs.
-    backendOwnsPtyTeardown: true,
-    preserveWorkspace: () => {
-      if (!current()) {
-        return 'replaced'
+  // SSH and paired hosts cannot delete the desktop profile left behind by their checkout.
+  const deleteBrowserProfile = () => {
+    void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: worktreeId })
+  }
+  try {
+    await get().shutdownWorktreeTerminals(worktreeId, {
+      shutdownReason: 'remove-worktree',
+      // The backend removal above already killed the workspace's PTYs.
+      backendOwnsPtyTeardown: true,
+      preserveWorkspace: () => {
+        if (!current()) {
+          return 'replaced'
+        }
+        return args.preserveTwin() ? 'shared' : undefined
       }
-      return args.preserveTwin() ? 'shared' : undefined
+    })
+  } catch (error) {
+    if (current() && !preservesSameIdRendererState(get(), worktreeId, requiredExecutionHostId)) {
+      deleteBrowserProfile()
     }
-  })
+    throw error
+  }
   if (current()) {
     if (args.preserveTwin()) {
       const state = get()
@@ -125,8 +137,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   if (!canClearWorkspace()) {
     return purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
   }
-  // Why here too: an SSH or paired workspace's pages use this desktop's profile, which that host's removal never reaches.
-  void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: worktreeId })
+  deleteBrowserProfile()
   const tabs = get().tabsByWorktree[worktreeId] ?? []
   const tabIds = new Set(tabs.map((t) => t.id))
 
