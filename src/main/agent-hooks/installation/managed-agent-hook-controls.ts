@@ -89,9 +89,9 @@ export function serializeManagedAgentHookWork<T>(
   if (readAgentHookAdmissionPhase(settings) === null) {
     return run()
   }
-  // Windows hear of the change before the caller's own reply, so one read covers both.
-  const result = managedWork.then(run).finally(() => managedAgentHookEvents.emit('changed'))
+  const result = managedWork.then(run)
   managedWork = Promise.allSettled([result]).then(() => undefined)
+  void managedWork.then(() => managedAgentHookEvents.emit('changed'))
   return result
 }
 
