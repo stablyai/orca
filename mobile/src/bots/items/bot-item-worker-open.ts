@@ -80,9 +80,12 @@ export function openBotItemWorker(
   void locateBotItemWorker(deps.client, dispatchId, deps.current).then((found) => {
     if ('worktreeId' in found) {
       deps.open({ ...known, ...found })
-    } else if (!deps.current()) {
       return
-    } else if ('room' in found) {
+    }
+    if (!deps.current()) {
+      return
+    }
+    if ('room' in found) {
       deps.room(found.room)
     } else {
       const { reason, surface, workspaceKind } = found.failure
