@@ -6,13 +6,25 @@ import {
 } from './project-worktree-companion-members'
 import { runTaskFolderGit } from './task-folder-git'
 
-async function needsInitialCommit(repoPath: string): Promise<boolean> {
-  try {
-    await runTaskFolderGit(repoPath, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])
-    return false
-  } catch (error) {
-    if (!isShowRefNoMatchError(error)) {
+type MemberBases = { memberBaseBranches?: Record<string, string>; baseBranch?: string }
+
+async function needsInitialCommit(
+  repoPath: string,
+  selectedBases: (string | undefined)[]
+): Promise<boolean> {
+  // Fetching into an unborn repo can leave only FETCH_HEAD or a directly selected commit.
+  for (const candidate of ['HEAD', ...selectedBases]) {
+    const base = candidate?.trim()
+    if (!base || base.startsWith('-') || base.includes('\0')) {
+      continue
+    }
+    try {
+      await runTaskFolderGit(repoPath, ['rev-parse', '--verify', '--quiet', `${base}^{commit}`])
       return false
+    } catch (error) {
+      if (!isShowRefNoMatchError(error)) {
+        return false
+      }
     }
   }
   // An orphan checkout or a clone missing its remote HEAD may still have a usable base.
@@ -28,12 +40,17 @@ async function needsInitialCommit(repoPath: string): Promise<boolean> {
 }
 
 export async function assertTaskFolderInitialCommits(
-  plan: ProjectMultiMemberWorktreePlan
+  plan: ProjectMultiMemberWorktreePlan,
+  bases: MemberBases
 ): Promise<void> {
   const members = plan.companions.filter((member) => member.kind === 'git')
-  const names = await mapWithConcurrency(members, 4, async (member) =>
-    (await needsInitialCommit(member.sourcePath)) ? `"${member.displayName}"` : null
-  )
+  const names = await mapWithConcurrency(members, 4, async (member) => {
+    const override = bases.memberBaseBranches?.[member.memberId]?.trim()
+    const selected = override ? [override] : [bases.baseBranch, member.defaultBaseBranch]
+    return (await needsInitialCommit(member.sourcePath, selected))
+      ? `"${member.displayName}"`
+      : null
+  })
   const empty = names.filter(Boolean)
   if (empty.length) {
     throw new Error(
@@ -42,13 +59,17 @@ export async function assertTaskFolderInitialCommits(
   }
 }
 
+type MemberInputs = Parameters<typeof resolveProjectPrimaryMembersForWorktree>
+
 export async function resolveTaskFolderForCheckout(
-  ...args: Parameters<typeof resolveProjectPrimaryMembersForWorktree>
+  store: MemberInputs[0],
+  repo: MemberInputs[1],
+  request: MemberInputs[2] & MemberBases
 ): Promise<ProjectMultiMemberWorktreePlan | null> {
-  const plan = resolveProjectPrimaryMembersForWorktree(...args)
+  const plan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
   if (!plan?.companions.length) {
     return null
   }
-  await assertTaskFolderInitialCommits(plan)
+  await assertTaskFolderInitialCommits(plan, { memberBaseBranches: request.memberBaseBranches })
   return plan
 }

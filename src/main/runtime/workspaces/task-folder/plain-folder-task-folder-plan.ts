@@ -116,7 +116,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   assertTaskFolderGitMembersShareRootFilesystem(plan, () =>
     computeWorkspaceRoot(args.repo.path, getWorktreePathSettings(args.repo, args.settings))
   )
-  await assertTaskFolderInitialCommits(plan)
+  await assertTaskFolderInitialCommits(plan, args)
   const { taskRootPath, branchName } = await resolvePlainFolderTaskRootPath({
     repo: args.repo,
     settings: args.settings,
