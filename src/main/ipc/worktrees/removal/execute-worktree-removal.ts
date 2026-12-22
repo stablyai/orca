@@ -291,7 +291,7 @@ export async function executeWorktreeRemoval(
     registeredWorktree.prunable !== true &&
     !(args.force === true && process.platform === 'win32') &&
     !willCheckOrRunArchiveHook &&
-    !(!args.force && Boolean(removedMeta?.taskFolderMembers)) &&
+    !removedMeta?.taskFolderMembers &&
     !args.expectedCheckout
   return removeRegisteredLocalWorktree(
     context,

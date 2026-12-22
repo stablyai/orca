@@ -4,7 +4,7 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
-import { assertWorktreeCleanForRemoval } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import { assertRemovableSubmodules } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
 import { isTaskFolderGitDirty } from './task-folder-git'
@@ -32,13 +32,16 @@ export async function assertCompanionSubmodulesSafe(
   const wslDistro = parseWslUncPath(checkoutPath)?.distro
   const gitOptions = wslDistro ? { wslDistro } : {}
   if (!(await pathExists(path.join(checkoutPath, '.git')))) {
-    if (await hasLinkedWorktreeSubmoduleStore(sourcePath, checkoutPath, gitOptions)) {
+    if (
+      (await pathExists(sourcePath)) &&
+      (await hasLinkedWorktreeSubmoduleStore(sourcePath, checkoutPath, gitOptions))
+    ) {
       throw new Error(SUBMODULE_REMOVAL_REFUSAL)
     }
     return
   }
   // Check submodules independently of the parent status and its ignore settings.
-  await assertWorktreeCleanForRemoval(checkoutPath, true, gitOptions)
+  await assertRemovableSubmodules(checkoutPath, options.force === true, gitOptions)
 }
 
 export async function assertCompanionMembersCleanForRemoval(args: {
@@ -62,7 +65,14 @@ export async function assertCompanionMembersCleanForRemoval(args: {
     ) {
       continue
     }
-    await assertCompanionSubmodulesSafe(member, args)
+    try {
+      await assertCompanionSubmodulesSafe(member, args)
+    } catch (error) {
+      if (error instanceof Error && error.message === SUBMODULE_REMOVAL_REFUSAL) {
+        throw new Error(`${member.displayName}: ${SUBMODULE_REMOVAL_REFUSAL}`, { cause: error })
+      }
+      throw error
+    }
     if (args.force) {
       continue
     }

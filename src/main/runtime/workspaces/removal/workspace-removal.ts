@@ -245,7 +245,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           registeredWorktrees.includes(registeredWorktree) &&
           registeredWorktree.prunable !== true &&
           !(force && process.platform === 'win32') &&
-          !(!force && removedMeta?.taskFolderMembers)
+          !removedMeta?.taskFolderMembers
         return removeRuntimeRegisteredLocalWorktree({
           repo: repo!,
           target: removalTarget,
