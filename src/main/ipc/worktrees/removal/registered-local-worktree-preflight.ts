@@ -75,6 +75,10 @@ export async function runRegisteredArchiveHook(args: {
             createLockedWorktreeRemovalError(current.lockReason).message
           )
         }
+        // Another repo may now own this path while the old repo still lists it as unlocked.
+        if (!(await canReuseUnlockedListing(repo, current, guard.gitdir, localOptions))) {
+          throw differentCheckoutAtPathError(path)
+        }
       }
       // Git can't atomically rule out a new lock. Don't run a hook in a checkout swapped during the lock check.
       if (!(await isAcceptedMarkerStillPresent(path, guard.gitdir, markerOptions))) {
