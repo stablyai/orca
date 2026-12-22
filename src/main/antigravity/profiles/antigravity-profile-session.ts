@@ -24,10 +24,7 @@ import * as slots from '../antigravity-session-slot-lookup'
 import { profileCredential } from './antigravity-profile-credential'
 import * as profiles from './antigravity-profile-paths'
 
-export async function agySessionHome(
-  data: string,
-  userHome: string
-): Promise<Home> {
+export async function agySessionHome(data: string, userHome: string): Promise<Home> {
   const profile = agyProfileRoutingEnabled() ? await selectedAgyProfile(data, userHome) : null
   return profile
     ? { variable: 'GEMINI_HOME', path: profile.profileDir }
