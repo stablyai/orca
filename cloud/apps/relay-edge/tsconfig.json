@@ -23,6 +23,9 @@
       ],
       "@orca-cloud/postgres-schema": [
         "../../packages/postgres-schema/src/index.ts"
+      ],
+      "@orca-cloud/postgres-schema/*": [
+        "../../packages/postgres-schema/src/*.ts"
       ]
     }
   },
