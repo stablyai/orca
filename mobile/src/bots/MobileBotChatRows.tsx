@@ -35,13 +35,13 @@ import type {
   MobileBotChatRowFacts
 } from './host-bot-row-facts'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
+import { BOT_LANE } from './BotFace'
 import { MobileBotTextButton } from './MobileBotTextButton'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 
-// The chat's icon sits centred under the bot's 32 pt avatar and its title starts where the bot's
+// The chat's icon sits centred under the bot's face and its title starts where the bot's
 // does; a worker's status under the chat's title, each child one step further in.
-const AVATAR = 32
-const LINE_INDENT = spacing.lg + AVATAR + spacing.md
+const LINE_INDENT = spacing.lg + BOT_LANE + spacing.md
 const DEPTH_STEP = 24
 const keepNow = (now: number): number => now
 const noClock = (): number => 0
@@ -218,6 +218,7 @@ function WorkerLineComponent({
   view,
   facts,
   status,
+  sleeping,
   isReadOnly,
   onPress,
   onLongPress
@@ -226,6 +227,7 @@ function WorkerLineComponent({
   view: WorktreeRowView
   facts: MobileBotChatLineFacts
   status: WorktreeStatus | null
+  sleeping: boolean
   isReadOnly: boolean
   onPress: (item: Worktree) => void
   onLongPress?: (item: Worktree) => void
@@ -266,7 +268,11 @@ function WorkerLineComponent({
           ]}
         >
           <View style={styles.slot}>
-            <AgentSpinner status={status ?? 'inactive'} workingMode={item.workingMode} />
+            <AgentSpinner
+              status={status ?? 'inactive'}
+              workingMode={item.workingMode}
+              sleeping={sleeping}
+            />
           </View>
           {agent ? (
             <BotLineAgentLogos
@@ -281,7 +287,11 @@ function WorkerLineComponent({
             <BotLineAgentMore others={agent.others} needsYou={agent.othersNeedYou} />
           ) : null}
           <Text
-            style={[styles.title, item.unread && styles.unread, view.dimmed && styles.titleDimmed]}
+            style={[
+              styles.title,
+              item.unread && styles.unread,
+              (view.dimmed || (sleeping && !item.unread)) && styles.titleDimmed
+            ]}
             numberOfLines={1}
           >
             {item.displayName || item.repo}
@@ -320,7 +330,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: spacing.lg
   },
   chatMainFull: { paddingRight: spacing.lg },
-  chatSlot: { width: AVATAR, alignItems: 'center', justifyContent: 'center' },
+  chatSlot: { width: BOT_LANE, alignItems: 'center', justifyContent: 'center' },
   line: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -4,10 +4,9 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import { buildRenderRowKeyIndex, type RenderRow } from './render-row'
 import {
   composeWorktreeHostIdentity,
-  getWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
 } from '../../../../../../shared/worktree/host-qualified-identity'
-import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { isPinnedWorktreeRow, workspaceRowIdentity } from './renderable-rows'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import {
   getFolderWorkspaceRowGeometry,
@@ -119,7 +118,9 @@ export function buildLineageRowProjection(
         const geometry = getFolderWorkspaceRowGeometry({
           experimentalNewWorktreeCardStyle: newCardStyle,
           isFolderBackedWorkspaceChild:
-            groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
+            !isPinnedWorktreeRow(row) &&
+            groupBy === 'repo' &&
+            row.projectGroup.createdFrom === 'folder-scan',
           isGrouped,
           groupDepth: row.groupDepth,
           lineageDepth: row.depth
@@ -226,10 +227,7 @@ function buildOccurrencesByIdentity(rows: readonly RenderRow[]): Map<string, num
     if (row.type !== 'item' && row.type !== 'folder-workspace') {
       continue
     }
-    const identity =
-      row.type === 'item'
-        ? getWorktreeHostIdentity(row.worktree)
-        : getFolderWorkspaceHostIdentity(row.folderWorkspace)
+    const identity = workspaceRowIdentity(row)
     const occurrences = occurrencesByIdentity.get(identity)
     if (occurrences) {
       occurrences.push(index)

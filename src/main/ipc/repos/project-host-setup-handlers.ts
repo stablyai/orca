@@ -15,6 +15,7 @@ import type {
 import { getProjectHostSetupForRepo } from '../../../shared/project/host-setup/project-host-setup-lookup'
 import {
   linkImportedFolderToProject,
+  rollbackUnclaimedRegistration,
   type RepositoryMetadataOwner
 } from '../../workspaces/catalog/imported-folder-project-link'
 import { readCurrentGitRemoteIdentity } from '../../workspaces/catalog/repo-git-remote-identity'
@@ -24,6 +25,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { updateProjectHostSetupWithProvenKind } from '../../workspaces/catalog/folder-repo-git-conversion'
+import { runWorktreeChangeInvalidators } from '../worktrees/listing/worktree-change-invalidators'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from './repos-changed-notification'
@@ -138,6 +140,11 @@ export function registerProjectHostSetupHandlers(
       if (!parsedHost) {
         throw new Error(`Unsupported host: ${args.hostId}`)
       }
+      if (parsedHost.kind === 'local' && args.kind === 'folder') {
+        const { assertExistingLocalFolder } =
+          await import('../../workspaces/catalog/existing-local-folder')
+        await assertExistingLocalFolder(args.path, store)
+      }
       const result =
         parsedHost.kind === 'local'
           ? await addLocalRepoFromPath(store, args.path, args.kind, undefined, {
@@ -175,7 +182,7 @@ export function registerProjectHostSetupHandlers(
       } catch (err) {
         // Failed linking must not leave a newly registered repo or authorization root.
         if (!result.alreadyExisted) {
-          store.removeProjectForHost(result.repo)
+          rollbackUnclaimedRegistration(store, result.repo)
           invalidateAuthorizedRootsCache()
         }
         notifyReposChanged(mainWindow)
@@ -183,6 +190,9 @@ export function registerProjectHostSetupHandlers(
       }
       invalidateAuthorizedRootsCache()
       notifyReposChanged(mainWindow)
+      if (aligned.repo.linkedFolderProjectId) {
+        runWorktreeChangeInvalidators(aligned.repo.id)
+      }
       emitRepoAdded('folder_picker', result.alreadyExisted)
       if (result.alreadyExisted) {
         await prepareLocalWorktreeRootForRepo(store, aligned.repo)

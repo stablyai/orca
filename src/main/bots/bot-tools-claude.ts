@@ -7,13 +7,18 @@ import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import type { McpHttpServerConfig, McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
   BOT_TOOL_NAME_PATTERN,
   type BotInheritedTool,
   type BotToolProblem,
   type BotToolServer
 } from '../../shared/bot-tools'
+import {
+  isWindowsAbsolutePathLike,
+  normalizeRuntimePathForComparison
+} from '../../shared/file-access/cross-platform-path'
+import { rawOrcaBridgeEntry } from '../../shared/mcp/agent-mcp-bridge-entry'
 import { toClaudeTrustKey } from '../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../claude/configuration/claude-folder-trust-file-async'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
@@ -43,17 +48,78 @@ export function claudeAccountConfigFile(configDir: string | null): Promise<strin
   })
 }
 
-/** The owner's user servers and enabled plugins, which every one of their Claude sessions loads. */
-export async function readClaudeInheritedTools(
-  configDir: string | null
-): Promise<BotInheritedTool[]> {
-  const config = await readJson(await claudeAccountConfigFile(configDir))
-  const settings = await readJson(join(configDir ?? join(homedir(), '.claude'), 'settings.json'))
+const nameSet = (value: unknown): Set<string> =>
+  new Set(Array.isArray(value) ? value.filter((name) => typeof name === 'string') : [])
+
+const comparePathKey = (value: string): string =>
+  normalizeRuntimePathForComparison(isWindowsAbsolutePathLike(value) ? value : resolve(value))
+
+function claudeProjectEntries(
+  config: Record<string, unknown>,
+  folder: string
+): Record<string, unknown>[] {
+  const projects = config.projects
+  if (typeof projects !== 'object' || projects === null || Array.isArray(projects)) {
+    return []
+  }
+  const trustKey = toClaudeTrustKey(folder, style)
+  const normalizedFolder = comparePathKey(folder)
+  const matches: Record<string, unknown>[] = []
+  for (const [key, value] of Object.entries(projects)) {
+    if (key === trustKey || comparePathKey(key) === normalizedFolder) {
+      matches.push(record(value))
+    }
+  }
+  return matches
+}
+
+/** The owner's enabled servers/plugins, plus every server name Claude reserves in `folder`. */
+export async function readClaudeOwnerTools(
+  configDir: string | null,
+  folder?: string
+): Promise<{ inherited: BotInheritedTool[]; taken: ReadonlySet<string> }> {
+  const [config, settings] = await Promise.all([
+    claudeAccountConfigFile(configDir).then(readJson),
+    readJson(join(configDir ?? join(homedir(), '.claude'), 'settings.json'))
+  ])
+  // Claude only switches servers off via projects[<cwd>].disabledMcpServers (not per-entry flags),
+  // and that list disables by name — including dynamic launch-supplied servers of the same name.
+  const disabledNames = new Set<string>()
+  const projectBlocks = folder ? claudeProjectEntries(config, folder) : []
+  for (const project of projectBlocks) {
+    for (const name of nameSet(project.disabledMcpServers)) {
+      disabledNames.add(name)
+    }
+  }
+  const effective = new Map<string, { disabled: boolean; orcaOwned: boolean }>()
+  const serverBlocks = [
+    record(config.mcpServers),
+    ...projectBlocks.map((project) => record(project.mcpServers))
+  ]
+  for (const block of serverBlocks) {
+    for (const [name, raw] of Object.entries(block)) {
+      effective.set(name, {
+        disabled: disabledNames.has(name),
+        orcaOwned: rawOrcaBridgeEntry(raw, 'mcp-json') !== null
+      })
+    }
+  }
+  const servers = [...effective].flatMap(([name, state]) =>
+    state.disabled || state.orcaOwned ? [] : [{ name }]
+  )
+  const taken = new Set<string>([...effective.keys(), ...disabledNames])
   const plugins = Object.entries(record(settings.enabledPlugins)).flatMap(([key, on]) =>
     on === true ? [{ name: key.split('@')[0] ?? key, plugin: true as const }] : []
   )
-  const servers = Object.keys(record(config.mcpServers)).map((name) => ({ name }))
-  return [...servers, ...plugins]
+  return { inherited: [...servers, ...plugins], taken }
+}
+
+/** The owner's enabled servers and plugins that Claude sessions in `folder` inherit. */
+export async function readClaudeInheritedTools(
+  configDir: string | null,
+  folder?: string
+): Promise<BotInheritedTool[]> {
+  return (await readClaudeOwnerTools(configDir, folder)).inherited
 }
 
 /**

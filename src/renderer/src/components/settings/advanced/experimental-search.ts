@@ -3,7 +3,6 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
-import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
 import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -11,6 +10,11 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 /** Only a desktop's own chats read the switch: a web client's chats run on a host the switch
  *  never reaches. */
 export function sharedCodexServersSettingAvailable(): boolean {
+  return !isWebClientLocation()
+}
+
+/** Desktop-only: web clients lack the native preload runtime bridge. */
+export function bunAotRuntimeSettingAvailable(): boolean {
   return !isWebClientLocation()
 }
 
@@ -162,7 +166,6 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
-      appRail: getAppRailSearchEntry(),
       activityCenter: getActivityCenterSearchEntry(),
       ephemeralVms: getEphemeralVmsSearchEntry(),
       bunAotRuntime: {
@@ -185,6 +188,30 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
             'performance'
           ),
           ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.startup', 'startup')
+        ]
+      },
+      slackQuestionCards: {
+        title: translate(
+          'settings.experimental.slackQuestionCards.title',
+          'Slack question cards for Bots'
+        ),
+        description: translate(
+          'settings.experimental.slackQuestionCards.description',
+          'Bots ask in Slack with a card when an item needs your answer.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.slack', 'slack'),
+          ...translateSearchKeyword(
+            'settings.experimental.slackQuestionCards.kw.question',
+            'question'
+          ),
+          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.cards', 'cards'),
+          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.bots', 'bots'),
+          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.items', 'items')
         ]
       }
     }) satisfies Record<string, SettingsSearchEntry>
@@ -221,7 +248,9 @@ function isOptInOnlyExperimentKey(key: string): key is OptInOnlyExperimentKey {
 const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
   (): [string, SettingsSearchEntry][] =>
     Object.entries(getExperimentalSearchEntry()).filter(
-      ([key]) => key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()
+      ([key]) =>
+        (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
+        (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable())
     )
 )
 

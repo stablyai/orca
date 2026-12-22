@@ -1,7 +1,7 @@
 import MarkdownIt from 'markdown-it'
 import cjkFriendly from 'markdown-it-cjk-friendly'
 import footnote from 'markdown-it-footnote'
-import type { AlignType, Parent, PhrasingContent, Root, RootContent, Table } from 'mdast'
+import type { AlignType, Image, Parent, PhrasingContent, Root, RootContent, Table } from 'mdast'
 import remend from 'remend'
 import { forEachGitHubCallout } from '../../../../../src/shared/github/markdown/github-callouts'
 import { codeNode, type Token } from '../blocks/mobile-markdown-code-nodes'
@@ -18,13 +18,15 @@ import {
   mathFenceNode,
   withoutMath
 } from '../math/mobile-markdown-math-nodes'
-import { withImagesSplitOut } from './mobile-markdown-html-images'
+import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
+import { withoutFormingTail } from './mobile-markdown-forming-tail'
 
-// Match desktop CommonMark/GFM tables, strikethrough, autolinks, footnotes and CJK emphasis using phone-efficient parser.
+// Like desktop and GitHub, support only reference-style footnotes. Pandoc's ^[...] eats regex classes like ^[0-9] and x^[2].
 const markdown = new MarkdownIt({ html: true, linkify: true })
   .use(footnote)
+  .disable('footnote_inline')
   .use(cjkFriendly)
   .use(mobileMarkdownMath)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
@@ -247,16 +249,13 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
 }
 
 // Clean only parser HTML nodes, never code: blocks become preview Markdown, inline tags become remaining text; nested leftover block HTML stays text.
-/** Comments go before images are cut out, so an `<img>` in one stays hidden. */
-const withoutComments = (html: string): string =>
-  html.replace(/<!--(?:(?!-->)[\s\S])*(?:-->|$)/g, '')
-
-function withoutHtml(parent: Parent, nested: boolean, env: MathEnv): void {
+/** `images`: a document's, collecting every `<img>` to put back once its HTML is Markdown. */
+function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Image[] | null): void {
   const inline = !BLOCK_PARENTS.has(parent.type)
   parent.children = parent.children.flatMap((child): RootContent[] => {
     if (child.type !== 'html') {
       if ('children' in child) {
-        withoutHtml(child, nested, env)
+        withoutHtml(child, nested, env, images)
       }
       return [child]
     }
@@ -264,11 +263,11 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv): void {
       return [{ type: 'break' }]
     }
     // An https `<img>` draws as an image with its authored width; the HTML around it as before.
-    return withImagesSplitOut(withoutComments(child.value)).flatMap((piece): RootContent[] => {
+    return htmlPieces(child.value, images).flatMap((piece): RootContent[] => {
       if (typeof piece !== 'string') {
         return inline ? [piece] : [{ type: 'paragraph', children: [piece] }]
       }
-      const text = normalizeMobileMarkdownPreviewHtml(piece)
+      const text = unindentImages(normalizeMobileMarkdownPreviewHtml(piece))
       if (!text) {
         return []
       }
@@ -279,14 +278,15 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv): void {
         return [{ type: 'paragraph', children: [{ type: 'text', value: text }] }]
       }
       const blocks = toTree(markdown.parse(text, env), text, env)
-      withoutHtml(blocks, true, env)
+      withoutHtml(blocks, true, env, images)
       return blocks.children
     })
   })
 }
 
-/** The text with the markup its last top-level block leaves open closed, as desktop closes it.
- *  Only that block: a lone `*` earlier in the reply is no opener, and remend would close it. */
+/** The text with the markup its last top-level block leaves open closed, as desktop closes it,
+ *  and without a table or list item still forming there. Only that block: a lone `*` earlier in
+ *  the reply is no opener, and remend would close it. */
 function withLastBlockClosed(source: string, tokens: readonly Token[], chatMath: boolean): string {
   const last = tokens.findLast((token) => token.level === 0 && token.map)
   const lastBlock = last?.map?.[0] ?? 0
@@ -297,18 +297,23 @@ function withLastBlockClosed(source: string, tokens: readonly Token[], chatMath:
   if (tailTokens.some((token) => !mathClosed(token)) || (chatMath && /\\[[(]/.test(tail))) {
     return source
   }
-  const closed = remend(tail, { linkMode: 'text-only', katex: false })
+  const closed = remend(withoutFormingTail(lines, tailTokens, lastBlock).join('\n'), {
+    linkMode: 'text-only',
+    katex: false
+  })
   return closed === tail ? source : [...lines.slice(0, lastBlock), closed].join('\n')
 }
 
 /** `growing`: the text is still arriving, so markup its end leaves open is closed first, instead
  *  of flashing raw markers and half-written links. `chatMath`: chat's `\(` and `\[` math too.
- *  `parsed`: the source's tokens and their env, when the caller has read them already. */
+ *  `parsed`: the source's tokens and their env, when the caller has read them already.
+ *  `documentImages`: a file's own HTML images, of any source and inside links and headings, stay images. */
 export function parseMobileMarkdownTree(
   source: string,
   growing: boolean,
   chatMath = false,
-  parsed?: { env: MathEnv; tokens: readonly Token[] }
+  parsed?: { env: MathEnv; tokens: readonly Token[] },
+  documentImages = false
 ): Root {
   const env = parsed?.env ?? { chatMath }
   let tokens = parsed?.tokens ?? markdown.parse(source, env)
@@ -318,8 +323,9 @@ export function parseMobileMarkdownTree(
     tokens = text === source ? tokens : markdown.parse(text, env)
   }
   const root = toTree(tokens, text, env)
-  withoutHtml(root, false, env)
-  return root
+  const images: Image[] | null = documentImages ? [] : null
+  withoutHtml(root, false, env, images)
+  return restoreImageTokens(root, images)
 }
 
 /** markdown-it's tokens for the text, as every parse here reads them. */

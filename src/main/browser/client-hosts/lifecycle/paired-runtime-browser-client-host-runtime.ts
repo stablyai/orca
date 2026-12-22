@@ -42,6 +42,7 @@ import {
   retireBrowserClientPageAutomation
 } from '../../client-pages/execution/browser-client-page-automation-runtime'
 import {
+  readBrowserClientGuestUrl,
   selectBrowserClientPageRenderer,
   whenBrowserClientPageRendererAvailable
 } from '../../client-pages/renderer/browser-client-page-renderer-runtime'
@@ -125,6 +126,7 @@ const browserClientHosts =
             storageScope: next.storageScope,
             retainNetworkRoute,
             selectRenderer: selectBrowserClientPageRenderer,
+            readGuestUrl: readBrowserClientGuestUrl,
             routeSessions: browserRouteSessionRegistry,
             routeWebContents: browserRouteWebContentsRegistry,
             guestBinding: createBrowserClientPageGuestBinding(browserManager),
@@ -229,8 +231,9 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     ...authorityIdentity
   })
   const previous = clientHostRouteIdentities.get(options.environment.id)
-  clientHostRouteIdentities.set(options.environment.id, routeIdentity)
+  // An in-flight cookie clear uses object identity to detect route replacement.
   if (JSON.stringify(previous) !== JSON.stringify(routeIdentity)) {
+    clientHostRouteIdentities.set(options.environment.id, routeIdentity)
     notifyRouteProfilesChanged()
   }
   return authority

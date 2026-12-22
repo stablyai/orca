@@ -76,13 +76,8 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
   })
   if (activate) {
     args.setActivePaneId(newPane.id)
-  } else if (
-    focusedBefore instanceof HTMLElement &&
-    focusedBefore.isConnected &&
-    document.activeElement !== focusedBefore
-  ) {
-    // Reparenting the source pane drops its focus; give the user's keyboard back.
-    focusedBefore.focus({ preventScroll: true })
+  } else {
+    restoreFocusDroppedByMove(focusedBefore)
   }
   openSplitPane(args, newPane, existing.leafId, activate)
 
@@ -97,6 +92,17 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
   }
 
   return toPublicPane(newPane)
+}
+
+/** Reparenting a pane drops its focus; give the user's keyboard back. */
+function restoreFocusDroppedByMove(focusedBefore: Element | null): void {
+  if (
+    focusedBefore instanceof HTMLElement &&
+    focusedBefore.isConnected &&
+    document.activeElement !== focusedBefore
+  ) {
+    focusedBefore.focus({ preventScroll: true })
+  }
 }
 
 function prepareMovedPanesForSplit(
@@ -210,6 +216,7 @@ function teardownManagedPane(
   const successor =
     args.activePaneId === args.paneId ? findClosedPaneSuccessor(pane.container, args.panes) : null
   args.releasePaneIdentity(args.paneId)
+  const focusedBefore = document.activeElement
   const restructure = (): void => removePaneContainer(args, pane)
   const wrapRestructure = args.managerOptions.restructureWhileUnzoomed
   if (wrapRestructure) {
@@ -217,6 +224,7 @@ function teardownManagedPane(
   } else {
     restructure()
   }
+  restoreFocusDroppedByMove(focusedBefore)
   if (reason === 'close') {
     // Closed UUID leaves never recur; detach/retire transfers ownership and must preserve scroll intent.
     releaseTerminalScrollIntentKey(closedLeafId)

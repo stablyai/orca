@@ -170,6 +170,7 @@ function createCodexTranslation(
         contextUsage.sessionSettled(event.sessionId, settledTurnIds)
         clearActivity()
         items.activeItems.clear()
+        items.openText.clear()
         prompts.pending.clear()
         turnBoundaries.clear()
         compactions.clear()
@@ -177,7 +178,7 @@ function createCodexTranslation(
         return CODEX_JOURNAL_ADMITTED
       }
       if (event.type === 'notification') {
-        const streamResult = items.streams.handle(event.threadId, event.method, event.params)
+        const streamResult = items.openText.handleStream(event)
         if (streamResult.handled) {
           return publishActivity(event, streamResult.admission)
         }
@@ -193,6 +194,10 @@ function createCodexTranslation(
             capturedAt
           })
           return publishActivity(event, CODEX_JOURNAL_ADMITTED)
+        }
+        const discarded = items.openText.discardBeforeFlush(event)
+        if (!discarded.accepted) {
+          return discarded
         }
       }
       const streamAdmission = flushStreams('threadId' in event ? event.threadId : undefined)
@@ -230,6 +235,7 @@ function createCodexTranslation(
         const admission = turnBoundaries.complete(event)
         if (admission.accepted && turnId) {
           genericFrames.forgetTurnFailure(event.threadId, turnId)
+          items.openText.forgetTurn(event.threadId, turnId)
         }
         return admission
       }

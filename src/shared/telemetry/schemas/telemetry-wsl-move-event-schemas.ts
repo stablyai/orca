@@ -102,8 +102,6 @@ export const WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES = [
   'parked',
   'done',
   'distro_gone',
-  // Retired with the R38 Restore; kept so older builds' rows still validate.
-  'restore_offered',
   'distro_replaced',
   // Not state changes: Orca's own move waiting for the user (once a day), and its notice.
   'away_wait',
@@ -147,36 +145,6 @@ export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
       park_reason: z.enum(WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES),
       attempt_bucket: z.enum(WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS),
       presence: z.enum(WSL_MOVE_ORCHESTRATOR_PRESENCE_VALUES).optional()
-    })
-    .strict()
-)
-
-/** How "use this project here again" ended; refusals keep the result's own reason. */
-export const WSL_MOVE_UNDO_OUTCOME_VALUES = [
-  'released',
-  'not_moved',
-  'superseded',
-  'move_running',
-  'host_still_running',
-  'host_unreachable',
-  'unsaved_files',
-  'failed',
-  // The undo threw instead of returning a refusal.
-  'threw',
-  'other'
-] as const
-
-// Same enum-only rule as `wsl_move`: no distro, project or migration id leaves.
-export const wslMoveUndoSchema = lazyZodSchema(() =>
-  z
-    .object({
-      outcome: z.enum(WSL_MOVE_UNDO_OUTCOME_VALUES),
-      duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS),
-      // The undone move's initiator and age. Optional, so older builds' payloads still validate.
-      initiator: z.enum(WSL_MOVE_RECORDED_INITIATOR_VALUES).optional(),
-      since_move_bucket: z.enum(['none', ...WSL_MOVE_AGE_BUCKETS]).optional(),
-      // One project's "use here again", or R38 Restore bringing a replaced distro's moves back.
-      undo_kind: z.enum(['use_here', 'restore']).optional()
     })
     .strict()
 )

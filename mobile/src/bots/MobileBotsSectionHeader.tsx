@@ -1,5 +1,5 @@
 import { useRef, type RefObject } from 'react'
-import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
+import { ActivityIndicator, Platform, Pressable, Text, View, type HostInstance } from 'react-native'
 import { ChevronDown, Plus } from 'lucide-react-native'
 import { summarizeBotPreview } from '../../../src/shared/bots/bot-collapsed-preview'
 import type {
@@ -15,7 +15,9 @@ import { SectionHeader } from '../components/list/ListGroup'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { useSharedNow } from '../hooks/use-now'
+import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
+import { BOT_LANE } from './BotFace'
 import { MobileBotAvatar } from './MobileBotAvatar'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
@@ -38,9 +40,12 @@ export function MobileBotsSectionHeader({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const now = useSharedNow(30_000)
+  const reducedMotion = useReduceMotion()
   const addRef = useRef<HostInstance | null>(null)
   const facts = section.botPreview ?? []
   const count = section.count ?? facts.length
+  const loading = section.loading === true
+  const busy = pending || loading
   const canCollapse = count > 0
   const collapsed = canCollapse && savedCollapsed
   const preview = summarizeBotPreview(facts)
@@ -54,13 +59,19 @@ export function MobileBotsSectionHeader({
   ) : preview.working > 0 ? (
     <AgentSpinner status="working" />
   ) : null
-  const trailing =
-    pending || mark ? (
-      <>
-        {pending ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
-        {mark}
-      </>
-    ) : undefined
+  const indicator = busy ? (
+    reducedMotion ? (
+      <Text style={styles.loadingLabel}>{t('bots.section.loadingShort', 'Loading…')}</Text>
+    ) : (
+      <View style={styles.spinnerSlot}>
+        <ActivityIndicator
+          size={Platform.OS === 'ios' ? 'small' : SPINNER_SIZE}
+          color={colors.textMuted}
+          style={Platform.OS === 'ios' ? styles.iosSpinner : undefined}
+        />
+      </View>
+    )
+  ) : null
   // Outside the header's toggle, so VoiceOver reaches it as its own button.
   const action = onNew ? (
     <Pressable
@@ -70,26 +81,34 @@ export function MobileBotsSectionHeader({
       accessibilityLabel={t('bots.new.title', 'New bot')}
       style={({ pressed }) => [styles.add, pressed && pressedStyle]}
     >
-      <Plus size={16} color={colors.textSecondary} />
+      <Plus size={HEADER_ICON_SIZE} color={colors.textSecondary} />
     </Pressable>
   ) : undefined
+  const summaryLabel = t(
+    'bots.section.summary',
+    '{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
+    {
+      title: section.title,
+      total: preview.total,
+      attention: needsYou,
+      unread: preview.unread,
+      working: preview.working
+    }
+  )
+  const loadingStatus = t('bots.section.loadingStatus', 'Loading bots…')
+  const accessibilityLabel = loading
+    ? count > 0
+      ? `${summaryLabel}, ${loadingStatus}`
+      : loadingStatus
+    : summaryLabel
   return (
     <SectionHeader
       title={t('bots.section.title', 'Bots')}
-      count={count > 0 ? count : undefined}
-      trailing={trailing}
+      variant="prominent"
+      titleAccessory={indicator}
+      trailing={mark}
       action={action}
-      accessibilityLabel={t(
-        'bots.section.summary',
-        '{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
-        {
-          title: section.title,
-          total: preview.total,
-          attention: needsYou,
-          unread: preview.unread,
-          working: preview.working
-        }
-      )}
+      accessibilityLabel={accessibilityLabel}
       // A list with no bot has nothing to fold.
       expanded={canCollapse ? !collapsed : undefined}
       onToggle={canCollapse ? onToggle : undefined}
@@ -188,7 +207,7 @@ export function MobileBotsPausedHeader({
           <View style={styles.faces}>
             {facts.faces.map(({ id, avatar }, index) => (
               <View key={id} style={[styles.face, index > 0 && styles.faceOverlap]}>
-                <MobileBotAvatar avatar={avatar} size={PAUSED_FACE} />
+                <MobileBotAvatar avatar={avatar} size={PAUSED_FACE} circular />
               </View>
             ))}
           </View>
@@ -200,9 +219,11 @@ export function MobileBotsPausedHeader({
 }
 
 const PAUSED_FACE = 18
+const HEADER_ICON_SIZE = 16
+const SPINNER_SIZE = 14
 
-// Where a bot row's name starts: its padding, the 32 pt picture and its gap.
-const BOT_ROW_TEXT_INSET = spacing.lg + 32 + spacing.md
+// Where a bot row's name starts: its padding, its face's lane and the gap.
+const BOT_ROW_TEXT_INSET = spacing.lg + BOT_LANE + spacing.md
 // A 44 pt target around the 18 pt header line that leaves the header's height alone.
 const ADD_TARGET = 44
 const ADD_OVERHANG = -(ADD_TARGET - type.sectionHeader.lineHeight) / 2
@@ -217,6 +238,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
+  spinnerSlot: {
+    alignSelf: 'center',
+    width: SPINNER_SIZE,
+    height: SPINNER_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  iosSpinner: { transform: [{ scale: SPINNER_SIZE / 20 }] },
   end: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
@@ -224,6 +253,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   endUnderRows: { paddingLeft: BOT_ROW_TEXT_INSET },
   endLine: { ...type.footnote, color: colors.textSecondary },
+  loadingLabel: { ...type.footnote, color: colors.textMuted, alignSelf: 'center', flexShrink: 1 },
   // A quiet row under the bots: its words start where their names do, and it presses like a row.
   showMore: {
     minHeight: 44,
@@ -248,6 +278,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   spacer: { flex: 1 },
   faces: { flexDirection: 'row' },
   // A ring in the list's colour keeps the overlapping faces apart.
-  face: { borderWidth: 2, borderColor: colors.bgBase, borderRadius: PAUSED_FACE / 4 + 2 },
+  face: { borderWidth: 2, borderColor: colors.bgBase, borderRadius: PAUSED_FACE },
   faceOverlap: { marginLeft: -6 }
 }))
