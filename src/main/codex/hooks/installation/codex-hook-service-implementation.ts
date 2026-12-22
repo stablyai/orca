@@ -2,6 +2,7 @@ import { win32 as pathWin32 } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
+import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { refreshManagedScriptIfPresent } from '../../../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
@@ -17,7 +18,8 @@ import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
 import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
 import {
   reconcileCodexHooks,
-  resolveCodexHookAccountHomes
+  resolveCodexHookAccountHomes,
+  resolveCodexHookStatusHome
 } from '../reconciliation/codex-hook-reconcile'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
 import { removeStaleWslRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
@@ -212,23 +214,29 @@ export class CodexHookService {
     return wslPlan ? refreshWslRuntimeUserHooks(wslPlan) : null
   }
 
-  getStatus(runtimeHomePath?: string): AgentHookInstallStatus {
-    return readCurrentCodexHookStatus(runtimeHomePath)
+  getStatus(...args: Parameters<typeof readCurrentCodexHookStatus>): AgentHookInstallStatus {
+    return readCurrentCodexHookStatus(...args)
   }
 
   /** App start and explicit enablement may convert older builds' real-home entries. */
   async reconcileHooks(): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
+    const home = resolveCodexHookStatusHome()
+    let scriptFailure: AgentHookInstallStatus | null = null
     try {
       writeManagedScript(getManagedScriptPath(), getManagedScript())
     } catch (error) {
+      scriptFailure = errorStatus('codex', error)
       console.warn('[codex-hook-service] could not write the Codex hook script:', error)
     }
     const result = await reconcileCodexHooks({ convertOlderForms: true })
     await cleanupLegacyManagedHookRepresentations()
-    const status = this.getStatus()
-    return result?.state === 'error'
-      ? { ...result, managedHooksPresent: status.managedHooksPresent }
+    const failure = result?.state === 'error' ? result : scriptFailure
+    // The selected account can change during the repair; report on the one it ran for.
+    const status = this.getStatus(undefined, home)
+    // Without entries nothing runs the script, so the ordinary status says it all.
+    return failure && (failure === result || status.managedHooksPresent)
+      ? { ...failure, managedHooksPresent: status.managedHooksPresent }
       : status
   }
 

@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type * as NodeOs from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -24,6 +24,7 @@ import type {
 import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
 import { prepareCodexPinnedLaunchHome } from '../../codex/history/resume/codex-pinned-launch-home-preparation'
 import { claudeHookService } from '../../claude/hook-service'
+import { getManagedScriptPath } from '../../codex/hooks/definitions/codex-hook-definition'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { reconcileRetainedCodexHookHomes } from '../../codex/hooks/installation/retained-codex-hook-state'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
@@ -398,6 +399,19 @@ describe('managed hook selection', () => {
           configPath: join(home, 'config.toml')
         })
         chmodSync(home, 0o755)
+        expect((await codexHookService.reconcileHooks()).state).toBe('installed')
+        const script = getManagedScriptPath()
+        writeFileSync(script, 'stale')
+        chmodSync(dirname(script), 0o555)
+        try {
+          expect(await codexHookService.reconcileHooks()).toMatchObject({
+            ...denied,
+            managedHooksPresent: true,
+            configPath: ''
+          })
+        } finally {
+          chmodSync(dirname(script), 0o755)
+        }
         expect((await codexHookService.reconcileHooks()).state).toBe('installed')
         rmSync(join(home, 'config.toml'))
         chmodSync(home, 0o555)
