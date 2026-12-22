@@ -248,6 +248,13 @@ export class PRWatchService {
     if (this.stopped) {
       return
     }
+    const rollup = observedPRCheckRollup(outcome)
+    if (pr.headSha && rollup) {
+      await this.applyHeadRead(prKey, pr.headSha, rollup, true, outcome.fetchedAt)
+      if (this.stopped) {
+        return
+      }
+    }
     const retryClose =
       pr.state === 'closed' &&
       pr.closedAt &&
@@ -258,13 +265,6 @@ export class PRWatchService {
     }
     if (this.stopped || !pr.headSha) {
       return
-    }
-    const rollup = observedPRCheckRollup(outcome)
-    if (rollup) {
-      await this.applyHeadRead(prKey, pr.headSha, rollup, true, outcome.fetchedAt)
-      if (this.stopped) {
-        return
-      }
     }
     await (pr.state === 'merged' || pr.state === 'closed'
       ? this.deps.database.write({ kind: 'delete-moved', prKey })

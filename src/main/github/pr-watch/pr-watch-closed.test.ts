@@ -17,6 +17,7 @@ import type { PRRefreshOutcomeObserver } from '../pull-requests/refresh/pr-refre
 import { deliverPendingPullRequestEvents } from './pr-event-delivery'
 import { PRWatchService } from './pr-watch-service'
 import { prWatchStorage } from './pr-watch-storage-client'
+import type { PRWatchStorage } from './pr-watch-storage'
 import { insertPRChatAction } from './pr-watch-tables'
 import { prWatchCandidate, type PRWatchWorkspace } from './pr-watch-types'
 
@@ -331,12 +332,28 @@ it('sweeps close-only chat rows left by a rollback without treating delivered ro
 })
 
 it.each([
-  { scenario: 'SQLite rejects the close and the watch retries it', expiresDuringSweep: false },
-  { scenario: 'cleanup crosses the watch deadline', expiresDuringSweep: true }
-])('preserves accepted CI when $scenario', async ({ expiresDuringSweep }) => {
+  { scenario: 'SQLite rejects the close and the watch retries it', mode: 'retry' },
+  { scenario: 'cleanup crosses the watch deadline', mode: 'expiry' },
+  { scenario: 'the host stops just after saving the close', mode: 'stop' }
+])('preserves accepted CI when $scenario', async ({ mode }) => {
   const root = mkdtempSync(join(tmpdir(), 'orca-pr-close-write-failure-'))
   const domain = await openWatchDatabase(root)
-  const database = prWatchStorage(domain)
+  const storage = prWatchStorage(domain)
+  let stoppedAfterClose = false
+  const database: PRWatchStorage =
+    mode === 'stop'
+      ? {
+          ...storage,
+          async write(operation) {
+            const result = await storage.write(operation)
+            if (operation.kind === 'closed-unmerged') {
+              service.stop()
+              stoppedAfterClose = true
+            }
+            return result
+          }
+        }
+      : storage
   const db = new Database(journalDomainDatabasePath(root))
   const closedAt = '2026-12-21T14:57:34Z'
   const eventAt = Date.parse(closedAt)
@@ -366,14 +383,14 @@ it.each([
   const service = new PRWatchService({
     database,
     chatExists: (chatId) => {
-      if (expiresDuringSweep && now >= expiresAt - 1) {
+      if (mode === 'expiry' && now >= expiresAt - 1) {
         now = expiresAt
         return chatId !== 'deleted'
       }
       return true
     },
     chatWorkspace: async () => workspace,
-    openJournal: () => journal,
+    openJournal: () => (mode === 'stop' ? null : journal),
     chatFence: () => 1,
     logger: { warn },
     now: () => now
@@ -389,9 +406,9 @@ it.each([
       observedAt: eventAt - 1_000
     }
     insertPRChatAction(db, action)
-    if (expiresDuringSweep) {
+    if (mode === 'expiry') {
       insertPRChatAction(db, { ...action, chatId: 'deleted' })
-    } else {
+    } else if (mode === 'retry') {
       db.exec(`CREATE TABLE close_write_failure_fixture (active INTEGER);
       INSERT INTO close_write_failure_fixture VALUES (1);
       CREATE TRIGGER reject_close_fixture BEFORE INSERT ON pr_close_deliveries
@@ -443,7 +460,7 @@ it.each([
       provider: 'orca',
       clientMessageId: `pr-closed:github.com/stablyai/orca#42:${eventAt}`
     })
-    if (expiresDuringSweep) {
+    if (mode === 'expiry') {
       now = expiresAt - 1
       observe()
       await vi.waitFor(async () => expect(await journal.reads.hasRecordedItem(ciId)).toBe(true))
@@ -456,6 +473,17 @@ it.each([
       return
     }
     observe()
+    if (mode === 'stop') {
+      await vi.waitFor(() => expect(stoppedAfterClose).toBe(true))
+      expect(db.prepare('SELECT chat_id FROM pr_close_deliveries').all()).toEqual([
+        { chat_id: 'origin' }
+      ])
+      expect(await database.read({ kind: 'oldest-delivery', chatId: 'origin' })).toMatchObject({
+        verdict: 'success',
+        headSha
+      })
+      return
+    }
     await vi.waitFor(() => expect(warn).toHaveBeenCalled())
     await vi.waitFor(async () => expect(await journal.reads.hasRecordedItem(ciId)).toBe(true))
     expect(await journal.reads.hasRecordedItem(closeId)).toBe(false)
