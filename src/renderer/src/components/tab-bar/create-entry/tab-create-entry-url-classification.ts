@@ -224,7 +224,7 @@ export function getHostClassificationReadiness(
     HTTP_SCHEME_PATTERN.test(query) ||
     FILE_SCHEME_PATTERN.test(query) ||
     SCHEME_WITH_SLASHES_PATTERN.test(query) ||
-    classifySchemeLessLocalDevAddress(query)
+    classifySchemeLessLocalDevAddress(query, !options.requireListedDomain)
   ) {
     return 'ready'
   }
@@ -260,7 +260,7 @@ export function classifyExplicitUrl(
   if (SCHEME_WITH_SLASHES_PATTERN.test(query)) {
     return invalidUrl(t)
   }
-  if (classifySchemeLessLocalDevAddress(query)) {
+  if (classifySchemeLessLocalDevAddress(query, true)) {
     return null
   }
   if (needsListedDomainLookup(query)) {
@@ -286,7 +286,7 @@ export function classifyHostUrl(
   options: HostUrlClassificationOptions = {},
   t?: Translate
 ): HostUrlClassification | null {
-  const localDevUrl = classifySchemeLessLocalDevAddress(query)
+  const localDevUrl = classifySchemeLessLocalDevAddress(query, !options.requireListedDomain)
   if (localDevUrl) {
     return { kind: 'host-url', url: localDevUrl.href }
   }
