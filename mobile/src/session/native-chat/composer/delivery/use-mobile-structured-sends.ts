@@ -256,9 +256,9 @@ export function useMobileStructuredSends(args: {
           () => [send.id],
           () => {
             if (readMobileNativeChatInFlightSend(send.id)) {
-              returnMobileNativeChatInFlightSend(send.id)
+              const inBox = returnMobileNativeChatInFlightSend(send.id)
               onSendError(
-                send.command ? unconfirmedSendMessage() : unconfirmedSendRestoredMessage()
+                inBox && !send.command ? unconfirmedSendRestoredMessage() : unconfirmedSendMessage()
               )
             }
           }

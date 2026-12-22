@@ -14,7 +14,9 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { FakeLarkServer, type FakeLarkAppConfig } from './__tests__/fake-lark-server'
+import { makeFakeJournal } from './__tests__/fake-reply-journal'
 import { LarkHostService } from './lark-host-service'
+import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 
 const APP_ID = 'cli_c1d2e3f4a5b60009'
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
@@ -143,11 +145,14 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
       }
     } as unknown as ExternalConversationSeam
 
+    const outbox = makeFakeJournal()
+
     service = new LarkHostService({
       userDataPath: dir,
       domainOverride: server.baseUrl,
       seam: () => seam,
       host: () => ({}),
+      replyJournal: () => outbox.journal,
       getBots: () => [bot],
       isEnabled: () => true
     })
@@ -164,7 +169,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     service.stateStore.recordSeenPerson(APP_ID, 'ou_teammate_dev', 'Devon', 1_700_000_000_000)
     await service.start()
     await server.waitForClient(APP_ID)
-    return { server, appConfig, deliveries }
+    return { server, service, appConfig, deliveries, outbox }
   }
 
   it('includes quoted post text with mention names and parent screenshots on a group reply outside a topic', async () => {
@@ -677,5 +682,147 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     expect(deliveries[0]!.asker?.context).toEqual([
       { kind: 'earlier', userId: 'ou_member_kai', name: 'Kai', text: 'Earlier topic message' }
     ])
+  })
+
+  it('delivers final answers and follow-ups into the new thread for a main-timeline quote while keeping rootId inside existing threads', async () => {
+    const {
+      server: srv,
+      service: svc,
+      appConfig,
+      deliveries,
+      outbox
+    } = await boot({
+      messagesById: {
+        om_bot_post: [
+          {
+            message_id: 'om_bot_post',
+            chat_id: 'oc_allowed_grp',
+            msg_type: 'text',
+            sender: { id: 'ou_bot_scout', sender_type: 'app' },
+            body: { content: JSON.stringify({ text: 'Original announcement' }) }
+          }
+        ]
+      }
+    })
+    const pushMsg = (
+      messageId: string,
+      text: string,
+      extra: Record<string, unknown>,
+      mention = true
+    ) =>
+      srv.pushEvent(APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner_mira' }, sender_type: 'user' },
+        message: {
+          message_id: messageId,
+          chat_id: 'oc_allowed_grp',
+          chat_type: 'group',
+          message_type: 'text',
+          content: JSON.stringify({ text }),
+          ...(mention
+            ? { mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }] }
+            : {}),
+          ...extra
+        }
+      })
+    const drainAnswer = async (deliveryId: string, externalId: string, prose: string) => {
+      outbox.rows.push({
+        account: larkReplyAccount(APP_ID),
+        deliveryId,
+        conversation: { source: 'lark', externalId },
+        sessionId: `sess_${deliveryId}`,
+        epoch: 'ep_1',
+        messageId: `m_${deliveryId}`,
+        queued: false,
+        fill: {
+          outcome: 'answered',
+          answerDeliveryId: deliveryId,
+          prose,
+          tookMs: 1_000,
+          filledAt: 1_700_000_001_000
+        }
+      })
+      svc.repliesFilled()
+      await vi.waitFor(() => expect(outbox.rows).toHaveLength(0))
+    }
+
+    // 1) Main-timeline quoted reply B referencing untracked message A (no thread_id).
+    await pushMsg('om_quoted_ask', '@_user_1 Please reply with OK', {
+      parent_id: 'om_bot_post',
+      root_id: 'om_bot_post'
+    })
+    await vi.waitFor(() => expect(deliveries).toHaveLength(1))
+    const newExtId = larkConversationExternalId(APP_ID, 'omt_om_quoted_ask')
+    expect(deliveries[0]!.externalId).toBe(newExtId)
+    const statusOp = srv.ops.find(
+      (op) => op.kind === 'reply' && op.targetId === 'om_quoted_ask' && op.replyInThread
+    )
+    expect(statusOp).toBeDefined()
+
+    await drainAnswer('om_quoted_ask', newExtId, 'OK')
+    expect(
+      srv.ops.some(
+        (op) =>
+          op.kind === 'reply' &&
+          op.targetId === 'om_quoted_ask' &&
+          op.replyInThread === true &&
+          op.messageId !== statusOp!.messageId &&
+          op.content?.includes('OK')
+      )
+    ).toBe(true)
+    expect(srv.ops.some((op) => op.kind === 'reply' && op.targetId === 'om_bot_post')).toBe(false)
+
+    // Follow-up inside the new thread and a second quote of A stay in their own threads.
+    const repliesBeforeFollowup = srv.ops.filter((op) => op.kind === 'reply').length
+    await pushMsg(
+      'om_quoted_followup',
+      'follow up',
+      { thread_id: 'omt_om_quoted_ask', parent_id: 'om_quoted_ask', root_id: 'om_quoted_ask' },
+      false
+    )
+    await pushMsg('om_quoted_ask_2', '@_user_1 second question', {
+      parent_id: 'om_bot_post',
+      root_id: 'om_bot_post'
+    })
+    await vi.waitFor(() => expect(deliveries).toHaveLength(3))
+    expect(deliveries[1]!.externalId).toBe(newExtId)
+    expect(deliveries[2]!.externalId).toBe(
+      larkConversationExternalId(APP_ID, 'omt_om_quoted_ask_2')
+    )
+    expect(
+      srv.ops
+        .filter((op) => op.kind === 'reply')
+        .slice(repliesBeforeFollowup)
+        .map((op) => op.targetId)
+    ).toEqual(['om_quoted_ask', 'om_quoted_ask_2'])
+
+    // 2) First @mention inside an already-existing thread keeps its rootId for outbox delivery.
+    await pushMsg('om_in_topic_ask', '@_user_1 help in topic', {
+      thread_id: 'omt_existing_topic',
+      parent_id: 'om_existing_topic_root',
+      root_id: 'om_existing_topic_root'
+    })
+    await vi.waitFor(() => expect(deliveries).toHaveLength(4))
+    const topicExtId = larkConversationExternalId(APP_ID, 'omt_existing_topic')
+    expect(deliveries[3]!.externalId).toBe(topicExtId)
+
+    await drainAnswer('om_in_topic_ask', topicExtId, 'Kept existing thread.')
+    expect(
+      srv.ops.some(
+        (op) =>
+          op.kind === 'reply' &&
+          op.targetId === 'om_existing_topic_root' &&
+          op.replyInThread === true &&
+          op.content?.includes('Kept existing thread.')
+      )
+    ).toBe(true)
+
+    // 3) Plain-reply fallback keeps the quoted rootId so main-timeline follow-ups still match.
+    appConfig.replyInThreadUnsupported = true
+    await pushMsg('om_fb', '@_user_1 hi', { parent_id: 'om_note', root_id: 'om_note' })
+    await vi.waitFor(() => expect(deliveries).toHaveLength(5))
+    await pushMsg('om_fb_followup', 'again', { parent_id: 'om_fb', root_id: 'om_note' }, false)
+    await vi.waitFor(() => expect(deliveries).toHaveLength(6))
+    const fallbackExtId = larkConversationExternalId(APP_ID, 'om_fb')
+    expect(deliveries.slice(4).map((d) => d.externalId)).toEqual([fallbackExtId, fallbackExtId])
   })
 })

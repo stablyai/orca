@@ -35,13 +35,13 @@ import type {
   MobileBotChatRowFacts
 } from './host-bot-row-facts'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
+import { BOT_LANE } from './BotFace'
 import { MobileBotTextButton } from './MobileBotTextButton'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 
-// The chat's icon sits centred under the bot's 32 pt avatar and its title starts where the bot's
+// The chat's icon sits centred under the bot's face and its title starts where the bot's
 // does; a worker's status under the chat's title, each child one step further in.
-const AVATAR = 32
-const LINE_INDENT = spacing.lg + AVATAR + spacing.md
+const LINE_INDENT = spacing.lg + BOT_LANE + spacing.md
 const DEPTH_STEP = 24
 const keepNow = (now: number): number => now
 const noClock = (): number => 0
@@ -330,7 +330,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: spacing.lg
   },
   chatMainFull: { paddingRight: spacing.lg },
-  chatSlot: { width: AVATAR, alignItems: 'center', justifyContent: 'center' },
+  chatSlot: { width: BOT_LANE, alignItems: 'center', justifyContent: 'center' },
   line: {
     flexDirection: 'row',
     alignItems: 'center',

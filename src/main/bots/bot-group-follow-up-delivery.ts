@@ -55,6 +55,7 @@ async function personTurnToJoin(
 ): Promise<string | undefined> {
   if (
     run ||
+    message.command ||
     !isBotGroupPersonPost(message) ||
     (message.followUps ? message.followUps === 'queue' : queuesFollowUps(groups))
   ) {
