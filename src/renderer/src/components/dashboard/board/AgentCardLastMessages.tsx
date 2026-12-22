@@ -24,6 +24,11 @@ export function AgentCardLastMessages({
 }): React.JSX.Element {
   const t = useTranslate()
   const mail = card.mailPreview
+  // Pointer notices carry a check command in place of a subject and body.
+  const pointer = /^You have \d+ (?:new )?orchestration messages?\b/.test(
+    card.lastUserMessage ?? ''
+  )
+  const preview = clamp && mail && !pointer ? mail.subject : card.lastUserMessage
   const sender = mail
     ? (systemSenderDisplayLabel(mail.address, t) ??
       mail.name ??
@@ -40,10 +45,12 @@ export function AgentCardLastMessages({
           )}
         >
           <span className="font-medium text-foreground/45">
-            {sender}
+            <span className={cn(clamp && mail && 'inline-block max-w-[40%] truncate align-bottom')}>
+              {sender}
+            </span>
             {mail && mail.count > 1 ? ` +${mail.count - 1}` : ''}
           </span>{' '}
-          {clamp && mail ? mail.subject : card.lastUserMessage}
+          {preview}
         </div>
       ) : null}
       {card.lastAgentMessage ? (
