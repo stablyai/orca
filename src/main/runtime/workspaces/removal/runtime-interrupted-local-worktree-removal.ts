@@ -135,7 +135,7 @@ async function finishInterruptedLocalWorktreeRemoval(
     { deleteBranchOfUnregisteredWorktree, finishUnregisteredWorktreeRemoval },
     { checkoutRegistrationAfterTrash },
     { removeStaleLocalWorktreeRegistration },
-    { finishRuntimeLocalWorktreeRemoval }
+    { assertResumedSubmodulesSafe, finishRuntimeLocalWorktreeRemoval }
   ] = await Promise.all([
     import('../../../git/worktrees/removal/windows-worktree-removal'),
     import('../../../git/worktrees/removal/worktree-removal'),
@@ -234,6 +234,9 @@ async function finishInterruptedLocalWorktreeRemoval(
     deletable = null
   }
   // Check before teardown so refused folders retain terminals/watchers.
+  if (deletable) {
+    await assertResumedSubmodulesSafe(repo.path, record, optionsWithSignal)
+  }
   const leftover =
     !deletable &&
     (await assertUnregisteredLeftoverRemovable(repo.path, record.worktreePath, worktrees))
@@ -265,6 +268,7 @@ async function finishInterruptedLocalWorktreeRemoval(
       gate,
       args.stopSignal,
       async () => {
+        await assertResumedSubmodulesSafe(repo.path, record, optionsWithSignal)
         await assertRegisteredCheckoutUnchanged(repo.path, accepted, optionsWithSignal)
         await checkNotReplaced()
       },

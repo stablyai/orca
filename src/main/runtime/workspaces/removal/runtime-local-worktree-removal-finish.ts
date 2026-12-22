@@ -7,6 +7,12 @@ import {
   type CheckoutRegistrationAfterTrash
 } from '../../../workspaces/removal/worktree-registration-after-trash'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
+import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
+import { assertWorktreeCleanForRemoval } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import type { GitWorktreeExecOptions } from '../../../git/worktrees/worktree-operation-options'
+import { captureAcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import {
@@ -28,6 +34,25 @@ import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { cleanupStoredWorktreeCompanions } from '../task-folder/project-worktree-companion-cleanup'
+
+/** A saved force flag cannot authorize discarding submodule work created since acceptance. */
+export async function assertResumedSubmodulesSafe(
+  repoPath: string,
+  record: WorktreeRemovalRecord,
+  options: GitWorktreeExecOptions
+): Promise<void> {
+  const guard = await captureAcceptedCheckoutGuard(record.worktreePath, options, {
+    gitdir: record.gitdir
+  })
+  if (guard.markerOptions.forbidAnyMarker) {
+    // Git can drop a missing checkout's submodule repositories even without --force.
+    if (await hasLinkedWorktreeSubmoduleStore(repoPath, record.worktreePath, options)) {
+      throw new Error(SUBMODULE_REMOVAL_REFUSAL)
+    }
+  } else if (record.force) {
+    await assertWorktreeCleanForRemoval(record.worktreePath, true, options)
+  }
+}
 
 /** Git's delete and everything after it; the refusals and teardown before it already ran. */
 export function finishRuntimeLocalWorktreeRemoval(
