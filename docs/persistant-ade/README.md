@@ -78,6 +78,14 @@ orca ade pair --mobile
 orca ade pair devices
 ```
 
+当前服务器上的 ADE 已安装为 `persistant-ade.service`，监听 `127.0.0.1:6810`，并且已经显式启用配对。Windows 客户端连接时，先建立本地隧道。
+
+```bash
+ssh -N -L 6810:127.0.0.1:6810 <server-user>@<server-host>
+```
+
+在服务器上生成链接时使用 `--address 127.0.0.1`。然后把输出的 `orca://pair?...` 链接粘贴到 Windows Orca 的“远程 Orca 服务器”添加入口。Windows 端的 127.0.0.1 会通过上面的隧道到达 ADE，不会到达官方 6800。
+
 停止和移除 ADE 时只执行下面的命令。它不会停止官方 Orca。
 
 ```bash
@@ -108,9 +116,10 @@ orca account add --agent codex
 
 ## 当前边界
 
-- 当前实现先完成独立服务和配置边界，尚未安装到服务器
+- 独立服务已经安装在服务器，systemd 状态和 6810 端口已验证
 - 官方 Windows 和手机 Orca 不会自动发现 ADE。ADE 需要单独的配对入口或后续的网页/PWA 客户端
-- 真实 Claude、Codex 长流程和手机接入必须在隔离服务安装后单独验收
+- ADE 的 Claude、Codex 账号目录已经隔离，当前账号列表为空，真实登录和长流程仍需单独验收
+- 手机接入需要 relay 或可从手机访问的 pairing address，当前只验证了本机配对链接
 - 资源限制是保护官方 Orca 的第一层边界，仍需结合服务器总内存和同事工作负载调整
 
 ## 验收顺序
