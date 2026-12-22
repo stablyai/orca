@@ -11053,8 +11053,8 @@
           "dd6f0a1d45": "Pet",
           "0e89a574ae": "Floating animated pet in the bottom-right corner.",
           "nativeChat": {
-            "resumeTitle": "Resume running chats on restart",
-            "resumeCopy": "Resume chats that were working when Orca quit or updated.",
+            "resumeTitle": "Resume running agents on restart",
+            "resumeCopy": "Continue interrupted chats when Orca restarts. After this computer reboots, also reopen supported terminal agents and ask those that were working to continue.",
             "resumeToggleLabel": "Toggle automatic resume after a restart",
             "shellEnvNamesLabel": "Variables to pass from your shell",
             "shellEnvNamePlaceholder": "Variable name",
