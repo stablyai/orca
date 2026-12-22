@@ -3,12 +3,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BoardTicketStore } from './board-tickets'
-import { syncNotionToBoard, type NotionSyncClient, type NotionSyncTask } from './notion-sync'
+import {
+  columnForNotionTask,
+  syncNotionToBoard,
+  type NotionSyncClient,
+  type NotionSyncTask
+} from './notion-sync'
 
 const task = (id: string, title: string, bucket: NotionSyncTask['bucket']): NotionSyncTask => ({
   id,
   title,
   url: `https://example.com/${id}`,
+  status: null,
   bucket,
   assignees: [],
   priority: null,
@@ -28,6 +34,20 @@ function pagedClient(pages: NotionSyncTask[][]): NotionSyncClient {
 }
 
 describe('notion sync onto the board', () => {
+  it.each([
+    ['In review', 'in_progress', 'review'],
+    ['NEEDS REVIEW', 'todo', 'review'],
+    ['Review', null, 'review'],
+    ['In progress', 'in_progress', 'in-progress'],
+    ['Not started', 'todo', 'queued'],
+    ['Done', 'done', 'done'],
+    ['Backlog', null, 'queued'],
+    [null, 'in_progress', 'in-progress'],
+    [null, null, 'queued']
+  ] as const)('puts status %s in group %s under %s', (status, bucket, column) => {
+    expect(columnForNotionTask({ status, bucket })).toBe(column)
+  })
+
   it('maps buckets to columns, follows pages and keeps ids stable on re-sync', async () => {
     const path = join(mkdtempSync(join(tmpdir(), 'quibo-board-')), 'tickets.json')
     const store = new BoardTicketStore(path)

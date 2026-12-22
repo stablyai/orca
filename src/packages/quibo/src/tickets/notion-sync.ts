@@ -7,6 +7,7 @@ export type NotionSyncTask = {
   id: string
   title: string
   url: string
+  status: string | null
   bucket: NotionBucket | null
   assignees: string[]
   priority: string | null
@@ -25,7 +26,14 @@ const BUCKET_COLUMN: Record<NotionBucket, BoardColumn> = {
 
 const MAX_PAGES = 20
 
-export function columnForBucket(bucket: NotionBucket | null): BoardColumn {
+export function columnForNotionTask({
+  status,
+  bucket
+}: Pick<NotionSyncTask, 'status' | 'bucket'>): BoardColumn {
+  // Name first: Notion has no review group, so review statuses sit inside another one.
+  if (status?.toLowerCase().includes('review')) {
+    return 'review'
+  }
   return bucket ? BUCKET_COLUMN[bucket] : 'queued'
 }
 
@@ -50,7 +58,7 @@ export async function syncNotionToBoard(
       externalId: task.id,
       url: task.url || null,
       title: task.title,
-      column: columnForBucket(task.bucket),
+      column: columnForNotionTask(task),
       assignees: task.assignees,
       priority: task.priority,
       updatedAt: task.lastEditedTime ?? now().toISOString()

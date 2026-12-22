@@ -1,7 +1,16 @@
 // The Notion-backed org for the CDP smoke (--notion): synthetic data for the fake computer to serve,
 // and the steps that check it. Nothing here calls Notion or holds a token.
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { buildBoardSteps } from './quibo-cdp-smoke-notion-board.mjs'
 import { HOME_VIEW, THIS_COMPUTER_STEP } from './quibo-cdp-smoke-machine-steps.mjs'
+
+// The host sync's own mapping. Core is a CommonJS TypeScript package, so plain Node needs its tsx.
+const corePackage = fileURLToPath(new URL('../../src/packages/quibo/package.json', import.meta.url))
+const { columnForNotionTask } = createRequire(corePackage)('tsx/cjs/api').require(
+  './src/tickets/notion-sync.ts',
+  corePackage
+)
 
 const DATA_SOURCE = 'Smoke Sprint Board'
 const PAGE_SIZE = 3
@@ -31,9 +40,6 @@ const listTasks = (now = Date.now()) =>
     lastEditedTime: new Date(now - minutesAgo * 60_000).toISOString()
   }))
 
-// Same mapping as the host's sync (columnForBucket), so “In review” lands in In progress.
-const BOARD_COLUMN = { todo: 'queued', in_progress: 'in-progress', done: 'done' }
-
 const listBoardTickets = () =>
   listTasks().map((task, index) => ({
     id: `NT-${index + 1}`,
@@ -41,7 +47,7 @@ const listBoardTickets = () =>
     externalId: task.id,
     url: task.url,
     title: task.title,
-    column: BOARD_COLUMN[task.bucket],
+    column: columnForNotionTask(task),
     assignees: task.assignees,
     priority: task.priority,
     updatedAt: task.lastEditedTime
@@ -84,8 +90,8 @@ const NOTION_TASK = TASKS[0][0]
 const BOARD = {
   Queued: ['Draft the smoke newsletter', 'Plan the smoke webinar'],
   Spec: [],
-  'In progress': ['Record the demo voiceover', 'Check the landing page copy'],
-  Review: [],
+  'In progress': ['Record the demo voiceover'],
+  Review: ['Check the landing page copy'],
   Done: ['Send the smoke survey']
 }
 
