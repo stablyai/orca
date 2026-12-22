@@ -23,7 +23,7 @@ export function prepareLaunchOptions(
 export function spawnCommand(
   store: RuntimeStore | null | undefined,
   opts: TerminalCreateOptions,
-  agentTeams: { plan?: { command?: string }; sequencedStartupCommand?: string }
+  agentTeams: { plan?: { command?: string } | null; sequencedStartupCommand?: string }
 ): string | undefined {
   const commandToSpawn = agentTeams.sequencedStartupCommand
     ? opts.command

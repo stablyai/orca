@@ -5,7 +5,8 @@ import { normalizeShellCommandWrapper } from '../../../../../shared/shell-comman
 import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { searchKeywords } from '../search/settings-search-keywords'
 
 type TerminalShellCommandWrapperSectionProps = {
   settings: GlobalSettings
@@ -38,6 +39,7 @@ export function TerminalShellCommandWrapperSection({
   settings,
   updateSettings
 }: TerminalShellCommandWrapperSectionProps): React.JSX.Element {
+  const t = useTranslate()
   const [draftState, setDraftState] = useState(() => createDraftState(settings.shellCommandWrapper))
   const skipNextBlurCommit = useRef(false)
   const resolved = resolveDraftState(draftState, settings.shellCommandWrapper)
@@ -54,54 +56,54 @@ export function TerminalShellCommandWrapperSection({
     }
   }
 
+  const sectionTitle = t(
+    'auto.components.settings.TerminalShellCommandWrapperSection.title',
+    'Shell Command Wrapper'
+  )
+  const sectionDescription = t(
+    'auto.components.settings.TerminalShellCommandWrapperSection.description',
+    'Optional template that wraps agent and terminal launch commands so they run inside a project environment (for example devenv or nix-shell).'
+  )
+  const rowTitle = t(
+    'auto.components.settings.TerminalShellCommandWrapperSection.rowTitle',
+    'Command Wrapper'
+  )
+  const rowDescription = t(
+    'auto.components.settings.TerminalShellCommandWrapperSection.rowDescription',
+    'Use $CMD where the launch command should appear. Example: devenv shell -- $CMD'
+  )
+  const placeholder = t(
+    'auto.components.settings.TerminalShellCommandWrapperSection.placeholder',
+    'devenv shell -- $CMD'
+  )
+  const keywords = searchKeywords(
+    [
+      { key: 'auto.components.settings.terminal.search.shell', fallback: 'shell' },
+      { key: 'auto.components.settings.terminal.search.wrapper', fallback: 'wrapper' },
+      { key: 'auto.components.settings.terminal.search.command', fallback: 'command' },
+      { key: 'auto.components.settings.terminal.search.devenv', fallback: 'devenv' },
+      { key: 'auto.components.settings.terminal.search.nix', fallback: 'nix' },
+      { key: 'auto.components.settings.terminal.search.environment', fallback: 'environment' },
+      { key: 'auto.components.settings.terminal.search.launch', fallback: 'launch' },
+      { key: 'auto.components.settings.terminal.search.agent', fallback: 'agent' },
+      { key: 'auto.components.settings.terminal.search.template', fallback: 'template' },
+      '$CMD',
+      'nix-shell',
+      'CMD'
+    ],
+    t
+  )
+
   return (
     <section key="shell-command-wrapper" className="space-y-3">
-      <SettingsSubsectionHeader
-        title={translate(
-          'auto.components.settings.TerminalShellCommandWrapperSection.title',
-          'Shell Command Wrapper'
-        )}
-        description={translate(
-          'auto.components.settings.TerminalShellCommandWrapperSection.description',
-          'Optional template that wraps agent and terminal launch commands so they run inside a project environment (for example devenv or nix-shell).'
-        )}
-      />
+      <SettingsSubsectionHeader title={sectionTitle} description={sectionDescription} />
 
       <div className="divide-y divide-border/40">
-        <SearchableSetting
-          title={translate(
-            'auto.components.settings.TerminalShellCommandWrapperSection.rowTitle',
-            'Command Wrapper'
-          )}
-          description={translate(
-            'auto.components.settings.TerminalShellCommandWrapperSection.rowDescription',
-            'Use $CMD where the launch command should appear. Example: devenv shell -- $CMD'
-          )}
-          keywords={[
-            'shell',
-            'wrapper',
-            'command',
-            'devenv',
-            'nix',
-            'nix-shell',
-            'environment',
-            'launch',
-            'agent',
-            'template',
-            '$CMD',
-            'CMD'
-          ]}
-        >
+        <SearchableSetting title={rowTitle} description={rowDescription} keywords={keywords}>
           <SettingsRow
             alignTop
-            label={translate(
-              'auto.components.settings.TerminalShellCommandWrapperSection.rowTitle',
-              'Command Wrapper'
-            )}
-            description={translate(
-              'auto.components.settings.TerminalShellCommandWrapperSection.rowDescription',
-              'Use $CMD where the launch command should appear. Example: devenv shell -- $CMD'
-            )}
+            label={rowTitle}
+            description={rowDescription}
             control={
               <Input
                 value={resolved.draft}
@@ -129,13 +131,11 @@ export function TerminalShellCommandWrapperSection({
                     e.currentTarget.blur()
                   }
                 }}
-                placeholder="devenv shell -- $CMD"
+                placeholder={placeholder}
                 spellCheck={false}
-                className="h-8 w-[min(28rem,100%)] font-mono text-xs"
-                aria-label={translate(
-                  'auto.components.settings.TerminalShellCommandWrapperSection.rowTitle',
-                  'Command Wrapper'
-                )}
+                variant="code"
+                className="h-8 w-[min(28rem,100%)]"
+                aria-label={rowTitle}
               />
             }
           />
