@@ -53,6 +53,7 @@ export function applyOpenCodeStatusPluginEnv(
   config: OpenCodeSourceConfig,
   options: Pick<
     BuildPtyHostEnvOptions & PtyHookSelection,
+    | 'awaitingHookDecision'
     | 'allowLocalHook'
     | 'launchAgent'
     | 'agentStatusHooksEnabled'
@@ -67,9 +68,11 @@ export function applyOpenCodeStatusPluginEnv(
     options.launchAgent,
     command,
     (candidate) =>
-      options.agentStatusHooksEnabled &&
+      (options.agentStatusHooksEnabled || options.awaitingHookDecision === true) &&
       isTuiAgentEnabled(candidate, options.disabledTuiAgents) &&
-      (options.isWsl === true || (options.allowLocalHook?.(candidate) ?? true)),
+      (options.awaitingHookDecision === true ||
+        options.isWsl === true ||
+        (options.allowLocalHook?.(candidate) ?? true)),
     (candidate) => options.agentsOnPath?.has(candidate) === true
   )
   restoreOrStripOverlayEnv(
@@ -96,7 +99,15 @@ export function applyOpenCodeStatusPluginEnv(
       ...executionEnv,
       XDG_CONFIG_HOME: shellConfigHome ?? executionEnv.XDG_CONFIG_HOME
     })
-    Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir))
+    Object.assign(
+      env,
+      service.buildPtyEnv(
+        id,
+        config.directory,
+        defaultConfigDir,
+        options.awaitingHookDecision && !options.allowLocalHook?.(agent)
+      )
+    )
   }
   if (env.OPENCODE_CONFIG_DIR) {
     // Shell startup can re-export the default; preserve this pane's overlay and original source.

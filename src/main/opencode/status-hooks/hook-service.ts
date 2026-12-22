@@ -119,17 +119,22 @@ export class OpenCodeHookService {
   buildPtyEnv(
     ptyId: string,
     existingConfigDir?: string | undefined,
-    defaultConfigDir?: string
+    defaultConfigDir?: string,
+    locationsOnly = false
   ): Record<string, string> {
     if (!isUsableId(ptyId)) {
       return existingConfigDir ? { OPENCODE_CONFIG_DIR: existingConfigDir } : {}
     }
 
-    this.refreshLegacySharedPlugin()
+    if (!locationsOnly) {
+      this.refreshLegacySharedPlugin()
+    }
     const managedConfigDir = this.getSharedConfigDir()
     if (!existingConfigDir || existingConfigDir === managedConfigDir) {
       try {
-        this.writePluginToConfigDir(defaultConfigDir ?? resolveOpenCodeConfigDirectory())
+        if (!locationsOnly) {
+          this.writePluginToConfigDir(defaultConfigDir ?? resolveOpenCodeConfigDirectory())
+        }
         return {}
       } catch {
         return {}
@@ -150,7 +155,9 @@ export class OpenCodeHookService {
       if (existsSync(existingConfigDir)) {
         this.mirrorUserConfig(existingConfigDir, overlayDir)
       }
-      this.writePluginIntoOverlay(overlayDir)
+      if (!locationsOnly) {
+        this.writePluginIntoOverlay(overlayDir)
+      }
       this.configDirGc.reference(overlayDir)
       return { OPENCODE_CONFIG_DIR: overlayDir }
     } catch {
@@ -210,7 +217,7 @@ export class OpenCodeHookService {
     }
   }
 
-  private getOverlayRoot(): string {
+  getOverlayRoot(): string {
     return join(getAppEnvironment().getPath('userData'), this.overlayDir)
   }
 
@@ -289,7 +296,7 @@ export class OpenCodeHookService {
     this.writePluginToDirectory(overlayDir, 'overlay')
   }
 
-  private writePluginToConfigDir(configDir: string): void {
+  writePluginToConfigDir(configDir: string): void {
     this.writePluginToDirectory(configDir, 'canonical')
   }
 
