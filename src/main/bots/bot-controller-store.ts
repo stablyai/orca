@@ -91,30 +91,46 @@ export async function saveBotUpdate(
   writeHome: (value: Bot) => Promise<void>,
   durable = false
 ): Promise<void> {
-  const preparing = store.prepareBotUpdate?.(previous, next)
-  const release = preparing && (await preparing)
-  const renamed = next.name !== previous.name
+  // Finish the fallible Home work before moving an existing registration. The generated
+  // files don't contain the launch. Publish the profile as soon as the move completes.
+  await writeHome(next)
+  let release: ((durable: boolean) => Promise<void>) | undefined
+  let renamed = false
+  let saved = false
+  let committed = true
   try {
-    await writeHome(next)
-    if (renamed) {
+    const preparing = store.prepareBotUpdate?.(previous, next)
+    release = preparing && (await preparing)
+    if (next.name !== previous.name) {
       store.updateFolderWorkspace(previous.folderWorkspaceId, { name: next.name })
+      renamed = true
     }
     store.saveBot(next)
+    saved = true
     if (release || durable) {
+      committed = false
+      await persistBotStore(store)
+      committed = true
+    }
+  } catch (error) {
+    // Home writes are idempotent. Retry a transient failure before rolling the profile back.
+    // If both attempts fail, leave the updated record with its Home and report the failure.
+    await writeHome(previous).catch(() => writeHome(previous))
+    if (renamed) {
+      store.updateFolderWorkspace(previous.folderWorkspaceId, { name: previous.name })
+    }
+    if (saved) {
+      store.saveBot(previous)
       try {
         await persistBotStore(store)
-      } catch (error) {
-        store.saveBot(previous)
-        if (renamed) {
-          store.updateFolderWorkspace(previous.folderWorkspaceId, { name: previous.name })
-        }
-        await writeHome(previous).catch(() => undefined)
-        await persistBotStore(store).catch(() => undefined)
-        throw error
+        committed = true
+      } catch {
+        // Keep hooks protected until the next successful profile write.
       }
     }
+    throw error
   } finally {
-    release?.()
+    await release?.(committed)
   }
 }
 

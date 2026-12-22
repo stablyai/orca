@@ -1,10 +1,18 @@
+import type { Bot } from '../../shared/bot-types'
 import type { Store } from '../persistence/loading-store/store'
 import {
   botRequiresDaybreak,
   splitBotsByOlderBuildSupport
 } from '../../shared/bots/bot-older-build-support'
-import type { HookFilesByBot } from './webhook-host-newer-agent-hooks'
+import type { HookFilesByBot, HookPartition } from './webhook-host-newer-agent-hooks'
 import type { WebhookHostLedger } from './webhook-host-ledger'
+
+function hookPartition(bot: Bot): HookPartition {
+  if (botRequiresDaybreak(bot)) {
+    return 'daybreak'
+  }
+  return splitBotsByOlderBuildSupport([bot]).newer.length > 0 ? 'newer' : 'legacy'
+}
 
 /** Older hosts delete a registration they can read if they cannot also read its bot. */
 export function webhookBotFiles(
@@ -24,34 +32,44 @@ export function webhookBotFiles(
 
   function protect(ledger: WebhookHostLedger) {
     let stopped = false
-    async function prepare(id: string, enabling: boolean): Promise<() => void> {
-      // Keep concurrent hook writes in the protected file throughout both transitions.
+    async function prepare(id: string, destination: HookPartition): Promise<() => Promise<void>> {
       // A quick re-enable must not release an earlier opt-out before it is durable.
       if (hidden.has(id)) {
         await store.flushPendingOrThrowAsync({ trackedOnly: true })
       }
       const ticket = Symbol()
       hidden.set(id, ticket)
-      function release() {
+      try {
+        // Check the return path now. The older host may read it only after the profile commits.
+        await ledger.moveBotHooks(id, destination, destination !== 'daybreak')
+      } catch (error) {
+        if (!stopped && hidden.get(id) === ticket) {
+          hidden.delete(id)
+          ledger.refile()
+        }
+        throw error
+      }
+      return async () => {
+        if (stopped || hidden.get(id) !== ticket) {
+          return
+        }
+        const saved = store.getBots().find((bot) => bot.id === id)
+        if (saved && !botRequiresDaybreak(saved)) {
+          // Keep the ticket on failure so a subsequent edit can retry the transfer.
+          await ledger.moveBotHooks(id, hookPartition(saved))
+        }
         if (!stopped && hidden.get(id) === ticket) {
           hidden.delete(id)
           ledger.refile()
         }
       }
-      if (enabling) {
-        try {
-          await ledger.protectDaybreak(id)
-        } catch (error) {
-          release()
-          throw error
-        }
-      }
-      // The store releases this ticket only after the final save or rollback is durable.
-      return release
     }
     const detach = store.beforeBotUpdate((previous, next) => {
       const enabling = botRequiresDaybreak(next)
-      return enabling === botRequiresDaybreak(previous) ? undefined : prepare(next.id, enabling)
+      if (enabling === botRequiresDaybreak(previous) && !hidden.has(next.id)) {
+        return undefined
+      }
+      return prepare(next.id, hookPartition(next))
     })
     return () => {
       stopped = true

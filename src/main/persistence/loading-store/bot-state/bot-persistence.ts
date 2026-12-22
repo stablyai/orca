@@ -73,7 +73,7 @@ function sameSnapshot<T>(
 }
 
 const botPersistenceContext = Symbol('BotPersistence')
-type PrepareBotUpdate = (previous: Bot, next: Bot) => Promise<() => void> | undefined
+type PrepareBotUpdate = (previous: Bot, next: Bot) => Promise<() => Promise<void>> | undefined
 type BotPersistenceContext = {
   runtime: BotRuntime
   scheduling: WriteSchedulingOperations
@@ -238,11 +238,20 @@ export class BotPersistence {
     }
   }
 
-  prepareBotUpdate(previous: Bot, next: Bot): Promise<() => void> | undefined {
+  prepareBotUpdate(
+    previous: Bot,
+    next: Bot
+  ): Promise<(durable: boolean) => Promise<void>> | undefined {
     const { beforeUpdate, runtime } = this[botPersistenceContext]
-    return beforeUpdate?.(previous, next)?.then(
-      (release) => () => afterPrimaryStateWrite(runtime, release)
-    )
+    return beforeUpdate?.(previous, next)?.then((release) => async (durable) => {
+      if (durable) {
+        await release()
+      } else {
+        afterPrimaryStateWrite(runtime, () => {
+          void release().catch(() => console.warn('[bots] could not finish a deferred bot update'))
+        })
+      }
+    })
   }
 
   /** Replaces each by id in place, or appends, in one write: the cloud's older hello takes the

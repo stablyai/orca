@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { saveBotUpdate } from '../bots/bot-controller-store'
 import { WebhookHostLedger } from '../webhooks/webhook-host-ledger'
 import { webhookBotFiles } from '../webhooks/webhook-host-bot-files'
@@ -83,6 +83,8 @@ describe('unreadable bot records', () => {
       const update = saveBotUpdate(store, ordinary, blue, async () => {})
       const latest = changed ? { ...hook, epoch: 6 } : hook
       if (changed) {
+        // Let the Home write settle, then change the ledger while its file read is in flight.
+        await Promise.resolve()
         ledger.saveHook(latest)
       }
       if (blocked) {
@@ -110,7 +112,47 @@ describe('unreadable bot records', () => {
     }
   )
 
-  it.each(['ready', 'rollback', 'retry'])(
+  it('restores Home before rolling a failed profile write back, even if the first repair fails', async () => {
+    const ordinary = makeTestBot({ id: 'existing', name: 'Before', agent: 'codex' })
+    const blue = makeTestBot({
+      ...ordinary,
+      name: 'After',
+      launch: { model: 'alpha', options: { cyberAccessProgram: 'daybreakBlue' } }
+    })
+    seed({ bots: [ordinary] })
+    const store = createStore()
+    const file = join(testState.dir, 'home.json')
+    const flush = store.flushPendingOrThrowAsync.bind(store)
+    const failure = vi
+      .spyOn(store, 'flushPendingOrThrowAsync')
+      .mockImplementationOnce(async (opts) => {
+        await flush(opts)
+        expect(readPersistedState().botsRequiringDaybreak?.[0]?.name).toBe('After')
+        throw new Error('profile')
+      })
+    let blocked = true
+    const update = saveBotUpdate(
+      store,
+      ordinary,
+      blue,
+      async (value) => {
+        if (value.name === 'Before' && blocked) {
+          blocked = false
+          throw new Error('Home temporarily unavailable')
+        }
+        writeFileSync(file, value.name)
+      },
+      true
+    )
+    await expect(update).rejects.toThrow('profile')
+    failure.mockRestore()
+    expect(readFileSync(file, 'utf8')).toBe('Before')
+    expect(readPersistedState().bots?.[0]?.name).toBe('Before')
+    expect(store.getBots()[0]?.launch).toBeUndefined()
+    await quit(store)
+  })
+
+  it.each(['ready', 'rollback', 'retry', 'signed out', 'another owner'])(
     'keeps hooks protected until the matching profile write is durable (%s)',
     async (scenario) => {
       const ordinary = makeTestBot({ id: 'existing', agent: 'codex' })
@@ -121,17 +163,28 @@ describe('unreadable bot records', () => {
       seed({ bots: [], botsRequiringDaybreak: [blue] })
       const store = createStore()
       const files = webhookBotFiles(store)
-      const ledger = new WebhookHostLedger(testState.dir, () => 'owner', files.current)
+      const account =
+        scenario === 'signed out' ? null : scenario === 'another owner' ? 'other' : 'owner'
+      const ledger = new WebhookHostLedger(testState.dir, () => account, files.current)
       const detach = files.protect(ledger)
-      ledger.saveHook({
+      new WebhookHostLedger(testState.dir, () => 'owner', files.current).saveHook({
         hookId: 'wh_1111111111111111',
         botId: ordinary.id,
         automationId: 'rule',
         epoch: 5,
-        state: 'live'
+        state: 'live',
+        change: { state: 'paused', operationId: 'pause' }
       })
       const visible = () =>
         JSON.parse(readFileSync(join(testState.dir, 'webhook-host.json'), 'utf8')).hooks
+      if (scenario === 'another owner') {
+        await expect(saveBotUpdate(store, blue, ordinary, async () => {})).rejects.toThrow()
+        expect(store.getBots()[0]?.launch).toEqual(blue.launch)
+        expect(visible()).toEqual([])
+        detach()
+        await quit(store)
+        return
+      }
       if (scenario === 'retry') {
         // A failure can outlive the controller. A later successful save must finish the move.
         const release = await store.prepareBotUpdate(blue, ordinary)
@@ -139,13 +192,14 @@ describe('unreadable bot records', () => {
         const failed = vi
           .spyOn(store, 'flushPendingOrThrowAsync')
           .mockRejectedValue(new Error('full'))
-        release?.()
+        await release?.(false)
         await expect(store.flushPendingOrThrowAsync({ trackedOnly: true })).rejects.toThrow('full')
         failed.mockRestore()
         ledger.refile()
         expect(visible()).toEqual([])
         store.saveBot({ ...ordinary, name: 'Renamed' })
         await store.flushPendingOrThrowAsync({ trackedOnly: true })
+        await vi.waitFor(() => expect(visible()).toHaveLength(1))
       } else {
         const flush = store.flushPendingOrThrowAsync.bind(store)
         const save = vi
@@ -169,7 +223,9 @@ describe('unreadable bot records', () => {
         save.mockRestore()
       }
       expect(readPersistedState().bots?.map((bot) => bot.id)).toEqual([ordinary.id])
-      expect(visible()).toMatchObject([{ botId: ordinary.id, epoch: 5 }])
+      expect(visible()).toMatchObject([
+        { botId: ordinary.id, epoch: 5, change: { state: 'paused', operationId: 'pause' } }
+      ])
       detach()
       await quit(store)
     }

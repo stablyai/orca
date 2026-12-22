@@ -6,7 +6,8 @@ import { isMissingFileError } from '../runtime/rpc/server/pairing/device-registr
 import {
   NewerAgentHooks,
   WEBHOOK_LEDGER_FILE,
-  type HookFilesByBot
+  type HookFilesByBot,
+  type HookPartition
 } from './webhook-host-newer-agent-hooks'
 import {
   LedgerHook,
@@ -59,8 +60,8 @@ export class WebhookHostLedger {
     return this.stored
   }
 
-  protectDaybreak(botId: string): Promise<void> {
-    return this.newerAgentHooks.protectDaybreak(botId, this.account())
+  moveBotHooks(botId: string, destination: HookPartition, checkOnly = false): Promise<void> {
+    return this.newerAgentHooks.moveBotHooks(botId, this.account, destination, checkOnly)
   }
 
   /** Bots were written: a hook whose bot changed agents moves into the file older builds read, or out of it. */

@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { writeSecureFileAsync } from '../../shared/secure-storage/secure-file-async-write'
+import { StoredLedger } from './webhook-host-ledger-schemas'
 import { isMissingFileError } from '../runtime/rpc/server/pairing/device-registry-corruption'
 
 const FILES = {
@@ -15,6 +16,7 @@ const FILES = {
 }
 const groups = ['newer', 'daybreak'] as const
 type Group = keyof typeof FILES
+export type HookPartition = Group | 'legacy'
 type FiledHook = { hookId: string; botId: string }
 export type HookFilesByBot = () => ReadonlyMap<string, Group>
 
@@ -52,29 +54,44 @@ export class NewerAgentHooks<H extends FiledHook> {
   ) {}
 
   /**
-   * An existing bot must remain readable until the old host cannot find its registration.
-   * Check disk even while signed out. A live ledger write supersedes this snapshot.
+   * The previous host must never see a registration before its bot. Move to the
+   * protected file before opt-in and back after opt-out. Use the same on-disk
+   * ownership checks even when the owner has signed out of the running host.
    */
-  async protectDaybreak(botId: string, account: string | null): Promise<void> {
+  async moveBotHooks(
+    botId: string,
+    account: () => string | null,
+    destination: HookPartition,
+    checkOnly: boolean
+  ): Promise<void> {
+    const owner = account()
     const revision = ++this.revision
-    const shouldPublish = () => this.revision === revision
+    const shouldPublish = () => this.revision === revision && account() === owner
     const check = () => {
       if (!shouldPublish()) {
         throw new Error('Webhook registrations changed while saving. Please try again.')
       }
     }
-    const publish = async (file: string, value: unknown, onPublished: () => void) => {
+    const file = (partition: HookPartition) =>
+      join(this.userDataPath, partition === 'legacy' ? WEBHOOK_LEDGER_FILE : FILES[partition])
+    const publish = async (partition: HookPartition, value: unknown, hooks: H[]) => {
       check()
-      await writeSecureFileAsync(file, JSON.stringify(value, null, 2), {
+      await writeSecureFileAsync(file(partition), JSON.stringify(value, null, 2), {
         durable: true,
         shouldPublish,
-        onPublished
+        onPublished: () => {
+          if (partition === 'legacy') {
+            this.ledgerText = null
+          } else {
+            this.written.set(partition, hooks)
+          }
+        }
       })
       check()
     }
-    for (const name of [FILES.newer, WEBHOOK_LEDGER_FILE]) {
-      const file = join(this.userDataPath, name)
-      const raw = await readHookFile(file)
+    const sources: HookPartition[] = destination === 'daybreak' ? ['newer', 'legacy'] : ['daybreak']
+    for (const partition of sources) {
+      const raw = await readHookFile(file(partition))
       check()
       if (raw === undefined) {
         continue
@@ -84,32 +101,47 @@ export class NewerAgentHooks<H extends FiledHook> {
       if (!moving.length) {
         continue
       }
-      if (account !== null && source.account !== account) {
+      if (owner !== null && source.account !== owner) {
         throw new Error('Cannot move webhook registrations owned by another account.')
       }
-      const targetFile = join(this.userDataPath, FILES.daybreak)
-      const prior = await readHookFile(targetFile)
+      const prior = await readHookFile(file(destination))
+      check()
       const target =
-        prior === undefined ? { account: source.account, hooks: [] } : hookFile.parse(prior)
-      if (target.account !== source.account && target.hooks.length > 0) {
+        prior === undefined
+          ? {
+              account: source.account,
+              hooks: [],
+              ...(destination === 'legacy' ? { calls: [], intents: [] } : {})
+            }
+          : hookFile.parse(prior)
+      if (
+        target.account !== source.account &&
+        (destination === 'legacy' || target.hooks.length > 0)
+      ) {
         throw new Error('Cannot move webhook registrations between accounts.')
       }
       const hooks = new Map(target.hooks.map((hook) => [hook.hookId, hook]))
       for (const hook of moving) {
-        hooks.set(hook.hookId, hook)
+        const existing = hooks.get(hook.hookId)
+        if (existing && existing.botId !== botId) {
+          throw new Error('Webhook registration belongs to another bot.')
+        }
+        // After an interrupted move the older host may have edited its copy.
+        if (destination === 'daybreak' || !existing) {
+          hooks.set(hook.hookId, hook)
+        }
       }
       const next = { ...target, account: source.account, hooks: [...hooks.values()] }
       source.hooks = source.hooks.filter((hook) => hook.botId !== botId)
-      const protectedHooks = this.hookSchema.array().parse(next.hooks)
+      const arriving = this.hookSchema.array().parse(next.hooks)
       const remaining = this.hookSchema.array().parse(source.hooks)
-      await publish(targetFile, next, () => this.written.set('daybreak', protectedHooks))
-      await publish(file, source, () => {
-        if (name === FILES.newer) {
-          this.written.set('newer', remaining)
-        } else {
-          this.ledgerText = null
-        }
-      })
+      if (destination === 'legacy') {
+        StoredLedger.parse(next)
+      }
+      if (!checkOnly) {
+        await publish(destination, next, arriving)
+        await publish(partition, source, remaining)
+      }
     }
   }
 
