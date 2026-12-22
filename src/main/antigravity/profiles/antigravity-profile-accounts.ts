@@ -186,12 +186,16 @@ export function profileAccounts(data = getProfileUserDataPath()) {
     return base && { ...base, needsReauth: a.needsReauth || !!a.pending, updatedAt: a.updatedAt }
   }
   async function login(id?: string): Promise<auth.ProfileLogin> {
-    const start = await read(true).catch((e) => {
+    let start = await read(true).catch((e) => {
       if (id || !(e instanceof DamagedVault)) {
         throw e
       }
       return metadata.parse({ revision: randomUUID(), accounts: [], selectedAccountId: null })
     })
+    if (id && start.byId.get(id)?.pending) {
+      await fill(id, true).catch(() => {})
+      start = (await load()) ?? start
+    }
     const expected = id ? account(start, id) : undefined
     ensure(!id || (expected && !start.byId.get(id)?.retiring), 'Antigravity account was removed.')
     return {
@@ -268,7 +272,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
             return changed ? { ...s, selectedAccountId: id, revision: randomUUID() } : s
           })
     }
-    await (id && !halt() && (await load())?.byId.get(id)?.pending && fill(id, true))
+    await (id && !halt() && (await read(true)).byId.get(id)?.pending && fill(id, true))
     const dir = id && !halt() ? await paths.requireAntigravityProfile(data, id, homedir()) : null
     return { state: dir ? await withCredentialLock(dir, run) : await run(), changed }
   }

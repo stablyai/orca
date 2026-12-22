@@ -12,7 +12,7 @@ import * as quota from '../agy-quota-group'
 import * as selection from '../native-account-selection-commit'
 import { agySignsInWithPersonalGoogle } from '../antigravity-host-acp'
 import { profileReading } from '../../rate-limits/providers/antigravity/antigravity-profile-recorder'
-import { discard } from './antigravity-profile-upgrade'
+import { discard, pendingLogins } from './antigravity-profile-upgrade'
 import { scrub, retries } from './agy-profile-retirement'
 import { withProfileLock } from './antigravity-profile-lock'
 import { privateEntry } from '../antigravity-private-file'
@@ -101,15 +101,26 @@ async function rejected(ledger?: string) {
 const personal = (row: Row) =>
   !row.needsReauth && ['consumer', 'oauth-personal', ''].includes(row.authMethod)
 export async function profileBackups(paused: ReadonlySet<string>, now: number, ok = () => true) {
-  const state = await readState()
+  const state = await store().load()
+  if (!state) {
+    return
+  }
   const [source, unavailable] = [profiles.selectedRow(state), await rejected()]
   const accounts: Parameters<typeof quota.readAgySwitchBackups>[0]['accounts'] = []
-  const read = (id: string) => profiles.readManagedLogin(state, id).catch(() => null)
-  const verified = source && personal(source) && ok() && (await read(source.id))
+  const pending = pendingLogins(getProfileUserDataPath(), state)
+  const read = async (row: Row) =>
+    row.pending
+      ? pending(row.id)
+      : (
+          await profiles
+            .readManagedLogin(state, row.id, homedir(), getProfileUserDataPath(), false)
+            .catch(() => null)
+        )?.login
+  const verified = source && personal(source) && ok() && (await read(source))
   if (!source || !verified) {
     return
   }
-  const logins = new Map([[source.id, verified.login]])
+  const logins = new Map([[source.id, verified]])
   const [target, sourceType] = [{ runtime: 'host', wslDistro: null }, 'verified-profile'] as const
   for (const row of state.accounts) {
     if (!ok()) {
@@ -121,8 +132,8 @@ export async function profileBackups(paused: ReadonlySet<string>, now: number, o
     const skip = row === source || !personal(row) || paused.has(row.id)
     const sameUser = source.subject && source.subject === row.subject
     const sameGrant = source.grant && source.grant === row.grant
-    const cred = !(skip || sameUser || sameGrant || unavailable(row)) && (await read(row.id))
-    void (cred && logins.set(row.id, cred.login))
+    const cred = !(skip || sameUser || sameGrant || unavailable(row)) && (await read(row))
+    void (cred && logins.set(row.id, cred))
   }
   const parse = (id: string) => logins.get(id) ?? assert.fail()
   const vault = { accounts, selectedAccountId: source.id }
