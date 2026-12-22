@@ -192,8 +192,8 @@ export abstract class AgentBrowserBridgeState {
       .find((popup) => popup.webContentsId === webContentsId)
   }
 
-  protected assertNotInterrupted(name: string): void {
-    if (this.processingQueues.get(name)?.interrupted) {
+  protected assertNotInterrupted(entry: QueuedCommand | undefined): void {
+    if (entry?.interrupted) {
       throw new BrowserError('browser_dialog_opened', 'A dialog interrupted this command')
     }
   }

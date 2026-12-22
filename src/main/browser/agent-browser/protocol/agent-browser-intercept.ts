@@ -7,6 +7,7 @@ import {
   parseBatchStepTokens,
   resolveBatchOutcomeTokens
 } from '../observation/agent-browser-passthrough-frame-scope'
+import { unconfirmedBatchStep } from './agent-browser-batch-command'
 import { assertAgentBrowserOperands } from './agent-browser-operands'
 
 export async function interceptPatterns(
@@ -22,6 +23,9 @@ export async function interceptPatterns(
     const chunk = routes.slice(i, i + 1024)
     assertAgentBrowserOperands('Intercept patterns', chunk)
     for (const pattern of chunk) {
+      if (!pattern.isWellFormed()) {
+        throw new BrowserError('invalid_argument', 'Intercept patterns must be valid Unicode.')
+      }
       unique.add(pattern)
     }
   }
@@ -37,14 +41,26 @@ export async function applyInterceptPatterns(
   run: (commands: string[][]) => Promise<unknown>,
   commandError: (message: string) => Error,
   onConfirmed?: (pattern: string) => void,
-  installed?: ReadonlySet<string>
+  installed?: ReadonlySet<string>,
+  unconfirmed?: (patterns: string[]) => void
 ): Promise<void> {
   const batch: string[] = []
   const flush = async (): Promise<void> => {
-    const steps = await run(batch.map((pattern) => ['network', action, pattern]))
+    let steps: unknown
+    try {
+      steps = await run(batch.map((pattern) => ['network', action, pattern]))
+    } catch (error) {
+      unconfirmed?.(batch)
+      throw error
+    }
     for (const [index, pattern] of batch.entries()) {
       const step: unknown = Array.isArray(steps) ? steps[index] : undefined
       if (!isRecord(step) || step.success !== true) {
+        if (!isRecord(step) || step.success !== false) {
+          unconfirmed?.(batch.slice(index))
+        } else if (unconfirmedBatchStep(step)) {
+          unconfirmed?.([pattern])
+        }
         throw commandError(
           isRecord(step) && typeof step.error === 'string'
             ? step.error
@@ -107,6 +123,12 @@ export function isInterceptRecovery(args: readonly string[]): Promise<boolean> {
       tokens[0] === 'screenshot' ||
       tokens[0] === 'get' ||
       tokens[0] === 'is' ||
+      (tokens[0] === 'cookies' && (tokens[1] === undefined || tokens[1] === 'get')) ||
+      (tokens[0] === 'clipboard' && tokens[1] === 'read') ||
+      (tokens[0] === 'storage' &&
+        (tokens[1] === 'local' || tokens[1] === 'session') &&
+        (tokens[2] === 'get' ||
+          (tokens.length <= 3 && tokens[2] !== 'set' && tokens[2] !== 'clear'))) ||
       (tokens[0] === 'network' &&
         (['requests', 'request', 'route', 'unroute'].includes(tokens[1]) ||
           (tokens[1] === 'har' && tokens[2] === 'stop')))
@@ -126,7 +148,7 @@ export async function forgetUnconfirmedUnroutes(
       if (pattern === undefined) {
         active.clear()
       } else {
-        active.delete(pattern)
+        active.delete(pattern.toWellFormed())
       }
     }
     return active.size > 0
@@ -136,37 +158,49 @@ export async function forgetUnconfirmedUnroutes(
 export async function updateRoutesFromExec(
   args: readonly string[],
   result: unknown,
-  enabled: Set<string>,
+  enabled = new Set<string>(),
   active: Set<string>,
-  assertCurrent: () => void
+  assertCurrent: () => { unconfirmedRoutes?: Set<string> }
 ): Promise<{ enabled: Set<string>; active?: Set<string> } | undefined> {
-  assertCurrent()
-  if (args.length === 3 && args[0] === 'network' && args[1] === 'route' && enabled.has(args[2])) {
-    active.add(args[2])
+  const pending = assertCurrent().unconfirmedRoutes
+  const operand = args[0] === 'network' ? args[2]?.toWellFormed() : undefined
+  if (args[0] === 'network' && args[1] === 'route' && operand) {
+    pending?.delete(operand)
+    if (args.length === 3 && enabled.has(operand)) {
+      active.add(operand)
+    }
     return
   }
   let cleared = false
   const removed = new Set<string>()
   const reinstalled = new Set<string>()
   if (args[0] === 'network' && args[1] === 'unroute') {
-    if (args[2] === undefined) {
+    if (operand === undefined) {
+      pending?.clear()
       return { enabled: reinstalled }
     }
-    removed.add(args[2])
+    pending?.delete(operand)
+    removed.add(operand)
   } else if (args[0] === 'batch' && Array.isArray(result)) {
+    const unconfirmed = new Set<string>()
+    let unconfirmedAll = false
     // Read backwards so a later plain route protects its earlier unroute in the same batch.
     let batch: ReturnType<typeof extractBatchSteps> | undefined
-    for (let i = result.length - 1; i >= 0 && enabled.size; i--) {
+    for (let i = result.length - 1; i >= 0 && (enabled.size || pending?.size); i--) {
       if ((result.length - i) % 1024 === 0) {
         await setImmediate()
         assertCurrent()
       }
       const step: unknown = result[i]
+      if (!isRecord(step)) {
+        continue
+      }
+      const uncertain = unconfirmedBatchStep(step)
       if (
-        !isRecord(step) ||
-        step.success !== true ||
-        !isRecord(step.result) ||
-        (typeof step.result.unrouted !== 'string' && typeof step.result.routed !== 'string')
+        !uncertain &&
+        (step.success !== true ||
+          !isRecord(step.result) ||
+          (typeof step.result.unrouted !== 'string' && typeof step.result.routed !== 'string'))
       ) {
         continue
       }
@@ -180,15 +214,35 @@ export async function updateRoutesFromExec(
         batch?.rawSteps ?? [],
         batch?.nonEmptySteps ?? []
       )
-      const [verb, action, pattern] = command
-      if (verb !== 'network' || removed.has(pattern)) {
+      const [verb, action, operand] = command
+      if (verb !== 'network' || (action !== 'route' && action !== 'unroute')) {
         continue
       }
+      const pattern = operand?.toWellFormed()
+      if (removed.has(pattern)) {
+        continue
+      }
+      if (uncertain) {
+        if (action === 'unroute') {
+          if (pattern === undefined) {
+            unconfirmedAll = true
+            active.clear()
+          } else if (enabled.has(pattern) && !reinstalled.has(pattern)) {
+            unconfirmed.add(pattern)
+            active.delete(pattern)
+          }
+        }
+        continue
+      }
+      pending?.delete(pattern)
       if (action === 'route' && command.length === 3 && pattern && enabled.has(pattern)) {
         reinstalled.add(pattern)
-        active.add(pattern)
+        if (!unconfirmedAll && !unconfirmed.has(pattern)) {
+          active.add(pattern)
+        }
       } else if (action === 'unroute') {
         if (pattern === undefined) {
+          pending?.clear()
           cleared = true
           break
         }

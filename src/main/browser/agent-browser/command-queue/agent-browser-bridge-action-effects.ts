@@ -20,22 +20,26 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
     { pageAction, signal }: EnqueueTargetedCommandOptions,
     deliver: () => Promise<T>
   ): Promise<T> {
-    const saved = pageAction && this.pageInterceptPatterns.get(sessionName)
-    if (saved) {
+    const saved = this.pageInterceptPatterns.get(sessionName)
+    if (pageAction && (saved || this.sessions.get(sessionName)?.unconfirmedRoutes?.size)) {
+      const entry = this.processingQueues.get(sessionName)
       throwIfSignalAborted(signal)
       await this.ensureSession(sessionName, target.browserPageId, target.webContentsId)
       const session = this.requireLiveSession(sessionName)
       if (session.webContentsId !== target.webContentsId) {
         throw this.createPageUnavailableError(sessionName)
       }
-      if (session.activeInterceptPatterns.size < saved.size) {
+      if (
+        session.unconfirmedRoutes?.size ||
+        session.activeInterceptPatterns.size < (saved?.size ?? 0)
+      ) {
         throwIfSignalAborted(signal)
         await this.syncRoutes(sessionName, undefined, signal)
         this.requireLiveSession(sessionName, session)
         assertRemoteCliBrowserAccess(target.webContentsId)
         assertExpectedPageUrlForStep()
       }
-      this.assertNotInterrupted(sessionName)
+      this.assertNotInterrupted(entry)
     }
     return deliver()
   }

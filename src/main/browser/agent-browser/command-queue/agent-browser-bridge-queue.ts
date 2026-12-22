@@ -145,7 +145,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
               (session, target) => {
                 const gate = (): void => assertNotRevoked(target.webContentsId)
                 gate()
-                this.assertNotInterrupted(session)
+                this.assertNotInterrupted(entry)
                 assertNoJavaScriptDialog(target.webContentsId, pageId, gate)
                 if (target.webContentsId !== webContentsId) {
                   // The page got a replacement guest while this command waited.

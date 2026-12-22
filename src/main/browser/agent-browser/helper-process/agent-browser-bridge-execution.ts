@@ -96,8 +96,12 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
   ): Promise<unknown> {
     const session = this.requireLiveSession(sessionName)
 
+    const entry = this.processingQueues.get(sessionName)
     const savedCount = this.pageInterceptPatterns.get(sessionName)?.size ?? 0
-    if (!execOptions?.skipInterceptRestore && session.activeInterceptPatterns.size < savedCount) {
+    if (
+      !execOptions?.skipInterceptRestore &&
+      (session.unconfirmedRoutes?.size || session.activeInterceptPatterns.size < savedCount)
+    ) {
       const recovery = await isInterceptRecovery(commandArgs)
       this.requireLiveSession(sessionName, session)
       if (!recovery) {
@@ -112,7 +116,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       throw this.createPageUnavailableError(sessionName)
     }
 
-    this.assertNotInterrupted(sessionName)
+    this.assertNotInterrupted(entry)
     // Recheck revocation before each helper spawn within a command.
     assertRemoteCliBrowserAccess(session.webContentsId)
     assertExpectedPageUrlForStep()

@@ -281,7 +281,7 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
           const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
           const routes = this.pageInterceptPatterns.get(sessionName)
-          if (routes) {
+          if (routes || session.unconfirmedRoutes?.size) {
             const check = () => this.requireLiveSession(sessionName, session)
             const keep = await updateRoutesFromExec(args, result, routes, active, check)
             if (keep) {

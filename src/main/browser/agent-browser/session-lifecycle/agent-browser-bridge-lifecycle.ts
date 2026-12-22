@@ -64,18 +64,15 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
         signal,
         skipInterceptRestore: true,
         stdinText: agentBrowserBatchInput(...commands)
-      }).catch((error: unknown) => {
-        // A lost cleanup reply leaves only this batch uncertain. Keep every route saved.
-        if (commands[0]?.[1] === 'unroute') {
-          for (const [, , pattern] of commands) {
-            session.activeInterceptPatterns.delete(pattern)
-          }
-        }
-        throw error
       })
     }
+    const prefix = routes ? '' : 'Route restore failed. Retry or run orca intercept disable. '
     const commandError = (message: string) =>
-      this.createCommandError(name, message, classifyErrorCode(message))
+      this.createCommandError(name, prefix + message, classifyErrorCode(message))
+    if (session.unconfirmedRoutes?.size) {
+      await applyInterceptPatterns('unroute', session.unconfirmedRoutes, run, commandError)
+      session.unconfirmedRoutes = undefined
+    }
     await applyInterceptPatterns(
       'route',
       routes ?? enabled,
@@ -87,7 +84,10 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
         enabled.add(pattern)
         this.pageInterceptPatterns.set(name, enabled)
       },
-      active
+      active,
+      (patterns) => {
+        session.unconfirmedRoutes = new Set(patterns.filter((pattern) => !enabled.has(pattern)))
+      }
     )
     if (routes && enabled.size > routes.size) {
       await applyInterceptPatterns(
@@ -96,7 +96,8 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
         run,
         commandError,
         (pattern) => assertCurrent().activeInterceptPatterns.delete(pattern),
-        routes
+        routes,
+        (patterns) => patterns.forEach((pattern) => active.delete(pattern))
       )
     }
     // A partial replay can cross the idle deadline after skipping previously installed globs.
@@ -125,6 +126,9 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     if (enabled.size) {
       this.pageInterceptPatterns.set(name, enabled)
     } else {
+      if (!source) {
+        session.unconfirmedRoutes = undefined
+      }
       this.pageInterceptPatterns.delete(name)
     }
   }

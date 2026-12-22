@@ -12,6 +12,19 @@ export class UnreadableAgentBrowserReply extends BrowserError {
   }
 }
 
+export function lostAgentBrowserReply(message: unknown): boolean {
+  return (
+    typeof message === 'string' &&
+    (message.startsWith('Browser command timed out') ||
+      message.startsWith('CDP command timed out:') ||
+      message.includes('the command reached the daemon but no response came back'))
+  )
+}
+
+export function unconfirmedBatchStep(step: Record<string, unknown>): boolean {
+  return step.code === 'outcome_unknown' || lostAgentBrowserReply(step.error)
+}
+
 // agent-browser reads global options anywhere in argv and has no "--", so argv cannot carry
 // user values. `batch` parses commands from stdin without that scan.
 export const AGENT_BROWSER_BATCH_ARGS = ['batch', '--json'] as const
