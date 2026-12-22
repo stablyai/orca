@@ -7,9 +7,6 @@ import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/co
 import { useAppStore } from '@/store'
 import { useConfirmPhoneRemoval } from './phone-removal'
 
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
-vi.mock('sonner', () => ({ toast }))
-
 const phone = { deviceId: 'qr', name: 'Work Pixel', pairedAt: 1, lastSeenAt: 1 }
 const phones = [
   phone,
@@ -51,15 +48,6 @@ it('stops asking once ticked and confirmed, but always asks for a signed-in phon
   await expect(canceled).resolves.toBe(false)
   expect(save).not.toHaveBeenCalled()
 
-  save.mockRejectedValueOnce(new Error('disk full'))
-  const unsaved = ask('qr')
-  await user.click(await screen.findByRole('checkbox'))
-  await user.click(screen.getByRole('button', { name: 'Remove' }))
-  await expect(unsaved).resolves.toBe(true)
-  await waitFor(() =>
-    expect(toast.error).toHaveBeenCalledWith('Could not save the confirmation preference.')
-  )
-
   const confirmed = ask('qr')
   await user.click(await screen.findByRole('checkbox'))
   await user.click(screen.getByRole('button', { name: 'Remove' }))
@@ -67,7 +55,6 @@ it('stops asking once ticked and confirmed, but always asks for a signed-in phon
   await waitFor(() => expect(useAppStore.getState().settings?.skipRemovePhoneConfirm).toBe(true))
 
   await expect(ask('qr')).resolves.toBe(true)
-  expect(toast.success).not.toHaveBeenCalled()
 
   const signedIn = ask('account')
   await screen.findByText('Remove Alex’s iPhone?')

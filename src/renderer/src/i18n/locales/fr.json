@@ -21188,9 +21188,6 @@
           "4c22bc9913": "Automatisation externe supprimée.",
           "3a4c476aa0": "Échec de la nouvelle exécution de l'automatisation.",
           "a1bdb57008": "Exécution de l'automatisation en file d'attente.",
-          "8a3226f172": "Ouvrir les paramètres",
-          "d2a01b0b6f": "Vous pouvez changer cela dans les paramètres.",
-          "690b94da54": "Cette confirmation sera ignorée la prochaine fois.",
           "b11170a008": "Échec de l'enregistrement de l'automatisation.",
           "2a20596d6b": "Automatisation enregistrée.",
           "244727e655": "Automatisation mise à jour.",
@@ -21768,6 +21765,9 @@
           "92bac3217e": "Ne plus demander"
         },
         "skip": {
+          "saved": "Cette confirmation sera ignorée la prochaine fois.",
+          "savedDescription": "Vous pouvez changer cela dans les paramètres.",
+          "openSettings": "Ouvrir les paramètres",
           "preference": {
             "0b0cb6e3f9": "Impossible d'enregistrer la préférence de confirmation."
           }
