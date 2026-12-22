@@ -252,6 +252,8 @@ export class ChatWorkerModelWait {
     }
     if (body.kind === 'status' && body.failure?.kind === 'providerRetrying') {
       watch.lastRetry = body.text
+      // A retrying provider is not a hung one, so a fallback move reads no stall.
+      clearChatWorkerModelWaitStalls(watch)
       watch.retry.record(this.deps, sessionId, watch, watch.turnKey, body.text)
       return
     }

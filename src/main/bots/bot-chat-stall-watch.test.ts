@@ -77,6 +77,16 @@ describe('a bot chat stall watch', () => {
     expect(hung).toHaveLength(1)
   })
 
+  it('no longer calls a reported turn hung once a tool starts on it', () => {
+    const { watch, hung, emit, item, advance, start } = rig()
+    start()
+    advance(11 * MIN)
+    const turn = hung[0]!
+    expect(watch.stillHung(SESSION, turn)).toBe(true)
+    emit([item('tool', { kind: 'tool-call', name: 'bash', state: 'running', input: {} })])
+    expect(watch.stillHung(SESSION, turn)).toBe(false)
+  })
+
   it('never cuts a long tool run', () => {
     const { hung, emit, item, advance, start } = rig()
     start()
