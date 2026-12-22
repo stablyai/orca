@@ -22,6 +22,7 @@ import {
   installBrowserExtensionDocumentTargets,
   PRELOAD_FIRST_DISCARDED_TAB_ID
 } from './browser/extensions/documents/browser-extension-document-targets'
+import { installBrowserExtensionActiveTabScripting } from './browser/extensions/documents/browser-extension-active-tab-scripting'
 import { passesBrowserExtensionEventFilter } from './browser/extensions/api/browser-extension-event-filters'
 import { installBrowserExtensionInertApis } from './browser/extensions/api/browser-extension-inert-apis'
 import {
@@ -267,6 +268,7 @@ if (
   installBrowserExtensionStorageRelay(bridge, 'worker')
   installBrowserExtensionNativeMessaging(bridge, 'worker')
   installBrowserExtensionDocumentTargets(bridge, PRELOAD_FIRST_DISCARDED_TAB_ID)
+  installBrowserExtensionActiveTabScripting(bridge, PRELOAD_FIRST_DISCARDED_TAB_ID)
   installBrowserExtensionInertApis('worker')
   installContentScriptRelayFilter(
     installBrowserExtensionStorageSync(

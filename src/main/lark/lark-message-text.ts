@@ -126,6 +126,8 @@ export const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
   'sticker'
 ])
 
+const CARD_MENTION = /<at\b[^>]*\bmention_key=["']?(@_user_\d+)[^>]*>[^<]*<\/at>/gi
+
 const EMPTY_KEYS: ReadonlySet<string> = new Set()
 
 export function isLarkBroadcastMention(
@@ -204,6 +206,9 @@ export function extractLarkMessageText(
     const parsed = asLarkRecord(JSON.parse(content))
     if (msgType === 'text') {
       rawText = asLarkString(parsed?.text) ?? ''
+    } else if (msgType === 'interactive') {
+      // Its tags hold the sender's ids; the key each one carries names this app's mention.
+      rawText = extractLarkCardText(content).replace(CARD_MENTION, '$1 ')
     } else if (msgType === 'post') {
       const title = asLarkString(parsed?.title)
       if (!title && !Array.isArray(parsed?.content)) {

@@ -1,3 +1,4 @@
+import type { BrowserWindow } from 'electron'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
@@ -77,6 +78,11 @@ export function resolveOwnerNoticeClickTarget(notice: {
   }
 }
 
+/** Only notification clicks send this: CLI and agent focus must leave the Dashboard and board open. */
+export function dismissWorkspaceOverlaysIn(window: BrowserWindow): void {
+  window.webContents.send('ui:dismissWorkspaceOverlays')
+}
+
 export async function openNotificationClickRoute(
   route: NotificationClickRoute,
   workspaceIdentity?: WorkspaceIdentity | null
@@ -88,6 +94,7 @@ export async function openNotificationClickRoute(
     ...(repoId !== null ? { repoId } : {}),
     ...(paneTarget ? { ownerTabId: paneTarget.tabId } : {}),
     afterSelect: (win) => {
+      dismissWorkspaceOverlaysIn(win)
       if (!paneTarget) {
         return
       }
