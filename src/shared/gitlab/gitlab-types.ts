@@ -207,7 +207,7 @@ export type GitLabMRFile = {
   status: 'added' | 'modified' | 'removed' | 'renamed' | 'copied' | 'changed' | 'unchanged'
   additions: number
   deletions: number
-  /** GitLab marks files above its diff size limit as binary; we skip content fetches for these. */
+  /** True when GitLab sent no text diff: binary, too large, or empty (such as a pure rename). Content reads key off `binary`, not this. */
   isBinary: boolean
   /** GitLab's own binary flag. */
   binary?: true
