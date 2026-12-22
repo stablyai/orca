@@ -122,7 +122,7 @@ export function useBotChatComposerRoom(
           ...(bot.paused
             ? { unavailable: t('bots.chat.mentionPaused', 'Paused') }
             : elsewhere && !clientHosts.has(bot.hostId) && isRelayedWslBotHost(bot.hostId)
-              ? { unavailable: t('bots.chat.mentionUnreachable', "Can't be messaged from here") }
+              ? { unavailable: t('bots.chat.mentionUnreachable', 'Unreachable') }
               : {})
         }
       }),
