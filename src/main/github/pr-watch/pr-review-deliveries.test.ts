@@ -126,7 +126,9 @@ it('preserves an eligible post when a later conversation page fails', async () =
         pullRequest: {
           comments: page([post('first-page')], 'older'),
           reviews: page([]),
-          reviewThreads: page([])
+          reviewThreads: page([
+            { id: 'complete-thread', isResolved: false, comments: page([post('inline')]) }
+          ])
         }
       }
     }
@@ -142,8 +144,8 @@ it('preserves an eligible post when a later conversation page fails', async () =
     readPRReviewObservations(read, async (posts) => {
       accepted.push(...posts.map(({ id }) => id))
     })
-  ).rejects.toThrow('page unavailable')
-  expect(accepted).toEqual(['first-page'])
+  ).rejects.toBeInstanceOf(Error)
+  expect(accepted).toEqual(['first-page', 'inline'])
 })
 
 it('keeps one outbox entry per owning chat after editing a post and reopening the database', async () => {
@@ -384,6 +386,48 @@ async function withSettledWatch(
   }
 }
 
+it('delivers to an older owner when a newer chat action keeps the PR watched', async () => {
+  vi.mocked(ghExecFileAsync).mockResolvedValueOnce({
+    ...emptyScan,
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          pullRequest: {
+            comments: page([post('latest')]),
+            reviews: page([]),
+            reviewThreads: page([])
+          }
+        }
+      }
+    })
+  })
+  await withSettledWatch(
+    async ({ db, reads, outcome }) => {
+      reads(outcome)
+      await vi.waitFor(() =>
+        expect(
+          readPRWatchStorage(db, { kind: 'oldest-delivery', chatId: 'older-owner' })
+        ).toMatchObject({ postId: 'latest' })
+      )
+    },
+    (db) => {
+      runJournalTransaction(db, () =>
+        insertPRChatAction(db, {
+          chatId: 'older-owner',
+          anchor: { itemId: 'opened', revision: 1 },
+          forgeHost: repository.host,
+          owner: repository.owner,
+          repo: repository.repo,
+          number: 12,
+          kind: 'opened',
+          headSha: null,
+          observedAt: postTime - 15 * 24 * 60 * 60_000
+        })
+      )
+    }
+  )
+})
+
 it('requeues a settled watch after a failed scan and ends it after a successful empty scan', async () => {
   vi.mocked(ghExecFileAsync)
     .mockRejectedValueOnce(new Error('GitHub read timed out'))
@@ -554,7 +598,7 @@ it('keeps pending CI work when the previous watch expires during action settleme
   )
 })
 
-it('releases chat open while a saved bot review notice is still appending', async () => {
+it('releases chat open and hands pending notices to a reopened journal', async () => {
   await withSettledWatch(async ({ database, prKey }) => {
     await database.write({
       kind: 'review-posts',
@@ -598,9 +642,27 @@ it('releases chat open while a saved bot review notice is still appending', asyn
     try {
       await appended.promise
       await vi.waitFor(() => expect(openReturned).toBe(true))
+      const reopened = deliverPendingPullRequestEvents({
+        ...input,
+        fence: 2,
+        journal: {
+          ...input.journal,
+          appendItem: async (_identity, _body, _options, admission) => {
+            const staged = await admission?.stage?.({ savedAt: postTime })
+            for (const effect of staged?.effects ?? []) {
+              if (effect.kind === 'pr-watch') {
+                await database.write(effect.operation)
+              }
+            }
+            return { cursor: { epoch: 'fixture', sequence: 1 }, itemId: 'saved', revision: 1 }
+          }
+        }
+      })
+      release.resolve()
+      await reopened
+      expect(await database.read({ kind: 'has-delivery', chatId: 'owner-chat' })).toBe(false)
     } finally {
       release.resolve()
-      await expect(deliverPendingPullRequestEvents(input)).rejects.toThrow('fixture ended')
     }
   })
 })
@@ -634,8 +696,7 @@ it('verifies a push result while an earlier review scan is paused', async () => 
           expect(
             readPRWatchStorage(db, {
               kind: 'review-owners',
-              prKey,
-              since: postTime
+              prKey
             })
           ).toContain('new-owner')
         )

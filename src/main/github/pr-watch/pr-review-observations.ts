@@ -125,49 +125,68 @@ export async function readPRReviewObservations(
     throw new Error('Incomplete GitHub PR review observation')
   }
   await save([...botPosts(comments.nodes, 'comment'), ...botPosts(reviews.nodes, 'review')])
-  await finishSource(comments, async (cursor) => {
-    const { comments: page } = await readSources('comments', cursor)
-    if (page) {
-      await save(botPosts(page.nodes, 'comment'))
+  const errors: unknown[] = []
+  const attempt = async (work: () => Promise<void>) => {
+    try {
+      await work()
+    } catch (error) {
+      errors.push(error)
     }
-    return page
-  })
-  await finishSource(reviews, async (cursor) => {
-    const { reviews: page } = await readSources('reviews', cursor)
-    if (page) {
-      await save(botPosts(page.nodes, 'review'))
-    }
-    return page
-  })
+  }
+  await attempt(() =>
+    finishSource(comments, async (cursor) => {
+      const { comments: page } = await readSources('comments', cursor)
+      if (page) {
+        await save(botPosts(page.nodes, 'comment'))
+      }
+      return page
+    })
+  )
+  await attempt(() =>
+    finishSource(reviews, async (cursor) => {
+      const { reviews: page } = await readSources('reviews', cursor)
+      if (page) {
+        await save(botPosts(page.nodes, 'review'))
+      }
+      return page
+    })
+  )
   const readThreads = async (nodes: typeof reviewThreads.nodes): Promise<void> => {
     for (const thread of nodes) {
       if (!thread || thread.isResolved) {
         continue
       }
-      let resolved = false
-      await finishSource(thread.comments, async (cursor) => {
-        const { data } = threadResponseSchema.parse(
-          JSON.parse(await read(THREAD_REPLIES_QUERY, { threadId: thread.id, cursor }))
-        )
-        if (data.node.id !== thread.id) {
-          throw new Error('Unexpected GitHub review thread')
+      await attempt(async () => {
+        let resolved = false
+        await finishSource(thread.comments, async (cursor) => {
+          const { data } = threadResponseSchema.parse(
+            JSON.parse(await read(THREAD_REPLIES_QUERY, { threadId: thread.id, cursor }))
+          )
+          if (data.node.id !== thread.id) {
+            throw new Error('Unexpected GitHub review thread')
+          }
+          resolved ||= data.node.isResolved
+          return data.node.comments
+        })
+        if (!resolved) {
+          await save(botPosts(thread.comments.nodes, 'inline comment'))
         }
-        resolved ||= data.node.isResolved
-        return data.node.comments
       })
-      if (!resolved) {
-        await save(botPosts(thread.comments.nodes, 'inline comment'))
-      }
     }
   }
   await readThreads(reviewThreads.nodes)
-  await finishSource(reviewThreads, async (cursor) => {
-    const { reviewThreads: page } = await readSources('reviewThreads', cursor)
-    if (page) {
-      await readThreads(page.nodes)
-    }
-    return page
-  })
+  await attempt(() =>
+    finishSource(reviewThreads, async (cursor) => {
+      const { reviewThreads: page } = await readSources('reviewThreads', cursor)
+      if (page) {
+        await readThreads(page.nodes)
+      }
+      return page
+    })
+  )
+  if (errors.length > 0) {
+    throw new AggregateError(errors, 'Reading GitHub PR conversation was incomplete')
+  }
 }
 
 function fetchPRReviewObservations(
@@ -206,12 +225,11 @@ export type PRReviewWatch = {
 async function reviewOwnerScopes(
   prKey: string,
   prNumber: number,
-  since: number,
   { database, chatWorkspace, chatExists }: ReviewScanDeps
 ): Promise<{ scopes: Iterable<ReviewScope>; unresolved: boolean }> {
   const scopes = new Map<string, ReviewScope>()
   let unresolved = false
-  for (const chatId of await database.read({ kind: 'review-owners', prKey, since })) {
+  for (const chatId of await database.read({ kind: 'review-owners', prKey })) {
     const workspace = await chatWorkspace(chatId)
     if (!workspace && chatExists(chatId)) {
       unresolved = true
@@ -234,7 +252,7 @@ export async function observePRReviewPosts(
   prKey: string,
   watch: PRReviewWatch | undefined,
   settled: boolean,
-  timing: { now: number; since: number },
+  now: number,
   deps: ReviewScanDeps,
   isActive: () => boolean,
   owe: (chatIds: string[]) => void
@@ -245,14 +263,14 @@ export async function observePRReviewPosts(
     !watch ||
     (!settled &&
       watch.lastReviewReadAt !== undefined &&
-      timing.now - watch.lastReviewReadAt < PR_REVIEW_READ_INTERVAL_MS)
+      now - watch.lastReviewReadAt < PR_REVIEW_READ_INTERVAL_MS)
   ) {
     return true
   }
-  watch.lastReviewReadAt = timing.now
+  watch.lastReviewReadAt = now
   const { database, logger } = deps
   try {
-    const { scopes, unresolved } = await reviewOwnerScopes(prKey, pr.number, timing.since, deps)
+    const { scopes, unresolved } = await reviewOwnerScopes(prKey, pr.number, deps)
     const results = await Promise.allSettled(
       Array.from(scopes, ({ candidate, chatIds }) =>
         fetchPRReviewObservations(candidate, pr, async (posts) => {

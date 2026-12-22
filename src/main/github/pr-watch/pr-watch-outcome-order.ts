@@ -38,7 +38,6 @@ export class PRReviewScanQueue {
   constructor(
     private readonly deps: ReviewScanDeps,
     private readonly now: () => number,
-    private readonly windowMs: number,
     private readonly owe: (chatIds: string[]) => void
   ) {}
 
@@ -73,7 +72,7 @@ export class PRReviewScanQueue {
             prKey,
             watch,
             settled,
-            { now, since: now - this.windowMs },
+            now,
             this.deps,
             () => active() !== undefined,
             this.owe

@@ -80,7 +80,12 @@ type DeliveryInput = {
   openLogger?: PRWatchServiceDeps['logger']
 }
 
-type PendingDelivery = { again: boolean; checksWaiters: Set<() => void>; done: Promise<void> }
+type PendingDelivery = {
+  input: DeliveryInput
+  again: boolean
+  checksWaiters: Set<() => void>
+  done: Promise<void>
+}
 const draining = new Map<string, PendingDelivery>()
 
 /**
@@ -93,10 +98,16 @@ export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<v
   }
   const running = draining.get(input.sessionId)
   if (running) {
+    running.input = input
     running.again = true
     return waitForDelivery(running, input)
   }
-  const state: PendingDelivery = { again: false, checksWaiters: new Set(), done: Promise.resolve() }
+  const state: PendingDelivery = {
+    input,
+    again: false,
+    checksWaiters: new Set(),
+    done: Promise.resolve()
+  }
   const captureChecksWaiters = () => {
     const waiters = [...state.checksWaiters]
     return () => {
@@ -110,7 +121,14 @@ export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<v
     try {
       do {
         state.again = false
-        await drain(input, captureChecksWaiters)
+        const current = state.input
+        try {
+          await drain(current, captureChecksWaiters)
+        } catch (error) {
+          if (state.input.journal === current.journal) {
+            throw error
+          }
+        }
       } while (state.again)
     } finally {
       draining.delete(input.sessionId)

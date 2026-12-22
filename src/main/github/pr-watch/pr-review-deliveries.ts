@@ -43,14 +43,14 @@ export function recordPRReviewObservations(
   return [...owed]
 }
 
-export function readPRReviewOwners(db: Database.Database, prKey: string, since: number): string[] {
+export function readPRReviewOwners(db: Database.Database, prKey: string): string[] {
   const pr = parsePRKey(prKey)
   return pr
     ? textColumnValues(
         db
           .prepare(`SELECT DISTINCT chat_id FROM pr_chat_actions
-          WHERE forge_host = ? AND owner = ? AND repo = ? AND number = ? AND observed_at >= ?`)
-          .all(pr.host, pr.owner, pr.repo, pr.number, since),
+          WHERE forge_host = ? AND owner = ? AND repo = ? AND number = ?`)
+          .all(pr.host, pr.owner, pr.repo, pr.number),
         'chat_id'
       )
     : []

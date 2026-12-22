@@ -43,7 +43,7 @@ export type PRWatchRead =
   | { kind: 'has-delivery'; chatId: string }
   | { kind: 'owed-chats' }
   | { kind: 'watch-chats' }
-  | { kind: 'review-owners'; prKey: string; since: number }
+  | { kind: 'review-owners'; prKey: string }
 
 export type PRWatchReadValues = {
   due: PRPendingActionRow[]
@@ -120,7 +120,7 @@ export function readPRWatchStorage(
     case 'watch-chats':
       return [...new Set([...readPRWatchChatIds(db), ...readPRReviewWatchChatIds(db)])]
     case 'review-owners':
-      return readPRReviewOwners(db, operation.prKey, operation.since)
+      return readPRReviewOwners(db, operation.prKey)
   }
 }
 
