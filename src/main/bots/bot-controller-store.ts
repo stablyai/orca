@@ -128,7 +128,13 @@ export async function saveBotUpdate(
     }
     throw error
   } finally {
-    await release?.(committed)
+    // The connector retries failed transfers. A later refresh must not suppress the
+    // saved-bot notification or replace the original error when the save failed.
+    try {
+      await release?.(committed)
+    } catch {
+      console.warn('[bots] could not refresh registrations after a bot update')
+    }
   }
 }
 

@@ -159,7 +159,7 @@ describe('unreadable bot records', () => {
     await quit(store)
   })
 
-  it.each(['ready', 'rollback', 'retry', 'signed out', 'another owner', 'owner switched'])(
+  it.each(['ready', 'rollback', 'retry', 'signed out', 'another owner', 'switched', 'refresh'])(
     'keeps hooks protected until the matching profile write is durable (%s)',
     async (scenario) => {
       const ordinary = makeTestBot({ id: 'existing', agent: 'codex' })
@@ -218,8 +218,13 @@ describe('unreadable bot records', () => {
               throw new Error('full')
             }
             await flush(opts)
-            if (scenario === 'owner switched') {
+            if (scenario === 'switched') {
               account = 'other'
+            }
+            if (scenario === 'refresh') {
+              vi.spyOn(ledger, 'refile').mockImplementationOnce(() => {
+                throw new Error('registration refresh unavailable')
+              })
             }
           })
         const update = () => saveBotUpdate(store, blue, ordinary, async () => {})
@@ -231,7 +236,7 @@ describe('unreadable bot records', () => {
         }
         await update()
         save.mockRestore()
-        if (scenario === 'owner switched') {
+        if (scenario === 'switched') {
           expect(readPersistedState().bots?.[0]?.id).toBe(ordinary.id)
           expect(visible()).toEqual([])
           expect(ledger.hooks()).toEqual([])
