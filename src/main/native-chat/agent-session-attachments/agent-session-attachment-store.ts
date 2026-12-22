@@ -3,6 +3,9 @@
 import { AttachmentUploaderChats } from './agent-session-attachment-uploader-chats'
 import {
   createInFlightUpload,
+  prepareUploadChunk,
+  watchUploadConnection,
+  type WatchUploadConnection,
   type InFlightUpload
 } from './agent-session-attachment-in-flight-upload'
 import { readAttachmentPreview } from './agent-session-attachment-preview-read'
@@ -23,14 +26,13 @@ import {
   removeOwnedUpload,
   writeContent
 } from './agent-session-attachment-folder-ownership'
-import { ChunkedUploadRegistry, nextChunkedUploadLength } from './chunked-upload-registry'
+import { ChunkedUploadRegistry } from './chunked-upload-registry'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
   parseAgentSessionAttachmentStorePath
 } from './agent-session-attachment-references'
 
 const UPLOAD_MAX_CONCURRENT = 8
-const MAX_QUEUED_APPEND_CHUNKS = 8
 const UPLOAD_IDLE_TTL_MS = 5 * 60 * 1000
 const NOT_FOUND = 'Attachment upload was not found'
 type OwnedUpload = { callerKey: string; uploadId: string }
@@ -47,6 +49,7 @@ export class AgentSessionAttachmentStore {
     ttlMs: UPLOAD_IDLE_TTL_MS,
     tooManyMessage: 'Too many attachment uploads are in progress',
     notFoundMessage: NOT_FOUND,
+    onDelete: (upload) => upload.stopWatching?.(),
     onExpire: (upload) => void removeOwnedUpload(upload)
   })
 
@@ -102,8 +105,11 @@ export class AgentSessionAttachmentStore {
     return { uploadId }
   }
 
-  appendChunk(args: OwnedUpload & { offset: number; contentBase64: string }) {
-    return this.appendBytes(args, args.offset, args.contentBase64)
+  appendChunk(
+    args: OwnedUpload & { offset: number; contentBase64: string },
+    onDisconnect?: WatchUploadConnection
+  ) {
+    return this.appendBytes(args, args.offset, args.contentBase64, onDisconnect)
   }
 
   uploadStreamLength(args: OwnedUpload): number {
@@ -114,24 +120,21 @@ export class AgentSessionAttachmentStore {
     return upload.expectedLength
   }
 
-  async appendBytes(args: OwnedUpload, offset: number, content: Uint8Array | string) {
+  async appendBytes(
+    args: OwnedUpload,
+    offset: number,
+    content: Uint8Array | string,
+    onDisconnect?: WatchUploadConnection
+  ) {
     const upload = this.requireOwned(args.uploadId, args.callerKey)
     if (this.uploads.isWorking(args.uploadId) && upload.queuedChunks === 0) {
       throw new Error('Attachment chunk is already being written')
     }
-    if (upload.queuedChunks >= MAX_QUEUED_APPEND_CHUNKS) {
-      throw new Error('Too many attachment chunks are queued')
+    const { bytes, nextQueuedLength } = prepareUploadChunk(upload, offset, content)
+    if (onDisconnect) {
+      const { callerKey, uploadId } = args
+      watchUploadConnection(upload, onDisconnect, () => this.abortUpload({ callerKey, uploadId }))
     }
-    const bytes = typeof content === 'string' ? Buffer.from(content, 'base64') : content
-    const nextQueuedLength = nextChunkedUploadLength(
-      { expectedLength: upload.expectedLength, receivedLength: upload.queuedLength },
-      offset,
-      bytes.byteLength,
-      {
-        outOfOrder: 'Attachment chunk offset is out of order',
-        exceeded: 'Attachment upload exceeded its declared size'
-      }
-    )
     const first = upload.queuedChunks === 0
     if (first) {
       this.uploads.begin(args.uploadId)
@@ -188,6 +191,8 @@ export class AgentSessionAttachmentStore {
       if (upload.receivedLength !== upload.expectedLength) {
         throw new Error('Attachment upload is incomplete')
       }
+      // Once accepted, a commit can outlive the connection carrying its reply.
+      upload.stopWatching?.()
       // Retry transient Windows antivirus/indexer holds instead of discarding the upload.
       await renameFileWithWindowsRetryAsync(
         join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),

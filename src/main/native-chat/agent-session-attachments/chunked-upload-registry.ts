@@ -16,6 +16,7 @@ export type ChunkedUploadRegistryOptions<T> = {
   ttlMs: number
   tooManyMessage: string
   notFoundMessage: string
+  onDelete?: (value: T) => void
   /** Expiry only, not explicit deletion. */
   onExpire?: (value: T) => void
 }
@@ -126,6 +127,7 @@ export class ChunkedUploadRegistry<T> {
     }
     clearTimeout(entry.ttlTimer)
     this.entries.delete(uploadId)
+    this.options.onDelete?.(entry.value)
     return entry.value
   }
 

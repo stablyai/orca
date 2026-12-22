@@ -21,15 +21,12 @@ import {
   attachmentUploadTimeoutMs,
   createAttachmentBatchSlotGate,
   createAttachmentChunkPipeline,
+  type AttachmentChunkPipeline,
   type AttachmentBatchSlotGate
 } from '../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { mapWithConcurrencyUntilFailure } from '../../../shared/concurrency/map-with-concurrency'
 import { stageOneSourceForRuntimeUpload } from '../filesystem/imports/filesystem-runtime-upload-staging'
 import { streamExternalFileSlices } from '../runtime-transfers/runtime-upload-file-stream'
-import {
-  ATTACHMENT_STREAM_FRAME_BYTES,
-  ATTACHMENT_STREAM_WINDOW_FRAMES
-} from '../../../shared/agent-session/agent-session-attachment-upload-stream'
 import { uploadOverLimitMessage } from './agent-session-attachment-upload-copy'
 import {
   streamAgentSessionAttachmentUpload,
@@ -49,10 +46,8 @@ export type {
 } from './agent-session-attachment-environment-call'
 export { resolveAttachmentEnvironmentId } from './agent-session-attachment-environment-call'
 
-const STREAM_FRAMES = {
-  byteLength: ATTACHMENT_STREAM_FRAME_BYTES,
-  window: ATTACHMENT_STREAM_WINDOW_FRAMES
-}
+// Leave room for interactive calls sharing the last SSH channel.
+const SHARED_CONTROL_WINDOW_BYTES = 48 * 1024
 
 // The stager reports a path it cannot read with its own reason.
 const isDirectory = (path: string): Promise<boolean> =>
@@ -98,18 +93,41 @@ async function uploadAttachment(
       { ...agentSessionAttachmentUploadDestination(sessionId), ...file },
       { timeoutMs: controlTimeoutMs }
     )) as AgentSessionAttachmentUploadStartResult
-  const { uploadId } = await (options?.slotGate
+  const start = await (options?.slotGate
     ? options.slotGate.acquire(startUpload, options.signal)
     : startUpload())
+  const { uploadId } = start
   let ackedBytes = 0
   options?.onProgress?.(0, file.byteLength)
-  const pipeline = options?.streamedUpload
-    ? undefined
-    : createAttachmentChunkPipeline(
+  let pipeline: AttachmentChunkPipeline | undefined
+  try {
+    const transfer = options?.streamedUpload
+      ? await streamAgentSessionAttachmentUpload(
+          options.streamedUpload,
+          start,
+          file.byteLength,
+          writeBody,
+          options.onProgress
+            ? (written) => options.onProgress?.(written, file.byteLength)
+            : undefined
+        )
+      : 'use-chunks'
+    if (transfer === 'use-chunks') {
+      const window = concurrentBatch ? 1 : Math.min(2, windowSize)
+      const writers = concurrentBatch ? AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY : window
+      const frames = options?.streamedUpload
+        ? { byteLength: Math.floor(SHARED_CONTROL_WINDOW_BYTES / writers), window }
+        : undefined
+      const chunks = createAttachmentChunkPipeline(
         async (contentBase64, offset, onDispatched, chunkSignal) => {
           await call(
             'agentSessionAttachment.uploadAppend',
-            { uploadId, offset, contentBase64 },
+            {
+              uploadId,
+              offset,
+              contentBase64,
+              ...(options?.streamedUpload && offset === 0 ? { abortOnDisconnect: true } : {})
+            },
             { timeoutMs: appendTimeoutMs, signal: chunkSignal, onDispatched }
           )
           ackedBytes = Math.min(
@@ -118,24 +136,16 @@ async function uploadAttachment(
           )
           options?.onProgress?.(ackedBytes, file.byteLength)
         },
-        windowSize,
+        frames?.window ?? windowSize,
         options?.signal
       )
-  try {
-    if (options?.streamedUpload) {
-      await streamAgentSessionAttachmentUpload(
-        options.streamedUpload,
-        uploadId,
-        file.byteLength,
-        writeBody,
-        options.onProgress ? (written) => options.onProgress?.(written, file.byteLength) : undefined
-      )
-    } else if (pipeline) {
+      pipeline = chunks
       await writeBody(
-        (bytes, offset) => pipeline.push(bytes.toString('base64'), offset),
-        options?.signal
+        (bytes, offset) => chunks.push(bytes.toString('base64'), offset),
+        options?.signal,
+        frames
       )
-      await pipeline.flush()
+      await chunks.flush()
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uploadCommit's handler returns this shape.
     return (await call(
@@ -164,10 +174,8 @@ export function uploadBufferWith(
     call,
     sessionId,
     { name, byteLength: buffer.byteLength },
-    async (appendSlice, signal, streamed) => {
-      const sliceBytes = streamed
-        ? ATTACHMENT_STREAM_FRAME_BYTES
-        : AGENT_SESSION_ATTACHMENT_CHUNK_BYTES
+    async (appendSlice, signal, frames) => {
+      const sliceBytes = frames?.byteLength ?? AGENT_SESSION_ATTACHMENT_CHUNK_BYTES
       let offset = 0
       do {
         signal?.throwIfAborted()
@@ -246,13 +254,13 @@ export async function uploadExternalPathsToAgentSessionAttachments(
           environmentCall(context),
           context.sessionId,
           { name: staged.name, byteLength: entry.byteLength },
-          (writeSlice, signal, streamed) =>
+          (writeSlice, signal, frames) =>
             streamExternalFileSlices({
               sourceRootPath: sourcePath,
               entryRelativePath: '',
               expected: entry,
               signal,
-              frames: streamed ? STREAM_FRAMES : undefined,
+              frames,
               maxFileBytes: AGENT_SESSION_ATTACHMENT_MAX_BYTES,
               limitLabel: 'chat attachment limit',
               writeSlice
