@@ -276,6 +276,7 @@ export function isSameRuntimeEnvironment(
 }
 
 export function stripStaleEnvironmentRuntimeSettings(settings: Partial<GlobalSettings>): void {
+  delete settings.compactWorktreeCardHover
   delete settings.worktreeCardDetailsRow
   delete settings.experimentalWorktreeCardV2
   delete settings.worktreeCardStyleInSettings

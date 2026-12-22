@@ -55,8 +55,20 @@ describe('paired web workspace directory settings sync', () => {
   afterEach(() => {
     window.localStorage.clear()
     webRuntimeState.activeEnvironment = null
+    webRuntimeState.compactWorktreeCardHoverPairingKey = null
     callRuntimeResultMock.mockReset()
     callEnvironmentEnvelopeMock.mockReset()
+  })
+
+  it('does not send hover support from a previous pairing of the same host', async () => {
+    webRuntimeState.activeEnvironment = makeEnv('env-a', 1)
+    callRuntimeResultMock.mockResolvedValueOnce({ settings: { compactWorktreeCardHover: true } })
+    const api = createWebSettingsApi()
+    await api.settings.get!()
+    expect(webRuntimeState.compactWorktreeCardHoverPairingKey).toBeTruthy()
+    webRuntimeState.activeEnvironment = makeEnv('env-a', 2)
+    await api.settings.set!({ compactWorktreeCardHover: false })
+    expect(callEnvironmentEnvelopeMock).not.toHaveBeenCalled()
   })
 
   it('surfaces failed workspaceDir/nestWorkspaces writes without pre-committing them locally', async () => {
@@ -87,6 +99,7 @@ describe('paired web workspace directory settings sync', () => {
     webRuntimeState.activeEnvironment = envA
     writeStoredSettings({
       ...getStoredSettings(),
+      compactWorktreeCardHover: true,
       workspaceDir: '/srv/host-b',
       nestWorkspaces: false
     })
@@ -121,10 +134,17 @@ describe('paired web workspace directory settings sync', () => {
     resolveUpdate({
       id: 'req-2',
       ok: true,
-      result: { settings: { workspaceDir: '/srv/host-a-next', nestWorkspaces: true } },
+      result: {
+        settings: {
+          compactWorktreeCardHover: false,
+          workspaceDir: '/srv/host-a-next',
+          nestWorkspaces: true
+        }
+      },
       _meta: { runtimeId: 'rt-env-a' }
     })
     await pendingSet
+    expect(getStoredSettings().compactWorktreeCardHover).toBe(true)
 
     expect(getStoredSettings().workspaceDir).toBe('/srv/host-b')
     expect(getStoredSettings().nestWorkspaces).toBe(false)

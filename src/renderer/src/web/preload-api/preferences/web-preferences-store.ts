@@ -137,8 +137,8 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
       runtimeSettings,
       cardPreferences.read(
         result.settings,
-        requestedEnvironment.id,
-        currentEnvironment?.id === requestedEnvironment.id
+        requestedEnvironment,
+        prefNorm.isSameRuntimeEnvironment(currentEnvironment, requestedEnvironment)
       )
     )
     if (typeof result.settings.minimaxGroupId === 'string') {
@@ -213,7 +213,7 @@ export async function syncRuntimeBackedSettings(
     if (visibilityDefaults) {
       runtimeUpdates.worktreeVisibilityDefaults = visibilityDefaults
     }
-    Object.assign(runtimeUpdates, cardPreferences.updates(updates, requestedEnvironment.id))
+    Object.assign(runtimeUpdates, cardPreferences.updates(updates, requestedEnvironment))
     if (typeof updates.minimaxGroupId === 'string') {
       runtimeUpdates.minimaxGroupId = updates.minimaxGroupId
     }

@@ -26,6 +26,17 @@ describe('default workspace card hover details', () => {
     expect(evaluateVars(compactCardFacts(false)).hoverDetails).toBe(false)
   })
 
+  it.each([{ ws: { hasRenameError: true } }, { place: { compactLine: true } }])(
+    'gates compact hover for %o',
+    (extra) => {
+      const facts = { ...compactCardFacts(false), links: { count: 0 }, ...extra }
+      expect(evaluateVars(facts).hoverDetails).toBe(false)
+      expect(
+        evaluateVars({ ...facts, options: { style: 'compact', compactHover: true } }).hoverDetails
+      ).toBe(true)
+    }
+  )
+
   it('keeps the hover for the new card style when the compact hover is off', () => {
     const facts = compactCardFacts(false)
     facts.options = { style: 'new', show: {}, compactHover: false }
