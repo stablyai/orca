@@ -219,6 +219,7 @@ describe('window-drop-highlight', () => {
           [workspaceIdentityOf(HOST, WS_A.workspaceKey)]: 'win-ws'
         }
       }
+      coordinator.claimsChanged()
       coordinator.update(main.entry, { x: 910, y: 200 })
       expect(activeStates()).toEqual({ 'win-ws': 'refused' })
 
@@ -231,6 +232,7 @@ describe('window-drop-highlight', () => {
           [workspaceIdentityOf(HOST, BOT_B.homeWorkspaceKey)]: 'win-bot'
         }
       }
+      coordinator.claimsChanged()
       coordinator.update(main.entry, { x: 920, y: 200 })
       expect(activeStates()).toEqual({ 'win-ws': 'allowed' })
       closing.add('win-ws')
@@ -383,10 +385,12 @@ describe('window-drop-highlight', () => {
     expect(target.payloads.at(-1)).toEqual({ state: 'allowed', label })
 
     claims = [{ windowKey: 'win-bot', claims: [BOT_B, shared] }]
+    coordinator.claimsChanged()
     coordinator.update(main.entry, { x: 901, y: 200 })
     expect(target.payloads.at(-1)).toEqual({ state: 'allowed' })
 
     claims = [{ windowKey: 'win-bot', claims: [BOT_B] }]
+    coordinator.claimsChanged()
     shown = true
     coordinator.update(main.entry, { x: 902, y: 200, items: [{ claim: BOT_A }], label })
     claims = [{ windowKey: 'win-bot', claims: [BOT_B, shared] }]

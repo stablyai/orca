@@ -1,12 +1,9 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
-import {
-  workspaceIdentityOf,
-  type WindowOwnershipSnapshot,
-  type WorkspaceIdentity
+import type {
+  WindowOwnershipSnapshot,
+  WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { shareIdOfSharedHostId } from '../../../shared/workspace/identity/shared-folder-workspace-id'
-import { planTabDrop } from '../../../shared/window-ownership/tab-window-destinations'
-import { planWindowMoveAction } from '../../../shared/window-ownership/window-move-planner'
 import {
   OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
   OWNERSHIP_DROP_HIGHLIGHT_CHANNEL,
@@ -26,6 +23,7 @@ import {
 } from '../app-window-registry'
 import type { FloatingDragRowView } from './floating-drag-row-window'
 import { parseWindowDropHighlightRequest } from './window-drop-highlight-request'
+import { evaluateTargetHighlight } from './window-drop-highlight-state'
 import { resolveWindowDropTarget } from './window-drop-target'
 
 type HighlightCore = {
@@ -50,48 +48,6 @@ type DragSession = {
   readonly label?: WindowDropLabel
 }
 
-/** Null draws nothing: a tab let go there opens a window of its own instead. */
-function evaluateTargetHighlight(args: {
-  readonly sourceWindowKey: string
-  readonly targetWindowKey: string
-  readonly items: readonly WindowDropHighlightItem[] | WindowDropTab
-  readonly snapshot: WindowOwnershipSnapshot
-  readonly isWindowLive: (windowKey: string) => boolean
-  readonly isTransferring: HighlightCore['isTransferring']
-}): WindowDropHighlight['state'] | null {
-  if ('workspaceKey' in args.items) {
-    if (args.isTransferring(workspaceIdentityOf(args.items.hostId, args.items.workspaceKey))) {
-      return 'refused'
-    }
-    const plan = planTabDrop(args.snapshot, args.items, args.sourceWindowKey, args.targetWindowKey)
-    if (plan === 'new-window') {
-      return null
-    }
-    return plan === 'move' && args.isWindowLive(args.targetWindowKey) ? 'allowed' : 'refused'
-  }
-  if (args.items.length === 0) {
-    return 'refused'
-  }
-  for (const item of args.items) {
-    const action = planWindowMoveAction(
-      {
-        item: item.claim,
-        windows: args.snapshot.claims,
-        ownerByWorkspace: args.snapshot.ownerByWorkspace,
-        releaseOwnerByWorkspace: args.snapshot.releaseOwnerByWorkspace,
-        availability: item.availability,
-        isWindowLive: args.isWindowLive
-      },
-      args.targetWindowKey,
-      { sourceWindowKey: args.sourceWindowKey }
-    )
-    if (action.action === 'refuse') {
-      return 'refused'
-    }
-  }
-  return 'allowed'
-}
-
 /** A window holding a bot shared with other people is never told the name of what is dragged. */
 function holdsSharedBot(windowKey: string, { claims }: WindowOwnershipSnapshot): boolean {
   return claims.some(
@@ -108,6 +64,8 @@ export function createWindowDropHighlightCoordinator(deps: {
   const { core, floatingRow } = deps
   let active: ActiveHighlight | null = null
   let session: DragSession | null = null
+  /** What `active` was planned for; null once the claims behind it changed. */
+  let plannedItems: DragSession['items'] | null = null
 
   const isWindowLive = (windowKey: string): boolean => {
     const entry = appWindowByKey(windowKey)
@@ -244,18 +202,20 @@ export function createWindowDropHighlightCoordinator(deps: {
         clearActive(true)
         return
       }
+      const sameTarget =
+        active?.sourceWebContentsId === source.webContentsId && active.targetWindowKey === target
+      if (sameTarget && plannedItems === items && isWindowLive(target)) {
+        return
+      }
       const state = evaluate(source.windowKey, target, items)
       if (!state) {
         clearActive(true)
         return
       }
+      // Neither a closing window nor a tab's transfer signals that its answer changed.
+      plannedItems = isWindowLive(target) && !('workspaceKey' in items) ? items : null
       const nameWithheld = holdsSharedBot(target, core.currentClaimsSnapshot())
-      if (
-        active?.sourceWebContentsId === source.webContentsId &&
-        active.targetWindowKey === target &&
-        active.state === state &&
-        active.nameWithheld === nameWithheld
-      ) {
+      if (sameTarget && active?.state === state && active.nameWithheld === nameWithheld) {
         return
       }
       const targetEntry = appWindowByKey(target)
@@ -281,6 +241,9 @@ export function createWindowDropHighlightCoordinator(deps: {
       showActive(active)
     },
     clearFromSender: endDragFrom,
+    claimsChanged: (): void => {
+      plannedItems = null
+    },
     dispose: (): void => {
       unsubscribeRegistry()
       unsubscribeRow?.()
@@ -293,7 +256,7 @@ export function createWindowDropHighlightCoordinator(deps: {
 export function registerWindowDropHighlightIpc(
   core: HighlightCore,
   floatingRow?: FloatingDragRowView
-): () => void {
+): { readonly claimsChanged: () => void; readonly dispose: () => void } {
   const coordinator = createWindowDropHighlightCoordinator({ core, floatingRow })
   const onDropHighlight = (event: IpcMainEvent, raw: unknown): void => {
     if (!isFullTrustWindowSender(event.sender)) {
@@ -315,8 +278,11 @@ export function registerWindowDropHighlightIpc(
   }
   ipcMain.removeAllListeners(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL)
   ipcMain.on(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL, onDropHighlight)
-  return () => {
-    coordinator.dispose()
-    ipcMain.removeListener(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL, onDropHighlight)
+  return {
+    claimsChanged: coordinator.claimsChanged,
+    dispose: () => {
+      coordinator.dispose()
+      ipcMain.removeListener(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL, onDropHighlight)
+    }
   }
 }

@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/window-ownership/window-claims'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
 import type {
+  WindowDropHighlightItem,
   WindowMoveAction,
   WindowMoveDestinationsResult
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
@@ -40,7 +41,7 @@ import { resolveWindowSidebarScope } from './window-sidebar-scope'
 import { attachWindowOwnershipClientSync } from './window-ownership-rpc'
 import {
   executeWindowMoveDestination,
-  resolveWindowMoveAction,
+  resolveWindowMoveActions,
   resolveWindowMoveDestinations,
   type WindowMoveDestinationsOptions
 } from './window-move-client'
@@ -214,12 +215,18 @@ export const getWindowMoveDestinations = (
 ): WindowMoveDestinationsResult | null =>
   resolveWindowMoveDestinations(item, currentSnapshot, ownershipSnapshotHydrated, options)
 
-export const planWindowMoveFromSnapshot = (
-  item: WindowClaim,
+export const planWindowMovesFromSnapshot = (
+  items: readonly WindowDropHighlightItem[],
   target: string | null,
-  options?: WindowMoveDestinationsOptions & { readonly sourceWindowKey?: string }
-): WindowMoveAction =>
-  resolveWindowMoveAction(item, target, currentSnapshot, ownershipSnapshotHydrated, options)
+  sourceWindowKey: string
+): WindowMoveAction[] =>
+  resolveWindowMoveActions(
+    items,
+    target,
+    currentSnapshot,
+    ownershipSnapshotHydrated,
+    sourceWindowKey
+  )
 
 export function setWindowOwnershipSnapshot(
   snapshot: WindowOwnershipSnapshot,

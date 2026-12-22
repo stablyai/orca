@@ -82,7 +82,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
 
   const ipc = installDesktopWindowOwnershipIpc({ core })
   const floatingRow = installFloatingDragRow()
-  const disposeDropHighlight = registerWindowDropHighlightIpc(core, floatingRow?.view)
+  const dropHighlight = registerWindowDropHighlightIpc(core, floatingRow?.view)
 
   const windows: DesktopWindowHostWindowPort = {
     isLive: (windowKey) => {
@@ -205,6 +205,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       sendToWindow(windowKey, 'ownership:releaseAborted', { transferId })
     },
     broadcastChanged: (snapshot) => {
+      dropHighlight.claimsChanged()
       sendToAllFullWindows('ownership:changed', snapshot)
     },
     sendMoved: (windowKey, notice) => {
@@ -267,7 +268,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
     windows,
     persistence,
     dispose: () => {
-      disposeDropHighlight()
+      dropHighlight.dispose()
       floatingRow?.dispose()
       ipc.dispose()
       unregisterRestore()
