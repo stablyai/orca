@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
 import {
   EngineError,
   type Actor,
@@ -8,6 +9,7 @@ import {
   type Queryable,
   type Ticket,
   type TicketChanges,
+  type TicketFacts,
   type TicketService,
   type TicketStatus
 } from '../contracts'
@@ -21,6 +23,10 @@ import {
   requireWrite
 } from './access'
 import { toEvent, type EventRow } from './event-store'
+import { repeatedFailures } from './repeated-failures'
+import { FACTS_COLUMN, FACTS_JOIN, NO_FACTS, requireSourceUrl, saveFacts } from './ticket-facts'
+
+const failuresQuerySchema = z.object({ from: z.iso.datetime() })
 
 const STATUSES: readonly TicketStatus[] = [
   'open',
@@ -158,17 +164,18 @@ export function createTicketService(context: EngineContext): TicketService {
            AND expires_at > $${params.push(now())})`
         )
       }
-      const rows = await context.db.query<TicketRow>(
-        `SELECT * FROM tickets ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY number`,
+      const rows = await context.db.query<TicketRow & { facts: TicketFacts | null }>(
+        `SELECT tickets.*, ${FACTS_COLUMN} FROM tickets ${FACTS_JOIN} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY number`,
         params
       )
-      return rows.map(toTicket)
+      return rows.map((row) => ({ ...toTicket(row), facts: row.facts }))
     },
     get: readable,
     async create(actor, ticket) {
       requireCreate(actor)
       requireText(ticket.title, 'title')
       requireText(ticket.projectId, 'projectId')
+      const sourceUrl = ticket.sourceUrl == null ? null : requireSourceUrl(ticket.sourceUrl)
       return context.db.transaction(async (tx) => {
         await checkFields(tx, ticket)
         const at = now()
@@ -187,6 +194,9 @@ export function createTicketService(context: EngineContext): TicketService {
           ]
         )
         const created = toTicket(row)
+        if (sourceUrl) {
+          await saveFacts(tx, created.id, { ...NO_FACTS, sourceUrl })
+        }
         await context.events.append(tx, {
           ticketId: created.id,
           author: actor,
@@ -275,6 +285,16 @@ export function createTicketService(context: EngineContext): TicketService {
         [ticketId]
       )
       return rows.map(toEvent)
+    },
+    async repeatedFailures(actor, query) {
+      if (actor.role === 'cloud-runner') {
+        forbid('A cloud runner only sees its own tickets')
+      }
+      const parsed = failuresQuerySchema.safeParse(query)
+      if (!parsed.success) {
+        throw new EngineError('invalid', z.prettifyError(parsed.error))
+      }
+      return repeatedFailures(context.db, parsed.data.from)
     }
   }
 }

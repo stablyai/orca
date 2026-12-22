@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { PullRequest, PullRequestLookup } from '../contracts'
 import { execProcess, type Exec } from '../runner/orca/orca-cli'
+import { createPullRequestFactsReader } from './pull-request-facts'
 
 const STATES = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' } as const
 const listed = z.array(
@@ -35,14 +36,21 @@ export function githubSlug(url: string): string | null {
   return match ? `${match[1]}/${match[2]}` : null
 }
 
-export function createGhPullRequestLookup(exec: Exec = execProcess, remote = 'origin') {
+export function createGhPullRequestLookup(
+  exec: Exec = execProcess,
+  remote = 'origin'
+): Required<PullRequestLookup> {
+  const slugOf = async (repo: string): Promise<string | null> => {
+    const slug = githubSlug(repo)
+    if (slug) {
+      return slug
+    }
+    const url = await exec('git', ['-C', repo, 'remote', 'get-url', remote])
+    return url.code === 0 ? githubSlug(url.stdout) : null
+  }
   const find: PullRequestLookup['find'] = async (repo, branch) => {
     try {
-      let slug = githubSlug(repo)
-      if (!slug) {
-        const url = await exec('git', ['-C', repo, 'remote', 'get-url', remote])
-        slug = url.code === 0 ? githubSlug(url.stdout) : null
-      }
+      const slug = await slugOf(repo)
       if (!slug) {
         return null
       }
@@ -74,5 +82,5 @@ export function createGhPullRequestLookup(exec: Exec = execProcess, remote = 'or
       return null
     }
   }
-  return { find }
+  return { find, ...createPullRequestFactsReader(exec, slugOf) }
 }

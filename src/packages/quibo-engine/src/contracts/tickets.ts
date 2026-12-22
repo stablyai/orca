@@ -1,5 +1,15 @@
 import type { Queryable } from './platform'
-import type { Actor, Id, Member, Message, Project, Role, Ticket, TicketEvent } from './records'
+import type {
+  Actor,
+  Id,
+  Member,
+  Message,
+  Project,
+  Role,
+  Ticket,
+  TicketEvent,
+  Timestamp
+} from './records'
 
 export type NewEvent = Pick<TicketEvent, 'ticketId' | 'author' | 'type' | 'data'>
 
@@ -11,13 +21,27 @@ export type EventStore = {
 }
 
 export type NewTicket = Pick<Ticket, 'projectId' | 'title'> &
-  Partial<Pick<Ticket, 'body' | 'priority' | 'workflowName'>>
+  Partial<Pick<Ticket, 'body' | 'priority' | 'workflowName'>> & {
+    /** https link to the card or issue it came from. */
+    sourceUrl?: string
+  }
 
 export type TicketChanges = Partial<
   Pick<Ticket, 'title' | 'body' | 'status' | 'priority' | 'workflowName' | 'reason' | 'projectId'>
 >
 
 export type TicketFilter = { projectId?: Id; status?: Ticket['status'] }
+
+/** A ticket whose runs failed more than once. */
+export type RepeatedFailure = {
+  ticketId: Id
+  failures: number
+  lastFailedAt: Timestamp
+  /** Null when no session of that run was recorded. */
+  lastStep: string | null
+  /** One short line without secrets, never a log. */
+  lastError: string | null
+}
 
 export type TicketService = {
   list: (actor: Actor, filter?: TicketFilter) => Promise<Ticket[]>
@@ -33,6 +57,7 @@ export type TicketService = {
   comment: (actor: Actor, ticketId: Id, body: string, id?: Id) => Promise<Message>
   comments: (actor: Actor, ticketId: Id) => Promise<Message[]>
   history: (actor: Actor, ticketId: Id) => Promise<TicketEvent[]>
+  repeatedFailures: (actor: Actor, query: { from: Timestamp }) => Promise<RepeatedFailure[]>
 }
 
 export type MemberLogin = { login: string; password: string }

@@ -26,7 +26,7 @@ A console error during any check fails that check. A check that cannot run is a 
 
 A modal dialog covers the window, so the top bar cannot be dragged under it.
 
-- **Startup tip** ("Jump to a worktree with ⌘K"): the smoke closes it with its own close button and prints `Dismissed the startup tip`. It looks before the first check and before each one. If the tip opens during a check that then fails, it closes the tip and runs that check once more. Closing it marks the tip as seen, as it does for you.
+- **Startup tip**: the Quibo shell no longer opens these by itself, but older builds do, a different one on each start. The smoke knows all six (Chat UI, bots, session search, CLI, ⌘K and dictation) by their titles, in every language and with either app name. It closes the tip with its own close button and prints `Dismissed the startup tip “<title>”`. It looks before the first check and before each one. If a tip opens during a check that then fails, it closes the tip and runs that check once more. Closing a tip marks it as seen, as it does for you.
 - **Any other dialog**: the smoke clicks nothing in it. A check that fails while it is open says `a dialog is open: <title>`. Close it yourself and run the smoke again.
 
 ## Results
@@ -37,6 +37,6 @@ Exit code `0`: nothing failed. `1`: a check failed. `2`: the smoke could not run
 
 ## While it runs
 
-It changes screens in the app you have open, so leave the app alone for a few seconds. It never focuses the window, starts agents or edits tasks, and it returns to the section and organisation you had open.
+It changes screens in the app you have open, so leave the app alone for a few seconds and do not start a second run: either can move it off the screen being checked. It never focuses the window, starts agents or edits tasks, and it returns to the section and organisation you had open.
 
 For seeded data instead of your own, use `pnpm smoke:cdp`.

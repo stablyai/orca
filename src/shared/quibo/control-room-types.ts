@@ -4,16 +4,20 @@ import type {
   QuiboAgentClaimSchema,
   QuiboApprovalItemSchema,
   QuiboEngineTicketSchema,
+  QuiboFailureReportSchema,
   QuiboMachineHealthSchema,
   QuiboMachineSummarySchema,
   QuiboOrgSnapshotSchema,
   QuiboOrgSummarySchema,
   QuiboProjectSummarySchema,
-  QuiboTopProcessSchema
+  QuiboTicketFactsSchema,
+  QuiboTopProcessSchema,
+  QuiboUsageReportSchema
 } from './control-room-schemas'
 
 export type QuiboOrgSummary = z.infer<typeof QuiboOrgSummarySchema>
 export type QuiboEngineTicket = z.infer<typeof QuiboEngineTicketSchema>
+export type QuiboTicketFacts = z.infer<typeof QuiboTicketFactsSchema>
 export type QuiboApprovalItem = z.infer<typeof QuiboApprovalItemSchema>
 export type QuiboAgentClaim = z.infer<typeof QuiboAgentClaimSchema>
 export type QuiboMachineSummary = z.infer<typeof QuiboMachineSummarySchema>
@@ -22,3 +26,12 @@ export type QuiboOrgSnapshot = z.infer<typeof QuiboOrgSnapshotSchema>
 export type QuiboTopProcess = z.infer<typeof QuiboTopProcessSchema>
 export type QuiboMachineHealth = z.infer<typeof QuiboMachineHealthSchema>
 export type QuiboActionResult = z.infer<typeof QuiboActionResultSchema>
+export type QuiboFailureReport = z.infer<typeof QuiboFailureReportSchema>
+export type QuiboRepeatedFailure = Extract<
+  QuiboFailureReport,
+  { status: 'ready' }
+>['failures'][number]
+export type QuiboUsageReport = z.infer<typeof QuiboUsageReportSchema>
+export type QuiboUsageReady = Extract<QuiboUsageReport, { status: 'ready' }>
+export type QuiboUsageGrouping = 'ticket' | 'agent' | 'model' | 'week'
+export type QuiboUsageGroup = QuiboUsageReady[QuiboUsageGrouping][number]

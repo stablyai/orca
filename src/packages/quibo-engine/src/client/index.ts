@@ -42,7 +42,8 @@ const METHODS: { [G in keyof EngineOperations]: Record<keyof EngineOperations[G]
     update: true,
     comment: true,
     comments: true,
-    history: true
+    history: true,
+    repeatedFailures: true
   },
   members: {
     list: true,

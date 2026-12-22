@@ -211,6 +211,31 @@ Every agent session of the Orca and Herdr runners is stored in `session_usage`, 
 
 `budget.usage` on the engine API returns totals `by` `ticket`, `model`, `agent` or `week` (weeks start on Monday, UTC), optionally for one `ticketId` and between `from` and `to`. `unknownSessions` says how many sessions the totals leave out in whole or in part. Whoever can read spend can read it; a cloud runner only for the ticket it holds.
 
+## Pull request facts per ticket
+
+The engine keeps one row per ticket in `ticket_facts`, and `tickets.list` returns it as `facts`. It asks GitHub through the `gh` login the reconciler already uses. Null always means unknown, never "no" or 0.
+
+| Fact                           | Meaning                                                                                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sourceUrl`                    | The card or issue, given when the ticket is created: `create --source <https link>`, or `sourceUrl` in the API and the MCP tool. Never guessed from the text |
+| `branch`                       | The pull request's branch, or the ticket's own when it has none                                                                                              |
+| `prNumber`, `prUrl`, `prState` | The ticket's current pull request: open, draft, merged or closed                                                                                             |
+| `ciState`, `ciUrl`             | All checks on its last commit as one result, and the GitHub Actions run that decided it                                                                      |
+| `ciFirstPassed`                | Whether the first commit whose `pull_request` workflows all finished passed them, before any re-run. A commit whose run was cancelled does not count         |
+| `reviewRounds`                 | How many versions (commits) of the pull request someone other than its author reviewed. Several reviews of one commit are one round                          |
+| `mergedAt`                     | When it was merged                                                                                                                                           |
+| `revertedBy`                   | The merged pull request that GitHub's **Revert** button made for it. Null means none was found: a revert made with git is not seen                           |
+| `checkedAt`                    | When GitHub last answered. With it set, a null `prNumber` means there is no pull request                                                                     |
+
+Only tickets that ran in a project with a GitHub repository are read, during the reconciler's pass (every 5 minutes, `reconciler.intervalMs`). Listing tickets never calls GitHub. Each computer's engine reads for itself:
+
+- An open ticket or pull request: once per pass while it changed in the last 7 days, then once an hour.
+- A finished ticket with no pull request, or with checks still running: once an hour for 7 days. After that, and once a pull request is merged or closed with its checks done, never again.
+- Reverts: one search per repository an hour.
+- At most 20 tickets per pass, and a repository is left alone for the rest of the pass after 3 failures. A ticket takes one `gh` call when its pull request is known and up to three otherwise, plus one to three (and one per re-run) until its first CI result is known.
+
+When GitHub cannot be reached, the last known facts stay. Engines owned by a viewer or a cloud runner do not record facts.
+
 ## Back up and restore
 
 See [ENGINE-BACKUP-RESTORE.md](./ENGINE-BACKUP-RESTORE.md).

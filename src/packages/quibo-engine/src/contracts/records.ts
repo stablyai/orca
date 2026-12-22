@@ -42,6 +42,28 @@ export type Ticket = {
   reason: string | null
   createdAt: Timestamp
   updatedAt: Timestamp
+  /** Only on listed tickets; null when nothing was recorded. */
+  facts?: TicketFacts | null
+}
+
+/** Where a ticket came from and what GitHub last said about its pull request. Null is unknown. */
+export type TicketFacts = {
+  sourceUrl: string | null
+  branch: string | null
+  prNumber: number | null
+  prUrl: string | null
+  prState: 'open' | 'draft' | 'merged' | 'closed' | null
+  ciState: 'passing' | 'failing' | 'pending' | null
+  ciUrl: string | null
+  /** Whether the first CI run that finished on the pull request passed. */
+  ciFirstPassed: boolean | null
+  /** Versions of the pull request that someone other than its author reviewed. */
+  reviewRounds: number | null
+  mergedAt: Timestamp | null
+  /** The merged pull request GitHub's Revert button made; null does not mean it was kept. */
+  revertedBy: number | null
+  /** When GitHub last answered; then a null `prNumber` means there is no pull request. */
+  checkedAt: Timestamp | null
 }
 
 /** Append-only. `sequence` is the engine-wide order used by the change stream. */

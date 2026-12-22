@@ -11,6 +11,7 @@ export type RecordTable =
   | 'session_usage'
   | 'doctor_runs'
   | 'doctor_settings'
+  | 'ticket_facts'
 
 const idOf = (value: unknown): Id | null => (typeof value === 'string' ? value : null)
 
@@ -226,6 +227,19 @@ async function spend(tx: Queryable, row: Row): Promise<void> {
   )
 }
 
+/** Every computer reads the same GitHub, so the newest answer wins; the source link has no other origin. */
+async function ticketFacts(tx: Queryable, row: Row): Promise<void> {
+  const columns = Object.keys(row).filter((key) => key !== 'ticket_id' && key !== 'source_url')
+  await tx.query(
+    `INSERT INTO ticket_facts AS t SELECT * FROM ${record('ticket_facts')}
+     ON CONFLICT (ticket_id) DO UPDATE SET
+       source_url = coalesce(t.source_url, EXCLUDED.source_url),
+       ${columns.map((column) => `${column} = EXCLUDED.${column}`).join(', ')}
+     WHERE t.checked_at IS NULL OR EXCLUDED.checked_at >= t.checked_at`,
+    [JSON.stringify(row)]
+  )
+}
+
 async function send(
   tx: Queryable,
   table: RecordTable,
@@ -251,6 +265,9 @@ async function send(
       return []
     case 'session_usage':
       await insert(tx, 'session_usage', after)
+      return []
+    case 'ticket_facts':
+      await ticketFacts(tx, after)
       return []
   }
 }

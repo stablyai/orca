@@ -77,9 +77,31 @@ connect you to an agent on another computer; for that, see [Remote runners](REMO
 
 One screen for the selected organisation and computer. **Pipeline** lists each ticket with its phase, PR,
 CI, review and merged state. **Local** or **Cloud** shows where its agent runs; no badge means the agent
-is not known. PR, CI and review appear for tickets with an open workspace, and the PR also for tickets
-with a recorded cloud session. A dash means there is no data. The row links to what is known: source card,
+is not known. PR and CI come from the open workspace, else from the engine, else from a recorded cloud
+session (PR only). Review needs an open workspace. A dash means there is no data; an engine from before
+these facts shows more of them. The row links to what is known: source card,
 branch, PR, CI run, and the terminal or cloud session.
+
+**Costs** shows the tokens and cost of agent sessions, for this week, the last 4 weeks or all time, by
+ticket, agent, model or week. Click a ticket to find it in **Pipeline**.
+
+- Costs are US dollars at API list prices, not what a subscription charges.
+- **Unknown** counts sessions whose usage or price is missing. The numbers leave that part out.
+- **Needs a newer version** means the engine, or Quibo on that computer, cannot report costs yet.
+- Claude limits show the account in use on each computer, when Quibo knows them.
+
+**Health** shows whether the factory can work. Problems come first, each with what to do. Below them:
+
+- **Computers**: connection, when the engine last saw it, agent slots, memory, disk and load. The list also
+  has computers that only the engine knows.
+- **Queue**: waiting tickets, oldest first, and why each one waits: no free slot, a computer that cannot take
+  it, budget or approval.
+- **Repeated failures**: tickets that failed more than once in the last 7 days, with the last error. A
+  question to you, a rejected step, a usage limit or a used-up budget does not count. Click a ticket to find
+  it in **Pipeline**.
+
+**Not known** means the data is missing, not that all is well. Health only reads; it changes nothing.
+Failures are read when you open the tab or press **Refresh**.
 
 ### Automations
 
@@ -108,7 +130,9 @@ tickets and approvals, and shows one health card per computer. Click a card titl
 
 Home, **Needs you**, its badges, **Factory** and the Fleet Tree combine computers. An item that two computers get
 from the same engine is listed and counted once. Approve and Resume act on the computer the item came
-from. **Tasks** uses a single computer: the first remote one, or this one if there is none.
+from. **Health** also lists computers that do not answer. **Costs** shows each computer on its own, because
+computers that share a database list the same sessions. **Tasks** uses a single computer: the first remote
+one, or this one if there is none.
 
 ## Status bar and health
 

@@ -113,6 +113,17 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('upgrading a populated database', ()
     expect(await old.db.query('SELECT 1 FROM session_usage')).toEqual([])
   })
 
+  it('adds ticket facts to schema 35, with nothing known about the tickets there', async () => {
+    const old = await database(35)
+    await old.db.query(SYNTHETIC_DATA)
+    const before = await snapshot(old.db)
+
+    await old.db.migrate()
+
+    expect(await snapshot(old.db)).toEqual(before)
+    expect(await old.db.query('SELECT 1 FROM ticket_facts')).toEqual([])
+  })
+
   it('upgrades a linked schema 5 pair at startup and delivers offline edits', async () => {
     const central = await database(5)
     const local = await database(5)

@@ -3,7 +3,8 @@ import { useAppStore } from '@/store'
 import type {
   QuiboEngineTicket,
   QuiboOrgSnapshot,
-  QuiboOrgSummary
+  QuiboOrgSummary,
+  QuiboTicketFacts
 } from '../../../../shared/quibo/control-room-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -119,6 +120,64 @@ const seeded = snapshotWith({
       status: 'running'
     }
   ]
+})
+const facts = (changes: Partial<QuiboTicketFacts>): QuiboTicketFacts => ({
+  sourceUrl: null,
+  branch: null,
+  prNumber: null,
+  prUrl: null,
+  prState: null,
+  ciState: null,
+  ciUrl: null,
+  ciFirstPassed: null,
+  reviewRounds: null,
+  mergedAt: null,
+  revertedBy: null,
+  checkedAt: at,
+  ...changes
+})
+const run = 'https://github.com/acme/shop/actions/runs'
+/** T-101 open and T-108 merged with every link, T-104 with only a source link, T-105 with no PR. */
+const FACTS = new Map([
+  [
+    101,
+    facts({
+      sourceUrl: 'https://example.com/cards/101',
+      branch: 'quibo/ticket-101-00000101',
+      prNumber: 40,
+      prUrl: 'https://github.com/acme/shop/pull/40',
+      prState: 'open',
+      ciState: 'failing',
+      ciUrl: `${run}/501`,
+      ciFirstPassed: false,
+      reviewRounds: 1
+    })
+  ],
+  [104, facts({ sourceUrl: 'https://example.com/cards/104', checkedAt: null })],
+  [105, facts({ branch: 'quibo/ticket-105-00000105' })],
+  [
+    108,
+    facts({
+      branch: 'quibo/ticket-108-00000108',
+      prNumber: 36,
+      prUrl: 'https://github.com/acme/shop/pull/36',
+      prState: 'merged',
+      ciState: 'passing',
+      ciUrl: `${run}/488`,
+      ciFirstPassed: true,
+      reviewRounds: 2,
+      mergedAt: at
+    })
+  ]
+])
+const seededWithFacts = snapshotWith({
+  ...seeded,
+  tickets: [...tickets.slice(0, -1), ticket(108, 'done', 'Show the delivery date in the cart')].map(
+    (entry) => ({
+      ...entry,
+      facts: FACTS.get(entry.number) ?? null
+    })
+  )
 })
 const offlineSnapshot = snapshotWith({
   org: { ...org, online: false },
@@ -272,6 +331,12 @@ export const rows = defineFixture({
   width: 1240,
   setup: seedReview,
   render: () => <Sample snapshot={seeded} />
+})
+/** The same engine once it records pull request facts, with a finished ticket in place of T-107. */
+export const rowsWithFacts = defineFixture({
+  width: 1240,
+  setup: seedReview,
+  render: () => <Sample snapshot={seededWithFacts} />
 })
 export const empty = defineFixture({
   width: 1240,

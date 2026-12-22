@@ -182,6 +182,8 @@ A hook is a few lines in an Orca file that import or register Quibo code. The ma
 
 The Quibo shell is part of the renderer, not of the plugin. It is the default; setting `quibo.legacyShell` to `1` in local storage brings Orca's layout back.
 
+Orca's startup tips do not open over the Quibo shell: `quibo-shell/startup-tips-hold.ts` keeps `chatUiLaunchTipVariant` null while a tip is due, and Orca's startup gate waits for it. The tips stay unseen, so Orca's layout still shows them.
+
 ### Known leftovers
 
 `main` changes 2765 upstream files and deletes 3.

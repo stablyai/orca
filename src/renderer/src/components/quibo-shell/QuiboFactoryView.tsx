@@ -4,26 +4,56 @@ import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
+import { QuiboCostsTab } from './QuiboCostsTab'
+import { QuiboHealthTab } from './QuiboHealthTab'
 import { QuiboPipelineTab, type QuiboPipelineTabProps } from './QuiboPipelineTab'
 import { formatComputerName } from './QuiboTopBar'
 import type { QuiboShellState } from './use-quibo-shell-state'
 
+type FactoryTabProps = QuiboPipelineTabProps & {
+  /** One organisation on one computer; what a tab remembers belongs to it. */
+  scope: string
+  pipelineSearch: string
+  onFindInPipeline: (search: string) => void
+}
 type FactoryTab = {
   id: string
   label: (t: Translate) => string
-  render: (props: QuiboPipelineTabProps) => React.ReactNode
+  render: (props: FactoryTabProps) => React.ReactNode
 }
+
+const PIPELINE = 'pipeline'
 
 /** Add a tab here once it has something to show; an entry is all it needs. */
 const FACTORY_TABS: readonly FactoryTab[] = [
   {
-    id: 'pipeline',
+    id: PIPELINE,
     label: (t) => t('quibo.shell.factory.tabPipeline', 'Pipeline'),
-    // Keyed: filters belong to one organisation on one computer.
-    render: (props) => (
-      <QuiboPipelineTab
-        key={JSON.stringify([props.state.activeComputer.id, props.activeOrg.name])}
-        {...props}
+    render: ({ scope, pipelineSearch, ...props }) => (
+      <QuiboPipelineTab key={scope} initialSearch={pipelineSearch} {...props} />
+    )
+  },
+  {
+    id: 'costs',
+    label: (t) => t('quibo.shell.factory.tabCosts', 'Costs'),
+    render: ({ scope, state, activeOrg, onFindInPipeline }) => (
+      <QuiboCostsTab
+        key={scope}
+        state={state}
+        activeOrg={activeOrg}
+        onFindInPipeline={onFindInPipeline}
+      />
+    )
+  },
+  {
+    id: 'health',
+    label: (t) => t('quibo.shell.factory.tabHealth', 'Health'),
+    render: ({ scope, state, activeOrg, onFindInPipeline }) => (
+      <QuiboHealthTab
+        key={scope}
+        state={state}
+        activeOrg={activeOrg}
+        onFindInPipeline={onFindInPipeline}
       />
     )
   }
@@ -41,7 +71,9 @@ export function QuiboFactoryView({
 }: QuiboFactoryViewProps): React.JSX.Element {
   const t = useTranslate()
   const [tab, setTab] = useState(FACTORY_TABS[0].id)
+  const [found, setFound] = useState<{ scope: string; search: string } | null>(null)
   const { activeComputer, orgsLoading } = props.state
+  const scope = JSON.stringify([activeComputer.id, activeOrg?.name])
   return (
     <div
       data-testid="quibo-factory-view"
@@ -54,7 +86,14 @@ export function QuiboFactoryView({
         </p>
       </header>
       {activeOrg ? (
-        <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1">
+        <Tabs
+          value={tab}
+          onValueChange={(next) => {
+            setTab(next)
+            setFound(null)
+          }}
+          className="min-h-0 flex-1"
+        >
           <div className="mt-2 h-9 shrink-0 border-b border-border px-5">
             <TabsList variant="line" size="header">
               {FACTORY_TABS.map(({ id, label }) => (
@@ -66,7 +105,16 @@ export function QuiboFactoryView({
           </div>
           {FACTORY_TABS.map(({ id, render }) => (
             <TabsContent key={id} value={id} className="flex min-h-0 flex-col">
-              {render({ ...props, activeOrg })}
+              {render({
+                ...props,
+                activeOrg,
+                scope,
+                pipelineSearch: found?.scope === scope ? found.search : '',
+                onFindInPipeline: (search) => {
+                  setFound({ scope, search })
+                  setTab(PIPELINE)
+                }
+              })}
             </TabsContent>
           ))}
         </Tabs>

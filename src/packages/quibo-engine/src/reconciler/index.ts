@@ -5,6 +5,7 @@ import {
   type EngineContext,
   type Finding,
   type Id,
+  type PullRequest,
   type PullRequestLookup,
   type Reconciler,
   type SessionInspection,
@@ -17,6 +18,8 @@ import {
 import { SETTLED, createPullRequestCheck, type ObservedSession } from './check-pull-request'
 import { freeWorktrees } from './free-worktrees'
 import { createGhPullRequestLookup } from './github'
+import { createFactsRefresh } from './refresh-facts'
+import { ticketBranch } from '../runner/orca/session-view'
 
 const reconcilerSchema = z.strictObject({
   intervalMs: z.number().int().positive().default(300_000),
@@ -138,11 +141,12 @@ export function createReconciler(
 
   const checkPullRequest = createPullRequestCheck({
     context,
-    pullRequests,
     engineActor,
     report,
     unclear
   })
+
+  const refreshFacts = createFactsRefresh(context, pullRequests, engineActor, options.intervalMs)
 
   async function checkSessions(
     ticket: Ticket,
@@ -224,6 +228,7 @@ export function createReconciler(
     const tickets = all.filter((ticket) => !SETTLED.has(ticket.status))
     const projects = await context.members.projects(engineActor())
     const sessions = await observeSessions()
+    const seen = new Map<Id, PullRequest[] | null>()
     for (const listed of tickets) {
       try {
         // Re-read: an earlier ticket's lookup may have taken a while.
@@ -236,8 +241,12 @@ export function createReconciler(
         const repo = projects.find((project) => project.id === ticket.projectId)?.repo
         // A ticket that never ran has no branch of its own to ask GitHub about.
         const ran = history.some((event) => event.type === 'claim.claimed')
+        const found = repo && ran ? await pullRequests.find(repo, ticketBranch(ticket)) : null
+        if (repo && ran) {
+          seen.set(ticket.id, found)
+        }
         const finding =
-          (repo && ran ? await checkPullRequest(ticket, repo, own) : null) ??
+          (found ? await checkPullRequest(ticket, found, own) : null) ??
           (own?.length ? await checkSessions(ticket, history, own) : null)
         if (finding) {
           findings.push(finding)
@@ -248,6 +257,11 @@ export function createReconciler(
     }
     const done = all.filter((ticket) => ticket.status === 'done')
     findings.push(...(await freeWorktrees(context, engineActor(), report, done, sessions)))
+    try {
+      await refreshFacts(seen)
+    } catch (error) {
+      console.error('Reconciler could not refresh pull request facts', error)
+    }
     return findings
   }
 

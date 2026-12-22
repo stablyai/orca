@@ -1,11 +1,12 @@
 import type React from 'react'
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { TerminalWorkbenchContainer } from '@/components/terminal/workbench/TerminalWorkbenchContainer'
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 import type { AppChromeLayout } from '../../app-shell/chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../floating-terminal/workspace/use-floating-workspace-panel'
 import { QuiboShell } from './QuiboShell'
+import { installStartupTipsHold } from './startup-tips-hold'
 
 export { shouldUseQuiboShell } from './quibo-shell-mode'
 
@@ -21,6 +22,7 @@ type QuiboWorkspaceHostProps = {
 }
 
 export function QuiboWorkspaceHost(_props: QuiboWorkspaceHostProps): React.JSX.Element {
+  useEffect(installStartupTipsHold, [])
   const renderTerminalSlot = (isVisible: boolean): React.JSX.Element => (
     <TerminalWorkbenchContainer isVisible={isVisible}>
       <Suspense fallback={null}>

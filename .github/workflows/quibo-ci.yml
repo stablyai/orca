@@ -38,6 +38,27 @@ jobs:
           export PR_LABELS
           node config/scripts/verify-quibo-orca-boundary.mjs HEAD^1
 
+  # Parallel to checks: only the Mac build would otherwise enforce the bundle's asset limit.
+  mobile-web-bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+          node-version: '24'
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      # Installs mobile/ from its frozen lockfile, then runs pnpm build:mobile-web.
+      - name: Build and verify the phone web bundle
+        uses: ./.github/actions/build-mobile-web-bundle
+
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 30

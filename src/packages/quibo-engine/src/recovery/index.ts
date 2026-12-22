@@ -9,6 +9,7 @@ import {
   type Ticket
 } from '../contracts'
 import { requireWrite } from '../tickets/access'
+import { LEASE_EXPIRED_REASON } from '../tickets/repeated-failures'
 import { recordLeftUsage } from './left-usage'
 
 const optionsSchema = z.strictObject({
@@ -124,7 +125,7 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
     } else {
       const dead = sessions.map(({ session }) => session)
       await recordLeftUsage(context, engineActor(), ticket, dead)
-      await moveExpired(ticket, 'open', 'Queued again after its lease expired', true)
+      await moveExpired(ticket, 'open', LEASE_EXPIRED_REASON, true)
     }
   }
 

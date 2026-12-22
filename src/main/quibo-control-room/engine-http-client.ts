@@ -8,10 +8,19 @@ const DEFAULT_TIMEOUT_MS = 6_000
 const EngineReplySchema = lazyZodSchema(() =>
   z.object({ result: z.unknown().optional(), error: z.unknown().optional() }).catch({})
 )
-const EngineReplyErrorSchema = lazyZodSchema(() => z.object({ message: z.string() }))
+const EngineReplyErrorSchema = lazyZodSchema(() =>
+  z.object({ message: z.string(), code: z.string().optional().catch(undefined) })
+)
 
 export class EngineClientError extends Error {
   override name = 'EngineClientError'
+
+  constructor(
+    message: string,
+    readonly code?: string
+  ) {
+    super(message)
+  }
 }
 
 function buildHeaders(token: string): Record<string, string> {
@@ -62,9 +71,10 @@ export async function engineRpc<TResult>(
   }
   const reply = EngineReplySchema.parse(await response.json().catch(() => null))
   if (!response.ok || reply.error) {
+    const failure = EngineReplyErrorSchema.safeParse(reply.error).data
     throw new EngineClientError(
-      EngineReplyErrorSchema.safeParse(reply.error).data?.message ||
-        'The organisation engine could not complete that request.'
+      failure?.message || 'The organisation engine could not complete that request.',
+      failure?.code
     )
   }
   return resultSchema.parse(reply.result)

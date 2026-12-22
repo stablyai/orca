@@ -125,6 +125,14 @@ const WRITES: Record<string, [string, (me: string) => string]> = {
              runner, agent, unknown)
            VALUES ('n', 'n', 't1', 'm-other', 1, 'run', 'orca', 'claude', 'no-session')`
   ],
+  'ticket_facts add on another ticket': [
+    'OAM',
+    () => `INSERT INTO ticket_facts (ticket_id) VALUES ('t2')`
+  ],
+  'ticket_facts change the claimed one': [
+    'OAMR',
+    () => `UPDATE ticket_facts SET branch = 'x' WHERE ticket_id = 't1'`
+  ],
   'doctor_runs add': [
     'OAM',
     () => `INSERT INTO doctor_runs (ticket_id, case_key, state, started_at)
@@ -186,6 +194,7 @@ const READS: Record<string, string> = {
   spend: 'OAMV',
   // Empty centrally: a row marks a member's local database.
   sync_state: '',
+  ticket_facts: 'OAMVR',
   ticket_overrides: 'OAMVR',
   tickets: 'OAMVR',
   vault_secrets: '',
@@ -212,6 +221,7 @@ const SEED = `
   INSERT INTO session_usage (uid, session_uid, ticket_id, machine_id, claim_number, step, runner,
     agent, unknown) VALUES ('u', 'u', 't3', 'm-other', 1, 'run', 'orca', 'claude', 'no-session');
   INSERT INTO doctor_runs VALUES ('t1', 'k', 'running', now());
+  INSERT INTO ticket_facts (ticket_id) VALUES ('t1'), ('t3');
   INSERT INTO definitions (kind, name, content, updated_at) VALUES ('skill', 'd', '{}', now());
   INSERT INTO goals (id, title, metric, target, budget, deadline, created_at)
     VALUES ('g', 'G', 'm', 1, 1, now(), now());
