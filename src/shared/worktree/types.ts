@@ -61,6 +61,8 @@ export type GitWorktreeInfo = {
   prunableReason?: string
   /** Git lists the main checkout first; linked worktrees set false. */
   isMainWorktree: boolean
+  /** Registered path proven by the host when an existing main checkout ID uses Git's casing. */
+  registeredMainWorktreePath?: string
   /** Local delete failed after Git deregistration; list the leftover so Delete can retry. */
   removalError?: string
   removing?: true

@@ -42,7 +42,9 @@ const ownedByPairedHost = (hostId: string | null | undefined): boolean =>
 
 const persistedKeysByRepoCache = new WeakMap<WorkspaceSessionState, Map<string, string[]>>()
 
-function persistedKeysByRepoId(session: WorkspaceSessionState): Map<string, string[]> {
+export function persistedKeysByRepoId(
+  session: WorkspaceSessionState
+): ReadonlyMap<string, readonly string[]> {
   let byRepo = persistedKeysByRepoCache.get(session)
   if (byRepo) {
     return byRepo

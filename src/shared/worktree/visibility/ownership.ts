@@ -23,7 +23,7 @@ import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { OrcaWorkspaceLayout } from '../paths/orca-workspace-layout'
 import type { Repo } from '../../repository/repo-types'
 import type { WorktreeMeta } from '../meta-types'
-import type { DetectedWorktree, Worktree, WorktreeOwnership } from '../types'
+import type { DetectedWorktree, GitWorktreeInfo, Worktree, WorktreeOwnership } from '../types'
 
 export function buildKnownOrcaWorkspaceLayouts(
   settings: Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory'>,
@@ -183,7 +183,7 @@ export function toDetectedWorktree(args: {
     agentScratchWorktreePathMatcher: args.agentScratchWorktreePathMatcher,
     visibilitySource
   })
-  const selectedCheckout = areRuntimePathsEqual(args.worktree.path, args.repo.path)
+  const selectedCheckout = isSelectedCheckout(args.worktree, args.repo.path)
   const isLegacyRepoForVisibility =
     args.isLegacyRepoForVisibility ?? isLegacyRepoForExternalWorktreeVisibility(args.repo)
   const visible = shouldShowWorktree({
@@ -216,6 +216,13 @@ export function applyMetadataFallbackVisibility(detected: DetectedWorktree): Det
     visible: true,
     ownership: detected.ownership === 'orca-managed' ? 'orca-managed' : 'unknown-legacy'
   }
+}
+
+export function isSelectedCheckout(worktree: GitWorktreeInfo, repoPath: string): boolean {
+  return (
+    (worktree.isMainWorktree && worktree.registeredMainWorktreePath === repoPath) ||
+    areRuntimePathsEqual(worktree.path, repoPath)
+  )
 }
 
 export function areRuntimePathsEqual(leftPath: string, rightPath: string): boolean {
