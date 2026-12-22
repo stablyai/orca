@@ -1,9 +1,18 @@
 import { expect, it } from 'vitest'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { readTestJournalItems } from '../../../native-chat/agent-session-journal/journal-observation.test-support'
+import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
 import { healLegacyKeptCodexMcpElicitations, reopenKeptCodexState } from './codex-kept-reopen'
 import { openKeptCodexState } from './codex-kept-snapshot'
-import { chat, SESSION, THREAD, turn } from './codex-thread-catch-up-contract-test-fixture'
+import {
+  chat,
+  SESSION,
+  STARTED_AT,
+  THREAD,
+  turn
+} from './codex-thread-catch-up-contract-test-fixture'
 
 type Chat = Awaited<ReturnType<typeof chat>>
 
@@ -25,6 +34,109 @@ it('extends a saved terminal continuation across a Codex resume', async () => {
     'user:ask 2',
     'assistant:answer 2'
   ])
+})
+
+it('commits a split history page in order only if both halves still match discovery', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  let changed = true
+  const connection = {
+    request: async (method: string, params?: Record<string, unknown>) => {
+      const full = params?.itemsView === 'full'
+      if (params?.limit !== 1) {
+        if (full) {
+          throw new CodexAppServerFrameSizeError(method, 200, 150)
+        }
+        return { data: [turn(1, 'summary'), turn(0, 'summary')], nextCursor: null }
+      }
+      if (params.cursor === 'older') {
+        return { data: [turn(0)], nextCursor: null }
+      }
+      const newer = full ? turn(changed ? 2 : 1) : turn(1, 'summary')
+      return { data: [newer], nextCursor: 'older' }
+    }
+  }
+  await c.open([], { connection })
+  expect(await c.texts()).toEqual([])
+
+  changed = false
+  await c.open([], { connection })
+  await c.reopen()
+  expect(await c.texts()).toEqual([
+    'user:ask 0',
+    'assistant:answer 0',
+    'user:ask 1',
+    'assistant:answer 1'
+  ])
+})
+
+/** Streams `turn-0` live until its reply holds `partial`, then stops listening. */
+async function streamRunningTurn(c: Chat, clock: { now: number }, partial: string) {
+  const body: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'ask 0' }]
+  }
+  const clientMessageId = 'send-0'
+  await c.journal.appendSubmission({
+    clientMessageId,
+    body,
+    payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body),
+    fence: 1,
+    handoverRecorded: true
+  })
+  const translator = createCodexJournalTranslator({
+    sink: c.deferred.sink,
+    sessionId: SESSION,
+    primaryThreadId: () => THREAD,
+    now: () => clock.now
+  })
+  const send = (method: string, params: Record<string, unknown>) =>
+    translator.handle({
+      type: 'notification',
+      sessionId: SESSION,
+      threadId: THREAD,
+      method,
+      params: { threadId: THREAD, ...params }
+    })
+  const turnId = 'turn-0'
+  send('turn/started', { turn: { id: turnId, status: 'inProgress', startedAt: STARTED_AT } })
+  const prompt = { type: 'userMessage', id: 'u-0', clientId: clientMessageId, content: body.blocks }
+  send('item/started', { turnId, item: prompt })
+  send('item/completed', { turnId, item: prompt })
+  await c.journal.resolveDispatch({
+    clientMessageId,
+    fence: 1,
+    state: 'accepted',
+    providerIdentity: { provider: 'codex', threadId: THREAD, turnId, ordinal: 0 }
+  })
+  const reply = { type: 'agentMessage', id: 'a-0', text: '' }
+  send('item/started', { turnId, item: reply })
+  send('item/agentMessage/delta', { turnId, itemId: reply.id, delta: partial })
+  translator.flush()
+  await c.deferred.drained()
+  translator.dispose()
+  return { prompt, reply }
+}
+
+it('settles a streamed running reply only from a terminal Codex history turn', async () => {
+  const clock = { now: STARTED_AT * 1000 + 125 }
+  const c = await chat(clock)
+  const { prompt, reply } = await streamRunningTurn(c, clock, 'answer so')
+  clock.now += 60_000
+
+  // An in-progress snapshot may lag the streamed text, so it must not shorten it.
+  const running = { ...turn(0), status: 'inProgress', completedAt: undefined }
+  await c.open([{ ...running, items: [prompt, { ...reply, text: 'answer' }] }], {
+    liveTurns: true
+  })
+  expect(await c.texts()).toEqual(['user:ask 0', 'assistant:answer so'])
+
+  // Codex 0.154 reports completion on the turn without a timestamp on the message.
+  const completed = { ...turn(0), items: [prompt, { ...reply, text: 'answer 0' }] }
+  await c.open([completed], { liveTurns: true })
+  await c.reopen()
+  await c.open([completed], { liveTurns: true })
+  expect(await c.texts()).toEqual(['user:ask 0', 'assistant:answer 0'])
 })
 
 /** Reopens the kept agent on a shared server that reads `turns`; returns its translator. */

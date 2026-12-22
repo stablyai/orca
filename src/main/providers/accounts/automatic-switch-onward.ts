@@ -264,7 +264,7 @@ export function isSignedOutContinueAllowed(
   if (!record) {
     return false
   }
-  const failedId = usageLimitCutLaunch(record.launchedAccount, cut.signedOut.fence).accountId
+  const failedId = usageLimitCutLaunch(record, cut.signedOut.fence).accountId
   const adapter = host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   if (adapter?.isSignedOutContinueBlocked) {
     return !adapter.isSignedOutContinueBlocked(

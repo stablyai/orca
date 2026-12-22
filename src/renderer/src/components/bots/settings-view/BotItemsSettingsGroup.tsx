@@ -15,7 +15,7 @@ import {
 } from '../../../../../shared/bot-types'
 import { BOT_ITEM_DEFAULT_STALE_DAYS } from '../../../../../shared/bots/bot-items'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { SettingsInsetRow } from './BotSettingsRows'
 
 export function BotItemsSettingsGroup({
   bot,
@@ -25,23 +25,7 @@ export function BotItemsSettingsGroup({
   update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 }): React.JSX.Element {
   const t = useTranslate()
-  return (
-    <SettingsInsetGroup title={t('bots.settingsView.items', 'Items')}>
-      <BotItemsStaleRow bot={bot} update={update} />
-    </SettingsInsetGroup>
-  )
-}
-
-function BotItemsStaleRow({
-  bot,
-  update
-}: {
-  bot: Bot
-  update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
-}): React.JSX.Element {
-  const t = useTranslate()
   const value = bot.itemsStale ?? BOT_ITEM_DEFAULT_STALE_DAYS
-  const title = t('bots.settingsView.itemsStale.shortTitle', 'Stale after')
   const choiceLabel = t('bots.settingsView.itemsStale.title', 'Mark items stale after')
   const label = (choice: BotItemsStale): string =>
     choice === 'never'
@@ -50,7 +34,8 @@ function BotItemsStaleRow({
   return (
     <SettingsInsetRow
       icon={<Hourglass />}
-      title={title}
+      title={choiceLabel}
+      wrapEnd="select"
       end={
         <Select
           value={String(value)}

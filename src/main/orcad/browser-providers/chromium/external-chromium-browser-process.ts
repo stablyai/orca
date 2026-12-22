@@ -76,6 +76,10 @@ export class ExternalChromiumBrowserProcess {
     return this.available
   }
 
+  getWorktreeIdForTab(browserPageId: string): string | undefined {
+    return this.tabs.getWorktreeIdForTab(browserPageId)
+  }
+
   async stop(): Promise<void> {
     this.available = false
     await this.enqueue(async () => {

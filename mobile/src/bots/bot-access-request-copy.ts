@@ -5,7 +5,7 @@ import {
   accessRequestPerson
 } from '../../../src/shared/bots/bot-access-request'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
-import { botAccessGrantFacts } from '../../../src/shared/bots/bot-access-grant'
+import { botAccessApproval, botAccessGrantFacts } from '../../../src/shared/bots/bot-access-grant'
 import { CONNECTOR_SOURCE_NAMES } from '../../../src/shared/connectors/external-conversation-link'
 import type { HostStatusReply } from '../transport/hosts/host-status-reply-schema'
 import { normalizeMachineName } from '../../../src/shared/remote-runtime/host-metadata/machine-name'
@@ -72,9 +72,11 @@ export type AccessDecisionRow = {
 /** Who would get access, from where: a request's asker, or the people picked to add. */
 export type PhoneAccessGrant = {
   /** identity: who the connector says they are, when asked from a request. */
-  people: readonly { id: string; name: string; identity?: string }[]
+  people: readonly { id: string; name: string; identity?: string; app?: true }[]
   connector: BotAccessConnector
   workspace: string | null
+  /** A person already on the list, or a teammate, can approve too. */
+  invited?: boolean
 }
 
 export function accessRequestGrant(request: ConnectorAccessRequest): PhoneAccessGrant {
@@ -117,7 +119,7 @@ export function accessDecisionCopy(
   // Without a handle, the full name, since the title shows only the first.
   const who = person
     ? identity || (person !== firstName ? person : '')
-    : mobileBotAccessNames(names, intlLocale)
+    : mobileBotAccessNames(t, names, intlLocale)
   const { tone, rows } = botAccessConfirm({
     permission: botStartingPermission(bot, null),
     connector: grant.connector,
@@ -151,13 +153,10 @@ export function accessDecisionCopy(
             text: mobileBotAccessCopy(t, 'confirmMaySkipApprovals'),
             warn: true
           }
-        case 'approves':
-          return {
-            kind: row.kind,
-            text: firstName
-              ? mobileBotAccessCopy(t, 'confirmApproveOne', { person: firstName })
-              : mobileBotAccessCopy(t, 'confirmApproveMany')
-          }
+        case 'approves': {
+          const { id, ...values } = botAccessApproval(grant.people, grant.invited === true)
+          return { kind: row.kind, text: mobileBotAccessCopy(t, id, values) }
+        }
         case 'google':
           return { kind: row.kind, text: mobileBotAccessCopy(t, 'confirmGoogle') }
         case 'connector':
