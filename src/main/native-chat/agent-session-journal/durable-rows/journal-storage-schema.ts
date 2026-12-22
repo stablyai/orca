@@ -231,7 +231,8 @@ export const storedSubmission = lazyZodSchema(() =>
     acceptedSequence: count,
     origin: z.enum(['client', 'host']).optional(),
     targetSelection: storedTargetSelection,
-    defaultTarget: z.literal(true).optional()
+    defaultTarget: z.literal(true).optional(),
+    personPick: z.literal(true).optional()
   })
 )
 

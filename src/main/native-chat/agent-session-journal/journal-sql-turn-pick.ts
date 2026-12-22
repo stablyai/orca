@@ -3,8 +3,8 @@ import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalSubmissionInput } from './journal-store-contracts'
 import type { JournalStatusItem } from './journal-status-items'
 
-/** Whether a person picked an agent in the message that opened this turn; Orca's own continues
- *  and mail never count. A client send's model is the chat's saved one, not a pick of its own,
+/** Whether a person picked an agent in the message that opened this turn, sent or queued; Orca's
+ *  own continues and mail never count. A client send's model is the chat's saved one, not a pick of its own,
  *  and a target that only pins the agent the chat already runs is no pick either. */
 export function turnPickedByPerson(
   state: JournalSqlStatusContext,
@@ -20,9 +20,25 @@ export function turnPickedByPerson(
     .get(...state.scope.prefix, userItemId)
   const input = state.inputForItem(alias ? String(state.scope.examined(alias).item_id) : userItemId)
   return (
-    input?.origin === 'client' &&
+    (input?.origin === 'client' || input?.personPick === true) &&
     input.targetSelection !== undefined &&
     input.defaultTarget !== true
+  )
+}
+
+/** A person's queued card whose target picks an agent or model, as its immediate send would;
+ *  agent mail never counts. */
+export function queuedCardPickedByPerson(
+  card: {
+    body: { from?: { kind: string } }
+    targetSelection?: JournalSubmissionInput['targetSelection']
+  },
+  provider: string | undefined
+): boolean {
+  return (
+    card.body.from?.kind !== 'agent' &&
+    card.targetSelection !== undefined &&
+    !isDefaultClientTarget({ origin: 'client', targetSelection: card.targetSelection }, provider)
   )
 }
 
@@ -58,4 +74,15 @@ export function targetSubmissionInput<T extends JournalSubmissionInput>(
     : switches
       ? { ...picked, options: undefined }
       : picked
+}
+
+/** The target fields a submission keeps from its input. */
+export function submissionPickFields(
+  input: Pick<JournalSubmissionInput, 'targetSelection' | 'defaultTarget' | 'personPick'>
+): Pick<JournalSubmissionInput, 'targetSelection' | 'defaultTarget' | 'personPick'> {
+  return {
+    ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
+    ...(input.defaultTarget ? { defaultTarget: true } : {}),
+    ...(input.personPick ? { personPick: true } : {})
+  }
 }
