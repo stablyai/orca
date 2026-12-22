@@ -71,6 +71,7 @@ export class GoogleSetupRunFile {
   private loading: Promise<void> | null = null
   private readFailed = false
   private readonly listeners = new Set<(run: GoogleSetupRun) => void>()
+  private readonly removals = new Set<string>()
   private readonly changed = new Set<string>()
   private readonly deliveries = new Set<Promise<void>>()
   private staleTempsSwept = false
@@ -99,6 +100,7 @@ export class GoogleSetupRunFile {
     if (!this.runs && !this.readFailed) {
       try {
         this.runs = FileSchema.parse(JSON.parse(this.readSync())).runs
+        this.pruneRemoved()
       } catch (error) {
         this.handleReadError(error)
       }
@@ -120,6 +122,7 @@ export class GoogleSetupRunFile {
       .then(
         (runs) => {
           this.runs ??= runs
+          this.pruneRemoved()
         },
         (error: unknown) => {
           this.handleReadError(error)
@@ -127,9 +130,41 @@ export class GoogleSetupRunFile {
             this.loading = null
             throw error
           }
+          this.removals.clear()
         }
       )
     return this.loading
+  }
+
+  // A deleted bot stays gone through write retries and the next successful read.
+  async forget(botId: string): Promise<void> {
+    this.removals.add(botId)
+    this.changed.delete(botId)
+    const pending = this.decisions.get(botId)
+    if (pending) {
+      pending.batch.rejected = true
+      this.decisions.delete(botId)
+    }
+    this.pruneRemoved()
+    await this.load()
+    await this.requireSaved(botId)
+  }
+
+  private pruneRemoved(): void {
+    if (!this.runs || !this.removals.size) {
+      return
+    }
+    let kept: Runs | undefined
+    for (const id of this.removals) {
+      if (this.runs[id]) {
+        kept ??= { ...this.runs }
+        delete kept[id]
+      }
+    }
+    this.removals.clear()
+    if (kept) {
+      this.save(kept)
+    }
   }
 
   /** The owner and the bot must never see a successful mutation that would vanish on restart. */
@@ -178,9 +213,6 @@ export class GoogleSetupRunFile {
       // Later actions on the same bot depend on every decision still being saved.
       const batch = this.decisions.get(options.decision)?.batch ?? {}
       this.decisions.set(options.decision, { batch })
-      if (!runs[options.decision]) {
-        this.changed.delete(options.decision)
-      }
     }
     if (options.notify) {
       this.changed.add(options.notify)
@@ -201,7 +233,9 @@ export class GoogleSetupRunFile {
   private async commit({ runs, decisions }: Snapshot): Promise<boolean> {
     if (runs !== this.durable && !(await this.write(runs))) {
       // Reservations can retry. A rejected decision must never silently land after its RPC failed.
-      const ids = [...decisions].filter(([, change]) => !change.saved).map(([id]) => id)
+      const ids = [...decisions]
+        .filter(([, change]) => !change.saved && !change.batch.rejected)
+        .map(([id]) => id)
       if (ids.length && this.durable) {
         const restored = { ...(this.pending ?? this.writer.pending?.runs ?? runs) }
         for (const id of ids) {
@@ -217,7 +251,10 @@ export class GoogleSetupRunFile {
             this.changed.delete(id)
           }
         }
-        const changed = Object.keys(restored).some((id) => restored[id] !== this.durable?.[id])
+        const idsLeft = Object.keys(restored)
+        const changed =
+          idsLeft.length !== Object.keys(this.durable).length ||
+          idsLeft.some((id) => restored[id] !== this.durable?.[id])
         this.pending = changed || this.decisions.size ? restored : this.durable
         this.runs = this.pending
         this.flush()
@@ -259,7 +296,7 @@ export class GoogleSetupRunFile {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         await mkdir(dir, { recursive: true })
-        await writeFileDurable(durableWriteTempPath(target), target, encodeRuns(runs))
+        await writeFileDurable(durableWriteTempPath(target), target, encodeRuns(runs), 0o600)
         break
       } catch (error) {
         if (attempt > 0 || process.platform !== 'win32' || !isPermissionError(error)) {

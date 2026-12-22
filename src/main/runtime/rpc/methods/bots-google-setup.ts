@@ -49,7 +49,8 @@ import {
   OwnerCardRefusedError,
   savedGoogleSetup,
   requireGoogleSetupRun,
-  requireCurrentAnswer
+  requireCurrentAnswer,
+  requireUnchangedRun
 } from './bots-google-setup-write-checks'
 
 /** The line the bot reads for an owner's card answer. */
@@ -239,16 +240,23 @@ export const GOOGLE_SETUP_METHODS = [
           return routed
         }
       }
+      const checked = googleSetupRuns().get(botId)
       const change = await checkGoogleSetupWrite(context, botId, actor, params)
-      const { prev, run } = await ownerCardOnRefusal(
+      whose(params, context)
+      if (actor === 'bot' && change.action !== 'start') {
+        requireUnchangedRun(botId, checked)
+      }
+      const run = await ownerCardOnRefusal(
         context.runtime,
         botId,
-        () => applied(botId, actor, change),
+        () => {
+          const { prev, run } = applied(botId, actor, change)
+          writeGoogleSetupCards(chatOf(context.runtime, botId), prev, run)
+          return savedGoogleSetup(run, botId)
+        },
         // Not the bot's own mistakes, such as a value no card has.
         (error) => error instanceof OwnerCardRefusedError
       )
-      writeGoogleSetupCards(chatOf(context.runtime, botId), prev, run)
-      await googleSetupRuns().requireSaved(botId)
       return withBlocker(context, botId, run)
     }
   }),
@@ -287,8 +295,9 @@ export const GOOGLE_SETUP_METHODS = [
       if (isAgentRpcCaller(context.caller)) {
         throw new InvalidArgumentError('Only your owner starts Google setup from Orca.')
       }
-      const { actor } = whose({ botId }, context)
+      whose({ botId }, context)
       await googleSetupRuns().load(botId)
+      const { actor } = whose({ botId }, context)
       const current = googleSetupRuns().get(botId)
       const home = callerSetupHome(context, botId)!
       joinRunningGoogleSetup(botId, home)

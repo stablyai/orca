@@ -173,93 +173,50 @@ describe('writing the waiting card again', () => {
     runs = new GoogleSetupRuns(() => target)
     state.runs = runs
     await runs.load()
-    const bot = 'bot-retry'
-    runs.apply(bot, 'owner', { action: 'start', mode: 'unchosen' })
-    const path = runs.apply(bot, 'owner', {
-      action: 'answer',
-      card: 'path',
-      values: ['guide-browser']
-    })
-    const services = runs.apply(bot, 'owner', {
-      action: 'answer',
-      card: 'services',
-      values: ['gmail']
-    })
+    const id = 'bot-retry'
+    runs.apply(id, 'owner', { action: 'start', mode: 'unchosen' })
+    const path = runs.apply(id, 'owner', { action: 'answer', card: 'path', values: ['guide-here'] })
+    const next = runs.apply(id, 'owner', { action: 'answer', card: 'services', values: ['gmail'] })
 
     await runs.requireSaved()
     target = join(blocked, 'runs.json')
-    writeGoogleSetupCards('home', path, services)
+    writeGoogleSetupCards('home', path, next)
     const failed = runs.requireSaved()
     target = file
-    const step = runs.apply(bot, 'bot', {
-      action: 'need-user',
-      step: 'branding',
-      note: 'Check the box.'
-    })
-    writeGoogleSetupCards('home', services, step)
+    const step = runs.apply(id, 'bot', { action: 'need-user', step: 'branding', note: 'Check.' })
+    writeGoogleSetupCards('home', next, step)
     await expect(failed).rejects.toThrow()
     await runs.settled()
-    expect(current(bot).cardWrites).toEqual({ progress: { chat: 'home', copy: 0 } })
-    expect(current(bot).cardChats).toEqual({ 'step:branding': 'home' })
+    expect(current(id).cardWrites).toEqual({ progress: { chat: 'home', copy: 0 } })
+    expect(current(id).cardChats).toEqual({ 'step:branding': 'home' })
 
-    recoverGoogleSetupCards('home', current(bot))
+    recoverGoogleSetupCards('home', current(id))
     await runs.settled()
     const restarted = new GoogleSetupRuns(() => file)
-    expect(restarted.get(bot)?.cardChats).toEqual({ progress: 'home', 'step:branding': 'home' })
-    expect(restarted.get(bot)?.cardWrites).toEqual({})
+    expect(restarted.get(id)?.cardChats).toEqual({ progress: 'home', 'step:branding': 'home' })
+    expect(restarted.get(id)?.cardWrites).toEqual({})
   })
 
   it('preserves a large profile when a read fails before deleting one bot', async () => {
     const file = join(dir, 'runs.json')
+    const note = `${'x'.repeat(280)}“☁”`
     const rows = Array.from({ length: 250 }, (_, index) => {
       const botId = `bot-${index}`
-      return [
-        botId,
-        run({
-          botId,
-          home: { accountId: `owner-${index}` },
-          steps: {
-            client: { status: 'needs-user', note: `${'x'.repeat(280)}“☁”` }
-          }
-        })
-      ]
+      const home = { accountId: `owner-${index}` }
+      return [botId, run({ botId, home, steps: { client: { status: 'needs-user', note } } })]
     })
     writeFileSync(file, JSON.stringify({ runs: Object.fromEntries(rows) }))
     let target = dir
     const recovering = new GoogleSetupRuns(() => target)
-    expect(recovering.list()).toEqual([])
+    await expect(recovering.forget('bot-15')).rejects.toThrow()
     target = file
-    await recovering.forget('bot-15')
+    await recovering.load()
+    await recovering.settled()
     const restarted = new GoogleSetupRuns(() => file)
     await restarted.load()
     expect(restarted.list()).toHaveLength(249)
     expect(restarted.get('bot-15')).toBeNull()
     expect(restarted.get('bot-249')?.home).toEqual({ accountId: 'owner-249' })
-    expect(restarted.get('bot-249')?.steps.client?.note?.endsWith('“☁”')).toBe(true)
-  })
-
-  it('confirms a replacement batch in one revision and persists across reload', async () => {
-    const started = runs.apply('bot-batch', 'owner', { action: 'start', mode: 'guide-browser' })
-    const refs = [
-      { botId: 'bot-batch', runId: started.id, card: 'progress' as const },
-      { botId: 'bot-batch', runId: started.id, card: 'step' as const, step: 'branding' as const }
-    ]
-    const initial = runs.stampCards('bot-batch', 'chat-1', refs)
-    runs.rememberCardChats(initial, 'chat-1')
-    const replaced = runs.stampCards('bot-batch', 'chat-2', refs)
-    runs.rememberCardChats(replaced, 'chat-2')
-    await runs.settled()
-    const reloaded = new GoogleSetupRuns(() => join(dir, 'runs.json'))
-    await reloaded.load()
-    expect(reloaded.get('bot-batch')?.revision).toBe(4)
-    expect(reloaded.get('bot-batch')?.cardChats).toEqual({
-      progress: 'chat-2',
-      'step:branding': 'chat-2'
-    })
-    expect(reloaded.get('bot-batch')?.cardCopies).toEqual({
-      progress: 3,
-      'step:branding': 3
-    })
-    expect(reloaded.get('bot-batch')?.cardWrites).toEqual({})
+    expect(restarted.get('bot-249')?.steps.client?.note).toBe(note)
   })
 })

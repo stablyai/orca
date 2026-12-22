@@ -96,16 +96,10 @@ export class GoogleSetupRuns {
     return this.file.settled()
   }
 
-  /** Drops a deleted bot's run. */
   async forget(botId: string): Promise<void> {
-    await this.load()
-    const runs = this.file.all()
-    if (botId in runs) {
-      const { [botId]: _gone, ...rest } = runs
-      this.file.save(rest, { decision: botId })
-    }
-    await this.requireSaved(botId)
-    if (botId in runs && !this.get(botId)) {
+    try {
+      await this.file.forget(botId)
+    } finally {
       this.forgetListeners.forEach((listener) => listener(botId))
     }
   }
@@ -123,8 +117,8 @@ export class GoogleSetupRuns {
     if (!run || refs.some((ref) => ref.runId !== run.id)) {
       return []
     }
-    const { next, cards, changed } = reserveGoogleSetupCards(run, chat, refs)
-    if (changed) {
+    const { next, cards } = reserveGoogleSetupCards(run, chat, refs)
+    if (next !== run) {
       // Only internal cardWrites / initial 0-copy entries changed; clients wait for delivery.
       this.file.save({ ...this.file.all(), [botId]: next })
     }

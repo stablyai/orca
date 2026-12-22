@@ -182,7 +182,8 @@ export async function refuseUnfinishedDone(run: GoogleSetupRun | null): Promise<
 }
 
 export async function savedGoogleSetup<T>(result: T, botId: string): Promise<T> {
-  await googleSetupRuns().requireSaved(botId)
+  // Await the bot's decision. An independent card retry cannot undo a saved choice.
+  await googleSetupRuns().load(botId)
   return result
 }
 

@@ -11,7 +11,7 @@ export function reserveGoogleSetupCards(
   run: GoogleSetupRun,
   chat: string,
   refs: GoogleSetupCardRef[]
-): { next: GoogleSetupRun; cards: GoogleSetupCardRef[]; changed: boolean } {
+): { next: GoogleSetupRun; cards: GoogleSetupCardRef[] } {
   const revision = run.revision + 1
   const cardCopies = { ...run.cardCopies }
   const cardWrites = { ...run.cardWrites }
@@ -21,21 +21,12 @@ export function reserveGoogleSetupCards(
     const pending = cardWrites[key]
     const copy =
       pending?.chat === chat ? pending.copy : (ref.copy ?? (key in cardCopies ? revision : 0))
-    if (pending?.chat !== chat || pending.copy !== copy) {
-      cardWrites[key] = { chat, copy }
-      changed = true
-    }
-    if (!(key in cardCopies)) {
-      cardCopies[key] = 0
-      changed = true
-    }
+    changed ||= pending?.chat !== chat || !(key in cardCopies)
+    cardWrites[key] = { chat, copy }
+    cardCopies[key] ??= 0
     return copy ? { ...ref, copy } : ref
   })
-  return {
-    next: changed ? { ...run, revision, cardCopies, cardWrites } : run,
-    cards,
-    changed
-  }
+  return { next: changed ? { ...run, revision, cardCopies, cardWrites } : run, cards }
 }
 
 export function confirmGoogleSetupCards(
@@ -66,16 +57,8 @@ export function confirmGoogleSetupCards(
   if (!changed) {
     return null
   }
-  return {
-    next: {
-      ...run,
-      cardWrites,
-      cardCopies,
-      cardChats,
-      revision: run.revision + (replaced ? 1 : 0)
-    },
-    replaced
-  }
+  const revision = run.revision + (replaced ? 1 : 0)
+  return { next: { ...run, cardWrites, cardCopies, cardChats, revision }, replaced }
 }
 
 export function isCardReservationCurrent(
