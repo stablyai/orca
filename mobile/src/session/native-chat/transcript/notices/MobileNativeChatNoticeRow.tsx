@@ -49,7 +49,8 @@ import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatBotCard } from '../bot-cards/mobile-native-chat-bot-cards'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
-import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatUsageLimitCard } from './MobileNativeChatUsageLimitStatus'
@@ -315,7 +316,7 @@ export function MobileNativeChatNoticeRow({
       }
       const textStyle = [
         styles.line,
-        scaledType(TEXT_SIZE, fontScale),
+        scaledType(chatReadingSize().body, fontScale),
         look.tone && { color: toneColor(colors, muted ? 'notice' : look.tone) }
       ]
       const continuation = names.continuation

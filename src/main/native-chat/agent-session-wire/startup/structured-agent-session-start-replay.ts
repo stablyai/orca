@@ -1,3 +1,5 @@
+import { replayAccountIdentityCurrent } from './structured-agent-session-replay-identity'
+import { pinSendReplayAccount, sendReplayAccount } from './structured-agent-session-send-account'
 // A verdict an adapter allows to run again only once: a send's start spends its allowance at most
 // once, and every start that does not replay it ends with the verdict's own words.
 
@@ -34,21 +36,27 @@ type PendingReplay = {
  *  verdict's own words, as a final answer. Each decision and the replay's outcome are logged by
  *  closed name only: never the account, its folder, a credential or the agent's text. */
 export function structuredAgentSessionStartReplay(
-  context: Pick<StructuredAgentSessionAttachContext, 'deps'>,
+  context: StructuredAgentSessionAttachContext,
   sessionId: string,
   startedFor: string | undefined,
   start: { signal: AbortSignal; pastCeiling: () => boolean; remainingMs: () => number }
 ) {
+  const accountFence = () => {
+    const journal = context.sessions.get(sessionId)?.journal
+    return journal && startedFor ? sendReplayAccount(journal, startedFor) : undefined
+  }
   const spent = new Set<AgentSessionStartReplayKey>()
   let pending: PendingReplay | undefined
   const log = (
     replay: AgentSessionStartReplayKey,
-    fields: { decision: StructuredAgentSessionReplayRefusal | 'replay' } | { outcome: string }
+    fields: { decision: StructuredAgentSessionReplayRefusal | 'replay' } | { outcome: string },
+    noSpawnReason = pending?.answer.replayReason
   ): void =>
     context.deps.logger.warn('a start answered that it may run once more', {
       scope: 'start-replay',
       sessionId,
       replay,
+      ...(noSpawnReason ? { noSpawnReason } : {}),
       ...fields
     })
   /** The start ends with the verdict it would have replayed, as a final answer: its key is spent,
@@ -58,7 +66,7 @@ export function structuredAgentSessionStartReplay(
     key: AgentSessionStartReplayKey,
     why: StructuredAgentSessionReplayRefusal
   ): FailedStart => {
-    log(key, { decision: why })
+    log(key, { decision: why }, result.replayReason)
     pending = undefined
     const { replayOnce: _spent, ...answer } = result
     return { ...answer, retry: false }
@@ -81,13 +89,13 @@ export function structuredAgentSessionStartReplay(
       }
       if (typeof result === 'object' && !result.ok && result.replayOnce !== undefined) {
         if (!result.retry && !result.aborted && !result.expired) {
-          log(result.replayOnce, { decision: 'exitUnproven' })
+          log(result.replayOnce, { decision: 'exitUnproven' }, result.replayReason)
         }
       }
       return result
     },
     /** The account home the pending replay's launch must resolve to, when its answer told one. */
-    accountFence: (): AgentSessionAccountHome | undefined => pending?.launched,
+    accountFence: (): AgentSessionAccountHome | undefined => accountFence() ?? pending?.launched,
     /** A replay whose launch resolved to another account ends with the answer it was replaying. */
     fenced(result: StructuredAgentSessionResumeOutcome): StructuredAgentSessionResumeOutcome {
       return pending !== undefined && !result.ok && result.accountFenced
@@ -98,11 +106,11 @@ export function structuredAgentSessionStartReplay(
     refuse: (result: FailedStart, why: 'pastCeiling'): FailedStart | undefined =>
       pending !== undefined ? refuse(result, pending.key, why) : undefined,
     /** Spends the allowance and returns nothing when the start may replay; else how it ends. */
-    admission(
+    async admission(
       result: FailedStart,
       number: number,
       children: readonly StructuredAgentSessionStartFlightChild[]
-    ): FailedStart | undefined {
+    ): Promise<FailedStart | undefined> {
       const key = result.replayOnce
       if (key === undefined) {
         return { ...result, retry: false }
@@ -110,7 +118,7 @@ export function structuredAgentSessionStartReplay(
       const why: StructuredAgentSessionReplayRefusal | undefined =
         startedFor === undefined
           ? 'notSendStart'
-          : spent.has(key)
+          : spent.has(key) || (key === 'codex-relay-no-spawn' && accountFence())
             ? 'spent'
             : number === 4
               ? 'lastAttempt'
@@ -121,7 +129,27 @@ export function structuredAgentSessionStartReplay(
         return refuse(result, key, why)
       }
       spent.add(key)
-      const launched = children.find((child) => child.generation === result.startKey)?.accountHome
+      let launched =
+        result.replayAccount ??
+        children.find((child) => child.generation === result.startKey)?.accountHome
+      if (key === 'codex-relay-no-spawn') {
+        const session = context.sessions.get(sessionId)
+        if (!launched || !session) {
+          return refuse(result, key, 'accountChanged')
+        }
+        const identity = await withinBudget(
+          replayAccountIdentityCurrent(launched, true),
+          start.remainingMs,
+          start.signal
+        )
+        if (identity === 'outOfBudget') {
+          return refuse(result, key, 'pastCeiling')
+        }
+        if (!identity.value || context.sessions.get(sessionId) !== session) {
+          return refuse(result, key, 'accountChanged')
+        }
+        launched = pinSendReplayAccount(context, sessionId, startedFor!, launched)
+      }
       pending = { key, answer: result, ...(launched ? { launched } : {}) }
       log(key, { decision: 'replay' })
       return undefined
@@ -132,13 +160,29 @@ export function structuredAgentSessionStartReplay(
      *  Unreadable account evidence is no answer, so it never refuses a replay on its own; the
      *  launch itself is fenced to that account (`accountFence`). */
     async confirm(result: FailedStart): Promise<FailedStart | undefined> {
-      if (pending === undefined) {
+      const pinned = accountFence()
+      const replay =
+        pending ?? (pinned ? { key: 'codex-relay-no-spawn' as const, launched: pinned } : undefined)
+      if (replay === undefined) {
         return undefined
       }
       if (start.pastCeiling()) {
-        return refuse(result, pending.key, 'pastCeiling')
+        return refuse(result, replay.key, 'pastCeiling')
       }
-      const { launched } = pending
+      const { launched } = replay
+      if (launched) {
+        const identity = await withinBudget(
+          replayAccountIdentityCurrent(launched),
+          start.remainingMs,
+          start.signal
+        )
+        if (identity === 'outOfBudget') {
+          return refuse(result, replay.key, 'pastCeiling')
+        }
+        if (!identity.value) {
+          return refuse(result, replay.key, 'accountChanged')
+        }
+      }
       const record = context.deps.store.getRecord(sessionId)
       const read = context.deps.launchAccountHome
       if (!launched || !record || !read) {
@@ -150,11 +194,20 @@ export function structuredAgentSessionStartReplay(
         start.signal
       )
       if (current === 'outOfBudget') {
-        return refuse(result, pending.key, 'pastCeiling')
+        return refuse(result, replay.key, 'pastCeiling')
       }
-      return current.value !== null && !agentSessionAccountHomesEqual(current.value, launched)
-        ? refuse(result, pending.key, 'accountChanged')
-        : undefined
+      if (current.value !== null && !agentSessionAccountHomesEqual(current.value, launched)) {
+        return refuse(result, replay.key, 'accountChanged')
+      }
+      const stillCurrent = await withinBudget(
+        replayAccountIdentityCurrent(launched),
+        start.remainingMs,
+        start.signal
+      )
+      if (stillCurrent === 'outOfBudget') {
+        return refuse(result, replay.key, 'pastCeiling')
+      }
+      return !stillCurrent.value ? refuse(result, replay.key, 'accountChanged') : undefined
     }
   }
 }
