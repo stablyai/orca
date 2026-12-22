@@ -1,4 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  getAppEnvironment,
+  hasAppEnvironment,
+  setAppEnvironment,
+  type AppEnvironment
+} from '../../../../shared/app-lifecycle/app-environment'
 import { disposeCodexServerRequest } from './codex-server-request-disposition'
 import {
   CODEX_COMMAND_APPROVAL_METHOD,
@@ -17,6 +23,35 @@ import { codexStartFailure } from '../../app-server/codex-startup-outcome'
 import { withProviderRequestTimeout } from '../../../provider-process/provider-request-timeout'
 
 const ids = { threadId: 'thread-1', turnId: 'turn-1', itemId: 'item-1' }
+const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
+
+function withLauncher<T>(launcher: string, run: () => T): T {
+  const hadPreviousEnv = hasAppEnvironment()
+  const previousEnv = hadPreviousEnv ? getAppEnvironment() : null
+  const base: AppEnvironment = {
+    getPath: (name) =>
+      name === 'userData'
+        ? `/tmp/orca-user-data-${encodeURIComponent(launcher)}`
+        : '/tmp/orca-user-data',
+    getAppPath: () => '/tmp/orca-app',
+    getVersion: () => '0.0.0-test',
+    isPackaged: () => true,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => [],
+    getCliLauncherPath: () => launcher
+  }
+  setAppEnvironment(base)
+  try {
+    return run()
+  } finally {
+    if (hadPreviousEnv && previousEnv) {
+      setAppEnvironment(previousEnv)
+    } else {
+      Reflect.deleteProperty(globalThis, APP_ENV_SLOT)
+    }
+  }
+}
 
 function answer(
   method: string,
@@ -47,6 +82,19 @@ describe('a read-only Codex session', () => {
     })
     expect(disposition).toEqual({ kind: 'responded', method: CODEX_COMMAND_APPROVAL_METHOD })
     expect(connection.respond).toHaveBeenCalledWith(7, { decision: 'accept' })
+  })
+
+  it('accepts the plain launcher path only when it is this app launcher', () => {
+    withLauncher('/Applications/OrcaCLI/bin/orca', () => {
+      const accepted = answer(CODEX_COMMAND_APPROVAL_METHOD, {
+        command: `/bin/zsh -lc '/Applications/OrcaCLI/bin/orca slack read slack:T1:C1'`
+      })
+      expect(accepted.connection.respond).toHaveBeenCalledWith(7, { decision: 'accept' })
+      const other = answer(CODEX_COMMAND_APPROVAL_METHOD, {
+        command: `/bin/zsh -lc '/work/repo/tools/orca slack read slack:T1:C1'`
+      })
+      expect(other.connection.respond).toHaveBeenCalledWith(7, { decision: 'decline' })
+    })
   })
 
   it("refuses a tidy-up even a look's allowed read", () => {

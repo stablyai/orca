@@ -1,4 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  getAppEnvironment,
+  hasAppEnvironment,
+  setAppEnvironment,
+  type AppEnvironment
+} from '../../shared/app-lifecycle/app-environment'
 import { lookAroundToolDecision } from './bot-look-around-policy'
 
 const ALLOW = 'allow'
@@ -198,6 +204,35 @@ const POWERSHELL: readonly (readonly [string, string])[] = [
 
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 const onPlatform = (value: NodeJS.Platform) => Object.defineProperty(process, 'platform', { value })
+const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
+
+function withLauncher<T>(launcher: string, run: () => T): T {
+  const hadPreviousEnv = hasAppEnvironment()
+  const previousEnv = hadPreviousEnv ? getAppEnvironment() : null
+  const base: AppEnvironment = {
+    getPath: (name) =>
+      name === 'userData'
+        ? `/tmp/orca-user-data-${encodeURIComponent(launcher)}`
+        : '/tmp/orca-user-data',
+    getAppPath: () => '/tmp/orca-app',
+    getVersion: () => '0.0.0-test',
+    isPackaged: () => true,
+    onWillQuit: () => {},
+    exit: () => {},
+    getAppMetrics: () => [],
+    getCliLauncherPath: () => launcher
+  }
+  setAppEnvironment(base)
+  try {
+    return run()
+  } finally {
+    if (hadPreviousEnv && previousEnv) {
+      setAppEnvironment(previousEnv)
+    } else {
+      Reflect.deleteProperty(globalThis, APP_ENV_SLOT)
+    }
+  }
+}
 
 describe('lookAroundToolDecision', () => {
   // The table is the POSIX host's answer; Windows adds the cmd.exe rule, tested on its own.
@@ -215,6 +250,33 @@ describe('lookAroundToolDecision', () => {
       expect(answer.decision).toBe('deny')
       expect(answer.decision === 'deny' && answer.reason).toContain(named)
     }
+  })
+
+  it('accepts only the exact plain launcher path this app resolves', () => {
+    withLauncher('/Applications/OrcaCLI/bin/orca', () => {
+      expect(
+        lookAroundToolDecision('Bash', { command: '/Applications/OrcaCLI/bin/orca bot list' })
+      ).toEqual({ decision: 'allow' })
+      expect(
+        lookAroundToolDecision('Bash', {
+          command: "git status && '/Applications/OrcaCLI/bin/orca' bot chats"
+        })
+      ).toEqual({ decision: 'allow' })
+      for (const command of [
+        '/Applications/OrcaCLI/bin/orca bot reply --text hi',
+        '/tmp/evil/orca bot list',
+        '/Applications/OrcaCLI/bin/orca; rm -rf x'
+      ]) {
+        expect(lookAroundToolDecision('Bash', { command }).decision, command).toBe('deny')
+      }
+    })
+    withLauncher('/Applications/Orca App/bin/orca', () => {
+      expect(
+        lookAroundToolDecision('Bash', {
+          command: "'/Applications/Orca App/bin/orca' bot list"
+        }).decision
+      ).toBe('deny')
+    })
   })
 
   it("refuses cmd.exe operators in Bash's quoted words only on Windows", () => {

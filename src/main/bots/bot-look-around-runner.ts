@@ -249,10 +249,8 @@ export class BotLookAroundRunner {
 
   private async runRegistered(bot: Bot, sessionId: string, slot?: number): Promise<boolean> {
     const startedAt = this.deps.now()
-    const text = lookAroundPrompt({
-      focus: botLookAround(bot).focus,
-      history: lookHistory(this.deps.store.get(bot.id), startedAt)
-    })
+    const history = lookHistory(this.deps.store.get(bot.id), startedAt)
+    const text = lookAroundPrompt({ focus: botLookAround(bot).focus, history, agent: bot.agent })
     // Recorded before the session exists, so its launch already knows it only reads.
     let before: BotLookState | undefined
     this.change(bot.id, (state) => beginRun((before = state), sessionId, startedAt))

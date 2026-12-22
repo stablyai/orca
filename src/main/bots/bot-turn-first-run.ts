@@ -4,7 +4,11 @@ import type { AgentJournalMessageItem } from '../../shared/agent-session/journal
 import { isStarterSoul } from '../../shared/bot-soul'
 import { isProposalSoul } from '../../shared/bots/bot-proposal'
 import type { BotHomeFilesystem } from './bot-home'
-import { BOT_APPEND_FIRST_RUN_RULES, BOT_FIRST_RUN_RULES } from './bot-preamble'
+import {
+  BOT_APPEND_FIRST_RUN_RULES,
+  BOT_FIRST_RUN_RULES,
+  botFirstRunRulesForCli
+} from './bot-first-run-rules'
 import type { BotFirstRun } from './bot-turn-context-types'
 import type { BotTurnGiven } from './bot-turn-given'
 
@@ -27,7 +31,7 @@ export async function botTurnFirstRunRules(
   fs: Partial<Pick<BotHomeFilesystem, 'fileMissing'>>,
   firstRun: Pick<BotFirstRun, 'active'>,
   sessionId: string,
-  entry: Pick<BotTurnGiven, 'botId' | 'folder'>,
+  entry: Pick<BotTurnGiven, 'botId' | 'folder' | 'orcaRules'>,
   soul: string | null
 ): Promise<string | null> {
   if (!firstRun.active(entry.botId, sessionId)) {
@@ -37,5 +41,10 @@ export async function botTurnFirstRunRules(
     soul === null
       ? (await fs.fileMissing?.(join(entry.folder, 'SOUL.md'))) === true
       : isStarterSoul(soul) || isProposalSoul(soul)
-  return writable ? BOT_FIRST_RUN_RULES : BOT_APPEND_FIRST_RUN_RULES
+  const cliCommand = entry.orcaRules.cliCommand
+  if (!cliCommand) {
+    return writable ? BOT_FIRST_RUN_RULES : BOT_APPEND_FIRST_RUN_RULES
+  }
+  const rules = botFirstRunRulesForCli(cliCommand)
+  return writable ? rules.writable : rules.append
 }

@@ -30,11 +30,10 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { BOT_SHELL_QUOTING, type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import { botBackgroundCompletionStartsTurn } from './bot-background-completion-wakeup'
 import { teamSharingOn } from './team-share/team-sharing-switch'
-import { ORCA_CLI_SHELL_LAUNCHER } from '../../shared/cli/orca-cli-display-command'
 import { windowsSandboxCliEscalationRule } from '../../shared/cli/windows-sandbox-cli-escalation'
+import { botOrcaCliCommand, DEFAULT_BOT_ORCA_CLI } from './bot-orca-cli-command'
 
-// Windows shells don't expand the launcher's form.
-export const BOT_ORCA_CLI = process.platform === 'win32' ? 'orca' : ORCA_CLI_SHELL_LAUNCHER
+export const BOT_ORCA_CLI = DEFAULT_BOT_ORCA_CLI
 
 // Bounded to the notes: a checkout left under memory/ made a recursive grep crawl for an hour.
 // Windows resolves `find` to find.exe, so grep prunes there instead.
@@ -43,10 +42,14 @@ const BOT_MEMORY_SEARCH =
     ? "grep -riE --include='*.md' --exclude-dir=.git --exclude-dir=node_modules 'word1|word2' memory/"
     : "find memory -maxdepth 2 -name '*.md' -exec grep -iHE 'word1|word2' {} +"
 
-const BOT_CLI_ALIAS =
-  process.platform === 'win32'
+function botCliAlias(agent: BotAgent, cli: string): string {
+  if (agent === 'codex') {
+    return cli === 'orca' ? '' : `Run Orca CLI commands as \`${cli}\` (written \`orca\` below).`
+  }
+  return process.platform === 'win32'
     ? ''
     : `Run Orca CLI commands as \`${BOT_ORCA_CLI}\` (written \`orca\` below).`
+}
 
 const botDelegation = (agent: BotAgent): string =>
   `**Delegate code work to workers:** You are a coordinator: hand repo code work (bugs, file reads, builds/tests, scripts) to a worker unless \`SOUL.md\` says otherwise; vague bugs get an investigating worker, not questions. Check \`orca repo list\`, \`orca worktree ps\`, and \`orca bot work list\` (workers/PR links); without reading repo files (\`ls\`/\`git log\` included), continue a worker you started on that work (live, finished, or closed) via \`orca orchestration send --to dispatch:<id> --subject '<title>' --body '...'\` (reopens saved chat; default/\`handoff\`, no \`--on\`), or start one (\`orca orchestration worker-start --worktree new-child --repo <project> --agent ${agent} --spec '...'\`, or \`--worktree <selector>\` omitting \`--repo\` for an existing workspace/PR with no worker to continue or named by owner/\`SOUL.md\`; \`--on <server>\` on a paired server; never touch unrelated active workspaces; \`orca skills get orchestration\`). Unrelated work, blind reviews, or fresh starts get a new worker. Ask one short question only if project is unclear (\`orca bot list\` first). Reply in one line with what you started/sent, then end your turn. Do yourself: questions, quick service lookups/edits (\`orca\`, \`gh\`, \`linear\`, \`slack\`), your notes/skills, and small, clear local file edits or renames in a folder the user names (no repo lookup or worker message needed unless a live worker edits those files).`
@@ -92,11 +95,12 @@ const botCoreRules = (
   agent: BotAgent,
   sharing: boolean,
   slackQuestionCards: boolean,
-  hasWakeConnection: boolean
+  hasWakeConnection: boolean,
+  cli: string
 ): string[] => [
   // A bot's home is on this computer, so its agent's shell is native Windows here.
   ...(process.platform === 'win32'
-    ? [`- ${windowsSandboxCliEscalationRule(BOT_ORCA_CLI, `\`${BOT_ORCA_CLI} bot reply\``)}`]
+    ? [`- ${windowsSandboxCliEscalationRule(cli, `\`${cli} bot reply\``)}`]
     : []),
   `- Re-run commands for current state (listings/MEMORY.md go stale). Single-quote flag values even if help shows double quotes (double quotes run \`$(...)\`/\`\\\`...\\\`\`; in single quotes, ${BOT_SHELL_QUOTING}). Use \`--text-file\`/\`--body-file\` for multiline text (never heredocs).`,
   ...(hasWakeConnection
@@ -135,32 +139,11 @@ const BOT_GUIDES = [
   '- `google-setup` · `composio` · `bot-import` · `orca skills get orchestration` — Google setup (if `--offer google` says no app/asked), Composio, bot import, multi-worker.'
 ]
 
-const WRITE_SOUL_RULE =
-  '- Then write SOUL.md from what you know: read it first and add to it, never replace it; only a "Describe ... here" placeholder line goes. It should open with what you are for in one sentence, then "## How I work" with where you look and where you report; when either is already there, add to it rather than writing it again. Keep any "## Never" section as it is. Tell your owner in one line what you saved and that they can change it by telling you.'
-const APPEND_SOUL_RULE =
-  '- SOUL.md is your owner\'s: keep everything already in it as it is, except that a "Describe ... here" placeholder line may be replaced with one sentence saying what you are for. If it has no "## How I work" section, append one at its end with where you look and where you report, and tell your owner in one line what you added and that they can change it by telling you.'
-
-// Until the owner's first turn in a new bot's Chat is handled: greet and ask, then one small real result.
-// Sent with each turn rather than at launch, so they stop the moment first run ends. Placeholder copy,
-// pending sign-off.
-const firstRunText = (soulRule: string): string =>
-  [
-    "[Orca: you are in your first run until your owner's first message here is handled. These rules are for this turn; once first run ends Orca stops sending them, and they no longer apply.]",
-    `## First run\n\n${[
-      "- You are new. When Orca tells you that you were just created, run no commands and read nothing. Reply with one short sentence: a greeting that ends with the first question, e.g. 'Hi! What should I start on?' (use your own words for your job). Don't restate your name, your purpose, or who set you up; the chat already shows them. Nothing else: no list of what you can do, no ideas, no choices.",
-      "- When Orca's first message says your owner made you to take over a bot from another app, that import is your setup: follow it instead of greeting.",
-      "- When Orca's first message says your owner just handed you a workspace, that hand-over is your setup: follow it instead of greeting.",
-      "- When your owner answers, work from what they said. If you can't tell where to look (which project, channel or team), ask that one question. Otherwise look only at what the answer needs, do one small real piece of the work now, and show the result in a few lines.",
-      `- Offer only what the work needs, one at a time: when it needs Slack, Linear, GitHub or Google and \`${BOT_ORCA_CLI} bot connectors\` shows it isn't connected, run \`${BOT_ORCA_CLI} bot connectors --offer <service>\`; when the work should repeat, ask once in one line, and on yes create the automation. When Orca's first message names workspaces your owner made you for, offer to take them over now, in one line.`,
-      soulRule,
-      "- Don't ask how to check in or what is off-limits, and don't give a tour. Explain a feature when it comes up."
-    ].join('\n')}`
-  ].join('\n\n')
-
-/** What a new bot's Chat turn carries while first run lasts when it may write SOUL.md. */
-export const BOT_FIRST_RUN_RULES = firstRunText(WRITE_SOUL_RULE)
-/** The same, when SOUL.md may be its owner's: the bot keeps what is in it and only adds to it. */
-export const BOT_APPEND_FIRST_RUN_RULES = firstRunText(APPEND_SOUL_RULE)
+export {
+  BOT_APPEND_FIRST_RUN_RULES,
+  BOT_FIRST_RUN_RULES,
+  botFirstRunRulesForCli
+} from './bot-first-run-rules'
 
 /** Keeps the first `cap` lines and says how many were left out. */
 export function capBotMemoryIndex(text: string, cap = BOT_MEMORY_INDEX_LINE_CAP): string {
@@ -196,8 +179,10 @@ export function buildBotPreamble(
     memory: string | null
     /** Connected chat apps for this bot; rendered outside the shared rules cache. */
     chatApps?: readonly ChatAppSource[]
+    /** The session's Orca CLI command when it differs from the shared default. */
+    cliCommand?: string
   },
-  block = botRulesBlock(input.agent, null, input.chatApps)
+  block = botRulesBlock(input.agent, null, input.chatApps, input.cliCommand)
 ): string {
   const soul = input.soul?.trim() ?? ''
   return [
@@ -218,60 +203,58 @@ type BotRulesSections = Readonly<{
 }>
 
 // Shared build-owned rules only: never key or store per-bot chat app lists here.
-const botRulesByKey = new Map<`${BotAgent}:${0 | 1}:${0 | 1}:${0 | 1}`, BotRulesSections>()
+const botRulesByKey = new Map<string, BotRulesSections>()
 
 function cachedBotRulesSections(
   agent: BotAgent,
   bot: BotRulesOwner | null,
-  hasWakeConnection: boolean
+  hasWakeConnection: boolean,
+  cli: string
 ): BotRulesSections {
   const sharing = teamSharingOn()
   const slackQuestionCards =
     botItemSlackQuestionCardsEnabled() &&
     bot !== null &&
     botSlackApps({ slack: bot.slack ?? null, slackApps: bot.slackApps }).length > 0
-  const key: `${BotAgent}:${0 | 1}:${0 | 1}:${0 | 1}` = `${agent}:${sharing ? 1 : 0}:${slackQuestionCards ? 1 : 0}:${hasWakeConnection ? 1 : 0}`
+  const key = `${agent}:${sharing ? 1 : 0}:${slackQuestionCards ? 1 : 0}:${hasWakeConnection ? 1 : 0}:${cli}`
   const cached = botRulesByKey.get(key)
   if (cached) {
     return cached
   }
   const delegation = botDelegation(agent)
   const identity = `## Who you act as\n\n${whoYouActAs(hasWakeConnection).join('\n')}`
-  const rules = `## Core rules\n\n${botCoreRules(agent, sharing, slackQuestionCards, hasWakeConnection).join('\n')}`
+  const rules = `## Core rules\n\n${botCoreRules(agent, sharing, slackQuestionCards, hasWakeConnection, cli).join('\n')}`
   const guides = `## On-demand guides\n\n${BOT_GUIDES.join('\n')}`
-  const block = [
-    ...(BOT_CLI_ALIAS ? [BOT_CLI_ALIAS] : []),
-    delegation,
-    identity,
-    rules,
-    guides
-  ].join('\n\n')
+  const alias = botCliAlias(agent, cli)
+  const block = [...(alias ? [alias] : []), delegation, identity, rules, guides].join('\n\n')
   const sections = Object.freeze({ delegation, identity, rules, guides, block })
   botRulesByKey.set(key, sections)
   return sections
 }
 
-/** Share the build-owned text across sessions on the same provider, sharing, Slack-card, and wake-connection mode. */
+/** Share the build-owned text across sessions on the same provider, sharing, Slack-card, wake-connection mode and CLI. */
 export function botRulesSections(
   agent: BotAgent,
-  bot: BotRulesOwner | null = null
+  bot: BotRulesOwner | null = null,
+  cliCommand: string = BOT_ORCA_CLI
 ): BotRulesSections {
-  return cachedBotRulesSections(agent, bot, bot === null || botHasWakeConnection(bot))
+  return cachedBotRulesSections(agent, bot, bot === null || botHasWakeConnection(bot), cliCommand)
 }
 
 /** The Orca instructions a running chat holds, as one block: what the update sends and its key hashes. */
 export function botRulesBlock(
   agent: BotAgent,
   bot: BotRulesOwner | null = null,
-  chatApps?: readonly ChatAppSource[]
+  chatApps?: readonly ChatAppSource[],
+  cliCommand: string = BOT_ORCA_CLI
 ): string {
   const hasWakeConnection =
     bot === null || botHasWakeConnection(bot) || (chatApps !== undefined && chatApps.length > 0)
   return renderBotBlockWithChatApps(
-    cachedBotRulesSections(agent, bot, hasWakeConnection),
+    cachedBotRulesSections(agent, bot, hasWakeConnection, cliCommand),
     chatApps,
     {
-      cliAlias: BOT_CLI_ALIAS,
+      cliAlias: botCliAlias(agent, cliCommand),
       hasWakeConnection,
       wokenLine: WHO_YOU_ACT_AS_WOKEN,
       workLine: WHO_YOU_ACT_AS_WORK,
@@ -301,10 +284,11 @@ export async function readBotPreamble(
   fs: Pick<BotHomeFilesystem, 'readText'>,
   bot: BotRulesOwner & Pick<Bot, 'agent'> & { chatApps?: readonly ChatAppSource[] },
   folder: string,
-  onRead?: (files: BotHomeFiles, block: string) => void
+  onRead?: (files: BotHomeFiles, block: string) => void,
+  cliCommand?: string
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
-  const block = botRulesBlock(bot.agent, bot, bot.chatApps)
+  const block = botRulesBlock(bot.agent, bot, bot.chatApps, cliCommand)
   onRead?.(files, block)
   return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files }, block)
 }
@@ -322,10 +306,14 @@ export async function botSessionPreamble<
     provider?: string
     /** Connected iMessage bot id on this host, if paired. */
     imessageBotId?: string | null
+    /** Where the session runs; a host path is only known when it runs locally. */
+    location?: { executionHostId?: string; wslDistro?: string | null }
+    /** The session's Orca CLI command when it differs from the shared default. */
+    cliCommand?: string
   },
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
   /** `agent` is the one the preamble was rendered for. */
-  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent, block: string) => void
+  onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent, block: string, cliCommand: string) => void
 ): Promise<string | null> {
   const bot = bots.find(
     (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === session.workspaceId
@@ -334,8 +322,13 @@ export async function botSessionPreamble<
     return null
   }
   const agent = botSessionAgent(bot.agent, session.provider)
+  const cliCommand = session.cliCommand ?? botOrcaCliCommand(agent, session.location)
   const chatApps = botConnectedChatApps(bot, { imessageBotId: session.imessageBotId })
-  return readBotPreamble(fs, { ...bot, agent, chatApps }, session.launchDirectory, (files, block) =>
-    onRead?.(bot, files, agent, block)
+  return readBotPreamble(
+    fs,
+    { ...bot, agent, chatApps },
+    session.launchDirectory,
+    (files, block) => onRead?.(bot, files, agent, block, cliCommand),
+    cliCommand
   )
 }

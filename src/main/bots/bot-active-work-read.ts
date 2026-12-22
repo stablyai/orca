@@ -9,10 +9,9 @@ import {
 import { botItemStaleDays } from '../../shared/bots/bot-item-groups'
 import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { BotAgent } from '../../shared/bot-types'
-import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from './bot-active-work'
-import type { BotItemRecord } from './bot-items-schema'
+import type { BotActiveWorkListed, BotActiveWorkReads } from './bot-active-work-read-types'
 import { type BotItemAccess, botItemListScope } from './bot-item-access'
 
 const FRESH_MS = 15_000
@@ -26,29 +25,7 @@ const PLANNED_SCAN_PAGES = 4
 /** Needs you items are read whole, a page at a time, so the oldest ask is never the one cut. */
 const PAGE = 100
 
-type Listed = Pick<BotItemRecord, 'number' | 'lastActivityAt'> &
-  Partial<Pick<BotItemRecord, 'snoozedUntil'>>
-type Shown = Parameters<typeof botActiveWorkSection>[0][number]
-
-export type BotActiveWorkItemOptions = {
-  order?: 'desc' | 'asc'
-  activeAtMost?: number
-  skipCounts?: boolean
-}
-
-export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
-  items: (
-    status: 'needs_you' | 'working' | 'waiting' | 'planned',
-    limit: number,
-    cursor?: { at: number; number: number },
-    options?: BotActiveWorkItemOptions
-  ) => Promise<{ items: R[]; counts: Partial<Record<BotItem['status'], number>> }>
-  views: (items: readonly R[]) => Promise<Shown[]>
-  workers: () => Promise<BotWorkerSummary[]>
-  staleDays?: number | null
-  /** The agent of the turn the section is for, which quotes its titles its own way. */
-  agent?: BotAgent
-}
+type Listed = BotActiveWorkListed
 
 type PlannedCursor = { at: number; number: number }
 type Cached = {
@@ -254,7 +231,8 @@ export function createBotActiveWorkReader() {
         unreadPlanned: Math.max(0, plannedTotal - shownStalePlanned.length),
         now: startedAt,
         staleDays,
-        agent: reads.agent
+        agent: reads.agent,
+        cliCommand: reads.cliCommand
       })
     })()
     inFlight.set(key, section)
@@ -301,28 +279,33 @@ export function readBotActiveWork(
   runtime: OrcaRuntimeService,
   botId: string,
   scope: BotActiveWorkScope,
-  agent?: BotAgent
+  agent?: BotAgent,
+  cliCommand?: string
 ): Promise<BotActiveWorkSection> {
   const reader = readers.get(runtime) ?? createBotActiveWorkReader()
   readers.set(runtime, reader)
   const people = botItemListScope(scope.items)
   const bot = runtime.bots?.list().find((entry) => entry.id === botId)
   const staleDays = botItemStaleDays(bot?.itemsStale)
-  return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${agent ?? ''}`, {
-    items: (status, limit, cursor, options) =>
-      runtime.botItems.store().list({
-        botId,
-        statuses: [status],
-        ...people,
-        limit,
-        ...(cursor ? { cursor } : {}),
-        ...(options?.order ? { order: options.order } : {}),
-        ...(options?.activeAtMost !== undefined ? { activeAtMost: options.activeAtMost } : {}),
-        ...(options?.skipCounts ? { skipCounts: true } : {})
-      }),
-    views: (items) => runtime.botItems.views(items),
-    workers: async () => (scope.workers ? runtime.botWork.listActive(botId) : []),
-    staleDays,
-    agent
-  })
+  return reader(
+    `${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${agent ?? ''}\n${cliCommand ?? ''}`,
+    {
+      items: (status, limit, cursor, options) =>
+        runtime.botItems.store().list({
+          botId,
+          statuses: [status],
+          ...people,
+          limit,
+          ...(cursor ? { cursor } : {}),
+          ...(options?.order ? { order: options.order } : {}),
+          ...(options?.activeAtMost !== undefined ? { activeAtMost: options.activeAtMost } : {}),
+          ...(options?.skipCounts ? { skipCounts: true } : {})
+        }),
+      views: (items) => runtime.botItems.views(items),
+      workers: async () => (scope.workers ? runtime.botWork.listActive(botId) : []),
+      staleDays,
+      agent,
+      cliCommand
+    }
+  )
 }
