@@ -5,7 +5,10 @@ import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-co
 import { isAsyncQuestionPrompt } from './external-conversation-chat-prompts'
 import type { ConversationEvent } from './external-conversation-events'
 
-export type PromptCardRetirement = { kind: 'answered'; answeredWith?: string } | { kind: 'closed' }
+export type PromptCardRetirement =
+  | { kind: 'answered'; answeredWith?: string }
+  | { kind: 'answered_here' }
+  | { kind: 'closed' }
 
 export type PromptCardOps<C> = {
   /** Null when shown without buttons; rejects when nothing was shown. */
@@ -24,11 +27,26 @@ type Slot<C> = {
   retired: PromptCardRetirement | null
 }
 
+const MAX_SETTLED_CARDS = 500
+
 export class ConnectorPromptCards<C> {
   private readonly slots = new Map<string, Slot<C>>()
   private readonly latestTurnAt = new Map<string, number>()
+  private readonly settled = new Set<string>()
 
   constructor(private readonly cardKey: (card: C) => string) {}
+
+  isSettled(key: string): boolean {
+    return this.settled.has(key)
+  }
+
+  markSettled(key: string): void {
+    this.settled.delete(key)
+    this.settled.add(key)
+    if (this.settled.size > MAX_SETTLED_CARDS) {
+      this.settled.delete(this.settled.values().next().value!)
+    }
+  }
 
   /** Applies a seam event to the cards; true when the event needs no further handling. */
   async handle(event: ConversationEvent, ops: PromptCardOps<C>): Promise<boolean> {
@@ -58,7 +76,9 @@ export class ConnectorPromptCards<C> {
     const { promptId } = event.prompt
     if (event.answered || event.closed) {
       const why: PromptCardRetirement = event.closed
-        ? { kind: 'closed' }
+        ? event.answeredHere
+          ? { kind: 'answered_here' }
+          : { kind: 'closed' }
         : { kind: 'answered', answeredWith: event.answeredWith }
       await this.retire(externalId, (slot) => slot.promptId === promptId, why, ops)
       return true
@@ -88,10 +108,6 @@ export class ConnectorPromptCards<C> {
     }
     if (card && slot.retired) {
       await ops.retire([card], slot.retired)
-    } else if (this.slots.get(key) !== slot) {
-      if (card) {
-        await ops.retire([card], { kind: 'closed' })
-      }
     } else {
       slot.card = card
       if (card) {
@@ -112,12 +128,15 @@ export class ConnectorPromptCards<C> {
   }
 
   /** Forgets a card that was answered from it or refused as stale; false when it was already gone. */
-  drop(card: C): boolean {
+  drop(card: C, markSettled = true): boolean {
     const key = this.cardKey(card)
     for (const [slotKey, slot] of this.slots) {
       if (slot.card && this.cardKey(slot.card) === key) {
         this.slots.delete(slotKey)
         slot.retired = { kind: 'closed' }
+        if (markSettled) {
+          this.markSettled(key)
+        }
         return true
       }
     }
@@ -156,6 +175,7 @@ export class ConnectorPromptCards<C> {
       }
     }
     if (cards.length > 0) {
+      cards.forEach((card) => this.markSettled(this.cardKey(card)))
       await ops.retire(cards, why)
     }
   }

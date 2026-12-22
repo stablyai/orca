@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { ConnectorPrompt } from '../../shared/connector-prompt-contract'
+import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-chat-prompts'
 
 export function clipIMessage(text: string): string {
   if (Buffer.byteLength(text) <= 4096) {
@@ -35,10 +36,6 @@ export function isIMessageStop(text: string): boolean {
   return /^stop$/i.test(text.trim())
 }
 
-export function isAsyncIMessagePrompt(p: IMessageChoice | null): boolean {
-  return p?.prompt.kind === 'question' && p.prompt.outlivesTurn === true
-}
-
 /** Tracks the active iMessage prompt choice while preserving submitted async codes across approvals. */
 export class IMessagePromptSlot {
   current: IMessageChoice | null = null
@@ -50,7 +47,7 @@ export class IMessagePromptSlot {
   }
 
   turnEnded(): void {
-    if (this.current && !isAsyncIMessagePrompt(this.current)) {
+    if (this.current && !isAsyncQuestionPrompt(this.current.prompt)) {
       this.current = null
     }
   }
@@ -66,7 +63,7 @@ export class IMessagePromptSlot {
     if (this.current?.prompt.promptId === prompt.promptId) {
       return
     }
-    if (this.current && isAsyncIMessagePrompt(this.current) && this.current.expires > 0) {
+    if (this.current && isAsyncQuestionPrompt(this.current.prompt) && this.current.expires > 0) {
       this.saved.set(this.current.prompt.promptId, this.current)
     }
     const restored = this.saved.get(prompt.promptId)
@@ -75,7 +72,7 @@ export class IMessagePromptSlot {
       return
     }
     const next = imessageChoice(prompt)
-    if (next && isAsyncIMessagePrompt(next)) {
+    if (next && isAsyncQuestionPrompt(next.prompt)) {
       this.saved.clear()
     }
     this.current = next
@@ -83,7 +80,7 @@ export class IMessagePromptSlot {
 
   submitted(choice: IMessageChoice, expires: number): void {
     choice.expires = expires
-    if (isAsyncIMessagePrompt(choice)) {
+    if (isAsyncQuestionPrompt(choice.prompt)) {
       this.saved.set(choice.prompt.promptId, choice)
     }
   }

@@ -1,13 +1,15 @@
 // Non-blocking agent questions bridged through the connector prompt slot with byReply + outlivesTurn.
-import type { AgentSessionAwaitedQuestion } from '../../shared/agent-session/agent-session-awaited-wire'
+import type { AgentSessionAwaitedQuestion } from '../../shared/agent-session/agent-session-wire'
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type { ConnectorAnswer } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { structuredAgentSessionAwaitsAnswer } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { formatAskAnswer } from '../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { refusalOf } from './external-conversation-chain'
-import type { ConversationChat } from './external-conversation-chat'
-import { refused, type Delivery } from './external-conversation-types'
+import { currentChat, type ConversationChat } from './external-conversation-chat'
+import type { ExternalConversationHost } from './external-conversation-host'
+import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
+import { refused, type ConversationKey, type Delivery } from './external-conversation-types'
 import { connectorWireId } from './external-conversation-wire-id'
 
 const claimedAsync = new WeakMap<ConversationChat, Map<string, string>>()
@@ -19,8 +21,11 @@ export function isAsyncQuestionPrompt(
   return prompt.kind === 'question' && prompt.outlivesTurn === true
 }
 
-function openAsyncQuestion(chat: ConversationChat | null, sessionId: string) {
-  const q = chat?.readStatusSummary?.(sessionId)?.awaitsQuestion
+function unclaimedSinglePick(
+  chat: ConversationChat | null,
+  sessionId: string,
+  q: AgentSessionAwaitedQuestion | undefined
+) {
   const claimed = chat ? claimedAsync.get(chat) : undefined
   if (claimed && claimed.get(sessionId) !== q?.itemId) {
     claimed.delete(sessionId)
@@ -34,7 +39,11 @@ export function pendingAsyncQuestionPrompt(
   chat: ConversationChat | null,
   sessionId: string
 ): PendingPrompt | null {
-  const q = openAsyncQuestion(chat, sessionId)
+  const q = unclaimedSinglePick(
+    chat,
+    sessionId,
+    chat?.readStatusSummary?.(sessionId)?.awaitsQuestion
+  )
   return q
     ? {
         kind: 'question',
@@ -52,54 +61,55 @@ export function pendingAsyncQuestionPrompt(
     : null
 }
 
-/** Opens an at-rest linked chat only when its journal still holds an open single-pick question. */
-export async function hydrateOpenAsyncQuestion(
-  chat: ConversationChat,
+/** Single-chat open async question: in-memory summary first, else one read-only point query at rest. */
+export async function readOpenAsyncQuestion(
+  chat: ConversationChat | null,
   sessionId: string,
   signal?: AbortSignal
-): Promise<boolean> {
-  if (
-    signal?.aborted ||
-    chat.publishedWork?.(sessionId) ||
-    openAsyncQuestion(chat, sessionId) ||
-    !chat.conversation
-  ) {
-    return false
+) {
+  const live = unclaimedSinglePick(
+    chat,
+    sessionId,
+    chat?.readStatusSummary?.(sessionId)?.awaitsQuestion
+  )
+  if (live || !chat || signal?.aborted || chat.publishedWork?.(sessionId)) {
+    return live
   }
   const conv = chat.deps?.store?.getConversation(sessionId)
-  if (!conv) {
-    return false
-  }
   const db = chat.deps?.journalDatabase
-  let status: { summary: { openAsyncQuestion?: AgentSessionAwaitedQuestion } } | null = null
-  if (db && !db.isClosed) {
-    const point = await db.readers
-      .point(
-        { sessionId, operation: { kind: 'status-state', currentFence: conv.currentFence } },
-        { signal }
-      )
-      .catch(() => null)
-    status = point?.kind === 'status-state' ? point.status : null
-  } else if (chat.journalReads) {
-    const reads = await chat.journalReads(sessionId).catch(() => null)
-    status = reads ? await reads.statusState(conv.currentFence).catch(() => null) : null
+  if (!conv || !db || db.isClosed) {
+    return null
   }
-  if (signal?.aborted || !status) {
-    return false
-  }
-  const q = status.summary.openAsyncQuestion
+  const point = await db.readers
+    .point(
+      { sessionId, operation: { kind: 'status-state', currentFence: conv.currentFence } },
+      { signal }
+    )
+    .catch(() => null)
+  const q = point?.kind === 'status-state' ? point.status.summary.openAsyncQuestion : undefined
+  return structuredAgentSessionAwaitsAnswer(q, conv.asyncQuestionsSkippedThrough)
+    ? unclaimedSinglePick(chat, sessionId, q)
+    : null
+}
+
+/** Single-conversation open async question lookup for a pre-restart tap (no startup scan). */
+export async function openAsyncQuestionForConversation(
+  host: ExternalConversationHost,
+  store: ExternalConversationLinkStore,
+  key: ConversationKey,
+  signal: AbortSignal,
+  promptId?: string
+): Promise<{ itemId: string; text: string; header?: string } | null> {
+  const linked = signal.aborted ? null : findLink(store, key)
+  const chat = linked && (currentChat(host.chat) ?? (await host.chat?.ensure().catch(() => null)))
+  const q = linked && chat ? await readOpenAsyncQuestion(chat, linked.link.sessionId, signal) : null
   if (
-    !structuredAgentSessionAwaitsAnswer(q, conv.asyncQuestionsSkippedThrough) ||
-    !q?.singlePick ||
-    !q.options?.length
+    !q ||
+    (promptId !== undefined && q.itemId !== promptId && connectorWireId(q.itemId) !== promptId)
   ) {
-    return false
+    return null
   }
-  await chat.conversation(sessionId).catch(() => null)
-  if (!signal?.aborted) {
-    await chat.hydrateStatus?.(sessionId).catch(() => undefined)
-  }
-  return Boolean(openAsyncQuestion(chat, sessionId))
+  return { itemId: q.itemId, text: q.text, ...(q.header ? { header: q.header } : {}) }
 }
 
 export async function answerAsyncQuestion(
@@ -109,10 +119,7 @@ export async function answerAsyncQuestion(
   taking?: (promptId: string) => void,
   deliverMessage?: (text: string, questionId: string) => Promise<Delivery>
 ): Promise<Delivery> {
-  if (!openAsyncQuestion(chat, link.sessionId) && !chat.publishedWork?.(link.sessionId)) {
-    await hydrateOpenAsyncQuestion(chat, link.sessionId, answer.signal)
-  }
-  const q = openAsyncQuestion(chat, link.sessionId)
+  const q = await readOpenAsyncQuestion(chat, link.sessionId, answer.signal)
   if (!q || (q.itemId !== answer.promptId && connectorWireId(q.itemId) !== answer.promptId)) {
     return refused('prompt_not_pending')
   }

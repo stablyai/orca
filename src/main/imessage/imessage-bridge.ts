@@ -8,12 +8,8 @@ import { deliverLocalMessage } from '../external-conversations/local-connector-a
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendIMessageFiles } from './imessage-bridge-files'
-import {
-  clipIMessage,
-  IMessagePromptSlot,
-  isAsyncIMessagePrompt,
-  isIMessageStop
-} from './imessage-prompt'
+import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-chat-prompts'
+import { clipIMessage, IMessagePromptSlot, isIMessageStop } from './imessage-prompt'
 import {
   drainLocalReplies,
   isLocalDirectDeliveryId,
@@ -124,7 +120,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const pending = prompts.current
     const open =
       pending &&
-      (isAsyncIMessagePrompt(pending) ? pending.expires > 0 : pending.expires > now()) &&
+      (isAsyncQuestionPrompt(pending.prompt) ? pending.expires > 0 : pending.expires > now()) &&
       row.created >= pending.expires - 300_000
         ? pending
         : null
@@ -158,7 +154,9 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         if (result.outcome === 'refused') {
           return 'retry'
         }
-        prompts.settle(open.prompt.promptId)
+        if (result.outcome === 'accepted') {
+          prompts.settle(open.prompt.promptId)
+        }
       }
     } else if (isIMessageStop(text)) {
       if (seam.linkedChat(key, botId)) {

@@ -123,11 +123,13 @@ export async function retireTelegramPrompts(
     const how =
       why.kind === 'closed'
         ? 'This prompt is no longer pending.'
-        : `✓ ${
-            why.answeredWith
-              ? `${entry.isApproval ? '' : 'Selected: '}${why.answeredWith} in Orca`
-              : 'Answered in Orca'
-          }`
+        : why.kind === 'answered_here'
+          ? '✓ Answered here'
+          : `✓ ${
+              why.answeredWith
+                ? `${entry.isApproval ? '' : 'Selected: '}${why.answeredWith} in Orca`
+                : 'Answered in Orca'
+            }`
     await client
       .editMessageText({
         chatId: entry.chatId,

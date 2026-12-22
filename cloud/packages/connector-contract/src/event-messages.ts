@@ -185,8 +185,6 @@ export const ConnectorEventSchema = z.discriminatedUnion('kind', [
     prompt: ConnectorPendingPromptSchema,
     // The agent worked past this prompt in Orca; its card closes as answered there.
     answered: z.literal(true).optional(),
-    // Closed without an answer (superseded, skipped, cleared, or replied to in chat).
-    closed: z.literal(true).optional().catch(undefined),
     // With answered: the option labels chosen in Orca; absent for free text or when unreadable.
     answeredWith: z
       .string()

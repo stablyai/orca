@@ -43,9 +43,8 @@ export async function answerConversation(
   }
   const deliverMessage = seam.send
     ? (text: string, questionId: string) => {
-        let pending: Promise<Delivery>
         try {
-          pending = seam.send!(
+          return seam.send!(
             host,
             key,
             answer.deliveryId ?? `prompt-answer:${answer.promptId}:${randomUUID()}`,
@@ -56,15 +55,11 @@ export async function answerConversation(
               ...(answer.reply ? { reply: answer.reply } : {}),
               ...(answer.sent ? { sent: answer.sent } : {})
             }
-          )
+          ).catch(() => ({ outcome: 'unknown' as const, reason: 'writer_failed' as const }))
         } catch {
           // Pre-admission sync throw (e.g. receipt storage error): nothing started, safe to release claim.
           return Promise.resolve(refused('agent_not_reachable'))
         }
-        return pending.catch(() => ({
-          outcome: 'unknown' as const,
-          reason: 'writer_failed' as const
-        }))
       }
     : undefined
   // The cloud knows of its own answer, so it is never told as answered in Orca. Taken before the

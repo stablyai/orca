@@ -43,9 +43,13 @@ const toast = (type: 'info' | 'success' | 'warning', content: string): LarkCardA
   toast: { type, content }
 })
 
-const staleCardResponse = (title: string, content: string): LarkCardActionResponse => ({
-  toast: { type: 'info', content },
-  card: { type: 'raw', data: buildResolvedPromptCard({ title, resolutionText: content }) }
+const staleCardResponse = (
+  title: string,
+  resolutionText: string,
+  toastText = resolutionText
+): LarkCardActionResponse => ({
+  toast: { type: 'info', content: toastText },
+  card: { type: 'raw', data: buildResolvedPromptCard({ title, resolutionText }) }
 })
 
 export class LarkRouter {
@@ -240,24 +244,40 @@ export class LarkRouter {
     const prompt = this.promptCards.find(mapKey)
     const optionId = asLarkString(event.actionValue.optionId)
     if (!prompt || !optionId) {
-      return staleCardResponse(prompt?.title ?? bot.name, 'This prompt is no longer pending.')
+      if (this.promptCards.isSettled(mapKey)) {
+        return toast('info', 'This prompt is no longer pending.')
+      }
+      const promptId = asLarkString(event.actionValue.promptId)
+      const externalId =
+        asLarkString(event.actionValue.externalId) ??
+        larkConversationExternalId(event.appId, event.openChatId)
+      const open = promptId
+        ? await this.deps.onStalePromptTap?.(event.appId, externalId, promptId).catch(() => null)
+        : null
+      this.promptCards.markSettled(mapKey)
+      return open
+        ? staleCardResponse(
+            open.header ?? 'Question',
+            `${open.text}\n\nReply in this chat to answer.`,
+            'Reply in this chat to answer.'
+          )
+        : staleCardResponse(prompt?.title ?? bot.name, 'This prompt is no longer pending.')
     }
     const role =
       localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.operatorOpenId) ?? 'member'
-    const settled = await this.deps.onPromptAnswer?.(
-      prompt,
-      optionId,
-      event.operatorOpenId,
+    const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId, {
       role,
-      app.installationId
-    )
+      bindingId: app.installationId
+    })
     if (settled) {
       this.promptCards.drop(prompt)
       return toast('success', 'Response sent.')
     }
-    return this.promptCards.find(mapKey)
-      ? toast('info', 'This prompt is no longer pending.')
-      : staleCardResponse(prompt.title, 'This prompt is no longer pending.')
+    if (this.promptCards.find(mapKey) || this.promptCards.isSettled(mapKey)) {
+      return toast('info', 'This prompt is no longer pending.')
+    }
+    this.promptCards.markSettled(mapKey)
+    return staleCardResponse(prompt.title, 'This prompt is no longer pending.')
   }
 
   private async tryManualOwnerPairing(

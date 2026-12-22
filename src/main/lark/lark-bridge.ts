@@ -19,7 +19,7 @@ import { sendLarkFiles } from './lark-outbound-files'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
-import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-router'
+import type { LarkRoutedMessage, LarkRouter, LarkRouterDeps } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
 import { patchLiveStatusCard } from './lark-status-card-patch'
 import { cancelLarkConversation, settleLarkTurnEnd } from './lark-status-card-updater'
@@ -236,15 +236,22 @@ export class LarkBridge {
     await this.ackReactions.clear(appId, [messageId])
   }
 
-  answerPrompt(
-    prompt: LarkPendingPrompt,
-    optionId: string,
-    actorOpenId: string,
-    role?: 'owner' | 'member',
-    bindingId?: string
-  ): Promise<boolean> {
-    return answerLarkPrompt(this.deps, prompt, optionId, actorOpenId, role, bindingId)
-  }
+  answerPrompt: NonNullable<LarkRouterDeps['onPromptAnswer']> = (
+    prompt,
+    optionId,
+    actorOpenId,
+    meta
+  ) =>
+    answerLarkPrompt({
+      ...this.deps,
+      ...meta,
+      seam: this.deps.seam(),
+      client: this.deps.getClient(prompt.appId),
+      router: this.deps.getRouter(),
+      prompt,
+      optionId,
+      actorOpenId
+    })
 
   cancelConversation(appId: string, extId: string, msgId?: string, turnId?: number) {
     return cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
@@ -272,8 +279,7 @@ export class LarkBridge {
         replyInThreadDisabled: this.replyInThreadDisabled,
         appId: parsed.appId,
         activeTarget: this.turnUi.turns.get(externalId)?.[0]?.meta,
-        event,
-        onShown: (promptId) => this.deps.seam()?.promptShown?.(event.conversation, promptId)
+        event
       }))
     ) {
       return

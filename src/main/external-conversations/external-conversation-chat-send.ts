@@ -68,8 +68,7 @@ export async function deliverToChat(
           : NOTHING_CARRIED
       if (
         delivery.answerAsyncQuestionId &&
-        chat.readStatusSummary?.(link.sessionId)?.awaitsQuestion?.itemId !==
-          delivery.answerAsyncQuestionId
+        isAsyncQuestionStale(chat, link.sessionId, delivery.answerAsyncQuestionId)
       ) {
         return refused('prompt_not_pending')
       }
@@ -118,6 +117,16 @@ export async function deliverToChat(
 
 // Reads of the carried cards before the message goes alone: each retry follows a person's change.
 const CARRY_READS = 3
+
+/** Rejects when in-memory status shows the question already closed; at-rest reads were checked upfront. */
+function isAsyncQuestionStale(
+  chat: ConversationChat,
+  sessionId: string,
+  questionId: string
+): boolean {
+  const summary = chat.readStatusSummary?.(sessionId)
+  return summary !== undefined && summary?.awaitsQuestion?.itemId !== questionId
+}
 
 async function sendConnectorTurn(
   chat: ConversationChat,
@@ -200,8 +209,7 @@ async function sendConnectorTurn(
         }
         if (
           delivery.answerAsyncQuestionId &&
-          chat.readStatusSummary?.(link.sessionId)?.awaitsQuestion?.itemId !==
-            delivery.answerAsyncQuestionId
+          isAsyncQuestionStale(chat, link.sessionId, delivery.answerAsyncQuestionId)
         ) {
           throw new Error('prompt_not_pending')
         }

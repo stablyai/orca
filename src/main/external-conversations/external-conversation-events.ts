@@ -84,9 +84,7 @@ export class ConversationEvents {
         this.syncAsync(change.paneKey)
       })
       const releaseChats = this.deps.onChatNews((news) => this.answered.tell(news))
-      const cancelHydrate = this.deps.hydrateAsyncQuestions?.((paneKey) => this.syncAsync(paneKey))
       this.release = () => {
-        cancelHydrate?.()
         unsubscribe()
         releaseChats()
       }
@@ -134,6 +132,11 @@ export class ConversationEvents {
   /** A delivery an already linked chat took. */
   delivered(link: ExternalConversationLink): void {
     this.chats.delivered(link.paneKey, link.sessionId)
+  }
+
+  /** Marks a typed connector reply at admission so a closed async card reads "Answered here". */
+  noteConversationReply(paneKey: string): () => void {
+    return this.answered.noteConversationReply(paneKey)
   }
 
   /** Before a connector answers a prompt; call the result if the answer didn't land. */

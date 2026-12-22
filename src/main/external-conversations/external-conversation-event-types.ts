@@ -34,12 +34,14 @@ export type ConversationEvent =
   // The linked chat was deleted, so its thread is free.
   | (ConversationPane & { kind: 'unlinked' })
   // answered: the agent worked past this prompt, so someone answered it in Orca.
-  // closed: closed without an answer (typed message, Skip, /clear, or superseded).
+  // closed: closed without a button answer (typed message, Skip, /clear, or superseded).
   | (ConversationPane & {
       kind: 'prompt'
       prompt: ConnectorPrompt
       answered?: true
       closed?: true
+      /** Closed because someone replied in this conversation. */
+      answeredHere?: true
       answeredWith?: string
     })
   // deliveryId: the delivery the turn answers, when exactly one started it.
@@ -142,8 +144,6 @@ export type ConversationEventsDeps = {
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
   /** The turn-opening message behind an open async question, kept once its turn ends. */
   asyncQuestionOpener?: (sessionId: string) => AgentJournalRenderItem | null
-  /** Hydrates at-rest linked chats that still hold an open async question after restart. */
-  hydrateAsyncQuestions?: (onHydrated: (paneKey: string) => void) => () => void
   turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']
   turnStartedAt?: (sessionId: string) => number | null
   resolvedPrompt?: (

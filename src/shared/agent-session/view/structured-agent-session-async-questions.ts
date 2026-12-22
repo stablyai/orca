@@ -14,8 +14,15 @@ import type { NativeChatMessage } from '../../native-chat/native-chat-types'
 import { normalizeOptionalMultilineField } from '../../agent-status/contracts/agent-status-field-normalization'
 import { AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH } from '../../agent-status/contracts/agent-status-types'
 
-import type { AgentSessionAwaitedQuestion } from '../agent-session-awaited-wire'
-export type { AgentSessionAwaitedQuestion }
+/** An open async question: its row, which Skip names, and its text bounded like a status preview. */
+export type AgentSessionAwaitedQuestion = {
+  itemId: string
+  text: string
+  /** Set when the row asks one single-pick question with options (connectors show buttons). */
+  singlePick?: true
+  header?: string
+  options?: { label: string; description?: string }[]
+}
 
 /** Rows the question rule reads: command entries never reach the agent, so they answer nothing. */
 export function isStructuredAgentSessionAsyncQuestionRow(item: AgentJournalRenderItem): boolean {

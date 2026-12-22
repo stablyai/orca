@@ -1,4 +1,5 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
@@ -6,6 +7,7 @@ import { canActOnLocalConversation } from '../local-connectors/admission'
 import type { StopTarget } from '../local-connectors/turn-ui'
 import {
   isPrivateTelegramChatId,
+  telegramConversationExternalId,
   telegramReplyAccount,
   type TelegramConversationTarget,
   type TelegramRoutedCallback
@@ -38,6 +40,25 @@ export {
   type PendingTelegramPrompt
 } from './telegram-prompt-format'
 
+function callbackExternalId(botId: string, msg: TelegramMessage, store?: TelegramStateStore) {
+  const { id: chatId } = msg.chat
+  if (isPrivateTelegramChatId(chatId)) {
+    return telegramConversationExternalId({ telegramBotId: botId, chatId, kind: 'dm' })
+  }
+  if (msg.message_thread_id !== undefined) {
+    return (
+      store?.findThreadByTopic(botId, chatId, msg.message_thread_id)?.conversationId ??
+      telegramConversationExternalId({
+        telegramBotId: botId,
+        chatId,
+        kind: 'topic',
+        threadId: msg.message_thread_id
+      })
+    )
+  }
+  return store?.findThreadByReply(botId, chatId, msg.message_id)?.conversationId ?? null
+}
+
 export async function resolveTelegramCallback(params: {
   cb: TelegramRoutedCallback
   client: TelegramBotApiClient
@@ -46,8 +67,9 @@ export async function resolveTelegramCallback(params: {
   resolveStop: (token: string) => StopTarget | undefined
   prompts: ConnectorPromptCards<PendingTelegramPrompt>
   answering: Set<string>
+  stateStore?: TelegramStateStore
 }): Promise<void> {
-  const { cb, client, seam, host, resolveStop, prompts, answering } = params
+  const { cb, client, seam, host, resolveStop, prompts, answering, stateStore } = params
   const answer = (text?: string, showAlert?: boolean) =>
     client.answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
   const allowed = canActOnLocalConversation(
@@ -79,14 +101,34 @@ export async function resolveTelegramCallback(params: {
   const pending = prompts.find(cb.token)
   if (!pending || answering.has(cb.token)) {
     const closed = 'This prompt is no longer pending.'
-    await answer(answering.has(cb.token) ? undefined : closed)
-    const msg = !pending ? cb.query.message : undefined
-    if (msg?.text && !msg.text.endsWith(closed)) {
+    if (answering.has(cb.token) || prompts.isSettled(cb.token)) {
+      await answer(answering.has(cb.token) ? undefined : closed)
+      return
+    }
+    const msg = cb.query.message
+    const extId = msg ? callbackExternalId(cb.botRef.telegramBotId, msg, stateStore) : null
+    const open =
+      extId && msg?.text
+        ? await seam
+            ?.openAsyncQuestion?.(host(), { source: 'telegram', externalId: extId })
+            .catch(() => null)
+        : null
+    const expected = open
+      ? sliceAtCodeUnitLimit(
+          open.header ? `${open.header}\n\n${open.text}` : open.text,
+          TELEGRAM_MAX_MESSAGE_CHARS
+        )
+      : null
+    const status =
+      expected && msg?.text?.trim() === expected.trim() ? 'Reply in this chat to answer.' : closed
+    await answer(status)
+    prompts.markSettled(cb.token)
+    if (msg?.text && !msg.text.endsWith(status)) {
       await client
         .editMessageText({
           chatId: msg.chat.id,
           messageId: msg.message_id,
-          text: promptWithStatus(msg.text, closed),
+          text: promptWithStatus(msg.text, status),
           parseMode: 'HTML'
         })
         .catch(() => undefined)

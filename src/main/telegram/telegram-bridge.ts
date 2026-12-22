@@ -196,7 +196,8 @@ export class TelegramBridge {
           host: this.deps.host,
           resolveStop: (token) => this.turnUi.resolveStopByToken(token),
           prompts: this.prompts,
-          answering: this.answering
+          answering: this.answering,
+          stateStore: this.deps.stateStore
         })
       : Promise.resolve()
   }

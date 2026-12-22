@@ -31,10 +31,10 @@ import type { AgentSessionRecord } from './lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
-import type * as AwaitedWire from './agent-session-awaited-wire'
-export * from './agent-session-awaited-wire'
 import type { StructuredAgentSessionStagedTargetSelection } from './lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
+import type { AgentSessionAwaitedQuestion } from './view/structured-agent-session-async-questions'
+export type { AgentSessionAwaitedQuestion }
 
 import type {
   AgentSessionTurnActivity,
@@ -44,10 +44,7 @@ import type {
 export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
-export type AgentSessionPromptSuggestion = {
-  id: string
-  text: string
-}
+export type AgentSessionPromptSuggestion = { id: string; text: string }
 
 /** Newest turn across the whole journal, including off-page long-running turns. null means no turn; older hosts omit it and clients derive from loaded rows. */
 export type AgentSessionLatestTurn = {
@@ -207,6 +204,9 @@ export type AgentSessionSubscribeEvent =
 
 // ─── Status feed ────────────────────────────────────────────────────────────
 
+/** An open approval: the tool it asks to run and its command's first line, bounded like a status preview. */
+export type AgentSessionAwaitedApproval = { tool: string; input?: string }
+
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
 export type AgentSessionStatusSummary = {
   usageLimitContinue?: AgentSessionUsageLimitContinue
@@ -263,13 +263,13 @@ export type AgentSessionStatusSummary = {
   awaitsAnswer?: true
   /** The question `awaitsAnswer` waits on, so a client that has not loaded its row can still show
    *  it and Skip it. Older hosts omit it. */
-  awaitsQuestion?: AwaitedWire.AgentSessionAwaitedQuestion
+  awaitsQuestion?: AgentSessionAwaitedQuestion
   /** The newest async question row the person skipped: clients hide it and every earlier question.
    *  Older hosts omit it, and their clients hide a skipped card on that screen only. */
   asyncQuestionsSkippedThrough?: string
   /** The first prompt waiting on the person, when it is an approval; set only while `status` is
    *  'attention'. Older hosts omit it. */
-  awaitsApproval?: AwaitedWire.AgentSessionAwaitedApproval
+  awaitsApproval?: AgentSessionAwaitedApproval
   /** The first prompt waiting on the person, when it is a question its turn stops for (Claude's
    *  AskUserQuestion): its text on one line. Set only while `status` is 'attention'. Older hosts omit it. */
   awaitsBlockingQuestion?: { text: string }

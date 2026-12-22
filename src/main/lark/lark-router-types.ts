@@ -48,9 +48,13 @@ export type LarkRouterDeps = {
     prompt: LarkPendingPrompt,
     optionId: string,
     actorOpenId: string,
-    role?: 'owner' | 'member',
-    bindingId?: string
+    meta?: { role?: 'owner' | 'member'; bindingId?: string }
   ) => Promise<boolean>
+  onStalePromptTap?: (
+    appId: string,
+    externalId: string,
+    promptId: string
+  ) => Promise<{ header?: string; text: string } | null>
   onStopRequested?: (
     appId: string,
     externalId: string,

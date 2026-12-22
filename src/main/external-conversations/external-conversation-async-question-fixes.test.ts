@@ -1,9 +1,15 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalRenderItem
+} from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { codexProviderHandle } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -12,7 +18,11 @@ import {
   structuredAgentSessionAwaitsAnswer
 } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
-import { toConnectorEvent } from '../connector-cloud/connector-event-wire'
+import { SqlAgentSessionJournal } from '../native-chat/agent-session-journal/journal-sql-store'
+import {
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionDatabase
+} from '../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { createIMessageBridge } from '../imessage/imessage-bridge'
 import type { SelfRow } from '../imessage/chat-db-reader'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -57,6 +67,19 @@ type TurnCompletionEvent =
       }
     }
 
+const makeLinkStore = (link: ExternalConversationLink): ExternalConversationLinkStore => {
+  const folder = { id: FOLDER_ID, externalConversations: [link] }
+  return {
+    getWorktreeMeta: () => undefined,
+    setWorktreeMeta: () => {},
+    getRepos: () => [],
+    getAllWorktreeMeta: () => ({}),
+    getFolderWorkspaces: () => [folder],
+    getFolderWorkspace: (id) => (id === FOLDER_ID ? folder : undefined),
+    updateFolderWorkspace: () => {}
+  }
+}
+
 function createRig(options?: { conversation?: ConversationKey; localBridge?: boolean }) {
   const db = new OrchestrationDb(':memory:')
   const conversation = options?.conversation ?? THREAD
@@ -82,16 +105,7 @@ function createRig(options?: { conversation?: ConversationKey; localBridge?: boo
     place: 'Demo DM',
     createdAt: 100
   }
-  const folder = { id: FOLDER_ID, externalConversations: [link] }
-  const store: ExternalConversationLinkStore = {
-    getWorktreeMeta: () => undefined,
-    setWorktreeMeta: () => {},
-    getRepos: () => [],
-    getAllWorktreeMeta: () => ({}),
-    getFolderWorkspaces: () => [folder],
-    getFolderWorkspace: (id) => (id === FOLDER_ID ? folder : undefined),
-    updateFolderWorkspace: () => {}
-  }
+  const store = makeLinkStore(link)
 
   let items: AgentJournalRenderItem[] = []
   let actionablePrompts: AgentJournalRenderItem[] = []
@@ -209,6 +223,8 @@ function createRig(options?: { conversation?: ConversationKey; localBridge?: boo
           }
         ]
         working = true
+      } else {
+        notifyPane()
       }
       return {
         ok: true as const,
@@ -396,50 +412,155 @@ afterEach(() => {
   active = null
 })
 
-describe('PR #71684 review-note regression tests', () => {
-  it('preserves closed vs answered distinction on the connector wire when prompts.closed is supported', () => {
-    const base = {
-      kind: 'prompt' as const,
-      conversation: THREAD,
-      worktreeId: SCOPE.workspaceId,
-      paneKey: PANE_KEY,
-      prompt: {
-        kind: 'question' as const,
-        promptId: 'ask-wire-1',
-        question: 'Pick a color?',
-        options: [
-          { id: '1', label: 'Red' },
-          { id: '2', label: 'Blue' }
+const makeApprovalItem = (itemId: string, sequence: number): AgentJournalRenderItem => ({
+  itemId,
+  revision: 1,
+  sequence,
+  observedAt: 2_000 + sequence,
+  body: {
+    kind: 'approval',
+    title: 'Bash',
+    detail: null,
+    options: [
+      { id: 'allow', label: 'Allow' },
+      { id: 'deny', label: 'Deny' }
+    ],
+    resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+  }
+})
+
+function createIMessageRig(generation: string) {
+  const key = { source: 'imessage' as const, externalId: `imessage:${generation}` }
+  const owner = 'owner@example.test'
+  const r = (active = createRig({ conversation: key, localBridge: true }))
+  const sentReplies: { id: string; text: string }[] = []
+  let incomingRows: SelfRow[] = []
+  const bridge = createIMessageBridge(
+    {
+      generation,
+      botId: 'bot-fix-1',
+      owner,
+      dedicated: false,
+      address: owner,
+      accountId: `imessage-acct-${generation}`,
+      deliveryUnknown: false,
+      pause: null
+    },
+    {
+      bot: () => ({ id: 'bot-fix-1', name: 'Scout', agent: 'codex', paused: false, members: [] }),
+      host: () => r.host,
+      seam: r.seam,
+      journal: () => ({
+        read: async () => [
+          {
+            account: key.externalId,
+            deliveryId: `imsg-del-${generation}`,
+            conversation: key,
+            sessionId: SESSION_ID,
+            epoch: 'e1',
+            messageId: 'm1',
+            queued: false
+          }
         ],
-        byReply: true as const,
-        outlivesTurn: true as const
-      }
+        readOwed: async () => [],
+        fillOutcomes: async () => true,
+        sent: async () => {}
+      }),
+      call: async (cmd) => {
+        if (cmd.kind === 'scan') {
+          const rows = incomingRows
+          incomingRows = []
+          return { rows }
+        }
+        if (cmd.kind === 'reply') {
+          sentReplies.push({ id: cmd.reply.id, text: cmd.reply.text ?? '' })
+        }
+        return { outcome: 'submitted' as const }
+      },
+      now: () => 2_000
     }
+  )
+  return {
+    r,
+    owner,
+    bridge,
+    sentReplies,
+    pushRow: (row: SelfRow) => {
+      incomingRows.push(row)
+    }
+  }
+}
 
-    // Cloud supporting prompts.closed receives closed: true, never answered: true.
-    const closedModern = toConnectorEvent(
-      { ...base, closed: true },
-      new Set([CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE])
+describe('PR #71684 review-note regression tests', () => {
+  it('marks typed connector replies as answeredHere while Skip closes without answeredHere', async () => {
+    const r = (active = createRig())
+    await r.startTurn()
+    r.ask('ask-typed-here', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+    await r.flush()
+
+    // Typed reply in the same conversation closes with closed: true and answeredHere: true.
+    expect(
+      await r.seam.send(r.host, THREAD, 'typed-reply-here-1', { text: 'Blue please' })
+    ).toEqual({ outcome: 'accepted' })
+    await r.flush()
+    const typedClose = r.events.find(
+      (e) => e.kind === 'prompt' && e.prompt.promptId === 'ask-typed-here' && e.closed
     )
-    expect(closedModern).toMatchObject({ kind: 'prompt', closed: true })
-    expect(closedModern).not.toHaveProperty('answered')
+    expect(typedClose).toMatchObject({ closed: true, answeredHere: true })
 
-    // Answered prompts still carry answered: true and answeredWith, never closed: true.
-    const answeredModern = toConnectorEvent(
-      { ...base, answered: true, answeredWith: 'Red' },
-      new Set([CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE])
+    // Skip closes with closed: true and NO answeredHere.
+    r.ask('ask-skip-here', [{ title: 'Pick a shape?', options: ['Circle', 'Square'] }])
+    await r.flush()
+    r.skip('ask-skip-here')
+    await r.flush()
+    const skipClose = r.events.find(
+      (e) => e.kind === 'prompt' && e.prompt.promptId === 'ask-skip-here' && e.closed
     )
-    expect(answeredModern).toMatchObject({
-      kind: 'prompt',
-      answered: true,
-      answeredWith: 'Red'
-    })
-    expect(answeredModern).not.toHaveProperty('closed')
+    expect(skipClose).toMatchObject({ closed: true })
+    expect(skipClose).not.toHaveProperty('answeredHere')
+  })
 
-    // Older clouds without prompts.closed still receive answered: true so cards close instead of reopening.
-    const closedLegacy = toConnectorEvent({ ...base, closed: true }, new Set())
-    expect(closedLegacy).toMatchObject({ kind: 'prompt', answered: true })
-    expect(closedLegacy).not.toHaveProperty('closed')
+  it('keeps the iMessage reply code when the write result is unknown', async () => {
+    const im = createIMessageRig('gen-unknown')
+    try {
+      await im.r.startTurn()
+      im.r.ask('ask-imsg-unknown', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+      await im.r.flush()
+      await im.bridge.poll()
+
+      const posted = im.sentReplies.find((entry) => entry.id === 'prompt:ask-imsg-unknown')
+      const code = /Reply 1 ([A-F0-9]{6}) for Red/.exec(posted?.text ?? '')?.[1]
+      expect(code).toBeTruthy()
+
+      const spy = vi
+        .spyOn(im.r.seam, 'answer')
+        .mockResolvedValueOnce({ outcome: 'unknown', reason: 'writer_failed' })
+      im.pushRow({
+        id: 1,
+        key: 'k-unk-1',
+        sender: im.owner,
+        text: `1 ${code}`,
+        created: 2_050,
+        fromMe: false
+      })
+      await im.bridge.poll()
+      expect(spy).toHaveBeenCalledTimes(1)
+      spy.mockRestore()
+
+      // Code was NOT dropped on unknown, so retrying with the same code still answers.
+      im.pushRow({
+        id: 2,
+        key: 'k-unk-2',
+        sender: im.owner,
+        text: `1 ${code}`,
+        created: 2_060,
+        fromMe: false
+      })
+      await im.bridge.poll()
+      expect(im.r.sentTexts.at(-1)).toContain('> Pick a color?\n\nRed')
+    } finally {
+      im.bridge.stop()
+    }
   })
 
   it('releases the async-question claim when receipt storage throws synchronously so the question stays answerable', async () => {
@@ -486,146 +607,47 @@ describe('PR #71684 review-note regression tests', () => {
   })
 
   it('preserves an open iMessage async question reply code across an intervening blocking approval', async () => {
-    const key = { source: 'imessage' as const, externalId: 'imessage:gen-fix-1' }
-    const owner = 'owner@example.test'
-    const r = (active = createRig({ conversation: key, localBridge: true }))
-    const sentReplies: { id: string; text: string }[] = []
-    let incomingRows: SelfRow[] = []
-
-    const bridge = createIMessageBridge(
-      {
-        generation: 'gen-fix-1',
-        botId: 'bot-fix-1',
-        owner,
-        dedicated: false,
-        address: owner,
-        accountId: 'imessage-acct-fix-1',
-        deliveryUnknown: false,
-        pause: null
-      },
-      {
-        bot: () => ({
-          id: 'bot-fix-1',
-          name: 'Scout',
-          agent: 'codex',
-          paused: false,
-          members: []
-        }),
-        host: () => r.host,
-        seam: r.seam,
-        journal: () => ({
-          read: async () => [
-            {
-              account: key.externalId,
-              deliveryId: 'imsg-del-fix-1',
-              conversation: key,
-              sessionId: SESSION_ID,
-              epoch: 'e1',
-              messageId: 'm1',
-              queued: false
-            }
-          ],
-          readOwed: async () => [],
-          fillOutcomes: async () => true,
-          sent: async () => {}
-        }),
-        call: async (cmd) => {
-          if (cmd.kind === 'scan') {
-            const rows = incomingRows
-            incomingRows = []
-            return { rows }
-          }
-          if (cmd.kind === 'reply') {
-            sentReplies.push({ id: cmd.reply.id, text: cmd.reply.text ?? '' })
-            return { outcome: 'submitted' as const }
-          }
-          return { outcome: 'submitted' as const }
-        },
-        now: () => 2_000
-      }
-    )
-
+    const im = createIMessageRig('gen-fix-1')
     try {
-      await r.startTurn()
-      r.ask('ask-imsg-keep-code-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
-      await bridge.poll()
+      await im.r.startTurn()
+      im.r.ask('ask-imsg-keep-code-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+      await im.bridge.poll()
 
-      const qReply = sentReplies.find((entry) => entry.id === 'prompt:ask-imsg-keep-code-1')
-      expect(qReply).toBeDefined()
-      const codeMatch = /Reply 1 ([A-F0-9]{6}) for Red/.exec(qReply!.text)
-      expect(codeMatch).not.toBeNull()
-      const originalCode = codeMatch![1]!
+      const qReply = im.sentReplies.find((entry) => entry.id === 'prompt:ask-imsg-keep-code-1')
+      const originalCode = /Reply 1 ([A-F0-9]{6}) for Red/.exec(qReply?.text ?? '')?.[1]
+      expect(originalCode).toBeTruthy()
 
       // A blocking approval temporarily takes priority over the async question, then settles.
-      const approvalItem: AgentJournalRenderItem = {
-        itemId: 'approval-fix-1',
-        revision: 1,
-        sequence: 50,
-        observedAt: 2_050,
-        body: {
-          kind: 'approval',
-          title: 'Bash',
-          detail: null,
-          options: [
-            { id: 'allow', label: 'Allow' },
-            { id: 'deny', label: 'Deny' }
-          ],
-          resolution: {
-            state: 'pending',
-            selectedOptionId: null,
-            resolvedBy: null,
-            resolvedAt: null
-          }
-        }
-      }
-      r.setActionablePrompts([approvalItem])
-      await bridge.poll()
-      expect(sentReplies.some((entry) => entry.id === 'prompt:approval-fix-1')).toBe(true)
+      im.r.setActionablePrompts([makeApprovalItem('approval-fix-1', 50)])
+      await im.bridge.poll()
+      expect(im.sentReplies.some((entry) => entry.id === 'prompt:approval-fix-1')).toBe(true)
 
-      r.setActionablePrompts([])
-      await r.flush()
+      im.r.setActionablePrompts([])
+      await im.r.flush()
 
       // Replying with the original code shown to the user must still answer the async question.
-      incomingRows = [
-        {
-          id: 101,
-          key: 'imsg-reply-1',
-          sender: owner,
-          text: `1 ${originalCode}`,
-          created: 2_100,
-          fromMe: false
-        }
-      ]
-      await bridge.poll()
-      expect(r.sentTexts.at(-1)).toContain('> Pick a color?\n\nRed')
+      im.pushRow({
+        id: 101,
+        key: 'imsg-reply-1',
+        sender: im.owner,
+        text: `1 ${originalCode}`,
+        created: 2_100,
+        fromMe: false
+      })
+      await im.bridge.poll()
+      expect(im.r.sentTexts.at(-1)).toContain('> Pick a color?\n\nRed')
       expect(
-        sentReplies.filter((entry) => entry.id === 'prompt:ask-imsg-keep-code-1')
+        im.sentReplies.filter((entry) => entry.id === 'prompt:ask-imsg-keep-code-1')
       ).toHaveLength(1)
     } finally {
-      bridge.stop()
+      im.bridge.stop()
     }
   })
 
   it('keeps blocking approvals identical to main across reconnect snapshots, turn end, and two concurrent answers', async () => {
     const r = (active = createRig())
     await r.startTurn()
-    const approvalItem: AgentJournalRenderItem = {
-      itemId: 'approval-blocking-1',
-      revision: 1,
-      sequence: 60,
-      observedAt: 2_060,
-      body: {
-        kind: 'approval',
-        title: 'Bash',
-        detail: null,
-        options: [
-          { id: 'allow', label: 'Allow' },
-          { id: 'deny', label: 'Deny' }
-        ],
-        resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
-      }
-    }
-    r.setActionablePrompts([approvalItem])
+    r.setActionablePrompts([makeApprovalItem('approval-blocking-1', 60)])
     await r.flush()
 
     // Reconnect snapshot restates the pending blocking approval without outlivesTurn.
@@ -653,11 +675,13 @@ describe('PR #71684 review-note regression tests', () => {
     expect(outcomes).toContainEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
   })
 
-  it('hydrates an at-rest linked chat with an open async question on watch start and cold answer', async () => {
+  it('does zero restart scans on watch, answers cold cloud taps, and proves a typed reply closes an open async question after restart', async () => {
     const db = new OrchestrationDb(':memory:')
+    const root = mkdtempSync(join(tmpdir(), 'async-q-restart-'))
+    const journalDb = await openTestAgentSessionDatabase(root)
     const link: ExternalConversationLink = {
       source: 'telegram',
-      externalId: 'telegram:bot-9:chat-9',
+      externalId: 'telegram:bot-9:chat-9:dm',
       paneKey: PANE_KEY,
       sessionId: SESSION_ID,
       agent: 'codex',
@@ -665,92 +689,87 @@ describe('PR #71684 review-note regression tests', () => {
       createdAt: 1_000,
       bot: { kind: 'bot', botId: 'bot-fix-1' }
     }
-    const folder = { id: FOLDER_ID, externalConversations: [link] }
-    const store: ExternalConversationLinkStore = {
-      getWorktreeMeta: () => undefined,
-      setWorktreeMeta: () => {},
-      getRepos: () => [],
-      getAllWorktreeMeta: () => ({}),
-      getFolderWorkspaces: () => [folder],
-      getFolderWorkspace: (id) => (id === FOLDER_ID ? folder : undefined),
-      updateFolderWorkspace: () => {}
-    }
-    const sent: string[] = []
-    let hydrated = false
-    const opener: AgentJournalRenderItem = {
-      itemId: 'user-open-1',
-      revision: 0,
-      sequence: 1,
-      observedAt: 1_010,
-      body: {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: 'Ask me a shape' }],
-        origin: 'connector',
-        connectorDelivery: {
-          account: 'telegram:bot-9',
-          conversation: { source: 'telegram', externalId: link.externalId },
-          deliveryId: 'd-open'
+    const store = makeLinkStore(link)
+
+    // Seed a real SQLite journal as it sits on disk after a restart with one open async question.
+    const openJournal = () =>
+      SqlAgentSessionJournal.open({
+        database: journalDb,
+        identity: {
+          sessionId: SESSION_ID,
+          workspaceId: SCOPE.workspaceId,
+          hostId: 'local',
+          agent: 'codex',
+          providerHandle: codexProviderHandle('thread-restart-1')
+        },
+        now: () => 2_000
+      })
+    const seeded = await openJournal()
+    await seeded.appendItem(
+      { provider: 'orca', clientMessageId: 'user-open-restart-1' },
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Ask me a shape' }] },
+      { fence: 2, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    const askBody = (callId: string) => ({
+      kind: 'message' as const,
+      role: 'assistant' as const,
+      blocks: [
+        { type: 'text' as const, text: 'Second shape?\n- Triangle\n- Star' },
+        {
+          type: 'tool-call' as const,
+          name: CODEX_ASYNC_QUESTION_TOOL,
+          callId,
+          input: { questions: [{ title: 'Second shape?', options: ['Triangle', 'Star'] }] }
         }
-      }
-    }
-    const openQuestion = {
-      itemId: 'ask-restart-1',
-      text: 'Second shape?',
-      singlePick: true,
-      options: [{ label: 'Triangle' }, { label: 'Star' }]
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test stub implementing the ConversationChat methods exercised by restart hydration and cold answer.
+      ]
+    })
+    const askRow = await seeded.appendItem(
+      { provider: 'orca', clientMessageId: 'ask-restart-1' },
+      askBody('call-restart-1'),
+      { fence: 2, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await seeded.close()
+
+    const pointSpy = vi.spyOn(journalDb.readers, 'point')
+    let nextReply = 1
+    const sent: string[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test stub exercising real journalDb.readers.point and seam.send on an at-rest session.
     const chat = {
       deps: {
         store: {
           getConversation: () => ({ currentFence: 2, provider: 'codex' }),
           getRecord: () => ({ provider: 'codex' })
-        }
+        },
+        journalDatabase: journalDb
       },
-      publishedWork: () =>
-        hydrated
-          ? {
-              actionablePrompts: [],
-              activeTurnOpener: null,
-              asyncQuestionOpener: opener,
-              promptStandings: { cursor: { epoch: 'e1', sequence: 2 }, items: {} }
-            }
-          : undefined,
-      readStatusSummary: () =>
-        hydrated
-          ? {
-              sessionId: SESSION_ID,
-              status: 'idle',
-              awaitsAnswer: true,
-              awaitsQuestion: openQuestion
-            }
-          : undefined,
+      publishedWork: () => undefined,
+      readStatusSummary: () => undefined,
+      conversation: async () => ({ journal: { queuedMessages: { returned: async () => [] } } }),
       currentWork: async () => null,
       subscribeTurnCompletions: () => () => {},
-      journalReads: async () => ({
-        statusState: async () => ({ summary: { openAsyncQuestion: openQuestion } })
-      }),
-      conversation: async () => {
-        hydrated = true
-        return { journal: { queuedMessages: { returned: async () => [] } } }
-      },
-      hydrateStatus: async () => {},
       send: async (
         _scope: unknown,
         params: { body: { blocks: { type: string; text?: string }[] }; beforeRun?: () => void }
       ) => {
         params.beforeRun?.()
-        sent.push(params.body.blocks.map((b) => b.text ?? '').join(''))
-        hydrated = false
+        const text = params.body.blocks.map((b) => b.text ?? '').join('')
+        sent.push(text)
+        const id = nextReply++
+        const j = await openJournal()
+        const row = await j.appendItem(
+          { provider: 'orca', clientMessageId: `user-reply-${id}` },
+          { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+          { fence: 2, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+        await j.close()
         return {
           ok: true as const,
           replayed: false,
           fence: 2,
-          cursor: { epoch: 'e1', sequence: 3 },
+          cursor: row.cursor,
           value: {
-            clientMessageId: 'cm-restart-1',
-            submission: { clientMessageId: 'cm-restart-1', dispatchState: 'accepted' }
+            clientMessageId: `cm-restart-${id}`,
+            submission: { clientMessageId: `cm-restart-${id}`, dispatchState: 'accepted' }
           }
         }
       }
@@ -776,31 +795,61 @@ describe('PR #71684 review-note regression tests', () => {
       promptsAudience: () => true
     })
     try {
+      // 1) Watch after restart performs zero journal point reads and posts no fresh card.
       const seen: ConversationEvent[] = []
       const unwatch = seam.watch(asLocalBridge(host), (event) => {
         if (event.kind !== 'snapshot') {
           seen.push(event)
         }
       })
-      await vi.waitFor(() =>
-        expect(seen.some((e) => e.kind === 'prompt' && e.prompt.promptId === 'ask-restart-1')).toBe(
-          true
-        )
-      )
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(pointSpy).not.toHaveBeenCalled()
+      expect(seen).toEqual([])
       unwatch()
 
-      // Simulate cold answer before watch hydration (at-rest chat): hydrates and delivers.
-      hydrated = false
-      const res = await seam.answer(
-        host,
-        { source: 'telegram', externalId: link.externalId },
-        'ask-restart-1',
-        '1'
+      // 2) Tapping the old pre-restart card performs one point read and confirms it is still open.
+      expect(
+        await seam.openAsyncQuestion(host, { source: 'telegram', externalId: link.externalId })
+      ).toEqual({ itemId: askRow.itemId, text: 'Second shape?' })
+      expect(pointSpy).toHaveBeenCalledTimes(1)
+
+      // 3) A typed reply after restart delivers to the agent and closes the open question in SQLite.
+      expect(
+        await seam.send(
+          host,
+          { source: 'telegram', externalId: link.externalId },
+          'typed-after-1',
+          {
+            text: 'Triangle'
+          }
+        )
+      ).toEqual({ outcome: 'accepted' })
+      expect(sent).toEqual(['Triangle'])
+      expect(
+        await seam.openAsyncQuestion(host, { source: 'telegram', externalId: link.externalId })
+      ).toBeNull()
+
+      // 4) Re-seed a fresh open question and confirm cold Slack/Discord button answer still works.
+      const j2 = await openJournal()
+      const ask2 = await j2.appendItem(
+        { provider: 'orca', clientMessageId: 'ask-restart-2' },
+        askBody('call-restart-2'),
+        { fence: 2, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
       )
-      expect(res).toEqual({ outcome: 'accepted' })
-      expect(sent).toEqual(['> Second shape?\n\nTriangle'])
+      await j2.close()
+      expect(
+        await seam.answer(
+          host,
+          { source: 'telegram', externalId: link.externalId },
+          ask2.itemId,
+          '1'
+        )
+      ).toEqual({ outcome: 'accepted' })
+      expect(sent.at(-1)).toBe('> Second shape?\n\nTriangle')
     } finally {
       seam.dispose('connectors_disabled')
+      await closeTestAgentSessionDatabase(root)
+      rmSync(root, { recursive: true, force: true })
       db.close()
     }
   })
