@@ -1,3 +1,4 @@
+import { refuseUnsealedSecrets } from '../bot-tool-credential-envelope'
 // A sign-in's access token: refreshed silently (never a browser, never a registration), once per
 // credential at a time, and committed only over the revision it started from.
 import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
@@ -74,6 +75,7 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
   if (!entry || !record?.issuer || !record.client || !refreshToken) {
     return
   }
+  refuseUnsealedSecrets(true)
   const issuer = record.issuer
   const fetchFn = fetchFor(entry.url, AbortSignal.timeout(TOKEN_DEADLINE_MS))
   let tokens: OAuthTokens
@@ -124,24 +126,35 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
     return
   }
   let gone = false
-  const committed = await inTransaction(key, () =>
-    commitBotToolOAuth(key.folder, key.credentialId, (current) => {
-      // Revoked only when no sign-in on the same client stands: some servers end every grant a
-      // client has for a user on one revocation, which would end that sign-in too.
-      gone =
-        !current ||
-        current.url !== entry.url ||
-        (current.grant !== entry.grant &&
-          (!current.record.tokens || current.record.client?.client_id !== record.client?.client_id))
-      return current?.revision === entry.revision
-        ? {
-            url: current.url,
-            grant: current.grant,
-            record: { ...current.record, tokens, obtainedAt: now() }
-          }
-        : undefined
-    })
-  )
+  let committed: BotToolOAuthEntry | null | undefined
+  try {
+    committed = await inTransaction(key, () =>
+      commitBotToolOAuth(key.folder, key.credentialId, (current) => {
+        // Revoked only when no sign-in on the same client stands: some servers end every grant a
+        // client has for a user on one revocation, which would end that sign-in too.
+        gone =
+          !current ||
+          current.url !== entry.url ||
+          (current.grant !== entry.grant &&
+            (!current.record.tokens ||
+              current.record.client?.client_id !== record.client?.client_id))
+        return current?.revision === entry.revision
+          ? {
+              url: current.url,
+              grant: current.grant,
+              record: { ...current.record, tokens, obtainedAt: now() }
+            }
+          : undefined
+      })
+    )
+  } catch (error) {
+    if (error instanceof Error) {
+      throw new Error(
+        `${error.message} The refreshed sign-in could not be saved; reconnect to continue.`
+      )
+    }
+    throw error
+  }
   if (!committed && gone) {
     // Removed or signed out while this ran: what it earned must not outlive that.
     void revokeTokens(entry.url, { ...record, tokens })

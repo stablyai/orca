@@ -1,3 +1,8 @@
+import {
+  assertCredentialSaveAllowed,
+  isCredentialProtectionRefusal,
+  isOsBackedCredentialProtectionRequired
+} from '../../shared/secure-storage/credential-protection-requirement'
 // A person's own OAuth login kept on this host (Linear's, Google's) stays usable without Orca Cloud:
 // refreshed here when due or refused, one refresh per login at a time, and handed back to its owner
 // to save, or to forget when the provider says the grant is gone.
@@ -115,6 +120,9 @@ export function createHostOAuthRefresher<TLogin>(
     if (!force && !isDue(grant, deps.now())) {
       return 'fresh'
     }
+    if (config.rotates && isOsBackedCredentialProtectionRequired()) {
+      assertCredentialSaveAllowed('electron-sync')
+    }
     let response: Response
     try {
       response = await deps.request(config.tokenUrl, {
@@ -144,12 +152,21 @@ export function createHostOAuthRefresher<TLogin>(
       if (!tokens || !refreshToken) {
         return 'offline'
       }
-      await config.save(id, current, {
-        accessToken: tokens.access_token,
-        refreshToken,
-        expiresAt: deps.now() + tokens.expires_in * 1000,
-        ...(tokens.scope ? { scope: tokens.scope } : {})
-      })
+      try {
+        await config.save(id, current, {
+          accessToken: tokens.access_token,
+          refreshToken,
+          expiresAt: deps.now() + tokens.expires_in * 1000,
+          ...(tokens.scope ? { scope: tokens.scope } : {})
+        })
+      } catch (error) {
+        if (config.rotates && error instanceof Error && isCredentialProtectionRefusal(error)) {
+          throw new Error(
+            `${error.message} The refreshed sign-in could not be saved; reconnect to continue.`
+          )
+        }
+        throw error
+      }
       return 'refreshed'
     }
     const refused = ErrorResponse.safeParse(body).data

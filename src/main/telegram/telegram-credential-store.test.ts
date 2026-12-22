@@ -1,3 +1,7 @@
+import {
+  setRequireOsBackedCredentialProtectionResolver,
+  _resetRequireOsBackedCredentialProtectionForTests
+} from '../../shared/secure-storage/credential-protection-requirement'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -48,6 +52,7 @@ describe('TelegramCredentialStore', () => {
   })
 
   afterEach(() => {
+    _resetRequireOsBackedCredentialProtectionForTests()
     Object.defineProperty(
       globalThis,
       SECRET_STORE_SLOT,
@@ -69,6 +74,25 @@ describe('TelegramCredentialStore', () => {
     const filePath = join(dir, 'telegram', 'bots.enc')
     return { store: new TelegramCredentialStore(filePath), filePath }
   }
+
+  it('removes one stored bot when protection is required but unavailable', async () => {
+    const { store } = makeStore()
+    await store.saveBot({
+      telegramBotId: '100001001',
+      botToken: FAKE_TOKEN_SCOUT,
+      botUsername: 'scout',
+      botId: 'a'
+    })
+    await store.saveBot({
+      telegramBotId: '100002002',
+      botToken: FAKE_TOKEN_PIP,
+      botUsername: 'pip',
+      botId: 'b'
+    })
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    await expect(store.deleteBot('100001001')).resolves.toBe(true)
+    expect((await store.listBots()).map((bot) => bot.telegramBotId)).toEqual(['100002002'])
+  })
 
   it('encrypts tokens on disk and round-trips reads and updates', async () => {
     const { store, filePath } = makeStore()

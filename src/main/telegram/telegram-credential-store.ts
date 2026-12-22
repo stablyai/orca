@@ -15,6 +15,7 @@ import { credentialFileExists, inCredentialFileOrder } from '../credentials/cred
 import {
   CredentialDecryptionError,
   readStoredCredentialToken,
+  rewriteCredentialAfterRemoval,
   restrictCredentialFileToOwner,
   writeEncryptedCredential
 } from '../credentials/integration-credential-file'
@@ -175,7 +176,7 @@ export class TelegramCredentialStore {
         return false
       }
       delete map[telegramBotId]
-      await this.writeMap(map)
+      await this.writeMap(map, true)
       return true
     })
   }
@@ -191,7 +192,7 @@ export class TelegramCredentialStore {
         }
       }
       if (removed.length > 0) {
-        await this.writeMap(map)
+        await this.writeMap(map, true)
       }
       return removed
     })
@@ -223,7 +224,10 @@ export class TelegramCredentialStore {
     return { ...parsed.data.bots }
   }
 
-  private async writeMap(bots: Record<string, TelegramBotCredential>): Promise<void> {
+  private async writeMap(
+    bots: Record<string, TelegramBotCredential>,
+    removal = false
+  ): Promise<void> {
     if (Object.keys(bots).length === 0) {
       try {
         await unlink(this.filePath)
@@ -240,7 +244,9 @@ export class TelegramCredentialStore {
       await chmod(dir, 0o700)
     } catch {}
     const payload = JSON.stringify({ version: 1, bots })
-    await writeEncryptedCredential('Telegram', this.filePath, payload)
+    await (removal
+      ? rewriteCredentialAfterRemoval('Telegram', this.filePath, payload)
+      : writeEncryptedCredential('Telegram', this.filePath, payload))
     await restrictCredentialFileToOwner(this.filePath)
   }
 }

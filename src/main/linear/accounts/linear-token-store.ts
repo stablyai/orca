@@ -26,7 +26,7 @@ import {
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 import { readCredentialFileProtection } from '../../credentials/credential-file-protection'
 import { clearWorkspaceLogin, readWorkspaceLogin } from './linear-login-store'
-import { refreshLinearLogin, refreshLinearLoginIfDue } from './linear-login-refresh'
+import { refreshLinearLogin } from './linear-login-refresh'
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 
 export async function saveWorkspaceToken(workspaceId: string, apiKey: string): Promise<void> {
@@ -63,11 +63,15 @@ export async function loadCredential(workspaceId: string): Promise<LinearCredent
   if (apiKey) {
     return { apiKey }
   }
-  const login = await readWorkspaceLogin(workspaceId)
+  let login = await readWorkspaceLogin(workspaceId)
   if (!login) {
     return null
   }
-  refreshLinearLoginIfDue(workspaceId, login)
+  await refreshLinearLogin(workspaceId)
+  login = await readWorkspaceLogin(workspaceId)
+  if (!login) {
+    return null
+  }
   let current = login.accessToken
   const reauthorize = async (): Promise<string | null> => {
     // Another call may already have refreshed it; refresh only a token that is still the refused one.

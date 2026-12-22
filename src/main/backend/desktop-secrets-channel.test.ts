@@ -1,3 +1,8 @@
+import {
+  setRequireOsBackedCredentialProtectionResolver,
+  _resetRequireOsBackedCredentialProtectionForTests,
+  resolveCredentialSaveSealing
+} from '../../shared/secure-storage/credential-protection-requirement'
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -37,6 +42,7 @@ import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 const safeStorage = vi.hoisted(() => ({
   isEncryptionAvailable: () => true,
   getSelectedStorageBackend: () => 'gnome_libsecret',
+  isSyncEncryptionAvailable: () => true,
   isAsyncEncryptionAvailable: async () => true,
   encryptString: vi.fn<(value: string) => Buffer>(),
   decryptString: vi.fn<(cipher: Buffer) => string>(),
@@ -122,7 +128,30 @@ describe('desktop secrets host channel and async Store hydration', () => {
     while (closers.length > 0) {
       closers.pop()?.()
     }
+    _resetRequireOsBackedCredentialProtectionForTests()
     _resetSecretStoreForTests()
+  })
+
+  it('uses available encryption with an unknown backend only when protection is optional', async () => {
+    const pair = createControlPair({
+      isSyncEncryptionAvailable: () => true,
+      isAsyncEncryptionAvailable: async () => true,
+      encryptStringAsync: async (text) => Buffer.from(text),
+      decryptStringAsync: async (data) => ({ result: data.toString(), shouldReEncrypt: false }),
+      assessSecretProtection: () => ({ level: 'unavailable', gap: 'unknown backend' }),
+      isMockKeychain: () => false
+    })
+    closers.push(pair.close)
+    const store = await prepareDesktopBackendSecrets((method, params, signal) =>
+      pair.backendRpc.call(method, params, signal)
+    )
+    setSecretStore(store)
+    setRequireOsBackedCredentialProtectionResolver(() => false)
+    expect(resolveCredentialSaveSealing('electron-sync').seal).toBe(true)
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    expect(resolveCredentialSaveSealing('electron-sync').refusal).toContain(
+      'OS-backed protection is required'
+    )
   })
 
   it('reads integration credential files across desktop owners in both directions', async () => {
@@ -163,6 +192,7 @@ describe('desktop secrets host channel and async Store hydration', () => {
     const aes = createRealAesCipher()
     let encryptCalls = 0
     const pair = createControlPair({
+      isSyncEncryptionAvailable: () => true,
       isAsyncEncryptionAvailable: async () => true,
       encryptStringAsync: async (plainText) => {
         encryptCalls += 1
@@ -206,6 +236,7 @@ describe('desktop secrets host channel and async Store hydration', () => {
   it('hydrates all protected Store slots asynchronously without synchronous crypto calls', async () => {
     const aes = createRealAesCipher()
     const pair = createControlPair({
+      isSyncEncryptionAvailable: () => true,
       isAsyncEncryptionAvailable: async () => true,
       encryptStringAsync: async (plainText) => aes.encrypt(plainText),
       decryptStringAsync: async (cipher) => ({
@@ -292,6 +323,7 @@ describe('desktop secrets host channel and async Store hydration', () => {
     })
 
     const pair1 = createControlPair({
+      isSyncEncryptionAvailable: () => true,
       isAsyncEncryptionAvailable: async () => true,
       encryptStringAsync: async (plainText) => aes.encrypt(plainText),
       decryptStringAsync: async (cipher) => {
@@ -324,6 +356,7 @@ describe('desktop secrets host channel and async Store hydration', () => {
 
     // After backend restart on a fresh control port, the same sealed bytes open cleanly.
     const pair2 = createControlPair({
+      isSyncEncryptionAvailable: () => true,
       isAsyncEncryptionAvailable: async () => true,
       encryptStringAsync: async (plainText) => aes.encrypt(plainText),
       decryptStringAsync: async (cipher) => ({
@@ -363,6 +396,7 @@ describe('desktop secrets host channel and async Store hydration', () => {
     })
 
     const pair = createControlPair({
+      isSyncEncryptionAvailable: () => true,
       isAsyncEncryptionAvailable: async () => {
         if (gateNextStatus) {
           gateNextStatus = false
@@ -420,6 +454,7 @@ describe('desktop secrets host channel and async Store hydration', () => {
       finishRecoveryStatus = resolve
     })
     const pairRecovery = createControlPair({
+      isSyncEncryptionAvailable: () => true,
       isAsyncEncryptionAvailable: async () => {
         if (gateNextStatus) {
           gateNextStatus = false

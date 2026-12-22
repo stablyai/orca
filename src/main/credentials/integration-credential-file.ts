@@ -1,4 +1,4 @@
-import { chmod, stat } from 'node:fs/promises'
+import { chmod, readFile, stat } from 'node:fs/promises'
 import {
   CredentialProtectionRefusedError,
   resolveCredentialSaveSealing
@@ -62,6 +62,28 @@ export async function writeEncryptedCredential(
     `[${service.toLowerCase()}] secret encryption unavailable — storing credential in plaintext`
   )
   await writeCredentialFileAtomic(path, Buffer.from(value, 'utf-8'))
+}
+
+export async function rewriteCredentialAfterRemoval(
+  service: IntegrationCredentialService,
+  path: string,
+  value: string
+): Promise<void> {
+  const raw = await readFile(path)
+  const oldValue = await readStoredCredentialToken(service, raw)
+  const isPlaintext = raw.toString('utf8') === oldValue
+  if (isPlaintext) {
+    await writeCredentialFileAtomic(path, Buffer.from(value, 'utf8'))
+    return
+  }
+  const store = getSecretStore()
+  if (!store.isEncryptionAvailable('electron-sync')) {
+    throw new Error('Secret storage is unavailable; the credential was not removed.')
+  }
+  const sealed = store.encryptStringAsync
+    ? await withAsyncSecretSlot(() => store.encryptStringAsync!(value, 'electron-sync'))
+    : store.encryptString(value)
+  await writeCredentialFileAtomic(path, sealed)
 }
 
 export function writeCredentialFileAtomic(

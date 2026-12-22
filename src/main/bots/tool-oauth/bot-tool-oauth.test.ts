@@ -1,3 +1,7 @@
+import {
+  setRequireOsBackedCredentialProtectionResolver,
+  _resetRequireOsBackedCredentialProtectionForTests
+} from '../../../shared/secure-storage/credential-protection-requirement'
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -209,6 +213,7 @@ afterEach(async () => {
   app.server.close()
   setBotToolOAuthDeps({})
   useBotToolCredentialsRoot(null)
+  _resetRequireOsBackedCredentialProtectionForTests()
   _resetSecretStoreForTests()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -421,6 +426,49 @@ describe('Orca signing in to a bot’s app', () => {
         new URLSearchParams({ state: denied.state, error: 'access_denied' })
       )
     ).rejects.toMatchObject({ code: 'denied' })
+  })
+
+  it('refuses before sending a refresh when credential protection is unavailable', async () => {
+    await signIn()
+    const before = stored()
+    const hits = app.hitsTo('/token').length
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    await expect(refreshBotToolAccessToken(key, 'access-1')).rejects.toThrow(
+      'OS-backed protection is required'
+    )
+    expect(app.hitsTo('/token')).toHaveLength(hits)
+    expect(stored()).toEqual(before)
+  })
+
+  it('requires reconnect when protection drops after a refresh was sent', async () => {
+    let trusted = true
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      describeSealing: () =>
+        trusted ? { kind: 'os-keychain' } : { kind: 'none', reason: 'locked' },
+      encryptString: (text) => Buffer.from(`sealed(${text})`),
+      decryptString: (cipher) => cipher.toString().replace(/^sealed\((.*)\)$/s, '$1'),
+      describeProtectionGap: () => null
+    })
+    await signIn()
+    const before = stored()
+    setRequireOsBackedCredentialProtectionResolver(() => true)
+    app.tokenAnswer = async () => {
+      trusted = false
+      return [
+        200,
+        {
+          access_token: 'new-access',
+          token_type: 'Bearer',
+          refresh_token: 'new-refresh',
+          expires_in: 3600
+        }
+      ]
+    }
+    await expect(refreshBotToolAccessToken(key, 'access-1')).rejects.toThrow(
+      'reconnect to continue'
+    )
+    expect(stored()).toEqual(before)
   })
 
   it('shares one refresh between calls refused together and stores the rotated token first', async () => {

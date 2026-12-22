@@ -10,6 +10,7 @@ import { assessSecretProtection, type SecretProtectionAssessment } from './elect
 import { guardedSafeStorage, SafeStorageWithheldError } from './safe-storage-availability'
 
 export type DesktopSecretsHostDeps = {
+  isSyncEncryptionAvailable: () => boolean
   isAsyncEncryptionAvailable: () => Promise<boolean>
   encryptStringAsync: (plainText: string) => Promise<Buffer>
   decryptStringAsync: (cipher: Buffer) => Promise<{ result: string; shouldReEncrypt: boolean }>
@@ -24,6 +25,7 @@ export type DesktopSecretsHost = {
 }
 
 const DEFAULT_DEPS: DesktopSecretsHostDeps = {
+  isSyncEncryptionAvailable: () => guardedSafeStorage.isEncryptionAvailable(),
   isAsyncEncryptionAvailable: () => guardedSafeStorage.isAsyncEncryptionAvailable(),
   encryptStringAsync: (plainText) => guardedSafeStorage.encryptStringAsync(plainText),
   decryptStringAsync: (cipher) => guardedSafeStorage.decryptStringAsync(cipher),
@@ -61,7 +63,7 @@ export function createDesktopSecretsHost(
     async status(): Promise<DesktopSecretsStatus> {
       const encryptionAvailable = await deps.isAsyncEncryptionAvailable()
       const assessment = deps.assessSecretProtection()
-      const electronSyncAvailable = assessment.level !== 'unavailable'
+      const electronSyncAvailable = deps.isSyncEncryptionAvailable()
       const mockKeychain = deps.isMockKeychain()
       if (!encryptionAvailable) {
         const gap =

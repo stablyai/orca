@@ -1,3 +1,4 @@
+import { isCredentialProtectionRefusal } from '../../shared/secure-storage/credential-protection-requirement'
 // Keeps each Google account's access token fresh on this host (Google's last an hour), with no Orca
 // Cloud involvement, through the same host login refresh Linear uses. Google's refresh needs the
 // client secret, so each saved account keeps its own. A grant Google ended moves the account to
@@ -55,6 +56,11 @@ function markGoogleAccountReconnect(
 }
 
 // Keyed by lower-case email, so two spellings of one account share a refresh.
+const unsavedAccessTokens = new Map<
+  string,
+  { refreshToken: string; accessToken: string; expiresAt: number }
+>()
+
 const refresher = createHostOAuthRefresher<GoogleAccountRecord>({
   tokenUrl: GOOGLE_TOKEN_URL,
   refreshAheadMs: 5 * 60_000,
@@ -71,17 +77,30 @@ const refresher = createHostOAuthRefresher<GoogleAccountRecord>({
           clientSecret: record.client.clientSecret
         }
       : null,
-  save: (_email, record, refreshed) =>
-    saveGoogleAccount(
-      {
-        ...record,
-        accessToken: refreshed.accessToken,
+  save: async (email, record, refreshed) => {
+    try {
+      await saveGoogleAccount(
+        {
+          ...record,
+          accessToken: refreshed.accessToken,
+          refreshToken: refreshed.refreshToken,
+          expiresAt: refreshed.expiresAt,
+          ...(refreshed.scope ? { grantedScopes: refreshed.scope.split(' ') } : {})
+        },
+        record.refreshToken ?? undefined
+      )
+      unsavedAccessTokens.delete(email)
+    } catch (error) {
+      if (!isCredentialProtectionRefusal(error)) {
+        throw error
+      }
+      unsavedAccessTokens.set(email, {
         refreshToken: refreshed.refreshToken,
-        expiresAt: refreshed.expiresAt,
-        ...(refreshed.scope ? { grantedScopes: refreshed.scope.split(' ') } : {})
-      },
-      record.refreshToken ?? undefined
-    ),
+        accessToken: refreshed.accessToken,
+        expiresAt: refreshed.expiresAt
+      })
+    }
+  },
   ended: (_email, record, refusal) =>
     saveGoogleAccount(markGoogleAccountReconnect(record, refusal), record.refreshToken ?? undefined)
 })
@@ -93,6 +112,17 @@ export async function refreshGoogleAccount(
   force = false
 ): Promise<GoogleAccountRecord> {
   const key = email.toLowerCase()
+  const saved = await readGoogleAccount(key)
+  const cached = unsavedAccessTokens.get(key)
+  if (
+    saved?.status === 'connected' &&
+    cached?.refreshToken === saved.refreshToken &&
+    cached.expiresAt > deps.now() &&
+    !force
+  ) {
+    return { ...saved, accessToken: cached.accessToken, expiresAt: cached.expiresAt }
+  }
+  unsavedAccessTokens.delete(key)
   const outcome = await refresher.refresh(key, { now: deps.now, request: deps.http }, force)
   const record = await readGoogleAccount(key)
   if (!record) {
@@ -105,7 +135,12 @@ export async function refreshGoogleAccount(
       `Couldn't reach Google to renew ${email}'s sign-in. Try again in a moment.`
     )
   }
-  return record
+  const refreshed = unsavedAccessTokens.get(key)
+  return refreshed &&
+    record.status === 'connected' &&
+    record.refreshToken === refreshed.refreshToken
+    ? { ...record, accessToken: refreshed.accessToken, expiresAt: refreshed.expiresAt }
+    : record
 }
 
 /** A usable access token for the account, refreshed first when it is near its end. */

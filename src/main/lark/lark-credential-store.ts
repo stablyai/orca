@@ -16,6 +16,7 @@ import { credentialFileExists, inCredentialFileOrder } from '../credentials/cred
 import {
   CredentialDecryptionError,
   readStoredCredentialToken,
+  rewriteCredentialAfterRemoval,
   restrictCredentialFileToOwner,
   writeEncryptedCredential
 } from '../credentials/integration-credential-file'
@@ -177,7 +178,7 @@ export class LarkCredentialStore {
         return false
       }
       delete map[appId]
-      await this.writeMap(map)
+      await this.writeMap(map, true)
       return true
     })
   }
@@ -193,7 +194,7 @@ export class LarkCredentialStore {
         }
       }
       if (removed.length > 0) {
-        await this.writeMap(map)
+        await this.writeMap(map, true)
       }
       return removed
     })
@@ -225,7 +226,7 @@ export class LarkCredentialStore {
     return { ...parsed.data.apps }
   }
 
-  private async writeMap(apps: Record<string, LarkAppCredential>): Promise<void> {
+  private async writeMap(apps: Record<string, LarkAppCredential>, removal = false): Promise<void> {
     if (Object.keys(apps).length === 0) {
       try {
         await unlink(this.filePath)
@@ -242,7 +243,9 @@ export class LarkCredentialStore {
       await chmod(dir, 0o700)
     } catch {}
     const payload = JSON.stringify({ version: 1, apps })
-    await writeEncryptedCredential('Lark', this.filePath, payload)
+    await (removal
+      ? rewriteCredentialAfterRemoval('Lark', this.filePath, payload)
+      : writeEncryptedCredential('Lark', this.filePath, payload))
     await restrictCredentialFileToOwner(this.filePath)
   }
 }

@@ -13,7 +13,6 @@ import {
   isOsBackedCredentialProtectionRequired,
   isTrustedOsBackedSealing
 } from '../../../../shared/secure-storage/credential-protection-requirement'
-import type { DurableProfileStateMutation } from '../store-runtime-state'
 
 const trackedSwitches = [
   'experimentalAppRail',
@@ -76,19 +75,6 @@ export function retainedOpencodeCookiePlaintext(runtime: {
   return runtime.protectedSecrets.retainedPlaintext(PROTECTED_SECRET_SLOT.opencodeSessionCookie)
 }
 
-/** The requested keys whose values a settings update actually changed. */
-export function changedSettingsEntries(
-  previous: GlobalSettings,
-  next: GlobalSettings,
-  updates: Partial<GlobalSettings>
-): [string, unknown][] {
-  const previousEntries = new Map(Object.entries(previous))
-  const updateKeys = new Set(Object.keys(updates))
-  return Object.entries(next).filter(
-    ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
-  )
-}
-
 /**
  * Runs a settings update, recording a credential-protection refusal for the
  * caller to throw after the durable runner returns instead of inside it.
@@ -112,46 +98,6 @@ export const shouldRollbackSettingsOnIndeterminate = (
   updates: Partial<GlobalSettings>,
   enablingRail: boolean
 ): boolean => enablingRail || 'agentCliUpdateMode' in updates || 'agentHookAdmission' in updates
-
-/**
- * The durable mutation for a settings flush: never let a later unrelated flush
- * persist an unconfirmed choice, and republish live changes after a rail rollback.
- */
-export function createSettingsFlushMutation(
-  context: {
-    runtime: { state: { settings: GlobalSettings } }
-    switchWrites: SwitchWrites
-  },
-  previous: GlobalSettings,
-  next: GlobalSettings,
-  updates: Partial<GlobalSettings>,
-  enablingRail: boolean,
-  publishLiveChanges: () => void
-): DurableProfileStateMutation<undefined> {
-  const rollback = createSettingsFlushRollback(
-    context.runtime,
-    context.switchWrites,
-    previous,
-    next,
-    updates
-  )
-  return {
-    value: undefined,
-    writtenHostIds: [],
-    rollback: () => {
-      rollback()
-      // A later matching edit looked unchanged against the tentative settings.
-      if (enablingRail) {
-        try {
-          publishLiveChanges()
-        } catch (error) {
-          console.error('[preferences] Settings rollback listener failed:', error)
-        }
-      }
-    },
-    rollbackOnIndeterminate: shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
-  }
-}
 
 /** Restores the keys a failed flush wrote unless a later write already replaced them. */
 export function createSettingsFlushRollback(
