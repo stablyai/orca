@@ -80,8 +80,17 @@ export function useNow(
     if (!armed) {
       return
     }
-    // Why max: a timeout can fire just early, and this one is not set again.
-    const id = setTimeout(() => setNow(Math.max(Date.now(), nextWake)), nextWake - Date.now())
+    let id: ReturnType<typeof setTimeout>
+    // Why again: a timeout can fire early, or the phone's clock can move back while it waits.
+    const wake = (): void => {
+      const left = nextWake - Date.now()
+      if (left > 0) {
+        id = setTimeout(wake, Math.min(left, MAX_TIMEOUT_MS))
+      } else {
+        setNow(Date.now())
+      }
+    }
+    id = setTimeout(wake, nextWake - Date.now())
     return () => clearTimeout(id)
   }, [armed, nextWake])
 
