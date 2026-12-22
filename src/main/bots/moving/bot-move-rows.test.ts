@@ -149,7 +149,12 @@ describe('moving a bot’s items', () => {
     expect(() => importBotItemRows(target, rows, { ...rekey, newIds: {} })).toThrow(
       'bot-move-rows-ids'
     )
+    expect(() => importBotItemRows(target, rows, { ...rekey, ids: {} })).toThrow(
+      'bot-move-rows-ids'
+    )
     expect(importBotItemRows(target, rows, rekey)).toEqual({ 1: 1 })
+    // The same import again, without its drop, collides with the rows it wrote.
+    expect(() => importBotItemRows(target, rows, rekey)).toThrow('bot-move-rows-conflict')
   })
 
   it('points a reassigned item at its own reassign event', () => {

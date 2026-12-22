@@ -26,11 +26,13 @@ export type BotMoveRekey = {
 function assertOwnRows(
   rows: BotMoveItemRows,
   work: readonly BotMoveRow[],
-  rekey: Pick<BotMoveRekey, 'newIds' | 'ownerBotId'>
+  rekey: Pick<BotMoveRekey, 'ids' | 'newIds' | 'ownerBotId'>
 ): void {
   const owner = rekey.ownerBotId
-  // A row without a recorded new id would land where undo can't take it back.
+  // A row without a recorded new id would land where undo can't take it back, and one without the
+  // new bot's id would land under the old bot's.
   if (
+    !Object.hasOwn(rekey.ids, owner) ||
     [...rows.items.map((item) => item.uid), ...work.map((row) => row.id)].some(
       (id) => !Object.hasOwn(rekey.newIds, String(id))
     )
@@ -122,10 +124,20 @@ function insert(db: SyncDatabase, table: string, row: BotMoveRow, columns: Set<s
   if (keys.some((key) => !columns.has(key))) {
     throw new Error('bot-move-rows-schema')
   }
-  const result = db
-    .prepare(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`)
-    .run(...keys.map((key) => sqlValue(row[key])))
-  return Number(result.lastInsertRowid)
+  try {
+    const result = db
+      .prepare(
+        `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`
+      )
+      .run(...keys.map((key) => sqlValue(row[key])))
+    return Number(result.lastInsertRowid)
+  } catch (error) {
+    // SQLITE_CONSTRAINT: the rows are already here (an import repeated without its drop).
+    if (((error as { errcode?: number } | null)?.errcode ?? 0) % 256 === 19) {
+      throw new Error('bot-move-rows-conflict')
+    }
+    throw error
+  }
 }
 
 function inTransaction<T>(db: SyncDatabase, work: () => T): T {
