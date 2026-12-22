@@ -47,7 +47,7 @@ export async function reconcileInvalidatedHttpsOnly(args: {
   const processedAtStart = processedHttpsOnlyGeneration
   let settled: GlobalSettings | undefined
   try {
-    settled = (await window.api.settings.get()) as GlobalSettings | undefined
+    settled = await window.api.settings.get()
   } catch {
     return
   }

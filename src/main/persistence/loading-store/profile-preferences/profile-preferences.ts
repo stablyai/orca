@@ -32,9 +32,31 @@ import {
 } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 
+type ProfilePreferencesRuntime = Pick<
+  StoreRuntimeState,
+  | 'activeViewPreference'
+  | 'dataFile'
+  | 'githubCacheDirty'
+  | 'githubCachePersistedAt'
+  | 'githubCacheLegacyFileHash'
+  | 'githubCachePersistenceDisabled'
+  | 'githubCachePersistTimer'
+  | 'githubCacheRetryDelayMs'
+  | 'githubCacheWriteListeners'
+  | 'profileStateLocation'
+  | 'profileMaintenancePending'
+  | 'quitFlushStarted'
+  | 'writesFrozen'
+  | 'protectedSecrets'
+  | 'runDurableMutation'
+  | 'settingsChangeListeners'
+  | 'state'
+  | 'uiChangeListeners'
+>
+
 const profilePreferencesContext = Symbol('ProfilePreferences')
 export type ProfilePreferencesContext = {
-  runtime: StoreRuntimeState
+  runtime: ProfilePreferencesRuntime
   scheduling: WriteSchedulingOperations
   switchWrites: SwitchWrites
   committedHooks?: Pick<
@@ -46,7 +68,7 @@ export type ProfilePreferencesContext = {
 export class ProfilePreferences {
   readonly [profilePreferencesContext]: ProfilePreferencesContext
 
-  constructor(runtime: StoreRuntimeState, scheduling: WriteSchedulingOperations) {
+  constructor(runtime: ProfilePreferencesRuntime, scheduling: WriteSchedulingOperations) {
     this[profilePreferencesContext] = {
       runtime,
       scheduling,
