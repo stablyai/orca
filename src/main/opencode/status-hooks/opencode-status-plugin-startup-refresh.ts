@@ -9,13 +9,11 @@ export function refreshInstalledOpenCodeStatusPlugins(settings: AgentStatusHooks
     ['opencode2', openCode2HookService]
   ] as const) {
     if (isAgentStatusHooksEnabledForAgent(settings, agent)) {
-      try {
+      // The admission pass already checks the default directory and each copy.
+      if (settings?.agentHookAdmission?.version === 3) {
+        service.refreshLegacySharedPlugin()
+      } else {
         service.refreshInstalledPlugins()
-      } catch (error) {
-        if (settings?.agentHookAdmission?.version !== 3) {
-          throw error
-        }
-        console.warn(`[${agent}] Failed to refresh status plugins:`, error)
       }
     }
   }

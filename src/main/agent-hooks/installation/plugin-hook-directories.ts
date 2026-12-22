@@ -1,4 +1,3 @@
-import { realpath } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import {
   resolveTuiAgentLaunchEnv,
@@ -12,7 +11,6 @@ export type PluginHookAgent = 'opencode' | 'pi' | 'omp' | 'prime-agent'
 
 export type PluginHookLocations = {
   homeDir?: string
-  ompFallbackDir?: string
   openCodeConfigDir?: string
   env?: NodeJS.ProcessEnv
   launchSettings?: AgentLaunchProfileSettings
@@ -94,25 +92,15 @@ function usableOmpConfigDir(
   return resolve(home, trimmed, 'agent')
 }
 
-async function canonicalPathKey(path: string): Promise<string> {
-  const canonical = await realpath(path).catch(() => resolve(path))
-  return process.platform === 'win32' ? canonical.toLowerCase() : canonical
-}
-
-async function dedupeByCanonicalPath<T>(
-  items: readonly T[],
-  pathOf: (item: T) => string
-): Promise<T[]> {
-  if (items.length <= 1) {
-    return [...items]
-  }
-  const keys = await Promise.all(items.map((item) => canonicalPathKey(pathOf(item))))
+function uniquePaths<T>(items: readonly T[], pathOf: (item: T) => string): T[] {
   const claimed = new Set<string>()
-  return items.filter((_, index) => {
-    if (claimed.has(keys[index])) {
+  return items.filter((item) => {
+    const path = resolve(pathOf(item))
+    const key = process.platform === 'win32' ? path.toLowerCase() : path
+    if (claimed.has(key)) {
       return false
     }
-    claimed.add(keys[index])
+    claimed.add(key)
     return true
   })
 }
@@ -166,7 +154,7 @@ function collectOpenCodeConfigDirs(
 }
 
 // Default agent homes claim their extensions dir first; relocated overrides deduplicate by
-// canonical path so symlinks and shared PI_CODING_AGENT_DIR targets are never unlinked twice.
+// path so shared PI_CODING_AGENT_DIR targets are never unlinked twice.
 function collectPiAgentExtensionDirs(
   home: string,
   env: NodeJS.ProcessEnv,
@@ -252,17 +240,13 @@ export async function resolvePluginHookDirectories(
     env.SHELL,
     env.XDG_CONFIG_HOME
   )
-  const [openCodeConfigDirs, uniquePiDirs] = await Promise.all([
-    dedupeByCanonicalPath(collectOpenCodeConfigDirs(home, env, shellEnv, locations), (dir) =>
-      join(dir, 'plugins')
-    ),
-    dedupeByCanonicalPath(
-      collectPiAgentExtensionDirs(home, env, shellEnv, locations.launchSettings),
-      (entry) => entry.dir
-    )
-  ])
-  if (locations.ompFallbackDir) {
-    uniquePiDirs.push({ agent: 'omp', dir: locations.ompFallbackDir })
-  }
+  const openCodeConfigDirs = uniquePaths(
+    collectOpenCodeConfigDirs(home, env, shellEnv, locations),
+    (dir) => join(dir, 'plugins')
+  )
+  const uniquePiDirs = uniquePaths(
+    collectPiAgentExtensionDirs(home, env, shellEnv, locations.launchSettings),
+    (entry) => entry.dir
+  )
   return { openCodeConfigDirs, piAgentDirs: groupPiAgentExtensionDirs(uniquePiDirs) }
 }

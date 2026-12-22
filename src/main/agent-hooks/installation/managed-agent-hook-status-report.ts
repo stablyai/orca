@@ -18,7 +18,10 @@ type HookReportSettings = Partial<
 /** Emits a data-free 'changed' once any managed hook write settles; listeners re-read the disk. */
 export const managedAgentHookEvents = new EventEmitter()
 
-const lastInstallOutcomes = new Map<AgentHookTarget, AgentHookInstallStatus>()
+const lastInstallOutcomes = new Map<AgentHookInstallStatus['agent'], AgentHookInstallStatus>()
+
+export const lastHookOutcome = (agent: AgentHookInstallStatus['agent']) =>
+  lastInstallOutcomes.get(agent)
 
 export function recordManagedAgentHookOutcomes(statuses: readonly AgentHookInstallStatus[]): void {
   for (const status of statuses) {
@@ -26,7 +29,9 @@ export function recordManagedAgentHookOutcomes(statuses: readonly AgentHookInsta
   }
 }
 
-export function clearManagedAgentHookOutcomes(agents?: readonly AgentHookTarget[]): void {
+export function clearManagedAgentHookOutcomes(
+  agents?: readonly AgentHookInstallStatus['agent'][]
+): void {
   if (!agents) {
     lastInstallOutcomes.clear()
     return
@@ -86,7 +91,10 @@ export function mergeManagedAgentHookReport(
   })
 }
 
-export function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallStatus {
+export function errorStatus(
+  agent: AgentHookInstallStatus['agent'],
+  error: unknown
+): AgentHookInstallStatus {
   const source = typeof error === 'object' && error !== null ? error : {}
   const code = 'code' in source ? source.code : undefined
   return {

@@ -41,22 +41,16 @@ export function reconcileStartupManagedAgentHooks(host: {
       }
       // Desktop Codex has its own startup pass, including the selected account.
       const agents = phase
-        ? AGENT_HOOK_TARGETS.filter(
+        ? [...AGENT_HOOK_TARGETS, ...BARE_SHELL_PLUGIN_AGENTS].filter(
             (agent) => agent !== 'codex' && isAgentStatusHooksEnabledForAgent(settings, agent)
           )
         : undefined
-      const pluginAgents =
-        phase || host.birthProof
-          ? BARE_SHELL_PLUGIN_AGENTS.filter((agent) =>
-              isAgentStatusHooksEnabledForAgent(settings, agent)
-            )
-          : undefined
-      if (agents?.length === 0 && !pluginAgents?.length) {
+      if (agents?.length === 0) {
         return
       }
       await installHooks(settings, {
         agents,
-        pluginAgents,
+        birthProof: host.birthProof,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>

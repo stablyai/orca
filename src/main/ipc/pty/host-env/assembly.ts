@@ -224,11 +224,14 @@ export function buildPtyHostEnv(
   }
 
   if (locate('omp') && shouldPrepareOmpShadow && isTuiAgentEnabled('omp', disabledTuiAgents)) {
-    baseEnv.ORCA_OMP_STATUS_EXTENSION = piTitlebarExtensionService.ompStatusPath(
+    const path = piTitlebarExtensionService.ompStatusPath(
       preexistingOmpAgentDir,
       baseEnv.PI_CONFIG_DIR,
       opts.agentsOnPath?.has('omp') === true
     )
+    if (path) {
+      baseEnv.ORCA_OMP_STATUS_EXTENSION = path
+    }
   }
 
   if (wslHookRelay && (explicitPiAgentKind === 'pi' || explicitPiAgentKind === 'omp')) {

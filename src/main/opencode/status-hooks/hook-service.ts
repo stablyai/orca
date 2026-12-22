@@ -15,6 +15,7 @@ import {
   getOpenCodePluginSource
 } from './plugin-source/status-plugin-module-source'
 import {
+  OPENCODE_OVERLAY_MANIFEST_FILE,
   readOpenCodeOverlayManifest,
   clearOpenCodeOverlayManifestEntries,
   writeOpenCodeOverlayManifest,
@@ -97,7 +98,8 @@ export class OpenCodeHookService {
   installIntoSourceOverlay(
     directory: string,
     sourceConfigDir: string,
-    owner: OpenCodeHookService
+    owner: OpenCodeHookService,
+    report?: (error: unknown) => void
   ): 'unmatched' | 'installed' | 'failed' {
     if (directory !== owner.getSourceOverlayDir(sourceConfigDir)) {
       return 'unmatched'
@@ -111,7 +113,8 @@ export class OpenCodeHookService {
       this.writePluginIntoOverlay(directory)
       owner.configDirGc.reference(directory)
       return 'installed'
-    } catch {
+    } catch (error) {
+      report?.(error)
       return 'failed'
     }
   }
@@ -245,6 +248,9 @@ export class OpenCodeHookService {
     }
 
     for (const entry of readdirSync(sourceDir, { withFileTypes: true })) {
+      if (entry.name.toLowerCase() === OPENCODE_OVERLAY_MANIFEST_FILE) {
+        continue
+      }
       const sourcePath = join(sourceDir, entry.name)
 
       if (entry.name === 'plugins') {

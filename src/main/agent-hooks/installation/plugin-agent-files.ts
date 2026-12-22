@@ -1,7 +1,6 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
-import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { lstat, readdir, stat } from 'node:fs/promises'
+import { dirname, isAbsolute, join } from 'node:path'
+import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import {
@@ -16,8 +15,9 @@ import {
   piTitlebarExtensionService as pi
 } from '../../pi/managed-extensions/titlebar-extension-service'
 import { readShellStartupEnvVarsAsync } from '../../pty/shell-startup/shell-startup-env-async'
+import { errorStatus } from './managed-agent-hook-status-report'
 import type { ManagedHookSettings } from './managed-agent-hook-controls'
-import { removePluginHookFiles } from './opencode-pi-plugin-hook-files'
+import { openCodeFiles, readPlugin } from './opencode-pi-plugin-hook-files'
 import type { BARE_SHELL_PLUGIN_AGENTS } from './bare-shell-plugin-agent-presence'
 
 type PluginAgent = (typeof BARE_SHELL_PLUGIN_AGENTS)[number]
@@ -34,11 +34,52 @@ async function copies(agent: keyof typeof services) {
     .map((entry) => join(root, entry.name))
 }
 
+async function checkPlugins(
+  dir: string,
+  files: ReturnType<typeof openCodeFiles>,
+  overlay: boolean
+) {
+  const plugins = join(dir, 'plugins')
+  if (!overlay && (await inspectSourceDirectory(plugins)) === 'unverifiable') {
+    throw conflict(plugins)
+  }
+  let current = true
+  for (const [name, source] of files) {
+    const path = join(plugins, name)
+    const parent = await lstat(dirname(path)).catch(missing)
+    if (parent && !parent.isDirectory()) {
+      throw conflict(dirname(path))
+    }
+    const installed = await readPlugin(path)
+    if (installed === undefined) {
+      current = false
+    } else if (installed !== source) {
+      throw conflict(path)
+    }
+  }
+  return current
+}
+
+function conflict(path: string) {
+  return Object.assign(new Error('Plugin destination is already in use'), { path, code: 'EEXIST' })
+}
+
+function missing(error: unknown) {
+  if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+    return undefined
+  }
+  throw error
+}
+
 export async function installPluginAgents(
   agents: readonly PluginAgent[],
   settings: ManagedHookSettings,
-  allowed?: (agent: PluginAgent) => boolean
-) {
+  allowed?: (agent: PluginAgent) => boolean,
+  fallbackOnly = false
+): Promise<AgentHookInstallStatus[]> {
+  if (!agents.some((agent) => allowed?.(agent) !== false)) {
+    return []
+  }
   const { HOME, SHELL, XDG_CONFIG_HOME } = process.env
   const shell = await readShellStartupEnvVarsAsync(
     ['XDG_CONFIG_HOME', 'PI_CONFIG_DIR', 'PI_CODING_AGENT_DIR'],
@@ -46,87 +87,90 @@ export async function installPluginAgents(
     SHELL,
     XDG_CONFIG_HOME
   )
+  const results: AgentHookInstallStatus[] = []
   for (const agent of agents) {
+    const active = () => allowed?.(agent) !== false
+    if (!active()) {
+      continue
+    }
+    let failure: AgentHookInstallStatus | undefined
+    const report = (error: unknown) => {
+      failure ??= { ...errorStatus(agent, error), failureKind: 'write' }
+    }
     const env = resolveTuiAgentLaunchEnv(agent, settings)
-    if (agent === 'pi' || agent === 'omp') {
-      const source =
-        agent === 'pi'
-          ? (resolvePiAgentEnvDir(env, agent) ?? shell.PI_CODING_AGENT_DIR?.at(-1))
-          : resolveScopedPiAgentSourceDir(env, agent)
-      const config = env.PI_CONFIG_DIR ?? shell.PI_CONFIG_DIR?.at(-1) ?? process.env.PI_CONFIG_DIR
-      const dir = source || getDefaultPiAgentDir(agent, config)
-      const exists = await stat(dir).then(
-        (s) => s.isDirectory(),
-        () => false
-      )
-      if (allowed?.(agent) === false) {
-        continue
-      }
-      if (exists) {
-        pi.installManagedExtensions(dir, agent)
-      } else if (agent === 'omp') {
-        pi.buildOmpFallbackStatusEnv()
-      }
-      continue
-    }
-    const service = services[agent]
-    for (const directory of await copies(agent)) {
-      try {
-        const manifest = await readFile(join(directory, OPENCODE_OVERLAY_MANIFEST_FILE), 'utf8')
-        const source: unknown = JSON.parse(manifest)?.sourceConfigDir
-        // Installing in an offline copy would make its saved preferences eligible for cleanup.
-        if (
-          typeof source === 'string' &&
-          isAbsolute(source) &&
-          (await stat(source)).isDirectory() &&
-          allowed?.(agent) !== false
-        ) {
-          service.installIntoSourceOverlay(directory, source, service)
-        }
-      } catch {
-        continue
-      }
-    }
-    if (allowed?.(agent) === false) {
-      continue
-    }
-    const home = shell.XDG_CONFIG_HOME?.at(-1) ?? env.XDG_CONFIG_HOME ?? XDG_CONFIG_HOME
     try {
-      service.writePluginToConfigDir(resolveOpenCodeConfigDirectory({ XDG_CONFIG_HOME: home }))
-    } catch {
-      // An unwritable config must not stop the other installers.
-    }
-  }
-}
-
-export async function removePluginAgents(
-  launchSettings: NonNullable<ManagedHookSettings>,
-  targets?: readonly AgentHookWriteTarget[]
-) {
-  const admission = launchSettings.agentHookAdmission
-  if (admission?.version !== 3 || admission.phase === 'waiting' || admission.autoOff) {
-    return []
-  }
-  const versions = ['opencode', 'opencode2'] as const
-  const remove = (agent: PluginAgent) => !targets || targets.includes(agent)
-  const openCode = versions.some(remove)
-  const agents = (['pi', 'omp'] as const).filter(remove)
-  await removePluginHookFiles({
-    launchSettings,
-    agents: openCode ? [...agents, 'opencode'] : agents,
-    ompFallbackDir: pi.ompFallbackDir()
-  })
-  if (!openCode) {
-    return []
-  }
-  for (const agent of versions) {
-    for (const openCodeConfigDir of await copies(agent)) {
-      if ((await inspectSourceDirectory(join(openCodeConfigDir, 'plugins'))) === 'present') {
-        await removePluginHookFiles({ openCodeConfigDir, agents: ['opencode'] })
+      if (agent === 'pi' || agent === 'omp') {
+        const source =
+          agent === 'pi'
+            ? (resolvePiAgentEnvDir(env, agent) ?? shell.PI_CODING_AGENT_DIR?.at(-1))
+            : resolveScopedPiAgentSourceDir(env, agent)
+        const config = env.PI_CONFIG_DIR ?? shell.PI_CONFIG_DIR?.at(-1) ?? process.env.PI_CONFIG_DIR
+        const dir = source || getDefaultPiAgentDir(agent, config)
+        const home = agent === 'omp' && fallbackOnly ? undefined : await stat(dir).catch(missing)
+        if (!active()) {
+          continue
+        }
+        if (home?.isDirectory()) {
+          pi.installManagedExtensions(dir, agent, { report })
+        } else if (agent === 'omp') {
+          pi.buildOmpFallbackStatusEnv(report)
+        } else {
+          continue
+        }
+      } else {
+        const service = services[agent]
+        const files = openCodeFiles(agent)
+        const home = shell.XDG_CONFIG_HOME?.at(-1) ?? env.XDG_CONFIG_HOME ?? XDG_CONFIG_HOME
+        const config = resolveOpenCodeConfigDirectory({ XDG_CONFIG_HOME: home })
+        for (const dir of [config, ...(await copies(agent))]) {
+          if (!active()) {
+            break
+          }
+          try {
+            const current = await checkPlugins(dir, files, dir !== config)
+            if (!active()) {
+              break
+            }
+            if (dir === config) {
+              service.writePluginToConfigDir(dir)
+              continue
+            }
+            if (current) {
+              continue
+            }
+            const manifest = await readPlugin(join(dir, OPENCODE_OVERLAY_MANIFEST_FILE))
+            if (!manifest) {
+              continue
+            }
+            const source: unknown = JSON.parse(manifest)?.sourceConfigDir
+            // An offline source must not make a plugin-free copy eligible for cleanup.
+            if (
+              typeof source === 'string' &&
+              isAbsolute(source) &&
+              (await stat(source).catch(missing))?.isDirectory() &&
+              active()
+            ) {
+              service.installIntoSourceOverlay(dir, source, service, report)
+            }
+          } catch (error) {
+            report(error)
+          }
+        }
       }
+    } catch (error) {
+      report(error)
+    }
+    if (active()) {
+      results.push(
+        failure ?? {
+          agent,
+          state: 'installed',
+          managedHooksPresent: true,
+          configPath: '',
+          detail: null
+        }
+      )
     }
   }
-  return versions.filter(
-    (agent) => !remove(agent) && isAgentStatusHooksEnabledForAgent(launchSettings, agent)
-  )
+  return results
 }

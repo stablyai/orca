@@ -173,7 +173,7 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
 ]
 
 export function selectedInstallers(options: {
-  agents?: readonly AgentHookTarget[]
+  agents?: readonly AgentHookInstallStatus['agent'][]
 }): readonly ManagedAgentHookInstaller[] {
   if (!options.agents) {
     return MANAGED_AGENT_HOOK_INSTALLERS

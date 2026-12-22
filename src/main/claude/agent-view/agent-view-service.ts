@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
@@ -152,13 +152,18 @@ export class ClaudeAgentViewService {
       args.settings?.claudeSubagentNavigationEnabled !== false &&
       !args.settings?.disabledTuiAgents?.includes('claude')
     ) {
+      const generation = this.generation
       const root = claudeAgentViewPluginDir(this.userDataPath)
-      await mkdir(root, { recursive: true }).then(
-        () => {
-          this.pluginRoot = root
-        },
-        () => {}
-      )
+      try {
+        await mkdir(root, { recursive: true })
+        const allowed = isAgentStatusHooksEnabledForAgent(args.settings, 'claude')
+        const usable = allowed || !(await readdir(root)).length
+        if (generation === this.generation) {
+          this.pluginRoot = usable ? root : undefined
+        }
+      } catch {
+        // A missing directory would show a plugin error in Claude.
+      }
     }
     if (
       args.settings?.claudeSubagentNavigationEnabled === false ||
