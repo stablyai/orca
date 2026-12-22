@@ -240,7 +240,13 @@ function BotLinkResolver({
       const computer = computers.get(key)
       const client = computer && clientFor(computer.pairedHostId)
       return client && computer
-        ? redeemBotAccessRequest(botPlaceClient(client, computer), target.token, signal)
+        ? redeemBotAccessRequest(
+            botPlaceClient(client, computer),
+            target.token,
+            signal,
+            computer,
+            () => clientFor(computer.pairedHostId) === client
+          )
         : Promise.resolve({ kind: 'failed' as const })
     }).then((redemption) => {
       if (signal.aborted) {
@@ -260,10 +266,7 @@ function BotLinkResolver({
       }
       // The request names the bot; open it on the host that took the request.
       setRedeemed(
-        resolveBotLink(
-          redemption.botId,
-          answers.filter(({ hostId }) => hostId === redemption.hostId)
-        )
+        resolveBotLink(redemption.botId, [{ hostId: redemption.hostId, answer: redemption.answer }])
       )
     })
   })

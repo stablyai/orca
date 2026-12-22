@@ -4,7 +4,7 @@ import { hostConnectionEpoch, readHostStatusReply } from '../query/host-status-q
 import { readProbedHostStatus } from '../transport/connection/host-status-probe-operations'
 import { BOTS_SESSION_LINKS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { BotLinkComputerAnswer } from './bot-link-host-reads'
+import { withoutRelayedTwins, type BotLinkComputerAnswer } from './bot-link-host-reads'
 import type { BotSessionLinkTarget } from './bot-link-target'
 import type { HostBot } from './host-bots-read'
 import { botHomeLinksRead } from './host-bots-operations'
@@ -42,7 +42,44 @@ export async function locateBotSessionLink(
   clientFor: (pairedHostId: string) => RpcClient | null,
   signal?: AbortSignal
 ): Promise<BotSessionLocation | { kind: 'missing' | 'ambiguous' }> {
-  const answers = await Promise.all(
+  const primary = withoutRelayedTwins(computers, target.botId)
+  const answers = await locateOnComputers(primary, target, clientFor, signal)
+  const active = (answer: BotSessionLocation | null): answer is BotSessionLocation =>
+    answer !== null && (answer.kind === 'open' ? answer.session : answer.home).current()
+  if (primary.length < computers.length && !signal?.aborted) {
+    // A preferred route can drop after discovery. Ask its other route only when needed.
+    const answered = new Set(
+      primary.flatMap((entry, i) => (active(answers[i]) ? [entry.installationId] : []))
+    )
+    const tried = new Set(primary)
+    const remaining = computers.filter(
+      (entry) => entry.installationId && !answered.has(entry.installationId) && !tried.has(entry)
+    )
+    if (remaining.length) {
+      answers.push(
+        ...(await locateOnComputers(
+          withoutRelayedTwins(remaining, target.botId),
+          target,
+          clientFor,
+          signal
+        ))
+      )
+    }
+  }
+  const matches = answers.filter(active)
+  const [match] = matches
+  return matches.length === 1 && match
+    ? match
+    : { kind: matches.length > 1 ? 'ambiguous' : 'missing' }
+}
+
+function locateOnComputers(
+  computers: readonly BotLinkComputerAnswer[],
+  target: BotSessionLinkTarget,
+  clientFor: (pairedHostId: string) => RpcClient | null,
+  signal?: AbortSignal
+) {
+  return Promise.all(
     computers.map(async (computer): Promise<BotSessionLocation | null> => {
       const bot =
         computer.answer.kind === 'bots'
@@ -177,12 +214,4 @@ export async function locateBotSessionLink(
       }
     })
   )
-  const matches = answers.filter(
-    (answer): answer is BotSessionLocation =>
-      answer !== null && (answer.kind === 'open' ? answer.session : answer.home).current()
-  )
-  const [match] = matches
-  return matches.length === 1 && match
-    ? match
-    : { kind: matches.length > 1 ? 'ambiguous' : 'missing' }
 }

@@ -159,20 +159,24 @@ export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
   const computers = useMemo(
     () =>
       new Map(
-        withoutRelayedTwins(
-          (hosts ?? NO_HOSTS).flatMap((host) => answered.get(host.id) ?? [unreachable(host.id)]),
-          botId
-        ).map((entry) => [entry.key, entry])
+        (hosts ?? NO_HOSTS)
+          .flatMap((host) => answered.get(host.id) ?? [unreachable(host.id)])
+          .map((entry) => [entry.key, entry])
       ),
-    [hosts, answered, botId]
+    [hosts, answered]
   )
   const ready = hosts !== null && (waitOver || hosts.every((host) => answered.has(host.id)))
   // Keyed on readiness, not the deadline: a deadline passing after every host answered must not
   // hand the resolver new answers, which would abort its open and start it again.
   const answers = useMemo(
     () =>
-      ready ? [...computers.values()].map(({ key, answer }) => ({ hostId: key, answer })) : null,
-    [ready, computers]
+      ready
+        ? withoutRelayedTwins([...computers.values()], botId).map(({ key, answer }) => ({
+            hostId: key,
+            answer
+          }))
+        : null,
+    [ready, computers, botId]
   )
 
   return {

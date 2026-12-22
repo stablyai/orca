@@ -11,7 +11,7 @@ import {
   botLinkPublishGeneration,
   type PendingBotLink
 } from './pending-bot-link'
-import type { BotLinkComputerAnswer } from './bot-link-host-reads'
+import { withoutRelayedTwins, type BotLinkComputerAnswer } from './bot-link-host-reads'
 import { readWhileBotLinkConnected } from './bot-link-connection-read'
 import { locateBotSessionLink } from './bot-session-link-locate'
 import { botHomeWorktreeId, ensureBotHomeChat } from './host-bots-read'
@@ -240,14 +240,15 @@ export function BotSessionLinkResolver({
             )
           }
         } else {
-          const unreadable = asked.find((computer) => computer.answer.kind === 'unreadable')
+          const listed = withoutRelayedTwins(asked, target.botId)
+          const unreadable = listed.find((computer) => computer.answer.kind === 'unreadable')
           if (unreadable) {
             unavailable(botLinkOpenFailureLine(t, nameOf(unreadable)))
             return
           }
           const unresolved = resolveBotLink(
             target.botId,
-            asked.map((computer) => ({
+            listed.map((computer) => ({
               hostId: computer.key,
               answer:
                 readClients(computer.pairedHostId)?.getState() !== 'connected'
