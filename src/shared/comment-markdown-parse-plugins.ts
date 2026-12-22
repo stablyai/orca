@@ -1,10 +1,26 @@
-import remarkGfm from 'remark-gfm'
+import { gfmFromMarkdown, gfmToMarkdown } from 'mdast-util-gfm'
+import { gfm } from 'micromark-extension-gfm'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
-import type { PluggableList } from 'unified'
+import type { Data, PluggableList, Processor } from 'unified'
 import { remarkAutolinkLiteralProseBoundary } from './remark-autolink-literal-prose-boundary'
 
+let singleTildeSyntax: ReturnType<typeof gfm> | undefined
+let doubleTildeSyntax: ReturnType<typeof gfm> | undefined
+
+// Reuse GFM's tokenizer rules. Each processor keeps its own extension lists and writer state.
+export function remarkCommentGfm(this: Processor, options?: { singleTilde: boolean }): void {
+  const syntax =
+    options?.singleTilde === false
+      ? (doubleTildeSyntax ??= gfm({ singleTilde: false }))
+      : (singleTildeSyntax ??= gfm())
+  const data: Data & { toMarkdownExtensions?: ReturnType<typeof gfmToMarkdown>[] } = this.data()
+  ;(data.micromarkExtensions ??= []).push(syntax)
+  ;(data.fromMarkdownExtensions ??= []).push(gfmFromMarkdown())
+  ;(data.toMarkdownExtensions ??= []).push(gfmToMarkdown())
+}
+
 export const commentMarkdownParsePlugins = [
-  remarkGfm,
+  remarkCommentGfm,
   remarkCjkFriendly,
   remarkAutolinkLiteralProseBoundary
 ] satisfies PluggableList

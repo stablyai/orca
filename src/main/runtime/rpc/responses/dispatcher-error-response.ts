@@ -12,6 +12,7 @@ import {
 import { computerUseErrorRecoveryData } from '../../../../shared/computer/computer-use-error-recovery'
 import { errorResponse, mapEmulatorError, mapRuntimeError } from './rpc-response'
 import { PluginHookDeniedError } from '../../../plugins/hooks/plugin-hook-dispatch'
+import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { withEffectFreeRefusal } from './effect-free-refusal'
 import {
   FILE_WRITE_REFUSED_CODE,
@@ -47,6 +48,13 @@ function mapErrorByKind(request: RpcRequest, meta: RpcEnvelopeMeta, error: unkno
     return errorResponse(request.id, meta, 'runtime_error', error.message, {
       outcome: 'landed-with-warning'
     })
+  }
+  if (
+    request.method === 'orchestration.workerStart' &&
+    error instanceof OrchestrationError &&
+    error.code === 'runtime_unavailable'
+  ) {
+    return errorResponse(request.id, meta, error.code, error.message, error.data)
   }
   if (error instanceof ZodError) {
     return invalidArgumentResponse(request, meta, formatZodError(error))

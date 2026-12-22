@@ -112,8 +112,8 @@ export class StructuredAgentSessionClientDelivery {
       readForkJournal: (id) => this.sessions.get(id)?.journal,
       readSessionJournal: (id) => this.sessions.get(id)?.journal,
       readForkMarker: (sessionId) => readForkMarker(this.deps().store, sessionId),
-      readCommands: (sessionId, commandsOnRequest) =>
-        this.readCommands(sessionId, commandsOnRequest),
+      commandsPending: (id) => this.deps().adapter.commandsPending?.(id) ?? false,
+      readCommands: this.commandReads.read,
       readQueuePublication: (sessionId, work, inLane) =>
         tryReadQueuePublication(
           sessions.get(sessionId)?.journal,
@@ -123,6 +123,7 @@ export class StructuredAgentSessionClientDelivery {
       readBackgroundTasks,
       onJournalPublished: (sessionId, journal, activity = true) =>
         this.publishJournal(sessionId, journal, activity),
+      onQueueWake: (id) => this.queue.onJournalActivity(id, false, true),
       readCurrentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       readWorkFrame: (sessionId, journal, rows) =>
         this.statusFeed.journalProjection.workFrame(sessionId, journal, rows),
@@ -145,7 +146,6 @@ export class StructuredAgentSessionClientDelivery {
       ) ?? (() => undefined)
   }
 
-  readCommands = this.commandReads.read
   readCommandsSettled = this.commandReads.settled
   readUsageLimitCut = (id: string, sweep = false) =>
     Promise.resolve(this.journalProjection(id)).then(

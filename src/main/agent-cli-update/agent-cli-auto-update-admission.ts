@@ -25,7 +25,7 @@ type Candidate = {
   agent: string
   installedVersion: string
   release: AgentCliLookupResult<string>
-  cli: Pick<OwnAgentCli, 'program' | 'realPath' | 'env'>
+  cli: Pick<OwnAgentCli, 'program' | 'realPath' | 'env' | 'unwritableDirectory'>
   /** Host environment before Orca adds startup prompt suppression. */
   userEnv: NodeJS.ProcessEnv
   settings: AgentCliUpdateSettings
@@ -96,8 +96,9 @@ export async function isAgentCliAutoUpdateEligible({
   }
 
   const home = homedir()
-  const { program, realPath, env } = cli
+  const { program, realPath, env, unwritableDirectory } = cli
   if (
+    unwritableDirectory ||
     program !== join(home, '.local/bin/claude') ||
     realPath !== join(home, '.local/share/claude/versions', installedVersion) ||
     env.HOME !== home ||

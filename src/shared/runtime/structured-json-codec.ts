@@ -318,5 +318,7 @@ export function stringifyStructuredJson(value: unknown): string {
 }
 
 export function parseStructuredJson(text: string): unknown {
-  return decodeStructuredValue(JSON.parse(text))
+  // Fast path plain JSON payloads that cannot contain any encoded tag (even unicode-escaped).
+  const parsed: unknown = JSON.parse(text)
+  return !text.includes(TAG) && !text.includes('\\u') ? parsed : decodeStructuredValue(parsed)
 }

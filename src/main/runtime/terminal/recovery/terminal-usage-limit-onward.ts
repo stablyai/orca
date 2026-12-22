@@ -1,3 +1,4 @@
+import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -202,34 +203,27 @@ export async function moveLimitedTerminalPane(args: {
   pane: AutomaticSwitchTerminalPane
   account: string | null
   limit: AutomaticSwitchTerminalLimit
+  worker?: PaneRestartWorker
   mover: AutomaticPaneMover
   deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now'>
   deadline: number
   isCurrent?: () => boolean
   canContinue?: () => boolean
-  allowSameAccount?: boolean
-  onBlockedTarget?: (holdUntil?: number | null) => void
 }): Promise<TerminalLimitSwitchOutcome> {
   const { adapter, pane, account, limit, mover, deps, deadline, isCurrent } = args
   const terminal = adapter.terminal!
   const target = terminal.hostAccount()
   const cooldowns = deps.readCooldowns(adapter.provider)
   const now = deps.now()
-  const hold = adapter.targetHold?.(target, limit.group, now)
-  if (
-    (target === account && !args.allowSameAccount) ||
-    isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group) ||
-    hold !== undefined
-  ) {
-    args.onBlockedTarget?.(hold)
+  if (target === account || isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)) {
     return { outcome: 'unmoved' }
   }
   const moveResult = await mover.movePane(adapter.provider, terminal, pane, {
     target,
+    worker: args.worker,
     deadline,
     now: deps.now,
     canContinue: args.canContinue,
-    allowSameAccount: args.allowSameAccount,
     isCurrent: () =>
       (isCurrent?.() ?? true) &&
       terminal.paneAccount(pane) === account &&
@@ -238,7 +232,12 @@ export async function moveLimitedTerminalPane(args: {
   if (!moveResult.moved) {
     return { outcome: 'unmoved' }
   }
-  const remaining = Math.min(FOLLOWUP_MS, Math.max(1, deadline - deps.now()))
+  if (moveResult.followupAccepted && args.worker?.stopStarted) {
+    await args.worker.workerBound
+  }
+  const remaining = args.worker?.dispatched
+    ? FOLLOWUP_MS
+    : Math.min(FOLLOWUP_MS, Math.max(1, deadline - deps.now()))
   const accepted = moveResult.followupAccepted
     ? await withTimeoutResult(moveResult.followupAccepted, remaining)
     : null

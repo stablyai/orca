@@ -42,7 +42,9 @@ export type AgentLaunchPickerDropdownPick = (
   /** Set when the user named where the agent opens. */
   surface?: AgentPickerSurface,
   /** The user chose the draft's permission in this pane, even one it already showed. */
-  permissionPicked?: boolean
+  permissionPicked?: boolean,
+  /** The user picked a model (row, Enter or search), even the one already shown. */
+  modelPicked?: boolean
 ) => void
 
 export type AgentLaunchPickerDropdownProps = {
@@ -84,6 +86,8 @@ export type AgentLaunchPickerDropdownProps = {
   agentDisabledReason?: (entry: AgentPickerEntry) => string | null
   /** A row under the setup. */
   footer?: ReactNode
+  /** Placeholder rail tiles while the agent list loads. */
+  loadingAgents?: number
 }
 
 /** A form's agent dropdown: the agent rail beside the shared setup card, then where the agent opens. */
@@ -178,13 +182,14 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       )
     : listedEntries
   const rail: AgentPickerAgentRailProps = {
-    entries: railEntries,
+    entries: props.loadingAgents ? [] : railEntries,
     pane: terminalPane ? null : pane.agent,
     blankTerminal,
     defaultAgent: props.defaultAgent,
     onSetDefault: props.onSetDefault,
     matchingAgents: isSwitcher && searching ? matchingAgents : undefined,
     agentDisabledReason: props.agentDisabledReason,
+    loadingAgents: props.loadingAgents,
     onSelect: (next) => {
       const nextEntry = entries.find((entry) => entry.agent === next)
       if (nextEntry && props.agentDisabledReason?.(nextEntry)) {

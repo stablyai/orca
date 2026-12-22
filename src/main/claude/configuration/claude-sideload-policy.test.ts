@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BYTE_ORDER_MARK } from '../../../shared/text/byte-order-mark'
 import {
   createClaudeSideloadPolicyReader,
   parseClaudeSideloadPolicyObject
@@ -356,5 +357,16 @@ describe('claude-sideload-policy', () => {
     } finally {
       releasers.forEach((release) => release())
     }
+  })
+
+  it('honors a policy file saved with a UTF-8 BOM', async () => {
+    const managedDir = await makeTempDir()
+    await writeFile(
+      join(managedDir, 'managed-settings.json'),
+      `${BYTE_ORDER_MARK}{"disableSideloadFlags":true}`
+    )
+    const reader = createClaudeSideloadPolicyReader({ platform: 'linux' })
+    const env = { CLAUDE_CODE_MANAGED_SETTINGS_PATH: managedDir }
+    expect(await reader.isRefused({ configDir: join(managedDir, 'cfg'), env })).toBe(true)
   })
 })

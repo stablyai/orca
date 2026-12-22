@@ -1,6 +1,8 @@
 // The adapter that holds the protocol connection decides whether a failed start may run again;
 // the host reads only this verdict, never provider error classes.
 
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { ProviderRelayNoSpawnReason } from '../../../provider-relay/provider-relay-front-pins'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import {
   isAgentSessionRefusalError,
@@ -42,7 +44,7 @@ export type AgentSessionStartAnswer = (
 ) => 'final' | 'temporary' | 'exited' | 'reported' | undefined
 
 /** The closed names of start verdicts a send's start may replay once: logged, never free text. */
-export type AgentSessionStartReplayKey = 'claude-no-login'
+export type AgentSessionStartReplayKey = 'claude-no-login' | 'codex-relay-no-spawn'
 
 export class AgentSessionStartFailure extends Error {
   readonly fact: SubmissionRejectionFact
@@ -53,7 +55,9 @@ export class AgentSessionStartFailure extends Error {
     cause: unknown,
     readonly retry: AgentSessionStartRetry,
     fact?: SubmissionRejectionFact,
-    readonly replayOnce?: AgentSessionStartReplayKey
+    readonly replayOnce?: AgentSessionStartReplayKey,
+    readonly replayAccount?: AgentSessionAccountHome,
+    readonly replayReason?: ProviderRelayNoSpawnReason
   ) {
     super(cause instanceof Error ? cause.message : String(cause), { cause })
     this.name = 'AgentSessionStartFailure'

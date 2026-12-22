@@ -23,8 +23,11 @@ import type { NativeChatReplyTarget } from '../reply/native-chat-reply-target'
 
 export type NativeChatStructuredComposerTransport = {
   capturePresentation: CaptureStructuredAgentSessionPresentation
-  /** A group addresses a quoted reply before the composer adds its quote. */
-  addressReply?: (text: string, botId?: string) => { text: string } | { error: string }
+  /** A group addresses a quoted reply before the composer adds its quote; a command goes without one. */
+  addressReply?: (
+    text: string,
+    botId?: string
+  ) => { text: string; command?: true } | { error: string }
   /** Whether a staged automation-result quote a later committed /clear left unread. */
   automationCleared?: (target: NativeChatReplyTarget) => boolean
   conversationCommands?: readonly AgentSessionConversationCommand[]

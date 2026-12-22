@@ -3,7 +3,7 @@ import {
   parseOnboardingAgentSurfaceCohort,
   type OnboardingAgentSurfaceCohort
 } from '../../../../shared/telemetry/telemetry-settings-types'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '../../../../shared/backend/desktop-core-owner-switch'
 import { getMainE2EConfig } from '../../../startup/testing/e2e-config'
 import type { AutomationStorageAuthority } from '../../scheduling-automations/automation-owner-projection'
 import '../database/profile-state-database'
@@ -14,8 +14,8 @@ import type {
 } from './profile-state-store-factory'
 import { createLiveProfileStateStore } from './profile-state-live-store-factory'
 
-/** Reclaims the ~15-20 MB writer isolate inside desktop Main's V8 cage after 45 s steady idle, extending up to 120 s across repeated 45-120 s write bursts. */
-export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MS = 45_000
+// Extend the grace period across repeated short reopens.
+export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MS = 20_000
 export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MAX_MS = 120_000
 
 export type ProfileStateStartupRuntime = 'desktop' | 'orcad'
@@ -25,6 +25,7 @@ export type ProfileStateStartupAuthorityOptions = Omit<
   'storageAuthority'
 > & {
   runtime: ProfileStateStartupRuntime
+  initializeHomeWorkspace?: boolean
   onboardingAgentSurfaceLaunch?: 'interactive' | 'background'
   storageAuthority: AutomationStorageAuthority
   onPersistenceFailure?: (error: Error) => void
@@ -53,7 +54,7 @@ export async function createProfileStateStoreForStartup(
   if (
     options.runtime === 'desktop' &&
     options.storageAuthority === 'desktop' &&
-    ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+    isDesktopCoreOwnerBackend()
   ) {
     throw new Error(
       'Desktop main must not open the profile Store when ORCA_DESKTOP_CORE_OWNER=backend'

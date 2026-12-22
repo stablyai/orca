@@ -16,6 +16,8 @@ import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
  * the methods and events below are the host's lifecycle traffic.
  */
 
+export const PLUGIN_HOST_STRUCTURED_IPC_ENV = 'ORCA_PLUGIN_HOST_STRUCTURED_IPC'
+
 export const WORKER_EVENTS = {
   /** host → worker, {@link PluginWorkerInit}. */
   init: 'init',

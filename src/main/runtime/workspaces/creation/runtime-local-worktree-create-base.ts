@@ -7,6 +7,7 @@ import {
 } from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import type { VerifiedWorktreeBase } from '../../../git/worktrees/worktree-operation-options'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
+import { resolveRemoteOnlyBase } from '../../repositories/remote-tracking-base-resolution'
 import type {
   RemoteFetchResult,
   RemoteTrackingBase
@@ -61,6 +62,18 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
   const remoteTrackingBase = await args.resolveRemoteTrackingBase(repoPath, baseBranch, options)
   if (!remoteTrackingBase) {
     const { usable, verified } = await probeLocalWorktreeBaseRef(repoPath, baseBranch, options)
+    const remoteOnly = usable
+      ? null
+      : await resolveRemoteOnlyBase(repoPath, baseBranch, options, (base) =>
+          args.refreshRemoteTrackingBase(repoPath, base, options)
+        )
+    if (remoteOnly) {
+      return {
+        baseBranch: remoteOnly.base,
+        remoteTrackingBase: remoteOnly,
+        deferredRefresh: 'tracking_ref'
+      }
+    }
     return {
       baseBranch,
       remoteTrackingBase: null,

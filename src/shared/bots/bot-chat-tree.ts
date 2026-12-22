@@ -1,8 +1,17 @@
 // A bot's chats with the workers each one started nested under it: the Activity panel's and sidebar's one list.
+import {
+  CONNECTOR_SOURCE_NAMES,
+  type ConnectorSource
+} from '../connectors/external-conversation-link'
 import { isBotGroupMemberSession } from './bot-group'
 
 /** What a chat row's icon shows: Home Chat, an outside thread's mark, an automation or a side chat. */
-export type BotChatOrigin = 'home' | 'slack' | 'linear' | 'github' | 'automation' | 'side'
+export type BotChatOrigin = 'home' | ConnectorSource | 'automation' | 'side'
+
+/** Whether the chat's origin is a connector source (its icon and name come from CONNECTOR_SOURCE_*). */
+export function isConnectorChatOrigin(origin: string): origin is ConnectorSource {
+  return Object.hasOwn(CONNECTOR_SOURCE_NAMES, origin)
+}
 
 export type BotChatTreeWorker = {
   key: string
@@ -246,11 +255,11 @@ export function botOwnChatTree<
   const moved = rooms.flatMap((chat) => chat.finished)
   const merged: BotChatTreeChat = {
     ...home,
-    running: [...home.running, ...rooms.flatMap((chat) => chat.running)].toSorted(
+    running: [...home.running, ...rooms.flatMap((chat) => chat.running)].sort(
       (a, b) => Number(b.state === 'needs-you') - Number(a.state === 'needs-you')
     ),
     runningTotal: rooms.reduce((sum, chat) => sum + chat.runningTotal, home.runningTotal),
-    finished: [...home.finished, ...moved].toSorted(
+    finished: [...home.finished, ...moved].sort(
       (a, b) => (b.settledAt ?? b.startedAt) - (a.settledAt ?? a.startedAt)
     ),
     finishedTotal: home.finishedTotal + moved.length,

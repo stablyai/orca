@@ -1,6 +1,6 @@
 import type { RuntimeRpcResponse } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
-import type { BackendChannelLimits } from './backend-port-rpc-limits'
+import { defaultBackendRpcChannel, type BackendChannelLimits } from './backend-port-rpc-limits'
 
 export const BACKEND_PORT_REQUEST = 'backend:connect'
 export const BACKEND_PORT_DELIVERY = 'backend:port'
@@ -125,8 +125,11 @@ export function backendBootstrapRequirements(role: BackendSupervisorRole): {
 }
 
 export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
-  channels: { pty: 64, terminalPreview: 32 },
-  requestsPerSecond: { pty: 1024, terminalPreview: 512 }
+  // A burst of input must leave room to open a replacement preview.
+  resolveChannel: (method) =>
+    method === 'terminalPreview:input' ? method : defaultBackendRpcChannel(method),
+  channels: { pty: 64, terminalPreview: 32, 'terminalPreview:input': 32 },
+  requestsPerSecond: { pty: 1024, terminalPreview: 512, 'terminalPreview:input': 512 }
 }
 
 /** Isolated per-channel concurrency budgets for the runtime control port so streams never starve unary calls or secrets. */
