@@ -48,7 +48,8 @@ export function SharedFallbackAgentsSetting({
           sharedFallbackEntries: setting.value
         })
       : [],
-    update
+    update,
+    JSON.stringify(hostScope.target)
   )
   return (
     <SettingsRow
