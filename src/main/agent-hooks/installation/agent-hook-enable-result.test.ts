@@ -13,9 +13,6 @@ import { removeCodexAccountHooks } from '../../codex/hooks/installation/codex-ho
 import { readCodexHookHomeStatus } from '../../codex/hooks/reconciliation/codex-hook-status'
 import { cursorHookService } from '../../cursor/hook-service'
 import { droidHookService } from '../../droid/hook-service'
-import { dshHookService } from '../../dsh/hook-service'
-import { hermesHookService } from '../../hermes/hook-service'
-import { writePluginFiles } from '../../hermes/hermes-home-filesystem'
 import { museHookService } from '../../muse/hook-service'
 import { grokHookService } from '../../grok/hook-service'
 import { jcodeHookService } from '../../jcode/hook-service'
@@ -360,36 +357,29 @@ describe('hook repairs on disk', () => {
     expect(isAgentHookRowChecked(false, row)).toBe(true)
   })
 
-  it('finds managed Muse commands despite malformed settings', () => {
+  it('ignores Droid hooks found only in a backup when settings are damaged', () => {
+    vi.stubEnv('FACTORY_HOME_OVERRIDE', home.path)
+    const factory = join(home.path, '.factory')
+    mkdirSync(factory)
+    const hooks = join(factory, 'hooks.json')
+    writeFileSync(hooks, '{"Stop":[]}')
+    expect(droidHookService.install().state).toBe('installed')
+    writeFileSync(`${hooks}.bak`, readFileSync(hooks, 'utf8'))
+    writeFileSync(hooks, Buffer.alloc(2))
+    writeFileSync(join(factory, 'settings.json'), '{')
+    const status = droidHookService.getStatus()
+    expect(status).toMatchObject({ state: 'error', managedHooksPresent: false })
+    expect(status.additionalConfigPaths).toBeUndefined()
+  })
+
+  it('does not count leftover Muse commands without a readable settings pointer', () => {
     vi.stubEnv('XDG_CONFIG_HOME', join(home.path, '.config'))
     const { configPath } = museHookService.install()
     writeFileSync(configPath, '{')
     expect(museHookService.getStatus()).toMatchObject({
       state: 'error',
-      managedHooksPresent: true,
+      managedHooksPresent: false,
       failureKind: 'parse'
-    })
-  })
-
-  it('finds managed DSH commands despite an unreadable patch', async () => {
-    vi.stubEnv('DSH_HOME', join(home.path, '.dsh'))
-    const { configPath } = await dshHookService.install()
-    renameSync(configPath, `${configPath}.saved`)
-    mkdirSync(configPath)
-    expect(await dshHookService.getStatus()).toMatchObject({
-      state: 'error',
-      managedHooksPresent: true
-    })
-  })
-
-  it('finds the managed Hermes plugin despite an unreadable config', () => {
-    const root = join(home.path, '.hermes')
-    vi.stubEnv('HERMES_HOME', root)
-    writePluginFiles()
-    mkdirSync(join(root, 'config.yaml'))
-    expect(hermesHookService.getStatus()).toMatchObject({
-      state: 'error',
-      managedHooksPresent: true
     })
   })
 

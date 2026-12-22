@@ -21,6 +21,7 @@ import { runCodexHookPassRequest } from '../../../codex/hooks/installation/codex
 import { codexHookService } from '../../../codex/hooks/installation/hook-service'
 import { getOrcaManagedCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import { cursorHookService } from '../../../cursor/hook-service'
+import { kiroHookService } from '../../../kiro/hook-service'
 import { kimiHookService } from '../../../kimi/hook-service'
 import { qoderCnHookService } from '../../../qoder/hook-service'
 import { devinHookService } from '../../../devin/hook-service'
@@ -105,10 +106,13 @@ const localServices: [string, Installer][] = [
   ['Command Code', commandCodeHookService],
   ['Copilot', copilotHookService],
   ['Cursor', cursorHookService],
+  ['Devin', devinHookService],
   ['Droid', droidHookService],
   ['Gemini', geminiHookService],
   ['Grok', grokHookService],
   ['Kimi', kimiHookService],
+  ['Kiro', kiroHookService],
+  ['ZCode', zcodeHookService],
   ['Muse', museHookService],
   ['Qoder China', qoderCnHookService]
 ]
@@ -122,12 +126,15 @@ it.each(localServices)(
       'COPILOT_HOME',
       'GROK_HOME',
       'KIMI_CODE_HOME',
+      'KIRO_HOME',
+      'ZCODE_CLI_SETTINGS_FILE',
       'QODERCN_CONFIG_DIR',
       'QODERCN_CLI_HOME'
     ]) {
       vi.stubEnv(key, '')
     }
-    const { configPath } = service.getStatus()
+    const path = service.getStatus().configPath
+    const configPath = name === 'Kiro' ? join(path, 'demo.json') : path
     expect(configPath.startsWith(home + sep)).toBe(true)
     mkdirSync(dirname(configPath), { recursive: true })
     const malformed = name === 'Kimi' ? 'values = [' : '{"hooks":'
@@ -137,7 +144,7 @@ it.each(localServices)(
       for (const action of actions) {
         const status = await service[action]()
         if (text === malformed) {
-          expect(status).toMatchObject({ state: 'error', failureKind: 'parse' })
+          expect(status).toMatchObject({ state: 'error', failureKind: 'parse', configPath })
         } else {
           expect(status.state).toBe('error')
           expect(status.failureKind).toBeUndefined()

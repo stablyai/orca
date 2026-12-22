@@ -100,11 +100,6 @@ function settingsError(configPath: string, errors: ParseError[]): AgentHookInsta
   )
 }
 
-function managedEvents(text: string) {
-  const parsed = parseMuseSettingsText(text, 'Orca managed Muse hooks')
-  return readManagedMuseHookEvents(parsed, getMuseManagedCommandMatcher())
-}
-
 function buildStatus(
   config: Record<string, unknown>,
   pointer: string | undefined,
@@ -132,7 +127,8 @@ function buildStatus(
           : `managed_hooks_path points at ${pointer}, not the Orca managed hooks file`
     }
   }
-  const present = managedEvents(managedText)
+  const parsed = parseMuseSettingsText(managedText, 'Orca managed Muse hooks')
+  const present = readManagedMuseHookEvents(parsed, getMuseManagedCommandMatcher())
   const missing = MUSE_HOOK_EVENTS.filter((event) => !present.has(event))
   const configuredEnv = Array.isArray(config.managed_hooks_env_vars)
     ? config.managed_hooks_env_vars.filter((value): value is string => typeof value === 'string')
@@ -174,18 +170,20 @@ export class MuseHookService {
     const managedHooksPath = getMuseManagedHooksPath()
     const errors: ParseError[] = []
     const source = readMuseSettingsSource(configPath, errors)
-    const managedText = readManagedHooksFile(managedHooksPath)
     if (!source) {
-      return {
-        ...settingsError(configPath, errors),
-        managedHooksPresent: managedText !== null && managedEvents(managedText).size > 0
-      }
+      return settingsError(configPath, errors)
     }
     const pointer =
       typeof source.config.managed_hooks_path === 'string'
         ? source.config.managed_hooks_path
         : undefined
-    return buildStatus(source.config, pointer, managedHooksPath, managedText, configPath)
+    return buildStatus(
+      source.config,
+      pointer,
+      managedHooksPath,
+      readManagedHooksFile(managedHooksPath),
+      configPath
+    )
   }
 
   install(): AgentHookInstallStatus {

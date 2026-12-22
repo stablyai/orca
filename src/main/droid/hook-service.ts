@@ -117,7 +117,9 @@ function readDroidConfigFiles(): DroidConfigFiles | AgentHookInstallStatus {
   const hooksFile = readDroidHooksFile(droidFactoryDir())
   if (!settings) {
     const detail = 'Could not parse Factory settings.json'
-    const managedHooksPresent = hasManagedDroidHooks(hooksFile.events, getManagedScriptFileName())
+    const managedHooksPresent =
+      !isCrashBlankedFileContent(hooksFile.raw) &&
+      hasManagedDroidHooks(hooksFile.events, getManagedScriptFileName())
     return {
       ...hooksJsonErrorStatus('droid', settingsPath, detail, unparsable),
       managedHooksPresent,
