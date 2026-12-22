@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { useNavigation } from 'expo-router'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -12,6 +13,7 @@ import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import type { PhoneBot } from './host-bots-operations'
 import { botHomeWorktreeId, ensureBotHomeChat, type HostBot } from './host-bots-read'
 import { Alert } from 'react-native'
 import { botItemPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
@@ -45,21 +47,26 @@ type OpenBotHomeOptions = {
   hostBots?: readonly HostBot[]
 }
 
+/** `chatSessionId`: its Home Chat as last listed, when the caller holds it. */
+type OpenedBot = HostBot & Partial<Pick<PhoneBot, 'chatSessionId'>>
+
 /** Opens a bot's Home on its paired computer's screen, on its Home Chat whatever tab was last
  *  shown; the host starts that chat first, which never fails the open. `paneKey` opens an existing
  *  pane in that Home directly (such as a previewed side chat or thread) without ensuring Home Chat.
  *  `homeDraft` lands in Home Chat's composer. `item`: the bot's item with that number opens on its
  *  page instead. `current` false by the time the host answers drops the open. `standalone` opens
- *  it in place of that computer's list, for Home, whose bot lists span computers. */
+ *  it in place of that computer's list, for Home, whose bot lists span computers; a Home Chat Home
+ *  already lists opens before the host answers, which then moves it only if that chat was replaced. */
 export function useOpenBotHome({ standalone = false } = {}): (
   place: BotHomePlace,
-  bot: HostBot,
+  bot: OpenedBot,
   options?: OpenBotHomeOptions
 ) => void {
   const openMobileSession = useOpenMobileSession()
+  const navigation = useNavigation()
   const clients = useRpcClientContext()
   return useCallback(
-    (place: BotHomePlace, bot: HostBot, options: OpenBotHomeOptions = {}) => {
+    (place: BotHomePlace, bot: OpenedBot, options: OpenBotHomeOptions = {}) => {
       const {
         homeDraft,
         current,
@@ -126,12 +133,31 @@ export function useOpenBotHome({ standalone = false } = {}): (
         )
         return
       }
+      const listed = standalone && !homeDraft ? bot.chatSessionId : null
+      if (listed) {
+        if (current?.() === false) {
+          return
+        }
+        openHome(chatPaneKey(listed))
+        // Back on the opener, the person may have gone elsewhere: a late answer must not pull them back.
+        let left = false
+        const unsubscribe = navigation.addListener('focus', () => {
+          left = true
+        })
+        void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {
+          unsubscribe()
+          if (sessionId && sessionId !== listed && !left && current?.() !== false) {
+            openHome(chatPaneKey(sessionId))
+          }
+        })
+        return
+      }
       void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {
         if (current?.() !== false) {
           openHome(sessionId ? chatPaneKey(sessionId) : null)
         }
       })
     },
-    [clients, openMobileSession, standalone]
+    [clients, navigation, openMobileSession, standalone]
   )
 }
