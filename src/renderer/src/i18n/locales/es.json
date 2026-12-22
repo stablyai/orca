@@ -36675,7 +36675,7 @@
     "expand": "Expandir hilos",
     "collapse": "Contraer hilos",
     "reopen": "Volver a abrir el hilo",
-    "moveToDone": "Mover a Hecho",
+    "moveToDone": "Mover a Completados",
     "finished": "Agente terminado",
     "finishedUnread": "Agente terminado · No leído",
     "delete": "Eliminar hilo",
