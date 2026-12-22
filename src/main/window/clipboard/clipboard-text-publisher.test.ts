@@ -150,18 +150,22 @@ it('keeps confirmation slots available to another window when one sender saturat
   }
 })
 
-it('fences older replies after a Wayland device loss without reporting success', async () => {
+it.each([70, 72])('orders older replies after Wayland helper exit %i', async (code) => {
   const submitted: string[] = []
   const publisher = createClipboardPublisher({
     isWayland: () => true,
     helperPath: () => 'fixture',
     run: async ({ input }) => {
       submitted.push(String(input))
-      return { code: 70, signal: null, timedOut: false, stdout: '', stderr: '' }
+      return {
+        code: input === 'new' ? code : 0,
+        signal: null,
+        timedOut: false,
+        stdout: '',
+        stderr: ''
+      }
     },
-    clearCache: () => {
-      throw new Error('Unexpected cache clear')
-    },
+    clearCache: () => undefined,
     write: () => {
       throw new Error('Unexpected native write')
     },
@@ -179,7 +183,7 @@ it('fences older replies after a Wayland device loss without reporting success',
   )
   answer.resolve(true)
   await first
-  expect(submitted).toEqual(['new'])
+  expect(submitted).toEqual(code === 72 ? ['new', 'old'] : ['new'])
 })
 
 it('releases a closed sender behind a blocked publication without exceeding the global cap', async () => {

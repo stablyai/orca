@@ -104,6 +104,8 @@ class DataControlServer:
             if self.protocol:
                 self.send(registry, 0, number(20) + string(self.protocol + "_manager_v1") + number(1))
         elif kind == "display" and opcode == 0:
+            if self.selection_event == "stall" and self.selected.is_set():
+                return
             callback = struct.unpack("=I", body)[0]
             self.send(callback, 0, number(123))
             self.send(1, 1, number(callback))
@@ -175,7 +177,7 @@ class ClipboardProtocolTests(unittest.TestCase):
 
 
     def test_replacement_during_ack_is_success_but_device_loss_is_failure(self):
-        for event, status in (("cancelled", 0), ("finished", 70), ("seat removal", 70)):
+        for event, status in (("cancelled", 0), ("finished", 70), ("seat removal", 70), ("stall", 70)):
             with self.subTest(event=event), DataControlServer("ext_data_control", event) as server:
                 self.assertEqual(server.copy(b"copy").returncode, status)
                 self.assertTrue(server.disconnected.wait(1))
@@ -188,18 +190,37 @@ class ClipboardProtocolTests(unittest.TestCase):
                 file.write('''#define _GNU_SOURCE
 #include <dlfcn.h>
 #include <unistd.h>
+#include <stdlib.h>
+#include <stdio.h>
 pid_t fork(void) {
     pid_t (*actual)(void) = dlsym(RTLD_NEXT, "fork");
     pid_t pid = actual();
-    if (pid == 0) _exit(71);
+    if (pid == 0) {
+        if (!getenv("STALL_OWNER")) _exit(71);
+        FILE *file = fopen(getenv("STALL_OWNER"), "w");
+        fprintf(file, "%d", (int)getpid());
+        fclose(file);
+        sleep(3);
+    }
     return pid;
 }
 ''')
             subprocess.run(["cc", "-shared", "-fPIC", source, "-ldl", "-o", library], check=True, timeout=10)
             for protocol in ("ext_data_control", "zwlr_data_control"):
                 with self.subTest(protocol=protocol), DataControlServer(protocol) as server:
-                    self.assertEqual(server.copy(b"copy", {"LD_PRELOAD": library}).returncode, 71)
+                    self.assertEqual(server.copy(b"copy", {"LD_PRELOAD": library}).returncode, 72)
                     self.assertTrue(server.disconnected.wait(1))
+                    self.assertFalse(server.selected.is_set())
+
+            pid_file = os.path.join(directory, "owner.pid")
+            for protocol in ("ext_data_control", None):
+                with self.subTest(stall=protocol), DataControlServer(protocol) as server:
+                    result = server.copy(b"old", {"LD_PRELOAD": library, "STALL_OWNER": pid_file,
+                                                  "DISPLAY": ":65534"})
+                    self.assertEqual(result.returncode, 72)
+                    with open(pid_file) as owner, self.assertRaises(ProcessLookupError):
+                        os.kill(int(owner.read()), 0)
+                    os.unlink(pid_file)
                     self.assertFalse(server.selected.is_set())
 
     def test_no_data_control_and_no_x11_display_preserves_selection(self):

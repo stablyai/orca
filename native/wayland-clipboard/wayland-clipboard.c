@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include "x11-clipboard-publisher.h"
@@ -264,23 +265,67 @@ static int serve(struct wl_display *display) {
     return 0;
 }
 
+static int64_t deadline;
+
+static void startup_timeout(int sig) {
+    (void)sig;
+    _exit(CLIPBOARD_NOT_CLAIMED);
+}
+
+// Only the child returns. The parent owns the deadline until the owner has
+// acknowledged publication. Never release the FIFO with a pending claim.
+int start_clipboard_owner(void) {
+    int pipefd[2];
+    if (pipe(pipefd) < 0) _exit(CLIPBOARD_NOT_CLAIMED);
+    alarm(0);
+    signal(SIGALRM, SIG_DFL);
+    pid_t pid = fork();
+    if (pid < 0) _exit(CLIPBOARD_NOT_CLAIMED);
+    if (pid == 0) {
+        close(pipefd[0]);
+        return pipefd[1];
+    }
+    close(pipefd[1]);
+    struct pollfd owner = { pipefd[0], POLLIN, 0 };
+    char phase;
+    bool claiming = false;
+    for (;;) {
+        int remaining = (int)(deadline - now_ms());
+        if (remaining <= 0 || poll(&owner, 1, remaining) <= 0) break;
+        if (read(owner.fd, &phase, 1) != 1) break;
+        if (phase == 1 && claiming) _exit(0);
+        claiming = true;
+    }
+    // SIGKILL also stops a suspended owner or one blocked flushing to the
+    // compositor. Reap before checking for a claim racing the timeout.
+    kill(pid, SIGKILL);
+    while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
+    if (!claiming && poll(&owner, 1, 0) >= 0 && !(owner.revents & POLLIN))
+        _exit(CLIPBOARD_NOT_CLAIMED);
+    _exit(70);
+}
+
 int main(int argc, char **argv) {
     bool probe = argc == 2 && strcmp(argv[1], "--probe") == 0;
     if (argc != 1 && !probe) return 64;
     for (int i = 0; i < MAX_TRANSFERS; i++) transfers[i].fd = -1;
     signal(SIGPIPE, SIG_IGN);
+    signal(SIGCHLD, SIG_DFL);
+    deadline = now_ms() + 2000;
+    signal(SIGALRM, startup_timeout);
+    alarm(2);
     if (load_wayland() < 0) return 69;
     struct wl_display *display = api.connect(NULL);
     if (!display) return 69;
     union wl_argument new_id[] = { { .n = 0 } };
     struct wl_proxy *registry = api.construct((struct wl_proxy *)display, 1, new_id,
                                                api.registry_interface, 1);
-    if (!registry) return 70;
+    if (!registry) return CLIPBOARD_NOT_CLAIMED;
     static void (*registry_listener[])(void) = {
         (void (*)(void))registry_global, (void (*)(void))registry_removed
     };
     api.listen(registry, registry_listener, NULL);
-    if (api.roundtrip(display) < 0) return 70;
+    if (api.roundtrip(display) < 0) return CLIPBOARD_NOT_CLAIMED;
     if (!seat_name || (!ext_manager_name && !wlr_manager_name)) {
         api.disconnect(display);
         if (probe) return 78;
@@ -292,13 +337,13 @@ int main(int argc, char **argv) {
     struct wl_proxy *seat = bind(registry, seat_name, api.seat_interface);
     struct wl_proxy *manager = bind(registry, ext_manager_name ? ext_manager_name : wlr_manager_name,
                                      &manager_interface);
-    if (!seat || !manager) return 70;
+    if (!seat || !manager) return CLIPBOARD_NOT_CLAIMED;
     static void (*seat_listener[])(void) = { (void (*)(void))seat_capabilities };
     api.listen(seat, seat_listener, NULL);
     union wl_argument device_args[] = { { .n = 0 }, { .o = (struct wl_object *)seat } };
     struct wl_proxy *device = api.construct(manager, 1, device_args, &device_interface, 1);
     struct wl_proxy *source = api.construct(manager, 0, new_id, &source_interface, 1);
-    if (!device || !source) return 70;
+    if (!device || !source) return CLIPBOARD_NOT_CLAIMED;
     static void (*device_listener[])(void) = {
         (void (*)(void))device_offer, (void (*)(void))device_selection,
         (void (*)(void))finished, (void (*)(void))device_selection
@@ -312,18 +357,7 @@ int main(int argc, char **argv) {
         union wl_argument args[] = { { .s = *mime } };
         api.marshal(source, 0, args);
     }
-    int ready[2];
-    if (pipe(ready) < 0) return 71;
-    pid_t pid = fork();
-    if (pid < 0) return 71;
-    if (pid > 0) {
-        close(ready[1]);
-        char ack = 0;
-        ssize_t count;
-        do { count = read(ready[0], &ack, 1); } while (count < 0 && errno == EINTR);
-        _exit(count == 1 ? (ack == 1 ? 0 : 70) : 71);
-    }
-    close(ready[0]);
+    int ready = start_clipboard_owner();
     signal(SIGHUP, SIG_IGN);
     if (setsid() < 0) return 71;
     int devnull = open("/dev/null", O_RDWR);
@@ -331,19 +365,15 @@ int main(int argc, char **argv) {
     for (int fd = 0; fd < 3; fd++) if (dup2(devnull, fd) < 0) return 71;
     if (devnull > 2) close(devnull);
     if (chdir("/") < 0) return 71;
-    // Publish only from the detached owner. A failed fork or setup must leave
-    // the previous selection intact. Bound the child if the compositor stalls.
-    alarm(2);
+    if (write(ready, "P", 1) != 1) return 71;
     union wl_argument selection[] = { { .o = (struct wl_object *)source } };
     api.marshal(device, 0, selection);
     if (api.roundtrip(display) < 0 || device_lost) {
-        if (write(ready[1], "\0", 1) != 1) return 71;
         return 70;
     }
     // An immediate external replacement is a completed copy.
-    if (write(ready[1], "\1", 1) != 1) return 71;
-    close(ready[1]);
-    alarm(0);
+    if (write(ready, "\1", 1) != 1) return 71;
+    close(ready);
     if (source_cancelled) return 0;
     return serve(display) < 0 ? 70 : 0;
 }

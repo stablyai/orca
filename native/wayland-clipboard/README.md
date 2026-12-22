@@ -77,9 +77,14 @@ runtime test on their target architecture. The X server and clipboard tools in
 the build image are test dependencies only.
 
 Exit codes: 64 invalid arguments, 65 oversized/input failure, 69 unavailable
-library/display, 70 publication/protocol failure, 71 owner startup failure, and
+library/display, 70 uncertain publication, 72 failure before claiming the selection, and
 78 unsupported compositor. `--probe` checks data-control support only and writes
-nothing; it does not probe the GTK fallback.
+nothing. It does not probe the GTK fallback.
+
+The helper supervises both backends under a two-second startup deadline. After
+fork, only the parent enforces it. The child signals before attempting a claim
+and again after synchronization. On failure the parent kills and reaps the
+child before reporting the outcome so no pending claim can outlive the FIFO slot.
 
 OSC 52 received from local, folder or SSH terminals uses the publisher on the
 **desktop client**, never on the terminal's execution host. This does not fix

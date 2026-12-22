@@ -102,12 +102,14 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     const result = await deps.run({
       program,
       input: safeText,
-      timeoutMs: 2000,
+      // The native supervisor kills and reaps an unacknowledged owner before exiting.
+      // Killing just the supervisor here would let its child publish out of order.
+      timeoutMs: null,
       stdio: ['pipe', 'ignore', 'ignore']
     })
-    // Input, library and missing-display errors happen before either backend
+    // Exit 72 covers startup failures before either backend
     // can claim the selection. Other failures may follow a compositor handoff.
-    if (result.timedOut || ![65, 69, 78].includes(result.code ?? -1)) {
+    if (result.timedOut || ![65, 69, 72, 78].includes(result.code ?? -1)) {
       publicationFence = request
     }
     if (result.code !== 0 || result.timedOut) {
