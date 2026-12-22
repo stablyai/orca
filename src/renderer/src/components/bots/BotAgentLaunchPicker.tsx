@@ -297,10 +297,25 @@ function BotAgentLaunchPickerInner({
   const menuOpen = controlledMenuOpen ?? uncontrolledMenuOpen
   const setMenuOpen = onMenuOpenChange ?? setUncontrolledMenuOpen
   const [catalogAgent, setCatalogAgent] = useState<AgentPickerEntry['agent']>()
+  // Closed pickers normally have no listing. A saved Blue choice needs just Codex's
+  // current catalog to show the sunrise, including after an account or host change.
+  const showBlueChoice =
+    !menuOpen &&
+    !chatDefault?.chosen &&
+    !inherit?.chosen &&
+    value.agent === 'codex' &&
+    value.launch?.options?.cyberAccessProgram === 'daybreakBlue'
+  const inventory = useMemo(
+    () =>
+      showBlueChoice && model.state === 'settled'
+        ? { ...model, rows: model.rows.filter((row) => row.agent === 'codex') }
+        : model,
+    [model, showBlueChoice]
+  )
   const observed = useAgentLaunchPickerInventory(
     worktreeId,
-    model,
-    menuOpen,
+    inventory,
+    menuOpen || showBlueChoice,
     catalogAgent ?? value.agent
   )
   const { entries, draftForEntry } = useBotAgentPickerEntries(

@@ -273,7 +273,7 @@ export const AgentLaunchPicker = memo(
             : (entry?.label ?? getAgentLabel(agent))
       : (emptyLabel ?? selectLabel)
     const shownLabel = triggerLabel ?? agentLabel
-    const daybreak = !triggerLabel && surface === 'chat' && agentLaunchDaybreakActive(entry, draft)
+    const daybreak = !triggerLabel && agentLaunchDaybreakActive(entry, draft)
     const triggerName =
       shownLabel === selectLabel
         ? selectLabel

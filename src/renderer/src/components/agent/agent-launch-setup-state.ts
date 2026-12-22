@@ -201,7 +201,9 @@ export function agentLaunchDaybreakActive(
   return Boolean(
     entry?.keptSetup &&
     entry.agent === 'codex' &&
-    draft?.choices.options?.cyberAccessProgram === 'daybreakBlue' &&
+    draft?.surface === 'chat' &&
+    draft.choices.options?.cyberAccessProgram === 'daybreakBlue' &&
+    entry.catalogRead === 'settled' &&
     entry.catalog.origin !== 'unknown' &&
     !entry.catalog.unavailable &&
     !entry.catalog.listingInProgress &&
