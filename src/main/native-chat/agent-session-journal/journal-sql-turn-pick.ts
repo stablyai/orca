@@ -90,11 +90,15 @@ export function submissionPickFields(
 /** A client submission's target, marked as no pick when it only pins the agent the chat runs. */
 export function clientTargetFields(
   targetSelection: JournalSubmissionInput['targetSelection'],
-  provider: string | undefined
+  provider: string | undefined,
+  // The card's own target, before a retry added the chat's options to it.
+  picked: JournalSubmissionInput['targetSelection'] = targetSelection
 ): Pick<JournalSubmissionInput, 'targetSelection' | 'defaultTarget'> {
   if (!targetSelection) {
     return {}
   }
-  const pins = isDefaultClientTarget({ origin: 'client', targetSelection }, provider)
+  const pins =
+    picked !== undefined &&
+    isDefaultClientTarget({ origin: 'client', targetSelection: picked }, provider)
   return { targetSelection, ...(pins ? { defaultTarget: true } : {}) }
 }

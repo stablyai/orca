@@ -225,6 +225,8 @@ export async function prepareQueuedSendDispatch(args: {
       switchesAgent: boolean
       options?: Record<string, string>
       targetSelection?: QueuedMessageRow['targetSelection']
+      /** The target as the card picked it, before a retry added the chat's options. */
+      pick?: QueuedMessageRow['targetSelection']
     }
 > {
   const { context, caller, sessionId, record, row, work, journal, submissionId } = args
@@ -282,7 +284,8 @@ export async function prepareQueuedSendDispatch(args: {
     const interruptTurnId = await turnToInterrupt(journal, row, picksOtherAgent, work)
     return { kind: 'wait', card, interruptTurnId }
   }
-  return { kind: 'send', options, targetSelection, switchesAgent: picksOtherAgent }
+  const pick = picksApply ? retargeted.targetSelection : undefined
+  return { kind: 'send', options, targetSelection, pick, switchesAgent: picksOtherAgent }
 }
 
 /** The running turn a pick may end: only when the drain would hand this card over next. */

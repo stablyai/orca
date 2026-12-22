@@ -32,6 +32,8 @@ export async function handOverQueuedCard(
   sent: Pick<QueuedMessageRow, 'options' | 'targetSelection'> &
     Pick<NonNullable<AppendSubmission[1]>, 'expect' | 'owed'> & {
       clientMessageId: string
+      /** The target as the card picked it, before a retry added the chat's options. */
+      pick?: QueuedMessageRow['targetSelection']
       switchesAgent: boolean
       provider: string | undefined
       receipt: AppendSubmission[2]
@@ -41,6 +43,7 @@ export async function handOverQueuedCard(
     clientMessageId,
     options,
     targetSelection,
+    pick,
     expect,
     owed,
     switchesAgent,
@@ -54,7 +57,7 @@ export async function handOverQueuedCard(
       payloadFingerprint: card.fingerprint,
       body: card.body,
       ...(options ? { options } : {}),
-      ...clientTargetFields(targetSelection, provider),
+      ...clientTargetFields(targetSelection, provider, pick),
       fence: ctx.fence,
       handoverRecorded: true
     },

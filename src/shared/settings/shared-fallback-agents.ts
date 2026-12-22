@@ -69,5 +69,8 @@ export const SHARED_FALLBACK_SETTINGS = {
   defaults: (): { sharedFallbackAgents: string[]; sharedFallbackEntries: unknown[] } => ({
     sharedFallbackAgents: [],
     sharedFallbackEntries: []
-  })
+  }),
+  // They pick the agents and models every bot on the shared list moves its chats to, so only a
+  // person at a paired desktop app may change them.
+  keys: ['sharedFallbackAgents', 'sharedFallbackEntries'] as const
 }

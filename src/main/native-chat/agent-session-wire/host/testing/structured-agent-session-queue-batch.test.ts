@@ -404,3 +404,20 @@ it('marks a bare target on the chat’s own agent as no pick, as an immediate se
     defaultTarget: true
   })
 })
+
+it('keeps a batch picked when a later card picked a model the bare first card shares', async () => {
+  const finish = await seedQueue(
+    ['one', 'two'].map(hostTestMessage),
+    (index) =>
+      index === 0
+        ? { targetSelection: { agent: 'claude' }, options: { model: 'opus' } }
+        : { targetSelection: { agent: 'claude', options: { model: 'opus' } } },
+    { agent: 'claude' }
+  )
+  await finish()
+  const clientMessageId = hostTestOperationId()
+  expect(await sendAll(await snapshot(), clientMessageId)).toMatchObject({ ok: true })
+  const submission = await journal().reads.submission(clientMessageId)
+  expect(submission).toMatchObject({ targetSelection: { agent: 'claude' } })
+  expect(submission).not.toHaveProperty('defaultTarget')
+})

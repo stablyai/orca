@@ -48,7 +48,9 @@ const written = {
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
-  orchestrationCoordinatorApprovalsEnabled: true
+  orchestrationCoordinatorApprovalsEnabled: true,
+  sharedFallbackAgents: ['claude'],
+  sharedFallbackEntries: [{ agent: 'claude', model: 'opus' }]
 }
 
 /** The Windows desktop's sync list for one laptop, seen from a browser tab and from its app. */

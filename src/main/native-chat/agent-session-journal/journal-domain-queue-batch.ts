@@ -37,7 +37,7 @@ import {
   queuedMessagePublishedBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
-import { clientTargetFields } from './journal-sql-turn-pick'
+import { clientTargetFields, queuedCardPickedByPerson } from './journal-sql-turn-pick'
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -293,8 +293,28 @@ export function admitJournalQueueBatch(
       ? firstRun.cards[0]!.fingerprint
       : agentSessionSendBodyFingerprint(target.sessionId, body),
     ...(firstRun.options ? { options: firstRun.options } : {}),
-    // A bare target naming the agent the chat runs only pins it, as on an immediate send.
-    ...clientTargetFields(firstRun.targetSelection, work.record.provider)
+    ...batchTargetFields(firstRun, operation.picksApply === true, work.record.provider)
   }
   return { input, rows: firstRun.rows }
+}
+
+/** A bare target naming the agent the chat runs only pins it, as on an immediate send; but a
+ *  batch counts as picked when any of its cards picked, as that card's own send would. */
+function batchTargetFields(
+  run: {
+    cards: readonly Parameters<typeof queuedCardPickedByPerson>[0][]
+    targetSelection?: JournalSubmissionInput['targetSelection']
+  },
+  picksApply: boolean,
+  provider: string | undefined
+): Pick<JournalSubmissionInput, 'targetSelection' | 'defaultTarget'> {
+  const fields = clientTargetFields(run.targetSelection, provider)
+  const picked = picksApply
+    ? run.cards.find((card) => queuedCardPickedByPerson(card, provider))
+    : undefined
+  if (!picked || (fields.targetSelection && !fields.defaultTarget)) {
+    return fields
+  }
+  // The picked card joined the run on the same agent and options, so its target changes no send.
+  return { targetSelection: fields.targetSelection ?? picked.targetSelection }
 }
