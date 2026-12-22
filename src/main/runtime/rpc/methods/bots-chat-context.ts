@@ -12,10 +12,12 @@ import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/laun
 import type { Bot } from '../../../../shared/bot-types'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { chatRoot } from '../../../bots/bot-unanswered-question-note'
+import { readBotConversationActsFor } from '../../../bots/bot-conversation-acts-for'
+import { botTurnAudienceOf } from '../../../bots/bot-turn-audience'
+import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { botChatForOpen } from './bots-chat-reach'
-import { callerBotChat } from './bots-chats'
 
 function view(bot: Bot, chatId: string | null): BotChatContextResult {
   return {
@@ -39,10 +41,22 @@ export const BOT_CHAT_CONTEXT_METHOD = defineMethod({
   params: BotChatContextParams,
   handler: async (params, context): Promise<BotChatContextResult> => {
     const { runtime } = context
-    const { bot, caller } = namedOrCallerBot(params, context)
+    const { bot, caller, callerBot } = namedOrCallerBot(params, context)
     // A look-around run only reads.
     if (params.scope && caller && runtime.lookAround?.botOfLook(caller)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
+    }
+    // An agent changes only its own bot's, from a chat that is its owner's.
+    if (params.scope && isAgentRpcCaller(context.caller)) {
+      const ownerChat =
+        caller &&
+        botTurnAudienceOf(readBotConversationActsFor(runtime, chatRoot(caller))?.actsFor).kind ===
+          'owner'
+      if (callerBot?.id !== bot.id || !ownerChat) {
+        throw new InvalidArgumentError(
+          "Only your owner changes what your chats hear, from one of your owner's chats or in Orca."
+        )
+      }
     }
     const listed = `\`orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists them.`
     let chatId: string | null = null
@@ -55,14 +69,13 @@ export const BOT_CHAT_CONTEXT_METHOD = defineMethod({
           throw new InvalidArgumentError(`${bot.name} has no chat ${id}. ${listed}`)
         }
         chatId = chatRoot(chat.sessionId)
+      } else if (caller && callerBot?.id === bot.id) {
+        // Any of its chats, its Home Chat included: the one the turn runs in.
+        chatId = chatRoot(caller)
       } else {
-        const own = caller ? await callerBotChat(runtime, bot, caller) : null
-        if (!own) {
-          throw new InvalidArgumentError(
-            `Pass --chat <id> or --bot-default, or run this from one of ${bot.name}'s chats. ${listed}`
-          )
-        }
-        chatId = own.id
+        throw new InvalidArgumentError(
+          `Pass --chat <id> or --bot-default, or run this from one of ${bot.name}'s chats. ${listed}`
+        )
       }
     }
     if (!params.scope) {

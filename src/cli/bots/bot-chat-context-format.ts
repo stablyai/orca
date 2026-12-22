@@ -3,7 +3,7 @@ import type { BotChatContextResult, BotChatContextScope } from '../../shared/bot
 
 const HEARS: Record<BotChatContextScope, string> = {
   all: 'its other recent chats and all live work',
-  own: 'only its own items',
+  own: 'only the items and workers it is involved in',
   none: 'nothing of its other chats or live work'
 }
 

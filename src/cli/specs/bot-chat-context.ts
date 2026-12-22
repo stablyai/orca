@@ -13,7 +13,7 @@ export const BOT_CHAT_CONTEXT_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['bot-default'],
     notes: [
       'A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.',
-      "all (the default): the chat hears of your other recent chats and all your live work. own: only this chat's own items. none: neither. The chat's Needs you items are always told.",
+      "all (the default): the chat hears of your other recent chats and all your live work. own: only the work this chat is involved in (items it owns, handoffs it made to the Home Chat, workers it started), not other chats. none: neither. The chat's Needs you items are always told.",
       'Run from a bot chat it reads or sets that chat; --chat names another of its chats by the id `orca bot chats` prints. --bot-default reads or sets the default for chats without their own choice.',
       "default clears the chat's own choice so it follows the bot's default again (with --bot-default, back to all). It applies from the chat's next turn and only to its owner's chats.",
       'Change it only when your owner asks for it.'

@@ -134,8 +134,13 @@ export class BotWorkRecord {
     return checked ? botWorkTurnNote(checked, this.deps.cliCommand?.(sessionId)) : null
   }
 
-  private async listRows(botId: string, mode: BotWorkReadMode): Promise<BotWorkerSummary[]> {
-    const rows = await this.deps.store().liveRows(botId)
+  private async listRows(
+    botId: string,
+    mode: BotWorkReadMode,
+    keep?: (address: BotWorkAddress) => boolean
+  ): Promise<BotWorkerSummary[]> {
+    const live = await this.deps.store().liveRows(botId)
+    const rows = keep ? live.filter((row) => keep(row.address)) : live
     if (rows.length === 0) {
       return []
     }
@@ -212,8 +217,11 @@ export class BotWorkRecord {
 
   /** Only the live workers and completed workers with an open/draft PR needed for turn context,
    *  skipping remote workspace RPCs and workspaces of rows active-work never shows. */
-  listActive(botId: string): Promise<BotWorkerSummary[]> {
-    return this.listRows(botId, 'active')
+  listActive(
+    botId: string,
+    keep?: (address: BotWorkAddress) => boolean
+  ): Promise<BotWorkerSummary[]> {
+    return this.listRows(botId, 'active', keep)
   }
 
   /** The pull requests a conversation's live work opened, as its workspaces' rows show them; read

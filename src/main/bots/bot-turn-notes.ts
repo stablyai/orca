@@ -77,7 +77,7 @@ export function botChatContextNote(
   return {
     text:
       scope === 'own'
-        ? `[Orca: your owner set this chat to hear only its own items, not your other chats or their work. ${rest}]`
+        ? `[Orca: your owner set this chat to hear only the work it is involved in (its items, handoffs it made, workers it started), not your other chats or their work. ${rest}]`
         : `[Orca: your owner set this chat apart: it no longer hears of your other chats or your live work. ${rest}]`,
     key: `context:${scope}`
   }
