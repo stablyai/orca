@@ -105,6 +105,21 @@ describe('agent MCP config discovery and move', () => {
     ).toEqual(['project'])
   })
 
+  it('keeps an OpenCode config read-only when a user override aliases a project override', async () => {
+    const projectPath = join(home, 'project')
+    const file = join('cfg', 'opencode.json')
+    write(join('project', file), '{"mcp":{"local":{"type":"local","command":["echo"]}}}')
+    const servers = await readAgentMcpServers(
+      'opencode',
+      {
+        ...context(),
+        env: { OPENCODE_CONFIG_DIR: './cfg', OPENCODE_CONFIG: join(projectPath, file) }
+      },
+      { projectPath }
+    )
+    expect(servers.map((row) => row.source.scope)).toEqual(['project'])
+  })
+
   it('lists every agent’s own servers, merged by name and URL, without Orca’s own entries', async () => {
     const found = await discoverAgentMcpServers(context(), (path) => path.startsWith('/orca-data/'))
     expect(

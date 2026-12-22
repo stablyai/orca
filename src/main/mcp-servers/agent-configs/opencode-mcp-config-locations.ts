@@ -122,8 +122,17 @@ export function openCodeDiscoveryConfigLocations(
   }
   // A project file must never also appear as an editable user override.
   const key = (file: AgentMcpConfigLocation) => configPathKey(file.path, context.platform)
-  const projectKeys = new Set(project.map(key))
-  return [...locations.filter((file) => !projectKeys.has(key(file))), ...project]
+  const overrides = new Map<string, AgentMcpConfigLocation>()
+  for (const file of locations) {
+    const path = key(file)
+    if (overrides.get(path)?.scope !== 'project') {
+      overrides.set(path, file)
+    }
+  }
+  for (const file of project) {
+    overrides.delete(key(file))
+  }
+  return [...overrides.values(), ...project]
 }
 
 /** OpenCode config locations in the merge order `launch.openCodeRelease` loads them. */
