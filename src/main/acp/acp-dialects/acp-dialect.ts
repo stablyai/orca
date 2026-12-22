@@ -7,6 +7,7 @@ import type {
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import type { AgentJournalPlanApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-approval-subject'
 import type {
   AgentJournalThreadGoal,
   AgentJournalToolCallItem
@@ -239,6 +240,8 @@ export type AcpDialect = AcpHiddenCommands & {
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
+  /** A new session reports a suggested model until its first model write. */
+  pinInitialModel?: true
   /** The reported model can differ from execution until a native setter confirms it. */
   requiresModelWrite?: true
   /** An open that lists no models cannot run a prompt. */
@@ -295,6 +298,8 @@ export type AcpDialect = AcpHiddenCommands & {
   /** The call's own input already shows its edits, so its `diffCount` diff items would show each file twice. */
   diffRepeatsCall?(call: AgentJournalToolCallItem, diffCount: number): boolean
   toolName?(update: ToolCallUpdate): string | undefined
+  /** The plan a permission request asks to approve; its card shows the plan instead of a tool call. */
+  planApproval?(toolCall: ToolCallUpdate): AgentJournalPlanApprovalSubject | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,
     tool: AgentJournalToolCallItem,
@@ -381,6 +386,8 @@ export type AcpDialect = AcpHiddenCommands & {
   promptBusy?(error: AcpAgentError): boolean
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
   modeChangeBusy?(error: AcpAgentError): boolean
+  /** Loading an external session must not raise its permission level. */
+  keepStricterAdoptedMode?: true
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   /** Context the agent reports in the prompt result's `_meta`. */
   promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined

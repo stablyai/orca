@@ -243,6 +243,9 @@ export async function resolveAcpLaunchResume(input: {
   if (!head) {
     return null
   }
+  const origin = input.dialect.keepStricterAdoptedMode
+    ? input.providerHandleChain.findLast((link) => link.origin !== 'resumed')?.origin
+    : head.origin
   const poisoned =
     input.dialect.replacesPoisonedSession &&
     (await savedItemRecorded(
@@ -254,7 +257,7 @@ export async function resolveAcpLaunchResume(input: {
     sessionId: head.handle.nativeId,
     key: agentSessionProviderHandleKey(head.handle),
     cursor: head.handle.resumeCursor,
-    ...(head.origin === 'adopted' ? { adopted: true as const } : {}),
+    ...(origin === 'adopted' ? { adopted: true as const } : {}),
     ...(poisoned ? { poisoned: true } : {}),
     mayBeUnsaved: async () =>
       head.origin === 'created' &&

@@ -19,7 +19,11 @@ import {
 
 export type WslUsageStore = Pick<
   Store,
-  'getRepos' | 'getProjects' | 'getFolderWorkspaces' | 'getProjectGroups'
+  | 'getRepos'
+  | 'getProjects'
+  | 'getFolderWorkspaces'
+  | 'getProjectGroups'
+  | 'getHostRepoCatalogSnapshots'
 > & {
   getSettings: () => Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry'>>
 }

@@ -36,6 +36,15 @@ const toolResultSchema = lazyZodSchema(() =>
   })
 )
 
+const writeInputSchema = lazyZodSchema(() =>
+  z.looseObject({ rawInput: z.looseObject({ path: z.string().min(1) }) })
+)
+// OMP also writes to URLs (incl. local:/x), SQLite rows (db:table:key) and archive members (zip:path).
+function isPlainFilePath(update: ToolCallUpdate): boolean {
+  const path = writeInputSchema.safeParse(update).data?.rawInput.path
+  return path !== undefined && /^(?:[a-z]:)?[^:]+$/i.test(path)
+}
+
 function contentText(block: ToolCallContent | undefined): string | undefined {
   return block?.type === 'content' && block.content.type === 'text' ? block.content.text : undefined
 }
@@ -164,6 +173,9 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   clientCapabilities: { elicitation: { form: {} } },
   planEndsReply: true,
   normalizeToolUpdate,
+  // A file `write` ({path, content}) sends no diff block, so it renders as Claude's Write.
+  // Edits keep their name: OMP sends their diffs itself, except for files over its snapshot cap.
+  toolName: (update) => (update.name === 'write' && isPlainFilePath(update) ? 'Write' : undefined),
   toolIdleWork: ompToolIdleWork,
   toolBackgroundState: ompToolBackgroundState,
   promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,

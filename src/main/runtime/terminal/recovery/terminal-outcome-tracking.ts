@@ -12,6 +12,8 @@ import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
 import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
 
 export type TerminalOutcomeEntry = {
+  // Retry an unopened database (undefined) on hydration. Keep a confirmed absence (null).
+  dispatchId?: string | null
   onward?: ActiveTerminalOnward | null
   stateStartedAt: number
   turnEndedAt: number

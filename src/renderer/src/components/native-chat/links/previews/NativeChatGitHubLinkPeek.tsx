@@ -94,7 +94,7 @@ function PeekFooter({ item }: { item: GitHubWorkItem }): React.JSX.Element {
 /** Which lookup answers a card: the chat repo's, or one routed through another repo on the chat's host. */
 export type GitHubPeekSource =
   | { kind: 'repo'; repo: Repo }
-  | { kind: 'routed'; authorityKey: HostAuthorityKey }
+  | { kind: 'routed'; authorityKey: HostAuthorityKey; routing?: 'known' }
 
 type PeekLookup = {
   key: string
@@ -112,7 +112,7 @@ function useGitHubPeekLookup(
   const route = useMemo(
     () =>
       source?.kind === 'routed' && link
-        ? createGitHubPreviewRouteStore(routeRepos ?? [], source.authorityKey, link)
+        ? createGitHubPreviewRouteStore(routeRepos ?? [], source.authorityKey, link, source.routing)
         : undefined,
     [source, link, routeRepos]
   )
