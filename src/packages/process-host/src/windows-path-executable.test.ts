@@ -180,6 +180,23 @@ describe('resolveWindowsPathExecutableAsync', () => {
     })
   })
 
+  it('lets a queued lookup use whichever probe slot opens first', async () => {
+    const first = deferred<boolean>()
+    const find = (dir: string, isFile: () => Promise<boolean>) =>
+      resolveWindowsPathExecutableIfPresentAsync('git.exe', { PATH: dir }, 'win32', isFile)
+
+    // The first probe cannot finish until the third runs in the second probe's slot.
+    const paths = await Promise.all([
+      find('C:\\First', () => first.promise),
+      find('C:\\Second', async () => true),
+      find('C:\\Third', async () => {
+        first.resolve(true)
+        return true
+      })
+    ])
+    expect(paths).toEqual(['C:\\First\\git.exe', 'C:\\Second\\git.exe', 'C:\\Third\\git.exe'])
+  })
+
   it('caps unsettled stalled probes, bounds concurrent distinct-dir probes, and never negative-caches on timeout', async () => {
     const gates: { resolve: (value: boolean) => void }[] = []
     let active = 0
