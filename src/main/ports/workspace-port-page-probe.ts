@@ -1,7 +1,6 @@
 import http from 'node:http'
 import https from 'node:https'
-import { extractHtmlTitle, findIconHref } from '../network/page-metadata/html-head-tags'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { readPageMetadata } from '../network/page-metadata/page-metadata-client'
 import {
   LOOPBACK_LOCALHOST_HOSTS,
   connectableLoopbackHost,
@@ -53,12 +52,11 @@ export async function probeWorkspacePortPage(
     if (!response.contentType.toLowerCase().includes('text/html')) {
       return NOT_PAGE
     }
-    const html = response.body.toString('utf8')
-    const title = extractHtmlTitle(html)
+    const metadata = await readPageMetadata(response.body)
     return {
       kind: 'page',
-      title: title === null ? null : sliceAtCodeUnitLimit(title, 120),
-      faviconDataUrl: await fetchFaviconDataUrl(html, url)
+      title: metadata?.title ?? null,
+      faviconDataUrl: metadata ? await fetchFaviconDataUrl(metadata.iconHref, url) : null
     }
   }
   return NOT_PAGE
@@ -94,7 +92,7 @@ function fetchLoopback(url: URL, maxBytes: number): Promise<ProbeResponse | null
             status: response.statusCode ?? 0,
             location: response.headers.location,
             contentType: response.headers['content-type'] ?? '',
-            body: Buffer.concat(chunks)
+            body: Buffer.concat(chunks, Math.min(size, maxBytes))
           })
         response.on('data', (chunk: Buffer) => {
           size += chunk.length
@@ -113,8 +111,7 @@ function fetchLoopback(url: URL, maxBytes: number): Promise<ProbeResponse | null
   })
 }
 
-async function fetchFaviconDataUrl(html: string, pageUrl: URL): Promise<string | null> {
-  const href = findIconHref(html) ?? '/favicon.ico'
+async function fetchFaviconDataUrl(href: string, pageUrl: URL): Promise<string | null> {
   if (href.startsWith('data:image/')) {
     return href.length <= MAX_FAVICON_BYTES * 2 ? href : null
   }

@@ -19,8 +19,8 @@ export type LinkPreviewPageMetadata = {
 }
 
 /** Decodes with the BOM's encoding, else the header charset, else `<meta charset>` or http-equiv, else UTF-8. */
-export function decodeHtmlBody(body: Buffer, contentType: string): string {
-  const label = bomCharset(body) ?? charsetOf(contentType) ?? sniffMetaCharset(body)
+export function decodeHtmlBody(body: Buffer, contentType: string, xhtml = false): string {
+  const label = bomCharset(body) ?? charsetOf(contentType) ?? sniffMetaCharset(body, xhtml)
   try {
     return new TextDecoder(label ?? 'utf-8').decode(body)
   } catch {
@@ -45,9 +45,9 @@ function charsetOf(contentType: string): string | null {
   return /charset\s*=\s*["']?([^"';\s]+)/i.exec(contentType)?.[1] ?? null
 }
 
-function sniffMetaCharset(body: Buffer): string | null {
+function sniffMetaCharset(body: Buffer, xhtml: boolean): string | null {
   // Latin-1 keeps every byte, and tag syntax is ASCII in any charset a page can declare this way.
-  for (const attributes of htmlTagAttributes(body.toString('latin1'), 'meta')) {
+  for (const attributes of htmlTagAttributes(body.toString('latin1'), 'meta', xhtml)) {
     const charset =
       attributes.get('charset') ??
       (attributes.get('http-equiv')?.toLowerCase() === 'content-type'
@@ -60,9 +60,13 @@ function sniffMetaCharset(body: Buffer): string | null {
   return null
 }
 
-export function readLinkPreviewMetadata(html: string, pageUrl: URL): LinkPreviewPageMetadata {
+export function readLinkPreviewMetadata(
+  html: string,
+  pageUrl: URL,
+  xhtml = false
+): LinkPreviewPageMetadata {
   const meta = new Map<string, string>()
-  for (const attributes of htmlTagAttributes(html, 'meta')) {
+  for (const attributes of htmlTagAttributes(html, 'meta', xhtml)) {
     const content = attributes.get('content')
     if (content === undefined) {
       continue
@@ -83,7 +87,7 @@ export function readLinkPreviewMetadata(html: string, pageUrl: URL): LinkPreview
     }
     return null
   }
-  const title = pick('og:title', 'twitter:title') ?? extractHtmlTitle(html)
+  const title = pick('og:title', 'twitter:title') ?? extractHtmlTitle(html, xhtml)
   const description = pick('og:description', 'twitter:description', 'description')
   const siteName = pick('og:site_name')
   const image = pick('og:image', 'og:image:secure_url', 'twitter:image')
@@ -92,7 +96,7 @@ export function readLinkPreviewMetadata(html: string, pageUrl: URL): LinkPreview
     description: description && clamp(description, MAX_DESCRIPTION_CHARS),
     siteName: siteName && clamp(siteName, MAX_TITLE_CHARS),
     imageUrl: image && absoluteUrl(image, pageUrl),
-    iconHref: findIconHref(html) ?? '/favicon.ico'
+    iconHref: findIconHref(html, xhtml) ?? '/favicon.ico'
   }
 }
 

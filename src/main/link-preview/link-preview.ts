@@ -9,7 +9,7 @@ import { readNetworkProxySettings } from '../browser/network/execution-routes/br
 import { REMOTE_RPC_MAX_CONTENT_BYTES } from '../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { withImageFetchSlot } from './link-preview-image-fetch-slots'
 import { fetchLinkPreviewResource } from './link-preview-page-fetch'
-import { decodeHtmlBody, readLinkPreviewMetadata } from './link-preview-page-metadata'
+import { readPageMetadata } from '../network/page-metadata/page-metadata-client'
 
 const DEADLINE_MS = 5_000
 // YouTube puts its og tags ~780 KB into the page.
@@ -242,8 +242,12 @@ async function loadLinkPreview(url: string): Promise<LinkPreviewResult> {
   if (!page) {
     return UNAVAILABLE
   }
-  const metadata = readLinkPreviewMetadata(decodeHtmlBody(page.body, page.contentType), page.url)
-  if (!metadata.title && !metadata.description) {
+  const metadata = await readPageMetadata(
+    page.body,
+    { url: page.url.href, contentType: page.contentType },
+    signal
+  )
+  if (!metadata || (!metadata.title && !metadata.description)) {
     return UNAVAILABLE
   }
   const [imageDataUrl, faviconDataUrl] = await Promise.all([
