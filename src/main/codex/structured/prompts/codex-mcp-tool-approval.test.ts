@@ -7,16 +7,23 @@ const decisions = (serverName: string) => codexMcpToolApprovalDecisions({ ...ask
 
 afterEach(() => setCodexOrchestrationBridge(null))
 
-it('never offers to allow bot messages for the whole session', () => {
+const install = (isServing: boolean) =>
   setCodexOrchestrationBridge({
     offers: () => true,
     serverFor: () => Promise.reject(new Error('unused')),
+    isServing: () => isServing,
     revokeSession: () => {}
   })
+
+it('never offers to allow bot messages for the whole session', () => {
+  install(true)
   expect(decisions('orca_orchestration')).toEqual(['accept', 'cancel'])
   expect(decisions('docs')).toEqual(['accept', 'acceptForSession', 'cancel'])
 })
 
-it("leaves a person's own server of that name as it was while the bridge is off", () => {
-  expect(decisions('orca_orchestration')).toEqual(['accept', 'acceptForSession', 'cancel'])
+it("leaves a person's own server of that name as it was while no chat has the bridge", () => {
+  const asBefore = ['accept', 'acceptForSession', 'cancel']
+  expect(decisions('orca_orchestration')).toEqual(asBefore)
+  install(false)
+  expect(decisions('orca_orchestration')).toEqual(asBefore)
 })

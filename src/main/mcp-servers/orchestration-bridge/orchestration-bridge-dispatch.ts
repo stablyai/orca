@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { ORCHESTRATION_METHODS } from '../../runtime/rpc/methods/orchestration/orchestration'
 import type { OrchestrationBridgeGrant } from './orchestration-bridge-grants'
@@ -54,9 +55,15 @@ export async function dispatchApproved(
       'This requestId was already used for a different message. Nothing was sent.'
     )
   }
+  if (thrown instanceof OrchestrationError && thrown.code === 'operation_unknown') {
+    throw new BridgeRefusal(
+      'outcome_unknown',
+      'An earlier try with this requestId was cut off, so that message may have been sent. Have the person check with the bot before sending it again under a new requestId.'
+    )
+  }
   // Only the code: the runtime's own text can name bots and paths this workspace may not see.
   throw new BridgeRefusal(
     'send_failed',
-    `Orca did not confirm the message (${response.error.code}). To try again, repeat the same requestId.`
+    `Orca refused the message (${response.error.code}), so nothing was sent.`
   )
 }

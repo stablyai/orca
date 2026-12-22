@@ -30,8 +30,8 @@ export type ApprovalResult = {
 
 export class OrchestrationBridgeApprovals {
   private readonly asking = new Set<string>()
-  /** Questions in a row one chat got no yes to, and until when it may not ask again. */
-  private readonly unapproved = new Map<string, { count: number; until: number }>()
+  /** Questions in a row one chat got no yes to, and when the last ended. */
+  private readonly unapproved = new Map<string, { count: number; at: number }>()
 
   constructor(private readonly ask: AskSendOnce) {}
 
@@ -44,7 +44,7 @@ export class OrchestrationBridgeApprovals {
       return { outcome: 'pending_other', durationMs: 0, consume: () => false }
     }
     const past = this.unapproved.get(of.sessionId)
-    if (past && Date.now() < past.until) {
+    if (past && past.count >= UNANSWERED_LIMIT && Date.now() - past.at < COOLDOWN_MS) {
       return { outcome: 'cooling_down', durationMs: 0, consume: () => false }
     }
     this.asking.add(of.sessionId)
@@ -83,15 +83,17 @@ export class OrchestrationBridgeApprovals {
   }
 
   private note(sessionId: string, outcome: ApprovalOutcome): void {
+    const now = Date.now()
+    for (const [id, past] of this.unapproved) {
+      if (now - past.at >= COOLDOWN_MS) {
+        this.unapproved.delete(id)
+      }
+    }
     if (outcome === 'sent_once') {
       this.unapproved.delete(sessionId)
-    } else if (outcome !== 'unavailable') {
-      const past = this.unapproved.get(sessionId)
-      const count = (past?.until === 0 ? past.count : 0) + 1
-      this.unapproved.set(sessionId, {
-        count,
-        until: count >= UNANSWERED_LIMIT ? Date.now() + COOLDOWN_MS : 0
-      })
+    } else if (outcome === 'cancelled' || outcome === 'timeout') {
+      const count = (this.unapproved.get(sessionId)?.count ?? 0) + 1
+      this.unapproved.set(sessionId, { count, at: now })
     }
   }
 }

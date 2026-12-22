@@ -2,9 +2,11 @@
 import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 import type { SendOnceQuestion } from './orchestration-bridge-approval'
 import type { OrchestrationBridgeGrant } from './orchestration-bridge-grants'
+import { BridgeRefusal, dialogRowsOf } from './orchestration-bridge-schemas'
 import type { BridgeTarget } from './orchestration-bridge-targets'
 
 const MAX_LINE = 200
+const MAX_DIALOG_ROWS = 50
 
 /** A reply's subject is another agent's text and a path is the disk's, so neither may add a line. */
 function displayLine(value: string): string {
@@ -19,15 +21,19 @@ export function sendOnceQuestion(
   { bot }: BridgeTarget,
   of: { type: string; subject: string; body: string }
 ): SendOnceQuestion {
-  return {
-    message: `Send this message to ${bot.name} once?`,
-    detail: [
-      `From: Codex chat in ${displayLine(grant.workspacePath)}`,
-      `To: bot:${bot.name}`,
-      `Type: ${of.type}`,
-      `Subject: ${displayLine(of.subject)}`,
-      '',
-      of.body
-    ].join('\n')
+  const detail = [
+    `From: Codex chat in ${displayLine(grant.workspacePath)}`,
+    `To: bot:${bot.name}`,
+    `Type: ${of.type}`,
+    `Subject: ${displayLine(of.subject)}`,
+    '',
+    of.body
+  ].join('\n')
+  if (dialogRowsOf(detail) > MAX_DIALOG_ROWS) {
+    throw new BridgeRefusal(
+      'invalid_argument',
+      'body: too long to show in full with its subject. Shorten it; nothing was sent.'
+    )
   }
+  return { message: `Send this message to ${bot.name} once?`, detail }
 }

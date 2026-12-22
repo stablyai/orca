@@ -42,7 +42,32 @@ export class OrchestrationBridgeTargets {
     if (!bot || ruleId === null) {
       throw new BridgeRefusal('not_allowed', 'This workspace may not message that bot.')
     }
+    if (bot.paused) {
+      throw new BridgeRefusal('not_allowed', 'That bot is paused, so it takes no messages now.')
+    }
     return { bot, ruleId }
+  }
+
+  newestMessage(): number {
+    const row = this.deps.runtime
+      .getOrchestrationDb()
+      .db.prepare('SELECT COALESCE(MAX(sequence), 0) AS newest FROM messages')
+      .get()
+    return z.object({ newest: z.number() }).parse(row).newest
+  }
+
+  /** Whether a send that failed after `sequence` left its message behind; true when unreadable. */
+  mayHaveStored(body: string, sequence: number): boolean {
+    try {
+      return (
+        this.deps.runtime
+          .getOrchestrationDb()
+          .db.prepare('SELECT 1 FROM messages WHERE sequence > ? AND body = ? LIMIT 1')
+          .get(sequence, body) !== undefined
+      )
+    } catch {
+      return true
+    }
   }
 
   /** The runtime lets any chat reply to plain mail, so ownership is checked here. */

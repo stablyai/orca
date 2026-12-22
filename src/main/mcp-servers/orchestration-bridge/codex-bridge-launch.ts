@@ -1,5 +1,4 @@
 // Adds the bridge to one Codex launch. Whatever goes wrong here, the chat starts without it.
-import { readCodexOwnedToolNames } from '../../bots/bot-tools-codex'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { SessionMcpTools } from '../session-mcp-tools'
 import {
@@ -15,6 +14,8 @@ export type CodexBridgeLaunch = {
     tools: SessionMcpTools,
     names: { codexHome: string; own: () => Promise<readonly string[]> }
   ): Promise<SessionMcpTools>
+  /** Empty unless `addTo` added the bridge: a person's own server may share its name. */
+  threadConfig(): Record<string, unknown>
 }
 
 export function codexBridgeLaunch(
@@ -30,13 +31,23 @@ export function codexBridgeLaunch(
     basis.readOnly === null &&
     !basis.toolFree &&
     orWithoutBridge(() => bridge.offers(record, launch.launchDirectory), false)
+  let added = false
   return {
     offered,
+    // Codex's default tool timeout is shorter than an approval may take.
+    threadConfig: () =>
+      added
+        ? {
+            [`mcp_servers.${ORCHESTRATION_BRIDGE_SERVER_NAME}.tool_timeout_sec`]:
+              ORCHESTRATION_BRIDGE_TOOL_TIMEOUT_SEC
+          }
+        : {},
     addTo: async (tools, { codexHome, own }) => {
       if (!bridge) {
         return tools
       }
       try {
+        const { readCodexOwnedToolNames } = await import('../../bots/bot-tools-codex')
         const taken =
           offered && tools.front === null
             ? new Set([
@@ -52,23 +63,17 @@ export function codexBridgeLaunch(
           bridge.revokeSession(record.sessionId, record.lease.runtimeFence)
           return tools
         }
-        return tools.withAppBoundServer(await bridge.serverFor(record, launch.launchDirectory))
+        const withBridge = tools.withAppBoundServer(
+          await bridge.serverFor(record, launch.launchDirectory)
+        )
+        added = true
+        return withBridge
       } catch {
         console.warn('[orchestration-bridge] a chat started without the bridge')
         return tools
       }
     }
   }
-}
-
-/** Codex's default tool timeout is shorter than an approval may take. */
-export function codexBridgeThreadConfig(tools: SessionMcpTools): Record<string, unknown> {
-  return tools.servers.some(({ name }) => name === ORCHESTRATION_BRIDGE_SERVER_NAME)
-    ? {
-        [`mcp_servers.${ORCHESTRATION_BRIDGE_SERVER_NAME}.tool_timeout_sec`]:
-          ORCHESTRATION_BRIDGE_TOOL_TIMEOUT_SEC
-      }
-    : {}
 }
 
 function orWithoutBridge<T>(read: () => T, otherwise: T): T {

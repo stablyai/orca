@@ -129,6 +129,7 @@ export function createBridgeFixture(home: { dir: string }) {
       readOnly?: 'look-around' | null
       args?: string[]
       sessionId?: string
+      toolServers?: SessionMcpTools
     } = {}
   ) => {
     const record = records.get(options.sessionId ?? CHAT)!
@@ -147,7 +148,7 @@ export function createBridgeFixture(home: { dir: string }) {
         environment: async () => environment,
         visuals: async () => null,
         instructions: async () => null,
-        toolServers: async () => SessionMcpTools.none,
+        toolServers: async () => options.toolServers ?? SessionMcpTools.none,
         linkedSkills: async () => NO_LINKED_SKILLS,
         ownSkills: async () => [],
         linkedSkillsRefused: () => {},

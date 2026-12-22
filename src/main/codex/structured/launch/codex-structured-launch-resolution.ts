@@ -6,10 +6,7 @@ import { pooledRelayRunOf as codexPooledRunOf } from '../../../provider-relay/pr
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
 import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-server-names'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
-import {
-  codexBridgeLaunch,
-  codexBridgeThreadConfig
-} from '../../../mcp-servers/orchestration-bridge/codex-bridge-launch'
+import { codexBridgeLaunch } from '../../../mcp-servers/orchestration-bridge/codex-bridge-launch'
 import type { CodexOrchestrationBridge } from '../../../mcp-servers/orchestration-bridge/orchestration-bridge-slot'
 import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
@@ -264,7 +261,7 @@ export function codexStructuredLaunchPart(
                 await readCodexStdioToolNames(codexHome),
                 record.sessionId
               ),
-              ...codexBridgeThreadConfig(tools)
+              ...bridge.threadConfig()
             })
           )
         : null

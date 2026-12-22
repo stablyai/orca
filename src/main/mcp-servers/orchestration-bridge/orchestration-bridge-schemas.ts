@@ -2,6 +2,7 @@
 // or server the model names is refused rather than dropped.
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 import { stripHiddenPromptCharacters } from '../../../shared/text/prompt-hidden-characters'
 
 // What the approval dialog shows in full; a longer message is refused, never shown in part.
@@ -35,7 +36,11 @@ export class BridgeRefusal extends Error {
 }
 
 // Separators and blanks a dialog draws as nothing or as an ordinary space.
-const ODD_BLANK = /[\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u2800]/u
+const ODD_BLANK = /[\u1680\u2000-\u200a\u2028\u2029\u205f\u2800]/u
+// Selectors draw nothing on most characters, so one per ideograph could carry hidden text; the
+// Egyptian format controls draw nothing alone. Only the emoji and text styles (VS15, VS16) stay.
+// oxlint-disable-next-line no-misleading-character-class -- lone selectors are what this refuses
+const SILENT_CODE = /[\u180b-\u180d\u180f\ufe00-\ufe0d\u{13430}-\u{1345f}\u{e0100}-\u{e01ef}]/u
 const BIDI_MARK = /[\u061c\u200e\u200f]/u
 
 /** Whether the person approving the text sees all of what the bot will read. */
@@ -43,17 +48,35 @@ const plainText = (value: string): boolean =>
   value.isWellFormed() &&
   !ODD_BLANK.test(value) &&
   !BIDI_MARK.test(value) &&
+  !SILENT_CODE.test(value) &&
   stripHiddenPromptCharacters(value).removed === null
 
-// Wide characters take two columns; anything past ASCII counts as wide, so the estimate errs high.
-const rowsOf = (value: string): number =>
-  value.split(/\r\n|\r|\n/).reduce((rows, line) => {
-    const columns = Array.from(line).reduce(
-      (sum, character) => sum + (character === '\t' ? 8 : character <= '~' ? 1 : 2),
-      0
-    )
-    return rows + Math.max(1, Math.ceil(columns / COLUMNS_PER_ROW))
-  }, 0)
+const columnsOf = (text: string): number =>
+  Array.from(text).reduce(
+    (sum, character) =>
+      sum + (character === '\t' ? 8 : character > '~' ? 2 : /[A-Zmw@%]/.test(character) ? 1.5 : 1),
+    0
+  )
+
+/** Dialog rows the text wraps to, by whole words; character widths are guessed on the wide side. */
+export function dialogRowsOf(value: string): number {
+  let rows = 0
+  for (const line of value.split(/\r\n|\r|\n/)) {
+    rows += 1
+    let used = 0
+    for (const word of line.split(/(?<=[ \t])/)) {
+      const columns = columnsOf(word)
+      if (used > 0 && used + columnsOf(word.trimEnd()) > COLUMNS_PER_ROW) {
+        rows += 1
+        used = 0
+      }
+      const extra = Math.ceil(columns / COLUMNS_PER_ROW) - 1
+      rows += Math.max(0, extra)
+      used = extra > 0 ? columns - extra * COLUMNS_PER_ROW : used + columns
+    }
+  }
+  return rows
+}
 
 const Subject = z
   .string()
@@ -63,6 +86,9 @@ const Subject = z
     error: 'subject must be one line without control or invisible characters'
   })
   .refine((value) => value.trim().length > 0, { error: 'subject must not be blank' })
+  .refine((value) => toSafeDisplayLine(value) === value, {
+    error: 'subject must read the same on one line: no repeated, leading or trailing spaces'
+  })
 
 const Body = z
   .string()
@@ -73,7 +99,7 @@ const Body = z
   .refine((value) => plainText(value) && !/(?![\t\n\r])\p{Cc}/u.test(value), {
     error: 'body must not contain control or invisible characters'
   })
-  .refine((value) => rowsOf(value) <= MAX_BODY_ROWS, {
+  .refine((value) => dialogRowsOf(value) <= MAX_BODY_ROWS, {
     error: `body must fit ${MAX_BODY_ROWS} lines of ${COLUMNS_PER_ROW} columns, so the person can read all of it`
   })
   .refine((value) => value.trim().length > 0, { error: 'body must not be blank' })

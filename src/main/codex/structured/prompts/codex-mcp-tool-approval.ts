@@ -34,7 +34,7 @@ export type CodexMcpToolApprovalDecision = 'accept' | 'acceptForSession' | 'canc
 export function codexMcpToolApprovalDecisions(params: unknown): CodexMcpToolApprovalDecision[] {
   // Every bot message is its own decision.
   if (
-    codexOrchestrationBridge() !== null &&
+    codexOrchestrationBridge()?.isServing() &&
     readRecordString(readRecord(params), 'serverName') === ORCHESTRATION_BRIDGE_SERVER_NAME
   ) {
     return ['accept', 'cancel']

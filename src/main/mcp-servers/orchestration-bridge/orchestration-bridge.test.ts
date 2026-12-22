@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SessionMcpTools } from '../session-mcp-tools'
 import { dispatchApproved } from './orchestration-bridge-dispatch'
 import {
   ADA_CHAT,
@@ -106,6 +107,11 @@ describe('what the model may send', () => {
     ['instructions in invisible tags', { body: 'Hi\u{E0049}\u{E0067}' }],
     ['zero-width characters in the subject', { subject: 'Sp\u200bawn' }],
     ['a right-to-left mark', { body: 'שלום\u200f' }],
+    ['words that wrap past the dialog', { body: `${'a'.repeat(21)} `.repeat(50) }],
+    ['selectors riding on Chinese text', { body: '你\u{E0121}好\u{E0122}' }],
+    ['a selector on an ideograph', { body: '你\uFE00' }],
+    ['Egyptian format controls', { body: 'a\u{13430}b' }],
+    ['a subject the dialog would tidy', { subject: 'Spawn  point' }],
     ['blank braille', { body: 'a\u2800b' }],
     ['no request id', { requestId: undefined }]
   ])('refuses %s without asking anyone', async (_what, over) => {
@@ -124,6 +130,27 @@ it('shows the person every character of the longest body it accepts', async () =
   expect(question.detail.endsWith(`\n\n${body}`)).toBe(true)
   answer('cancelled')
   await sending
+})
+
+it('refuses a message whose subject and body together outgrow the dialog', async () => {
+  const { call } = await open()
+  const long = message({ subject: 'W'.repeat(200), body: 'a\n'.repeat(39) })
+  expect((await call('orca_send_message', long)).text).toMatch(/^invalid_argument: body: too long/)
+  expect(f.asked).toHaveLength(0)
+})
+
+it.each([
+  ['Chinese', '請問玩家應該喺邊度出生？\u3000多謝！'],
+  ['emoji', '👩‍💻 ❤️ 🇭🇰 1️⃣'],
+  ['Persian', 'می\u200cخواهم'],
+  ['French spacing', 'Prêt\u202f!'],
+  ['Windows line ends', 'a\r\nb']
+])('takes ordinary %s text', async (_what, body) => {
+  const { call } = await open()
+  const sending = call('orca_send_message', message({ body }))
+  ;(await nextQuestion()).answer('allowed')
+  expect((await sending).isError).toBe(false)
+  expect(f.rows()).toMatchObject([{ body }])
 })
 
 describe('who may call', () => {
@@ -235,15 +262,64 @@ describe('the approval', () => {
     expect(f.rows()).toHaveLength(0)
   })
 
-  it('says the outcome is unknown when storing fails after the yes', async () => {
+  it('says nothing was sent when storing fails after the yes', async () => {
     const { call } = await open()
     vi.spyOn(f.db, 'insertMessage').mockImplementation(() => {
       throw new Error('disk full')
     })
     const sending = call('orca_send_message', message())
     ;(await nextQuestion()).answer('allowed')
+    expect((await sending).text).toMatch(/^send_failed: /)
+    expect(f.rows()).toHaveLength(0)
+    expect(outcomes()).toEqual(['authorized', 'refused'])
+  })
+
+  it('says the bot may have it when Orca fails after storing the message', async () => {
+    const { call } = await open()
+    vi.spyOn(f.runtime, 'notifyMessageArrived').mockImplementation(() => {
+      throw new Error('no waiter')
+    })
+    const sending = call('orca_send_message', message())
+    ;(await nextQuestion()).answer('allowed')
     expect((await sending).text).toMatch(/^outcome_unknown: /)
+    expect(f.rows()).toHaveLength(1)
     expect(outcomes()).toEqual(['authorized', 'unknown'])
+  })
+
+  it('says the outcome is unknown when Orca stopped during an earlier try', async () => {
+    const { call } = await open()
+    const begin = f.db.beginMutationReceipt.bind(f.db)
+    // The row a run of Orca that died mid-send leaves behind.
+    vi.spyOn(f.db, 'beginMutationReceipt').mockImplementation((...args) => {
+      begin(...args)
+      return begin(...args)
+    })
+    expect((await call('orca_send_message', message())).text).toMatch(/^outcome_unknown: /)
+    expect(f.asked).toHaveLength(0)
+    expect(outcomes()).toEqual(['unknown'])
+  })
+
+  it('logs a request the bot already had as a duplicate', async () => {
+    const { call } = await open()
+    vi.spyOn(f.db, 'botRequestBlocked').mockReturnValue({
+      kind: 'duplicate',
+      messageId: 'msg_earlier'
+    })
+    const sending = call('orca_send_message', message())
+    ;(await nextQuestion()).answer('allowed')
+    expect(JSON.parse((await sending).text)).toMatchObject({ duplicate: true })
+    expect(outcomes()).toEqual(['authorized', 'duplicate'])
+  })
+
+  it('refuses a paused bot without asking anyone', async () => {
+    const { call } = await open()
+    vi.spyOn(f.runtime.bots, 'list').mockReturnValue(
+      f.runtime.bots.list().map((bot) => ({ ...bot, paused: true }))
+    )
+    expect((await call('orca_send_message', message())).text).toBe(
+      'not_allowed: That bot is paused, so it takes no messages now.'
+    )
+    expect(f.asked).toHaveLength(0)
   })
 
   it('sends once per yes, from this chat, and asks again for the next message', async () => {
@@ -499,5 +575,16 @@ describe('the launch', () => {
   it("leaves the person's own server of the same name alone", async () => {
     writeFileSync(f.configFile, '[mcp_servers.orca_orchestration]\ncommand = "mine"\n')
     expect((await f.launch()).launch.threadConfig).toBeUndefined()
+    writeFileSync(f.configFile, '')
+    f.setPolicy(false)
+    const own = SessionMcpTools.none.withAppBoundServer({
+      name: 'orca_orchestration',
+      url: 'http://127.0.0.1:1/mine',
+      transport: 'http',
+      headers: {}
+    })
+    const { threadConfig } = (await f.launch({ toolServers: own })).launch
+    expect(threadConfig).toHaveProperty(['mcp_servers.orca_orchestration.url'])
+    expect(threadConfig).not.toHaveProperty(['mcp_servers.orca_orchestration.tool_timeout_sec'])
   })
 })

@@ -55,6 +55,10 @@ export class OrchestrationBridgeGrants {
     return { grant, token }
   }
 
+  any(): boolean {
+    return this.byId.size > 0
+  }
+
   authenticate(grantId: string, token: string): OrchestrationBridgeGrant | null {
     const stored = this.byId.get(grantId)
     return stored && timingSafeEqual(stored.tokenHash, hashOf(token)) ? stored.grant : null

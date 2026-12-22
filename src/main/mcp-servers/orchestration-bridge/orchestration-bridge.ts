@@ -90,6 +90,10 @@ export class OrchestrationBridge implements CodexOrchestrationBridge {
     }
   }
 
+  isServing(): boolean {
+    return this.grants.any()
+  }
+
   revokeSession(sessionId: string, throughFence?: number): void {
     this.grants.revokeSession(sessionId, throughFence)
   }
