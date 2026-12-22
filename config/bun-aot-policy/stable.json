@@ -1,4 +1,9 @@
 {
-  "revision": 1,
-  "rolloutPercent": 0
+  "revision": 4,
+  "rolloutPercent": 0,
+  "platforms": {
+    "darwin": 50,
+    "linux": 50,
+    "win32": 0
+  }
 }
