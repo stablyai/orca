@@ -1,6 +1,7 @@
 /** Why this desktop's last activation on a host failed, so a fence it left behind can say so instead of only "may still be working". In process only; cleared once an activation or recovery settles. */
 import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import type { OrcadRemoteExecTarget } from '../install/orcad-remote-runtime-control'
@@ -23,17 +24,22 @@ function orcadActivationHostKey(options: NoteTarget): string | null {
   }
 }
 
-/** A failed command's message quotes the command first, which alone can fill the note; keep what it printed. */
-function failureText(error: unknown): string {
-  return isSshCommandExitError(error) && error.output
-    ? `A remote command failed (exit ${error.exitCode}): ${error.output}`
-    : errorMessage(error)
+/**
+ * One line of the failure. A failed command's message quotes the command first, which alone can fill the note,
+ * so use the last line it printed: system SSH prints its own warnings before the host's error.
+ */
+function failureLine(error: unknown): string {
+  if (isSshCommandExitError(error) && error.output?.trim()) {
+    const lastLine = error.output.trim().split(/\r?\n/u).at(-1) ?? ''
+    return `A remote command failed (exit ${error.exitCode}): ${lastLine.trim()}`
+  }
+  return errorMessage(error).split(/\r?\n/u)[0]?.trim() ?? ''
 }
 
-/** The message's first line, with tokens and keys redacted: never a stack or an environment. */
+/** One line, with tokens and keys redacted and control characters escaped: never a stack or an environment. */
 export function shortOrcadActivationFailureReason(error: unknown): string {
-  const firstLine = failureText(error).split(/\r?\n/u)[0]?.trim() ?? ''
-  return ellipsizeCodeUnits(redactSecretLike(firstLine), MAX_REASON_LENGTH)
+  const line = escapeTerminalControlCharacters(redactSecretLike(failureLine(error)), true)
+  return ellipsizeCodeUnits(line, MAX_REASON_LENGTH)
 }
 
 export function noteOrcadActivationFailure(options: NoteTarget, error: unknown): void {

@@ -162,6 +162,25 @@ describe('a fence left by this desktop failed activation', () => {
     )
   })
 
+  // OpenSSH 10 prints this for a server without post-quantum key exchange, ahead of the host's stderr.
+  it('skips the warnings system SSH prints before the host error', () => {
+    const output = [
+      '** WARNING: connection is not using a post-quantum key exchange algorithm.',
+      '** The server may need to be upgraded. See https://openssh.com/pq.html',
+      'mkdir: /srv/orca: Permission denied'
+    ].join('\n')
+    expect(shortOrcadActivationFailureReason(sshCommandExitError('launch', 1, '', output))).toBe(
+      'A remote command failed (exit 1): mkdir: /srv/orca: Permission denied'
+    )
+  })
+
+  it('escapes control characters the host printed', () => {
+    const output = 'mkdir: \u001b[2J\u001b]0;title\u0007: Permission denied'
+    expect(shortOrcadActivationFailureReason(sshCommandExitError('launch', 1, '', output))).toBe(
+      'A remote command failed (exit 1): mkdir: \\x1b[2J\\x1b]0;title\\x07: Permission denied'
+    )
+  })
+
   it('keeps only a short, redacted first line', () => {
     const token = `ghp_${'a'.repeat(36)}`
     const reason = shortOrcadActivationFailureReason(
