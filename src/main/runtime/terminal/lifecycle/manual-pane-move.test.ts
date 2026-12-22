@@ -10,14 +10,12 @@ import {
   PANE_KEY,
   TAB_ID,
   LEAF_ID,
-  SECOND_TAB_ID,
   SECOND_PANE_KEY,
   WORKTREE_ID,
   PTY_ID,
   temporaryDirectories
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { SESSION_ID } from './worker-in-place-replacement.test-fixture'
-import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { ACCOUNT_MOVE_CONTINUATION } from '../../../../shared/agent-session/lifecycle/stopping/account-move-continuation'
 import { inspectManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
@@ -65,6 +63,8 @@ it.each([
   ['idle', 'done', 'rest', 'moved', 'none', null],
   ['new turn', 'rest', 'working', 'untouched', 'none', 'turn_started'],
   ['lost assignment', 'working', 'working', 'untouched', 'none', 'worker_unavailable'],
+  ['reassigned before spawn', 'working', 'working', 'stopped', 'none', 'create_failed'],
+  ['reassigned after commit', 'working', 'working', 'stopped', 'none', 'create_failed'],
   ['failed create', 'working', 'working', 'stopped', 'none', 'create_failed'],
   ['superseded', 'working', 'working', 'stopped', 'none', 'superseded'],
   ['early timeout', 'working', 'working', 'untouched', 'none', 'timeout'],
@@ -82,11 +82,9 @@ it.each([
   const file = scenario === 'new input' ? join(temporaryDirectories[0], 'worker.db') : ':memory:'
   const db = new OrchestrationDb(file)
   try {
-    const { agent, runtime, store, pane, busy, id, launchConfig, terminal } = await setupMove(
-      db,
-      scenario,
-      initial
-    )
+    const fixture = await setupMove(db, scenario, initial)
+    const { agent, runtime, store, pane, busy, id, launchConfig, terminal, commands, dragged } =
+      fixture
     if (scenario === 'new input') {
       runtime['_orchestrationDb'] = null
       runtime['orchestrationDbPath'] = () => file
@@ -120,36 +118,6 @@ it.each([
     if (scenario === 'claim throws') {
       controller.claimStablePaneCreate = () => {
         throw new Error('claim')
-      }
-    }
-    const commands: unknown[] = []
-    controller.spawn = async (opts) => {
-      commands.push(opts.command)
-      if (scenario === 'failed create' && commands.length === 1) {
-        throw new Error(
-          'Daemon failed to spawn shell "/bin/zsh" with cwd "/tmp/mailbox": posix_spawnp failed.'
-        )
-      }
-      registerBoundPty(runtime, 'new', WORKTREE_ID, null, {
-        tabId: TAB_ID,
-        leafId: LEAF_ID,
-        incarnationId: 'inc',
-        agentLaunchAuthority: { launchToken: 'launch-new', launchAgent: agent }
-      })
-      if (scenario === 'late bind') {
-        vi.setSystemTime(1_800_000_005_000)
-      }
-      runtime.restartResume.observePaneAgents([{ paneKey: PANE_KEY, sessionId: SESSION_ID }])
-      return {
-        id: 'new',
-        incarnationId: 'inc',
-        launchAgent: agent,
-        launchToken: opts.launchToken,
-        launchConfig: opts.launchConfig,
-        resumeProviderSession:
-          scenario === 'wrong session'
-            ? { ...pane.session, id: 'other' }
-            : opts.resumeProviderSession
       }
     }
     const exits: string[] = []
@@ -246,27 +214,6 @@ it.each([
     if (scenario === 'early timeout') {
       vi.setSystemTime(1_800_000_005_000)
     }
-    const dragged = `${SECOND_TAB_ID}:${LEAF_ID}`
-    if (scenario === 'drag') {
-      controller.claimStablePaneCreate = () => {
-        const layout = store.getWorkspaceSession!('local')
-        const record = layout.sleepingAgentSessionsByPaneKey![PANE_KEY]
-        store.setWorkspaceSession!(
-          {
-            ...layout,
-            sleepingAgentSessionsByPaneKey: {
-              [dragged]: { ...record, paneKey: dragged, tabId: SECOND_TAB_ID }
-            },
-            terminalLayoutsByTabId: { [SECOND_TAB_ID]: layout.terminalLayoutsByTabId[TAB_ID] },
-            tabsByWorktree: {
-              [WORKTREE_ID]: [{ ...layout.tabsByWorktree[WORKTREE_ID][0], id: SECOND_TAB_ID }]
-            }
-          },
-          'local'
-        )
-        return () => {}
-      }
-    }
     const moving = offer.move()
     await vi.advanceTimersByTimeAsync(4500)
     const result = await moving
@@ -312,6 +259,11 @@ it.each([
           ]
         : []
     )
+    if (scenario.startsWith('reassigned')) {
+      const claims = runtime['agentSessionResumeClaims']
+      const retry = claims.claim({ agent, providerSession: pane.session }, SECOND_PANE_KEY)
+      expect(!!retry).toBe(scenario === 'reassigned before spawn')
+    }
     if (scenario === 'failed create') {
       const claims = runtime['agentSessionResumeClaims']
       expect(claims.claim({ agent, providerSession: pane.session }, SECOND_PANE_KEY)).toBeNull()

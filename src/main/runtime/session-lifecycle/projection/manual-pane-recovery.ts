@@ -71,6 +71,7 @@ export function paneStartRejected(error: unknown, uncommittedMove: boolean) {
     ([
       'pane_restart_resume_unavailable',
       'pane_restart_superseded',
+      'pane_restart_dispatch_changed',
       'pane_restart_account_changed'
     ].includes(error.message) ||
       /^(?:spawn )?(?:ENOENT|EACCES|ENOEXEC)$/.test(error.message) ||

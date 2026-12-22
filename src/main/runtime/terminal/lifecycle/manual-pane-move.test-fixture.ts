@@ -1,3 +1,6 @@
+import { reattachDispatchConsumer } from '../../orchestration/db/root-dispatch-test-fixture'
+import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
+import { vi } from 'vitest'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -10,6 +13,10 @@ import {
   createRuntime,
   type MailboxNotificationHarness,
   PANE_KEY,
+  TAB_ID,
+  LEAF_ID,
+  SECOND_TAB_ID,
+  WORKTREE_ID,
   PTY_ID,
   temporaryDirectories
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
@@ -24,6 +31,8 @@ type MoveFixture = {
   id: string | null
   launchConfig: SleepingAgentLaunchConfig
   terminal: AutomaticSwitchTerminalAdapter
+  commands: (string | undefined)[]
+  dragged: string
 }
 
 export async function setupMove(
@@ -94,5 +103,69 @@ export async function setupMove(
     hostAccount: () => 'b',
     paneStillMoves: () => true
   }
-  return { agent: pane.agent, runtime, store, pane, busy, id, launchConfig, terminal }
+  const controller = runtime['ptyController']!
+  const commands: (string | undefined)[] = []
+  controller.spawn = async (opts) => {
+    commands.push(opts.command)
+    if (scenario.startsWith('reassigned')) {
+      await Promise.resolve()
+      if (scenario === 'reassigned after commit') {
+        opts.onPtySpawnCommitted?.()
+      }
+      reattachDispatchConsumer(db, {
+        dispatchId: id!,
+        paneKey: PANE_KEY,
+        processIncarnation: 'other:inc'
+      })
+      if ('assertManualResume' in opts && typeof opts.assertManualResume === 'function') {
+        opts.assertManualResume()
+      }
+    }
+    if (scenario === 'failed create' && commands.length === 1) {
+      throw new Error(
+        'Daemon failed to spawn shell "/bin/zsh" with cwd "/tmp/mailbox": posix_spawnp failed.'
+      )
+    }
+    registerBoundPty(runtime, 'new', WORKTREE_ID, null, {
+      tabId: TAB_ID,
+      leafId: LEAF_ID,
+      incarnationId: 'inc',
+      agentLaunchAuthority: { launchToken: 'launch-new', launchAgent: agent }
+    })
+    if (scenario === 'late bind') {
+      vi.setSystemTime(1_800_000_005_000)
+    }
+    runtime.restartResume.observePaneAgents([{ paneKey: PANE_KEY, sessionId: SESSION_ID }])
+    return {
+      id: 'new',
+      incarnationId: 'inc',
+      launchAgent: agent,
+      launchToken: opts.launchToken,
+      launchConfig: opts.launchConfig,
+      resumeProviderSession:
+        scenario === 'wrong session' ? { ...pane.session, id: 'other' } : opts.resumeProviderSession
+    }
+  }
+  const dragged = `${SECOND_TAB_ID}:${LEAF_ID}`
+  if (scenario === 'drag') {
+    controller.claimStablePaneCreate = () => {
+      const layout = store.getWorkspaceSession!('local')
+      const record = layout.sleepingAgentSessionsByPaneKey![PANE_KEY]
+      store.setWorkspaceSession!(
+        {
+          ...layout,
+          sleepingAgentSessionsByPaneKey: {
+            [dragged]: { ...record, paneKey: dragged, tabId: SECOND_TAB_ID }
+          },
+          terminalLayoutsByTabId: { [SECOND_TAB_ID]: layout.terminalLayoutsByTabId[TAB_ID] },
+          tabsByWorktree: {
+            [WORKTREE_ID]: [{ ...layout.tabsByWorktree[WORKTREE_ID][0], id: SECOND_TAB_ID }]
+          }
+        },
+        'local'
+      )
+      return () => {}
+    }
+  }
+  return { agent, runtime, store, pane, busy, id, launchConfig, terminal, commands, dragged }
 }
