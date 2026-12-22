@@ -76,5 +76,12 @@ describe('MINIMAX_CODE_LAUNCH_SPEC', () => {
         homePath: '/Users/tester'
       })
     ).toEqual([join('/tmp/mavis-data', 'config.yaml')])
+    expect(
+      MINIMAX_CODE_LAUNCH_SPEC.modelConfigFiles?.({
+        directory: '/tmp/workspace',
+        env: { MINIMAX_DATA_DIR: 'data', MAVIS_DATA_DIR: 'relative-mavis' },
+        homePath: '/Users/tester'
+      })
+    ).toEqual([join('/Users/tester', '.minimax', 'config.yaml')])
   })
 })

@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import type { AcpDialect } from '../acp/acp-dialects/acp-dialect'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
@@ -16,11 +16,13 @@ const MINIMAX_CODE_ACP_DIALECT: AcpDialect = {
 }
 
 function resolveMiniMaxDataDir(homePath: string, env: NodeJS.ProcessEnv): string {
-  return (
-    readEnvironmentVariable(env, 'MINIMAX_DATA_DIR')?.trim() ||
-    readEnvironmentVariable(env, 'MAVIS_DATA_DIR')?.trim() ||
-    join(homePath, '.minimax')
-  )
+  for (const name of ['MINIMAX_DATA_DIR', 'MAVIS_DATA_DIR']) {
+    const candidate = readEnvironmentVariable(env, name)?.trim()
+    if (candidate && isAbsolute(candidate)) {
+      return candidate
+    }
+  }
+  return join(homePath, '.minimax')
 }
 
 const MINIMAX_CODE_SESSION_HISTORY: StructuredAgentSessionHistory = {
