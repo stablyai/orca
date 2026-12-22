@@ -5,7 +5,8 @@ import {
 import {
   NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS,
   NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS,
-  type NotificationPushCoverageRequest
+  type PushCoverageRequest,
+  type PushCoverageResult
 } from '../../../shared/rpc-contract/notifications/notifications-params'
 import type { PushCoverageWindow } from './push-gateway-client'
 import {
@@ -63,14 +64,14 @@ export function pushBurstHolder(deviceId: string, tokenDigest: string | undefine
 
 /** How a mirroring host reads a mirrored session's execution host's burst slots. */
 export type ExecutionHostPushCoverage = {
-  /** Token digests of phones the execution host already pushed; empty when it can't say. */
-  ask: (
-    executionHost: string,
-    request: NotificationPushCoverageRequest
-  ) => Promise<ReadonlySet<string>>
+  /** Which phones the host already covered, unconditionally or for a silent mirror. */
+  ask: (executionHost: string, request: PushCoverageRequest) => Promise<MirrorCoverage | undefined>
 }
 
-export type MirrorCoverage = { digests: ReadonlySet<string>; silentTokenDigests: string[] }
+export type MirrorCoverage = {
+  digests: ReadonlySet<string>
+  silentTokenDigests: ReadonlySet<string>
+}
 
 /** Only a mirrored session needs its execution host's verdict. Other sends stay synchronous. */
 export function mirrorCoverage(
@@ -82,15 +83,11 @@ export function mirrorCoverage(
     return
   }
   const tokenDigests: string[] = []
-  const silentTokenDigests: string[] = []
   for (const { registration } of livePushTargets(registry.listDevices(), Date.now())) {
     if (!registration.tokenDigest || !allowsMobilePushDelivery(registration.filter, event)) {
       continue
     }
     tokenDigests.push(registration.tokenDigest)
-    if (registration.filter.sound === false) {
-      silentTokenDigests.push(registration.tokenDigest)
-    }
     if (tokenDigests.length === NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS) {
       break
     }
@@ -101,11 +98,9 @@ export function mirrorCoverage(
   return coverage
     .ask(event.executionHost, {
       tokenDigests,
-      ...(silentTokenDigests.length ? { silentTokenDigests } : {}),
       subject: pushBurstSubject(event),
       alertId: pushAlertId(event)
     })
-    .then((digests) => ({ digests, silentTokenDigests }))
     .catch((error: unknown) => {
       console.warn('[push] Could not ask the execution host which phones it pushes:', error)
       return undefined
@@ -173,9 +168,8 @@ export class PushBurstSlots {
     return (
       covered !== undefined &&
       digest !== undefined &&
-      covered.digests.has(digest) &&
-      // A phone can turn sound back on while its mirror waits for the host's reply.
-      (registration.filter.sound === false || !covered.silentTokenDigests.includes(digest)) &&
+      (covered.digests.has(digest) ||
+        (registration.filter.sound === false && covered.silentTokenDigests.has(digest))) &&
       versions.get(registration.registrationId) !== null &&
       this.matchesRecipient(deviceId, digest)
     )
@@ -205,9 +199,9 @@ export class PushBurstSlots {
   /** Of the asked phones, those a push the gateway took holds the subject's slot for. */
   async coveredDigests(
     registry: Pick<PushDispatcherRegistry, 'listDevices'>,
-    request: NotificationPushCoverageRequest,
+    request: PushCoverageRequest,
     versions?: ReadonlyMap<string, symbol | null | undefined>
-  ): Promise<string[]> {
+  ): Promise<PushCoverageResult> {
     const askedAt = this.now()
     const registered = new Set(
       registry.listDevices().flatMap(({ pushRegistration }) => pushRegistration?.tokenDigest ?? [])
@@ -238,13 +232,13 @@ export class PushBurstSlots {
         if (receipt?.digest !== digest) {
           return
         }
-        // A retry can run after a clock correction, but its first attempt may already be queued.
+        // Use the stricter clock bound if the time changed between dispatch and send.
         const origin = Math.max(delivery.origin, receipt.origin ?? delivery.origin)
         return { ...receipt, digest, at, held, sameAlert, origin }
       })
       const receipts = await Promise.all(answers)
       if (!receipts.some(Boolean)) {
-        return []
+        return { coveredTokenDigests: [], silentTokenDigests: [] }
       }
       // Another phone's retry can outlast an earlier receipt.
       const answeredAt = this.now()
@@ -258,28 +252,35 @@ export class PushBurstSlots {
           registeredById.set(pushRegistration.registrationId, digest)
         }
       }
-      return receipts.flatMap((receipt) => {
+      const coveredTokenDigests: string[] = []
+      const silentTokenDigests: string[] = []
+      for (const receipt of receipts) {
         if (
           !receipt ||
           registeredById.get(receipt.registrationId) !== receipt.digest ||
           versions?.get(receipt.registrationId) !== receipt.version
         ) {
-          return []
+          continue
         }
         const held = receipt.held && isNotificationCooldownActive(receipt.at, answeredAt)
         if (!held && (!receipt.sameAlert || answeredAt < askedAt || answeredAt < receipt.at)) {
-          return []
+          continue
         }
-        if (!held && receipt.silent && !request.silentTokenDigests?.includes(receipt.digest)) {
-          return []
-        }
-        // Only the digest travels back. Leave enough lifetime for the reply to reach the mirror.
+        // Leave enough lifetime for the reply to reach the mirror.
         const valid = receipt.expiresAt
           ? Math.max(answeredAt, receipt.origin + ticks) + PUSH_COVERAGE_TIMEOUT_MS <
             receipt.expiresAt
           : held
-        return valid ? [receipt.digest] : []
-      })
+        if (valid) {
+          // Keep the original burst. Beyond it, a silent push only covers a silent mirror.
+          if (!held && receipt.silent) {
+            silentTokenDigests.push(receipt.digest)
+          } else {
+            coveredTokenDigests.push(receipt.digest)
+          }
+        }
+      }
+      return { coveredTokenDigests, silentTokenDigests }
     } finally {
       clearTimeout(timer)
     }

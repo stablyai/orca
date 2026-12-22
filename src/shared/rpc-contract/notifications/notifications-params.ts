@@ -72,19 +72,22 @@ export const NotificationReportDesktopPresenceParams = lazyZodSchema(() =>
 export const NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS = 64
 export const NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS = 4096
 
-export const NotificationPushCoverageParams = lazyZodSchema(() => {
-  const digests = z
-    .array(z.string().min(1).max(MOBILE_PUSH_TOKEN_DIGEST_MAX_CHARS))
-    .max(NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS)
-  return z.object({
-    tokenDigests: digests,
-    /** Phones where a silent push can cover this mirror's alert. */
-    silentTokenDigests: digests.optional(),
+export const NotificationPushCoverageParams = lazyZodSchema(() =>
+  z.object({
+    tokenDigests: z
+      .array(z.string().min(1).max(MOBILE_PUSH_TOKEN_DIGEST_MAX_CHARS))
+      .max(NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS),
     /** The alert's burst-cooldown subject on the host: its attention key, else its workspace id. */
     subject: z.string().min(1).max(NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS),
     /** The producer's identity on the execution host, when the mirror can reproduce it. */
     alertId: z.string().min(1).max(NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS).optional()
   })
-})
+)
 
-export type NotificationPushCoverageRequest = z.infer<typeof NotificationPushCoverageParams>
+export type PushCoverageRequest = z.infer<typeof NotificationPushCoverageParams>
+
+export type PushCoverageResult = {
+  coveredTokenDigests: string[]
+  /** Additional phones covered only if the mirror's current preference is silent. */
+  silentTokenDigests?: string[]
+}

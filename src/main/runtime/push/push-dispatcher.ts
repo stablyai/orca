@@ -20,7 +20,10 @@ import type {
   PushSendNotification
 } from './push-gateway-client'
 import { PushOutcomeCounters } from './push-outcome-counters'
-import type { NotificationPushCoverageRequest } from '../../../shared/rpc-contract/notifications/notifications-params'
+import type {
+  PushCoverageRequest,
+  PushCoverageResult
+} from '../../../shared/rpc-contract/notifications/notifications-params'
 import {
   buildMobilePushNotificationPayload,
   redactedMobilePushNotificationId,
@@ -54,7 +57,7 @@ type PushDispatcherOptions = {
   onRegistrationsDropped?: () => void
 }
 
-export type PushCoverageRequest = NotificationPushCoverageRequest
+export type { PushCoverageRequest }
 
 const NOTHING_QUEUED: ReadonlyMap<string, PushCoverageWindow> = new Map()
 
@@ -143,10 +146,10 @@ export class PushDispatcher {
   }
 
   /** Of these phones, the ones a push the gateway took already holds the subject's slot for. */
-  async coveredTokenDigests(request: PushCoverageRequest): Promise<string[]> {
+  async coveredTokenDigests(request: PushCoverageRequest): Promise<PushCoverageResult> {
     return !this.stopped && this.deliveryMode !== 'disabled'
       ? this.slots.coveredDigests(this.registry, request, this.recipientVersions)
-      : []
+      : { coveredTokenDigests: [] }
   }
 
   private send(event: MobileNotificationEvent, covered?: MirrorCoverage): void {
@@ -290,9 +293,11 @@ export class PushDispatcher {
       }
       if (result.ok) {
         const queued = new Map<string, PushCoverageWindow>()
+        // A retry can replay a queued verdict after the worker has abandoned the batch.
+        const coverage = attempt === 0 && result.coverage ? result.coverage : { expiresAt: 0 }
         for (const entry of result.results) {
           if (entry.status === 'queued') {
-            queued.set(entry.registrationId, result.coverage ?? { expiresAt: 0 })
+            queued.set(entry.registrationId, coverage)
           }
           if (entry.status === 'error' || entry.status === 'rate_limited') {
             this.outcomes.record(entry.status)

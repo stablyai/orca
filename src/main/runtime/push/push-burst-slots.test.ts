@@ -11,6 +11,8 @@ function device(tokenDigest: string, registrationId = `reg-${tokenDigest}`) {
 }
 
 describe('PushBurstSlots', () => {
+  const none = { coveredTokenDigests: [], silentTokenDigests: [] }
+
   it('covers the delivered turn but not a new one in the same workspace after the burst', async () => {
     let now = 1_000
     const slots = new PushBurstSlots(() => now)
@@ -31,20 +33,29 @@ describe('PushBurstSlots', () => {
       })
     slots.recordDelivery(
       slot,
-      Promise.resolve({ digest: 'phone', registrationId: 'reg-phone', expiresAt: 65_501 }),
+      Promise.resolve({
+        digest: 'phone',
+        registrationId: 'reg-phone',
+        expiresAt: 65_501,
+        silent: true
+      }),
       alertId(1_000)
     )
 
     const request = { subject: 'workspace', tokenDigests: ['phone', 'other'] }
-    now = 61_000
     const covered = (turnEndedAt: number, live = devices) =>
       slots.coveredDigests(
         { listDevices: () => live },
         { ...request, alertId: alertId(turnEndedAt) }
       )
-    expect(await covered(1_000)).toEqual(['phone'])
-    expect(await covered(9_000)).toEqual([])
-    expect(await covered(1_000, [device('phone', 'other-pairing')])).toEqual([])
+    expect(await covered(1_000)).toEqual({ coveredTokenDigests: ['phone'], silentTokenDigests: [] })
+    now = 61_000
+    expect(await covered(1_000)).toEqual({
+      coveredTokenDigests: [],
+      silentTokenDigests: ['phone']
+    })
+    expect(await covered(9_000)).toEqual(none)
+    expect(await covered(1_000, [device('phone', 'other-pairing')])).toEqual(none)
 
     const retry = Promise.withResolvers<{
       digest: string
@@ -56,7 +67,7 @@ describe('PushBurstSlots', () => {
     await setImmediate()
     now = 61_001
     retry.resolve({ digest: 'other', registrationId: 'reg-other', expiresAt: 0 })
-    expect(await pending).toEqual([])
+    expect(await pending).toEqual(none)
   })
 
   it('keeps a fallback when a timed-out registration could still replace the recipient', async () => {
@@ -73,12 +84,15 @@ describe('PushBurstSlots', () => {
       Promise.resolve({ digest: 'phone', registrationId: 'reg-phone', expiresAt: 0 })
     )
     const renewal = slots.beginRegistration(registry, phone.deviceId, 'phone')
-    expect(await slots.coveredDigests(registry, request)).toEqual(['phone'])
+    expect(await slots.coveredDigests(registry, request)).toEqual({
+      coveredTokenDigests: ['phone'],
+      silentTokenDigests: []
+    })
     renewal()
     slots.beginRegistration(registry, phone.deviceId, 'other')
     const retry = slots.beginRegistration(registry, phone.deviceId, 'phone')
     retry()
-    expect(await slots.coveredDigests(registry, request)).toEqual([])
+    expect(await slots.coveredDigests(registry, request)).toEqual(none)
   })
 
   it('releases stale coverage and admits a new push after the clock moves backwards', async () => {
@@ -95,12 +109,15 @@ describe('PushBurstSlots', () => {
     )
     const devices = { listDevices: () => [device('digest')] }
     const request = { subject: 'subject', tokenDigests: ['digest'] }
-    expect(await slots.coveredDigests(devices, request)).toEqual(['digest'])
+    expect(await slots.coveredDigests(devices, request)).toEqual({
+      coveredTokenDigests: ['digest'],
+      silentTokenDigests: []
+    })
     expect(
       await slots.coveredDigests({ listDevices: () => [device('digest', 'new-pairing')] }, request)
-    ).toEqual([])
+    ).toEqual(none)
     now = 1_000
-    expect(await slots.coveredDigests(devices, request)).toEqual([])
+    expect(await slots.coveredDigests(devices, request)).toEqual(none)
     expect(slots.reserve(holder, 'subject', 1_000)).not.toBeNull()
     expect(slots.reserve(holder, 'subject', 1_001)).toBeNull()
     expect(slots.reserve(holder, 'subject', 6_000)).not.toBeNull()
