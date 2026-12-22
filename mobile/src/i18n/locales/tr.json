@@ -2340,7 +2340,6 @@
         "via": "{{name}} · {{bot}} aracılığıyla"
       },
       "slackMirror": {
-        "retry": "Yeniden dene",
         "switch": "Bu sohbeti Slack’te paylaş",
         "delete": "Slack’ten sil",
         "channel": "{{channel}} kanalındaki yazışmaya da gönderilir",
