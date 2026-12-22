@@ -11,8 +11,7 @@ export type NamedCodexHomeGuard = {
 }
 
 export type CodexProjectTrustWorkerRequest =
-  | { id: number; kind: 'homeOverride'; env: NodeJS.ProcessEnv }
-  | { id: number; kind: 'mirrorResources'; guard: NamedCodexHomeGuard }
+  | { id: number; kind: 'homeOverride'; env: NodeJS.ProcessEnv; systemHome: string }
   | {
       id: number
       kind: 'grant'

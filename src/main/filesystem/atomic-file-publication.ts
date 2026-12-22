@@ -59,7 +59,7 @@ export function writeFileAtomically(
 export function writeFileAtomicallyIfUnchanged(
   targetPath: string,
   expectedContents: string | null,
-  contents: string,
+  contents: string | Uint8Array,
   options?: GuardedFileOptions
 ): boolean {
   // Guarded recovery moves files through a held name; keep those passes eligible for retry.
@@ -217,7 +217,7 @@ export function getGuardedOperationHeldPath(targetPath: string): string {
 function attemptGuardedAtomicWrite(
   targetPath: string,
   expectedContents: string | null,
-  contents: string,
+  contents: string | Uint8Array,
   options?: GuardedFileOptions
 ): boolean {
   const keep = !options?.credential

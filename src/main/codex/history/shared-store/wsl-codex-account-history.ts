@@ -203,22 +203,28 @@ export class WslCodexAccountHistoryLaunches {
     target: WslCodexAccountHistoryTarget,
     { forLaunch = false }: { forLaunch?: boolean } = {}
   ): Promise<void> {
-    if (isCodexAccountHistoryWorkStopping()) {
+    if (isCodexAccountHistoryWorkStopping() && (!forLaunch || target.shared)) {
       return Promise.resolve()
     }
     const distroKey = target.distro.toLowerCase()
     const key = `${distroKey}\0${target.accountHome}`
     // A launch's own pass goes ahead of the distro's background ones, never behind a queued one.
-    return this.requests.request(
+    const pass = this.requests.request(
       { queue: distroKey, home: key, shared: target.shared, forLaunch },
-      async () => {
+      async (launchWaiting) => {
         try {
           await this.runPass(target, distroKey, key)
         } catch (error: unknown) {
           console.warn('[codex-account-history] WSL account history pass failed:', error)
         }
+        if (launchWaiting && !target.shared && this.settledThisRun.get(key) !== false) {
+          throw new Error(
+            'WSL Codex history detachment must finish before launching with private history.'
+          )
+        }
       }
     )
+    return forLaunch ? pass : pass.catch(() => {})
   }
 
   private async runPass(

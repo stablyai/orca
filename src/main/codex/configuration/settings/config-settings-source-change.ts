@@ -33,6 +33,10 @@ export type CodexSettingsPromotionPlan = {
   observedRuntimeConfig?: string | null
 }
 
+export function previousResourceSource(baseline: CodexSettingsBaseline | null): string | undefined {
+  return baseline ? (baseline.resourceSourceHomeKey ?? baseline.sourceHomeKey ?? '') : undefined
+}
+
 export function snapshotSettings(
   runtimeConfig: string,
   source: string,
@@ -184,7 +188,7 @@ export function recoverSourceChange(
       registrations: readStoredRegistrations(pending.registrations),
       tracksRegistrations: true,
       sourceHomeKey: pending.sourceHomeKey,
-      resourceSourceHomeKey: baseline.resourceSourceHomeKey ?? baseline.sourceHomeKey ?? '',
+      resourceSourceHomeKey: previousResourceSource(baseline),
       mcpServers: new Set(pending.mcpServers),
       mcpServerRoot: pending.mcpServerRoot
     }
@@ -203,7 +207,7 @@ export function recoverSourceChange(
     registrations: readCodexRegistrationBaseline(config),
     tracksRegistrations: true,
     sourceHomeKey: pending.sourceHomeKey,
-    resourceSourceHomeKey: baseline.resourceSourceHomeKey ?? baseline.sourceHomeKey ?? '',
+    resourceSourceHomeKey: previousResourceSource(baseline),
     mcpServers: new Set(pending.mcpServers),
     mcpServerRoot: pending.mcpServerRoot
   }
@@ -239,7 +243,7 @@ export function planCodexSourceChange(
   return {
     ...emptyPromotionPlan(),
     previousSource: baseline,
-    resourceSourceHomeKey: baseline.resourceSourceHomeKey ?? baseline.sourceHomeKey ?? '',
+    resourceSourceHomeKey: previousResourceSource(baseline),
     expectedBaseline: baseline.observed,
     observedRuntimeConfig: runtimeConfig,
     mirroredMcpServers: baseline.mcpServers,

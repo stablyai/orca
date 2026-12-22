@@ -27,7 +27,9 @@ If a launch environment or supported shell startup file selects a different home
 
 When turning history sharing off after switching homes, Orca detaches links whose store ownership it can verify. If a previous sharing pass was interrupted before recording ownership, remaining history links keep the pass incomplete and block new managed launches with private history. Resuming a conversation pinned to a home with remaining history links is also refused while sharing is off. Return to the original home and finish detaching them. Previously shared transcripts remain in the original store.
 
-A managed account also refuses to launch after a home switch while the new home's global instructions cannot be checked or installed, including unreadable instruction files or ownership markers that would leave an old managed copy in place. Legacy instruction copies without a digest are compared with their recorded source; unavailable evidence keeps the switch pending, while verified private edits are preserved. Retry when the source is available; Orca keeps the previous instruction provenance so the retry can replace or remove its old managed link or copy. Legacy resource links into the previous home also migrate, while unrelated user links remain unchanged. A successful resource sync records the new source, so later temporary read failures are not mistaken for an unfinished switch.
+A managed account also refuses to launch after a home switch if Orca cannot read or install the new home's global instructions or verify ownership of an old copy. Retry when the source and ownership records are readable. Orca preserves verified private edits and unrelated user links.
+
+For legacy copies of `AGENTS.md` without a recorded digest, Orca compares the copy with its original source. If the files differ, Orca cannot tell which one changed and pauses the switch. Back up both files, move the copy out of the managed account's home, then retry and reapply any private edits you want to keep.
 
 ## Wrapper scripts that set `CODEX_HOME`
 
@@ -76,6 +78,8 @@ When Codex exits, the restart chip relaunches the agent with the same account. I
 Orca fetches Codex usage for the active account with your existing Codex login and surfaces it in the status bar. See [Usage & rate-limit tracking](/docs/agents/usage-tracking).
 
 ## Codex on Windows (WSL)
+
+With history sharing off, Orca waits for the WSL distro to confirm that shared history links have been detached before launching a managed account. If the check fails, make sure the distro and the original history store are accessible, then retry.
 
 Native Windows Codex follows Orca's inherited `CODEX_HOME`, with the same `~/.codex` fallback as macOS and Linux. The first time a Codex terminal appears after you update, Orca shows a one-time notice: Codex may ask again to trust folders or approve commands, and any MCP servers you added only inside Orca need to be added again. Codex terminals that were already open keep running on Orca's previous home until you reopen them.
 

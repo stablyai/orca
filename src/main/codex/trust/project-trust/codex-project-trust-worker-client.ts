@@ -207,10 +207,7 @@ export async function codexHomeOverrideOffMain(
   ] as const) {
     env[key] = getLaunchEnvValue(launchEnv, key, process.platform)
   }
-  const response = await request((id) => ({ id, kind: 'homeOverride', env }))
+  const systemHome = getSystemCodexHomePath()
+  const response = await request((id) => ({ id, kind: 'homeOverride', env, systemHome }))
   return response.homeOverride !== false
-}
-
-export async function mirrorCodexResourcesOffMain(guard: NamedCodexHomeGuard): Promise<void> {
-  await request((id) => ({ id, kind: 'mirrorResources', guard }))
 }

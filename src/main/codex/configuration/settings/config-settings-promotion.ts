@@ -5,6 +5,7 @@ import {
   snapshotSettings,
   emptyPromotionPlan,
   planCodexSourceChange,
+  previousResourceSource,
   recoverSourceChange,
   type CodexSettingsPromotionPlan
 } from './config-settings-source-change'
@@ -185,7 +186,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
       ...emptyPromotionPlan(),
       observedRuntimeConfig: null,
       expectedBaseline: baseline?.observed,
-      resourceSourceHomeKey: baseline?.resourceSourceHomeKey,
+      resourceSourceHomeKey: previousResourceSource(baseline),
       previousSource: changedSource ? baseline : undefined
     }
     return hostSource

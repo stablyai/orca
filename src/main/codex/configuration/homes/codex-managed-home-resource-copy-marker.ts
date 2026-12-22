@@ -45,9 +45,9 @@ export function resourceMarkerOwnsLink(marker: ResourceMarker, linkTarget: strin
   )
 }
 
-export function assertInstructionMigration(changing: boolean, complete: boolean): void {
+export function assertResourceMigration(changing: boolean, complete: boolean): void {
   if (changing && !complete) {
-    throw new Error('Cannot verify global instructions after a CODEX_HOME switch')
+    throw new Error('Cannot verify managed resources after a CODEX_HOME switch')
   }
 }
 
@@ -142,23 +142,31 @@ export function targetIsOwnedFallbackCopy(
       if (!target.value.isFile()) {
         return false
       }
+      const sameSource = isSameCopySource(recorded.sourcePath, sourcePath)
+      const original = sameSource ? sourcePath : recorded.sourcePath
       if (!recorded.digest) {
-        if (
-          !isSameCopySource(recorded.sourcePath, sourcePath) &&
-          !legacyResourceLinkMatches(recorded.sourcePath, entryName, previousSourceKey)
-        ) {
-          return false
+        if (!sameSource && !legacyResourceLinkMatches(original, entryName, previousSourceKey)) {
+          return null
         }
-        const source = observeResolvedPathEntry(recorded.sourcePath)
+        const source = observeResolvedPathEntry(original)
         if (source.kind !== 'present' || !source.value.isFile()) {
           return null
         }
       }
-      const paths = recorded.digest ? [targetPath] : [targetPath, recorded.sourcePath]
-      const digests = paths.map((path) => digestFileContent(readFileSync(path)))
-      return digests[0] === (recorded.digest ?? digests[1]) ? { digest: digests[0] } : false
+      const paths = recorded.digest ? [targetPath] : [targetPath, original]
+      const [digest, originalDigest] = paths.map((path) => digestFileContent(readFileSync(path)))
+      if (recorded.digest) {
+        return digest === recorded.digest ? { digest } : false
+      }
+      return digest === originalDigest ? { digest } : null
     }
-    return !target.value.isSymbolicLink() && isSameCopySource(recorded.sourcePath, sourcePath)
+    return (
+      !target.value.isSymbolicLink() &&
+      (isSameCopySource(recorded.sourcePath, sourcePath) ||
+        (entryName === join('.tmp', 'bundled-marketplaces') &&
+          target.value.isDirectory() &&
+          legacyResourceLinkMatches(recorded.sourcePath, entryName, previousSourceKey)))
+    )
   } catch {
     return null
   }

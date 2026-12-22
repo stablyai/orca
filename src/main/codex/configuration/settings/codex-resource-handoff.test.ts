@@ -1,6 +1,5 @@
 import {
   chmodSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -103,9 +102,9 @@ it('migrates unmarked previous-home resource links without replacing unrelated l
 })
 
 it.each([false, true])(
-  'verifies legacy instruction copies and preserves private edits: %s',
+  'verifies legacy instruction copies and preserves digest-proven private edits: %s',
   (edited) => {
-    seedInstructionCopy(false)
+    seedInstructionCopy(edited)
     if (edited) {
       writeFileSync(join(runtime, 'AGENTS.md'), 'private instructions')
     }
@@ -169,18 +168,17 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each(['marke
 )
 
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-  'does not acknowledge a failed fallback instruction installation and retries the copy',
+  'refuses an unreadable new instruction source before replacing the previous link',
   async () => {
     writeFileSync(join(first, 'AGENTS.md'), 'instructions A')
     const source = join(second, 'AGENTS.md')
     const target = join(runtime, 'AGENTS.md')
     writeFileSync(source, 'instructions B')
     expect(sync(first)).toBe(true)
-    deniedSymlink.target = target
     chmodSync(source, 0o000)
     try {
       expect(sync(second)).toBe(false)
-      expect(existsSync(target)).toBe(false)
+      expect(readFileSync(target, 'utf8')).toBe('instructions A')
       expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(
         codexHomeStateKey(first)
       )
@@ -190,6 +188,7 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     } finally {
       chmodSync(source, 0o600)
     }
+    deniedSymlink.target = target
     expect(sync(second)).toBe(true)
     expect(readFileSync(target, 'utf8')).toBe('instructions B')
     expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(
@@ -197,3 +196,38 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     )
   }
 )
+
+it('preserves an ambiguous legacy copy without acknowledging a changed original', () => {
+  seedInstructionCopy(false)
+  writeFileSync(join(first, 'AGENTS.md'), 'updated A')
+  expect(sync(second)).toBe(false)
+  expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe('instructions A')
+  expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(codexHomeStateKey(first))
+})
+
+it.skipIf(process.platform === 'win32')(
+  'upgrades a Windows-spelled legacy marker using the guest path',
+  () => {
+    seedInstructionCopy(false)
+    writeFileSync(
+      markerPath(),
+      JSON.stringify({ sourcePath: `//wsl.localhost/Ubuntu${join(first, 'AGENTS.md')}` })
+    )
+    expect(sync(first)).toBe(true)
+    writeFileSync(join(first, 'AGENTS.md'), 'updated A')
+    expect(sync(first)).toBe(true)
+    expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe('updated A')
+  }
+)
+
+it('replaces a marked bundled marketplace fallback when the selected home changes', () => {
+  const entry = join('.tmp', 'bundled-marketplaces')
+  deniedSymlink.target = join(runtime, entry)
+  for (const home of [first, second]) {
+    mkdirSync(join(home, entry), { recursive: true })
+    writeFileSync(join(home, entry, 'source'), home === first ? 'A' : 'B')
+  }
+  expect(sync(first)).toBe(true)
+  expect(sync(second)).toBe(true)
+  expect(readFileSync(join(runtime, entry, 'source'), 'utf8')).toBe('B')
+})

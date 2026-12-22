@@ -6,8 +6,7 @@ import { lstat, stat } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
   codexHomeOverrideOffMain,
-  guardCodexHomeWrites,
-  mirrorCodexResourcesOffMain
+  guardCodexHomeWrites
 } from '../../../codex/trust/project-trust/codex-project-trust-worker-client'
 import type { NamedCodexHomeGuard } from '../../../codex/trust/project-trust/codex-project-trust-worker-protocol'
 import { join } from 'node:path'
@@ -190,9 +189,7 @@ export async function prepareNamedCodexLaunchHome(
     await deps.prepareHistory(home, shared, recheck)
     await verify()
     check()
-    await mirrorCodexResourcesOffMain(guard)
-    await recheck()
-    options.deferConfigSync({ runtimeHomePath: home, systemHomePath: system })
+    options.deferConfigSync({ runtimeHomePath: home, systemHomePath: system, syncResources: true })
   }
   options.onVerified?.(recheck, guard)
   return result
