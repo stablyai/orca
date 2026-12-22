@@ -417,7 +417,7 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
 
   fileprivate func receiveDocPreviewLink(_ message: WKScriptMessage) {
     guard message.webView === webView, !message.frameInfo.isMainFrame,
-      docPreview.grant(for: message.frameInfo.request.url) != nil, let raw = message.body as? String,
+      docPreview.isActiveEntry(message.frameInfo.request.url), let raw = message.body as? String,
       let scheme = URL(string: raw)?.scheme, ["http", "https", "mailto"].contains(scheme),
       let url = MobileWebShellNavigationPolicy.offerableUrl(raw)
     else { return }
@@ -615,9 +615,11 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
       ),
       sessionId: appliedSessionId ?? ""
     )
-    if let targetGrant = docPreview.grant(for: navigationAction.request.url) {
+    if let target = docPreview.target(for: navigationAction.request.url) {
       let allowed = !isDownload && MobileWebShellDocPreviewPolicy.navigationAllowed(
-        targetGrant: targetGrant,
+        targetGrant: target.grantId,
+        targetPath: target.path,
+        entryPath: docPreview.entryPath,
         sourceGrant: sourceGrant,
         sourceIsShell: sourceIsShell,
         targetsSubframe: navigationAction.targetFrame?.isMainFrame == false
@@ -659,7 +661,7 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
     guard navigationResponse.isForMainFrame else {
       let url = navigationResponse.response.url
       let allowed = url?.absoluteString == MobileWebShellNavigationPolicy.inlineDocumentUrl ||
-        isChatVisualFrameUrl(url) || docPreview.grant(for: url) != nil
+        isChatVisualFrameUrl(url) || docPreview.isActiveEntry(url)
       decisionHandler(allowed ? .allow : .cancel)
       return
     }

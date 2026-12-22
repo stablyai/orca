@@ -3,7 +3,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { View } from 'react-native'
 import { MobileStateButton, MobileStateView } from '../../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { MobileDocPreview } from '../../../mobile-web-shell/bridge/native-capabilities/bridge-doc-preview-verb'
+import type {
+  MobileDocPreview,
+  MobileDocPreviewBridge
+} from '../../../mobile-web-shell/bridge/native-capabilities/bridge-doc-preview-verb'
+import { docPreviewSha256Hex } from '../../../mobile-web-shell/native-capabilities/doc-preview-digest'
+import { cancelledShellNavigationTarget } from '../../../mobile-web-shell/routing/cancelled-navigation-target'
 import { spacing } from '../../../theme/mobile-theme'
 import type { NativeDocPreviewProps } from './native-doc-preview-props'
 
@@ -25,12 +30,25 @@ function NativeDocPreviewDocument({
 }: NativeDocPreviewProps) {
   const t = useMobileTranslation()
   const { worktreeId, entryRelativePath, executionHost } = source
-  const [workspaceConfirmation, setWorkspaceConfirmation] = useState<{ revision?: string } | null>(
-    null
+  const sourceSha256 = useMemo(
+    () =>
+      sourceRevision === undefined
+        ? null
+        : docPreviewSha256Hex(new TextEncoder().encode(sourceRevision)),
+    [sourceRevision]
   )
-  const [workspaceApproval, setWorkspaceApproval] = useState<{ revision?: string } | null>(null)
+  type ApprovalOwner = { bridge: MobileDocPreviewBridge; revision?: string }
+  const [workspaceConfirmation, setWorkspaceConfirmation] = useState<ApprovalOwner | null>(null)
+  const [workspaceApproval, setWorkspaceApproval] = useState<
+    (ApprovalOwner & { digest: string }) | null
+  >(null)
+  const [pendingExternalLink, setPendingExternalLink] = useState<string | null>(null)
   const allowWorkspaceResources =
-    workspaceApproval !== null && workspaceApproval.revision === sourceRevision
+    workspaceApproval !== null &&
+    workspaceApproval.bridge === bridge &&
+    workspaceApproval.revision === sourceRevision &&
+    workspaceApproval.digest === sourceSha256 &&
+    sourceSha256 !== null
   const operation = useMemo(
     () => ({
       bridge,
@@ -39,10 +57,23 @@ function NativeDocPreviewDocument({
         worktreeId,
         entryRelativePath,
         executionHost,
-        ...(allowWorkspaceResources ? { allowWorkspaceResources: true as const } : {})
+        ...(allowWorkspaceResources && sourceSha256 !== null
+          ? {
+              allowWorkspaceResources: true as const,
+              approvedEntrySha256: sourceSha256
+            }
+          : {})
       }
     }),
-    [bridge, sourceRevision, worktreeId, entryRelativePath, executionHost, allowWorkspaceResources]
+    [
+      bridge,
+      sourceRevision,
+      worktreeId,
+      entryRelativePath,
+      executionHost,
+      allowWorkspaceResources,
+      sourceSha256
+    ]
   )
   const [result, setResult] = useState<{
     operation: typeof operation
@@ -57,6 +88,12 @@ function NativeDocPreviewDocument({
     },
     [bridge]
   )
+  const requestExternalLink = useCallback((url: string) => {
+    const target = cancelledShellNavigationTarget(url)
+    if (target !== null) {
+      setPendingExternalLink(target)
+    }
+  }, [])
   useEffect(() => {
     const { bridge, source } = operation
     if (!bridge.connected) {
@@ -111,8 +148,8 @@ function NativeDocPreviewDocument({
           onPress={() => {
             if (allowWorkspaceResources) {
               setWorkspaceApproval(null)
-            } else {
-              setWorkspaceConfirmation({ revision: sourceRevision })
+            } else if (sourceSha256 !== null) {
+              setWorkspaceConfirmation({ bridge, revision: sourceRevision })
             }
           }}
         />
@@ -122,10 +159,13 @@ function NativeDocPreviewDocument({
         grantId={result.preview.grantId}
         url={result.preview.url}
         onUnavailable={failPreview}
+        onExternalLink={requestExternalLink}
       />
       <ConfirmModal
         visible={
-          workspaceConfirmation !== null && workspaceConfirmation.revision === sourceRevision
+          workspaceConfirmation !== null &&
+          workspaceConfirmation.bridge === bridge &&
+          workspaceConfirmation.revision === sourceRevision
         }
         title={t('components.htmlPreview.allowWorkspaceFiles', 'Allow all workspace files')}
         message={t(
@@ -133,8 +173,24 @@ function NativeDocPreviewDocument({
           'This HTML can read any file in this workspace while the preview is open.'
         )}
         confirmLabel={t('components.htmlPreview.allowWorkspaceFilesConfirm', 'Allow files')}
-        onConfirm={() => setWorkspaceApproval({ revision: sourceRevision })}
+        onConfirm={() => {
+          if (sourceSha256 !== null) {
+            setWorkspaceApproval({ bridge, revision: sourceRevision, digest: sourceSha256 })
+          }
+        }}
         onCancel={() => setWorkspaceConfirmation(null)}
+      />
+      <ConfirmModal
+        visible={pendingExternalLink !== null}
+        title={t('components.htmlPreview.openLink', 'Open external link?')}
+        message={pendingExternalLink ?? ''}
+        confirmLabel={t('components.htmlPreview.openLinkConfirm', 'Open link')}
+        onConfirm={() => {
+          if (pendingExternalLink !== null) {
+            bridge.openExternalLink(pendingExternalLink)
+          }
+        }}
+        onCancel={() => setPendingExternalLink(null)}
       />
     </View>
   )
@@ -145,11 +201,13 @@ const DESKTOP_WIDTH = 1024
 function DocPreviewFrame({
   url,
   grantId,
-  onUnavailable
+  onUnavailable,
+  onExternalLink
 }: {
   url: string
   grantId: string
   onUnavailable: (grantId: string) => void
+  onExternalLink: (url: string) => void
 }) {
   const t = useMobileTranslation()
   const viewport = useRef<HTMLDivElement | null>(null)
@@ -197,18 +255,26 @@ function DocPreviewFrame({
     const observer = new ResizeObserver(resize)
     observer.observe(host)
     resize()
-    const receivePinch = (event: MessageEvent<unknown>) => {
+    const receiveMessage = (event: MessageEvent<unknown>) => {
       if (
         event.source !== document.contentWindow ||
         event.origin !== 'null' ||
         typeof event.data !== 'object' ||
         event.data === null ||
-        !('type' in event.data) ||
-        event.data.type !== 'orca-doc-preview-pinch'
+        !('type' in event.data)
       ) {
         return
       }
       const data = event.data
+      if (data.type === 'orca-doc-preview-link') {
+        if ('url' in data && typeof data.url === 'string') {
+          onExternalLink(data.url)
+        }
+        return
+      }
+      if (data.type !== 'orca-doc-preview-pinch') {
+        return
+      }
       if (
         !('phase' in data) ||
         !('x' in data) ||
@@ -239,13 +305,13 @@ function DocPreviewFrame({
         })
       }
     }
-    window.addEventListener('message', receivePinch)
+    window.addEventListener('message', receiveMessage)
     return () => {
       observer.disconnect()
       cancelAnimationFrame(paint)
-      window.removeEventListener('message', receivePinch)
+      window.removeEventListener('message', receiveMessage)
     }
-  }, [])
+  }, [onExternalLink])
 
   return (
     <div ref={viewport} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>

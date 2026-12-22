@@ -33,10 +33,16 @@ private val DOC_PREVIEW_SCRIPT = """
     addEventListener('click',(e)=>{
       if(!e.isTrusted||e.defaultPrevented)return;
       const anchor=e.composedPath().find((item)=>item instanceof Element&&item.matches('a[href],area[href]'));
-      if(!anchor)return;
-      const target=anchor.getAttribute('target')||document.querySelector('base[target]')?.getAttribute('target');
-      if(target&&target.toLowerCase()!=='_self')anchor.setAttribute('target','_self');
-    });
+      if(!anchor||anchor.hasAttribute('download'))return;
+      const href=anchor.getAttribute('href');
+      if(href===null)return;
+      let url;
+      try{url=new URL(href,document.baseURI)}catch{return;}
+      if(url.protocol===location.protocol&&url.host===location.host){e.preventDefault();return;}
+      if(!['http:','https:','mailto:'].includes(url.protocol))return;
+      e.preventDefault();
+      parent.postMessage({type:'orca-doc-preview-link',url:url.href},'*');
+    },true);
   })();
   }
 """.trimIndent()

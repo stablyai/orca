@@ -16,12 +16,14 @@ internal class MobileWebShellDocPreview {
 
   private var shellOrigin: String? = null
   private var activeGrant: String? = null
+  private var activeEntryPath: String? = null
   private val pending = mutableMapOf<String, Pending>()
 
   @Synchronized
   fun reset(origin: String? = null) {
     shellOrigin = origin
     activeGrant = null
+    activeEntryPath = null
     pending.values.forEach {
       it.cancel()
       it.ready.countDown()
@@ -32,9 +34,11 @@ internal class MobileWebShellDocPreview {
   @Synchronized
   fun open(grantId: String, entry: String): String? {
     val url = "https://$grantId$DOC_PREVIEW_HOST_SUFFIX/$entry"
+    val target = docPreviewTarget(url, "GET")
     if (shellOrigin == null || activeGrant != null || '?' in entry || '#' in entry ||
-      docPreviewTarget(url, "GET") == null) return null
+      target == null || target.grantId != grantId) return null
     activeGrant = grantId
+    activeEntryPath = target.path
     return url
   }
 
@@ -50,8 +54,12 @@ internal class MobileWebShellDocPreview {
   fun hasGrant(): Boolean = activeGrant != null
 
   @Synchronized
-  fun allowsNavigation(url: String, method: String, isMainFrame: Boolean): Boolean =
-    !isMainFrame && activeGrant?.let { it == docPreviewTarget(url, method)?.grantId } == true
+  fun allowsNavigation(url: String, method: String, isMainFrame: Boolean): Boolean {
+    if (isMainFrame) return false
+    val grant = activeGrant ?: return false
+    val target = docPreviewTarget(url, method) ?: return false
+    return grant == target.grantId && activeEntryPath == target.path
+  }
 
   fun serve(
     request: WebResourceRequest,
@@ -63,6 +71,9 @@ internal class MobileWebShellDocPreview {
     val entry = synchronized(this) {
       val origin = shellOrigin ?: return null
       if (activeGrant != target.grantId || pending.size >= 16) return null
+      if (docPreviewIsDocumentRequest(request.requestHeaders) && target.path != activeEntryPath) {
+        return null
+      }
       Pending(target.grantId, origin) {
         emit(mapOf("requestId" to id, "cancelled" to true)) { true }
       }.also { pending[id] = it }

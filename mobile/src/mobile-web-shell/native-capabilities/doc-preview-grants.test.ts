@@ -3,7 +3,10 @@ import type {
   MobileDocPreviewRequest,
   MobileDocPreviewResponse
 } from '../../../modules/orca-mobile-web-shell/src/doc-preview'
-import { docPreviewResultSchema } from '../bridge/native-capabilities/bridge-doc-preview-verb'
+import {
+  docPreviewParamsSchema,
+  docPreviewResultSchema
+} from '../bridge/native-capabilities/bridge-doc-preview-verb'
 import { createMobileDocPreviewGrants, encodeMobileDocPreviewEntry } from './doc-preview-grants'
 
 const grantId = '0123456789abcdef0123456789abcdef'
@@ -85,6 +88,27 @@ it('requires confirmation before a root-level document reads across the workspac
   expect(
     await approved.read({ ...baseRequest, relativePath: 'app.js' }, async () => response)
   ).toEqual(response)
+})
+
+it('requires an approved entry digest when workspace-wide resources are requested', () => {
+  const open = {
+    action: 'open' as const,
+    worktreeId: 'one',
+    entryRelativePath: 'index.html'
+  }
+  expect(docPreviewParamsSchema.safeParse({ ...open, allowWorkspaceResources: true }).success).toBe(
+    false
+  )
+  expect(
+    docPreviewParamsSchema.safeParse({
+      ...open,
+      allowWorkspaceResources: true,
+      approvedEntrySha256: 'a'.repeat(64)
+    }).success
+  ).toBe(true)
+  expect(
+    docPreviewParamsSchema.safeParse({ ...open, approvedEntrySha256: 'not-hex' }).success
+  ).toBe(false)
 })
 
 it('rejects preview URLs outside the grant and unsafe entry names', () => {

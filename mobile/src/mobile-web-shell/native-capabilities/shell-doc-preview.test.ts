@@ -27,6 +27,34 @@ it('falls back before reading entries the native URL policy cannot serve', async
   expect(client.requests).toHaveLength(0)
 })
 
+it('requires the approved entry digest before granting workspace-wide reads', async () => {
+  const rejected = createFakeRpcClient()
+  const rejectedView = createView()
+  const rejectedPreview = createShellDocPreview(rejectedView)
+  const rejectedOpening = rejectedPreview.serve(
+    { ...source, allowWorkspaceResources: true, approvedEntrySha256: '0'.repeat(64) },
+    rejected
+  )
+  expect(rejected.requests).toHaveLength(1)
+  rejected.requests[0].resolve(document)
+  expect(await rejectedOpening).toEqual({ preview: null })
+  expect(rejectedView.closeDocPreview).toHaveBeenCalledTimes(1)
+
+  const approved = createFakeRpcClient()
+  const approvedPreview = createShellDocPreview(createView())
+  const approvedOpening = approvedPreview.serve(
+    {
+      ...source,
+      allowWorkspaceResources: true,
+      approvedEntrySha256: 'a8333b42ea5f005af74fe8cdc986afd92527ba63fde59fdb54a8167041b804e8'
+    },
+    approved
+  )
+  approved.requests[0].resolve(document)
+  expect(await approvedOpening).not.toEqual({ preview: null })
+  approvedPreview.dispose()
+})
+
 it('revokes the old grant and drops a delayed resource response after same-path cutover', async () => {
   const first = createFakeRpcClient()
   const replacement = createFakeRpcClient()

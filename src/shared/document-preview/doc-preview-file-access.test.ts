@@ -12,8 +12,8 @@ it('rejects a sibling whose realpath only differs by Unicode normalization', asy
   try {
     const nfc = join(root, 'caf\u00e9')
     const nfd = join(root, 'cafe\u0301')
-    await mkdir(nfc)
-    await mkdir(nfd)
+    await mkdir(nfc, { recursive: true })
+    await mkdir(nfd, { recursive: true })
     const entry = join(nfc, 'index.html')
     const sibling = join(nfd, 'index.html')
     await writeFile(entry, 'a')

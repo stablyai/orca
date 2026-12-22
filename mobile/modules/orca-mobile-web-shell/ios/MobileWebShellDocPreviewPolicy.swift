@@ -45,6 +45,7 @@ enum MobileWebShellDocPreviewPolicy {
         "media-src \(origin)",
         "object-src 'none'",
         "frame-src 'none'",
+        "child-src 'none'",
         "worker-src 'none'",
         "webrtc 'block'",
         "form-action 'none'",
@@ -60,8 +61,10 @@ enum MobileWebShellDocPreviewPolicy {
   }
 
   static func navigationAllowed(
-    targetGrant: String, sourceGrant: String?, sourceIsShell: Bool, targetsSubframe: Bool
+    targetGrant: String, targetPath: String, entryPath: String?, sourceGrant: String?,
+    sourceIsShell: Bool, targetsSubframe: Bool
   ) -> Bool {
-    targetsSubframe && (sourceIsShell || sourceGrant == targetGrant)
+    guard targetsSubframe, let entryPath, targetPath == entryPath else { return false }
+    return sourceIsShell || sourceGrant == targetGrant
   }
 }

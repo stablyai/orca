@@ -19,6 +19,56 @@ it('bounds open and suffix media ranges without accepting malformed or unsatisfi
   }
 })
 
+it('requests streamHtml on chunk reads for entry documents above the whole-read text cap', async () => {
+  const size = 12 * 1024 * 1024
+  const chunks: { offset: number; length: number; streamHtml?: boolean }[] = []
+  const client: UnvalidatedRpcRequestPort = {
+    async sendRequest(method, params) {
+      if (method === 'files.readDocPreview') {
+        return {
+          id: 'whole',
+          ok: false,
+          error: { code: 'runtime_error', message: 'file_too_large' }
+        }
+      }
+      const chunk = DocPreviewFileReadChunk.parse(params)
+      chunks.push(chunk)
+      const length = Math.min(chunk.length, Math.max(0, size - chunk.offset))
+      return {
+        id: 'chunk',
+        ok: true,
+        result: {
+          contentBase64: Buffer.alloc(length, 97).toString('base64'),
+          bytesRead: length,
+          size,
+          mtimeMs: 1,
+          ctimeMs: 1
+        }
+      }
+    }
+  }
+  const response = await readMobileDocPreviewResource(
+    client,
+    {
+      worktree: 'id:workspace',
+      entryRelativePath: 'index.html',
+      relativePath: 'index.html',
+      implicitRootRelativePath: null,
+      authorizedRootRelativePaths: []
+    },
+    {
+      requestId: 'entry',
+      grantId: '0123456789abcdef0123456789abcdef',
+      relativePath: 'index.html',
+      method: 'GET'
+    },
+    new AbortController().signal
+  )
+  expect(chunks).not.toHaveLength(0)
+  expect(chunks.every((chunk) => chunk.streamHtml === true)).toBe(true)
+  expect(response?.byteCount).toBe(size)
+})
+
 it('reads the entry in chunks when the host refuses the whole-file response size', async () => {
   const client: UnvalidatedRpcRequestPort = {
     async sendRequest(method, params) {
