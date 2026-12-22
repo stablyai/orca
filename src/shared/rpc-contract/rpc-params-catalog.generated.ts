@@ -837,6 +837,19 @@ import {
   PeerMailPullParams,
   PeerMailReturnParams
 } from './orchestration/orchestration-peer-mail-params'
+import {
+  PersistantKnowledgeArchiveParams,
+  PersistantKnowledgeCreateParams,
+  PersistantKnowledgeListParams
+} from './orchestration/orchestration-persistant-knowledge-params'
+import {
+  PersistantWorkBindSessionParams,
+  PersistantWorkBoardParams,
+  PersistantWorkCreateParams,
+  PersistantWorkGetParams,
+  PersistantWorkListParams,
+  PersistantWorkUpdateParams
+} from './orchestration/orchestration-persistant-work-params'
 import { RequestShowParams } from './orchestration/orchestration-runs-mutation-request-show-params'
 import {
   RunCreateParams,
@@ -2307,6 +2320,15 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.peerMailPull': PeerMailPullParams,
   'orchestration.peerMailReturn': PeerMailReturnParams,
   'orchestration.peerRunCancel': PeerRunCancelParams,
+  'orchestration.persistant.knowledgeArchive': PersistantKnowledgeArchiveParams,
+  'orchestration.persistant.knowledgeCreate': PersistantKnowledgeCreateParams,
+  'orchestration.persistant.knowledgeList': PersistantKnowledgeListParams,
+  'orchestration.persistant.workBindSession': PersistantWorkBindSessionParams,
+  'orchestration.persistant.workBoard': PersistantWorkBoardParams,
+  'orchestration.persistant.workCreate': PersistantWorkCreateParams,
+  'orchestration.persistant.workGet': PersistantWorkGetParams,
+  'orchestration.persistant.workList': PersistantWorkListParams,
+  'orchestration.persistant.workUpdate': PersistantWorkUpdateParams,
   'orchestration.reply': ReplyParams,
   'orchestration.requestShow': RequestShowParams,
   'orchestration.reset': ResetParams,

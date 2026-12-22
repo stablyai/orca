@@ -50,6 +50,19 @@ running as when the worker shares your execution host. Otherwise, such as a
 different SSH/WSL host or `--on`, ask the user. `worker-start` does not check
 that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 
+- When the user wants a background team to own a deliverable through independent
+  review and repair, start one lead per independent outcome with
+  `--review-before-done --spec "<goal, acceptance checks, limits>" --agent <agent>`
+  on the Run home. The lead takes routine feedback in its own mailbox. Send changes
+  to that lead. Keep unrelated work moving. Report the verified outcome and
+  remaining decisions, with evidence. Do not silently drop the flag on refusal.
+- When the user hands you a piece of work that will take several workers or
+  outlive this conversation, track it once: `orca orchestration work-create
+  --title "<short name>" [--project <name from orca.yaml projects>] --json` (it
+  binds this chat), then pass `--work-id <id>` to each `worker-start` for it. The
+  user's Work panel then lists it, its workers' progress and its decision gates;
+  ask decisions through `gate-create` so they can be answered there. Do not create
+  a Work for a quick question or a discussion.
 - Start independent workers at the same time, up to about 4 at once, and
   start the rest as those return. Separate tool calls often run one after
   another, so start each group from one shell command: load

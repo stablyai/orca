@@ -13,6 +13,7 @@ import {
 } from './coordinator-stale-base-flag'
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
 import { takesNewWork } from '../../db/worker-terminal/worker-terminal-transfer'
+import { persistantWorkContextNotes } from '../../workers/launch/persistant-work-context'
 
 /** `dispatched-unobserved`: the preamble landed but the worker's turn start was never observed. */
 export type TaskDispatchResult = 'dispatched' | 'dispatched-unobserved' | 'stale-base-refused'
@@ -112,7 +113,8 @@ export async function dispatchTaskToWorker(params: {
     workerHandle: targetHandle,
     devMode,
     ...cliTarget,
-    ...(baseDrift ? { baseDrift } : {})
+    ...(baseDrift ? { baseDrift } : {}),
+    contextNotes: persistantWorkContextNotes(db, dispatch.id)
   })
 
   const gates = db.listGates({ taskId: task.id, status: 'resolved' })

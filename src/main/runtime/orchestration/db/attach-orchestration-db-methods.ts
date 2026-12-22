@@ -1,3 +1,6 @@
+import { attachPersistantWorkStore } from './persistant-work-store'
+import { attachPersistantWorkBoard } from './persistant-work-board-store'
+import { attachPersistantKnowledgeStore } from './persistant-knowledge-store'
 import { attachCrewMutationNotifications } from '../crew/crew-mutation-notifications'
 import { attachAttemptObservationStore } from './attempt-observation-store'
 import { attachBotGroupStoreDb } from './bot-groups/bot-group-store-db'
@@ -72,6 +75,9 @@ import { attachMailWakeAttemptStore } from './messages/mail-wake-attempt-store'
 import { attachWorkerTerminalTransfer } from './worker-terminal/worker-terminal-transfer'
 
 export function attachOrchestrationDbMethods(ctor: { prototype: object }): void {
+  attachPersistantWorkStore(ctor)
+  attachPersistantWorkBoard(ctor)
+  attachPersistantKnowledgeStore(ctor)
   attachAttemptObservationStore(ctor)
   attachBotGroupStoreDb(ctor)
   attachBotRequestStore(ctor)

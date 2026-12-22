@@ -205,7 +205,14 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     // Fixed now: the hand-over may run later, from the background wait.
     const [placement, handle] = [placed, terminalHandle]
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
-    const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
+    const awaitingReceipt = {
+      runId: run.id,
+      taskId: task.id,
+      dispatchId: started.dispatch.id,
+      launch: placed.launch,
+      mode,
+      warning
+    }
     const bindTerminal = createWorkerTerminalBinder({
       runtime,
       setupStage,
