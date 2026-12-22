@@ -13,7 +13,7 @@ export function getFallbackAgentsTitle(t: Translate = translate): string {
 export function getFallbackAgentsDescription(t: Translate = translate): string {
   return t(
     'settings.fallbackAgents.listsDescription',
-    'Where bot chats and workers continue when their agent hits a usage limit. Each has its own order; empty turns it off.'
+    'Where bot chats and workers continue when their agent hits a usage limit or stops responding. Each has its own order; empty turns it off.'
   )
 }
 
@@ -24,7 +24,7 @@ export function getChatFallbackAgentsTitle(t: Translate = translate): string {
 export function getChatFallbackAgentsDescription(t: Translate = translate): string {
   return t(
     'settings.fallbackAgents.chatDescription',
-    'Used by bot chats when their agent hits a usage limit, in this order. The same chat continues on the next agent. Up to five agents, each on its default or a picked model. A bot can use its own list instead in its settings.'
+    'Used by bot chats when their agent hits a usage limit or stops responding, in this order. The same chat continues on the next agent. Up to five agents, each on its default or a picked model. A bot can use its own list instead in its settings.'
   )
 }
 
@@ -35,7 +35,7 @@ export function getWorkerFallbackAgentsTitle(t: Translate = translate): string {
 export function getWorkerFallbackAgentsDescription(t: Translate = translate): string {
   return t(
     'settings.fallbackAgents.workerDescription',
-    'Used by workers when their agent hits a usage limit, in this order. Up to five agents, each on its default or a picked model. A worker started with --fallback-agent uses that instead.'
+    'Used by workers when their agent hits a usage limit or stops responding, in this order. Up to five agents, each on its default or a picked model. A worker started with --fallback-agent uses that instead.'
   )
 }
 

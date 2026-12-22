@@ -5,7 +5,7 @@ export const BOT_SHOW_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['bot', 'show'],
     summary:
-      'Show a bot’s agent, its fallback mode and agents in order with each one’s model and effort, and the last agent a usage limit moved it to',
+      'Show a bot’s agent, its fallback mode and agents in order with each one’s model and effort, and the last agent a fallback moved it to',
     usage: 'orca bot show --bot <name> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'bot'],
     notes: [

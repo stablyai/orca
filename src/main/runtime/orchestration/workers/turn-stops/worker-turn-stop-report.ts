@@ -60,6 +60,12 @@ export type WorkerTurnStop = {
   warning?: string
   /** An exited chat: mail starts it again, keeping its history. */
   restartsOnMail?: true
+  /** For `exited`: the worker was working when its agent ended. */
+  midTurn?: true
+  /** For `never-ready`: no screen only a person answers was up when time ran out. */
+  agentUnresponsive?: true
+  /** The turn made no progress, with no tool running, past the model-wait limit; it still runs. */
+  hung?: true
   /** What the worker left behind, such as the workspace of a start that failed. */
   leftover?: string
   /** A start that never got a terminal has no output to read. */
@@ -95,6 +101,19 @@ export type WorkerRestFact =
   | 'startEvidence'
   | 'blockedStart'
   | 'backgroundWait'
+
+/** What the report of a worker gone carries. */
+export type WorkerGoneFact =
+  | 'from'
+  | 'lastOutput'
+  | 'cause'
+  | 'closedBy'
+  | 'warning'
+  | 'leftover'
+  | 'neverStarted'
+  | 'restartsOnMail'
+  | 'midTurn'
+  | 'agentUnresponsive'
 
 export type WorkerRequestError = {
   text: string

@@ -18,6 +18,7 @@ import {
   sendWorkerReport,
   stopReportId,
   workerTurnStopDispatchId,
+  type WorkerGoneFact,
   type WorkerRestFact,
   type WorkerTurnStop,
   type WorkerTurnStopDispatch,
@@ -36,10 +37,9 @@ export type WorkerRest = Pick<WorkerTurnStop, WorkerRestFact> & {
   reason: Exclude<WorkerTurnStop['reason'], WorkerGone['reason']>
 }
 
-export type WorkerGone = Pick<
-  WorkerTurnStop,
-  'lastOutput' | 'cause' | 'closedBy' | 'warning' | 'leftover' | 'neverStarted' | 'restartsOnMail'
-> & { from: string; reason: 'exited' | 'lost' | 'never-ready' | 'start-failed' }
+export type WorkerGone = Pick<WorkerTurnStop, WorkerGoneFact> & {
+  reason: 'exited' | 'lost' | 'never-ready' | 'start-failed'
+}
 
 /** What an edge saw of its worker. `fence` names the rest: its process or chat turn and when it began,
  *  so the same rest seen twice is one fact and a new rest is another, even in the same presence. */
