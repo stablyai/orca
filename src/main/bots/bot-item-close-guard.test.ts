@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
 import type { PRInfo } from '../../shared/github/pull-requests/pull-request-types'
+import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { BotItemsStore } from './bot-items-store'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from './bot-work-runtime'
@@ -37,7 +38,20 @@ const doneMethod = BOT_ITEMS_WRITE_METHODS.find((m) => m.name === 'bots.items.do
 const cancelMethod = BOT_ITEMS_WRITE_METHODS.find((m) => m.name === 'bots.items.cancel')!
 const setMethod = BOT_ITEMS_WRITE_METHODS.find((m) => m.name === 'bots.items.set')!
 
-type TestAutomation = { id: string; name: string; enabled: boolean; on: [] }
+type TestAutomation = {
+  id: string
+  name: string
+  enabled: boolean
+  on: []
+  once?: { by?: number }
+}
+
+type TestAutomationRun = {
+  trigger: AutomationRun['trigger']
+  status: AutomationRun['status']
+  chatSessionId: string | null
+  retryableStartFailure?: boolean
+}
 
 function prInfo(
   number: number,
@@ -92,11 +106,13 @@ describe('bot item close guard', () => {
     options: {
       prCache?: PersistedState['githubCache']['pr']
       automations?: TestAutomation[]
+      runs?: Record<string, TestAutomationRun[]>
       refreshPr?: (ref: string) => Promise<LivePrCheckResult | null>
     } = {}
   ) {
     let cache: PersistedState['githubCache'] = { pr: options.prCache ?? {}, issue: {} }
     const automations = options.automations ?? []
+    const runs = options.runs ?? {}
     const refreshPr = vi.fn(options.refreshPr ?? (async () => null))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise real BotItemLinkJoin with in-memory DB.
     const workRuntime = {
@@ -129,7 +145,8 @@ describe('bot item close guard', () => {
             }
           })
         ),
-      refreshPrState: (ref: string) => refreshPr(ref)
+      refreshPrState: (ref: string) => refreshPr(ref),
+      chatRootOf: (sessionId: string) => sessionId
     }
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers only access these runtime fields.
@@ -144,7 +161,8 @@ describe('bot item close guard', () => {
             throw new Error('not found')
           }
           return found
-        }
+        },
+        listAutomationRuns: (id: string) => runs[id] ?? []
       }
     } as unknown as Parameters<typeof doneMethod.handler>[1]
 
@@ -183,7 +201,7 @@ describe('bot item close guard', () => {
     const liveWorker = makeWorker('running')
     const h = createHarness({
       prCache: { 'repo#open': prInfo(54340, 'draft', 'Open PR') },
-      automations: [{ id: 'auto_1', name: 'Watch PR #54340', enabled: true, on: [] }],
+      automations: [{ id: 'auto_1', name: 'Watch PR #54340', enabled: true, on: [], once: {} }],
       refreshPr: async (ref) => ({
         ref,
         number: 54340,
@@ -220,6 +238,47 @@ describe('bot item close guard', () => {
       setMethod.handler({ item: String(item.number), status: 'done' }, h.context)
     ).rejects.toMatchObject({ code: 'item_has_open_work' })
     expect(store.getStatus(item.uid)).toBe('working')
+  })
+
+  it('allows closing from the run of a linked wait or schedule while keeping pending waits blocking', async () => {
+    const h = createHarness({
+      automations: [
+        { id: 'auto_fired', name: 'Fired wait', enabled: true, on: [], once: {} },
+        { id: 'auto_pending', name: 'Pending wait', enabled: true, on: [], once: {} },
+        { id: 'auto_recurring', name: 'Schedule', enabled: true, on: [] },
+        { id: 'auto_elsewhere', name: 'Elsewhere wait', enabled: true, on: [], once: {} }
+      ],
+      runs: {
+        auto_fired: [{ trigger: 'event', status: 'dispatched', chatSessionId: BOT.chatId }],
+        auto_elsewhere: [{ trigger: 'event', status: 'dispatched', chatSessionId: 'another-chat' }]
+      }
+    })
+    const fired = h.addItem('Fired wait item', [{ kind: 'automation', ref: 'auto_fired' }])
+    await doneMethod.handler({ item: String(fired.number) }, h.context)
+    expect(store.getStatus(fired.uid)).toBe('done')
+
+    const recurring = h.addItem('Recurring context', [
+      { kind: 'automation', ref: 'auto_recurring' }
+    ])
+    await doneMethod.handler({ item: String(recurring.number) }, h.context)
+    expect(store.getStatus(recurring.uid)).toBe('done')
+
+    const pending = h.addItem('Pending wait item', [{ kind: 'automation', ref: 'auto_pending' }])
+    await expect(
+      doneMethod.handler({ item: String(pending.number) }, h.context)
+    ).rejects.toMatchObject({
+      code: 'item_has_open_work',
+      message: expect.stringMatching(/Active wait: automation:auto_pending/)
+    })
+    expect(store.getStatus(pending.uid)).toBe('working')
+
+    const elsewhere = h.addItem('Elsewhere wait item', [
+      { kind: 'automation', ref: 'auto_elsewhere' }
+    ])
+    await expect(
+      doneMethod.handler({ item: String(elsewhere.number) }, h.context)
+    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+    expect(store.getStatus(elsewhere.uid)).toBe('working')
   })
 
   it('refreshes stale cached open PR once and allows close when PR is actually merged', async () => {

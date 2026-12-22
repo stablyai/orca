@@ -1,5 +1,7 @@
 // Guards bot item closes against dropping open PRs, live workers, or active waits.
 import { z } from 'zod'
+import type { Automation } from '../../shared/automations/automation-definition'
+import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import {
   botItemPrUrl,
   parseBotItemPrRef,
@@ -186,6 +188,33 @@ export async function inspectBotItemCloseGuard(
     return { ...link, pr }
   })
   return { freshLinks, openWork: botItemOpenWork(freshLinks) }
+}
+
+type CloseGuardAutomationRun = Readonly<
+  Pick<AutomationRun, 'trigger' | 'status' | 'chatSessionId' | 'retryableStartFailure'>
+>
+
+/** Recurring schedules are context links; a fired wait yields to the run's chat closing the item. */
+export function automationBlocksBotItemClose(
+  automation: Pick<Automation, 'enabled' | 'once'>,
+  runs: readonly CloseGuardAutomationRun[],
+  callerChatId: string,
+  root: (sessionId: string) => string
+): boolean {
+  if (!automation.enabled || !automation.once) {
+    return false
+  }
+  return !runs.some((run) => {
+    const chat = run.chatSessionId
+    return (
+      run.trigger !== 'manual' &&
+      !run.status.startsWith('skipped_') &&
+      !(run.status === 'dispatch_failed' && run.retryableStartFailure === true) &&
+      typeof chat === 'string' &&
+      chat.length > 0 &&
+      root(chat) === callerChatId
+    )
+  })
 }
 
 export function assertBotItemCloseAllowed(
