@@ -71,7 +71,8 @@ export function BotRowText({
             <span
               className={cn(
                 CARD_TIME_SLOT_CLASS_NAME,
-                'text-muted-foreground',
+                // A long summary leaves the name room.
+                'max-w-[60%] text-muted-foreground',
                 // Opacity, not visibility: screen readers still get the time under the controls.
                 controls && 'row-end-active:opacity-0'
               )}
@@ -90,6 +91,9 @@ export function BotRowText({
                     />
                   )}
                 </span>
+              ) : typeof value === 'string' ? (
+                // The padding keeps descenders inside the clip.
+                <span className="min-w-0 truncate py-0.5">{value}</span>
               ) : (
                 value
               )}
@@ -105,8 +109,10 @@ export function BotRowText({
             coversBothLines ? 'bottom-0' : 'h-5'
           )}
         >
-          {/* Touch opens the same menu with a long press on the row. */}
-          {menu ? <span className="flex not-can-hover:hidden">{menu}</span> : null}
+          {/* Touch opens the same menu with a long press on the row; a keyboard still reaches this one. */}
+          {menu ? (
+            <span className="flex not-can-hover:not-has-focus-visible:sr-only">{menu}</span>
+          ) : null}
           {fold ? <BotRowChevron fold={fold} describedBy={mark ? markId : undefined} /> : null}
         </span>
       ) : null}
