@@ -21931,9 +21931,6 @@
           "92bac3217e": "Don't ask again"
         },
         "skip": {
-          "saved": "We'll skip this confirmation next time.",
-          "savedDescription": "You can change this in Settings.",
-          "openSettings": "Open Settings",
           "preference": {
             "0b0cb6e3f9": "Could not save the confirmation preference."
           }

@@ -21863,9 +21863,6 @@
           "92bac3217e": "不再詢問"
         },
         "skip": {
-          "saved": "下次我們將跳過此確認。",
-          "savedDescription": "你可以在「設定」中變更此設定。",
-          "openSettings": "開啟設定",
           "preference": {
             "0b0cb6e3f9": "無法儲存確認設定。"
           }

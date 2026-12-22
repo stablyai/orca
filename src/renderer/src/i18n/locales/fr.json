@@ -21768,9 +21768,6 @@
           "92bac3217e": "Ne plus demander"
         },
         "skip": {
-          "saved": "Cette confirmation sera ignorée la prochaine fois.",
-          "savedDescription": "Vous pouvez changer cela dans les paramètres.",
-          "openSettings": "Ouvrir les paramètres",
           "preference": {
             "0b0cb6e3f9": "Impossible d'enregistrer la préférence de confirmation."
           }

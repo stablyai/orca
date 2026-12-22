@@ -20783,9 +20783,6 @@
           "92bac3217e": "不再询问"
         },
         "skip": {
-          "saved": "下次将跳过此确认",
-          "savedDescription": "可在设置中更改",
-          "openSettings": "打开设置",
           "preference": {
             "0b0cb6e3f9": "无法保存确认偏好"
           }
