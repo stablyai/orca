@@ -44,7 +44,8 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
       | 'isSessionInBackground'
       | 'cancelUsageLimitContinue'
       | 'clearUsageLimitContinueCancel'
-    >
+    > &
+      Partial<Pick<AgentSessionRecordStore, 'replaceSessionOptions'>>
   }
   serialize: <T>(id: string, run: () => Promise<T>) => Promise<T>
   /** Whether the chat's live agent ran the turn at `fence` and still has open work. A wake-up owed

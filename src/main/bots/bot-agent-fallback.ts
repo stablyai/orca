@@ -68,7 +68,11 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
         ? []
         : remainingBotFallbackEntries(
             bot,
-            { agent: session.provider, model: session.options?.model },
+            {
+              agent: session.provider,
+              model: session.options?.model,
+              effort: session.options?.effort
+            },
             deps.getSettings?.()
           )
     },
