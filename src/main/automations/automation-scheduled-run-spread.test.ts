@@ -147,9 +147,10 @@ describe('due pass after a missed tick', () => {
     const advanceNextRun = vi.fn<TriggerRuns['advanceNextRun']>(async () => automation)
     let advancing: Promise<unknown> | undefined
     const launch = vi.fn<AutomationTriggerRunContext['launch']>(
-      (_automation, _run, _target, afterCreate) => {
+      async (_automation, _run, _target, afterCreate) => {
         // The real launcher runs afterCreate before dispatch; no agent is needed to test admission.
         advancing = afterCreate?.()
+        return undefined
       }
     )
     const ctx = stubTriggerContext({
@@ -341,14 +342,15 @@ describe('runOnceDue expiry without a deadline', () => {
           : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runOnceDue passes target straight to describeRefusal/dispatch
             ({ ok: true, cwd: '/bot' } as ReturnType<AutomationTriggerRunContext['resolveTarget']>),
       describeRefusal: async () => refusal,
-      launch: (_automation, run) => {
+      launch: async (_automation, run) => {
         if (refusal) {
           run.status = 'skipped_unavailable'
           run.error = refusal.error
-          return
+          return run
         }
         run.status = 'completed'
         dispatched.push(run)
+        return run
       },
       once: { expire, remove: async () => undefined }
     })

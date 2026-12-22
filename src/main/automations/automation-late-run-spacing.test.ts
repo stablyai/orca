@@ -61,6 +61,9 @@ function addDaily(store: Store, daily: { name: string; time: string; graceMinute
 
 function startService(store: Store, launched: string[]): AutomationService {
   const launch: AutomationLauncher = async ({ automation }) => {
+    if (automation.name === 'broken') {
+      throw new Error('No terminal opened')
+    }
     launched.push(`${automation.name} at ${clockTime(Date.now())}`)
     return { workspaceId: 'r1::wt1', terminalSessionId: 'tab-1' }
   }
@@ -93,6 +96,8 @@ it('starts runs missed during sleep as far apart as their slots, across a second
   addDaily(store, { name: 'backup', time: '07:00', graceMinutes: 150 })
   addDaily(store, { name: 'audit', time: '08:30' })
   addDaily(store, { name: 'on time', time: '09:30' })
+  // Its turn is 13:00. No agent opens, so the digest keeps its gap to the audit instead.
+  addDaily(store, { name: 'broken', time: '10:15' })
   addDaily(store, { name: 'digest', time: '10:30' })
   const launched: string[] = []
   const service = startService(store, launched)
@@ -108,17 +113,20 @@ it('starts runs missed during sleep as far apart as their slots, across a second
   // Its spread and one tick at most: it never waits for late ones.
   expect(launched.find((start) => start.startsWith('on time'))).toMatch(/ at 09:3[0-4]$/)
 
-  // The audit's turn (11:00) and the digest's own slot both pass in the second sleep.
+  // The audit's turn (11:00) and the last two slots pass in the second sleep.
   launched.length = 0
   vi.setSystemTime(at('11:59'))
   await awakeUntil('15:00')
-  expect(launched).toEqual(['audit at 12:00', 'digest at 13:00'])
+  expect(launched).toEqual(['audit at 12:00', 'digest at 13:01'])
   expect(
     store
       .listAutomationRuns()
       .filter((run) => run.status !== 'dispatched')
       .map((run) => [clockTime(run.scheduledFor), run.status])
-  ).toEqual([['05:00', 'skipped_missed']])
+  ).toEqual([
+    ['10:15', 'dispatch_failed'],
+    ['05:00', 'skipped_missed']
+  ])
   service.stop()
 })
 

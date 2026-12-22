@@ -1,4 +1,7 @@
-import type { ReadonlyAutomationRun } from '../../../shared/automations/history/automation-run'
+import type {
+  AutomationRun,
+  ReadonlyAutomationRun
+} from '../../../shared/automations/history/automation-run'
 import { SCHEDULED_START_WINDOW_MS } from '../../../shared/automations/scheduling/automation-schedule-spread'
 
 /** The longest a late run waits after the late one before it, however far apart their slots were. */
@@ -14,7 +17,8 @@ export function isLateStart(scheduledFor: number, startsAt: number): boolean {
  * once. Nothing is stored for a run in line, so a pause, an edit or a delete has nothing to undo.
  */
 export class AutomationLateRunSpacing {
-  private last: { scheduledFor: number; startedAt: number } | null = null
+  /** The late runs the next one keeps its gap to: their agent opened, or may still open. */
+  private starts: { scheduledFor: number; startedAt: number }[] = []
   /** The slot each automation in line is late for. */
   private readonly line = new Map<string, number>()
   /** When a late run last started before Orca restarted. */
@@ -22,16 +26,17 @@ export class AutomationLateRunSpacing {
 
   /** After a restart, the run history tells which late run started last. */
   restore(runs: readonly ReadonlyAutomationRun[], now: number): void {
-    for (const { trigger, scheduledFor, dispatchedAt } of runs) {
+    for (const { trigger, scheduledFor, launchedAt, dispatchedAt } of runs) {
+      const startedAt = launchedAt ?? dispatchedAt
       if (
         trigger === 'scheduled' &&
-        dispatchedAt !== null &&
-        dispatchedAt > this.lastBeforeRestart &&
-        dispatchedAt <= now &&
-        isLateStart(scheduledFor, dispatchedAt)
+        startedAt !== null &&
+        startedAt > this.lastBeforeRestart &&
+        startedAt <= now &&
+        isLateStart(scheduledFor, startedAt)
       ) {
-        this.last = { scheduledFor, startedAt: dispatchedAt }
-        this.lastBeforeRestart = dispatchedAt
+        this.starts = [{ scheduledFor, startedAt }]
+        this.lastBeforeRestart = startedAt
       }
     }
   }
@@ -54,18 +59,36 @@ export class AutomationLateRunSpacing {
     return false
   }
 
-  started(scheduledFor: number, now: number): void {
-    if (isLateStart(scheduledFor, now)) {
-      this.last = { scheduledFor, startedAt: now }
+  /** `launched` settles with the run; one that opened no agent (skipped, failed) gives its place back. */
+  started(late: {
+    scheduledFor: number
+    now: number
+    launched: Promise<AutomationRun | undefined>
+  }): void {
+    const { scheduledFor, now, launched } = late
+    if (!isLateStart(scheduledFor, now)) {
+      return
     }
+    const start = { scheduledFor, startedAt: now }
+    this.starts = this.starts.filter((earlier) => now - earlier.startedAt < MAX_LATE_RUN_GAP_MS)
+    this.starts.push(start)
+    void launched.then((run) => {
+      if (run?.launchedAt) {
+        start.startedAt = run.launchedAt
+      } else {
+        this.starts = this.starts.filter((earlier) => earlier !== start)
+      }
+    })
   }
 
   private turnAt({ scheduledFor, now }: { scheduledFor: number; now: number }): number {
-    // A start ahead of now was timed before the clock was set back.
-    if (this.last === null || this.last.startedAt > now) {
-      return now
-    }
-    const gapMs = Math.abs(scheduledFor - this.last.scheduledFor)
-    return this.last.startedAt + Math.min(gapMs, MAX_LATE_RUN_GAP_MS)
+    const turns = this.starts
+      // A start ahead of now was timed before the clock was set back.
+      .filter(({ startedAt }) => startedAt <= now)
+      .map((start) => {
+        const gapMs = Math.abs(scheduledFor - start.scheduledFor)
+        return start.startedAt + Math.min(gapMs, MAX_LATE_RUN_GAP_MS)
+      })
+    return Math.max(now, ...turns)
   }
 }

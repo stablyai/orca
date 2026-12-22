@@ -137,7 +137,7 @@ export class AutomationService {
       startedBy
     )
     // The saved pending row is the acknowledgement; the lane owns execution behind earlier launches.
-    this.launchInLane(automation, run, target, generation)
+    void this.launchInLane(automation, run, target, generation)
     return run
   }
 
@@ -148,16 +148,17 @@ export class AutomationService {
     target: AutomationRunTargetResult,
     generation: number,
     afterCreate?: () => Promise<unknown>
-  ): void {
-    void (async () => {
+  ): Promise<AutomationRun | undefined> {
+    return (async () => {
       // A blocked lane must not defer the schedule advance.
       await afterCreate?.()
-      await this.requestDispatch(automation, run, target, generation)
+      return this.requestDispatch(automation, run, target, generation)
     })()
       .catch((error: unknown) => this.recordFailedLaunch(run, generation, error))
-      .catch((writeError: unknown) =>
+      .catch((writeError: unknown) => {
         console.error('[automations] could not record a failed launch', writeError)
-      )
+        return undefined
+      })
   }
 
   /** Only an unlaunched run of this generation fails; a flush error after launch is not a launch failure. */

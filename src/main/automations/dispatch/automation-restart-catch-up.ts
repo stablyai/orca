@@ -160,9 +160,9 @@ export async function settleRestartCatchUp(
         }
         const automation = pass.captureTarget(listed)
         const target = ctx.resolveTarget(automation)
-        ctx.launch(automation, run, target)
+        const launched = ctx.launch(automation, run, target)
         if (!listed.once && !(await ctx.describeRefusal(target))) {
-          ctx.lateRuns.started(scheduledFor, now)
+          ctx.lateRuns.started({ scheduledFor, now, launched })
         }
       } else if (decision === 'strand' && run) {
         await ctx.runs.updateRun({

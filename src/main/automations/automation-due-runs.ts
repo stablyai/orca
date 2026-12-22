@@ -235,6 +235,6 @@ export async function runOnceDue(
   })
   if (admitted) {
     // Detached like scheduled runs so a slow once-wait launch or retry never stalls the scheduler pass.
-    ctx.launch(admitted.automation, admitted.run, admitted.target)
+    void ctx.launch(admitted.automation, admitted.run, admitted.target)
   }
 }

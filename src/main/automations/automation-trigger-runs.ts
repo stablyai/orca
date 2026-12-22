@@ -43,13 +43,14 @@ export type AutomationTriggerRunContext = {
     run: AutomationRun,
     target: AutomationRunTargetResult
   ): Promise<AutomationRun>
-  /** Detached so due runs start together; `afterCreate` runs first, ahead of a blocked lane. */
+  /** Detached so due runs start together; `afterCreate` runs first, ahead of a blocked lane. Settles
+   *  with the launched, skipped or failed run and never rejects. */
   launch(
     automation: Automation,
     run: AutomationRun,
     target: AutomationRunTargetResult,
     afterCreate?: () => Promise<unknown>
-  ): void
+  ): Promise<AutomationRun | undefined>
   once: AutomationOnceEffects | null
 }
 
@@ -107,11 +108,13 @@ export async function runScheduledOccurrence(
   }
 
   const run = await ctx.runs.createRun(automation, scheduledFor)
+  const launched = ctx.launch(automation, run, target, () =>
+    ctx.runs.advanceNextRun(automation.id, now)
+  )
   // A refused run starts no agent, so the next late one need not wait for it.
   if (!refusal && run.status === 'pending') {
-    ctx.lateRuns.started(scheduledFor, now)
+    ctx.lateRuns.started({ scheduledFor, now, launched })
   }
-  ctx.launch(automation, run, target, () => ctx.runs.advanceNextRun(automation.id, now))
 }
 
 const EARLIER_RUN_QUEUED = automationRunFailure('earlierRunQueued')
