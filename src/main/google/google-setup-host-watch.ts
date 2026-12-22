@@ -28,6 +28,8 @@ export type GoogleSetupHostBrowser =
     }
   | {
       getWorktreeIdForTab(browserPageId: string): string | undefined
+      /** Subscribes to out-of-process engine tab changes so Downloads watches tear down and re-arm. */
+      onTabsChanged?: (listener: () => void) => () => void
       /** Where this host's out-of-process browser engine (orcad sidecar/Chromium) saves downloads. */
       engineDownloadsDir: () => string
     }
@@ -83,10 +85,15 @@ export function installGoogleSetupHostWatch(
     const alreadyLoaded = runs.isLoaded()
     stopEngineDownloadWatch = watchGoogleSetupEngineDownloads(
       deps,
-      { downloadsDir: browser.engineDownloadsDir, workspaceOfPage: workspaceOfPage! },
+      {
+        downloadsDir: browser.engineDownloadsDir,
+        workspaceOfPage: workspaceOfPage!,
+        onTabsChanged: browser.onTabsChanged
+      },
       {
         onChange: (listener) => runs.onChange(listener, 'on-load'),
         onForget: (listener) => runs.onForget(listener),
+        isLoaded: () => runs.isLoaded(),
         syncOnInstall: alreadyLoaded
       }
     )
