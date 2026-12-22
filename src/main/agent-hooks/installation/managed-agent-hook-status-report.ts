@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
@@ -12,6 +13,9 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 type HookReportSettings = Partial<
   Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission'>
 > | null
+
+/** Emits a data-free 'changed' once any managed hook write settles; listeners re-read the disk. */
+export const managedAgentHookEvents = new EventEmitter()
 
 const lastInstallOutcomes = new Map<AgentHookTarget, AgentHookInstallStatus>()
 
@@ -36,18 +40,17 @@ export function mergeManagedAgentHookReport(
   live: readonly AgentHookInstallStatus[],
   settings: HookReportSettings = null
 ): AgentHookInstallStatus[] {
-  const hooksEnabled = isAgentStatusHooksEnabled(settings)
+  const admitted = settings?.agentHookAdmission?.version === 3
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   return live.map((status) => {
     if (status.state !== 'not_installed') {
       return status
     }
-    if (
-      !hooksEnabled ||
-      (settings?.agentHookAdmission?.version === 3 &&
-        !disabled.has(status.agent) &&
-        !isAgentStatusHooksEnabledForAgent(settings, status.agent))
-    ) {
+    const agentDisabled = disabled.has(status.agent)
+    const hooksDisabled = admitted
+      ? !agentDisabled && !isAgentStatusHooksEnabledForAgent(settings, status.agent)
+      : !isAgentStatusHooksEnabled(settings)
+    if (hooksDisabled) {
       return {
         ...status,
         state: 'skipped',
@@ -55,7 +58,7 @@ export function mergeManagedAgentHookReport(
         detail: 'Agent status hooks are disabled in Settings.'
       }
     }
-    if (disabled.has(status.agent)) {
+    if (agentDisabled) {
       return {
         ...status,
         state: 'skipped',
