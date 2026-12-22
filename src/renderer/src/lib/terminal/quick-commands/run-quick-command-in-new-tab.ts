@@ -3,8 +3,8 @@ import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/laun
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { applyShellCommandWrapper } from '../../../../../shared/shell-command-wrapper'
+import { tabStartUsesRuntimeCreate } from '@/store/terminals/tabs/creation/window-tab-start-in-main'
 import {
   flattenTerminalQuickCommand,
   isTerminalAgentQuickCommand,
@@ -96,8 +96,8 @@ export function runQuickCommandInNewTab({
   }
   const store = useAppStore.getState()
   const startupCommand = flattenTerminalQuickCommand(command).command
-  // Why: the window-owned path starts this pending command directly; main-owned tabs wrap at the runtime spawn boundary.
-  const launchCommand = ORCA_LAYOUT_OWNER_IS_MAIN
+  // Why: remote and main runtime routes wrap at createTerminal; only window-owned spawns need a wrapped command here.
+  const launchCommand = tabStartUsesRuntimeCreate(store, { worktreeId }, undefined)
     ? startupCommand
     : applyShellCommandWrapper(store.settings?.shellCommandWrapper, startupCommand)
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {

@@ -60,6 +60,19 @@ export function tabStartRunsInMain(
   )
 }
 
+/** Whether the selected startup route reaches a runtime createTerminal call that applies the shell wrapper. */
+export function tabStartUsesRuntimeCreate(
+  state: AppState,
+  tab: Pick<TerminalTab, 'worktreeId' | 'forceHostRuntime' | 'shellOverride'>,
+  startup: Parameters<typeof startupNeedsWindowSpawn>[0]
+): boolean {
+  return (
+    Boolean(getRemoteConnectionIdForWorktree(state, tab.worktreeId)) ||
+    tab.forceHostRuntime === true ||
+    tabStartRunsInMain(state, tab, startup)
+  )
+}
+
 /**
  * Main declined having run nothing: the window's own start runs it, as before. The startup never
  * left the store, so the pane waiting on the answer runs it as it mounted.

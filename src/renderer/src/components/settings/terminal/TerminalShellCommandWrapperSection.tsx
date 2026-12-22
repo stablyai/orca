@@ -47,7 +47,8 @@ export function TerminalShellCommandWrapperSection({
 
   const commit = (): void => {
     const normalized = normalizeShellCommandWrapper(resolved.draft) ?? ''
-    setDraftState(createDraftState(normalized))
+    // Keep the draft dirty until settings reflects the persisted value; updateSettings may resolve asynchronously.
+    setDraftState({ ...resolved, draft: normalized })
     if (normalized !== (settings.shellCommandWrapper ?? '')) {
       updateSettings({ shellCommandWrapper: normalized })
     }

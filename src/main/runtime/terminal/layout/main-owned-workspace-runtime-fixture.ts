@@ -1,5 +1,6 @@
 // Windowless main-owned layout fixture: apply in memory through a queued durable write and notify writes so terminal listings refresh.
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type {
@@ -73,6 +74,7 @@ export async function setupMainOwnedWorkspace(
     split?: boolean
     pinned?: boolean
     mobileAutoRestoreFitMs?: number
+    settings?: Partial<GlobalSettings>
     canRecoverPersistentLocalPtys?: () => boolean
     awaitLocalPtyProviderStartup?: () => Promise<void>
   } = {}
@@ -140,7 +142,7 @@ export async function setupMainOwnedWorkspace(
           }
           return { value: refused, persist: false }
         }),
-      getSettings: () => ({ mobileAutoRestoreFitMs }),
+      getSettings: () => ({ ...opts.settings, mobileAutoRestoreFitMs }),
       updateSettings: (updates: { mobileAutoRestoreFitMs?: number | null }) => {
         if (updates.mobileAutoRestoreFitMs !== undefined) {
           mobileAutoRestoreFitMs = updates.mobileAutoRestoreFitMs

@@ -35,6 +35,20 @@ describe('applyShellCommandWrapper', () => {
     )
   })
 
+  it('keeps leading environment assignments attached to the command through the wrapper', () => {
+    expect(
+      applyShellCommandWrapper(
+        'devenv shell -- $CMD',
+        `NODE_ENV=development PROJECT_NAME='orca app' node ./scripts/start.js`
+      )
+    ).toBe(
+      `devenv shell -- env NODE_ENV=development PROJECT_NAME='orca app' node ./scripts/start.js`
+    )
+    expect(
+      applyShellCommandWrapper('devenv shell --', 'NODE_ENV=development node ./scripts/start.js')
+    ).toBe('devenv shell -- env NODE_ENV=development node ./scripts/start.js')
+  })
+
   it('prefers $COMMAND over $CMD so longer placeholder wins', () => {
     expect(applyShellCommandWrapper('env $COMMAND', 'echo hi')).toBe('env echo hi')
     expect(applyShellCommandWrapper('run $CMD', 'echo hi')).toBe('run echo hi')
