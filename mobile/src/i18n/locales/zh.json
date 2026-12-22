@@ -8311,7 +8311,14 @@
       "readFailedTitle": "无法加载事项",
       "readFailedClosedPage": "无法读取更多已关闭的事项",
       "skillLimit": "消息未发送。请最多选择 {{limit}} 个技能文件后重试",
-      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。"
+      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。",
+      "commentWait": {
+        "working": "正在处理…",
+        "busy": "正在完成其他工作…",
+        "compacting": "正在压缩聊天…",
+        "starting": "正在启动…",
+        "attention": "在聊天中等你回复"
+      }
     },
     "needs": {
       "permission": "需要权限",

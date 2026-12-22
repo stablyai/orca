@@ -134,6 +134,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'bot-sidebar-tree.ts'),
       path.join('src', 'shared', 'bots', 'bot-chat-tree-view.ts'),
       path.join('src', 'shared', 'bots', 'bot-row-line.ts'),
+      path.join('src', 'shared', 'bots', 'bot-item-comment-wait.ts'),
       path.join('src', 'shared', 'bots', 'bot-usage-limit-stop.ts'),
       path.join('src', 'shared', 'bots', 'bot-group-limit-line.ts'),
       path.join('src', 'shared', 'bots', 'bot-item-note-lines.ts'),

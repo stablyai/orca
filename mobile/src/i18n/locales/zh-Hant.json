@@ -8399,7 +8399,14 @@
         "snoozed": "已推遲"
       },
       "needYouCount_one": "{{count}} 個項目需要你",
-      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。"
+      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。",
+      "commentWait": {
+        "working": "正在處理…",
+        "busy": "正在完成其他工作…",
+        "compacting": "正在壓縮聊天…",
+        "starting": "正在啟動…",
+        "attention": "在聊天中等你回覆"
+      }
     },
     "needs": {
       "permission": "需要權限",
