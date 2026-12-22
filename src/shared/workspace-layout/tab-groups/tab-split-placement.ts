@@ -50,8 +50,14 @@ function groupIdsBeside(
   return [...nearer, ...(after ? second : first.toReversed())]
 }
 
-const holdsSession = (kind: TabContentType): boolean =>
-  ['terminal', 'agent-session'].includes(toVisibleTabType(kind))
+/** Tabs that share a split pane: terminals with chats, files with pages, any other sort by itself. */
+function tabSort(kind: TabContentType): string {
+  const visible = toVisibleTabType(kind)
+  if (visible === 'agent-session') {
+    return 'terminal'
+  }
+  return visible === 'browser' ? 'editor' : visible
+}
 
 /**
  * A pane already on that side takes the tab when it holds only the same sort of tab (sessions, or
@@ -85,7 +91,7 @@ export function tabSplitPlacement({
     return (
       group?.tabOrder.every((tabId) => {
         const kind = kinds.get(tabId)
-        return !kind || holdsSession(kind) === holdsSession(opens)
+        return !kind || tabSort(kind) === tabSort(opens)
       }) && drawnTogether(source, groupId)
     )
   })

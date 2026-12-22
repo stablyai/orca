@@ -137,6 +137,10 @@ async function executeReplaySafeAgentLaunch(
   context: HostLaunchContext,
   fingerprint: string
 ): Promise<AgentLaunchResult> {
+  if (params.split) {
+    // Only the opened store tells a replay from a new launch.
+    await context.runtime.openAgentSessionRecordStore()
+  }
   // A launch that already ran answers for itself, whatever draws tabs now.
   const split = isRecordedOperation(params, context)
     ? undefined
