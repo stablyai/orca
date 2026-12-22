@@ -222,7 +222,11 @@ function transitionHookPresence(
     }
     if (fromOwner) {
       // The owner's own hook keeps how it was recorded: a fallback is never proved by itself.
-      const { suspended: _suspended, session, ...kept } = owner
+      // Scoped-session agents keep their admitted root binding; other agents follow their latest session.
+      const { suspended: _suspended, session: ownerSession, ...kept } = owner
+      const session = hasSeparateHookSessionAdmission(owner.agent)
+        ? ownerSession
+        : (incoming.providerSession?.id ?? incoming.agentPresence?.session ?? ownerSession)
       return {
         ...incoming,
         agentPresence: { ...kept, ...incoming.agentPresence, ...(session ? { session } : {}) }
