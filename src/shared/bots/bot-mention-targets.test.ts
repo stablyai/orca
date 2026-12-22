@@ -190,4 +190,56 @@ describe('shared cross-host bot mention targets', () => {
     expect(isExplicitMentionFilePathQuery('UI/UX')).toBe(false)
     expect(isExplicitMentionFilePathQuery('Eng B')).toBe(false)
   })
+
+  it.each([5, 50])(
+    'keeps a stable empty map across %i unrelated pairing publications until a supported pairing arrives',
+    (count) => {
+      const target = (supported: boolean, access: 'allowed' | null = null) => ({
+        environmentId: 'env-s1',
+        serverName: 'S1',
+        serverKey: 'key-s1',
+        access,
+        supported
+      })
+      let reads = new Map<string, PairedServerHostRead>()
+      const query = () =>
+        resolvePairedServerClients({
+          reads,
+          serverHostId: 'runtime:env-s1',
+          localHostId: 'local',
+          environmentId: 'env-s1'
+        })
+      const initial = query()
+      expect(initial.size).toBe(0)
+
+      let prev = initial
+      let identityChanges = 0
+      for (let i = 1; i <= count; i++) {
+        reads = new Map(reads)
+        reads.set(`runtime:h${i}`, { installationId: `inst-${i}`, servers: [] })
+        if (i === 1) {
+          reads.set('local', { installationId: 'inst-local', servers: [target(false)] })
+        }
+        const next = query()
+        if (next !== prev) {
+          identityChanges += 1
+        }
+        prev = next
+      }
+      expect(identityChanges).toBe(0)
+      expect(prev).toBe(initial)
+
+      // Resolved key with zero matching clients also keeps the stable empty reference.
+      reads = new Map([['local', { installationId: null, servers: [target(true, 'allowed')] }]])
+      expect(query()).toBe(initial)
+
+      // Once a supported pairing for the target server arrives, matched clients are returned.
+      reads = new Map([
+        ['local', { installationId: 'inst-local', servers: [target(true, 'allowed')] }]
+      ])
+      const matched = query()
+      expect(matched).not.toBe(initial)
+      expect([...matched]).toEqual([['local', 'inst-local']])
+    }
+  )
 })
