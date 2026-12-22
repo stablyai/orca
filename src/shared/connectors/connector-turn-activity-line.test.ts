@@ -68,8 +68,6 @@ describe('connectorTurnActivityLine', () => {
     ['a blank description', ' \n ', 'Running a command'],
     ['the command as its description', 'example-tool  --list reports', 'Running a command'],
     ['the command in markup', '`example-tool --list reports`', 'Running a command'],
-    ['the command with its path', '/opt/bin/example-tool --list reports', 'Running a command'],
-    ['a secret split by markup', 'Use gh`p_abcdefghijk', 'Running a command'],
     ['a secret', 'Sign in with API_KEY=sk-1234567890abcdef', 'Running a command'],
     ['a secret on a later line', 'Sign in\npassword: example-pass', 'Running a command'],
     ['a local path', 'Reading /Users/morgan/notes/plan.md', 'Reading plan.md'],
@@ -80,7 +78,8 @@ describe('connectorTurnActivityLine', () => {
     ],
     ['a channel mention', 'Tell @channel and @morgan', 'Tell channel and morgan'],
     ['a Slack mention', 'Tell <!channel> and <@U0EXAMPLE>', 'Tell !channel and U0EXAMPLE'],
-    ['markup', '# **Check** `a_b` ~~now~~ _soon_ [here](x)', 'Check a_b now soon here(x)'],
+    ['an email address', 'Mail person@example.com', 'Mail person@example.com'],
+    ['other markup', 'Check `a_b` and **c** < 5', 'Check `a_b` and **c** < 5'],
     ['a hidden character', 'Check\u202e the reports', 'Check the reports']
   ])('shows a command as %s', (_case, description, expected) => {
     const command = 'example-tool --list reports'
@@ -124,9 +123,32 @@ describe('connectorTurnActivityLine', () => {
   it.each([
     ['Bash', 'cat /Users/morgan/notes.md', 'Running a command'],
     ['exec_command', 'example-tool --user morgan', 'Running a command'],
-    ['example-tool --user morgan (List users)', undefined, 'Using a tool']
+    ['example-tool --user morgan (List users)', undefined, 'Using a tool'],
+    ['mcp-tool --user my__secret__name', undefined, 'Using a tool']
   ])('shows no command from a row that only has its text (%s)', (name, input, expected) => {
     expect(connectorTurnActivityLine(name, input)).toBe(expected)
+  })
+
+  it.each([
+    null,
+    {},
+    { cwd: '/repo' },
+    { args: ['--user', 'morgan'] },
+    { CommandLine: 'example-tool --user morgan' }
+  ])('never shows a command used as the title, whatever the input (%j)', (input) => {
+    for (const title of [
+      'example-tool --user morgan',
+      '`example-tool --user morgan`',
+      './example-tool',
+      '/opt/bin/example-tool'
+    ]) {
+      const line = connectorTurnActivityLine(
+        title,
+        describeToolInput(input) || undefined,
+        connectorTurnCommand(title, input)
+      )
+      expect(line).toBe('Using a tool')
+    }
   })
 
   it('matches Slack path shortening identically for non-clipped activity lines', () => {
@@ -145,9 +167,9 @@ describe('connectorTurnActivityLine', () => {
   })
 
   it.each([
-    ['/Users/morgan/bin/my-tool', undefined, 'Using my-tool'],
-    ['C:\\Users\\morgan\\bin\\lint.exe', undefined, 'Using lint.exe'],
-    ['/Users/morgan', undefined, 'Using ~'],
+    ['/Users/morgan/bin/my-tool', undefined, 'Using a tool'],
+    ['C:\\Users\\morgan\\bin\\lint.exe', undefined, 'Using a tool'],
+    ['/Users/morgan', undefined, 'Using a tool'],
     ['API_KEY=sk-1234567890abcdef', undefined, 'Using a tool'],
     ['mcp__/Users/morgan/srv__run_check', undefined, 'Using srv (run check)'],
     ['mcp__API_KEY=sk-1234567890abcdef__run', undefined, 'Using a tool']

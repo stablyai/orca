@@ -10,6 +10,8 @@ import {
   localOpenerBody,
   NOW
 } from './claude-background-task-followup-journal.test-fixture'
+import type { ConversationChat } from './external-conversation-chat'
+import { chatPromptFacts } from './external-conversation-chat-prompts'
 import { ConversationTurnActivity, type ActivityEvent } from './external-conversation-turn-activity'
 
 const CLOUD_FEATURES = new Set([CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE])
@@ -144,6 +146,21 @@ async function readRunningTool(tool: Pick<AgentJournalToolCallItem, 'name' | 'in
 }
 
 describe('a running command read from the chat', () => {
+  it('comes from the chat the conversation is linked to', () => {
+    const toolCommand = { description: 'Checking the open reports' }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: turnCommand reads only publishedWork.
+    const chat = {
+      publishedWork: (id: string) => (id === 'example-session' ? { toolCommand } : undefined)
+    } as unknown as ConversationChat
+    const facts = chatPromptFacts({
+      current: () => chat,
+      ensure: async () => chat,
+      onChanged: () => () => {}
+    })
+    expect(facts.turnCommand('example-session')).toEqual(toolCommand)
+    expect(facts.turnCommand('other-session')).toBeUndefined()
+  })
+
   it('reaches the chat app as its description, and leaves the status row as it was', async () => {
     const command = 'example-tool --list reports'
     const described = await readRunningTool({

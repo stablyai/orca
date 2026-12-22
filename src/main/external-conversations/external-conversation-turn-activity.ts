@@ -87,11 +87,8 @@ export class ConversationTurnActivity {
       return
     }
     this.readPlan(paneKey, turnId, linked.link.sessionId, row)
-    const text = connectorTurnActivityLine(
-      row.toolName,
-      row.toolInput,
-      this.deps.turnCommand?.(linked.link.sessionId)
-    )
+    const command = this.deps.turnCommand?.(linked.link.sessionId)
+    const text = connectorTurnActivityLine(row.toolName, row.toolInput, command)
     const last = this.told.get(paneKey)
     const sameTurn = last?.turnId === turnId
     const steps = sameTurn ? last.steps : undefined
@@ -121,6 +118,7 @@ export class ConversationTurnActivity {
       paneKey: linked.link.paneKey,
       turnId,
       ...(text === undefined ? {} : { text }),
+      ...(command ? { command: true } : {}),
       ...(steps ? { steps } : {})
     })
   }

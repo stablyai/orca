@@ -1,14 +1,7 @@
 import { redactBotText, withoutUnsafeText } from '../bots/bot-text-scan'
 import { isCommandToolName } from '../native-chat/tools/native-chat-tool-activity'
-import {
-  nativeChatFullCommand,
-  nativeChatToolInputText
-} from '../native-chat/tools/native-chat-tool-input-text'
-import {
-  describeToolInput,
-  summarizeToolInput,
-  toolInputCommand
-} from '../native-chat/tools/native-chat-tool-summary'
+import { nativeChatCommandDescription } from '../native-chat/tools/native-chat-tool-input-text'
+import { describeToolInput, toolInputCommand } from '../native-chat/tools/native-chat-tool-summary'
 import { CONNECTOR_TURN_ACTIVITY_LIMITS } from './connector-turn-activity-contract'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { redactLocalPaths } from './slack-local-paths'
@@ -40,6 +33,9 @@ const TOOL_VERBS: Record<string, string> = {
 
 const PLAN_TOOLS = new Set(['todowrite', 'updateplan', 'updatesteps'])
 
+// Anything else is a title, which some agents fill with the command itself.
+const PLAIN_TOOL_NAME = /^[\w.:-]+$/
+
 const toolKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 /** One line within the activity text limit. */
@@ -63,20 +59,11 @@ export function connectorTurnActivityStepTitle(content: string): string {
   return clipActivityText(shareableText(content)) || ACTIVITY_STEP_LEFT_OUT
 }
 
-/** One line without mentions or the markup any chat app reads. */
-function plainWords(text: string): string {
-  return text
-    .replaceAll('@', ' ')
-    .replace(/[<>`*~|[\]]|(?<![a-z0-9])_+|_+(?![a-z0-9])/gi, '')
-    .replace(/\s+/g, ' ')
-    .replace(/^[\s#+-]+/, '')
-    .trim()
-}
-
-/** The agent's words for a command, read for secrets again once markup no longer splits them. */
+/** The agent's words for a command. A mention loses only what makes it notify; an email address keeps its @. */
 function commandWords(description: string): string {
-  const line = withoutUnsafeText(description).replace(/\s+/g, ' ')
-  return shareableText(plainWords(shareableText(line)))
+  return shareableText(withoutUnsafeText(description))
+    .replace(/<([@!#][^<>]*)>/g, '$1')
+    .replace(/(?<!\w)@(?=\w)/g, '')
 }
 
 /** A shell command a call runs, with what the agent said it is for. */
@@ -92,17 +79,12 @@ export function connectorTurnCommand(
   const showsCommand =
     isCommandToolName(name) ||
     (TOOL_VERBS[key] !== undefined && describeToolInput(input) === command) ||
-    // Some agents title a call with its command instead of naming the tool.
-    (!key.startsWith('mcp') && (name === command || !/^[\w.:/-]+$/.test(name)))
+    (!key.startsWith('mcp') && (name === command || !PLAIN_TOOL_NAME.test(name)))
   if (!command || !showsCommand) {
     return undefined
   }
-  const description = nativeChatToolInputText(input, 'description')
-  return description &&
-    summarizeToolInput(commandWords(description)) !==
-      summarizeToolInput(commandWords(nativeChatFullCommand(input) ?? ''))
-    ? { description }
-    : {}
+  const description = nativeChatCommandDescription(input)
+  return description ? { description } : {}
 }
 
 /**
@@ -130,7 +112,7 @@ export function connectorTurnActivityLine(
     line = 'Updating the plan'
   } else if (key.startsWith('mcp')) {
     // mcp__server__tool: the server is what a reader knows.
-    const [, rawServer, rawTool] = name.split('__')
+    const [, rawServer, rawTool] = /^mcp__/i.test(name) ? name.split('__') : []
     const server = rawServer ? shareableText(rawServer) : ''
     const tool = rawTool ? shareableText(rawTool.replaceAll('_', ' ')) : ''
     line = server ? `Using ${server}${tool ? ` (${tool})` : ''}` : 'Using a tool'
@@ -139,8 +121,7 @@ export function connectorTurnActivityLine(
     if (verb && detail) {
       line = `${verb} ${detail}`
     } else {
-      // A call with no input and a title for a name may be titled with its command.
-      const safeName = input || !/\s/.test(name) ? shareableText(name) : ''
+      const safeName = PLAIN_TOOL_NAME.test(name) ? shareableText(name) : ''
       line = safeName ? `Using ${safeName}` : 'Using a tool'
     }
   }
