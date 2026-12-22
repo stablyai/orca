@@ -408,10 +408,6 @@
     }
   },
   "chat": {
-    "botContext": {
-      "memory": "Память изменена вне этого чата",
-      "soul": "Применена обновлённая «Душа»"
-    },
     "tidyUp": {
       "tidiedMemory": "Память упорядочена",
       "changes_one": "{{count}} изменение",
@@ -2104,12 +2100,7 @@
     "jiraConnectPrompt": {
       "checkAgain": "Проверить снова",
       "connectHint": "Добавьте сайт Jira в Orca на компьютере в разделе «Настройки → Интеграции», затем проверьте снова.",
-      "connectOnDesktop": "Подключите Jira на компьютере",
-      "credentialUnreadable": "Не удалось прочитать сохранённые данные Jira: {{credentialError}}",
-      "connectTitle": "Подключите аккаунт Jira",
-      "connectMessage": "Просматривайте назначенные вам задачи Jira и начинайте работу прямо из раздела «Задачи».",
-      "connect": "Подключить Jira",
-      "needsNewerOrca": "Для Jira нужна более новая версия."
+      "credentialUnreadable": "Не удалось прочитать сохранённые данные Jira: {{credentialError}}"
     },
     "markdownBlocks": {
       "copyCode": "Копировать код",
@@ -6287,7 +6278,8 @@
       "updateGitLabItemFailed": "Не удалось обновить элемент GitLab",
       "updateLinearIssueFailed": "Не удалось обновить задачу Linear",
       "updateReviewThreadFailed": "Не удалось обновить обсуждение ревью",
-      "updateViewedStateFailed": "Не удалось обновить статус просмотра"
+      "updateViewedStateFailed": "Не удалось обновить статус просмотра",
+      "openWorkspace": "Открыть рабочее пространство"
     },
     "itemDetailContent": {
       "checks": "Проверки",
@@ -6358,65 +6350,33 @@
       "changeStatusFrom": "Изменить статус «{{status}}»"
     },
     "listSurface": {
-      "connectLinearButton": "Подключить Linear",
       "needsNewerOrca": "Для раздела «Задачи» нужна более новая версия.",
-      "connectLinearMessage": "Просматривайте назначенные вам задачи Linear и начинайте работу над ними прямо в разделе «Задачи».",
-      "connectLinearTitle": "Подключите учётную запись Linear",
       "jiraStatusFailed": "Не удалось получить статус Jira"
     },
     "options": {
       "all": "Все",
-      "assignedToMe": "Назначенные мне",
       "assignee": "Исполнитель",
-      "board": "Доска",
-      "boardDescription": "Колонки по группам",
       "closedState": "Закрытые",
       "completedState": "Выполненные",
       "createdState": "Созданные",
-      "githubAssignedIssuesDescription": "Открытые задачи, назначенные вам",
-      "githubDescription": "Задачи и пул-реквесты",
-      "githubIssuesDescription": "Задачи GitHub",
-      "githubOpenIssuesDescription": "Открытые задачи GitHub",
-      "githubProjectsDescription": "Представления GitHub Projects",
-      "githubPullRequestsDescription": "Пул-реквесты GitHub",
-      "gitlabAllDescription": "Любой статус GitLab",
-      "gitlabClosedDescription": "Закрытые задачи и запросы на слияние",
-      "gitlabDescription": "Задачи и запросы на слияние",
-      "gitlabMergedDescription": "Слитые запросы на слияние",
-      "gitlabOpenDescription": "Открытые задачи и запросы на слияние",
       "identifier": "Идентификатор",
       "issues": "Задачи",
-      "jiraDescription": "Назначенные вам и созданные вами задачи",
       "labels": "Метки",
       "linearAllDescription": "Открытые задачи в подключённых рабочих пространствах",
       "linearAssignedDescription": "Задачи, назначенные вам",
       "linearCompletedDescription": "Недавно выполненные задачи",
       "linearCreatedDescription": "Задачи, созданные вами",
-      "linearDescription": "Назначенные вам задачи и задачи команды",
-      "list": "Список",
-      "listDescription": "Компактный список задач",
       "mergedState": "Слитые",
-      "mine": "Мои",
       "myIssues": "Мои задачи",
-      "myPullRequestsDescription": "Созданные вами пул-реквесты",
-      "myTodos": "Мои дела",
-      "myTodosDescription": "Невыполненные дела GitLab",
-      "needsReview": "Нужна проверка",
       "noGrouping": "Без группировки",
-      "openPullRequestsDescription": "Открытые пул-реквесты",
       "openState": "Открытые",
       "priority": "Приоритет",
-      "projectMergeRequests": "MR проекта",
-      "projectMergeRequestsDescription": "Запросы на слияние и задачи по репозиториям",
-      "projects": "Проекты",
       "repository": "Репозиторий",
-      "repositorySortDescription": "По репозиториям, внутри — сначала недавно обновлённые",
-      "pullRequestsKind": "Пул-реквесты",
-      "reviewRequestsDescription": "Запросы на проверку, назначенные вам",
       "status": "Статус",
       "team": "Команда",
       "updated": "Обновлено",
-      "updatedSortDescription": "Сначала недавно обновлённые"
+      "newest": "Сначала новые",
+      "pullRequests": "Пул-реквесты"
     },
     "pickerProjection": {
       "allRepos": "Все репозитории",
@@ -6436,7 +6396,6 @@
       "sources_one": "{{count}} источник",
       "sources_other": "{{count}} источника",
       "unsupportedLayout": "Макет не поддерживается на мобильных устройствах",
-      "updatedSort": "Обновлено",
       "usesFieldAscending": "Сортировка: {{field}} по возрастанию",
       "usesFieldDescending": "Сортировка: {{field}} по убыванию",
       "usesGitHubRankOrder": "Порядок элементов из GitHub",
@@ -6543,15 +6502,10 @@
       "originSource": "Исходный · {{slug}}"
     },
     "providerViewProjection": {
-      "all": "Все",
       "allSites": "Все сайты",
       "allTeams": "Все команды",
       "allWorkspaces": "Все рабочие пространства",
       "chooseProject": "Выбрать проект",
-      "default": "По умолчанию",
-      "issues": "Задачи",
-      "openState": "Открытые",
-      "projects": "Проекты",
       "pullRequests": "PR",
       "teams_few": "{{count}} команды",
       "teams_many": "{{count}} команд",
@@ -6564,9 +6518,6 @@
       "unassigned": "Не назначено"
     },
     "screenChrome": {
-      "newGitHubIssue": "Новая задача GitHub",
-      "newLinearIssue": "Новая задача Linear",
-      "more": "Ещё",
       "title": "Задачи"
     },
     "smartSourceModes": {
@@ -6583,14 +6534,13 @@
       "repoRelativeDirectoriesRequired": "Укажите каталоги относительно репозитория. Корень, абсолютные пути и переходы к родительскому каталогу недопустимы."
     },
     "taskViewOptions": {
-      "allSubtitle": "Нерешённые задачи на выбранных сайтах",
-      "assignedSubtitle": "Нерешённые задачи, назначенные вам",
-      "doneSubtitle": "Ваши недавно решённые задачи",
-      "noGitHubTasks": "Нет задач в GitHub",
-      "noGitLabTasks": "Нет задач в GitLab",
-      "noJiraTasks": "Нет задач в Jira",
       "noLinearTasks": "Нет задач в Linear",
-      "reportedSubtitle": "Нерешённые задачи, созданные вами"
+      "noClosedIssues": "Нет закрытых задач",
+      "noClosedPullRequests": "Нет закрытых пул-реквестов",
+      "noMergedPullRequests": "Нет слитых пул-реквестов",
+      "noOpenIssues": "Нет открытых задач",
+      "noOpenPullRequests": "Нет открытых пул-реквестов",
+      "nothingForYou": "Вам ничего не назначено"
     },
     "tasksCreateDrawers": {
       "connect": "Подключить",
@@ -6608,7 +6558,8 @@
       "newIssue": "Новая задача",
       "create": "Создать",
       "fileInRow": "Где создать",
-      "connectLinear": "Подключить Linear"
+      "connectLinear": "Подключить Linear",
+      "source": "Создать в"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Пустой терминал"
@@ -6685,7 +6636,6 @@
       "view": "Вид",
       "showOnRows": "Показывать в строках",
       "workspace": "Рабочее пространство",
-      "layout": "Макет",
       "groupBy": "Группировать по",
       "orderBy": "Упорядочить по",
       "title": "Фильтр и отображение",
@@ -6699,11 +6649,17 @@
       "backToFilter": "Вернуться к фильтру",
       "which": "Фильтр списка",
       "show": "Показать",
-      "whichAfterSearch": "Фильтр списка (сначала очистите поиск)",
       "gitlabInbox": "Источник входящих",
       "gitlabInboxDefault": "Рабочая копия по умолчанию",
       "gitlabInboxScope": "Все дела для выбранной учётной записи",
-      "gitlabInboxUnavailable": "Недоступно"
+      "gitlabInboxUnavailable": "Недоступно",
+      "boards": "Доски",
+      "connect": "Подключить источник",
+      "connectSources": "Подключить {{sources}}",
+      "jiraSite": "Сайт Jira",
+      "linearTeams": "Команды Linear",
+      "linearWorkspace": "Рабочее пространство Linear",
+      "sources": "Источники"
     },
     "itemComments": {
       "noComments": "Комментариев пока нет",
@@ -6742,11 +6698,14 @@
       "pullRequestsPlaceholder": "Поиск пул-реквестов",
       "issuesPlaceholder": "Поиск задач",
       "sourcePlaceholder": "Поиск в {{provider}}",
-      "filter": "Фильтр"
+      "filter": "Фильтр",
+      "yourTasksPlaceholder": "Поиск по вашим задачам"
     },
     "row": {
       "draft": "Черновик",
-      "approved": "Одобрено"
+      "approved": "Одобрено",
+      "needsYou": "Нужно ваше внимание",
+      "workingIn": "Работает в {{project}}"
     },
     "providerItemList": {
       "results": "Результаты",
@@ -6755,7 +6714,9 @@
       "yourPullRequests": "Ваши пул-реквесты",
       "needsYourReview": "Ждут вашей проверки",
       "openIssues": "Открытые задачи",
-      "todos": "Дела"
+      "closedIssues": "Закрытые задачи",
+      "closedPullRequests": "Закрытые пул-реквесты",
+      "mergedPullRequests": "Слитые пул-реквесты"
     },
     "itemDetailPage": {
       "checkPassed": "Пройдена",
@@ -6802,8 +6763,7 @@
       "loadLinearContextFailed": "Не удалось загрузить контекст Linear",
       "loadMoreGitHubTasksFailed": "Не удалось загрузить больше задач GitHub",
       "loadTasksFailed": "Не удалось загрузить задачи",
-      "updateIssueSourceFailed": "Не удалось обновить источник задач",
-      "gitlabInboxSourceUnavailable": "Выбранный источник входящих недоступен."
+      "updateIssueSourceFailed": "Не удалось обновить источник задач"
     },
     "projectBoard": {
       "addProjectFailed": "Не удалось добавить проект.",
@@ -6854,9 +6814,6 @@
       "reopenIssueTitle": "Снова открыть задачу",
       "reopenIssueConfirm": "Снова открыть задачу #{{number}}?"
     },
-    "jiraFilters": {
-      "reported": "Созданные мной"
-    },
     "repositories": {
       "count_one": "{{count}} репозиторий",
       "count_other": "{{count}} репозитория",
@@ -6891,6 +6848,15 @@
       "target": {
         "gitlabTodo": "Задача GitLab"
       }
+    },
+    "boards": {
+      "githubProjects": "GitHub Projects"
+    },
+    "connectSource": {
+      "gitlabHint": "Установите glab на компьютере и войдите там."
+    },
+    "tabs": {
+      "forYou": "Для вас"
     }
   },
   "terminal": {
@@ -7296,7 +7262,16 @@
       "agentCommandMissing": "Агент автоматизации не запустился; этот хост не смог выполнить его команду ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} не сообщил результат в течение 6 часов. Откройте чат перед повторным запуском.",
       "agentUnconfirmedAfterRestart": "{{agent}} не смог подтвердить этот запуск после перезапуска Orca. Откройте его рабочее пространство перед повторным запуском.",
-      "agentStoppedReporting": "{{agent}} перестал сообщать результат этого запуска. Откройте чат перед повторным запуском."
+      "agentStoppedReporting": "{{agent}} перестал сообщать результат этого запуска. Откройте чат перед повторным запуском.",
+      "blocked": {
+        "trustWorkspace": "Агент ждёт, пока вы подтвердите доверие к этой папке.",
+        "update": "Агент ждёт, пока вы ответите на запрос обновления.",
+        "folder": "Агент спрашивает, в какой папке работать.",
+        "model": "Агент просит вас выбрать модель.",
+        "approval": "Агент ждёт, пока вы одобрите действие.",
+        "signIn": "Агент ждёт, пока вы выполните вход.",
+        "prompt": "Агент остановился на запросе, которому нужен ваш ответ."
+      }
     },
     "eventsWontFire": "Запускается только по расписанию: нужен коннектор {{connectors}}",
     "wontFire": "Не запустится: нужен коннектор {{connectors}}",

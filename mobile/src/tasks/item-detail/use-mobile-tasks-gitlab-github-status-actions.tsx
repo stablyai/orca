@@ -86,7 +86,7 @@ export function useMobileTasksGitlabGithubStatusActions<
         if (!isOtherItemOpen(item)) {
           setActionItem(null)
         }
-        refreshList()
+        refreshList(item)
       } catch (err) {
         if (!isOtherItemOpen(item)) {
           triggerError()

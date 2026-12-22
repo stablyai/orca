@@ -401,10 +401,6 @@
     }
   },
   "chat": {
-    "botContext": {
-      "memory": "Memória editada fora deste chat",
-      "soul": "Alma atualizada aplicada"
-    },
     "tidyUp": {
       "tidiedMemory": "Memória organizada",
       "changes_one": "{{count}} mudança",
@@ -2046,12 +2042,7 @@
     "jiraConnectPrompt": {
       "checkAgain": "Verificar novamente",
       "connectHint": "Adicione seu site do Jira no Orca para desktop em Configurações → Integrações e verifique novamente.",
-      "connectOnDesktop": "Conecte o Jira no seu desktop",
-      "credentialUnreadable": "Não foi possível ler as credenciais salvas do Jira: {{credentialError}}",
-      "connectTitle": "Conecte sua conta do Jira",
-      "connectMessage": "Navegue e comece a trabalhar nas suas issues atribuídas do Jira direto em Tarefas.",
-      "connect": "Conectar Jira",
-      "needsNewerOrca": "O Jira requer uma versão mais recente."
+      "credentialUnreadable": "Não foi possível ler as credenciais salvas do Jira: {{credentialError}}"
     },
     "markdownBlocks": {
       "copyCode": "Copiar código",
@@ -6113,7 +6104,8 @@
       "updateGitLabItemFailed": "Falha ao atualizar item do GitLab",
       "updateLinearIssueFailed": "Falha ao atualizar issue do Linear",
       "updateReviewThreadFailed": "Falha ao atualizar thread de revisão",
-      "updateViewedStateFailed": "Falha ao atualizar o estado de visualização"
+      "updateViewedStateFailed": "Falha ao atualizar o estado de visualização",
+      "openWorkspace": "Abrir espaço de trabalho"
     },
     "itemDetailContent": {
       "checks": "Verificações",
@@ -6184,65 +6176,33 @@
       "changeStatusFrom": "Alterar status de {{status}}"
     },
     "listSurface": {
-      "connectLinearButton": "Conectar Linear",
       "needsNewerOrca": "As tarefas precisam de uma versão mais recente.",
-      "connectLinearMessage": "Veja as issues do Linear atribuídas a você e comece a trabalhar nelas diretamente em Tarefas.",
-      "connectLinearTitle": "Conecte sua conta do Linear",
       "jiraStatusFailed": "Falha ao ler o status do Jira"
     },
     "options": {
       "all": "Todos",
-      "assignedToMe": "Atribuído a mim",
       "assignee": "Responsável",
-      "board": "Quadro",
-      "boardDescription": "Colunas agrupadas",
       "closedState": "Fechados",
       "completedState": "Concluídas",
       "createdState": "Criadas",
-      "githubAssignedIssuesDescription": "Issues abertas atribuídas a você",
-      "githubDescription": "Issues e pull requests",
-      "githubIssuesDescription": "Issues do GitHub",
-      "githubOpenIssuesDescription": "Issues abertas do GitHub",
-      "githubProjectsDescription": "Visualizações do GitHub Projects",
-      "githubPullRequestsDescription": "Pull requests do GitHub",
-      "gitlabAllDescription": "Qualquer estado do GitLab",
-      "gitlabClosedDescription": "Issues e merge requests fechados",
-      "gitlabDescription": "Issues e merge requests",
-      "gitlabMergedDescription": "Merge requests mergeados",
-      "gitlabOpenDescription": "Issues e merge requests em aberto",
       "identifier": "Identificador",
       "issues": "Issues",
-      "jiraDescription": "Issues atribuídas e relatadas",
       "labels": "Rótulos",
       "linearAllDescription": "Issues abertas nos espaços de trabalho conectados",
       "linearAssignedDescription": "Issues atribuídas a você",
       "linearCompletedDescription": "Issues concluídas recentemente",
       "linearCreatedDescription": "Issues criadas por você",
-      "linearDescription": "Issues atribuídas e da equipe",
-      "list": "Lista",
-      "listDescription": "Issues em linhas compactas",
       "mergedState": "Mergeados",
-      "mine": "Meus",
       "myIssues": "Minhas issues",
-      "myPullRequestsDescription": "Pull requests criados por você",
-      "myTodos": "Minhas pendências",
-      "myTodosDescription": "Pendências do GitLab",
-      "needsReview": "Precisa de revisão",
       "noGrouping": "Sem agrupamento",
-      "openPullRequestsDescription": "Pull requests abertos",
       "openState": "Em aberto",
       "priority": "Prioridade",
-      "projectMergeRequests": "MRs do projeto",
-      "projectMergeRequestsDescription": "Merge requests e issues por repositório",
-      "projects": "Projetos",
       "repository": "Repositório",
-      "repositorySortDescription": "Agrupar por repositório, depois pela atividade mais recente",
-      "pullRequestsKind": "Pull requests",
-      "reviewRequestsDescription": "Solicitações de revisão atribuídas a você",
       "status": "Status",
       "team": "Equipe",
       "updated": "Atualizado",
-      "updatedSortDescription": "Atividade mais recente primeiro"
+      "newest": "Mais recentes",
+      "pullRequests": "Pull requests"
     },
     "pickerProjection": {
       "allRepos": "Todos os repositórios",
@@ -6260,7 +6220,6 @@
       "sources_one": "{{count}} origem",
       "sources_other": "{{count}} origens",
       "unsupportedLayout": "Layout não compatível no celular",
-      "updatedSort": "Atualizado",
       "usesFieldAscending": "Usa {{field}} em ordem crescente",
       "usesFieldDescending": "Usa {{field}} em ordem decrescente",
       "usesGitHubRankOrder": "Usa a ordem de classificação do GitHub",
@@ -6366,15 +6325,10 @@
       "originSource": "Origin · {{slug}}"
     },
     "providerViewProjection": {
-      "all": "Todos",
       "allSites": "Todos os sites",
       "allTeams": "Todas as equipes",
       "allWorkspaces": "Todos os espaços de trabalho",
       "chooseProject": "Escolher projeto",
-      "default": "Padrão",
-      "issues": "Issues",
-      "openState": "Em aberto",
-      "projects": "Projetos",
       "pullRequests": "PRs",
       "teams_many": "{{count}} equipes",
       "teams_one": "{{count}} equipe",
@@ -6386,9 +6340,6 @@
       "unassigned": "Não atribuído"
     },
     "screenChrome": {
-      "newGitHubIssue": "Nova issue do GitHub",
-      "newLinearIssue": "Nova issue do Linear",
-      "more": "Mais",
       "title": "Tarefas"
     },
     "smartSourceModes": {
@@ -6405,14 +6356,13 @@
       "repoRelativeDirectoriesRequired": "Use diretórios relativos ao repositório, não caminhos raiz, absolutos ou segmentos pai."
     },
     "taskViewOptions": {
-      "allSubtitle": "Issues não resolvidas nos sites selecionados",
-      "assignedSubtitle": "Issues não resolvidas atribuídas a você",
-      "doneSubtitle": "Suas issues resolvidas recentemente",
-      "noGitHubTasks": "Nenhuma tarefa do GitHub",
-      "noGitLabTasks": "Nenhuma tarefa do GitLab",
-      "noJiraTasks": "Nenhuma tarefa do Jira",
       "noLinearTasks": "Nenhuma tarefa do Linear",
-      "reportedSubtitle": "Issues não resolvidas que você relatou"
+      "noClosedIssues": "Nenhuma issue fechada",
+      "noClosedPullRequests": "Nenhum pull request fechado",
+      "noMergedPullRequests": "Nenhum pull request mesclado",
+      "noOpenIssues": "Nenhuma issue aberta",
+      "noOpenPullRequests": "Nenhum pull request aberto",
+      "nothingForYou": "Nada atribuído a você"
     },
     "tasksCreateDrawers": {
       "connect": "Conectar",
@@ -6430,7 +6380,8 @@
       "newIssue": "Nova issue",
       "create": "Criar",
       "fileInRow": "Registrar em",
-      "connectLinear": "Conectar Linear"
+      "connectLinear": "Conectar Linear",
+      "source": "Criar em"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal em Branco"
@@ -6518,7 +6469,6 @@
       "view": "Exibir",
       "showOnRows": "Mostrar em linhas",
       "workspace": "Espaço de Trabalho",
-      "layout": "Disposição",
       "groupBy": "Agrupar por",
       "orderBy": "Ordenar por",
       "title": "Filtrar e exibir",
@@ -6532,11 +6482,17 @@
       "backToFilter": "Voltar ao filtro",
       "which": "Quais",
       "show": "Mostrar",
-      "whichAfterSearch": "Quais (limpe a busca para alterar)",
       "gitlabInbox": "Origem da caixa de entrada",
       "gitlabInboxDefault": "Checkout padrão",
       "gitlabInboxScope": "Todas as pendências da conta selecionada",
-      "gitlabInboxUnavailable": "Indisponível"
+      "gitlabInboxUnavailable": "Indisponível",
+      "boards": "Quadros",
+      "connect": "Conectar uma fonte",
+      "connectSources": "Conectar {{sources}}",
+      "jiraSite": "Site do Jira",
+      "linearTeams": "Equipes do Linear",
+      "linearWorkspace": "Espaço de trabalho do Linear",
+      "sources": "Fontes"
     },
     "itemComments": {
       "noComments": "Ainda não há comentários",
@@ -6575,11 +6531,14 @@
       "pullRequestsPlaceholder": "Buscar pull requests",
       "issuesPlaceholder": "Buscar issues",
       "sourcePlaceholder": "Buscar no {{provider}}",
-      "filter": "Filtro"
+      "filter": "Filtro",
+      "yourTasksPlaceholder": "Buscar nas suas tarefas"
     },
     "row": {
       "draft": "Rascunho",
-      "approved": "Aprovado"
+      "approved": "Aprovado",
+      "needsYou": "Precisa de você",
+      "workingIn": "Trabalhando em {{project}}"
     },
     "providerItemList": {
       "results": "Resultados",
@@ -6588,7 +6547,9 @@
       "yourPullRequests": "Seus pull requests",
       "needsYourReview": "Precisam da sua revisão",
       "openIssues": "Issues abertas",
-      "todos": "Pendências"
+      "closedIssues": "Issues fechadas",
+      "closedPullRequests": "Pull requests fechados",
+      "mergedPullRequests": "Pull requests mesclados"
     },
     "itemDetailPage": {
       "checkPassed": "Aprovada",
@@ -6635,8 +6596,7 @@
       "loadLinearContextFailed": "Falha ao carregar contexto do Linear",
       "loadMoreGitHubTasksFailed": "Falha ao carregar mais tarefas do GitHub",
       "loadTasksFailed": "Falha ao carregar tarefas",
-      "updateIssueSourceFailed": "Falha ao atualizar origem das issues",
-      "gitlabInboxSourceUnavailable": "A origem da caixa de entrada selecionada não está disponível."
+      "updateIssueSourceFailed": "Falha ao atualizar origem das issues"
     },
     "projectBoard": {
       "addProjectFailed": "Falha ao adicionar projeto.",
@@ -6687,9 +6647,6 @@
       "reopenIssueTitle": "Reabrir Issue",
       "reopenIssueConfirm": "Reabrir Issue #{{number}}?"
     },
-    "jiraFilters": {
-      "reported": "Relatadas"
-    },
     "repositories": {
       "count_one": "{{count}} repositório",
       "count_other": "{{count}} repositórios",
@@ -6722,6 +6679,15 @@
       "target": {
         "gitlabTodo": "Pendência do GitLab"
       }
+    },
+    "boards": {
+      "githubProjects": "GitHub Projects"
+    },
+    "connectSource": {
+      "gitlabHint": "Instale o glab no seu computador e entre por lá."
+    },
+    "tabs": {
+      "forYou": "Para você"
     }
   },
   "terminal": {
@@ -7122,7 +7088,16 @@
       "agentCommandMissing": "O agente de automação não iniciou; este host não conseguiu executar seu comando ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} não informou um resultado em 6 horas. Abra o chat antes de executar novamente.",
       "agentUnconfirmedAfterRestart": "{{agent}} não pôde confirmar esta execução após a reinicialização do Orca. Abra o espaço de trabalho antes de executar novamente.",
-      "agentStoppedReporting": "{{agent}} parou de informar o resultado desta execução. Abra o chat antes de executar novamente."
+      "agentStoppedReporting": "{{agent}} parou de informar o resultado desta execução. Abra o chat antes de executar novamente.",
+      "blocked": {
+        "trustWorkspace": "O agente está aguardando você confiar nesta pasta.",
+        "update": "O agente está aguardando você responder a um aviso de atualização.",
+        "folder": "O agente está perguntando em qual pasta trabalhar.",
+        "model": "O agente está pedindo que você escolha um modelo.",
+        "approval": "O agente está aguardando você aprovar uma ação.",
+        "signIn": "O agente está aguardando você entrar.",
+        "prompt": "O agente parou em um prompt que precisa da sua resposta."
+      }
     },
     "botTarget": {
       "fieldLabel": "Bot ou projeto",

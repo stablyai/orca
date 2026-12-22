@@ -1,3 +1,6 @@
+import { paneStartKey } from '../../terminal/recovery/restored-pane-start'
+import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
+import { observeWithheldRestartContinue } from '../../orchestration/workers/turn-stops/unconfirmed-worker-start'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import { indexedPaneBinding } from './stored-pane-binding'
@@ -10,7 +13,50 @@ import { OrcaRuntimeWithResumeAgentSessionInWorkspace } from './resume-agent-ses
 import type { PaneRestartSession } from './restart-agent-pane-types'
 
 export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWithResumeAgentSessionInWorkspace {
+  protected abstract captureAgentRestartHistorySeed(
+    ptyId: string
+  ): Promise<{ busy: true } | { busy: false; historySeed?: PtyHistorySeed }>
+
+  protected restartHistory(ptyId: string, manual: boolean) {
+    if (!manual) {
+      return this.captureAgentRestartHistorySeed(ptyId)
+    }
+    return Promise.resolve()
+      .then(() => this.captureAgentRestartHistorySeed(ptyId))
+      .catch(() => ({ busy: true as const }))
+  }
+
   protected readonly agentPaneRestartsByPaneKey = new Set<string>()
+
+  protected inspectPaneRestart(ptyId: string, manual: boolean) {
+    const pty = this.ptysById.get(ptyId)
+    const recorded = this.paneOfPty(pty)
+    const pane = parsePaneKey(recorded.paneKey ?? '')
+    const tabId = recorded.tabId
+    if (
+      !pty?.connected ||
+      pty.connectionId !== null ||
+      isRemoteRuntimePtyId(ptyId) ||
+      !pane ||
+      !tabId
+    ) {
+      return { ok: false, reason: 'not_local' } as const
+    }
+    if (!this.terminalViewSubscribers.everyRemoteViewFollowsHostRespawn(ptyId)) {
+      return { ok: false, reason: 'viewer_cannot_follow' } as const
+    }
+    const { leafId } = pane
+    const paneRef = { worktreeId: pty.worktreeId, tabId, leafId }
+    const key = paneStartKey(paneRef)
+    const ptyController = this.ptyController
+    if (!ptyController?.stopAndWait) {
+      return { ok: false, reason: manual ? 'restart_unavailable' : 'busy' } as const
+    }
+    if (this.agentPaneRestartsByPaneKey.has(key)) {
+      return { ok: false, reason: manual ? 'restart_in_progress' : 'busy' } as const
+    }
+    return { ok: true, pty, paneRef, key, ptyController } as const
+  }
 
   async manualPaneRestartRefusal(
     { agent, pty, paneKey, session }: AutomaticSwitchTerminalPane,
@@ -52,7 +98,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
         indexedPaneBinding(ref, this.getWorkspaceSessionForWorktree(worktreeId), this.store) !==
           pty.ptyId
         ? 'saved_layout_differs'
-        : this.agentPaneRestartsByPaneKey.has(`${worktreeId}\0${tabId}\0${leafId}`)
+        : this.agentPaneRestartsByPaneKey.has(paneStartKey(ref))
           ? 'restart_in_progress'
           : this.agentSessionResumeClaims.isHeld(resumed)
             ? 'resume_in_progress'
@@ -72,6 +118,32 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
       listing
     ).catch(() => true)
     return refusal() ?? (busy ? 'busy' : null)
+  }
+
+  reportMoveContinuation(dispatchId: string, submitted: boolean) {
+    const db = this.getExistingOrchestrationDb()
+    if (db) {
+      const detail = submitted
+        ? 'Enter was sent, but no turn was observed.'
+        : 'Orca could not submit the continuation.'
+      observeWithheldRestartContinue(
+        db,
+        dispatchId,
+        { evidence: { continuePrompt: true, lines: [detail] } },
+        this.workerTurnStopReportDeps
+      )
+    }
+  }
+
+  protected paneWasActive(worktreeId: string, tabId: string, leafId: string) {
+    return (
+      this.mobileSessionTabsByWorktree
+        .get(worktreeId)
+        ?.tabs.some(
+          (t) =>
+            t.type === 'terminal' && t.parentTabId === tabId && t.leafId === leafId && t.isActive
+        ) === true
+    )
   }
 
   protected async resolvePaneRestart(

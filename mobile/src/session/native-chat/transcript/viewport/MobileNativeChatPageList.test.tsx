@@ -15,7 +15,12 @@ import {
   type FakePageListScroller
 } from './mobile-native-chat-page-list-test-fake'
 
-vi.mock('react-native', () => ({ Platform: { OS: 'web' } }))
+import type { MobileNativeChatTailFollow } from './use-mobile-native-chat-tail-follow'
+
+vi.mock('react-native', () => ({
+  Platform: { OS: 'web' },
+  Easing: { bezier: () => (t: number) => t }
+}))
 
 const VIEW = 200
 let activeScroller: FakePageListScroller | null = null
@@ -53,6 +58,7 @@ function drawnTexts(renderer: ReactTestRenderer): string[] {
 let renderer: ReactTestRenderer | null = null
 let latestHeld: (() => boolean) | null = null
 let latestFollowing: (() => boolean) | null = null
+let latestTail: MobileNativeChatTailFollow | null = null
 const scopes = new Set<string>()
 
 function GrowthProbe() {
@@ -79,6 +85,9 @@ function Harness({
       onFollowing={(isFollowing) => {
         latestFollowing = isFollowing
       }}
+      onTail={(tail) => {
+        latestTail = tail
+      }}
     />
   )
 }
@@ -95,10 +104,12 @@ afterEach(() => {
   activeOnScroll = undefined
   latestHeld = null
   latestFollowing = null
+  latestTail = null
   for (const scope of scopes) {
     forgetMobileNativeChatPlace(scope)
   }
   scopes.clear()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
@@ -482,4 +493,91 @@ it('yields across frames instead of hitting React nested-update depth over 700 c
     })
   }
   expect(drawnTexts(renderer!)[0]).toBe('f0')
+})
+
+it('restores the jump button and stops following when a tap interrupts jump-to-latest mid-glide', () => {
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) =>
+    Number(setTimeout(() => cb(performance.now()), 16))
+  )
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id))
+  const scope = 'jump-glide-tap-interrupt'
+  scopes.add(scope)
+  const initialRows = [
+    makeChatTestMessage('r0'),
+    makeChatTestMessage('r1'),
+    makeChatTestMessage('r2'),
+    makeChatTestMessage('r3', 'v1')
+  ]
+  const scroller = createFakeScroller(['r0', 'r1', 'r2', 'r3'], [150, 150, 150, 150])
+  activeScroller = scroller
+
+  act(() => {
+    renderer = create(<Harness scope={scope} rows={initialRows} />)
+  })
+
+  // Scroll away from the tail so the jump button is shown.
+  act(() => {
+    scroller.scrollTop = -250
+    scroller.triggerScroll()
+  })
+  expect(latestTail?.pageListProps.isFollowing()).toBe(false)
+  expect(latestTail?.showJumpToTail).toBe(true)
+
+  // Start the eased jump-to-latest glide; advance partway so the scroller is still well above AT_TAIL_SLOP (80px).
+  act(() => {
+    latestTail?.jumpToTail()
+    vi.advanceTimersByTime(64)
+  })
+  expect(latestTail?.showJumpToTail).toBe(false)
+  const stoppedAt = scroller.scrollTop
+  expect(stoppedAt).toBeLessThan(-100)
+
+  // Tap without scrolling to cancel the glide where it is.
+  act(() => {
+    scroller.dispatch('pointerdown', { pointerType: 'touch', pointerId: 1 })
+    scroller.dispatch('touchstart', { touches: [{}] })
+    scroller.dispatch('touchend', { touches: [] })
+    scroller.dispatch('pointerup', { pointerType: 'touch', pointerId: 1 })
+    vi.advanceTimersByTime(500)
+  })
+  expect(scroller.scrollTop).toBe(stoppedAt)
+  expect(latestTail?.pageListProps.isFollowing()).toBe(false)
+  expect(latestTail?.showJumpToTail).toBe(true)
+
+  // Streamed growth holds the stopped position instead of snapping back to the old pre-jump offset.
+  act(() => {
+    scroller.setHeights([150, 150, 150, 250], ['r0', 'r1', 'r2', 'r3'])
+    renderer!.update(
+      <Harness
+        scope={scope}
+        rows={[
+          makeChatTestMessage('r0'),
+          makeChatTestMessage('r1'),
+          makeChatTestMessage('r2'),
+          makeChatTestMessage('r3', 'v2')
+        ]}
+      />
+    )
+  })
+  expect(scroller.scrollTop).toBeCloseTo(stoppedAt - 100, 6)
+  expect(latestTail?.showJumpToTail).toBe(true)
+
+  // Jump again and tap once inside AT_TAIL_SLOP (1..80px): finish landing at the end and keep following.
+  act(() => {
+    latestTail?.jumpToTail()
+    vi.advanceTimersByTime(368)
+  })
+  expect(scroller.scrollTop).toBeGreaterThan(-80)
+  expect(scroller.scrollTop).toBeLessThan(-1)
+
+  act(() => {
+    scroller.dispatch('pointerdown', { pointerType: 'touch', pointerId: 2 })
+    scroller.dispatch('touchstart', { touches: [{}] })
+    scroller.dispatch('touchend', { touches: [] })
+    scroller.dispatch('pointerup', { pointerType: 'touch', pointerId: 2 })
+    vi.advanceTimersByTime(500)
+  })
+  expect(Math.abs(scroller.scrollTop)).toBe(0)
+  expect(latestTail?.pageListProps.isFollowing()).toBe(true)
+  expect(latestTail?.showJumpToTail).toBe(false)
 })
