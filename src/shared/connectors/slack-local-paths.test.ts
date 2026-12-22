@@ -408,6 +408,15 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(text)).toBe(text)
   })
 
+  it('reads ~ as the home folder only where a path can follow it', () => {
+    const text = 'About ~$20/month, ~\\$0.40/GB or ~±5/s; ~~src/a/b.ts~~ moved'
+    expect(redactLocalPaths(text)).toBe(text)
+    expect(redactLocalPaths('~~/Users/ada/a.md~~ ~~-I/Users/ada/inc~~ ~~/notes/b.md~')).toBe(
+      '~~a.md~~ ~~-Iinc~~ ~b.md~'
+    )
+    expect(redactLocalPaths('~:/home/ada/a.md ~$HOME/b.md ~$USER/c.md')).toBe('a.md b.md c.md')
+  })
+
   it('still reduces a home path that non-ASCII text touches', () => {
     expect(redactLocalPaths('파일은 ~/notes/plan.md에 있습니다')).toBe('파일은 plan.md에 있습니다')
     expect(redactLocalPaths('경로는~/notes/plan.md')).toBe('경로는plan.md')
