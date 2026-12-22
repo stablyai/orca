@@ -1,7 +1,10 @@
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionWorkScope } from '../../../shared/agent-session/view/structured-agent-session-main-agent-working'
-import { isStructuredAgentSessionMainAgentWorking } from '../../../shared/agent-session/view/structured-agent-session-main-agent-working'
-import { activeStructuredAgentSessionTurnId } from '../../../shared/agent-session/view/structured-agent-session-live-turn'
+import {
+  isStructuredAgentSessionCommandOnlyWork,
+  isStructuredAgentSessionMainAgentWorking
+} from '../../../shared/agent-session/view/structured-agent-session-main-agent-working'
+import { activeStructuredAgentSessionTurn } from '../../../shared/agent-session/view/structured-agent-session-live-turn'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   isStructuredAgentSessionToolAction,
@@ -23,6 +26,7 @@ import {
 } from './journal-sql-status-requests'
 import { readJournalSqlOpenAsyncQuestion } from './journal-sql-status-async-questions'
 import { structuredAgentSessionAwaitedPrompt } from '../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
+import { agentSessionCurrentContextBody } from '../../../shared/agent-session/conversation-context/agent-session-context-clear'
 
 export type { JournalStatusState } from './journal-status-state'
 import type { JournalStatusState } from './journal-status-state'
@@ -53,7 +57,7 @@ export function readJournalSqlStatusState(
   const boundary = selects({ kind: 'boundary' })[Symbol.iterator]().next().value
   const currentBoundary =
     boundary && (!floor || boundary.item.sequence > floor) ? boundary : undefined
-  const active = activeStructuredAgentSessionTurnId(
+  const activeTurn = activeStructuredAgentSessionTurn(
     currentBoundary ? [currentBoundary.item] : [],
     scope && ((item) => scope.isCurrentItem(item.itemId))
   )
@@ -61,7 +65,7 @@ export function readJournalSqlStatusState(
     .statusInputs()
     .filter((send) => !floor || (send.acceptedSequence ?? 0) > floor)
   const owesWork = isStructuredAgentSessionMainAgentWorking(
-    active,
+    activeTurn?.turnId ?? null,
     submissions,
     currentFence,
     scope
@@ -114,6 +118,15 @@ export function readJournalSqlStatusState(
     turnOutcome === 'failure' ? readJournalSqlTurnFailure(state, floor, request) : undefined
   const openAsyncQuestion = readJournalSqlOpenAsyncQuestion(state, floor)
   const awaited = status === 'attention' ? structuredAgentSessionAwaitedPrompt(actionable) : {}
+  const commandOnly =
+    status === 'working' &&
+    isStructuredAgentSessionCommandOnlyWork(
+      activeTurn,
+      submissions,
+      agentSessionCurrentContextBody(state.displayed, floor),
+      currentFence,
+      scope
+    )
   return {
     latestRequest: requests.latestRequest,
     ...(turnFailure ? { turnFailure } : {}),
@@ -122,7 +135,11 @@ export function readJournalSqlStatusState(
     pendingPromptIds: status === 'attention' ? actionable.map((item) => item.itemId) : [],
     summary: {
       status,
+      ...(commandOnly ? { commandOnly: true as const } : {}),
       latestPrompt: requests.latestPrompt,
+      ...(requests.botLatestRequest !== undefined
+        ? { botLatestRequest: requests.botLatestRequest }
+        : {}),
       ...(toolName ? { toolName } : {}),
       ...(toolInput ? { toolInput } : {}),
       ...(requests.lastAssistantMessage

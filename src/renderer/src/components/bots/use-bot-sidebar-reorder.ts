@@ -12,7 +12,8 @@ import {
   type BotWindowClaim
 } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { useCallback, useMemo, useState } from 'react'
+import { startTransition, useCallback, useMemo, useRef, useState } from 'react'
+import { settleAllOrThrowFirst } from '../../../../shared/concurrency/map-with-concurrency'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
@@ -23,28 +24,64 @@ import {
 import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
+import {
+  isSharedBotHost,
+  setSharedBotSidebarOrder
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  captureBotSortSwitchGuard,
+  switchBotSortToManualAfterDrop,
+  type BotSortSwitchGuard
+} from './bot-manual-sort-switch'
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+
+type Batch = { writes: Promise<unknown>[]; ranks: Map<string, number> }
+
+async function previewBotOrder(
+  pending: Batch,
+  sortGuard: BotSortSwitchGuard,
+  showOrder: (ids: readonly string[]) => void
+): Promise<void> {
+  try {
+    if (sortGuard.shouldSwitch()) {
+      showOrder([...pending.ranks].sort((a, b) => a[1] - b[1]).map(([key]) => key))
+    }
+    await settleAllOrThrowFirst(pending.writes)
+    if (sortGuard.shouldSwitch()) {
+      switchBotSortToManualAfterDrop()
+    }
+  } catch (error) {
+    toast.error(botErrorMessage(error))
+  } finally {
+    sortGuard.release()
+  }
+}
 
 export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
   listRef: React.RefObject<HTMLDivElement | null>,
   canReorder: boolean,
-  folderDrag?: FolderDrag
+  manual: boolean,
+  showOrder: (ids: readonly string[]) => void,
+  groupedDrag?: FolderDrag
 ) {
   const botIdsByBucket = useMemo(
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
     [entries]
   )
-  const folders = folderDrag?.layout.folders
+  const folders = groupedDrag?.layout.folders
+  const folderDrag = canReorder ? groupedDrag : undefined
   const dragItemById = useMemo(() => {
     const items = new Map<string, ProjectGroupHeaderDragItem>(
-      // An entry never placed takes no order, so the first drop writes one for every entry.
+      // Outside Manual, emit every entry on a real move so switching to Manual stays in sync even if old slots match.
       entries.map((entry) => [
         entry.id,
         {
           parentGroupId: null,
-          tabOrder: (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1
+          tabOrder: manual
+            ? ((entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1)
+            : -1
         }
       ])
     )
@@ -52,27 +89,61 @@ export function useBotSidebarReorder(
       items.set(`folder:${folder.id}`, { parentGroupId: null, tabOrder: -1 })
     }
     return items
-  }, [entries, folders])
+  }, [entries, folders, manual])
+  const draggedIdRef = useRef<string | null>(null)
+  const pendingWritesRef = useRef<Batch | null>(null)
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
+      const draggedId = draggedIdRef.current
+      if (draggedId) {
+        const dragged = entries.find((candidate) => candidate.id === draggedId)
+        if (!dragged) {
+          return
+        }
+        const draggedOwner = dragged.kind === 'bot' ? dragged.bot : dragged.group
+        const draggedShared = dragged.kind === 'bot' && isSharedBotHost(dragged.bot.hostId)
+        if (!draggedShared && readBotHostState(draggedOwner.hostId) !== 'live') {
+          return
+        }
+      }
       const entry = entries.find((candidate) => candidate.id === id)
-      // A disconnected server's rows keep their place; a first drop doesn't write to them.
-      if (
-        !entry ||
-        readBotHostState((entry.kind === 'bot' ? entry.bot : entry.group).hostId) !== 'live'
-      ) {
+      if (!entry) {
         return
       }
-      const saved =
-        entry.kind === 'group'
+      const owner = entry.kind === 'bot' ? entry.bot : entry.group
+      const isShared = entry.kind === 'bot' && isSharedBotHost(entry.bot.hostId)
+      // A disconnected server's rows keep their place; a first drop doesn't write to them.
+      if (!isShared && readBotHostState(owner.hostId) !== 'live') {
+        return
+      }
+      if (!pendingWritesRef.current) {
+        const pending: Batch = {
+          writes: [],
+          ranks: new Map(entries.map((entry, i) => [entry.id, i]))
+        }
+        pendingWritesRef.current = pending
+        const sortGuard = captureBotSortSwitchGuard()
+        queueMicrotask(() => {
+          pendingWritesRef.current = null
+          startTransition(() => previewBotOrder(pending, sortGuard, showOrder))
+        })
+      }
+      const { writes, ranks } = pendingWritesRef.current
+      ranks.set(id, sidebarOrder)
+      if (owner.sidebarOrder === sidebarOrder) {
+        return
+      }
+      const saved = isShared
+        ? setSharedBotSidebarOrder(entry.bot.hostId, sidebarOrder)
+        : entry.kind === 'group'
           ? callBotRpc(entry.group, 'bots.groups.reorder', {
               groupId: entry.group.id,
               sidebarOrder
             })
           : updateBot(entry.bot, { sidebarOrder })
-      saved.catch((error: unknown) => toast.error(botErrorMessage(error)))
+      writes.push(saved)
     },
-    [entries]
+    [entries, showOrder]
   )
   function outside(event: PointerEvent, id: string) {
     return dropOutsideWindow(event, (target, dropPoint) => {
@@ -104,7 +175,14 @@ export function useBotSidebarReorder(
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
-    onCommitProjectGroupTabOrder: canReorder && !folderDrag ? commitOrder : () => {},
+    onCommitProjectGroupTabOrder:
+      canReorder && !folderDrag
+        ? (updates) => {
+            for (const { groupId, tabOrder } of updates) {
+              commitOrder(groupId, tabOrder)
+            }
+          }
+        : () => {},
     onWindowDrop:
       folderDrag || window.api?.ownership?.dropTarget
         ? (event, id) => {
@@ -124,7 +202,8 @@ export function useBotSidebarReorder(
                   listRef.current,
                   { ...folderDrag, clearSelection: batch.clearSelection },
                   keys,
-                  canReorder
+                  canReorder,
+                  manual
                 )
               }
               return true
@@ -147,13 +226,16 @@ export function useBotSidebarReorder(
       : [id]
     const session = drag.onHandlePointerDown(event, id, keys.length, listRef.current)
     if (session) {
+      draggedIdRef.current = id
       setBatch({ keys, clearSelection: folderDrag?.clearSelection })
     }
   }
   return {
     state: drag.state,
+    isDragArmed: () => drag.sessionRef.current !== null,
     draggedKeys: batch.keys,
     onHandlePointerDown,
-    offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined
+    offsets: canReorder && !folderDrag ? drag.state.previewOffsetsById : undefined,
+    dropIndicatorY: canReorder ? drag.state.dropIndicatorY : null
   }
 }

@@ -23,6 +23,7 @@ import {
   type BotsCloudClient
 } from '../../../connector-cloud/bots-cloud-client'
 import { botSlackApps } from '../../../../shared/bot-types'
+import type { ConnectorCloud } from '../../../connector-cloud/connector-cloud'
 import { connectorSessionMatches } from '../../../connector-cloud/connector-transport'
 import { UNREADABLE_ANSWER } from '../../../connector-cloud/connector-cloud-request'
 import { CONNECT_ACCOUNT_CHANGED } from '../../../../shared/connectors/connector-cloud-contract'
@@ -35,7 +36,17 @@ export function withHostCloudClient<T>(
   run: (client: BotsCloudClient) => Promise<BotSlackResult<T>>
 ): Promise<BotSlackResult<T>> {
   context.runtime.bots.assertEnabled()
-  return withBotsCloudClient(context.runtime.getConnectorCloud(), run)
+  const cloud = context.runtime.getConnectorCloud()
+  // Every window and phone hears of a change made through this host's cloud, not only who asked.
+  const telling: Pick<ConnectorCloud, 'call'> | null = cloud && {
+    call: (path, body, schema, options) => {
+      const answer = cloud.call(path, body, schema, options)
+      return options?.method === 'GET'
+        ? answer
+        : answer.finally(() => context.runtime.notifyConnectorStatusChanged())
+    }
+  }
+  return withBotsCloudClient(telling, run)
 }
 
 async function setUpSlackApp(
