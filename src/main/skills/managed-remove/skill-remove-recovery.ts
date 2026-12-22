@@ -1,5 +1,5 @@
-import { lstat, readlink, rm } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { lstat, rm } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
   nativeSkillPathSemantics,
@@ -10,6 +10,7 @@ import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bound
 import type { SkillPlacementResult } from '../../../shared/skills/installation/skill-install-contract'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
+import { linkNamesPath } from '../provider-placement/skill-removable-placement'
 import {
   skillInstallStateKey,
   writeSkillInstallReceipt,
@@ -127,12 +128,7 @@ async function movedBackupMatches(
     if (filesystem.aliasTargets) {
       return filesystem.aliasTargets(move.expectedAliasTarget, move.backupPath)
     }
-    const target = await readlink(move.backupPath).catch(() => null)
-    return Boolean(
-      target &&
-      normalizedPath(resolve(dirname(move.backupPath), target)) ===
-        normalizedPath(move.expectedAliasTarget)
-    )
+    return linkNamesPath(move.backupPath, move.expectedAliasTarget)
   }
   if (!move.expectedDigest) {
     return false

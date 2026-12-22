@@ -620,7 +620,6 @@
 2 src/main/ipc/ssh/ssh-host-server-on-connect-wiring.ts
 2 src/main/ipc/ssh/ssh-target-crud-handlers.ts
 1 src/main/ipc/ssh/ssh.ts
-1 src/main/ipc/workspace-cleanup/workspace-cleanup-worktree-listing.ts
 1 src/main/ipc/worktrees.ts
 2 src/main/ipc/worktrees/create/register-worktree-create-handlers.ts
 1 src/main/ipc/worktrees/listing/detected-provider-listing.ts

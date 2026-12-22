@@ -106,6 +106,7 @@ export type PersistedAgentHookEventPayload = Omit<
   EnrichedAgentHookEventPayload,
   | 'authorityRestartId'
   | 'statusAdmissionSession'
+  | 'continuesOwnerSession'
   | 'launchToken'
   | 'hostTurnRevision'
   | 'promptInteractionKey'
