@@ -15,22 +15,12 @@ export function steadyEntries(
  * While someone is reading down the list, rows a slow source or a re-read brings in above wait until
  * they are back at the top; what changed or loaded below shows at once.
  */
-export function useSteadyEntries(
-  entries: TaskListEntry[],
-  list: { id: string; scrolled: boolean }
-): TaskListEntry[] {
-  const { id, scrolled } = list
-  const [held, setHeld] = useState({ id, scrolled, source: entries, entries })
-  if (held.source === entries && held.id === id && held.scrolled === scrolled) {
+export function useSteadyEntries(entries: TaskListEntry[], scrolled: boolean): TaskListEntry[] {
+  const [held, setHeld] = useState({ scrolled, source: entries, entries })
+  if (held.source === entries && held.scrolled === scrolled) {
     return held.entries
   }
-  const steady = scrolled && held.id === id && held.entries.length > 0
-  const current = {
-    id,
-    scrolled,
-    source: entries,
-    entries: steady ? steadyEntries(held.entries, entries) : entries
-  }
-  setHeld(current)
-  return current.entries
+  const steady = scrolled ? steadyEntries(held.entries, entries) : entries
+  setHeld({ scrolled, source: entries, entries: steady })
+  return steady
 }

@@ -43,7 +43,36 @@ function Heading({ title, count, first }: { title: string; count?: number; first
 }
 
 /** A tab's tasks from every source: For you in its sections, Issues and Pull requests as one list. */
-export function MobileTasksList({
+export function MobileTasksList(props: {
+  model: ConnectionPresentationModel
+  bottomBarHeight: number
+}) {
+  const { model, bottomBarHeight } = props
+  const listState = renderMobileTasksListState(
+    model,
+    model.displayedEntries.length,
+    bottomBarHeight
+  )
+  if (listState) {
+    return listState
+  }
+  // Another tab, search or filter is another list, which starts at its top.
+  const listId = [
+    model.tasksView,
+    model.taskState,
+    model.taskSort,
+    model.searchText,
+    model.shownSources.join(),
+    [...model.effectiveRepoIds].join(),
+    [...model.selectedLinearTeamIds].join(),
+    model.selectedLinearWorkspaceId,
+    model.jiraConnection.selection,
+    model.selectedGitLabTodoRepoId
+  ].join('\n')
+  return <TaskRows key={listId} {...props} />
+}
+
+function TaskRows({
   model,
   bottomBarHeight
 }: {
@@ -70,20 +99,8 @@ export function MobileTasksList({
     taskUiReady,
     workspaceFor
   } = model
-  const { tasksView } = model
-  const [scrolledView, setScrolledView] = useState<string | null>(null)
-  const displayedEntries = useSteadyEntries(model.displayedEntries, {
-    // A new filter is a new list, wherever it was scrolled to.
-    id: [
-      tasksView,
-      model.taskState,
-      model.taskSort,
-      model.searchText,
-      model.shownSources.join(),
-      [...model.effectiveRepoIds].join()
-    ].join('\n'),
-    scrolled: scrolledView === tasksView
-  })
+  const [scrolled, setScrolled] = useState(false)
+  const displayedEntries = useSteadyEntries(model.displayedEntries, scrolled)
   const openItem = useCallback(
     (item: TaskItem) => {
       if (item.provider === 'gitlabTodo') {
@@ -95,20 +112,13 @@ export function MobileTasksList({
     },
     [setActionItem, taskUiReady]
   )
-  const listState = renderMobileTasksListState(model, displayedEntries.length, bottomBarHeight)
-  if (listState) {
-    return listState
-  }
   const canLoadMore =
     listsGitHub &&
     githubCanShowPagination &&
     (githubPages.length < githubTotalPages || githubCanLoadUncountedNextPage)
   return (
     <FlatList
-      key={tasksView}
-      onScroll={({ nativeEvent }) =>
-        setScrolledView(nativeEvent.contentOffset.y > AT_TOP ? tasksView : null)
-      }
+      onScroll={({ nativeEvent }) => setScrolled(nativeEvent.contentOffset.y > AT_TOP)}
       scrollEventThrottle={100}
       data={displayedEntries}
       extraData={[colorScheme, workspaceFor]}
