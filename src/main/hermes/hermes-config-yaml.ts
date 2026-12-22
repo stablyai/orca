@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { parse } from 'yaml'
+import { parse, YAMLParseError } from 'yaml'
 
 import { ORCA_STRUCTURED_SESSION_ENV } from '../../shared/agent-launch/environment/structured-session-marker'
 import {
@@ -70,9 +70,14 @@ export function parseHermesConfig(content: string | null): ConfigParseResult {
     }
     return { ok: true, config: { ...parsed } }
   } catch (error) {
+    // Several documents or too many aliases are valid YAML that Hermes config does not allow.
+    const isSyntax =
+      error instanceof YAMLParseError &&
+      error.code !== 'MULTIPLE_DOCS' &&
+      error.code !== 'RESOURCE_EXHAUSTION'
     return {
       ok: false,
-      failureKind: 'parse',
+      failureKind: isSyntax ? 'parse' : 'read',
       detail: error instanceof Error ? error.message : String(error)
     }
   }
