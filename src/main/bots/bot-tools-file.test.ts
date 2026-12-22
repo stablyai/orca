@@ -7,6 +7,7 @@ import { botToolDraftInput, draftFromServer } from '../../shared/bots/bot-tool-d
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
+  botToolCredentialMetadata,
   botToolCredentialsPath,
   commitBotToolOAuth,
   newBotToolCredentialId,
@@ -278,6 +279,8 @@ describe('saving a tool', () => {
       ])
       const [server] = await readBotToolServers(folder)
       const id = server && 'credential' in server ? server.credential! : ''
+      const before = botToolCredentialMetadata(folder, id)
+      expect(before.credentialRevision).toMatch(/.+/)
       chmodSync(join(folder, '.orca'), 0o500)
       try {
         await expect(
@@ -292,6 +295,7 @@ describe('saving a tool', () => {
         url: 'https://old.test/mcp',
         headers: { authorization: 'old' }
       })
+      expect(botToolCredentialMetadata(folder, id)).toEqual(before)
     }
   )
 

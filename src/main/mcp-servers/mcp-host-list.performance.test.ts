@@ -148,12 +148,12 @@ it('opens each credential once per tools check', async () => {
   expect(await opensFor(100, check)).toBe(100)
 })
 
-// One read for every old value kept for a rollback, and the store's own write.
+// One read for the store's write, which also captures rollback envelopes.
 it('opens each credential a fixed number of times per write that replaces every saved value', async () => {
   const replaceAll = (count: number) => (folder: string) =>
     writeBotToolServers(folder, withHeaders(count, 'rotated'))
-  expect(await opensFor(10, replaceAll(10))).toBe(20)
-  expect(await opensFor(100, replaceAll(100))).toBe(200)
+  expect(await opensFor(10, replaceAll(10))).toBe(10)
+  expect(await opensFor(100, replaceAll(100))).toBe(100)
 })
 
 // Guards PR #62033: toggling agent-file consent writes top-level metadata only and must open zero credentials.

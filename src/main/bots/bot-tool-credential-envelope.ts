@@ -1,5 +1,6 @@
 // One sealed entry of a bot's tool credentials: the whole entry, bound to the bot folder and id it
 // belongs to, so editing the credentials file can't re-point a value or move it to another tool or bot.
+import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -7,11 +8,15 @@ import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
 
 const ENVELOPE_PATTERN = /^(?:sealed|plain):[A-Za-z0-9+/=]*$/
-const Headers = lazyZodSchema(() => z.record(z.string(), z.string()))
-export const Entry = lazyZodSchema(() =>
-  z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('headers'), url: z.string(), headers: Headers }),
-    z.object({ kind: z.literal('source'), url: z.string(), source: z.string(), headers: Headers }),
+export const Entry = lazyZodSchema(() => {
+  const saved = {
+    url: z.string(),
+    headers: z.record(z.string(), z.string()),
+    revision: z.string().min(1).optional()
+  }
+  return z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('headers'), ...saved }),
+    z.object({ kind: z.literal('source'), ...saved, source: z.string() }),
     z.object({
       kind: z.literal('oauth'),
       url: z.string(),
@@ -21,7 +26,7 @@ export const Entry = lazyZodSchema(() =>
       record: z.unknown()
     })
   ])
-)
+})
 export type Entry = z.infer<typeof Entry>
 /** What one envelope seals: the whole entry with the folder and id it belongs to. */
 const SealedEntry = lazyZodSchema(() =>
@@ -47,6 +52,96 @@ export type StoredFile = {
   unparsedEnvelopes: Record<string, unknown>
   /** Older-layout payload, never opened and kept untouched on disk. */
   olderLayout: OlderCredentialsLayout | null
+}
+
+/** Where the headers come from: saved values, or a source Orca fills per request (a hub's key). */
+export type BotToolCredential = {
+  url: string
+  headers: Record<string, string>
+  source?: string
+}
+
+export function fingerprintsOf(
+  stored: Stored,
+  ids: ReadonlySet<string>
+): () => Map<string, unknown> {
+  // Let go of once the answer is made, so no opened entry outlives it.
+  let sealed: Stored | undefined = stored
+  let fingerprints: Map<string, unknown> | undefined
+  return () => {
+    if (!fingerprints) {
+      const store = sealed!
+      fingerprints = new Map(
+        [...ids].sort().map((id) => {
+          const slot = store[id]
+          const entry = slot?.entry
+          return [
+            id,
+            entry?.kind === 'oauth'
+              ? [entry.kind, entry.url, entry.grant]
+              : (slot?.envelope ?? null)
+          ]
+        })
+      )
+      sealed = undefined
+    }
+    return fingerprints
+  }
+}
+
+function savedEntry(credential: BotToolCredential, previous: Entry | null): Entry {
+  const { url, source } = credential
+  const headers = { ...credential.headers }
+  const unchanged =
+    previous &&
+    previous.kind !== 'oauth' &&
+    previous.url === url &&
+    (source
+      ? previous.kind === 'source' && previous.source === source
+      : previous.kind === 'headers') &&
+    Object.keys(previous.headers).length === Object.keys(headers).length &&
+    Object.entries(headers).every(
+      ([key, value]) => Object.hasOwn(previous.headers, key) && previous.headers[key] === value
+    )
+  const revision =
+    unchanged && previous.revision ? previous.revision : randomBytes(16).toString('base64url')
+  return source
+    ? { kind: 'source', url, source, headers, revision }
+    : { kind: 'headers', url, headers, revision }
+}
+
+export function replaceHeaderEntries(
+  folder: string,
+  file: StoredFile,
+  added: ReadonlyMap<string, BotToolCredential>
+) {
+  const replacements = new Map<string, { before: Slot | undefined; after: string }>()
+  for (const [id, credential] of added) {
+    const before = Object.hasOwn(file.stored, id) ? file.stored[id] : undefined
+    const next = savedEntry(credential, before?.entry ?? null)
+    const after = sealEntry(folder, id, next)
+    replacements.set(id, { before, after: after.envelope })
+    file.stored[id] = after
+  }
+  return (current: StoredFile) => {
+    const ended: string[] = []
+    for (const [id, { before, after }] of replacements) {
+      // A different Orca may already have replaced our write.
+      if (current.stored[id]?.envelope !== after) {
+        continue
+      }
+      if (before) {
+        current.stored[id] = before
+      } else {
+        delete current.stored[id]
+        ended.push(id)
+      }
+      if (Object.hasOwn(file.unparsedEnvelopes, id)) {
+        current.unparsedEnvelopes[id] = file.unparsedEnvelopes[id]
+      }
+    }
+    return ended
+  }
 }
 
 const canSeal = (): boolean => hasSecretStore() && getSecretStore().isEncryptionAvailable()
