@@ -79,6 +79,41 @@ describe('Copilot CLI AI credits usage provider (#47203)', () => {
     ])
   })
 
+  it('reads config.json and copilot-user-cache.json saved with a UTF-8 BOM (#77053)', async () => {
+    const dir = makeTempDir()
+    const bom = String.fromCharCode(0xfeff)
+    const configPath = join(dir, 'config.json')
+    writeFileSync(
+      configPath,
+      bom + JSON.stringify({ lastLoggedInUser: { host: 'https://github.com', login: 'BomUser' } })
+    )
+    expect(await readCopilotCliLogin(configPath)).toEqual({ login: 'BomUser', host: 'github.com' })
+
+    const cachePath = join(dir, 'copilot-user-cache.json')
+    writeFileSync(
+      cachePath,
+      bom +
+        JSON.stringify({
+          copilotUserCache: {
+            bom: {
+              retrievedAt: '2026-12-03T12:00:00.000Z',
+              response: {
+                login: 'bomuser',
+                copilot_plan: 'individual',
+                quota_reset_date_utc: '2027-01-01T00:00:00.000Z',
+                quota_snapshots: { premium_interactions: { percent_remaining: 42 } }
+              }
+            }
+          }
+        })
+    )
+    const cached = await readCopilotCliUserCache('BomUser', {
+      cachePaths: [cachePath],
+      nowMs: Date.parse('2026-12-03T15:00:00.000Z')
+    })
+    expect(cached?.response.quota_snapshots?.premium_interactions?.percent_remaining).toBe(42)
+  })
+
   it('filters copilot-user-cache.json strictly by login, host, freshness, and billing reset', async () => {
     const dir = makeTempDir()
     const cachePath = join(dir, 'copilot-user-cache.json')
