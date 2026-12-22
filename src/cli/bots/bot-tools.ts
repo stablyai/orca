@@ -1,7 +1,13 @@
 // `orca bot tools`: a bot's own tools (MCP servers) beside the ones it gets from its owner's agent.
 import { createInterface } from 'node:readline'
 import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
-import type { BotOwnTool, BotToolProblem, BotTools } from '../../shared/bot-tools'
+import type {
+  BotOwnTool,
+  BotToolContext,
+  BotToolDetails,
+  BotToolProblem,
+  BotTools
+} from '../../shared/bot-tools'
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
 import {
   botToolSignInFailureWords,
@@ -21,6 +27,8 @@ import { callerChat } from '../automations/automation-caller-chat'
 import { type AuthInterruptSource, processInterrupts } from '../accounts/auth-interrupts'
 import { callBots, findBot } from './bot'
 import { assertHostCapability, driveHostSignInAs } from '../accounts/host-sign-in-driver'
+import { readTextOrFileFlag } from '../arguments/command-body-input'
+import { applyBotToolConfigEdit, parseBotToolConfigEdit } from './bot-tool-config-edit'
 
 const INHERITED_CONFIG_AGENTS: ReadonlySet<string> = new Set([
   'claude',
@@ -240,6 +248,25 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
         ? `Added ${tool.name}. If it needs a sign-in: \`orca bot tools connect ${tool.name}\`.`
         : `Added ${tool.name}.`
     )
+  },
+  'bot tools update': async ({ flags, client, cwd, json }) => {
+    const name = getRequiredStringFlag(flags, 'name')
+    const edit = parseBotToolConfigEdit(
+      (await readTextOrFileFlag(flags, cwd, 'config', true)) ?? ''
+    )
+    const bot = await target({ flags, client })
+    const [{ result: details }, { result: context }] = await Promise.all([
+      callBots<BotToolDetails>(client, 'bots.tools.details', { ...bot, name }),
+      callBots<BotToolContext>(client, 'bots.tools.context', bot)
+    ])
+    const updated = await callBots<{ tool: BotOwnTool }>(client, 'bots.tools.update', {
+      ...bot,
+      name,
+      version: details.version,
+      config: applyBotToolConfigEdit(details.server, edit, context.platform)
+    })
+    const result = { ...updated, result: { name: updated.result.tool.name } }
+    printResult(result, json, ({ name }) => `Updated ${name}.`)
   },
   'bot tools rm': async ({ flags, client, json }) => {
     const result = await callBots<{ removed: string }>(client, 'bots.tools.remove', {

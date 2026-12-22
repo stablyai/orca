@@ -9,13 +9,15 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { botToolAppsOf } from '../../shared/bots/bot-connector-entries'
 import { botToolDraftInput, draftFromServer } from '../../shared/bots/bot-tool-draft'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import * as atomicFilePublication from '../filesystem/atomic-file-publication'
 import {
   botToolCredentialsPath,
+  changeBotToolCredentials,
   commitBotToolOAuth,
   newBotToolCredentialId,
   readBotToolCredential,
@@ -312,6 +314,50 @@ describe('saving a tool', () => {
     await expect(
       changeBotToolServers(folder, () => [{ ...tool, headers: { authorization: 'three' } }], before)
     ).rejects.toThrow('Tools changed')
+  })
+
+  it('refuses to overwrite a credential changed after the editor version check', async () => {
+    const folder = tempDir('bot-tools-file-')
+    await writeBotToolServers(folder, [{ ...notion, headers: { authorization: 'one' } }])
+    const [server] = await readBotToolServers(folder)
+    const id = server && 'credential' in server ? server.credential! : ''
+    const { version } = await readBotToolsSnapshot(folder)
+    const second = { url: notion.url, headers: { authorization: 'second', 'X-New': 'kept' } }
+
+    await expect(
+      changeBotToolServers(
+        folder,
+        () => {
+          // Another runtime publishes after this edit resolved its values but before it writes.
+          changeBotToolCredentials(folder, new Map([[id, second]]))
+          return [{ ...notion, headers: { authorization: 'stale' } }]
+        },
+        version
+      )
+    ).rejects.toThrow('The bot’s tool credentials changed in another Orca. Try again.')
+    expect(readBotToolCredential(folder, id)).toEqual(second)
+  })
+
+  it('does not roll back over a credential saved after the failed edit published', async () => {
+    const folder = tempDir('bot-tools-file-')
+    await writeBotToolServers(folder, [{ ...notion, headers: { authorization: 'old' } }])
+    const [server] = await readBotToolServers(folder)
+    const id = server && 'credential' in server ? server.credential! : ''
+    const second = { url: notion.url, headers: { authorization: 'second', 'X-New': 'kept' } }
+    const publish = vi
+      .spyOn(atomicFilePublication, 'writeFileAtomicallyIfUnchanged')
+      .mockImplementationOnce(() => {
+        changeBotToolCredentials(folder, new Map([[id, second]]))
+        return false
+      })
+    try {
+      await expect(
+        changeBotToolServers(folder, () => [{ ...notion, headers: { authorization: 'stale' } }])
+      ).rejects.toThrow()
+    } finally {
+      publish.mockRestore()
+    }
+    expect(readBotToolCredential(folder, id)).toEqual(second)
   })
 
   // Windows ignores folder modes, and the atomic writer retries permission errors there.
