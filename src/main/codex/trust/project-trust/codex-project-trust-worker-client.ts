@@ -46,12 +46,7 @@ function getQueue(): NonNullable<typeof queue> {
 }
 
 function toError(failure: CodexProjectTrustWorkerFailure): Error {
-  const error: Error & { code?: string } = new Error(failure.message)
-  error.name = failure.name
-  if (failure.code) {
-    error.code = failure.code
-  }
-  return error
+  return Object.assign(new Error(failure.message), failure)
 }
 
 async function request(

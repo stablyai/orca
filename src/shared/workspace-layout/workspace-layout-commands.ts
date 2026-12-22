@@ -140,7 +140,7 @@ function applyCommand(
     case 'closeEmptyGroup':
       return closeEmptyGroup(model, command)
     case 'setGroupRatios':
-      return setGroupRatios(model, command)
+      return setGroupRatios(model, command, context.visibility)
     case 'setPaneRatios':
       return setPaneRatios(model, command)
     case 'movePane':
@@ -158,7 +158,7 @@ function applyCommand(
     case 'releasePaneTerminal':
       return releasePaneTerminal(model, command)
     case 'setTabProps':
-      return setTabProps(model, command)
+      return setTabProps(model, command, context)
     case 'setChatPane':
       return setChatPane(model, command)
     case 'openEditorTab':

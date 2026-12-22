@@ -1,3 +1,4 @@
+import type { PiExtensionPolicy } from '../../../pi/rpc/launch/pi-chat-roster'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
@@ -6,6 +7,7 @@ import type { StructuredAgentInstructionsPolicy } from '../../../native-chat/age
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { StructuredAgentSessionTransportOverrides } from './structured-agent-session-transport-overrides'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { CodexPreparedLaunchAccount } from '../../../codex/structured/launch/codex-structured-launch-account'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAttentionMobileDelivery } from '../lifecycle/structured-agent-session-mobile-attention'
 import type {
@@ -39,6 +41,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Key id this host's claims are minted under. */
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  createWorkspacePathResolver?: () => (workspaceId: string) => Promise<string | null>
   resolveCodexCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string
@@ -60,8 +63,10 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   }
   /** This host's opt-in to Claude's Artifact tool in Claude chats, read at each Claude process start. */
   nativeChatClaudeArtifactTool?: () => boolean
-  /** Whether Pi chats refresh Orca's managed extensions in their agent dir. */
-  piManagedExtensionsEnabled?: () => boolean
+  /** This host's opt-in to background compaction while an agent works where supported. */
+  nativeChatBackgroundCompaction?: () => boolean
+  /** How this host delivers Pi Chat subagent status. */
+  piExtensionPolicy?: () => PiExtensionPolicy
   /** This host's preference for agents' suggested next prompts, read when a chat starts one. */
   nativeChatPromptSuggestions?: () => boolean
   /** This host's opt-in to Codex chats sharing capped app-servers, read when a chat starts one. */
@@ -75,6 +80,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveClaudeAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
   assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
   usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
+  isWorkspaceGone?: StructuredAgentSessionHostDeps['isWorkspaceGone']
   idleSweep?: StructuredAgentSessionHostDeps['idleSweep']
   idleCompaction?: StructuredAgentSessionHostDeps['idleCompaction']
   /** What a chat saved before its agent had modes ran with; fills that chat's mode once. */
@@ -135,6 +141,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   turnContext?: StructuredAgentSessionHostDeps['turnContext']
   /** See `StructuredAgentSessionHostDeps.hasOpenDispatch`. */
   hasOpenDispatch?: StructuredAgentSessionHostDeps['hasOpenDispatch']
+  /** Whether a chat currently holds an active orchestration worker dispatch (owned or reused). */
+  hasActiveWorkerDispatch?: (sessionId: string) => boolean
   /** See `StructuredAgentSessionHostDeps.autoVersionFallback`. */
   autoVersionFallback?: StructuredAgentSessionHostDeps['autoVersionFallback']
   /** See `StructuredAgentSessionHostDeps.queuedAgentMessageOwed`. */
@@ -176,9 +184,17 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** That account home, prepared for a start of `record` in `launchDirectory`. */
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,
-    launchDirectory: string
-  ) => Promise<AgentSessionAccountHome | null>
+    launchDirectory: string,
+    accountFence?: AgentSessionAccountHome
+  ) => Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null>
 } & Pick<
     StructuredAgentSessionHostDeps,
-    'onRequestFailure' | 'onIdleProviderDeath' | 'onUserClosedProvider' | 'statusSink'
+    | 'onRequestFailure'
+    | 'onIdleProviderDeath'
+    | 'onUserClosedProvider'
+    | 'onProviderSwitched'
+    | 'onContextCleared'
+    | 'resolveDefaultTargetSelection'
+    | 'configuredPermissionMode'
+    | 'statusSink'
   >

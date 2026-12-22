@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import type { BotHomeFilesystem } from './bot-home'
 
-/** Copies no chat was opened with, newest first; each is about 35 KB. */
+/** Copies no chat was opened with, newest first; each is about 11 KB. */
 const KEPT_COPIES = 100
 /** Chats whose opening is remembered, newest first; each is one or two keys. */
 const KEPT_SESSIONS = 1_000

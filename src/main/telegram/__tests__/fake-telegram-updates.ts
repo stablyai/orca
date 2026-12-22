@@ -1,12 +1,87 @@
-// Long-polling getUpdates handler for FakeTelegramServer.
+// Long-polling getUpdates and multipart response helpers for FakeTelegramServer.
 import type { ServerResponse } from 'node:http'
-import type { TelegramUpdate } from '../telegram-api-types'
+import type { TelegramBotFullInfo, TelegramMessage, TelegramUpdate } from '../telegram-api-types'
 import { sendJsonResponse } from './fake-telegram-pairing'
+
+export function parseMultipartFields(
+  rawBody: Buffer,
+  contentType: string
+): Record<string, unknown> {
+  const boundary = /boundary=([^\s;]+)/i.exec(contentType)?.[1]?.replace(/^"|"$/g, '')
+  if (!boundary) {
+    return {}
+  }
+  const out: Record<string, unknown> = {}
+  const sep = Buffer.from(`--${boundary}`)
+  let pos = rawBody.indexOf(sep)
+  while (pos !== -1) {
+    const start = pos + sep.length + 2
+    const next = rawBody.indexOf(sep, start)
+    if (next === -1) {
+      break
+    }
+    const headerEnd = rawBody.indexOf('\r\n\r\n', start)
+    if (headerEnd !== -1 && headerEnd < next) {
+      const headers = rawBody.subarray(start, headerEnd).toString('utf8')
+      const name = /\bname="([^"]+)"/.exec(headers)?.[1]
+      const filename = /\bfilename="([^"]*)"/.exec(headers)?.[1]
+      if (name) {
+        if (filename !== undefined) {
+          out._filename = filename
+        } else {
+          out[name] = rawBody.subarray(headerEnd + 4, next - 2).toString('utf8')
+        }
+      }
+    }
+    pos = next
+  }
+  return out
+}
+
+export function buildFakeSentMessage(
+  method: 'sendMessage' | 'sendPhoto' | 'sendDocument',
+  botInfo: TelegramBotFullInfo,
+  msgId: number,
+  body: Record<string, unknown>
+): TelegramMessage {
+  const chatId = Number(body.chat_id ?? 0)
+  const threadId = body.message_thread_id !== undefined ? Number(body.message_thread_id) : undefined
+  return {
+    message_id: msgId,
+    ...(threadId !== undefined && Number.isFinite(threadId) ? { message_thread_id: threadId } : {}),
+    chat: { id: chatId, type: chatId < 0 ? 'supergroup' : 'private' },
+    from: botInfo,
+    date: Math.floor(Date.now() / 1000),
+    ...(typeof body.text === 'string' ? { text: body.text } : {}),
+    ...(method === 'sendPhoto'
+      ? {
+          photo: [
+            {
+              file_id: `AgAC_fake_${msgId}`,
+              file_unique_id: `AQAD_fake_${msgId}`,
+              width: 640,
+              height: 480
+            }
+          ]
+        }
+      : {}),
+    ...(method === 'sendDocument'
+      ? {
+          document: {
+            file_id: `BQAC_fake_${msgId}`,
+            file_unique_id: `AgAD_fake_${msgId}`,
+            file_name: typeof body._filename === 'string' ? body._filename : 'file'
+          }
+        }
+      : {})
+  }
+}
 
 export type FakeGetUpdatesBot = {
   webhookUrl: string
   queue: TelegramUpdate[]
   waiters: (() => void)[]
+  lastPoll?: { offset: number; at: number }
 }
 
 export async function handleFakeGetUpdates(
@@ -22,6 +97,10 @@ export async function handleFakeGetUpdates(
     })
   }
   const offset = typeof body.offset === 'number' ? body.offset : 0
+  // Like Telegram's own server: the same offset again within 500 ms gets one update.
+  const at = performance.now()
+  const limit = bot.lastPoll?.offset === offset && at < bot.lastPoll.at + 500 ? 1 : 100
+  bot.lastPoll = { offset, at }
   if (offset > 0) {
     bot.queue = bot.queue.filter((u) => u.update_id >= offset)
   }
@@ -45,5 +124,5 @@ export async function handleFakeGetUpdates(
   if (res.writableEnded || res.destroyed) {
     return
   }
-  return sendJsonResponse(res, 200, { ok: true, result: bot.queue.slice(0, 100) })
+  return sendJsonResponse(res, 200, { ok: true, result: bot.queue.slice(0, limit) })
 }

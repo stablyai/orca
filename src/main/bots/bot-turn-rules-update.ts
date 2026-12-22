@@ -5,27 +5,23 @@
 // in the conversation's prompt, which compaction keeps, so each update stands on its own.
 
 import { diffArrays } from 'diff'
+import type { BotAgent } from '../../shared/bot-types'
+import { formatBotRulesText, formatBotRulesUpdate } from '../../shared/bots/bot-rules-update-text'
+import { botConnectedChatApps, type ChatAppSource } from '../../shared/connectors/chat-app-registry'
 import type { StructuredAgentInstructionsReplacedAfterOpen } from '../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { StructuredAgentSessionTurnContextPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
-import { botNameLine } from './bot-preamble'
+import { botRulesBlock, type BotRulesOwner } from './bot-preamble'
 import { type BotRulesCopies, NO_BOT_RULES_COPIES } from './bot-rules-copies'
 
 // Bumped when stored keys stop vouching for contexts; v2: resumed Claude kept its first prompt.
 const KEY_VERSION = 'v2'
 
-/** What an update sends: the launch prompt's name line, then the block. */
-const rulesText = ({ block, name }: { block: string; name: string }): string =>
-  `${botNameLine(name)}\n\n${block}`
-
 const textKey = (text: string): string => fingerprint(`${KEY_VERSION}\n${text}`)
 
 /** The key a session's receipt stores for what an update sends. */
 export const botRulesKey = (rules: { block: string; name: string }): string =>
-  textKey(rulesText(rules))
-
-const COPY =
-  '[Orca rules update: your name and the Tools and Rules below replace the earlier ones in your instructions; nothing else changes.]'
+  textKey(formatBotRulesText(rules))
 
 const CHANGE_COPY =
   '[Orca rules update: only the lines of your name and Tools and Rules that differ from the copy at the start of your instructions follow, under the heading they sit beneath. Make each change to that copy; every line not shown stays as it is there, whatever an earlier update said. Nothing else changes.]'
@@ -39,7 +35,7 @@ function keepBotRulesCopy(
   copies: BotRulesCopies,
   rules: { block: string; name: string }
 ): Promise<void> {
-  return copies.keep(botRulesKey(rules), rulesText(rules)).catch(() => {})
+  return copies.keep(botRulesKey(rules), formatBotRulesText(rules)).catch(() => {})
 }
 
 /** Counts non-blank lines within each `## ` heading section so `Add:` anchors are checked for uniqueness. */
@@ -180,7 +176,7 @@ async function rulesUpdateText(
   copies: BotRulesCopies,
   sessionId: string
 ): Promise<string> {
-  const now = rulesText(rules)
+  const now = formatBotRulesText(rules)
   const nowKey = textKey(now)
   const [, opened] = await Promise.all([
     keepBotRulesCopy(copies, rules),
@@ -192,13 +188,15 @@ async function rulesUpdateText(
     return OPENING_COPY
   }
   const change = opened === null ? null : rulesChange(opened.text, now)
-  return change ? `${CHANGE_COPY}\n\n${change}` : `${COPY}\n\n${now}`
+  return change ? `${CHANGE_COPY}\n\n${change}` : formatBotRulesUpdate(rules)
 }
 
 /** What a launch knows of the block. */
 export type BotLaunchedRules = {
   /** The Tools and Rules this host renders for the session's agent. */
   block: string
+  /** Session provider so dynamic host-setting and per-bot chat app rules refresh on later turns. */
+  agent?: BotAgent
   /** The bot's name the launch prompt states. */
   name: string
   /** Whether the launch gave the agent `block` (a fresh context, or one that rebuilds its prompt). */
@@ -213,6 +211,7 @@ export type BotLaunchedRules = {
 
 export type BotTurnRules = {
   block: string
+  agent?: BotAgent
   /** The bot's name as of the latest turn, or the launch's. */
   name: string
   /** The key the agent holds, as far as Orca knows; null: unknown, so the next turn sends it. */
@@ -224,9 +223,10 @@ export type BotTurnRules = {
 }
 
 export function botLaunchedTurnRules(launch: BotLaunchedRules): BotTurnRules {
-  const { block, name, delivered, recorded, rebuilt, replacedAfterOpen } = launch
+  const { block, agent, name, delivered, recorded, rebuilt, replacedAfterOpen } = launch
   return {
     block,
+    ...(agent ? { agent } : {}),
     name,
     held: delivered ? botRulesKey(launch) : recorded,
     recorded,
@@ -257,6 +257,22 @@ export function botLaunchedInstructions(
     }
   }
   return { key, rebuilt: rules.rebuilt }
+}
+
+/** Refreshes a running chat's rules block and name from live bot and chat-app state. */
+export function resolvedBotTurnRules(
+  orcaRules: BotTurnRules,
+  botId: string,
+  bot: BotRulesOwner | null,
+  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
+): BotTurnRules {
+  const { agent, block, name } = orcaRules
+  const nextChatApps = currentBotChatApps && agent ? currentBotChatApps(botId, agent) : null
+  const nextBlock =
+    agent && (nextChatApps !== null || bot !== null)
+      ? botRulesBlock(agent, bot, nextChatApps ?? (bot ? botConnectedChatApps(bot) : undefined))
+      : block
+  return { ...orcaRules, block: nextBlock, name: bot?.name ?? name }
 }
 
 /** `plan` with the block (or its changed lines) put first when the agent may not hold it, or only its
@@ -294,4 +310,33 @@ export async function withBotRulesUpdate(
       }
     }
   }
+}
+
+/** Orca's Tools and Rules, under the bot's current name and connected chat apps, go first in a turn,
+ *  where they outrank memory. */
+export function botOrcaRulesTurn(
+  currentBot: (botId: string) => BotRulesOwner | null,
+  copies: BotRulesCopies,
+  update: (sessionId: string, fields: { orcaRules: BotTurnRules }) => void,
+  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
+) {
+  return (
+    sessionId: string,
+    entry: { botId: string; orcaRules: BotTurnRules },
+    held: string | null | undefined,
+    plan: StructuredAgentSessionTurnContextPlan | null
+  ): Promise<StructuredAgentSessionTurnContextPlan | null> =>
+    withBotRulesUpdate(
+      resolvedBotTurnRules(
+        entry.orcaRules,
+        entry.botId,
+        currentBot(entry.botId),
+        currentBotChatApps
+      ),
+      held,
+      plan,
+      (orcaRules) => update(sessionId, { orcaRules }),
+      copies,
+      sessionId
+    )
 }

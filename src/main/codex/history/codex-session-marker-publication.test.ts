@@ -45,7 +45,7 @@ let marker: string
 let sessions: string
 const date = ['2026', '01', '02'] as const
 const debt = {
-  version: 4,
+  version: 5,
   coverage: 'full',
   needsFullScan: true,
   scanCursor: ['2025', '12'],

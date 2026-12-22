@@ -20,6 +20,8 @@ import {
   writeOpenCodeInstructionsConfigDir
 } from '../../opencode/opencode-instructions-config-dir'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
@@ -36,6 +38,8 @@ export type AcpInstructionsLaunch = {
   sessionMetaOptional?: true
   /** Runs around every `session/new` and `session/load` in the session's folder; returns what undoes it. */
   aroundSessionOpen?: (cwd: string) => Promise<() => Promise<void>>
+  /** What the agent's saved session kept stricter than this launch asked for, read once it reopens. */
+  reopenNotice?: () => Promise<AgentSessionHostStatusPresentation | null>
   /** Removes what this launch wrote once its child has exited or the launch is abandoned. */
   release?: () => Promise<void>
 }
@@ -61,6 +65,7 @@ export type AcpInstructionsDelivery = {
   /** Every start of the agent gives it the current text, a reopened conversation included;
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean
+  withoutText?: true
   /** See `StructuredAgentDefinition.instructionsReplacedAfterOpen`. */
   replacedAfterOpen?: StructuredAgentInstructionsReplacedAfterOpen
   launch: AcpInstructionsLaunchInput
@@ -69,6 +74,7 @@ export type AcpInstructionsDelivery = {
 }
 
 type AcpInstructionsLaunchInput = (input: {
+  fullAccess?: boolean
   text: string
   /** Writes the text to a file only this host's user can read, and returns its path. */
   file: () => Promise<string>
@@ -133,7 +139,10 @@ export const deliverAntigravityInstructions: AcpInstructionsDelivery = {
  *  replacing them. */
 function inlineConfigInstructions(variable: string): AcpInstructionsLaunchInput {
   return async ({ env, file }) => {
-    const content = withOpenCodeInstructionsFile(env[variable], await file())
+    const content = withOpenCodeInstructionsFile(
+      readEnvironmentVariable(env, variable),
+      await file()
+    )
     return content === null ? null : { env: { [variable]: content } }
   }
 }
@@ -196,13 +205,10 @@ export const deliverCursorInstructions = givenEachStart(async ({ text }) => ({
 // Hermes builds its system prompt from the folder's `.hermes.md` at the first turn and again at
 // each compaction, so the file stays; every launch rewrites it with the current text. Only Hermes
 // reads it, ahead of AGENTS.md.
-export const deliverHermesInstructions: AcpInstructionsDelivery = {
-  ...keptWithSession(async ({ text, cwd }) => {
-    await writeFolderContextFile(cwd, '.hermes.md', 'Hermes', text)
-    return {}
-  }),
-  replacedAfterOpen: 'shared'
-}
+export const deliverHermesInstructions = keptWithSession(async ({ text, cwd }) => {
+  await writeFolderContextFile(cwd, '.hermes.md', 'Hermes', text)
+  return {}
+})
 
 // Kimi builds its system prompt from the folder's AGENTS.md files at `session/new` and keeps it
 // across reopens and compactions. Only Kimi reads `.kimi-code/AGENTS.md`; it stays, because a
@@ -214,23 +220,17 @@ export const deliverKimiInstructions = keptWithSession(async ({ text, cwd }) => 
 
 // Goose takes no system prompt over ACP and rebuilds its own from the folder's `.goosehints` before
 // every model call, so a reopened chat reads what its latest launch wrote (checked live on 1.60.2).
-export const deliverGooseInstructions: AcpInstructionsDelivery = {
-  ...givenEachStart(async ({ text, cwd }) => {
-    await writeFolderContextFile(cwd, '.goosehints', 'Goose', text)
-    return {}
-  }),
-  replacedAfterOpen: 'shared'
-}
+export const deliverGooseInstructions = givenEachStart(async ({ text, cwd }) => {
+  await writeFolderContextFile(cwd, '.goosehints', 'Goose', text)
+  return {}
+})
 
 // Gemini ignores `_meta` and builds its context from the folder's GEMINI.md at every start, a
 // reopen and each compression included, but reads it only in a trusted folder, so the launch trusts it.
-export const deliverGeminiInstructions: AcpInstructionsDelivery = {
-  ...givenEachStart(async ({ text, cwd }) => {
-    await writeFolderContextFile(cwd, 'GEMINI.md', 'Gemini', text)
-    return { env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } }
-  }),
-  replacedAfterOpen: 'shared'
-}
+export const deliverGeminiInstructions = givenEachStart(async ({ text, cwd }) => {
+  await writeFolderContextFile(cwd, 'GEMINI.md', 'Gemini', text)
+  return { env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } }
+})
 
 // Qwen rebuilds its system prompt from the folder's QWEN.md at every start, reopens included
 // (checked live on 0.28.0), so every launch rewrites it with the current text.
@@ -272,27 +272,8 @@ export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, 
   if (dir.includes(',')) {
     return null
   }
-  const inherited = env.COPILOT_CUSTOM_INSTRUCTIONS_DIRS?.trim()
+  const inherited = readEnvironmentVariable(env, 'COPILOT_CUSTOM_INSTRUCTIONS_DIRS')?.trim()
   return { env: { COPILOT_CUSTOM_INSTRUCTIONS_DIRS: inherited ? `${inherited},${dir}` : dir } }
-})
-
-// DSH mounts standing instructions via a per-launch Cordis `--patch` plugin without modifying
-// workspace files; `interpolate: false` keeps `{{...}}` text literal (checked live on 0.2.2-rc.5).
-export const deliverDshInstructions = givenEachStart(async ({ text, emptyFolder }) => {
-  const dir = await emptyFolder()
-  const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
-  try {
-    const pluginPath = join(dir, 'orca-instructions.mjs')
-    const patchPath = join(dir, 'orca-instructions.patch.json')
-    const plugin = `export const inject = ['systemPrompt']\nexport function apply(ctx) {\n  ctx.systemPrompt.section({ name: 'orca-instructions', order: 900, text: ${JSON.stringify(text)}, interpolate: false })\n}\n`
-    const patch = JSON.stringify([{ insert: [{ id: 'orca-instructions', name: pluginPath }] }])
-    await writeFile(pluginPath, plugin, { mode: 0o600 })
-    await writeFile(patchPath, patch, { mode: 0o600 })
-    return { args: ['--patch', patchPath], release }
-  } catch (error: unknown) {
-    await release()
-    throw error
-  }
 })
 
 async function instructionsRoot(dataDirectory: string, sessionId: string): Promise<string> {
@@ -378,17 +359,19 @@ export async function acpLaunchInstructions(
   input: {
     sessionId: string
     text: string | null
+    fullAccess?: boolean
     env: Readonly<Record<string, string>>
     cwd: string
     version?: string | null
   }
 ): Promise<AcpInstructionsLaunch | null> {
-  const { text } = input
-  if (!text) {
+  const text = input.text ?? ''
+  if (!text && !spec.instructions?.withoutText) {
     return null
   }
   const delivered = await spec.instructions?.launch({
     text,
+    fullAccess: input.fullAccess,
     env: input.env,
     cwd: input.cwd,
     file: () => writeAcpInstructionsFile(dataDirectory, input.sessionId, text),

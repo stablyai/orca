@@ -77,6 +77,9 @@ vi.mock('../providers/zcode/zcode-usage-credentials', async (importOriginal) => 
   ...(await importOriginal<typeof ZcodeUsageCredentials>()),
   isZcodeUsageCredentialCurrent: vi.fn(() => true)
 }))
+vi.mock('../providers/mistral-vibe/mistral-vibe-usage-fetcher', () => ({
+  fetchMistralVibeRateLimits: async () => okReading('mistral-vibe', 99)
+}))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: vi.fn()
 }))

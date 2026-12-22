@@ -1,11 +1,15 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
+import { assertTaskFolderGitMembersShareRootFilesystem } from '../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
 /* eslint-disable max-lines */
 
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
+import { releaseForgottenWorktreePaths } from './removal/forgotten-worktree-paths'
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
-import type { BrowserWindow } from 'electron'
-import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
+import {
+  broadcastToFullWindowsOrFallback,
+  type BroadcastableWindow
+} from '../../host/full-window-broadcast-port'
 import { existsSync } from 'node:fs'
 import { rmdir } from 'node:fs/promises'
 import { join as joinPath } from 'node:path'
@@ -21,6 +25,7 @@ import {
   resolveTrustedCompanionSetupSteps
 } from '../../runtime/workspaces/task-folder/companion-setup-script'
 import type { Store } from '../../persistence/loading-store/store'
+import type { WorktreeMetaCreateMutation } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type {
@@ -37,11 +42,9 @@ import type {
   AutomationWorkspaceProvenance,
   CliWorkspaceProvenance,
   GitPushTarget,
-  GitStatusMetadataChangedEvent,
-  Worktree,
-  WorktreeHeadIdentity
+  Worktree
 } from '../../../shared/worktree/types'
-import { getPRForBranch } from '../../github/client/lookup/get-pr-for-branch'
+import { getLocalGitHubPrForBranch } from '../../github/client/lookup/local-worktree-branch-pr'
 import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
@@ -72,7 +75,6 @@ import {
   resolveExactLocalBranchRef
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import { resolveWorktreeCreateBase } from '../../workspaces/creation/worktree-create-base'
-import { getHostedReviewForBranch } from '../../source-control/hosted-review'
 import type { ForgeProviderId } from '../../source-control/forge-provider'
 import { validateGitPushTarget } from '../../git/remotes/push-target-validation'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
@@ -86,7 +88,7 @@ import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-se
 import { getEffectiveHooksAsync, loadHooksAsync } from '../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
-  resolveSetupRunnerShell
+  resolveSetupRunnerShellAsync
 } from '../../workspace-hooks/worktree-runner-script'
 import {
   getDefaultTabsLaunch,
@@ -95,10 +97,12 @@ import {
 } from '../../workspace-hooks/effective-hook-config'
 import {
   checkCreatedWorktreeSetupTrust,
-  defaultTabsWithoutCommands
+  defaultTabsWithoutCommands,
+  sharedSetupLacksApproval
 } from '../../workspace-hooks/created-worktree-setup-trust'
+import { getCommittedStoreTrustedOrcaHooks } from '../../runtime/client/mutate-trusted-orca-hooks'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import { runWorktreeChangeInvalidators } from './listing/worktree-change-invalidators'
+import { notifyWorktreesChanged } from './worktree-change-notifications'
 import {
   extendOrcaWorktreeSettle,
   runOrcaWorktreeMutation
@@ -158,6 +162,7 @@ import {
   remoteAlreadyMatchesUrl,
   restoreUpstreamAfterMaterialize
 } from '../../git/remotes/worktree-push-target-setup'
+import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 import {
   buildNarrowForkFetchRefspec,
   ensureRemoteTracksBranchNarrowly,
@@ -191,7 +196,7 @@ import {
 import {
   getLocalProjectGitExecOptions,
   getLocalProjectWorktreeGitOptions,
-  getWorktreeMirrorDistro
+  getWorktreeCreationMirrorDistro
 } from '../../workspaces/execution-host/project-runtime-git-options'
 import {
   getBranchNameOverrideCandidate,
@@ -228,6 +233,10 @@ import {
   readWorktreeMetaForHost,
   worktreeRowTarget
 } from '../../persistence/host-qualified-worktree-meta'
+
+// Removal imports both from here; the notifier lives apart so light callers skip this module.
+export { notifyWorktreesChanged }
+
 // Bound network fetches so Windows credential-manager GUI hangs cannot wedge creation (STA-1292).
 const CREATE_BASE_FALLBACK_FETCH_TIMEOUT_MS = 60_000
 // Deferred materialization also fetches outside the create path and needs the same hang bound.
@@ -581,20 +590,6 @@ async function resolveCreateBranchName(
   return branchNameOverride
 }
 
-function hasLocalGitOptions(gitOptions: { wslDistro?: string }): boolean {
-  return Object.keys(gitOptions).length > 0
-}
-
-function getLocalGitHubPrForBranch(
-  repoPath: string,
-  branchName: string,
-  gitOptions: { wslDistro?: string }
-): ReturnType<typeof getPRForBranch> {
-  return hasLocalGitOptions(gitOptions)
-    ? getPRForBranch(repoPath, branchName, null, null, null, { localGitExecOptions: gitOptions })
-    : getPRForBranch(repoPath, branchName)
-}
-
 type SelectedReviewBranchInput = Pick<
   CreateWorktreeArgs,
   | 'branchNameOverride'
@@ -645,7 +640,7 @@ function isSelectedReviewBranchOverride(
 }
 
 function isMatchingSelectedGitHubPr(
-  existingPR: Awaited<ReturnType<typeof getPRForBranch>>,
+  existingPR: Awaited<ReturnType<typeof getLocalGitHubPrForBranch>>,
   args: SelectedReviewBranchInput,
   branchName: string
 ): boolean {
@@ -693,6 +688,7 @@ async function getSelectedHostedReviewForBranch(
   if (!selectedReview) {
     return null
   }
+  const { getHostedReviewForBranch } = await import('../../source-control/hosted-review')
   const review = await getHostedReviewForBranch({
     repoPath: repo.path,
     executionHostId: getStoredRepoExecutionHostId(repo),
@@ -812,7 +808,7 @@ export async function materializeWorktreePushTargetRemote(
   )
     .then((prepared) => restoreUpstreamAfterMaterialize(execGit, repoPath, prepared))
     .then((prepared) => {
-      persistMaterializedPushTargetIfCreated(store, worktree, prepared)
+      persistMaterializedPushTargetIfChanged(store, worktree, prepared, target.remoteName)
       return prepared
     })
     .finally(() => {
@@ -858,7 +854,7 @@ async function adoptExistingForkRemoteForBranch(
     // SAFETY: Legacy null keeps this branch's original failure rather than introducing a fallback.
     isPushTargetRemoteCreatedByKnownWorktree(store!, restored, ownerRepoId, worktree?.hostId)
   const adopted = owned ? { ...restored, remoteCreated: true } : restored
-  persistMaterializedPushTargetIfCreated(store, worktree, adopted)
+  persistMaterializedPushTargetIfChanged(store, worktree, adopted, target.remoteName)
   return adopted
 }
 
@@ -886,13 +882,15 @@ function runForkRemoteAdoption<T>(
   return next
 }
 
-// Deferred creation bypasses create-time metadata writes; persist ownership for orphan cleanup and older SSH hosts.
-function persistMaterializedPushTargetIfCreated(
+// Deferred creation bypasses create-time metadata writes; persist ownership or reused remote names for cleanup and status.
+function persistMaterializedPushTargetIfChanged(
   store: WorktreePushTargetStore | null | undefined,
   worktree: HostWorktreeTarget | undefined,
-  target: GitPushTarget
+  target: GitPushTarget,
+  originalRemoteName?: string
 ): void {
-  if (!target.remoteCreated || !worktree || !store?.setWorktreeMeta) {
+  const remoteRenamed = originalRemoteName !== undefined && target.remoteName !== originalRemoteName
+  if ((!target.remoteCreated && !remoteRenamed) || !worktree || !store?.setWorktreeMeta) {
     return
   }
   const repoId = getRepoIdFromWorktreeId(worktree.id)
@@ -978,39 +976,9 @@ export async function configureCreatedWorktreePushTarget(
   )
 }
 
-export function notifyWorktreesChanged(mainWindow: BrowserWindow | null, repoId: string): void {
-  // Invalidate before notifying so observer list requests see the changed catalog.
-  runWorktreeChangeInvalidators(repoId)
-  broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:changed', { repoId })
-}
-
-export function notifyWorktreeGitStatusMetadataChanged(
-  mainWindow: BrowserWindow,
-  repoId: string,
-  worktreePaths: readonly string[] | null = null
-): void {
-  // Index churn refreshes Source Control only; it must not mutate structural caches or runtime/mobile graphs.
-  const payload: GitStatusMetadataChangedEvent = worktreePaths
-    ? { repoId, worktreePaths: [...worktreePaths] }
-    : { repoId }
-  broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:gitStatusMetadataChanged', payload)
-}
-
-export function notifyWorktreeHeadIdentitiesChanged(
-  mainWindow: BrowserWindow,
-  repoId: string,
-  identities: WorktreeHeadIdentity[]
-): void {
-  // Background workspaces lack active status refresh; publish head moves through targeted events.
-  broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:headIdentitiesChanged', {
-    repoId,
-    identities
-  })
-}
-
 // Report fetching/creating separately; checkout carries Git progress and null marks completion.
 export function emitCreateWorktreeProgress(
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   phase: 'fetching' | 'creating',
   creationId?: string,
   detail?: Pick<CreateWorktreeProgressEvent, 'checkout' | 'worktreeId'>
@@ -1023,7 +991,7 @@ export function createLocalWorktree(
   args: CreateWorktreeArgsWithSystemProvenance,
   repo: Repo,
   store: Store,
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   runtime: OrcaRuntimeService,
   timing: WorktreeCreateTimingRecorder = createWorktreeCreateTimingRecorder(),
   onWorkspaceCreated?: (worktreeId: string) => void
@@ -1057,7 +1025,7 @@ async function performLocalWorktreeCreate(
   args: CreateWorktreeArgsWithSystemProvenance,
   repo: Repo,
   store: Store,
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   rearm: PreparationRearmHolder,
   timing: WorktreeCreateTimingRecorder,
   runtime: OrcaRuntimeService,
@@ -1079,7 +1047,7 @@ async function performLocalWorktreeCreate(
   const worktreePathSettings = getWorktreePathSettings(
     repo,
     settings,
-    getWorktreeMirrorDistro(store, repo)
+    getWorktreeCreationMirrorDistro(store, repo)
   )
   const localGitExecOptions = getLocalProjectGitExecOptions(store, repo)
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
@@ -1118,6 +1086,17 @@ async function performLocalWorktreeCreate(
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
+  // Refused before the fetch and any Git work; only multi-member creates resolve the root this early.
+  const taskFolderWorkspaceRoot = anchorMemberPlan?.companions.length
+    ? await computeWorkspaceRootAsync(repo.path, worktreePathSettings)
+    : undefined
+  if (anchorMemberPlan && taskFolderWorkspaceRoot) {
+    assertTaskFolderGitMembersShareRootFilesystem(
+      anchorMemberPlan,
+      () => taskFolderWorkspaceRoot,
+      localGitExecOptions.wslDistro
+    )
+  }
   const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
     anchorMemberPlan?.anchor,
     args.memberBaseBranches
@@ -1276,7 +1255,8 @@ async function performLocalWorktreeCreate(
       emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
     }
   }
-  const workspaceRoot = await computeWorkspaceRootAsync(repo.path, worktreePathSettings)
+  const workspaceRoot =
+    taskFolderWorkspaceRoot ?? (await computeWorkspaceRootAsync(repo.path, worktreePathSettings))
 
   // Hook validation is ref-independent and can overlap required tracking-base refresh.
   const primarySetupScript = (await getEffectiveHooksAsync(repo))?.scripts.setup
@@ -1307,7 +1287,7 @@ async function performLocalWorktreeCreate(
   let selectedExistingLocalBranchName: string | null = null
   let selectedReuseBranchName: string | null = null
   let lastBranchConflictKind: 'local' | 'remote' | null = null
-  let lastExistingPR: Awaited<ReturnType<typeof getPRForBranch>> | null = null
+  let lastExistingPR: Awaited<ReturnType<typeof getLocalGitHubPrForBranch>> | null = null
   let lastExistingReviewNumber: number | null = null
   const shouldRetireGeneratedName =
     args.nameWasGenerated === true && isGeneratedWorktreeCreateName(sanitizedName)
@@ -1537,7 +1517,12 @@ async function performLocalWorktreeCreate(
                 lastExistingPR = await getLocalGitHubPrForBranch(
                   repo.path,
                   branchName,
-                  localWorktreeGitOptions
+                  localWorktreeGitOptions,
+                  {
+                    number: selectedReview.number,
+                    request: args,
+                    preference: repo.issueSourcePreference
+                  }
                 )
               } catch {
                 lookupFailed = true
@@ -1933,9 +1918,10 @@ async function performLocalWorktreeCreate(
   const now = Date.now()
   // Review head SHA/ref seeds creation; Source Control comparison uses the review target branch.
   const metadataBaseRef = args.compareBaseRef ?? remoteTrackingBase?.ref ?? baseBranch
-  const metaUpdates: Partial<WorktreeMeta> = {
+  const metaUpdates: Partial<WorktreeMeta> & WorktreeMetaCreateMutation = {
     // Path IDs can be reused after external deletion; rotate instance identity to reject stale lineage.
     instanceId: randomUUID(),
+    replaceExisting: true,
     ...(args.comment ? { comment: args.comment } : {}),
     ...(store.getProjectHostSetups
       ? getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
@@ -1961,7 +1947,9 @@ async function performLocalWorktreeCreate(
     ...(checkoutExistingBranch || args.branchIntent === 'open-existing-v2'
       ? { preserveBranchOnDelete: true }
       : {}),
-    ...(configuredPushTarget ? { pushTarget: configuredPushTarget } : {}),
+    ...(configuredPushTarget
+      ? { pushTarget: pushTargetWithLocalBranch(configuredPushTarget, branchName) }
+      : {}),
     ...resolveWorktreeCreateDisplayNameMeta(
       requestedDisplayName,
       branchName,
@@ -2007,6 +1995,7 @@ async function performLocalWorktreeCreate(
   try {
     const persisted = timing.timeSync('persist_metadata', () => {
       const meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), metaUpdates)
+      releaseForgottenWorktreePaths(store, repo, created.path, materializedTaskFolder?.members)
       return { worktree: mergeWorktree(repo.id, created, meta) }
     })
     worktree = persisted.worktree
@@ -2099,6 +2088,7 @@ async function performLocalWorktreeCreate(
   let setup: CreateWorktreeResult['setup']
   let defaultTabs: CreateWorktreeResult['defaultTabs']
   let setupTrustMismatch: SetupTrustMismatch | undefined
+  let setupApprovalWarning: string | undefined
   await timing.time('prepare_setup', async () => {
     const createdYamlHooks = await loadHooksAsync(worktreePath)
     const createdEffectiveHooks = getEffectiveHooksFromConfig(repo, createdYamlHooks)
@@ -2108,12 +2098,24 @@ async function performLocalWorktreeCreate(
       args.setupDecision,
       args
     )
+    const lacksApproval = sharedSetupLacksApproval(
+      repo,
+      createdYamlHooks,
+      args.setupDecision,
+      args,
+      { trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store), repos: store.getRepos() }
+    )
+    if (lacksApproval) {
+      setupApprovalWarning =
+        'orca.yaml setup skipped because it was not approved; approve it in Orca or pass --setup run to run it.'
+    }
     // Only the approved content may run; the client re-prompts with the branch's.
-    const setupDecision = setupTrustMismatch ? 'skip' : args.setupDecision
+    const setupDecision = setupTrustMismatch || lacksApproval ? 'skip' : args.setupDecision
     try {
       const launch = getDefaultTabsLaunch(createdYamlHooks, repo, setupDecision)
       // Approving the branch's commands opens the command tabs later.
-      defaultTabs = setupTrustMismatch ? defaultTabsWithoutCommands(launch) : launch
+      defaultTabs =
+        setupTrustMismatch || lacksApproval ? defaultTabsWithoutCommands(launch) : launch
     } catch (error) {
       // Unapproved target-branch tab commands may create tabs but must not execute.
       console.warn(`[hooks] default tab commands skipped for ${worktreePath}:`, error)
@@ -2123,7 +2125,7 @@ async function performLocalWorktreeCreate(
     }
     const anchorSetupScript = createdEffectiveHooks?.scripts.setup
     const companionSetup =
-      materializedTaskFolder && !setupTrustMismatch
+      materializedTaskFolder && !setupTrustMismatch && !lacksApproval
         ? await resolveTrustedCompanionSetupSteps({
             anchorRepo: repo,
             anchorCheckoutPath: created.path,
@@ -2136,12 +2138,13 @@ async function performLocalWorktreeCreate(
     if (companionSetup.untrustedMismatch && !setupTrustMismatch) {
       setupTrustMismatch = companionSetup.untrustedMismatch
     }
-    const setupScript = setupTrustMismatch
-      ? undefined
-      : buildChainedTaskFolderSetupScript({
-          anchorScript: anchorSetupScript,
-          companionSteps: companionSetup.steps
-        })
+    const setupScript =
+      setupTrustMismatch || lacksApproval
+        ? undefined
+        : buildChainedTaskFolderSetupScript({
+            anchorScript: anchorSetupScript,
+            companionSteps: companionSetup.steps
+          })
     let shouldLaunchSetup = false
     if (setupScript) {
       try {
@@ -2159,7 +2162,7 @@ async function performLocalWorktreeCreate(
           worktreePath,
           setupScript,
           localWorktreeGitOptionArgs[0],
-          resolveSetupRunnerShell(settings),
+          await resolveSetupRunnerShellAsync(settings),
           createdYamlHooks?.setupAgentStartupPolicy
         )
       } catch (error) {
@@ -2215,6 +2218,7 @@ async function performLocalWorktreeCreate(
     materializedTaskFolder?.staleBaseWarning,
     includeCopyWarning,
     addResult.upstreamWarning,
+    setupApprovalWarning,
     stagedStartup.warning
   ]
     .filter((warning): warning is string => Boolean(warning))

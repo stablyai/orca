@@ -1,7 +1,7 @@
 import type { DirectoryAccountAgentDefinition } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import { CLAUDE_STRUCTURED_HANDLE_NAMESPACE } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { isClaudeStructuredOptionKey } from './launch/claude-structured-options'
-import { claudeFallbackModelOptions } from './launch/claude-structured-session-options'
+import { isClaudeStructuredOptionKey } from './launch/claude-structured-option-keys'
+import { claudeFallbackModelOptions } from './launch/claude-structured-fallback-models'
 import { managedAgentCli } from '../../managed-agent-cli/managed-agent-cli-registry'
 
 export const CLAUDE_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {

@@ -25,7 +25,7 @@ const shouldNudgeForNetworkState = (
   (!previous.connected || (next.reachable && !previous.reachable) || next.type !== previous.type)
 
 const UNKNOWN_IPV4 = '0.0.0.0'
-// Rate-limit same-tuple Android nudges when active link has no IPv4 (e.g. IPv6-only cellular).
+// Rate-limit same-tuple nudges when active link has no IPv4 (e.g. cellular or IPv6-only).
 const UNKNOWN_IP_NUDGE_INTERVAL_MS = 60_000
 
 const readCurrentIp = (): Promise<string | null> =>
@@ -48,7 +48,7 @@ export function subscribeConnectionRevivalTriggers(
   const syncIp = (generation: number, nudgeOnChange: boolean, type: string | undefined): void => {
     void readCurrentIp()
       .then((ip) => {
-        if (disposed || readGeneration !== generation || ip === null) {
+        if (disposed || readGeneration !== generation || !ip) {
           return
         }
         const canNudge = nudgeOnChange && AppState.currentState !== 'background'
@@ -78,15 +78,17 @@ export function subscribeConnectionRevivalTriggers(
       .catch(() => {})
   }
 
-  const dedupeRepeatedAndroidCallbacks = Platform.OS === 'android'
+  // Native platforms emit repeated identical connected callbacks; web's getIpAddressAsync hits ipify.org.
+  const dedupeNativeCallbacks = Platform.OS !== 'web'
   const appStateSub = AppState.addEventListener('change', (next) => {
     recordSocketDeadlineAppState(next)
     if (next === 'background') {
       wasBackgrounded = true
     } else if (next === 'active' && wasBackgrounded) {
       wasBackgrounded = false
-      if (dedupeRepeatedAndroidCallbacks) {
+      if (dedupeNativeCallbacks) {
         lastIp = null
+        lastUnknownIpNudgeAt = Date.now()
         syncIp(++readGeneration, false, undefined)
       }
       nudge('app-resume')
@@ -97,7 +99,7 @@ export function subscribeConnectionRevivalTriggers(
     // Offline reports too: a later online one is then a restoration, which Relay redials at once.
     connectivityHandoffs.note(state)
     const next = normalizeNetworkState(state)
-    if (!dedupeRepeatedAndroidCallbacks) {
+    if (!dedupeNativeCallbacks) {
       if (next.connected) {
         console.log('[net] network changed — nudging clients', { type: state.type })
         nudge('network-change')
@@ -127,11 +129,11 @@ export function subscribeConnectionRevivalTriggers(
     if (AppState.currentState === 'background') {
       return
     }
-    // Android onCapabilitiesChanged repeats identical connected tuples every ~5s; compare active IPv4 to nudge path changes.
+    // iOS NWPathMonitor and Android onCapabilitiesChanged repeat identical connected tuples; compare active IPv4 to nudge path changes.
     syncIp(generation, true, state.type)
   })
-  // Seed baseline on Android when no callback has arrived yet (registerDefaultNetworkCallback emits nothing while offline).
-  if (dedupeRepeatedAndroidCallbacks) {
+  // Seed baseline when no callback has arrived yet (native listeners may emit nothing while offline).
+  if (dedupeNativeCallbacks) {
     const seedGeneration = readGeneration
     try {
       void getNetworkStateAsync()
