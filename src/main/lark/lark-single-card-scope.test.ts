@@ -74,11 +74,12 @@ it('matches only the selected app, bot and mentioned group', () => {
   vi.stubEnv('ORCA_LARK_SINGLE_CARD_APP_ID', appId)
   vi.stubEnv('ORCA_LARK_SINGLE_CARD_CHAT_ID', 'oc_group')
   vi.stubEnv('ORCA_LARK_SINGLE_CARD_ENABLED', undefined)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The scope check only reads the supplied routing IDs and group mention flags.
+  const mentions: LarkRoutedMessage['event']['mentions'] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only routing and asker fields are needed here.
   const routed = {
     app: { appId },
     bot: { id: 'bot' },
-    event: { appId, chatId, mentions: [] },
+    event: { appId, chatId, senderOpenId: 'ou_test', mentions },
     isGroup: true,
     mentionedBot: true,
     text: 'What does that mean?',

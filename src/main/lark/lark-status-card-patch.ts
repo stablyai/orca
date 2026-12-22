@@ -299,17 +299,9 @@ export async function deletePendingStatusCard(
         ? ''
         : current.singleCardStatus || '已收到消息，暂时未能生成回复。'
       appendSingleCardResults(result, current, singleCardStatus)
-      const delivered = await updateOrRecallStatusCard(
-        client,
-        stateStore,
-        appId,
-        messageId,
-        result,
-        {
-          singleCardStatus
-        }
-      )
-      if (!delivered) {
+      const patch = { singleCardStatus }
+      const ok = await updateOrRecallStatusCard(client, stateStore, appId, messageId, result, patch)
+      if (!ok) {
         throw new Error('Single-card settlement was not delivered')
       }
     })

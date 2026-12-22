@@ -145,13 +145,9 @@ export class LarkReplyDrainer {
             hadFailure = true
             console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
           },
-          (first, ids) => {
+          ({ conversation, fill }, ids) => {
             void this.deps.clearAckReactions?.(appId, ids)?.catch(() => undefined)
-            notifyLocalLeaveLineTaken(
-              'lark',
-              first.conversation.externalId,
-              first.fill.turnStartedAt
-            )
+            notifyLocalLeaveLineTaken('lark', conversation.externalId, fill.turnStartedAt)
           }
         )
         if (stale() || paused()) {
