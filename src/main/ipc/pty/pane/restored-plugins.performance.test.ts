@@ -27,7 +27,7 @@ afterEach(() => {
 
 // #76864 restored panes each scanned all the disabled destinations left by their siblings.
 it.each([30, 300])(
-  'shares the install across %i adoptions and catches a late pane',
+  'shares the install across %i adoptions and catches a late pane switched on during reattach after Chat',
   async (count) => {
     using root = mkdtempDisposableSync(join(tmpdir(), 'orca-restore-'))
     const home = root.path
@@ -41,7 +41,7 @@ it.each([30, 300])(
         isPackaged: () => false
       }).environment
     )
-    const settings = getDefaultSettings(home)
+    let settings = getDefaultSettings(home)
     settings.agentStatusHooksEnabled = true
     settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['opencode'] }
     settings.agentCmdOverrides = { opencode: `"${process.execPath}"` }
@@ -104,7 +104,15 @@ it.each([30, 300])(
       expect(existsSync(plugin(home))).toBe(true)
       const late = join(home, 'late')
       vi.stubEnv('XDG_CONFIG_HOME', late)
-      await adopt('late')
+      const selected = settings
+      settings = {
+        ...selected,
+        agentStatusHooksEnabled: false,
+        agentHookAdmission: { version: 3, phase: 'settled', autoOff: true }
+      }
+      const reopening = adopt('late')
+      settings = selected
+      await reopening
       await vi.runAllTimersAsync()
       release.resolve()
       await vi.runAllTimersAsync()
