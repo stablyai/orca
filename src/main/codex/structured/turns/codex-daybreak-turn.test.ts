@@ -48,6 +48,10 @@ it('requires Blue on the exact model and current connection, even for a resumed 
   await send('second')
   programs = ['standard']
   await expect(send('revoked')).rejects.toBeInstanceOf(StructuredAgentSessionInputNotAdmitted)
+  programs = ['standard', 'daybreakRed']
+  await expect(send('different-program')).rejects.toBeInstanceOf(
+    StructuredAgentSessionInputNotAdmitted
+  )
   programs = 'daybreakBlue'
   await expect(send('malformed')).rejects.toBeInstanceOf(StructuredAgentSessionInputNotAdmitted)
   options.set('model', 'mainline')
