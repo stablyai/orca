@@ -219,6 +219,9 @@ export async function fetchInactiveAntigravityAccountUsage(
       },
       options.force
     )
+    if (result === 'network') {
+      return { kind: 'error', refreshedCredentials: null }
+    }
     if (result === 'sign-in-hold') {
       return { kind: 'sign-in-hold', refreshedCredentials: null }
     }

@@ -51,6 +51,7 @@ export type AcpStructuredTurnsDeps = {
   /** Compacts outside the prompt when the agent's ACP cannot; an abort stops it. */
   compactSession?: (signal: AbortSignal) => Promise<void>
   now: () => number
+  onPromptSuccess?(): void
   /** The last prompt ended and nothing waits behind it. */
   onPromptsDone?: () => void
   settle: (settlement: AcpDispatchSettlement) => void

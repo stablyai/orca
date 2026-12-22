@@ -1,4 +1,8 @@
-import { advanceProfileAuth } from '../../../antigravity/profiles/agy-launch-selection'
+import { agyConnectionFailed } from '../../../antigravity/antigravity-sign-in-failure'
+import {
+  advanceProfileAuth,
+  usageChallenges as challenges
+} from '../../../antigravity/profiles/agy-launch-selection'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
 import { linkMcpLogin } from '../../../antigravity/profiles/agy-mcp-login'
@@ -55,11 +59,9 @@ export function profileAuthChanged(id: string) {
     antigravityChatSignIn.set({ ...antigravityChatSignIn.get().value, auth: 'unknown' })
   }
 }
-// An interactive challenge pauses automatic probes until an explicit refresh.
-const challenges = new Map<string, number>()
 export const forgetChallenge = (dir: string) => challenges.delete(dir)
 type Run = {
-  result: Promise<AntigravityVersionProbeResult | false | 'sign-in-hold'>
+  result: Promise<AntigravityVersionProbeResult | false | 'sign-in-hold' | 'network'>
   controller: AbortController
   callers: number
 }
@@ -157,7 +159,12 @@ export async function profileUsage(
     recordProfileAttempt(row)
     const started = Date.now()
     const observe = async (accepted: boolean) => {
-      if (accepted && !store.mayBeRejected(id)) {
+      if (
+        accepted &&
+        !(await store.signedOut()).some(
+          ([key, time, at]) => key === id && time === row.updatedAt && at < started
+        )
+      ) {
         return
       }
       await store.locked(async (file) => {
@@ -183,6 +190,13 @@ export async function profileUsage(
     }
     if (!parseAntigravityUsageStdout(result.stdout)) {
       if ((result.timedOut || result.code !== 0) && stderrShowsInteractiveSignIn(result.stderr)) {
+        if (
+          result.timedOut ||
+          result.proxyError ||
+          agyConnectionFailed(`${result.stderr}\n${result.stdout}`)
+        ) {
+          return 'network' as const
+        }
         challenges.set(dir, row.updatedAt)
         await observe(false)
         return 'sign-in-hold' as const
@@ -195,7 +209,7 @@ export async function profileUsage(
     await check()
     recordProfileAttempt(row)
     forgetChallenge(dir)
-    await observe(true)
+    await observe(true).catch(() => undefined)
     return result
   }
   let run = pending.get(key)

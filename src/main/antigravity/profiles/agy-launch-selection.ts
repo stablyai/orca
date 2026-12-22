@@ -67,6 +67,7 @@ export async function rejectedProfiles(ledger?: string) {
   return (row: ProfileAccounts['accounts'][number]) => times.get(row.id) === row.updatedAt
 }
 
+export const usageChallenges = new Map<string, number>()
 let authRevision = 0
 export const advanceProfileAuth = () => ++authRevision
 type Answer = 'signedIn' | 'signedOut' | 'unknown' | null

@@ -181,8 +181,12 @@ async function readAntigravityUsage(
     if (agyProfileRoutingEnabled()) {
       const { signal, explicitRefresh } = options
       const result = await profileUsage(hostRunner, signal, undefined, explicitRefresh)
+      if (result === 'network') {
+        return failed('Could not connect to Antigravity.', 'network', now())
+      }
       if (result === 'sign-in-hold') {
-        return signInHold(usageCommand.ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS, now())
+        // The profile owns this hold and can lift it when its chat succeeds.
+        return signInHold(0, now())
       }
       if (result === false) {
         return unavailable(
