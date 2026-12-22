@@ -125,16 +125,11 @@ function status(
 }
 
 async function buildStatus(
-  patchText: string | null,
+  patchText: string,
   managedHooksPath: string,
   managedText: string | null,
   configPath: string
 ): Promise<AgentHookInstallStatus> {
-  if (patchText === null) {
-    const hooks = managedText && parseJsonOrNull(managedText)
-    const present = readManagedDshHookEvents(hooks, getDshManagedCommandMatcher())
-    return status(configPath, 'error', 'Could not read the DSH home patch file', present.size > 0)
-  }
   if (managedText === null) {
     return status(configPath, 'error', 'Could not read Orca managed hooks file')
   }
@@ -181,6 +176,9 @@ export class DshHookService {
   async getStatus(): Promise<AgentHookInstallStatus> {
     const configPath = getDshConfigPath()
     const patchText = readTextOrAbsent(configPath)
+    if (patchText === null) {
+      return status(configPath, 'error', 'Could not read the DSH home patch file')
+    }
     const managedHooksPath = getDshManagedHooksPath()
     return await buildStatus(
       patchText,

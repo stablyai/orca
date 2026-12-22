@@ -36715,24 +36715,5 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "La distribution WSL « {{distro}} » n’est pas en cours d’exécution.",
     "startAndRetry": "Démarrer et réessayer"
-  },
-  "agentHooks": {
-    "installFailedTitle": "Impossible d’installer les hooks CLI pour {{agent}}",
-    "removeFailedTitle": "Impossible de supprimer les hooks CLI pour {{agent}}",
-    "syntaxErrorLine": "Son fichier de paramètres contient une erreur de syntaxe.",
-    "syntaxErrorShort": "Erreur de syntaxe",
-    "fixThenRetry": "Corrigez le fichier, puis réessayez.",
-    "tryAgain": "Réessayer",
-    "copyPath": "Copier le chemin",
-    "installFailedTitleCount": "Impossible d’installer les hooks CLI pour {{n}} agents",
-    "fixFilesThenRetry": "Corrigez les fichiers, puis réessayez.",
-    "details": "Détails",
-    "copyPaths": "Copier les chemins",
-    "liveStatusFailedTitle": "Impossible d’activer le statut en direct pour {{agent}}",
-    "liveStatusFailedTitleCount": "Impossible d’activer le statut en direct pour {{n}} agents",
-    "liveStatusFailedBody": "Orca utilise des hooks pour afficher en direct le statut des agents CLI {{agent}}. Corrigez l’erreur de syntaxe dans le <file>fichier de paramètres {{agent}}</file>, puis réessayez.",
-    "liveStatusFailedBodyMany": "Orca utilise des hooks pour afficher en direct le statut des agents CLI. Corrigez les erreurs de syntaxe dans leurs <file>fichiers de paramètres</file>, puis réessayez.",
-    "liveStatusFailedBodyGeneric": "Orca utilise des hooks pour afficher en direct le statut des agents CLI {{agent}}.",
-    "liveStatusFailedBodyManyGeneric": "Orca utilise des hooks pour afficher en direct le statut des agents CLI."
   }
 }

@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, nativeTheme, type WebContents } from 'electron'
+import { BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -21,7 +21,7 @@ import {
   withEffectiveSharedCodexServersSetting
 } from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
-import { onAgentHookOutcomes } from '../../agent-hooks/installation/agent-hook-outcomes'
+import { managedAgentHookEvents } from '../../agent-hooks/installation/managed-agent-hook-status-report'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -43,27 +43,10 @@ export function registerSettingsHandlers(
     }
   })
 
-  // Only windows with the Agents hook list open hear outcomes; a reload or close drops them.
-  const outcomeWatchers = new Map<WebContents, number>()
-  const tracked = new WeakSet<WebContents>()
-  ipcMain.on('agentHooks:watchOutcomes', (event, watching: unknown) => {
-    const sender = event.sender
-    if (!tracked.has(sender)) {
-      tracked.add(sender)
-      sender.on('did-navigate', () => outcomeWatchers.delete(sender))
-      sender.once('destroyed', () => outcomeWatchers.delete(sender))
-    }
-    const count = (outcomeWatchers.get(sender) ?? 0) + (watching === true ? 1 : -1)
-    if (count > 0) {
-      outcomeWatchers.set(sender, count)
-    } else {
-      outcomeWatchers.delete(sender)
-    }
-  })
-  onAgentHookOutcomes((agents, row) => {
-    for (const sender of outcomeWatchers.keys()) {
-      if (!sender.isDestroyed()) {
-        sender.send('agentHooks:outcomes', agents, row)
+  managedAgentHookEvents.on('changed', () => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send('agentHooks:changed')
       }
     }
   })
@@ -210,7 +193,7 @@ export function registerSettingsHandlers(
   ipcMain.handle('settings:set-agent-hook-enabled', async (_event, args: unknown) => {
     const { setAgentHookRow } =
       await import('../../agent-hooks/installation/agent-hook-enable-result')
-    await setAgentHookRow(store, args)
+    return setAgentHookRow(store, args)
   })
 
   ipcMain.handle('settings:get-agent-hook-rows', async (_event, agents: unknown) => {

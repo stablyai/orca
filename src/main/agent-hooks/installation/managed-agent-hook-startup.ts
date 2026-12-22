@@ -1,8 +1,5 @@
 import type { Store } from '../../persistence/loading-store/store'
-import {
-  AGENT_HOOK_TARGETS,
-  type AgentHookInstallStatus
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
@@ -10,10 +7,8 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   startCodexHooks,
-  reconcileCodexHooks,
-  type CodexHookReconcileResult
+  reconcileCodexHooks
 } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
-import type { CodexHookWriteError } from '../../codex/hooks/reconciliation/codex-real-home-hook-install'
 import {
   ensureAgentHookBirthProof,
   isHookStartupQuitting,
@@ -21,22 +16,10 @@ import {
   type BirthProofStore
 } from './agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from './install-telemetry'
-import { recordAgentHookOutcomes } from './agent-hook-outcomes'
 import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
-
-/** Codex's pass reports no status: its write error, else a skip when it installed nothing (no CLI or answer). */
-function codexStartupOutcome(
-  status: AgentHookInstallStatus,
-  failed: CodexHookWriteError | undefined
-): AgentHookInstallStatus {
-  if (failed?.hooksJsonPath === status.configPath) {
-    return { ...status, state: 'error', configPath: failed.path, detail: failed.detail }
-  }
-  return status.state === 'not_installed' ? { ...status, state: 'skipped' } : status
-}
 
 export function reconcileStartupManagedAgentHooks(host: {
   getSettings: () => StartupHookSettings
@@ -63,14 +46,13 @@ export function reconcileStartupManagedAgentHooks(host: {
       if (agents?.length === 0) {
         return
       }
-      const statuses = await installHooks(settings, {
+      await installHooks(settings, {
         agents,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
           !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
       })
-      recordAgentHookOutcomes(statuses, 'automatic')
     })
     .catch((error: unknown) =>
       console.warn('[agent-hooks] failed to reconcile managed hooks on startup:', error)
@@ -108,18 +90,7 @@ export function startDesktopAgentHooks(host: {
       (readAgentHookAdmissionPhase(settings) === null || !host.isQuitting())
     )
   }
-  const recordCodex = ({ worked, error }: CodexHookReconcileResult) =>
-    worked && readAgentHookAdmissionPhase(host.store.getSettings()) !== null && isCodexEnabled()
-      ? import('../../codex/hooks/installation/hook-service')
-          .then(({ codexHookService }) =>
-            recordAgentHookOutcomes(
-              [codexStartupOutcome(codexHookService.getStatus(), error)],
-              'automatic'
-            )
-          )
-          .catch((error: unknown) => console.warn('[agent-hooks] Codex status read failed:', error))
-      : undefined
-  void startCodexHooks({
+  startCodexHooks({
     startAfter: host.providerMaintenanceReady,
     // pathReady is not releasable by early pane spawns, so Codex reconcile never outraces birthProof.
     pathReady: birthProof ? Promise.all([birthProof, pathReady]) : pathReady,
@@ -146,7 +117,7 @@ export function startDesktopAgentHooks(host: {
       )
     },
     resolveLaunchHome: host.resolveCodexLaunchHome
-  }).then(recordCodex)
+  })
   runAfterAgentHookBirthProof(birthProof, () => {
     if (!waiting()) {
       if (host.installManagedHooks) {
@@ -169,7 +140,7 @@ export function startDesktopAgentHooks(host: {
         return
       }
       if (skippedCodex && isCodexEnabled()) {
-        void reconcileCodexHooks({ convertOlderForms: true }).then(recordCodex)
+        void reconcileCodexHooks({ convertOlderForms: true })
       }
       if (host.installManagedHooks) {
         startManaged()

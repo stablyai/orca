@@ -37376,24 +37376,5 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "Дистрибутив WSL «{{distro}}» не запущен.",
     "startAndRetry": "Запустить и повторить"
-  },
-  "agentHooks": {
-    "installFailedTitle": "Не удалось установить CLI-хуки для {{agent}}",
-    "removeFailedTitle": "Не удалось удалить CLI-хуки для {{agent}}",
-    "syntaxErrorLine": "В файле настроек есть синтаксическая ошибка.",
-    "syntaxErrorShort": "Синтаксическая ошибка",
-    "fixThenRetry": "Исправьте файл и попробуйте снова.",
-    "tryAgain": "Повторить",
-    "copyPath": "Копировать путь",
-    "installFailedTitleCount": "Не удалось установить CLI-хуки для агентов: {{n}}",
-    "fixFilesThenRetry": "Исправьте файлы и повторите попытку.",
-    "details": "Подробнее",
-    "copyPaths": "Копировать пути",
-    "liveStatusFailedTitle": "Не удалось включить живой статус для {{agent}}",
-    "liveStatusFailedTitleCount": "Не удалось включить живой статус для агентов: {{n}}",
-    "liveStatusFailedBody": "Orca использует хуки, чтобы показывать статус CLI-агентов {{agent}} в реальном времени. Исправьте синтаксическую ошибку в <file>файле настроек {{agent}}</file> и повторите попытку.",
-    "liveStatusFailedBodyMany": "Orca использует хуки, чтобы показывать статус CLI-агентов в реальном времени. Исправьте синтаксические ошибки в их <file>файлах настроек</file> и повторите попытку.",
-    "liveStatusFailedBodyGeneric": "Orca использует хуки, чтобы показывать статус CLI-агентов {{agent}} в реальном времени.",
-    "liveStatusFailedBodyManyGeneric": "Orca использует хуки, чтобы показывать статус CLI-агентов в реальном времени."
   }
 }

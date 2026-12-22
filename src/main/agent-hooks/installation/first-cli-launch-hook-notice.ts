@@ -145,7 +145,7 @@ export function noteAgentHookSettingsEdit(
       edit === globalEdits &&
       settings.agentStatusHooksEnabled !== false &&
       agents.every((status) => isAgentStatusHooksEnabledForAgent(settings, status.agent))
-    // An enable that leaves nothing installed failed, as agent-hook-outcomes records it.
+    // An enable that leaves nothing installed failed.
     const failed = statuses.filter(
       (status) => isAgentHookInstallFailure(status) || status.state === 'not_installed'
     )

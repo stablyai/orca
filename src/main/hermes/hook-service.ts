@@ -138,22 +138,14 @@ function reloadStaleGateway(home: string): void {
 export class HermesHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    let parsed
-    try {
-      parsed = readConfigFile(configPath)
-    } catch (error) {
-      parsed = { ok: false, readError: error instanceof Error ? error.message : String(error) }
-    }
-    if ('readError' in parsed || !parsed.ok) {
+    const parsed = readConfigFile(configPath)
+    if (!parsed.ok) {
       return {
         agent: 'hermes',
         state: 'error',
         configPath,
         managedHooksPresent: getPluginFilesState().managed,
-        detail:
-          'readError' in parsed
-            ? parsed.readError
-            : `Could not parse Hermes config.yaml: ${parsed.detail}`
+        detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }
     return buildStatus(configPath, parsed.config)

@@ -36054,24 +36054,5 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",
     "startAndRetry": "启动并重试"
-  },
-  "agentHooks": {
-    "installFailedTitle": "无法为 {{agent}} 安装 CLI 钩子",
-    "removeFailedTitle": "无法移除 {{agent}} 的 CLI 钩子",
-    "syntaxErrorLine": "其设置文件有语法错误。",
-    "syntaxErrorShort": "语法错误",
-    "fixThenRetry": "请修复该文件，然后重试。",
-    "tryAgain": "重试",
-    "copyPath": "复制路径",
-    "installFailedTitleCount": "无法为 {{n}} 个智能体安装 CLI 钩子",
-    "fixFilesThenRetry": "请修复这些文件，然后重试。",
-    "details": "详细信息",
-    "copyPaths": "复制路径",
-    "liveStatusFailedTitle": "无法为 {{agent}} 开启实时状态",
-    "liveStatusFailedTitleCount": "无法为 {{n}} 个智能体开启实时状态",
-    "liveStatusFailedBody": "Orca 使用钩子实时显示 {{agent}} CLI 智能体的状态。请修复 <file>{{agent}} 设置文件</file>中的语法错误，然后重试。",
-    "liveStatusFailedBodyMany": "Orca 使用钩子实时显示 CLI 智能体的状态。请修复其<file>设置文件</file>中的语法错误，然后重试。",
-    "liveStatusFailedBodyGeneric": "Orca 使用钩子实时显示 {{agent}} CLI 智能体的状态。",
-    "liveStatusFailedBodyManyGeneric": "Orca 使用钩子实时显示 CLI 智能体的状态。"
   }
 }

@@ -36725,24 +36725,5 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "A distribuição WSL '{{distro}}' não está em execução.",
     "startAndRetry": "Iniciar e tentar novamente"
-  },
-  "agentHooks": {
-    "installFailedTitle": "Não foi possível instalar os hooks de CLI para {{agent}}",
-    "removeFailedTitle": "Não foi possível remover os hooks de CLI para {{agent}}",
-    "syntaxErrorLine": "O arquivo de configurações tem um erro de sintaxe.",
-    "syntaxErrorShort": "Erro de sintaxe",
-    "fixThenRetry": "Corrija o arquivo e tente novamente.",
-    "tryAgain": "Tentar novamente",
-    "copyPath": "Copiar caminho",
-    "installFailedTitleCount": "Não foi possível instalar os hooks de CLI para {{n}} agentes",
-    "fixFilesThenRetry": "Corrija os arquivos e tente novamente.",
-    "details": "Detalhes",
-    "copyPaths": "Copiar caminhos",
-    "liveStatusFailedTitle": "Não foi possível ativar o status ao vivo para {{agent}}",
-    "liveStatusFailedTitleCount": "Não foi possível ativar o status ao vivo para {{n}} agentes",
-    "liveStatusFailedBody": "O Orca usa hooks para mostrar ao vivo o status dos agentes de CLI do {{agent}}. Corrija o erro de sintaxe no <file>arquivo de configurações do {{agent}}</file> e tente novamente.",
-    "liveStatusFailedBodyMany": "O Orca usa hooks para mostrar ao vivo o status dos agentes de CLI. Corrija os erros de sintaxe nos <file>arquivos de configurações</file> deles e tente novamente.",
-    "liveStatusFailedBodyGeneric": "O Orca usa hooks para mostrar ao vivo o status dos agentes de CLI do {{agent}}.",
-    "liveStatusFailedBodyManyGeneric": "O Orca usa hooks para mostrar ao vivo o status dos agentes de CLI."
   }
 }

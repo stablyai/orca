@@ -11,6 +11,7 @@ import type {
   WarpThemeImportSource
 } from '../../../shared/terminal-themes/terminal-custom-themes'
 import type { PreloadApi } from '../../api-types'
+import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { AgentHookRowState } from './settings-api'
 import {
   AGENT_HOOK_NOTICE_CHANNEL,
@@ -31,25 +32,14 @@ export const settingsApi = {
     agent: string
     enabled: boolean
     retry?: boolean
-  }): Promise<void> => ipcRenderer.invoke('settings:set-agent-hook-enabled', args),
+  }): Promise<AgentHookInstallStatus[]> =>
+    ipcRenderer.invoke('settings:set-agent-hook-enabled', args),
 
   getAgentHookRows: (agents: string[]): Promise<AgentHookRowState[]> =>
     ipcRenderer.invoke('settings:get-agent-hook-rows', agents),
 
-  onAgentHookOutcomes: (
-    callback: (agents: string[], row?: AgentHookRowState) => void
-  ): (() => void) => {
-    const unsubscribe = subscribeToIpc(
-      'agentHooks:outcomes',
-      (_event: Electron.IpcRendererEvent, agents: string[], row?: AgentHookRowState) =>
-        callback(agents, row)
-    )
-    ipcRenderer.send('agentHooks:watchOutcomes', true)
-    return () => {
-      unsubscribe()
-      ipcRenderer.send('agentHooks:watchOutcomes', false)
-    }
-  },
+  onAgentHooksChanged: (callback: () => void): (() => void) =>
+    subscribeToIpc('agentHooks:changed', () => callback()),
 
   onAgentHookNotice: (callback: (notice: AgentHookNotice) => void): (() => void) =>
     subscribeToIpc(

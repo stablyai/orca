@@ -36051,24 +36051,5 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL-Distribution '{{distro}}' läuft nicht.",
     "startAndRetry": "Starten und erneut versuchen"
-  },
-  "agentHooks": {
-    "installFailedTitle": "CLI-Hooks für {{agent}} konnten nicht installiert werden",
-    "removeFailedTitle": "CLI-Hooks für {{agent}} konnten nicht entfernt werden",
-    "syntaxErrorLine": "Die Einstellungsdatei enthält einen Syntaxfehler.",
-    "syntaxErrorShort": "Syntaxfehler",
-    "fixThenRetry": "Korrigiere die Datei und versuche es erneut.",
-    "tryAgain": "Erneut versuchen",
-    "copyPath": "Pfad kopieren",
-    "installFailedTitleCount": "CLI-Hooks für {{n}} Agenten konnten nicht installiert werden",
-    "fixFilesThenRetry": "Korrigiere die Dateien und versuche es erneut.",
-    "details": "Details",
-    "copyPaths": "Pfade kopieren",
-    "liveStatusFailedTitle": "Live-Status für {{agent}} konnte nicht aktiviert werden",
-    "liveStatusFailedTitleCount": "Live-Status für {{n}} Agenten konnte nicht aktiviert werden",
-    "liveStatusFailedBody": "Orca nutzt Hooks, um den Status von {{agent}}-CLI-Agenten live anzuzeigen. Behebe den Syntaxfehler in der <file>{{agent}}-Einstellungsdatei</file> und versuche es erneut.",
-    "liveStatusFailedBodyMany": "Orca nutzt Hooks, um den Status von CLI-Agenten live anzuzeigen. Behebe die Syntaxfehler in ihren <file>Einstellungsdateien</file> und versuche es erneut.",
-    "liveStatusFailedBodyGeneric": "Orca nutzt Hooks, um den Status von {{agent}}-CLI-Agenten live anzuzeigen.",
-    "liveStatusFailedBodyManyGeneric": "Orca nutzt Hooks, um den Status von CLI-Agenten live anzuzeigen."
   }
 }

@@ -36040,24 +36040,5 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL ディストリビューション '{{distro}}' は実行されていません。",
     "startAndRetry": "起動して再試行"
-  },
-  "agentHooks": {
-    "installFailedTitle": "{{agent}} の CLI フックをインストールできませんでした",
-    "removeFailedTitle": "{{agent}} の CLI フックを削除できませんでした",
-    "syntaxErrorLine": "設定ファイルに構文エラーがあります。",
-    "syntaxErrorShort": "構文エラー",
-    "fixThenRetry": "ファイルを修正してから、もう一度お試しください。",
-    "tryAgain": "再試行",
-    "copyPath": "パスをコピー",
-    "installFailedTitleCount": "{{n}} 件のAgentの CLI フックをインストールできませんでした",
-    "fixFilesThenRetry": "ファイルを修正してから、もう一度お試しください。",
-    "details": "詳細",
-    "copyPaths": "パスをコピー",
-    "liveStatusFailedTitle": "{{agent}} のライブステータスをオンにできませんでした",
-    "liveStatusFailedTitleCount": "{{n}} 件のAgentのライブステータスをオンにできませんでした",
-    "liveStatusFailedBody": "Orca はフックを使って {{agent}} CLI Agentのステータスをライブ表示します。<file>{{agent}} の設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
-    "liveStatusFailedBodyMany": "Orca はフックを使って CLI Agentのステータスをライブ表示します。<file>設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
-    "liveStatusFailedBodyGeneric": "Orca はフックを使って {{agent}} CLI Agentのステータスをライブ表示します。",
-    "liveStatusFailedBodyManyGeneric": "Orca はフックを使って CLI Agentのステータスをライブ表示します。"
   }
 }
