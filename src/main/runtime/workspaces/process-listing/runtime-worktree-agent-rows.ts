@@ -1,4 +1,5 @@
 import type { ActivityMarks } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
+import { withoutAgentChildWorkWorkflows } from '../../../../shared/agent-status/child-work/agent-status-child-work-workflow'
 import {
   isFreshNonDoneAgentStatus,
   isAgentStatusFresh
@@ -170,7 +171,9 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(source.mainAgent ? { mainAgent: source.mainAgent } : {}),
       stateStartedAt: source.stateStartedAt,
       updatedAt: source.updatedAt,
-      ...(source.children !== undefined ? { children: source.children } : {}),
+      ...(source.children !== undefined
+        ? { children: withoutAgentChildWorkWorkflows(source.children) }
+        : {}),
       ...(source.subagents !== undefined ? { subagents: source.subagents } : {}),
       ...(source.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {}),
       ...(source.hasLivePty ? { hasLivePty: true as const } : {}),

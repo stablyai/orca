@@ -8,6 +8,7 @@ import {
   AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY
 } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from '../../../../../../shared/agent-session/background-tasks/agent-session-background-task-child-views-capability'
+import { withoutAgentChildWorkWorkflows } from '../../../../../../shared/agent-status/child-work/agent-status-child-work-workflow'
 import type { RpcContext } from '../../../core'
 
 type BackgroundTaskReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
@@ -53,6 +54,13 @@ function withoutCommandDetails(
   return rest
 }
 
+/** Phones show no run tree, and one large run would crowd other rows out of their bounded frames. */
+function forPhone(state: AgentSessionBackgroundTaskState): AgentSessionBackgroundTaskState {
+  const rest = withoutCommandDetails(state)
+  const children = rest.children && withoutAgentChildWorkWorkflows(rest.children)
+  return children === rest.children ? rest : { ...rest, children }
+}
+
 function readsCommandDetails(ctx: BackgroundTaskReader): boolean {
   return ctx.clientKind !== 'mobile' && readsChildViews(ctx)
 }
@@ -66,7 +74,12 @@ export function backgroundTaskSubscriberProjection(
   | undefined {
   return readsCommandDetails(ctx)
     ? undefined
-    : (state) => (state ? withoutCommandDetails(state) : state)
+    : (state) =>
+        !state
+          ? state
+          : ctx.clientKind === 'mobile'
+            ? forPhone(state)
+            : withoutCommandDetails(state)
 }
 
 /** Older readers draw stop on every row; with targeted-stop support, hide unstoppable rows or they get dead buttons.
@@ -90,7 +103,7 @@ function projectState(
     : !readsChildViews(ctx)
       ? withoutChildViews(state)
       : ctx.clientKind === 'mobile'
-        ? withoutCommandDetails(state)
+        ? forPhone(state)
         : state
   const rows = !views || honoursRowStop(ctx) ? views : withoutUnstoppableRows(views)
   // Legacy readers always offer a stop; retain their pre-producer empty strip.

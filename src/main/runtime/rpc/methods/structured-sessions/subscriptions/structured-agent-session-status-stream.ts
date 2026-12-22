@@ -13,6 +13,7 @@ import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-s
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { runsForBot } from '../../../../../bots/bot-session-tabs'
+import { withoutAgentChildWorkWorkflows } from '../../../../../../shared/agent-status/child-work/agent-status-child-work-workflow'
 
 /** Ties a stream to both ends that can close it — the runtime's subscription registry and the
  *  transport abort — so either one runs `onClose` exactly once. */
@@ -52,11 +53,16 @@ export function bindStructuredAgentSessionStream(
 export function projectMobileStatusSummary(
   session: AgentSessionStatusSummary
 ): AgentSessionStatusSummary {
-  if (session.latestPrompt === '' && session.lastAssistantMessage === undefined) {
+  const children = session.children && withoutAgentChildWorkWorkflows(session.children)
+  if (
+    children === session.children &&
+    session.latestPrompt === '' &&
+    session.lastAssistantMessage === undefined
+  ) {
     return session
   }
   const { lastAssistantMessage: _lastAssistantMessage, ...rest } = session
-  return { ...rest, latestPrompt: '' }
+  return { ...rest, ...(children ? { children } : {}), latestPrompt: '' }
 }
 
 /** A scoped stream hears of a removal only for chats it was sent, its scope lists, or that no longer

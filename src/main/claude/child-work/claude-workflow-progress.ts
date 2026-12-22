@@ -1,0 +1,96 @@
+// `task_progress.workflow_progress` is an undocumented CLI field: read every part of it defensively.
+
+import {
+  AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX,
+  AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH,
+  type AgentChildWorkWorkflow,
+  type AgentChildWorkWorkflowAgent,
+  type AgentChildWorkWorkflowAgentState,
+  type AgentChildWorkWorkflowPhase
+} from '../../../shared/agent-status/child-work/agent-status-child-work-workflow'
+import { normalizeChildWorkText } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
+
+function entryIndex(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
+}
+
+function label(value: unknown): string | undefined {
+  return normalizeChildWorkText(value, AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH)
+}
+
+/** Same reading as Claude Desktop: an error outranks a missing start, and `start` without one is queued. */
+function agentState(entry: Record<string, unknown>): AgentChildWorkWorkflowAgentState {
+  if (entry.state === 'done') {
+    return 'done'
+  }
+  if (entry.state === 'error') {
+    return 'failed'
+  }
+  const started =
+    entry.state === 'progress' || (entry.state === 'start' && entry.startedAt !== undefined)
+  return started ? 'running' : 'queued'
+}
+
+/** Each snapshot is complete. Undefined means this frame carried none, so the last one stands. */
+export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const phases = new Map<number, AgentChildWorkWorkflowPhase>()
+  const agents = new Map<number, AgentChildWorkWorkflowAgent>()
+  const phaseAt = (index: number, title: unknown): AgentChildWorkWorkflowPhase => {
+    const known = phases.get(index)
+    if (known) {
+      return known
+    }
+    const phase = { index, title: label(title) ?? `Phase ${index}`, total: 0, done: 0, failed: 0 }
+    phases.set(index, phase)
+    return phase
+  }
+  for (const item of value) {
+    const entry = claudeRecord(item)
+    const index = entryIndex(entry?.index)
+    if (!entry || index === undefined) {
+      continue
+    }
+    if (entry.type === 'workflow_phase') {
+      phaseAt(index, entry.title)
+      continue
+    }
+    const name = label(entry.label)
+    if (entry.type !== 'workflow_agent' || !name) {
+      continue
+    }
+    const phaseIndex = entryIndex(entry.phaseIndex)
+    if (phaseIndex !== undefined) {
+      phaseAt(phaseIndex, entry.phaseTitle)
+    }
+    agents.set(index, {
+      index,
+      label: name,
+      ...(phaseIndex !== undefined ? { phaseIndex } : {}),
+      state: agentState(entry)
+    })
+  }
+  if (phases.size === 0 && agents.size === 0) {
+    return undefined
+  }
+  // Count before truncating, so a capped agent list never understates a phase.
+  for (const agent of agents.values()) {
+    const phase = agent.phaseIndex === undefined ? undefined : phases.get(agent.phaseIndex)
+    if (phase) {
+      phase.total += 1
+      phase.done += agent.state === 'done' ? 1 : 0
+      phase.failed += agent.state === 'failed' ? 1 : 0
+    }
+  }
+  return {
+    phases: [...phases.values()]
+      .sort((a, b) => a.index - b.index)
+      .slice(0, AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX),
+    agents: [...agents.values()]
+      .sort((a, b) => a.index - b.index)
+      .slice(0, AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX)
+  }
+}
