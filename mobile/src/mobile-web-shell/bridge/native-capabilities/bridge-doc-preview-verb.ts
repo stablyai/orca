@@ -42,8 +42,7 @@ export const docPreviewParamsSchema = z
     ) {
       context.addIssue({
         code: 'custom',
-        path: ['approvedEntrySha256'],
-        message: 'Workspace resources require the approved entry digest'
+        path: ['approvedEntrySha256']
       })
     }
   })

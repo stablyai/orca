@@ -6,8 +6,12 @@ import { cancelledShellNavigationTarget } from './cancelled-navigation-target'
 export function openCancelledShellNavigation(
   { url, confirm }: MobileWebShellExternalNavigationPayload,
   t: ReturnType<typeof useMobileTranslation>,
-  open: (url: string) => void
+  open: (url: string) => void,
+  pageFocused: boolean
 ): void {
+  if (!pageFocused) {
+    return
+  }
   const target = cancelledShellNavigationTarget(url)
   if (!target) {
     return
