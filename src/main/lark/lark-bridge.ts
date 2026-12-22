@@ -13,6 +13,8 @@ import { MAX_ACTIVE_SINGLE_CARDS, needsSingleCardSlot } from './lark-state-codec
 import { notifyLarkDispatchFailed, shouldUseSingleCard } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { isLarkSendPermissionError } from './lark-send-permission'
+import { asLarkAsker, noteLarkTurn } from './lark-own-answers'
+import type { LarkInboundMessageEvent } from './lark-ws-events'
 import { dispatchLarkInbound } from './lark-dispatch-inbound'
 import { parseLarkConversationExternalId } from './lark-message-text'
 import { blocksLarkFiles, sendLarkFiles } from './lark-outbound-files'
@@ -129,6 +131,9 @@ export class LarkBridge {
       files
     })
 
+  asAsker = (event: LarkInboundMessageEvent): Promise<LarkInboundMessageEvent> =>
+    asLarkAsker(event, this.deps.getClient(event.appId))
+
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
   async dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
     const single = shouldUseSingleCard(routed)
@@ -204,6 +209,7 @@ export class LarkBridge {
     }
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
+      noteLarkTurn(externalId, event, this.turnUi.turns.get(externalId))
       const slot = this.turnUi.turns.get(externalId)?.find((s) => s.turnId === event.at)
       if (slot?.meta.singleCard) {
         await this.turnUi.persist(slot)

@@ -14,6 +14,7 @@ import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkReplyAccount } from './lark-message-text'
+import { larkRequests, notePagedAnswers } from './lark-own-answers'
 import { runLarkOutboxSend } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
 import { retrySingleCardReplies } from './lark-single-card-reply'
@@ -25,8 +26,6 @@ const OUTBOX_RETRY_BASE_MS = 1_000
 const OUTBOX_RETRY_MAX_MS = 30_000
 
 export class LarkReplyDrainer {
-  private readonly deps: LarkReplyDrainerDeps
-  private readonly retryBaseMs: number
   private readonly running = new Map<string, Promise<void>>()
   private readonly handoffs: SingleCardHandoffs
   private readonly again = new Set<string>()
@@ -34,10 +33,8 @@ export class LarkReplyDrainer {
   private readonly retryAttempts = new Map<string, number>()
   private readonly drainTokens = new Map<string, object>()
 
-  constructor(deps: LarkReplyDrainerDeps) {
-    this.deps = deps
+  constructor(private readonly deps: LarkReplyDrainerDeps) {
     this.handoffs = new SingleCardHandoffs(deps, (id) => this.scheduleRetry(id))
-    this.retryBaseMs = deps.retryBaseMs ?? OUTBOX_RETRY_BASE_MS
   }
 
   stop(): void {
@@ -106,6 +103,7 @@ export class LarkReplyDrainer {
         try {
           page = await journal.readOwed(account, after, OUTBOX_PAGE_SIZE)
           pageLength = page.length
+          notePagedAnswers(page, after === null && pageLength < OUTBOX_PAGE_SIZE)
           after = page.at(-1)?.deliveryId ?? after
           const bound = () => !stale() && this.deps.getInstallationId?.(appId) === installationId
           const filtered = await dropStaleBindingReplies(journal, page, installationId, bound)
@@ -219,7 +217,8 @@ export class LarkReplyDrainer {
         handoffRoot: root,
         markdown,
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
-        claimed
+        claimed,
+        requests: larkRequests(row, deliveryIds)
       })
       if (root && this.drainTokens.get(appId) === token) {
         this.handoffs.resume(appId)
@@ -301,7 +300,8 @@ export class LarkReplyDrainer {
     }
     const attempt = this.retryAttempts.get(appId) ?? 0
     this.retryAttempts.set(appId, attempt + 1)
-    this.armTimer(appId, Math.min(OUTBOX_RETRY_MAX_MS, this.retryBaseMs * 2 ** attempt))
+    const base = this.deps.retryBaseMs ?? OUTBOX_RETRY_BASE_MS
+    this.armTimer(appId, Math.min(OUTBOX_RETRY_MAX_MS, base * 2 ** attempt))
   }
 
   private armTimer(appId: string, delayMs: number, onFire?: () => void): void {

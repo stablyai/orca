@@ -1595,6 +1595,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.lark.connectManual': BotLarkConnectManual,
   'bots.lark.disconnect': BotLarkDisconnect,
   'bots.lark.exportDiagnostics': BotLarkAppId,
+  'bots.lark.hearsApps': BotLarkAppId,
   'bots.lark.people': BotLarkPeople,
   'bots.lark.pollQr': BotLarkQrSession,
   'bots.lark.startQr': BotLarkStartQr,

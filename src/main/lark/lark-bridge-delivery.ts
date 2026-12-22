@@ -1,8 +1,5 @@
 // Outbound Card JSON 2.0 and file delivery helpers for LarkBridge.
-import type {
-  ConnectorAsker,
-  ConnectorContextItem
-} from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorAsker, ConnectorContextItem } from '../../shared/connector-asker-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildNoteCard, buildStatusCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
@@ -81,6 +78,8 @@ export function buildConnectorAsker(
     userId: routed.event.senderOpenId,
     ...(name ? { name } : {}),
     role: routed.role,
+    ...(routed.via ? { via: routed.via } : {}),
+    ...(routed.event.senderType === 'user' ? {} : { app: true as const }),
     text: routed.text,
     place: { kind: routed.isGroup ? 'channel' : 'direct_message', id: routed.event.chatId },
     context:

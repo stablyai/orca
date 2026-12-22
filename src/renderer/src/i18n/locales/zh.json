@@ -1098,7 +1098,8 @@
         "automation": "删除自动化",
         "title": "操作确认",
         "running": "关闭运行中的聊天或终端",
-        "chat": "删除聊天"
+        "chat": "删除聊天",
+        "phone": "移除手机"
       },
       "pages": {
         "folder": "工作区文件夹",
@@ -10253,12 +10254,10 @@
         "MobilePane": {
           "dd3cd78d04": "使用 Orca 手机端 扫描",
           "ee56f1c7e4": "离开移动端后的终端尺寸",
-          "3939fd062c": "撤销设备会立即断开连接",
+          "3939fd062c": "移除手机会立即断开其连接",
           "254a6d09e4": "配对",
           "e778ecb209": "或者将此代码粘贴到手机应用程序中：",
           "310924ad2c": "使用 Orca 手机应用程序扫描此代码，每个代码都会创建一个唯一的设备 Token",
-          "870e1b5ca5": "撤销设备失败",
-          "2e3dd0bc29": "设备已撤销",
           "711231348f": "复制配对码失败",
           "e3c427e020": "生成二维码失败",
           "d714614dbf": "刷新网络接口失败",
@@ -10267,8 +10266,8 @@
           "c474aa09d8": "1分钟后",
           "aa1263e881": "保持手机尺寸(默认)",
           "6436e56546": "用于手机配对的二维码",
-          "1b1b70279a": "尚未配对任何设备",
-          "1592afcc7a": "尚未配对任何设备，使用 Orca 手机应用程序扫描二维码",
+          "1b1b70279a": "尚未配对任何手机",
+          "1592afcc7a": "尚未配对任何手机，使用 Orca 手机应用程序扫描二维码",
           "pairingQrError": "无法将此配对码呈现为二维码，请改为将其复制到 Orca Mobile",
           "pairingCodeReady": "配对码已就绪",
           "copyPairingCode": "复制配对码",
@@ -10277,7 +10276,7 @@
           "codeRefreshesAutomatically": "配对码会自动刷新。复制的配对码最多可使用 10 分钟",
           "legacyEncryption": "使用旧版加密。请在此设备上更新 Orca 应用",
           "olderPairingMethod": "使用较旧的配对方式。请更新这部手机上的 Orca 应用",
-          "5f539ff331": "配对设备"
+          "5f539ff331": "已配对的手机"
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "Apple Store",
@@ -10288,7 +10287,9 @@
           "installIntro": "从",
           "installOutro": " 安装 Orca Mobile，然后在下方配对",
           "androidApkLabel": "Android APK",
-          "49089c92b3": "显示 Orca 手机端按钮"
+          "49089c92b3": "显示 Orca 手机端按钮",
+          "signInOutro": " 安装 Orca Mobile，然后在下方登录或配对",
+          "accountAccessNote": "已登录你账户的手机可以打开此电脑"
         },
         "NotificationsPane": {
           "2772d2f257": "当触发工作树已经可见时跳过通知",
@@ -17784,8 +17785,8 @@
           "0d9b33299e": "下载应用",
           "92ddfdfa1f": "第 1 步(共 2 步)",
           "ff48d9d520": "与另一台设备配对",
-          "f9cbf4bb53": "撤销设备",
-          "34f878d04f": "撤销 {{value0}}",
+          "f9cbf4bb53": "移除手机",
+          "34f878d04f": "移除 {{value0}}",
           "94829abdb1": "配对",
           "266c18c105": "打开 Orca 手机端 从上次中断的地方继续，或配对其他设备",
           "5410d55d79": "Orca 手机端",
@@ -17822,8 +17823,6 @@
           "6a66e38943": "复制配对码失败",
           "3c1f7168bb": "配对码已复制",
           "4c8bd11c1a": "生成配对码失败",
-          "4e1eb5d55c": "撤销设备失败",
-          "255372e6e8": "设备已撤销",
           "diagnosticsCopyFailed": "复制诊断信息失败"
         },
         "MobilePageToolbar": {
@@ -17952,32 +17951,38 @@
           "dismiss": "关闭",
           "revokedTitle": "已撤销访问权限",
           "revokedOfferBody": "此配对链接已失效。",
-          "revokedDeviceBody": "已断开与 {{deviceName}} 的连接，该设备无法再连接。",
           "cliMobileTitle": "已创建手机配对链接",
           "cliRuntimeTitle": "已创建远程访问链接",
-          "pairedMobileTitle": "手机已配对",
+          "pairedMobileTitle": "手机已连接",
           "pairedRuntimeTitle": "远程客户端已配对",
-          "cliBadge": "CLI",
-          "localBadge": "本机",
-          "relayBadge": "中继",
           "cliBody": "此链接通过本机命令行创建。如果你没有运行过 <code>orca pair</code>，请撤销链接。",
-          "pairedLoopbackBody": "{{deviceName}} 已从本机连接。如果这不是你预期的连接，请撤销访问权限。",
-          "pairedPublicBody": "{{deviceName}} 已从外部网络连接。如果这不是你预期的连接，请撤销访问权限。",
           "pairedRelayBody": "{{deviceName}} 已通过 Orca Relay 连接。",
           "pairedLocalNetworkBody": "{{deviceName}} 已通过你的局域网连接。",
           "revokeError": "无法撤销访问权限。请打开设置查看已连接的设备。",
           "manage": "管理",
           "revoking": "正在撤销…",
           "revoke": "撤销",
-          "publicBadge": "外部网络",
           "defaultDeviceName": "一台设备",
-          "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} 已通过 Tailnet 连接。",
-          "okay": "知道了"
+          "okay": "知道了",
+          "accountPhoneBody": "{{deviceName}} 已通过你的 Orca 账户连接。",
+          "cliManageBody": "此链接通过本机命令行创建。如果你没有运行过 <code>orca pair</code>，请选择“管理”。",
+          "loopbackManageBody": "{{deviceName}} 已从此电脑连接。如果这不是你预期的连接，请选择“管理”。",
+          "publicManageBody": "{{deviceName}} 已从外部网络连接。如果这不是你预期的连接，请选择“管理”。"
         },
         "MobilePairingLocalPathSwitch": {
           "label": "本地连接",
           "relayOnly": "仅使用 Relay：配对时不会向你的 Wi‑Fi 或 Tailscale 网络开放此电脑。"
+        },
+        "phoneRemoval": {
+          "title": "移除 {{deviceName}}？",
+          "description": "它将退出 Orca 登录，并且无法再打开你的电脑。",
+          "remove": "移除",
+          "removedHere": "已从此电脑移除",
+          "stillSignedIn": "Orca 暂时无法让该手机退出登录，因此它仍可打开你的其他电脑。Orca 会继续尝试。",
+          "pairedDescription": "重新配对之前，它无法连接。",
+          "removed": "手机已移除",
+          "notRemoved": "无法移除手机"
         }
       },
       "gitlab": {
@@ -20241,9 +20246,6 @@
           "4c22bc9913": "外部自动化已删除",
           "3a4c476aa0": "无法重新运行自动化",
           "a1bdb57008": "自动化运行排队",
-          "8a3226f172": "打开设置",
-          "d2a01b0b6f": "你可以在“设置”中更改此设置",
-          "690b94da54": "下次我们将跳过此确认",
           "b11170a008": "无法保存自动化",
           "2a20596d6b": "自动化已保存",
           "244727e655": "自动化已更新",
@@ -34332,8 +34334,9 @@
       "groupAttachFailed": "无法附加文件。请稍后再发送",
       "groupMentionAmbiguous": "请先修正有歧义的机器人提及，再发送",
       "groupMentionUnavailable": "请先修正不可用或有歧义的机器人提及，再发送",
-      "groupReplierNotMember": "请在“房间回复”中选择一位当前的房间成员",
+      "groupReplierNotMember": "请先在“回复：”中选择一位房间成员",
       "groupMailNeverStarted": "这封邮件从未开始一轮对话",
+      "groupRemoteCompact": "{{name}} 在 {{host}} 上运行，无法从此处压缩",
       "groupRemoteUnreachable": "无法连接 {{host}}。{{detail}}",
       "groupRemoteUnreachableRetry": "无法连接 {{host}}。{{detail}} 重新发布即可重试",
       "googleAccountsChanged": "这个 bot 的 Google 账户在你打开后有变化，请重新检查并保存",
@@ -34764,7 +34767,9 @@
         "noMatchWithGroupsDetail": "这里会显示 {{name}} 所在的群组，以及它在 {{org}} 中见过的人员。",
         "outsidersWithGroups": "{{org}} 中不属于 {{groups}} 的其他人会收到提示，告知只有所有者或受邀者可以提问。",
         "groupNoteOne": "{{groups}} 的所有成员都可以在该群组中 @{{name}} 提问，但不能给它发私信或批准操作。",
-        "groupNoteMany": "{{groups}} 的所有成员都可以在这些群组中 @{{name}} 提问，但不能给它发私信或批准操作。"
+        "groupNoteMany": "{{groups}} 的所有成员都可以在这些群组中 @{{name}} 提问，但不能给它发私信或批准操作。",
+        "hearAppsFeishu": "要接收 {{names}} 的 @ 消息，请在 <permissions>飞书权限设置</permissions>中开启“获取群组中其他机器人和用户@当前机器人的消息”（Receive mentions from other bots and users）",
+        "hearAppsLark": "要接收 {{names}} 的 @ 消息，请在 <permissions>Lark 权限设置</permissions>中开启“获取群组中其他机器人和用户@当前机器人的消息”（Receive mentions from other bots and users）"
       },
       "connection": {
         "diagnosticsCopied": "诊断信息已复制到剪贴板",
@@ -36052,5 +36057,24 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",
     "startAndRetry": "启动并重试"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "无法移除 {{agent}} 的 CLI 钩子",
+    "removeFailedTitleCount": "无法移除 {{n}} 个智能体的 CLI 钩子",
+    "tryAgain": "重试",
+    "copyPath": "复制路径",
+    "copyPaths": "复制路径",
+    "liveStatusFailedTitle": "无法为 {{agent}} 开启实时状态",
+    "liveStatusFailedTitleCount": "无法为 {{n}} 个智能体开启实时状态",
+    "liveStatusFailedBody": "请修复 <file>{{agent}} 设置文件</file>中的语法错误，然后重试。",
+    "liveStatusFailedBodyMany": "请修复其<file>设置文件</file>中的语法错误，然后重试。",
+    "failedPermission": "Orca 没有权限更改 <file>{{agent}} 设置文件</file>。",
+    "failedPermissionMany": "Orca 没有权限更改其<file>设置文件</file>。",
+    "failedRead": "Orca 无法读取 <file>{{agent}} 设置文件</file>。",
+    "failedReadMany": "Orca 无法读取其<file>设置文件</file>。",
+    "failedDiskFull": "你的磁盘已满。",
+    "failedNotFound": "Orca 在这台电脑上找不到 {{agent}}。",
+    "failedVersion": "此 {{agent}} 版本不支持实时状态。",
+    "failedSave": "Orca 无法保存你的设置。"
   }
 }

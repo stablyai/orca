@@ -119,7 +119,7 @@ export class LarkHostService {
           }
           this.deps.onStateChanged?.()
         },
-        onMessage: (event) => this.router.handleMessage(event),
+        onMessage: async (event) => this.router.handleMessage(await this.bridge.asAsker(event)),
         onCardAction: (event) => this.router.handleCardAction(event),
         onBotChat: (event) => invalidateLarkDirectory(event.appId)
       }
