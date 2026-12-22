@@ -29,8 +29,9 @@ export function createPhoneAccountAccess(
       origin: authConfig.configured ? authConfig.config.apiBaseUrl : '',
       fetchImpl: mainSessionFetch
     }),
-    mintCode: async (deviceName) =>
-      await runtime.botShareDevices?.createAccountPhoneOffer(deviceName),
+    mintCode: async (deviceName, pass) =>
+      await runtime.botShareDevices?.createAccountPhoneOffer(deviceName, pass),
+    endPhones: (removed) => runtime.botShareDevices?.endAccountPhones(removed),
     discardCode: (deviceId) => runtime.botShareDevices?.discardPendingMobilePairingDevice(deviceId)
   })
 }

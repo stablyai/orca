@@ -191,7 +191,8 @@ function build(kind: 'desktop' | 'serve' = 'desktop'): PhoneAccountAccess {
     }),
     onComputerReady: () => () => {},
     passes: new PhonePassVerifier({ origin: AUTH, fetchImpl: authFetch }),
-    mintCode: (name) => server.createAccountPhoneOffer(name),
+    mintCode: (name, proved) => server.createAccountPhoneOffer(name, proved),
+    endPhones: (removed) => server.endAccountPhones(removed),
     discardCode: (deviceId) => server.discardPendingMobilePairingDevice(deviceId),
     random: () => 0.5
   })
@@ -239,7 +240,10 @@ beforeEach(async () => {
       throw new Error('unused')
     }
   })
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'], now: NOW })
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'],
+    now: NOW
+  })
   setSecretStore({
     isEncryptionAvailable: () => true,
     encryptString: (value) => Buffer.from(value),
@@ -302,8 +306,11 @@ describe('when a computer calls Orca Cloud', () => {
     await settle(2 * HOUR_MS)
     signIn({ [ORCA_CLOUD_PHONE_SIGN_IN_FLAG]: false })
     await settle(2 * HOUR_MS)
+    // The name that builds without the pass check know.
+    signIn({ 'mobile.signIn': true })
+    await settle(2 * HOUR_MS)
     account = null
-    signIn()
+    signIn({ 'mobile.signInWithPass': true })
     await settle(2 * HOUR_MS)
     const headless = build('serve')
     account = 'ada'
