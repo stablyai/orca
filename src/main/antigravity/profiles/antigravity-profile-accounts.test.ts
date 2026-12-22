@@ -99,6 +99,8 @@ const complete = (flow: ProfileLogin, subject = 'a') => {
 }
 beforeEach(async () => {
   data = await fs.mkdtemp(join(tmpdir(), 'agy-accounts-'))
+  vi.stubEnv('HOME', data)
+  vi.stubEnv('USERPROFILE', data)
   vi.spyOn(roots, 'getProfileUserDataPath').mockReturnValue(data)
   const binaryPath = await fs.realpath(process.execPath)
   vi.spyOn(capabilities, 'probeAgyIsolationCapability').mockResolvedValue({
