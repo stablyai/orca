@@ -5,6 +5,7 @@ import { BrowserError } from '../../browser/browser-error'
 import { stripWithheldActionEffectsPage } from '../../browser/agent-browser/agent-browser-withheld-page-text'
 import { assertUploadFilesExist } from '../../browser/cdp/input/browser-upload-files'
 import {
+  DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES,
   DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
@@ -23,6 +24,10 @@ import {
 import type { RpcCallerIdentity } from '../rpc/callers/rpc-caller-identity'
 import { assertClientOpenableUrl } from '../browser/client-pages/browser-client-page-opening'
 import type { DesktopBrowserBridgeRegistry } from './desktop-browser-bridge-registry'
+import {
+  desktopBrowserBridgePageTarget,
+  type DesktopBrowserBridgeRoutingTarget
+} from './desktop-browser-bridge-routing-state'
 
 export type DesktopBrowserBridgeRoute = { handled: false } | { handled: true; result: unknown }
 
@@ -34,6 +39,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   method: string
   params: unknown
   caller: RpcCallerIdentity | undefined
+  requester?: Pick<DesktopBrowserBridgeRoutingTarget, 'agentSessionId' | 'terminalHandle'>
   hostEnabled: boolean
   registry: DesktopBrowserBridgeRegistry
   localBrowserAvailable: boolean | (() => boolean)
@@ -51,6 +57,17 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   // Map open-url to older desktops' tabCreate surface, preserving scope/URL/focus rules.
   const forwardedMethod = method === 'browser.openUrl' ? 'browser.tabCreate' : method
   const forwarded = isDesktopBrowserBridgeMethod(forwardedMethod)
+  const params: Record<string, unknown> = isRecord(options.params) ? { ...options.params } : {}
+  const page = desktopBrowserBridgePageTarget(forwardedMethod, params)
+  const routingTarget: DesktopBrowserBridgeRoutingTarget = {
+    ...(page ? { page } : {}),
+    ...(options.requester?.agentSessionId
+      ? { agentSessionId: options.requester.agentSessionId }
+      : {}),
+    ...(options.requester?.terminalHandle
+      ? { terminalHandle: options.requester.terminalHandle }
+      : {})
+  }
   if (!options.registry.hasAttachment()) {
     if (!forwarded) {
       return { handled: false }
@@ -62,7 +79,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     if (localBrowserAvailable) {
       return { handled: false }
     }
-    const unroutedReason = options.registry.unroutedReason()
+    const unroutedReason = options.registry.unroutedReason(routingTarget)
     if (unroutedReason) {
       throw new BrowserError(
         DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
@@ -81,7 +98,6 @@ export async function routeDesktopBrowserBridgeRpc(options: {
       `${notForwardedReason(method)} Nothing ran in this host's own browser.`
     )
   }
-  const params: Record<string, unknown> = isRecord(options.params) ? { ...options.params } : {}
   // A pause cannot finish early, so one longer than the forward deadline would leave the desktop page busy after we give up.
   if (
     forwardedMethod === 'browser.wait' &&
@@ -118,14 +134,15 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     delete params.worktree
   }
   const hostFiles = await hostFileTransfer(forwardedMethod, params)
-  // After every await: forward picks the newest attachment, which may have changed by now.
+  // Select after the last await: another desktop can attach while resolving workspace or files.
+  const selected = options.registry.selectAttachment(routingTarget)
+  const { attachmentId, enforcesExpectUrl, capabilities } = selected
+  const declares = (capability: string): boolean => capabilities?.includes(capability) === true
   if (
     params.expectUrl !== undefined &&
-    (!options.registry.newestAttachmentEnforcesExpectUrl() ||
+    (!enforcesExpectUrl ||
       (forwardedMethod === 'browser.mouseClick' &&
-        !options.registry.newestAttachmentDeclares(
-          DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
-        )))
+        !declares(DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY)))
   ) {
     throw new BrowserError(
       BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
@@ -136,7 +153,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   if (
     forwardedMethod === 'browser.tabCreate' &&
     params.activate === true &&
-    !options.registry.newestAttachmentDeclares(DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY)
+    !declares(DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY)
   ) {
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
@@ -146,9 +163,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   // Older desktops lack neutral cancellation on revocation (and strip inline x/y on mouseDown/Up).
   if (
     forwardedMethod === 'browser.mouseClick' &&
-    !options.registry.newestAttachmentDeclares(
-      DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
-    )
+    !declares(DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY)
   ) {
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
@@ -158,16 +173,15 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   if (
     (forwardedMethod === 'browser.mouseDown' || forwardedMethod === 'browser.mouseUp') &&
     (params.x !== undefined || params.y !== undefined) &&
-    !options.registry.newestAttachmentDeclares(
-      DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
-    )
+    !declares(DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY)
   ) {
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
       'The Orca desktop sharing its browser is too old for positioned mouse down/up. Update Orca on that desktop or run `orca mouse move` first.'
     )
   }
-  if (!options.registry.newestAttachmentServes(forwardedMethod)) {
+  const required = DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES.get(forwardedMethod)
+  if (required && !declares(required)) {
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
       `The Orca desktop sharing its browser is too old to run ${method} for this host. Update Orca on that desktop.`
@@ -178,6 +192,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
       method: forwardedMethod,
       params,
       ...(workspaceId ? { workspaceId } : {}),
+      attachmentId,
       ...hostFiles
     },
     { timeoutMs: forwardTimeoutMs(forwardedMethod, params), signal: options.signal }

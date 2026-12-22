@@ -13,7 +13,10 @@ import {
   passwordFieldRoleIn,
   type ParsedPasswordForm
 } from './browser-password-form-parser'
-import { createBrowserPasswordElementTokens } from './browser-password-element-tokens'
+import {
+  createBrowserPasswordElementTokens,
+  createBrowserPasswordWeakElementSet
+} from './browser-password-element-tokens'
 
 export type BrowserPasswordFormRoot = HTMLFormElement | Document
 
@@ -32,9 +35,12 @@ export type BrowserPasswordFormScanner = {
   /** Finds open shadow roots under `node`; returns the ones not seen before. */
   discoverShadowRoots: (node: Node) => ShadowRoot[]
   hasAnyInput: () => boolean
+  /** Connected open shadow roots currently tracked by the scanner (prunes detached hosts). */
+  activeShadowRoots: () => ShadowRoot[]
+  /** True when any connected input toggled away from `type=password` is currently rendered. */
+  hasVisibleToggledPassword: () => boolean
   scan: () => ScannedPasswordForm[]
-  scanFormOf: (element: Element) => ScannedPasswordForm | null
-  visiblePasswordForms: () => BrowserPasswordFormSummary[]
+  scanFormOf: (input: HTMLInputElement) => ScannedPasswordForm | null
   summaryOf: (form: ScannedPasswordForm) => BrowserPasswordFormSummary
 }
 
@@ -115,28 +121,14 @@ function labelTextOf(input: HTMLInputElement): string {
     .slice(0, 200)
 }
 
-export function passwordFormSummary(
-  form: ScannedPasswordForm,
-  mode: 'capture' | 'comparison'
-): BrowserPasswordFormSummary {
-  // A framework can regenerate input IDs when it renders the same login again.
-  const name = (field: DomPasswordField | null): string | null =>
-    field?.name || (mode === 'capture' && field?.id) || null
-  const { parsed } = form
-  const password = parsed.password ?? parsed.newPassword
-  const pin =
-    mode === 'comparison' &&
-    /^(?:pin|(?:pin|pass)[_-]?code)$/i.test(password?.name || password?.id || '')
-  return {
-    formSignature: form.signature,
-    kind: parsed.kind,
-    usernameFieldName: name(parsed.username),
-    passwordFieldName: pin ? 'pin' : name(password),
-    action: actionOf(form.root)
+function fieldNameOf(field: DomPasswordField | null): string | null {
+  if (!field) {
+    return null
   }
+  return field.name || field.id || null
 }
 
-function actionOf(root: BrowserPasswordFormRoot): string | null {
+export function actionOf(root: BrowserPasswordFormRoot): string | null {
   if (!(root instanceof HTMLFormElement)) {
     return null
   }
@@ -151,6 +143,7 @@ export function createBrowserPasswordFormScanner(
   valueOf: (input: HTMLInputElement) => string
 ): BrowserPasswordFormScanner {
   const everPassword = new WeakSet<HTMLInputElement>()
+  const toggledPasswords = createBrowserPasswordWeakElementSet<HTMLInputElement>()
   const shadowRoots = new Set<ShadowRoot>()
   const formSignatures = createBrowserPasswordElementTokens<BrowserPasswordFormRoot>()
 
@@ -217,13 +210,13 @@ export function createBrowserPasswordFormScanner(
     return inputs
   }
 
-  const describe = (input: HTMLInputElement, observeDisabled: boolean): DomPasswordField | null => {
+  const describe = (input: HTMLInputElement): DomPasswordField | null => {
     const type = input.type.toLowerCase()
     if (type === 'password') {
       everPassword.add(input)
     }
     const wasPassword = everPassword.has(input)
-    if (!isCredentialInputType(type, wasPassword) || (input.disabled && !observeDisabled)) {
+    if (!isCredentialInputType(type, wasPassword) || input.disabled) {
       return null
     }
     return {
@@ -238,19 +231,15 @@ export function createBrowserPasswordFormScanner(
       labelText: labelTextOf(input),
       value: valueOf(input),
       visible: isRenderedElement(input),
-      // Only the read-only reappearance check considers visible disabled fields.
-      disabled: false
+      disabled: input.disabled
     }
   }
 
   const parseGroup = (
     root: BrowserPasswordFormRoot,
-    inputs: readonly HTMLInputElement[],
-    observeDisabled = false
+    inputs: readonly HTMLInputElement[]
   ): ScannedPasswordForm | null => {
-    const fields = inputs
-      .map((input) => describe(input, observeDisabled))
-      .filter((field): field is DomPasswordField => field !== null)
+    const fields = inputs.map(describe).filter((field): field is DomPasswordField => field !== null)
     if (fields.length === 0) {
       return null
     }
@@ -275,12 +264,28 @@ export function createBrowserPasswordFormScanner(
   return {
     notePasswordInputs,
     noteTypeChange(input, oldType) {
-      if (oldType?.toLowerCase() === 'password' || input.type === 'password') {
+      const wasPassword = oldType?.toLowerCase() === 'password'
+      const isPassword = input.type === 'password'
+      if (wasPassword || isPassword) {
         everPassword.add(input)
+      }
+      if (isPassword) {
+        toggledPasswords.delete(input)
+      } else if (wasPassword) {
+        toggledPasswords.add(input)
       }
     },
     discoverShadowRoots,
     hasAnyInput: () => shadowRoots.size > 0 || document.querySelector('input') !== null,
+    activeShadowRoots() {
+      for (const root of shadowRoots) {
+        if (!root.host.isConnected) {
+          shadowRoots.delete(root)
+        }
+      }
+      return Array.from(shadowRoots)
+    },
+    hasVisibleToggledPassword: () => toggledPasswords.hasMatching(isRenderedElement),
     scan() {
       const forms: ScannedPasswordForm[] = []
       for (const [root, inputs] of groupInputs()) {
@@ -291,29 +296,19 @@ export function createBrowserPasswordFormScanner(
       }
       return forms
     },
-    scanFormOf(element) {
-      const root = formRootOf(element)
+    scanFormOf(input) {
+      const root = formRootOf(input)
       return parseGroup(root, groupInputs().get(root) ?? [])
     },
-    visiblePasswordForms() {
-      const summaries: BrowserPasswordFormSummary[] = []
-      for (const [root, inputs] of groupInputs()) {
-        if (!inputs.some((input) => input.type === 'password' || everPassword.has(input))) {
-          continue
-        }
-        const form = parseGroup(root, inputs, true)
-        const parsed = form?.parsed
-        if (
-          form &&
-          (parsed?.password?.visible ||
-            parsed?.newPassword?.visible ||
-            parsed?.confirmPassword?.visible)
-        ) {
-          summaries.push(passwordFormSummary(form, 'comparison'))
-        }
+    summaryOf(form) {
+      const { parsed } = form
+      return {
+        formSignature: form.signature,
+        kind: parsed.kind,
+        usernameFieldName: fieldNameOf(parsed.username),
+        passwordFieldName: fieldNameOf(parsed.password ?? parsed.newPassword),
+        action: actionOf(form.root)
       }
-      return summaries
-    },
-    summaryOf: (form) => passwordFormSummary(form, 'capture')
+    }
   }
 }

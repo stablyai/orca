@@ -1,3 +1,4 @@
+import { noteQuestionEdge } from './question-edges'
 import type { OrchestrationDb } from '../orchestration-db'
 
 export const MESSAGE_ID_UPDATE_BATCH_SIZE = 500
@@ -13,7 +14,7 @@ export function messageIdBindings(ids: readonly string[]): {
 }
 
 /** The mailboxes whose unread mail these ids are, read before a consuming mutation marks them read. */
-export function unreadMailboxesOf(db: OrchestrationDb, ids: string[]): string[] {
+function unreadMailboxesOf(db: OrchestrationDb, ids: string[]): string[] {
   const mailboxes = new Set<string>()
   for (let offset = 0; offset < ids.length; offset += MESSAGE_ID_UPDATE_BATCH_SIZE) {
     const batch = ids.slice(offset, offset + MESSAGE_ID_UPDATE_BATCH_SIZE)
@@ -27,4 +28,23 @@ export function unreadMailboxesOf(db: OrchestrationDb, ids: string[]): string[] 
     }
   }
   return [...mailboxes]
+}
+
+/** Snapshot the audience before consuming mail. Notify listeners after the savepoint lands. */
+export function captureMailboxRead(db: OrchestrationDb, ids: string[]): (() => void) | undefined {
+  noteQuestionEdge({ kind: 'mail', ids })
+  if (!db.mailReadListener || !db.mailReadWanted()) {
+    return
+  }
+  const readMailboxes = unreadMailboxesOf(db, ids)
+  if (!readMailboxes.length) {
+    return
+  }
+  return () => {
+    try {
+      db.mailReadListener?.(readMailboxes)
+    } catch {
+      // A listener fault cannot undo a committed read.
+    }
+  }
 }

@@ -42,6 +42,7 @@ jobs:
           filter: blob:none
           sparse-checkout: |
             /.github/scripts/render-readme-downloads-badge.mjs
+            /config/scripts/release/versioning/release-tag-patterns.mjs
             /docs/assets/readme-downloads.svg
           sparse-checkout-cone-mode: false
           token: ${{ steps.app-token.outputs.token }}

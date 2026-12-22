@@ -1838,7 +1838,8 @@
         "automation": "Löschen einer Automatisierung",
         "title": "Bestätigungen",
         "running": "Schließen eines laufenden Chats oder Terminals",
-        "chat": "Löschen eines Chats"
+        "chat": "Löschen eines Chats",
+        "phone": "Entfernen eines Smartphones"
       },
       "pages": {
         "folder": "Arbeitsbereichsordner",
@@ -3418,10 +3419,6 @@
           "bots": "bots",
           "items": "Einträge"
         }
-      },
-      "threadsView": {
-        "title": "Thread-Ansicht",
-        "description": "Agentengespräche aus allen Arbeitsbereichen in der Seitenleiste anzeigen."
       }
     },
     "recoverServer": {
@@ -11401,12 +11398,10 @@
         "MobilePane": {
           "dd3cd78d04": "Mit Orca Mobile scannen",
           "ee56f1c7e4": "Terminalgröße nach Verlassen der mobilen App",
-          "3939fd062c": "Beim Widerrufen des Gerätezugriffs wird die Verbindung sofort getrennt.",
+          "3939fd062c": "Beim Entfernen eines Smartphones wird die Verbindung sofort getrennt.",
           "254a6d09e4": "Gekoppelt",
           "e778ecb209": "Oder diesen Code in die mobile App einfügen:",
           "310924ad2c": "Diesen Code mit der mobilen Orca-App scannen. Jeder Code erstellt einen eindeutigen Geräte-Token.",
-          "870e1b5ca5": "Gerätezugriff konnte nicht widerrufen werden",
-          "2e3dd0bc29": "Gerätezugriff widerrufen",
           "711231348f": "Kopplungscode konnte nicht kopiert werden",
           "e3c427e020": "Erstellen des QR-Codes fehlgeschlagen",
           "d714614dbf": "Aktualisieren der Netzwerkschnittstellen fehlgeschlagen",
@@ -11415,8 +11410,8 @@
           "c474aa09d8": "Nach 1 Minute",
           "aa1263e881": "Smartphone-Größe beibehalten (Standard)",
           "6436e56546": "QR-Code für die mobile Kopplung",
-          "1b1b70279a": "Noch keine Geräte gekoppelt.",
-          "1592afcc7a": "Noch keine Geräte gekoppelt. Den QR-Code mit der mobilen Orca-App scannen.",
+          "1b1b70279a": "Noch keine Smartphones gekoppelt.",
+          "1592afcc7a": "Noch keine Smartphones gekoppelt. Den QR-Code mit der mobilen Orca-App scannen.",
           "pairingQrError": "Dieser Kopplungscode konnte nicht als QR-Code dargestellt werden. Stattdessen in Orca Mobile kopieren.",
           "pairingCodeReady": "Kopplungscode bereit",
           "copyPairingCode": "Kopplungscode kopieren",
@@ -11425,7 +11420,7 @@
           "codeRefreshesAutomatically": "Der Code wird automatisch erneuert. Ein kopierter Code funktioniert bis zu 10 Minuten.",
           "legacyEncryption": "Verwendet ältere Verschlüsselung. Aktualisiere die Orca-App auf diesem Gerät.",
           "olderPairingMethod": "Verwendet eine ältere Kopplungsmethode. Aktualisiere die Orca-App auf diesem Telefon.",
-          "5f539ff331": "Gekoppelte Geräte"
+          "5f539ff331": "Gekoppelte Smartphones"
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "App Store",
@@ -11436,7 +11431,9 @@
           "174f4a3c6d": "Terminals und Agenten vom Smartphone aus steuern.",
           "682293cadf": "Die Orca Mobile-Schaltfläche oben in der linken Seitenleiste anzeigen.",
           "d4f2b65f30": "Die Orca Mobile-Verknüpfung in der Seitenleiste anzeigen.",
-          "49089c92b3": "Schaltfläche „Orca Mobile“ anzeigen"
+          "49089c92b3": "Schaltfläche „Orca Mobile“ anzeigen",
+          "signInOutro": ", dann melde dich unten an oder kopple es.",
+          "accountAccessNote": "Smartphones, die bei deinem Konto angemeldet sind, können diesen Computer öffnen."
         },
         "NotificationsPane": {
           "2772d2f257": "Benachrichtigungen überspringen, wenn der auslösende Worktree bereits sichtbar ist.",
@@ -18878,8 +18875,8 @@
           "0d9b33299e": "App herunterladen.",
           "92ddfdfa1f": "Schritt 1 von 2",
           "ff48d9d520": "Weiteres Gerät koppeln",
-          "f9cbf4bb53": "Gerätezugriff widerrufen",
-          "34f878d04f": "Zugriff für {{value0}} widerrufen",
+          "f9cbf4bb53": "Smartphone entfernen",
+          "34f878d04f": "{{value0}} entfernen",
           "94829abdb1": "Gekoppelt",
           "266c18c105": "Orca Mobile öffnen, um die Arbeit fortzusetzen, oder ein weiteres Gerät koppeln.",
           "5410d55d79": "Orca Mobile",
@@ -18916,8 +18913,6 @@
           "6a66e38943": "Kopplungscode konnte nicht kopiert werden",
           "3c1f7168bb": "Kopplungscode kopiert",
           "4c8bd11c1a": "Kopplungscode konnte nicht generiert werden",
-          "4e1eb5d55c": "Gerätezugriff konnte nicht widerrufen werden",
-          "255372e6e8": "Gerätezugriff widerrufen",
           "diagnosticsCopyFailed": "Diagnosedaten konnten nicht kopiert werden"
         },
         "MobilePageToolbar": {
@@ -19046,32 +19041,38 @@
           "dismiss": "Schließen",
           "revokedTitle": "Zugriff widerrufen",
           "revokedOfferBody": "Dieser Kopplungslink kann nicht mehr verwendet werden.",
-          "revokedDeviceBody": "{{deviceName}} wurde getrennt und kann sich nicht mehr verbinden.",
           "cliMobileTitle": "Mobil-Kopplungslink erstellt",
           "cliRuntimeTitle": "Remote-Zugriffslink erstellt",
-          "pairedMobileTitle": "Smartphone gekoppelt",
+          "pairedMobileTitle": "Smartphone verbunden",
           "pairedRuntimeTitle": "Remote-Client gekoppelt",
-          "cliBadge": "CLI",
-          "localBadge": "Dieser Computer",
-          "relayBadge": "Relay",
           "cliBody": "Über die Befehlszeile auf diesem Computer erstellt. Widerrufe ihn, wenn du <code>orca pair</code> nicht ausgeführt hast.",
-          "pairedLoopbackBody": "{{deviceName}} hat sich von diesem Computer aus verbunden. Widerrufe den Zugriff, falls das unerwartet war.",
-          "pairedPublicBody": "{{deviceName}} hat sich über ein externes Netzwerk verbunden. Widerrufe den Zugriff, falls das unerwartet war.",
           "pairedRelayBody": "{{deviceName}} hat sich über Orca Relay verbunden.",
           "pairedLocalNetworkBody": "{{deviceName}} hat sich in deinem lokalen Netzwerk verbunden.",
           "revokeError": "Zugriff konnte nicht widerrufen werden. Öffne die Einstellungen, um verbundene Geräte zu prüfen.",
           "manage": "Verwalten",
           "revoking": "Wird widerrufen…",
           "revoke": "Widerrufen",
-          "publicBadge": "Externes Netzwerk",
           "defaultDeviceName": "Ein Gerät",
-          "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} hat sich über Tailnet verbunden.",
-          "okay": "Okay"
+          "okay": "Okay",
+          "accountPhoneBody": "{{deviceName}} hat sich über dein Orca-Konto verbunden.",
+          "cliManageBody": "Über die Befehlszeile auf diesem Computer erstellt. Wenn du <code>orca pair</code> nicht ausgeführt hast, wähle „Verwalten“.",
+          "loopbackManageBody": "{{deviceName}} hat sich von diesem Computer aus verbunden. Wenn du das nicht erwartet hast, wähle „Verwalten“.",
+          "publicManageBody": "{{deviceName}} hat sich aus einem externen Netzwerk verbunden. Wenn du das nicht erwartet hast, wähle „Verwalten“."
         },
         "MobilePairingLocalPathSwitch": {
           "label": "Lokale Verbindung",
           "relayOnly": "Nur Relay: Beim Koppeln wird dieser Computer nicht für dein WLAN oder Tailscale-Netzwerk geöffnet."
+        },
+        "phoneRemoval": {
+          "title": "{{deviceName}} entfernen?",
+          "description": "Es wird von Orca abgemeldet und kann deine Computer nicht mehr öffnen.",
+          "remove": "Entfernen",
+          "removedHere": "Von diesem Computer entfernt",
+          "stillSignedIn": "Orca konnte das Smartphone noch nicht abmelden, daher kann es deine anderen Computer weiterhin öffnen. Orca versucht es weiter.",
+          "pairedDescription": "Es kann sich erst wieder verbinden, wenn du es erneut koppelst.",
+          "removed": "Smartphone entfernt",
+          "notRemoved": "Smartphone konnte nicht entfernt werden"
         }
       },
       "gitlab": {
@@ -21310,9 +21311,6 @@
           "4c22bc9913": "Die externe Automatisierung wurde gelöscht.",
           "3a4c476aa0": "Die Automatisierung konnte nicht erneut ausgeführt werden.",
           "a1bdb57008": "Die Ausführung der Automatisierung wurde eingereiht.",
-          "8a3226f172": "Einstellungen öffnen",
-          "d2a01b0b6f": "Dies lässt sich in den Einstellungen ändern.",
-          "690b94da54": "Diese Bestätigung wird beim nächsten Mal übersprungen.",
           "b11170a008": "Die Automatisierung konnte nicht gespeichert werden.",
           "2a20596d6b": "Die Automatisierung wurde gespeichert.",
           "244727e655": "Die Automatisierung wurde aktualisiert.",
@@ -30965,6 +30963,7 @@
       "emptySubtitle": "Frag {{name}} alles Mögliche. Der Bot merkt sich das Wichtige über Chats hinweg.",
       "nothingToReport": "Nichts zu melden",
       "mentionPaused": "Pausiert",
+      "mentionUnreachable": "Nicht erreichbar",
       "mentionPlaceholder": "Frag, was du möchtest, @ oder /",
       "mentionLabel": "Erwähnter Bot: {{name}}",
       "mentionMissing": "Dieser Bot existiert nicht mehr; diese Nachricht erreicht ihn nicht",
@@ -31328,9 +31327,7 @@
     },
     "page": {
       "serverDownTitle": "{{host}} nicht erreichbar",
-      "serverReconnectingTitle": "Verbindung zu {{host}} wird wiederhergestellt",
       "serverDownBody": "Prüfe, ob Orca auf {{host}} läuft, und verbinde dich dann erneut.",
-      "serverReconnectingBody": "Die Verbindung zum Server wurde unterbrochen. Orca versucht es automatisch erneut.",
       "serverReconnect": "Erneut verbinden"
     },
     "templates": {
@@ -32610,7 +32607,7 @@
         "settingUp": "Deine Slack-App wird eingerichtet…",
         "create": "Slack-App erstellen",
         "waiting": "Warten auf Slack…",
-        "waitingDetail": "Schließe den Vorgang in Slack ab. Wenn dein Workspace einen Admin braucht, der neue Apps genehmigt, tritt {{name}} bei, sobald er zustimmt. Lehnt er ab, verwendet „Erneut installieren“ dieselbe App weiter.",
+        "waitingDetail": "Schließe den Vorgang in Slack ab. Slack verlangt eventuell, dass zuerst ein Admin {{name}} genehmigt. Komm nach der Genehmigung hierher zurück.",
         "close": "Schließen",
         "installAgain": "Erneut installieren",
         "uncertain": "Slack hat möglicherweise eine App namens {{name}} erstellt, die Orca nicht verwenden kann. Lösche sie in den Slack-App-Einstellungen, falls sie dort vorhanden ist, und richte sie dann erneut ein.",
@@ -32623,7 +32620,7 @@
         "ready": "Deine Slack-App ist bereit. Genehmige sie in Slack, um den Vorgang abzuschließen.",
         "approve": "In Slack genehmigen",
         "approveAsYourself": "Genehmige in Slack mit deinem eigenen Konto. Du genehmigst in einem anderen Browser?",
-        "waitingAdmin": "Wenn dein Workspace einen Admin braucht, der neue Apps genehmigt, tritt {{name}} bei, sobald er zustimmt. Lehnt er ab, verwendet „Erneut installieren“ dieselbe App weiter.",
+        "waitingAdmin": "Slack verlangt eventuell, dass zuerst ein Admin {{name}} genehmigt. Komm nach der Genehmigung hierher zurück, um abzuschließen.",
         "newLink": "Neuen Link abrufen",
         "linkCopied": "Link kopiert",
         "copyLink": "Link kopieren",
@@ -34030,8 +34027,9 @@
       "groupAttachFailed": "Die Dateien konnten nicht angehängt werden. Sende gleich noch einmal.",
       "groupMentionAmbiguous": "Korrigiere die mehrdeutige Bot-Erwähnung vor dem Senden.",
       "groupMentionUnavailable": "Korrigiere die nicht verfügbare oder mehrdeutige Bot-Erwähnung vor dem Senden.",
-      "groupReplierNotMember": "Wähle unter Antworten im Raum ein aktuelles Raummitglied.",
+      "groupReplierNotMember": "Wähle zuerst unter „Antworten:“ ein Raummitglied aus.",
       "groupMailNeverStarted": "Diese Nachricht hat nie einen Durchgang gestartet.",
+      "groupRemoteCompact": "{{name}} läuft auf {{host}} und kann deshalb von hier aus nicht komprimiert werden.",
       "groupRemoteUnreachable": "{{host}} war nicht erreichbar. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} war nicht erreichbar. {{detail}} Poste erneut, um es noch einmal zu versuchen.",
       "googleAccountsChanged": "Seine Google-Konten haben sich geändert, seit du sie geöffnet hast. Prüfe sie und speichere erneut.",
@@ -34721,7 +34719,9 @@
         "noMatchWithGroupsDetail": "Hier erscheinen Gruppen, denen {{name}} angehört, und Personen, die der Bot in {{org}} gesehen hat.",
         "outsidersWithGroups": "Alle anderen in {{org}}, die keiner der Gruppen {{groups}} angehören, erhalten den Hinweis, dass nur der Eigentümer oder eingeladene Personen fragen dürfen.",
         "groupNoteOne": "Alle in der Gruppe {{groups}} können {{name}} per @Erwähnung in der Gruppe fragen. Sie können dem Bot keine Direktnachrichten senden und keine Aktionen genehmigen.",
-        "groupNoteMany": "Alle in den Gruppen {{groups}} können {{name}} per @Erwähnung in diesen Gruppen fragen. Sie können dem Bot keine Direktnachrichten senden und keine Aktionen genehmigen."
+        "groupNoteMany": "Alle in den Gruppen {{groups}} können {{name}} per @Erwähnung in diesen Gruppen fragen. Sie können dem Bot keine Direktnachrichten senden und keine Aktionen genehmigen.",
+        "hearAppsFeishu": "Damit {{names}} gehört wird, aktiviere „Receive mentions from other bots and users“ in den <permissions>Feishu-Berechtigungen</permissions>",
+        "hearAppsLark": "Damit {{names}} gehört wird, aktiviere „Receive mentions from other bots and users“ in den <permissions>Lark-Berechtigungen</permissions>"
       },
       "connection": {
         "diagnosticsCopied": "Diagnosedaten in die Zwischenablage kopiert",
@@ -35317,8 +35317,14 @@
     "remindHelp": "Update-Erinnerungen anzeigen",
     "auto": "Auto-Update",
     "policy": "Dein Team verwaltet Updates",
-    "invite": "Agenten-CLIs automatisch aktualisieren?",
-    "keep": "Erinnerungen behalten",
+    "defaultOn": "Die neuesten Modelle früher erhalten",
+    "defaultOnBody": "Orca installiert Agenten-Updates, wo es möglich ist, oder erinnert dich daran.",
+    "gotIt": "Verstanden",
+    "turnOff": "Auto-Update ausschalten",
+    "turnedOff": "Auto-Update ist ausgeschaltet",
+    "turnedOffBody": "Du erhältst weiterhin Update-Erinnerungen.",
+    "latestModel": "Neuestes Modell",
+    "newBadge": "Neu",
     "updating": "Wird aktualisiert…",
     "tryAgain": "Erneut versuchen",
     "update": "Aktualisieren",
@@ -35458,10 +35464,10 @@
       "keep": "Beibehalten",
       "keepFailed": "Die App-Leiste konnte nicht gespeichert werden. Erneut versuchen.",
       "keptTitle": "App-Leiste und Aktivitätscenter sind aktiviert",
-      "keptDescription": "Beides lässt sich jederzeit unter Einstellungen › Experimentell ändern oder deaktivieren.",
+      "keptDescription": "Beides lässt sich jederzeit in den Einstellungen ändern oder deaktivieren.",
       "openSettings": "Einstellungen öffnen",
       "declinedTitle": "App-Leiste bleibt aus",
-      "declinedDescription": "Die App-Leiste lässt sich jederzeit unter Einstellungen › Experimentell aktivieren."
+      "declinedDescription": "Die App-Leiste lässt sich jederzeit unter Einstellungen › Darstellung aktivieren."
     }
   },
   "perfNotices": {
@@ -36011,7 +36017,9 @@
     "expand": "Threads ausklappen",
     "collapse": "Threads einklappen",
     "reopen": "Thread erneut öffnen",
-    "markDone": "Als erledigt markieren",
+    "moveToDone": "Nach „Erledigt“ verschieben",
+    "finished": "Agent fertig",
+    "finishedUnread": "Agent fertig · Ungelesen",
     "delete": "Thread löschen",
     "deleteTitle": "Thread „{{title}}“ löschen?",
     "deleteClosed": "Der Thread wird aus der Seitenleiste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",
@@ -36051,5 +36059,29 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL-Distribution '{{distro}}' läuft nicht.",
     "startAndRetry": "Starten und erneut versuchen"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "CLI-Hooks für {{agent}} konnten nicht entfernt werden",
+    "removeFailedTitleCount": "CLI-Hooks für {{n}} Agenten konnten nicht entfernt werden",
+    "tryAgain": "Erneut versuchen",
+    "copyPath": "Pfad kopieren",
+    "copyPaths": "Pfade kopieren",
+    "liveStatusFailedTitle": "Live-Status für {{agent}} konnte nicht aktiviert werden",
+    "liveStatusFailedTitleCount": "Live-Status für {{n}} Agenten konnte nicht aktiviert werden",
+    "liveStatusFailedBody": "Behebe den Syntaxfehler in der <file>{{agent}}-Einstellungsdatei</file> und versuche es erneut.",
+    "liveStatusFailedBodyMany": "Behebe die Syntaxfehler in ihren <file>Einstellungsdateien</file> und versuche es erneut.",
+    "failedPermission": "Orca hat keine Berechtigung, die <file>{{agent}}-Einstellungsdatei</file> zu ändern.",
+    "failedPermissionMany": "Orca hat keine Berechtigung, ihre <file>Einstellungsdateien</file> zu ändern.",
+    "failedRead": "Orca konnte die <file>{{agent}}-Einstellungsdatei</file> nicht lesen.",
+    "failedReadMany": "Orca konnte ihre <file>Einstellungsdateien</file> nicht lesen.",
+    "failedDiskFull": "Dein Datenträger ist voll.",
+    "failedNotFound": "Orca konnte {{agent}} auf diesem Computer nicht finden.",
+    "failedVersion": "Diese {{agent}}-Version unterstützt den Live-Status nicht.",
+    "failedSave": "Orca konnte deine Einstellungen nicht speichern.",
+    "noticeTitle": "Live-Agentenstatus ist aktiviert",
+    "noticeBody": "Orca hat CLI-Hooks eingerichtet, damit du siehst, wann Agenten arbeiten, auf deine Eingabe warten oder fertig sind.",
+    "noticeSettingsLink": "Einstellungen › Agenten",
+    "turnOff": "Deaktivieren",
+    "gotIt": "Verstanden"
   }
 }

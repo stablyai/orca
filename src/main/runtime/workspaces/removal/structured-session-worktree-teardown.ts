@@ -179,6 +179,7 @@ export async function closeStructuredSessionsForWorktree(
     const host = getStructuredAgentSessionHost()
     const surface = host ? captureStructuredSessionSurface(host, session.sessionId, runtime) : null
     const outcome = await closeStructuredAgentSessionChild(session.sessionId, {
+      evictedBy: 'workspace-removal',
       ...(runtime ? { runtime } : {}),
       surface
     })

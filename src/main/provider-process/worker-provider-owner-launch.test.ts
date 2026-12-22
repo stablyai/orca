@@ -12,9 +12,11 @@ import type { WorkerRequestTransport } from '../worker-threads/worker-thread-tra
 const workerMock: {
   readyNow: boolean
   host: WorkerThreadChildProcessHost | null
+  spawnOverride: (() => Promise<{ pid: number }>) | null
 } = vi.hoisted(() => ({
   readyNow: false,
-  host: null
+  host: null,
+  spawnOverride: null
 }))
 
 vi.mock('../worker-thread-child-process/worker-thread-child-process', async (importOriginal) => {
@@ -26,6 +28,9 @@ vi.mock('../worker-thread-child-process/worker-thread-child-process', async (imp
     spawnProviderOwnerOnWorkerThread: (
       spec: Parameters<typeof actual.spawnProviderOwnerOnWorkerThread>[0]
     ) => {
+      if (workerMock.spawnOverride) {
+        return workerMock.spawnOverride()
+      }
       if (!workerMock.host) {
         return Promise.reject(new Error('Test worker host not initialized'))
       }
@@ -73,6 +78,8 @@ describe.skipIf(process.platform === 'win32')('launchProviderOwnerOnWorker', () 
   afterEach(() => {
     workerMock.readyNow = false
     workerMock.host = null
+    workerMock.spawnOverride = null
+    vi.restoreAllMocks()
     closeHost?.()
     closeHost = null
   })
@@ -187,4 +194,71 @@ describe.skipIf(process.platform === 'win32')('launchProviderOwnerOnWorker', () 
     expect(errors.map((error) => error.message)).toEqual(['fallback-ran'])
     expect(owner.pid).toBeUndefined()
   })
+
+  it.each([
+    { spentDuring: 'listen()', workerSpawns: 0 },
+    { spentDuring: 'the worker spawn request', workerSpawns: 1 }
+  ])(
+    'falls back once without an unhandled rejection when the budget is spent during $spentDuring',
+    async ({ workerSpawns }) => {
+      workerMock.readyNow = true
+      let now = 0
+      vi.spyOn(performance, 'now').mockImplementation(() => now)
+      let rejectSpawn: (error: Error) => void = () => {}
+      const spawnDispatched = vi.fn()
+      // Not a vi.fn itself: vitest handles rejections of promises its mocks return.
+      workerMock.spawnOverride = () => {
+        spawnDispatched()
+        now = 5_000
+        return new Promise((_, reject) => {
+          rejectSpawn = reject
+        })
+      }
+      const unhandled: unknown[] = []
+      const onUnhandled = (reason: unknown): void => {
+        unhandled.push(reason)
+      }
+      process.on('unhandledRejection', onUnhandled)
+      const spec: ProviderSpawnSpec = {
+        program: process.execPath,
+        args: [],
+        command: process.execPath,
+        env: process.env,
+        cwd: process.cwd(),
+        detached: true,
+        supervised: true,
+        lifetime: 'one-shot',
+        closeRequest: 'stdin-end-and-sigterm',
+        stdinEndGraceMs: 1_000,
+        sigtermGraceMs: 3_000
+      }
+      const owner = new DeferredProviderOwner()
+      for (const stream of owner.stdio) {
+        stream?.on('error', () => {})
+      }
+      const spawnHere = vi.fn(() => {
+        throw new Error('fallback-ran')
+      })
+      const errors: Error[] = []
+      owner.on('error', (err: Error) => errors.push(err))
+
+      try {
+        const launch = launchProviderOwnerOnWorker(owner, spec, spawnHere, 5_000)
+        if (workerSpawns === 0) {
+          // The launch is now suspended in listen(), with its deadline already set.
+          now = 5_000
+        }
+        await launch
+        rejectSpawn(new Error('late worker failure'))
+        await new Promise((resolve) => setImmediate(resolve))
+      } finally {
+        process.off('unhandledRejection', onUnhandled)
+      }
+
+      expect(spawnDispatched).toHaveBeenCalledTimes(workerSpawns)
+      expect(spawnHere).toHaveBeenCalledTimes(1)
+      expect(errors.map((error) => error.message)).toEqual(['fallback-ran'])
+      expect(unhandled).toEqual([])
+    }
+  )
 })

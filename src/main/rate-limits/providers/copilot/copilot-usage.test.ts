@@ -361,6 +361,47 @@ describe('Copilot CLI AI credits usage provider (#47203)', () => {
     expect(withoutCache.accountStatus.error).toContain('@work-user')
   })
 
+  it('keeps a cached reading ok and marks it as waiting on gh setup when gh cannot serve it (#76504)', async () => {
+    const readCached = (
+      fetchGh: NonNullable<Parameters<typeof resolveCopilotUsage>[0]>['fetchGh']
+    ) =>
+      resolveCopilotUsage({
+        readCliLogin: async () => ({ login: 'work-user', host: 'github.com' }),
+        readCliCache: async () => ({
+          retrievedAtMs: 1_796_300_000_000,
+          response: {
+            login: 'work-user',
+            quota_snapshots: { premium_interactions: { percent_remaining: 93 } }
+          }
+        }),
+        fetchGh
+      })
+
+    const signedOut = await readCached(async () => ({
+      status: 'error',
+      message: 'gh: Not logged in',
+      failureKind: 'missing-credentials'
+    }))
+    const mismatched = await readCached(async () => ({
+      status: 'ok',
+      login: 'personal-user',
+      response: {
+        login: 'personal-user',
+        quota_snapshots: { premium_interactions: { percent_remaining: 99 } }
+      }
+    }))
+
+    for (const { rateLimits } of [signedOut, mismatched]) {
+      expect(rateLimits.status).toBe('ok')
+      expect(rateLimits.buckets?.[0]?.usedPercent).toBe(7)
+      expect(rateLimits.usageMetadata?.refreshNeedsGhSetup).toBe(true)
+      // `isConfirmedSignedOut` turns this kind into a sign-in row that would hide the cached numbers.
+      expect(rateLimits.usageMetadata?.failureKind).toBeUndefined()
+    }
+    expect(signedOut.rateLimits.error).toContain('gh auth login')
+    expect(mismatched.rateLimits.error).toContain('@personal-user')
+  })
+
   it('does not spawn gh when no Copilot CLI login or cache exists', async () => {
     let ghCalled = false
     const result = await resolveCopilotUsage({
