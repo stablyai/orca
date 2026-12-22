@@ -195,11 +195,13 @@ export class AcpTurnFailures {
   row(turn: string, report: AcpTurnFailureReport): ProviderTimelineEvent[] {
     const previous = this.rows.peek(turn)
     const request = this.quotaRequest?.turn === turn ? this.quotaRequest : undefined
-    // A late reply can add a diagnostic but cannot turn a reported failure into a retry.
+    // A late reply may complete a known quota stop, never turn an ordinary failure into a retry.
+    const canFillReset =
+      request && previous?.usageLimited && previous.usageLimit?.resetsAt === undefined
     if (
       this.dialect.usageLimitReset &&
       report.stopReason === 'rate_limit' &&
-      (request?.stopped || (report.usageLimit && this.activeTurn() !== turn))
+      (request?.stopped || (!canFillReset && this.activeTurn() !== turn))
     ) {
       report = { ...report, stopReason: 'error', usageLimit: undefined }
     }

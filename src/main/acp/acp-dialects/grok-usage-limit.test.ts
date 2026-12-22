@@ -57,6 +57,17 @@ it('settles a worker on the 402 notice while Grok keeps the prompt and billing r
     ])
     expect(child.closed).toBe(false)
     expect(holdsDispatch(session)).toBe(false)
+
+    // A late reply can supply the missing reset without reporting a second outcome.
+    const prompt = agent.frames.find((frame) => frame.method === 'session/prompt')!
+    const settled = steps.length
+    agent.fail(prompt, -32603, 'Internal error', {
+      http_status: 402,
+      message: `${exhausted}. Resets in 2h.`
+    })
+    await tick()
+    const failure = { kind: 'usageLimitReached', usageLimit: { resetsAt: expect.any(Number) } }
+    expect(steps.slice(settled)).toMatchObject([{ resolution: { body: { failure } } }])
   } finally {
     child.exit()
     agent.close()
