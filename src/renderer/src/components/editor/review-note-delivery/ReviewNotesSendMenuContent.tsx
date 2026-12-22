@@ -202,10 +202,15 @@ export function ReviewNotesSendMenuContent({
 
           if (result.status === 'sent-without-all-images') {
             toast.warning(
-              t(
-                'components.agentNotes.sentWithoutAllImages',
-                'Notes sent, but some screenshots could not be attached. Your notes were kept so you can retry.'
-              ),
+              result.code === 'host-image-upload-unsupported'
+                ? t(
+                    'components.agentNotes.sentWithoutImagesHostUnsupported',
+                    'Notes sent, but this host does not support screenshot uploads yet. Your notes were kept.'
+                  )
+                : t(
+                    'components.agentNotes.sentWithoutAllImages',
+                    'Notes sent, but some screenshots could not be attached. Your notes were kept so you can retry.'
+                  ),
               { id: pending }
             )
             return

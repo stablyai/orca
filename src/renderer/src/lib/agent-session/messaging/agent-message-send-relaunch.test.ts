@@ -36,6 +36,7 @@ import {
   compatibilityEntry,
   runtimeCompatibilityChecks
 } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { resetPartialNoteImageRetriesForTests } from './partial-note-image-retry'
 import { sendMessageToAgent, type StructuredNoteImageUploadDeps } from './agent-message-send'
 
 const CREATE_REFUSAL = {
@@ -102,6 +103,7 @@ describe('sendMessageToAgent relaunch recovery and cross-host upload lifecycle',
 
   beforeEach(() => {
     restore = resetCreateMessageFixture()
+    resetPartialNoteImageRetriesForTests()
     const remoteStatus: RuntimeStatus = {
       runtimeId: 'rt-1',
       rendererGraphEpoch: 1,
@@ -116,6 +118,7 @@ describe('sendMessageToAgent relaunch recovery and cross-host upload lifecycle',
   })
 
   afterEach(() => {
+    resetPartialNoteImageRetriesForTests()
     runtimeCompatibilityChecks.clear()
     cleanupCreateMessageFixture(restore)
   })
@@ -471,7 +474,7 @@ describe('sendMessageToAgent relaunch recovery and cross-host upload lifecycle',
       { type: 'image-ref', path: '/remote/shot-1.png' }
     ])
 
-    // 2. Unsupported host text-only fallback still counts as full 'sent'.
+    // 2. Unsupported host delivers text, keeps annotations (sent-without-all-images), and avoids re-sending on retry.
     mocks.call.mockClear()
     const unsupportedHost = await sendMessageToAgent(
       {
@@ -490,7 +493,10 @@ describe('sendMessageToAgent relaunch recovery and cross-host upload lifecycle',
         prepareUpload: async () => ({ ok: false, notice: 'Update Orca' })
       }
     )
-    expect(unsupportedHost).toEqual({ status: 'sent' })
+    expect(unsupportedHost).toEqual({
+      status: 'sent-without-all-images',
+      code: 'host-image-upload-unsupported'
+    })
 
     // 3. Relaunch path with upload throw still sends text with note and returns sent-without-all-images.
     let createCalls = 0

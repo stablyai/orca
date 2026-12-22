@@ -47,6 +47,7 @@ export type ActiveAgentNotesSendFailureCode =
   | 'runtime-unverifiable'
   | 'runtime-timeout'
   | 'session-send-refused'
+  | 'host-image-upload-unsupported'
 
 export type ActiveAgentNotesSendResult = {
   status: ActiveAgentNotesSendStatus
@@ -156,10 +157,16 @@ export function activeAgentNotesSendFailureMessage(
       message = agentSessionWriteNoticeEnglish(['sendOutcomeLost'])
       break
     case 'sent-without-all-images':
-      message = translate(
-        'components.agentNotes.sentWithoutAllImages',
-        'Notes sent, but some screenshots could not be attached. Your notes were kept so you can retry.'
-      )
+      message =
+        options.code === 'host-image-upload-unsupported'
+          ? translate(
+              'components.agentNotes.sentWithoutImagesHostUnsupported',
+              'Notes sent, but this host does not support screenshot uploads yet. Your notes were kept.'
+            )
+          : translate(
+              'components.agentNotes.sentWithoutAllImages',
+              'Notes sent, but some screenshots could not be attached. Your notes were kept so you can retry.'
+            )
       break
     case 'sent':
       message = ''

@@ -14,6 +14,7 @@ import {
   formatUnsupportedHostImageUploadPrompt,
   resolveCrossHostNoteImageUpload
 } from './cross-workspace-notes-context'
+import { formatMissingScreenshotsRetryPrompt } from './partial-note-image-retry'
 import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { resolveNativeChatRuntimeSessionAttachmentOwner } from '@/components/native-chat/attachments/uploads/native-chat-attachment-owner'
@@ -45,8 +46,16 @@ export type PreparedStructuredNoteImages =
       ok: true
       prompt: string
       attachments: StructuredAgentSessionAttachment[]
-      /** True when one or more screenshots failed or were skipped on a host capable of uploads. */
+      /** True when one or more screenshots failed, were skipped, or could not be uploaded to an older host. */
       imagesIncomplete?: boolean
+      /** True when the paired host does not advertise chat attachment upload capability. */
+      unsupportedHost?: boolean
+      /** Source paths that succeeded during this upload attempt. */
+      uploadedSourcePaths?: string[]
+      /** Source paths that still have not been uploaded after this attempt. */
+      missingSourcePaths?: string[]
+      /** True on a screenshot-only retry when zero new images uploaded so no duplicate message should be sent. */
+      retrySkippedSend?: boolean
     }
   | { ok: false; result: ActiveAgentNotesSendResult }
 
@@ -97,6 +106,8 @@ export async function prepareStructuredNoteImages(
     sourceHostId: ExecutionHostId
     sessionId: string
     runtime: RuntimeClientTarget
+    /** Present on retry after the note text was already sent: sends only newly uploaded screenshots. */
+    retryNoteReference?: string
   },
   deps: StructuredNoteImageUploadDeps = {},
   controls: StructuredNoteImageUploadControls = {}
@@ -119,6 +130,8 @@ export async function prepareStructuredNoteImages(
     const uploadPaths = deps.uploadPaths ?? uploadNativeChatSessionAttachmentPaths
     const abortUpload = deps.abortUpload ?? abortNativeChatSessionAttachmentUpload
     const subscribeProgress = deps.onUploadProgress ?? defaultProgressSubscription()
+    const retryNoteReference = input.retryNoteReference
+    const isRetry = retryNoteReference !== undefined
     const owner = resolveOwner({
       sessionId: input.sessionId,
       runtimeEnvironmentId: input.runtime.environmentId
@@ -188,8 +201,13 @@ export async function prepareStructuredNoteImages(
       if (!prepared.ok) {
         return {
           ok: true,
-          prompt: formatUnsupportedHostImageUploadPrompt(input.prompt),
-          attachments: []
+          prompt: isRetry ? '' : formatUnsupportedHostImageUploadPrompt(input.prompt),
+          attachments: [],
+          imagesIncomplete: true,
+          unsupportedHost: true,
+          uploadedSourcePaths: [],
+          missingSourcePaths: uniquePaths,
+          ...(isRetry ? { retrySkippedSend: true } : {})
         }
       }
       uploadStarted = true
@@ -219,13 +237,45 @@ export async function prepareStructuredNoteImages(
       signal?.removeEventListener('abort', onSignalAbort)
       unsubscribeProgress?.()
     }
+    const uploadedSourcePaths = uploadResult.uploaded.map((entry) => entry.sourcePath)
+    const uploadedSet = new Set(uploadedSourcePaths)
+    const missingSourcePaths = uniquePaths.filter((path) => !uploadedSet.has(path))
+    const imagesIncomplete =
+      missingSourcePaths.length > 0 ||
+      uploadResult.failed.length > 0 ||
+      uploadResult.skipped.length > 0
+
+    if (retryNoteReference !== undefined) {
+      if (uploadResult.uploaded.length === 0) {
+        return {
+          ok: true,
+          prompt: '',
+          attachments: [],
+          imagesIncomplete: true,
+          uploadedSourcePaths,
+          missingSourcePaths,
+          retrySkippedSend: true
+        }
+      }
+      const resolved = formatMissingScreenshotsRetryPrompt(retryNoteReference, uploadResult)
+      return {
+        ok: true,
+        prompt: resolved.prompt,
+        attachments: resolved.attachmentPaths.map((path) => ({ path, previewUri: '' })),
+        ...(imagesIncomplete ? { imagesIncomplete: true } : {}),
+        uploadedSourcePaths,
+        missingSourcePaths
+      }
+    }
+
     const resolved = resolveCrossHostNoteImageUpload(input.prompt, uploadResult)
-    const imagesIncomplete = uploadResult.failed.length > 0 || uploadResult.skipped.length > 0
     return {
       ok: true,
       prompt: resolved.prompt,
       attachments: resolved.attachmentPaths.map((path) => ({ path, previewUri: '' })),
-      ...(imagesIncomplete ? { imagesIncomplete: true } : {})
+      ...(imagesIncomplete ? { imagesIncomplete: true } : {}),
+      uploadedSourcePaths,
+      missingSourcePaths
     }
   }
   // Remote/SSH source images live on another host that this client cannot upload from; keep paths in text only.

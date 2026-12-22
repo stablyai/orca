@@ -45,7 +45,9 @@ describe('prepareStructuredNoteImages', () => {
         '- /tmp/shot-1.png (status.get timed out)'
       ].join('\n'),
       attachments: [],
-      imagesIncomplete: true
+      imagesIncomplete: true,
+      uploadedSourcePaths: [],
+      missingSourcePaths: ['/tmp/shot-1.png']
     })
 
     const uploadRejected = await prepareStructuredNoteImages(
@@ -74,11 +76,13 @@ describe('prepareStructuredNoteImages', () => {
         '- /tmp/shot-1.png (IPC channel closed)'
       ].join('\n'),
       attachments: [],
-      imagesIncomplete: true
+      imagesIncomplete: true,
+      uploadedSourcePaths: [],
+      missingSourcePaths: ['/tmp/shot-1.png']
     })
   })
 
-  it('marks partial or skipped uploads incomplete while keeping unsupported hosts as full text-only fallback', async () => {
+  it('marks partial, skipped, and unsupported-host uploads incomplete and supports screenshot-only retry prompts', async () => {
     const partial = await prepareStructuredNoteImages(
       {
         prompt: 'Compare /tmp/shot-1.png and /tmp/shot-2.png',
@@ -106,7 +110,9 @@ describe('prepareStructuredNoteImages', () => {
         '- /tmp/shot-2.png (skipped: permission-denied)'
       ].join('\n'),
       attachments: [{ path: '/remote/shot-1.png', previewUri: '' }],
-      imagesIncomplete: true
+      imagesIncomplete: true,
+      uploadedSourcePaths: ['/tmp/shot-1.png'],
+      missingSourcePaths: ['/tmp/shot-2.png']
     })
 
     const unsupported = await prepareStructuredNoteImages(
@@ -126,7 +132,36 @@ describe('prepareStructuredNoteImages', () => {
       ok: true,
       prompt:
         'Review /tmp/shot-1.png\n\nNote: Screenshots could not be attached because this paired host does not support chat image uploads; the local image paths above are not accessible from this host.',
-      attachments: []
+      attachments: [],
+      imagesIncomplete: true,
+      unsupportedHost: true,
+      uploadedSourcePaths: [],
+      missingSourcePaths: ['/tmp/shot-1.png']
+    })
+
+    const unsupportedRetry = await prepareStructuredNoteImages(
+      {
+        prompt: 'Review /tmp/shot-1.png',
+        imagePaths: ['/tmp/shot-1.png'],
+        sourceHostId: LOCAL_EXECUTION_HOST_ID,
+        sessionId: 'sess-1',
+        runtime: REMOTE_RUNTIME,
+        retryNoteReference: 'Design Feedback: /home'
+      },
+      {
+        resolveOwner: () => RUNTIME_OWNER,
+        prepareUpload: async () => ({ ok: false, notice: 'Update Orca on this host' })
+      }
+    )
+    expect(unsupportedRetry).toEqual({
+      ok: true,
+      prompt: '',
+      attachments: [],
+      imagesIncomplete: true,
+      unsupportedHost: true,
+      uploadedSourcePaths: [],
+      missingSourcePaths: ['/tmp/shot-1.png'],
+      retrySkippedSend: true
     })
   })
 
@@ -153,7 +188,9 @@ describe('prepareStructuredNoteImages', () => {
     expect(result).toEqual({
       ok: true,
       prompt: 'Review /remote/shot-1.png',
-      attachments: [{ path: '/remote/shot-1.png', previewUri: '' }]
+      attachments: [{ path: '/remote/shot-1.png', previewUri: '' }],
+      uploadedSourcePaths: ['/tmp/shot-1.png'],
+      missingSourcePaths: []
     })
   })
 })
