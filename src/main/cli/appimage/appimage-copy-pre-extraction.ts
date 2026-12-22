@@ -20,6 +20,7 @@ import {
 } from './appimage-extracted-root'
 import { pruneAppImageExtractedRoots } from './appimage-extraction-pruning'
 import { leaseAppImageGenerationForCurrentProcess } from './appimage-generation-lease'
+import { rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
 import { probeAppImageCache } from './appimage-serve-preparation'
 
@@ -41,6 +42,7 @@ export type AppImageCopyPreExtractionOptions = {
 }
 
 let currentCopy: Promise<boolean> | null = null
+let providerCopyDeadline = 0
 
 const runAppImageExtractInBackground: AppImageExtractRunner = (
   appImagePath,
@@ -84,13 +86,16 @@ export function startAppImageCopyPreExtraction(
   }
   if (isAppImageExtractionComplete(root) && descriptor.matchesCurrentStats()) {
     descriptor.close()
+    rememberRunningAppImageCopy(root.rootPath)
     void pruneIdleGenerations(root.rootPath, { ...options, appImagePath })
     return null
   }
+  providerCopyDeadline = performance.now() + APPIMAGE_COPY_DAEMON_WAIT_MS
   currentCopy = preExtract(boundOptions, 'this AppImage').finally(() => descriptor.close())
   // A daemon waiting on the copy must not also wait for pruning.
   void currentCopy.then(async (ready) => {
     if (ready) {
+      rememberRunningAppImageCopy(root.rootPath)
       await pruneIdleGenerations(root.rootPath, { ...options, appImagePath })
     }
   })
@@ -113,6 +118,14 @@ export async function waitForAppImageCopyPreExtraction(
     return await Promise.race([currentCopy, timedOut])
   } finally {
     clearTimeout(timer)
+  }
+}
+
+// Relay launches share the startup budget, even after a daemon has already waited for extraction.
+export async function waitForAppImageProviderCopy(): Promise<void> {
+  const remaining = providerCopyDeadline - performance.now()
+  if (remaining > 0) {
+    await waitForAppImageCopyPreExtraction(remaining)
   }
 }
 
