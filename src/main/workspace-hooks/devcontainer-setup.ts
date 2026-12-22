@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import { posixSetupStep } from '../../shared/workspace-setup/posix-setup-step'
 import {
   isProjectGroupHookTrustKey,
@@ -57,8 +58,12 @@ export function posixDevcontainerSetup({
   after,
   directory
 }: DevcontainerSetup): string {
+  // A subshell parses the entire command before shopt can enable syntax on later lines.
   const blocks = commands.map((run) =>
-    posixSetupStep({ run, workingDirectory: `"$${directory}"` }, true)
+    posixSetupStep(
+      { run: `builtin eval -- ${quotePosixShell(run)}`, workingDirectory: `"$${directory}"` },
+      true
+    )
   )
   return before + blocks.join('\n') + after
 }
