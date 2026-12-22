@@ -8,6 +8,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
+import * as presence from '../../../agent-hooks/installation/local-agent-cli-presence'
 import * as controls from '../../../agent-hooks/installation/managed-agent-hook-controls'
 import {
   managedAgentHookEvents,
@@ -93,7 +94,7 @@ it.each([30, 300])(
     })
     const changed = vi.fn()
     managedAgentHookEvents.on('changed', changed)
-    vi.useFakeTimers({ toFake: ['setImmediate'] })
+    vi.useFakeTimers({ toFake: ['setImmediate', 'setTimeout', 'clearTimeout'] })
     try {
       const panes = await Promise.all(Array.from({ length: count }, (_, i) => adopt(String(i))))
       await vi.runAllTimersAsync()
@@ -122,6 +123,43 @@ it.each([30, 300])(
         2,
         2 * count + 1
       ])
+
+      // #77224 A cold search can outlive the spawn deadline on either side of the choice.
+      const search = vi.spyOn(presence, 'detectLocalTuiAgentCliPresence')
+      for (const order of ['choice-first', 'search-first']) {
+        const dir = join(home, order)
+        vi.stubEnv('XDG_CONFIG_HOME', dir)
+        settings = {
+          ...selected,
+          agentCmdOverrides: { opencode: dir },
+          agentStatusHooksEnabled: false,
+          agentHookAdmission: { version: 3, phase: 'waiting' }
+        }
+        const probe = Promise.withResolvers<void>()
+        search.mockReturnValueOnce(
+          probe.promise.then(() => ({
+            opencode: { state: 'found', executablePath: process.execPath }
+          }))
+        )
+        const choose = async () => {
+          settings = selected
+          await controls.installManagedAgentHooks(settings, { agents: ['opencode'] })
+        }
+        await Promise.all(Array.from({ length: count }, (_, i) => adopt(order + i)))
+        await vi.advanceTimersByTimeAsync(201)
+        if (order === 'choice-first') {
+          await choose()
+        }
+        expect(existsSync(plugin(dir))).toBe(false)
+        probe.resolve()
+        await vi.runAllTimersAsync()
+        if (order === 'search-first') {
+          expect(existsSync(plugin(dir))).toBe(false)
+          await choose()
+        }
+        expect.soft(existsSync(plugin(dir)), order).toBe(true)
+      }
+      expect(search).toHaveBeenCalledTimes(2)
     } finally {
       release.resolve()
       managedAgentHookEvents.off('changed', changed)

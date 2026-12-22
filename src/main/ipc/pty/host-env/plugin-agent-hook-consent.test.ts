@@ -382,7 +382,7 @@ describe('local plugin selection', () => {
   it('catches up committed shells when plugin discovery outlives setup', async () => {
     let settings = waitingSettings()
     const source = join(root, 'custom')
-    mkdirSync(source)
+    const own = writeFixture(plugin(source, 'opencode2'), 'user plugin')
     mkdirSync(piDir)
     const search = vi.spyOn(presence, 'detectLocalTuiAgentCliPresence')
     const open = async (id: string, env: Record<string, string>) => {
@@ -423,6 +423,8 @@ describe('local plugin selection', () => {
         open('first', {}),
         open('second', { OPENCODE_CONFIG_DIR: source })
       ])
+      expect(second?.OPENCODE_CONFIG_DIR).toBe(source)
+      expect(second?.ORCA_OPENCODE_CONFIG_DIR).toBeUndefined()
       const omp = assertInsideRoot(first?.ORCA_OMP_STATUS_EXTENSION)
       expect([pi, config].filter(existsSync)).toEqual([])
       if (outcome === 'failed') {
@@ -443,11 +445,9 @@ describe('local plugin selection', () => {
         expect([pi, config].filter(existsSync)).toEqual([])
         continue
       }
-      const overlay = assertInsideRoot(second?.OPENCODE_CONFIG_DIR)
-      expect(
-        [pi, omp, plugin(config, 'opencode2'), plugin(overlay, 'opencode2')].every(existsSync)
-      ).toBe(true)
-      expect([plugin(config), plugin(source, 'opencode2')].filter(existsSync)).toEqual([])
+      expect([pi, plugin(config, 'opencode2')].every(existsSync)).toBe(true)
+      expect([plugin(config), plugin(source)].filter(existsSync)).toEqual([])
+      expect(readFileSync(own, 'utf8')).toBe('user plugin')
     }
   })
 
