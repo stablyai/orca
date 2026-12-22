@@ -1,17 +1,12 @@
 // The bot settings picture: a step shows at once; one save at a time follows the latest choice.
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { BotPictureCustom, BotPictureValue } from '@/components/bots/BotPicturePicker'
 import { useBotAvatarLook } from '@/components/bots/bot-avatar-image'
 import { botFallback } from '../../../../../shared/bots/bot-avatar-fallback'
 import { useTranslate } from '@/i18n/use-translate'
 import { readBotAvatarPng, readHostBots } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
-import {
-  automaticBotPictureUploadInFlight,
-  beginBotPictureOp,
-  noteBotPictureChoice,
-  subscribeBotPictureEvents
-} from '@/components/bots/bot-picture-ops'
+import { beginBotPictureOp, noteBotPictureChoice } from '@/components/bots/bot-picture-ops'
 import {
   generatedPictureDescription,
   useSavedPictureDescription
@@ -85,7 +80,6 @@ export function useBotPictureSetting(
     savedChoice: shown,
     desiredChoice: shown,
     saving: false,
-    force: false,
     waits: 0,
     nextKeptId: 1,
     timer: null
@@ -122,11 +116,10 @@ export function useBotPictureSetting(
 
   // One save in flight; when it lands, the latest choice is saved if it differs.
   const kick = (): void => {
-    if (live.saving || (live.desired === live.saved && !live.force)) {
+    if (live.saving || live.desired === live.saved) {
       syncOp()
       return
     }
-    live.force = false
     const desired = live.desired
     const choice = live.desiredChoice
     live.saving = true
@@ -171,10 +164,6 @@ export function useBotPictureSetting(
     show(choice)
     if (live.timer) {
       clearTimeout(live.timer)
-    }
-    // Even the saved picture is sent: a generated one being uploaded may land first, and this is newer.
-    if (automaticBotPictureUploadInFlight(key)) {
-      live.force = true
     }
     live.timer = setTimeout(commit, BOT_PICTURE_SAVE_DELAY_MS)
     syncOp()
@@ -291,22 +280,6 @@ export function useBotPictureSetting(
     adopt(bot.avatar)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- the loop state is read through its ref
   }, [bot.avatar])
-  const onAutomaticSettled = useEffectEvent(() => {
-    // A pick still waiting is sent, even of the saved picture: it came after the generated one.
-    if (live.timer || live.saving) {
-      live.force = true
-    }
-    reconcile()
-  })
-  useEffect(
-    () =>
-      subscribeBotPictureEvents((event) => {
-        if (event.kind === 'automatic-settled' && event.key === key) {
-          onAutomaticSettled()
-        }
-      }),
-    [key]
-  )
   // Unmounting leaves the op open: the save on close is still in flight, and ends it as it settles.
 
   // A retired mascot kept as the bot's own picture is still drawn and dressed as that mascot.

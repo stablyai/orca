@@ -6,14 +6,13 @@ import type { ProjectMembershipInput, WorkspaceMembershipRoots } from './project
 import { parentWindowKeyOfClaim } from './window-owner-resolution'
 import {
   admitsClaim,
-  claimConflictsWith,
   closesAfterDrop,
   filterWindowClaims,
-  hasBotClaimOnWorkspace,
   promoteNonFloatingPrimary,
   upsertWindowClaims,
   type WindowClaimMutationResult
 } from './window-claim-mutations'
+import { claimConflictsWith, hasBotClaimOnWorkspace } from './window-claim-conflicts'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,

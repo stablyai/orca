@@ -1,5 +1,6 @@
 import { projectGroupIdFromRepoId } from '../folder-workspaces/folder-workspace-worktree'
-import { admitsClaim, hasBotClaimOnWorkspace } from './window-claim-mutations'
+import { hasBotClaimOnWorkspace } from './window-claim-conflicts'
+import { admitsClaim } from './window-claim-mutations'
 import {
   fallbackTitleForWindowClaim,
   formatWindowClaimsTitleFromParts,

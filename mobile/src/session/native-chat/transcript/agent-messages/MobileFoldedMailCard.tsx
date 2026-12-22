@@ -24,7 +24,7 @@ import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, typography, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import {
@@ -300,7 +300,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0
   },
   typePillText: {
-    fontSize: 10,
+    fontSize: type.badge.fontSize,
     color: colors.textMuted
   },
   itemSubject: {

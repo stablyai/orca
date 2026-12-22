@@ -12,6 +12,7 @@ import { selectOpenCodeHookAgent } from '../../../../shared/agent-launch/startup
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { resolveOpenCodeConfigDirectory } from '../../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { readSessionShellStartupEnvVar } from '../../../pty/shell-startup/shell-startup-env'
+import type { PtyHookSelection } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { BuildPtyHostEnvOptions } from './types'
 
 type OpenCodeSourceConfig = {
@@ -21,7 +22,8 @@ type OpenCodeSourceConfig = {
 
 export function captureOpenCodeSourceConfig(
   env: Record<string, string>,
-  userDataPath: string
+  userDataPath: string,
+  isAgentHookAllowed?: PtyHookSelection['allowLocalHook']
 ): OpenCodeSourceConfig {
   const isLegacyDirectory = (dir: string | undefined): boolean =>
     isOpenCodeLegacySharedConfigDir(dir, userDataPath)
@@ -35,8 +37,12 @@ export function captureOpenCodeSourceConfig(
     }
   }
   // A daemon or sibling shell can retain a retired path that main no longer sees.
-  openCodeHookService.refreshLegacySharedPlugin()
-  openCode2HookService.refreshLegacySharedPlugin()
+  if (isAgentHookAllowed?.('opencode') ?? true) {
+    openCodeHookService.refreshLegacySharedPlugin()
+  }
+  if (isAgentHookAllowed?.('opencode2') ?? true) {
+    openCode2HookService.refreshLegacySharedPlugin()
+  }
   const directory = resolveOpenCodeSourceConfigDir(env, inheritedEnv)
   return { inheritedEnv, directory: isLegacyDirectory(directory) ? undefined : directory }
 }
@@ -46,7 +52,8 @@ export function applyOpenCodeStatusPluginEnv(
   env: Record<string, string>,
   config: OpenCodeSourceConfig,
   options: Pick<
-    BuildPtyHostEnvOptions,
+    BuildPtyHostEnvOptions & PtyHookSelection,
+    | 'allowLocalHook'
     | 'launchAgent'
     | 'agentStatusHooksEnabled'
     | 'disabledTuiAgents'
@@ -60,7 +67,9 @@ export function applyOpenCodeStatusPluginEnv(
     options.launchAgent,
     command,
     (candidate) =>
-      options.agentStatusHooksEnabled && isTuiAgentEnabled(candidate, options.disabledTuiAgents),
+      options.agentStatusHooksEnabled &&
+      isTuiAgentEnabled(candidate, options.disabledTuiAgents) &&
+      (options.isWsl === true || (options.allowLocalHook?.(candidate) ?? true)),
     (candidate) => options.agentsOnPath?.has(candidate) === true
   )
   restoreOrStripOverlayEnv(
