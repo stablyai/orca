@@ -28754,6 +28754,7 @@
     },
     "nestedRemoval": {
       "refreshFailed": "Could not refresh the workspace list",
+      "scanTimedOut": "The SSH workspace scan timed out.",
       "description": "This permanently deletes \"{{name}}\", every nested worktree listed below, and all files inside them, including uncommitted changes. Their terminals and agents will be stopped.",
       "detached": "Detached HEAD",
       "loading": "Checking nested worktrees…",

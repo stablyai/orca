@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-state'
 import type {
@@ -101,6 +102,14 @@ export function createFetchAllWorktrees(
               )
           })
           if (refresh.status !== 'admitted') {
+            if (directSshAuthority && refresh.providerResult.status === 'timed-out') {
+              return rejected(
+                translate(
+                  'worktree.nestedRemoval.scanTimedOut',
+                  'The SSH workspace scan timed out.'
+                )
+              )
+            }
             return refresh.error === undefined ? failed : rejected(refresh.error)
           }
           const metadata = listingMetadataCoverage(get(), repo.id, hostId, refresh)
