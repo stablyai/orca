@@ -305,11 +305,7 @@ export function decodeWindowOwnershipPayload(raw: unknown): WindowOwnershipPaylo
   if (claims.some((claim) => claim.kind === 'project') && !isProjectOnlyWindowClaims(claims)) {
     return null
   }
-  if (
-    !isTabWindowClaims(claims) &&
-    !isProjectOnlyWindowClaims(claims) &&
-    !claims.some(isNonFloatingWindowClaim)
-  ) {
+  if (!claims.some(isNonFloatingWindowClaim)) {
     return null
   }
   return { v: WINDOW_OWNERSHIP_PAYLOAD_VERSION, claims, view }

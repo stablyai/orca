@@ -12,6 +12,11 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { readHostBots, subscribeToBotChanges } from '@/lib/bot-catalog'
 import { readBotHostListed, readBotHostState } from '@/lib/bot-catalog-snapshot'
+import {
+  readBotGroupHostListed,
+  readBotGroupsOnHost,
+  subscribeToBotGroupChanges
+} from '@/lib/bot-group-catalog-snapshot'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -103,16 +108,28 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
             continue
           }
           const claimIdentity = `${claim.hostId}|${claim.botId}`
+          const hostGroups = readBotGroupsOnHost(claim.hostId)
           if (
             readBotHostState(claim.hostId) === 'live' &&
             readBotHostListed(claim.hostId) &&
-            !readHostBots(claim.hostId).some((entry) => entry.id === claim.botId)
+            readBotGroupHostListed(claim.hostId) &&
+            hostGroups !== undefined &&
+            !readHostBots(claim.hostId).some((entry) => entry.id === claim.botId) &&
+            !hostGroups.some((entry) => entry.id === claim.botId)
           ) {
             if (!releasedMissingBotKeys.has(claimIdentity)) {
               releasedMissingBotKeys.add(claimIdentity)
-              void releaseWindowItem(currentWindowKey(), claim).catch((error: unknown) => {
-                console.warn('[ownership] Release missing remote bot claim failed:', error)
-              })
+              void releaseWindowItem(currentWindowKey(), claim).then(
+                (ok) => {
+                  if (!ok) {
+                    releasedMissingBotKeys.delete(claimIdentity)
+                  }
+                },
+                (error: unknown) => {
+                  releasedMissingBotKeys.delete(claimIdentity)
+                  console.warn('[ownership] Release missing remote bot claim failed:', error)
+                }
+              )
             }
             if (botClaims.length === 1 && workspaceClaims.length === 0) {
               closingOnLastBot = true
@@ -212,7 +229,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
   })
 
   if (secondarySidebar) {
-    unsubs.push(subscribeToBotChanges(reconcile))
+    unsubs.push(subscribeToBotChanges(reconcile), subscribeToBotGroupChanges(reconcile))
   }
 
   reconcile()

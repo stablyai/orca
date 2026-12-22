@@ -299,15 +299,6 @@ export function persistedKindForWindowClaims(
   return primary.kind === 'group' ? 'tab' : primary.kind
 }
 
-/** True for a bot window's claims: one or more bot claims (claims[0] is a bot), plus at most the floating terminal (W11). */
-export function isBotWindowClaims(claims: readonly WindowClaim[]): boolean {
-  const first = claims[0]
-  if (first?.kind !== 'bot') {
-    return false
-  }
-  return claims.every((claim) => claim.kind === 'bot' || isFloatingTerminalWindowClaim(claim))
-}
-
 /** True for a tab window's claims: group claims only, all of one workspace (S3). */
 export function isTabWindowClaims(claims: readonly WindowClaim[]): boolean {
   const first = claims[0]

@@ -61,7 +61,6 @@ export function scopeFolderWorkspacesForProjectWindow(args: {
   }
 }
 
-/** Resolve visible folder workspaces and project groups for feed planning, respecting window scope and host/device filters. */
 /** True when a window scope uses its own bot-worker dedup instead of the global hidden-bot filter. */
 export function shouldSkipBotHiddenFilter(scope: ProjectWindowScope | undefined): boolean {
   return (
@@ -70,6 +69,7 @@ export function shouldSkipBotHiddenFilter(scope: ProjectWindowScope | undefined)
   )
 }
 
+/** Resolve visible folder workspaces and project groups for feed planning, respecting window scope and host/device filters. */
 export function resolveFeedFolderScope(args: {
   readonly projectWindowScope: ProjectWindowScope | undefined
   readonly folderWorkspaces: readonly FolderWorkspace[]
@@ -119,13 +119,34 @@ export function resolveFeedFolderScope(args: {
   }
 }
 
+type WorktreeLineageById = Readonly<Record<string, { readonly parentWorktreeId?: string | null }>>
+
+function lineageParentOf(
+  identity: string,
+  worktreeLineageById?: WorktreeLineageById,
+  lineageParentIdentities?: ReadonlyMap<string, string>
+): string | null {
+  const crossStoreParent = lineageParentIdentities?.get(identity)
+  if (crossStoreParent) {
+    return crossStoreParent
+  }
+  const separator = identity.indexOf('|')
+  if (separator <= 0) {
+    return null
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: identity was built by workspaceIdentityOf(hostId, id).
+  const hostId = identity.slice(0, separator) as ExecutionHostId
+  const parentId = worktreeLineageById?.[identity.slice(separator + 1)]?.parentWorktreeId
+  return parentId ? workspaceIdentityOf(hostId, parentId) : null
+}
+
 /** Collect host-qualified identities in a tab window's workspace lineage subtree (including cross-host and folder-nested children). */
 export function collectTabSubtreeIdentities(
   scope: Extract<ProjectWindowScope, { kind: 'workspace' | 'tab' }>,
   allWorktrees: readonly Worktree[],
   repoOf: RepoOfWorktree,
   defaultHostId: ExecutionHostId,
-  worktreeLineageById?: Readonly<Record<string, { readonly parentWorktreeId?: string | null }>>,
+  worktreeLineageById?: WorktreeLineageById,
   lineageParentIdentities?: ReadonlyMap<string, string>
 ): Set<string> {
   const rootIdentity = workspaceIdentityOf(scope.hostId, scope.workspaceKey)
@@ -141,20 +162,7 @@ export function collectTabSubtreeIdentities(
         break
       }
       seen.add(cursor)
-      const crossStoreParent: string | undefined = lineageParentIdentities?.get(cursor)
-      if (crossStoreParent) {
-        cursor = crossStoreParent
-        continue
-      }
-      const separator = cursor.indexOf('|')
-      if (separator <= 0) {
-        break
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cursor was built by workspaceIdentityOf(hostId, id).
-      const cursorHostId = cursor.slice(0, separator) as ExecutionHostId
-      const cursorId = cursor.slice(separator + 1)
-      const parentId: string | null = worktreeLineageById?.[cursorId]?.parentWorktreeId ?? null
-      cursor = parentId ? workspaceIdentityOf(cursorHostId, parentId) : null
+      cursor = lineageParentOf(cursor, worktreeLineageById, lineageParentIdentities)
     }
   }
   return included
@@ -163,7 +171,7 @@ export function collectTabSubtreeIdentities(
 /** Build an identity predicate excluding a mixed window's bot-owned workers while keeping directly moved workspaces. */
 export function createWindowBotClaimExcluder(
   scope: ProjectWindowScope,
-  worktreeLineageById?: Readonly<Record<string, { readonly parentWorktreeId?: string | null }>>,
+  worktreeLineageById?: WorktreeLineageById,
   lineageParentIdentities?: ReadonlyMap<string, string>
 ): ((identity: string) => boolean) | null {
   if (scope.kind !== 'workspace' || !scope.botHomeIdentities?.length) {
@@ -173,54 +181,22 @@ export function createWindowBotClaimExcluder(
   const targets = scope.workspaceTargets ?? [
     { hostId: scope.hostId, workspaceKey: scope.workspaceKey }
   ]
-  const directWorkspaceIdentities = new Set(
+  const directWorkspaceIdentities = new Set<string>(
     targets.map((target) => workspaceIdentityOf(target.hostId, target.workspaceKey))
   )
-  return (identity: string) =>
-    isOwnedByWindowBotClaim(
-      identity,
-      directWorkspaceIdentities,
-      botHomeIdentities,
-      worktreeLineageById,
-      lineageParentIdentities
-    )
-}
-
-/** True when a worktree belongs to a claimed bot home in this window and was not directly moved here. */
-export function isOwnedByWindowBotClaim(
-  identity: string,
-  directWorkspaceIdentities: ReadonlySet<string>,
-  botHomeIdentities: ReadonlySet<string>,
-  worktreeLineageById?: Readonly<Record<string, { readonly parentWorktreeId?: string | null }>>,
-  lineageParentIdentities?: ReadonlyMap<string, string>
-): boolean {
-  if (botHomeIdentities.size === 0 || directWorkspaceIdentities.has(identity)) {
+  return (identity) => {
+    let cursor: string | null = identity
+    const seen = new Set<string>()
+    while (cursor && !seen.has(cursor)) {
+      if (directWorkspaceIdentities.has(cursor)) {
+        return false
+      }
+      if (botHomeIdentities.has(cursor)) {
+        return true
+      }
+      seen.add(cursor)
+      cursor = lineageParentOf(cursor, worktreeLineageById, lineageParentIdentities)
+    }
     return false
   }
-  let cursor: string | null = identity
-  const seen = new Set<string>()
-  while (cursor && !seen.has(cursor)) {
-    if (directWorkspaceIdentities.has(cursor)) {
-      return false
-    }
-    if (botHomeIdentities.has(cursor)) {
-      return true
-    }
-    seen.add(cursor)
-    const crossStoreParent: string | undefined = lineageParentIdentities?.get(cursor)
-    if (crossStoreParent) {
-      cursor = crossStoreParent
-      continue
-    }
-    const separator = cursor.indexOf('|')
-    if (separator <= 0) {
-      break
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cursor was built by workspaceIdentityOf(hostId, id).
-    const cursorHostId = cursor.slice(0, separator) as ExecutionHostId
-    const cursorId = cursor.slice(separator + 1)
-    const parentId: string | null = worktreeLineageById?.[cursorId]?.parentWorktreeId ?? null
-    cursor = parentId ? workspaceIdentityOf(cursorHostId, parentId) : null
-  }
-  return false
 }

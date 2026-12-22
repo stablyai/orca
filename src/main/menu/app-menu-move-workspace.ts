@@ -88,6 +88,10 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
   readonly focusedWindowKey: string | null
   readonly focusedWindowKind: string | null
   readonly localBots?: readonly { readonly id: string; readonly folderWorkspaceId: string }[]
+  readonly getLocalBotGroups?: () => readonly {
+    readonly id: string
+    readonly folderWorkspaceId: string
+  }[]
   readonly resolveBotForWorkspace?: (ref: WindowWorkspaceRef) => { readonly botId: string } | null
   readonly onRemoteFolderWorkspace?: (ref: WindowWorkspaceRef) => void
   readonly sendMoveFailed: (notice: OwnershipMoveFailedNotice) => void
@@ -96,6 +100,7 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
     ownership,
     focusedWindowKey,
     localBots,
+    getLocalBotGroups,
     resolveBotForWorkspace,
     onRemoteFolderWorkspace,
     sendMoveFailed
@@ -108,15 +113,24 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
     sendMoveFailed({ workspaces: [], targetWindowKey: '', reason: 'no_active_workspace' })
     return false
   }
-  const windowClaims = ownership
-    .claimsSnapshot?.()
-    .claims.find((entry) => entry.windowKey === focusedWindowKey)?.claims
+  const snapshotClaims = ownership.claimsSnapshot?.().claims ?? []
+  const windowClaims = snapshotClaims.find((entry) => entry.windowKey === focusedWindowKey)?.claims
   if (isSoleNonFloatingClaim(windowClaims, claimMatchesActive(activeWorkspace))) {
     // Already viewing this window's sole non-floating claim.
     return false
   }
+  // Reuse any matching live bot/group claim (including paired groups) before falling back to local catalogs.
+  const liveBotClaim = snapshotClaims
+    .flatMap((entry) => entry.claims)
+    .find(
+      (candidate): candidate is Extract<WindowClaim, { kind: 'bot' }> =>
+        candidate.kind === 'bot' &&
+        candidate.hostId === activeWorkspace.hostId &&
+        candidate.homeWorkspaceKey === activeWorkspace.workspaceKey
+    )
   // Main does not hold paired-host bot folder IDs; let the focused renderer classify remote folder homes.
   if (
+    !liveBotClaim &&
     activeWorkspace.hostId !== LOCAL_EXECUTION_HOST_ID &&
     parseWorkspaceKey(activeWorkspace.workspaceKey)?.type === 'folder' &&
     onRemoteFolderWorkspace
@@ -124,11 +138,17 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
     onRemoteFolderWorkspace(activeWorkspace)
     return true
   }
-  const botMatch =
-    resolveBotForWorkspace?.(activeWorkspace) ??
-    (activeWorkspace.hostId === LOCAL_EXECUTION_HOST_ID
-      ? resolveLocalBotForWorkspaceRef(localBots, activeWorkspace, folderWorkspaceKey)
-      : null)
+  const botMatch = liveBotClaim
+    ? { botId: liveBotClaim.botId }
+    : (resolveBotForWorkspace?.(activeWorkspace) ??
+      (activeWorkspace.hostId === LOCAL_EXECUTION_HOST_ID
+        ? (resolveLocalBotForWorkspaceRef(localBots, activeWorkspace, folderWorkspaceKey) ??
+          resolveLocalBotForWorkspaceRef(
+            getLocalBotGroups?.(),
+            activeWorkspace,
+            folderWorkspaceKey
+          ))
+        : null))
   const claim: WindowClaim = botMatch
     ? {
         kind: 'bot',
@@ -159,6 +179,10 @@ export async function executeMoveWorkspaceFromBackendMenu(params: {
   readonly windowKey: string
   readonly kind: string
   readonly localBots?: readonly { readonly id: string; readonly folderWorkspaceId: string }[]
+  readonly getLocalBotGroups?: () => readonly {
+    readonly id: string
+    readonly folderWorkspaceId: string
+  }[]
   readonly sendMoveFailed: (notice: OwnershipMoveFailedNotice) => void
 }): Promise<{ readonly remoteFolder: WindowWorkspaceRef } | null> {
   let remoteFolder: WindowWorkspaceRef | undefined
@@ -167,6 +191,7 @@ export async function executeMoveWorkspaceFromBackendMenu(params: {
     focusedWindowKey: params.windowKey,
     focusedWindowKind: params.kind,
     localBots: params.localBots,
+    getLocalBotGroups: params.getLocalBotGroups,
     onRemoteFolderWorkspace: (ref) => {
       remoteFolder = ref
     },

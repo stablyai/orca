@@ -155,22 +155,16 @@ export const currentWindowWorkspaceClaims = (
 ): readonly WorkspaceWindowClaim[] =>
   isSecondarySidebarWindow() ? workspaceClaimsForWindowKey(currentWindowKey(), snapshot) : []
 
-export const useCurrentWindowWorkspaceClaims = (): readonly WorkspaceWindowClaim[] => {
-  const snapshot = useWindowOwnershipSnapshot()
-  return useMemo(() => currentWindowWorkspaceClaims(snapshot), [snapshot])
-}
-
 /** Whether this window renders the bottom status bar: main, project, or any sidebar window holding bots. */
-export const windowSupportsStatusBarNow = (
-  snapshot: WindowOwnershipSnapshot = currentSnapshot
-): boolean =>
-  isMainWindow() ||
-  isProjectWindow() ||
-  (isSecondarySidebarWindow() &&
-    (ownershipSnapshotHydrated ? currentWindowBotClaims(snapshot).length > 0 : isBotWindow()))
-
-export const useWindowSupportsStatusBar = (): boolean =>
-  windowSupportsStatusBarNow(useWindowOwnershipSnapshot())
+export const useWindowSupportsStatusBar = (): boolean => {
+  const snapshot = useWindowOwnershipSnapshot()
+  return (
+    isMainWindow() ||
+    isProjectWindow() ||
+    (isSecondarySidebarWindow() &&
+      (ownershipSnapshotHydrated ? currentWindowBotClaims(snapshot).length > 0 : isBotWindow()))
+  )
+}
 
 export const currentWindowProjectScope = (
   snapshot: WindowOwnershipSnapshot = currentSnapshot

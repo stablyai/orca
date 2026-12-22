@@ -232,11 +232,20 @@ describe('commit validation, closing-receiver rejection, and receiver selection'
       workspaceKey: FLOATING_TERMINAL_WORKTREE_ID
     }
 
+    // Claim bot-1 into a new bot window: receiver gets selectWorkspace with providesInitialSurface (move-in signal).
+    h.selected.length = 0
     const botWin = await h.service.claim(b1, 'new-window', { cause: 'user' })
     expect(botWin.ok).toBe(true)
     if (!botWin.ok) {
       return
     }
+    expect(h.selected).toEqual([
+      {
+        windowKey: botWin.windowKey,
+        ref: { hostId: HOST, workspaceKey: BOT_1_HOME },
+        providesInitialSurface: true
+      }
+    ])
     // Attach floating terminal to the 1-bot window: tear-off eligibility must still be false.
     const attachFloating = await h.service.claim(
       floating,

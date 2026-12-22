@@ -18,6 +18,7 @@ import {
   type WindowOwnershipPayload,
   type WorkspaceIdentity
 } from './window-claims'
+import { promoteNonFloatingPrimary } from './window-claim-mutations'
 import { remapLocalWorkspacePayload } from './window-claim-workspace-migration'
 
 export type RestorableWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
@@ -232,7 +233,7 @@ export function pruneRestoredWindowClaims(
         : { payload: decoded, changed: false }
     const payload = remapped.payload
 
-    const survivingClaims: WindowClaim[] = []
+    const keptClaims: WindowClaim[] = []
     const prunedClaims: WindowClaim[] = []
     let primarySurvived = false
     for (let index = 0; index < payload.claims.length; index += 1) {
@@ -245,8 +246,9 @@ export function pruneRestoredWindowClaims(
       if (index === 0) {
         primarySurvived = true
       }
-      survivingClaims.push(claim)
+      keptClaims.push(claim)
     }
+    const survivingClaims = promoteNonFloatingPrimary(keptClaims)
 
     // Sidebar windows (bot/workspace/mixed) live while any non-floating claim survives; project windows require primary.
     const windowSurvived =

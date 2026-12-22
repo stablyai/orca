@@ -147,6 +147,24 @@ describe('mixed sidebar window codec and restore', () => {
       workspaceKey: ws1.workspaceKey
     })
 
+    // A floating terminal must not become primary, or the next restart would drop the window.
+    const floating = wsClaim(FLOATING_TERMINAL_WORKTREE_ID)
+    const withFloating = pruneRestoredWindowClaims(
+      [
+        {
+          windowKey: 'win-floating',
+          kind: 'bot',
+          payload: encodeWindowOwnershipPayload({
+            v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+            claims: [bot1, floating, ws1],
+            view: EMPTY_VIEW
+          })
+        }
+      ],
+      { ...catalog, botsDisabled: true }
+    )
+    expect(withFloating.restorable[0].payload.claims[0]).toEqual(ws1)
+
     const wsOnlyArchived = JSON.parse(
       JSON.stringify(
         encodeWindowOwnershipPayload({

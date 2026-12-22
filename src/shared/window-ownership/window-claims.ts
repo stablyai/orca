@@ -19,7 +19,6 @@ export {
   type ClaimKind,
   type GroupClaimReturnTo,
   type GroupWindowClaim,
-  type PersistedMixedWindowClaim,
   type ProjectIdentity,
   type ProjectWindowClaim,
   type Stage1WindowClaim,

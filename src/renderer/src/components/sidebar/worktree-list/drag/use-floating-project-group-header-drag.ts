@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { classifyWindowDropRelease } from '@/lib/workspace/ownership/window-drop'
 import { matchesDragPointerEnd, matchesDragPointerMove } from './drag-pointer-match'
 import type { UseProjectGroupHeaderDragArgs } from './project-group-header-drag-contract'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
-import type { SidebarDragPreviewPillSpec } from './sidebar-drag-preview-pill-dom'
 import {
   createSidebarDragPreview,
   updateSidebarDragPreviewPosition
@@ -10,8 +10,9 @@ import {
 
 type FloatingDrag = {
   draggedCount: number
+  hideBadgeInLocalWindow: boolean
+  badge?: HTMLElement | null
   sourceRow: HTMLElement
-  pill?: SidebarDragPreviewPillSpec
   pointer: { pointerX: number; pointerY: number }
   shown: ReturnType<typeof createSidebarDragPreview> | null
   release: () => void
@@ -21,10 +22,25 @@ function positionPreview(floating: FloatingDrag) {
   if (!floating.shown) {
     return
   }
-  updateSidebarDragPreviewPosition({ ...floating.shown, ...floating.pointer })
+  const { badge, hideBadgeInLocalWindow, pointer } = floating
+  if (badge && hideBadgeInLocalWindow) {
+    // Inside the window without folders only the grabbed row reorders; outside, all selected items move.
+    const local =
+      classifyWindowDropRelease({
+        clientX: pointer.pointerX,
+        clientY: pointer.pointerY,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight
+      }) === 'local'
+    const display = local ? 'none' : ''
+    if (badge.style.display !== display) {
+      badge.style.display = display
+    }
+  }
+  updateSidebarDragPreviewPosition({ ...floating.shown, ...pointer })
 }
 
-/** A header drag that carries a floating pill preview of its row(s), with the others sliding open. */
+/** A header drag that carries a floating copy of its row, as workspace rows do, with the others sliding open. */
 export function useFloatingProjectGroupHeaderDrag(
   args: Omit<UseProjectGroupHeaderDragArgs, 'floatingPreview'>
 ) {
@@ -40,14 +56,19 @@ export function useFloatingProjectGroupHeaderDrag(
     // Drawn where the drag began moving, then it follows the pointer.
     floating.shown = createSidebarDragPreview({
       sourceRow: floating.sourceRow,
-      pill: floating.pill,
       ...floating.pointer,
       draggedCount: floating.draggedCount
     })
+    if (floating.hideBadgeInLocalWindow) {
+      floating.badge = floating.shown.preview.querySelector<HTMLElement>(
+        '[data-worktree-sidebar-drag-count]'
+      )
+    }
     positionPreview(floating)
     return () => {
       floating.shown?.preview.remove()
       floating.shown = null
+      floating.badge = null
     }
   }, [draggingGroupId])
   useEffect(() => () => floatingRef.current?.release(), [])
@@ -56,7 +77,7 @@ export function useFloatingProjectGroupHeaderDrag(
       event: ReactPointerEvent<HTMLElement>,
       groupId: string,
       draggedCount = 1,
-      pill?: SidebarDragPreviewPillSpec
+      hideBadgeInLocalWindow = false
     ) => {
       const session = onHandlePointerDown(event, groupId)
       if (!session) {
@@ -80,8 +101,8 @@ export function useFloatingProjectGroupHeaderDrag(
       }
       const floating: FloatingDrag = {
         draggedCount,
+        hideBadgeInLocalWindow: draggedCount > 1 && hideBadgeInLocalWindow,
         sourceRow: event.currentTarget,
-        pill,
         pointer: { pointerX: event.clientX, pointerY: event.clientY },
         shown: null,
         release

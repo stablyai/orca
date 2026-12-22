@@ -94,7 +94,6 @@ export function buildWorkspaceWindowComposerModalData(
     readonly activeWorkspaceKey?: string | null
     readonly activeWorktreeId?: string | null
     readonly activeWorkspaceExecutionHostId?: ExecutionHostId | null
-    readonly activeRepoId?: string | null
   },
   telemetrySource: WorkspaceSource
 ): ScopedWindowComposerModalData | null {
@@ -103,6 +102,9 @@ export function buildWorkspaceWindowComposerModalData(
   }
   const claims = currentWindowWorkspaceClaims()
   const botClaims = currentWindowBotClaims()
+  if (claims.length === 0 && botClaims.length > 0) {
+    return null
+  }
   const rawActiveKey = getActiveSidebarWorkspaceId(
     state.activeWorkspaceKey ?? null,
     state.activeWorktreeId ?? null

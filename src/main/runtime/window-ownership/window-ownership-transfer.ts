@@ -285,7 +285,7 @@ export async function transferClaimsToWindow(params: {
     }
 
     const selectedClaim = livePlan.claims[0] ?? primaryClaim
-    if (!isNewWindow && opts.select !== false) {
+    if ((!isNewWindow || selectedClaim.kind === 'bot') && opts.select !== false) {
       const ref = workspaceRefForClaim(selectedClaim)
       if (ref) {
         ports.windows.selectWorkspace?.(
