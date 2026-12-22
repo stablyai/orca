@@ -61,6 +61,14 @@ export function readClaudeLiveEffort(p: Record<string, unknown>, prev?: string) 
   return (e && 'level' in e ? readAgentEffortLevel(e.level) : undefined) ?? prev
 }
 
+/** Muse carries the active reasoning effort in the LLM-call hook input's provider options. */
+export function readMuseLiveEffort(p: Record<string, unknown>, prev?: string) {
+  const options = typeof p.options === 'object' && p.options ? p.options : null
+  const effort =
+    options && 'meta.reasoning.effort' in options ? options['meta.reasoning.effort'] : undefined
+  return readAgentEffortLevel(effort) ?? prev
+}
+
 /** Claude omits permission mode on SessionStart; clear on fresh start/resume and skip subagents. */
 export function readClaudeLivePermissionMode(p: Record<string, unknown>, prev?: string) {
   if (isSubagent(p)) {
@@ -84,6 +92,10 @@ export function readHookLiveProviderSettings(
     const effort = readClaudeLiveEffort(hookPayload, continued?.effort)
     const permissionMode = readClaudeLivePermissionMode(hookPayload, continued?.permissionMode)
     return { ...(effort ? { effort } : {}), ...(permissionMode ? { permissionMode } : {}) }
+  }
+  if (source === 'muse') {
+    const effort = readMuseLiveEffort(hookPayload, continued?.effort)
+    return effort ? { effort } : {}
   }
   return {}
 }

@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { getAgentSessionOptionCatalog } from '../../../agent-session/options/agent-session-option-catalog'
 import type { CatalogModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { createNativeChatPtySessionOptions } from './native-chat-pty-session-options'
@@ -119,6 +119,50 @@ it('shows the live effort on a model picked in the chip once the session confirm
   await surface.setOption('model', 'sonnet')
   report('claude-sonnet-5-5', 'max')
   expect([shown('model'), shown('effort')]).toEqual(['sonnet', 'max'])
+})
+
+describe('model-less Muse effort reports', () => {
+  const muse = getAgentSessionOptionCatalog('muse')!
+
+  function museChip(scopeKey: string) {
+    const memory: NativeChatStatusReportMemory = new Map()
+    const surface = createNativeChatPtySessionOptions({
+      agent: 'muse',
+      scopeKey,
+      mode: 'live',
+      modelLabel: 'Model',
+      dispatchCommand: async () => {}
+    })!
+    const report = (effort?: string, sessionId = 'muse-session-a') => {
+      const reported = takeNativeChatStatusReport(memory, scopeKey, 'muse', muse, muse.models, {
+        providerSession: { id: sessionId, effort }
+      })
+      if (reported) {
+        surface.reportSessionOptions(reported.values, reported.forNewModel)
+      }
+      return reported
+    }
+    const shownEffort = () =>
+      surface.getSnapshot().find((option) => option.id === 'effort')?.kind.currentValue
+    return { report, shownEffort }
+  }
+
+  it('fills the effort pill without a tracked model and follows changes', () => {
+    const { report, shownEffort } = museChip('muse-effort')
+    expect(report('low')?.values).toEqual({ effort: 'low' })
+    expect(shownEffort()).toBe('low')
+    expect(report('low')).toBeNull()
+    report('xhigh')
+    expect(shownEffort()).toBe('xhigh')
+  })
+
+  it('reports a restarted Muse session afresh and ignores unknown effort levels', () => {
+    const { report, shownEffort } = museChip('muse-effort-restart')
+    report('low')
+    expect(report('low', 'muse-session-b')?.values).toEqual({ effort: 'low' })
+    expect(report('turbo')).toBeNull()
+    expect(shownEffort()).toBe('low')
+  })
 })
 
 it('keeps an effort the session reports while a chip model pick is still being sent', async () => {

@@ -123,6 +123,11 @@ export function normalizeMuseEvent(
       // Keep pendingApproval: the transcript poll replays this body while the approval is visible.
       stateName = isAskUserQuestionTool(toolName) ? 'waiting' : 'working'
       break
+    case 'PreLLMCall':
+      // Observation-only: publishes the effort carried in provider options without changing the turn.
+      stateName = 'working'
+      pane.pendingApproval = undefined
+      break
     case 'PermissionRequest':
       pane.pendingApproval = { toolName, toolInput: hookPayload.tool_input }
       return null
