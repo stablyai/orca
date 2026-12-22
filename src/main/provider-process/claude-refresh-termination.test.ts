@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { join, posix, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
 import { Duplex, type Readable } from 'node:stream'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as rl from '../claude-accounts/runtime-auth/claude-refresh-lock'
@@ -162,7 +163,12 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         track(child, child.stderr),
         (rawChildren.push(child), child.stdio.slice(3, 8).map(sock))
       ]
-      return { child, io, d, line: () => readLine(child.stdout!, d) }
+      const lines = createInterface({ input: child.stdout! })[Symbol.asyncIterator]()
+      const line = async () => {
+        const next = await lines.next()
+        return next.done ? die(`EOF exit=${d.exit ?? ''} ${d.stderr()}`) : next.value
+      }
+      return { child, io, d, line }
     }
     async function readyV2(args: string[], cli: string) {
       const p = spawnV2(args, cli)
