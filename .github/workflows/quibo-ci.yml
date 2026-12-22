@@ -59,6 +59,10 @@ jobs:
       - name: Build and verify the phone web bundle
         uses: ./.github/actions/build-mobile-web-bundle
 
+      # Orca's mobile.yml is off in this fork, so nothing else checks the phone's types.
+      - name: Typecheck the phone app
+        run: pnpm -C mobile typecheck && pnpm -C mobile check:tests-typecheck
+
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 30
