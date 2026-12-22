@@ -23,7 +23,10 @@ describe('sanitizeRightSidebarPlacement', () => {
       sanitizeRightSidebarPlacement({ rightSidebarPlacement: 'left', rightSidebarTopShare: '0.3' })
     ).toEqual(fallback)
     expect(
-      sanitizeRightSidebarPlacement({ rightSidebarPlacement: null, rightSidebarTopShare: NaN })
+      sanitizeRightSidebarPlacement({
+        rightSidebarPlacement: null,
+        rightSidebarTopShare: Number.NaN
+      })
     ).toEqual(fallback)
   })
 
