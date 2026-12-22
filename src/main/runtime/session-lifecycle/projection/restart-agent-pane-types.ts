@@ -1,9 +1,29 @@
+import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
+
+export type PaneRestartSession = {
+  manualMove?: { current: () => boolean; unconfirmed: () => void }
+  agent: TuiAgent
+  providerSession: AgentProviderSessionMetadata | null
+  followupPrompt?: string
+  followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
+  sameAccount?: () => boolean
+  assertBeforeFollowup?: () => void
+  worker?: PaneRestartWorker
+  alreadyAtRest?: boolean
+  useSelectedAccount?: true
+  claudeResumeFolder?: ClaudeResumeFolder
+}
+
 export type AgentPaneRestartRefusal =
   /** Not a live terminal of this host's own (an SSH relay or another server's pane). */
   | 'not_local'
   /** A client viewing the pane would be left on a dead pane by an older Orca. */
   | 'viewer_cannot_follow'
   | 'no_resume_command'
+  | 'wrong_successor'
   | 'busy'
   /** The saved layout gives the pane to another terminal or lacks its tab: the binding retire after
    *  the stop would refuse, leaving no replacement. */

@@ -1,3 +1,4 @@
+import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -28,6 +29,12 @@ export type AutomaticPaneMoveResult =
   | { moved: false; reason: string }
 
 type MoveOptions = {
+  manual?: {
+    busy: boolean
+    beforeStop: () => boolean
+    current: () => boolean
+    unconfirmed: () => void
+  }
   worker?: PaneRestartWorker
   target?: string | null
   deadline?: number
@@ -47,6 +54,10 @@ export class AutomaticPaneMover {
   private readonly holders = new AutomaticPaneHolderStore()
 
   constructor(private readonly deps: AutomaticPaneMoveDeps) {}
+
+  get phaseOf() {
+    return this.deps.phaseOf
+  }
 
   get paneRestartDispatchId() {
     return this.deps.paneRestartDispatchId
@@ -75,7 +86,7 @@ export class AutomaticPaneMover {
     const result = await awaitWithinDeadline(move, options.deadline, now)
     if (!result.ok) {
       // Once stopping, the in-place hold's expiry bounds the restart.
-      if (worker?.stopStarted && (await worker.workerBound)) {
+      if (!options.manual && worker?.stopStarted && (await worker.workerBound)) {
         return move
       }
       return { moved: false, reason: 'timeout' }
@@ -91,24 +102,25 @@ export class AutomaticPaneMover {
     worker: PaneRestartWorker | undefined,
     options?: MoveOptions
   ): Promise<AutomaticPaneMoveResult> {
+    const manual = options?.manual
     const deadline = options?.deadline
     try {
       const target = options?.target !== undefined ? options.target : terminal.hostAccount()
       if (options?.isCurrent && !options.isCurrent()) {
         return { moved: false, reason: 'superseded' }
       }
-      if (!this.deps.isSwitchingEnabled()) {
+      if (!manual && !this.deps.isSwitchingEnabled()) {
         this.holders.clear(provider)
         return { moved: false, reason: 'disabled' }
       }
-      if (!terminal.resumes || pane.cannotFollow) {
+      if (!terminal.resumes || pane.cannotFollow || (manual && !pane.session)) {
         return { moved: false, reason: 'cannot_follow' }
       }
       const account = terminal.paneAccount(pane)
       if (
         account === undefined ||
         account === target ||
-        !isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
+        !(manual ? manual.beforeStop() : isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)))
       ) {
         return { moved: false, reason: 'not_eligible' }
       }
@@ -116,21 +128,31 @@ export class AutomaticPaneMover {
       if (refusal !== null) {
         return { moved: false, reason: refusal }
       }
-      if (pane.session && (await this.holders.isShared(provider, terminal, pane, target))) {
+      if (
+        !manual &&
+        pane.session &&
+        (await this.holders.isShared(provider, terminal, pane, target))
+      ) {
         return { moved: false, reason: 'shared_session' }
       }
       const revision = terminal.accountRevision?.()
-      const sameAccount = () =>
-        terminal.accountRevision?.() === revision && terminal.hostAccount() === target
-      const canMoveNow = () =>
-        this.deps.isSwitchingEnabled() &&
-        terminal.resumes &&
-        sameAccount() &&
-        options?.isCurrent?.() !== false &&
-        (deadline === undefined || now() < deadline) &&
-        isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
-      const followupPrompt =
-        this.deps.continuesAfterUsageLimit?.() === true
+      const sameAccount =
+        manual?.current ??
+        (() => terminal.accountRevision?.() === revision && terminal.hostAccount() === target)
+      const canMoveNow =
+        manual?.beforeStop ??
+        (() =>
+          this.deps.isSwitchingEnabled() &&
+          terminal.resumes &&
+          sameAccount() &&
+          options?.isCurrent?.() !== false &&
+          (deadline === undefined || now() < deadline) &&
+          isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)))
+      const followupPrompt = manual
+        ? manual.busy
+          ? AGENT_SESSION_RESTART_CONTINUATION_MESSAGE
+          : undefined
+        : this.deps.continuesAfterUsageLimit?.() === true
           ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
           : undefined
       if (!canMoveNow()) {
@@ -142,24 +164,26 @@ export class AutomaticPaneMover {
           agent: pane.agent,
           providerSession: pane.session,
           worker,
-          alreadyAtRest: true,
+          alreadyAtRest: !manual?.busy,
+          ...(manual && { manualMove: manual }),
           useSelectedAccount: true,
           sameAccount,
           ...(followupPrompt && {
             followupPrompt,
             assertBeforeFollowup: () => {
               if (
-                (!worker?.dispatched && deadline !== undefined && now() >= deadline) ||
+                ((manual || !worker?.dispatched) && deadline !== undefined && now() >= deadline) ||
                 options?.canContinue?.() === false ||
-                !this.deps.isSwitchingEnabled() ||
+                (!manual && !this.deps.isSwitchingEnabled()) ||
                 !sameAccount()
               ) {
                 throw new Error('startup_followup_expired')
               }
             },
-            ...(terminal.continueBeforePaste && {
-              followupBeforePaste: (ptyId) => terminal.continueBeforePaste!(pane, ptyId)
-            })
+            ...(!manual &&
+              terminal.continueBeforePaste && {
+                followupBeforePaste: (ptyId) => terminal.continueBeforePaste!(pane, ptyId)
+              })
           })
         },
         async () => {

@@ -1,3 +1,5 @@
+import { inspectManualPaneMove } from './manual-pane-move'
+import { scanAutomaticPaneHolders } from './automatic-pane-holders'
 import { makePty } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
 import type { OwnedMobileTerminalCreateOptions } from '../../terminal/launch/mobile-terminal-create'
 import { AutomaticPaneMover } from './automatic-pane-move'
@@ -403,4 +405,84 @@ it('refuses busy after 5 s when the buffer snapshot stalls without stopping or c
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('excludes ambiguous, stale and unresumable panes before manual interruption', async () => {
+  const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  registerBoundPty(runtime, RUNNING, WORKSPACE, null, {
+    tabId: TAB,
+    leafId: LEAF,
+    incarnationId: 'old'
+  })
+  const pane = {
+    agent: 'claude',
+    paneKey: `${TAB}:${LEAF}`,
+    pty: runtime['ptysById'].get(RUNNING)!,
+    session: providerSession
+  } as const
+  let live = pane
+  const terminal = {
+    agents: ['claude'] as const,
+    resumes: true,
+    panes: async () => [pane],
+    paneForKey: () => live,
+    paneAccount: () => 'source',
+    hostAccount: () => 'target',
+    paneStillMoves: () => true
+  }
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => false,
+    phaseOf: () => 'working',
+    paneRestartDispatchId: () => null,
+    capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
+    restartRefusalBeforeStop: (p) => runtime['restartRefusalBeforeStop'](p),
+    restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
+  })
+  vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 })
+  const { snapshot } = await scanAutomaticPaneHolders(terminal, 'target')
+  const input = {
+    runtime,
+    mover,
+    terminal,
+    pane,
+    holders: snapshot,
+    target: 'target',
+    isCurrent: () => true,
+    deadline: 1_800_000_005_000
+  }
+  expect(await inspectManualPaneMove({ ...input, pane: { ...pane, session: null } })).toEqual({
+    moved: false,
+    reason: 'unknown_session'
+  })
+  expect(
+    await inspectManualPaneMove({
+      ...input,
+      pane: { ...pane, agent: 'codex' },
+      terminal: { ...terminal, agents: ['codex'], resumes: false }
+    })
+  ).toEqual({ moved: false, reason: 'isolated_history' })
+  snapshot.holders.set(providerSession.id, 2)
+  expect(await inspectManualPaneMove(input)).toEqual({ moved: false, reason: 'shared_session' })
+  snapshot.holders.set(providerSession.id, 1)
+  const claim = runtime['agentSessionResumeClaims'].claim(
+    { agent: pane.agent, providerSession },
+    pane.paneKey
+  )
+  expect(await inspectManualPaneMove(input)).toEqual({ moved: false, reason: 'busy' })
+  claim!.settleFailure(false)
+  const views = vi
+    .spyOn(runtime['terminalViewSubscribers'], 'everyRemoteViewFollowsHostRespawn')
+    .mockReturnValue(false)
+  expect(await inspectManualPaneMove(input)).toEqual({
+    moved: false,
+    reason: 'viewer_cannot_follow'
+  })
+  views.mockRestore()
+  const offer = await inspectManualPaneMove(input)
+  if (!('move' in offer)) {
+    throw new Error(offer.reason)
+  }
+  live = { ...pane, pty: { ...pane.pty, incarnationId: 'other' } }
+  expect(await offer.move()).toEqual({ moved: false, reason: 'superseded' })
+  expect(stopped).toEqual([])
 })

@@ -106,6 +106,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   agent: TuiAgent
   /** False for a reused terminal, whose agent was already running before this launch. */
   freshLaunch: boolean
+  manualContinuation?: { unconfirmed: () => void }
   terminalCreation?: TerminalReadinessCreation
   text: string
   /** See `createLaunchedAgentWriteGuard`; default `refuse`. */
@@ -165,8 +166,20 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       )
       return false
     }
+    const created = args.terminalCreation
+    if (
+      args.manualContinuation &&
+      (!created?.ptyId || !created.incarnationId || !args.assertBeforePromptWrite)
+    ) {
+      return false
+    }
     const sent = await args.runtime.sendTerminalAgentPrompt(args.handle, args.text, {
       inputKind: 'launch',
+      ...(args.manualContinuation && {
+        expectedBinding: { ptyId: created!.ptyId!, processIncarnation: created!.incarnationId! },
+        manualContinuation: args.assertBeforePromptWrite,
+        withholdSubmitOnDialog: true
+      }),
       // A fresh launch's composer was just seen ready; a reused pane's state is only inferred.
       composerReady: args.freshLaunch,
       beforeWrite,
@@ -178,7 +191,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       onHeldPromptRetry: (retry) => {
         heldPromptRetry = retry
       },
-      ...(args.signal
+      ...(args.signal || args.manualContinuation
         ? {
             signal: args.signal,
             onSubmitWritten: () => {
@@ -187,10 +200,18 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
           }
         : {})
     })
+    if (args.manualContinuation) {
+      const submit = sent.prompt?.submit
+      if (!submit && sent.accepted) {
+        args.manualContinuation.unconfirmed()
+      }
+      return sent.accepted && !!submit && !('withheldFor' in submit)
+    }
     return sent.accepted
   } catch (error) {
     if (isAgentPromptStalledError(error) || submitted) {
-      return true
+      args.manualContinuation?.unconfirmed()
+      return !args.manualContinuation
     }
     console.warn(
       '[agent-launch] the terminal agent started, its launch prompt was not delivered',
