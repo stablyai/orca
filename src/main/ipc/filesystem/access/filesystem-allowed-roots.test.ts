@@ -18,6 +18,8 @@ import {
   rememberWslHome
 } from '../../../wsl/discovery/wsl-home-cache'
 import type * as WslHomeUnlessStopped from '../../../wsl/discovery/wsl-home-unless-stopped'
+import type * as LocalProjectRuntimeResolution from '../../../workspaces/execution-host/local-project-runtime-resolution'
+import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import { getAllowedRoots } from './filesystem-allowed-roots'
 
 const wslHomeMocks = vi.hoisted(
@@ -39,6 +41,25 @@ vi.mock('../../../wsl/discovery/wsl-home-unless-stopped', async (importOriginal)
   }
 })
 
+const runtimeMocks = vi.hoisted(
+  (): { runtimes: ReadonlyMap<string, ProjectExecutionRuntimeResolution> | null } => ({
+    runtimes: null
+  })
+)
+
+vi.mock(
+  '../../../workspaces/execution-host/local-project-runtime-resolution',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof LocalProjectRuntimeResolution>()
+    return {
+      ...actual,
+      resolveLocalProjectRuntimesForRepos: (
+        ...args: Parameters<typeof actual.resolveLocalProjectRuntimesForRepos>
+      ) => runtimeMocks.runtimes ?? actual.resolveLocalProjectRuntimesForRepos(...args)
+    }
+  }
+)
+
 const NOW = 1_700_000_000_000
 
 beforeEach(() => {
@@ -49,6 +70,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   wslHomeMocks.wslHomeUnlessStopped = null
+  runtimeMocks.runtimes = null
   clearWslHomeCache()
   await closeTestStores()
   rmSync(testState.dir, { recursive: true, force: true })
@@ -285,6 +307,43 @@ describe('getAllowedRoots cache invalidation', () => {
 
       // Once all probes resolve without hitting a deadline, the complete snapshot is cached.
       expect(await getAllowedRoots(store)).toBe(secondRoots)
+    } finally {
+      Object.defineProperty(process, 'platform', platformDescriptor)
+    }
+  })
+
+  it("keeps a WSL-runtime drive project's Windows workspace root, where offline creation places it", async () => {
+    const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      const store = createStore()
+      const ubuntuHome = '\\\\wsl.localhost\\Ubuntu\\home\\dev'
+      store.updateSettings({ workspaceDir: 'C:\\Users\\dev\\orca\\workspaces' })
+      store.addRepo({
+        id: 'repo-web',
+        path: 'C:\\src\\web',
+        displayName: 'Web',
+        badgeColor: '#000000',
+        addedAt: NOW
+      })
+      rememberWslHome('Ubuntu', ubuntuHome)
+      wslHomeMocks.wslHomeUnlessStopped = async () => ubuntuHome
+      const wsl: ProjectExecutionRuntimeResolution = {
+        status: 'resolved',
+        runtime: {
+          kind: 'wsl',
+          hostPlatform: 'wsl',
+          projectId: 'repo-web',
+          distro: 'Ubuntu',
+          reason: 'project-override',
+          cacheKey: 'repo-web'
+        }
+      }
+      runtimeMocks.runtimes = new Map([['repo-web', wsl]])
+
+      const roots = await getAllowedRoots(store)
+      expect(roots).toContain(resolve(win32.join(ubuntuHome, 'orca', 'workspaces')))
+      expect(roots).toContain(resolve('C:\\Users\\dev\\orca\\workspaces'))
     } finally {
       Object.defineProperty(process, 'platform', platformDescriptor)
     }

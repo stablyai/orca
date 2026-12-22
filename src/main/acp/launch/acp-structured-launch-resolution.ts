@@ -205,6 +205,7 @@ export function acpStructuredLaunchPart(
       deps,
       {
         sessionId: identity.sessionId,
+        fullAccess,
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
         env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
         cwd,
@@ -218,7 +219,8 @@ export function acpStructuredLaunchPart(
     const withInstructions = overlayLaunchEnvironment(
       afterSkill,
       process.platform,
-      instructions?.env
+      instructions?.env,
+      fullAccess ? spec.fullAccessEnv : undefined
     )
     const launched = withOpenCodeBackgroundCompactionEnv(withInstructions, {
       agent: spec.agent,

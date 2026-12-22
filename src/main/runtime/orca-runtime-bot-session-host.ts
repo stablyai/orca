@@ -99,7 +99,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
         pairedBotRosters: this.pairedBotRosters.read,
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
-        scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent)
+        scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent),
+        imessageBotId: () => this.imessageHost?.connectedBotId() ?? null
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
@@ -155,7 +156,9 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       isBotHome: (workspaceId: string) =>
         this.wiredBotLookup.byHome(physicalWorkspaceOf(workspaceId)) !== null,
       isOwnerSession: (sessionId: string) => isOwnerWorkSession(this, sessionId),
-      repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
+      repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id),
+      reconcileQuestion: (scope: Muted[1], sessionId: string, questionId: string | null) =>
+        this.mobileNotifications.reconcileStructuredQuestionAttention(scope, sessionId, questionId)
     }
   }
 }

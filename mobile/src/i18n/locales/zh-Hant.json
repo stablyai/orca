@@ -454,7 +454,8 @@
       "removeFile": "移除 {{name}}",
       "uploadingImage": "正在上傳圖片",
       "removeImage": "移除圖片",
-      "uploadingFile": "正在上傳 {{name}}"
+      "uploadingFile": "正在上傳 {{name}}",
+      "imageNumber": "圖片 #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "等待終端機…"
@@ -1754,7 +1755,10 @@
       "title": "沒有符合項目",
       "clearSearch": "清除搜尋"
     },
-    "loading": "載入中…"
+    "loading": "載入中…",
+    "listSeparator": "、",
+    "listAnd": "{{head}}和{{last}}",
+    "listOr": "{{head}}或{{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -6402,6 +6406,7 @@
       "setupSubtitle": "建立此工作區前，請先選擇是否為 {{name}} 執行設定。",
       "setupTitle": "要執行設定指令碼嗎？",
       "skipSetupAndCreate": "略過設定並建立",
+      "loadApprovalsFailed": "無法載入目前的 orca.yaml 核准狀態。",
       "trustFailed": "無法將設定指令碼設為信任。"
     },
     "worktreeCreateRetry": {
@@ -7306,7 +7311,7 @@
       "offlineSeenJustNow": "離線 · 上次確認：剛剛",
       "seenAgo": "上次確認：{{ago}}前",
       "seenJustNow": "上次確認：剛剛",
-      "clear": "清除",
+      "clearAll": "全部清除",
       "idle": "閒置",
       "results": "結果",
       "needYouCount_one": "{{count}} 個需要你",
@@ -10313,7 +10318,14 @@
     "filteredTitle": "沒有符合這些篩選條件的工作區",
     "clearFilters": "清除篩選",
     "emptyBody": "建立工作區後會顯示在這裡。",
-    "search": "搜尋工作區"
+    "search": "搜尋工作區",
+    "simple": {
+      "children_one": "{{count}} 個子工作區",
+      "children_other": "{{count}} 個子工作區",
+      "more": "還有 {{count}} 個",
+      "pullRequest": "拉取請求 {{state}}",
+      "showFewer": "收合"
+    }
   },
   "crashReport": {
     "sent": "已傳送當機報告。",

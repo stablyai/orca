@@ -1,3 +1,4 @@
+import { flushProfileSettings, type SettingsFlushOptions } from './settings-flush'
 import * as conditional from './settings-conditional-update'
 import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
@@ -23,13 +24,9 @@ import {
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { persistGithubCache } from '../github-cache/github-cache-persistence'
-import { scheduleSave, type WriteSchedulingOperations } from '../profile-writing/write-scheduling'
-import {
-  recordSwitchWrites,
-  createSettingsFlushRollback,
-  shouldRollbackSettingsOnIndeterminate,
-  type SwitchWrites
-} from './settings-flush-rollback'
+import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
+import { scheduleSave } from '../profile-writing/write-scheduling'
+import { recordSwitchWrites, type SwitchWrites } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 
 type ProfilePreferencesRuntime = Pick<
@@ -54,10 +51,14 @@ type ProfilePreferencesRuntime = Pick<
 >
 
 const profilePreferencesContext = Symbol('ProfilePreferences')
-type ProfilePreferencesContext = {
+export type ProfilePreferencesContext = {
   runtime: ProfilePreferencesRuntime
   scheduling: WriteSchedulingOperations
   switchWrites: SwitchWrites
+  committedHooks?: Pick<
+    GlobalSettings,
+    'agentHookAdmission' | 'agentStatusHooksEnabled' | 'disabledTuiAgents'
+  >
 }
 
 export class ProfilePreferences {
@@ -72,7 +73,11 @@ export class ProfilePreferences {
   }
 
   getSettings(): GlobalSettings {
-    return conditional.visibleSettings(this[profilePreferencesContext].runtime.state.settings)
+    const { runtime, committedHooks } = this[profilePreferencesContext]
+    const settings = committedHooks
+      ? { ...runtime.state.settings, ...committedHooks }
+      : runtime.state.settings
+    return conditional.visibleSettings(settings)
   }
 
   onSettingsChanged(
@@ -116,57 +121,17 @@ export class ProfilePreferences {
     )
   }
 
-  async updateSettingsAndFlush(
+  updateSettingsAndFlush(
     updates: Partial<GlobalSettings>,
-    options: {
-      notifyListeners?: boolean
-      originWebContentsId?: number
-      shouldUpdate?: (current: GlobalSettings) => boolean
-      rejectIfSkipped?: boolean
-    } = {}
+    options: SettingsFlushOptions = {}
   ): Promise<GlobalSettings> {
-    const { runtime, switchWrites } = this[profilePreferencesContext]
-    const { notifyListeners, originWebContentsId, rejectIfSkipped } = options
-    const notify = (u: Partial<GlobalSettings>, o?: number) => notifySettingsChanged(this, u, o)
-    let changed: [string, unknown][] = []
-    const enablingRail =
-      updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
-    let reveal: (() => void) | undefined
-    const mutation = runtime.runDurableMutation(() => {
-      const previous = runtime.state.settings
-      if (options.shouldUpdate && !options.shouldUpdate(previous)) {
-        return { value: false, persist: false }
-      }
-      const next = this.updateSettings(updates)
-      reveal = conditional.stageNamingWrite(previous, next)
-      const previousEntries = new Map(Object.entries(previous))
-      const updateKeys = new Set(Object.keys(updates))
-      changed = Object.entries(next).filter(
-        ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
-      )
-      const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
-      // Never let a later unrelated flush persist an unconfirmed choice.
-      return {
-        value: true,
-        writtenHostIds: [],
-        rollback: () => {
-          rollback()
-          // A later matching edit looked unchanged against the tentative settings.
-          if (enablingRail) {
-            try {
-              conditional.publishLiveChanges(runtime, changed, notifyListeners, undefined, notify)
-            } catch (error) {
-              console.error('[preferences] Settings rollback listener failed:', error)
-            }
-          }
-        },
-        rollbackOnIndeterminate: shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
-      }
-    })
-    const applied = await mutation.finally(() => reveal?.())
-    conditional.assertSettingsUpdateApplied(applied, rejectIfSkipped)
-    conditional.publishLiveChanges(runtime, changed, notifyListeners, originWebContentsId, notify)
-    return this.getSettings()
+    return flushProfileSettings(
+      this[profilePreferencesContext],
+      this,
+      updates,
+      options,
+      (changed, origin) => notifySettingsChanged(this, changed, origin)
+    )
   }
 
   getFeatureTipsSeenIds(): string[] {
