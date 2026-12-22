@@ -29,6 +29,7 @@ export type BotItemSlackDrainDeps = {
   accountId: () => string | null
   hostId: () => Promise<string | null> | string | null
   cloudFeatures: () => ReadonlySet<string> | null
+  hasActiveHello?: () => boolean
   bot: (
     id: string
   ) => (Pick<Bot, 'id' | 'paused'> & { notifications?: { needsPermission: boolean } }) | undefined

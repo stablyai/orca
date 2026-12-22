@@ -1,9 +1,10 @@
 // Bounded Feishu/Lark group-topic history reader.
 import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { localSenderRole } from '../local-connectors/admission'
-import { asLarkRecord, asLarkString } from './lark-http-transport'
-import { extractLarkMessageText } from './lark-message-text'
+import { localSenderRole } from '../local-connectors/sender-role'
+import { formatLarkTopicAttachmentLines } from './lark-attachments'
+import { clearLarkChatMembers, loadLarkChatMembers } from './lark-chat-members'
+import { formatLarkListedMessage } from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
@@ -13,10 +14,8 @@ export const TOPIC_HISTORY_TIMEOUT_MS = 2_000
 export const TOPIC_HISTORY_MAX_MESSAGE_CHARS = 2_000
 const PAGE_SIZE = 50
 const MAX_SENT_REPLIES = 500
-const MAX_MEMBER_PAGES = 5
 
 const sentReplies = new Map<string, string>()
-const chatMembers = new Map<string, Promise<Map<string, string>>>()
 
 export const clipTopicText = (
   text: string,
@@ -47,67 +46,19 @@ export function recordLarkSentReply(messageId: string | undefined, text: string)
   }
 }
 
+export function lookupLarkSentReply(messageId: string): string | undefined {
+  return sentReplies.get(messageId)
+}
+
 export function clearLarkTopicHistoryCache(appId?: string): void {
   if (!appId) {
     sentReplies.clear()
-    chatMembers.clear()
-    return
   }
-  const prefix = `${appId}:`
-  for (const key of chatMembers.keys()) {
-    if (key.startsWith(prefix)) {
-      chatMembers.delete(key)
-    }
-  }
-}
-
-function loadChatMembers(
-  client: LarkRestClient,
-  appId: string,
-  chatId: string
-): Promise<Map<string, string>> {
-  const key = `${appId}:${chatId}`
-  const existing = chatMembers.get(key)
-  if (existing) {
-    return existing
-  }
-  const fetchAll = async () => {
-    const result = new Map<string, string>()
-    let pageToken: string | undefined
-    try {
-      for (let page = 0; page < MAX_MEMBER_PAGES; page += 1) {
-        const res = await client.listChatMembers(chatId, {
-          pageSize: 100,
-          pageToken,
-          maxRateLimitRetries: 0
-        })
-        for (const m of res.items) {
-          if (m.name && m.name !== m.openId) {
-            result.set(m.openId, m.name)
-          }
-        }
-        if (!res.hasMore || !res.pageToken) {
-          return { result, incomplete: false }
-        }
-        pageToken = res.pageToken
-      }
-      return { result, incomplete: false }
-    } catch {
-      return { result, incomplete: true }
-    }
-  }
-  const pending: Promise<Map<string, string>> = fetchAll().then(({ result, incomplete }) => {
-    if (incomplete && chatMembers.get(key) === pending) {
-      chatMembers.delete(key)
-    }
-    return result
-  })
-  chatMembers.set(key, pending)
-  return pending
+  clearLarkChatMembers(appId)
 }
 
 export type LarkTopicHistoryResult =
-  | { status: 'ok'; items: ConnectorContextItem[]; senderName?: string }
+  | { status: 'ok'; items: ConnectorContextItem[]; baseTexts?: string[]; senderName?: string }
   | { status: 'failed'; error: unknown }
 
 type HistoryDeps = {
@@ -122,30 +73,16 @@ type HistoryDeps = {
 const parseMs = (v?: string): number | undefined =>
   v && Number.isFinite(Number(v)) ? Number(v) : undefined
 
-/** Returns a Feishu history interactive card's title, else "[card]". */
-export function extractCardTitle(content: string | undefined): string {
-  try {
-    const parsed = content ? asLarkRecord(JSON.parse(content)) : null
-    return asLarkString(parsed?.title)?.trim() || '[card]'
-  } catch {
-    return '[card]'
-  }
-}
-
-function formatHistoryMessage(msg: LarkListedMessage): string | null {
-  if (msg.msgType === 'interactive') {
-    const local = msg.senderType !== 'user' ? sentReplies.get(msg.messageId) : undefined
-    return clipTopicText(local || extractCardTitle(msg.bodyContent))
-  }
-  if (msg.msgType === 'merge_forward') {
-    return '[Merged and forwarded messages]'
-  }
-  const text = extractLarkMessageText(msg.msgType, msg.bodyContent ?? '', msg.mentions ?? [])
-  if (!text) {
-    return null
-  }
-  const cleaned = text.replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1').trim()
-  return cleaned ? clipTopicText(cleaned) : null
+function formatHistoryMessage(
+  msg: LarkListedMessage,
+  routed: LarkRoutedMessage
+): { text: string; baseText: string } | null {
+  const localCardText = msg.senderType !== 'user' ? sentReplies.get(msg.messageId) : undefined
+  const rawText = formatLarkListedMessage(msg, { localCardText })
+  const baseText = rawText ? clipTopicText(rawText) : ''
+  const fileLines = formatLarkTopicAttachmentLines(msg, routed)
+  const text = [baseText, fileLines].filter(Boolean).join('\n\n')
+  return text ? { text, baseText } : null
 }
 
 export async function readLarkTopicHistory(deps: HistoryDeps): Promise<LarkTopicHistoryResult> {
@@ -168,7 +105,7 @@ export async function readLarkTopicHistory(deps: HistoryDeps): Promise<LarkTopic
 
 async function fetchHistory(
   deps: HistoryDeps
-): Promise<{ status: 'ok'; items: ConnectorContextItem[]; senderName?: string }> {
+): Promise<Extract<LarkTopicHistoryResult, { status: 'ok' }>> {
   const { client, routed, stateStore, watermarkCreateTime } = deps
   const { app, bot, event } = routed
   const reqOpts = {
@@ -209,8 +146,8 @@ async function fetchHistory(
     if (msg.deleted || msg.messageId === event.messageId || own) {
       return null
     }
-    const text = formatHistoryMessage(msg)
-    return text ? { msg, text } : null
+    const formatted = formatHistoryMessage(msg, routed)
+    return formatted ? { msg, ...formatted } : null
   }
   const toEntries = (list: LarkListedMessage[]) =>
     list.flatMap((m) => {
@@ -218,7 +155,7 @@ async function fetchHistory(
       return entry ? [entry] : []
     })
 
-  let selected: { msg: LarkListedMessage; text: string }[]
+  let selected: { msg: LarkListedMessage; text: string; baseText: string }[]
   let leadMore = false
   let rootMore = false
   if (wmMs !== undefined) {
@@ -270,12 +207,13 @@ async function fetchHistory(
     )
   ]
   if (humanIds.some((id) => !names.has(id))) {
-    const fetched = await loadChatMembers(client, app.appId, event.chatId)
+    const fetched = await loadLarkChatMembers(client, event.chatId)
     fetched.forEach((name, id) => addName(id, name))
   }
 
   const items: ConnectorContextItem[] = leadMore ? [{ kind: 'more' }] : []
-  selected.forEach(({ msg, text }, idx) => {
+  const baseTexts: string[] = leadMore ? [''] : []
+  selected.forEach(({ msg, text, baseText }, idx) => {
     const id = msg.senderId ?? ''
     if (msg.senderType !== 'user') {
       const botName = id ? (deps.resolveLocalBotName?.(id) ?? names.get(id)) : undefined
@@ -290,10 +228,12 @@ async function fetchHistory(
         text
       })
     }
+    baseTexts.push(baseText)
     if (rootMore && idx === 0) {
       items.push({ kind: 'more' })
+      baseTexts.push('')
     }
   })
 
-  return { status: 'ok', items, senderName: names.get(event.senderOpenId) }
+  return { status: 'ok', items, baseTexts, senderName: names.get(event.senderOpenId) }
 }

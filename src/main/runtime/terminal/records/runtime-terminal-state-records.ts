@@ -54,10 +54,14 @@ export type PtyRegistrationClaim = {
   exitedIncarnations: Set<PtyIncarnationId | null>
 }
 
+export type ChatWorkerRelease = { stopped: boolean; count?: () => boolean }
+
 export type RuntimeWorktreeTerminalSleepState = {
   worktreeId: string
   generation: number
   phase: 'stopping' | 'partial' | 'sleeping'
+  /** A chat-only worker release holds the slept chat, never a new worker in that workspace. */
+  workerRelease?: ChatWorkerRelease
   ptyIds: string[]
   terminalHandles: string[]
   terminalHandlesByPtyId: Record<string, string[]>

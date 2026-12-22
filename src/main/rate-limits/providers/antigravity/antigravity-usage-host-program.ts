@@ -21,6 +21,10 @@ import {
 } from '../../../network/system-proxy-child-env'
 import { shouldRetrySystemProxyConnectionFailure } from '../../../network/system-proxy-pac-rules'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import * as usage from './antigravity-usage-command'
 import {
@@ -83,22 +87,20 @@ function envWithInstallDirectoriesOnPath(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform
 ): NodeJS.ProcessEnv {
-  const installDirs = antigravityInstallDirectories(env, platform)
   const isWin = platform === 'win32'
-  const pathDelimiter = isWin ? ';' : ':'
+  const sep = isWin ? ';' : ':'
   const pathKey = resolvePathEnvKey(env, platform)
-  const existingEntries = (env[pathKey] ?? '').split(pathDelimiter).filter(Boolean)
-  const existingKeys = new Set(
-    existingEntries.map((entry) => (isWin ? entry.replace(/^"(.*)"$/, '$1').toLowerCase() : entry))
+  const existing = (readWindowsDiscoveryPath(env, platform) ?? env[pathKey] ?? '')
+    .split(sep)
+    .filter(Boolean)
+  const keys = new Set(existing.map((e) => (isWin ? e.replace(/^"(.*)"$/, '$1').toLowerCase() : e)))
+  const missing = antigravityInstallDirectories(env, platform).filter(
+    (d) => !keys.has(isWin ? d.toLowerCase() : d)
   )
-  const missingDirs = installDirs.filter(
-    (dir) => !existingKeys.has(isWin ? dir.toLowerCase() : dir)
-  )
-  if (!missingDirs.length) {
+  if (missing.length === 0) {
     return env
   }
-  const path = [...existingEntries, ...missingDirs].join(pathDelimiter)
-  const nextEnv = { ...env, [pathKey]: path }
+  const nextEnv: NodeJS.ProcessEnv = { ...env, [pathKey]: [...existing, ...missing].join(sep) }
   if (isWin) {
     deleteAlternateCaseKeys(nextEnv, pathKey)
   }
@@ -110,11 +112,12 @@ export function buildAntigravityHostProbeEnv(
   baseEnv: NodeJS.ProcessEnv,
   platform: NodeJS.Platform
 ): NodeJS.ProcessEnv {
-  const env = { ...baseEnv }
+  const env: NodeJS.ProcessEnv = { ...baseEnv, ...usage.ANTIGRAVITY_PROBE_ENV }
   if (platform === 'win32') {
     deleteAlternateCaseKeys(env, 'AGY_CLI_DISABLE_AUTO_UPDATE')
   }
-  return { ...env, ...usage.ANTIGRAVITY_PROBE_ENV }
+  inheritWindowsDiscoveryPath(baseEnv, env, platform)
+  return env
 }
 
 /** Resolve host `agy` on PATH first, then in its native Windows/POSIX installer folders. */

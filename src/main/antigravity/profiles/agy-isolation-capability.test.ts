@@ -8,7 +8,6 @@ import {
   rename,
   rm,
   stat,
-  truncate,
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -31,14 +30,11 @@ let dir: string
 let command: string
 const runner = vi.mocked(runProcess)
 
-const directSize = 16 * 1024 * 1024
-
 async function writeBinary(file: string) {
   const handle = await open(process.execPath, 'r')
   try {
     const { buffer } = await handle.read(Buffer.alloc(4), 0, 4, 0)
     await writeFile(file, buffer, { mode: 0o700 })
-    await truncate(file, directSize)
   } finally {
     await handle.close()
   }
@@ -201,7 +197,6 @@ it('refuses a temporary root linked into the external Gemini directory before la
 })
 
 it('shares a cold probe and lets one waiter leave without cancelling the other', async () => {
-  await truncate(command, 4)
   const controller = new AbortController()
   const homes = new Set<string>()
   runner.mockImplementation(async ({ args, cwd, signal }) => {
@@ -274,14 +269,33 @@ it('rejects ACP honoring only the Gemini directory', async () => {
   expect(await probeAgyIsolationCapability({ command })).toEqual({ status: 'unsupported-flag' })
 })
 
-it.each(['small launcher', 'large binary in shims'])('immediately rechecks a %s', async (kind) => {
-  if (kind === 'small launcher') {
-    await truncate(command, 4)
-  } else {
+it.each([
+  'shims dir',
+  'volta bin',
+  'named shim manager',
+  'pnpm shim sidecar',
+  'windows shim sidecar'
+])('immediately rechecks a %s', async (kind) => {
+  const exeName = process.platform === 'win32' ? 'agy.exe' : 'agy'
+  if (kind === 'shims dir') {
     await mkdir(join(dir, 'shims'))
-    command = join(dir, 'shims', 'agy.exe')
+    command = join(dir, 'shims', exeName)
     await writeBinary(command)
+  } else if (kind === 'volta bin') {
+    await mkdir(join(dir, '.volta', 'bin'), { recursive: true })
+    command = join(dir, '.volta', 'bin', exeName)
+    await writeBinary(command)
+  } else if (kind === 'named shim manager') {
+    command = join(dir, process.platform === 'win32' ? 'volta-shim.exe' : 'volta-shim')
+    await writeBinary(command)
+  } else if (kind === 'pnpm shim sidecar') {
+    await writeFile(join(dir, '.pnpm-shim-v1-agy-target'), '/opt/real/agy\n')
+  } else {
+    command = join(dir, 'agy.exe')
+    await writeBinary(command)
+    await writeFile(join(dir, 'agy.shim'), 'path = "C:\\\\agy.exe"\n')
   }
+  expect((await binary.resolveAgyBinary(command, process.env.PATH ?? ''))?.cacheable).toBe(false)
   vi.useFakeTimers({ toFake: ['performance'] })
   try {
     let version = '1.6.1'
@@ -295,7 +309,7 @@ it.each(['small launcher', 'large binary in shims'])('immediately rechecks a %s'
   }
 })
 
-it('keeps earlier successes when two waiters fill the last cache slot', async () => {
+it('keeps earlier successes at capacity and evicts only the oldest entry on overflow', async () => {
   vi.resetModules()
   const { probeAgyIsolationCapability: probe } = await import('./agy-isolation-capability')
   let version = '1.6.1'
@@ -311,4 +325,17 @@ it('keeps earlier successes when two waiters fill the last cache slot', async ()
   ])
   version = '1.5.15'
   expect(await probe({ command: join(dir, 'agy-0.exe') })).toMatchObject({ status: 'supported' })
+  version = '1.6.1'
+  const overflow = join(dir, 'agy-32.exe')
+  await writeBinary(overflow)
+  expect(await probe({ command: overflow })).toMatchObject({ status: 'supported' })
+  version = '1.5.15'
+  expect(await probe({ command: join(dir, 'agy-0.exe') })).toEqual({
+    status: 'unsupported-version',
+    version: '1.5.15'
+  })
+  expect(await probe({ command: join(dir, 'agy-1.exe') })).toMatchObject({
+    status: 'supported',
+    version: '1.6.1'
+  })
 })
