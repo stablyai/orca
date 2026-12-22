@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { PRRefreshOutcome } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import * as refresh from '../pull-requests/refresh/pr-refresh-coordinator'
-import { observedPRCheckRollup } from '../client/lookup/pr-refresh-outcome-assembly'
+import { assemblePRRefreshFoundOutcome } from '../client/lookup/pr-refresh-outcome-assembly'
 import { PRRefreshQueue } from '../pull-requests/refresh/pr-refresh-queue'
 import {
   prWatchQueueKey,
@@ -36,9 +36,6 @@ vi.mock('./pr-pending-action-resume', () => ({
     drain(): void {}
     clear(): void {}
   }
-}))
-vi.mock('../client/lookup/pr-refresh-outcome-assembly', () => ({
-  observedPRCheckRollup: vi.fn()
 }))
 vi.mock('../pull-requests/refresh/pr-refresh-coordinator', () => ({
   addPRRefreshOutcomeObserver: vi.fn(() => () => {}),
@@ -77,10 +74,10 @@ function action(chatId: string, observedAt: number) {
   }
 }
 
-function verified(observedAt = NEW_TIME): PRVerifiedAction {
+function verified(observedAt = NEW_TIME, number = 12): PRVerifiedAction {
   return {
-    action: action('new', observedAt),
-    candidate: prWatchCandidate(workspace('new'), 12),
+    action: { ...action('new', observedAt), number },
+    candidate: prWatchCandidate(workspace('new'), number),
     movedAt: null
   }
 }
@@ -170,12 +167,22 @@ function fixture(
     }
     return resume.settle(ROW, [0], [entry])
   }
+  const observe = (outcome: PRRefreshOutcome = closed) => {
+    const observer = vi.mocked(refresh.addPRRefreshOutcomeObserver).mock.lastCall?.[0]
+    if (!observer) {
+      throw new Error('The watch service did not register an outcome observer')
+    }
+    observer(prWatchCandidate(workspace('old'), 12), outcome, [])
+    return finishTurn()
+  }
   const isWatched = () => vi.mocked(refresh.setPRWatchJobHooks).mock.lastCall?.[0]?.isWatched(JOB)
   return {
     service,
     settle,
+    observe,
     isWatched,
-    scheduled: () => queue.get(prWatchQueueKey(JOB))?.candidate.branch,
+    scheduled: (job = JOB) => queue.get(prWatchQueueKey(job))?.candidate.branch,
+    consumeRead: () => queue.delete(prWatchQueueKey(JOB)),
     pendingCI: () => pendingCI,
     setNow: (value: number) => {
       now = value
@@ -183,22 +190,32 @@ function fixture(
   }
 }
 
-const closed: PRRefreshOutcome = {
-  kind: 'found',
-  fetchedAt: NEW_TIME,
-  pr: {
+function finishTurn(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve))
+}
+
+const closed = assemblePRRefreshFoundOutcome({
+  data: {
     number: 12,
     title: 'PR',
-    state: 'closed',
+    state: 'CLOSED',
     url: 'https://github.com/example/orca/pull/12',
     updatedAt: '2026-01-01T00:00:00Z',
     mergeable: 'MERGEABLE',
-    checksStatus: 'success',
-    checksFinal: true,
-    headSha: HEAD,
-    prRepo: { host: REPO.forgeHost, owner: REPO.owner, repo: REPO.repo }
-  }
-}
+    headRefOid: HEAD,
+    statusCheckRollup: [],
+    checksUnavailable: false
+  },
+  dataRepo: { host: REPO.forgeHost, owner: REPO.owner, repo: REPO.repo },
+  dataHeadRepo: null,
+  stack: undefined,
+  mergeable: 'MERGEABLE',
+  stackMergeMetadata: undefined,
+  confirmedContainedHeadOid: null,
+  headDivergedFromMergedPRAtOid: null,
+  conflictSummary: undefined
+})
+closed.fetchedAt = NEW_TIME
 
 it('keeps a verified watch registered during startup workspace resolution', async () => {
   const entered = Promise.withResolvers<void>()
@@ -221,28 +238,6 @@ it('keeps a verified watch registered during startup workspace resolution', asyn
   expect(watch.scheduled()).toBe('new')
   watch.setNow(OLD_TIME + 14 * DAY)
   expect(watch.isWatched()).toBe(true)
-})
-
-it('retains a verified watch when an older settled CI read completes', async () => {
-  const entered = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  const watch = fixture({
-    async afterWrite(op) {
-      if (op.kind === 'delete-moved') {
-        entered.resolve()
-        await release.promise
-      }
-    }
-  })
-  await watch.service.start()
-  const reading = watch.service['observe'](prWatchCandidate(workspace('old'), 12), closed)
-  await entered.promise
-  const settling = watch.settle()
-  await new Promise<void>((resolve) => setImmediate(resolve))
-  release.resolve()
-  await Promise.all([settling, reading])
-  expect(watch.scheduled()).toBe('new')
-  expect(watch.pendingCI()).toBe(true)
 })
 
 it('keeps pending CI when the prior watch expires before the settlement reply', async () => {
@@ -285,12 +280,13 @@ it('keeps a verified watch registered during cleanup of the old owner', async ()
   })
   await watch.service.start()
   watch.setNow(NEW_TIME + 60_000)
-  const sweeping = watch.service['sweepGoneChats'](true)
+  watch.observe()
   await entered.promise
   const settling = watch.settle()
-  await new Promise<void>((resolve) => setImmediate(resolve))
+  await finishTurn()
   release.resolve()
-  await Promise.all([sweeping, settling])
+  await settling
+  await finishTurn()
   expect(watch.scheduled()).toBe('new')
   expect(watch.pendingCI()).toBe(true)
 })
@@ -304,16 +300,13 @@ it('retains a verified watch when an already received CI result is delayed in ve
   }
   const watch = fixture()
   await watch.service.start()
-  const observe = vi.mocked(refresh.addPRRefreshOutcomeObserver).mock.lastCall?.[0]
-  expect(observe).toBeDefined()
-  observe?.(prWatchCandidate(workspace('old'), 12), closed, [])
-  const received = watch.service['outcomes'].get(PR_KEY)
+  void watch.observe()
   try {
     await entered.promise
     await watch.settle()
   } finally {
     release.resolve()
-    await received
+    await finishTurn()
     resume.verifyRead = async () => {}
   }
   expect(watch.scheduled()).toBe('new')
@@ -336,15 +329,50 @@ it('keeps pending checks when stale CI arrives before the newer worker settlemen
     }
   })
   await watch.service.start()
-  vi.mocked(observedPRCheckRollup).mockReturnValueOnce([])
   const settling = watch.settle()
   await entered.promise
-  const reading = watch.service['observe'](prWatchCandidate(workspace('old'), 12), closed)
-  await new Promise<void>((resolve) => setImmediate(resolve))
+  await watch.observe()
   release.resolve()
-  await Promise.all([settling, reading])
-  vi.mocked(observedPRCheckRollup).mockReset()
+  await settling
+  await finishTurn()
   expect(headWritten).toBe(false)
   expect(watch.scheduled()).toBe('new')
   expect(watch.pendingCI()).toBe(true)
+})
+
+it('requeues a consumed final read that predates the verified watch', async () => {
+  const watch = fixture()
+  await watch.service.start()
+  await watch.settle()
+  watch.consumeRead()
+  await watch.observe({
+    ...closed,
+    fetchedAt: OLD_TIME
+  })
+  expect(watch.scheduled()).toBe('new')
+  expect(watch.pendingCI()).toBe(true)
+})
+
+it('keeps a different PR progressing during a paused settlement', async () => {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const watch = fixture({
+    async afterWrite(op) {
+      if (op.kind === 'settle' && op.verified.some(({ action }) => action.number === 12)) {
+        entered.resolve()
+        await release.promise
+      }
+    }
+  })
+  await watch.service.start()
+  const first = watch.settle()
+  await entered.promise
+  const second = watch.settle(verified(NEW_TIME, 13))
+  try {
+    await finishTurn()
+    expect(watch.scheduled({ prKey: 'github.com/example/orca#13' })).toBe('new')
+  } finally {
+    release.resolve()
+    await Promise.all([first, second])
+  }
 })
