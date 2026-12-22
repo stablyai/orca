@@ -7,6 +7,8 @@ it('uses initialize models only when Claude did not return a list_models reply',
   ])
   const read = () => readClaudeCatalogObservation(replies, {}, 'system')
   expect(read().models.map(({ id, label }) => [id, label])).toEqual([['gateway/custom', 'Custom']])
+  replies.set('orca-model-discovery', null)
+  expect(read().models.map(({ id }) => id)).toEqual(['gateway/custom'])
 
   replies.set('orca-model-discovery', { models: [{ value: 'listed' }] })
   expect(read().models.map(({ id }) => id)).toEqual(['listed'])
