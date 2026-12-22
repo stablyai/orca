@@ -25,6 +25,7 @@ import {
   readAntigravityHostPointer
 } from './antigravity-profile-paths'
 import { selectedAgyAccountId, pinnedProfile } from './agy-launch-selection'
+export { PublicationPending, interactive } from './agy-launch-selection'
 export { selectedAgyAccountId, pinnedProfile }
 const tokenName = slots.antigravityTokenFileForSlot
 export const terminalStore = (data: string, id: string) =>

@@ -1,9 +1,9 @@
+import { isAbsolute } from 'node:path'
 import {
   PublicationPending,
-  interactive
-} from '../../main/antigravity/profiles/agy-launch-selection'
-import { isAbsolute } from 'node:path'
-import { resolveAgyProfileLaunch } from '../../main/antigravity/profiles/agy-profile-launch'
+  interactive,
+  resolveAgyProfileLaunch
+} from '../../main/antigravity/profiles/agy-profile-launch'
 import { spawnProcess } from '@orca/process-host'
 import { constants } from 'node:os'
 
