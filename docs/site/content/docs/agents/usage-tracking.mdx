@@ -49,7 +49,16 @@ When polling is enabled, Orca uses the token from your existing Claude Code logi
 
 The status bar always reflects the _active_ account. Other configured accounts are visible in the account switcher with their own usage.
 
-When **Switch accounts automatically** is on, a confirmed limit can move an eligible Codex chat, terminal or worker to the next saved account on that host. A Codex chat limit card offers **Auto-switch** when an eligible alternative is saved; turning it on resumes the chat and enables automatic switching. Orca waits for the current turn to finish before restarting the session on the selected account; the chat shows **Switching accounts automatically** while it works. A terminal moves only when that terminal reaches its own limit; other terminals can continue on their accounts. Manual account changes still follow the provider's normal restart rules.
+Turn on **Switch accounts automatically** in **Settings → Accounts** to choose a **Switching order** for the selected host. Drag Claude, Codex or Antigravity accounts to change their saved order. OpenCode and Devin use the order in which you added the profiles.
+
+- **Rotate in order** (default) starts after the current account and wraps around to the top.
+- **Fixed priority** starts at the top each time a limit triggers a switch. With A, B and C saved in that order and both alternatives equally eligible, a limit on B selects A. Rotation selects C.
+
+Both modes skip paused or unavailable accounts. Claude and Codex prefer accounts with recent usage showing room over accounts with unknown usage. You can still select a paused account manually. Changing the order does not switch accounts immediately or switch back when usage resets.
+
+OpenCode, OpenCode 2 and Devin use the selected profile for new chats. The limited chat stays on its original profile.
+
+A confirmed limit can move an eligible Codex chat, terminal or worker to another saved account on that host. A Codex chat limit card offers **Auto-switch** when an eligible alternative is saved. Turning it on resumes the chat and enables automatic switching. Orca waits for the current turn to finish before restarting the session on the selected account. The chat shows **Switching accounts automatically** while it works. A terminal moves only when that terminal reaches its own limit. Other terminals can continue on their accounts. Manual account changes still follow the provider's normal restart rules.
 
 ## Usage roster
 

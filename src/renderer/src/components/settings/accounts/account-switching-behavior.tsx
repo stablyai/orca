@@ -8,6 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getProviderAccountRuntime } from '../../provider-accounts/provider-account-visibility'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
+import { getAutomaticSwitchSearchEntry } from './accounts-search'
 import { matchesSettingsSearch } from '../search/settings-search'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import {
@@ -42,14 +43,13 @@ export function AccountSwitchingBehavior({
   model: AccountsPaneSectionModel
   automaticSwitching: ReturnType<typeof useAutomaticAccountSwitching>
 }) {
-  const t = useTranslate()
-  const title = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
-  if (!automaticSwitching || !matchesSettingsSearch(model.searchQuery, { title })) {
+  const entry = getAutomaticSwitchSearchEntry()
+  if (!automaticSwitching || !matchesSettingsSearch(model.searchQuery, entry)) {
     return null
   }
   return (
     <SettingsGroup>
-      <AutomaticAccountSwitchingSetting label={title} switching={automaticSwitching} />
+      <AutomaticAccountSwitchingSetting label={entry.title} switching={automaticSwitching} />
     </SettingsGroup>
   )
 }

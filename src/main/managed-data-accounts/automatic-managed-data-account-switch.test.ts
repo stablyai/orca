@@ -128,6 +128,23 @@ const onProfile = (id: string): AgentSessionAccountHome => ({
 describe.skipIf(process.platform === 'win32')(
   'automatic profile switch for profile-store agents',
   () => {
+    it('restarts fixed priority from the top after a failed login and keeps the model integration', async () => {
+      const { service, state, run, adapter } = await harness('opencode', [
+        ...openCodeProfiles,
+        { id: D, label: 'Current', integrations: ['anthropic'] },
+        { id: E, label: 'Last', integrations: ['anthropic'] }
+      ])
+      await service.select('opencode', D)
+      state.settings.automaticAccountSwitchStrategy = 'fixed'
+      state.settings.pausedAccounts = { opencode: [A] }
+      await run(onProfile(D))
+      expect(service.list('opencode').activeAccountId).toBe(C)
+      state.settings = { ...state.settings, pausedAccounts: {} }
+      await service.markSignedOut('opencode', C, NOW)
+      await adapter.hopAfterSignOut(C)
+      expect(service.list('opencode').activeAccountId).toBe(A)
+    })
+
     it('moves new OpenCode chats to the next usable profile once, and the limited chat stays', async () => {
       const { service, state, run } = await harness('opencode', openCodeProfiles)
 

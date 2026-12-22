@@ -9,7 +9,10 @@ import * as order from '../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../shared/agent-accounts/account-cooldown-codec'
 import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../shared/agent-accounts/switch-destination'
-import { cutCooldownResetAt } from '../../shared/settings/host-owned-settings'
+import {
+  cutCooldownResetAt,
+  type AutomaticAccountSwitchStrategy
+} from '../../shared/settings/host-owned-settings'
 import {
   isOnwardSwitchCutEligible,
   readHandledSwitchRoot
@@ -137,7 +140,8 @@ export function readAgySwitchBackups(
   vault: AntigravityAccountVault,
   parse: (credentials: StoredAntigravityAccount['credentials']) => AntigravityNativeCredential,
   paused: ReadonlySet<string>,
-  now: number
+  now: number,
+  strategy?: AutomaticAccountSwitchStrategy
 ) {
   const source = !vault.pendingAutomaticSelection
     ? vault.accounts.find((account) => account.id === vault.selectedAccountId)
@@ -154,7 +158,7 @@ export function readAgySwitchBackups(
   const backups: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential }[] = []
   const flags = { paused: false, notSignedIn: false }
   const ordered = normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)
-  for (const account of order.accountsAfterInOrder(ordered, vault.selectedAccountId)) {
+  for (const account of order.accountSwitchCandidates(ordered, vault.selectedAccountId, strategy)) {
     if (source.subject && source.subject === account.subject) {
       continue
     }
