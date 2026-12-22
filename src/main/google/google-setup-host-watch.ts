@@ -42,25 +42,20 @@ export function installGoogleSetupHostWatch(
   }
   const deps: GoogleSetupKeyDownloadDeps = {
     runs: (view) => googleSetupRuns().list(view),
-    saved: async (id) => {
-      const runs = googleSetupRuns()
-      await runs.load(id).catch(() => undefined)
-      return runs.get(id, 'saved')
-    },
+    saved: (id) => googleSetupRuns().withSavedKeyRun(id, (run) => run),
     botWorkspace,
-    canClaimLocally: (run) => googleSetupRuns().canAcceptKey(run),
     importKey: async (text, live, run) => {
       const connect = await resolveGoogleConnect()
       if (!connect) {
         throw new Error("Google isn't available on this computer.")
       }
-      // A failed Stop rolls back before this wait rejects. Recheck both views before importing.
-      const saved = await deps.saved(run.botId)
-      if (!saved || !live() || !googleSetupRuns().canAcceptKey(saved)) {
-        return false
-      }
-      await connect.importClient(text)
-      return true
+      return googleSetupRuns().withSavedKeyRun(run.botId, async (saved) => {
+        if (!saved || !live()) {
+          return false
+        }
+        await connect.importClient(text)
+        return true
+      })
     },
     keyArrived: async ({ botId, id }) => {
       const { answerGoogleSetupCard } = await import('../runtime/rpc/methods/bots-google-setup')

@@ -101,17 +101,16 @@ export class GoogleSetupRuns {
     return (view && current ? this.file.all(view)[botId] : current) ?? null
   }
 
-  canAcceptKey(run: GoogleSetupRun): boolean {
-    const current = this.get(run.botId)
-    return (
-      current?.id === run.id &&
-      current.browserPageId === run.browserPageId &&
-      current.projectId === run.projectId &&
-      googleSetupAwaitsKey(current)
-    )
+  async withSavedKeyRun<T>(botId: string, action: (run: GoogleSetupRun | null) => T): Promise<T> {
+    // Another decision can start while a write lands. Recheck without yielding before import.
+    do {
+      await this.load(botId).catch(() => undefined)
+    } while (this.file.hasDecision(botId))
+    const run = this.get(botId, 'saved')
+    return action(run && googleSetupAwaitsKey(run) ? run : null)
   }
 
-  // Keep both pages private until a page change commits. Only saved runs can import keys.
+  // An in-flight page change can still land before a queued Stop. Keep every candidate private.
   list(view: 'saved' | 'with-pending' = 'saved'): GoogleSetupRun[] {
     const current = this.file.all()
     const saved = this.file.all('saved')
@@ -120,7 +119,7 @@ export class GoogleSetupRuns {
       return runs
     }
     return view === 'with-pending'
-      ? runs.concat(Object.values(current))
+      ? runs.concat(Object.values(this.file.writingRuns()), Object.values(current))
       : runs.filter((run) => current[run.botId])
   }
 

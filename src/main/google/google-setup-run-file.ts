@@ -72,6 +72,7 @@ export class GoogleSetupRunFile {
   private staleTempsSwept = false
   private pending: Runs | undefined
   private durable: Runs | undefined
+  private writing: Runs | undefined
   private readonly decisions = new Map<string, Decision>()
   private readonly writer = new CoalescingFileWriter<Snapshot>((snapshot) => this.commit(snapshot))
 
@@ -103,6 +104,9 @@ export class GoogleSetupRunFile {
     }
     return (view === 'saved' ? this.durable : null) ?? this.runs ?? {}
   }
+
+  readonly writingRuns = () => (this.writing === this.runs ? {} : (this.writing ?? {}))
+  readonly hasDecision = (botId: string) => this.decisions.has(botId)
 
   /** Wait only for this bot's decisions. Receipt retries must not block setup reads. */
   load(botId?: string): Promise<void> {
@@ -220,7 +224,10 @@ export class GoogleSetupRunFile {
   }
 
   private async commit({ runs, decisions }: Snapshot): Promise<boolean> {
-    if (runs !== this.durable && !(await this.write(runs))) {
+    this.writing = runs
+    const saved = runs === this.durable || (await this.write(runs))
+    this.writing = undefined
+    if (!saved) {
       // Reservations can retry. A rejected decision must never silently land after its RPC failed.
       const failed = [...decisions].filter(([, d]) => !d.saved && !d.batch.rejected)
       if (failed.length && this.durable) {

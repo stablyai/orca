@@ -20,7 +20,6 @@ import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'
 export type GoogleSetupKeyDownloadDeps = {
   runs: (view?: 'with-pending') => GoogleSetupRun[]
   saved: (botId: string) => Promise<GoogleSetupRun | null>
-  canClaimLocally: (run: GoogleSetupRun) => boolean
   /** The workspace an agent's browser pages belong to. */
   botWorkspace: (botId: string) => string | null
   /** Saves the key as this host's Google app; throws why it isn't one. */
@@ -81,14 +80,14 @@ export type GoogleSetupKeyDownloadStart = {
  *  run names the page (a stale page pick), or the page isn't in that agent's workspace. */
 function claimingRun(
   deps: GoogleSetupKeyDownloadDeps,
-  start: GoogleSetupKeyDownloadStart,
-  view?: 'with-pending'
+  start: GoogleSetupKeyDownloadStart
 ): GoogleSetupRun | null {
   if (!GOOGLE_KEY_FILE_NAME.test(start.filename) || !isGoogleClientsPage(start.documentUrl)) {
     return null
   }
+  // Either page may still own this download. Keep it private until the binding is saved.
   const onPage = deps
-    .runs(view)
+    .runs('with-pending')
     .filter((run) => run.browserPageId === start.browserPageId && googleSetupAwaitsKey(run))
   if (!onPage.length || onPage.some((other) => other.botId !== onPage[0].botId)) {
     return null
@@ -119,7 +118,7 @@ export function googleSetupKeyDownloadClaim(
       documentUrl
     }
     const run = claimingRun(deps, start)
-    if (!run || !deps.canClaimLocally(run)) {
+    if (!run) {
       return null
     }
     // Chromium creates the folder when it saves there.
@@ -149,8 +148,7 @@ export function googleSetupClientDownloadClaimant(
   deps: GoogleSetupKeyDownloadDeps
 ): ClientDownloadClaimant {
   return (start) => {
-    // Declining a paired download would write it into the workspace before a pending Stop lands.
-    const run = claimingRun(deps, start, 'with-pending')
+    const run = claimingRun(deps, start)
     if (!run) {
       return null
     }
