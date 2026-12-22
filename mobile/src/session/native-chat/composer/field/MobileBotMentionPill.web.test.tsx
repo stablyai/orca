@@ -223,7 +223,7 @@ describe('MobileBotMentionPill host collision display', () => {
     expect(visibleHost2).toBe('prod-bu…west-02')
     expect(visibleHost1).not.toBe(visibleHost2)
 
-    // Subpixel exact-fit (box width within 0.5px of canvas text width) stays whole.
+    // Subpixel exact-fit (box width within 0.5px of canvas text width) stays whole and clips CSS overflow so no browser end-ellipsis paints.
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       new DOMRect(0, 0, 'prod-build-linux-west-01'.length * 7 - 0.3, 18)
     )
@@ -231,8 +231,10 @@ describe('MobileBotMentionPill host collision display', () => {
       { id: 'rel-1', name: 'Release Engineering Bot', server: 'west-01' },
       longRoster
     )
-    expect(
-      exactFitPill.querySelector('[data-mobile-bot-mention-host] [dir="auto"]')?.textContent
-    ).toBe('prod-build-linux-west-01')
+    const exactFitHost = exactFitPill.querySelector<HTMLElement>(
+      '[data-mobile-bot-mention-host] [dir="auto"]'
+    )
+    expect(exactFitHost?.textContent).toBe('prod-build-linux-west-01')
+    expect(getComputedStyle(exactFitHost!).textOverflow).toBe('clip')
   })
 })

@@ -23,17 +23,22 @@ const CUT_CACHE_LIMIT = 1_024
 const cuts = new Map<string, string>()
 // DOM box width and canvas measureText can differ by a fraction of a pixel on exact-fit text.
 const EXACT_FIT_TOLERANCE_PX = 0.5
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes textOverflow to CSS; RN's type omits it.
+const MEASURED_TEXT_STYLE = { textOverflow: 'clip' } as TextStyle
 
-function cutToFit(text: string, email: boolean, box: Box, locale: string): string {
+function cutToFit(text: string, email: boolean, box: Box, locale: string): string | null {
   const key = `${email ? 'e' : 'm'}\u0000${box.font}\u0000${box.width}\u0000${locale}\u0000${text}`
   const cached = cuts.get(key)
   if (cached !== undefined) {
     return cached
   }
   const fullWidth = textWidth(text, box.font)
-  // No canvas, or the full line already fits within subpixel rounding: keep it whole.
+  // No canvas: leave text whole so plain CSS end truncation stays active.
+  if (fullWidth === null) {
+    return null
+  }
   const cut =
-    fullWidth === null || fullWidth <= box.width + EXACT_FIT_TOLERANCE_PX
+    fullWidth <= box.width + EXACT_FIT_TOLERANCE_PX
       ? text
       : (email ? emailEllipsis : middleEllipsis)(
           text,
@@ -82,15 +87,16 @@ export function MiddleEllipsisText({
   const flat = StyleSheet.flatten(style)
   const fontKey = `${flat?.fontWeight ?? ''}|${flat?.fontSize ?? ''}|${flat?.fontFamily ?? ''}`
   useLayoutEffect(measure, [measure, fontKey])
-  const shown = useMemo(
-    () => (box === null ? text : cutToFit(text, email, box, locale)),
+  const measured = useMemo(
+    () => (box === null ? null : cutToFit(text, email, box, locale)),
     [box, email, locale, text]
   )
-  // End truncation until measured; a screen reader still hears the whole line.
+  const shown = measured ?? text
+  // End truncation until measured; once measured, clip so subpixel rounding never paints a browser ellipsis.
   return (
     <Text
       ref={node}
-      style={style}
+      style={measured === null ? style : [style, MEASURED_TEXT_STYLE]}
       numberOfLines={1}
       onLayout={measure}
       accessibilityLabel={shown === text ? undefined : text}
