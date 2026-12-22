@@ -8,6 +8,7 @@ import {
 } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import {
   publishedLocalAgents,
+  refreshLocalAgentInventory,
   sameAgentList,
   type LocalAgentInventoryLifecycle
 } from './local-agent-inventory-refresh'
@@ -69,6 +70,12 @@ export function refreshStaleLocalAgentInventory(
   const lastFreshAt = lifecycle.lastFreshAtByContext.get(contextKey)
   if (lastFreshAt === undefined || Date.now() - lastFreshAt < LOCAL_AGENT_INVENTORY_STALE_MS) {
     return Promise.resolve()
+  }
+  // Settings uses a complete inventory for bulk writes; a stale revalidation must expose its outcome.
+  if (includeDisabled) {
+    return refreshLocalAgentInventory(set, get, lifecycle, worktreeId, true, {
+      backgroundPreviousAgents: existing
+    }).then(() => {})
   }
   const requestGeneration = lifecycle.localDetectionGeneration
   const requestSeq = ++lifecycle.probeSequence

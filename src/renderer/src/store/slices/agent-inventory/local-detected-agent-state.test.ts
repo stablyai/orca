@@ -21,6 +21,68 @@ afterEach(() => {
 })
 
 describe("this computer's agent inventory", () => {
+  it('distinguishes failed complete detection from a truly empty inventory', async () => {
+    const detectAgents = vi
+      .fn<() => Promise<string[]>>()
+      .mockRejectedValueOnce(new Error('PATH probe failed'))
+      .mockResolvedValueOnce([])
+    vi.stubGlobal('window', { api: { preflight: { detectAgents } } })
+
+    await useAppStore.getState().ensureAllDetectedAgents()
+    expect(useAppStore.getState().readLocalAgentInventory(undefined, true)).toEqual({
+      ids: [],
+      state: 'failed'
+    })
+
+    await useAppStore.getState().ensureAllDetectedAgents()
+    expect(useAppStore.getState().readLocalAgentInventory(undefined, true)).toEqual({
+      ids: [],
+      state: 'successful'
+    })
+  })
+
+  it('exposes a failed stale complete revalidation without discarding the cached installed agents', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    let failRefresh: (error: Error) => void = () => {}
+    const refreshAgents = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            failRefresh = reject
+          })
+      )
+      .mockResolvedValueOnce({
+        agents: ['codex', 'claude'],
+        pathSource: 'shell_hydrate',
+        pathFailureReason: null
+      })
+    vi.stubGlobal('window', {
+      api: { preflight: { detectAgents: async () => ['codex'], refreshAgents } }
+    })
+    await useAppStore.getState().ensureAllDetectedAgents()
+    vi.advanceTimersByTime(60_000)
+    const refresh = useAppStore.getState().refreshDetectedAgentsIfStale(undefined, true)
+    expect(useAppStore.getState().readLocalAgentInventory(undefined, true)).toEqual({
+      ids: ['codex'],
+      state: 'pending'
+    })
+    // Main rejects degraded hydration that loses a previous CLI only for background refreshes.
+    expect(refreshAgents).toHaveBeenCalledWith({ backgroundPreviousAgents: ['codex'] })
+    failRefresh(new Error('degraded shell hydration omitted codex'))
+    await refresh
+    expect(useAppStore.getState().readLocalAgentInventory(undefined, true)).toEqual({
+      ids: ['codex'],
+      state: 'failed'
+    })
+    await useAppStore.getState().refreshAllDetectedAgents()
+    expect(useAppStore.getState().readLocalAgentInventory(undefined, true)).toEqual({
+      ids: ['codex', 'claude'],
+      state: 'successful'
+    })
+  })
+
   // Settings reads the complete inventory, which the disabled list does not filter: a toggle must not
   // blank it. A probe that ran against the old disabled list must not land in the enabled one.
   it('keeps the complete inventory and discards a stale enabled probe when the disabled list changes', async () => {

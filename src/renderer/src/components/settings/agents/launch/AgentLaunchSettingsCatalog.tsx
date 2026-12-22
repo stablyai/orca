@@ -67,6 +67,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSettingsChatInventory } from './use-settings-chat-inventory'
+import { readAgentInventoryForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 
 export type AgentPermissionsRenderer = (props: AgentPermissionsSettingProps) => React.ReactNode
 
@@ -100,12 +101,10 @@ export function AgentLaunchSettingsCatalog({
   }
 }): React.JSX.Element {
   const t = useTranslate()
-  const {
-    detectedIds: detected,
-    detectionFailed,
-    isRefreshing,
-    refresh
-  } = useDetectedAgents(detectionTarget, 'all')
+  const { detectedIds: detected, isRefreshing, refresh } = useDetectedAgents(detectionTarget, 'all')
+  const inventoryOutcome = useAppStateValue(
+    (s) => readAgentInventoryForTarget(s, detectionTarget, true).state
+  )
   const localWorktreeId = detectionTarget.kind === 'local' ? detectionTarget.worktreeId : undefined
   const isLocalTarget = detectionTarget.kind === 'local'
   useEffect(() => {
@@ -360,8 +359,8 @@ export function AgentLaunchSettingsCatalog({
       <AgentDetectionCatalog
         detectedAgents={installedAgents}
         undetectedAgents={undetectedAgents}
-        detectionPending={detectedIds === null}
-        detectionFailed={detectionFailed}
+        detectionPending={detectedIds === null || inventoryOutcome === 'pending'}
+        detectionFailed={inventoryOutcome === 'failed' || inventoryOutcome === 'unsupported'}
         isRefreshing={isRefreshing}
         activeServerEnvironmentId={
           detectionTarget.kind === 'runtime' ? detectionTarget.environmentId : null
@@ -376,7 +375,22 @@ export function AgentLaunchSettingsCatalog({
         chatInventoryReady={chatInventoryReady}
         onSetAvailableEnabled={
           settings.bulkAvailability
-            ? (agents, enabled) => mutate({ type: 'bulk-availability', agents, enabled })
+            ? (agents, enabled) => {
+                const inventory = readAgentInventoryForTarget(
+                  useAppStore.getState(),
+                  detectionTarget,
+                  true
+                )
+                // A probe may settle between rendering the controls and a bulk click.
+                if (
+                  inventory.state !== 'successful' ||
+                  inventory.ids === null ||
+                  agents.some((agent) => inventory.ids?.includes(agent))
+                ) {
+                  return Promise.resolve()
+                }
+                return mutate({ type: 'bulk-availability', agents, enabled })
+              }
             : undefined
         }
       />
