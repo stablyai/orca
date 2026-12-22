@@ -236,6 +236,8 @@ export function createInitialTerminalThroughLayoutOwner(
           if (!reply.ok && reply.code === 'host_not_owned') {
             createAsToday()
           } else if (!reply.ok) {
+            // A refusal created no tab. Retry through main on reactivation, never in this window.
+            onDeferred?.()
             console.warn('[layout-owner] initial createTerminalTab refused:', reply.code)
           }
         }),
