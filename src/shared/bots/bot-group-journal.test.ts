@@ -4,6 +4,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionCommandTurn } from '../agent-session/view/structured-agent-session-command-turn-identity'
 import { botGroupCompletedText, readBotGroupDisplayTurn } from './bot-group'
 import { botGroupTurnChain } from './bot-group-turn-chain.test-fixture'
 import {
@@ -241,4 +242,18 @@ it('posts an Antigravity reply without the wake prompt it echoed', () => {
     ]
   ])
   expect(botGroupCompletedText(read('message'))).toBe('Deploy is green.')
+})
+
+it('gives a turn the agent woke in after a compaction to the post before it', () => {
+  const { items, submissions } = botGroupTurnChain(['room', 'compact', null])
+  const { itemId } = structuredAgentSessionCommandTurn('compact')
+  const chain = {
+    items: items.map((item) => (item.itemId === 'turn-1' ? { ...item, itemId } : item)),
+    submissions: submissions.map((sent) =>
+      sent.clientMessageId === 'compact'
+        ? { ...sent, answeredInTurn: { turnItemId: itemId, via: 'start' as const } }
+        : sent
+    )
+  }
+  expect(botGroupLatestOperation(chain, 'turn-2')).toBe('room')
 })

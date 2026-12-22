@@ -246,6 +246,7 @@
       "watchTimedOut": "Orca stopped watching this run after 6h without a completion signal.",
       "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Orca cannot tell which one to run it on.",
       "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
+      "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
       "wslMoveInProgress": "This automation's project is moving to its WSL host, so Orca skipped this run. Runs resume when the move finishes.",
       "wslMoveOwnedByHost": "This automation's project now runs on its WSL host, which runs this automation there. Orca no longer runs this local copy."
@@ -260,6 +261,9 @@
       "codexOwnSandbox": "Codex uses its configured sandbox.",
       "confirmApproveMany": "They can approve its prompts",
       "confirmApproveOne": "{{person}} can approve its prompts",
+      "confirmApproveOnlyInvited": "Only you and invited people can approve its prompts",
+      "confirmApproveOnlyOne": "Only you and {{person}} can approve its prompts",
+      "confirmApproveOwnerOnly": "Only you can approve its prompts",
       "confirmComputer": "Run commands and change files",
       "confirmGitHub": "Comment and push on GitHub as you",
       "confirmGoogle": "Use your Google account",
@@ -427,10 +431,11 @@
       "groupPeerTooOld": "Update Orca on {{host}} to add its bots to a group.",
       "groupPostFromHost": "To post in a group with bots on other computers, use {{host}}.",
       "groupRelayedWslHost": "Bots on another computer's WSL host can only be in a group with bots on that same host.",
+      "groupRemoteCompact": "{{name}} runs on {{host}}, so it can't be compacted from here.",
       "groupRemoteUnreachable": "Couldn't reach {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
       "groupReplierGone": "Choose a current member in Room replies.",
-      "groupReplierNotMember": "Choose a current room member in Room replies.",
+      "groupReplierNotMember": "Choose a room member under Replies: first.",
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
       "groupTurnInactive": "This group request or member is no longer active.",
       "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
@@ -943,6 +948,12 @@
     "hostCard": {
       "workspaceCount_one": "{{count}} workspace",
       "workspaceCount_other": "{{count}} workspaces"
+    }
+  },
+  "homeWorkspaces": {
+    "simple": {
+      "children_one": "{{count}} child workspace",
+      "children_other": "{{count}} child workspaces"
     }
   },
   "host": {

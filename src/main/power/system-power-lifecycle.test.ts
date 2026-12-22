@@ -5,7 +5,6 @@ import {
   isBackgroundRefreshSuspended,
   onSystemResume,
   publishSystemResume,
-  publishSystemSuspend,
   SYSTEM_SUSPEND_HEARTBEAT_MS,
   SYSTEM_SUSPEND_LOST_RESUME_MS
 } from './system-power-lifecycle'
@@ -57,12 +56,26 @@ describe('onSystemResume', () => {
     expect(calls).toEqual(['first', 'throws', 'third', 'throws', 'third'])
   })
 
-  it('self-heals a missed resume via the heartbeat alone after LOST_RESUME_MS of uninterrupted running, staying suspended across DarkWake sleep gaps', () => {
+  it('recovers main and renderer together after a missed resume, staying suspended across DarkWakes', () => {
     vi.useFakeTimers({ now: 1_700_000_000_000 })
+    const powerSource = new EventEmitter()
+    const notifications: string[] = []
+    cleanups.push(
+      registerSystemResumeBroadcast({
+        resumeSource: powerSource,
+        activitySource: new EventEmitter(),
+        getWindows: () => [
+          {
+            isDestroyed: () => false,
+            webContents: { send: (channel) => notifications.push(channel) }
+          }
+        ]
+      })
+    )
     let resumed = 0
     cleanups.push(onSystemResume(() => resumed++))
 
-    publishSystemSuspend()
+    powerSource.emit('suspend')
     expect(getSystemPowerState()).toBe('suspended')
     expect(isBackgroundRefreshSuspended()).toBe(true)
 
@@ -76,11 +89,17 @@ describe('onSystemResume', () => {
     // Do not call any getter while advancing: proves the 20s heartbeat alone heals after LOST_RESUME_MS.
     vi.advanceTimersByTime(SYSTEM_SUSPEND_LOST_RESUME_MS)
     expect(resumed).toBe(0)
+    expect(notifications).toEqual([])
 
     vi.advanceTimersByTime(SYSTEM_SUSPEND_HEARTBEAT_MS)
     expect(resumed).toBe(1)
     expect(isBackgroundRefreshSuspended()).toBe(false)
     expect(getSystemPowerState()).toBe('awake')
+    expect(notifications).toEqual(['system:resumed'])
+
+    powerSource.emit('suspend')
+    powerSource.emit('resume')
+    expect(notifications).toEqual(['system:resumed', 'system:resumed'])
   })
 
   it('clears a stuck suspended state on unlock-screen, user-did-become-active, and browser-window-focus without firing when already awake', () => {

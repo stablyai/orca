@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { OrcaCrashCapture } from '../../../modules/orca-crash-capture/src'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
@@ -42,6 +43,16 @@ export function MobileCrashTestSheet({
           closeBeforePress: true,
           onPress: () => setBroken(testRun())
         },
+        ...(OrcaCrashCapture
+          ? [
+              {
+                id: 'native',
+                label: t('crashReport.test.native', 'Crash native code'),
+                destructive: true,
+                onPress: () => OrcaCrashCapture?.crashForTest()
+              }
+            ]
+          : []),
         {
           id: 'app',
           label: t('crashReport.test.app', 'Crash the app'),

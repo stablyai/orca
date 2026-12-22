@@ -20,7 +20,10 @@ import * as startupExit from '../startup/claude-structured-session-startup-exit'
 import { readClaudeTranscriptEntryUuid } from '../../transcripts/claude-transcript-entry-uuid'
 import { claudeTurnResumePointWriter } from '../turns/claude-structured-resume-point'
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
-import { resolveClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
+import {
+  resolveClaudeAcquisitionLaunch,
+  verifyClaudeTargetAuth
+} from '../launch/claude-structured-acquisition-launch'
 import * as journal from '../journal/claude-structured-session-journal-control'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import * as outcome from '../startup/claude-structured-startup-outcome'
@@ -34,18 +37,10 @@ import {
   withClaudeAcquisitionUsage
 } from './claude-structured-acquisition-frames'
 
-export async function acquireClaudeSession({
-  input,
-  deps,
-  sessions,
-  acquisitions,
-  exits,
-  naming,
-  callbacks
-}: Omit<
-  Parameters<typeof resolveClaudeAcquisitionLaunch>[0],
-  'previous' | 'attempt'
->): Promise<AgentSessionAcquisition> {
+export async function acquireClaudeSession(
+  args: Omit<Parameters<typeof resolveClaudeAcquisitionLaunch>[0], 'previous' | 'attempt'>
+): Promise<AgentSessionAcquisition> {
+  const { input, deps, sessions, acquisitions, exits, naming, callbacks } = args
   const sessionId = input.identity.sessionId
   const prompts = new ClaudePromptRegistry()
   const { previous, attempt } = acquisitions.start(sessionId, prompts)
@@ -171,16 +166,7 @@ export async function acquireClaudeSession({
     deliver(event, () => callbacks.emit(liveSession, input.events, event))
 
   try {
-    const launch = await resolveClaudeAcquisitionLaunch({
-      input,
-      deps,
-      sessions,
-      acquisitions,
-      exits,
-      callbacks,
-      previous,
-      attempt
-    })
+    const launch = await resolveClaudeAcquisitionLaunch({ ...args, previous, attempt })
     launched = withClaudeAcquisitionUsage(input, deps.bindAccountRateLimits, launch)
     const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch, () =>
       liveSession ? claudeBypassRefused(liveSession) : false
@@ -240,6 +226,9 @@ export async function acquireClaudeSession({
     ).catch((error: unknown) => {
       throw childEnded ?? error
     })
+    if (input.targetAccount) {
+      await verifyClaudeTargetAuth(connection, initProof, deps.requestTimeoutMs)
+    }
     acquisitions.assertCurrent(sessionId, attempt)
     if (connection.closed) {
       throw (

@@ -454,7 +454,8 @@
       "removeFile": "移除 {{name}}",
       "uploadingImage": "正在上傳圖片",
       "removeImage": "移除圖片",
-      "uploadingFile": "正在上傳 {{name}}"
+      "uploadingFile": "正在上傳 {{name}}",
+      "imageNumber": "圖片 #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "等待終端機…"
@@ -462,7 +463,9 @@
     "diffCard": {
       "copyDiff": "複製差異",
       "diffGap": "部分行未顯示",
-      "diffTruncated": "差異已截斷"
+      "diffTruncated": "差異已截斷",
+      "linesAdded": "新增行數",
+      "linesRemoved": "刪除行數"
     },
     "hostStatus": {
       "continuedOutside": "已在此聊天外繼續對話。",
@@ -607,7 +610,10 @@
       "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。",
       "verifyGoogleAccount": "驗證 Google 帳戶",
       "googleVerificationHelp": "Google 驗證說明",
-      "harnessSwitched": "已從 {{from}} 切換為 {{to}}"
+      "harnessSwitched": "已從 {{from}} 切換為 {{to}}",
+      "changedFromCli": "已從命令列變更 · {{when}}",
+      "changedInChat": "已在此聊天中變更 · {{when}}",
+      "changedAt": "已變更 · {{when}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗於",
@@ -1631,6 +1637,7 @@
     },
     "harnessSwitch": {
       "pendingNextTurn": "下一則訊息將使用 {{agent}}",
+      "viaCli": "透過 CLI",
       "queuedMessageSwitchesTo": "佇列中的訊息會切換至 {{agent}}",
       "currentAgent": "目前",
       "pillLabelWithModel": "下一則訊息將切換至 {{agent}}，{{model}}",
@@ -1750,7 +1757,10 @@
       "title": "沒有符合項目",
       "clearSearch": "清除搜尋"
     },
-    "loading": "載入中…"
+    "loading": "載入中…",
+    "listSeparator": "、",
+    "listAnd": "{{head}}和{{last}}",
+    "listOr": "{{head}}或{{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -2826,7 +2836,6 @@
       "add": "新增"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} 無法在行動版使用",
       "loadFolderFailed": "無法載入資料夾",
       "loadedOfTotal": "{{loaded}} / {{total}}",
       "loading": "載入中…",
@@ -3151,7 +3160,9 @@
     "start": {
       "title": "新建",
       "sideChatWith": "開始旁支聊天",
-      "allBots": "所有 bots"
+      "allBots": "所有 bots",
+      "search": "搜尋",
+      "noBots": "沒有機器人"
     },
     "more": {
       "tasksNeedsComputer": "請先連線電腦，才能查看其任務",
@@ -6397,6 +6408,7 @@
       "setupSubtitle": "建立此工作區前，請先選擇是否為 {{name}} 執行設定。",
       "setupTitle": "要執行設定指令碼嗎？",
       "skipSetupAndCreate": "略過設定並建立",
+      "loadApprovalsFailed": "無法載入目前的 orca.yaml 核准狀態。",
       "trustFailed": "無法將設定指令碼設為信任。"
     },
     "worktreeCreateRetry": {
@@ -6897,6 +6909,7 @@
       },
       "wslDistroStopped": "WSL 發行版 {{distro}} 已停止，因此這次排程執行沒有啟動它。請啟動該發行版或使用「立即執行」；它執行期間，之後的排程會照常進行。",
       "wslBridgeOffline": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。",
+      "wslBridgeOfflineDrive": "透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
       "botsOff": "設定中已關閉機器人，因此 Orca 略過了這次執行。",
       "botsOffByTeam": "你的團隊已關閉機器人，因此 Orca 略過了這次執行。",
       "botMissing": "執行這個自動化的機器人已不存在。",
@@ -7300,7 +7313,7 @@
       "offlineSeenJustNow": "離線 · 上次確認：剛剛",
       "seenAgo": "上次確認：{{ago}}前",
       "seenJustNow": "上次確認：剛剛",
-      "clear": "清除",
+      "clearAll": "全部清除",
       "idle": "閒置",
       "results": "結果",
       "needYouCount_one": "{{count}} 個需要你",
@@ -8387,6 +8400,9 @@
       "confirmMaySkipApprovals": "可能不先詢問就執行操作",
       "confirmApproveOne": "{{person}} 可以核准它的權限請求",
       "confirmApproveMany": "他們可以核准它的權限請求",
+      "confirmApproveOwnerOnly": "只有你可以核准它的請求",
+      "confirmApproveOnlyOne": "只有你和 {{person}} 可以核准它的請求",
+      "confirmApproveOnlyInvited": "只有你和受邀人員可以核准它的請求",
       "confirmGoogle": "使用你的 Google 帳戶",
       "confirmGitHub": "以你的身分在 GitHub 上留言和推送",
       "confirmLinear": "以你的身分更新 Linear 議題",
@@ -9235,8 +9251,9 @@
       "groupAttachFailed": "無法附加檔案。請稍後再傳送。",
       "groupMentionAmbiguous": "請先修正有歧義的機器人提及，再傳送。",
       "groupMentionUnavailable": "請先修正無法使用或有歧義的機器人提及，再傳送。",
-      "groupReplierNotMember": "請在「聊天室回覆」中選擇一位目前的聊天室成員。",
+      "groupReplierNotMember": "請先在「回覆：」中選擇一位聊天室成員。",
       "groupMailNeverStarted": "這封郵件從未開始一輪對話。",
+      "groupRemoteCompact": "{{name}} 在 {{host}} 上執行，無法從這裡壓縮。",
       "groupRemoteUnreachable": "無法連線到 {{host}}。{{detail}}",
       "groupRemoteUnreachableRetry": "無法連線到 {{host}}。{{detail}} 重新發布即可重試。",
       "composioKeyCantCreateSessions": "此 Composio 金鑰無法建立工作階段。它需要 {{permission}}。",
@@ -10307,7 +10324,14 @@
     "filteredTitle": "沒有符合這些篩選條件的工作區",
     "clearFilters": "清除篩選",
     "emptyBody": "建立工作區後會顯示在這裡。",
-    "search": "搜尋工作區"
+    "search": "搜尋工作區",
+    "simple": {
+      "children_one": "{{count}} 個子工作區",
+      "children_other": "{{count}} 個子工作區",
+      "more": "還有 {{count}} 個",
+      "pullRequest": "拉取請求 {{state}}",
+      "showFewer": "收合"
+    }
   },
   "crashReport": {
     "sent": "已傳送當機報告。",
@@ -10317,8 +10341,16 @@
     "closedSummary": "傳送保護隱私的報告，協助我們修正問題。",
     "uiErrorNotesPlaceholder": "選填：介面發生此錯誤前，正在進行什麼操作？",
     "closedNotesQuestion": "你當時在做什麼？（選填）",
+    "notSent": "當機報告未傳送。請檢查網路連線，然後重試。",
     "details": "詳情",
     "sendReport": "傳送報告",
-    "dontSend": "不要傳送"
+    "dontSend": "不要傳送",
+    "test": {
+      "title": "當機測試",
+      "message": "用來檢查當機報告。每個選項都會刻意讓應用程式出錯。",
+      "screen": "讓這個畫面出錯",
+      "app": "讓應用程式當機",
+      "native": "讓原生程式碼當機"
+    }
   }
 }

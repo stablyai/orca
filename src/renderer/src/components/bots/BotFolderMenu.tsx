@@ -1,6 +1,6 @@
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getRepoLucideIconOptions, RepoIconGlyph } from '../repo/repo-icon'
-import { createContext, createElement, useContext } from 'react'
+import { createContext, createElement, useContext, type CSSProperties } from 'react'
 import {
   House,
   Puzzle,
@@ -164,6 +164,13 @@ export const getFolderIcons = createLocalizedCatalog(() => {
   return icons
 })
 
+/** A quiet wash of the folder's color behind its icon. */
+export function folderTint(color: string | undefined): CSSProperties | undefined {
+  return color
+    ? { color, backgroundColor: `color-mix(in srgb, ${color} 15%, transparent)` }
+    : undefined
+}
+
 export function FolderGlyph({
   folder,
   className
@@ -194,6 +201,8 @@ export type FolderAction =
 
 export const FolderMenuContext = createContext<{
   layout: FolderLayout
+  rootIds: readonly string[]
+  manualOrder?: readonly string[]
   edit: (action: FolderAction) => void
   move: (keys: readonly string[], id: string | null) => void
 } | null>(null)
@@ -224,7 +233,7 @@ export function MoveToBotFolder({ keys }: { keys: readonly string[] }) {
               {t('bots.folders.none', 'No folder')}
             </ContextMenuItem>
           )}
-          {menu.layout.folders.length > 0 && <ContextMenuSeparator />}
+          {menu.layout.folders.length > 0 && <ContextMenuSeparator className="mx-0" />}
           {menu.layout.folders.map((f) => {
             const current = f.keys.filter((key) => selected.has(key)).length === keys.length
             return (

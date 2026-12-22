@@ -1,5 +1,7 @@
 import { webFrameMain } from 'electron'
 import {
+  BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+  BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
   BROWSER_EXTENSION_EVENT_CHANNEL,
   type BrowserExtensionEventPayload
 } from '../../../../shared/browser/extensions/browser-extension-channels'
@@ -14,7 +16,7 @@ import {
   extensionHasNamespacePermission,
   getBrowserExtensionNamespace
 } from './browser-extension-namespace-registry'
-import { deliverToWorker } from './browser-extension-worker-event-stream'
+import { deliverToWorker, detachWorkerEventStream } from './browser-extension-worker-event-stream'
 
 export type BrowserExtensionEventTarget = {
   /** Only extensions loaded in this session; omit to reach every extension session. */
@@ -181,6 +183,79 @@ export function dispatchBrowserExtensionEvent(
       const recipients = frameListens ? currentFrames(extension.id) : undefined
       if (recipients) {
         deliverToFrames(state, recipients, extension.id, key, payload, matchesFilter, exceptFrame)
+      }
+    }
+  }
+}
+
+const ACTIVE_TABS_EVENT_KEY = eventKey(
+  BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
+  BROWSER_EXTENSION_ACTIVE_TABS_EVENT
+)
+
+function sameTabIds(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
+ * Pushes updated active live tab ids to already-connected workers and subscribed frames without
+ * waking stopped workers, queueing events, or extending worker idle timers.
+ */
+export function deliverActiveBrowserExtensionTabIds(
+  sessions: ReadonlyMap<Electron.Session, HostSessionState>,
+  readActiveTabIds: (sess: Electron.Session) => number[],
+  onlySession?: Electron.Session
+): void {
+  const targets: [Electron.Session, HostSessionState][] = onlySession
+    ? (() => {
+        const state = sessions.get(onlySession)
+        return state ? [[onlySession, state]] : []
+      })()
+    : [...sessions.entries()]
+  for (const [sess, state] of targets) {
+    const next = readActiveTabIds(sess)
+    if (state.lastActiveTabIds !== undefined && sameTabIds(state.lastActiveTabIds, next)) {
+      continue
+    }
+    state.lastActiveTabIds = next.slice()
+    const payload: BrowserExtensionEventPayload = {
+      namespace: BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
+      event: BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+      args: [state.lastActiveTabIds]
+    }
+    for (const worker of state.workers.values()) {
+      const stream = worker.stream
+      if (!stream) {
+        continue
+      }
+      try {
+        stream.send(payload)
+      } catch {
+        detachWorkerEventStream(worker, stream)
+      }
+    }
+    for (const [frameKey, context] of state.frames) {
+      if (!context.events.has(ACTIVE_TABS_EVENT_KEY)) {
+        continue
+      }
+      const frame = webFrameMain.fromId(context.processId, context.routingId)
+      const origin = `${getChromeExtensionOrigin(context.extensionId)}/`
+      if (!frame || frame.isDestroyed() || !frame.url.startsWith(origin)) {
+        forgetBrowserExtensionFrame(state.frames, frameKey, context)
+        continue
+      }
+      try {
+        frame.send(BROWSER_EXTENSION_EVENT_CHANNEL, payload)
+      } catch {
+        forgetBrowserExtensionFrame(state.frames, frameKey, context)
       }
     }
   }

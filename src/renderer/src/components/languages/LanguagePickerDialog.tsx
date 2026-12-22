@@ -40,7 +40,7 @@ export function LanguagePickerDialog({
         // Why: keyboard and pointer opens land on the same control: the pinned row, or the search.
         onCloseAutoFocus={(event) => {
           const target = returnFocus?.()
-          if (!event.defaultPrevented && target?.isConnected) {
+          if (target?.isConnected) {
             event.preventDefault()
             target.focus({ preventScroll: true })
           }
