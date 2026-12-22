@@ -182,7 +182,7 @@ export class TelegramRouter {
         role: decision.role,
         isDm: true,
         isNewThread: false,
-        context: quotedTelegramContext(msg)
+        context: quotedTelegramContext(botRef, bot, msg)
       }
     }
 
@@ -248,7 +248,12 @@ export class TelegramRouter {
       decision.restoreTeammateContext()
       throw error
     }
-    const quoted = quotedTelegramContext(msg, decision.reopenedLeftThread ? null : bound)
+    const quoted = quotedTelegramContext(
+      botRef,
+      bot,
+      msg,
+      decision.reopenedLeftThread ? null : bound
+    )
     const recent =
       !bound || decision.reopenedLeftThread
         ? this.deps.recentContext.readContextItems(
@@ -258,8 +263,7 @@ export class TelegramRouter {
             msg.message_id,
             bot,
             botRef.ownerUserId,
-            decision.reopenedLeftThread ? (bound?.lastHandledMessageId ?? 0) : undefined,
-            quoted.length > 0 && !msg.quote ? reply?.message_id : undefined
+            decision.reopenedLeftThread ? (bound?.lastHandledMessageId ?? 0) : undefined
           )
         : []
     return {

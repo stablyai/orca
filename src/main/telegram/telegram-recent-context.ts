@@ -121,8 +121,7 @@ export class TelegramRecentContext {
     excludeMessageId: number | undefined,
     bot: Pick<Bot, 'members'>,
     ownerUserId: string | null | undefined,
-    afterMessageId?: number,
-    quotedMessageId?: number
+    afterMessageId?: number
   ): ConnectorContextItem[] {
     const list = this.perBot.get(telegramBotId)?.get(ringKey(chatId, topicId)) ?? []
     const chatStr = String(chatId)
@@ -132,7 +131,7 @@ export class TelegramRecentContext {
       topicId,
       excludeMessageId,
       afterMessageId
-    ).flatMap((m) => {
+    ).map((m) => {
       const files = m.attachments?.length
         ? formatConnectorFileLines(
             m.attachments.map(({ id, kind, name, mimeType: type }) => ({ id, kind, name, type })),
@@ -150,18 +149,13 @@ export class TelegramRecentContext {
             'telegram'
           )
         : ''
-      const role = localSenderRole(bot, 'telegram', telegramBotId, ownerUserId, m.senderId)
-      // Without access or with files, this line says what the quoted copy can't.
-      if (m.messageId === quotedMessageId && role && !files) {
-        return []
-      }
       return localConnectorContextItem(
         {
           userId: m.senderId,
           name: m.senderName,
           text: [m.text, files].filter(Boolean).join('\n\n')
         },
-        role
+        localSenderRole(bot, 'telegram', telegramBotId, ownerUserId, m.senderId)
       )
     })
     if (afterMessageId !== undefined && !list.some((m) => m.messageId === afterMessageId)) {

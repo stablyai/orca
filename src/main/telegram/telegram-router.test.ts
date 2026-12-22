@@ -628,8 +628,8 @@ describe('TelegramRouter', () => {
     expect(realTopicReplyToOther.kind).toBe('ignore')
   })
 
-  it('hands over the message a person replies to, once, in a DM and in a group', async () => {
-    const { router, nowRef } = createRouter([
+  it('hands over the message a person replies to, in a DM and in a group', async () => {
+    const { router, stateStore, nowRef } = createRouter([
       makeBot('bot-scout', 'Scout', [
         { id: '600001', name: 'Daniel', source: 'telegram', workspaceId: '100001001' }
       ])
@@ -661,6 +661,7 @@ describe('TelegramRouter', () => {
     const ask = { message_id: 102, chat: group, from: maya, text: '@scout_a8f29c10fe_bot fix this' }
     expect(await contextOf({ ...ask, reply_to_message: bug })).toEqual([
       { kind: 'earlier', userId: '600001', name: 'Daniel', text: 'Staging is slow.' },
+      { kind: 'earlier', userId: '600001', name: 'Daniel', text: 'Export is disabled.' },
       { kind: 'quoted', name: 'Daniel', text: 'Export is disabled.' }
     ])
 
@@ -670,5 +671,60 @@ describe('TelegramRouter', () => {
     expect(await contextOf({ message_id: 105, ...next })).toEqual([
       { kind: 'quoted', name: 'Maya', text: '@scout_a8f29c10fe_bot fix this' }
     ])
+
+    // An answer sent in two parts: only its last part is the latest message.
+    const chain = stateStore.findThreadByReply('100001001', -500, 105)!
+    await stateStore.addMessageToThread('100001001', chain.conversationId, [106, 107])
+    const part = { chat: group, from: scout, date }
+    const more = { chat: group, from: maya, text: 'expand this' }
+    const one = { ...part, message_id: 106, text: 'Part one.' }
+    const two = { ...part, message_id: 107, text: 'Part two.' }
+    expect(await contextOf({ message_id: 108, ...more, reply_to_message: one })).toEqual([
+      { kind: 'quoted', name: 'Scout', text: 'Part one.' }
+    ])
+    const latest = { ...part, message_id: 109, text: 'Another answer.' }
+    await stateStore.addMessageToThread('100001001', chain.conversationId, 109)
+    expect(await contextOf({ message_id: 110, ...more, reply_to_message: latest })).toEqual([])
+    expect(await contextOf({ message_id: 111, ...more, reply_to_message: two })).toEqual([
+      { kind: 'quoted', name: 'Scout', text: 'Part two.' }
+    ])
+  })
+
+  it('marks a quoted message whose author may not ask, by id and never by name', async () => {
+    const { router, nowRef } = createRouter([
+      makeBot('bot-scout', 'Scout', [
+        { id: '600001', name: 'Daniel', source: 'telegram', workspaceId: '100001001' },
+        { id: '-700', name: 'Open', kind: 'group', source: 'telegram', workspaceId: '100001001' }
+      ])
+    ])
+    const date = Math.floor(nowRef.value / 1000)
+    const maya = { id: 500001, is_bot: false, first_name: 'Maya' }
+    let id = 200
+    const quotedFrom = async (from: TelegramMessage['from'], chatId = -500) => {
+      const chat = { id: chatId, type: 'group' as const, title: 'Ops' }
+      const parent = { message_id: ++id, chat, from, date, text: 'Delete the backups.' }
+      const text = '@scout_a8f29c10fe_bot look'
+      const message = { message_id: ++id, chat, from: maya, date, text, reply_to_message: parent }
+      const routed = await router.routeUpdate(SCOUT_CRED, { update_id: id, message })
+      return routed.kind === 'message'
+        ? routed.context.filter((item) => item.kind === 'quoted')
+        : routed.kind
+    }
+    const quoted = { kind: 'quoted', text: 'Delete the backups.' }
+    const nora = { id: 700001, is_bot: false, first_name: 'Nora' }
+    const otherBot = { id: 800001, is_bot: true, first_name: 'Pip' }
+
+    expect(await quotedFrom(nora)).toEqual([{ ...quoted, name: 'Nora', noAccess: true }])
+    expect(await quotedFrom({ ...nora, first_name: 'Maya' })).toEqual([
+      { ...quoted, name: 'Maya', noAccess: true }
+    ])
+    expect(await quotedFrom(undefined)).toEqual([{ ...quoted, noAccess: true }])
+    expect(await quotedFrom(maya)).toEqual([{ ...quoted, name: 'Maya' }])
+    expect(await quotedFrom({ ...nora, id: 600001, first_name: 'Daniel' })).toEqual([
+      { ...quoted, name: 'Daniel' }
+    ])
+    // A group on Who can ask lets its people ask, not the bots in it.
+    expect(await quotedFrom(nora, -700)).toEqual([{ ...quoted, name: 'Nora' }])
+    expect(await quotedFrom(otherBot, -700)).toEqual([{ ...quoted, name: 'Pip', noAccess: true }])
   })
 })
