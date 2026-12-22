@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { makeVisiblePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
 import { useAppStore } from '@/store'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import type { AppState } from '@/store/types'
@@ -117,6 +118,32 @@ describe('workspace chat split ownership', () => {
     const moved = makeState([split.panes[0]!, { ...pane, groupId: 'destination' }])
     expect(selectedWorkspaceChat(moved, id)?.tabId).toBe(pane.tabId)
     expect(select(moved)).toBeNull()
+  })
+
+  it('suspends a pinned chat only while its own checkout is being created', () => {
+    const state = makeState()
+    const select = createWorkspaceChatSplitSelector(split)
+    const creation = makeVisiblePendingWorktreeCreation('retry')
+    const pending = (host: 'local' | 'runtime:other') => ({
+      ...creation,
+      creationId: host === 'local' ? 'retry' : 'other',
+      worktreeId: 'first',
+      request: { ...creation.request, executionHostId: host }
+    })
+    const other = pending('runtime:other')
+    const remote = { ...state, pendingWorktreeCreations: { other } }
+    expect(select(state)).toHaveLength(2)
+    expect(select(remote)).toHaveLength(2)
+    expect(selectedWorkspaceChat(remote, 'first')?.owner).toBe('local')
+
+    const retry = pending('local')
+    const creating = { ...state, pendingWorktreeCreations: { other, retry } }
+    expect(select(creating)).toBeNull()
+    expect(selectedWorkspaceChat(creating, 'first')).toBeNull()
+    expect(
+      select({ ...state, pendingWorktreeCreations: { retry: { ...retry, status: 'error' } } })
+    ).toHaveLength(2)
+    expect(select(state)).toHaveLength(2)
   })
 
   it('keeps the two conversation identities while focus moves to a folder workspace', () => {
