@@ -1,8 +1,14 @@
+import { recordedWorkspaceOwner } from '@/lib/workspace/ownership/recorded-workspace-owner'
+import { findAgentPaneWorktreeId } from '@/store/slices/agent-status/pane-authority/agent-status-pane-key-tab-binding'
+import type { AppState } from '@/store/types'
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
 import { agentPaneConversationForEntry } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  aiVaultHistoryAgents,
+  type AiVaultSession
+} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   promptsMatchSession,
   resolveOriginalPaneTarget,
@@ -132,7 +138,8 @@ function resolvePaneHint(
 
 export function findOriginalAiVaultSessionPaneInIndex(
   index: AiVaultOriginalPaneIndex,
-  session: AiVaultSession
+  session: AiVaultSession,
+  includeWorkspace?: (worktreeId: string) => boolean
 ): AiVaultOriginalPaneTarget | null {
   for (const panes of exactProviderPaneTiers(
     index,
@@ -140,7 +147,7 @@ export function findOriginalAiVaultSessionPaneInIndex(
   )) {
     for (const pane of panes) {
       const target = resolvePaneHint(index, pane)
-      if (target) {
+      if (target && (!includeWorkspace || includeWorkspace(target.worktreeId))) {
         return target
       }
     }
@@ -153,7 +160,7 @@ export function findOriginalAiVaultSessionPaneInIndex(
   ]) {
     for (const pane of panes) {
       const target = promptsMatchSession(session, pane) ? resolvePaneHint(index, pane) : null
-      if (target) {
+      if (target && (!includeWorkspace || includeWorkspace(target.worktreeId))) {
         promptMatchedTargets.push(target)
       }
     }
@@ -185,17 +192,60 @@ export function findAiVaultSessionPaneOwnerWorkspaceIdInIndex(
 
 export function findAiVaultSessionLiveStateInIndex(
   index: AiVaultOriginalPaneIndex,
-  session: AiVaultSession
+  session: AiVaultSession,
+  includeWorkspace?: (worktreeId: string) => boolean
 ): AgentDotState | null {
-  const direct = index.liveByProvider.get(providerKey(session.agent, session.sessionId))
-  if (direct?.[0]) {
-    return agentRowDisplayDotState({ state: direct[0].state, entry: direct[0] })
+  const includeEntry = (entry: LiveEntry) => {
+    if (!includeWorkspace) {
+      return true
+    }
+    const workspaceId = entry.worktreeId ?? findAgentPaneWorktreeId(index.state, entry.paneKey)
+    return !workspaceId || includeWorkspace(workspaceId)
+  }
+  const direct = index.liveByProvider
+    .get(providerKey(session.agent, session.sessionId))
+    ?.find(includeEntry)
+  if (direct) {
+    return agentRowDisplayDotState({ state: direct.state, entry: direct })
   }
   const promptMatchedStates: AgentDotState[] = []
   for (const entry of index.liveWithoutProviderByAgent.get(session.agent) ?? []) {
-    if (promptsMatchSession(session, entry)) {
+    if (promptsMatchSession(session, entry) && includeEntry(entry)) {
       promptMatchedStates.push(agentRowDisplayDotState({ state: entry.state, entry }))
     }
   }
   return promptMatchedStates.length === 1 ? promptMatchedStates[0] : null
+}
+
+export function isAiVaultSessionOpenForBulkDelete(
+  index: AiVaultOriginalPaneIndex,
+  tabs: AppState['unifiedTabsByWorktree'],
+  session: AiVaultSession
+): boolean {
+  // Only a known different host can rule out an open copy before an irreversible delete.
+  const onHost = (workspaceId: string) => {
+    const owner = recordedWorkspaceOwner(index.state, workspaceId)
+    return owner === null || owner === session.executionHostId
+  }
+  const chat = session.structuredSession
+  if (
+    chat &&
+    tabs[chat.workspaceId]?.some(
+      (tab) =>
+        tab.contentType === 'agent-session' &&
+        tab.entityId === chat.sessionId &&
+        (tab.executionHostId
+          ? tab.executionHostId === session.executionHostId
+          : onHost(tab.worktreeId))
+    )
+  ) {
+    return true
+  }
+  return aiVaultHistoryAgents(session.agent).some((agent) => {
+    const row = agent === session.agent ? session : { ...session, agent }
+    return Boolean(
+      findAiVaultSessionLiveStateInIndex(index, row, onHost) ||
+      findOriginalAiVaultSessionPaneInIndex(index, row, onHost)
+    )
+  })
 }

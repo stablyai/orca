@@ -88,6 +88,12 @@
     "searchModels": "Search models"
   },
   "aiVault": {
+    "bulk": {
+      "success_one": "Deleted {{count}} session",
+      "success_other": "Deleted {{count}} sessions",
+      "title_one": "Delete {{count}} session?",
+      "title_other": "Delete {{count}} sessions?"
+    },
     "scanIssues": {
       "invalidResultsSkipped_one": "Skipped {{count}} invalid Agent Session History result entry.",
       "invalidResultsSkipped_other": "Skipped {{count}} invalid Agent Session History result entries.",

@@ -19,6 +19,23 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
   }
 }))
 
+it('skips a batch delete when the chat becomes ineligible during the host check', async ({
+  onTestFinished
+}) => {
+  onTestFinished(() => replaceRuntimeEnvironmentRevisions([]))
+  replaceRuntimeEnvironmentRevisions([{ id: 'other', createdAt: 10 }])
+  const deleteChat = renderHook(() => useDeleteOrcaChat()).result.current
+  let selected = true
+  const deletion = deleteChat({
+    hostId: 'runtime:other',
+    sessionId: 'reopened',
+    pairingRevision: 10,
+    confirmedBatch: { stillSelected: () => selected }
+  })
+  selected = false
+  expect(await deletion).toBe(false)
+})
+
 it('pins a relayed WSL host chat delete to its paired machine, following only same-host rotations', async ({
   onTestFinished
 }) => {

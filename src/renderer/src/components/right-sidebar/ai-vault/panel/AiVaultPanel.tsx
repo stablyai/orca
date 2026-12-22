@@ -36,7 +36,7 @@ import { useAiVaultPanelScope } from '../scope/use-ai-vault-panel-scope'
 import { usePersistedAiVaultViewOptions } from '../scope/use-persisted-ai-vault-view-options'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
 import { AiVaultScanIssueBanners } from '../scanning/AiVaultScanIssueBanners'
-import { useAiVaultSessionDeleteAction } from '../session-actions/ai-vault-session-delete-action'
+import { useAiVaultBulkDelete } from '../session-list/use-ai-vault-bulk-delete'
 import { useAiVaultPanelSearch } from '../search/use-ai-vault-search'
 import { useAiVaultPanelSearchSessions } from '../search/ai-vault-search-session'
 import { aiVaultSearchScopeIdentity } from '../search/ai-vault-search-scope-identity'
@@ -262,21 +262,27 @@ export default function AiVaultPanel({
     searchInputRef
   })
 
-  const requestDelete = useAiVaultSessionDeleteAction({
-    refresh,
-    onDeleted: search.onDeleted
+  const bulk = useAiVaultBulkDelete({
+    groups,
+    collapsedGroups,
+    searchHits: searching ? searchHits : undefined,
+    pending: stale || (!searching && scopePending),
+    paneActions,
+    onDeleted: search.onDeleted,
+    refresh
   })
   const rowHandlers = useAiVaultSessionRowHandlers({
     jumpToOriginalPane: paneActions.jumpToOriginalPane,
     onSessionOpened,
     copyResumeCommand: launchActions.copyResumeCommand,
-    requestDelete
+    requestDelete: bulk.requestDelete
   })
 
   return (
     <div
       className="@container/ai-vault flex h-full min-h-0 flex-col bg-sidebar outline-none"
       {...aiVaultPanelKeyboardRootProps(keyboardRows ? listKeyboardRef : undefined)}
+      onKeyDownCapture={bulk.onKeyDownCapture}
     >
       <AiVaultPanelHeader
         query={query}
@@ -327,6 +333,7 @@ export default function AiVaultPanel({
         {searching
           ? filteredSessions.length > 0 && (
               <AiVaultSessionListBar
+                bulk={resumeHere ? undefined : bulk}
                 label={aiVaultResultCountLabel(filteredSessions.length, t)}
                 value={searchSort}
                 menu={aiVaultSearchSortMenu(t)}
@@ -335,6 +342,7 @@ export default function AiVaultPanel({
             )
           : sessions.length > 0 && (
               <AiVaultSessionListBar
+                bulk={resumeHere ? undefined : bulk}
                 label={aiVaultSessionCountLabel(filteredSessions.length, sessions.length, t)}
                 value={sort}
                 menu={aiVaultBrowseSortMenu(t)}
@@ -349,7 +357,8 @@ export default function AiVaultPanel({
             stale={stale}
             searchHits={searching ? searchHits : undefined}
             searchHitHostLabels={searchHitHostLabels}
-            groups={groups}
+            bulk={bulk.selection}
+            vaultRows={bulk.vaultRows}
             collapsedGroups={collapsedGroups}
             loading={searching ? search.loading : loading}
             scopePending={!searching && scopePending}

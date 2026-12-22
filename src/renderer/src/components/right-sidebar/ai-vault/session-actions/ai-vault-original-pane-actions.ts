@@ -25,7 +25,8 @@ import {
   createLazyAiVaultOriginalPaneIndex,
   findAiVaultSessionLiveStateInIndex,
   findAiVaultSessionPaneOwnerWorkspaceIdInIndex,
-  findOriginalAiVaultSessionPaneInIndex
+  findOriginalAiVaultSessionPaneInIndex,
+  isAiVaultSessionOpenForBulkDelete
 } from './ai-vault-original-pane-index'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -37,6 +38,7 @@ export function useAiVaultOriginalPaneActions(): {
   getSessionLiveState: (session: AiVaultSession) => AgentDotState | null
   getSessionPaneOwnerWorkspaceId: (session: AiVaultSession) => string | null
   isStructuredSessionOpen: (session: AiVaultSession) => boolean
+  isOpenForBulkDelete: (session: AiVaultSession) => boolean
   /** Settles false when the pane is gone and nothing was switched. */
   jumpToOriginalPane: (session: AiVaultSession) => Promise<boolean>
   jumpToWorktree: (worktreeId: string) => void
@@ -82,6 +84,16 @@ export function useAiVaultOriginalPaneActions(): {
   const getOriginalPaneIndex = useMemo(
     () => createLazyAiVaultOriginalPaneIndex(originalPaneLookupState),
     [originalPaneLookupState]
+  )
+
+  const isOpenForBulkDelete = useCallback(
+    (session: AiVaultSession) =>
+      isAiVaultSessionOpenForBulkDelete(
+        getOriginalPaneIndex(),
+        originalPaneLookupState.unifiedTabsByWorktree,
+        session
+      ),
+    [getOriginalPaneIndex, originalPaneLookupState.unifiedTabsByWorktree]
   )
 
   const getOriginalPaneTarget = useCallback(
@@ -155,6 +167,7 @@ export function useAiVaultOriginalPaneActions(): {
     getSessionLiveState,
     getSessionPaneOwnerWorkspaceId,
     isStructuredSessionOpen,
+    isOpenForBulkDelete,
     jumpToOriginalPane,
     jumpToWorktree
   }
