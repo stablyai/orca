@@ -131,6 +131,11 @@ export const restartCases = [
   ['reassigned while warming', 'untouched'],
   ['settled', 'untouched', 'hidden'],
   ['reassigned', 'untouched', 'hidden'],
+  ['success', 'continued', 'live'],
+  ['codex', 'continued', 'live'],
+  ['unassigned', 'ordinary', 'live'],
+  ['settled', 'untouched', 'live changed'],
+  ['reassigned', 'untouched', 'live changed'],
   ['settled', 'untouched', 'reattach'],
   ['reassigned', 'untouched', 'reattach'],
   ['settled', 'untouched', 'late'],
@@ -267,7 +272,7 @@ export function observeTerminalLimit(
   adapter: AutomaticSwitchAdapter,
   mover: AutomaticPaneMover,
   paneKey: string,
-  timing: 'hidden' | 'late' | 'reattach' | undefined,
+  timing: 'hidden' | 'late' | 'reattach' | 'live' | 'live changed' | undefined,
   changeAssignment: () => void
 ) {
   const row = makeRow({ paneKey, agentType: adapter.provider })
@@ -286,13 +291,25 @@ export function observeTerminalLimit(
   })
   const terminal = adapter.terminal!
   const paneForKey = terminal.paneForKey!
-  let hidden = timing === 'hidden' || timing === 'reattach'
+  const live = timing === 'live' || timing === 'live changed'
+  let hidden = timing === 'hidden' || timing === 'reattach' || live
   terminal.paneForKey = (key) => (hidden ? null : paneForKey(key))
-  if (timing === 'reattach') {
-    trigger.reconcileHydratedPane(paneKey)
+  if (timing === 'reattach' || live) {
+    if (live) {
+      trigger.observe(movedToDone({ paneKey }))
+    } else {
+      trigger.reconcileHydratedPane(paneKey)
+    }
     void trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)!.then(() => {
-      changeAssignment()
+      if (timing !== 'live') {
+        changeAssignment()
+      }
+      if (timing === 'live changed') {
+        // Replayed status can have a new timestamp for the same underlying turn.
+        row.stateStartedAt = NOW
+      }
       hidden = false
+      trigger.reconcileHydratedPane(paneKey)
       trigger.reconcileHydratedPane(paneKey)
     })
   } else {
