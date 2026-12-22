@@ -36080,6 +36080,11 @@
     "failedDiskFull": "Diskiniz dolu.",
     "failedNotFound": "Orca bu bilgisayarda {{agent}} uygulamasını bulamadı.",
     "failedVersion": "Bu {{agent}} sürümü canlı durumu desteklemiyor.",
-    "failedSave": "Orca ayarlarınızı kaydedemedi."
+    "failedSave": "Orca ayarlarınızı kaydedemedi.",
+    "noticeTitle": "Canlı ajan durumu açık",
+    "noticeBody": "Orca, ajanların ne zaman çalıştığını, girdinizi beklediğini veya işini bitirdiğini görebilmeniz için CLI kancalarını kurdu.",
+    "noticeSettingsLink": "Ayarlar › Ajanlar",
+    "turnOff": "Kapat",
+    "gotIt": "Anladım"
   }
 }
