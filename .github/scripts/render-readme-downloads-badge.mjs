@@ -19,7 +19,7 @@ if (token) {
 }
 
 // Requests share the repository's Actions quota. Leave time in the ten-minute job to publish.
-let remainingWait = 240_000
+const retryDeadline = Date.now() + 240_000
 let lastQuery = 0
 
 function retryDelay(response, body, attempt) {
@@ -56,7 +56,7 @@ async function queryGitHub(query, variables) {
       return body.data
     }
     const wait = retryDelay(response, body, attempt)
-    if (!wait || wait > remainingWait) {
+    if (!wait || Date.now() + wait > retryDeadline) {
       const message = response.ok
         ? `Incomplete GitHub response: ${body?.errors?.[0]?.message ?? 'missing data'}`
         : `GitHub API request failed: ${response.status} ${response.statusText}`
@@ -64,7 +64,6 @@ async function queryGitHub(query, variables) {
         `${message} (request ${response.headers.get('x-github-request-id')}, retry delay ${wait}ms)`
       )
     }
-    remainingWait -= wait
     console.warn(
       `GitHub rate limit (HTTP ${response.status}), retrying this page in ${Math.ceil(wait / 1000)}s`
     )
