@@ -231,6 +231,12 @@ describe('parsePasswordForm', () => {
       null
     ],
     ['camelCase otp name is excluded', [password('otpCode')], '', null],
+    [
+      'excludes an uppercase OTP acronym before a PascalCase word',
+      [input('OTPCode')],
+      'enter verification code continue',
+      null
+    ],
     ['SSN and CVC fields are excluded', [input('ssn'), password('card_cvc')], '', null],
     [
       'card fields by autocomplete are excluded',

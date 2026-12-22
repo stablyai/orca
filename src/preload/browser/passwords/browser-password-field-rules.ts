@@ -59,8 +59,9 @@ export function isCandidatePasswordFormField(field: PasswordFieldDescriptor): bo
   if (role === 'one-time-code' || role.startsWith('cc-')) {
     return false
   }
-  // Why word-split: `\b` alone misses `otp_code` and `otpCode`.
-  const nameAndId = words(`${field.name} ${field.id}`).join(' ')
+  // Why word-split: `\b` alone misses `otp_code`, `otpCode`, and `OTPCode`.
+  const raw = `${field.name} ${field.id}`
+  const nameAndId = `${words(raw).join(' ')} ${raw}`
   return (
     !OTP_PATTERN.test(nameAndId) && !SSN_PATTERN.test(nameAndId) && !CVC_PATTERN.test(nameAndId)
   )
@@ -75,7 +76,7 @@ export function matchesUsernameWords(field: PasswordFieldDescriptor): boolean {
 /** Splits `searchInput`, `site-search` and `q_find` alike into lowercase words. */
 function words(text: string): string[] {
   return text
-    .split(/[^A-Za-z0-9]+|(?<=[a-z])(?=[A-Z])/)
+    .split(/[^A-Za-z0-9]+|(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/)
     .filter(Boolean)
     .map((word) => word.toLowerCase())
 }
