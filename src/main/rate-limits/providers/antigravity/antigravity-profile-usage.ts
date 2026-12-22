@@ -63,7 +63,7 @@ export async function profileUsage(
 ) {
   const { program, homePath: userHome } = runner
   const store = profiles.profileAccounts()
-  let state = await store.read()
+  let state = await store.read(explicitRefresh)
   const id = inactive?.id ?? state.selectedAccountId
   if (!id) {
     return null

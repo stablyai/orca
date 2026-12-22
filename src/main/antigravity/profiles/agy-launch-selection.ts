@@ -1,6 +1,6 @@
 import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import { hasSecretStore } from '../../../shared/secure-storage/secret-store'
-import { vaultFile, waiting, DamagedVault } from './antigravity-profile-upgrade'
+import { vaultFile, waiting } from './antigravity-profile-upgrade'
 import { profileAccounts, SIGN_IN_AGAIN } from './antigravity-profile-accounts'
 import assert from 'node:assert/strict'
 import { homedir } from 'node:os'
@@ -10,6 +10,7 @@ import { privateEntry } from '../antigravity-private-file'
 import { assertCommitted, requireAntigravityProfile } from './antigravity-profile-paths'
 
 const launches = new InFlightPromiseDedupe<string | null>(0)
+export class PublicationPending extends Error {}
 async function awaitPublication(data: string, id?: string) {
   const { load, ptr } = profileAccounts(data)
   for (let attempt = 0; attempt <= 20; attempt++) {
@@ -30,19 +31,12 @@ async function awaitPublication(data: string, id?: string) {
       await delay(50)
     }
   }
-  throw new Error(waiting)
+  throw new PublicationPending(waiting)
 }
 async function launch(data: string, home: string) {
   const { read, locked, load, publish } = profileAccounts(data)
   if (hasSecretStore()) {
-    try {
-      await read()
-    } catch (error) {
-      if (error instanceof DamagedVault) {
-        return null
-      }
-      throw error
-    }
+    await read(true)
   } else if (!(await awaitPublication(data))) {
     return null
   }
@@ -62,14 +56,40 @@ export async function pinnedProfile(data: string, id: string, home: string) {
     return requireAntigravityProfile(data, id, home)
   }
   const store = profileAccounts(data)
-  const state = hasSecretStore() ? await store.read() : await awaitPublication(data, id)
+  const state = hasSecretStore() ? await store.read(true) : await awaitPublication(data, id)
   const row = state?.byId.get(id)
   assert(row && !row.retiring, 'Antigravity profile is unavailable.')
   assert(!row.needsReauth, SIGN_IN_AGAIN)
   if (row.pending) {
-    await store.fill(id)
+    await store.fill(id, true)
   }
   const dir = await requireAntigravityProfile(data, id, home)
   await assertCommitted(dir)
   return dir
+}
+
+export function interactive(argv: string[]) {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (arg === '--') {
+      break
+    }
+    if (/^--?(?:p|print|prompt|help|h|version|v|hub|input-format|output-format)(?:=|$)/.test(arg)) {
+      return false
+    }
+    if (
+      /^--?(?:i|prompt-interactive|model|agent|add-dir|effort|conversation|r|resume|project|new-project|mode|settings|log-file)$/.test(
+        arg
+      )
+    ) {
+      i++
+    } else if (
+      /^(?:acp|agents?|changelog|conversations|help|install|login|logout|mcp|mic-serve|models|plugins?|remote-control|server|update|usage|version)$/.test(
+        arg
+      )
+    ) {
+      return false
+    }
+  }
+  return true
 }
