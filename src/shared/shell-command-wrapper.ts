@@ -149,6 +149,39 @@ function leadingEnvironmentAssignments(
   return null
 }
 
+const PLACEHOLDER_PATTERN = /\$COMMAND|\$CMD|\{command\}/g
+
+/** Whitespace and shell keywords that may precede a command; an assignment has to follow them. */
+const COMMAND_LEAD_IN = /^\s*(?:(?:\{|!|if|then|elif|else|while|until|do|time)\s+)*/
+
+/** Splits a wrapper at its unquoted command separators; joining the parts restores the wrapper. */
+function splitWrapperCommands(wrapper: string): string[] {
+  const parts: string[] = []
+  let start = 0
+  let quote: string | null = null
+  for (let index = 0; index < wrapper.length; index += 1) {
+    const char = wrapper[index]!
+    if (char === '\\' && quote !== "'") {
+      index += 1
+    } else if (quote) {
+      if (char === quote) {
+        quote = null
+      }
+    } else if (char === "'" || char === '"') {
+      quote = char
+    } else if (
+      /[;|()\n]/.test(char) ||
+      // 2>&1 and &> are redirections, not separators.
+      (char === '&' && !/[<>]/.test(wrapper[index - 1] ?? '') && wrapper[index + 1] !== '>')
+    ) {
+      parts.push(wrapper.slice(start, index + 1))
+      start = index + 1
+    }
+  }
+  parts.push(wrapper.slice(start))
+  return parts
+}
+
 /**
  * Returns the wrapped command line, or the original command when the wrapper
  * is unset/blank or the command itself is blank.
@@ -166,15 +199,23 @@ export function applyShellCommandWrapper(
     return normalizedCommand
   }
 
-  const leadingAssignments = leadingEnvironmentAssignments(normalizedCommand)
-  const commandForWrapper = leadingAssignments?.command ?? normalizedCommand
   const hasPlaceholder = SHELL_COMMAND_WRAPPER_PLACEHOLDERS.some((placeholder) =>
     normalizedWrapper.includes(placeholder)
   )
-  // Keep leading assignments on the wrapper process so its children inherit the shell-expanded values.
-  const wrappedCommand = hasPlaceholder
-    ? normalizedWrapper.replace(/\$COMMAND|\$CMD|\{command\}/g, () => commandForWrapper)
-    : `${normalizedWrapper} ${commandForWrapper}`
-
-  return leadingAssignments ? `${leadingAssignments.assignments} ${wrappedCommand}` : wrappedCommand
+  const template = hasPlaceholder ? normalizedWrapper : `${normalizedWrapper} $CMD`
+  const leading = leadingEnvironmentAssignments(normalizedCommand)
+  if (!leading) {
+    return template.replace(PLACEHOLDER_PATTERN, () => normalizedCommand)
+  }
+  // An assignment reaches one shell command only, so each command that runs $CMD needs its own.
+  return splitWrapperCommands(template)
+    .map((part) => {
+      if (part.search(PLACEHOLDER_PATTERN) === -1) {
+        return part
+      }
+      const leadIn = COMMAND_LEAD_IN.exec(part)?.[0] ?? ''
+      const body = part.slice(leadIn.length).replace(PLACEHOLDER_PATTERN, () => leading.command)
+      return `${leadIn}${leading.assignments} ${body}`
+    })
+    .join('')
 }

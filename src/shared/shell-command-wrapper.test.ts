@@ -89,6 +89,23 @@ describe('applyShellCommandWrapper', () => {
     expect(tildeResult.stdout).toBe('<two words/bin>\n')
   })
 
+  it.each([
+    ['env $CMD && env $CMD', '<ok><ok>'],
+    ['true; $CMD', '<ok>'],
+    ['true 2>&1 | (env $CMD)', '<ok>'],
+    ['if true; then $CMD; fi', '<ok>'],
+    ["printf '%s' 'a && b' && env $CMD", 'a && b<ok>'],
+    ['true && env', '<ok>']
+  ])('gives every wrapped command the leading assignments: %s', (wrapper, output) => {
+    const wrapped = applyShellCommandWrapper(wrapper, `NAME=ok sh -c 'printf "<%s>" "$NAME"'`)
+    if (process.platform === 'win32') {
+      expect(wrapped).toContain('NAME=ok')
+      return
+    }
+    const result = spawnSync('/bin/sh', ['-c', wrapped], { encoding: 'utf8' })
+    expect(result).toMatchObject({ status: 0, stdout: output })
+  })
+
   it('prefers $COMMAND over $CMD so longer placeholder wins', () => {
     expect(applyShellCommandWrapper('env $COMMAND', 'echo hi')).toBe('env echo hi')
     expect(applyShellCommandWrapper('run $CMD', 'echo hi')).toBe('run echo hi')
