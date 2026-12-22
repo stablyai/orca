@@ -1,5 +1,6 @@
 import type { Bot } from '../../../../shared/bot-types'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
+import { keepProtection } from '../../../../shared/bots/bot-protection-store'
 import {
   removeBotShares,
   splitBotShares,
@@ -27,6 +28,7 @@ const BOT_SAVE_DOMAINS = [
   'botsUnreadable',
   'botOrder',
   'botShares',
+  'botsProtected',
   'botsPermissionDefaultMigrated'
 ] as const
 
@@ -166,9 +168,15 @@ export class BotPersistence {
     return ordered
   }
 
-  private setBots(bots: Bot[]): void {
+  private setBots(bots: Bot[], removedId?: string): void {
     const context = this[botPersistenceContext]
     const { state } = context.runtime
+    const botsProtected = keepProtection(bots, state.botsProtected, removedId)
+    if (botsProtected !== undefined) {
+      state.botsProtected = botsProtected
+    } else {
+      delete state.botsProtected
+    }
     // The one place shares leave agent records: an older build saves records without fields it
     // doesn't know, and leaves the share store alone.
     const { records, store: botShares } = splitBotShares(bots, state.botShares)
@@ -265,7 +273,7 @@ export class BotPersistence {
         state.botShares = botShares
       }
     }
-    this.setBots(remaining)
+    this.setBots(remaining, bot.id)
     scheduleSave(scheduling, BOT_SAVE_DOMAINS)
     return true
   }

@@ -13,6 +13,7 @@ import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktre
 import { partitionPersistedBots } from '../../../../shared/bot-types'
 import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
+import { withKeptProtection } from '../../../../shared/bots/bot-protection-store'
 import {
   moveRecordSharesToStore,
   sharesLiveInStore,
@@ -93,7 +94,12 @@ export function normalizeLoadedProfileState(
     normalizedBots && parsedBotOrder
       ? orderBotsBySavedOrder(normalizedBots, parsedBotOrder)
       : normalizedBots
-  )?.map((bot) => (sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : bot))
+  )?.map((bot) =>
+    withKeptProtection(
+      sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : bot,
+      parsed.botsProtected
+    )
+  )
   const { readable: bots, newer: botsNewerAgents } = allBots
     ? splitBotsByOlderBuildSupport(allBots)
     : { readable: undefined, newer: [] }

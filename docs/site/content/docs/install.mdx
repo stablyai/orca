@@ -82,8 +82,10 @@ You can still download any build directly from the [GitHub Releases page](https:
 <Callout title="Don't like the current update">
   Older versions are always available on the [GitHub Releases
   page](https://github.com/stablyai/orca/releases). Orca will not force-downgrade your worktree data
-  if you go back. Versions without bot deletion protection ignore that setting and can drop it, so
-  check your protected bots after you return to a newer version.
+  if you go back. Versions without bot deletion protection can't enforce it: there, a protected bot
+  can be deleted along with its home folder. Before you go back, copy the home folders you want to
+  keep from `~/.orca/bots`. Bots that still exist are protected again when you return to a newer
+  version.
 </Callout>
 
 ## Platform notes
