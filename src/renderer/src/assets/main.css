@@ -3840,6 +3840,19 @@ html.native-shell body > .status-bar-change-notice-card {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  [data-worktree-virtual-row]:not([data-row-offscreen]) {
+    [data-worktree-card-surface] {
+      transition-property: opacity, padding-top, padding-bottom;
+    }
+
+    .worktree-card-content:not(:has([data-card-expanding])) {
+      height: var(--worktree-card-content-height, auto);
+      transition: height 200ms var(--default-transition-timing-function);
+    }
+  }
+}
+
 /* Why: the virtualized card row is height-measured; animate the grid track
    instead of explicit height so the reveal stays CSS-owned and interruptible. */
 .compact-agent-expansion-grid {

@@ -21371,9 +21371,6 @@
           "4c22bc9913": "External automation deleted.",
           "3a4c476aa0": "Failed to rerun automation.",
           "a1bdb57008": "Automation run queued.",
-          "8a3226f172": "Open Settings",
-          "d2a01b0b6f": "You can change this in Settings.",
-          "690b94da54": "We'll skip this confirmation next time.",
           "b11170a008": "Failed to save automation.",
           "2a20596d6b": "Automation saved.",
           "244727e655": "Automation updated.",
@@ -21933,6 +21930,9 @@
           "92bac3217e": "Don't ask again"
         },
         "skip": {
+          "saved": "We'll skip this confirmation next time.",
+          "savedDescription": "You can change this in Settings.",
+          "openSettings": "Open Settings",
           "preference": {
             "0b0cb6e3f9": "Could not save the confirmation preference."
           }

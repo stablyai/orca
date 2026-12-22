@@ -20558,9 +20558,6 @@
           "4c22bc9913": "Automatización externa eliminada.",
           "3a4c476aa0": "No se pudo volver a ejecutar la automatización.",
           "a1bdb57008": "Ejecución de automatización en cola.",
-          "8a3226f172": "Abrir configuración",
-          "d2a01b0b6f": "Puedes cambiar esto en Configuración.",
-          "690b94da54": "Omitiremos esta confirmación la próxima vez.",
           "b11170a008": "No se pudo guardar la automatización.",
           "2a20596d6b": "Automatización guardada.",
           "244727e655": "Automatización actualizada.",
@@ -21112,6 +21109,9 @@
           "92bac3217e": "No volver a preguntar"
         },
         "skip": {
+          "openSettings": "Abrir ajustes",
+          "saved": "Omitiremos esta confirmación la próxima vez.",
+          "savedDescription": "Puedes cambiar esto en Ajustes.",
           "preference": {
             "0b0cb6e3f9": "No se pudo guardar la preferencia de confirmación."
           }

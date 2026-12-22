@@ -21311,9 +21311,6 @@
           "4c22bc9913": "Die externe Automatisierung wurde gelöscht.",
           "3a4c476aa0": "Die Automatisierung konnte nicht erneut ausgeführt werden.",
           "a1bdb57008": "Die Ausführung der Automatisierung wurde eingereiht.",
-          "8a3226f172": "Einstellungen öffnen",
-          "d2a01b0b6f": "Dies lässt sich in den Einstellungen ändern.",
-          "690b94da54": "Diese Bestätigung wird beim nächsten Mal übersprungen.",
           "b11170a008": "Die Automatisierung konnte nicht gespeichert werden.",
           "2a20596d6b": "Die Automatisierung wurde gespeichert.",
           "244727e655": "Die Automatisierung wurde aktualisiert.",
@@ -21873,6 +21870,9 @@
           "92bac3217e": "Nicht erneut fragen"
         },
         "skip": {
+          "saved": "Diese Bestätigung wird beim nächsten Mal übersprungen.",
+          "savedDescription": "Dies lässt sich in den Einstellungen ändern.",
+          "openSettings": "Einstellungen öffnen",
           "preference": {
             "0b0cb6e3f9": "Die Bestätigungseinstellung konnte nicht gespeichert werden."
           }
