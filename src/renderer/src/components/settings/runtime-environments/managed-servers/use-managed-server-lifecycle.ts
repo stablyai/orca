@@ -190,10 +190,16 @@ export function useManagedServerLifecycle({
   }, [loadStatus])
   useEffect(() => {
     if (!dialogAttemptRunning && wasDialogAttemptRunning.current) {
-      void loadStatus()
+      // A joined read may predate the update; once it settles, request current status so completion never reuses a pre-update snapshot.
+      void (async () => {
+        await loadStatus()
+        if (mountedRef.current) {
+          await loadStatus()
+        }
+      })()
     }
     wasDialogAttemptRunning.current = dialogAttemptRunning
-  }, [loadStatus, dialogAttemptRunning])
+  }, [loadStatus, dialogAttemptRunning, mountedRef])
 
   // A reconnect publishes to the shared host status, not to this row; re-ask so an old sign-in error cannot outlive the recovery.
   const hostConnectionState = useRuntimeHostStatusSelector(
