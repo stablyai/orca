@@ -1,6 +1,7 @@
 import { useContext, useMemo } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
@@ -97,6 +98,7 @@ export function NativeChatToolRun({
     revealedDiff ? true : expandSignal
   )
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
+  const inSheet = useContext(NativeChatInSubagentSheet)
 
   // Share the renderability predicate with slot selection so childless groups cannot create empty margin wrappers.
   const subagentRows = subagentGroups
@@ -166,7 +168,13 @@ export function NativeChatToolRun({
         />
       ) : null}
       {!showsHeader ? null : (
-        <div className="flex items-start gap-1">
+        <div
+          className={cn(
+            'flex items-start gap-1',
+            open && !live && 'sticky top-0 z-10',
+            open && !live && (inSheet ? 'bg-chat-sheet' : 'bg-chat-pane')
+          )}
+        >
           {/* Keep one header across live/settled states; summary line-height aligns marks and wrapped text. */}
           <button
             type="button"
@@ -192,7 +200,8 @@ export function NativeChatToolRun({
             {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
             <span
               className={cn(
-                'min-w-0 line-clamp-2 whitespace-normal break-words text-sm leading-relaxed transition-colors',
+                'min-w-0 whitespace-normal break-words text-sm leading-relaxed transition-colors',
+                open && !live ? 'line-clamp-1' : 'line-clamp-2',
                 live
                   ? 'max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none'
                   : 'min-w-0 text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
