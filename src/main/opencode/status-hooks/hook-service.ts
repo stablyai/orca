@@ -15,13 +15,7 @@ import {
   getOpenCode2PluginSource,
   getOpenCodePluginSource
 } from './plugin-source/status-plugin-module-source'
-import {
-  OPENCODE_OVERLAY_MANIFEST_FILE,
-  readOpenCodeOverlayManifest,
-  clearOpenCodeOverlayManifestEntries,
-  writeOpenCodeOverlayManifest,
-  type OpenCodeOverlayManifest
-} from './opencode-overlay-manifest'
+import * as manifest from './opencode-overlay-manifest'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import {
   getOpenCodeLegacySharedConfigDir,
@@ -105,8 +99,8 @@ export class OpenCodeHookService {
     }
   }
 
-  remember(id: string, source: string | undefined, home: string) {
-    const path = source ? this.getSourceOverlayDir(source) : home
+  remember(id: string, source: string | undefined, home: string, owner = this) {
+    const path = source ? owner.getSourceOverlayDir(source) : home
     hooks.rememberPlugin(id, this === openCode2HookService ? 'opencode2' : 'opencode', path, () => {
       if (!source) {
         return this.writePlugin(path, 'canonical', true)
@@ -114,7 +108,7 @@ export class OpenCodeHookService {
       if (!existsSync(source)) {
         return 'missing'
       }
-      this.installIntoSourceOverlay(path, source, this, true)
+      this.installIntoSourceOverlay(path, source, owner, true)
       return undefined
     })
   }
@@ -123,7 +117,7 @@ export class OpenCodeHookService {
     ptyId: string,
     existingConfigDir?: string | undefined,
     defaultConfigDir?: string,
-    mode: 'waiting' | 'managed' | 'legacy' = 'legacy'
+    mode: 'probing' | 'waiting' | 'managed' | 'legacy' = 'legacy'
   ): Record<string, string> {
     if (typeof ptyId !== 'string' || !ptyId || ptyId.length > 1024) {
       return existingConfigDir ? { OPENCODE_CONFIG_DIR: existingConfigDir } : {}
@@ -134,8 +128,11 @@ export class OpenCodeHookService {
     }
 
     const prepare = (dir: string, source?: string) => {
-      if (mode === 'waiting') {
+      if (mode === 'waiting' || mode === 'probing') {
         this.remember(ptyId, source, dir)
+        if (mode === 'probing' && this === openCodeHookService) {
+          openCode2HookService.remember(ptyId, source, dir, this)
+        }
       } else {
         this.writePlugin(dir, source ? 'overlay' : 'canonical', mode === 'managed')
       }
@@ -160,7 +157,7 @@ export class OpenCodeHookService {
         }
       }
       if (present) {
-        this.mirrorUserConfig(existingConfigDir, overlayDir)
+        this.mirrorUserConfig(existingConfigDir, overlayDir, mode === 'probing')
       }
       prepare(overlayDir, existingConfigDir)
       this.configDirGc.reference(overlayDir)
@@ -242,19 +239,19 @@ export class OpenCodeHookService {
   }
 
   // Link config for live user edits; keep plugins real so Orca can install a sibling.
-  private mirrorUserConfig(sourceDir: string, overlayDir: string): void {
-    const previousManifest = readOpenCodeOverlayManifest(overlayDir)
+  private mirrorUserConfig(sourceDir: string, overlayDir: string, probing: boolean): void {
+    const previous = manifest.readOpenCodeOverlayManifest(overlayDir)
     // Remove only mirrored paths; persistent overlays may contain OpenCode runtime directories.
-    clearOpenCodeOverlayManifestEntries(overlayDir, previousManifest, this.pluginFileName)
+    manifest.clearOpenCodeOverlayManifestEntries(overlayDir, previous, this.pluginFileName)
 
-    const nextManifest: OpenCodeOverlayManifest = {
+    const nextManifest: manifest.OpenCodeOverlayManifest = {
       topLevelEntries: [],
       pluginEntries: [],
       sourceConfigDir: sourceDir
     }
 
     for (const entry of readdirSync(sourceDir, { withFileTypes: true })) {
-      if (entry.name.toLowerCase() === OPENCODE_OVERLAY_MANIFEST_FILE) {
+      if (entry.name.toLowerCase() === manifest.OPENCODE_OVERLAY_MANIFEST_FILE) {
         continue
       }
       const sourcePath = join(sourceDir, entry.name)
@@ -277,9 +274,12 @@ export class OpenCodeHookService {
           const resolvedSource = isLinkPointingToDir ? realpathSync(sourcePath) : sourcePath
           const overlayPluginsDir = join(overlayDir, 'plugins')
           mkdirSync(overlayPluginsDir, { recursive: true })
+          const alternate = probing ? openCode2HookService.pluginFileName : undefined
           for (const pluginEntry of readdirSync(resolvedSource, { withFileTypes: true })) {
             // Never mirror Orca’s filename: installation would overwrite the user’s target.
             if (
+              pluginEntry.name === alternate ||
+              (alternate && pluginEntry.name === openCodeTuiPluginDirName(alternate)) ||
               pluginEntry.name === this.pluginFileName ||
               pluginEntry.name === this.config.tuiOnlyDirectory ||
               (this.config.installsTuiPlugin &&
@@ -301,7 +301,7 @@ export class OpenCodeHookService {
       nextManifest.topLevelEntries.push(entry.name)
     }
 
-    writeOpenCodeOverlayManifest(overlayDir, nextManifest)
+    manifest.writeOpenCodeOverlayManifest(overlayDir, nextManifest)
   }
 
   private writeTui(dir: string, source: string, ownership: Ownership, managed = false) {

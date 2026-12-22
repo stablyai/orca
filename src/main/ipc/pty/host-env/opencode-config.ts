@@ -59,6 +59,7 @@ export function applyOpenCodeStatusPluginEnv(
   config: OpenCodeSourceConfig,
   options: Pick<
     BuildPtyHostEnvOptions & PtyHookSelection,
+    | 'pendingPlugins'
     | 'awaitingHookDecision'
     | 'allowLocalHook'
     | 'launchAgent'
@@ -78,7 +79,7 @@ export function applyOpenCodeStatusPluginEnv(
         (options.agentStatusHooksEnabled || options.awaitingHookDecision === true) &&
         isTuiAgentEnabled(candidate, options.disabledTuiAgents) &&
         (defer || options.isWsl === true || (options.allowLocalHook?.(candidate) ?? true)),
-      (candidate) => options.agentsOnPath?.has(candidate) === true
+      (candidate) => options.pendingPlugins || options.agentsOnPath?.has(candidate) === true
     )
   const selected = select(false)
   const agent = selected ?? (options.awaitingHookDecision ? select(true) : null)
@@ -97,7 +98,9 @@ export function applyOpenCodeStatusPluginEnv(
     return null
   }
   const service = agent === 'opencode2' ? openCode2HookService : openCodeHookService
-  env.ORCA_OPENCODE_AGENT = agent
+  if (!options.pendingPlugins) {
+    env.ORCA_OPENCODE_AGENT = agent
+  }
   // WSL owns its config writes; only the guest overlay may enter a WSL pane.
   if (!options.isWsl) {
     const executionEnv = { ...process.env, ...env }
@@ -107,7 +110,8 @@ export function applyOpenCodeStatusPluginEnv(
       XDG_CONFIG_HOME: shellConfigHome ?? executionEnv.XDG_CONFIG_HOME
     })
     const mode = !selected ? 'waiting' : options.allowLocalHook ? 'managed' : 'legacy'
-    Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir, mode))
+    const status = options.pendingPlugins ? 'probing' : mode
+    Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir, status))
   }
   if (env.OPENCODE_CONFIG_DIR) {
     // Shell startup can re-export the default; preserve this pane's overlay and original source.

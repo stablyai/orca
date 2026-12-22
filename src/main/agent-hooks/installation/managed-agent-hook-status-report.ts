@@ -1,3 +1,4 @@
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { EventEmitter } from 'node:events'
 import type {
@@ -126,7 +127,9 @@ export function skippedStatus(
 export const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp'] as const
 type Agent = (typeof pluginAgents)[number]
 type Write = (report: (error: unknown) => void) => void | 'missing'
-export type PluginFiles = Partial<Record<Agent, { path: string; write: Write }>>
+export type PluginFiles = Partial<Record<Agent, { path: string; write: Write }>> & {
+  probing?: Promise<ReadonlySet<TuiAgent>>
+}
 export const waitingPlugins = new Map<string, PluginFiles>()
 // A preflight may be cancelled or lose its id to another spawn.
 export type PluginPreparation = { files: PluginFiles; publish?: (id: string) => void }
@@ -149,7 +152,7 @@ export function installPluginAgents(agents: readonly Agent[], allowed?: (agent: 
     let missing = false
     for (const [id, files] of waitingPlugins) {
       const target = files[agent]
-      if (!target || allowed?.(agent) === false) {
+      if (!target || (files.probing && agent !== 'omp') || allowed?.(agent) === false) {
         continue
       }
       const { path, write } = target

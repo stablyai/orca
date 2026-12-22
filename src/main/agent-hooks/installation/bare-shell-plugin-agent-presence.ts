@@ -33,7 +33,8 @@ async function detect(settings: OverrideSettings): Promise<ReadonlySet<TuiAgent>
  * Stale results serve while a refresh runs; a slow first probe yields an empty set.
  */
 export function detectBareShellPluginAgentsOnPath(
-  settings: OverrideSettings
+  settings: OverrideSettings,
+  files?: { probing?: PresenceEntry['agents'] }
 ): Promise<ReadonlySet<TuiAgent>> {
   const key = JSON.stringify(BARE_SHELL_PLUGIN_AGENTS.map((a) => settings?.agentCmdOverrides?.[a]))
   const now = Date.now()
@@ -54,6 +55,15 @@ export function detectBareShellPluginAgentsOnPath(
       entry.settled = agents
     })
     cached = entry
+  }
+  if (files && !cached.settled) {
+    const { agents } = cached
+    return withTimeout(agents, FIRST_PROBE_WAIT_MS, null).then((found) => {
+      if (!found) {
+        files.probing = agents
+      }
+      return found ?? new Set<TuiAgent>()
+    })
   }
   return cached.settled
     ? Promise.resolve(cached.settled)
