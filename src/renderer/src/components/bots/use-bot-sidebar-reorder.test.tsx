@@ -10,6 +10,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '../sidebar/worktree-list/drag/project-group-header-drop'
+import type { FolderLayout } from './bot-sidebar-folders'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import { useBotSidebarReorder } from './use-bot-sidebar-reorder'
 
@@ -74,20 +75,65 @@ function Harness({
   })
   return (
     <div ref={listRef} data-testid="bot-list">
-      {ENTRIES.map((entry, index) => (
-        <div
-          key={entry.id}
-          data-testid={`row-${entry.bot.id}`}
-          data-project-group-header-drag-handle="true"
-          data-project-group-header-bucket={ROOT_PROJECT_GROUP_HEADER_BUCKET}
-          data-project-group-header-id={entry.id}
-          data-project-group-header-index={index}
-          onPointerDown={(event) => reorder.onHandlePointerDown(event, entry.id)}
-        >
-          {entry.bot.name}
-        </div>
-      ))}
+      {ENTRIES.map((entry, index) =>
+        reorder.listDrag?.lifted.has(entry.id) &&
+        entry.id !== reorder.state.draggingGroupId ? null : (
+          <div
+            key={entry.id}
+            data-testid={`row-${entry.bot.id}`}
+            data-project-group-header-drag-handle="true"
+            data-project-group-header-bucket={ROOT_PROJECT_GROUP_HEADER_BUCKET}
+            data-project-group-header-id={entry.id}
+            data-project-group-header-index={index}
+            onPointerDown={(event) => reorder.onHandlePointerDown(event, entry.id)}
+          >
+            {entry.bot.name}
+          </div>
+        )
+      )}
     </div>
+  )
+}
+
+// Folder f holds Alpha; Beta and Gamma are loose. Rows are 60px and close up as others leave.
+const FOLDER_LAYOUT: FolderLayout = {
+  folders: [{ id: 'f', name: 'f', icon: 'Box', folded: false, keys: [ENTRIES[0].id] }],
+  loose: ['folder:f', ENTRIES[1].id, ENTRIES[2].id, 'local/bot-4']
+}
+const FOLDER_ENTRIES = [...ENTRIES, makeEntry('bot-4', 'Delta', 3)]
+const FOLDER_ROWS = [{ id: 'folder:f' }, ...FOLDER_ENTRIES]
+
+function FolderHarness({ selected }: { selected: number[] }) {
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const reorder = useBotSidebarReorder(FOLDER_ENTRIES, listRef, true, true, {
+    layout: FOLDER_LAYOUT,
+    rows: FOLDER_ROWS,
+    savedEntries: FOLDER_ENTRIES,
+    visibleEntries: FOLDER_ENTRIES,
+    selectedEntries: selected.map((index) => FOLDER_ENTRIES[index]!),
+    clearSelection: () => {}
+  })
+  const { slot, grabbedStays, lifted } = reorder.listDrag ?? {}
+  return (
+    <>
+      <div data-testid="header" data-sidebar-section-header="bots" />
+      <div ref={listRef} data-testid="bot-list">
+        <output>
+          {JSON.stringify({ slot, grabbedStays, lifted: [...(lifted?.keys() ?? [])] })}
+        </output>
+        <div data-bot-rows="">
+          {FOLDER_ROWS.filter(({ id }) => !reorder.listDrag?.lifted.has(id)).map(({ id }) => (
+            <div
+              key={id}
+              data-testid={id}
+              data-bot-row={id}
+              data-project-group-header-drag-handle="true"
+              onPointerDown={(event) => reorder.onHandlePointerDown(event, id)}
+            />
+          ))}
+        </div>
+      </div>
+    </>
   )
 }
 
@@ -104,6 +150,58 @@ function setRect(
     toJSON: () => ({})
   })
 }
+
+describe('dragging several bots with folders', () => {
+  beforeEach(() => {
+    const at = (el: HTMLElement) => [...(el.parentElement?.children ?? [])].indexOf(el)
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return at(this) * 60
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60)
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  async function drag(selected: number[], grabbed: number, over: string, clientY: number) {
+    const view = render(<FolderHarness selected={selected} />)
+    document.elementFromPoint = () => view.getByTestId(over)
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
+    const pointer = { bubbles: true, buttons: 1, pointerId: 5, pointerType: 'mouse', clientX: 100 }
+    const row = view.getByTestId(FOLDER_ENTRIES[grabbed]!.id)
+    await act(async () => {
+      row.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientY: 150 }))
+    })
+    // One move is enough: it both starts the drag and shows where it lands.
+    await act(async () => {
+      window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientY }))
+    })
+    await act(async () => frames.splice(0).forEach((frame) => frame(16)))
+    const result: unknown = JSON.parse(view.getByRole('status').textContent ?? '')
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+    view.unmount()
+    return result
+  }
+
+  it('shows the landing slot from the move that starts the drag', async () => {
+    // Beta and Gamma, by Beta: folder, Alpha, Beta, Delta stay. 200 is Delta's upper half.
+    expect(await drag([1, 2], 1, 'local/bot-4', 200)).toMatchObject({ slot: 4 })
+  })
+
+  it('leaves the grabbed bot in the list when only the others move', async () => {
+    // Leaving the folder moves Alpha; Beta is loose already.
+    expect(await drag([0, 1], 1, 'header', 40)).toMatchObject({
+      grabbedStays: true,
+      lifted: ['local/bot-1']
+    })
+  })
+})
 
 describe('useBotSidebarReorder without folders (folders off / secondary bot window)', () => {
   let unmount: (() => void) | null = null
@@ -146,6 +244,7 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
     setBotHostListing({ hosts: [], updateNeeded: [] })
     setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   function mountList(clearSelection = vi.fn()) {
@@ -327,5 +426,48 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
       ]
     })
     expect(clearSelection).toHaveBeenCalledTimes(1)
+  })
+
+  it('reorders at the slot it left when the pointer comes back from outside the window', async () => {
+    const { view } = mountList()
+    // Rows stand where the mounted list puts them, so a row out of the list moves the ones below.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const index = [...(this.parentElement?.children ?? [])].indexOf(this)
+      return this.dataset.projectGroupHeaderId
+        ? new DOMRect(10, index * 60, 240, 50)
+        : new DOMRect(0, 0, 260, 600)
+    })
+    for (const row of view.getByTestId('bot-list').children) {
+      Reflect.deleteProperty(row, 'getBoundingClientRect')
+    }
+    const send = (target: EventTarget, type: string, clientX: number, clientY: number) =>
+      act(async () => {
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            buttons: type === 'pointerup' ? 0 : 1,
+            pointerId: 3,
+            pointerType: 'mouse',
+            clientX,
+            clientY
+          })
+        )
+      })
+    await send(view.getByTestId('row-bot-1'), 'pointerdown', 100, 25)
+    await send(window, 'pointermove', 100, 170)
+    await send(window, 'pointermove', 1250, 170)
+    expect(view.queryByTestId('row-bot-2')).toBeNull()
+    await send(window, 'pointermove', 100, 170)
+    expect(view.queryByTestId('row-bot-2')).not.toBeNull()
+    await send(window, 'pointerup', 100, 170)
+
+    const updates = rpcCalls.filter((call) => call.method === 'bots.update')
+    expect(updates.map((call) => call.params)).toEqual([
+      { botId: 'bot-2', updates: { sidebarOrder: 0 } },
+      { botId: 'bot-3', updates: { sidebarOrder: 1 } },
+      { botId: 'bot-1', updates: { sidebarOrder: 2 } }
+    ])
   })
 })

@@ -6289,6 +6289,11 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   display: none;
 }
 
+/* Rows picked up by a drag leave at once; only the drop gap slides. */
+[data-rows-lifting] .transition-transform {
+  transition: none !important;
+}
+
 [data-bot-folder-drop='inside'] {
   background: var(--worktree-sidebar-accent);
   border-radius: var(--radius-md);

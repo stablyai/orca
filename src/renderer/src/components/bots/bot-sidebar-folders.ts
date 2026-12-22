@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { sanitizeRepoIcon, type RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
+import { movingKeys } from './bot-folder-drop-plan'
 import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearance/repo-badge-color'
 
 export type FolderIcon = string | Exclude<RepoIcon, { type: 'lucide' }>
@@ -25,7 +26,7 @@ export type BotFolder = {
 }
 // loose stores the manual order starting at the first ungrouped entry. Older writers retain unknown row keys.
 export type FolderLayout = { folders: BotFolder[]; loose: string[] }
-type FolderPlacement = { folder: string | null; relativeTo?: string; after?: boolean }
+export type FolderPlacement = { folder: string | null; relativeTo?: string; after?: boolean }
 
 export function folderNameKey(name: string): string {
   return name.trim().normalize('NFKC').toLowerCase()
@@ -145,13 +146,8 @@ export function moveToFolder(
     return layout
   }
   const anchor = place.relativeTo
-  const existing = new Set(dest?.keys ?? [])
   const filed = new Set(layout.folders.flatMap((f) => f.keys))
-  const moving = new Set(
-    keys.filter(
-      (key) => place.relativeTo !== undefined || (dest ? !existing.has(key) : filed.has(key))
-    )
-  )
+  const moving = movingKeys(layout, keys, place)
   if (!moving.size || (place.relativeTo && moving.has(place.relativeTo))) {
     return layout
   }

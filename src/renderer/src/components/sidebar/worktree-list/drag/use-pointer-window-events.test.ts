@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { WindowDropHighlightRequest } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import type { WorktreeDropCommitContext } from './drop-commit-context'
+import type { WorktreeLift } from './lifted-workspace-rows'
 import type { WorktreePointerDrag } from './row-state'
 import { useWorktreeDragRuntime } from './use-runtime'
 import { useWorktreePointerDragWindowEvents } from './use-pointer-window-events'
@@ -102,7 +103,8 @@ describe('useWorktreePointerDragWindowEvents drop highlight lifetime', () => {
       const runtime = useWorktreeDragRuntime({
         worktreeDragSessionRef: useRef(null),
         statusDropAnchorsRef: useRef(new Map()),
-        onWorkspaceBoardDragPreviewCancel: () => {}
+        onWorkspaceBoardDragPreviewCancel: () => {},
+        setWorktreeLift: () => {}
       })
       useWorktreePointerDragWindowEvents({
         ctx: makeCtx(runtime.clearWorktreeDrag),
@@ -138,5 +140,52 @@ describe('useWorktreePointerDragWindowEvents drop highlight lifetime', () => {
     expect(sent.at(-1)).not.toBeNull()
     unmount()
     expect(sent.at(-1)).toBeNull()
+  })
+  it('has the cards back in the list when a release from outside is measured', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the presence of dropTarget is read
+    window.api = { ownership: { dropTarget: vi.fn() } } as unknown as typeof window.api
+    const drag: WorktreePointerDrag = {
+      ...makeDrag(),
+      pickedCopies: ['wt-1', 'wt-2'].map((id) => ({ id, hostId: 'local' as const })),
+      reorderDraggedKeys: ['local|wt-1', 'local|wt-2']
+    }
+    const measured: (WorktreeLift | null)[] = []
+    const { result, unmount } = renderHook(() => {
+      const [lift, setWorktreeLift] = useState<WorktreeLift | null>(null)
+      const runtime = useWorktreeDragRuntime({
+        worktreeDragSessionRef: useRef(null),
+        statusDropAnchorsRef: useRef(new Map()),
+        onWorkspaceBoardDragPreviewCancel: () => {},
+        setWorktreeLift
+      })
+      const shown = useRef(lift)
+      shown.current = lift
+      useWorktreePointerDragWindowEvents({
+        ctx: {
+          ...makeCtx(runtime.clearWorktreeDrag),
+          computeWorktreeDrop: () => {
+            measured.push(shown.current)
+            return null
+          }
+        },
+        runtime,
+        beginWorktreePointerDrag: () => {},
+        scheduleWorktreePointerDragFrame: () => {},
+        onWorkspaceBoardDragPreviewCommit: () => {},
+        onDropWorktreesOnWorkspaceBoard: () => {}
+      })
+      return { runtime, shown }
+    })
+    result.current.runtime.worktreePointerDragRef.current = drag
+    moveOutside(1)
+    expect(result.current.shown.current).toEqual({
+      identities: ['local|wt-1', 'local|wt-2'],
+      slot: null
+    })
+    window.dispatchEvent(
+      new PointerEvent('pointerup', { pointerId: 1, clientX: 100, clientY: 100 })
+    )
+    expect(measured).toEqual([{ identities: ['local|wt-1'], slot: 'local|wt-1' }])
+    unmount()
   })
 })

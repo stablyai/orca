@@ -1,6 +1,7 @@
 import React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
+import { isLiftedRowKey } from '@/lib/list-interaction/lifted-virtual-rows'
 import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
@@ -305,7 +306,7 @@ export function renderActiveFamilyBackdrops(
       if (vItem.index > rootFrame.end) {
         break
       }
-      if (!first) {
+      if (!first && !isLiftedRowKey(vItem.key)) {
         first = vItem
       }
       last = vItem
@@ -377,7 +378,9 @@ export function renderWorktreeVirtualRows(
       {renderActiveFamilyBackdrops(ctx, virtualItems)}
       {virtualItems.map((vItem) => {
         const row = ctx.renderRows[vItem.index]
-        return row ? renderWorktreeVirtualRow(ctx, row, vItem, t) : null
+        return row && !isLiftedRowKey(vItem.key)
+          ? renderWorktreeVirtualRow(ctx, row, vItem, t)
+          : null
       })}
     </>
   )

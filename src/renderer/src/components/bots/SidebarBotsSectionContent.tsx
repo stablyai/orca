@@ -155,7 +155,7 @@ export function SidebarBotsSectionContent({
     canReorder,
     list.manual,
     grouped && canReorder
-      ? { layout, savedEntries, visibleEntries: arranged, selectedEntries, clearSelection }
+      ? { layout, rows, savedEntries, visibleEntries: arranged, selectedEntries, clearSelection }
       : undefined,
     { selectedEntries, clearSelection }
   )
@@ -291,6 +291,7 @@ export function SidebarBotsSectionContent({
                       }
                       entries={rows}
                       draggingId={draggingId}
+                      drag={drag.listDrag}
                       revealId={revealId}
                       previewId={keyboardPreview?.botEntryKey}
                       renderEntry={(entry, index, fallback, previewRef) => {
@@ -313,7 +314,7 @@ export function SidebarBotsSectionContent({
                         const entryDrag: BotSidebarEntryDrag | undefined = canReorder
                           ? {
                               index,
-                              dragging: draggingId === entry.id,
+                              dragging: draggingId === entry.id && !drag.listDrag?.grabbedStays,
                               settling: draggingId !== null,
                               offset: drag.offsets?.get(entry.id) ?? 0,
                               onPointerDown

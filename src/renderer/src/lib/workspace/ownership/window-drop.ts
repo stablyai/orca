@@ -52,6 +52,15 @@ export function classifyWindowDropRelease(args: {
   return 'cancel'
 }
 
+/** Whether a release here belongs to another window, or to none, rather than to this one. */
+export function isOutsideDropWindow(clientX: number, clientY: number): boolean {
+  const { innerWidth: viewportWidth, innerHeight: viewportHeight } = window
+  return (
+    Boolean(window.api?.ownership?.dropTarget) &&
+    classifyWindowDropRelease({ clientX, clientY, viewportWidth, viewportHeight }) !== 'local'
+  )
+}
+
 type HighlightPointerEvent = Pick<
   PointerEvent,
   'pointerType' | 'clientX' | 'clientY' | 'screenX' | 'screenY'

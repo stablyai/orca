@@ -1,7 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
+import { flushSync } from 'react-dom'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
-import { useWindowDropHighlightTracker } from '@/lib/workspace/ownership/window-drop'
+import {
+  isOutsideDropWindow,
+  useWindowDropHighlightTracker
+} from '@/lib/workspace/ownership/window-drop'
 import { clearWorkspaceKanbanSidebarDropTargetVisual } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import { setSidebarPointerDragDocumentStyles } from './worktree-sidebar-pointer-drag-dom'
 import type {
@@ -9,6 +13,8 @@ import type {
   WorktreeSidebarDragSession
 } from './worktree-sidebar-drag-autoscroll'
 import type { WorktreeSidebarDropAnchor } from './worktree-sidebar-drag-geometry'
+import type { WorktreeLift } from './lifted-workspace-rows'
+import { isMultiCardDrag } from './status-target'
 import {
   WORKTREE_ROW_DRAG_INITIAL_STATE,
   type WorktreePointerDrag,
@@ -21,8 +27,14 @@ export function useWorktreeDragRuntime(args: {
   worktreeDragSessionRef: React.MutableRefObject<WorktreeSidebarDragSession | null>
   statusDropAnchorsRef: React.MutableRefObject<Map<string, WorktreeSidebarDropAnchor>>
   onWorkspaceBoardDragPreviewCancel: () => void
+  setWorktreeLift: React.Dispatch<React.SetStateAction<WorktreeLift | null>>
 }) {
-  const { worktreeDragSessionRef, statusDropAnchorsRef, onWorkspaceBoardDragPreviewCancel } = args
+  const {
+    worktreeDragSessionRef,
+    statusDropAnchorsRef,
+    onWorkspaceBoardDragPreviewCancel,
+    setWorktreeLift
+  } = args
   const [dragOverStatus, setDragOverStatus] = useState<WorkspaceStatus | null>(null)
   const [pinDragOver, setPinDragOver] = useState(false)
   const [nativeLineageDropTargetIdentity, setNativeLineageDropTargetIdentity] = useState<
@@ -83,14 +95,42 @@ export function useWorktreeDragRuntime(args: {
     worktreeDragSessionRef.current = null
     statusDropAnchorsRef.current.clear()
     setWorktreeDragState(WORKTREE_ROW_DRAG_INITIAL_STATE)
+    setWorktreeLift(null)
   }, [
     cancelWorktreeNativeAutoscroll,
     cleanupWorktreePointerDrag,
+    setWorktreeLift,
     statusDropAnchorsRef,
     worktreeDragSessionRef
   ])
 
   // Keep handler-bundle identity stable for memoized cards until meaningful inputs change.
+  /** Several cards leave, or are back in the list, before anything is measured against them. */
+  const followWindowEdge = useCallback(
+    (drag: WorktreePointerDrag): void => {
+      if (!isMultiCardDrag(drag)) {
+        return
+      }
+      const outside = isOutsideDropWindow(drag.currentX, drag.currentY)
+      if (outside === drag.outside) {
+        return
+      }
+      drag.outside = outside
+      drag.heldTarget = null
+      statusDropAnchorsRef.current.clear()
+      if (worktreeDragSessionRef.current) {
+        worktreeDragSessionRef.current.anchor = null
+      }
+      const inside = drag.windowOnly
+        ? null
+        : { identities: drag.reorderUnitDraggedKeys, slot: drag.worktreeKey }
+      flushSync(() =>
+        setWorktreeLift(outside ? { identities: drag.reorderDraggedKeys, slot: null } : inside)
+      )
+    },
+    [setWorktreeLift, statusDropAnchorsRef, worktreeDragSessionRef]
+  )
+
   return useMemo(
     () => ({
       dragOverStatus,
@@ -101,6 +141,7 @@ export function useWorktreeDragRuntime(args: {
       setNativeLineageDropTargetIdentity,
       worktreeDragState,
       setWorktreeDragState,
+      setWorktreeLift,
       worktreePointerDragRef,
       dropHighlight,
       pointerAutoscrollFrameIdRef,
@@ -111,7 +152,8 @@ export function useWorktreeDragRuntime(args: {
       suppressWorktreeClickUntilRef,
       cancelWorktreePointerAutoscroll,
       cancelWorktreeNativeAutoscroll,
-      clearWorktreeDrag
+      clearWorktreeDrag,
+      followWindowEdge
     }),
     [
       cancelWorktreeNativeAutoscroll,
@@ -119,8 +161,10 @@ export function useWorktreeDragRuntime(args: {
       clearWorktreeDrag,
       dropHighlight,
       dragOverStatus,
+      followWindowEdge,
       nativeLineageDropTargetIdentity,
       pinDragOver,
+      setWorktreeLift,
       worktreeDragState
     ]
   )
