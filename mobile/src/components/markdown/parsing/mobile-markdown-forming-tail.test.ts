@@ -53,6 +53,9 @@ describe('forming tail while a reply grows', () => {
 
   it('keeps code lines and finished breaks at any depth', () => {
     expect(drawn('- item\n\n  ```\n  ##', true).text).toContain('##')
+    expect(drawn('```ts\nconst a = 1\n--', true).text).toBe('const a = 1\n--\n')
+    expect(drawn('```ts\nconst a = ', true).text).toBe('const a = \n')
+    expect(drawn('    const a = **bold', true).text).toBe('const a = **bold\n')
     expect(drawn('Done.\n\n***', true).types).toContain('thematicBreak')
     expect(drawn('- item\n\n  ***', true).types).toContain('thematicBreak')
   })
