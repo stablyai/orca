@@ -1,7 +1,7 @@
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import assert from 'node:assert/strict'
-import { profileAccounts } from './antigravity-profile-accounts'
+import { profileAccounts, SIGN_IN_AGAIN } from './antigravity-profile-accounts'
 import { privateEntry } from '../antigravity-private-file'
 import { pinAgyWorkerPath } from './agy-worker-path'
 import { antigravityUserHome } from '../antigravity-chat-user-skills'
@@ -36,18 +36,26 @@ async function launch(data: string, home: string) {
   }, home)
 }
 export async function pinnedProfile(data: string, id: string, home: string) {
-  const dir = await requireAntigravityProfile(data, id, home)
-  if (agyProfileRoutingEnabled()) {
+  const enabled = agyProfileRoutingEnabled()
+  if (enabled) {
     const row = (await profileAccounts(data).load())?.byId.get(id)
-    assert(row && !row.needsReauth && !row.retiring, 'Antigravity profile is unavailable.')
+    assert(!row?.needsReauth, SIGN_IN_AGAIN)
+    assert(row && !row.retiring, 'Antigravity profile is unavailable.')
+  }
+  const dir = await requireAntigravityProfile(data, id, home)
+  if (enabled) {
     await assertCommitted(dir)
   }
   return dir
 }
 
+export function selectedAgyAccountId(data: string, userHome = homedir()) {
+  return launches.run(data, () => launch(data, userHome))
+}
+
 export async function selectedAgyProfile(data: string, userHome = homedir()) {
   if (agyProfileRoutingEnabled()) {
-    const accountId = await launches.run(data, () => launch(data, userHome))
+    const accountId = await selectedAgyAccountId(data, userHome)
     const profileDir = accountId && (await pinnedProfile(data, accountId, userHome))
     return profileDir && accountId ? { kind: 'managed' as const, accountId, profileDir } : null
   }
