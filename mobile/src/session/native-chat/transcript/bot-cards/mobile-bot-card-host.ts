@@ -1,3 +1,4 @@
+import { isHomeChatUnconfirmed } from '../../home-chat-confirmation-store'
 import { createContext, useContext } from 'react'
 import type { ExecutionHostId } from '../../../../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -60,6 +61,9 @@ export function mobileBotOfferTell(
   text: string
 ): Promise<boolean> {
   const sessionId = card?.sessionId
+  if (isHomeChatUnconfirmed(sessionId)) {
+    return Promise.resolve(false)
+  }
   if (cardAnswer && sessionId) {
     return cardAnswer(text, sessionId)
   }

@@ -1,5 +1,4 @@
 import { useCallback } from 'react'
-import { useNavigation } from 'expo-router'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -11,7 +10,9 @@ import {
 } from '../session/mobile-session-item-target'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { useRpcClientContext } from '../transport/connection/client-context'
+import { knownPageVersion } from '../transport/connection/mobile-page-client-capabilities'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { MOBILE_WEB_PAGE_VERSION_CONFIRMS_HOME_CHAT } from '../transport/web-bundle/mobile-web-bundle-compat'
 import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { PhoneBot } from './host-bots-operations'
 import { botHomeWorktreeId, ensureBotHomeChat, type HostBot } from './host-bots-read'
@@ -56,14 +57,13 @@ type OpenedBot = HostBot & Partial<Pick<PhoneBot, 'chatSessionId'>>
  *  `homeDraft` lands in Home Chat's composer. `item`: the bot's item with that number opens on its
  *  page instead. `current` false by the time the host answers drops the open. `standalone` opens
  *  it in place of that computer's list, for Home, whose bot lists span computers; a Home Chat Home
- *  already lists opens before the host answers, which then moves it only if that chat was replaced. */
+ *  already lists opens at once there, and its page sends nothing until the host confirms it. */
 export function useOpenBotHome({ standalone = false } = {}): (
   place: BotHomePlace,
   bot: OpenedBot,
   options?: OpenBotHomeOptions
 ) => void {
   const openMobileSession = useOpenMobileSession()
-  const navigation = useNavigation()
   const clients = useRpcClientContext()
   return useCallback(
     (place: BotHomePlace, bot: OpenedBot, options: OpenBotHomeOptions = {}) => {
@@ -77,7 +77,12 @@ export function useOpenBotHome({ standalone = false } = {}): (
         itemOnly,
         hostBots = []
       } = options
-      const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
+      const openHome = (
+        targetPaneKey?: string | null,
+        itemUid?: string,
+        home: HostBot = bot,
+        unconfirmedChat?: string
+      ) =>
         openMobileSession({
           hostId: place.pairedHostId,
           worktreeId: botHomeWorktreeId(home),
@@ -87,6 +92,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
             : targetPaneKey
               ? { paneKey: targetPaneKey }
               : {}),
+          ...(unconfirmedChat ? { homeChat: { botId: bot.id, sessionId: unconfirmedChat } } : {}),
           standalone,
           ...(accessRequestId
             ? { botItem: mobileSessionAccessTarget(accessRequestId) }
@@ -134,22 +140,14 @@ export function useOpenBotHome({ standalone = false } = {}): (
         return
       }
       const listed = standalone && !homeDraft ? bot.chatSessionId : null
-      if (listed) {
-        if (current?.() === false) {
-          return
+      // An older page would let a message go to a chat that is no longer the Home Chat.
+      if (
+        listed &&
+        knownPageVersion(place.pairedHostId) >= MOBILE_WEB_PAGE_VERSION_CONFIRMS_HOME_CHAT
+      ) {
+        if (current?.() !== false) {
+          openHome(chatPaneKey(listed), undefined, bot, listed)
         }
-        openHome(chatPaneKey(listed))
-        // Back on the opener, the person may have gone elsewhere: a late answer must not pull them back.
-        let left = false
-        const unsubscribe = navigation.addListener('focus', () => {
-          left = true
-        })
-        void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {
-          unsubscribe()
-          if (sessionId && sessionId !== listed && !left && current?.() !== false) {
-            openHome(chatPaneKey(sessionId))
-          }
-        })
         return
       }
       void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {
@@ -158,6 +156,6 @@ export function useOpenBotHome({ standalone = false } = {}): (
         }
       })
     },
-    [clients, navigation, openMobileSession, standalone]
+    [clients, openMobileSession, standalone]
   )
 }

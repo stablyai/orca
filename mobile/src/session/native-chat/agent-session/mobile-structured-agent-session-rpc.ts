@@ -24,6 +24,7 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { isLogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS } from '../composer/delivery/mobile-native-chat-send'
 import { translate } from '../../../i18n/mobile-i18n'
+import { isHomeChatUnconfirmed } from '../home-chat-confirmation-store'
 import { queueBatchBlockText } from '../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import { QUEUE_BATCH_METHOD } from '../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
 
@@ -100,6 +101,23 @@ const TRACKED_AGENT_SESSION_READS = new Set([
   'agentSession.accountUsage'
 ])
 
+// Everything else could reach a chat that is no longer the bot's Home Chat.
+const UNCONFIRMED_CHAT_READS = new Set([
+  ...TRACKED_AGENT_SESSION_READS,
+  'agentSession.hold',
+  'agentSession.release'
+])
+
+function sessionIdOf(params: unknown): string | null {
+  if (typeof params !== 'object' || params === null) {
+    return null
+  }
+  if ('envelope' in params) {
+    return sessionIdOf(params.envelope)
+  }
+  return 'sessionId' in params && typeof params.sessionId === 'string' ? params.sessionId : null
+}
+
 export async function callAgentSession<TResult>(
   client: RpcClient,
   method: string,
@@ -107,6 +125,9 @@ export async function callAgentSession<TResult>(
   timeoutMs = STRUCTURED_SEND_TIMEOUT_MS,
   options?: { failWhenDisconnected?: boolean }
 ): Promise<TResult> {
+  if (!UNCONFIRMED_CHAT_READS.has(method) && isHomeChatUnconfirmed(sessionIdOf(params))) {
+    throw new Error(`Home Chat not confirmed: ${method}`)
+  }
   const pending = client.sendRequest(method, params, {
     timeoutMs,
     budgetSpansConnect: true,

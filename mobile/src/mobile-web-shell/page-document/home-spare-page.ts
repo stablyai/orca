@@ -7,6 +7,7 @@ import type { GenerationStore } from '../generations/generation-store'
 import { generationDirectoryPath } from '../generations/generation-store-file-system'
 import { deriveHostCacheKey } from '../generations/host-cache-key'
 import { mintShellSessionId } from '../session/shell-session-id'
+import { noteCachedPageVersion } from '../../transport/connection/mobile-page-client-capabilities'
 
 // A Home entry claims the spare about 0.2 s after the tap on a simulator; a native screen keeps it no longer.
 const HOME_SPARE_CLAIM_GRACE_MS = 2000
@@ -41,6 +42,7 @@ export async function prepareHomeSparePage(
       if (active === null) {
         continue
       }
+      noteCachedPageVersion(hostId, active.manifest.pageVersion ?? 0)
       if (!homeShown || homeSpareRefillWaitMs() > 0) {
         return
       }

@@ -25,11 +25,17 @@ import {
   useMobileNativeChatOfflineSends,
   type MobileNativeChatOfflineSend
 } from './mobile-native-chat-offline-sends'
+import { useHomeChatCheck } from '../../home-chat-confirmation-store'
 import { useMobileOfflineQueuedEdit } from './use-mobile-offline-queued-edit'
 
 type Send = (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
 
+// Refused, so the composer keeps what was typed.
+const refuseSend: Send = async () => false
+
 export type MobileNativeChatOfflineQueue = {
+  /** Its bot's current Home Chat may be another one: nothing sends or queues until the host says. */
+  unconfirmed: boolean
   sends: readonly MobileNativeChatOfflineSend[]
   /** The chat can take a queued message now. */
   ready: boolean
@@ -51,6 +57,7 @@ export type MobileNativeChatOfflineQueue = {
 /** Sends typed while the desktop is out wait here, in order, and go once the chat can send again. */
 export function useMobileNativeChatOfflineQueue(args: {
   scope: string | null
+  sessionId?: string | null
   /** The input lock as the chat reports it; the queue settles it for the composer too. */
   inputLockReason: MobileNativeChatInputLockReason | null
   /** Not yet: a structured chat hasn't loaded its session (no fence to send with), or a terminal agent waits on a prompt, shown or folded away, that queued text would answer. */
@@ -59,7 +66,9 @@ export function useMobileNativeChatOfflineQueue(args: {
   /** Snapshots the active staged target when queueing a message while offline. */
   readTargetSelection?: () => StructuredAgentSessionTargetSelection | undefined
 }): MobileNativeChatOfflineQueue {
-  const { scope, inputLockReason, held, send, readTargetSelection } = args
+  const { scope, sessionId = null, inputLockReason, send, readTargetSelection } = args
+  const unconfirmed = useHomeChatCheck(sessionId) !== null
+  const held = args.held || unconfirmed
   const lockReason = useSettledMobileNativeChatInputLock(inputLockReason)
   const offline = inputLockReason === 'disconnected'
   // Wait out the settle too, so a connection that blinks back doesn't send into a stale chat.
@@ -195,6 +204,7 @@ export function useMobileNativeChatOfflineQueue(args: {
   }, [scope])
 
   return {
+    unconfirmed,
     sends,
     ready,
     lockReason,
@@ -203,7 +213,7 @@ export function useMobileNativeChatOfflineQueue(args: {
       offline: lockReason === 'disconnected'
     },
     composerHidden: inputLockReason === 'unreachable' || lockReason === 'unreachable',
-    send: queueSend,
+    send: unconfirmed ? refuseSend : queueSend,
     sendNow,
     remove,
     resume,

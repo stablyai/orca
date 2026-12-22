@@ -8,6 +8,7 @@ import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileNativeChatOfflineQueue as Queue } from '../../composer/delivery/use-mobile-native-chat-offline-sends'
+import { HomeChatCheckStatus } from '../../status/HomeChatCheckStatus'
 import { MobileNativeChatQueuedMessages } from './MobileNativeChatQueuedMessages'
 import { MobileNativeChatNoticeContext } from '../../transcript/notices/mobile-native-chat-notice-context'
 
@@ -22,7 +23,7 @@ export function MobileNativeChatOfflineQueue({
   queue: Queue
   agent?: string | null
   sessionId: string | null
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const { hostName } = useContext(MobileNativeChatNoticeContext)
@@ -91,35 +92,41 @@ export function MobileNativeChatOfflineQueue({
     }
     return built
   }, [agent, hostName, member, offline, queue.sends, ready, t])
+  const homeChatCheck = <HomeChatCheckStatus sessionId={sessionId} />
   if (cards.length === 0) {
-    return null
+    return homeChatCheck
   }
   return (
-    <MobileNativeChatQueuedMessages
-      cards={cards}
-      unsentCopy={
-        member
-          ? (text) => ({
-              id: 'copyMessage',
-              label: t('chat.message.copyMessage', 'Copy message'),
-              icon: Copy,
-              onPress: () =>
-                void clipboard
-                  .writeText(text)
-                  .catch(() => Alert.alert(t('chat.messageActionsSheet.copyFailed', 'Copy failed')))
-            })
-          : undefined
-      }
-      onDelete={(id) => queue.remove([id])}
-      onClearAll={queue.remove}
-      clearable
-      onEdit={queue.edit}
-      editor={queue.editor && { ...queue.editor, sessionId }}
-      {...(!member && {
-        onSend: queue.sendNow,
-        pause: cards.some((card) => card.hold === 'paused') ? PAUSED : null,
-        onResume: queue.resume
-      })}
-    />
+    <>
+      {homeChatCheck}
+      <MobileNativeChatQueuedMessages
+        cards={cards}
+        unsentCopy={
+          member
+            ? (text) => ({
+                id: 'copyMessage',
+                label: t('chat.message.copyMessage', 'Copy message'),
+                icon: Copy,
+                onPress: () =>
+                  void clipboard
+                    .writeText(text)
+                    .catch(() =>
+                      Alert.alert(t('chat.messageActionsSheet.copyFailed', 'Copy failed'))
+                    )
+              })
+            : undefined
+        }
+        onDelete={(id) => queue.remove([id])}
+        onClearAll={queue.remove}
+        clearable
+        onEdit={queue.edit}
+        editor={queue.editor && { ...queue.editor, sessionId }}
+        {...(!member && {
+          onSend: queue.sendNow,
+          pause: cards.some((card) => card.hold === 'paused') ? PAUSED : null,
+          onResume: queue.resume
+        })}
+      />
+    </>
   )
 }

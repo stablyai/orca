@@ -192,6 +192,7 @@ export function MobileNativeChatView({
   const member = isBotGroupMemberSession(sessionId)
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
+    sessionId,
     inputLockReason: inputLockReason ?? null,
     held:
       member ||
@@ -351,7 +352,7 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...offlineQueue.composerLock}
-          sendDisabled={!structuredActivityUi && hasPrompt}
+          sendDisabled={offlineQueue.unconfirmed || (!structuredActivityUi && hasPrompt)}
           placeholder={composerPlaceholder}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}

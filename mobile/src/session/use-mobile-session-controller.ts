@@ -42,6 +42,7 @@ import { useMobileSessionPresentation } from './use-mobile-session-presentation'
 import { useMobileSessionStoredChatTab } from './use-mobile-session-stored-chat-tab'
 import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
 import { useMobileSessionBot } from './use-mobile-session-bot'
+import { useHomeChatConfirmation } from './use-home-chat-confirmation'
 
 export function useMobileSessionController() {
   const foundation = useMobileSessionFoundation()
@@ -114,7 +115,9 @@ export function useMobileSessionController() {
   const preferences = useMobileSessionPreferenceFocus(keyboardState)
   const tabSwitching = Object.assign(keyboardState, useMobileSessionTabSwitching(keyboardState))
   const openNativeSession = useMobileStructuredSessionOpening(tabSwitching)
+  const replacementRequest = useHomeChatConfirmation(tabSwitching)
   useNotificationPaneNavigation({
+    replacementRequest,
     sessionTabs: tabSwitching.sessionTabs,
     terminalsLoaded: tabSwitching.terminalsLoaded,
     connState: tabSwitching.connState,

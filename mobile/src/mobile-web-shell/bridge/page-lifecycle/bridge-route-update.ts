@@ -19,6 +19,7 @@ export const BRIDGE_CLEARABLE_ROUTE_PARAMS = [
   'paneKey',
   'botItem',
   'homeDraft',
+  'homeChat',
   BRIDGE_OPEN_ROUTE_PARAM,
   BRIDGE_OPEN_INTENT_ROUTE_PARAM
 ] as const

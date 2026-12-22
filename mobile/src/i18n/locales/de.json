@@ -4844,6 +4844,8 @@
       "folderWorkspaceRemoved": "Der Ordner-Arbeitsbereich wurde entfernt."
     },
     "nativeChatView": {
+      "homeChatChecking": "Du kannst senden, sobald Orca bestätigt, dass dies der aktuelle Chat des Bots ist.",
+      "homeChatUnconfirmed": "Es konnte nicht bestätigt werden, dass dies der aktuelle Chat des Bots ist. Es wurde nichts gesendet.",
       "loading": "Unterhaltung wird geladen…",
       "linkedMessageMissing": "Diese Nachricht wurde nicht gefunden."
     },
