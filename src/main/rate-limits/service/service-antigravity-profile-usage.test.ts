@@ -145,7 +145,6 @@ it('emits needsReauth in profile snapshots and publishes inactive reauth updates
         userDataDir: data,
         inactive: true,
         read: async () => undefined,
-        verifyIdentity: async () => null,
         save: async () => {}
       }
     )
@@ -205,7 +204,6 @@ it('rejects a delayed earlier active read from restoring stale needsReauth after
       userDataDir: data,
       inactive: true,
       read: async () => undefined,
-      verifyIdentity: async () => null,
       save: async () => {}
     }
   )

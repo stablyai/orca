@@ -110,7 +110,10 @@ export function profileRecorder(legacy: Recorder): Recorder {
         const same =
           before.kind === 'credential'
             ? after?.kind === 'credential' &&
-              schema.isSameAntigravityLogin(before.credential, after.credential)
+              (state.selectedAccountId
+                ? before.accountId === state.selectedAccountId &&
+                  after.accountId === before.accountId
+                : schema.isSameAntigravityLogin(before.credential, after.credential))
             : after?.kind === 'keychain' &&
               after.fingerprint === before.fingerprint &&
               after.rewrites === before.rewrites

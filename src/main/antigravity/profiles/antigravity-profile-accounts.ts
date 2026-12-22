@@ -10,13 +10,12 @@ import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable
 import { accountLedger, retiredIndexes } from './agy-profile-retirement'
 import { withCredentialLock } from './antigravity-profile-lock'
 import { generationCache, privateEntry } from '../antigravity-private-file'
-import { getMainHttpClient } from '../../network/http-client'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { AGY_HOST_SELECTION as sel } from '../agy-account-selection'
 import { metadata, row, type ProfileAccounts } from './antigravity-profile-metadata'
 import { grant, upgrade, needsImport } from './antigravity-profile-upgrade'
 import { hasSecretStore } from '../../../shared/secure-storage/secret-store'
-import { resolveCredentialEmail, readGoogleIdentityClaims } from '../native-credential-codec'
+import { resolveCredentialEmail } from '../native-credential-codec'
 import { probeAgyIsolationCapability as probeAgy } from './agy-isolation-capability'
 import * as iso from './agy-isolation-errors'
 import * as auth from './antigravity-profile-login'
@@ -24,7 +23,6 @@ import { profileCredential } from './antigravity-profile-credential'
 import * as paths from './antigravity-profile-paths'
 
 export class ProfileWriteError extends Error {}
-const URL = 'https://openidconnect.googleapis.com/v1/userinfo'
 export type { ProfileAccounts } from './antigravity-profile-metadata'
 export const selectedRow = (s: ProfileAccounts) => s.byId.get(s.selectedAccountId ?? '')
 const cache = generationCache<ProfileAccounts>()
@@ -32,14 +30,6 @@ const cold = new InFlightPromiseDedupe<ProfileAccounts>(0)
 const limit = 4 * 1024 * 1024
 const evidence = generationCache<[string, number, number][]>()
 const repairs = new InFlightPromiseDedupe<ProfileAccounts>(0)
-export async function verifyProfileIdentity(token: string, signal: AbortSignal) {
-  const headers = { Authorization: `Bearer ${token}` }
-  const res = await getMainHttpClient().fetch(URL, { headers, signal, redirect: 'error' })
-  return res.ok
-    ? readGoogleIdentityClaims(await res.json())
-    : (res.body?.cancel().then(() => null) ?? null)
-}
-
 export const SIGN_IN_AGAIN = 'Sign in again to use this Antigravity account.'
 
 export async function readManagedLogin(
@@ -204,7 +194,6 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       account: expected,
       inactive: !!id && id !== start.selectedAccountId,
       read: async (key) => account(await read(), key),
-      verifyIdentity: verifyProfileIdentity,
       save: async (next, prior) => {
         const { login: g } = await profileCredential(next.profileDir)
         const dir = paths.antigravityProfileDir(data, next.id)

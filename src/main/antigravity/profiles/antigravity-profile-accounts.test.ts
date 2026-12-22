@@ -92,13 +92,11 @@ async function signIn(id: string, reauth = false) {
   return profileDir
 }
 const complete = (flow: ProfileLogin, subject = 'a') => {
-  const issuer = 'https://accounts.google.com' as const
-  const id = { issuer, email: `${subject}@example.invalid`, subject }
   const write = (_: string, __: Record<string, string>, dir: string) =>
     writeFile(token(dir), credential(subject, 2), { mode: 0o600 }).then(() => null)
   const launch = { command: 'agy', env: { HOME: data, USERPROFILE: data } }
   const sig = new AbortController().signal
-  return runProfileLogin({ ...flow, verifyIdentity: async () => id }, launch, sig, write, () => {})
+  return runProfileLogin(flow, launch, sig, write, () => {})
 }
 beforeEach(async () => {
   data = await fs.mkdtemp(join(tmpdir(), 'agy-accounts-'))
