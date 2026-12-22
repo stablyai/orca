@@ -34835,6 +34835,7 @@
       "emptySubtitle": "Pergunte qualquer coisa a {{name}}. Ele lembra o que importa entre chats.",
       "nothingToReport": "Nada a relatar",
       "mentionPaused": "Pausado",
+      "mentionNameOnHost": "{{name}} em {{host}}",
       "mentionUnreachable": "Inacessível",
       "mentionPlaceholder": "Pergunte qualquer coisa, @ ou /",
       "mentionLabel": "Bot mencionado: {{name}}",

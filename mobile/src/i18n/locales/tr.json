@@ -7287,6 +7287,7 @@
       "nothingToReport": "Bildirilecek bir şey yok",
       "mentionOwnChats": "Diğer sohbetleriniz",
       "mentionPaused": "Duraklatıldı",
+      "mentionNameOnHost": "{{host}} üzerindeki {{name}}",
       "mentionChatsLoadFailed": "Sohbetler yüklenemedi"
     },
     "access": {

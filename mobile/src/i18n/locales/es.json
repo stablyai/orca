@@ -9626,6 +9626,7 @@
       "nothingToReport": "Nada que informar",
       "mentionOwnChats": "Tus otros chats",
       "mentionPaused": "En pausa",
+      "mentionNameOnHost": "{{name}} en {{host}}",
       "mentionChatsLoadFailed": "No se pudieron cargar los chats"
     },
     "tabs": {

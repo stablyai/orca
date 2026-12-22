@@ -31162,6 +31162,7 @@
       "emptySubtitle": "{{name}} に何でも聞いてください。大切なことはチャットをまたいで覚えています。",
       "nothingToReport": "報告することはありません",
       "mentionPaused": "一時停止中",
+      "mentionNameOnHost": "{{host}} の {{name}}",
       "mentionUnreachable": "送信不可",
       "mentionPlaceholder": "何でも聞いてください、@ または /",
       "mentionLabel": "メンションされたボット: {{name}}",

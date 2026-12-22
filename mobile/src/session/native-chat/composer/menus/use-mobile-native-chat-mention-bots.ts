@@ -13,6 +13,7 @@ import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
 import { botHostKey } from '../../../../../../src/shared/bots/bot-host-key'
 import { botMentionOffersChat } from '../../../../../../src/shared/bots/bot-mention-context'
 import {
+  collidingBotMentionNames,
   createScopedBotLookup,
   orderActiveHostMentionBots
 } from '../../../../../../src/shared/bots/bot-mention-targets'
@@ -82,6 +83,8 @@ export type MentionBots = {
   opened: (open: boolean) => void
   /** O(1) scoped lookup for mention pills by `(id, server?, client?)`. */
   findPillBot?: (id: string, server?: string, client?: string) => MentionBot | undefined
+  /** Normalized bot names shared across two or more distinct hosts (O(1) lookup per pill). */
+  collidingNames?: ReadonlySet<string>
 }
 
 const EMPTY_READS: ReadonlyMap<string, MentionBotChats> = new Map()
@@ -206,6 +209,24 @@ export function useMobileNativeChatMentionBots(
     () => createScopedBotLookup(new Map(localBots.map((bot) => [bot.id, bot])), remote.slices),
     [localBots, remote.slices]
   )
+  const collidingNames = useMemo(() => {
+    if (remote.bots.length === 0) {
+      return collidingBotMentionNames([])
+    }
+    const activeHostKey = hostKey ?? ''
+    const entries: { name: string; hostKey: string }[] = []
+    for (const bot of listing ?? localBots) {
+      entries.push({ name: bot.name, hostKey: activeHostKey })
+    }
+    for (const bot of remote.bots) {
+      const sep = bot.key.indexOf('\0')
+      entries.push({
+        name: bot.name,
+        hostKey: sep !== -1 ? bot.key.slice(0, sep) : (bot.server ?? bot.client ?? '')
+      })
+    }
+    return collidingBotMentionNames(entries)
+  }, [listing, localBots, hostKey, remote.bots])
 
   const readChats = useCallback(
     (botKey: string) => {
@@ -255,10 +276,11 @@ export function useMobileNativeChatMentionBots(
             chats: (botKey: string) => reads.get(readKey(callerSessionId, botKey)),
             readChats,
             opened: setOpen,
-            findPillBot
+            findPillBot,
+            collidingNames
           }
         : undefined,
-    [listsBots, bots, chatPicks, reads, readChats, callerSessionId, findPillBot]
+    [listsBots, bots, chatPicks, reads, readChats, callerSessionId, findPillBot, collidingNames]
   )
 }
 

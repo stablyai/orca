@@ -9418,6 +9418,7 @@
       "nothingToReport": "報告することはありません",
       "mentionOwnChats": "自分のほかのチャット",
       "mentionPaused": "一時停止中",
+      "mentionNameOnHost": "{{host}} の {{name}}",
       "mentionChatsLoadFailed": "チャットを読み込めませんでした"
     },
     "tabs": {

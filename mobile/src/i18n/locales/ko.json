@@ -7369,6 +7369,7 @@
       "nothingToReport": "보고할 내용 없음",
       "mentionOwnChats": "내 다른 채팅",
       "mentionPaused": "일시 중지됨",
+      "mentionNameOnHost": "{{host}}의 {{name}}",
       "mentionChatsLoadFailed": "채팅을 불러오지 못함"
     },
     "tabs": {

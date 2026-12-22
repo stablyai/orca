@@ -68,10 +68,11 @@ export function MiddleEllipsisText({
       element.getBoundingClientRect().width -
       Number.parseFloat(computed.paddingLeft) -
       Number.parseFloat(computed.paddingRight)
+    const font =
+      computed.font ||
+      `${computed.fontStyle} ${computed.fontWeight} ${computed.fontSize} ${computed.fontFamily}`
     setBox((previous) =>
-      previous?.width === width && previous.font === computed.font
-        ? previous
-        : { width, font: computed.font }
+      previous?.width === width && previous.font === font ? previous : { width, font }
     )
   }, [])
   // A weight or size change (a row gaining its subtitle) keeps the box, so layout alone won't remeasure.
