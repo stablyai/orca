@@ -566,7 +566,11 @@ describe('window-drop-highlight', () => {
         }
       }
     })
-    const items = { hostId: HOST, workspaceKey: WS_A.workspaceKey, canMoveToNewWindow: true }
+    const items = {
+      hostId: HOST,
+      workspaceKey: WS_A.workspaceKey,
+      canMoveToNewWindow: true
+    } as const
     const label = { kind: 'name', name: 'Terminal 1' } as const
     coordinator.update(tabs.entry, { x: 100, y: 200, items, label })
     owner = 'win-elsewhere'
