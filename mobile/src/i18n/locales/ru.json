@@ -479,7 +479,9 @@
     "diffCard": {
       "copyDiff": "Копировать изменения",
       "diffGap": "Пропущенные строки",
-      "diffTruncated": "Изменения показаны не полностью"
+      "diffTruncated": "Изменения показаны не полностью",
+      "linesAdded": "Добавлено строк",
+      "linesRemoved": "Удалено строк"
     },
     "hostStatus": {
       "continuedOutside": "Разговор продолжен вне этого чата.",

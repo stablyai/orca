@@ -42,10 +42,10 @@ export function unlistedModelLabel(agent: string, modelId: string): string {
   return agent === 'claude' ? withoutClaudeVendor(label) : label
 }
 
-/** Names a saved model the agent did not list; custom and routed ids stay literal. */
+/** Names a saved Claude model the agent did not list; other agents' and custom ids stay literal. */
 export function savedModelLabel(agent: string, modelId: string): string {
-  return claudeVersionedFamily(modelId)
-    ? unlistedModelLabel(optionCatalogAgent(agent), modelId)
+  return optionCatalogAgent(agent) === 'claude' && claudeVersionedFamily(modelId)
+    ? unlistedModelLabel('claude', modelId)
     : modelId
 }
 

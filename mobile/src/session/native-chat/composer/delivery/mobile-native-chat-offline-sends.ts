@@ -126,9 +126,18 @@ export function returnMobileNativeChatOfflineSend(
 export function returnMobileNativeChatInFlightToOfflineQueue(
   scope: string,
   active: boolean,
-  { id, text, skills, images, files, targetSelection }: MobileNativeChatInFlightSend
+  {
+    id,
+    text,
+    skills,
+    images,
+    files,
+    targetSelection,
+    alternate,
+    goal
+  }: MobileNativeChatInFlightSend
 ): boolean {
-  if (!targetSelection) {
+  if (!targetSelection && !alternate && !goal) {
     return false
   }
   if (active) {
@@ -141,7 +150,9 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
       skillOrigin: null,
       images: restoredImages(images),
       files: restoredFiles(files),
-      targetSelection
+      ...(targetSelection ? { targetSelection } : {}),
+      ...(alternate ? { alternate } : {}),
+      ...(goal ? { goal } : {})
     })
   }
   return true
