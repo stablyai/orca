@@ -199,6 +199,13 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
       return record
     }
 
+    // Why: a staged change to a file later deleted on disk has no edit target; its unstaged deletion row reports the skip.
+    const deletedOnDisk = new Set(
+      status.result.entries
+        .filter((entry) => entry.area === 'unstaged' && entry.status === 'deleted')
+        .map((entry) => entry.path)
+    )
+
     for (const entry of status.result.entries) {
       if (mode === 'edit' || mode === 'both') {
         const editSkipReason = canOpenEntryForEdit(entry)
@@ -210,7 +217,7 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
             skipped: true,
             reason: editSkipReason
           })
-        } else if (!openedEditPaths.has(entry.path)) {
+        } else if (!openedEditPaths.has(entry.path) && !deletedOnDisk.has(entry.path)) {
           openedEditPaths.add(entry.path)
           const record = await openWithFocusOnce(() =>
             openFileEdit(ctx, worktree, entry.path, navigation)
