@@ -42,7 +42,7 @@ async function readFileAtRef(
     // The capture runner reports maxBuffer as outputTruncated, not as ENOBUFS.
     if (
       isMaxBufferOverflowError(error) ||
-      (error as { outputTruncated?: unknown })?.outputTruncated === true
+      (error instanceof Error && 'outputTruncated' in error && error.outputTruncated === true)
     ) {
       return { content: '', isBinary: false, tooLarge: true }
     }
