@@ -234,6 +234,7 @@ function Sidebar({
           >
             <WorktreeListGate
               visible={sidebarOpen && !projectsCollapsed}
+              tabbedSections={tabbedSections}
               scrollOffsetRef={worktreeScrollOffsetRef}
               scrollAnchorRef={worktreeScrollAnchorRef}
               workspaceBoardOpen={workspaceBoardOpen}

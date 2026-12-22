@@ -39,10 +39,13 @@ export function focusActiveWorkspaceSurfaceFromSidebar(list: HTMLElement): void 
 export function focusProjects(list: () => HTMLElement | null): void {
   const focus = (): void => {
     const element = list()
-    element?.focus()
+    if (!element || element.closest('[inert]')) {
+      return
+    }
+    element.focus()
     clearSidebarListPointerFocus(element)
     // A terminal that finishes mounting after this shortcut must not take the keys back.
-    element?.setAttribute('data-keyboard-navigation', '')
+    element.setAttribute('data-keyboard-navigation', '')
   }
   const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
   const unfolded = unfoldProjectsSectionForReveal(

@@ -160,15 +160,11 @@ export function usePendingSidebarReveal(
         finish(isPendingBotsReveal(pendingRevealWorktree))
         return
       }
-      const container = live.scrollRef.current
-      if (
-        outcome !== 'scroll-and-clear' ||
-        unfoldProjectsSectionForReveal(live, container) ||
-        !virtualizer
-      ) {
+      if (outcome !== 'scroll-and-clear' || unfoldProjectsSectionForReveal(live) || !virtualizer) {
         return
       }
       const targetRow = live.renderRows[targetIndex]
+      const container = live.scrollRef.current
       const revealedOption = container
         ? revealMountedWorktreeElement(
             container,
@@ -212,11 +208,11 @@ export function usePendingSidebarReveal(
         }
         return
       }
-      const container = argsRef.current.scrollRef.current
-      if (unfoldProjectsSectionForReveal(argsRef.current, container) || !virtualizer) {
+      if (unfoldProjectsSectionForReveal(argsRef.current) || !virtualizer) {
         return
       }
 
+      const container = argsRef.current.scrollRef.current
       const revealedElement = container
         ? revealMountedSidebarRowElement(
             container,
