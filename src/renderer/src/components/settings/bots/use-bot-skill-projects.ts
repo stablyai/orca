@@ -1,10 +1,97 @@
 import { useEffect, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
+import {
+  canonicalExecutionHostId,
+  getRepoExecutionHostId,
+  getRepoSshConnectionId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import {
+  indexOfRepoSearchText,
+  searchRepos,
+  toRepoSearchQuery
+} from '@/lib/workspace/catalog/repo-search'
+import { skillCount } from './BotSkillRowParts'
 import type {
   BotOwnSkillsView,
   BotSkillProjectView
 } from '../../../../../shared/bots/bot-skill-projects'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+
+/** Projects in the desktop catalog that belong to the bot's own host. A local bot sees this
+ *  computer's repos and its SSH targets (which scan marks `remote`); a paired runtime bot sees
+ *  only repos owned by that runtime host. */
+export function reposOnBotHost(repos: readonly Repo[], botHostId: ExecutionHostId): Repo[] {
+  const canonicalBotHost = canonicalExecutionHostId(botHostId) ?? botHostId
+  if (canonicalBotHost === LOCAL_EXECUTION_HOST_ID) {
+    return repos.filter(
+      (repo) => parseExecutionHostId(getRepoExecutionHostId(repo))?.kind !== 'runtime'
+    )
+  }
+  return repos.filter(
+    (repo) => canonicalExecutionHostId(getRepoExecutionHostId(repo)) === canonicalBotHost
+  )
+}
+
+export type BotSkillPickerItem = {
+  id: string
+  displayName: string
+  ssh: boolean
+}
+
+/** Linked project IDs not present in the bot's host catalog stay selectable so wrong links can be unlinked. */
+export function unlistedLinkedSkillProjectIds(
+  repos: readonly Repo[],
+  linked: readonly string[]
+): string[] {
+  const listed = new Set(repos.map((repo) => repo.id))
+  return [...new Set(linked.filter((id) => !listed.has(id)))]
+}
+
+/** Picker rows for Link a project: matching repos on the bot's host plus any unlisted already-linked IDs. */
+export function filterBotSkillPickerItems(
+  repos: readonly Repo[],
+  unlisted: readonly string[],
+  query: string,
+  views: ReadonlyMap<string, BotSkillProjectView> | null
+): BotSkillPickerItem[] {
+  const hostItems = searchRepos(repos, query).map((repo) => ({
+    id: repo.id,
+    displayName: repo.displayName,
+    ssh: getRepoSshConnectionId(repo) !== null
+  }))
+  const needle = toRepoSearchQuery(query)
+  const unlistedItems = unlisted.flatMap((id) => {
+    const displayName = views?.get(id)?.name ?? id
+    if (
+      needle.lower &&
+      indexOfRepoSearchText(displayName, needle) === -1 &&
+      indexOfRepoSearchText(id, needle) === -1
+    ) {
+      return []
+    }
+    return [{ id, displayName, ssh: false }]
+  })
+  return [...hostItems, ...unlistedItems]
+}
+
+export function botSkillPickerDetail(view: BotSkillProjectView | undefined): string {
+  if (!view) {
+    return ''
+  }
+  if (view.status === 'remote') {
+    return translate('settings.bots.skills.notYet', 'Not available yet')
+  }
+  if (view.status === 'missing') {
+    return translate('settings.bots.skills.missing', 'This project is no longer in Orca.')
+  }
+  return view.skills.length > 0
+    ? skillCount(view.skills.length)
+    : translate('settings.bots.skills.noneShort', 'No skills')
+}
 
 /** The projects' skills as the bot's host reads them: its projects are that host's. */
 export function scanBotSkillProjects(
@@ -22,7 +109,10 @@ export function useBotSkillProjects(
   repoIds: readonly string[],
   enabled = true
 ): Map<string, BotSkillProjectView> | null {
-  const [views, setViews] = useState<Map<string, BotSkillProjectView> | null>(null)
+  const [state, setState] = useState<{
+    hostId: ExecutionHostId
+    views: Map<string, BotSkillProjectView>
+  } | null>(null)
   const key = repoIds.join('\n')
   const { hostId } = bot
   useEffect(() => {
@@ -34,19 +124,19 @@ export function useBotSkillProjects(
     void scanBotSkillProjects({ hostId }, ids)
       .then((projects) => {
         if (current) {
-          setViews(new Map(projects.map((project) => [project.repoId, project])))
+          setState({ hostId, views: new Map(projects.map((project) => [project.repoId, project])) })
         }
       })
       .catch(() => {
         if (current) {
-          setViews(new Map())
+          setState({ hostId, views: new Map() })
         }
       })
     return () => {
       current = false
     }
   }, [key, enabled, hostId])
-  return views
+  return state?.hostId === hostId ? state.views : null
 }
 
 /** The bot's own skills as its host reads them, read again when its agent changes; undefined until

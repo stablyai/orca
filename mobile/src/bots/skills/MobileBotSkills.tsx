@@ -361,6 +361,9 @@ function LinkProjectPage(
     if (view.status === 'remote') {
       return t('bots.skills.notYet', 'Not available yet')
     }
+    if (view.status === 'missing') {
+      return t('bots.skills.missingShort', 'No longer in Orca')
+    }
     return view.skills.length > 0
       ? skillCount(t, view.skills.length)
       : t('bots.skills.noneShort', 'No skills')
@@ -398,6 +401,7 @@ function LinkProjectPage(
           ) : null}
           {shown.map((repo) => {
             const view = views.get(repo.id)
+            const unavailable = view !== undefined && view.status !== 'local'
             const isLinked = picked.includes(repo.id)
             return (
               <ListRow
@@ -406,8 +410,8 @@ function LinkProjectPage(
                 value={detail(view)}
                 selected={isLinked}
                 accessibilityRole="checkbox"
-                // A linked project on another host can still be unlinked.
-                disabled={!props.online || (view?.status === 'remote' && !isLinked)}
+                // A linked project that is remote or missing on this host can still be unlinked.
+                disabled={!props.online || (unavailable && !isLinked)}
                 onPress={() => toggle(repo.id)}
               />
             )

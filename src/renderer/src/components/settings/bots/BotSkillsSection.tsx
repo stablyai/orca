@@ -13,7 +13,6 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BotConnectorRowFrame } from '@/components/bots/BotConnectorRow'
-import { searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -33,7 +32,15 @@ import type { BotAgentSkillsFolder } from '../../../../../shared/bots/bot-packag
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
-import { botSkillSourceNames, useBotOwnSkills, useBotSkillProjects } from './use-bot-skill-projects'
+import {
+  botSkillPickerDetail,
+  botSkillSourceNames,
+  filterBotSkillPickerItems,
+  reposOnBotHost,
+  unlistedLinkedSkillProjectIds,
+  useBotOwnSkills,
+  useBotSkillProjects
+} from './use-bot-skill-projects'
 import { FolderLine, PlainRow, SkillList, skillCount, type ListedSkill } from './BotSkillRowParts'
 
 function RemoveButton({ onRemove }: { onRemove: () => void }): React.JSX.Element {
@@ -228,18 +235,6 @@ function OwnSkillsRow({
   )
 }
 
-function pickerDetail(view: BotSkillProjectView | undefined): string {
-  if (!view) {
-    return ''
-  }
-  if (view.status === 'remote') {
-    return translate('settings.bots.skills.notYet', 'Not available yet')
-  }
-  return view.skills.length > 0
-    ? skillCount(view.skills.length)
-    : translate('settings.bots.skills.noneShort', 'No skills')
-}
-
 function LinkProjectRow(props: {
   bot: Bot
   repos: readonly Repo[]
@@ -249,15 +244,26 @@ function LinkProjectRow(props: {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const views = useBotSkillProjects(
-    props.bot,
-    props.repos.map((repo) => repo.id),
-    open
+  const unlisted = useMemo(
+    () => unlistedLinkedSkillProjectIds(props.repos, props.linked),
+    [props.linked, props.repos]
   )
-  const shown = useMemo(() => searchRepos(props.repos, query), [props.repos, query])
-  const toggle = (repoId: string): void => {
+  const scanIds = useMemo(
+    () => [...props.repos.map((repo) => repo.id), ...unlisted],
+    [props.repos, unlisted]
+  )
+  const views = useBotSkillProjects(props.bot, scanIds, open)
+  const shown = useMemo(
+    () => filterBotSkillPickerItems(props.repos, unlisted, query, views),
+    [props.repos, unlisted, query, views]
+  )
+  const toggle = (repoId: string, unavailable: boolean): void => {
+    const isLinked = props.linked.includes(repoId)
+    if (!isLinked && unavailable) {
+      return
+    }
     props.onChange(
-      props.linked.includes(repoId)
+      isLinked
         ? props.linked.filter((id) => id !== repoId)
         : [...props.linked, repoId].slice(0, BOT_MAX_SKILL_PROJECTS)
     )
@@ -297,21 +303,21 @@ function LinkProjectRow(props: {
             </CommandEmpty>
             {shown.map((repo) => {
               const view = views?.get(repo.id)
-              const remote = view?.status === 'remote'
+              const unavailable = view !== undefined ? view.status !== 'local' : repo.ssh
               const linked = props.linked.includes(repo.id)
               return (
                 <CommandItem
                   key={repo.id}
                   value={repo.id}
-                  // A linked project on another host can still be unlinked.
-                  disabled={remote && !linked}
-                  onSelect={() => toggle(repo.id)}
+                  // A linked project that is remote or missing on this host can still be unlinked.
+                  disabled={unavailable && !linked}
+                  onSelect={() => toggle(repo.id, unavailable)}
                 >
                   <span className="flex w-full min-w-0 items-center gap-2">
                     <Checkbox checked={linked} tabIndex={-1} aria-hidden />
                     <span className="min-w-0 flex-1 truncate">{repo.displayName}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {views ? pickerDetail(view) : null}
+                      {views ? botSkillPickerDetail(view) : null}
                     </span>
                   </span>
                 </CommandItem>
@@ -334,7 +340,8 @@ export function BotSkillsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const repos = useUserManagedRepos()
+  const allRepos = useUserManagedRepos()
+  const repos = useMemo(() => reposOnBotHost(allRepos, bot.hostId), [allRepos, bot.hostId])
   const linked = bot.skillProjects ?? []
   const views = useBotSkillProjects(bot, linked)
   const own = useBotOwnSkills(bot)

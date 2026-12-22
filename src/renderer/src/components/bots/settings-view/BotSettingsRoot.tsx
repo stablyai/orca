@@ -1,5 +1,5 @@
 // The settings view's root: the bot's card, then Agent, Schedule, Soul and memory, Access and Notifications, then Delete.
-import { useContext, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import {
   Activity,
   BookOpen,
@@ -23,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
 import { unlistedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
 import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
@@ -33,7 +34,11 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import type { BotHome } from '../../settings/bots/bot-home-files'
 import { useBotMemoryTopicCount } from '../../settings/bots/use-bot-memory-topics'
 import { useBotNotificationToggles } from '../../settings/bots/use-bot-notification-toggles'
-import { botSkillSourceNames, useBotOwnSkills } from '../../settings/bots/use-bot-skill-projects'
+import {
+  botSkillSourceNames,
+  reposOnBotHost,
+  useBotOwnSkills
+} from '../../settings/bots/use-bot-skill-projects'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import { BotNameInlineEdit } from '../BotNameInlineEdit'
 import { BotPictureButton } from '../BotPictureButton'
@@ -169,7 +174,8 @@ function AccessGroup({
   const t = useTranslate()
   const values = useAccessValues(bot)
   const { view } = useBotTools(bot, 'finished')
-  const repos = useAppStoreKey('repos')
+  const allRepos = useUserManagedRepos()
+  const repos = useMemo(() => reposOnBotHost(allRepos, bot.hostId), [allRepos, bot.hostId])
   const own = useBotOwnSkills(bot)
   const skills = countValue(
     botSkillSourceNames(
