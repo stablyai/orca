@@ -368,7 +368,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
               )
           )
         }
-        refreshList()
+        refreshList(item)
         if (!isCurrent()) {
           return
         }

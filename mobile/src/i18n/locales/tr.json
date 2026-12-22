@@ -394,10 +394,6 @@
     }
   },
   "chat": {
-    "botContext": {
-      "memory": "Hafıza bu sohbetin dışında değiştirildi",
-      "soul": "Botun güncellenen kişilik tanımı uygulandı"
-    },
     "tidyUp": {
       "tidiedMemory": "Hafıza toparlandı",
       "changes_one": "{{count}} değişiklik",
@@ -1988,12 +1984,7 @@
     "jiraConnectPrompt": {
       "checkAgain": "Yeniden kontrol et",
       "connectHint": "Orca masaüstü uygulamasında Ayarlar → Entegrasyonlar bölümüne Jira sitenizi ekleyin, ardından yeniden kontrol edin.",
-      "connectOnDesktop": "Bilgisayarınızda Jira'yı bağlayın",
-      "credentialUnreadable": "Jira bağlantısı kayıtlı ancak okunamıyor: {{credentialError}}",
-      "connectTitle": "Jira hesabını bağla",
-      "connectMessage": "Sana atanan Jira kayıtlarına göz at ve doğrudan Görevler’den çalışmaya başla.",
-      "connect": "Jira’yı bağla",
-      "needsNewerOrca": "Jira için daha yeni bir sürüm gerekiyor."
+      "credentialUnreadable": "Jira bağlantısı kayıtlı ancak okunamıyor: {{credentialError}}"
     },
     "markdownBlocks": {
       "copyCode": "Kodu kopyala",
@@ -5963,7 +5954,8 @@
       "updateGitLabItemFailed": "GitLab öğesi güncellenemedi",
       "updateLinearIssueFailed": "Linear sorunu güncellenemedi",
       "updateReviewThreadFailed": "İnceleme konuşma dizisi güncellenemedi",
-      "updateViewedStateFailed": "Görüntülenme durumu güncellenemedi"
+      "updateViewedStateFailed": "Görüntülenme durumu güncellenemedi",
+      "openWorkspace": "Çalışma alanını aç"
     },
     "itemDetailContent": {
       "checks": "Kontroller",
@@ -6034,65 +6026,33 @@
       "changeStatusFrom": "Durumu değiştir (şu an: {{status}})"
     },
     "listSurface": {
-      "connectLinearButton": "Linear'ı bağla",
       "needsNewerOrca": "Görevler için daha yeni bir sürüm gerekiyor.",
-      "connectLinearMessage": "Doğrudan Görevler bölümünden size atanan Linear sorunlarına göz atın ve üzerlerinde çalışmaya başlayın.",
-      "connectLinearTitle": "Linear hesabınızı bağlayın",
       "jiraStatusFailed": "Jira durumu okunamadı"
     },
     "options": {
       "all": "Tümü",
-      "assignedToMe": "Bana atananlar",
       "assignee": "Atanan kişi",
-      "board": "Pano",
-      "boardDescription": "Gruplandırılmış sütunlar",
       "closedState": "Kapalı",
       "completedState": "Tamamlandı",
       "createdState": "Oluşturduklarım",
-      "githubAssignedIssuesDescription": "Size atanan açık sorunlar",
-      "githubDescription": "Sorunlar ve pull request'ler",
-      "githubIssuesDescription": "GitHub sorunları",
-      "githubOpenIssuesDescription": "Açık GitHub sorunları",
-      "githubProjectsDescription": "GitHub Projects görünümleri",
-      "githubPullRequestsDescription": "GitHub pull request'leri",
-      "gitlabAllDescription": "Tüm GitLab durumları",
-      "gitlabClosedDescription": "Kapatılan sorunlar ve merge request'ler",
-      "gitlabDescription": "Sorunlar ve merge request'ler",
-      "gitlabMergedDescription": "Merge edilen merge request'ler",
-      "gitlabOpenDescription": "Açık sorunlar ve merge request'ler",
       "identifier": "Tanımlayıcı",
       "issues": "Sorunlar",
-      "jiraDescription": "Atanan ve bildirilen sorunlar",
       "labels": "Etiketler",
       "linearAllDescription": "Bağlı çalışma alanlarındaki açık sorunlar",
       "linearAssignedDescription": "Size atanan sorunlar",
       "linearCompletedDescription": "Yakın zamanda tamamlanan sorunlar",
       "linearCreatedDescription": "Oluşturduğunuz sorunlar",
-      "linearDescription": "Atanan sorunlar ve takım sorunları",
-      "list": "Liste",
-      "listDescription": "Kompakt sorun satırları",
       "mergedState": "Merge edildi",
-      "mine": "Benimkiler",
       "myIssues": "Sorunlarım",
-      "myPullRequestsDescription": "Oluşturduğunuz pull request'ler",
-      "myTodos": "Yapılacaklarım",
-      "myTodosDescription": "GitLab'da bekleyen yapılacaklar",
-      "needsReview": "İnceleme gerekiyor",
       "noGrouping": "Gruplama yok",
-      "openPullRequestsDescription": "Açık pull request'ler",
       "openState": "Açık",
       "priority": "Öncelik",
-      "projectMergeRequests": "Proje MR'ları",
-      "projectMergeRequestsDescription": "Repository'ye göre merge request'ler ve sorunlar",
-      "projects": "Projeler",
       "repository": "Repository",
-      "repositorySortDescription": "Repository'ye göre gruplama, en yeni etkinlik önce",
-      "reviewRequestsDescription": "Size atanan inceleme istekleri",
       "status": "Durum",
       "team": "Takım",
       "updated": "Güncellenme",
-      "updatedSortDescription": "En yeni etkinlik önce",
-      "pullRequestsKind": "Pull request'ler"
+      "newest": "En yeni",
+      "pullRequests": "Pull request’ler"
     },
     "pickerProjection": {
       "allRepos": "Tüm repolar",
@@ -6108,7 +6068,6 @@
       "sources_one": "{{count}} kaynak",
       "sources_other": "{{count}} kaynak",
       "unsupportedLayout": "Bu düzen mobilde desteklenmiyor",
-      "updatedSort": "Son güncelleme",
       "usesFieldAscending": "{{field}} için artan sıralama kullanır",
       "usesFieldDescending": "{{field}} için azalan sıralama kullanır",
       "usesGitHubRankOrder": "GitHub sırasını kullanır",
@@ -6213,15 +6172,10 @@
       "originSource": "Origin · {{slug}}"
     },
     "providerViewProjection": {
-      "all": "Tümü",
       "allSites": "Tüm siteler",
       "allTeams": "Tüm takımlar",
       "allWorkspaces": "Tüm çalışma alanları",
       "chooseProject": "Proje seç",
-      "default": "Varsayılan",
-      "issues": "Sorunlar",
-      "openState": "Açık",
-      "projects": "Projeler",
       "pullRequests": "PR'lar",
       "teams_one": "{{count}} takım",
       "teams_other": "{{count}} takım",
@@ -6232,10 +6186,7 @@
       "unassigned": "Atanmamış"
     },
     "screenChrome": {
-      "newGitHubIssue": "Yeni GitHub sorunu",
-      "newLinearIssue": "Yeni Linear sorunu",
-      "title": "Görevler",
-      "more": "Daha fazla"
+      "title": "Görevler"
     },
     "smartSourceModes": {
       "allStates": "Tümü",
@@ -6251,14 +6202,13 @@
       "repoRelativeDirectoriesRequired": "Kök, mutlak yollar veya üst dizin segmentleri yerine repository'ye göreli dizinler kullanın."
     },
     "taskViewOptions": {
-      "allSubtitle": "Seçili sitelerdeki çözülmemiş sorunlar",
-      "assignedSubtitle": "Size atanmış çözülmemiş sorunlar",
-      "doneSubtitle": "Yakın zamanda çözülen sorunlarınız",
-      "noGitHubTasks": "GitHub görevi yok",
-      "noGitLabTasks": "GitLab görevi yok",
-      "noJiraTasks": "Jira görevi yok",
       "noLinearTasks": "Linear görevi yok",
-      "reportedSubtitle": "Bildirdiğiniz çözülmemiş sorunlar"
+      "noClosedIssues": "Kapalı issue yok",
+      "noClosedPullRequests": "Kapalı pull request yok",
+      "noMergedPullRequests": "Birleştirilen pull request yok",
+      "noOpenIssues": "Açık issue yok",
+      "noOpenPullRequests": "Açık pull request yok",
+      "nothingForYou": "Size atanmış bir şey yok"
     },
     "tasksCreateDrawers": {
       "connect": "Bağlan",
@@ -6276,7 +6226,8 @@
       "newIssue": "Yeni sorun",
       "create": "Oluştur",
       "fileInRow": "Şuraya aç",
-      "connectLinear": "Linear’ı bağla"
+      "connectLinear": "Linear’ı bağla",
+      "source": "Oluşturulacak yer"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Boş Terminal"
@@ -6351,7 +6302,6 @@
       "view": "Görüntüle",
       "showOnRows": "Satırlarda göster",
       "workspace": "Çalışma alanı",
-      "layout": "Düzen",
       "groupBy": "Gruplama ölçütü",
       "orderBy": "Sıralama ölçütü",
       "title": "Filtrele ve göster",
@@ -6365,11 +6315,17 @@
       "backToFilter": "Filtreye dön",
       "which": "Hangisi",
       "show": "Göster",
-      "whichAfterSearch": "Hangisi (değiştirmek için aramayı temizleyin)",
       "gitlabInbox": "Gelen kutusu kaynağı",
       "gitlabInboxDefault": "Varsayılan çalışma kopyası",
       "gitlabInboxScope": "Seçili hesap için tüm yapılacaklar",
-      "gitlabInboxUnavailable": "Kullanılamıyor"
+      "gitlabInboxUnavailable": "Kullanılamıyor",
+      "boards": "Panolar",
+      "connect": "Kaynak bağla",
+      "connectSources": "{{sources}} bağla",
+      "jiraSite": "Jira sitesi",
+      "linearTeams": "Linear ekipleri",
+      "linearWorkspace": "Linear çalışma alanı",
+      "sources": "Kaynaklar"
     },
     "itemComments": {
       "noComments": "Henüz yorum yok",
@@ -6408,11 +6364,14 @@
       "pullRequestsPlaceholder": "Pull request ara",
       "issuesPlaceholder": "Sorun ara",
       "sourcePlaceholder": "{{provider}} içinde ara",
-      "filter": "Filtre"
+      "filter": "Filtre",
+      "yourTasksPlaceholder": "Görevlerinizde arayın"
     },
     "row": {
       "draft": "Taslak",
-      "approved": "Onaylandı"
+      "approved": "Onaylandı",
+      "needsYou": "Sizi bekliyor",
+      "workingIn": "{{project}} içinde çalışıyor"
     },
     "providerItemList": {
       "results": "Sonuçlar",
@@ -6421,7 +6380,9 @@
       "yourPullRequests": "Pull request'leriniz",
       "needsYourReview": "İncelemenizi bekliyor",
       "openIssues": "Açık sorunlar",
-      "todos": "Yapılacaklar"
+      "closedIssues": "Kapalı issue’lar",
+      "closedPullRequests": "Kapalı pull request’ler",
+      "mergedPullRequests": "Birleştirilen pull request’ler"
     },
     "itemDetailPage": {
       "checkPassed": "Geçti",
@@ -6468,8 +6429,7 @@
       "loadLinearContextFailed": "Linear bağlamı yüklenemedi",
       "loadMoreGitHubTasksFailed": "Daha fazla GitHub görevi yüklenemedi",
       "loadTasksFailed": "Görevler yüklenemedi",
-      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi",
-      "gitlabInboxSourceUnavailable": "Seçili gelen kutusu kaynağı kullanılamıyor."
+      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi"
     },
     "projectBoard": {
       "addProjectFailed": "Proje eklenemedi.",
@@ -6520,9 +6480,6 @@
       "reopenIssueTitle": "Sorunu Yeniden Aç",
       "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?"
     },
-    "jiraFilters": {
-      "reported": "Bildirilen"
-    },
     "repositories": {
       "count_one": "{{count}} depo",
       "count_other": "{{count}} depo",
@@ -6553,6 +6510,15 @@
       "target": {
         "gitlabTodo": "GitLab yapılacak"
       }
+    },
+    "boards": {
+      "githubProjects": "GitHub Projects"
+    },
+    "connectSource": {
+      "gitlabHint": "Bilgisayarınıza glab kurun ve orada oturum açın."
+    },
+    "tabs": {
+      "forYou": "Sizin için"
     }
   },
   "terminal": {
@@ -6948,7 +6914,16 @@
       "agentCommandMissing": "Otomasyon ajanı başlamadı; bu ana makine komutunu çalıştıramadı ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} 6 saat içinde bir sonuç bildirmedi. Tekrar çalıştırmadan önce sohbeti açın.",
       "agentUnconfirmedAfterRestart": "{{agent}} Orca yeniden başlatıldıktan sonra bu çalıştırmayı doğrulayamadı. Tekrar çalıştırmadan önce çalışma alanını açın.",
-      "agentStoppedReporting": "{{agent}} bu çalıştırmanın sonucunu bildirmeyi durdurdu. Tekrar çalıştırmadan önce sohbeti açın."
+      "agentStoppedReporting": "{{agent}} bu çalıştırmanın sonucunu bildirmeyi durdurdu. Tekrar çalıştırmadan önce sohbeti açın.",
+      "blocked": {
+        "trustWorkspace": "Ajan bu klasöre güvendiğinizi onaylamanızı bekliyor.",
+        "update": "Ajan güncelleme sorusunu yanıtlamanızı bekliyor.",
+        "folder": "Ajan hangi klasörde çalışacağını soruyor.",
+        "model": "Ajan bir model seçmenizi istiyor.",
+        "approval": "Ajan bir işlemi onaylamanızı bekliyor.",
+        "signIn": "Ajan oturum açmanızı bekliyor.",
+        "prompt": "Ajan, yanıtınızı gerektiren bir soruda durdu."
+      }
     },
     "eventsWontFire": "Yalnızca zamanlamasına göre çalışır: {{connectors}} bağlayıcısı gerekiyor",
     "wontFire": "Çalışmayacak: {{connectors}} bağlayıcısı gerekiyor",
