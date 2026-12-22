@@ -11,6 +11,8 @@ import type {
 import { nativeSkillPathSemantics } from '../../../shared/skills/paths/skill-path-containment'
 import { buildSkillDeletePlan, type ResolvedSkillDeletePlan } from './skill-delete-plan'
 import {
+  readSkillDeleteJournalOrSetAsideUnparsable,
+  readSkillDeleteRecoveryJournal,
   recoverSkillDeleteTransaction,
   skillDeleteJournalPath,
   writeSkillDeleteJournal,
@@ -32,6 +34,7 @@ import {
 } from '../transaction-state/skill-install-lock'
 import { removeSkillInstallReceipt } from '../transaction-state/skill-install-provenance'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
+import { WslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-filesystem'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { recordSkillDeleteOperation } from '../observability/skill-operation-observability'
 
@@ -111,6 +114,9 @@ async function deleteOneSkill(
     return { id: entry.id, name: entry.name, status: 'busy', removedPaths: [] }
   }
   try {
+    if (!(await replayKeptSkillDeleteJournal(input, lockKeyPath))) {
+      return { id: entry.id, name: entry.name, status: 'failed', removedPaths: [] }
+    }
     return await runStagedDeletion(entry, resolved, input, lockKeyPath)
   } catch {
     await recoverSkillDeleteTransaction(input.stateDirectory, lockKeyPath, input.filesystem).catch(
@@ -120,6 +126,29 @@ async function deleteOneSkill(
   } finally {
     await releaseLock()
   }
+}
+
+/**
+ * Finishes a delete journal startup kept for a stopped distro (E9) before this delete reuses its
+ * slot, which would strand that delete's staged folders. False when it could not finish.
+ */
+async function replayKeptSkillDeleteJournal(
+  input: SkillDeleteServiceInput,
+  lockKeyPath: string
+): Promise<boolean> {
+  const kept = await readSkillDeleteJournalOrSetAsideUnparsable(input.stateDirectory, lockKeyPath)
+  if (!kept) {
+    return true
+  }
+  if ((kept.wslDistro ?? null) !== (input.wslDistro ?? null)) {
+    return false
+  }
+  // Replay on its own filesystem so the journal's roots never widen this delete's authorization.
+  const replayFilesystem = kept.wslDistro
+    ? new WslSkillInstallFilesystem(kept.wslDistro, kept.allowedRoots)
+    : input.filesystem
+  await recoverSkillDeleteTransaction(input.stateDirectory, lockKeyPath, replayFilesystem)
+  return !(await readSkillDeleteRecoveryJournal(input.stateDirectory, lockKeyPath))
 }
 
 async function runStagedDeletion(

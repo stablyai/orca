@@ -304,10 +304,12 @@ class PostgresTransaction implements CloudDatabase {
 }
 
 // One transaction on a caller's own connection, such as the one holding a session lock.
+// onDestroyRequired must close the connection: its transaction may still be open, and the next
+// COMMIT there would commit it.
 export async function runClientTransaction<T>(
   client: pg.ClientBase,
   operation: (transaction: CloudDatabase) => Promise<T>,
-  options?: { onDestroyRequired?: (error: Error) => void }
+  onDestroyRequired: (error: Error) => void
 ): Promise<T> {
   const afterCommit = new AfterCommitQueue()
   const transaction = new PostgresTransaction(client, afterCommit)
@@ -330,10 +332,10 @@ export async function runClientTransaction<T>(
       transaction.poisonedBy ??
       (shouldDestroyPostgresClient(error) ? toReleaseDestroyError(error) : undefined)
     if (poison) {
-      options?.onDestroyRequired?.(poison)
+      onDestroyRequired(poison)
     } else {
       await client.query('ROLLBACK').catch((rollbackError: unknown) => {
-        options?.onDestroyRequired?.(toReleaseDestroyError(rollbackError))
+        onDestroyRequired(toReleaseDestroyError(rollbackError))
       })
     }
     throw error
@@ -406,10 +408,8 @@ class PostgresDatabase implements CloudDatabase {
       const client = await this.pool.connect()
       let destroyError: Error | undefined
       try {
-        return await runClientTransaction(client, operation, {
-          onDestroyRequired: (destroyReason) => {
-            destroyError ??= destroyReason
-          }
+        return await runClientTransaction(client, operation, (destroyReason) => {
+          destroyError ??= destroyReason
         })
       } catch (error) {
         if (shouldDestroyPostgresClient(error)) {
@@ -516,10 +516,8 @@ async function applySchemaOnUntimedPool(
       await applyOwnedPostgresSchema({
         session: new PostgresTransaction(client),
         transaction: (operation) =>
-          runClientTransaction(client, operation, {
-            onDestroyRequired: (destroyReason) => {
-              destroyError ??= destroyReason
-            }
+          runClientTransaction(client, operation, (destroyReason) => {
+            destroyError ??= destroyReason
           }),
         service,
         schemaStatements,

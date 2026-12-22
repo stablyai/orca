@@ -208,7 +208,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           activeRuntimeEnvironmentId
         })
         writeStoredSettings(next, activeRuntimeEnvironmentId)
-        return next
+        return settingsForActiveVisibilityOwner(next)
       },
       updatePRBotAuthorOverride: (args) => updateRuntimePRBotAuthorOverride(args),
       listFonts: () => Promise.resolve([]),
@@ -228,6 +228,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           active: false
         }
       },
+      needsScreenOn: async () => false,
       onChanged: () => noopUnsubscribe
     }
   }

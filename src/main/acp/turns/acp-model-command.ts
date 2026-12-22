@@ -29,7 +29,7 @@ export class AcpModelCommandRefusedError extends Error {
 
 type AcpModelCommandSession = Pick<
   AcpStructuredSession,
-  'spec' | 'connection' | 'options' | 'turns'
+  'spec' | 'connection' | 'lane' | 'options' | 'turns'
 >
 
 async function applyAcpModelCommand(
@@ -51,6 +51,7 @@ async function applyAcpModelCommand(
   await boundAcpOptionWrite(options, { ...bound, key: 'model', value }, async () => {
     options.commandReply = ''
     try {
+      session.lane.translator.context.hidden.makeWay()
       const result = await session.connection.prompt([{ type: 'text', text: command.text(value) }])
       const reply = command.reply(options.commandReply)
       // Only a normally ended command that reports its model counts; anything else leaves it unapplied.

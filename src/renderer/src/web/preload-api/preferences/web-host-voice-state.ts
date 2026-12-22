@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { HOST_VOICE_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
 type HostVoiceEnabledMap = Record<string, boolean>
@@ -10,10 +11,11 @@ export function readHostVoiceEnabled(owner: string | null): boolean | undefined 
   return typeof map[owner] === 'boolean' ? map[owner] : undefined
 }
 
-export function writeHostVoiceEnabled(owner: string | null, enabled: boolean): void {
-  if (!owner) {
+export function recordHostVoice(owner: string | null, voice: GlobalSettings['voice']): void {
+  if (!owner || !voice) {
     return
   }
+  const enabled = voice.enabled === true
   const map = readJson<HostVoiceEnabledMap>(HOST_VOICE_STORAGE_KEY, {})
   if (map[owner] === enabled) {
     return

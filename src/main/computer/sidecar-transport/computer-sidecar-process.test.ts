@@ -10,6 +10,7 @@ vi.mock('@orca/process-host', () => ({ spawnProcess }))
 vi.mock('@orca/process-host/fork-process', () => ({ forkProcess }))
 vi.mock('node:fs/promises', () => ({ access: vi.fn(async () => undefined) }))
 vi.mock('../../../shared/runtime/desktop-bun-aot-runtime', () => ({
+  desktopAppResourcesPathEnv: () => ({}),
   resolveDesktopBunAotRuntimePath: () => '/runtime/orca-runtime'
 }))
 vi.mock('../../../shared/runtime/bun-compiled-executable', () => ({

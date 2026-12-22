@@ -1,6 +1,7 @@
 import { subscribeWebWorkspaceSleep } from '../workspaces/web-workspace-sleep-notices'
 import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-text-upload'
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
+import { createWebStatusBarCompat, webStatusBarHostKey } from './web-status-bar-compat'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
 import {
@@ -52,16 +53,22 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 export function createWebUiApi(options: CreateWebUiGlobalShortcutsOptions = {}): WebUiApi {
   const explorerRoots = createWebExplorerRootSync()
   const globalShortcuts = createWebUiGlobalShortcuts(options)
-  /** Captures the target host and strips browser-local or unsupported fields before sending a UI update. */
+  const statusBarCompat = createWebStatusBarCompat()
+  const activeHostKey = () => webStatusBarHostKey(requireActiveEnvironmentOrNull())
   const prepareHostUpdates = (updates: UIUpdates) => {
     const environmentId = requireActiveEnvironmentOrNull()?.id
     const hostUpdates = omitPairingLocalUiFields(updates)
     explorerRoots.prepare(environmentId, hostUpdates)
-    return { environmentId, hostUpdates }
+    return { environmentId, hostKey: activeHostKey(), hostUpdates }
   }
+  const sendHostUiSet = (hostKey: string | undefined, hostUpdates: UIUpdates) =>
+    statusBarCompat.send(hostKey, hostUpdates, {
+      sendRpc: (payload) => callRuntimeResult<{ ui?: PairedUiState }>('ui.set', payload, 15_000),
+      isStillActive: () => activeHostKey() === hostKey
+    })
   const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
-    const { environmentId, hostUpdates } = prepareHostUpdates(updates)
-    await callRuntimeResult('ui.set', hostUpdates, 15_000)
+    const { environmentId, hostKey, hostUpdates } = prepareHostUpdates(updates)
+    await sendHostUiSet(hostKey, hostUpdates)
     explorerRoots.acknowledge(environmentId, hostUpdates)
     if (
       updates.explorerDisplayRootByWorktree !== undefined &&
@@ -101,12 +108,14 @@ export function createWebUiApi(options: CreateWebUiGlobalShortcutsOptions = {}):
     get: async () => {
       try {
         const environmentId = requireActiveEnvironmentOrNull()?.id
+        const hostKey = activeHostKey()
         const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
-        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
+        if (hostKey !== activeHostKey()) {
           return readLocalWebUIState()
         }
+        statusBarCompat.observeHostRead(hostKey, result.ui)
         await explorerRoots.read(environmentId, result.ui)
-        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
+        if (hostKey !== activeHostKey()) {
           return readLocalWebUIState()
         }
         return persistHostState(result.ui)
@@ -118,9 +127,9 @@ export function createWebUiApi(options: CreateWebUiGlobalShortcutsOptions = {}):
     set: async (updates) => {
       persistLocalUpdates(updates)
       // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
-      const { environmentId, hostUpdates } = prepareHostUpdates(updates)
+      const { environmentId, hostKey, hostUpdates } = prepareHostUpdates(updates)
       try {
-        await callRuntimeResult('ui.set', hostUpdates, 15_000)
+        await sendHostUiSet(hostKey, hostUpdates)
         explorerRoots.acknowledge(environmentId, hostUpdates)
       } catch {
         // Why: unpaired/offline web clients still need local UI persistence.
@@ -207,7 +216,6 @@ export function createWebUiApi(options: CreateWebUiGlobalShortcutsOptions = {}):
       zoomLevel = level
     },
     isMaximized: () => Promise.resolve(false),
-    onOpenSettings: globalShortcuts.listeners.onOpenSettings,
     onOpenMobilePairing: () => noopUnsubscribe,
     consumePendingOpenMobilePairing: () => Promise.resolve(null),
     // Why: the web client has no native tray/menu bar, so it never queues an open-settings or quit request.
@@ -223,20 +231,6 @@ export function createWebUiApi(options: CreateWebUiGlobalShortcutsOptions = {}):
     onOpenCrashReport: () => noopUnsubscribe,
     // No desktop main process to push state changes; the web client re-reads via ui.get on interaction.
     onStateChanged: () => noopUnsubscribe,
-    onToggleLeftSidebar: globalShortcuts.listeners.onToggleLeftSidebar,
-    onToggleRightSidebar: globalShortcuts.listeners.onToggleRightSidebar,
-    onToggleWorktreePalette: globalShortcuts.listeners.onToggleWorktreePalette,
-    onToggleFloatingTerminal: globalShortcuts.listeners.onToggleFloatingTerminal,
-    onTerminalShortcutCaptured: globalShortcuts.listeners.onTerminalShortcutCaptured,
-    onToggleQuickOpen: globalShortcuts.listeners.onToggleQuickOpen,
-    onToggleQuickCommandsMenu: globalShortcuts.listeners.onToggleQuickCommandsMenu,
-    onOpenTasks: globalShortcuts.listeners.onOpenTasks,
-    onOpenNewWorkspace: globalShortcuts.listeners.onOpenNewWorkspace,
-    onOpenWorkspaceBoard: globalShortcuts.listeners.onOpenWorkspaceBoard,
-    onToggleAgentDashboard: globalShortcuts.listeners.onToggleAgentDashboard,
-    onJumpToWorktreeIndex: globalShortcuts.listeners.onJumpToWorktreeIndex,
-    onJumpToTabIndex: globalShortcuts.listeners.onJumpToTabIndex,
-    onWorktreeHistoryNavigate: globalShortcuts.listeners.onWorktreeHistoryNavigate,
     onHistorySwipe: () => noopUnsubscribe,
     setHistorySwipeAvailability: () => {},
     onRequestTabCreate: () => noopUnsubscribe,
@@ -260,12 +254,10 @@ export function createWebUiApi(options: CreateWebUiGlobalShortcutsOptions = {}):
     onHardReloadBrowserPage: () => noopUnsubscribe,
     onCloseActiveTab: () => noopUnsubscribe,
     onSelectFloatingIndex: () => noopUnsubscribe,
-    onSwitchRecentTab: globalShortcuts.listeners.onSwitchRecentTab,
     onCtrlTabKeyDown: () => noopUnsubscribe,
     onCtrlTabKeyUp: () => noopUnsubscribe,
     onToggleStatusBar: () => noopUnsubscribe,
     onMoveActiveTabToNewWindow: () => noopUnsubscribe,
-    onDictationKeyDown: globalShortcuts.listeners.onDictationKeyDown,
     onActivateWorktree: () => noopUnsubscribe,
     onCreateTerminal: () => noopUnsubscribe,
     onRequestTerminalCreate: () => noopUnsubscribe,
@@ -303,6 +295,7 @@ export function createWebUiApi(options: CreateWebUiGlobalShortcutsOptions = {}):
     notifySleepingMailAvailability: () => {},
     requestSleepingMailSnapshot: () => {},
     onTerminalZoom: () => noopUnsubscribe,
+    ...globalShortcuts.listeners,
     ...createWebUiNativeWindowApi(globalShortcuts.focusControls)
   }
 }

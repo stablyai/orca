@@ -35,6 +35,7 @@ import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-pro
 import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
 import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
+import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
@@ -78,6 +79,7 @@ export function useSettingsNavigationMetadata(
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
   const groupingSettings = getProjectGroupingSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
+  const skillsPageAvailable = settings?.skillsPageAvailable === true
   const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
   const typedChatPermissions = useChatSettingsOwnPermissions()
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
@@ -110,6 +112,11 @@ export function useSettingsNavigationMetadata(
       runtimeEnvironments: fieldValue
     })
   )
+  const showLocalNotifications = isLocalNotificationsPaneVisible({
+    isWebClient,
+    pickedHost,
+    defaultHost: runtimeTarget
+  })
   const showUpdateDelay = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], (state) =>
     isUpdateDelaySettingVisible(
       state.settings,
@@ -154,6 +161,7 @@ export function useSettingsNavigationMetadata(
               floatingWorkspaceInSettings,
               floatingWorkspaceShortcutsActive,
               workspaceBoardAvailable,
+              skillsPageAvailable,
               isDev: import.meta.env.DEV,
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
               isLinearConnected,
@@ -162,6 +170,7 @@ export function useSettingsNavigationMetadata(
               defaultWorktreeHostAvailable,
               promptCacheTimerEnabled,
               showZcodeCliSetup,
+              showLocalNotifications,
               showUpdateDelay,
               showRemoteServerUpdates,
               repos,
@@ -194,6 +203,7 @@ export function useSettingsNavigationMetadata(
       floatingWorkspaceInSettings,
       floatingWorkspaceShortcutsActive,
       workspaceBoardAvailable,
+      skillsPageAvailable,
       optInOnlyExperiments.agentDashboard,
       isLinearConnected,
       accountSelfDeleteAvailable,
@@ -201,6 +211,7 @@ export function useSettingsNavigationMetadata(
       defaultWorktreeHostAvailable,
       promptCacheTimerEnabled,
       showZcodeCliSetup,
+      showLocalNotifications,
       showUpdateDelay,
       showRemoteServerUpdates,
       repos,

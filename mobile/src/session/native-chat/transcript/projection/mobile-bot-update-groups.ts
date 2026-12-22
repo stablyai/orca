@@ -3,7 +3,6 @@ import { automationHookId } from '../../../../../../src/shared/automation-event-
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBotChatRowKind } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
-import { mergedRunFailures } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-event-plan'
 import { isAgentOwnItemStatusNote } from '../../../../../../src/shared/bots/bot-item-note'
 import { mailNoticeMessageIds } from '../../../../../../src/shared/bots/bot-request-card-view'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
@@ -90,12 +89,7 @@ export function mobileBotUpdateGroups(
           ids.map((id) => localDispatch.get(id)).find(Boolean)
         return !owner || attention.has(owner)
       })
-    if (
-      receipts?.has(row.id) ||
-      mergedRunFailures(row) ||
-      (dispatch && attention.has(dispatch)) ||
-      needsAttention
-    ) {
+    if (receipts?.has(row.id) || (dispatch && attention.has(dispatch)) || needsAttention) {
       flush()
       return
     }

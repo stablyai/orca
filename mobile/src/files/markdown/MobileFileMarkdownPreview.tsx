@@ -55,9 +55,10 @@ export function MobileFileMarkdownPreview({
         content={withFrontMatterAsCode(content)}
         textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
         onOpenFile={onOpenFile}
+        documentImages={worktreeId !== undefined}
         renderImage={
           worktreeId
-            ? (href, alt) => {
+            ? (href, alt, width, layout) => {
                 if (!/^https?:\/\//i.test(href)) {
                   const kind = classifyMobileArtifact(href.split(/[?#]/, 1)[0] ?? '')
                   if (kind !== 'image' && kind !== 'vector') {
@@ -73,6 +74,8 @@ export function MobileFileMarkdownPreview({
                     documentPath={relativePath}
                     href={href}
                     alt={alt}
+                    width={width}
+                    layout={layout}
                   />
                 )
               }

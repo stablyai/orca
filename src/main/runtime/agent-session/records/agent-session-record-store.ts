@@ -178,6 +178,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   listRecords = (): AgentSessionRecord[] => this.titles.all([...this.state.records.values()])
 
   /** Records whose lease may be held: what renewal and restart reconciliation visit. */
+  hasUnreconciledLease = (): boolean => this.transactions.leaseHolders.hasUnreconciled()
+
   listLeaseHolders = (): AgentSessionRecord[] => this.transactions.leaseHolders.list(this.state)
 
   /** Replaced runtimes captured at load; absent for sessions this runtime created. */

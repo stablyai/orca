@@ -51,6 +51,9 @@ export function readJournalSqlObserver(
     ),
     usageLimitCut,
     signedOutContinue: readJournalSqlSignedOutContinue(context, 0, latest, usageLimitCut),
+    ...(input.includeLatestRequestTurnId
+      ? { latestRequestTurnItemId: latest.kind === 'turn' ? latest.item.itemId : null }
+      : {}),
     work: readJournalSqlWorkState(context, work, input.authority)
   }
 }

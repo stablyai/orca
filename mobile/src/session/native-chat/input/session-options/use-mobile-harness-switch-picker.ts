@@ -195,9 +195,11 @@ export function buildTargetSwitchPatch(args: {
     options[descriptorId] = typeof value === 'boolean' ? String(value) : value
   }
   const activeId = options.model ?? host?.seed?.model ?? models.find((m) => m.isDefault)?.id
+  const keep = descriptorId === 'model' ? undefined : harnessSwitch
   const modelLabel =
-    (descriptorId === 'model' ? undefined : harnessSwitch.targetModelLabel) ??
-    (activeId ? listedModelDescribing(models, undefined, activeId)?.label : undefined)
+    keep?.pickedModelLabel ??
+    (activeId ? listedModelDescribing(models, undefined, activeId)?.label : undefined) ??
+    keep?.targetModelLabel
   return { agent: pending.agent, options, ...(modelLabel && { modelLabel }) }
 }
 
