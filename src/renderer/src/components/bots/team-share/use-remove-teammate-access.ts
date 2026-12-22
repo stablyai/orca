@@ -48,7 +48,7 @@ export function useRemoveTeammateAccess(
   const remove = useCallback(
     (person: RemovableTeammate, dontAskAgain = false): Promise<boolean> => {
       if (dontAskAgain) {
-        persistConfirmationSkipPreference({ skipRemoveAccessConfirm: true })
+        persistConfirmationSkipPreference('skipRemoveAccessConfirm')
       }
       return removeBotTeamShare(bot, person.shareId).then(
         () => true,
