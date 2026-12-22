@@ -1185,6 +1185,7 @@
     "orchestration.workerShow",
     "orchestration.workerStop",
     "orchestration.workerTranscript",
+    "orchestration.workerTransfer",
     "pairedServerAsks.decide",
     "pairedServerAsks.list",
     "pairedServerAsks.servers",
