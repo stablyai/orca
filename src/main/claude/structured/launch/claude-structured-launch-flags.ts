@@ -10,6 +10,7 @@ import type {
 import {
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
   CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS,
+  CLAUDE_EXCLUDE_DYNAMIC_SECTIONS,
   CLAUDE_MCP_CONFIG_FLAG,
   CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY,
   CLAUDE_PLUGIN_DIR_FLAG,
@@ -34,6 +35,8 @@ export type ClaudeLaunchFlags = {
   /** Managed settings refused these at an earlier start, so this one leaves them out. */
   refused: { envToDelete: string[]; mcpConfig: boolean }
   mcpServersDelivery: ClaudeMcpServersDelivery
+  /** Unproven support keeps the per-folder sections in the system prompt, as before. */
+  excludeDynamicSections: boolean
 }
 
 type ClaudeMcpServersDelivery = NonNullable<ClaudeAgentSdkOptions['mcpServersDelivery']>
@@ -128,17 +131,20 @@ export async function resolveClaudeLaunchFlags(
     )) === 'supported'
   const refused = async (flag: ClaudeCliFlag) =>
     (await check(flag, CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS, false)) === 'unsupported'
-  const [pluginDirsEnvRefused, mcpConfigRefused, mcpServersDelivery] = await Promise.all([
-    refused(CLAUDE_PLUGIN_DIRS_ENV),
-    refused(CLAUDE_MCP_CONFIG_FLAG),
-    claudeMcpServersDelivery(check)
-  ])
+  const [pluginDirsEnvRefused, mcpConfigRefused, mcpServersDelivery, excludesDynamic] =
+    await Promise.all([
+      refused(CLAUDE_PLUGIN_DIRS_ENV),
+      refused(CLAUDE_MCP_CONFIG_FLAG),
+      claudeMcpServersDelivery(check),
+      check(CLAUDE_EXCLUDE_DYNAMIC_SECTIONS, CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS, false)
+    ])
   return {
     refused: {
       envToDelete: pluginDirsEnvRefused ? [CLAUDE_PLUGIN_DIRS_ENV.option] : [],
       mcpConfig: mcpConfigRefused
     },
     mcpServersDelivery,
+    excludeDynamicSections: excludesDynamic === 'supported',
     promptSuggestions: suggests,
     thinkingDisplayArgs: thinks ? THINKING_DISPLAY_ARGS : {},
     visuals: visuals ? { visuals, pluginDir: loadsPlugins ? visuals.skill.pluginDir : null } : null

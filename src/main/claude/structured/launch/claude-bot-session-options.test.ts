@@ -6,7 +6,9 @@ import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
+import { createClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
+import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { resolveClaudeLaunchPartFixture } from './claude-structured-launch-part.test-fixture'
 
 const roots: string[] = []
@@ -16,6 +18,51 @@ afterEach(() => {
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+async function launchOptions(version: string | null, instructions: string | null = null) {
+  const cliFlags = createClaudeCliFlagSupport({
+    probe: async () => version,
+    keyOf: async () => '/usr/bin/claude\n1\n/repo',
+    budgetMs: 500,
+    now: () => 0
+  })
+  const flags = await resolveClaudeLaunchFlags({ cliFlags }, 'session-1', {
+    command: '/usr/bin/claude',
+    cwd: '/repo',
+    env: {}
+  })
+  const tools = await SessionMcpTools.for(
+    { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'fixture-token' }) },
+    { bot: null, agent: 'claude' },
+    {
+      host: {
+        folder: '/host',
+        servers: [{ name: 'docs', command: 'docs-mcp', args: [], env: { DOCS_TOKEN: 'fixture' } }]
+      }
+    }
+  )
+  return claudeBotSessionOptions({ instructions: async () => instructions }, [], tools, flags)
+}
+
+// Per-folder sections in the system prompt stop it caching across folders; before 2.1.268 the
+// SDK re-rendered the first message they move to on every request.
+it.each([
+  ['2.1.346', null, { type: 'preset', preset: 'claude_code', excludeDynamicSections: true }],
+  [
+    '2.1.268',
+    'Bot rules.',
+    { type: 'preset', preset: 'claude_code', append: 'Bot rules.', excludeDynamicSections: true }
+  ],
+  ['2.1.267', null, undefined],
+  ['2.1.267', 'Bot rules.', { type: 'preset', preset: 'claude_code', append: 'Bot rules.' }],
+  [null, null, undefined],
+  [null, 'Bot rules.', { type: 'preset', preset: 'claude_code', append: 'Bot rules.' }]
+] as const)(
+  'moves dynamic prompt sections only on a proven Claude %s (instructions: %s)',
+  async (version, instructions, systemPrompt) => {
+    expect((await launchOptions(version, instructions)).systemPrompt).toEqual(systemPrompt)
+  }
+)
 
 it('keeps look-around runs ephemeral in Claude without stripping tools and still resumes legacy transcripts', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-look-around-'))
