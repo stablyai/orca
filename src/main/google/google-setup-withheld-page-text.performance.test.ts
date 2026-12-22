@@ -1,7 +1,8 @@
-// Perf contract for STA-32222 and STA-32814 (#76711): remote agent-browser replies with page
-// content and no fresh URL must never block the event loop with readFileSync on cold hosts, must
-// not list or rescan saved inactive Google setup runs when no run is active, and must only inspect
-// active runs (O(active), not O(saved)) while a run is active.
+// Perf contract for STA-32222, STA-32814 (#76711), and STA-32812 (#77814): remote agent-browser
+// replies with page content and no fresh URL must never block the event loop with readFileSync on
+// cold hosts, must not list or rescan saved inactive Google setup runs when no run is active, must
+// only inspect active runs (O(active), not O(saved)) while a run is active, and must throttle
+// retries on persistently unreadable setup files to O(1) reads per cooldown window before recovering.
 import fs, { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -284,6 +285,92 @@ describe('STA-32814: cold host first remote browser action avoids synchronous se
         expect(second).toBe(fx)
         expect(syncSpy, `scenario=${scenario} after warmup`).toHaveBeenCalledTimes(0)
         expect(io.delta(beforeSecond), `scenario=${scenario} after warmup`).toEqual({
+          fs: 0,
+          rpc: 0,
+          sql: 0
+        })
+      } finally {
+        stop()
+      }
+    }
+  })
+})
+
+describe('STA-32812: unreadable setup file retries are throttled and recover after cooldown', () => {
+  it('bounds failed reads to 1 across N and 10N actions under persistent EISDIR and recovers after cooldown', async () => {
+    const fx = { ok: true, effects: { settled: true, page: 'clicked button' } }
+    const stripped = { ok: true, effects: { settled: true } }
+    const io = countIo()
+    cleanups.push(() => io.restore())
+    const syncSpy = vi.spyOn(fs, 'readFileSync')
+    cleanups.push(() => syncSpy.mockRestore())
+    let fakeNow = 100_000
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => fakeNow)
+    cleanups.push(() => nowSpy.mockRestore())
+
+    for (const actionCount of [10, 100]) {
+      const env = makeTempEnv()
+      mkdirSync(env.runsFile)
+      const {
+        markImmutableBotSnapshot,
+        installGoogleSetupHostWatch,
+        stripWithheldActionEffectsPage
+      } = await freshModules()
+
+      const stop = installGoogleSetupHostWatch(
+        fakeRuntime(() => markImmutableBotSnapshot([])),
+        {
+          getWorktreeIdForTab: () => undefined,
+          engineDownloadsDir: () => env.downloads
+        }
+      )
+      try {
+        syncSpy.mockClear()
+        const beforeBurst = io.read()
+        for (let i = 0; i < actionCount; i++) {
+          fakeNow += 20
+          expect(
+            await stripWithheldActionEffectsPage(fx, {
+              browserPageId: 'page-0',
+              workspaceId: 'wt-1'
+            }),
+            `actions=${actionCount}`
+          ).toEqual(stripped)
+        }
+        await io.settled()
+        expect(syncSpy, `actions=${actionCount}`).toHaveBeenCalledTimes(0)
+        expect(io.delta(beforeBurst), `actions=${actionCount}`).toEqual({ fs: 1, rpc: 0, sql: 0 })
+
+        // Clear the unreadable blocker and advance past the 5 s retry cooldown: recovers with 1 read.
+        rmSync(env.runsFile, { recursive: true, force: true })
+        fakeNow += 5_000
+        const beforeRecover = io.read()
+        expect(
+          await stripWithheldActionEffectsPage(fx, {
+            browserPageId: 'page-0',
+            workspaceId: 'wt-1'
+          }),
+          `actions=${actionCount} recover`
+        ).toBe(fx)
+        await io.settled()
+        expect(syncSpy, `actions=${actionCount} recover`).toHaveBeenCalledTimes(0)
+        expect(io.delta(beforeRecover), `actions=${actionCount} recover`).toEqual({
+          fs: 1,
+          rpc: 0,
+          sql: 0
+        })
+
+        // Steady state after recovery does 0 filesystem reads.
+        const beforeSteady = io.read()
+        expect(
+          await stripWithheldActionEffectsPage(fx, {
+            browserPageId: 'page-0',
+            workspaceId: 'wt-1'
+          }),
+          `actions=${actionCount} steady`
+        ).toBe(fx)
+        await io.settled()
+        expect(io.delta(beforeSteady), `actions=${actionCount} steady`).toEqual({
           fs: 0,
           rpc: 0,
           sql: 0
