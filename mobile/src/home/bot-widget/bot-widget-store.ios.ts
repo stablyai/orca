@@ -82,6 +82,8 @@ export function forgetBotWidgetHost(pairedHostId: string): void {
   enqueue(async () => {
     const previous = await readHeld()
     const kept = keepBotWidgetHosts(previous, (id) => id !== pairedHostId)
+    // Until this write lands, the next sync must write too, even if Home shows nothing new.
+    writtenFor = null
     if (kept.bots.length !== previous.bots.length) {
       write(kept)
     }

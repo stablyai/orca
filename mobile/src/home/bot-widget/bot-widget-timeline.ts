@@ -111,14 +111,15 @@ function widgetProps({ snapshot, now, intlLocale, t }: TimelineInput): BotWidget
 }
 
 /** An entry now and at each moment its words would turn wrong with the app closed: a state goes
- *  stale, "9:14 AM" stops being today's, and "Fri 9:14 AM" stops being this week's. */
+ *  stale, "9:14 AM" stops being today's, "Fri 9:14 AM" this week's, and "Dec 22" this year's. */
 export function buildBotWidgetTimeline(
   input: TimelineInput
 ): { date: Date; props: BotWidgetProps }[] {
   const changes = input.snapshot.bots.flatMap(({ seenAt }) => [
     seenAt + BOT_WIDGET_STALE_AFTER_MS + 1,
     midnightAfter(seenAt, 1),
-    midnightAfter(seenAt, 7)
+    midnightAfter(seenAt, 7),
+    new Date(new Date(seenAt).getFullYear() + 1, 0, 1).getTime()
   ])
   const times = new Set([input.now, ...changes.filter((time) => time > input.now)])
   return [...times]

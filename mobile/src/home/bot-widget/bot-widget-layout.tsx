@@ -81,9 +81,8 @@ function BotWidgetLayout(
 
   // One time for the rows: the oldest answer among them, leaving out computers already shown offline.
   const answered = shown.filter((bot) => !bot.offline && bot.seenAt > 0)
-  const oldest = (answered.length > 0 ? answered : shown).reduce((a, b) =>
-    b.seenAt < a.seenAt ? b : a
-  )
+  const known = answered.length > 0 ? answered : shown.filter((bot) => bot.seenAt > 0)
+  const oldest = known.reduce((a, b) => (b.seenAt < a.seenAt ? b : a), known[0])
   return (
     <VStack alignment="leading" spacing={6} modifiers={[background, fill]}>
       {shown.map((bot) => (
@@ -96,7 +95,7 @@ function BotWidgetLayout(
         </Link>
       ))}
       <Spacer minLength={0} />
-      {text(oldest.updated, palette.secondary, 'caption2')}
+      {text(oldest?.updated ?? '', palette.secondary, 'caption2')}
     </VStack>
   )
 }

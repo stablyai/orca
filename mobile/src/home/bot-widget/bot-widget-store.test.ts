@@ -25,6 +25,7 @@ const bot = (host: string): BotWidgetSnapshot['bots'][number] => ({
   key: host,
   botId: host,
   pairedHostId: host,
+  computerKey: host,
   name: host,
   pick: host,
   state: 'working',

@@ -11,6 +11,8 @@ const botWidgetBotSchema = z.object({
   key: z.string(),
   botId: z.string(),
   pairedHostId: z.string(),
+  /** The computer the bot runs on: the paired one, or a server reached through it. */
+  computerKey: z.string(),
   name: z.string(),
   /** What Edit Widget stores and shows for this bot, so it stays the same when the bot is renamed. */
   pick: z.string(),
@@ -39,6 +41,7 @@ export type BotWidgetSource = {
 /** When a computer last confirmed its bots' states, or null while an answer they need is missing. */
 function provenAt(info: HostWorktreeInfo | undefined, listReadAt: number): number | null {
   // Without its agents a live bot reads as idle, so an unread or failed agent list proves nothing.
+  // The later of the two: while connected, the bot list is re-read when the computer says it changed.
   return info?.agents && !info.catalogUnavailable
     ? Math.max(listReadAt, info.countsProvenAt ?? 0)
     : null
@@ -75,8 +78,15 @@ export function buildBotWidgetSnapshot(
 ): BotWidgetSnapshot {
   const before = new Map(previous.bots.map((bot) => [bot.key, bot]))
   const live = new Map(
-    computers.flatMap((entry) => (entry.mode === 'live' ? [[entry.key, entry.readAt]] : []))
+    computers.flatMap((entry) =>
+      // A failed read with nothing kept is "live" too, but it answered nothing.
+      entry.mode === 'live' &&
+      (entry.answer.kind === 'bots' || entry.answer.kind === 'no-capability')
+        ? [[entry.key, entry.readAt]]
+        : []
+    )
   )
+  const listed = new Set(computers.map((entry) => entry.key))
   const next = new Map<string, BotWidgetBot>()
   const used = new Set([BOT_WIDGET_AUTOMATIC, ...previous.bots.map((bot) => bot.pick)])
   for (const row of rows) {
@@ -98,6 +108,7 @@ export function buildBotWidgetSnapshot(
       key: row.key,
       botId: row.bot.id,
       pairedHostId: row.pairedHostId,
+      computerKey: row.computerKey,
       name: row.title,
       pick,
       offline: row.offline === true,
@@ -116,8 +127,12 @@ export function buildBotWidgetSnapshot(
     })
   }
   for (const bot of previous.bots) {
-    // A computer that answered without this bot no longer has it; one still connecting may.
-    if (!next.has(bot.key) && !live.has(hostBotsKey(bot.pairedHostId))) {
+    // A computer that answered without this bot no longer has it; one still connecting may. A server
+    // its paired computer no longer lists will never answer.
+    const gone =
+      live.has(bot.computerKey) ||
+      (live.has(hostBotsKey(bot.pairedHostId)) && !listed.has(bot.computerKey))
+    if (!next.has(bot.key) && !gone) {
       next.set(bot.key, bot)
     }
   }

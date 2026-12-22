@@ -62,17 +62,20 @@ function row(id: string, facts: RowFacts = {}): HomeBotRow {
 
 function source(
   rows: HomeBotRow[],
-  hosts: Record<string, { mode: 'live' | 'pending' | 'offline'; readAt?: number; agents?: false }>
+  hosts: Record<
+    string,
+    { mode: 'live' | 'pending' | 'offline'; readAt?: number; agents?: false; failed?: true }
+  >
 ): BotWidgetSource {
   return {
     bots: {
       rows,
-      computers: Object.entries(hosts).map(([id, { mode, readAt = NOON }]) => ({
-        key: `${id}\nlocal`,
+      computers: Object.entries(hosts).map(([id, { mode, readAt = NOON, failed }]) => ({
+        key: id.includes('\n') ? id : `${id}\nlocal`,
         pairedHostId: id,
         executionHost: 'local',
         readAt,
-        answer: { kind: 'unreadable' },
+        answer: { kind: failed ? 'unreadable' : 'no-capability' },
         mode
       }))
     },
@@ -152,6 +155,18 @@ describe('bot widget snapshot', () => {
     expect(states(build(source([row('b')], { mac: { mode: 'live' } }), before))).toEqual([
       ['b', 'idle', false, NOON]
     ])
+    const failed = source([], { mac: { mode: 'live', failed: true } })
+    expect(states(build(failed, before))).toEqual(states(before))
+  })
+
+  it("goes by the bot's own server, not the computer that reaches it", () => {
+    const server = 'mac\nserver'
+    const relayed = { ...row('a'), computerKey: server }
+    const before = build(source([relayed], { mac: { mode: 'live' }, [server]: { mode: 'live' } }))
+    const after = (hosts: Parameters<typeof source>[1]) => build(source([], hosts), before).bots
+    expect(after({ mac: { mode: 'live' }, [server]: { mode: 'pending' } })).toHaveLength(1)
+    expect(after({ mac: { mode: 'pending' }, [server]: { mode: 'live' } })).toHaveLength(0)
+    expect(after({ mac: { mode: 'live' } })).toHaveLength(0)
   })
 
   it('gives each bot its own pick and keeps it through a rename', () => {
@@ -208,7 +223,8 @@ describe('bot widget timeline', () => {
       [NOON, 'Working'],
       [NOON + 15 * MINUTE + 1, 'Was working'],
       [new Date(2026, 11, 23).getTime(), 'Was working'],
-      [new Date(2026, 11, 29).getTime(), 'Was working']
+      [new Date(2026, 11, 29).getTime(), 'Was working'],
+      [new Date(2027, 0, 1).getTime(), 'Was working']
     ])
   })
 })
