@@ -1,4 +1,5 @@
 import * as limit from '../recovery/terminal-usage-limit.test-fixture'
+import { restartCases } from '../recovery/terminal-usage-limit-restart-cases.test-fixture'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import type { OwnedMobileTerminalCreateOptions } from '../launch/mobile-terminal-create'
@@ -28,7 +29,7 @@ vi.mock('electron', () => ({
   webContents: { fromId: vi.fn(() => null) }
 }))
 
-const { expectRestartDatabase, observeTerminalLimit, NOW, restartCases, restartMover } = limit
+const { expectRestartDatabase, observeTerminalLimit, NOW, restartMover } = limit
 const SESSION_ID = 'claude-session-1'
 
 function seedReadyWorker(
