@@ -29,7 +29,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     hostedRepos,
     linearTeams,
     loadTasks,
-    provider,
+    createSource,
     repoListReload,
     setActionItem,
     setCreateBody,
@@ -52,15 +52,15 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     setCreatingTask(true)
     setError('')
     try {
-      if (provider === 'github' || provider === 'gitlab') {
+      if (createSource === 'github' || createSource === 'gitlab') {
         const repo = hostedRepos.find((entry) => entry.id === createRepoId) ?? hostedRepos[0]
         if (!repo) {
           throw new Error(
-            `Add a Git repository before creating a ${provider === 'github' ? 'GitHub' : 'GitLab'} issue.`
+            `Add a Git repository before creating a ${createSource === 'github' ? 'GitHub' : 'GitLab'} issue.`
           )
         }
         const created =
-          provider === 'github'
+          createSource === 'github'
             ? githubIssueCreate.interpret(
                 await githubIssueCreate.request(client, {
                   repo: `id:${repo.id}`,
@@ -81,13 +81,13 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
               translate(
                 'tasks.listErrors.createProviderIssueFailed',
                 'Failed to create {{provider}} issue',
-                { provider: provider === 'github' ? 'GitHub' : 'GitLab' }
+                { provider: createSource === 'github' ? 'GitHub' : 'GitLab' }
               )
           )
         }
         if (typeof created.number === 'number') {
           const createdAt = new Date().toISOString()
-          if (provider === 'github') {
+          if (createSource === 'github') {
             setActionItem(
               createGitHubTask(repo, {
                 id: `issue:${created.number}`,
@@ -177,7 +177,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     hostedRepos,
     linearTeams,
     loadTasks,
-    provider,
+    createSource,
     taskStateHydrated,
     tasksSupported,
     colors
