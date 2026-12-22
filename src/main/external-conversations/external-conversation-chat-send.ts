@@ -32,7 +32,7 @@ export async function deliverToChat(
   // returns takes that back when the writer then refused the attempt.
   delivery: ConnectorMessage & {
     signal: AbortSignal
-    admitted?: () => (() => void) | void
+    admitted?: (operationId: string) => (() => void) | void
     deliveryId?: string
     images?: readonly string[]
     resolveSwitch?: BotThreadSwitch['resolve']
@@ -48,10 +48,10 @@ export async function deliverToChat(
   let admitted = false
   // What takes back an admission the writer then refused.
   const taken: { back?: (() => void) | void } = {}
-  const admit = () => {
+  const admit = (operationId: string) => {
     if (!admitted) {
       admitted = true
-      taken.back = delivery.admitted?.()
+      taken.back = delivery.admitted?.(operationId)
     }
   }
   try {
@@ -114,7 +114,7 @@ async function sendConnectorTurn(
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
   carried: CarriedMessages,
-  admit: () => void
+  admit: (operationId: string) => void
 ) {
   const { asker, note, signal } = delivery
   const { text, quoted } = asker
@@ -130,6 +130,7 @@ async function sendConnectorTurn(
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
   const record = delivery.resolveSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
   const targetSelection = record ? (delivery.resolveSwitch?.(record) ?? undefined) : undefined
+  const operationId = createStructuredAgentSessionOperationId(randomUUID)
   return sendAgentTurn({
     kind: 'structured-session',
     host: chat,
@@ -178,7 +179,7 @@ async function sendConnectorTurn(
           : {}),
         ...(delivery.memorySource ? { memorySource: delivery.memorySource } : {})
       },
-      operationId: createStructuredAgentSessionOperationId(randomUUID),
+      operationId,
       expectedRuntimeFence: fence,
       delivery: 'now',
       ...(targetSelection ? { targetSelection } : {}),
@@ -188,7 +189,7 @@ async function sendConnectorTurn(
         if (signal.aborted) {
           throw new Error(refusalOf(signal))
         }
-        admit()
+        admit(operationId)
       }
     }
   })

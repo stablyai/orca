@@ -108,6 +108,7 @@ export type ChatNews =
   | {
       kind: 'turn-ended'
       sessionId: string
+      owedMessageIds?: ReadonlySet<string>
       outcome: AgentJournalTurnOutcome
       /** Read in full from the journal, only for linked chats; the status row keeps a short preview. */
       readTurn: () => Promise<EndedChatTurn>
@@ -130,8 +131,9 @@ export function watchChatNews(
       id,
       includePrompts: true,
       includeHeld,
+      includeQueuedEnds: includeHeld,
       onClosed: (sessionId) => listener({ kind: 'closed', sessionId }),
-      emit: (event) => {
+      emit: (event, owedMessageIds, queueAdvanced) => {
         if (event.type === 'prompt') {
           listener({
             kind: 'prompt',
@@ -139,20 +141,19 @@ export function watchChatNews(
             promptId: event.prompt.promptId
           })
         } else if (event.type === 'completion') {
-          const { sessionId, outcome, completedAt } = event.completion
+          const { sessionId, outcome, completedAt, turnId, journalCursor } = event.completion
+          const read = () => endedTurn(chat, sessionId, turnId, journalCursor, !!owedMessageIds)
           listener({
             kind: 'turn-ended',
             sessionId,
             outcome,
-            readTurn: () =>
-              endedTurn(chat, sessionId, event.completion.turnId, event.completion.journalCursor),
-            readAttribution: () =>
-              endedTurnAttribution(
-                chat,
-                sessionId,
-                event.completion.turnId,
-                event.completion.journalCursor
-              ),
+            ...(owedMessageIds ? { owedMessageIds } : {}),
+            readTurn: async () => {
+              const turn = await read()
+              // Retry a missing early read at settlement, before any post or outbox handoff.
+              return !turn.turnItemId && owedMessageIds && (await queueAdvanced) ? read() : turn
+            },
+            readAttribution: () => endedTurnAttribution(chat, sessionId, turnId, journalCursor),
             at: completedAt
           })
         }

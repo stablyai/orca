@@ -260,7 +260,7 @@ export function turnFailure(
 }
 
 /** Whether the turn's journal stamps prove it answered this conversation (for its owner only). */
-function stampsName(
+export function stampsName(
   turn: EndedChatTurn,
   link: ExternalConversationLink,
   ownerOnly = false

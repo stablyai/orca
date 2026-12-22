@@ -107,6 +107,7 @@ function journalTurnOpening({
 /** Tracks asynchronously settling turn ends per pane; each release is idempotent and scoped to its reset epoch. */
 export class TurnEndSettler {
   private counts = new Map<string, number>()
+  private readonly queued = new Map<string, Promise<unknown>>()
 
   has(paneKey: string): boolean {
     return this.counts.has(paneKey)
@@ -114,8 +115,9 @@ export class TurnEndSettler {
 
   begin(
     paneKey: string,
-    onDone: () => void
-  ): { finish: () => void; track: (work: Promise<unknown>) => void } {
+    onDone: () => void,
+    sendOwed = false
+  ): { finish: () => void; track: (start: () => Promise<unknown>) => void } {
     const counts = this.counts
     counts.set(paneKey, (counts.get(paneKey) ?? 0) + 1)
     let done = false
@@ -134,15 +136,29 @@ export class TurnEndSettler {
     }
     return {
       finish,
-      track: (work) => {
-        void work
+      track: (start) => {
+        // A retry of the earlier turn's journal read must not let the queued reply pass it.
+        const prior = this.queued.get(paneKey)
+        const work = prior
+          ? prior.then(() => (counts === this.counts ? start() : undefined))
+          : start()
+        const settled: Promise<unknown> = work
           .catch((error: unknown) => console.warn('[connector] settling turn end failed', error))
-          .finally(finish)
+          .finally(() => {
+            if (this.queued.get(paneKey) === settled) {
+              this.queued.delete(paneKey)
+            }
+            finish()
+          })
+        if (sendOwed || prior) {
+          this.queued.set(paneKey, settled)
+        }
       }
     }
   }
 
   clear(): void {
     this.counts = new Map()
+    this.queued.clear()
   }
 }

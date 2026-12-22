@@ -1,3 +1,4 @@
+import type { ChatDeliveries } from './external-conversation-chat-delivery'
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import type { SlackMirrorTurn } from './slack-mirror'
 import { setPromptPublication } from './external-conversation-prompt-publication'
@@ -6,10 +7,7 @@ import type { AgentPaneChange } from '../agent-hooks/observations/agent-transiti
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type {
-  ConnectorActsFor,
-  ConnectorTurnOrigin
-} from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorActsFor } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { liveLinkAgent, type ChatNews } from './external-conversation-chat'
@@ -58,7 +56,7 @@ export type ConversationEventsDeps = {
   onChatNews: (listener: (news: ChatNews) => void) => () => void
   onWatchDisposed?: () => void
   /** Read once per ended chat turn. */
-  chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
+  chatTurnOrigin: ChatDeliveries['origin']
   /** Whether a delivery was sent to the chat (or its running turn claims some) and it hasn't ended. */
   chatTurnDelivered: (sessionId: string) => boolean
   /** The delivery a chat turn that began at `turnAt` answers; taken once. */

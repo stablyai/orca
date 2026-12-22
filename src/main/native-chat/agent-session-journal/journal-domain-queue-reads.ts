@@ -20,6 +20,17 @@ import {
 
 type Target = { sessionId: string; epoch: string }
 
+export function readJournalDomainWaitingMessageIds(
+  db: Database.Database,
+  target: Target
+): string[] {
+  return db
+    .prepare(`SELECT message_id FROM journal_queue_cards INDEXED BY journal_queue_order
+      WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='waiting'`)
+    .all(target.sessionId, target.epoch)
+    .map((row) => String(row.message_id))
+}
+
 export function readJournalDomainLiveQueueRows(db: Database.Database, target: Target) {
   return db
     .prepare(`${SELECT_JOURNAL_DOMAIN_QUEUE_ROW} WHERE session_id=? AND epoch=?

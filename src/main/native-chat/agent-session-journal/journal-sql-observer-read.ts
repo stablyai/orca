@@ -1,3 +1,5 @@
+import { readJournalDomainWaitingMessageIds } from './journal-domain-queue-reads'
+import { readJournalDomainSubmissionAttempt } from './journal-domain-submission-records'
 import { readJournalSqlCurrentWork, readJournalSqlWorkState } from './journal-sql-work-read'
 import { withStructuredAgentSessionDiedTurnVerdict } from '../agent-session-wire/observations/structured-agent-session-work-policy'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
@@ -16,7 +18,7 @@ export function readJournalSqlObserver(
 ): JournalObserverResult {
   const { authority } = input
   const work = readJournalSqlCurrentWork(context, authority)
-  const state = withStructuredAgentSessionDiedTurnVerdict(
+  const state: JournalObserverResult['state'] = withStructuredAgentSessionDiedTurnVerdict(
     readJournalSqlStatusState(
       context,
       authority.record?.currentFence,
@@ -25,6 +27,28 @@ export function readJournalSqlObserver(
     ),
     work.diedTurn()
   )
+  // Keep the draft ID for both handed-off messages and those still waiting behind them.
+  const request = state.latestRequest
+  if (
+    state.owesWork &&
+    !work.activeTurn() &&
+    state.summary.status === 'working' &&
+    request?.kind === 'turn' &&
+    request.outcome === 'success'
+  ) {
+    state.owedMessageIds = context
+      .statusInputs()
+      .filter(work.scope.owesSend)
+      .flatMap(({ queuedMessageId, clientMessageId }) => {
+        if (queuedMessageId !== `queue-batch:${clientMessageId}`) {
+          return queuedMessageId ?? clientMessageId
+        }
+        const { scope } = context
+        const batch = readJournalDomainSubmissionAttempt(scope.db, scope, clientMessageId, false)
+        return [queuedMessageId, ...(batch?.admission.batchMessageIds ?? [])]
+      })
+      .concat(readJournalDomainWaitingMessageIds(context.scope.db, context.scope))
+  }
   // A dead generation starts no next turn, so its active goal cannot hold completion.
   const goalContinues =
     work.liveFence !== null &&

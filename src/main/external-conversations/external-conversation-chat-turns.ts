@@ -127,11 +127,7 @@ export class ChatTurns {
     return at
   }
 
-  private tell(
-    paneKey: string,
-    linked: { link: ExternalConversationLink; workspace: { worktreeId: string } },
-    at: number
-  ): boolean {
+  private tell(paneKey: string, linked: LinkedConversation, at: number): boolean {
     if (!this.owns(linked.link)) {
       return false
     }
@@ -255,7 +251,6 @@ export class ChatTurns {
       return
     }
     const at = conversationPane(linked.link, linked.workspace.worktreeId)
-    const shared = linked.link.bot?.kind === 'bot-chat'
     if (news.kind === 'prompt') {
       const prompt = this.shownPrompt(linked, true)
       if (prompt) {
@@ -264,18 +259,21 @@ export class ChatTurns {
       return
     }
     // Read with the end's turn id in one tick so both name one turn; its message is read later.
-    const origin = this.deps.chatTurnOrigin(news.sessionId, this.turnOf(paneKey))
+    const { sessionId, owedMessageIds } = news
+    const turnId = this.turnOf(paneKey)
+    const origin = this.deps.chatTurnOrigin(sessionId, turnId, owedMessageIds)
     const ended = {
       kind: 'turn-ended' as const,
       ...at,
-      turnId: this.turnOf(paneKey),
+      turnId,
       stopReason: news.outcome,
       at: news.at
     }
     const live = () => generation === this.generation
     const settle = this.settling.begin(
       paneKey,
-      () => live() && this.notifySettled(linked.link, this.deps.linkedFor(paneKey)?.link)
+      () => live() && this.notifySettled(linked.link, this.deps.linkedFor(paneKey)?.link),
+      !!owedMessageIds
     )
     try {
       this.startedAt.delete(paneKey)
@@ -298,20 +296,20 @@ export class ChatTurns {
       }
       // A synced Orca-typed turn the thread didn't hear posts its reply too.
       if (mirrored && !heard) {
-        return settle.track(endMirroredTurn(end, mirrored, linked.link))
+        return settle.track(() => endMirroredTurn(end, mirrored, linked.link))
       }
       // Someone in the thread spoke during it: the thread mirrors the chat, so it gets the answer
       // whatever opened the turn.
       if (adopted && !heard) {
         end.leave.settle()
-        return settle.track(endAdoptedTurn(end, this.deps.promptsAudience))
+        return settle.track(() => endAdoptedTurn(end, this.deps.promptsAudience))
       }
       // A turn begun in Orca never reached the conversation, so its end doesn't either.
-      if (shared && !heard && !persistedAdopted) {
+      if (linked.link.bot?.kind === 'bot-chat' && !heard && !persistedAdopted) {
         end.leave.settle()
         return settle.finish()
       }
-      settle.track(
+      settle.track(() =>
         settleReadTurnEnd({
           end,
           linked,

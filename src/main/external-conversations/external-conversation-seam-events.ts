@@ -37,7 +37,7 @@ export function createSeamEvents(
           : undefined
       )
     },
-    chatTurnOrigin: (id, at) => chatDeliveries.origin(id, at),
+    chatTurnOrigin: (id, at, owed) => chatDeliveries.origin(id, at, owed),
     ...(deps.actsForOf ? { actsForOf: deps.actsForOf } : {}),
     chatTurnDelivered: facts.delivered,
     runningTurnReported: facts.reported,

@@ -24,6 +24,8 @@ import type {
   JournalWorkReadResult
 } from './journal-work-read'
 import { journalInputAttemptEndedFromFacts } from './input-order/journal-input-attempt-ended'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { journalCanonicalItemId } from './journal-sql-item-reads'
 import { readJournalSqlInput } from './journal-sql-input-reads'
 
 /** The same finished work state serves observers and action readers. */
@@ -64,6 +66,7 @@ export function readJournalSqlWorkState(
       ])
     )
   }
+  const activeTurn = work.activeTurn()
   return {
     promptStandings,
     commandAdmission: {
@@ -77,8 +80,8 @@ export function readJournalSqlWorkState(
     owesAnySend: work.owesAnySend(),
     owedEnteredSubmissions: owedPhaseSubmissions(context, work, 'entered-submissions'),
     owedSendingSubmissions: owedPhaseSubmissions(context, work, 'sending-submissions'),
-    activeTurn: work.activeTurn(),
-    activeTurnOpener: work.activeTurn() ? newestTurnOpener(context) : null,
+    activeTurn,
+    activeTurnOpener: activeTurn ? activeTurnOpener(context, activeTurn.item) : null,
     latestTurn: work.publishedLatestTurn(
       latestStructuredAgentSessionTurn(boundary ? [boundary] : [])
     ),
@@ -232,8 +235,23 @@ function journalOpeningSend(
   })
 }
 
-/** The newest person's or mail's message that opened a turn, never one sent into a running turn. */
-function newestTurnOpener(context: JournalSqlStatusContext): AgentJournalRenderItem | null {
+function activeTurnOpener(
+  context: JournalSqlStatusContext,
+  turn: AgentJournalRenderItem
+): AgentJournalRenderItem | null {
+  // A send aimed at the previous turn can open this one while still filed under the previous turn.
+  const id = readAgentJournalTurn(turn.body)?.userItemId
+  if (id) {
+    const { db, prefix } = context.scope
+    const opener = context.displayed(journalCanonicalItemId(db, prefix)(id))
+    if (
+      opener?.body.kind === 'message' &&
+      opener.body.role === 'user' &&
+      isRootAgentJournalItem(opener)
+    ) {
+      return opener
+    }
+  }
   for (const { item } of context.select({ kind: 'users', floor: 0 })) {
     if (isRootAgentJournalItem(item) && item.turnScope?.kind !== 'turn') {
       return context.displayed(item.itemId) ?? item
