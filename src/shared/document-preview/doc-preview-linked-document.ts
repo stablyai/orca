@@ -1,4 +1,4 @@
-import { realpath } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { isPathInsideOrEqual } from '../file-access/cross-platform-path'
 
@@ -49,18 +49,19 @@ export async function resolveLinkedDocPreviewTarget(
   if (links.length === 0) {
     return null
   }
-  const [boundary, entry, entryFolder, target, sources, registeredEntries] = await Promise.all([
-    realpath(boundaryPath),
-    realpath(entryPath),
-    realpath(dirname(entryPath)),
-    realpath(targetPath),
-    Promise.all(links.map(({ sourcePath }) => canonicalOrNull(sourcePath))),
-    Promise.all(
-      links.map(({ linkPath, sourcePath }) =>
-        canonicalOrNull(resolve(sourcePath, relative(linkPath, entryPath)))
-      )
-    )
-  ])
+  const registeredPaths = links.map(({ linkPath, sourcePath }) =>
+    resolve(sourcePath, relative(linkPath, entryPath))
+  )
+  const [boundary, entry, entryFolder, target, sources, registeredEntries, registeredFolders] =
+    await Promise.all([
+      realpath(boundaryPath),
+      realpath(entryPath),
+      realpath(dirname(entryPath)),
+      realpath(targetPath),
+      Promise.all(links.map(({ sourcePath }) => canonicalOrNull(sourcePath))),
+      Promise.all(registeredPaths.map(canonicalOrNull)),
+      Promise.all(registeredPaths.map((path) => canonicalOrNull(dirname(path))))
+    ])
   // Terminal previews send each resource as its own entry, so only a document may authorize itself.
   if (
     !isDocPreviewHtmlPath(entryPath) ||
@@ -69,12 +70,17 @@ export async function resolveLinkedDocPreviewTarget(
   ) {
     return null
   }
-  // A link swapped after it was opened or approved must not carry its access to another folder.
+  const isFileLink = isInsideCanonicalRoot(boundary, entryFolder)
+  // The folder is matched too: a link swapped mid-check, or to a folder aliasing the document, must not grant it.
   const isRegisteredEntry = sources.some(
     (source, index) =>
-      source !== null && isInsideCanonicalRoot(source, entry) && registeredEntries[index] === entry
+      source !== null &&
+      isInsideCanonicalRoot(source, entry) &&
+      registeredEntries[index] === entry &&
+      (isFileLink || registeredFolders[index] === entryFolder)
   )
-  if (!isRegisteredEntry) {
+  // Terminal previews also send an approved folder as the entry, and its name can end in .html.
+  if (!isRegisteredEntry || !(await stat(entry)).isFile()) {
     return null
   }
   if (target === entry) {
@@ -82,7 +88,7 @@ export async function resolveLinkedDocPreviewTarget(
   }
 
   // A folder link moves the whole folder; a per-file link moves only the document.
-  const realFolder = isInsideCanonicalRoot(boundary, entryFolder) ? dirname(entry) : entryFolder
+  const realFolder = isFileLink ? dirname(entry) : entryFolder
   const fromRealFolder = (path: string): Promise<string | null> =>
     canonicalOrNull(resolve(realFolder, relative(dirname(entryPath), path)))
   const [targetFromRealFolder, ...folders] = await Promise.all([

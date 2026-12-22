@@ -251,7 +251,10 @@ it.each([
       'loose/doc/style.css',
       'loose/doc/other.css',
       'loose/data.json',
-      'mixed/style.css'
+      'mixed/style.css',
+      'aliased/index.html',
+      'decoy/token',
+      'bundle.html/data.json'
     ]) {
       await write(join(project, file))
     }
@@ -278,6 +281,8 @@ it.each([
     await linkFolder(outside, join(project, 'reports', 'run', 'out'))
     await linkFolder(join(project, 'secrets'), join(task, 'swapped'))
     await linkFolder(companion, join(task, 'assets', 'unregistered'))
+    await linkFolder(join(project, 'decoy'), join(task, 'aliased'))
+    await linkFolder(join(project, 'bundle.html'), join(task, 'bundle.html'))
     const fileLinks = process.platform !== 'win32'
     if (fileLinks) {
       for (const file of [
@@ -292,6 +297,7 @@ it.each([
       }
       await symlink(join(project, 'loose/doc/other.css'), join(task, 'loose/doc/alias.css'), 'file')
       await symlink(join(project, '.env'), join(project, 'reports/run/env.html'), 'file')
+      await symlink(join(project, 'aliased/index.html'), join(project, 'decoy/index.html'), 'file')
     }
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: linked-root lookup reads only these fields.
@@ -367,6 +373,8 @@ it.each([
     expect(await preview('shared/guide.html', 'assets/unregistered/guide.css', ['assets'])).toBe(
       denied
     )
+    // Terminal previews send an approved folder as the entry; a folder named like a document is not one.
+    expect(await preview('bundle.html', 'bundle.html/data.json', ['bundle.html'])).toBe(denied)
 
     if (fileLinks) {
       const loose = 'loose/doc/index.html'
@@ -383,6 +391,8 @@ it.each([
       // Terminal previews with only the workspace approved send each resource as its own entry.
       expect(await preview('.env', '.env', [''])).toBe(denied)
       expect(await preview('reports/run/env.html', 'reports/run/env.html')).toBe(denied)
+      // The swapped-in folder links back to the registered document, so only the folder check can refuse it.
+      expect(await preview('aliased/index.html', 'aliased/token')).toBe(denied)
     }
   }
 )
