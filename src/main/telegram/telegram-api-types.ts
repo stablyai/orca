@@ -66,6 +66,7 @@ export type TelegramMessage = {
   date: number
   is_topic_message?: boolean
   reply_to_message?: TelegramMessage
+  quote?: { text: string }
   text?: string
   caption?: string
   entities?: TelegramMessageEntity[]

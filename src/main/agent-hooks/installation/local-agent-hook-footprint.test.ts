@@ -525,10 +525,8 @@ describe('readLocalAgentHookFootprint', () => {
       } else {
         writeFile(claudeSettings, stopCmd(CLAUDE_CMD))
       }
-      writeFile(
-        join(home, '.cursor', 'hooks.json'),
-        stopCmd('/bin/sh ~/.orca/agent-hooks/cursor-hook.sh')
-      )
+      // A second managed marker would legitimately finish the concurrent scan before the deadline.
+      writeFile(join(home, '.cursor', 'hooks.json'), '{"hooks":{}}')
       writeFile(join(home, '.kiro', 'agents', 'a1.json'), '{"hooks":{}}\n')
       const [hit, gate, done] = [deferred(), deferred(), deferred()]
       state.stall = {
@@ -550,6 +548,15 @@ describe('readLocalAgentHookFootprint', () => {
       await new Promise<void>((r) => setImmediate(r))
       expect(state.fsCalls, `no further fs calls after abort (${op})`).toBe(atAbort)
     }
+  })
+
+  it('finds a marker rotated into the backup as the primary opens', async () => {
+    const { home, env } = makeTempHome()
+    const path = join(home, '.claude', 'settings.json')
+    writeFile(path, stopCmd(CLAUDE_CMD))
+    state.rotateOnOpen = path
+    expect(await readLocalAgentHookFootprint({ homeDir: home, env })).toBe('present')
+    expect(readFileSync(path, 'utf8')).toBe('{}')
   })
 
   it('returns present for backups, symlinks, launch settings, and raw-text edge cases', async () => {
