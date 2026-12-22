@@ -1,3 +1,5 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { SPLIT_PANE_START_TIMEOUT_MS } from '../launch/terminal-split-wait-timeout'
 import { capturePaneRestartWorker, paneDispatch } from './pane-restart-worker'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { PaneRestartOwner } from '../../orchestration/workers/restart-resume/restart-resume-holds'
@@ -32,11 +34,44 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
 
   abstract waitForPtyExitRecord(ptyId: string, timeoutMs: number): Promise<boolean>
 
+  isPaneReplacing(worktreeId: string, tabId: string, leafId: string): boolean {
+    return !!this.paneStarter().replacement(worktreeId, makePaneKey(tabId, leafId))
+  }
+
+  /** Only a drag waits. A worker or conversation still waiting for its first report needs this tab. */
+  pendingPaneMove(worktreeId: string, tabId: string, leafId: string, ptyId: string | null) {
+    const paneKey = makePaneKey(tabId, leafId)
+    const starter = this.paneStarter()
+    const owner = starter.replacement(worktreeId, paneKey)
+    if (!owner) {
+      return undefined
+    }
+    return withTimeout(owner.result, SPLIT_PANE_START_TIMEOUT_MS, null).then((pty) => {
+      if (
+        !pty ||
+        (ptyId && ptyId !== owner.replaces && ptyId !== pty.id) ||
+        this.isPtyStopRequested(pty.id) ||
+        starter.replacement(worktreeId, paneKey) ||
+        this.terminalWorkerRestartResume.holdsPane(paneKey) ||
+        this.agentSessionResumeClaims.holdsPty(pty.id)
+      ) {
+        return null
+      }
+      return pty.id
+    })
+  }
+
   /** Stops the terminals a layout command replaces before its write; false keeps their bindings. */
   protected stopLayoutCommandTerminals(
     command: WindowLayoutCommand,
     ptyIds: readonly string[]
   ): boolean {
+    if (
+      (command.type === 'restartPane' || command.type === 'startPane') &&
+      this.paneStarter().replacement(command.workspace, command.paneKey)
+    ) {
+      return false
+    }
     return stopReplacedTerminals(ptyIds, (ptyId) => {
       this.forgetRestoredPaneStart(ptyId)
       const verdict = this.getPtyLivenessVerdict(ptyId)
