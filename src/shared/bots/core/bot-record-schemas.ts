@@ -73,7 +73,12 @@ export const BotLastFallbackSchema = lazyZodSchema(() =>
     from: z.enum(BOT_AGENTS),
     to: z.enum(BOT_AGENTS),
     at: z.number(),
-    sessionId: z.string().min(1)
+    sessionId: z.string().min(1),
+    // Set when the side ran a model or effort of its own; older hosts drop them.
+    fromModel: z.string().min(1).max(512).optional().catch(undefined),
+    fromEffort: z.string().min(1).max(64).optional().catch(undefined),
+    toModel: z.string().min(1).max(512).optional().catch(undefined),
+    toEffort: z.string().min(1).max(64).optional().catch(undefined)
   })
 )
 
