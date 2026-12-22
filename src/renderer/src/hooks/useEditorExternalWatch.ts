@@ -1,3 +1,4 @@
+import { useBotExplorer } from '@/components/right-sidebar/file-explorer/navigation/use-bot-explorer'
 import { useSourceControlWatchConsumers } from '../components/editor/external-changes/watching/source-control-watch-consumers'
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
@@ -47,10 +48,11 @@ function warnExternalWatchFailure(target: EditorExternalWatchTarget, err: unknow
 
 export function useEditorExternalWatch(): void {
   const sectionTargets = useSourceControlWatchConsumers()
+  const explorerWorktreeId = useBotExplorer('watch')?.effectiveWorktreeId
   const snapshot = useAppStore(
     useCallback(
-      (state) => selectEditorExternalWatchTargets(state, sectionTargets),
-      [sectionTargets]
+      (state) => selectEditorExternalWatchTargets(state, sectionTargets, explorerWorktreeId),
+      [sectionTargets, explorerWorktreeId]
     )
   )
   const targetsRef = useRef<EditorExternalWatchTarget[]>([])

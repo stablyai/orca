@@ -2,12 +2,11 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
 import type React from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
-import type { TreeNode } from '../tree/file-explorer-types'
+import { fileExplorerOwnerReadOnly, type TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { formatFileExplorerPathsForClipboard } from './file-explorer-selection'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
@@ -63,7 +62,10 @@ export function useFileExplorerKeys(opts: {
 }): void {
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
   const rightSidebarTab = useAppStoreKey('rightSidebarTab')
-  const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
+  const rightSidebarExplorerView = useAppStoreFields(
+    ['rightSidebarExplorerView', 'fileSearchStateByWorktree'],
+    (state) => getExplorerTreeView({ ...state, activeWorktreeId: opts.activeWorktreeId })
+  )
   const keybindings = useAppStoreKey('keybindings')
 
   const rowProjectionRef = useRef(opts.rowProjection)
@@ -245,7 +247,7 @@ export function useFileExplorerKeys(opts: {
       }
 
       // Rows listed through an outside folder link are browse-only; main refuses their writes.
-      if (node && !node.outsideProject) {
+      if (node && !node.outsideProject && !fileExplorerOwnerReadOnly(node.operationOwner)) {
         if (
           !inToolbar &&
           e.key === 'Enter' &&
@@ -281,7 +283,9 @@ export function useFileExplorerKeys(opts: {
       const selectedNodes = rowProjectionRef.current.getRowsByPaths(selectedPathsRef.current)
       const targetNodes = selectedNodes.length > 0 ? selectedNodes : node ? [node] : []
       if (wantsDelete) {
-        const deletableNodes = targetNodes.filter((target) => !target.outsideProject)
+        const deletableNodes = targetNodes.filter(
+          (target) => !target.outsideProject && !fileExplorerOwnerReadOnly(target.operationOwner)
+        )
         if (deletableNodes.length > 0) {
           e.preventDefault()
           requestDeleteAllRef.current(deletableNodes)

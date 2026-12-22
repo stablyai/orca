@@ -6,6 +6,7 @@ import type {
   SearchMatch
 } from '../../../../../../shared/file-search/code-search-types'
 import { cancelRevealFrame, openMatchResult } from '../content-search/search-match-open'
+import { useExplorerOpenFile } from '../navigation/file-explorer-workspace'
 import { appStoreActions } from '@/store/actions'
 
 /** Opens a text match only when its result generation still belongs to the live draft. */
@@ -20,7 +21,7 @@ export function useOpenSearchMatch({
   liveQueryRef: React.RefObject<string>
   isCurrentOwner: (owner: FileSearchResultOwner | null | undefined) => boolean
 }): (fileResult: SearchFileResult, match: SearchMatch) => void {
-  const openFile = appStoreActions.openFile
+  const openFile = useExplorerOpenFile()
   const setMarkdownViewMode = appStoreActions.setMarkdownViewMode
   const setPendingEditorReveal = appStoreActions.setPendingEditorReveal
   const revealRafRef = useRef<number | null>(null)

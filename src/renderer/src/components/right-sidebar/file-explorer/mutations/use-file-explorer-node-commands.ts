@@ -1,6 +1,7 @@
 import type React from 'react'
 import type { RefObject } from 'react'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useContext, useMemo } from 'react'
+import { FileExplorerWorkspace } from '../navigation/file-explorer-workspace'
 import { createNewTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-create'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
@@ -166,14 +167,17 @@ export function useFileExplorerNodeCommands({
     },
     [activeRepo, openModal]
   )
+  const { placementWorkspaceId } = useContext(FileExplorerWorkspace)
   const handleOpenInTerminal = useCallback(
     (node: TreeNode) => {
       if (!activeWorktreeId || !node.isDirectory) {
         return
       }
-      createNewTerminalTab(activeWorktreeId, undefined, { startupCwd: node.path })
+      createNewTerminalTab(placementWorkspaceId ?? activeWorktreeId, undefined, {
+        startupCwd: node.path
+      })
     },
-    [activeWorktreeId]
+    [activeWorktreeId, placementWorkspaceId]
   )
 
   return {

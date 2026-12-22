@@ -308,6 +308,48 @@ describe('useFileExplorerKeys delete target', () => {
     depth: 0
   })
 
+  it('blocks rename and delete for read-only rows, including a mixed selection', () => {
+    const { shell, rowButton } = buildWorkspaceDom()
+    const shared: TreeNode = {
+      ...row('shared'),
+      operationOwner: {
+        kind: 'runtime',
+        environmentId: 'shared',
+        executionHostId: 'runtime:shared',
+        readOnly: true
+      }
+    }
+    const writable = row('writable')
+    const renamed: string[] = []
+    const deleted: string[] = []
+    const props = {
+      rowProjection: createFileExplorerRowProjection([shared, writable]),
+      selectedNode: shared,
+      selectedPaths: new Set([shared.path]),
+      startRename: (node: TreeNode) => {
+        renamed.push(node.name)
+      },
+      requestDeleteAll: (nodes: TreeNode[]) => {
+        deleted.push(...nodes.map((node) => node.name))
+      }
+    }
+    const { rerender } = renderExplorerKeys(shell, props)
+    rowButton.focus()
+    dispatchKey(rowButton, { key: 'Enter', code: 'Enter' })
+    dispatchKey(rowButton, { key: 'Delete', code: 'Delete' })
+    expect(renamed).toEqual([])
+    expect(deleted).toEqual([])
+    rerender({
+      ...props,
+      selectedNode: writable,
+      selectedPaths: new Set([shared.path, writable.path])
+    })
+    dispatchKey(rowButton, { key: 'Enter', code: 'Enter' })
+    dispatchKey(rowButton, { key: 'Delete', code: 'Delete' })
+    expect(renamed).toEqual(['writable'])
+    expect(deleted).toEqual(['writable'])
+  })
+
   function pressDelete(selected: string[], focused: string) {
     const rows: TreeNode[] = [row('a'), row('x'), { ...row('o'), outsideProject: true }]
     const shell = document.createElement('div')

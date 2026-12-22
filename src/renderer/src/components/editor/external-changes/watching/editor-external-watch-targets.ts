@@ -1,8 +1,8 @@
 import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
 import type { AppState } from '@/store/types'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
@@ -43,6 +43,7 @@ export type EditorExternalWatchTarget = {
 export type EditorExternalWatchTargetState = Pick<
   AppState,
   | 'openFiles'
+  | 'unifiedTabsByWorktree'
   | 'worktreesByRepo'
   | 'repos'
   | 'activeWorktreeId'
@@ -78,9 +79,11 @@ type WatchedTargetsSnapshot = {
 
 const NO_SECTION_TARGETS: readonly EditorExternalWatchTarget[] = []
 let cachedSectionTargets = NO_SECTION_TARGETS
+let cachedActiveTabs: AppState['unifiedTabsByWorktree'][string] | undefined
 let cachedOpenFiles: AppState['openFiles'] | null = null
 let cachedWorktreesByRepo: AppState['worktreesByRepo'] | null = null
 let cachedRepos: AppState['repos'] | null = null
+let cachedExplorerWorktreeId: string | null = null
 let cachedActiveWorktreeId: string | null = null
 let cachedActiveWorkspaceExecutionHostId: AppState['activeWorkspaceExecutionHostId'] = null
 let cachedRuntimeEnvironmentId: string | undefined
@@ -153,9 +156,12 @@ function addWatchConsumer(
 
 export function selectEditorExternalWatchTargets(
   state: EditorExternalWatchTargetState,
-  sectionTargets: readonly EditorExternalWatchTarget[] = NO_SECTION_TARGETS
+  sectionTargets: readonly EditorExternalWatchTarget[] = NO_SECTION_TARGETS,
+  explorerWorktreeId = state.activeWorktreeId
 ): WatchedTargetsSnapshot {
-  const explorerWatchView = getExplorerWatchView(state)
+  const activeWorktreeId = state.activeWorktreeId
+  const activeTabs = activeWorktreeId ? state.unifiedTabsByWorktree[activeWorktreeId] : undefined
+  const explorerWatchView = getExplorerWatchView(state, explorerWorktreeId)
   const runtimeEnvironmentId = state.settings?.activeRuntimeEnvironmentId?.trim() || undefined
   const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
   // Creation publishes no tab of its own: only one published before it still consumes a watch, never the stored fallback.
@@ -163,9 +169,11 @@ export function selectEditorExternalWatchTargets(
   if (
     cachedSectionTargets === sectionTargets &&
     cachedOpenFiles === state.openFiles &&
+    cachedActiveTabs === activeTabs &&
     cachedWorktreesByRepo === selectWorktreesByRepo(state) &&
     cachedRepos === state.repos &&
-    cachedActiveWorktreeId === state.activeWorktreeId &&
+    cachedExplorerWorktreeId === explorerWorktreeId &&
+    cachedActiveWorktreeId === activeWorktreeId &&
     cachedActiveWorkspaceExecutionHostId === activeWorkspaceExecutionHostId &&
     cachedRuntimeEnvironmentId === runtimeEnvironmentId &&
     cachedRightSidebarOpen === state.rightSidebarOpen &&
@@ -185,7 +193,8 @@ export function selectEditorExternalWatchTargets(
   const consumersByWorktreeId = new Map<string, Map<string, WatchConsumer>>()
   const unwatchedConsumersByWorktreeId = new Map<string, Map<string, WatchConsumer>>()
   const watchEligibleIds = selectWatchEligibleWorkspaceIds({
-    activeWorktreeId: state.activeWorktreeId,
+    activeWorktreeId,
+    activeTabs,
     sourceControlWorkspaceIds: sectionTargets.map((target) => target.worktreeId),
     lastVisitedAtByWorktreeId: state.lastVisitedAtByWorktreeId,
     openFiles: state.openFiles,
@@ -205,16 +214,13 @@ export function selectEditorExternalWatchTargets(
       : unwatchedConsumersByWorktreeId
     addWatchConsumer(consumers, file.worktreeId, getOpenFileWatchConsumer(file))
   }
-  const activeWorktreeId = state.activeWorktreeId
   const activeWorktree = activeWorktreeId
     ? findFirstIndexedWorktree(selectWorktreesByRepo(state), activeWorktreeId)
     : undefined
   const activeWorktreeHost = parseExecutionHostId(activeWorktree?.hostId)
   const activeRepo = activeWorktree
     ? activeWorktreeHost?.kind === 'local'
-      ? (findRepoForHost(state.repos, activeWorktree.repoId, {
-          hostId: activeWorktreeHost.id
-        }) ?? undefined)
+      ? findRepoForHost(state.repos, activeWorktree.repoId, { hostId: activeWorktreeHost.id })
       : state.repos.find((repo) => repo.id === activeWorktree.repoId)
     : undefined
   const sourceControlCanConsumeWatch =
@@ -225,20 +231,18 @@ export function selectEditorExternalWatchTargets(
     (!activeRepo.connectionId ||
       state.sshConnectionStates.get(activeRepo.connectionId)?.status === 'connected')
   // Why: the stored tab can be hidden for this workspace (Source Control on a folder) while Explorer renders as the fallback.
-  const shownRightSidebarTab = state.rightSidebarEffectiveTab ?? state.rightSidebarTab
+  const shownTab = state.rightSidebarEffectiveTab ?? state.rightSidebarTab
+  const sidebarWorktreeId = shownTab === 'explorer' ? explorerWorktreeId : activeWorktreeId
   const activeWorktreeNeedsSidebarWatch =
-    activeWorktreeId !== null &&
+    sidebarWorktreeId !== null &&
     state.rightSidebarOpen &&
     !(creationShown && !state.rightSidebarEffectiveTab) &&
-    ((shownRightSidebarTab === 'explorer' && explorerWatchView === 'files') ||
-      (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))
+    ((shownTab === 'explorer' && explorerWatchView === 'files') ||
+      (shownTab === 'source-control' && sourceControlCanConsumeWatch))
   if (activeWorktreeNeedsSidebarWatch) {
     // Why: this app-level watcher owns Explorer/Source-Control subscriptions so downstream consumers don't fight over watch/unwatch IPC.
-    addWatchConsumer(
-      consumersByWorktreeId,
-      activeWorktreeId,
-      getSidebarWatchConsumer(state, activeWorktreeId)
-    )
+    const consumer = getSidebarWatchConsumer(state, sidebarWorktreeId)
+    addWatchConsumer(consumersByWorktreeId, sidebarWorktreeId, consumer)
   }
 
   const targetsByKey = resolveWatchTargets(state, consumersByWorktreeId)
@@ -260,9 +264,11 @@ export function selectEditorExternalWatchTargets(
   const unwatchedTargetsKey = [...unwatchedTargetKeys].sort().join('|')
   cachedSectionTargets = sectionTargets
   cachedOpenFiles = state.openFiles
+  cachedActiveTabs = activeTabs
   cachedWorktreesByRepo = selectWorktreesByRepo(state)
   cachedRepos = state.repos
-  cachedActiveWorktreeId = state.activeWorktreeId
+  cachedExplorerWorktreeId = explorerWorktreeId
+  cachedActiveWorktreeId = activeWorktreeId
   cachedActiveWorkspaceExecutionHostId = activeWorkspaceExecutionHostId
   cachedRuntimeEnvironmentId = runtimeEnvironmentId
   cachedRightSidebarOpen = state.rightSidebarOpen
@@ -304,16 +310,13 @@ function resolveWatchTargets(
         continue
       }
       const { worktree, folderWorkspace, connectionId } = rows
+      const worktreePath = worktree?.path ?? folderWorkspace!.folderPath
       const target = {
         worktreeId: id,
-        worktreePath: worktree?.path ?? folderWorkspace!.folderPath,
+        worktreePath,
         connectionId: connectionId ?? undefined,
         runtimeEnvironmentId: owner,
-        ...(canWatchLocalWindowsWslAliases({
-          worktreePath: worktree?.path ?? folderWorkspace!.folderPath,
-          runtimeEnvironmentId: owner,
-          ...rows
-        })
+        ...(canWatchLocalWindowsWslAliases({ worktreePath, runtimeEnvironmentId: owner, ...rows })
           ? { allowLocalWindowsWslAliases: true as const }
           : {})
       }

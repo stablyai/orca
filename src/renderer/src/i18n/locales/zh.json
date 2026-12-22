@@ -27843,6 +27843,8 @@
   },
   "fileExplorer": {
     "root": {
+      "botHome": "Bot 目录",
+      "switchTo": "切换到{{folder}}",
       "label": "文件浏览器根目录",
       "full": "仓库根目录",
       "back": "返回 {{path}}",

@@ -1,3 +1,4 @@
+import { editorPlacementIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
@@ -52,4 +53,25 @@ export async function settleDeletionEditors(files: FileExplorerDeletionEditor[])
     files.filter((file) => file.isDirty).map((file) => requestEditorFileSave({ fileId: file.id }))
   )
   await Promise.all(files.map((file) => requestEditorSaveQuiesce({ fileId: file.id })))
+}
+
+// A disk delete retires every placement of the same file, unlike closing one workspace's view.
+export function closeDeletedEditors(
+  state: AppState,
+  files: FileExplorerDeletionEditor[],
+  closeFile: (fileId: string) => void
+): void {
+  const placements = editorPlacementIndex(state.unifiedTabsByWorktree)
+  const tabIds: string[] = []
+  for (const { id } of files) {
+    const owners = placements.workspacesByEntityId.get(id)
+    if (owners && owners.size > 1) {
+      tabIds.push(...(placements.tabIdsByEntityId.get(id) ?? []))
+    } else {
+      closeFile(id)
+    }
+  }
+  if (tabIds.length) {
+    state.closeUnifiedTabs(tabIds)
+  }
 }

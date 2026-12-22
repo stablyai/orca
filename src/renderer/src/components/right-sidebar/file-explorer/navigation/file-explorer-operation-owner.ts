@@ -23,6 +23,7 @@ import {
 import '@/lib/workspace/ownership/connection-context'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
 import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
@@ -77,7 +78,10 @@ export function getFileExplorerOperationOwnerFromState(
       : { kind: 'unresolved' }
   }
   if (match.kind === 'resolved') {
-    return operationOwnerFromAuthority(match.owner)
+    const owner = operationOwnerFromAuthority(match.owner)
+    return owner.kind === 'runtime' && !isOwnWorkspaceKey(worktreeId)
+      ? { ...owner, readOnly: true }
+      : owner
   }
   return thisAppFolderOwner(state, worktreeId)
 }

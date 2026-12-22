@@ -1,3 +1,5 @@
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import { resolveBotExplorer, type BotExplorerChoice } from './bot-explorer'
 import type { EditorGet, EditorSet } from '../editor/types/editor-set-get'
 import type {
   ActiveRightSidebarTab,
@@ -10,7 +12,17 @@ import { defaultFileSearchState } from '../editor/search/file-search-state'
 // even after the seed is consumed or the workspace's search state is purged and recreated.
 let lastFileSearchRevision = 0
 
+function explorerWorktreeId(state: ReturnType<EditorGet>): string | null {
+  const home = state.activeWorktreeId
+  const choice = home && state.botExplorerByWorkspace[home]
+  return choice
+    ? (resolveBotExplorer(state, readBots(), choice)?.effectiveWorktreeId ?? home)
+    : home
+}
+
 export type RightSidebarState = {
+  botExplorerByWorkspace: Record<string, BotExplorerChoice | undefined>
+  setBotExplorerChoice: (home: string, choice?: BotExplorerChoice) => void
   rightSidebarOpen: boolean
   /** In memory, set only on a bot page: the workspace choice its panel stands in for, which is what persists. */
   rightSidebarOpenBeforeBots: boolean | null
@@ -53,6 +65,9 @@ export type RightSidebarState = {
 
 export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightSidebarState {
   return {
+    botExplorerByWorkspace: {},
+    setBotExplorerChoice: (home, choice) =>
+      set((s) => ({ botExplorerByWorkspace: { ...s.botExplorerByWorkspace, [home]: choice } })),
     rightSidebarOpen: false,
     rightSidebarOpenBeforeBots: null,
     rightSidebarWidth: 280,
@@ -84,7 +99,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
       })),
     showRightSidebarFiles: () =>
       set((s) => {
-        const id = s.activeWorktreeId
+        const id = explorerWorktreeId(s)
         const search = id ? s.fileSearchStateByWorktree[id] : undefined
         const revision = ++lastFileSearchRevision
         return {
@@ -123,27 +138,28 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
       }),
     showRightSidebarSearch: (payload) =>
       set((s) => {
+        const id = explorerWorktreeId(s)
         const next = {
           rightSidebarOpen: true,
           rightSidebarTab: 'explorer' as const,
           rightSidebarExplorerView: 'files' as const,
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-          ...(s.activeWorktreeId
+          ...(id
             ? {
                 rightSidebarExplorerViewByWorktree: {
                   ...s.rightSidebarExplorerViewByWorktree,
-                  [s.activeWorktreeId]: 'files' as const
+                  [id]: 'files' as const
                 }
               }
             : {})
         }
-        if (!s.activeWorktreeId) {
+        if (!id) {
           return next
         }
 
         const query = payload?.query?.trim() ? payload.query : null
         const includePattern = payload?.includePattern?.trim() ? payload.includePattern : null
-        const current = s.fileSearchStateByWorktree[s.activeWorktreeId] || defaultFileSearchState()
+        const current = s.fileSearchStateByWorktree[id] || defaultFileSearchState()
         // Why: any folder glob seeds; the live draft, not the committed store query, decides the rerun.
         const shouldSeed = Boolean(query || includePattern)
         const shouldFocus = !shouldSeed
@@ -177,7 +193,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
           ...next,
           fileSearchStateByWorktree: {
             ...s.fileSearchStateByWorktree,
-            [s.activeWorktreeId]: nextSearchState
+            [id]: nextSearchState
           }
         }
       }),

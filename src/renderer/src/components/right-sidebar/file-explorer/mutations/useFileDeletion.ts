@@ -9,6 +9,7 @@ import { runBatchDeletion, selectDeletionRoots } from './file-explorer-batch-del
 import type { TreeNode } from '../tree/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import {
+  closeDeletedEditors,
   getFileExplorerDeletionEditors,
   settleDeletionEditors,
   type FileExplorerDeletionEditor
@@ -185,9 +186,7 @@ export function useFileDeletion({
                   await deleteRuntimePath(currentContext(), node.path, node.isDirectory, {
                     permanent
                   })
-                  for (const file of editors) {
-                    closeFile(file.id)
-                  }
+                  closeDeletedEditors(useAppStore.getState(), editors, closeFile)
                   await refreshDir(parentDir)
                 }
               })
@@ -195,9 +194,7 @@ export function useFileDeletion({
               dropFileExplorerHistoryThrough(options.historyMark)
             }
 
-            for (const file of filesToClose) {
-              closeFile(file.id)
-            }
+            closeDeletedEditors(useAppStore.getState(), filesToClose, closeFile)
 
             if (activeWorktreeId) {
               useAppStore.setState((state) => {
