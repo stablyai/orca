@@ -214,7 +214,7 @@ export class AcpStructuredTurns {
     if (this.flight.steering.length > 0 || this.activePromptTurnId() !== turnId) {
       return false
     }
-    this.flight.cancelForSteer('stop')
+    this.flight.cancelForSteer('stop', true)
     return true
   }
 

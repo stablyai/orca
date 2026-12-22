@@ -145,7 +145,8 @@ export function finishEndedAcpFlight(
 export function requestAcpSteerCancel(
   ctx: AcpTurnFlightContext,
   flight: Pick<AcpFlightSteers, 'active'>,
-  reason: AcpPromptCancel
+  reason: AcpPromptCancel,
+  retry: boolean
 ): void {
   const send = flight.active?.send
   if (!send) {
@@ -155,7 +156,8 @@ export function requestAcpSteerCancel(
   ctx.steerCancel.request(
     send,
     reason,
-    () => !ctx.isEnded() && flight.active?.send === send && ctx.holdsSteers()
+    () => !ctx.isEnded() && flight.active?.send === send && ctx.holdsSteers(),
+    retry
   )
 }
 

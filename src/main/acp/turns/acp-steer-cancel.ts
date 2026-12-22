@@ -2,11 +2,12 @@ import { ACP_STOP_GRACE_MS } from '../session/acp-structured-session-adapter-dep
 import type { AcpStructuredTurnsDeps } from './acp-turn-dispatch-contract'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 
-/** Sends one session/cancel per active prompt and bounds how long a steer waits for it. */
+/** Tracks cancellation intent separately from the notification write. */
 export class AcpSteerCancel<TSend> {
   private state: 'idle' | 'recycling' | 'recycled' = 'idle'
   private active: TSend | null = null
   private activeOutsidePrompt = false
+  private cancelWrite: Promise<void> | null = null
   // Why the active cancel was asked for; a cancel for anything but a waiting message wins.
   private reason: AcpPromptCancel = 'steer'
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -44,7 +45,7 @@ export class AcpSteerCancel<TSend> {
   }
 
   /** A steer's cancel is bounded by the cancel deadline; any other ('stop') is not. */
-  request(send: TSend, reason: AcpPromptCancel, stillWaiting: () => boolean): void {
+  request(send: TSend, reason: AcpPromptCancel, stillWaiting: () => boolean, retry = false): void {
     this.reason =
       this.active === send && this.reason === 'stop'
         ? 'stop'
@@ -62,14 +63,29 @@ export class AcpSteerCancel<TSend> {
         return
       }
       this.armSteerTimeout(stillWaiting)
-      this.deps.connection.cancel().catch(() => {
-        if (this.active === send) {
-          this.active = null
-        }
-      })
+      this.writeCancel(send)
     } else if (!this.activeOutsidePrompt) {
       this.armSteerTimeout(stillWaiting)
+      if (retry && this.cancelWrite === null) {
+        this.writeCancel(send)
+      }
     }
+  }
+
+  private writeCancel(send: TSend): void {
+    const write = this.deps.connection.cancel()
+    this.cancelWrite = write
+    const settled = () => {
+      if (this.cancelWrite === write) {
+        this.cancelWrite = null
+      }
+    }
+    void write.then(settled, () => {
+      if (this.cancelWrite === write && this.active === send && this.reason !== 'stop') {
+        this.active = null
+      }
+      settled()
+    })
   }
 
   private armSteerTimeout(stillWaiting: () => boolean): void {
