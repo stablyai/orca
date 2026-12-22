@@ -39,7 +39,8 @@ function Editor(): React.JSX.Element {
 
 async function waitForDiagram(frame: HTMLElement): Promise<void> {
   const deadline = Date.now() + 10_000
-  while (!frame.querySelector('.mermaid-block > svg')) {
+  // The hidden block only reserves the diagram's space.
+  while (!frame.querySelector('.mermaid-block:not([aria-hidden]) > svg')) {
     if (Date.now() > deadline) {
       throw new Error('The Mermaid diagram did not render.')
     }

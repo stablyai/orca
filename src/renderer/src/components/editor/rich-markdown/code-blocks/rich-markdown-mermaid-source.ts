@@ -2,8 +2,9 @@ import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
-/** A range shows the source at its ends; 'leave' keeps the transaction's caret out of any source. */
-type MermaidSourceMeta = { from: number; to: number } | 'leave'
+/** A range shows the source at its ends, `fold` hides it in the block at that position, and 'leave'
+ *  keeps the transaction's caret out of any source. */
+type MermaidSourceMeta = { from: number; to: number } | { fold: number } | 'leave'
 
 /** Holds the Mermaid blocks whose folded source shows because the caret, or a revealed range, is in it. */
 export const mermaidSourceKey = new PluginKey<DecorationSet>('richMarkdownMermaidSource')
@@ -71,9 +72,12 @@ export function createMermaidSourcePlugin(): Plugin<DecorationSet> {
           return DecorationSet.create(doc, showSourceAt(selection.$anchor, selection.$head))
         }
         const kept = shown.map(transaction.mapping, doc)
-        return meta
-          ? kept.add(doc, showSourceAt(doc.resolve(meta.from), doc.resolve(meta.to)))
-          : kept
+        if (!meta) {
+          return kept
+        }
+        return 'fold' in meta
+          ? kept.remove(kept.find(meta.fold + 1, meta.fold + 1))
+          : kept.add(doc, showSourceAt(doc.resolve(meta.from), doc.resolve(meta.to)))
       }
     },
     props: {

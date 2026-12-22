@@ -89,6 +89,7 @@ export function RichMarkdownCodeBlock({
   editor,
   node,
   decorations,
+  getPos,
   updateAttributes
 }: NodeViewProps): React.JSX.Element {
   const t = useTranslate()
@@ -116,11 +117,12 @@ export function RichMarkdownCodeBlock({
   const sourceFolded = canFoldSource && !sourceOpen
 
   const toggleSource = useCallback(() => {
-    if (sourceShown) {
-      editor.commands.setMeta(mermaidSourceKey, 'leave')
+    const fold = getPos()
+    if (sourceShown && fold !== undefined) {
+      editor.commands.setMeta(mermaidSourceKey, { fold })
     }
     setSourceOpen(!sourceOpen)
-  }, [editor, sourceOpen, sourceShown])
+  }, [editor, getPos, sourceOpen, sourceShown])
 
   const clearCopiedResetTimer = useCallback((): void => {
     if (copiedResetTimerRef.current !== null) {

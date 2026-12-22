@@ -224,9 +224,13 @@ export function useRichMarkdownReviewRailController({
       return
     }
     const update = (): void => requestSyncNotePositions()
-    // Folding a diagram's source moves the text without a scroll or an edit.
+    // A diagram that appears or folds its source moves the text without a scroll or an edit.
     const folds = new MutationObserver(update)
-    folds.observe(container, { subtree: true, attributeFilter: ['aria-expanded'] })
+    folds.observe(container, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ['aria-expanded']
+    })
     container.addEventListener('scroll', update, { passive: true })
     window.addEventListener('resize', update)
     requestSyncNotePositions()
