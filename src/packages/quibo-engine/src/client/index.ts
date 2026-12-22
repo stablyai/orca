@@ -91,7 +91,17 @@ const METHODS: { [G in keyof EngineOperations]: Record<keyof EngineOperations[G]
   },
   dispatcher: { launch: true, waitingToSync: true },
   recovery: { cancel: true, remove: true },
-  reconciler: { run: true }
+  reconciler: { run: true },
+  orca: {
+    status: true,
+    listBots: true,
+    createBot: true,
+    deleteBot: true,
+    listAutomations: true,
+    createAutomation: true,
+    deleteAutomation: true,
+    readQuota: true
+  }
 }
 
 function subscribe<T>(listeners: Set<(value: T) => void>, listener: (value: T) => void) {

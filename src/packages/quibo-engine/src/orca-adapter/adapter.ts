@@ -26,7 +26,7 @@ export type OrcaAdapter = {
   createBot(
     caller: OrcaCaller,
     orgId: string,
-    input: { id?: string; name: string; soul?: string }
+    input: { id?: string; name: string; soul?: string; [key: string]: unknown }
   ): Promise<unknown>
   sendToBot(
     caller: OrcaCaller,
@@ -40,7 +40,13 @@ export type OrcaAdapter = {
   createAutomation(
     caller: OrcaCaller,
     orgId: string,
-    input: { id?: string; name: string; schedule: string; enabled?: boolean }
+    input: {
+      id?: string
+      name: string
+      schedule?: string
+      enabled?: boolean
+      [key: string]: unknown
+    }
   ): Promise<unknown>
   updateAutomation(
     caller: OrcaCaller,
@@ -127,8 +133,20 @@ export function createOrcaAdapter(options: OrcaAdapterOptions): OrcaAdapter {
   }
 
   return {
-    listBots: (caller, orgId) =>
-      invoke<unknown[]>(caller, orgId, 'read', ORCA_RPC_METHODS.botsList, {}),
+    listBots: async (caller, orgId) => {
+      const res = await invoke<unknown>(caller, orgId, 'read', ORCA_RPC_METHODS.botsList, {})
+      if (Array.isArray(res)) {
+        return res
+      }
+      if (
+        typeof res === 'object' &&
+        res !== null &&
+        Array.isArray((res as { groups?: unknown }).groups)
+      ) {
+        return (res as { groups: unknown[] }).groups
+      }
+      return []
+    },
     createBot: (caller, orgId, input) =>
       invoke(caller, orgId, 'manage-bots', ORCA_RPC_METHODS.botsCreate, { ...input }),
     sendToBot: (caller, orgId, input) =>
@@ -138,8 +156,20 @@ export function createOrcaAdapter(options: OrcaAdapterOptions): OrcaAdapter {
     deleteBot: (caller, orgId, botId) =>
       invoke(caller, orgId, 'manage-bots', ORCA_RPC_METHODS.botsDelete, { botId }),
 
-    listAutomations: (caller, orgId) =>
-      invoke<unknown[]>(caller, orgId, 'read', ORCA_RPC_METHODS.automationList, {}),
+    listAutomations: async (caller, orgId) => {
+      const res = await invoke<unknown>(caller, orgId, 'read', ORCA_RPC_METHODS.automationList, {})
+      if (Array.isArray(res)) {
+        return res
+      }
+      if (
+        typeof res === 'object' &&
+        res !== null &&
+        Array.isArray((res as { automations?: unknown }).automations)
+      ) {
+        return (res as { automations: unknown[] }).automations
+      }
+      return []
+    },
     createAutomation: (caller, orgId, input) =>
       invoke(caller, orgId, 'manage-automations', ORCA_RPC_METHODS.automationCreate, { ...input }),
     updateAutomation: (caller, orgId, input) =>

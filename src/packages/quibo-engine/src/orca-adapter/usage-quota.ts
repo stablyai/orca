@@ -58,13 +58,39 @@ export function createDefaultOrgQuotaPolicy(
 }
 
 export function normalizeAccountSnapshots(raw: unknown): OrcaAccountUsageSnapshot[] {
-  const list = Array.isArray(raw)
-    ? raw
-    : typeof raw === 'object' &&
-        raw !== null &&
-        Array.isArray((raw as { accounts?: unknown }).accounts)
-      ? (raw as { accounts: unknown[] }).accounts
-      : []
+  let list: unknown[] = []
+  if (Array.isArray(raw)) {
+    list = raw
+  } else if (typeof raw === 'object' && raw !== null) {
+    const rec = raw as Record<string, unknown>
+    if (Array.isArray(rec.accounts)) {
+      list = rec.accounts
+    } else {
+      for (const value of Object.values(rec)) {
+        if (typeof value === 'object' && value !== null) {
+          const provider = value as { accounts?: unknown; activeAccountId?: unknown }
+          if (Array.isArray(provider.accounts)) {
+            for (const entry of provider.accounts) {
+              if (typeof entry === 'object' && entry !== null) {
+                const entryRec = entry as Record<string, unknown>
+                const id =
+                  typeof entryRec.accountId === 'string'
+                    ? entryRec.accountId
+                    : typeof entryRec.id === 'string'
+                      ? entryRec.id
+                      : null
+                list.push({
+                  ...entryRec,
+                  active:
+                    Boolean(entryRec.active) || (id !== null && id === provider.activeAccountId)
+                })
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 
   const snapshots: OrcaAccountUsageSnapshot[] = []
   for (const item of list) {

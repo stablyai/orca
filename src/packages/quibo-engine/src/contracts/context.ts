@@ -12,6 +12,7 @@ import type { Clock, Database, EngineConfig } from './platform'
 import type { RunnerHost } from './runner'
 import type { EventStore, MemberService, TicketService } from './tickets'
 import type { Triage } from './triage'
+import type { OrcaBridgeService } from './orca'
 import type { WorkflowService } from './workflows'
 
 /**
@@ -44,5 +45,6 @@ export type EngineContext = {
   reconciler: Reconciler
   /** Absent where a failed run has nobody to escalate to, as in most tests. */
   triage?: Triage
+  orca: OrcaBridgeService
   api: ApiServer
 }

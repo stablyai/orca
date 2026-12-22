@@ -9,6 +9,7 @@ import type { MachineService } from './machines'
 import type { Reconciler } from './reconciler'
 import type { Actor, TicketEvent } from './records'
 import type { MemberService, TicketService } from './tickets'
+import type { OrcaBridgeService } from './orca'
 import type { WorkflowService } from './workflows'
 
 /** The server supplies the actor from the request token, never the caller. */
@@ -36,6 +37,7 @@ export type EngineOperations = {
   dispatcher: Remote<Pick<Dispatcher, 'launch' | 'waitingToSync'>>
   recovery: Remote<Pick<Recovery, 'cancel' | 'remove'>>
   reconciler: Remote<Reconciler>
+  orca: Remote<OrcaBridgeService>
 }
 
 export type ClientOptions = { url: string; token: string; version: string }

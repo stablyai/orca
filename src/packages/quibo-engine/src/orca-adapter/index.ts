@@ -31,3 +31,8 @@ export * from './profile-bootstrap'
 export * from './usage-quota'
 export * from './org-automations'
 export * from './runtime-profiles'
+export * from './engine-link'
+export {
+  createLocalSocketOrcaTransport,
+  type LocalSocketTransportOptions
+} from './local-socket-transport'

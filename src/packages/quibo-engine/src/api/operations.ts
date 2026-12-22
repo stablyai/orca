@@ -61,7 +61,17 @@ const OPERATIONS: { [G in keyof EngineOperations]: Record<keyof EngineOperations
   },
   dispatcher: { launch: [1, 2], waitingToSync: [0, 0] },
   recovery: { cancel: [1, 1], remove: [1, 1] },
-  reconciler: { run: [0, 0] }
+  reconciler: { run: [0, 0] },
+  orca: {
+    status: [0, 0],
+    listBots: [0, 0],
+    createBot: [1, 1],
+    deleteBot: [1, 1],
+    listAutomations: [0, 0],
+    createAutomation: [1, 1],
+    deleteAutomation: [1, 1],
+    readQuota: [0, 1]
+  }
 }
 
 /**

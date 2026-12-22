@@ -3964,7 +3964,17 @@ var METHODS = {
   },
   dispatcher: { launch: true, waitingToSync: true },
   recovery: { cancel: true, remove: true },
-  reconciler: { run: true }
+  reconciler: { run: true },
+  orca: {
+    status: true,
+    listBots: true,
+    createBot: true,
+    deleteBot: true,
+    listAutomations: true,
+    createAutomation: true,
+    deleteAutomation: true,
+    readQuota: true
+  }
 };
 function subscribe(listeners, listener) {
   listeners.add(listener);

@@ -30,6 +30,7 @@ import { createOrcaRunner } from './runner/orca'
 import { createEventStore, createMemberService, createTicketService } from './tickets'
 import { createWorkflowService } from './workflows'
 import { createDefinitionService } from './definitions'
+import { createOrcaBridgeService } from './orca-adapter/engine-link'
 
 export type Engine = EngineContext & {
   start: () => Promise<{ url: string }>
@@ -89,6 +90,7 @@ export function createEngine(
   const doctor = createDoctor(context, createDoctorAgent(context))
   const reconciler = createReconciler(context, { onUnclearCase: doctor.onUnclearCase })
   context.reconciler = reconciler
+  context.orca = createOrcaBridgeService(context)
   context.api = createApiServer(context)
 
   return {
