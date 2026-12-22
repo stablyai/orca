@@ -27,6 +27,7 @@ type StallState = {
 }
 type MockState = {
   home: string
+  rotateOnOpen?: string
   shortReadPath: string
   stall: StallState | null
   fsCalls: number
@@ -36,6 +37,7 @@ type MockState = {
 const { state, resetState } = vi.hoisted(() => {
   const fresh = (): MockState => ({
     home: '',
+    rotateOnOpen: undefined,
     shortReadPath: '',
     stall: null,
     fsCalls: 0,
@@ -77,6 +79,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     })
   const open: typeof actual.open = async (path, ...rest) => {
     state.fsCalls++
+    if (path === state.rotateOnOpen) {
+      await actual.rename(path, `${path}.bak`)
+      await actual.writeFile(path, '{}')
+    }
     const handle = await actual.open(path, ...rest)
     if (state.shortReadPath && String(path) === state.shortReadPath) {
       const target = state.shortReadPath
@@ -528,6 +534,15 @@ describe('readLocalAgentHookFootprint', () => {
       await new Promise<void>((r) => setImmediate(r))
       expect(state.fsCalls, `no further fs calls after abort (${op})`).toBe(atAbort)
     }
+  })
+
+  it('finds a marker rotated into the backup as the primary opens', async () => {
+    const { home, env } = makeTempHome()
+    const path = join(home, '.claude', 'settings.json')
+    writeFile(path, stopCmd(CLAUDE_CMD))
+    state.rotateOnOpen = path
+    expect(await readLocalAgentHookFootprint({ homeDir: home, env })).toBe('present')
+    expect(readFileSync(path, 'utf8')).toBe('{}')
   })
 
   it('returns present for backups, symlinks, launch settings, and raw-text edge cases', async () => {

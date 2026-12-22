@@ -1,5 +1,8 @@
 import { agentHookHostSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
-import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import {
+  isHookStartupQuitting,
+  pendingAgentHookBirthProof
+} from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -18,6 +21,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
   getRuntimeHome: () => Pick<CodexRuntimeHomeService, 'prepareForCodexLaunchAsync'> | null
   getSettings: () => GlobalSettings | undefined
 }) {
+  const deferredHomes = new Set<string>()
   return async (
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
@@ -95,6 +99,25 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       const settings = getSettings()
       const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
       const hooksEnabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')
+      if (birthProof && !launchesCodex && runtimeHomePath && !deferredHomes.has(runtimeHomePath)) {
+        // A saved decision owns managed repair. Only legacy homes missed their hook pass.
+        const home = runtimeHomePath
+        deferredHomes.add(home)
+        const eligible = () =>
+          !isHookStartupQuitting() &&
+          readAgentHookAdmissionPhase(getSettings()) === null &&
+          isHooksEnabled()
+        void birthProof
+          .then(async () => {
+            deferredHomes.delete(home)
+            if (eligible()) {
+              await codexHookService.prepareRuntimeHomeForLaunch(home, hookTarget, eligible, false)
+            }
+          })
+          .catch((error) =>
+            console.warn('[codex-hook-service] deferred runtime hooks failed', error)
+          )
+      }
       try {
         // Not a user act here: a passive restore or remount reaches this too (#35813), so a
         // stopped distro skips the install; the hook relay installs once the distro runs.

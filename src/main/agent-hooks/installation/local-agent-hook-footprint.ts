@@ -61,6 +61,23 @@ async function firstHit<T>(
   ])
 }
 
+function checkFiles(probes: FileProbe[], signal: AbortSignal, scan: TextScanner = scanText) {
+  // A writer can rotate the primary into its backup while we open it.
+  const read = (file: FileProbe) => checkFile(file, signal, scan)
+  const groups = Map.groupBy(probes, ({ path }) => path.replace(/\.bak$/i, ''))
+  return firstHit(
+    [...groups.values()],
+    signal,
+    (files) =>
+      firstHit(
+        files.sort((a, b) => a.path.length - b.path.length),
+        signal,
+        read
+      ),
+    FILE_CONCURRENCY
+  )
+}
+
 async function checkFile(
   probe: FileProbe,
   signal: AbortSignal,
@@ -152,12 +169,7 @@ async function checkDir(
   } catch (error) {
     return !opened && errorCode(error) === 'ENOENT' ? 'absent' : 'unknown'
   }
-  const result = await firstHit(
-    probes,
-    signal,
-    (file) => checkFile(file, signal, scan),
-    FILE_CONCURRENCY
-  )
+  const result = await checkFiles(probes, signal, scan)
   return result === 'present' ? 'present' : overflow ? 'unknown' : result
 }
 
@@ -173,8 +185,7 @@ async function scanAccount(
   const plan = collectFootprintCandidates(homeDir, env, platform, options.launchSettings)
   const hooks = await firstHit(
     [
-      () =>
-        firstHit(plan.fileProbes, signal, (probe) => checkFile(probe, signal), FILE_CONCURRENCY),
+      () => checkFiles(plan.fileProbes, signal),
       () =>
         firstHit(plan.directoryProbes, signal, (probe) =>
           // Windows openDirectory buffers the full listing via readdir; stat-only keeps checks bounded.
