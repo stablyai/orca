@@ -1,9 +1,11 @@
 // The shared fallback-agent list; the host that runs a chat moves it, so it lives on that host.
+import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   readSharedFallbackEntries,
+  sharedFallbackSettingWrite,
   type FallbackAgentEntry
 } from '../../../../../shared/settings/fallback-agent-entries'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
@@ -45,21 +47,33 @@ export function SharedFallbackAgentsSetting({
     settingKey: 'sharedFallbackEntries'
   })
   const { setting, readOnly } = entries
+  const scope = JSON.stringify(hostScope.target)
+  const readNames = agents.state === 'ready' ? agents.value : []
   // The same write changed the agent names, which a server's reply only gives the entries' reader.
+  // Until the names' re-read brings a change, they are the ones the host wrote, not the stale ones.
+  const [written, setWritten] = useState<{ scope: string; stale: string; names: string[] }>()
+  const namesNow =
+    written?.scope === scope && written.stale === JSON.stringify(readNames)
+      ? written.names
+      : readNames
   const update = async (next: FallbackAgentEntry[]): Promise<void> => {
-    await entries.update(next)
-    names.reread()
+    const stale = JSON.stringify(readNames)
+    if (await entries.update(next)) {
+      const { sharedFallbackAgents } = sharedFallbackSettingWrite({ sharedFallbackEntries: next })
+      setWritten({ scope, stale, names: sharedFallbackAgents })
+      names.reread()
+    }
   }
   const ready = setting.state === 'ready' && !readOnly && hostScope.available
   const [list, editList] = usePendingSettingValue(
     setting.state === 'ready'
       ? readSharedFallbackEntries({
-          sharedFallbackAgents: agents.state === 'ready' ? agents.value : [],
+          sharedFallbackAgents: namesNow,
           sharedFallbackEntries: setting.value
         })
       : [],
     update,
-    JSON.stringify(hostScope.target)
+    scope
   )
   return (
     <SettingsRow

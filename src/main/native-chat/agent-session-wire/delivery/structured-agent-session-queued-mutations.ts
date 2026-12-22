@@ -197,6 +197,7 @@ export async function sendQueuedStructuredAgentMessage(
           clientMessageId: operationId,
           options: prepared.options,
           targetSelection: prepared.targetSelection,
+          pick: prepared.pick,
           expect: row.state,
           owed,
           switchesAgent: prepared.switchesAgent,

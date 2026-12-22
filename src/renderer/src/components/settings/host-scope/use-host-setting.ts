@@ -41,6 +41,7 @@ export function useServerSettingValue<T>(args: {
 }): {
   setting: HostSetting<T>
   /** `shown` displays at once, so a second edit builds on it (list rows derive the next value). */
+  /** Resolves true once the host took the write. */
   update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<boolean>
   retry: () => void
 } {
@@ -227,6 +228,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   setting: HostSetting<HostOwnedSettings[K]>
   /** The host reports the value but would refuse a write (an older host). Rows that ignore this still show the value. */
   readOnly: boolean
+  /** Resolves true once the write was taken; a failure was already reported. */
   update: (value: HostOwnedSettings[K]) => Promise<boolean>
   /** Reads the host's value again, as after another setting's write changed it too. */
   reread: () => void
