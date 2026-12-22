@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import {
@@ -162,7 +162,7 @@ function WorkspaceOptionsContent({
         hasRemoteHosts: model.hostFilter.hasRemote,
         projectCount: model.uniqueRepos.length,
         mayHaveServerHosts: model.mayHaveServerHosts,
-        supportsCardDisplayOptions: false
+        supportsCardDisplayOptions: model.supportsCardDisplayOptions ?? false
       })
     )
   ).map(({ section, options }) => ({
@@ -174,6 +174,13 @@ function WorkspaceOptionsContent({
     .flatMap(({ options }) => options)
     .find((option) => option.key === pager.page)
   const pageControl = pageOption ? WORKSPACE_OPTION_CONTROLS[pageOption.key] : null
+  // A live list or card style refresh can remove the active page. Reset the slide with it.
+  const { page: activePage, forget } = pager
+  useLayoutEffect(() => {
+    if (activePage && !pageControl) {
+      forget()
+    }
+  }, [activePage, pageControl, forget])
   // Back from a page returns to the main sheet; the drawer's own claim closes it from there.
   useBackClaim(
     pageOption

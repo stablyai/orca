@@ -21,7 +21,6 @@ import {
 } from '../host-screen-operations'
 import { hostListSettingsRead } from './host-list-settings-operations'
 import type {
-  AgentActivityDisplayMode,
   ProjectOrderBy,
   WorktreeCardProperty
 } from '../../../../src/shared/ui-chrome/ui-chrome-types'
@@ -213,11 +212,6 @@ export function useHostViewSettings(args: {
     [persistViewSettings]
   )
 
-  const setAgentActivityDisplayMode = useCallback(
-    (value: AgentActivityDisplayMode) => persistViewSettings({ agentActivityDisplayMode: value }),
-    [persistViewSettings]
-  )
-
   const toggleCardProperty = useCallback(
     (property: WorktreeCardProperty) => {
       const current = viewRef.current.worktreeCardProperties
@@ -297,7 +291,6 @@ export function useHostViewSettings(args: {
   return {
     clearFilters,
     pendingViewChanges: pendingViewChanges?.status ?? NOTHING_PENDING,
-    setAgentActivityDisplayMode,
     setCardLayout,
     setProjectOrderBy,
     toggleCardProperty,
