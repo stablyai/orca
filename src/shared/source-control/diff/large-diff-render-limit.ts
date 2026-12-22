@@ -59,10 +59,7 @@ export function countLinesEmptyAsZeroUpToLimit(
   }
 
   let lineCount = 1
-  for (let index = 0; index < content.length; index += 1) {
-    if (content.charCodeAt(index) !== 10) {
-      continue
-    }
+  for (let index = content.indexOf('\n'); index !== -1; index = content.indexOf('\n', index + 1)) {
     lineCount += 1
     if (lineCount > maxLines) {
       return { count: lineCount, exceeded: true }
