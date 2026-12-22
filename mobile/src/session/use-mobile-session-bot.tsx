@@ -426,6 +426,7 @@ export function useMobileSessionBot(
   return {
     routeBot,
     coverBot,
+    announceBotWait: onTop && !canOpen,
     botStatus,
     itemsOnPhone,
     botPanel,

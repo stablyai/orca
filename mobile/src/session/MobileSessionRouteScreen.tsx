@@ -23,6 +23,7 @@ function MobileSessionRouteContent() {
   const t = useMobileTranslation()
   const controller = useMobileSessionController()
   const announce = useAccessibilityAnnouncer()
+  const { announceBotWait } = controller
   // Readiness stays true on refocus so returning from Settings preserves mounted panes.
   const ready =
     controller.terminalPreferencesReady &&
@@ -31,10 +32,10 @@ function MobileSessionRouteContent() {
   const slow = controller.coverBot === 'slow'
   const waiting = slow ? t('common.waitingForHost', 'Waiting for host…') : null
   useEffect(() => {
-    if (waiting) {
+    if (waiting && announceBotWait) {
       void announce(waiting)
     }
-  }, [announce, waiting])
+  }, [announce, waiting, announceBotWait])
   return (
     <>
       {ready ? <MobileSessionSurface controller={controller} /> : null}
@@ -42,7 +43,7 @@ function MobileSessionRouteContent() {
         <View
           style={ready ? [styles.container, StyleSheet.absoluteFill] : styles.container}
           accessibilityLiveRegion={controller.coverBot ? 'polite' : undefined}
-          aria-busy={controller.coverBot === true}
+          aria-busy={controller.coverBot === true || (slow && !announceBotWait)}
         >
           <MobileStateView
             loading={!slow}
