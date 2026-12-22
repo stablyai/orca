@@ -5,6 +5,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type { AutomationRunWriter } from './run-history/run-writer'
 import type { AutomationRunTargetResult } from './ownership/run-target-resolution'
 import { missedBeyondGrace, recordMissedRun } from './dispatch/dispatch-refusal'
+import type { AutomationLateRunSpacing } from './dispatch/automation-late-run-spacing'
 import {
   automationRunFailure,
   type AutomationRunFailure
@@ -32,6 +33,7 @@ export type AutomationTriggerRunContext = {
   runs: AutomationRunWriter
   /** The wait the wake gate imposed before this scheduler pass. */
   wakeGateDelayMs: number
+  lateRuns: AutomationLateRunSpacing
   /** The automation's dispatch lane; the operation must not dispatch itself. */
   inLane<T>(automationId: string, operation: () => Promise<T>): Promise<T>
   describeRefusal(target: AutomationRunTargetResult): Promise<AutomationRunFailure | null>
@@ -67,6 +69,7 @@ export async function runScheduledOccurrence(
     return
   }
   if (
+    !ctx.lateRuns.isInLine(automation.id, scheduledFor) &&
     missedBeyondGrace({
       automation,
       scheduledFor,
@@ -77,6 +80,9 @@ export async function runScheduledOccurrence(
   ) {
     await recordMissedRun({ runs: ctx.runs, automation, scheduledFor })
     await ctx.runs.advanceNextRun(automation.id, now)
+    return
+  }
+  if (!ctx.lateRuns.admits({ automationId: automation.id, scheduledFor, now })) {
     return
   }
 
@@ -101,6 +107,10 @@ export async function runScheduledOccurrence(
   }
 
   const run = await ctx.runs.createRun(automation, scheduledFor)
+  // A refused run starts no agent, so the next late one need not wait for it.
+  if (!refusal && run.status === 'pending') {
+    ctx.lateRuns.started(scheduledFor, now)
+  }
   ctx.launch(automation, run, target, () => ctx.runs.advanceNextRun(automation.id, now))
 }
 

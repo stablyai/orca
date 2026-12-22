@@ -49,6 +49,8 @@ export function restartCatchUpDecision(input: {
   latestOccurrence: number | null
   /** The held run's spread after its occurrence, which is not lateness. */
   heldSpreadMs: number
+  /** Its Grace was judged when it got in line behind other late runs. */
+  inLine?: boolean
 }): 'launch' | 'due' | 'strand' | 'settled' {
   const { automation, run } = input
   if (!run || run.status !== 'pending') {
@@ -61,6 +63,7 @@ export function restartCatchUpDecision(input: {
     return 'launch'
   }
   if (
+    !input.inLine &&
     missedBeyondGrace({
       automation,
       scheduledFor: run.scheduledFor,
@@ -82,8 +85,8 @@ export function restartCatchUpDecision(input: {
   return 'launch'
 }
 
-/** What a restart left for the first admitted scheduler pass to settle. */
-export type RestartCatchUp = {
+/** What a restart left to settle: at the first admitted pass, or a late row at its turn. */
+type RestartCatchUp = {
   held: Map<string, AutomationRun>
   /** Automations whose unclaimed rows the restart stranded. */
   stranded: Set<string>
@@ -130,25 +133,47 @@ export async function settleRestartCatchUp(
     alert: (automation: Automation) => void
   }
 ): Promise<void> {
-  const { ctx } = pass
+  if (!catchUp) {
+    return
+  }
+  const { ctx, now } = pass
+  const { held, stranded } = catchUp
   const find = (id: string) => ctx.store.listAutomations().find((entry) => entry.id === id)
   // One notice per automation, however many of its rows the restart failed.
-  const alerted = new Set(catchUp?.stranded)
-  for (const [automationId, heldRun] of catchUp?.held ?? []) {
+  const alerted = new Set(stranded)
+  stranded.clear()
+  for (const [automationId, heldRun] of [...held].sort(
+    ([, a], [, b]) => a.scheduledFor - b.scheduledFor
+  )) {
+    held.delete(automationId)
     const listed = find(automationId)
     const run = ctx.store.listAutomationRuns(automationId).find((entry) => entry.id === heldRun.id)
+    const inLine = ctx.lateRuns.isInLine(automationId, heldRun.scheduledFor)
     try {
-      const decision = heldRunDecision(listed, run, pass)
+      const decision = heldRunDecision(listed, run, { ctx, now, inLine })
       if (decision === 'launch' && listed && run) {
+        const { scheduledFor } = run
+        // A wait starts at once: its owner named a deadline, not a schedule with gaps to keep.
+        if (!listed.once && !ctx.lateRuns.admits({ automationId, scheduledFor, now })) {
+          held.set(automationId, heldRun)
+          continue
+        }
         const automation = pass.captureTarget(listed)
-        ctx.launch(automation, run, ctx.resolveTarget(automation))
+        const target = ctx.resolveTarget(automation)
+        ctx.launch(automation, run, target)
+        if (!listed.once && !(await ctx.describeRefusal(target))) {
+          ctx.lateRuns.started(scheduledFor, now)
+        }
       } else if (decision === 'strand' && run) {
         await ctx.runs.updateRun({
           runId: run.id,
           status: 'dispatch_failed',
           error: describeStrandedAutomationRun(run)
         })
-        alerted.add(automationId)
+        // Paused by its owner in line, or replaced by its next slot: nothing failed to start.
+        if (!inLine) {
+          alerted.add(automationId)
+        }
       }
     } catch (error) {
       console.error('[automations] could not settle a run held across restart', error)
@@ -166,7 +191,7 @@ export async function settleRestartCatchUp(
 function heldRunDecision(
   automation: Automation | undefined,
   run: AutomationRun | undefined,
-  pass: { ctx: AutomationTriggerRunContext; now: number }
+  pass: { ctx: AutomationTriggerRunContext; now: number; inLine: boolean }
 ): ReturnType<typeof restartCatchUpDecision> {
   try {
     return restartCatchUpDecision({
@@ -180,7 +205,8 @@ function heldRunDecision(
       heldSpreadMs:
         automation && run
           ? pass.ctx.store.getAutomationScheduleSpreadMs(automation, run.scheduledFor)
-          : 0
+          : 0,
+      inLine: pass.inLine
     })
   } catch (error) {
     console.error('[automations] could not evaluate a schedule held across restart', error)

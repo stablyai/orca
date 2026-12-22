@@ -19,6 +19,7 @@ import {
   pickRestartCatchUpRuns,
   restartCatchUpDecision
 } from './dispatch/automation-restart-catch-up'
+import { AutomationLateRunSpacing } from './dispatch/automation-late-run-spacing'
 import { automationIsDue, runDueAutomations, runOnceDue } from './automation-due-runs'
 import type { AutomationTriggerRunContext } from './automation-trigger-runs'
 
@@ -113,6 +114,7 @@ function stubTriggerContext({
   }): AutomationTriggerRunContext {
   return {
     wakeGateDelayMs: 0,
+    lateRuns: new AutomationLateRunSpacing(),
     inLane: (_id, operation) => operation(),
     describeRefusal: async () => null,
     dispatch: async () => {

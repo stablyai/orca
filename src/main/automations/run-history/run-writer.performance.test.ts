@@ -17,6 +17,7 @@ import {
   type AutomationRunOperations
 } from '../../persistence/scheduling-automations/automation-run-operations'
 import { runDueAutomations } from '../automation-due-runs'
+import { AutomationLateRunSpacing } from '../dispatch/automation-late-run-spacing'
 import type { AutomationTriggerRunContext } from '../automation-trigger-runs'
 import { cancelAutomationRun } from './automation-run-cancel'
 import { createAutomationRunWriter } from './run-writer'
@@ -429,6 +430,7 @@ it('unchanged repeat skips and expired refused waits do O(1) history passes with
       },
       runs: writer,
       wakeGateDelayMs: 0,
+      lateRuns: new AutomationLateRunSpacing(),
       inLane: (_id, operation) => operation(),
       resolveTarget: () => ({ ok: false, error }),
       describeRefusal: async () => ({ error }),
