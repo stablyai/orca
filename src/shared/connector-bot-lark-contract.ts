@@ -95,7 +95,7 @@ export type ConnectorLarkResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: string; detail?: string }
 
-export type LarkWsFailureReason = 'auth_error' | 'other'
+export type LarkWsFailureReason = 'auth_error' | 'config_error' | 'other'
 
 export type ConnectorLarkAppStatus = {
   appId: string
@@ -111,6 +111,7 @@ export type ConnectorLarkAppStatus = {
   canSendReplies?: boolean
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
   wsFailureReason?: LarkWsFailureReason
+  wsFailureDetail?: string
   pairingCode?: string
   lastInboundMessageAt?: number
 }

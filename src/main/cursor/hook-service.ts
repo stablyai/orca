@@ -8,6 +8,7 @@ import {
   type HookDefinition
 } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
+  hasNonEmptySiblingArgs,
   hookDefinitionHasManagedCommand,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
@@ -136,9 +137,12 @@ export class CursorHookService {
       const hasCommand = definitions.some(
         (definition) =>
           isPlainObject(definition) &&
-          (definition.command === command ||
+          ((!hasNonEmptySiblingArgs(definition) && definition.command === command) ||
             (Array.isArray(definition.hooks) &&
-              definition.hooks.some((hook) => isPlainObject(hook) && hook.command === command)))
+              definition.hooks.some(
+                (hook) =>
+                  isPlainObject(hook) && !hasNonEmptySiblingArgs(hook) && hook.command === command
+              )))
       )
       if (hasCommand) {
         presentCount += 1

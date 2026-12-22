@@ -35,6 +35,7 @@ describe('the WSL usage snapshot input', () => {
       getProjects: () => [],
       getFolderWorkspaces: () => [],
       getProjectGroups: () => [],
+      getHostRepoCatalogSnapshots: () => ({}),
       getSettings: () => ({})
     }
     noteWslBridgeOfflineAtLaunch({ qa: true })

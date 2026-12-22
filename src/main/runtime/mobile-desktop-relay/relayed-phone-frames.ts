@@ -16,7 +16,11 @@ import {
 
 export { RelayedPhoneReplies } from './relayed-phone-replies'
 
-const STRIPPED_ENVELOPE_FIELDS = new Set(['deviceToken', 'executionHost'])
+const STRIPPED_ENVELOPE_FIELDS = new Set([
+  'deviceToken',
+  'executionHost',
+  'expectedPeerFingerprint'
+])
 
 // Swap every desktop-token occurrence, including composite subscription ids; field lists silently rot.
 export function rewriteRelayedPhoneRequest(

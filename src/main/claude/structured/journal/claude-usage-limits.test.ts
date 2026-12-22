@@ -102,6 +102,72 @@ it('reads the reset from the line itself when no rejection was seen, in the zone
   })
 })
 
+it('keeps the Fable blocker through the assistant and failed result limit lines', () => {
+  const limits = new ClaudeUsageLimits()
+  const attempt = {}
+  const turn = { usageLimitAttempt: attempt, isOpen: true, usageLimitEvidence: null }
+  const text = "You've hit your Fable limit · resets Oct 17 at 3am (UTC)"
+  const resetsAt = Date.parse('2026-10-17T03:00:00Z')
+  const expected = {
+    window: 'weeklyModel',
+    resetsAt,
+    blockers: [{ provider: 'claude', scope: 'fableWeekly', resetsAt }]
+  }
+  const row = limits.assistant(
+    {
+      ...limitAssistant(text),
+      api_error: 'usage_limit_reached',
+      api_error_params: rejection('seven_day_overage_included', 'rejected', resetsAt / 1000)
+    },
+    NOW,
+    turn
+  )
+  expect(row?.failure.usageLimit).toEqual(expected)
+  const result = limits.result(
+    { result: text },
+    NOW,
+    true,
+    turn.usageLimitEvidence,
+    undefined,
+    attempt
+  )
+  expect(result?.failure.usageLimit).toEqual(expected)
+})
+
+it.each([
+  ['Opus', 'seven_day_opus'],
+  ['Sonnet', 'seven_day_sonnet']
+])(
+  'keeps the %s weekly blocker through the assistant and failed result limit lines',
+  (model, meter) => {
+    const limits = new ClaudeUsageLimits()
+    const attempt = {}
+    const turn = { usageLimitAttempt: attempt, isOpen: true, usageLimitEvidence: null }
+    const text = `You've hit your ${model} limit · resets Oct 17 at 3am (UTC)`
+    const resetsAt = Date.parse('2026-10-17T03:00:00Z')
+    const expected = {
+      window: 'weeklyModel',
+      resetsAt,
+      blockers: [{ provider: 'claude', scope: 'ordinaryWeekly', resetsAt }]
+    }
+    const row = limits.assistant(limitAssistant(text), NOW, turn)
+    expect(row?.failure.usageLimit).toEqual(expected)
+    const result = limits.result(
+      { result: text },
+      NOW,
+      true,
+      turn.usageLimitEvidence,
+      undefined,
+      attempt
+    )
+    expect(result?.failure.usageLimit).toEqual(expected)
+    limits.observe(rejection(meter, 'allowed'), NOW, attempt)
+    expect(
+      limits.result({}, NOW, true, { cause: 'quota' }, undefined, attempt)?.failure.usageLimit
+    ).toEqual({})
+  }
+)
+
 it('reads a reset a few days out, with its minutes', () => {
   const row = new ClaudeUsageLimits().assistant(
     limitAssistant("You've hit your weekly limit · resets Oct 17, 9:30am (America/New_York)"),

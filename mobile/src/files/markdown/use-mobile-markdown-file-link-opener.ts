@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router'
 import { isRuntimePathAbsolute } from '../../../../src/shared/file-access/cross-platform-path'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { translate } from '../../i18n/mobile-i18n'
+import { splitFilePathLineSuffix } from '../../components/markdown/links/markdown-file-path-detection'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import type {
   MobileFilePreviewHref,
@@ -13,7 +14,7 @@ import { resolveMobileMarkdownHostFileLink } from './mobile-markdown-host-file-l
 
 function linkScopeKey(linkParams: MobileFilePreviewRouteParams | null): string {
   return linkParams
-    ? `${linkParams.hostId}\0${linkParams.executionHost ?? ''}\0${linkParams.worktreeId}\0${linkParams.source ?? ''}\0${linkParams.relativePath ?? linkParams.absolutePath ?? ''}`
+    ? `${linkParams.hostId}\0${linkParams.executionHost ?? ''}\0${linkParams.worktreeId}\0${linkParams.source ?? ''}\0${linkParams.relativePath ?? linkParams.absolutePath ?? ''}\0${linkParams.confined ?? ''}`
     : ''
 }
 
@@ -81,6 +82,15 @@ export function useMobileMarkdownFileLinkOpener({
       current.pushPreviewRoute(directHref)
       return
     }
+    if (params.confined === '1') {
+      requestSeqRef.current += 1
+      current.onOpenFailed(
+        translate('bots.items.link.fileOutside', "{{path}} isn't in this bot's folder", {
+          path: pathText
+        })
+      )
+      return
+    }
     if (!capturedClient) {
       current.onOpenFailed(translate('common.waitingForHost', 'Waiting for host…'))
       return
@@ -92,7 +102,11 @@ export function useMobileMarkdownFileLinkOpener({
       committedScopeRef.current.scopeKey === capturedScope &&
       committedScopeRef.current.client === capturedClient
 
-    void resolveMobileMarkdownHostFileLink(capturedClient, params, pathText).then(
+    void resolveMobileMarkdownHostFileLink(
+      capturedClient,
+      params,
+      splitFilePathLineSuffix(pathText)
+    ).then(
       (result) => {
         if (!isStillCurrent()) {
           return

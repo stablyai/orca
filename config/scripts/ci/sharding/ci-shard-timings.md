@@ -46,11 +46,34 @@ age as specs change. Full CI runs on the existing runner classes are required to
 measure elapsed-time and occupancy improvements, including discovery overhead.
 No retries, assertions, coverage exclusions, runner classes or shard counts changed.
 
-## Current unit refresh, December 19, 2026, Bun 1.5.0
+## Current unit refresh, December 20, 2026, shared Vitest transforms
+
+The previous timings predate shared transforms. The importer averaged five complete
+first attempts on 32 hosted ARM shards with four workers, Node 24.24.0 and Bun
+1.5.0. The JSON records the runs and source commits. All five runs measured 7,280
+common files. Two newer files have four and three observations respectively.
+
+Eight separate runs supplied the file durations for this replay. Across all
+13 runs, every shard reported the same validated transform cache key. I checked
+each of the 416 reports against its shard assignment and full discovery.
+The table shows the busiest shard in worker-seconds. Runners execute files
+in parallel, and a different file order can change the cost of shared imports.
+
+| Held-out run | Attempt | Bun   | Previous | Refreshed |
+| ------------ | ------- | ----- | -------: | --------: |
+| 50606684028  | 1       | 1.5.0 |      504 |       467 |
+| 50606732178  | 1       | 1.5.0 |      466 |       441 |
+| 50606892082  | 1       | 1.5.0 |      554 |       444 |
+| 50606987892  | 1       | 1.5.0 |      503 |       457 |
+| 50607010664  | 1       | 1.5.0 |      490 |       451 |
+| 50607377762  | 1       | 1.5.0 |      485 |       452 |
+| 50607428401  | 1       | 1.5.0 |      501 |       465 |
+| 50608066925  | 1       | 1.5.0 |      516 |       446 |
+
+## Historical unit refresh, December 19, 2026, Bun 1.5.0
 
 The importer averaged five complete first attempts on 32 hosted ARM shards with
-four workers, Node 24.24.0 and Bun 1.5.0. The JSON records the runs and source
-commits. All 160 reports matched their assignments and each full discovery
+four workers, Node 24.24.0 and Bun 1.5.0. All 160 reports matched their assignments and each full discovery
 listed the same 7,236 paths. The previous weights came from Bun 1.4.5.
 
 Replaying three other runs with their own file durations gives the following

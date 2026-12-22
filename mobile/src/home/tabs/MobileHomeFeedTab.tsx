@@ -328,11 +328,13 @@ const BOT_DIVIDER_INSET = spacing.lg + 32 + spacing.md
  * Quiet stand-ins at each section's real row heights and leading shapes: a picture tile for bots, a
  * state dot for agents, a connection dot for computers. Hairlines sit where the real rows put theirs.
  */
-function FeedSkeletonRows(props: {
+export function FeedSkeletonRows(props: {
   kind: 'bots' | 'active' | 'computers'
   heights: readonly number[]
   /** Draws its own card: no real row shares it. */
   card?: boolean
+  /** No bot hairlines, as in the Bots tab. */
+  plain?: boolean
   revealed: boolean
   pulse: boolean
 }) {
@@ -359,7 +361,9 @@ function FeedSkeletonRows(props: {
             <View style={listStyles.separator} />
           ) : null}
           <View style={[kind === 'bots' ? styles.botRow : styles.row, { height }]}>
-            {kind === 'bots' && (at > 0 || !props.card) ? <View style={styles.botDivider} /> : null}
+            {kind === 'bots' && !props.plain && (at > 0 || !props.card) ? (
+              <View style={styles.botDivider} />
+            ) : null}
             {kind === 'bots' ? (
               <View style={styles.tile} />
             ) : (

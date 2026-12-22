@@ -1,6 +1,5 @@
 import { memo, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight } from 'lucide-react-native'
 import {
   mcpToolIdentity,
   type NativeChatWebSearchResult
@@ -26,7 +25,6 @@ import {
 } from './mobile-native-chat-launched-tasks'
 import { MobileNativeChatToolLineSheet } from './MobileNativeChatToolLineSheet'
 import { ToolLineDetail } from './MobileNativeChatToolLineDetail'
-import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import {
   MobileNativeChatStepOutputNotice,
   MobileNativeChatSubagentStepDetail
@@ -42,7 +40,6 @@ import {
   mobileNativeChatStepCommandDetail,
   mobileNativeChatStepDescription,
   mobileNativeChatStepDuration,
-  mobileNativeChatStepExitCode,
   mobileNativeChatStepHasHiddenCommand,
   mobileNativeChatSubagentReport
 } from './mobile-native-chat-step-words'
@@ -55,24 +52,6 @@ function subagentPrompt(input: unknown): string | null {
   // Claude sends `prompt`; Antigravity's invoke_subagent sends `Prompt`.
   const prompt = 'prompt' in input ? input.prompt : 'Prompt' in input ? input.Prompt : null
   return typeof prompt === 'string' && prompt.trim() ? prompt.trim() : null
-}
-
-const CLIPPED_MARKER = /^…\s*\(\d[\d,.]*\s*\w*\)$/
-const ERROR_LINE = /\b(?:FAIL|ERR!?|Error|error|fatal|failed|cannot|No such file)\b|✗|×/
-
-/** A failed step's error, from the output the phone holds: its last line that names an error, else its
- *  last line. A long output is only its head plus a "… (2143 bytes)" marker, whose last line is just
- *  where the cut fell, so then only a line that names an error is shown. */
-function failureLine(output: string | undefined): string | null {
-  const all = (output ?? '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-  const clipped = all.some((line) => CLIPPED_MARKER.test(line))
-  const lines = all.filter((line) => !CLIPPED_MARKER.test(line))
-  return (
-    lines.findLast((line) => ERROR_LINE.test(line)) ?? (clipped ? null : (lines.at(-1) ?? null))
-  )
 }
 
 /** Mounted only while open or animating closed so closed steps carry no sheet hooks or store listeners. */
@@ -244,13 +223,10 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
     hasDetail ||
     taskTold ||
     mobileNativeChatStepHasHiddenCommand({ commandDetail, description, target })
-  const exitCode = mobileNativeChatStepExitCode(call?.exitCode)
   const filePath = label?.filePath ?? null
   // One target per row: the file opens from the step's sheet, or from the row when it has nothing else.
   const openFile = filePath && onOpenFile ? () => onOpenFile(filePath) : undefined
   const type = toolType(fontScale)
-  // The right column's state and time use the caption size every row's value column uses.
-  const valueType = chatMetaType(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
   const duration = call ? mobileNativeChatStepDuration(call.durationMs, t) : null
   const lifecycle = call ? agentJournalToolCallLifecycle(call) : undefined
@@ -263,7 +239,6 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
         : body || lifecycle === 'completed'
           ? 'done'
           : null
-  const failure = failed ? failureLine(body?.output) : null
 
   return (
     <View testID={memberId}>
@@ -291,51 +266,26 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
               />
             ) : null}
           </View>
-          {commandAlone || description ? null : (
-            <Text style={[styles.lineWord, type.row, !verb && styles.lineName]} numberOfLines={1}>
-              {verb ?? name}
-            </Text>
-          )}
-          {target ? (
-            <Text
-              style={[
-                styles.lineTarget,
-                type.row,
-                label?.command && !description && styles.lineCommand
-              ]}
-              numberOfLines={1}
-            >
-              {target}
-            </Text>
+          {/* One sentence, one colour: what the step did; its detail is in the sheet. */}
+          <Text style={[styles.lineTarget, type.row]} numberOfLines={1}>
+            {commandAlone || description
+              ? target
+              : [verb ?? name, target].filter(Boolean).join(' ')}
+          </Text>
+          {/* Only news takes the right column: a failure, a stop, a task still going. */}
+          {failed || lifecycle === 'interrupted' || task ? (
+            <View style={styles.lineTrailing}>
+              <Text style={[styles.lineMeta, type.row, failed && styles.errorText]}>
+                {failed
+                  ? t('chat.toolSheet.failed', 'Failed')
+                  : lifecycle === 'interrupted'
+                    ? t('chat.toolSheet.stopped', 'Stopped')
+                    : task?.words}
+              </Text>
+            </View>
           ) : null}
-          {/* Held at the row's right edge, so the carets of a run line up in one column. */}
-          <View style={styles.lineTrailing}>
-            {failed || (exitCode !== undefined && lifecycle !== 'interrupted') ? (
-              <Text style={[styles.lineMeta, valueType, styles.errorText]}>
-                {exitCode !== undefined
-                  ? t('chat.toolSheet.exitCode', 'exit {{value0}}', { value0: exitCode })
-                  : t('chat.eventRow.failedValue', 'failed')}
-              </Text>
-            ) : lifecycle === 'interrupted' ? (
-              <Text style={[styles.lineMeta, valueType]}>
-                {t('chat.subagentGroup.stateStopped', 'stopped')}
-              </Text>
-            ) : task ? (
-              <Text style={[styles.lineMeta, valueType]}>{task.words}</Text>
-            ) : duration ? (
-              <Text style={[styles.lineMeta, valueType]}>{duration}</Text>
-            ) : null}
-            {canOpenDetail ? (
-              <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
-            ) : null}
-          </View>
         </Pressable>
       </View>
-      {failure ? (
-        <Text style={[styles.failureLine, type.code]} numberOfLines={1}>
-          {failure}
-        </Text>
-      ) : null}
       {canOpenDetail && sheet !== 'closed' ? (
         <MobileNativeChatToolLineSheetHost
           visible={sheet === 'open'}
