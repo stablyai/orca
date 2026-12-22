@@ -37,16 +37,9 @@ export function scheduleSecretProtectionGapReport({
     return
   }
 
-  if (!deferUntilFirstWindow) {
-    reportSecretProtectionGap(options)
-    return
-  }
-
   // Deferred throws become fatal uncaught exceptions instead of promise rejections (#9441).
   const report = (): void => {
-    try {
-      reportSecretProtectionGap(options)
-    } catch (error) {
+    void reportSecretProtectionGap(options).catch((error: unknown) => {
       try {
         ;(options.log ?? console.warn)(
           `[secrets] could not run the deferred protection report: ${String(error)}`
@@ -54,8 +47,12 @@ export function scheduleSecretProtectionGapReport({
       } catch {
         // Diagnostics must survive a throwing log sink.
       }
-    }
+    })
   }
 
-  runAfterFirstWindowShown(report, REPORT_FALLBACK_MS)
+  if (deferUntilFirstWindow) {
+    runAfterFirstWindowShown(report, REPORT_FALLBACK_MS)
+  } else {
+    report()
+  }
 }

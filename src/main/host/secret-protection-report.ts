@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { open, rename, rm, writeFile } from 'node:fs/promises'
-import { readFileSync, writeFileSync } from 'node:fs'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 
 /** Report protection gaps and recovery only on change; repeated startup warnings would obscure an unresolved keyring problem. */
@@ -31,12 +30,29 @@ function parseState(raw: string): ReportState | null {
   }
 }
 
-function readState(path: string): ReportState | null {
+async function readState(path: string): Promise<ReportState | null> {
   try {
-    return parseState(readFileSync(path, 'utf-8'))
+    const file = await open(path, 'r')
+    try {
+      const { buffer, bytesRead } = await file.read({ buffer: Buffer.alloc(4096) })
+      return parseState(buffer.toString('utf-8', 0, bytesRead))
+    } finally {
+      await file.close()
+    }
   } catch {
     // Missing or corrupt: treat as never reported and report again.
     return null
+  }
+}
+
+async function writeState(path: string, state: ReportState): Promise<void> {
+  const temp = `${path}.${randomUUID()}.tmp`
+  try {
+    await writeFile(temp, JSON.stringify(state), { flag: 'wx', mode: 0o600 })
+    await rename(temp, path)
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => {})
+    throw error
   }
 }
 
@@ -46,32 +62,11 @@ export async function markSecretProtectionReportSkipped({
   log
 }: ReportOptions): Promise<void> {
   const path = stateFile(dataFile)
-  try {
-    const file = await open(path, 'r')
+  const previous = await readState(path)
+  if (previous?.lastReportedGap && !previous.skipped) {
     try {
-      const { buffer, bytesRead } = await file.read({ buffer: Buffer.alloc(4096) })
-      const previous = parseState(buffer.toString('utf-8', 0, bytesRead))
-      if (previous?.lastReportedGap && !previous.skipped) {
-        const temp = `${path}.${randomUUID()}.tmp`
-        try {
-          await writeFile(temp, JSON.stringify({ ...previous, skipped: true }), {
-            flag: 'wx',
-            mode: 0o600
-          })
-          await rename(temp, path)
-        } catch (error) {
-          await rm(temp, { force: true }).catch(() => {})
-          throw error
-        }
-      }
-    } finally {
-      await file.close()
-    }
-  } catch (error) {
-    if (!(
-      error instanceof SyntaxError ||
-      (error instanceof Error && 'code' in error && error.code === 'ENOENT')
-    )) {
+      await writeState(path, { ...previous, skipped: true })
+    } catch (error) {
       ;(log ?? console.warn)(
         `[secrets] could not mark the skipped protection report: ${String(error)}`
       )
@@ -79,7 +74,7 @@ export async function markSecretProtectionReportSkipped({
   }
 }
 
-export function reportSecretProtectionGap(options: ReportOptions): string | null {
+export async function reportSecretProtectionGap(options: ReportOptions): Promise<string | null> {
   const log = options.log ?? ((message: string) => console.warn(message))
   let gap: string | null
   try {
@@ -91,7 +86,7 @@ export function reportSecretProtectionGap(options: ReportOptions): string | null
   }
 
   const path = stateFile(options.dataFile)
-  const previous = readState(path)
+  const previous = await readState(path)
   const changed = previous === null || previous.skipped || previous.lastReportedGap !== gap
 
   if (changed || options.force) {
@@ -105,7 +100,7 @@ export function reportSecretProtectionGap(options: ReportOptions): string | null
 
   if (changed) {
     try {
-      writeFileSync(path, JSON.stringify({ lastReportedGap: gap }), 'utf-8')
+      await writeState(path, { lastReportedGap: gap })
     } catch (error) {
       // Re-reporting next launch is preferable to failing startup.
       log(`[secrets] could not persist the protection report state: ${String(error)}`)
