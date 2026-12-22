@@ -1,5 +1,10 @@
 import { groupedBy } from '../collections/grouped-by'
-import type { BotGroupMessage, BotGroupPostedReply } from './bot-group-schema'
+import {
+  botGroupTurnReplyText,
+  type BotGroupMessage,
+  type BotGroupPostedReply
+} from './bot-group-schema'
+import { botGroupTurnHasSavedEnd } from './bot-group-turn-end'
 
 type Line = Pick<BotGroupMessage, 'id' | 'sequence' | 'rootRequestId' | 'rootSequence'>
 
@@ -7,8 +12,17 @@ type Line = Pick<BotGroupMessage, 'id' | 'sequence' | 'rootRequestId' | 'rootSeq
  *  hand-offs, the paused line) follows that post, in stored order. Lines whose post is on an
  *  earlier page lead the page, one post's lines together, oldest post first. */
 export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
-  const rootOf = (line: T) =>
-    line.rootRequestId !== undefined && line.rootRequestId !== line.id ? line.rootRequestId : null
+  return orderRoomMessages(messages, (line) => line.rootRequestId)
+}
+
+function orderRoomMessages<T extends Line>(
+  messages: readonly T[],
+  parent: (line: T) => string | undefined
+): T[] {
+  const rootOf = (line: T) => {
+    const id = parent(line)
+    return id !== undefined && id !== line.id ? id : null
+  }
   const loaded = new Set(messages.map((line) => line.id))
   const continuing = groupedBy(
     messages.filter((line) => rootOf(line) !== null),
@@ -32,11 +46,54 @@ export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
 
 export type BotGroupRoomRow = BotGroupMessage & { detached?: true }
 
+type HandoffPlacement = { root: string; afterReply?: string }
+
+function timelinePlacements(messages: readonly BotGroupMessage[]): Map<string, HandoffPlacement> {
+  const placements = new Map<string, HandoffPlacement>()
+  if (!messages.some((message) => message.id.startsWith('handoff:'))) {
+    return placements
+  }
+  const latestHandoff = new Map<string, string>()
+  const byOperation = new Map<string, HandoffPlacement>()
+  for (const message of messages) {
+    const root = message.rootRequestId ?? message.id
+    // Mail carries only the original root. Keep it after the last finished hand-off on that root.
+    let placement: HandoffPlacement = { root: latestHandoff.get(root) ?? root }
+    if (message.id.startsWith('handoff:')) {
+      const finished = message.turns.some(
+        (turn) =>
+          !turn.revoked &&
+          botGroupTurnHasSavedEnd(turn) &&
+          botGroupTurnReplyText(turn.reply, turn.answer)?.trim()
+      )
+      if (finished) {
+        placement = { root: message.id }
+        latestHandoff.set(root, message.id)
+      } else {
+        const operationId = message.id.slice(8, message.id.lastIndexOf(':'))
+        placement = byOperation.get(operationId) ?? { root, afterReply: operationId }
+      }
+    }
+    placements.set(message.id, placement)
+    for (const { operationId } of message.turns) {
+      // A revoked link can still have children. Keep the chain with the reply that started it.
+      byOperation.set(
+        operationId,
+        placement.afterReply ? placement : { root: placement.root, afterReply: operationId }
+      )
+    }
+  }
+  return placements
+}
+
 export function botGroupRoomTimeline(
   messages: readonly BotGroupMessage[],
   replies: readonly BotGroupPostedReply[] = []
 ): BotGroupRoomRow[] {
-  const ordered = botGroupRoomOrder(messages)
+  const placements = timelinePlacements(messages)
+  const ordered = placements.size
+    ? orderRoomMessages(messages, (message) => placements.get(message.id)?.root)
+    : botGroupRoomOrder(messages)
   if (!replies.length) {
     return ordered
   }
@@ -59,8 +116,7 @@ export function botGroupRoomTimeline(
         (a.order.tie ?? 0) - (b.order.tie ?? 0)
     )
   const detached = new Set(placed.map(({ turn }) => turn.operationId))
-  const handoffTo = (message: BotGroupMessage) =>
-    message.id.startsWith('handoff:') ? message.id.slice(8, message.id.lastIndexOf(':')) : ''
+  const handoffTo = (message: BotGroupMessage) => placements.get(message.id)?.afterReply ?? ''
   const handoffs = groupedBy(
     ordered.filter((message) => detached.has(handoffTo(message))),
     handoffTo

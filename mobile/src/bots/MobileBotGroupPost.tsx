@@ -2,7 +2,7 @@ import type { BotGroupRoomRow } from '../../../src/shared/bots/bot-group-room-or
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
 import { useMemo } from 'react'
-import { View } from 'react-native'
+import { View, type LayoutRectangle } from 'react-native'
 import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -19,6 +19,7 @@ import type { MobileBotGroupSession } from './MobileBotGroupReader'
 
 export function MobileBotGroupPost({
   message,
+  onPostLayout,
   client,
   hostKey,
   visible = true,
@@ -29,6 +30,7 @@ export function MobileBotGroupPost({
   onReply
 }: {
   message: BotGroupRoomRow
+  onPostLayout?: (id: string, box: LayoutRectangle) => void
   client: RpcClient
   hostKey?: string
   visible?: boolean
@@ -59,7 +61,13 @@ export function MobileBotGroupPost({
     }
   }, [message])
   return (
-    <View>
+    <View
+      onLayout={
+        ownerMessage && onPostLayout
+          ? (event) => onPostLayout(message.id, event.nativeEvent.layout)
+          : undefined
+      }
+    >
       {message.detached ? null : ownerMessage ? (
         <View style={styles.owner}>
           <MobileNativeChatMessage message={ownerMessage} fontScale={fontScale} withoutMeta />

@@ -239,7 +239,7 @@ export function MobileBotGroupRoom({
           members={faces}
           onLoadEarlier={() => void transcript.loadEarlier()}
         >
-          {(fontScale) =>
+          {(fontScale, onPostLayout) =>
             transcript.timeline.map((message) => (
               <MobileBotGroupPost
                 key={message.id}
@@ -249,7 +249,7 @@ export function MobileBotGroupRoom({
                 visible={visible && connected}
                 botFolderById={botFolderById}
                 sessions={sessions}
-                fontScale={fontScale}
+                {...{ fontScale, onPostLayout }}
                 onStop={(botId) => void stop(botId)}
                 onReply={(botId) =>
                   group && setDraft(botGroupReplyDraft(botId, draft, group, bots))

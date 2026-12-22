@@ -1,5 +1,12 @@
-import { useCallback, useMemo, useRef, type ReactNode } from 'react'
-import { Platform, Pressable, ScrollView, Text, type ScrollViewInstance } from 'react-native'
+import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  type LayoutRectangle,
+  type ScrollViewInstance
+} from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import {
@@ -10,6 +17,8 @@ import { scaledType } from '../session/native-chat/transcript/messages/mobile-na
 import { typography } from '../theme/mobile-theme'
 import {
   distanceFromTail,
+  isAtTail,
+  type MobileScrollTailMetrics,
   useMobileNativeChatTailFollow
 } from '../session/native-chat/transcript/viewport/use-mobile-native-chat-tail-follow'
 import { MobileNativeChatFloatingControls } from '../session/native-chat/lower-region/MobileNativeChatFloatingControls'
@@ -57,13 +66,64 @@ export function MobileBotGroupTranscript({
   /** Who is in the room, for its empty state. */
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
   onLoadEarlier?: () => void
-  children: (fontScale: number) => ReactNode
+  children: (
+    fontScale: number,
+    onPostLayout?: (id: string, box: LayoutRectangle) => void
+  ) => ReactNode
 }) {
   const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const hasItems = Boolean(data?.messages.length)
   const tail = useMobileNativeChatTailFollow({ scopeKey: roomId, hasItems })
+  const scrollView = useRef<ScrollViewInstance | null>(null)
+  const positions = useRef(new Map<string, LayoutRectangle>())
+  const reading = useRef<{ id: string; offset: number } | null>(null)
+  const { isFollowing } = tail.pageListProps
+  useLayoutEffect(() => {
+    positions.current.clear()
+    reading.current = null
+  }, [roomId])
+
+  function rememberPost(metrics: MobileScrollTailMetrics) {
+    // iOS emits momentum-end after our own scrollTo as well as after a gesture.
+    if (!tail.scrollMayLoadEarlier()) {
+      return
+    }
+    const { contentOffset, layoutMeasurement } = metrics
+    reading.current = null
+    if (contentOffset.y <= 0 || isAtTail(metrics)) {
+      return
+    }
+    // A handoff can move when it finishes. Keep the first visible user post stationary.
+    for (const { id } of data?.messages ?? []) {
+      const box = positions.current.get(id)
+      if (
+        box &&
+        box.y + box.height > contentOffset.y &&
+        box.y < contentOffset.y + layoutMeasurement.height
+      ) {
+        reading.current = { id, offset: contentOffset.y - box.y }
+        break
+      }
+    }
+  }
+
+  const onPostLayout = useCallback(
+    (id: string, box: LayoutRectangle) => {
+      const previous = positions.current.get(id)
+      positions.current.set(id, box)
+      const saved = reading.current
+      if (saved?.id === id && previous && previous.y !== box.y && !isFollowing()) {
+        if (!data?.messages.some((message) => message.id.startsWith('handoff:'))) {
+          saved.offset += previous.y - box.y
+          return
+        }
+        scrollView.current?.scrollTo({ y: Math.max(0, box.y + saved.offset), animated: false })
+      }
+    },
+    [data?.messages, isFollowing]
+  )
   const attach = tail.listProps.ref
   // The page's ScrollView reports no drags, so a scroll right after the reader's touch is theirs.
   const readerAt = useRef(0)
@@ -71,7 +131,8 @@ export function MobileBotGroupTranscript({
     readerAt.current = Date.now()
   }
   const ref = useCallback(
-    (scroll: ScrollViewInstance | null) =>
+    (scroll: ScrollViewInstance | null) => {
+      scrollView.current = scroll
       attach(
         scroll
           ? {
@@ -79,7 +140,8 @@ export function MobileBotGroupTranscript({
               scrollToOffset: ({ offset, animated }) => scroll.scrollTo({ y: offset, animated })
             }
           : null
-      ),
+      )
+    },
     [attach]
   )
   const folderId = data?.group.folderWorkspaceId
@@ -89,7 +151,10 @@ export function MobileBotGroupTranscript({
     [client, folderId]
   )
   // Memoized so local tail-follow state changes on scroll never rebuild loaded posts.
-  const renderedPosts = useMemo(() => children(fontScale), [children, fontScale])
+  const renderedPosts = useMemo(
+    () => children(fontScale, Platform.OS === 'web' ? undefined : onPostLayout),
+    [children, fontScale, onPostLayout]
+  )
   // A loaded room with no messages yet: who is in it, its name, and their names, as an empty chat shows.
   if (data?.messages.length === 0) {
     return (
@@ -136,10 +201,25 @@ export function MobileBotGroupTranscript({
                 : tail.recordScrollMetrics(event.nativeEvent)
             }
             onTouchMove={noteReader}
-            onScrollBeginDrag={tail.beginUserScroll}
-            onScrollEndDrag={tail.endUserDrag}
-            onMomentumScrollBegin={tail.beginMomentum}
-            onMomentumScrollEnd={tail.endMomentum}
+            onScrollToTop={() => {
+              reading.current = null
+            }}
+            onScrollBeginDrag={() => {
+              reading.current = null
+              tail.beginUserScroll()
+            }}
+            onScrollEndDrag={(event) => {
+              rememberPost(event.nativeEvent)
+              tail.endUserDrag(event)
+            }}
+            onMomentumScrollBegin={() => {
+              reading.current = null
+              tail.beginMomentum()
+            }}
+            onMomentumScrollEnd={(event) => {
+              rememberPost(event.nativeEvent)
+              tail.endMomentum(event)
+            }}
             scrollEventThrottle={32}
           >
             {data?.hasEarlier && onLoadEarlier ? (
