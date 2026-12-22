@@ -346,10 +346,14 @@ describe('when a computer calls Orca Cloud', () => {
 
   it('opens no socket when it is turned off while the socket’s token is on its way', async () => {
     let give = () => {}
-    freshWakeToken = () =>
-      new Promise((resolve) => {
-        give = () => resolve({ token: 'wake-token', expiresAt: Date.now() + HOUR_MS })
+    const atOnce = freshWakeToken
+    // Only the first waits: a socket that is wrongly wanted would get its token and dial.
+    freshWakeToken = () => {
+      freshWakeToken = atOnce
+      return new Promise((resolve) => {
+        give = () => void atOnce().then(resolve)
       })
+    }
     signIn()
     access.start()
     await settle()
