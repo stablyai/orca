@@ -9,20 +9,17 @@ import {
 } from '../../../../../shared/browser/navigation/http-default-local-host'
 import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
 
-const HOST_FILE_EXTENSIONS = new Set([
-  'css',
-  'html',
-  'js',
-  'jsx',
-  'json',
-  'md',
-  'py',
-  'toml',
-  'ts',
-  'tsx',
-  'yaml',
-  'yml'
-])
+// Real top-level domains (`bun.sh`, `docs.rs`) stay hosts, except `.md`, `.py` and `.java`.
+const HOST_FILE_EXTENSIONS = new Set(
+  `abap adoc apex astro bash bat bazel bzl cfg cjs clj cls cmake cmd conf config containerfile
+    cpp cs cshtml csproj css csv cts cuh cxx dart diff dockerfile edn entitlements env erl ex
+    excalidraw exs fs gemspec gjs go gql gradle graphql groovy gsh gts gvy hbs hcl hml hpp hrl hs
+    htm html ini ipynb java jenkinsfile jl js json jsonc jsonl jsp jspf jsx just kt kts lean less
+    liquid lock log lua make markdown md mdx mermaid mjs mmd mod mts nim nimble nims nix patch php
+    plist podspec prisma proto pug py pyi qmd rb rmarkdown rmd rst sass sbt scala scss sln smk sol
+    sql storyboard sum svelte svg svh swift tex tfvars toml trigger ts tsv tsx twig txt typ vb vh
+    vue xcscheme xhtml xib xml xsd xsl yaml yml zig zsh`.split(/\s+/)
+)
 
 const DOMAIN_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i
 const HTTP_SCHEME_PATTERN = /^https?:\/\//i

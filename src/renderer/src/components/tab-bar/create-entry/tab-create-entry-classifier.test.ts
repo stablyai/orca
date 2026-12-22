@@ -176,3 +176,17 @@ describe('tab create entry file:// classification', () => {
     expect(buildCmdJBrowserNavigationAction('about:blank')).toBeNull()
   })
 })
+
+describe('tab create entry bare dotted names', () => {
+  it('treats source and text file names as files, but public and private domains as hosts', () => {
+    for (const fileName of ['main.go', 'App.vue', 'notes.txt', 'next.config.mjs']) {
+      expect(classifyTabEntryQuery(fileName, EMPTY_FILES).kind, fileName).toBe('new-file')
+    }
+    for (const host of ['bun.sh', 'docs.rs', 'wiki.corp', 'example.com']) {
+      expect(classifyTabEntryQuery(host, EMPTY_FILES), host).toEqual({
+        kind: 'host-url',
+        url: `https://${host}/`
+      })
+    }
+  })
+})
