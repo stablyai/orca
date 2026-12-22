@@ -23,6 +23,23 @@ it('rejects copied and expired tokens before changing the host environment', () 
   expect(env).toEqual(original)
 })
 
+it('keeps serve GPU controls while dropping inherited pane identity', () => {
+  const env = {
+    ORCA_PANE_KEY: 'pane',
+    ORCA_SERVE_GPU: '1',
+    ORCA_DISABLE_GPU: '0',
+    PATH: '/usr/bin'
+  }
+  withHostProcessBootstrap(
+    'orcad-main',
+    (host) => {
+      dropInheritedOrcaIdentityEnv(host)
+    },
+    env
+  )
+  expect(env).toEqual({ ORCA_SERVE_GPU: '1', ORCA_DISABLE_GPU: '0', PATH: '/usr/bin' })
+})
+
 it('sanitizes a fresh Windows child map and keeps standalone user shim overrides', () => {
   const env = Object.freeze({
     Orca_Pane_Key: 'pane',

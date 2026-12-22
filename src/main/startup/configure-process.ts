@@ -334,10 +334,14 @@ export function installDevParentSignalQuit(isDev: boolean): void {
 }
 
 export function enableMainProcessGpuFeatures(): void {
+  const isServeMode = process.argv.includes('--serve')
+  // Serve owns its own Linux Xvfb GPU policy in ensureVirtualDisplayForHeadlessServe.
+  const linuxE2eGpuDisabled =
+    process.platform === 'linux' && !isServeMode && Boolean(getMainE2EConfig().userDataDir)
   const gpuDisabled =
     app.commandLine.hasSwitch('disable-gpu') ||
     process.env.ORCA_DISABLE_GPU === '1' ||
-    (process.platform === 'linux' && Boolean(getMainE2EConfig().userDataDir))
+    linuxE2eGpuDisabled
   if (gpuDisabled) {
     // Software rendering avoids GPU-process startup failures on Ubuntu/Xvfb E2E and affected GPUs (#21336).
     app.disableHardwareAcceleration()
