@@ -107,9 +107,6 @@ export function BotItemOtherMentions({
           return false
         }
         event.preventDefault()
-        if (!mentions.listed.loading) {
-          picker.dismiss(autocomplete.triggerKey)
-        }
         return true
       }
       event.preventDefault()

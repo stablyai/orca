@@ -3,7 +3,6 @@
 import { useContext, useRef, useState } from 'react'
 import { Check, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -14,6 +13,7 @@ import { botItemPicksText, type BotItemQuickReply } from '../../../../../shared/
 import { NativeChatDictationButton } from '../../native-chat/composer/controls/NativeChatDictationButton'
 import { NativeChatComposerMenus } from '../../native-chat/composer/pickers/NativeChatComposerMenus'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
+import { BotItemQuickReplyKey as Key } from './bot-item-quick-reply-key'
 import { BotItemOtherMentionsContext } from './bot-item-other-mentions'
 import { useQuickReplyPaneKeys } from './bot-item-quick-reply-nav'
 import { useBotItemOtherDictation } from './use-bot-item-other-dictation'
@@ -31,17 +31,6 @@ const BOT_ITEM_OPEN_QUESTION_BLOCK =
 /** The open question's words, flush with the body above its rows. */
 export const BOT_ITEM_OPEN_QUESTION_TEXT = 'mb-1.5 font-semibold [&_p]:font-semibold'
 
-function Key({ label }: { label: string }): React.JSX.Element {
-  return (
-    <ShortcutKeyCombo
-      keys={[label]}
-      size="compact"
-      className="shrink-0"
-      keyCapClassName="min-w-4.5"
-    />
-  )
-}
-
 /** Recommended first; the others keep the agent's order. */
 export function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickReply[] {
   return [...replies.filter((reply) => reply.recommended), ...replies.filter((r) => !r.recommended)]
@@ -52,6 +41,7 @@ export type BotItemQuickReplyRowsInnerProps = {
   quickReplies: readonly BotItemQuickReply[]
   /** The agent asked for several picks (`--multi`): rows toggle checkboxes until submitted together. */
   multi?: boolean
+  sendDisabled?: boolean
   /** `edit`: Alt- or Shift-click, the reply's words into the comment box to add to first. */
   onPick: (reply: BotItemQuickReply, edit: boolean) => void
   /** Action button shown below multi-select rows; `'none'` when a parent footer already owns Send. */
@@ -74,6 +64,7 @@ export function BotItemQuickReplyRowsInner({
   question,
   quickReplies,
   multi = false,
+  sendDisabled = false,
   onPick,
   multiAction = 'send',
   checked: heldChecks,
@@ -136,6 +127,9 @@ export function BotItemQuickReplyRowsInner({
 
   const pick = (reply: BotItemQuickReply): void => {
     if (!multi) {
+      if (sendDisabled) {
+        return
+      }
       onPick(reply, false)
       return
     }
@@ -151,6 +145,9 @@ export function BotItemQuickReplyRowsInner({
   }
 
   const submitMulti = (): void => {
+    if (sendDisabled && multiAction !== 'next') {
+      return
+    }
     const answer = multiAnswer()
     if (!answer) {
       return
@@ -171,6 +168,9 @@ export function BotItemQuickReplyRowsInner({
       submitMulti()
       return
     }
+    if (sendDisabled) {
+      return
+    }
     const words = other.trim()
     if (words) {
       // A controlled field is cleared by its owner once the answer is taken.
@@ -182,15 +182,7 @@ export function BotItemQuickReplyRowsInner({
     }
   }
 
-  useQuickReplyPaneKeys({
-    rows,
-    optionButtons,
-    field,
-    isMac,
-    replies,
-    onPick: pick,
-    onAnswerInBox
-  })
+  useQuickReplyPaneKeys({ rows, optionButtons, field, isMac, replies, onPick: pick, onAnswerInBox })
 
   return (
     <div
@@ -209,10 +201,11 @@ export function BotItemQuickReplyRowsInner({
               optionButtons.current[index] = el
             }}
             type="button"
+            disabled={sendDisabled && !multi}
             aria-pressed={multi || current !== undefined ? on : undefined}
             className={cn(
               ROW,
-              'items-start py-[7.5px] outline-none focus:relative focus:z-10 focus:ring-2 focus:ring-ring/50',
+              'items-start py-[7.5px] outline-none focus:relative focus:z-10 focus:ring-2 focus:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
               // The suggested row takes the card's own surface, lifted off the block's tint.
               reply.recommended
                 ? 'bg-background hover:bg-background/70 dark:bg-muted dark:hover:bg-muted/70'
@@ -398,8 +391,9 @@ export function BotItemQuickReplyRowsInner({
               <span className={OPTION_SLOT}>
                 <button
                   type="button"
+                  disabled={sendDisabled}
                   aria-label={t('bots.items.ask.sendOther', 'Send answer')}
-                  className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="shrink-0 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
                   onClick={sendOther}
                 >
                   <Key label="↵" />
@@ -414,7 +408,7 @@ export function BotItemQuickReplyRowsInner({
                 size="sm"
                 variant={multiAction === 'next' ? 'outline' : 'default'}
                 className="shrink-0"
-                disabled={!canSubmitMulti}
+                disabled={!canSubmitMulti || (multiAction === 'send' && sendDisabled)}
                 onClick={submitMulti}
               >
                 {multiAction === 'next'

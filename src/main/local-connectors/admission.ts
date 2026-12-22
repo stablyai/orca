@@ -1,12 +1,12 @@
 // Shared desktop connector admission: authorization, paused/not-allowed cooldowns, teammate buffer, and mention/thread rules.
-import { botMemberSource, type Bot } from '../../shared/bot-types'
+import type { Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { botPausedSentence } from '../../shared/connectors/connector-failure-copy'
-import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
 import { threadMuteSaving } from '../connector-cloud/connector-thread-mute-saves'
+import { LocalBotAsks } from './bot-asks'
+import { localGroupAllowed, localSenderRole, type SenderRole } from './sender-role'
 
 export type LocalConnectorSource = 'lark' | 'telegram' | 'imessage'
-export type SenderRole = 'owner' | 'member'
 export type AdmissionNoticeKind = 'not_allowed' | 'bot_paused'
 export type ChatBot = Pick<Bot, 'name' | 'paused' | 'members'>
 export type ChatPlace = {
@@ -33,6 +33,10 @@ export type InboundMessage = {
   readonly addressedToOther?: boolean
   readonly bufferTeammate?: boolean
   readonly botSenderId?: string | null
+  /** The same for every message of one conversation, from its first; bots are capped by it. */
+  readonly conversationId?: string
+  /** The person our own assistant wrote it for: it asks as them, with no more rights than theirs. */
+  readonly writtenFor?: string
 }
 
 export const NOTICE_COOLDOWN_MS = 60 * 60 * 1_000
@@ -74,64 +78,6 @@ export const localConnectorContextItem = (
   text: line.text
 })
 
-export function localSenderRole(
-  bot: Pick<Bot, 'members'>,
-  source: ConnectorSource,
-  workspaceId: string,
-  owner: string | null | undefined,
-  sender: string
-): SenderRole | null {
-  if (owner && owner === sender) {
-    return 'owner'
-  }
-  return bot.members.some(
-    (m) =>
-      botMemberSource(m) === source &&
-      m.kind !== 'group' &&
-      m.id === sender &&
-      m.workspaceId === workspaceId
-  )
-    ? 'member'
-    : null
-}
-
-/** Whether `chatId` is explicitly listed as an allowed group on this connector workspace. */
-export function localGroupAllowed(
-  bot: Pick<Bot, 'members'>,
-  source: ConnectorSource,
-  workspaceId: string,
-  chatId: string
-): boolean {
-  return bot.members.some(
-    (m) =>
-      botMemberSource(m) === source &&
-      m.kind === 'group' &&
-      m.id === chatId &&
-      m.workspaceId === workspaceId
-  )
-}
-
-/** Whether a human sender's attachments in a group chat may be included or downloaded. */
-export const canIncludeLocalGroupAttachments = (
-  bot: Pick<Bot, 'members'>,
-  source: ConnectorSource,
-  workspaceId: string,
-  owner: string | null | undefined,
-  chatId: string,
-  senderId: string
-): boolean =>
-  localSenderRole(bot, source, workspaceId, owner, senderId) !== null ||
-  localGroupAllowed(bot, source, workspaceId, chatId)
-
-// Matches Slack/Discord (owner-controls.ts): owner or invited Who-can-ask members may answer prompts or stop turns.
-export const canActOnLocalConversation = (
-  bot: Pick<Bot, 'members'>,
-  source: ConnectorSource,
-  workspaceId: string,
-  owner: string | null | undefined,
-  sender: string
-): boolean => localSenderRole(bot, source, workspaceId, owner, sender) !== null
-
 export const localTurnAwayNotice = (
   bot: Pick<Bot, 'name' | 'paused'>,
   role: SenderRole | null
@@ -149,6 +95,7 @@ function deletePrefixed(map: Map<string, unknown>, prefix: string): void {
 }
 
 export class LocalConnectorAdmission {
+  private readonly botAsks = new LocalBotAsks()
   private readonly noticeSentAt = new Map<string, number>()
   private readonly teammateLines = new Map<string, LocalConnectorContextLine[]>()
 
@@ -194,6 +141,7 @@ export class LocalConnectorAdmission {
 
   clearAccount(accountId: string): void {
     const prefix = `${accountId}:`
+    this.botAsks.clear(prefix)
     deletePrefixed(this.noticeSentAt, prefix)
     deletePrefixed(this.teammateLines, prefix)
   }
@@ -211,7 +159,6 @@ export class LocalConnectorAdmission {
     const inBoundThread = isGroup && Boolean(place.threadId)
     if (
       !author.id ||
-      author.fromBot ||
       (botSenderId && author.id === botSenderId) ||
       (isGroup && !inBoundThread && !mentioned)
     ) {
@@ -222,6 +169,11 @@ export class LocalConnectorAdmission {
       isGroup && Boolean(muteId && installedThreadMutes.get(this.source)?.isMuted(muteId))
     if (threadLeft && !mentioned) {
       return MUTED_IGNORED
+    }
+    const reopening = (decision: AdmissionDecision): AdmissionDecision =>
+      threadLeft && decision.kind === 'admit' ? { ...decision, reopenedLeftThread: true } : decision
+    if (author.fromBot) {
+      return reopening(this.evaluateBot(bot, ownerId, msg, now))
     }
     const personalRole = localSenderRole(bot, this.source, accountId, ownerId, author.id)
     const rawRole =
@@ -257,8 +209,38 @@ export class LocalConnectorAdmission {
     if (!hasContent) {
       return { kind: 'no_content', role }
     }
-    const admitted = this.admit(accountId, place.threadId, role)
-    return threadLeft ? { ...admitted, reopenedLeftThread: true } : admitted
+    this.botAsks.personAsked(msg)
+    return reopening(this.admit(accountId, place.threadId, role))
+  }
+
+  // Another bot asks as itself, as on Slack: only in a group, by naming this bot, and only when it is
+  // on Who can ask. Never the owner; a refusal says nothing, since an answer could start a loop.
+  private evaluateBot(
+    bot: ChatBot,
+    ownerId: string | null | undefined,
+    msg: InboundMessage,
+    now: number
+  ): AdmissionDecision {
+    const { accountId, author, place, writtenFor } = msg
+    const asker = writtenFor ?? author.id
+    const role =
+      localSenderRole(bot, this.source, accountId, writtenFor ? ownerId : null, asker) ??
+      (writtenFor && localGroupAllowed(bot, this.source, accountId, place.chatId) ? 'member' : null)
+    if (
+      this.options.ownerOnly ||
+      place.kind !== 'group' ||
+      !msg.mentioned ||
+      msg.hasContent === false ||
+      bot.paused ||
+      author.id === ownerId ||
+      !role
+    ) {
+      return IGNORED
+    }
+    if (!this.botAsks.take(msg, now)) {
+      return IGNORED
+    }
+    return this.admit(accountId, place.threadId, role)
   }
 
   private takeNotice(
