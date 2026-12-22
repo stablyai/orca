@@ -428,5 +428,18 @@ describe('createWindowDropHighlightTracker', () => {
     flush()
     tracker.clear()
     expect(sent).toEqual([null, { x: 1012, y: 300, items }, null])
+
+    // An empty answer is kept too, until its deps change.
+    sent.length = 0
+    let searches = 0
+    const empty = { deps: ['empty'], build: () => (searches++, null) }
+    for (const clientX of [1100, 1110, 1120]) {
+      tracker.update(makePointerEvent({ clientX, clientY: 300 }), empty)
+      flush()
+    }
+    tracker.update(makePointerEvent({ clientX: 1120, clientY: 300 }), source)
+    flush()
+    expect(searches).toBe(1)
+    expect(sent).toEqual([{ x: 1120, y: 300, items }])
   })
 })

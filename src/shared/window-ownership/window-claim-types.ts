@@ -107,6 +107,8 @@ export type WindowOwnershipSnapshot = {
   readonly splitByWorkspace?: Readonly<Record<string, readonly WorkspaceSplitWindow[]>>
   /** Sparse: per directly claimed workspace or bot home, the non-main window it lands in if only its own claim is released. */
   readonly releaseOwnerByWorkspace?: Readonly<Record<string, string>>
+  /** Sparse: per workspace nested under a claimed one, the nearest such workspace or bot home. */
+  readonly enclosingClaimByWorkspace?: Readonly<Record<string, WorkspaceIdentity>>
   /** Transient local old->new workspace ID pairs carried on an upgrade broadcast so renderers rekey selection before reconciling ownership. */
   readonly migratedLocalWorktreeIds?: readonly (readonly [string, string])[]
 }

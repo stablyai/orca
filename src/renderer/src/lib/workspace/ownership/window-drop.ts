@@ -153,16 +153,17 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
     }
     if (!sameDeps(cachedDeps, current.source.deps)) {
       const payload = current.source.build()
-      if (!payload) {
+      if (payload) {
+        lastSent = { x: current.x, y: current.y }
+        updateDropHighlight({ x: current.x, y: current.y, ...payload })
+      } else {
         clear()
-        return
       }
+      // Nothing to move is an answer too, kept until something it depends on changes.
       cachedDeps = current.source.deps
-      lastSent = { x: current.x, y: current.y }
-      updateDropHighlight({ x: current.x, y: current.y, ...payload })
       return
     }
-    if (lastSent?.x === current.x && lastSent.y === current.y) {
+    if (!lastSent || (lastSent.x === current.x && lastSent.y === current.y)) {
       return
     }
     lastSent = { x: current.x, y: current.y }
@@ -230,12 +231,13 @@ export function useWindowDropHighlightTracker(): WindowDropHighlightTracker {
 /**
  * Plan and execute a window drop for one or more items; returns undefined if any item is refused.
  * With a deadline, also waits until then for this window's list to show the move.
+ * With `select: false`, an open window keeps showing the workspace it has.
  */
 export function dispatchWindowDropClaims(
   items: readonly WindowDropHighlightItem[],
   target: string | null,
   dropPoint: WindowDropPoint,
-  options?: { readonly onSuccess?: () => void; readonly deadline?: AbortSignal }
+  options?: { onSuccess?: () => void; deadline?: AbortSignal; select?: boolean }
 ): Promise<ClaimResult> | undefined {
   if (items.length === 0) {
     return undefined
@@ -247,6 +249,7 @@ export function dispatchWindowDropClaims(
   }
 
   const claims = items.map((item) => item.claim)
+  const from = { sourceWindowKey, select: options?.select }
   const move =
     target === null
       ? claimWindowItems(claims, 'new-window', { dropPoint, sourceWindowKey })
@@ -254,10 +257,11 @@ export function dispatchWindowDropClaims(
         ? claims.length === 1 && planned[0].action === 'release'
           ? releaseWindowItemToTarget(planned[0].releaseWindowKey, claims[0], {
               targetWindowKey: target,
+              ...from,
               sourceWindowKey: planned[0].releaseWindowKey
             })
-          : releaseWindowItemsToTarget(claims, { targetWindowKey: target, sourceWindowKey })
-        : claimWindowItems(claims, { windowKey: target }, { dropPoint, sourceWindowKey })
+          : releaseWindowItemsToTarget(claims, { targetWindowKey: target, ...from })
+        : claimWindowItems(claims, { windowKey: target }, { dropPoint, ...from })
 
   return move.then(async (result) => {
     if (result.ok) {
@@ -294,9 +298,7 @@ export function dropOutsideWindow(
   }
   const point = { x: event.screenX, y: event.screenY }
   const placed = [event.clientX, event.clientY, point.x, point.y].every(Number.isFinite)
-  const failed = (): void => {
-    toast.error(translate('tabWindow.failed', 'Could not move to that window.'))
-  }
+  const failed = () => toast.error(translate('tabWindow.failed', 'Could not move to that window.'))
   return startWindowDrop(event, async (deadline, onSent) => {
     try {
       const target = placed ? await resolve(point.x, point.y) : currentWindowKey()

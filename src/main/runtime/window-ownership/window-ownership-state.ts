@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { WorkspaceTransferLocks } from './workspace-transfer-locks'
 import { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import {
@@ -40,6 +41,9 @@ export const EMPTY_VIEW: WindowOwnershipView = {
   activeRepoId: null
 }
 
+const sparseRecord = <T extends string>(map?: ReadonlyMap<WorkspaceIdentity, T>) =>
+  map?.size ? Object.fromEntries(map) : undefined
+
 export class WindowOwnershipState {
   claimsByWindow = new Map<string, WindowClaim[]>()
   claimByItem = new Map<ClaimItemIdentity, string>()
@@ -50,7 +54,9 @@ export class WindowOwnershipState {
   viewsByWindow = new Map<string, WindowOwnershipView>()
   windowNumberByKey = new Map<string, number>()
   parentWindowKeyByWindow = new Map<string, string>()
-  releaseOwnerByWorkspace = new Map<WorkspaceIdentity, string>()
+  /** Replaced as a whole, never changed in place: snapshots hand it out. */
+  nesting: Pick<WindowOwnershipSnapshot, 'releaseOwnerByWorkspace' | 'enclosingClaimByWorkspace'> =
+    {}
 
   readonly workspaceByPty = new Map<string, WorkspaceIdentity>()
   readonly ptysByWorkspace = new Map<WorkspaceIdentity, Set<string>>()
@@ -205,22 +211,20 @@ export class WindowOwnershipState {
   syncParentWindowKeys(roots: ProjectRootLookup): boolean {
     const windows = this.currentWindowClaims()
     const next = new Map<string, string>()
-    const nextReleaseOwners = releaseOwnersByWorkspaceOf(windows, roots)
-    let changed =
-      nextReleaseOwners.size !== this.releaseOwnerByWorkspace.size ||
-      [...nextReleaseOwners].some(([k, v]) => this.releaseOwnerByWorkspace.get(k) !== v)
-    this.releaseOwnerByWorkspace = nextReleaseOwners
+    const nesting = {
+      releaseOwnerByWorkspace: sparseRecord(releaseOwnersByWorkspaceOf(windows, roots)),
+      enclosingClaimByWorkspace: sparseRecord(roots.enclosingClaimAnchorByIdentity)
+    }
     for (const entry of windows) {
       const parent = sharedParentWindowKeyOfClaims(entry.claims, windows, roots, entry.windowKey)
       if (parent) {
         next.set(entry.windowKey, parent)
       }
-      changed ||= this.parentWindowKeyByWindow.get(entry.windowKey) !== parent
     }
-    changed ||= next.size !== this.parentWindowKeyByWindow.size
-    if (changed) {
-      this.parentWindowKeyByWindow = next
-    }
+    const before = [this.nesting, this.parentWindowKeyByWindow]
+    const changed = !isDeepStrictEqual([nesting, next], before)
+    this.nesting = nesting
+    this.parentWindowKeyByWindow = next
     return changed
   }
 
@@ -239,9 +243,7 @@ export class WindowOwnershipState {
       ...(this.appliedGroups.size > 0
         ? { splitByWorkspace: splitByWorkspaceOf(this, this.readWorkspace) }
         : {}),
-      ...(this.releaseOwnerByWorkspace.size > 0
-        ? { releaseOwnerByWorkspace: Object.fromEntries(this.releaseOwnerByWorkspace) }
-        : {})
+      ...this.nesting
     }
   }
 
