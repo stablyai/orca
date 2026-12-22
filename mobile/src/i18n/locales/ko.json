@@ -8607,7 +8607,8 @@
         "forBotLead": "대상:",
         "forBot": "{{name}} 대상",
         "itemUpdate": "항목 업데이트",
-        "itemUpdateForBot": "항목 업데이트, {{name}} 대상"
+        "itemUpdateForBot": "항목 업데이트, {{name}} 대상",
+        "moreItems": "+{{count}}개 더"
       },
       "status": {
         "planned": "예정",

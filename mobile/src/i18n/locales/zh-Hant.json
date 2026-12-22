@@ -8194,7 +8194,8 @@
         "forBotLead": "致",
         "forBot": "致 {{name}}",
         "itemUpdate": "項目更新",
-        "itemUpdateForBot": "項目更新，致 {{name}}"
+        "itemUpdateForBot": "項目更新，致 {{name}}",
+        "moreItems": "另有 {{count}} 個"
       },
       "status": {
         "planned": "已規劃",

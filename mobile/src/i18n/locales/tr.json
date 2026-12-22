@@ -8717,7 +8717,8 @@
         "forBotLead": "İlgili:",
         "forBot": "{{name}} için",
         "itemUpdate": "Öğe güncellemesi",
-        "itemUpdateForBot": "Öğe güncellemesi, {{name}} için"
+        "itemUpdateForBot": "Öğe güncellemesi, {{name}} için",
+        "moreItems": "+{{count}} daha"
       },
       "status": {
         "planned": "Planlandı",

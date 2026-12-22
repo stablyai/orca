@@ -8310,7 +8310,8 @@
         "forBotLead": "Para",
         "forBot": "Para {{name}}",
         "itemUpdate": "Atualização do item",
-        "itemUpdateForBot": "Atualização do item, para {{name}}"
+        "itemUpdateForBot": "Atualização do item, para {{name}}",
+        "moreItems": "+{{count}} mais"
       },
       "status": {
         "planned": "Planejado",

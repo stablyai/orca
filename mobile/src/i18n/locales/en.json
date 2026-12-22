@@ -7721,7 +7721,6 @@
         "itemUpdateForBot": "Item update, for {{name}}",
         "card": {
           "reply": "Reply",
-          "more": "{{count}} more",
           "byYou": "by you",
           "needsYou": "Needs you",
           "movedTo": "→ {{status}}",
@@ -7738,7 +7737,8 @@
           "newStatus": "New · {{status}}",
           "forOwner": "for {{name}}",
           "stateWith": "{{state}} · {{context}}"
-        }
+        },
+        "moreItems": "+{{count}} more"
       },
       "status": {
         "planned": "Planned",

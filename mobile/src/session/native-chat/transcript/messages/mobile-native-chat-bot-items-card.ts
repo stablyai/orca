@@ -160,7 +160,10 @@ function botItemsCardResult(result: BotItemNoteLineResult, t: Translate): string
 /** A row's spoken name: the item, where it is now, and what happened, saying a status once. */
 export function botItemsCardRowLabel(row: BotItemsCardRow, t: Translate): string {
   const { result } = row
-  const saysStatus = ['ask', 'done', 'canceled', 'move'].includes(result.kind)
+  // A question whose item moved on says where the item is now, not that it still needs you.
+  const saysStatus =
+    ['done', 'canceled', 'move'].includes(result.kind) ||
+    (result.kind === 'ask' && row.item.status === 'needs_you')
   return [
     row.item.title,
     saysStatus ? null : botItemStatusName(row.item.status, t),
@@ -168,7 +171,9 @@ export function botItemsCardRowLabel(row: BotItemsCardRow, t: Translate): string
       ? t('bots.items.chat.card.movedToLabel', 'Moved to {{status}}', {
           status: botItemStatusName(result.to, t)
         })
-      : botItemsCardResult(result, t),
+      : result.kind === 'ask' && !saysStatus
+        ? null
+        : botItemsCardResult(result, t),
     row.askPreview?.question,
     row.detail
   ]

@@ -8117,7 +8117,8 @@
         "forBotLead": "Für",
         "forBot": "Für {{name}}",
         "itemUpdate": "Eintrag-Update",
-        "itemUpdateForBot": "Eintrag-Update, für {{name}}"
+        "itemUpdateForBot": "Eintrag-Update, für {{name}}",
+        "moreItems": "+{{count}} weitere"
       },
       "status": {
         "planned": "Geplant",

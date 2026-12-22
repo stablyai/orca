@@ -9,7 +9,7 @@ import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/n
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { isBotItemMail } from '../../../../../../src/shared/bots/bot-item-note-runs'
 import type { BotItemNoteView } from '../../../../../../src/shared/bots/bot-item-note'
-import { BotChatOpenContext, BotItemOpenContext } from '../../../../bots/bot-item-open'
+import { BotItemOpenContext } from '../../../../bots/bot-item-open'
 import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItemCommentAttachments'
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -21,6 +21,7 @@ import { Prose } from '../message-content/MobileNativeChatProse'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
 import { MobileNativeChatBotItemAskRow } from './MobileNativeChatBotItemAskRow'
+import { MobileNativeChatBotItemStateLine } from './MobileNativeChatBotItemStateLine'
 import {
   BOT_ITEMS_CARD_ROWS_SHOWN,
   botItemsCardRows,
@@ -93,16 +94,9 @@ function ItemRow({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const openChat = useContext(BotChatOpenContext)
   const type = botItemsCardType(fontScale)
   const onPress = open ? () => open(row.item.uid) : undefined
   const state = botItemsCardState(row, note, t)
-  const chat = state.chat
-  const stateLine = (
-    <Text numberOfLines={2} style={[styles.sub, type.sub]}>
-      {state.text}
-    </Text>
-  )
   return (
     <View>
       <Pressable
@@ -123,21 +117,7 @@ function ItemRow({
           <Text numberOfLines={2} style={[styles.title, type.title]}>
             {row.item.title}
           </Text>
-          {chat && openChat ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('bots.items.chat.openChat', 'Open {{chat}}', {
-                chat: chat.name
-              })}
-              hitSlop={{ top: 6, bottom: 6 }}
-              onPress={() => openChat(chat)}
-              style={({ pressed }) => pressed && pressedStyle}
-            >
-              {stateLine}
-            </Pressable>
-          ) : (
-            stateLine
-          )}
+          <MobileNativeChatBotItemStateLine state={state} fontScale={fontScale} />
         </View>
         {onPress ? (
           <ChevronRight
@@ -184,6 +164,8 @@ export function MobileNativeChatBotItemNoteRow({
               key={row.key}
               row={row}
               first={index === 0}
+              note={note}
+              rowId={rowId}
               fontScale={fontScale}
               open={open}
             />
@@ -208,7 +190,7 @@ export function MobileNativeChatBotItemNoteRow({
             <View style={styles.rule} />
             <View style={styles.glyph} />
             <Text style={[styles.more, type.sub]}>
-              {t('bots.items.chat.card.more', '{{count}} more', { count: hidden })}
+              {t('bots.items.chat.moreItems', '+{{count}} more', { count: hidden })}
             </Text>
             <ChevronRight
               size={14 * fontScale}

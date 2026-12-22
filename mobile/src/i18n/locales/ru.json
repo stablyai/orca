@@ -8484,7 +8484,8 @@
         "forBotLead": "Для",
         "forBot": "Для {{name}}",
         "itemUpdate": "Обновление элемента",
-        "itemUpdateForBot": "Обновление элемента, для {{name}}"
+        "itemUpdateForBot": "Обновление элемента, для {{name}}",
+        "moreItems": "ещё {{count}}"
       },
       "status": {
         "planned": "Запланировано",

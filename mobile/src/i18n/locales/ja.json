@@ -8113,7 +8113,8 @@
         "forBotLead": "担当:",
         "forBot": "{{name}} 宛て",
         "itemUpdate": "項目の更新",
-        "itemUpdateForBot": "項目の更新、{{name}} 宛て"
+        "itemUpdateForBot": "項目の更新、{{name}} 宛て",
+        "moreItems": "+{{count}} 件"
       },
       "status": {
         "planned": "予定",

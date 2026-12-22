@@ -8106,7 +8106,8 @@
         "forBotLead": "致",
         "forBot": "致 {{name}}",
         "itemUpdate": "事项更新",
-        "itemUpdateForBot": "事项更新，致 {{name}}"
+        "itemUpdateForBot": "事项更新，致 {{name}}",
+        "moreItems": "还有 {{count}} 项"
       },
       "status": {
         "planned": "已计划",
