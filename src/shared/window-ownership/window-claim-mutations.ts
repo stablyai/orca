@@ -14,11 +14,12 @@ import {
   parseWindowClaim,
   projectIdentityOf,
   workspaceIdentityOf,
+  type ClaimItemIdentity,
   type WindowClaim,
   type WindowClaims,
   type WorkspaceIdentity
 } from './window-claims'
-import { claimConflictsWith, hasBotClaimOnWorkspace } from './window-claim-conflicts'
+import { botHomesOf, claimConflictsWith, hasBotClaimOnWorkspace } from './window-claim-conflicts'
 
 export type WindowClaimMutationResult = {
   readonly windows: readonly WindowClaims[]
@@ -144,23 +145,21 @@ export function upsertWindowClaims(
   existing: readonly WindowClaim[],
   incoming: readonly WindowClaim[]
 ): readonly WindowClaim[] {
-  const next = existing.filter(
-    (claim) =>
-      !incoming.some(
-        (added) =>
-          claimItemIdentity(claim) !== claimItemIdentity(added) && claimConflictsWith(claim, added)
-      )
-  )
-  for (const claim of incoming) {
-    const itemId = claimItemIdentity(claim)
-    const index = next.findIndex((entry) => claimItemIdentity(entry) === itemId)
-    if (index === -1) {
-      next.push(claim)
-    } else {
-      next[index] = claim
+  const botHomes = botHomesOf(incoming)
+  // A map keeps a replaced claim in its place and adds new ones at the end.
+  const next = new Map<ClaimItemIdentity, WindowClaim>()
+  for (const claim of existing) {
+    if (
+      claim.kind !== 'workspace' ||
+      !botHomes.has(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
+    ) {
+      next.set(claimItemIdentity(claim), claim)
     }
   }
-  return promoteNonFloatingPrimary(next)
+  for (const claim of incoming) {
+    next.set(claimItemIdentity(claim), claim)
+  }
+  return promoteNonFloatingPrimary([...next.values()])
 }
 
 /** Exclusively assign a claim to a non-main window, moving it out of any previous holder. */

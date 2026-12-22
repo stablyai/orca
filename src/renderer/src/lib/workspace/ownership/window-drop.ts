@@ -7,8 +7,7 @@ import {
   type WindowDropHighlightItem,
   type WindowDropHighlightRequest,
   type WindowDropLabel,
-  type WindowDropPoint,
-  type WindowMoveAction
+  type WindowDropPoint
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import type { SidebarDragPreview } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
 import { isLeavingList, openFloatingDragRow, type FloatingDragRow } from './floating-drag-row'
@@ -21,7 +20,7 @@ import {
 import {
   claimWindowItems,
   currentWindowKey,
-  planWindowMoveFromSnapshot,
+  planWindowMovesFromSnapshot,
   releaseWindowItemsToTarget,
   releaseWindowItemToTarget
 } from './window-ownership-client'
@@ -244,16 +243,9 @@ export function dispatchWindowDropClaims(
     return undefined
   }
   const sourceWindowKey = currentWindowKey()
-  const planned: WindowMoveAction[] = []
-  for (const item of items) {
-    const action = planWindowMoveFromSnapshot(item.claim, target, {
-      ...item.availability,
-      sourceWindowKey
-    })
-    if (action.action === 'refuse') {
-      return undefined
-    }
-    planned.push(action)
+  const planned = planWindowMovesFromSnapshot(items, target, sourceWindowKey)
+  if (planned.some((action) => action.action === 'refuse')) {
+    return undefined
   }
 
   const claims = items.map((item) => item.claim)

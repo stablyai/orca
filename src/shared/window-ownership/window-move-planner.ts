@@ -1,5 +1,5 @@
 import { projectGroupIdFromRepoId } from '../folder-workspaces/folder-workspace-worktree'
-import { hasBotClaimOnWorkspace } from './window-claim-conflicts'
+import { indexWindowClaims, type WindowClaimIndex } from './window-claim-conflicts'
 import { admitsClaim } from './window-claim-mutations'
 import {
   fallbackTitleForWindowClaim,
@@ -25,6 +25,8 @@ import type {
 export type WindowMovePlanInput = {
   readonly item: WindowClaim
   readonly windows: readonly WindowClaims[]
+  /** `indexWindowClaims(windows)`, passed when several items are planned against the same windows. */
+  readonly claimIndex?: WindowClaimIndex
   /** Sparse host-qualified workspace owner map (absent means Main). */
   readonly ownerByWorkspace: Readonly<Record<string, string>>
   /** Sparse per-item non-main release owner map keyed by WorkspaceIdentity. */
@@ -47,13 +49,17 @@ export function isSoleNonFloatingClaim(
   if (!claims) {
     return false
   }
-  const nonFloating = claims.filter(isNonFloatingWindowClaim)
-  return nonFloating.length === 1 && predicate(nonFloating[0])
+  const first = claims.find(isNonFloatingWindowClaim)
+  return (
+    first !== undefined &&
+    predicate(first) &&
+    claims.every((claim) => claim === first || !isNonFloatingWindowClaim(claim))
+  )
 }
 
 export function isUnsupportedMoveItem(
   item: WindowClaim,
-  windows: readonly WindowClaims[],
+  { botHomes }: WindowClaimIndex,
   isBotHome?: boolean
 ): boolean {
   if (item.kind === 'group') {
@@ -66,7 +72,7 @@ export function isUnsupportedMoveItem(
     if (isFloatingTerminalWindowClaim(item) || isBotHome) {
       return true
     }
-    return hasBotClaimOnWorkspace(windows, item.hostId, item.workspaceKey)
+    return botHomes.has(workspaceIdentityOf(item.hostId, item.workspaceKey))
   }
   return false
 }
@@ -128,20 +134,16 @@ function resolveReleaseOwnerKey(
 export function planWindowMoveDestinations(
   input: WindowMovePlanInput
 ): WindowMoveDestinationsResult {
-  const { item, windows, ownerByWorkspace } = input
+  const { item, windows, ownerByWorkspace, claimIndex = indexWindowClaims(windows) } = input
   if (
     item.kind === 'group' ||
-    isUnsupportedMoveItem(item, windows, input.availability?.isBotHome)
+    isUnsupportedMoveItem(item, claimIndex, input.availability?.isBotHome)
   ) {
     return { currentOwnerWindowKey: MAIN_WINDOW_KEY, canOpenInNewWindow: false, destinations: [] }
   }
 
   const itemId = claimItemIdentity(item)
-  const directEntry = windows.find(
-    (entry) =>
-      entry.windowKey !== MAIN_WINDOW_KEY &&
-      entry.claims.some((claim) => claimItemIdentity(claim) === itemId)
-  )
+  const directEntry = claimIndex.holderByItem.get(itemId)
 
   const currentOwnerWindowKey =
     item.kind === 'workspace'
@@ -224,7 +226,9 @@ export function planWindowMoveDestinations(
     if (
       !primary ||
       (primary.kind !== 'project' && primary.kind !== 'bot' && primary.kind !== 'workspace') ||
-      !admitsClaim(entry.claims, item)
+      !(item.kind === 'project'
+        ? admitsClaim(entry.claims, item)
+        : claimIndex.sidebarWindows.has(entry))
     ) {
       continue
     }
@@ -256,7 +260,8 @@ export function planWindowMoveAction(
   target: string | null,
   options?: { readonly sourceWindowKey?: string }
 ): WindowMoveAction {
-  if (isUnsupportedMoveItem(input.item, input.windows, input.availability?.isBotHome)) {
+  const claimIndex = input.claimIndex ?? indexWindowClaims(input.windows)
+  if (isUnsupportedMoveItem(input.item, claimIndex, input.availability?.isBotHome)) {
     return { action: 'refuse', reason: 'unsupported_item' }
   }
   const available = input.availability?.available ?? true
@@ -265,7 +270,7 @@ export function planWindowMoveAction(
     return { action: 'refuse', reason: 'unavailable' }
   }
 
-  const plan = planWindowMoveDestinations(input)
+  const plan = planWindowMoveDestinations({ ...input, claimIndex })
   if (
     options?.sourceWindowKey !== undefined &&
     plan.currentOwnerWindowKey !== options.sourceWindowKey
