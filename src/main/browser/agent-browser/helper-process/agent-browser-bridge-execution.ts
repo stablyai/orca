@@ -1,5 +1,9 @@
 import { execFile } from 'node:child_process'
-import { isInterceptRecovery, routeInterceptPatterns } from '../protocol/agent-browser-intercept'
+import {
+  isInterceptRecovery,
+  retainInterceptPatterns,
+  routeInterceptPatterns
+} from '../protocol/agent-browser-intercept'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
 import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
@@ -155,32 +159,28 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     const session = this.requireLiveSession(sessionName)
     const enabled = this.pageInterceptPatterns.get(sessionName) ?? new Set<string>()
     const active = session.activeInterceptPatterns
-    const route = (patterns: Iterable<string>, installed?: ReadonlySet<string>) =>
-      routeInterceptPatterns(
-        patterns,
-        (commands) => {
-          this.requireLiveSession(sessionName, session)
-          return this.execAgentBrowser(sessionName, ['batch', '--bail'], {
-            cliArgv: true,
-            skipInterceptRestore: true,
-            stdinText: agentBrowserBatchInput(...commands)
-          })
-        },
-        (message) => this.createCommandError(sessionName, message, classifyErrorCode(message)),
-        (pattern) => {
-          this.requireLiveSession(sessionName, session)
-          active.add(pattern)
-          enabled.add(pattern)
-          this.pageInterceptPatterns.set(sessionName, enabled)
-        },
-        installed
-      )
-    if (requested) {
-      await route(requested)
-    }
-    if (active.size < enabled.size) {
-      await route(enabled, active)
-    }
+    const latest = requested && enabled.size ? new Set<string>() : undefined
+    await routeInterceptPatterns(
+      requested ?? enabled,
+      (commands) => {
+        this.requireLiveSession(sessionName, session)
+        return this.execAgentBrowser(sessionName, ['batch', '--bail'], {
+          cliArgv: true,
+          skipInterceptRestore: true,
+          stdinText: agentBrowserBatchInput(...commands)
+        })
+      },
+      (message) => this.createCommandError(sessionName, message, classifyErrorCode(message)),
+      (pattern) => {
+        this.requireLiveSession(sessionName, session)
+        active.add(pattern)
+        latest?.add(pattern)
+        enabled.add(pattern)
+        this.pageInterceptPatterns.set(sessionName, enabled)
+      },
+      requested ? undefined : active
+    )
+    return retainInterceptPatterns(enabled, active, latest)
   }
 
   private runAgentBrowserCommand(

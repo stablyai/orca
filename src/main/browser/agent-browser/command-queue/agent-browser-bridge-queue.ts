@@ -172,7 +172,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
                       })
                     : execute(session, target)
                 const deliver = (): Promise<T> =>
-                  this.deliverPageCommand(session, target, options.pageAction, perform)
+                  this.deliverPageCommand(session, target, options, perform)
                 const guarded = (): Promise<T> =>
                   expectedUrl === undefined
                     ? deliver()

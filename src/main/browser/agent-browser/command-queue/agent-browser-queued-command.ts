@@ -7,6 +7,7 @@ export type QueuedCommand = {
 export type EnqueueTargetedCommandOptions = {
   ensureSession?: boolean
   pageAction?: boolean
+  signal?: AbortSignal
   /** Page actions report what they caused when an agent runs them. */
   reportEffects?: boolean
   // Agent or remote input must not raise the OS file picker. Upload catches the picker itself, and

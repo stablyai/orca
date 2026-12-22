@@ -88,49 +88,86 @@ export async function isInterceptRecovery(args: readonly string[]): Promise<bool
   return true
 }
 
-// A successful raw unroute must not be undone on the next helper restart.
+// A later successful enable defines the scope to restore after guest replacement.
+export async function retainInterceptPatterns(
+  enabled: Set<string>,
+  active: Set<string> | undefined,
+  keep?: ReadonlySet<string>
+): Promise<void> {
+  if (!keep || keep.size === enabled.size) {
+    return
+  }
+  if (!keep.size) {
+    enabled.clear()
+    active?.clear()
+    return
+  }
+  let checked = 0
+  for (const pattern of enabled) {
+    if (++checked % 1024 === 0) {
+      await setImmediate()
+    }
+    if (!keep.has(pattern)) {
+      enabled.delete(pattern)
+      active?.delete(pattern)
+    }
+  }
+}
+
 export async function forgetUnroutedPatterns(
   args: readonly string[],
   result: unknown,
   enabled: Set<string>,
   active?: Set<string>
 ): Promise<void> {
-  const forget = (pattern: string | undefined): void => {
-    if (pattern === undefined) {
-      enabled.clear()
-      active?.clear()
-    } else {
-      enabled.delete(pattern)
-      active?.delete(pattern)
-    }
+  const forget = (pattern: string): void => {
+    enabled.delete(pattern)
+    active?.delete(pattern)
   }
+  const reinstalled = new Set<string>()
   if (args[0] === 'network' && args[1] === 'unroute') {
+    if (args[2] === undefined) {
+      return retainInterceptPatterns(enabled, active, reinstalled)
+    }
     forget(args[2])
   } else if (args[0] === 'batch' && Array.isArray(result)) {
+    // Read backwards so a later plain route protects its earlier unroute in the same batch.
     let batch: ReturnType<typeof extractBatchSteps> | undefined
-    for (let i = 0; i < result.length && enabled.size; i++) {
-      if (i && i % 1024 === 0) {
+    for (let i = result.length - 1; i >= 0 && enabled.size; i--) {
+      if ((result.length - i) % 1024 === 0) {
         await setImmediate()
       }
       const step: unknown = result[i]
       if (
-        isRecord(step) &&
-        step.success === true &&
-        isRecord(step.result) &&
-        typeof step.result.unrouted === 'string'
+        !isRecord(step) ||
+        step.success !== true ||
+        !isRecord(step.result) ||
+        (typeof step.result.unrouted !== 'string' && typeof step.result.routed !== 'string')
       ) {
-        // The helper reports "all" for both a literal pattern and an unqualified unroute.
-        if (!Array.isArray(step.command)) {
-          batch ??= extractBatchSteps(args)
+        continue
+      }
+      // The helper reports "all" for both a literal pattern and an unqualified unroute.
+      if (!Array.isArray(step.command)) {
+        batch ??= extractBatchSteps(args)
+      }
+      const command = resolveBatchOutcomeTokens(
+        step,
+        i,
+        batch?.rawSteps ?? [],
+        batch?.nonEmptySteps ?? []
+      )
+      const [verb, action, pattern] = command
+      if (verb !== 'network') {
+        continue
+      }
+      if (action === 'route' && command.length === 3 && pattern && enabled.has(pattern)) {
+        reinstalled.add(pattern)
+      } else if (action === 'unroute') {
+        if (pattern === undefined) {
+          return retainInterceptPatterns(enabled, active, reinstalled)
         }
-        const command = resolveBatchOutcomeTokens(
-          step,
-          i,
-          batch?.rawSteps ?? [],
-          batch?.nonEmptySteps ?? []
-        )
-        if (command[0] === 'network' && command[1] === 'unroute') {
-          forget(command[2])
+        if (!reinstalled.has(pattern)) {
+          forget(pattern)
         }
       }
     }
