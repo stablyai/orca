@@ -176,12 +176,7 @@ function postCards(
   if (!queued.length) {
     return
   }
-  const clearRewrittenAt = (): void => {
-    const last = latest.get(run.botId)
-    if (last?.runId === run.id && last.chat === chat) {
-      last.rewrittenAt = undefined
-    }
-  }
+  const release = (): void => queued.forEach(({ card, key }) => releasePending(key, card))
   const deliver = async (): Promise<void> => {
     try {
       // Replay can only reuse the journal identity after the reservation is durable.
@@ -193,9 +188,11 @@ function postCards(
         queued,
         releasePending
       )
+      release()
       const confirmed = results.filter((entry) => entry.written).map((entry) => entry.card)
-      if (confirmed.length < results.length) {
-        clearRewrittenAt()
+      const last = latest.get(run.botId)
+      if (confirmed.length < results.length && last?.runId === run.id && last.chat === chat) {
+        last.rewrittenAt = undefined
       }
       if (!confirmed.length) {
         return
@@ -203,19 +200,18 @@ function postCards(
       const before = runs.get(run.botId)?.revision
       runs.rememberCardChats(confirmed, chat)
       // Earlier writes may finish after the latest rewrite was reserved.
-      const last = latest.get(run.botId)
       if (last?.runId === run.id && last.rewrittenAt === before) {
         last.rewrittenAt = runs.get(run.botId)?.revision
       }
+      await runs.requireSaved(run.botId)
     } catch (error) {
+      release()
       // A newer batch in this Home can leave an older reservation needing recovery.
       const last = latest.get(run.botId)
       if (last?.runId === run.id && last.chat === chat) {
         latest.delete(run.botId)
       }
       console.warn('[bots] could not deliver Google setup cards', error)
-    } finally {
-      queued.forEach(({ card, key }) => releasePending(key, card))
     }
   }
   runs.trackDelivery(deliver())
