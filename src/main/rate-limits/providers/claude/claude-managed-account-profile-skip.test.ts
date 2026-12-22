@@ -12,14 +12,15 @@ import {
 import { clearClaudeUsageAdmissionForTests } from './claude-usage-admission'
 import { setClaudeUsageAdmissionRandomForTests } from './claude-usage-holds'
 
-const state = vi.hoisted(() => ({ dir: '' }))
+const state = vi.hoisted(() => ({ dir: '', token: '', refreshTokenHash: '' }))
 // Only the login and the network are faked: readLogin, the active fetch and the profile lookup are real.
 vi.mock('./claude-oauth-credentials', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   readClaudeOAuthCredentials: async () => ({
-    token: 'tok-profile-skip',
+    token: state.token,
     hasRefreshableCredentials: true,
-    source: 'credentials-file'
+    source: 'credentials-file',
+    ...(state.refreshTokenHash ? { refreshTokenHash: state.refreshTokenHash } : {})
   }),
   resolveClaudeOAuthCredentialReadOptions: (auth?: { configDir: string }) =>
     auth && { credentialsFileConfigDir: auth.configDir }
@@ -43,12 +44,15 @@ vi.mock('../../../claude/cli-capabilities/claude-hook-event-versions', () => ({
 }))
 
 const profileSends: string[] = []
+let usageSends = 0
 
 beforeEach(() => {
   for (const key of PROXY_ENVIRONMENT_KEYS) {
     vi.stubEnv(key, '')
   }
   state.dir = mkdtempSync(join(tmpdir(), 'orca-claude-profile-skip-'))
+  state.token = 'tok-profile-skip'
+  state.refreshTokenHash = ''
   clearClaudeUsageAdmissionForTests()
   clearClaudeProfilePlanCacheForTest()
   setClaudeUsageAdmissionRandomForTests(() => 0)
@@ -61,6 +65,7 @@ beforeEach(() => {
           organization: { organization_type: 'claude_pro', rate_limit_tier: 'default_claude_ai' }
         })
       }
+      usageSends += 1
       return Response.json({ five_hour: { utilization: 12 } })
     },
     proxySession: () => null
@@ -69,6 +74,7 @@ beforeEach(() => {
 
 afterEach(() => {
   profileSends.length = 0
+  usageSends = 0
   clearClaudeUsageAdmissionForTests()
   clearClaudeProfilePlanCacheForTest()
   setMainHttpClient(null)
@@ -97,4 +103,38 @@ it('hands the background stop check from readLogin to the profile lookup', async
   expect(profileSends).toHaveLength(1)
   clearClaudeUsageAdmissionForTests()
   expect((await read()).planType).toBe('pro')
+})
+
+it('sends the profile lookup by the background check alone, not the send check', async () => {
+  const read = await fetchInactiveClaudeAccountUsage(
+    { id: 'acct-1' },
+    {
+      // The usage read has gone out, so the send check would now cancel a send.
+      shouldCancelBeforeSend: () => usageSends > 0,
+      shouldSkipBackgroundSend: () => false
+    }
+  )
+  expect(read.status).toBe('ok')
+  await claudeProfilePlanLookupsForTest()
+  expect(profileSends).toHaveLength(1)
+})
+
+it('carries the confirmed plan to a refreshed access token of the same login', async () => {
+  let skipBackground = false
+  state.refreshTokenHash = 'refresh-hash-1'
+  const read = () =>
+    fetchInactiveClaudeAccountUsage(
+      { id: 'acct-1' },
+      { shouldCancelBeforeSend: () => false, shouldSkipBackgroundSend: () => skipBackground }
+    )
+  expect((await read()).status).toBe('ok')
+  await claudeProfilePlanLookupsForTest()
+  expect(profileSends).toHaveLength(1)
+  // The access token was refreshed; its own lookup is held back, so only the login can tell.
+  state.token = 'tok-profile-skip-refreshed'
+  skipBackground = true
+  clearClaudeUsageAdmissionForTests()
+  expect((await read()).planType).toBe('pro')
+  await claudeProfilePlanLookupsForTest()
+  expect(profileSends).toHaveLength(1)
 })

@@ -14,8 +14,12 @@ const MAX_TIER_PLAN = /^max_\d+x$/i
 
 // Marks a lookup that was not attempted, as opposed to one that failed.
 const SKIPPED = Symbol('skipped')
+// Marks a profile that answered with a plan we do not know (free, a new one), unlike a failure.
+const UNKNOWN = Symbol('unknown')
 
-type CachedPlan = { planType: string; expiresAt: number }
+// credentialPlan is the credential's plan when the profile confirmed planType: once the credential
+// names another plan, the plan changed since, and a carried or day-old planType no longer holds.
+type CachedPlan = { planType: string; expiresAt: number; credentialPlan: string | undefined }
 // Keyed by token digest: a re-login changes the token, so a stale plan is never reused.
 // An expired plan stays as the last confirmed answer until the lookup that refreshes it succeeds.
 const planByTokenDigest = new Map<string, CachedPlan>()
@@ -40,7 +44,7 @@ async function lookupProfilePlan(
   account: ClaudeUsageAccount | undefined,
   callerSignal: AbortSignal | undefined,
   shouldSkip: (() => boolean) | undefined
-): Promise<string | typeof SKIPPED | undefined> {
+): Promise<string | typeof SKIPPED | typeof UNKNOWN | undefined> {
   let skipped = false
   const deadline = new AbortController()
   const timer = setTimeout(() => deadline.abort(), PROFILE_TIMEOUT_MS)
@@ -67,7 +71,7 @@ async function lookupProfilePlan(
         await cancelUnreadResponseBody(response)
         return undefined
       }
-      return planFromProfile(await response.json())
+      return planFromProfile(await response.json()) ?? UNKNOWN
     })
     // Proxy preparation ignores the signal, so the race is what frees the lookup at the deadline.
     const expired = new Promise<undefined>((resolve) =>
@@ -98,14 +102,21 @@ function evictOldest(map: Map<string, unknown>): void {
 function rememberPlan(
   digest: string,
   refreshTokenHash: string | undefined,
-  planType: string | typeof SKIPPED | undefined,
+  planType: string | typeof SKIPPED | typeof UNKNOWN | undefined,
+  credentialPlan: string | undefined,
   now: number
 ): void {
   if (planType === SKIPPED) {
     return
   }
-  if (planType) {
-    const cached = { planType, expiresAt: now + PROFILE_TTL_MS }
+  if (planType === UNKNOWN) {
+    // The profile answered, so the plan confirmed before no longer holds: the credential's shows.
+    planByTokenDigest.delete(digest)
+    if (refreshTokenHash) {
+      planByRefreshTokenHash.delete(refreshTokenHash)
+    }
+  } else if (planType) {
+    const cached = { planType, expiresAt: now + PROFILE_TTL_MS, credentialPlan }
     evictOldest(planByTokenDigest)
     planByTokenDigest.set(digest, cached)
     if (refreshTokenHash) {
@@ -115,7 +126,8 @@ function rememberPlan(
     retryAfterByTokenDigest.delete(digest)
     return
   }
-  // A failure only schedules a retry; it never replaces a plan that is still fresh.
+  // A failure only schedules a retry; it never replaces a plan that is still fresh. An unknown plan
+  // waits the same pause before it is asked again.
   evictOldest(retryAfterByTokenDigest)
   retryAfterByTokenDigest.set(digest, now + FAILED_PROFILE_RETRY_MS)
 }
@@ -139,17 +151,25 @@ export function readClaudeProfilePlanType(
   const digest = createHash('sha256').update(token).digest('hex')
   const now = Date.now()
   const ownPlan = planByTokenDigest.get(digest)
-  const cached =
-    ownPlan ?? (refreshTokenHash ? planByRefreshTokenHash.get(refreshTokenHash) : undefined)
-  const plan = cached && planForCredential(cached.planType, credentialPlan)
   if (ownPlan && ownPlan.expiresAt > now) {
-    return plan
+    // The credential and this token are read together, and a plan change comes with a new token.
+    return planForCredential(ownPlan.planType, credentialPlan)
   }
+  const kept =
+    ownPlan ?? (refreshTokenHash ? planByRefreshTokenHash.get(refreshTokenHash) : undefined)
+  // Carried or past a day, a plan confirmed while the credential named another one predates a
+  // plan change: the credential's plan shows until a lookup confirms the new one.
+  const plan =
+    kept && kept.credentialPlan === credentialPlan
+      ? planForCredential(kept.planType, credentialPlan)
+      : undefined
   if (lookupsInFlight.has(digest) || (retryAfterByTokenDigest.get(digest) ?? 0) > now) {
     return plan
   }
   const lookup = lookupProfilePlan(token, account, signal, shouldSkip)
-    .then((planType) => rememberPlan(digest, refreshTokenHash, planType, Date.now()))
+    .then((planType) =>
+      rememberPlan(digest, refreshTokenHash, planType, credentialPlan, Date.now())
+    )
     .finally(() => lookupsInFlight.delete(digest))
   lookupsInFlight.set(digest, lookup)
   return plan
