@@ -1,3 +1,4 @@
+import { recordDispatchDelegation } from '../../chat-delegations/chat-delegations'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import { dispatchAssigneeOrcaSessionId } from '../../addressing/session-lineage/dispatch-assignee-orca-session-id'
@@ -128,6 +129,7 @@ export function prepareStartingWorkerAuthority(
         `Dispatch ${params.dispatchId} is not starting.`
       )
     }
+    recordDispatchDelegation(this, params.dispatchId)
     if (params.terminalOwnership && !this.getWorkerTerminalResourceByOwner(params.dispatchId)) {
       if (params.terminalOwnership === 'created') {
         this.createWorkerTerminalResourceStatement({
