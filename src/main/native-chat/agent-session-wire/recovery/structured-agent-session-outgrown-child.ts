@@ -185,7 +185,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
         child,
         deps.launchAccountHome,
         deps.launchAccountKey,
-        deps.launchAuthRetired
+        deps.launchAuthRetired,
+        deps.keepChild
       ))
     ) {
       return 'current'

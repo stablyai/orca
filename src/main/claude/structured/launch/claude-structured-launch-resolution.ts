@@ -157,7 +157,7 @@ export function claudeStructuredLaunchPart(
     const followDesktopSelection =
       !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
     const bound = basis.targetAccount
-      ? await prepareClaudeTarget(router, basis, !!keptAccountHome, followDesktopSelection)
+      ? await prepareClaudeTarget(router, basis, sources, !!keptAccountHome, followDesktopSelection)
       : undefined
     const probeLaunch = await claudeAccountProbe(
       sources,

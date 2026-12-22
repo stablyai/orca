@@ -1,3 +1,4 @@
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isStructuredAgentSessionStartupExpired } from '../startup/structured-agent-session-startup-attempt-contract'
 import {
   heldStructuredAgentSessionAttachLock,
@@ -175,7 +176,10 @@ export async function acquireOwner(
         !proof.accountHome ||
         !('path' in proof.accountHome) ||
         proof.accountHome.path !== recipe.home ||
-        (recipe.route === 'managed' ? recipe.accountId : null) !== target.accountId
+        (recipe.route === 'managed'
+          ? recipe.accountId !== target.accountId
+          : target.accountId !== null &&
+            !getClaudeProfileRouter()?.coveredBySystemDefault(target.accountId))
       ) {
         throw new Error('agent_session_ownership_unknown')
       }

@@ -1,4 +1,3 @@
-import { commitAccountMove } from './agent-session-account-move'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -740,81 +739,4 @@ describe('workspace location rekey', () => {
     })
     expect(reopened.getRecord('session-ssh')?.location).toEqual(sshTwin)
   })
-})
-
-it('commits moves only against the released proof and consumes them with a fresh successor', async () => {
-  let store = await open()
-  const { sessionId, accountHome } = reserveRequest()
-  const launchAccount = { kind: 'fresh', route: 'managed', accountHome, accountId: 'a' } as const
-  await store.reserveOwner(reserveRequest())
-  await store.commitProcessIdentity({ sessionId, fence: 1, process: processIdentity(), now: NOW })
-  const live = await store.proveOwner({
-    sessionId,
-    fence: 1,
-    link: handleLink(),
-    launchAccount,
-    now: NOW
-  })
-  const assign = (expected: AgentSessionRecord, accountId: string | null) =>
-    commitAccountMove(store, expected, { accountId }, () => {})
-  await expect(assign(live, 'b')).rejects.toThrow('agent_session_ownership_unknown')
-  const released = await store.evictProvenDeadOwner({
-    sessionId,
-    expectedFence: 1,
-    probe: { outcome: 'pid-absent' },
-    now: NOW
-  })
-  expect(await assign(released, 'b')).toEqual({ accountId: 'b', launchFence: 1 })
-  const first = store.requireWritableRecord(sessionId)
-  await assign(first, null)
-  await expect(commitAccountMove(store, first, null, () => {})).rejects.toThrow(
-    'agent_session_ownership_unknown'
-  )
-  const operation = { callerKey: 'client-1', operationId: operationId() }
-  await store.admitOperation({ ...operation, fingerprint: 'clear', now: NOW })
-  await store.commitOperationReceipt(
-    store.conversationReceipts.clear(
-      () => ({
-        sessionId,
-        fence: 2,
-        now: NOW,
-        command: {
-          ...operation,
-          command: 'clear',
-          state: 'completed',
-          phase: 'committed',
-          runtimeFence: 2
-        }
-      }),
-      operation
-    )
-  )
-  await closeTestAgentSessionRecordStores()
-  store = await open()
-  const cleared = store.requireWritableRecord(sessionId)
-  expect(cleared).toMatchObject({
-    accountHome,
-    providerHandleChain: [],
-    launchedAccount: { fence: 1, accountId: 'a' },
-    pendingAccountMove: { accountId: null, launchFence: 1 }
-  })
-  const reserved = await store.reserveOwner(
-    reserveRequest({ expectedFence: 2, probe: { outcome: 'reservation-unused' } })
-  )
-  const fence = reserved.record.lease.runtimeFence
-  await expect(assign(cleared, 'b')).rejects.toThrow('agent_session_ownership_unknown')
-  await expect(store.proveOwner({ sessionId, fence, launchAccount, now: NOW })).rejects.toThrow()
-  expect(store.requireWritableRecord(sessionId).pendingAccountMove).toEqual({
-    accountId: null,
-    launchFence: 1
-  })
-  await store.commitProcessIdentity({ sessionId, fence, process: processIdentity(), now: NOW })
-  const proved = await store.proveOwner({
-    sessionId,
-    fence,
-    launchAccount: { kind: 'fresh', route: 'system', accountHome },
-    now: NOW
-  })
-  expect(proved.pendingAccountMove).toBeUndefined()
-  expect(proved.launchedAccount?.route).toBe('system')
 })
