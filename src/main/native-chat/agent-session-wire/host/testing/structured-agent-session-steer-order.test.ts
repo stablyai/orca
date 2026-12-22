@@ -1,5 +1,4 @@
 import { afterEach, expect, it } from 'vitest'
-import { QueuedMessageNotOwedError } from '../../../agent-session-journal/queued-messages/queued-message-consume-error'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -108,26 +107,20 @@ it('leaves an earlier ordinary card queued when a later card is Sent now', async
   expect(await current.drafts()).toEqual([{ messageId: earlier, state: 'waiting' }])
 })
 
-it('withdraws only a steer that went stale ahead of a Send now and still sends the pressed card', async () => {
-  let stale = ''
+it('leaves mail queued ahead of a Send now and still sends the pressed card when that mail is unavailable', async () => {
+  let unavailable = false
   const current = await runningTurn({
-    hostDeps: {
-      assertQueuedMessageAllowed: (_session, messageId) => {
-        if (messageId === stale) {
-          throw new QueuedMessageNotOwedError(messageId, 'stale')
-        }
-      }
-    }
+    hostDeps: { queuedAgentMessageOwed: () => (unavailable ? 'unavailable' : 'owed') }
   })
   await current.send('first').result
   await eventually(() => expect(texts(current)).toContain('first'))
-  await current.send('second').result
+  await current.send('mail', undefined, { from: MAIL }).result
   const [waiting] = await current.drafts()
-  stale = waiting.messageId
+  unavailable = true
   const next = await queue(current, 'next')
 
   expect(await current.sendNow(next)).toMatchObject({ ok: true })
   await eventually(() => expect(texts(current)).toContain('next'))
-  expect(texts(current)).not.toContain('second')
-  expect(await current.drafts()).toEqual([])
+  expect(texts(current)).not.toContain('mail')
+  expect(await current.drafts()).toEqual([{ messageId: waiting.messageId, state: 'waiting' }])
 })

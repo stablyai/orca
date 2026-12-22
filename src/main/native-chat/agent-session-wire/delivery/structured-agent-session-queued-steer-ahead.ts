@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  journalDomainAdmittedPersonal,
+  type QueuedMessageRow
+} from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
@@ -20,14 +23,15 @@ import {
 } from './structured-agent-session-queued-send-pick'
 
 /** A person's steers still waiting ahead of a card Sent now, such as behind mail the agent has not
- *  read: they were meant for this turn first, so they go just before it. Paused, edited or
+ *  read: they were meant for this turn first, so they go just before it. Mail, paused, edited or
  *  unsteerable ones stay. */
 async function steersAheadOfSend(
   context: StructuredAgentSessionMutationContext,
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>,
   record: AgentSessionRecord | null,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
-  row: QueuedMessageRow
+  row: QueuedMessageRow,
+  picksApply: boolean
 ): Promise<QueuedMessageRow[]> {
   const { queuedMessages } = ctx.journal
   if (work.activeTurnId() === null || (await queuedMessages.pauses()).length > 0) {
@@ -40,8 +44,6 @@ async function steersAheadOfSend(
     stopping: await context.readStopping(ctx.sessionId),
     adapter: context.deps.adapter
   }
-  const picksApply =
-    context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
   const ahead: QueuedMessageRow[] = []
   for (const card of await queuedMessages.list()) {
     if (
@@ -50,6 +52,7 @@ async function steersAheadOfSend(
       card.holdReason === null &&
       card.deliveryMode === 'steer' &&
       card.unattended === false &&
+      journalDomainAdmittedPersonal(card) &&
       card.body.command === undefined &&
       !queuedCardPicksOtherAgent(record, card, picksApply) &&
       canSteerStructuredQueuedMessage(steering, card) &&
@@ -83,7 +86,7 @@ export async function handOverSteersAheadOfSend(
 ): Promise<void> {
   const picksApply =
     context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-  for (const card of await steersAheadOfSend(context, ctx, record, work, row)) {
+  for (const card of await steersAheadOfSend(context, ctx, record, work, row, picksApply)) {
     const fields = steerAheadHandoverFields(context, record, card, picksApply)
     try {
       await handOverQueuedCard(
@@ -95,13 +98,9 @@ export async function handOverSteersAheadOfSend(
         fields
       )
     } catch (error) {
-      // A steer that changed or went stale stays out of this Send; only its own card is withdrawn,
-      // never the card the person pressed. An unconfirmed mailbox refuses the whole Send as before.
+      // A steer that changed stays out of this Send. Only a person's steers come here, and they
+      // carry no owed check, so none of them is ever not owed.
       if (error instanceof QueuedMessageNotConsumableError) {
-        continue
-      }
-      if (error instanceof QueuedMessageNotOwedError && error.owed !== 'unavailable') {
-        await ctx.journal.queuedMessages.withdraw([card.messageId], undefined, true)
         continue
       }
       // A steer its guard refuses was not handed over: it stays queued for the drain to hold or
@@ -129,7 +128,8 @@ export async function assertQueuedCardSendable(
   if (current?.state !== expect || current.fingerprint !== card.fingerprint) {
     throw new QueuedMessageNotConsumableError(card.messageId, expect)
   }
-  // The owed check is read-only, so asking it here and again at the handover changes nothing.
+  // The owed check is read-only; the guard admitQueuedMessage asks first is not, since the bot
+  // group guard records a turn failure when it refuses.
   const owed = admitQueuedMessage(context.deps, ctx.sessionId, card.messageId, card.body)?.()
   if (owed === 'stale' || owed === 'unavailable') {
     throw new QueuedMessageNotOwedError(card.messageId, owed)

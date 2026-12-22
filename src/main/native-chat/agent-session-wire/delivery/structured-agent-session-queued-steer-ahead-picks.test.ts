@@ -1,0 +1,141 @@
+// Which earlier cards a Send now hands over first, with the real steer gate and agent pick: only the
+// person's steers the running turn can take, in queue order. Mail and steers choosing other Codex
+// settings stay queued, and neither holds up the card the person pressed.
+import { expect, it } from 'vitest'
+import {
+  QueuedMessageNotOwedError,
+  type QueuedMessageOwed
+} from '../../agent-session-journal/queued-messages/queued-message-consume-error'
+import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  assertQueuedCardSendable,
+  handOverQueuedCard,
+  handOverSteersAheadOfSend
+} from './structured-agent-session-queued-steer-ahead'
+
+const MAIL_FROM = {
+  kind: 'agent',
+  senders: [],
+  orchestration: { message: 'mail-notice', mailbox: 'term_sender', dispatchId: null, messages: [] }
+}
+
+/** The running Codex turn's settings, as the provider reports them. */
+const TURN = { model: 'gpt-turn' }
+
+function card(
+  messageId: string,
+  position: number,
+  extra: { mail?: true; options?: Record<string, string> } = {}
+): QueuedMessageRow {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hand-off reads only these fields
+  return {
+    messageId,
+    position,
+    state: 'waiting',
+    holdReason: null,
+    deliveryMode: 'steer',
+    unattended: false,
+    fingerprint: `fp-${messageId}`,
+    ...(extra.options ? { options: extra.options } : {}),
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: messageId }],
+      ...(extra.mail ? { from: MAIL_FROM } : {})
+    }
+  } as unknown as QueuedMessageRow
+}
+
+function makeRig(rows: QueuedMessageRow[]) {
+  const cards = new Map(rows.map((row) => [row.messageId, row]))
+  const handedOver: string[] = []
+  const owed = new Map<string, QueuedMessageOwed>()
+  const journal = {
+    queuedMessages: {
+      get: (id: string) => cards.get(id),
+      list: async () => [...cards.values()],
+      pauses: async () => [],
+      editHeld: async () => false,
+      withdraw: async (ids: string[]) => {
+        ids.forEach((id) => cards.set(id, { ...cards.get(id)!, state: 'withdrawn' }))
+        return ids
+      }
+    },
+    // As the journal does: the owed check is asked at the write, and a refusal writes nothing.
+    appendSubmission: async (
+      _input: { clientMessageId: string },
+      consume: { messageId: string; owed?: () => QueuedMessageOwed }
+    ) => {
+      const answer = consume.owed?.()
+      if (answer === 'stale' || answer === 'unavailable') {
+        throw new QueuedMessageNotOwedError(consume.messageId, answer)
+      }
+      handedOver.push(consume.messageId)
+      cards.set(consume.messageId, { ...cards.get(consume.messageId)!, state: 'dispatched' })
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hand-off reads only these
+  const context = {
+    sessions: new Map([['s1', { child: { phase: 'ready', fence: 1, generation: 1 } }]]),
+    readStopping: async () => false,
+    deps: {
+      adapter: {
+        captureMessageSteeringInputs: () => ({
+          kind: 'codex',
+          compiler: { active: TURN, activeInput: TURN, defaults: TURN }
+        })
+      },
+      isProviderSwitchReleased: () => false,
+      queuedAgentMessageOwed: (_session: string, from: { orchestration?: { mailbox?: string } }) =>
+        owed.get(from.orchestration?.mailbox ?? '') ?? 'owed'
+    }
+  } as unknown as Parameters<typeof handOverSteersAheadOfSend>[0]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above
+  const ctx = { sessionId: 's1', journal, fence: 1 } as unknown as Parameters<
+    typeof handOverSteersAheadOfSend
+  >[1]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a Codex chat
+  const record = { sessionId: 's1', provider: 'codex' } as unknown as Parameters<
+    typeof handOverSteersAheadOfSend
+  >[2]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a running turn
+  const work = {
+    activeTurnId: () => 'turn-1',
+    activeTurn: () => null
+  } as unknown as Parameters<typeof handOverSteersAheadOfSend>[3]
+  /** The Send now's order of steps, as sendQueuedStructuredAgentMessage runs them. */
+  const sendNow = async (pressed: QueuedMessageRow) => {
+    await assertQueuedCardSendable(context, ctx, pressed, 'waiting')
+    await handOverSteersAheadOfSend(context, ctx, record, work, pressed)
+    await handOverQueuedCard(context, ctx, pressed, 'waiting', 'op-1', {})
+  }
+  const state = (id: string) => cards.get(id)?.state
+  return { cards, handedOver, owed, sendNow, state }
+}
+
+it('leaves a Codex steer choosing other settings than the turn queued and sends the pressed card', async () => {
+  const rig = makeRig([card('other', 1, { options: { model: 'gpt-other' } }), card('pressed', 2)])
+  await rig.sendNow(rig.cards.get('pressed')!)
+  expect(rig.handedOver).toEqual(['pressed'])
+  expect(rig.state('other')).toBe('waiting')
+})
+
+it('leaves mail ahead queued and sends the pressed card even when that mail is unavailable', async () => {
+  const rig = makeRig([card('mail', 1, { mail: true }), card('pressed', 2)])
+  rig.owed.set('term_sender', 'unavailable')
+  await rig.sendNow(rig.cards.get('pressed')!)
+  expect(rig.handedOver).toEqual(['pressed'])
+  expect(rig.state('mail')).toBe('waiting')
+})
+
+it("hands the person's earlier steers over first, in queue order, and then the pressed card", async () => {
+  const rig = makeRig([
+    card('pressed', 4),
+    card('second', 2, { options: TURN }),
+    card('mail', 3, { mail: true }),
+    card('first', 1)
+  ])
+  await rig.sendNow(rig.cards.get('pressed')!)
+  expect(rig.handedOver).toEqual(['first', 'second', 'pressed'])
+  expect(rig.state('mail')).toBe('waiting')
+})
