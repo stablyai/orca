@@ -37,7 +37,11 @@ export function piTurnEndEvents(
   const out: ProviderTimelineEvent[] = []
   if (!stopped && failure) {
     const words = agentSessionFailureWords(failure, { agentName: 'Pi', surface: 'row' })
-    const body = { kind: 'status' as const, tone: 'error' as const, ...words }
+    const body = {
+      kind: 'status' as const,
+      tone: failure.kind === 'usageLimitReached' ? ('warning' as const) : ('error' as const),
+      ...words
+    }
     out.push({ type: 'item.close', item: `error:${active}`, body })
   }
   const outcome = stopped ? 'cancellation' : failure ? 'failure' : 'success'

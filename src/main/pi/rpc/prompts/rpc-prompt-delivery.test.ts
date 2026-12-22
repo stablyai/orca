@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { JsonlRpcTimelineLane } from '../../../jsonl-rpc/timeline-lane'
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import { PiRpcTurns } from '../rpc-turns'
+import { piRpcRetryFailure } from '../rpc-retry-activity'
 import { piRpcFailureFact } from './rpc-prompt-delivery'
 
 // #71448: a `models.json` gateway's own 401 body.
@@ -99,4 +100,52 @@ it("asks for Pi sign-in only when the 401's provider has a credential Pi saved",
   expect(await failedTurn('cc-switch-scnet-api', GATEWAY_401)).toEqual([
     { kind: 'providerResponseFailed', detail: { text: GATEWAY_401, audience: 'person' } }
   ])
+})
+
+const ARK_QUOTA =
+  '429: {"code":"AccountQuotaExceeded","message":"You have exceeded the 5-hour usage quota. It will reset at 2026-12-22 13:52:39 +0800 CST. We recommend upgrading your plan for more quota, or waiting for the reset. Request id: req-1","param":"","type":"TooManyRequests"}'
+
+it('maps Pi provider quota exhaustion to a usage limit with its reset time', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-22T02:26:15.000Z'))
+  try {
+    const expected = {
+      kind: 'usageLimitReached',
+      detail: { text: ARK_QUOTA, audience: 'person' },
+      usageLimit: { resetsAt: Date.parse('2026-12-22T05:52:39.000Z') }
+    }
+    expect(piRpcFailureFact(ARK_QUOTA, 'providerResponseFailed')).toEqual(expected)
+    expect(
+      piRpcRetryFailure({ type: 'auto_retry_end', success: false, finalError: ARK_QUOTA })
+    ).toEqual(expected)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('keeps credit refusals and untyped 429s as provider failures', () => {
+  expect(
+    piRpcFailureFact(
+      '402: {"message":"This request requires more credits, or fewer max_tokens."}',
+      'providerResponseFailed'
+    ).kind
+  ).toBe('providerResponseFailed')
+  expect(
+    piRpcFailureFact('429: {"message":"Too Many Requests"}', 'providerResponseFailed').kind
+  ).toBe('providerResponseFailed')
+})
+
+it('leaves quota errors without a valid reset time without a continuation deadline', () => {
+  const failure = piRpcFailureFact(
+    '429: {"code":"AccountQuotaExceeded","message":"You have exceeded the 5-hour usage quota."}',
+    'providerResponseFailed'
+  )
+  expect(failure.kind).toBe('usageLimitReached')
+  expect(failure.usageLimit).toBeUndefined()
+  expect(
+    piRpcFailureFact(
+      '429: {"code":"AccountQuotaExceeded","message":"It will reset at 2026-13-40 29:00:00 +0800 CST."}',
+      'providerResponseFailed'
+    ).usageLimit
+  ).toBeUndefined()
 })
