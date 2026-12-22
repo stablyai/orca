@@ -174,7 +174,7 @@ export const BotItemActivityCard = forwardRef<HTMLDivElement, CardProps>(
                     GROWN_IN
                   )}
                 >
-                  <div className="min-h-0 overflow-hidden">
+                  <div className="min-h-0 overflow-clip [overflow-clip-margin:6px]">
                     <div className="pt-1">{children}</div>
                   </div>
                 </div>
