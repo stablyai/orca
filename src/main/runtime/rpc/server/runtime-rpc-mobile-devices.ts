@@ -216,7 +216,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     const lookup = (id: string) => registry?.getDevice(id) ?? null
     if (
       registry &&
-      isDirectlyPairedPhone(deviceId, lookup, (id) => this.botShareDevices?.get(id) !== undefined)
+      isDirectlyPairedPhone(deviceId, lookup, (id) => Boolean(this.botShareDevices?.get(id)))
     ) {
       return { own: true }
     }

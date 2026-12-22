@@ -428,3 +428,10 @@ describe('the phone credential outbox', () => {
     outbox.stop()
   })
 })
+
+describe('the host owner’s own phone', () => {
+  it('is own when paired straight to a host that keeps a share device store', () => {
+    const phone = server.getDeviceRegistry()!.addDevice('iPhone', 'mobile')
+    expect(server.pairedDeviceTypist(phone.deviceId)).toEqual({ own: true })
+  })
+})
