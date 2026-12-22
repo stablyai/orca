@@ -76,6 +76,7 @@ export function useManagedServerLifecycle({
   const [busy, setBusy] = useState<ManagedServerAction | 'status' | null>(null)
   const statusReadId = useRef(0)
   const latestStatusRead = useRef<Promise<void>>(Promise.resolve())
+  const foregroundLoad = useRef<Promise<void> | null>(null)
   const [confirmingStop, setStopConfirmation] = useState(false)
   const [confirmingForget, setForgetConfirmation] = useState(false)
   const [confirmingRestore, setRestoreConfirmation] = useState(false)
@@ -140,29 +141,42 @@ export function useManagedServerLifecycle({
   )
 
   const loadStatus = useCallback(async () => {
-    // Never replace an active action's busy; only claim it when the row is idle.
-    setBusy((current) => current ?? 'status')
-    try {
-      let published = await readStatus()
-      // A superseding read discarded this result; wait for the newest read, then repeat the full read so a
-      // passive reconnect cannot leave the foreground census stale.
-      while (!published && mountedRef.current) {
-        let latest = latestStatusRead.current
-        await latest
-        while (mountedRef.current && latestStatusRead.current !== latest) {
-          latest = latestStatusRead.current
+    // Coalesce overlapping foreground loads: one owner holds busy until every required full read settles,
+    // so a superseding load's cleanup cannot enable the menu while a repeated read is still pending.
+    if (foregroundLoad.current) {
+      return foregroundLoad.current
+    }
+    const load = (async () => {
+      // Never replace an active action's busy; only claim it when the row is idle.
+      setBusy((current) => current ?? 'status')
+      try {
+        let published = await readStatus()
+        // A superseding read discarded this result; wait for the newest read, then repeat the full read so a
+        // passive reconnect cannot leave the foreground census stale.
+        while (!published && mountedRef.current) {
+          let latest = latestStatusRead.current
           await latest
+          while (mountedRef.current && latestStatusRead.current !== latest) {
+            latest = latestStatusRead.current
+            await latest
+          }
+          if (!mountedRef.current) {
+            break
+          }
+          published = await readStatus()
         }
-        if (!mountedRef.current) {
-          break
+      } finally {
+        if (mountedRef.current) {
+          setBusy((current) => (current === 'status' ? null : current))
         }
-        // A superseding load's finally may have cleared busy; reclaim it for the repeated full read.
-        setBusy((current) => current ?? 'status')
-        published = await readStatus()
       }
+    })()
+    foregroundLoad.current = load
+    try {
+      await load
     } finally {
-      if (mountedRef.current) {
-        setBusy((current) => (current === 'status' ? null : current))
+      if (foregroundLoad.current === load) {
+        foregroundLoad.current = null
       }
     }
   }, [readStatus, mountedRef])
