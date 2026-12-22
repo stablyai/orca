@@ -471,7 +471,9 @@
     "diffCard": {
       "copyDiff": "Copiar diff",
       "diffGap": "Linhas não exibidas",
-      "diffTruncated": "Diff truncado"
+      "diffTruncated": "Diff truncado",
+      "linesAdded": "Linhas adicionadas",
+      "linesRemoved": "Linhas removidas"
     },
     "hostStatus": {
       "continuedOutside": "Continuou fora deste chat.",
