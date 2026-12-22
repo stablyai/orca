@@ -76,7 +76,7 @@ export class WindowOwnershipState {
   private onHasClaimsChanged: ((hasClaims: boolean) => void) | null = null
   private readonly stateChangeListeners = new Set<() => void>()
 
-  constructor(private readonly transferLocks = new WorkspaceTransferLocks()) {}
+  constructor(readonly transferLocks = new WorkspaceTransferLocks()) {}
 
   onStateChanged(listener: () => void): () => void {
     this.stateChangeListeners.add(listener)

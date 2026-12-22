@@ -189,6 +189,9 @@ export async function runCommit(
           insideLayoutWrite: true
         }
       )
+      if (committed.ok) {
+        ctx.state.transferLocks.markSaving(ws)
+      }
       return committed.ok
     },
     extra.visibility

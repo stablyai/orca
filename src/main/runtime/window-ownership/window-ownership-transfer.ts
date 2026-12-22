@@ -168,13 +168,26 @@ export async function transferClaimsToWindow(params: {
   const { state, ports, target, opts, targetReadyTimeoutMs, quiesceTimeoutMs } = params
   const isNewWindow = target === 'new-window'
   const targetWindowKey = isNewWindow ? randomUUID() : target.windowKey
-  const initialPlan = params.plan(targetWindowKey)
+  const planFromLiveState = () => {
+    const plan = params.plan(targetWindowKey)
+    const mutation = plan.mutate(state.currentWindowClaims())
+    const preview = state.planMutation(ports, mutation.windows)
+    return { plan, mutation, preview, workspaces: plan.workspacesIn(preview.diff) }
+  }
+  let initial = planFromLiveState()
+  if (initial.workspaces.some((ws) => state.transferLocks.isSaving(ws))) {
+    await state.transferLocks.whenSaved(initial.workspaces)
+    initial = planFromLiveState()
+    const refusal = params.validateCommit?.(initial.mutation, initial.preview)
+    if (refusal) {
+      return { ok: false, code: refusal }
+    }
+  }
+  const { plan: initialPlan, preview, workspaces: initialWorkspaces } = initial
   const primaryClaim = initialPlan.claims[0]
   if (!primaryClaim) {
     return { ok: false, code: 'item_not_found' }
   }
-  const preview = state.planMutation(ports, initialPlan.mutate(state.currentWindowClaims()).windows)
-  const initialWorkspaces = initialPlan.workspacesIn(preview.diff)
   if (initialWorkspaces.some((ws) => state.isTransferring(ws))) {
     return { ok: false, code: 'busy' }
   }

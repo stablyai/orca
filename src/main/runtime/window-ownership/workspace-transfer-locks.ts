@@ -4,6 +4,8 @@ import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-
 
 export class WorkspaceTransferLocks {
   private readonly counts = new Map<WorkspaceIdentity, number>()
+  /** Locked workspaces whose move windows already show; only its save is still running. */
+  private readonly saving = new Set<WorkspaceIdentity>()
   private readonly waiters = new Map<WorkspaceIdentity, (() => void)[]>()
 
   constructor(
@@ -19,6 +21,23 @@ export class WorkspaceTransferLocks {
       this.counts.set(ws, (this.counts.get(ws) ?? 0) + 1)
     }
     this.onChanged([...this.counts.keys()])
+  }
+
+  markSaving(ws: WorkspaceIdentity): void {
+    if (this.isLocked(ws)) {
+      this.saving.add(ws)
+    }
+  }
+
+  isSaving(ws: WorkspaceIdentity): boolean {
+    return this.saving.has(ws)
+  }
+
+  /** Windows show a committed move before its save ends, so the next move waits instead of being refused. */
+  async whenSaved(workspaces: readonly WorkspaceIdentity[]): Promise<void> {
+    await Promise.all(
+      workspaces.filter((ws) => this.isSaving(ws)).map((ws) => this.whenUnlocked(ws))
+    )
   }
 
   whenUnlocked(ws: WorkspaceIdentity): Promise<void> {
@@ -38,6 +57,7 @@ export class WorkspaceTransferLocks {
         continue
       }
       this.counts.delete(ws)
+      this.saving.delete(ws)
       const waiting = this.waiters.get(ws)
       this.waiters.delete(ws)
       waiting?.forEach((resolve) => resolve())

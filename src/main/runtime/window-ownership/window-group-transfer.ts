@@ -48,6 +48,9 @@ export async function executeTabsMove(
   const { state, ports } = ctx
   const { hostId, workspaceKey, opts } = params
   const ws = workspaceIdentityOf(hostId, workspaceKey)
+  if (state.transferLocks.isSaving(ws)) {
+    await state.transferLocks.whenSaved([ws])
+  }
   const layout = ports.layout.readWorkspace?.(ws)
   if (
     !layout ||

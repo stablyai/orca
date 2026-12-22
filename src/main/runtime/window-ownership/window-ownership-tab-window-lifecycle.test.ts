@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
@@ -33,6 +33,7 @@ function harness() {
     throw new Error('expected three terminal tabs')
   }
   let model: WorkspaceLayoutModel = built.model
+  let save: Promise<void> = Promise.resolve()
   const live = new Set<string>([MAIN_WINDOW_KEY])
   const crashed = new Set<string>()
   const rendererIds = new Map<string, number>([[MAIN_WINDOW_KEY, 1]])
@@ -115,6 +116,7 @@ function harness() {
           return { ok: false, code: 'group_set_changed' }
         }
         model = applied.model
+        await save
         return { ok: true, result: applied.result }
       }
     },
@@ -162,7 +164,13 @@ function harness() {
     setReleaseOverride: (fn: typeof releaseOverride) => {
       releaseOverride = fn
     },
-    popOut
+    popOut,
+    /** Layout writes from here stay on their way to disk until the returned function runs. */
+    holdSaves: () => {
+      let finish!: () => void
+      save = new Promise((resolve) => (finish = resolve))
+      return finish
+    }
   }
 }
 
@@ -242,5 +250,59 @@ describe('tab window transfer failure and crash recovery lifecycle', () => {
     expect(h.destroyed).not.toContain(tabWindow)
     expect(h.service.groups.ownerOfTab(WS_ID, h.b)).toBe(tabWindow)
     expect(h.holders.get('pty-b')).toBe(tabWindow)
+  })
+
+  it.each(['workspace', 'workspace batch', 'tab'] as const)(
+    'moves a %s out while the save of the tab window just closed is still running',
+    async (kind) => {
+      const h = harness()
+      const tabWindow = await h.popOut(h.b)
+      const finishSave = h.holdSaves()
+      const closing = h.service.handleWindowClosing(tabWindow, null)
+      await vi.waitFor(() => expect(h.service.groups.ownerOfTab(WS_ID, h.b)).toBe(MAIN_WINDOW_KEY))
+
+      const opts = { cause: 'user', sourceWindowKey: MAIN_WINDOW_KEY } as const
+      const item = { kind: 'workspace', hostId: HOST, workspaceKey: WS } as const
+      const move =
+        kind === 'workspace'
+          ? h.service.claim(item, 'new-window', opts)
+          : kind === 'workspace batch'
+            ? h.service.claimBatch([item], 'new-window', opts)
+            : h.service.groups.claimTab(
+                { kind: 'tab', hostId: HOST, workspaceKey: WS, tabId: h.b },
+                'new-window',
+                opts
+              )
+      finishSave()
+
+      expect(await closing).toBe(true)
+      const moved = await move
+      expect(moved.ok).toBe(true)
+      expect(h.service.groups.ownerOfTab(WS_ID, h.b)).toBe(moved.ok && moved.windowKey)
+    }
+  )
+
+  it('still refuses a second move while the first has not been committed', async () => {
+    const h = harness()
+    let answer!: (res: MainOwnershipReleaseResponse) => void
+    let transferId = ''
+    h.setReleaseOverride((_windowKey, request) => {
+      transferId = request.transferId
+      return new Promise((resolve) => (answer = resolve))
+    })
+    const first = h.service.groups.claimTab(
+      { kind: 'tab', hostId: HOST, workspaceKey: WS, tabId: h.b },
+      'new-window',
+      { cause: 'user' }
+    )
+    await vi.waitFor(() => expect(transferId).not.toBe(''))
+    const second = await h.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(second).toEqual({ ok: false, code: 'busy' })
+    answer({ transferId, heldInput: {} })
+    expect((await first).ok).toBe(true)
   })
 })
