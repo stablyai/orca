@@ -5,7 +5,10 @@ import { reconcileSerializedMarkdown } from '../document/rich-markdown-source-re
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
-import { indentRichMarkdownListItem } from './rich-markdown-list-indent'
+import {
+  indentRichMarkdownListItem,
+  outdentRichMarkdownListItem
+} from './rich-markdown-list-indent'
 
 function createEditor(source: string): Editor {
   const codec = createRichMarkdownEditorCodec()
@@ -47,16 +50,25 @@ function outline(source: string): string {
   return names.join(' ')
 }
 
-/** Put the cursor in `text`, run `command`, and return the Markdown the editor then holds. */
-function runAt(source: string, text: string, command: (editor: Editor) => boolean): string {
-  const editor = createEditor(source)
+function endOf(editor: Editor, text: string): number {
   let position = -1
   editor.state.doc.descendants((node, offset) => {
     if (position === -1 && node.isText && node.text === text) {
       position = offset + text.length
     }
   })
-  editor.commands.setTextSelection(position)
+  return position
+}
+
+/** Select from `text` to `endText`, run `command`, and return the Markdown the editor then holds. */
+function runAt(
+  source: string,
+  text: string,
+  command: (editor: Editor) => boolean,
+  endText = text
+): string {
+  const editor = createEditor(source)
+  editor.commands.setTextSelection({ from: endOf(editor, text), to: endOf(editor, endText) })
   command(editor)
   const markdown = editor.getMarkdown()
   editor.destroy()
@@ -128,6 +140,33 @@ describe('numbered checklists', () => {
   it('keeps the numbering when the first item cannot be indented', () => {
     const source = '3. [ ] a\n4. [x] b\n'
     expect(runAt(source, 'a', indentRichMarkdownListItem)).toBe('3. [ ] a\n4. [x] b')
+  })
+
+  it('renumbers only the list the selected items were sunk into', () => {
+    const nested = '1. [ ] a\n   3. [ ] x\n   4. [ ] y\n2. [ ] b'
+    // The selection reaches the outer first item, so nothing can be indented.
+    expect(runAt(nested, 'y', indentRichMarkdownListItem, 'b')).toBe(nested)
+    expect(
+      runAt(
+        '1. [ ] a\n2. [ ] b\n   3. [ ] x\n   4. [ ] y\n3. [ ] c\n',
+        'y',
+        indentRichMarkdownListItem,
+        'c'
+      )
+    ).toBe('1. [ ] a\n   1. [ ] b\n      3. [ ] x\n      4. [ ] y\n   2. [ ] c')
+  })
+
+  it('keeps the marker as text when a numbered task moves out from under a plain item', () => {
+    expect(runAt('1. a\n   1. [x] b\n', 'b', outdentRichMarkdownListItem)).toBe('1. a\n2. [x] b')
+    expect(
+      runAt('- a\n  1. [x] b\n  2. [ ] c\n  3. [x] d\n', 'b', outdentRichMarkdownListItem, 'c')
+    ).toBe('- a\n- \\[x\\] b\n- \\[ \\] c\n  3. [x] d')
+  })
+
+  it('reads a task whose text starts on the line after the marker', () => {
+    expect(outline('1. [x]\n   Migrate\n2. [ ]\n   Restart\n')).toBe(
+      'taskList(1.) task[x] "Migrate" task[ ] "Restart"'
+    )
   })
 
   it('switches numbering from the list buttons and keeps the ticks', () => {

@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/react'
-import { Fragment, type Attrs } from '@tiptap/pm/model'
-import { TextSelection } from '@tiptap/pm/state'
+import { Fragment, type Attrs, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { readOrderedTaskListAttrs } from './rich-markdown-ordered-task-list'
 
 type ListItemTypeName = 'listItem' | 'taskItem'
@@ -46,31 +46,24 @@ export function indentRichMarkdownListItem(editor: Editor): boolean {
   if (!context || itemType !== 'taskItem') {
     return editor.commands.sinkListItem(itemType)
   }
-  const { $from } = editor.state.selection
-  const list = $from.node(context.itemDepth - 1)
-  const numbering = readOrderedTaskListAttrs(list.attrs)
-  const index = $from.index(context.itemDepth - 1)
-  const joinsNestedList = index > 0 && list.child(index - 1).lastChild?.type === list.type
-  // The first item has nothing to sink under, and a chain would still renumber this list after the failed sink.
-  if (!numbering.ordered || index === 0 || joinsNestedList) {
+  const { $from, $to } = editor.state.selection
+  // The range sinkListItem moves. A selection that leaves a nested list moves items of the outer one.
+  const range = $from.blockRange($to, (node) => node.firstChild?.type.name === itemType)
+  const numbering = readOrderedTaskListAttrs(range?.parent.attrs)
+  const previous = range?.parent.maybeChild(range.startIndex - 1)
+  if (!range || !numbering.ordered || previous?.lastChild?.type === range.parent.type) {
     return editor.commands.sinkListItem(itemType)
   }
   // Why: sinking builds the nested list with default attributes, which would turn a numbered
   // checklist's subtasks into a bullet checklist. An ordered list nests an ordered one.
-  return editor
-    .chain()
-    .sinkListItem(itemType)
-    .command(({ tr }) => {
-      const nested = tr.selection.$from
-      for (let depth = nested.depth; depth > 0; depth--) {
-        if (nested.node(depth).type.name === itemType) {
-          tr.setNodeMarkup(nested.before(depth - 1), undefined, { ...numbering, start: 1 })
-          break
-        }
-      }
-      return true
-    })
-    .run()
+  return editor.commands.command(({ commands, tr }) => {
+    if (!commands.sinkListItem(itemType)) {
+      return false
+    }
+    const nestedListPos = tr.selection.$from.before(range.depth + 2)
+    tr.setNodeMarkup(nestedListPos, undefined, { ...numbering, start: 1 })
+    return true
+  })
 }
 
 export function outdentRichMarkdownListItem(editor: Editor): boolean {
@@ -149,5 +142,26 @@ function retypeListAtCursor(editor: Editor, target: ListItemTypeName): void {
   const tr = state.tr.replaceWith(listPos, listPos + list.nodeSize, retyped)
   // Retyping replaces the subtree; keep the selected text instead of the replacement cursor.
   tr.setSelection(TextSelection.create(tr.doc, from, to))
+  if (target === 'listItem' && readOrderedTaskListAttrs(list.attrs).ordered) {
+    insertTaskMarkers(tr, listPos, list.children.slice(0, selectedEnd))
+  }
   editor.view.dispatch(tr)
+}
+
+/** Write `[x]` back as text: a plain ordered item has no checkbox, but the file must keep its marker. */
+function insertTaskMarkers(
+  tr: Transaction,
+  listPos: number,
+  tasks: readonly ProseMirrorNode[]
+): void {
+  let itemPos = listPos + 1
+  const starts = tasks.map((task) => {
+    const textStart = itemPos + 2
+    itemPos += task.nodeSize
+    return textStart
+  })
+  // Back to front, so an insert does not move the positions still to come.
+  for (let index = tasks.length - 1; index >= 0; index--) {
+    tr.insertText(tasks[index].attrs.checked ? '[x] ' : '[ ] ', starts[index])
+  }
 }

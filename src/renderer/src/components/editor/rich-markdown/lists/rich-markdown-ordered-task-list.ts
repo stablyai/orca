@@ -11,9 +11,9 @@ export type OrderedTaskListAttrs = {
   delimiter: '.' | ')'
 }
 
-// GFM task marker at the start of an item: `[ ]`, `[x]` or `[X]`, then whitespace. A bare marker
-// also counts, so an empty task added in the editor is still a task when the file is reopened.
-const taskMarker = /^\[([ xX])\](?:[ \t]+|$)/
+// GFM task marker at the start of an item: `[ ]`, `[x]` or `[X]`, then whitespace, which can be the
+// line break before the text. A bare marker also counts, so an empty task added in the editor is still a task when the file is reopened.
+const taskMarker = /^\[([ xX])\](?:[ \t\n]+|$)/
 const numberedMarker = /^\s*\d+([.)])/
 const LIST_NODE_NAMES = new Set(['bulletList', 'orderedList', 'taskList'])
 
