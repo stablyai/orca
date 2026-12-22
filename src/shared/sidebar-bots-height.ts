@@ -1,5 +1,7 @@
 /** Header plus about one bot row and the gap above the divider, so a dragged-up Bots section stays usable. */
 export const SIDEBAR_BOTS_MIN_HEIGHT = 88
+/** The open Threads section's `min-h-28`. */
+export const SIDEBAR_THREADS_MIN_HEIGHT = 112
 const SIDEBAR_BOTS_MAX_STORED_HEIGHT = 4000
 
 /** A saved Bots section cap in px, or null for the default content-sized 40% cap. */
