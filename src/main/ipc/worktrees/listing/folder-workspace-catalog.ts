@@ -9,7 +9,9 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import {
   hostWorktreeTargetForRepo,
   readAllWorktreeMetaForHost,
-  readWorktreeMetaForHost
+  peekWorktreeMetaForRepo,
+  readWorktreeMetaForHost,
+  readWorktreeMetaForRepo
 } from '../../../persistence/host-qualified-worktree-meta'
 import {
   createWorktreeVisibilitySourceMatcher,
@@ -45,8 +47,9 @@ function folderMetaWriter(
     return (worktreeId, updates) =>
       store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), updates)
   }
+  const readMeta = persist ? readWorktreeMetaForRepo : peekWorktreeMetaForRepo
   return (worktreeId, updates) => {
-    const existing = readWorktreeMetaForHost(store, worktreeId, getRepoExecutionHostId(repo))
+    const existing = readMeta(store, worktreeId, repo)
     // Without persistence, derive root identity so repeated listings cannot mint new instances.
     const instanceId =
       existing?.instanceId ??
@@ -119,6 +122,7 @@ export function buildFolderDetectedWorktrees(
 ): DetectedWorktree[] {
   const settings = store.getSettings()
   const worktrees = listFolderWorkspaces(store, repo, persist)
+  const readMeta = persist ? readWorktreeMetaForRepo : peekWorktreeMetaForRepo
   const worktreeVisibilitySourceMatcher = createWorktreeVisibilitySourceMatcher(
     [repo.path, ...worktrees.map((worktree) => worktree.path)],
     resolveCustomWorktreeVisibilitySources(repo, settings.worktreeVisibilityDefaults),
@@ -128,7 +132,7 @@ export function buildFolderDetectedWorktrees(
     toDetectedWorktree({
       repo,
       worktree,
-      meta: readWorktreeMetaForHost(store, worktree.id, getRepoExecutionHostId(repo)),
+      meta: readMeta(store, worktree.id, repo),
       settings,
       knownOrcaLayouts: [],
       isLegacyRepoForVisibility: true,

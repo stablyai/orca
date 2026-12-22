@@ -9,6 +9,13 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { gitListingDrivePathSpelling } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import {
+  closeTestStores,
+  createStore,
+  makeRepo,
+  testState
+} from '../../../persistence/persistence-test-harness'
+import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import type { Store } from '../../../persistence/loading-store/store'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -98,65 +105,66 @@ it('answers from the last good scan only, and never as proof of what exists', as
   }
 }, 30_000)
 
-it('writes nothing while reading, and sends only visible, already saved rows of the requested projects', async () => {
+it('writes nothing while reading, and sends only visible rows whose identity is already saved', async () => {
   const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-known-read-only-')))
-  const repoPath = gitListingDrivePathSpelling(join(scratch, 'project'))
-  const hiddenPath = gitListingDrivePathSpelling(join(scratch, 'hidden'))
-  const accentedPath = gitListingDrivePathSpelling(join(scratch, 'caf\u00e9'))
-  const repo: Repo = {
-    id: 'read-only',
-    path: repoPath,
-    displayName: 'Project',
-    badgeColor: 'blue',
-    addedAt: 0,
-    kind: 'git',
-    externalWorktreeVisibility: 'hide'
-  }
-  const folder: Repo = { ...repo, id: 'read-only-folder', path: scratch, kind: 'folder' }
-  const unrequested: Repo = { ...repo, id: 'unrequested' }
-  const repos = [repo, folder, unrequested]
-  // Saved under the path spelling an older build wrote; a normal listing moves it.
-  const staleId = composeWorktreeId(repo.id, accentedPath.normalize('NFD'))
-  const metadata: Record<string, WorktreeMeta> = {
-    [staleId]: mergeWorktreeMetaForWrite(undefined, { displayName: 'Old spelling' }),
-    [composeWorktreeId(repo.id, repoPath)]: mergeWorktreeMetaForWrite(undefined, {
-      instanceId: 'saved'
-    })
-  }
-  const setWorktreeMeta = vi.fn(() => mergeWorktreeMetaForWrite(undefined, {}))
-  const adoptWorktreeIdentity = vi.fn(() => true)
-  const fixtureStore = {
-    ...partialRuntimeStore({
-      getRepos: () => repos,
-      getRepo: (id) => repos.find((row) => row.id === id),
-      getProjectHostSetups: () => [],
-      getAllWorktreeMeta: () => metadata,
-      setWorktreeMeta,
-      getSettings: () => ({ workspaceDir: join(scratch, 'orca-workspaces') })
-    }),
-    adoptWorktreeIdentity
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The fixture provides the store reads and metadata writes used by these listings.
-  const store = fixtureStore as unknown as Store
-  setWorktreeCatalogRouteResolver(null)
+  testState.dir = join(scratch, 'profile')
+  const at = (name: string) => gitListingDrivePathSpelling(join(scratch, name))
+  const paths = { saved: at('saved'), legacy: at('legacy'), accented: at('caf\u00e9') }
   try {
-    await mkdir(repoPath)
+    await Promise.all([mkdir(testState.dir), mkdir(paths.saved), mkdir(paths.legacy)])
     const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid']
-    await git('git', ['init', '-qb', 'main'], { cwd: repoPath })
-    await git('git', [...identity, 'commit', '--allow-empty', '-qm', 'seed'], { cwd: repoPath })
-    await git('git', ['worktree', 'add', '-qb', 'hidden', hiddenPath], { cwd: repoPath })
-    await git('git', ['worktree', 'add', '-qb', 'accented', accentedPath], { cwd: repoPath })
-    // Background readers warm the catalog without the sidebar listing's discovery writes.
-    const { runtimeKey } = resolveWorktreeScanRuntime(store, repo)
-    await readDesktopWorktreeCatalog(store, repo, runtimeKey, {}, false)
+    for (const cwd of [paths.saved, paths.legacy]) {
+      await git('git', ['init', '-qb', 'main'], { cwd })
+      await git('git', [...identity, 'commit', '--allow-empty', '-qm', 'seed'], { cwd })
+    }
+    await git('git', ['worktree', 'add', '-qb', 'accented', paths.accented], { cwd: paths.saved })
 
-    const known = listKnownLocalWorktrees(store, [repo.id, folder.id])
+    const store = createStore()
+    const project = (id: string, path: string, kind: 'git' | 'folder') =>
+      makeRepo({ id, path, kind, externalWorktreeVisibility: 'hide' })
+    const repos = [
+      project('saved', paths.saved, 'git'),
+      project('legacy', paths.legacy, 'git'),
+      project('unsaved-folder', scratch, 'folder'),
+      project('legacy-folder', scratch, 'folder')
+    ]
+    repos.forEach((repo) => store.addRepo(repo))
+    const save = (repoId: string, path: string) =>
+      store.setWorktreeMeta(
+        hostWorktreeTarget({ id: composeWorktreeId(repoId, path), hostId: 'local' }),
+        { displayName: repoId }
+      )
+    // Rows only an older build wrote: no identity, or another spelling of the listed path.
+    const legacy = (repoId: string, path: string) => {
+      const { instanceId: _instanceId, ...meta } = save('saved', paths.saved)
+      store.getAllWorktreeMeta()[composeWorktreeId(repoId, path)] = meta
+    }
+    save('saved', paths.saved)
+    legacy('legacy', paths.legacy)
+    legacy('legacy-folder', scratch)
+    legacy('saved', paths.accented.normalize('NFD'))
+
+    // Background readers warm the catalog without the sidebar listing's discovery writes.
+    for (const repo of repos.slice(0, 2)) {
+      const { runtimeKey } = resolveWorktreeScanRuntime(store, repo)
+      await readDesktopWorktreeCatalog(store, repo, runtimeKey, {}, false)
+    }
+    const before = structuredClone(store.getAllWorktreeMeta())
+    const written = vi.fn()
+    store.onStateWritten(written)
+
+    const known = listKnownLocalWorktrees(
+      store,
+      repos.map((repo) => repo.id)
+    )
     expect(
       known.map((result) => [result.repoId, result.worktrees.map((worktree) => worktree.path)])
-    ).toEqual([[repo.id, [repoPath]]])
-    expect(setWorktreeMeta).not.toHaveBeenCalled()
-    expect(adoptWorktreeIdentity).not.toHaveBeenCalled()
+    ).toEqual([['saved', [paths.saved]]])
+    expect(listKnownLocalWorktrees(store, ['legacy'])).toEqual([])
+    expect(store.getAllWorktreeMeta()).toEqual(before)
+    expect(written).not.toHaveBeenCalled()
   } finally {
+    await closeTestStores()
     await removeTree(scratch)
   }
 })

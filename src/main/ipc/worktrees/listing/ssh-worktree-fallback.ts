@@ -12,6 +12,7 @@ import type { Store } from '../../../persistence/loading-store/store'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
 import {
+  peekWorktreeMetaForRepo,
   readAllWorktreeMetaForRepo,
   readWorktreeMetaForRepo
 } from '../../../persistence/host-qualified-worktree-meta'
@@ -195,6 +196,7 @@ export function buildDetectedCatalogWorktrees(
   options: { allMeta?: Record<string, WorktreeMeta>; persist: boolean }
 ): DetectedWorktree[] {
   const allMetaOverride = options.allMeta
+  const readMeta = options.persist ? readWorktreeMetaForRepo : peekWorktreeMetaForRepo
   const settings = store.getSettings()
   const knownOrcaLayouts = buildKnownOrcaWorkspaceLayouts(settings, repo)
   const isLegacyRepoForVisibility = isLegacyRepoForExternalWorktreeVisibility(repo)
@@ -206,7 +208,7 @@ export function buildDetectedCatalogWorktrees(
       : (allMetaOverride ?? store.getAllWorktreeMeta?.())
   const repoOwnerCount = countRepoOwners(store.getRepos(), repo.id)
   const readOwnedMeta = (worktreeId: string): WorktreeMeta | undefined => {
-    const direct = readWorktreeMetaForRepo(store, worktreeId, repo)
+    const direct = readMeta(store, worktreeId, repo)
     if (direct !== undefined) {
       return direct
     }
