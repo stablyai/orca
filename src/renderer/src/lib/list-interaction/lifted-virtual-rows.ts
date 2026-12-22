@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
+import { forceLayoutReflow } from '@/lib/overlay-interaction/force-layout-reflow'
 
 /** Rows a drag has picked up, by row key, and the space each one still leaves behind. */
 export type LiftedRows = ReadonlyMap<string, number>
@@ -85,7 +86,7 @@ export function useLiftedRowsScroll<TItem extends Element>(args: {
     content.style.minHeight = ''
     // Jump, rather than slide, to the new slots.
     content.dataset.rowsLifting = ''
-    void content.offsetHeight
+    forceLayoutReflow(content)
     delete content.dataset.rowsLifting
     if (Math.abs(scroller.scrollTop - scrollTop) < 1) {
       return

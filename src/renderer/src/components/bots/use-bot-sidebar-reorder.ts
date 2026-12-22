@@ -154,6 +154,11 @@ export function useBotSidebarReorder(
   }
 
   const [batch, setBatch] = useState<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
+  // Entries can leave the catalog mid-drag; the rest still move.
+  const multiKeys = useMemo(
+    () => (batch.keys.length > 1 ? batch.keys.filter((key) => dragItemById.has(key)) : NO_KEYS),
+    [batch.keys, dragItemById]
+  )
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
@@ -197,11 +202,6 @@ export function useBotSidebarReorder(
     getScrollContainer: () => listRef.current
   })
   const draggingId = drag.state.draggingGroupId
-  // Entries can leave the catalog mid-drag; the rest still move.
-  const multiKeys = useMemo(
-    () => (batch.keys.length > 1 ? batch.keys.filter((key) => dragItemById.has(key)) : NO_KEYS),
-    [batch.keys, dragItemById]
-  )
   const multiId = draggingId !== null && multiKeys.length > 0 ? draggingId : null
   const multi = useBotMultiDrag({
     listRef,

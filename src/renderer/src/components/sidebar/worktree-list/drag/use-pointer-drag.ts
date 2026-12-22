@@ -117,7 +117,9 @@ export function useWorktreePointerDrag(args: {
     if (drag.heldTarget && scrollRef.current) {
       drag.heldTarget.scrollTop = scrollRef.current.scrollTop
     }
-    drag.frameId ??= window.requestAnimationFrame(flushWorktreePointerDrag)
+    if (drag.frameId === null) {
+      drag.frameId = window.requestAnimationFrame(flushWorktreePointerDrag)
+    }
   }, [flushWorktreePointerDrag, scrollRef, worktreeLift, worktreePointerDragRef])
 
   const startWorktreePointerAutoscroll = useWorktreePointerDragAutoscroll({

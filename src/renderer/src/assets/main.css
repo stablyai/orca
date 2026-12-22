@@ -6290,7 +6290,7 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 }
 
 /* Rows picked up by a drag leave at once; only the drop gap slides. */
-[data-rows-lifting] * {
+[data-rows-lifting] .transition-transform {
   transition: none !important;
 }
 

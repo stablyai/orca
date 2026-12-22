@@ -172,8 +172,8 @@ export function useBotMultiDrag(args: {
     let frame: number | undefined
     let wasOutside = false
     const schedule = (): void => {
-      if (point && !wasOutside && latest.current.folderDrag) {
-        frame ??= requestAnimationFrame(() => {
+      if (point && !wasOutside && latest.current.folderDrag && frame === undefined) {
+        frame = requestAnimationFrame(() => {
           frame = undefined
           if (point && !wasOutside) {
             hoverAtRef.current(point)
