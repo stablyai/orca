@@ -284,6 +284,12 @@ export class ExternalChromiumBrowserProcess {
       const files: unknown[] = Array.isArray(params.files) ? params.files : []
       await assertUploadFilesExist(files.map(String))
     }
+    const toggled = method === 'browserSetOffline' && params.state == null
+    if (toggled && verifyExpectedUrl) {
+      // The URL check can relaunch Chromium. Choose the direction only after that check.
+      await verifyExpectedUrl()
+      session = this.session
+    }
     const command = externalChromiumCommandArguments(method, params, this.tabs.offlineMode(page))
     if (!command) {
       throw new BrowserError(
@@ -291,7 +297,6 @@ export class ExternalChromiumBrowserProcess {
         `${method} is not supported by this browser provider.`
       )
     }
-    const toggled = method === 'browserSetOffline' && params.state == null
     const result = await runExternalChromiumCommandTrackingFrame(
       session,
       this.childFrameScopedPages,

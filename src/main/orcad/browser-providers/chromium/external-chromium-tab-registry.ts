@@ -23,8 +23,8 @@ export class ExternalChromiumTabRegistry {
   private initialAgentPageId: string | null = null
   private offlinePages = new WeakMap<ExternalChromiumPageRecord, AgentBrowserOfflineState>()
   private firstTarget?: { tabId: string; targetId: string }
-  private initialOffline: AgentBrowserOfflineState = false
-  private newTabOffline: AgentBrowserOfflineState = false
+  private initialOffline: AgentBrowserOfflineState = 'unknown'
+  private newTabOffline: AgentBrowserOfflineState = 'unknown'
 
   constructor(
     private readonly session: ExternalChromiumBrowserSession,
@@ -80,7 +80,11 @@ export class ExternalChromiumTabRegistry {
     // agent-browser applies the last explicit setting to newly created tabs too.
     this.newTabOffline = offline
     if (toggled && offline !== 'unknown' && (previous === 'unknown' || previous === offline)) {
-      throw new BrowserError('browser_error', 'The browser restarted. Retry on the current page.')
+      throw new BrowserError(
+        'browser_error',
+        `The browser restarted during the toggle. Offline mode is now ${offline ? 'on' : 'off'}. ` +
+          'Use orca set offline --state on or --state off to set it explicitly.'
+      )
     }
   }
 
