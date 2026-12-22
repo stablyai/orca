@@ -1,5 +1,10 @@
-import { MAX_BROWSER_PASSWORD_CAPTURE_LENGTH as MAX_SECRET_TEXT } from '../../shared/browser/passwords/browser-passwords-types'
+import {
+  MAX_BROWSER_PASSWORD_CAPTURE_LENGTH as MAX_SECRET_TEXT,
+  USERNAME_PICKER_PREFIX
+} from '../../shared/browser/passwords/browser-passwords-types'
 import type {
+  BrowserPasswordEntrySummary,
+  BrowserPasswordSuggestion,
   BrowserPasswordFillResult,
   BrowserPasswordFormKind,
   BrowserPasswordFormSummary,
@@ -8,6 +13,8 @@ import type {
   BrowserPasswordGuestRect,
   BrowserPasswordGuestSubmitted
 } from '../../shared/browser/passwords/browser-passwords-types'
+
+import type { BrowserPasswordMatches } from './browser-password-origin'
 
 // Why every guest payload is re-checked here: the preload runs in a page process that page code
 // may have compromised, so main treats its messages as untrusted input.
@@ -169,4 +176,20 @@ export function readBrowserPasswordFillResult(value: unknown): BrowserPasswordFi
     reason === 'username-mismatch'
     ? { requestId, ok, reason }
     : { requestId, ok }
+}
+
+export function browserPasswordSuggestions(
+  matches: BrowserPasswordMatches<BrowserPasswordEntrySummary>,
+  fieldToken: string
+): BrowserPasswordSuggestion[] {
+  const pickerOnly = fieldToken.startsWith(USERNAME_PICKER_PREFIX)
+  const suggestions: BrowserPasswordSuggestion[] = []
+  for (const group of ['exact', 'sameSite'] as const) {
+    for (const { id: entryId, username, origin } of matches[group]) {
+      if (!pickerOnly || username) {
+        suggestions.push({ entryId, username, origin, exactOrigin: group === 'exact' })
+      }
+    }
+  }
+  return suggestions
 }

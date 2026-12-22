@@ -7,14 +7,14 @@ import { randomUUID } from 'node:crypto'
 import {
   BROWSER_PASSWORDS_GUEST_CHANNELS,
   BROWSER_PASSWORDS_TO_GUEST_CHANNELS,
+  USERNAME_PICKER_PREFIX,
   type BrowserPasswordFieldBlurEvent,
   type BrowserPasswordFieldFocusEvent,
   type BrowserPasswordFillOutcome,
   type BrowserPasswordFillRequest,
   type BrowserPasswordFillResult,
   type BrowserPasswordGuestEnable,
-  type BrowserPasswordGuestFieldFocused,
-  type BrowserPasswordSuggestion
+  type BrowserPasswordGuestFieldFocused
 } from '../../shared/browser/passwords/browser-passwords-types'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
 import { BrowserPasswordLoginTracker } from './browser-password-login-tracker'
@@ -30,6 +30,7 @@ import {
   browserPasswordVaultForGuest as vaultForGuest
 } from './browser-password-vault-access'
 import {
+  browserPasswordSuggestions,
   readBrowserPasswordCapture,
   readBrowserPasswordFieldFocused,
   readBrowserPasswordFillResult,
@@ -205,20 +206,11 @@ function showSuggestions(
   if (focused.role === 'new-password') {
     return
   }
-  const target = vaultForGuest(state.guest)
-  const matches = target?.vault.findForOrigin(origin)
-  if (!target || !matches?.ok) {
+  const matches = vaultForGuest(state.guest)?.vault.findForOrigin(origin)
+  if (!matches?.ok) {
     return
   }
-  const suggestions: BrowserPasswordSuggestion[] = [
-    ...matches.value.exact.map((entry) => ({ entry, exactOrigin: true })),
-    ...matches.value.sameSite.map((entry) => ({ entry, exactOrigin: false }))
-  ].map(({ entry, exactOrigin }) => ({
-    entryId: entry.id,
-    username: entry.username,
-    origin: entry.origin,
-    exactOrigin
-  }))
+  const suggestions = browserPasswordSuggestions(matches.value, focused.fieldToken)
   if (suggestions.length === 0) {
     return
   }
@@ -275,11 +267,13 @@ export async function fillBrowserPassword(input: {
   const entry = matches?.ok
     ? [...matches.value.exact, ...matches.value.sameSite].find((item) => item.id === input.entryId)
     : undefined
-  if (entry) {
-    const { confirmBrowserPasswordFill } = await import('./browser-password-reauth')
-    if (!(await confirmBrowserPasswordFill())) {
-      return { ok: false, reason: 'unavailable' }
-    }
+  const pickerOnly = input.fieldToken.startsWith(USERNAME_PICKER_PREFIX)
+  if (!entry || (pickerOnly && !entry.username)) {
+    return { ok: false, reason: 'unavailable' }
+  }
+  const { confirmBrowserPasswordFill } = await import('./browser-password-reauth')
+  if (!(await confirmBrowserPasswordFill())) {
+    return { ok: false, reason: 'unavailable' }
   }
   // Why again after Touch ID: the page can navigate while the prompt is up, and the password must
   // reach only the frame and origin it was matched for, never whatever document replaced it.
@@ -292,15 +286,15 @@ export async function fillBrowserPassword(input: {
   ) {
     return { ok: false, reason: 'unavailable' }
   }
-  const password = entry ? target.vault.getPassword(entry.id) : null
-  if (!entry || !password?.ok) {
+  const password = pickerOnly ? null : target.vault.getPassword(entry.id)
+  if (password && !password.ok) {
     return { ok: false, reason: 'unavailable' }
   }
   const request: BrowserPasswordFillRequest = {
     requestId: randomUUID(),
     fieldToken: input.fieldToken,
     username: entry.username || null,
-    password: password.value
+    password: password?.value ?? null
   }
   const result = await new Promise<BrowserPasswordFillResult>((resolve) => {
     pendingFills.set(request.requestId, {

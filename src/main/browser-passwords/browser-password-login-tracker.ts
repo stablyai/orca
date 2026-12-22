@@ -4,6 +4,7 @@ import type {
 } from '../../shared/browser/passwords/browser-passwords-types'
 import {
   BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS,
+  BROWSER_PASSWORD_RETRACTION_MS,
   isSameBrowserPasswordForm
 } from '../../shared/browser/passwords/browser-password-same-form'
 import { registrableDomainOf } from './browser-password-origin'
@@ -20,7 +21,7 @@ type Attempt = {
   origin: string
   capture: BrowserPasswordGuestCapture
   /** Step-1 username captured when this attempt started, insulated from later non-secret submits. */
-  fallbackUsername: string | null
+  candidate?: UsernameCandidate
   startedAt: number
   // submitted: still on the same document, and only the form going away counts as success (an
   // in-page route change alone doesn't, as in Chromium); navigating: a cross-document load
@@ -29,10 +30,11 @@ type Attempt = {
   cancelTimer: (() => void) | null
 }
 
-// Null blocks an older fallback until a recognized step supplies the account.
-type UsernameCandidate = { site: string; username: string | null; at: number }
+type UsernameCandidate = { username: string; at: number }
 
-type SameDocSuccess = { origin: string; formSignature: string; username: string | null }
+type SameDocSuccess = Pick<Attempt, 'origin' | 'startedAt' | 'candidate'> & {
+  formSignature: string
+}
 
 export type BrowserPasswordLoginTrackerOptions = {
   onLoginSucceeded: (login: BrowserPasswordSucceededLogin) => void
@@ -61,7 +63,8 @@ export class BrowserPasswordLoginTracker {
   private pendingCapture: { origin: string; capture: BrowserPasswordGuestCapture } | null = null
   private attempt: Attempt | null = null
   private lastSameDocSuccess: SameDocSuccess | null = null
-  private usernameCandidates: UsernameCandidate[] = []
+  private readonly usernameCandidates = new Map<string, UsernameCandidate>()
+  private readonly unresolvedPicks = new Map<string, number>()
 
   constructor(private readonly options: BrowserPasswordLoginTrackerOptions) {}
 
@@ -81,32 +84,35 @@ export class BrowserPasswordLoginTracker {
     if (!site) {
       return
     }
-    const attempt = this.attempt
+    const previous = this.peekUsername(origin)
+    if (username && previous?.username === username) {
+      return
+    }
+    const attempt = this.attempt?.stage === 'submitted' ? this.attempt : null
+    const prior = attempt ?? this.lastSameDocSuccess
+    const now = this.options.now()
     if (
-      attempt &&
-      !attempt.capture.username &&
-      (!username || attempt.fallbackUsername !== username) &&
-      registrableDomainOf(attempt.origin) === site
+      previous === undefined &&
+      username &&
+      prior?.candidate?.username === username &&
+      registrableDomainOf(prior.origin) === site &&
+      now - prior.startedAt < BROWSER_PASSWORD_RETRACTION_MS &&
+      now - prior.candidate.at <= USERNAME_CANDIDATE_TTL_MS
     ) {
+      // Only a reported form return can restore this attempt's identity.
+      return
+    }
+    if (attempt && !attempt.capture.username && registrableDomainOf(attempt.origin) === site) {
       this.cancelTimer()
       this.attempt = null
     }
-    const previous = this.peekUsername(origin)
-    if (previous === username) {
-      return
-    }
-    const recent = this.lastSameDocSuccess
-    const matchesRetry =
-      previous === undefined &&
-      recent?.username === username &&
-      registrableDomainOf(recent.origin) === site
-    this.rememberUsername(origin, matchesRetry ? username : null)
+    this.rememberUsername(origin, null)
   }
 
   submitted(origin: string, capture: BrowserPasswordGuestCapture): void {
     if (!hasSecret(capture)) {
       if (capture.username) {
-        this.rememberUsername(origin, capture.username)
+        this.rememberUsername(origin, { username: capture.username, at: this.options.now() })
       }
       return
     }
@@ -181,8 +187,8 @@ export class BrowserPasswordLoginTracker {
       this.attempt?.stage === 'submitted' &&
       this.attempt.capture.formSignature === formSignature
     ) {
-      if (this.attempt.capture.username && this.peekUsername(this.attempt.origin) === undefined) {
-        this.rememberUsername(this.attempt.origin, this.attempt.capture.username)
+      if (this.attempt.candidate && this.peekUsername(this.attempt.origin) === undefined) {
+        this.rememberUsername(this.attempt.origin, this.attempt.candidate)
       }
       this.dropAttempt()
       return
@@ -190,8 +196,8 @@ export class BrowserPasswordLoginTracker {
     if (this.lastSameDocSuccess?.formSignature === formSignature) {
       const retracted = this.lastSameDocSuccess
       this.lastSameDocSuccess = null
-      if (retracted.username && this.peekUsername(retracted.origin) === undefined) {
-        this.rememberUsername(retracted.origin, retracted.username)
+      if (retracted.candidate && this.peekUsername(retracted.origin) === undefined) {
+        this.rememberUsername(retracted.origin, retracted.candidate)
       }
       this.options.onLoginRetracted?.()
     }
@@ -201,7 +207,8 @@ export class BrowserPasswordLoginTracker {
     this.dropAttempt()
     this.lastSameDocSuccess = null
     this.pendingCapture = null
-    this.usernameCandidates = []
+    this.usernameCandidates.clear()
+    this.unresolvedPicks.clear()
   }
 
   private startAttempt(
@@ -212,9 +219,12 @@ export class BrowserPasswordLoginTracker {
     this.cancelTimer()
     this.pendingCapture = null
     this.lastSameDocSuccess = null
-    const fallback = capture.username ? undefined : this.peekUsername(origin)
+    const startedAt = this.options.now()
+    const candidate = capture.username
+      ? { username: capture.username, at: startedAt }
+      : this.peekUsername(origin)
     // Even an unnamed Save could replace an existing blank-username login.
-    if (fallback === null) {
+    if (candidate === null) {
       this.dropAttempt()
       return
     }
@@ -225,8 +235,8 @@ export class BrowserPasswordLoginTracker {
     this.attempt = {
       origin,
       capture,
-      fallbackUsername: fallback ?? null,
-      startedAt: this.options.now(),
+      candidate,
+      startedAt,
       stage,
       cancelTimer: null
     }
@@ -253,13 +263,18 @@ export class BrowserPasswordLoginTracker {
     this.cancelTimer()
     this.attempt = null
     this.pendingCapture = null
-    const username = attempt.capture.username || attempt.fallbackUsername
-    // A password-only success cannot identify the account after an ambiguous pick.
-    if (username) {
-      this.clearUsername(attempt.origin, attempt.startedAt)
+    const { candidate, startedAt } = attempt
+    const username = candidate?.username ?? null
+    if (candidate && this.peekUsername(attempt.origin) === candidate) {
+      this.clearUsername(attempt.origin)
     }
     this.lastSameDocSuccess = isSameDoc
-      ? { origin: attempt.origin, formSignature: attempt.capture.formSignature, username }
+      ? {
+          origin: attempt.origin,
+          formSignature: attempt.capture.formSignature,
+          candidate,
+          startedAt
+        }
       : null
     this.options.onLoginSucceeded({ origin: attempt.origin, capture: attempt.capture, username })
   }
@@ -289,33 +304,44 @@ export class BrowserPasswordLoginTracker {
     }
   }
 
-  private rememberUsername(origin: string, username: string | null): void {
+  private rememberUsername(origin: string, candidate: UsernameCandidate | null): void {
     const site = registrableDomainOf(origin)
     if (!site) {
       return
     }
-    this.usernameCandidates = [
-      { site, username, at: this.options.now() },
-      ...this.usernameCandidates.filter((candidate) => candidate.site !== site)
-    ].slice(0, MAX_USERNAME_CANDIDATES)
+    this.clearUsername(origin)
+    if (candidate) {
+      this.usernameCandidates.set(site, candidate)
+    } else {
+      // An unrelated sign-in cannot evict an unresolved pick from the candidate list.
+      this.unresolvedPicks.set(site, this.options.now())
+    }
+    const entries = candidate ? this.usernameCandidates : this.unresolvedPicks
+    const oldest = entries.keys().next().value
+    if (entries.size > MAX_USERNAME_CANDIDATES && oldest) {
+      entries.delete(oldest)
+    }
   }
 
-  private peekUsername(origin: string): string | null | undefined {
+  private peekUsername(origin: string): UsernameCandidate | null | undefined {
     const site = registrableDomainOf(origin)
+    if (!site) {
+      return undefined
+    }
     const cutoff = this.options.now() - USERNAME_CANDIDATE_TTL_MS
-    const candidate = this.usernameCandidates.find(
-      (entry) => entry.site === site && (entry.username === null || entry.at >= cutoff)
-    )
-    return candidate?.username
+    const pickedAt = this.unresolvedPicks.get(site)
+    if (pickedAt !== undefined && pickedAt >= cutoff) {
+      return null
+    }
+    const candidate = this.usernameCandidates.get(site)
+    return candidate && candidate.at >= cutoff ? candidate : undefined
   }
 
-  private clearUsername(origin: string, maxAt = Number.POSITIVE_INFINITY): void {
+  private clearUsername(origin: string): void {
     const site = registrableDomainOf(origin)
-    if (!site) {
-      return
+    if (site) {
+      this.usernameCandidates.delete(site)
+      this.unresolvedPicks.delete(site)
     }
-    this.usernameCandidates = this.usernameCandidates.filter(
-      (entry) => entry.site !== site || entry.at > maxAt
-    )
   }
 }

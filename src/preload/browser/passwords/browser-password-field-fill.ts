@@ -29,7 +29,7 @@ export function isBrowserPasswordFillRequest(value: unknown): value is BrowserPa
   return (
     typeof candidate.requestId === 'string' &&
     typeof candidate.fieldToken === 'string' &&
-    typeof candidate.password === 'string' &&
+    (candidate.password === null || typeof candidate.password === 'string') &&
     (candidate.username === null || typeof candidate.username === 'string')
   )
 }
@@ -146,7 +146,7 @@ export function applyBrowserPasswordFill(
     // Why: a username-first step has no password box, or has one that is not fillable until Next;
     // fill just the username the user picked. A pick on that box itself still refuses.
     if (!usernameInput || request.username === null) {
-      return { requestId: request.requestId, ok: true }
+      return refuse('username-mismatch')
     }
     const usernameRefusal = refusalFor(usernameInput)
     if (usernameRefusal) {
@@ -161,6 +161,9 @@ export function applyBrowserPasswordFill(
   }
   if (refusal) {
     return refuse(refusal)
+  }
+  if (request.password === null) {
+    return refuse('field-gone')
   }
   if (
     request.username !== null &&

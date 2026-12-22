@@ -15,6 +15,7 @@ export type BrowserPasswordsGlobalSettings = {
 }
 
 export const MAX_BROWSER_PASSWORD_CAPTURE_LENGTH = 1000
+export const USERNAME_PICKER_PREFIX = 'username:'
 
 /** Channels the guest preload sends on. The preload writes these out literally (see its test). */
 export const BROWSER_PASSWORDS_GUEST_CHANNELS = {
@@ -105,7 +106,8 @@ export type BrowserPasswordFillRequest = {
   fieldToken: string
   /** Null when the form has no username field, or it already holds a non-placeholder value. */
   username: string | null
-  password: string
+  /** Username-only choices never receive the saved password. */
+  password: string | null
 }
 
 export type BrowserPasswordFillResult = {
