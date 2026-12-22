@@ -273,11 +273,14 @@ describe('routeDesktopBrowserBridgeRpc multi-desktop routing', () => {
       { kind: 'paired-device', deviceId: 'shared-row' },
       async () => {
         note(runtime, { kind: 'terminal', id: 'late-1' })
-        const pinCreate = captureDesktopBrowserBridgeSessionCreatePin(runtime)
+        const pinCreate = captureDesktopBrowserBridgeSessionCreatePin(runtime, 'unconfirmed-1')
         await pinCreate(
           Promise.resolve({ ok: true, replayed: true, value: { sessionId: 'replayed-1' } })
         )
         await pinCreate(Promise.resolve({ ok: false }))
+        await pinCreate(
+          Promise.resolve({ ok: false, refusal: { details: { reason: 'tabUnconfirmed' } } })
+        )
         await pinCreate(
           Promise.resolve({ ok: true, replayed: false, value: { sessionId: 'fresh-1' } })
         )
@@ -289,6 +292,7 @@ describe('routeDesktopBrowserBridgeRpc multi-desktop routing', () => {
     )
     expect(registry.routing.pinnedPeerFor({ terminalHandle: 'late-1' })).toBe(peerB)
     expect(registry.routing.pinnedPeerFor({ agentSessionId: 'replayed-1' })).toBe(peerB)
+    expect(registry.routing.pinnedPeerFor({ agentSessionId: 'unconfirmed-1' })).toBe(peerA)
     expect(registry.routing.pinnedPeerFor({ agentSessionId: 'fresh-1' })).toBe(peerA)
 
     const peer = desktopBrowserBridgeRequesterPeerKey

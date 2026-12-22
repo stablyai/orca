@@ -102,9 +102,14 @@ export function captureDesktopBrowserBridgeRequesterPin(runtime: {
     })
 }
 
-export function captureDesktopBrowserBridgeSessionCreatePin(runtime: {
-  getRuntimeId(): string
-}): <T extends { ok: true; replayed?: boolean; value: { sessionId: string } } | { ok: false }>(
+export function captureDesktopBrowserBridgeSessionCreatePin(
+  runtime: { getRuntimeId(): string },
+  sessionId?: string
+): <
+  T extends
+    | { ok: true; replayed?: boolean; value: { sessionId: string } }
+    | { ok: false; refusal?: { details?: { reason?: string } } }
+>(
   pending: Promise<T>
 ) => Promise<T> {
   const pin = captureDesktopBrowserBridgeRequesterPin(runtime)
@@ -112,6 +117,9 @@ export function captureDesktopBrowserBridgeSessionCreatePin(runtime: {
     const result = await pending
     if (result.ok && !result.replayed) {
       pin({ kind: 'session', id: result.value.sessionId })
+    } else if (!result.ok && sessionId && result.refusal?.details?.reason === 'tabUnconfirmed') {
+      // Tab publication can fail after durable commit; keep the creator pin so a replayed retry retains affinity.
+      pin({ kind: 'session', id: sessionId })
     }
     return result
   }

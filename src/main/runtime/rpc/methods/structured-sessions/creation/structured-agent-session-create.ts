@@ -197,7 +197,10 @@ export async function commitStructuredAgentSessionCreate(args: {
     ...(args.placedByWindow ? { placedByWindow: true } : {}),
     ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
   }
-  const pin = captureDesktopBrowserBridgeSessionCreatePin(args.runtime)
+  const pin = captureDesktopBrowserBridgeSessionCreatePin(
+    args.runtime,
+    prepared.attachParams.envelope.sessionId
+  )
   const hostOptions = {
     ...(prepared.hostLaunchDirectory ? { hostLaunchDirectory: prepared.hostLaunchDirectory } : {}),
     ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {})

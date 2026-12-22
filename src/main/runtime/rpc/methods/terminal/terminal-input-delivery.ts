@@ -258,7 +258,7 @@ function noteDesktopBridgeTerminalInput(
   }
 }
 
-export function noteTerminalSendDesktopBridgeRequester(
+export function terminalSendAfterWrite(
   runtime: { getRuntimeId(): string },
   params: {
     terminal: string
@@ -266,15 +266,34 @@ export function noteTerminalSendDesktopBridgeRequester(
     enter?: unknown
     interrupt?: unknown
     text?: string
+  },
+  mobileFloorClientId: string | null,
+  mobileFloorClaim: MobileInputFloorClaimHolder
+): (() => Promise<void>) | undefined {
+  const peerKey =
+    isDesktopBrowserBridgeHostEnabled() && params.inputKind !== 'query-reply'
+      ? getActiveRpcDesktopBridgeRequester()?.peerKey
+      : undefined
+  const shouldPin =
+    Boolean(peerKey) &&
+    (params.enter === true ||
+      params.interrupt === true ||
+      (typeof params.text === 'string' && isPersonTypedTerminalInput(params.text)))
+  const shouldCommitFloor = params.inputKind !== 'query-reply' && Boolean(mobileFloorClientId)
+  if (!shouldPin && !shouldCommitFloor) {
+    return undefined
   }
-): void {
-  if (params.inputKind !== 'query-reply') {
-    noteDesktopBridgeTerminalInput(
-      runtime,
-      params.terminal,
-      () => getActiveRpcDesktopBridgeRequester()?.peerKey,
-      params
-    )
+  return async () => {
+    if (shouldPin && peerKey) {
+      noteDesktopBrowserBridgeInputRequester(
+        runtime,
+        { kind: 'terminal', id: params.terminal },
+        peerKey
+      )
+    }
+    if (shouldCommitFloor) {
+      await commitMobileInputFloorClaim(mobileFloorClaim)
+    }
   }
 }
 

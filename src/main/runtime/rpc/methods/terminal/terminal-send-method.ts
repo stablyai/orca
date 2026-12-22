@@ -11,11 +11,10 @@ import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime
 import {
   assertTerminalSendExactPtyBinding,
   canonicalMobileViewportClient,
-  commitMobileInputFloorClaim,
   getTerminalSendGuardRefusedReason,
   terminalInputSourceForClient,
   isTerminalSendGuardNotWritable,
-  noteTerminalSendDesktopBridgeRequester,
+  terminalSendAfterWrite,
   resolveMobileFloorClientId,
   validateMobileQueryReplyClientId,
   type MobileInputFloorClaimHolder
@@ -217,6 +216,12 @@ export const TERMINAL_SEND_METHODS = [
               }
             : undefined
         const answered = observeQuestionAnswerSend(params, runtime)
+        const afterWrite = terminalSendAfterWrite(
+          runtime,
+          params,
+          mobileFloorClientId,
+          mobileFloorClaim
+        )
         let result
         let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
         try {
@@ -225,6 +230,7 @@ export const TERMINAL_SEND_METHODS = [
                 inputKind: 'driving',
                 inputSource,
                 beforeWrite,
+                ...(afterWrite ? { afterWrite } : {}),
                 observationSignal: signal,
                 ...(orchestrationMutation
                   ? {
@@ -256,17 +262,12 @@ export const TERMINAL_SEND_METHODS = [
                     : {}),
                   ...(params.enter === true ? { waitForLaunchComposer: true as const } : {}),
                   ...(reserveWrite ? { reserveWrite } : {}),
-                  ...(params.inputKind !== 'query-reply' && mobileFloorClientId
-                    ? { afterWrite: () => commitMobileInputFloorClaim(mobileFloorClaim) }
-                    : {})
+                  ...(afterWrite ? { afterWrite } : {})
                 }
               )
         } catch (error) {
           mobileFloorClaim.current?.rollback()
           if (acceptedPromptCheckpoint) {
-            if (acceptedPromptCheckpoint.send.bytesWritten > 0) {
-              noteTerminalSendDesktopBridgeRequester(runtime, params)
-            }
             return acceptedPromptCheckpoint
           }
           const refusedReason = getTerminalSendGuardRefusedReason(error)
@@ -280,8 +281,6 @@ export const TERMINAL_SEND_METHODS = [
         }
         if (result.accepted !== true) {
           mobileFloorClaim.current?.rollback()
-        } else if (result.bytesWritten > 0) {
-          noteTerminalSendDesktopBridgeRequester(runtime, params)
         }
         if (
           result.accepted === true &&
