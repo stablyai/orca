@@ -1,5 +1,6 @@
 // Which installed agents can make pictures, kept app-wide so a picture picker knows at its first
-// render whether it has a Generate face. Fetched after startup settles and again on each open.
+// render whether it has a Generate face. Fetched after startup settles and again on each open; only an
+// open picker asks whether Antigravity is signed in.
 import { useEffect, useSyncExternalStore } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store'
@@ -14,6 +15,7 @@ import type {
 /** null until the first check answers. */
 let agents: readonly AvatarImageAgentStatus[] | null = null
 let checking: Promise<void> | null = null
+let openPickers = 0
 const listeners = new Set<() => void>()
 
 export function avatarGenerationApi(): AvatarGenerationApi | null {
@@ -49,18 +51,39 @@ export function refreshAvatarCapability(): void {
   if (!api || checking) {
     return
   }
-  checking = api
-    .capability()
-    .then(
-      (found: AvatarGenerationCapability | undefined) => {
-        // A bridge without this namespace (web fallbacks) answers undefined: no Generate.
-        publish(Array.isArray(found?.agents) ? found.agents : [])
-      },
-      () => {}
-    )
+  checking = check(api)
+    .catch(() => {})
     .finally(() => {
       checking = null
     })
+}
+
+async function check(api: AvatarGenerationApi): Promise<void> {
+  const answer: AvatarGenerationCapability | undefined = await api.capability()
+  // A bridge without this namespace (web fallbacks) answers undefined: no Generate.
+  const found = Array.isArray(answer?.agents) ? answer.agents : []
+  // An earlier sign-in answer stays up until the new one replaces it.
+  publish(
+    found.map((entry) =>
+      entry.status === 'checking'
+        ? (agents?.find((known) => known.agent === entry.agent) ?? entry)
+        : entry
+    )
+  )
+  if (openPickers > 0 && found.some((entry) => entry.status === 'checking')) {
+    setAvatarAgentStatus('antigravity', await api.antigravitySignIn())
+  }
+}
+
+/** For a picker that shows: checks again on open, and the Antigravity sign-in too while it stays open. */
+export function useOpenPickerSignInCheck(): void {
+  useEffect(() => {
+    openPickers += 1
+    refreshAvatarCapability()
+    return () => {
+      openPickers -= 1
+    }
+  }, [])
 }
 
 /** A run's outcome is fresher than the last check: it proves an agent ready or signed out. */

@@ -83,47 +83,48 @@ export function sameNote(a: FieldNote, b: FieldNote | null): boolean {
   return b !== null && a.failure === b.failure && a.agent === b.agent
 }
 
-function SignedOutAgentRow({
+/** An agent that can't be picked, dimmed, with why beside it. */
+function BlockedAgentRow({
   agent,
   label,
-  onSignIn
+  children
 }: {
   agent: AvatarImageAgent
   label: string
-  onSignIn: (agent: AvatarImageAgent) => void
+  children: React.ReactNode
 }): React.JSX.Element {
-  const t = useTranslate()
   return (
-    <div className="flex items-center justify-between gap-2 py-0.5 pr-1 pl-2.5 text-[13px] leading-4 select-none">
+    <div className="flex min-h-7 items-center justify-between gap-2 py-0.5 pr-1 pl-2.5 text-[13px] leading-4 select-none">
       <span aria-disabled="true" className="flex min-w-0 flex-1 py-1 opacity-45">
         <AgentIconLabel icon={<AgentIcon agent={agent} size={14} />} label={label} />
       </span>
-      <DropdownMenuItem asChild variant="account-row-action" onSelect={() => onSignIn(agent)}>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          aria-label={t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
-            agent: label
-          })}
-          className="cursor-pointer"
-        >
-          {t('bots.avatar.generate.signIn', 'Sign in')}
-        </Button>
-      </DropdownMenuItem>
+      {children}
     </div>
+  )
+}
+
+/** Held back a moment, so a quick answer shows nothing. */
+function CheckingLabel(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span className="shrink-0 text-xs font-normal text-muted-foreground transition-opacity delay-200 duration-0 starting:opacity-0">
+      {t('bots.avatar.generate.checking', 'Checking…')}
+    </span>
   )
 }
 
 export function AvatarGenerateAgentMenu({
   agent,
   agents,
+  checking,
   disabled,
   onSelectAgent,
   onSignIn
 }: {
   agent: AvatarImageAgent | null
   agents: readonly AvatarImageAgentStatus[]
+  /** `agent`'s sign-in isn't known yet. */
+  checking: boolean
   disabled: boolean
   onSelectAgent: (agent: AvatarImageAgent) => void
   onSignIn: (agent: AvatarImageAgent) => void
@@ -132,13 +133,14 @@ export function AvatarGenerateAgentMenu({
   if (agents.length === 0) {
     return <span />
   }
-  // One ready agent needs no choice; one signed-out agent gets a direct regular Sign in button.
+  // One agent needs no choice; one signed-out agent gets a direct regular Sign in button.
   if (agents.length < 2) {
     if (agent) {
       return (
         <span className="inline-flex min-w-0 items-center gap-1.5 px-1.5 text-xs text-muted-foreground">
           <AgentIcon agent={agent} size={14} />
           <span className="truncate">{getAgentLabel(agent)}</span>
+          {checking ? <CheckingLabel /> : null}
         </span>
       )
     }
@@ -205,25 +207,45 @@ export function AvatarGenerateAgentMenu({
             <AgentIcon agent={agent} size={14} />
           </span>
           <span className="truncate">{label}</span>
+          {checking ? <CheckingLabel /> : null}
           <ChevronDown className="size-3 shrink-0 opacity-70" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-44">
+      <DropdownMenuContent align="start" className="min-w-48">
         {agents.map((entry) => {
           const entryLabel = getAgentLabel(entry.agent)
-          if (entry.status === 'signed-out') {
+          if (entry.status !== 'ready') {
             return (
-              <SignedOutAgentRow
-                key={entry.agent}
-                agent={entry.agent}
-                label={entryLabel}
-                onSignIn={onSignIn}
-              />
+              <BlockedAgentRow key={entry.agent} agent={entry.agent} label={entryLabel}>
+                {entry.status === 'checking' ? (
+                  <CheckingLabel />
+                ) : (
+                  <DropdownMenuItem
+                    asChild
+                    variant="account-row-action"
+                    onSelect={() => onSignIn(entry.agent)}
+                  >
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      aria-label={t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
+                        agent: entryLabel
+                      })}
+                      className="cursor-pointer"
+                    >
+                      {t('bots.avatar.generate.signIn', 'Sign in')}
+                    </Button>
+                  </DropdownMenuItem>
+                )}
+              </BlockedAgentRow>
             )
           }
           return (
             <DropdownMenuItem
               key={entry.agent}
+              // As tall as a row with Sign in, so an answer moves nothing.
+              className="min-h-7"
               data-current={entry.agent === agent ? 'true' : undefined}
               aria-current={entry.agent === agent ? 'true' : undefined}
               onSelect={() => onSelectAgent(entry.agent)}

@@ -60,8 +60,10 @@ export function useAvatarGeneration(
   { owner, onFailed }: AvatarGenerationOptions
 ): {
   agents: readonly AvatarImageAgentStatus[]
-  /** null while no ready capable agent was found. */
+  /** null while no agent is ready or still checking. */
   agent: AvatarImageAgent | null
+  /** `agent`'s sign-in isn't known yet, so it can't be started. */
+  checking: boolean
   selectAgent: (agent: AvatarImageAgent) => void
   run: AvatarGenerationRun
   /** Made and not yet decided on; kept through later runs that fail or are canceled. */
@@ -84,6 +86,7 @@ export function useAvatarGeneration(
   const remembered = useAppStoreKey('settings', (settings) => settings?.avatarGenerationAgent)
   const [chosen, setChosen] = useState<AvatarImageAgent | null>(null)
   const agent = pickAvatarAgent(agents, chosen, remembered)
+  const checking = agents.some((entry) => entry.agent === agent && entry.status === 'checking')
   const [ownRun, setRun] = useState<AvatarGenerationRun>({ kind: 'idle' })
   const current = useRef<string | null>(null)
   const latest = useRef({ onReady, onFailed })
@@ -125,7 +128,7 @@ export function useAvatarGeneration(
 
   const generate = (description: string): void => {
     const text = description.trim()
-    if (!text || !agent || active || avatarRequestPending(current.current)) {
+    if (!text || !agent || checking || active || avatarRequestPending(current.current)) {
       return
     }
     const runAgent = agent
@@ -181,6 +184,7 @@ export function useAvatarGeneration(
   return {
     agents,
     agent,
+    checking,
     selectAgent,
     run,
     waiting,
