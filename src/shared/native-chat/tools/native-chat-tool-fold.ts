@@ -198,6 +198,6 @@ export function splitNativeChatBlocks(blocks: readonly NativeChatBlock[]): {
   }
   return {
     prose,
-    tools: prose.length > 0 ? tools.filter((block) => !isAskWrittenInProse(block, prose)) : tools
+    tools: prose.length > 0 ? tools.filter((block) => !isAskWrittenInProse(block, blocks)) : tools
   }
 }

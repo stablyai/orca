@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { NativeChatBlock } from '../../native-chat-types'
+import type { NativeChatBlock, NativeChatToolCallBlock } from '../../native-chat-types'
 import { splitNativeChatBlocks } from '../../tools/native-chat-tool-fold'
 import { nativeChatAskRunBlocks, nativeChatAskRunSubject } from './native-chat-ask-row'
 
@@ -47,7 +47,7 @@ describe('a question asked without waiting', () => {
   const day = 'Which day should the newsletter go out?'
   const sign = 'Who should sign it?'
   const text = (words: string): NativeChatBlock => ({ type: 'text', text: words })
-  const ask = (...titles: string[]): NativeChatBlock => ({
+  const ask = (...titles: string[]): NativeChatToolCallBlock => ({
     type: 'tool-call',
     name: 'request_user_input_async',
     callId: 'ask-1',
@@ -72,5 +72,20 @@ describe('a question asked without waiting', () => {
     const { prose, tools } = splitNativeChatBlocks(blocks)
     expect(tools).toEqual(shown === 'row' ? [blocks.at(-1)] : [])
     expect(prose).toEqual(blocks.slice(0, -1))
+  })
+
+  it('keeps a call that failed, and one with its own result', () => {
+    const failed: NativeChatBlock = { ...ask(day), state: 'failed' }
+    const result: NativeChatBlock = { type: 'tool-result', callId: 'ask-1', output: 'accepted' }
+    expect(splitNativeChatBlocks([text(day), failed]).tools).toEqual([failed])
+    expect(splitNativeChatBlocks([text(day), ask(day), result]).tools).toEqual([ask(day), result])
+  })
+
+  it('is still shown once when a later command is folded under it', () => {
+    const work: NativeChatBlock[] = [
+      { type: 'tool-call', name: 'shell', callId: 'run-1', input: { command: 'ls' } },
+      { type: 'tool-result', callId: 'run-1', output: 'README.md' }
+    ]
+    expect(splitNativeChatBlocks([text(day), ask(day), ...work]).tools).toEqual(work)
   })
 })
