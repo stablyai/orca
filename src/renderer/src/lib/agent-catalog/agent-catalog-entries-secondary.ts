@@ -157,7 +157,7 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
     {
       id: 'areal',
       label: translate('auto.lib.agent.catalog.areal_label', 'AReaL Harness'),
-      cmd: 'areal',
+      cmd: 'areal-harness',
       searchAliases: ['areal-harness', 'areal-cli'],
       homepageUrl: 'https://github.com/areal-project/AReaL-Harness'
     },
