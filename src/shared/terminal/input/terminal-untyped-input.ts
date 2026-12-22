@@ -26,8 +26,12 @@ export function isUntypedTerminalInput(payload: string): boolean {
   return isTerminalQueryReply(payload) || isTerminalFocusReportOnly(payload)
 }
 
-/** True when the payload contains anything beyond coalesced query replies, focus, or pointer reports. */
-export function isPersonTypedTerminalInput(payload: string): boolean {
+/** True when the payload contains anything beyond coalesced focus/pointer reports (and, unless already flag-classified, query replies). */
+export function isPersonTypedTerminalInput(
+  payload: string,
+  options?: { excludeQueryReplies?: boolean }
+): boolean {
+  const excludeQueryReplies = options?.excludeQueryReplies !== false
   let offset = 0
   while (offset < payload.length) {
     if (payload.charCodeAt(offset) !== 0x1b) {
@@ -38,10 +42,12 @@ export function isPersonTypedTerminalInput(payload: string): boolean {
       offset = TERMINAL_REPORT_AT_OFFSET_RE.lastIndex
       continue
     }
-    const queryEnd = terminalQueryReplyEnd(payload, offset)
-    if (queryEnd > offset) {
-      offset = queryEnd
-      continue
+    if (excludeQueryReplies) {
+      const queryEnd = terminalQueryReplyEnd(payload, offset)
+      if (queryEnd > offset) {
+        offset = queryEnd
+        continue
+      }
     }
     return true
   }

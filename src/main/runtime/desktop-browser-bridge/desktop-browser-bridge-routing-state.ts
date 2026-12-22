@@ -72,12 +72,19 @@ export class DesktopBrowserBridgeRoutingState {
     }
   }
 
-  setRequester(key: DesktopBrowserBridgeRequesterKey, peerKey: string): void {
+  setRequester(
+    key: DesktopBrowserBridgeRequesterKey,
+    peerKey: string,
+    options?: { preserveExisting?: boolean }
+  ): void {
     if (!key.id || !peerKey) {
       return
     }
     const mapKey = `${key.kind}:${key.id}`
     const existing = this.requesterPeers.get(mapKey)
+    if (options?.preserveExisting && existing) {
+      return
+    }
     // Never let a bare device-row pin downgrade a qualified installation pin on the same row.
     if (
       !peerKey.includes('/') &&
@@ -91,11 +98,12 @@ export class DesktopBrowserBridgeRoutingState {
 
   inheritRequester(
     key: DesktopBrowserBridgeRequesterKey,
-    from: Pick<DesktopBrowserBridgeRoutingTarget, 'agentSessionId' | 'terminalHandle'>
+    from: Pick<DesktopBrowserBridgeRoutingTarget, 'agentSessionId' | 'terminalHandle'>,
+    options?: { preserveExisting?: boolean }
   ): void {
     const peerKey = this.resolveRequesterPeer(from)
     if (peerKey) {
-      this.setRequester(key, peerKey)
+      this.setRequester(key, peerKey, options)
     }
   }
 

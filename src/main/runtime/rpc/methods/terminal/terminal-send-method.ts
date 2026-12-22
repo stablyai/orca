@@ -264,6 +264,9 @@ export const TERMINAL_SEND_METHODS = [
         } catch (error) {
           mobileFloorClaim.current?.rollback()
           if (acceptedPromptCheckpoint) {
+            if (acceptedPromptCheckpoint.send.bytesWritten > 0) {
+              noteTerminalSendDesktopBridgeRequester(runtime, params)
+            }
             return acceptedPromptCheckpoint
           }
           const refusedReason = getTerminalSendGuardRefusedReason(error)
@@ -277,7 +280,7 @@ export const TERMINAL_SEND_METHODS = [
         }
         if (result.accepted !== true) {
           mobileFloorClaim.current?.rollback()
-        } else {
+        } else if (result.bytesWritten > 0) {
           noteTerminalSendDesktopBridgeRequester(runtime, params)
         }
         if (

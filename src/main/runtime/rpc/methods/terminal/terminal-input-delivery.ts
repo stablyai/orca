@@ -133,6 +133,7 @@ export async function sendTerminalStreamInput(
     isMobile: boolean
     getDesktopBridgeRequesterPeerKey?: () => string | undefined
     isQueryReply?: boolean
+    supportsQueryReplyInputFlag?: boolean
     arrivedAt?: number
     /** Waits for the provider's handoff; one that may have written is `failed`, not `rejected`. */
     requireWriteSettlement?: boolean
@@ -174,7 +175,7 @@ export async function sendTerminalStreamInput(
         runtime,
         args.terminal,
         () => args.getDesktopBridgeRequesterPeerKey?.(),
-        { text: args.text }
+        { text: args.text, excludeQueryReplies: !args.supportsQueryReplyInputFlag }
       )
     }
     return outcome
@@ -241,14 +242,17 @@ function noteDesktopBridgeTerminalInput(
   runtime: { getRuntimeId(): string },
   terminal: string,
   getPeerKey: () => string | undefined,
-  input: { enter?: unknown; interrupt?: unknown; text?: string }
+  input: { enter?: unknown; interrupt?: unknown; text?: string; excludeQueryReplies?: boolean }
 ): void {
   const peerKey = isDesktopBrowserBridgeHostEnabled() ? getPeerKey() : undefined
   if (
     peerKey &&
     (input.enter === true ||
       input.interrupt === true ||
-      (typeof input.text === 'string' && isPersonTypedTerminalInput(input.text)))
+      (typeof input.text === 'string' &&
+        isPersonTypedTerminalInput(input.text, {
+          excludeQueryReplies: input.excludeQueryReplies
+        })))
   ) {
     noteDesktopBrowserBridgeInputRequester(runtime, { kind: 'terminal', id: terminal }, peerKey)
   }

@@ -60,22 +60,60 @@ export function activeRpcDesktopBridgeRequester(
 export function noteDesktopBrowserBridgeRequesterFromActiveCall(
   runtime: { getRuntimeId(): string },
   key: DesktopBrowserBridgeRequesterKey,
-  fallbackParentTerminalHandle?: string
+  options?: {
+    fallbackParentTerminalHandle?: string
+    active?: ActiveRpcDesktopBridgeRequester
+  }
 ): void {
   if (!isDesktopBrowserBridgeHostEnabled() || !key.id) {
     return
   }
-  const active = getActiveRpcDesktopBridgeRequester()
+  const active = options?.active ?? getActiveRpcDesktopBridgeRequester()
   if (active?.peerKey) {
-    getDesktopBrowserBridgeRoutingState(runtime).setRequester(key, active.peerKey)
+    getDesktopBrowserBridgeRoutingState(runtime).setRequester(key, active.peerKey, {
+      preserveExisting: true
+    })
     return
   }
-  const terminalHandle = active?.terminalHandle ?? fallbackParentTerminalHandle
+  const terminalHandle = active?.terminalHandle ?? options?.fallbackParentTerminalHandle
   if (active?.agentSessionId || terminalHandle) {
-    peekDesktopBrowserBridgeRoutingState(runtime)?.inheritRequester(key, {
-      agentSessionId: active?.agentSessionId,
-      terminalHandle
+    peekDesktopBrowserBridgeRoutingState(runtime)?.inheritRequester(
+      key,
+      {
+        agentSessionId: active?.agentSessionId,
+        terminalHandle
+      },
+      { preserveExisting: true }
+    )
+  }
+}
+
+export function captureDesktopBrowserBridgeRequesterPin(runtime: {
+  getRuntimeId(): string
+}): (key: DesktopBrowserBridgeRequesterKey, fallbackParentTerminalHandle?: string) => void {
+  if (!isDesktopBrowserBridgeHostEnabled()) {
+    return () => {}
+  }
+  const active = getActiveRpcDesktopBridgeRequester()
+  return (key, fallbackParentTerminalHandle) =>
+    noteDesktopBrowserBridgeRequesterFromActiveCall(runtime, key, {
+      fallbackParentTerminalHandle,
+      active
     })
+}
+
+export function captureDesktopBrowserBridgeSessionCreatePin(runtime: {
+  getRuntimeId(): string
+}): <T extends { ok: true; replayed?: boolean; value: { sessionId: string } } | { ok: false }>(
+  pending: Promise<T>
+) => Promise<T> {
+  const pin = captureDesktopBrowserBridgeRequesterPin(runtime)
+  return async (pending) => {
+    const result = await pending
+    if (result.ok && !result.replayed) {
+      pin({ kind: 'session', id: result.value.sessionId })
+    }
+    return result
   }
 }
 

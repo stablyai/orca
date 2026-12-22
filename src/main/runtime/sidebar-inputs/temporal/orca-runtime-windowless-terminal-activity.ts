@@ -22,7 +22,7 @@ import {
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { isOwnerPty } from '../../terminal/records/pty-audience'
-import { noteDesktopBrowserBridgeRequesterFromActiveCall } from '../../desktop-browser-bridge/desktop-browser-bridge-requester'
+import { captureDesktopBrowserBridgeRequesterPin } from '../../desktop-browser-bridge/desktop-browser-bridge-requester'
 
 type Runtime = OrcaRuntimeWithWslMoveTerminalFacts
 
@@ -38,6 +38,7 @@ export abstract class OrcaRuntimeWithWindowlessTerminalActivity extends OrcaRunt
   override async createTerminal(
     ...args: Parameters<Runtime['createTerminal']>
   ): ReturnType<Runtime['createTerminal']> {
+    const pinBridge = captureDesktopBrowserBridgeRequesterPin(this)
     const created = await super.createTerminal(...args)
     const opts = args[1]
     if (
@@ -45,10 +46,7 @@ export abstract class OrcaRuntimeWithWindowlessTerminalActivity extends OrcaRunt
       opts?.resumeOrigin !== 'saved' &&
       !isRestoreSpawnIntent(opts?.spawnIntent)
     ) {
-      noteDesktopBrowserBridgeRequesterFromActiveCall(this, {
-        kind: 'terminal',
-        id: created.handle
-      })
+      pinBridge({ kind: 'terminal', id: created.handle })
     }
     // A reattach, a saved session's resume, or a pane started again is no new work in the workspace;
     // a teammate's own terminal is none of the owner's Recent.
@@ -71,20 +69,18 @@ export abstract class OrcaRuntimeWithWindowlessTerminalActivity extends OrcaRunt
   override async splitTerminal(
     ...args: Parameters<Runtime['splitTerminal']>
   ): ReturnType<Runtime['splitTerminal']> {
+    const pinBridge = captureDesktopBrowserBridgeRequesterPin(this)
     const split = this.stampSplit(await super.splitTerminal(...args))
-    noteDesktopBrowserBridgeRequesterFromActiveCall(
-      this,
-      { kind: 'terminal', id: split.handle },
-      args[0]
-    )
+    pinBridge({ kind: 'terminal', id: split.handle }, args[0])
     return split
   }
 
   override async splitTerminalPane(
     ...args: Parameters<Runtime['splitTerminalPane']>
   ): ReturnType<Runtime['splitTerminalPane']> {
+    const pinBridge = captureDesktopBrowserBridgeRequesterPin(this)
     const split = this.stampSplit(await super.splitTerminalPane(...args))
-    noteDesktopBrowserBridgeRequesterFromActiveCall(this, { kind: 'terminal', id: split.handle })
+    pinBridge({ kind: 'terminal', id: split.handle })
     return split
   }
 

@@ -15,6 +15,7 @@ import {
   setDesktopBrowserBridgeHostEnabled
 } from './desktop-browser-bridge-registry'
 import {
+  captureDesktopBrowserBridgeSessionCreatePin,
   desktopBrowserBridgeRequesterPeerKey,
   noteDesktopBrowserBridgeInputRequester,
   noteDesktopBrowserBridgeRequesterFromActiveCall
@@ -264,7 +265,31 @@ describe('routeDesktopBrowserBridgeRpc multi-desktop routing', () => {
       false,
       chat1
     )
-    note(runtime, { kind: 'terminal', id: 'split-1' }, 'worker-1')
+    note(runtime, { kind: 'terminal', id: 'split-1' }, { fallbackParentTerminalHandle: 'worker-1' })
+    // A late creator pin or create replay/refusal must not overwrite a newer input pin.
+    noteDesktopBrowserBridgeInputRequester(runtime, { kind: 'terminal', id: 'late-1' }, peerB)
+    noteDesktopBrowserBridgeInputRequester(runtime, { kind: 'session', id: 'replayed-1' }, peerB)
+    await runWithActiveRpcCaller(
+      { kind: 'paired-device', deviceId: 'shared-row' },
+      async () => {
+        note(runtime, { kind: 'terminal', id: 'late-1' })
+        const pinCreate = captureDesktopBrowserBridgeSessionCreatePin(runtime)
+        await pinCreate(
+          Promise.resolve({ ok: true, replayed: true, value: { sessionId: 'replayed-1' } })
+        )
+        await pinCreate(Promise.resolve({ ok: false }))
+        await pinCreate(
+          Promise.resolve({ ok: true, replayed: false, value: { sessionId: 'fresh-1' } })
+        )
+      },
+      undefined,
+      'inst-a',
+      false,
+      { peerKey: peerA }
+    )
+    expect(registry.routing.pinnedPeerFor({ terminalHandle: 'late-1' })).toBe(peerB)
+    expect(registry.routing.pinnedPeerFor({ agentSessionId: 'replayed-1' })).toBe(peerB)
+    expect(registry.routing.pinnedPeerFor({ agentSessionId: 'fresh-1' })).toBe(peerA)
 
     const peer = desktopBrowserBridgeRequesterPeerKey
     const caps = [BROWSER_CLIENT_HOST_REQUEST_CAPABILITY]

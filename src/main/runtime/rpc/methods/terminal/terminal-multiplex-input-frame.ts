@@ -69,6 +69,7 @@ export function handleMultiplexInputFrame(
       isMobile: stream.isMobile,
       getDesktopBridgeRequesterPeerKey: state.getDesktopBridgeRequesterPeerKey,
       isQueryReply: ((frame.flags ?? 0) & TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY) !== 0,
+      supportsQueryReplyInputFlag: stream.supportsQueryReplyInputFlag,
       arrivedAt,
       // Ack only after provider handoff because clients delete their replay copy.
       requireWriteSettlement: sequenced
