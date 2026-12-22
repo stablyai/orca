@@ -74,7 +74,13 @@ const linearIssue = (
     updatedAt: day(31)
   })
 
-const jiraIssue = (projectId: string, projectName: string, key: string, createdDay: number) =>
+const jiraIssue = (
+  projectId: string,
+  projectName: string,
+  key: string,
+  createdDay: number,
+  siteId?: string
+) =>
   createJiraTask({
     id: key,
     key,
@@ -84,6 +90,7 @@ const jiraIssue = (projectId: string, projectName: string, key: string, createdD
     project: { id: projectId, key: 'CORE', name: projectName },
     issueType: { id: 'type-task', name: 'Task' },
     labels: [],
+    ...(siteId ? { siteId } : {}),
     createdAt: day(createdDay),
     updatedAt: day(31)
   })
@@ -155,7 +162,8 @@ describe('useMobileTasksPickerProjection displayedEntries', () => {
     const sharedGh = githubIssue(SHARED_GH_REPO, 9, 9)
     const linearBeta = linearIssue('team-beta', 'Beta', 'ENG-12', 12)
     const sharedLinear = linearIssue('team-web', 'Web', 'WEB-3', 3)
-    const jiraCore = jiraIssue('jira-core', 'Core', 'CORE-7', 7)
+    const jiraCore = jiraIssue('10000', 'Core', 'CORE-7', 7, 'site-a')
+    const jiraOtherSite = jiraIssue('10000', 'Ops', 'OPS-2', 2, 'site-b')
     const gitlabInfra = gitlabIssue(INFRA_REPO, 4, 4)
 
     const githubItems = [alpha20, alpha18, zeta5, sharedGh]
@@ -167,7 +175,7 @@ describe('useMobileTasksPickerProjection displayedEntries', () => {
       githubHasMorePages: true,
       streamRows: [
         { provider: 'linear', query: '', params: {}, items: [linearBeta, sharedLinear] },
-        { provider: 'jira', query: '', params: {}, items: [jiraCore] },
+        { provider: 'jira', query: '', params: {}, items: [jiraCore, jiraOtherSite] },
         { provider: 'gitlab', query: '', params: {}, items: [gitlabInfra] }
       ],
       repos: [ALPHA_REPO, ZETA_REPO, INFRA_REPO, SHARED_GH_REPO]
@@ -179,10 +187,12 @@ describe('useMobileTasksPickerProjection displayedEntries', () => {
       'github:repo-alpha:issue:18',
       'section:team-beta',
       'linear:workspace:ENG-12',
-      'section:jira-core',
-      'jira:site:CORE-7',
+      'section:site-a:10000',
+      'jira:site-a:CORE-7',
       'section:repo-infra',
       'gitlab:repo-infra:issue:4',
+      'section:site-b:10000',
+      'jira:site-b:OPS-2',
       'section:repo-web',
       'github:repo-web:issue:9',
       'section:team-web',

@@ -205,7 +205,13 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     const githubItems = items.filter((item) => item.provider === 'github')
     const others = otherSourceItems(streamRows, tasksView, taskState)
     if (taskSort === 'repository') {
-      const project = (item: TaskItem) => taskProject(item, reposById)
+      const project = (item: TaskItem) => {
+        const meta = taskProject(item, reposById)
+        // Site-qualify Jira project ids because separate Jira sites reuse numeric ids (e.g. 10000).
+        return item.provider === 'jira' && item.source.siteId
+          ? { key: `${item.source.siteId}:${meta.key}`, label: meta.label }
+          : meta
+      }
       const collator = new Intl.Collator(undefined, { sensitivity: 'base' })
       const buckets = new Map<string, { meta: { key: string; label: string }; rows: TaskItem[] }>()
       const addRows = (rows: readonly TaskItem[]) => {
