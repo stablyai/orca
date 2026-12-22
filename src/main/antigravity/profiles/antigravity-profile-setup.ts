@@ -88,12 +88,11 @@ export async function seedAntigravityProfile(
   userHome: string,
   signal: AbortSignal,
   assertReserved: () => Promise<void>,
-  prior?: string,
-  upgrading = false
+  prior?: string
 ) {
   const external = join(userHome, '.gemini')
   let remaining = 4 * 1024 * 1024
-  const copyFile = async (path: string, root = external) => {
+  const copy = async (path: string, root = external) => {
     signal.throwIfAborted()
     const entry = await sourceEntry(root, path)
     let bytes =
@@ -103,11 +102,12 @@ export async function seedAntigravityProfile(
     if (!bytes) {
       return
     }
-    if (remaining < bytes.length) {
+    remaining -= bytes.length
+    if (remaining < 0) {
       throw new Error('Antigravity profile inputs exceed 4 MiB')
     }
     if (
-      basename(path) === 'installation_id' &&
+      path === join(CLI, 'installation_id') &&
       !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(bytes.toString().trim())
     ) {
       return
@@ -149,7 +149,6 @@ export async function seedAntigravityProfile(
         await assertReserved()
         await pinned.assertStillContained()
         await handle.writeFile(bytes)
-        remaining -= bytes.length
       } finally {
         await handle.close()
       }
@@ -157,15 +156,7 @@ export async function seedAntigravityProfile(
       await pinned.close()
     }
   }
-  const optional = (error: unknown) => {
-    signal.throwIfAborted()
-    if (!upgrading) {
-      throw error
-    }
-  }
-  const copy = (path: string, root?: string) => copyFile(path, root).catch(optional)
   await copy(join(CLI, 'installation_id'), prior ?? external)
-  await copy(join('antigravity-ide', 'installation_id'), prior ?? external)
   for (const path of ['AGENTS.md', 'GEMINI.md', join(CLI, 'settings.json'), ...configFiles]) {
     await copy(path)
   }
@@ -175,10 +166,10 @@ export async function seedAntigravityProfile(
     ...AGY_HOME_SKILL_FOLDERS.map(([, target]) => join(...target))
   ]
   let entries = 0
-  const visit = async (folder: string) => {
+  for (const folder of folders) {
     signal.throwIfAborted()
     if (!(await sourceEntry(external, folder))?.isDirectory()) {
-      return
+      continue
     }
     signal.throwIfAborted()
     for await (const entry of await openDirectory(join(external, folder))) {
@@ -195,12 +186,6 @@ export async function seedAntigravityProfile(
       } else if (!entry.isDirectory()) {
         await copy(path)
       }
-    }
-  }
-  for (const folder of folders) {
-    await visit(folder).catch(optional)
-    if (entries > 512) {
-      break
     }
   }
 }

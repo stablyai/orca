@@ -88,9 +88,6 @@ export async function buildRuntimePtySpawnOptions(
   }
   ctx.launchCommand = launch.launchCommand
   ctx.terminalMcp = launch.terminalMcp
-  if (ctx.preAdoptedStablePane && launch.agy.notice) {
-    throw new Error(launch.agy.notice.reason)
-  }
   ctx.antigravityAccountNotice = ctx.preAdoptedStablePane
     ? undefined
     : await prepareAntigravityAccountForSpawnOptions({
@@ -113,7 +110,6 @@ export async function buildRuntimePtySpawnOptions(
           ctx.antigravityLaunchSelectionRevision = selectionRevision
         }
       })
-  ctx.antigravityAccountNotice = launch.agy.notice ?? ctx.antigravityAccountNotice
   ctx.provisionalPtySize = seedPtySpawnSize({
     sessionId: ctx.sessionId,
     sessionAppId: ctx.effectiveSessionAppId,

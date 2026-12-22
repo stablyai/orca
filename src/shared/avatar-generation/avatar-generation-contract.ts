@@ -17,7 +17,6 @@ export const ANTIGRAVITY_SIGN_IN_LIMIT_MS = 3_000
 export type AvatarGenerationCapability = { agents: AvatarImageAgentStatus[] }
 
 export type AvatarGenerationFailure =
-  | 'account-locked'
   | 'unavailable'
   | 'signed-out'
   | 'usage-limit'

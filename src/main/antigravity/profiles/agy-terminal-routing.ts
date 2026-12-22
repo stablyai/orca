@@ -11,7 +11,6 @@ import {
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { envSelectsAgyAdcAuth, envValue } from '../antigravity-chat-credential'
 import { pinnedProfile, selectedAgyProfile, selectedAgyAccountId } from './agy-profile-launch'
-import { VaultLockedError } from './antigravity-profile-upgrade'
 import { appAgyLauncher } from './agy-headless-launch'
 import { usableAgyLauncher } from './agy-worker-path'
 
@@ -44,7 +43,6 @@ export async function installAgyLauncher(
 }
 
 type LaunchRoute = {
-  notice?: { actualAccount: string; reason: string }
   routedAgy: boolean
   managedRoute?: ManagedAgyTerminalRoute
   interactiveRoute?: AgyTerminalRoute
@@ -171,18 +169,7 @@ export async function pinAgyCommand(
   let pin = config?.agentEnv.ORCA_AGY_PIN
   let route: AgyTerminalRoute = null
   if (pin === undefined) {
-    const profile = await selectedAgyProfile(data).catch((error: unknown) => {
-      if (
-        !(error instanceof VaultLockedError) ||
-        !result ||
-        !interactive(parsed.tokens.slice(head + 1)) ||
-        !defaultOverrides(command.slice(0, start + span.start), shell)
-      ) {
-        throw error
-      }
-      result.notice = { actualAccount: 'System default', reason: error.message }
-      return null
-    })
+    const profile = await selectedAgyProfile(data)
     pin = profile ? `id:${profile.accountId}` : 'default'
     route = profile
   } else if (pin !== 'default') {
@@ -206,7 +193,7 @@ export async function pinAgyCommand(
       }
     }
   }
-  if (config && !result?.notice) {
+  if (config) {
     config.agentEnv = { ...config.agentEnv, ORCA_AGY_PIN: pin }
   }
   if (env && !env.ORCA_AGY_LAUNCHER) {
