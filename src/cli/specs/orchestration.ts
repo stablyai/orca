@@ -1,11 +1,11 @@
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { ORCHESTRATION_SEND_COMMAND_SPEC } from './orchestration-send-spec'
 import type { CommandSpec } from '../discovery/command-spec'
-import { ORCHESTRATION_RUN_COMMAND_SPECS } from './orchestration-run-specs'
 import {
   AGENT_MAIL_QUOTING_RULE,
   ORCHESTRATION_STATUS_RULE
 } from '../../shared/orchestration/mailbox/agent-status-rule'
+import { ORCHESTRATION_RUN_COMMAND_SPECS } from './orchestration-run-specs'
 import { ORCHESTRATION_GATE_COMMAND_SPECS } from './orchestration-gate-specs'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs'
 
