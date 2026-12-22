@@ -11,7 +11,7 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import { forEachPorcelainV1Record } from '../../source-control/status/porcelain-v1-records'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
-import { isAtOrInsideLink } from '../../../../shared/git/paths/git-shared-link-rows'
+import { findContainingLink } from '../../../../shared/git/paths/git-shared-link-rows'
 import type {
   GitWorktreeExecOptions,
   WorktreeRemovalPreflightOptions
@@ -47,7 +47,12 @@ export async function assertWorktreeCleanForRemoval(
   options: WorktreeRemovalPreflightOptions = {},
   adminDirectory?: string
 ): Promise<void> {
-  const { ignoredUntrackedPaths = [], discardSubmoduleWork = false, ...gitOptions } = options
+  const {
+    ignoredUntrackedPaths = [],
+    observedUntrackedLinks,
+    discardSubmoduleWork = false,
+    ...gitOptions
+  } = options
   if (force && discardSubmoduleWork) {
     return
   }
@@ -131,7 +136,7 @@ export async function assertWorktreeCleanForRemoval(
   })
   // Use the same entries for the verdict and the error message.
   const blockingEntries = useNullTerminatedStatus
-    ? getBlockingUntrackedStatusEntries(stdout, ignoredUntrackedPaths)
+    ? getBlockingUntrackedStatusEntries(stdout, ignoredUntrackedPaths, observedUntrackedLinks)
     : null
   if (blockingEntries ? blockingEntries.length === 0 : !stdout.trim()) {
     // Removal forces past Git's submodule refusal only if no submodule work is lost; else refuse before teardown.
@@ -298,7 +303,8 @@ async function containsSubmoduleCheckout(
 /** Exclude only the untracked shared links tolerated by the caller. */
 function getBlockingUntrackedStatusEntries(
   status: string,
-  ignoredUntrackedPaths: readonly string[]
+  ignoredUntrackedPaths: readonly string[],
+  observedUntrackedLinks?: Set<string>
 ): string[] {
   const ignored = ignoredUntrackedPaths
     .map((entry) =>
@@ -310,7 +316,9 @@ function getBlockingUntrackedStatusEntries(
     .filter((entry) => entry && !entry.split('/').includes('..'))
   const blocking: string[] = []
   forEachPorcelainV1Record(status, (entry, originalPath) => {
-    if (entry.startsWith('?? ') && isAtOrInsideLink(entry.slice(3), ignored)) {
+    const link = entry.startsWith('?? ') && findContainingLink(entry.slice(3), ignored)
+    if (link) {
+      observedUntrackedLinks?.add(link)
       return
     }
     blocking.push(originalPath ? `${entry.slice(0, 3)}${originalPath} -> ${entry.slice(3)}` : entry)

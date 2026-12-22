@@ -4,6 +4,7 @@ import {
   resolveGitPathValue,
   resolveWorktreeHostPath
 } from '../../../../shared/git/metadata/git-metadata-path'
+import { parseWslUncPath, toWindowsWslDrivePath } from '../../../../shared/file-access/wsl-paths'
 import { gitRepositoryPathKey } from '../../../../shared/git/metadata/git-repository-path-key'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
@@ -44,6 +45,12 @@ export type WorktreeSymlinkDetectionOptions = {
   primaryPath?: string
 }
 
+function linkPathKey(path: string): string {
+  const guest = process.platform === 'win32' ? parseWslUncPath(path) : null
+  const drive = guest && toWindowsWslDrivePath(guest.linuxPath)
+  return gitRepositoryPathKey(toNamespacedPath(drive ?? path))
+}
+
 // A configured name alone cannot authorize removing a user's link.
 export async function matchesWorktreeLink(
   worktree: string,
@@ -68,14 +75,23 @@ export async function matchesWorktreeLink(
     return false
   }
   // Compare the pointer rather than following it. The shared directory may already be gone.
-  const dest = resolveGitPathValue(dirname(path), await readlink(path), options)
+  const pointer = await readlink(path)
+  // A parent step after a directory may cross a symlink before the kernel applies it.
+  const parts = pointer.split(sep === '\\' ? /[\\/]/ : '/')
+  const lastParent = parts.lastIndexOf('..')
+  if (
+    lastParent > 0 &&
+    parts.slice(0, lastParent).some((part) => part && part !== '.' && part !== '..')
+  ) {
+    return false
+  }
+  const dest = resolveGitPathValue(dirname(path), pointer, options)
   if (!dest) {
     return false
   }
   const primary = resolveWorktreeHostPath(options.primaryPath, options) ?? options.primaryPath
-  const target = gitRepositoryPathKey(toNamespacedPath(dest))
-  const matches = (base: string) =>
-    gitRepositoryPathKey(toNamespacedPath(resolve(base, rel))) === target
+  const target = linkPathKey(dest)
+  const matches = (base: string) => linkPathKey(resolve(base, rel)) === target
   return matches(primary) || matches(await realpath(primary))
 }
 

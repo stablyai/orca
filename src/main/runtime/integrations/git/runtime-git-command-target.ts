@@ -98,11 +98,13 @@ export function requireRuntimeGitProvider(
   return requireLocalRuntimeGitRoute(target).createProvider({
     ...localGitOptionsForTarget(target),
     ...options,
-    getSharedLinkPaths: (freshness) => {
-      if (!repo || getRepoExecutionHostId(repo) !== target.executionHostId) {
-        return Promise.resolve(repo?.symlinkPaths ?? [])
+    getSharedLinkPaths: (purpose) => {
+      if (!repo) {
+        return Promise.resolve([])
       }
-      return getWorktreeSharedLinkPathsAsync(repo, freshness)
+      const path =
+        getRepoExecutionHostId(repo) === target.executionHostId ? repo.path : target.worktree.path
+      return getWorktreeSharedLinkPathsAsync({ path, symlinkPaths: repo.symlinkPaths }, purpose)
     }
   })
 }

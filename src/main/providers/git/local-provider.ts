@@ -43,7 +43,7 @@ import type { GitDiffContentOptions } from '../../git/source-control/diffs/git-b
 export type LocalGitProviderOptions = GitRuntimeOptions & {
   diffContent?: GitDiffContentOptions
   /** Shared symlinks Git cannot ignore. Lazy: only status and stage-all read the repo config. */
-  getSharedLinkPaths?: (freshness: 'cached' | 'fresh') => Promise<readonly string[]>
+  getSharedLinkPaths?: (purpose: 'cached' | 'stage') => Promise<readonly string[]>
 }
 
 /** Methods needing extra local inputs, such as repo paths or pinned diffs, retain their existing call sites. */
@@ -120,7 +120,7 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       if (scope) {
         await stageWorktreeChanges(worktreePath, scope, {
           ...interactive,
-          sharedLinkPaths: scope === 'all' ? await getSharedLinkPaths?.('fresh') : undefined
+          sharedLinkPaths: scope === 'all' ? await getSharedLinkPaths?.('stage') : undefined
         })
         return
       }

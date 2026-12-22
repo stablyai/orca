@@ -185,7 +185,7 @@ export function registerFilesystemGitIndexHandlers(
           ...gitOptions,
           admissionTier: 'interactive',
           sharedLinkPaths:
-            repo && scope === 'all' ? await getWorktreeSharedLinkPathsAsync(repo, 'fresh') : []
+            repo && scope === 'all' ? await getWorktreeSharedLinkPathsAsync(repo, 'stage') : []
         })
         return
       }

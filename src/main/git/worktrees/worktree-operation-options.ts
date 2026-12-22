@@ -32,6 +32,7 @@ export type GitWorktreeExecOptions = {
 
 export type WorktreeRemovalPreflightOptions = GitWorktreeExecOptions & {
   ignoredUntrackedPaths?: readonly string[]
+  observedUntrackedLinks?: Set<string>
   discardSubmoduleWork?: boolean
 }
 

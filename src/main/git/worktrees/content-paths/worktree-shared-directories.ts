@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { loadHooksAsync, readHooksFileAsync } from '../../../workspace-hooks/hooks'
+import { loadHooksAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
@@ -13,36 +13,28 @@ const SHARED_DIRECTORY_STAT_CONCURRENCY = 8
 type SharedDirectoryRead = {
   directories: Promise<readonly string[]>
   expiresAt: number
-  settled?: { names: readonly string[]; expiresAt: number }
+  settled: boolean
 }
 const configuredByRepoPath = new Map<string, SharedDirectoryRead>()
 
 function configuredSharedDirectories(
   repoPath: string,
-  freshness: 'cached' | 'fresh'
+  purpose: 'cached' | 'stage'
 ): Promise<readonly string[]> {
   const cached = configuredByRepoPath.get(repoPath)
   const now = Date.now()
   configuredByRepoPath.delete(repoPath)
-  // Stage All must check for edits made after a pending status read started.
-  const warm = cached && cached.expiresAt > now ? cached : undefined
-  if (warm && freshness === 'cached') {
-    configuredByRepoPath.set(repoPath, warm)
-    return warm.directories
+  // Stage All uses the same settled exclusions as status, but never joins a stale pending read.
+  if (cached && cached.expiresAt > now && (purpose === 'cached' || cached.settled)) {
+    configuredByRepoPath.set(repoPath, cached)
+    return cached.directories
   }
-  // Share the pending read as well as the parsed names. A late read cannot replace a newer entry.
   const entry: SharedDirectoryRead = {
     expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS,
-    settled: warm?.settled,
-    directories: readHooksFileAsync(repoPath).then(({ exists, hooks }) => {
-      // A failed fresh read may use only names already known when it started.
-      if (exists && !hooks && entry.settled && entry.settled.expiresAt > Date.now()) {
-        entry.expiresAt = entry.settled.expiresAt
-        return entry.settled.names
-      }
-      const names = hooks?.worktree?.sharedDirectories ?? []
-      entry.settled = hooks ? { names, expiresAt: entry.expiresAt } : undefined
-      return names
+    settled: false,
+    directories: loadHooksAsync(repoPath).then((hooks) => {
+      entry.settled = true
+      return hooks?.worktree?.sharedDirectories ?? []
     })
   }
   configuredByRepoPath.set(repoPath, entry)
@@ -58,13 +50,13 @@ function configuredSharedDirectories(
 /** Removal needs the configured names even when their targets have already gone away. */
 export async function getWorktreeSharedLinkPathsAsync(
   repo: Pick<Repo, 'path' | 'symlinkPaths'>,
-  freshness: 'cached' | 'fresh' | 'removal' = 'cached'
+  purpose: 'cached' | 'stage' | 'removal' = 'cached'
 ): Promise<string[]> {
   // Stale exclusions must never authorize unlinking a user-owned symlink.
   const configured =
-    freshness === 'removal'
+    purpose === 'removal'
       ? ((await loadHooksAsync(repo.path))?.worktree?.sharedDirectories ?? [])
-      : await configuredSharedDirectories(repo.path, freshness)
+      : await configuredSharedDirectories(repo.path, purpose)
   return Array.from(new Set([...(repo.symlinkPaths ?? []), ...configured]))
 }
 
