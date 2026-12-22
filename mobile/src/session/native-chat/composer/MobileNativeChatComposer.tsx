@@ -364,17 +364,8 @@ export function MobileNativeChatComposer({
                 testID="native-chat-composer-actions"
               >
                 <MobileNativeChatDictationLeading
-                  {...{
-                    micActive,
-                    micStarting,
-                    micProcessing,
-                    cancelRef,
-                    gap: {
-                      agent: editSession ? null : (agent ?? null),
-                      ring: null,
-                      toggle: corner.widthToggle ?? null
-                    }
-                  }}
+                  // prettier-ignore
+                  {...{ micActive, micStarting, micProcessing, cancelRef, gap: { agent: editSession ? null : (agent ?? null), ring: null, toggle: corner.widthToggle ?? null } }}
                 >
                   <MobileNativeChatComposerAttachButton
                     onAttachImage={onAttachImage}
