@@ -5,6 +5,7 @@ import {
   computerOpenPath,
   ComputerRegisterSchema,
   THIS_COMPUTER_PATH,
+  type ComputerRefusal,
   type ComputerRegisterRequest,
   type PendingComputerOpen
 } from '../../shared/connector-computer-contract'
@@ -20,9 +21,10 @@ import {
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { isBackgroundRefreshSuspended, onSystemResume } from '../power/system-power-lifecycle'
 import type { MobilePairingOffer } from '../runtime/rpc/server/runtime-rpc-pairing-types'
+import type { AccountPhone } from '../runtime/rpc/server/pairing/device-entry'
 import { phoneOpenRefusal } from './phone-open-refusal'
 import { makePhoneCode, type MadeCode } from './phone-code'
-import type { PhonePassVerifier } from './phone-pass-verifier'
+import type { PhonePass, PhonePassVerifier } from './phone-pass-verifier'
 import { phoneSignInOn } from './phone-sign-in-switch'
 
 // Between registers, unless the wake offer names its own; a phone is let in only within ten minutes of one.
@@ -44,8 +46,12 @@ export type PhoneAccountAccessDeps = {
   computer: () => Pick<ComputerRegisterRequest, 'name' | 'platform' | 'publicKey'> | null
   onComputerReady: (listener: () => void) => () => void
   passes: Pick<PhonePassVerifier, 'verify'>
-  mintCode: (deviceName: string | undefined) => Promise<MobilePairingOffer | undefined>
+  mintCode: (
+    deviceName: string | undefined,
+    pass: PhonePass
+  ) => Promise<MobilePairingOffer | undefined>
   discardCode: (deviceId: string) => void
+  endPhones: (removedSessionIds?: readonly string[]) => void
   random?: () => number
 }
 
@@ -63,6 +69,8 @@ export class PhoneAccountAccess {
   // Codes made, by request, until the cloud stops listing it: a lost answer goes again unchanged, and
   // a code no phone got is discarded.
   private readonly codes = new Map<string, MadeCode>()
+  // The ended phone sign-ins, as Orca Cloud last listed them.
+  private removed: readonly string[] = []
   private stops: (() => void)[] = []
 
   constructor(private readonly deps: PhoneAccountAccessDeps) {}
@@ -96,6 +104,9 @@ export class PhoneAccountAccess {
   private serve(next: string | null): void {
     if (next === this.serving) {
       return
+    }
+    if (this.serving !== null) {
+      this.deps.endPhones()
     }
     this.serving = next
     for (const code of this.codes.values()) {
@@ -188,10 +199,14 @@ export class PhoneAccountAccess {
     this.failures = 0
     const { openRequests, removedSessionIds, serverNow, wake } = result.value
     void invites.offerComputers(wake?.wakeUrl ?? null)
+    this.removed = removedSessionIds
+    if (removedSessionIds.length > 0) {
+      this.deps.endPhones(removedSessionIds)
+    }
     let resendMs = 0
     for (const request of openRequests) {
       if (request.expiresAt > serverNow && this.serving === serving) {
-        resendMs = Math.max(resendMs, await this.answer(request, removedSessionIds))
+        resendMs = Math.max(resendMs, await this.answer(request))
       }
     }
     // Within a sixth either way, so computers that started together drift apart.
@@ -228,12 +243,35 @@ export class PhoneAccountAccess {
     }
   }
 
+  /** What a connected phone's newer pass proves, or why it doesn't count. */
+  async renew(phone: AccountPhone, token: string): Promise<PhonePass | string> {
+    const pass = await this.deps.passes.verify(token)
+    if (typeof pass === 'string') {
+      return pass
+    }
+    if (pass.sessionId !== phone.sessionId || pass.phoneKey !== phone.phoneKey) {
+      return 'bad_pass'
+    }
+    return this.serving === null ? 'try_again' : (this.refusal(pass) ?? pass)
+  }
+
+  private refusal(phone: PhonePass): ComputerRefusal | null {
+    // Making a code takes time too.
+    if (phone.until <= Date.now()) {
+      return 'pass_expired'
+    }
+    return phoneOpenRefusal({
+      phone,
+      account: this.deps.cloud.signedInAccount(),
+      removedSessionIds: this.removed,
+      kind: this.deps.kind,
+      relayBlocked: relayBlocked()
+    })
+  }
+
   /** How soon the answer should go again; 0 once the cloud took or settled it. */
-  private async answer(
-    request: PendingComputerOpen,
-    removedSessionIds: readonly string[]
-  ): Promise<number> {
-    const { cloud, kind, discardCode, passes } = this.deps
+  private async answer(request: PendingComputerOpen): Promise<number> {
+    const { cloud, discardCode, passes } = this.deps
     const { requestId } = request
     const { serving } = this
     const pass = await passes.verify(request.phonePass)
@@ -248,20 +286,7 @@ export class PhoneAccountAccess {
       if (typeof pass === 'string') {
         return pass
       }
-      if (code && code.phoneKey !== pass.phoneKey) {
-        return 'bad_pass'
-      }
-      // Making the code takes time too.
-      if (pass.until <= Date.now()) {
-        return 'pass_expired'
-      }
-      return phoneOpenRefusal({
-        phone: pass,
-        account: cloud.signedInAccount(),
-        removedSessionIds,
-        kind,
-        relayBlocked: relayBlocked()
-      })
+      return code && code.phoneKey !== pass.phoneKey ? 'bad_pass' : this.refusal(pass)
     }
     let reason = refusal()
     if (!reason && !code && typeof pass !== 'string') {

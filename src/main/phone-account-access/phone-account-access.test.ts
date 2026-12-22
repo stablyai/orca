@@ -191,7 +191,8 @@ function build(kind: 'desktop' | 'serve' = 'desktop'): PhoneAccountAccess {
     }),
     onComputerReady: () => () => {},
     passes: new PhonePassVerifier({ origin: AUTH, fetchImpl: authFetch }),
-    mintCode: (name) => server.createAccountPhoneOffer(name),
+    mintCode: (name, proved) => server.createAccountPhoneOffer(name, proved),
+    endPhones: (removed) => server.endAccountPhones(removed),
     discardCode: (deviceId) => server.discardPendingMobilePairingDevice(deviceId),
     random: () => 0.5
   })
@@ -239,7 +240,10 @@ beforeEach(async () => {
       throw new Error('unused')
     }
   })
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'], now: NOW })
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'],
+    now: NOW
+  })
   setSecretStore({
     isEncryptionAvailable: () => true,
     encryptString: (value) => Buffer.from(value),

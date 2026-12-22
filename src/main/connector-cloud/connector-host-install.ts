@@ -135,6 +135,7 @@ export function installConnectorHost({
   // Only a host with Orca Cloud makes webhooks, as it alone hosts the connector.
   const connector = runtime.getConnectorCloud()
   const phoneAccess = createPhoneAccountAccess(runtime, kind, authConfig)
+  runtime.phoneAccess = phoneAccess
   stops.push(() => phoneAccess?.stop())
   if (connector) {
     runtime.setWebhooks(webhooks)
