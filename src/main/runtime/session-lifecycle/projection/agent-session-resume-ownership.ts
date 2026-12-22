@@ -202,11 +202,14 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     )
   }
 
+  private readonly paneIdsByListing = new WeakMap<object, Map<string, string[]>>()
+
   /** The host's hook store places this conversation in a pane other than `ownPaneKey`, not proven exited. */
   protected async isProviderSessionLiveInAnotherPane(
     session: ResumedAgentSession,
     ownPaneKey: string | null,
-    legacyOwnPaneKey?: string | null
+    legacyOwnPaneKey?: string | null,
+    listing?: object
   ): Promise<boolean> {
     const otherPaneKeys = new Set(
       this.getAgentRowsForProviderSession(session.agent, session.providerSession)
@@ -222,18 +225,21 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     if (otherPaneKeys.size === 0) {
       return false
     }
-    // Index matching PTYs in a single pass with a cached pane reader rather than scanning per holder pane.
-    const paneOfPty = this.captureTerminalPaneReader()
-    const panePtyIdsByPaneKey = new Map<string, string[]>()
-    for (const pty of this.ptysById.values()) {
-      const ptyPaneKey = paneOfPty(pty).paneKey
-      if (ptyPaneKey !== null && otherPaneKeys.has(ptyPaneKey)) {
-        let ids = panePtyIdsByPaneKey.get(ptyPaneKey)
-        if (!ids) {
-          ids = []
-          panePtyIdsByPaneKey.set(ptyPaneKey, ids)
+    // Only a listing shares this snapshot. The restart always checks current bindings.
+    let panePtyIdsByPaneKey = listing && this.paneIdsByListing.get(listing)
+    if (!panePtyIdsByPaneKey) {
+      const paneOfPty = this.captureTerminalPaneReader()
+      panePtyIdsByPaneKey = new Map<string, string[]>()
+      for (const pty of this.ptysById.values()) {
+        const key = paneOfPty(pty).paneKey
+        if (key !== null && (listing || otherPaneKeys.has(key))) {
+          const ids = panePtyIdsByPaneKey.get(key) ?? []
+          ids.push(pty.ptyId)
+          panePtyIdsByPaneKey.set(key, ids)
         }
-        ids.push(pty.ptyId)
+      }
+      if (listing) {
+        this.paneIdsByListing.set(listing, panePtyIdsByPaneKey)
       }
     }
     // Only proven exit releases holders; dropped relays or unhydrated PTYs may still write the transcript.
