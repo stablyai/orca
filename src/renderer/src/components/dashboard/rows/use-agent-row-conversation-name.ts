@@ -13,6 +13,7 @@ import type { AppState } from '@/store/types'
 import type { DashboardAgentRow } from './dashboard-agent-row'
 import { useBotForChatTab } from '@/components/bots/bot-workspace'
 import { isOwnBotHome } from '../../../../../shared/bots/bot-home-of'
+import { useTspTabDisplayTitle } from '@/components/terminal-pane/tsp/tsp-pane-host-registry'
 
 type WorktreeTabs = NonNullable<AppState['tabsByWorktree'][string]>
 
@@ -79,9 +80,9 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
     baselinePaneTitles
   )
   const baseTab = liveTab ?? agent.tab
-  const liveTerminalTitle = useLiveTerminalTabTitle(
+  const liveTerminalTitle = useTspTabDisplayTitle(
     cannotOwnTabName ? null : agent.tab.id,
-    baseTab.title
+    useLiveTerminalTabTitle(cannotOwnTabName ? null : agent.tab.id, baseTab.title)
   )
   // Select this split pane’s primitive title so sibling focus/title changes cannot rename or re-render its row.
   const paneLiveTitle = useAppStateValue((s) =>
@@ -93,6 +94,11 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
           ownLeafId,
           agent.runtimePaneId
         )
+  )
+  // A split's own pane title wins over the tab's, so it needs the same display conversion; null keeps its fallback meaning.
+  const paneDisplayTitle = useTspTabDisplayTitle(
+    cannotOwnTabName ? null : agent.tab.id,
+    paneLiveTitle ?? ''
   )
   // Why: synthetic and same-tab child rows do not own the parent tab's name.
   if (cannotOwnTabName) {
@@ -116,7 +122,7 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
     effectiveTab,
     agent.agentType,
     generatedTitlesEnabled,
-    paneLiveTitle,
+    typeof paneLiveTitle === 'string' ? paneDisplayTitle : paneLiveTitle,
     agent.entry.providerSession?.id
   )
   return { name, forked: false }

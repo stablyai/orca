@@ -5,6 +5,7 @@ import { ShellIcon } from '@/components/terminal/shells/ShellIcon'
 import { FilledBellIcon } from '@/components/sidebar/workspace-card/identity/worktree-card-glyphs'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePaneHeaderTitle, type PaneHeaderTabSources } from './use-pane-header-title'
+import { useTspTabDisplayTitle } from '../tsp/tsp-pane-host-registry'
 
 type PaneHeaderTitleProps = {
   tabId: string
@@ -44,15 +45,23 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
   onStartRename
 }: PaneHeaderTitleProps): React.JSX.Element {
   const t = useTranslate()
-  const { title, subLabel, agentType, isProgramStatus, dotState, progress, unread } =
-    usePaneHeaderTitle({
-      tabId,
-      leafId,
-      paneId,
-      userTitle,
-      folderPath,
-      tabSources
-    })
+  const {
+    title: rawTitle,
+    subLabel,
+    agentType,
+    isProgramStatus,
+    dotState,
+    progress,
+    unread
+  } = usePaneHeaderTitle({
+    tabId,
+    leafId,
+    paneId,
+    userTitle,
+    folderPath,
+    tabSources
+  })
+  const title = useTspTabDisplayTitle(tabId, rawTitle)
   const iconAgentType =
     agentType && !(agentType === 'unknown' && isProgramStatus) ? agentType : null
   const unreadLabel =

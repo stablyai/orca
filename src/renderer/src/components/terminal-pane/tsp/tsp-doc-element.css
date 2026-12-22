@@ -1,0 +1,12 @@
+/* Comment anchors on a TSP `doc`, in the markdown editor's annotation color. A positive web selector lets Electron skip the descendant rules Firefox needs. */
+:where(html.native-shell) [data-tsp-doc-reader]::highlight(tsp-doc-comment),
+:where(html.web-shell) [data-tsp-doc-reader] ::highlight(tsp-doc-comment) {
+  background-color: color-mix(in srgb, var(--annotation-highlight) 22%, transparent);
+  color: inherit;
+}
+
+:where(html.native-shell) [data-tsp-doc-reader]::highlight(tsp-doc-comment-active),
+:where(html.web-shell) [data-tsp-doc-reader] ::highlight(tsp-doc-comment-active) {
+  background-color: color-mix(in srgb, var(--annotation-highlight) 44%, transparent);
+  color: inherit;
+}

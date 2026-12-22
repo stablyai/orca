@@ -5,6 +5,8 @@ type TerminalCommandLifecycleOptions = {
   onCommandFinished: (bestEffortExitCode: number | null) => void
   /** OSC 133;C — the shell exec'd a command; the pane's foreground changed. */
   onCommandStarted?: () => void
+  /** OSC 133;A parsed by this pane's xterm — the shell is drawing a prompt again. */
+  onPromptStart?: () => void
 }
 
 export function createTerminalCommandLifecycle(options: TerminalCommandLifecycleOptions): {
@@ -22,7 +24,12 @@ export function createTerminalCommandLifecycle(options: TerminalCommandLifecycle
     handlePtyData: scanner.scan,
     attachXtermConsumer(terminal) {
       // Consume OSC 133 even without side-effect authority so integration markers never paint.
-      const disposable = terminal.parser.registerOscHandler(133, () => true)
+      const disposable = terminal.parser.registerOscHandler(133, (data) => {
+        if (data === 'A' || data.startsWith('A;')) {
+          options.onPromptStart?.()
+        }
+        return true
+      })
       disposables.push(disposable)
       return disposable
     },

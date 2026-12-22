@@ -26,6 +26,7 @@ import {
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { copyTerminalSelection } from '../../clipboard/terminal-selection-copy'
 import { isInsideNativeChatCover } from '../../chat/native-chat-covered-pane'
+import { isTspCoverTextField } from '../../tsp/tsp-cover-focus-policy'
 import {
   resolveTerminalKeyboardPane,
   synchronizeTerminalKeyboardPane
@@ -60,7 +61,8 @@ export function registerTerminalPanePasteListeners({
     const target = event.target
     if (
       (target instanceof Element && target.closest('[data-terminal-search-root]')) ||
-      isInsideNativeChatCover(target)
+      isInsideNativeChatCover(target) ||
+      isTspCoverTextField(target)
     ) {
       return
     }
@@ -112,7 +114,8 @@ export function registerTerminalPanePasteListeners({
     const target = event.target
     if (
       (target instanceof Element && target.closest('[data-terminal-search-root]')) ||
-      isInsideNativeChatCover(target)
+      isInsideNativeChatCover(target) ||
+      isTspCoverTextField(target)
     ) {
       return
     }
@@ -174,7 +177,8 @@ export function registerTerminalPanePasteListeners({
       !(activeElementAtDispatch instanceof Element) ||
       !container.contains(activeElementAtDispatch) ||
       activeElementAtDispatch.closest('[data-terminal-search-root]') ||
-      isInsideNativeChatCover(activeElementAtDispatch)
+      isInsideNativeChatCover(activeElementAtDispatch) ||
+      isTspCoverTextField(activeElementAtDispatch)
     ) {
       return
     }
