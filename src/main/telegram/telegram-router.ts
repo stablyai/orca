@@ -15,6 +15,7 @@ import {
   stripMention,
   telegramConversationExternalId,
   telegramGreetingNotice,
+  telegramGroupBinding,
   telegramTurnAwayNotice,
   toTelegramBotRef,
   type TelegramBotRef,
@@ -218,12 +219,13 @@ export class TelegramRouter {
     ) {
       return IGNORE
     }
-    const decision = this.admission.evaluate(
+    const g = telegramGroupBinding(botId, bot.id, msg, topicId, bound, now)
+    const decision = await this.admission.evaluateThread(
       bot,
       botRef.ownerUserId,
       {
         accountId: botId,
-        place: { kind: 'group', chatId: String(msg.chat.id), threadId: bound?.conversationId },
+        place: g.place,
         author,
         text: rawText || null,
         hasContent: Boolean(rawText || hasMedia),
@@ -237,47 +239,36 @@ export class TelegramRouter {
       return telegramTurnAwayNotice(botRef, msg, decision.text, decision.releaseNotice, topicId)
     }
     if (decision.kind !== 'admit') {
+      if (decision.kind === 'ignore' && decision.muted && bound?.kind === 'chain') {
+        await this.deps.stateStore.addMessageToThread(botId, bound.conversationId, g.itemIds, now)
+      }
       return IGNORE
     }
-    const itemIds = (msg.album ?? [msg]).map((m) => m.message_id)
-    const rootMessageId = bound?.rootMessageId ?? msg.message_id
-    const target: TelegramConversationTarget =
-      isTopic && topicId !== undefined
-        ? { telegramBotId: botId, chatId: msg.chat.id, kind: 'topic', threadId: topicId }
-        : { telegramBotId: botId, chatId: msg.chat.id, kind: 'chain', rootMessageId }
-    const externalId = telegramConversationExternalId(target)
     try {
-      await this.deps.stateStore.bindThread(botId, {
-        conversationId: externalId,
-        botId: bot.id,
-        chatId: msg.chat.id,
-        kind: target.kind,
-        threadId: target.threadId,
-        rootMessageId: target.rootMessageId,
-        messageIds: [...new Set([rootMessageId, ...itemIds])],
-        updatedAt: now
-      })
+      await this.deps.stateStore.bindThread(botId, g.thread)
     } catch (error) {
       decision.restoreTeammateContext()
       throw error
     }
-    const recent = bound
-      ? []
-      : this.deps.recentContext.readContextItems(
-          botId,
-          msg.chat.id,
-          topicId,
-          msg.message_id,
-          bot,
-          botRef.ownerUserId
-        )
+    const recent =
+      !bound || decision.reopenedLeftThread
+        ? this.deps.recentContext.readContextItems(
+            botId,
+            msg.chat.id,
+            topicId,
+            msg.message_id,
+            bot,
+            botRef.ownerUserId,
+            decision.reopenedLeftThread ? (bound?.lastHandledMessageId ?? 0) : undefined
+          )
+        : []
     return {
       kind: 'message',
       bot,
       botRef,
       message: msg,
-      externalId,
-      target,
+      externalId: g.externalId,
+      target: g.target,
       text: stripMention(rawText, botRef.botUsername) || (hasMedia ? '' : rawText),
       senderId: author.id,
       senderName: author.name,

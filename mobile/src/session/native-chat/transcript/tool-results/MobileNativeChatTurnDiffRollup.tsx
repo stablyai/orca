@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight, FileText } from 'lucide-react-native'
 import {
@@ -54,6 +55,12 @@ function FileRow({
     `turn-diff:${file.edits[0]?.target.messageId}:${file.path}`,
     false
   )
+  // Restored files land open. A first tap still animates from zero, and closing keeps its frame.
+  const [startCollapsed] = useState(!open)
+  const [hasOpened, setHasOpened] = useState(open)
+  if (open && !hasOpened) {
+    setHasOpened(true)
+  }
   const type = toolType(fontScale)
   const name = nativeChatEditFileBaseName(file.path)
   return (
@@ -76,9 +83,11 @@ function FileRow({
           <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
         </DisclosureChevron>
       </Pressable>
-      <AutoHeight open={open}>
-        <FileBody file={file} fontScale={fontScale} />
-      </AutoHeight>
+      {hasOpened ? (
+        <AutoHeight open={open} startCollapsed={startCollapsed}>
+          <FileBody file={file} fontScale={fontScale} />
+        </AutoHeight>
+      ) : null}
     </View>
   )
 }
