@@ -30,7 +30,6 @@ import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
-import { NativeChatDaybreakControl } from './NativeChatDaybreakControl'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatSessionOptionPickerTrigger } from './NativeChatSessionOptionPickerTrigger'
@@ -128,6 +127,8 @@ function SessionOptionPopover(props: {
     harnessSwitch?.targetModelLabel ??
     targetSelection?.options?.model ??
     (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel) : liveModelLabel)
+  const program = options.find((row) => row.id === 'cyberAccessProgram')
+  const blue = !pendingSwitch && program?.kind.currentValue === 'daybreakBlue'
   const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
   const optionsLabel = harnessSwitch
     ? harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)
@@ -203,7 +204,8 @@ function SessionOptionPopover(props: {
         optionsLabel={optionsLabel}
         tooltipLabel={baseTooltipLabel}
         pendingSwitchHint={pendingSwitchHint}
-        accessibleName={accessibleName}
+        daybreak={blue}
+        accessibleName={blue ? `${accessibleName}, ${program.label}` : accessibleName}
         ariaDescription={ariaDescription}
         disabled={!canOpen}
         disabledReason={harnessSwitch ? null : (modelReason ?? optionsReason)}
@@ -222,13 +224,14 @@ function SessionOptionPopover(props: {
         }}
       />
       <PopoverContent
+        tone={program ? 'menu' : 'default'}
         // Why end: the pill's label changes under an open picker; only its right edge stays put.
         align="end"
         side="top"
         collisionPadding={8}
         className={
-          harnessSwitch
-            ? 'flex w-[min(26rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col'
+          harnessSwitch || program
+            ? 'flex w-[min(26rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col p-0'
             : 'flex w-96 max-w-(--radix-popover-content-available-width) flex-col'
         }
         onOpenAutoFocus={(event) => {
@@ -320,16 +323,11 @@ function SessionOptionPopover(props: {
               </NativeChatSessionOptionWriteGroup>
             )}
             <NativeChatSessionOptionRows
-              options={options.filter((row) => row.id !== 'cyberAccessProgram')}
+              options={options}
               shownReason={model.settable ? null : modelReason}
               pendingIds={pendingIds}
               onSet={set}
               onAction={act}
-            />
-            <NativeChatDaybreakControl
-              options={options}
-              pending={pendingIds.size > 0}
-              onSet={set}
             />
           </>
         )}

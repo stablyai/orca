@@ -49,7 +49,8 @@ export function AgentLaunchPickerPane(
     draftScope: props.draftScope,
     mode: 'select',
     open: true,
-    discardOnUnmount: browsing
+    // Reopening a bot must use the saved selection, including a reset to Chat default.
+    discardOnUnmount: browsing || Boolean(entry.keptSetup)
   })
   // Show and edit the selection the composer shows; it already carries an in-flight pick.
   const settled =
@@ -165,7 +166,8 @@ export function AgentLaunchPickerPane(
       frame={props.frame}
       searchSlot={props.searchSlot}
       effortSlot={props.effortSlot}
-      effortDefault={props.effortDefault}
+      effortDefault={props.effortDefault ?? !(entry.keptSetup && entry.agent === 'codex')}
+      effortAction={props.effortAction}
       density={props.variant === 'switcher' ? 'switcher' : 'model'}
       search={{
         entries: searchEntries,

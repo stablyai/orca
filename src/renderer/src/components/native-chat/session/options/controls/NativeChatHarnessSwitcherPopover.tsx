@@ -250,6 +250,7 @@ function HarnessSwitcherBody({
   // A pick resolves as a chat, never as the agent's preferred Terminal setup.
   // A live write in flight holds further picks, rail ones too, which it would drop.
   const writing = live.some((row) => pendingIds.has(row.id))
+  const program = options.find((row) => row.id === 'cyberAccessProgram')
   const pick: AgentLaunchPickerDropdownPick = (
     agent,
     draft,
@@ -327,6 +328,18 @@ function HarnessSwitcherBody({
       variant="switcher"
       inPopover
       effortDefault={false}
+      effortAction={
+        program &&
+        displayedAgent === 'codex' &&
+        selectedAgent === activeAgent &&
+        activeAgent === 'codex' ? (
+          <NativeChatDaybreakControl
+            program={program}
+            pending={writing || harnessSwitch.switching}
+            onSet={onSetOption}
+          />
+        ) : null
+      }
       agentDisabledReason={agentDisabledReason}
       loadingAgents={loadingAgents}
       onPaneChange={onPaneChange}
@@ -345,15 +358,6 @@ function HarnessSwitcherBody({
       onClose={close}
       footer={
         <>
-          {displayedAgent === 'codex' &&
-          selectedAgent === activeAgent &&
-          activeAgent === 'codex' ? (
-            <NativeChatDaybreakControl
-              options={options}
-              pending={writing || harnessSwitch.switching}
-              onSet={onSetOption}
-            />
-          ) : null}
           <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
           {lockReason ? (
             <div

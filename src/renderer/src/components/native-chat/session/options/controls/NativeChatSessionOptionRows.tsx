@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { translateClaudeBuiltinModelDescription } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import { translateGrokBuiltinModelDescription } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
-import { sortNativeChatSessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
+import { withEarlierRows } from './native-chat-session-option-picks'
 import {
   isReadOnlySessionOptionValue,
   type SessionOptionDescriptor,
@@ -25,6 +25,7 @@ import {
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
+import { NativeChatDaybreakControl } from './NativeChatDaybreakControl'
 import { NativeChatSessionSpeedButton } from './NativeChatSessionSpeedButton'
 import { speedButtonTiers } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-speed-tiers'
 import {
@@ -45,17 +46,9 @@ type NativeChatSessionOptionRowsProps = {
   onAction: (descriptor: SessionOptionDescriptor) => void
   /** False when the caller already separates these rows from what sits above them. */
   divided?: boolean
+  effortAction?: React.ReactNode
   /** Settings grids provide their own inset and spacing; inline puts levels, unlabeled, left of the rest on one line. */
   layout?: 'menu' | 'settings' | 'inline'
-}
-
-// Retain missing rows disabled for this visit so model changes cannot slide the picker under the pointer.
-function withEarlierRows(
-  earlier: readonly SessionOptionDescriptor[],
-  current: readonly SessionOptionDescriptor[]
-): readonly SessionOptionDescriptor[] {
-  const gone = earlier.filter((row) => !current.some((option) => option.id === row.id))
-  return gone.length === 0 ? current : sortNativeChatSessionOptions([...current, ...gone])
 }
 
 const isEffortLevels = (descriptor: SessionOptionDescriptor): boolean =>
@@ -269,10 +262,20 @@ export function NativeChatSessionOptionRows({
   onSet,
   onAction,
   divided = true,
+  effortAction,
   layout = 'menu'
 }: NativeChatSessionOptionRowsProps): React.JSX.Element {
-  const shown = useRef(options)
-  const rows = withEarlierRows(shown.current, options)
+  // Daybreak has a single icon in the effort row. It must never become a generic select,
+  // or linger as a disabled option after changing providers.
+  const program = options.find((row) => row.id === 'cyberAccessProgram')
+  const controls = program ? options.filter((row) => row !== program) : options
+  const shown = useRef(controls)
+  const rows = withEarlierRows(shown.current, controls)
+  const action =
+    effortAction ??
+    (program ? (
+      <NativeChatDaybreakControl program={program} pending={pendingIds.size > 0} onSet={onSet} />
+    ) : null)
   // Why after commit: a render React throws away must not leave a row behind.
   useLayoutEffect(() => {
     shown.current = rows
@@ -346,7 +349,8 @@ export function NativeChatSessionOptionRows({
     layout === 'inline' ? rows.filter((row) => !isEffortLevels(row)) : rows.filter(isSpeedChip)
   const restRows =
     layout === 'inline' ? [] : rows.filter((row) => !isEffortLevels(row) && !isSpeedChip(row))
-  const hasFooter = layout === 'inline' || effortRows.length > 0 || footerRows.length > 0
+  const hasFooter =
+    layout === 'inline' || effortRows.length > 0 || footerRows.length > 0 || !!action
   const footer = (
     <div
       className={cn(
@@ -377,6 +381,7 @@ export function NativeChatSessionOptionRows({
             </Fragment>
           ))}
           {footerRows.map((descriptor) => renderRow(descriptor, true))}
+          {action}
         </div>
       </div>
     </div>
@@ -387,13 +392,13 @@ export function NativeChatSessionOptionRows({
       className={cn(
         // Why clip with a margin: the effort thumb's focus halo reaches 4px past the row.
         'h-(--option-rows-height) shrink-0 overflow-clip [overflow-clip-margin:4px] transition-[height] duration-150 ease-out motion-reduce:transition-none',
-        layout === 'settings' && rows.length === 0 && 'hidden'
+        layout === 'settings' && rows.length === 0 && !action && 'hidden'
       )}
     >
       <div ref={content}>
         {layout === 'inline' ? (
           footer
-        ) : rows.length > 0 ? (
+        ) : rows.length > 0 || action ? (
           <div className={cn(divided && 'border-t border-border', layout === 'menu' && 'p-1')}>
             <div
               className={cn(

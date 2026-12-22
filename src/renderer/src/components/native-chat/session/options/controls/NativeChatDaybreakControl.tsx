@@ -1,5 +1,6 @@
-import { useId } from 'react'
-import { Switch } from '@/components/ui/switch'
+import { DaybreakIcon } from '@/components/agent/icons/DaybreakIcon'
+import { Toggle } from '@/components/ui/toggle'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   SessionOptionDescriptor,
@@ -7,43 +8,48 @@ import type {
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 
 export function NativeChatDaybreakControl({
-  options,
+  program,
   pending,
   onSet
 }: {
-  options: readonly SessionOptionDescriptor[]
+  program: SessionOptionDescriptor
   pending: boolean
   onSet: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const t = useTranslate()
-  const hint = useId()
-  const program = options.find((option) => option.id === 'cyberAccessProgram')
-  if (!program) {
-    return null
-  }
+  const enabled = program.settable && program.kind.currentValue === 'daybreakBlue'
+  const disabled = pending || !program.settable
+  const hint = !program.settable
+    ? t(
+        'components.native-chat.daybreak.unavailable',
+        'Daybreak Blue is unavailable for this model or account'
+      )
+    : enabled
+      ? t('components.native-chat.daybreak.on', 'Daybreak Blue is on')
+      : t('components.native-chat.daybreak.off', 'Daybreak Blue is off')
+
   return (
-    <label className="flex shrink-0 items-center justify-between gap-3 border-t border-border px-2.5 py-2 text-xs">
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="font-medium text-foreground">{program.label}</span>
-        <span id={hint} className="text-muted-foreground">
-          {program.settable
-            ? t(
-                'components.native-chat.daybreak.nextTurns',
-                'Access is checked before each new turn'
-              )
-            : t(
-                'components.native-chat.daybreak.unavailable',
-                'Unavailable for this model or account'
-              )}
-        </span>
-      </span>
-      <Switch
-        aria-label={program.label}
-        aria-describedby={hint}
-        checked={program.settable && program.kind.currentValue === 'daybreakBlue'}
-        disabled={pending || !program.settable}
-        onCheckedChange={(on) => onSet(program, on ? 'daybreakBlue' : 'standard')}
-      />
-    </label>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Toggle
+          aria-label={program.label}
+          aria-disabled={disabled || undefined}
+          pressed={enabled}
+          size="icon-toolbar-compact"
+          variant="segmented"
+          className="aria-disabled:opacity-50 aria-pressed:bg-foreground/12 aria-pressed:text-foreground"
+          onPressedChange={(on) => {
+            if (!disabled) {
+              onSet(program, on ? 'daybreakBlue' : 'standard')
+            }
+          }}
+        >
+          <DaybreakIcon aria-hidden />
+        </Toggle>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {hint}
+      </TooltipContent>
+    </Tooltip>
   )
 }

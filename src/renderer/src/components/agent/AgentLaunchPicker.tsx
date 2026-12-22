@@ -9,6 +9,7 @@ import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/Re
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
+import { DaybreakIcon } from './icons/DaybreakIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentMenuLoadingRows } from './launch-menu/AgentMenuLoadingRows'
 import { rowLabel } from './launch-menu/agent-menu-row-presentation'
@@ -270,6 +271,11 @@ export const AgentLaunchPicker = memo(
             : (entry?.label ?? getAgentLabel(agent))
       : (emptyLabel ?? selectLabel)
     const shownLabel = triggerLabel ?? agentLabel
+    const daybreak =
+      !triggerLabel &&
+      entry?.keptSetup &&
+      agent === 'codex' &&
+      draft?.choices.options?.cyberAccessProgram === 'daybreakBlue'
     const triggerName =
       shownLabel === selectLabel
         ? selectLabel
@@ -298,11 +304,23 @@ export const AgentLaunchPicker = memo(
           <AgentLaunchPickerTrigger
             triggerRef={trigger}
             inline={inline}
-            triggerName={triggerName}
+            triggerName={
+              daybreak
+                ? `${triggerName}, ${t('components.native-chat.daybreak.on', 'Daybreak Blue is on')}`
+                : triggerName
+            }
             disabled={disabled}
             open={open}
             settled={settled || !!getPendingEntries}
-            icon={triggerIcon ?? (agent ? <AgentVariantIcon agent={agent} size={14} /> : null)}
+            icon={
+              triggerIcon ??
+              (agent ? (
+                <>
+                  <AgentVariantIcon agent={agent} size={14} />
+                  {daybreak ? <DaybreakIcon aria-hidden className="size-3.5 shrink-0" /> : null}
+                </>
+              ) : null)
+            }
             label={shownLabel}
             detail={triggerLabel ? triggerDetail : agent ? summary : undefined}
             muted={Boolean(triggerIcon)}

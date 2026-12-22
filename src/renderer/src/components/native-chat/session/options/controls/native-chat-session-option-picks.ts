@@ -5,6 +5,15 @@ import type {
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 
+// Retain missing rows disabled for this visit so model changes cannot slide the picker under the pointer.
+export function withEarlierRows(
+  earlier: readonly SessionOptionDescriptor[],
+  current: readonly SessionOptionDescriptor[]
+): readonly SessionOptionDescriptor[] {
+  const gone = earlier.filter((row) => !current.some((option) => option.id === row.id))
+  return gone.length === 0 ? current : sortNativeChatSessionOptions([...current, ...gone])
+}
+
 /** A descriptor write in flight; its value shows until it settles. */
 export type PendingPick = { id: string; value?: SessionOptionValue }
 export const NO_PENDING_PICKS: ReadonlyMap<string, PendingPick> = new Map()

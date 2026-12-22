@@ -23,6 +23,15 @@ export function optionEdit(
   if (entry.textGeneration && value === 'arguments') {
     return null
   }
+  if (option.id === 'cyberAccessProgram') {
+    return {
+      kind: 'choice',
+      patch: {
+        ...(value === 'daybreakBlue' && currentModel ? { model: currentModel } : {}),
+        options: { cyberAccessProgram: value === 'daybreakBlue' ? 'daybreakBlue' : null }
+      }
+    }
+  }
   return option.id === 'fastMode' || option.id === 'serviceTier'
     ? { kind: 'speed', key: option.id, value: String(value), model: currentModel }
     : { kind: 'choice', patch: { options: { [option.id]: String(value) } } }
@@ -40,6 +49,7 @@ export function AgentLaunchSetupSelectFooter({
   optionWriteInFlight,
   density = 'model',
   effortSlot,
+  effortAction,
   onEdit,
   children
 }: {
@@ -54,18 +64,27 @@ export function AgentLaunchSetupSelectFooter({
   density?: 'model' | 'switcher'
   /** The column beside the models; effort and speed go there, so the tray holds only the rest. */
   effortSlot?: HTMLElement | null
+  effortAction?: ReactNode
   onEdit: (edit: AgentPickerEdit) => void
   children?: ReactNode
 }): React.JSX.Element | null {
   if (density === 'switcher') {
     return (
-      <div className="flex h-[38px] shrink-0 flex-col justify-center border-t border-border px-2.5">
-        <AgentLaunchSetupOptionBar
-          {...{ entry, currentModel, optionWriteInFlight, onEdit }}
-          optionRows={installed ? optionRows : []}
-          alwaysShow
-        />
-      </div>
+      <>
+        <div className="flex h-[38px] shrink-0 flex-col justify-center border-t border-border px-2.5">
+          <AgentLaunchSetupOptionBar
+            {...{ entry, currentModel, optionWriteInFlight, onEdit }}
+            optionRows={installed ? optionRows : []}
+            effortAction={installed ? effortAction : null}
+            alwaysShow
+          />
+        </div>
+        {installed && entry.keptSetup?.permissions ? (
+          <div className="shrink-0 border-t border-border px-2.5 py-2">
+            <AgentLaunchSetupPermission {...{ entry, draft, disabled, onEdit }} />
+          </div>
+        ) : null}
+      </>
     )
   }
   const showOptions = installed && !searching
@@ -128,6 +147,7 @@ function AgentLaunchSetupOptionBar({
   optionRows,
   currentModel,
   alwaysShow,
+  effortAction,
   optionWriteInFlight,
   onEdit
 }: {
@@ -135,6 +155,7 @@ function AgentLaunchSetupOptionBar({
   optionRows: readonly SessionOptionDescriptor[]
   currentModel: string | undefined
   alwaysShow?: boolean
+  effortAction?: ReactNode
   optionWriteInFlight?: boolean
   onEdit: (edit: AgentPickerEdit) => void
 }): React.JSX.Element | null {
@@ -152,6 +173,7 @@ function AgentLaunchSetupOptionBar({
           }
           divided={false}
           layout="inline"
+          effortAction={effortAction}
           onSet={(option, value) => {
             if (optionWriteInFlight) {
               return

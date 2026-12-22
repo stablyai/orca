@@ -6,18 +6,15 @@ import {
   agentPickerModelMenu,
   agentPickerUsesComposerModelMenu
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+import { textActionArgumentsOwnEffort } from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
 import {
-  TEXT_ACTION_DEFAULT_MODEL,
-  textActionArgumentsOwnEffort
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
-import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
+  textEffortDefaultChoice,
+  withLaunchEffortDefault
+} from './agent-launch-setup-default-effort'
 import { translate } from '@/i18n/i18n'
 import { sayAgentSessionFailureTranslated } from '../native-chat/messages/notices/agent-session-failure-words-text'
 import type { Translate } from '@/i18n/use-translate'
-import type {
-  SessionOptionDescriptor,
-  SessionOptionSelectChoice
-} from '../../../../shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionDescriptor } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type {
   agentPickerEntryOptions,
   agentPickerModels
@@ -69,26 +66,6 @@ function argumentsOwnedRow(
   }
 }
 
-/** Clearing Effort keeps the selected model, so its default is that model's inherited effort.
- *  Why short: it sits in the effort row beside every level; its name still says what it inherits. */
-function textEffortDefaultChoice(
-  kind: {
-    choices: readonly { value: string; label: string }[]
-    defaultValue: string
-  },
-  t: Translate = translate
-): SessionOptionSelectChoice {
-  const effort = kind.choices.find((choice) => choice.value === kind.defaultValue)?.label
-  const short = t('settings.sourceControl.actionModel.effortDefault', 'Default')
-  return {
-    value: TEXT_ACTION_DEFAULT_MODEL,
-    label: effort
-      ? t('agentPicker.sameAsTextDefault', 'Same as default · {{value0}}', { value0: effort })
-      : short,
-    shortLabel: short
-  }
-}
-
 export function agentLaunchSetupOptionRows(
   {
     options,
@@ -110,10 +87,11 @@ export function agentLaunchSetupOptionRows(
       argumentsOwnedRow('effort', options[0]?.label ?? 'Reasoning effort', 'thought_level', t)
     ]
   }
-  const effort = agentPickerModelMenu(entry, draft.surface, {
+  const { descriptors } = agentPickerModelMenu(entry, draft.surface, {
     ...(currentModel ? { model: currentModel } : {}),
     ...argumentsView.choices.options
-  }).descriptors.find((row) => row.id === 'effort')
+  })
+  const effort = descriptors.find((row) => row.id === 'effort')
   const sharedEffort = agentPickerUsesComposerModelMenu(entry, draft.surface) ? effort : undefined
   const rows: SessionOptionDescriptor[] = options
     .filter((option) => !sharedEffort || option.id !== 'effort')
@@ -189,15 +167,18 @@ export function agentLaunchSetupOptionRows(
             argumentsKnown)
       }
     })
-  if (sharedEffort) {
-    rows.push(
-      argumentsView.context.analysis.opaqueKeys.has('effort')
-        ? argumentsOwnedRow('effort', sharedEffort.label, sharedEffort.category, t)
-        : {
-            ...sharedEffort,
-            settable: sharedEffort.settable && !disabled && !defaultsPending
-          }
-    )
+  const program =
+    entry.keptSetup &&
+    draft.surface === 'chat' &&
+    descriptors.find((row) => row.id === 'cyberAccessProgram')
+  for (const row of [sharedEffort, program]) {
+    if (row) {
+      rows.push(
+        argumentsView.context.analysis.opaqueKeys.has(row.id)
+          ? argumentsOwnedRow(row.id, row.label, row.category, t)
+          : { ...row, settable: row.settable && !disabled && !defaultsPending }
+      )
+    }
   }
   return withLaunchEffortDefault(rows, entry, draft, t, effortDefault !== false)
 }

@@ -24467,6 +24467,7 @@
         "cleared": "Arrived before the chat was cleared. It won't go to {{name}}."
       },
       "slashCommandDescriptions": {
+        "daybreak": "Toggle Daybreak Blue for new turns",
         "clearConversation": "Clear the conversation",
         "clearHistory": "Clear conversation history",
         "clearTerminal": "Clear the terminal and start a new chat",
@@ -24641,7 +24642,13 @@
         "valueRequired": "This option requires a value.",
         "toggleValueKnown": "This option has a known value; choose On or Off instead."
       },
+      "daybreak": {
+        "on": "Daybreak Blue is on",
+        "off": "Daybreak Blue is off",
+        "unavailable": "Daybreak Blue is unavailable for this model or account"
+      },
       "composerErrors": {
+        "daybreakUnavailable": "Daybreak Blue is unavailable for this model or account. Check the Codex model picker.",
         "goalObjectiveMissing": "Describe the goal after /goal.",
         "commandUnavailable": "/{{name}} is not available in chat sessions. Use the slash menu to see available commands.",
         "commandTakesNoArguments": "Use /{{name}} without arguments.",
