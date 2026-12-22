@@ -26,7 +26,7 @@ import {
   feedClaudeKeptModeLines
 } from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
-import { DaemonProtocolError } from '../../daemon/protocol/daemon-errors'
+import { relayWriteNeverReachedAgent } from './claude-relay-write-failure'
 
 /** Present on a connection to an agent that kept running while Orca was closed. */
 export type ClaudeKeptAgentRelay = {
@@ -132,16 +132,6 @@ export function claudeChatConnectionOpener(
       appBound ? launch : { ...launch, relayChatKey: chatKey },
       handlers
     )
-}
-
-/** The agent had already ended, or the daemon answered with a refusal; a lost reply proves nothing. */
-function relayWriteNeverReachedAgent(error: Error): boolean {
-  return (
-    ('code' in error && error.code === 'EPIPE') ||
-    !(error instanceof DaemonProtocolError) ||
-    // The daemon refused before writing: the relay is gone or no longer this app's.
-    /^Relay not (found|attached to this client)$/.test(error.message)
-  )
 }
 
 /** Lines the SDK consumes itself and never yields as messages. */
