@@ -17,6 +17,9 @@ const COMBINING_MARK = /\p{M}/u
 const COMBINING_MARKS = /\p{M}/gu
 const WORD = /[\p{L}\p{N}]+/gu
 const WHITESPACE = /\s+/u
+// Scripts written without spaces between words: every position starts a word.
+const UNSPACED_SCRIPT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
 
 function foldCluster(cluster: string): string {
   // Per code point, so no letter's case depends on its neighbours; final sigma folds as sigma.
@@ -80,6 +83,35 @@ export function indexText(text: string): IndexedText {
   return { ...folded, wordStarts }
 }
 
+function codePointBefore(text: string, at: number): string {
+  const unit = text.charCodeAt(at - 1)
+  const paired =
+    at >= 2 &&
+    unit >= 0xdc00 &&
+    unit <= 0xdfff &&
+    text.charCodeAt(at - 2) >= 0xd800 &&
+    text.charCodeAt(at - 2) <= 0xdbff
+  return text.slice(paired ? at - 2 : at - 1, at)
+}
+
+function findTokenStart(text: IndexedText, token: string): number {
+  const first = String.fromCodePoint(token.codePointAt(0)!)
+  if (UNSPACED_SCRIPT.test(first)) {
+    return text.folded.indexOf(token)
+  }
+  const wordStart = text.wordStarts.find((start) => text.folded.startsWith(token, start))
+  for (
+    let at = text.folded.indexOf(token);
+    at !== -1 && (wordStart === undefined || at < wordStart);
+    at = text.folded.indexOf(token, at + 1)
+  ) {
+    if (at > 0 && UNSPACED_SCRIPT.test(codePointBefore(text.folded, at))) {
+      return at
+    }
+  }
+  return wordStart ?? -1
+}
+
 export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearchRange[] | null {
   const at = text.folded.indexOf(query.phrase)
   if (at !== -1) {
@@ -91,8 +123,8 @@ export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearc
   // Every word of the query starts a word of the text, in any order: "rev eng" finds "Eng - Reviewer".
   const ranges: BotSearchRange[] = []
   for (const token of query.tokens) {
-    const start = text.wordStarts.find((wordStart) => text.folded.startsWith(token, wordStart))
-    if (start === undefined) {
+    const start = findTokenStart(text, token)
+    if (start === -1) {
       return null
     }
     ranges.push(sourceRange(text, start, start + token.length))
