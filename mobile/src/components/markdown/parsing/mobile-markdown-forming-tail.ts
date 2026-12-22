@@ -14,8 +14,13 @@ export function withoutFormingTail(
   tokens: readonly Token[],
   offset: number
 ): string[] {
+  // markdown-it reads a lone CR as a line break and split('\n') doesn't, so its maps would be off.
+  if (lines.some((line) => /\r(?!$)/.test(line))) {
+    return lines
+  }
+  // A line holding only quote markers is the quote's blank line, not where its content ends.
   let end = lines.length
-  while (end > 0 && lines[end - 1]!.trim() === '') {
+  while (end > 0 && lines[end - 1]!.replace(/^\s*(?:>\s?)*/, '').trim() === '') {
     end -= 1
   }
   const lastLine = offset + end - 1
@@ -32,7 +37,10 @@ export function withoutFormingTail(
   if (!holder || end === 0) {
     return lines
   }
-  const content = tokens[index + 1]?.type === 'inline' ? tokens[index + 1]!.content : ''
+  const inline = tokens[index + 1]?.type === 'inline' ? tokens[index + 1] : undefined
+  const content = inline?.content ?? ''
+  // Finished inline code is words, even when its text is only `*`.
+  const hasCode = inline?.children?.some((child) => child.type === 'code_inline') === true
   if (holder.type === 'paragraph_open') {
     // A paragraph's content has one line per source line, so its trailing rows map back.
     const rows = content.split('\n')
@@ -44,10 +52,13 @@ export function withoutFormingTail(
       return lines.slice(0, end - pipes)
     }
   }
+  // A wordless paragraph is a forming item only inside a list; on its own, `[x]` is text.
+  const itemParagraph =
+    holder.type === 'paragraph_open' && tokens[index - 1]?.type === 'list_item_open'
   const wordless =
     holder.type === 'list_item_open' ||
-    ((holder.type === 'paragraph_open' ||
-      (holder.type === 'heading_open' && holder.markup.startsWith('#'))) &&
+    ((itemParagraph || (holder.type === 'heading_open' && holder.markup.startsWith('#'))) &&
+      !hasCode &&
       NO_WORDS.test(content))
   return wordless ? lines.slice(0, end - 1) : lines
 }

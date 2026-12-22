@@ -45,6 +45,12 @@ describe('forming tail while a reply grows', () => {
     expect(drawn('- ##', true).types).not.toContain('heading')
   })
 
+  it('reads past a bare quote marker and keeps real text', () => {
+    expect(drawn('> | A | B |\n>', true).text).not.toContain('|')
+    expect(drawn('Done:\n\n[x]', true).text).toContain('[x]')
+    expect(drawn('- `*`', true).text).toContain('*')
+  })
+
   it('keeps code lines and finished breaks at any depth', () => {
     expect(drawn('- item\n\n  ```\n  ##', true).text).toContain('##')
     expect(drawn('Done.\n\n***', true).types).toContain('thematicBreak')
