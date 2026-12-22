@@ -26,6 +26,7 @@ import {
   endedSignInFlowKey as endedFlowKey,
   NO_SIGN_IN_NOTES as NO_NOTES,
   reconcileSignInNotes,
+  signInTarget,
   startRejectionNotesPatch,
   type SignInHostStatus as HostStatus,
   type SignInNotes as Notes
@@ -46,6 +47,7 @@ export type AntigravityChatSignInView = {
   /** The browser could not open the link this client asked for. */
   openFailed: boolean
   retryIntent: AntigravityChatSignInIntent
+  targetAccountId?: string | null
 }
 
 type Local = {
@@ -165,13 +167,14 @@ onRuntimeEnvironmentsRetired((ids) => {
 export async function startAntigravityChatSignIn(
   owner: RuntimeClientTarget,
   intent: AntigravityChatSignInIntent,
-  { openBrowser = true }: { openBrowser?: boolean } = {}
+  { openBrowser = true, accountId }: { openBrowser?: boolean; accountId?: string } = {}
 ): Promise<void> {
   const local = localFor(owner)
   const ticket = ++local.starts
   const baseline = stateFor(owner)
   const attempt = {
     intent,
+    accountId: accountId ?? null,
     hadBaseline: baseline !== null,
     previousFlow: baseline?.flow?.flowId,
     previousRuntime: baseline?.runtimeId,
@@ -180,12 +183,14 @@ export async function startAntigravityChatSignIn(
   const dismissedFlow = baseline?.flow?.verificationRequired
     ? (local.notes.dismissedFlow ?? null)
     : (endedFlowKey(baseline?.flow) ?? local.notes.dismissedFlow ?? null)
-  note(local, { ...NO_NOTES, dismissedFlow, attempt })
+  const target = signInTarget.preserve(local.notes, baseline)
+  note(local, { ...NO_NOTES, dismissedFlow, target, attempt })
   try {
+    const startParams = accountId ? { intent, accountId } : { intent }
     const { result, _meta } = await callAntigravityChatSignIn<AntigravityChatSignInStartResult>(
       owner,
       'Start',
-      { intent }
+      startParams
     )
     if (ticket === local.starts) {
       const current = observed(owner)
@@ -194,11 +199,12 @@ export async function startAntigravityChatSignIn(
         current.runtimeId !== attempt.previousRuntime &&
         current.runtimeId !== _meta.runtimeId
       ) {
-        note(local, { attempt: null })
+        note(local, { attempt: null, target: null })
         return
       }
       local.opens = openBrowser && local.observers > 0 ? result.flowId : null
       note(local, {
+        target: signInTarget.accept(local.notes.target, accountId, result.flowId, _meta.runtimeId),
         attempt: {
           ...attempt,
           previousRuntime: attempt.previousRuntime ?? current?.runtimeId,
@@ -209,11 +215,12 @@ export async function startAntigravityChatSignIn(
       openStartedLinks()
     }
   } catch (cause) {
-    if (ticket === local.starts) {
-      const patch = startRejectionNotesPatch(local.notes, observed(owner), intent, message(cause))
-      if (patch) {
-        note(local, patch)
-      }
+    const patch =
+      ticket === local.starts
+        ? startRejectionNotesPatch(local.notes, observed(owner), intent, message(cause), accountId)
+        : null
+    if (patch) {
+      note(local, patch)
     }
   }
 }
@@ -221,15 +228,9 @@ export async function startAntigravityChatSignIn(
 /** Drops a start error, and an ended flow's failure, that described agy's previous login. */
 export function clearAntigravityChatSignInError(owner: RuntimeClientTarget): void {
   const local = localFor(owner)
-  const dismissedFlow = endedFlowKey(stateFor(owner)?.flow) ?? local.notes.dismissedFlow ?? null
-  if (local.notes.error !== null || dismissedFlow !== (local.notes.dismissedFlow ?? null)) {
-    note(local, {
-      error: null,
-      errorSource: null,
-      errorFlow: null,
-      failedIntent: null,
-      dismissedFlow
-    })
+  const patch = signInTarget.clear(local.notes, stateFor(owner))
+  if (patch) {
+    note(local, patch)
   }
 }
 
@@ -309,7 +310,8 @@ export function readAntigravityChatSignIn(owner: RuntimeClientTarget): Antigravi
     openFailed: notes.openFailed,
     retryIntent: notes.attempt?.receipt
       ? (notes.attempt.receipt.flow?.intent ?? 'signIn')
-      : (notes.attempt?.intent ?? notes.failedIntent ?? visibleFlow?.intent ?? 'signIn')
+      : (notes.attempt?.intent ?? notes.failedIntent ?? visibleFlow?.intent ?? 'signIn'),
+    targetAccountId: signInTarget.visible(notes, known, visibleFlow)
   }
   views.set(hostKey(owner), { snapshot, notes, view })
   return view
@@ -326,7 +328,7 @@ export function subscribeAntigravityChatSignIns(listener: () => void): () => voi
 
 export function readAntigravityChatSignInSnapshot(
   owner: RuntimeClientTarget
-): RevisionedHostSnapshot<AntigravityChatSignInStatus> {
+): RevisionedHostSnapshot<HostStatus> {
   return signIns.read(owner)
 }
 

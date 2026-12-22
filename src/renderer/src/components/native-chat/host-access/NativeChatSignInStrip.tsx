@@ -2,6 +2,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AntigravityChatSignInView } from '@/runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
+import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import { useAntigravityChatAuthDetection } from '@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection'
 import {
   antigravityChatSignInPrompt,
@@ -77,6 +78,8 @@ function failedLine(view: AntigravityChatSignInView, t: Translate): string {
 /** The install strip's sibling once agy is installed. One main control per state: Sign in with
  *  Google (what else Orca found waits in its menu), or, while this client signs in, the box for
  *  the code Google shows. A refused code returns here with its reason, ready to sign in again. */
+const HOST = { runtime: 'host' } as const
+
 export function NativeChatSignInStrip(props: {
   state: NativeChatSignInStripState
   agentLabel: string
@@ -84,8 +87,17 @@ export function NativeChatSignInStrip(props: {
   const t = useTranslate()
   const auth = useNativeChatAntigravityAuth()
   const { prompt, view, agent, host } = props.state
-  const signIn = useAntigravityChatSignInControls({ owner: host, disabled: false })
   const failed = prompt === 'failed'
+  const fl = view.flow
+  const ver = failed && fl?.phase === 'failed' && Boolean(fl.verificationRequired)
+  const ambiguous = ver && !view.targetAccountId && fl.intent !== 'changeAccount'
+  const list = useAgyAccountList(host, HOST, { follow: ambiguous, modeOnly: true })
+  const prof = !ambiguous || !list.fresh || !list.state || list.state.profileAccounts === true
+  const signIn = useAntigravityChatSignInControls({
+    owner: host,
+    disabled: false,
+    profileMode: prof
+  })
   const verification = failed ? signIn.verification : null
   const alternatives = antigravityChatAuthAlternatives(auth?.detection ?? null)
   const title = (
@@ -101,7 +113,7 @@ export function NativeChatSignInStrip(props: {
       verification={verification}
       retryDisabled={signIn.signInDisabled}
       retryError={signIn.requestError}
-      onRetry={signIn.start}
+      onRetry={signIn.canRetryVerification ? signIn.start : undefined}
       extraAction={
         auth ? (
           <NativeChatAntigravityOtherWaysMenu

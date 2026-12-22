@@ -462,3 +462,43 @@ it('handles cold-start Start rejections across owned running flows and historica
   expect(readAntigravityChatSignIn(cold.host).error).toBe('socket closed on second start')
   cold.release()
 })
+
+it('forwards accountId on targeted reauth, preserves active target on competing rejection, and retires on replacement', async () => {
+  const { host, emit, release } = observeHost('reauth-target-host')
+  emit(1, null, 'signedOut')
+  const oldMsg = 'Update agy to 1.5.16+ to sign in (found 1.5.14).'
+  callMock.mockRejectedValueOnce(new Error(oldMsg))
+  await startAntigravityChatSignIn(host, 'signIn', { accountId: 'acc-1' })
+  expect(callMock).toHaveBeenLastCalledWith(host, 'Start', { intent: 'signIn', accountId: 'acc-1' })
+  expect(readAntigravityChatSignIn(host)).toMatchObject({ error: oldMsg, targetAccountId: 'acc-1' })
+  const startOk = (flowId: string, revision: number) => {
+    const status = {
+      revision,
+      auth: 'signedOut',
+      flow: { flowId, phase: 'starting', intent: 'signIn' }
+    }
+    return { result: { flowId, status }, _meta: { runtimeId: 'rt-reauth-target-host' } }
+  }
+  const fail = (flowId: string | null, error: string) =>
+    ({ flowId, phase: 'failed', error, intent: 'signIn' }) as const
+  callMock.mockResolvedValueOnce(startOk('flow-a', 2))
+  await startAntigravityChatSignIn(host, 'signIn', { openBrowser: false, accountId: 'acc-a' })
+  emit(3, { flowId: 'flow-a', phase: 'waiting', url: URL, intent: 'signIn' }, 'signedOut')
+  callMock.mockRejectedValueOnce(new Error('Another Antigravity sign-in is in progress.'))
+  await startAntigravityChatSignIn(host, 'signIn', { accountId: 'acc-b' })
+  expect(readAntigravityChatSignIn(host).targetAccountId).toBe('acc-a')
+  emit(4, fail('flow-a', 'oauth denied'), 'signedOut')
+  const f = readAntigravityChatSignIn(host)
+  expect([f.error, f.flow?.flowId, f.targetAccountId]).toEqual([null, 'flow-a', 'acc-a'])
+  emit(5, { flowId: null, phase: 'starting', intent: 'signIn' }, 'signedOut')
+  expect(readAntigravityChatSignIn(host).targetAccountId).toBeNull()
+  emit(6, fail(null, 'other error'), 'signedOut')
+  expect(readAntigravityChatSignIn(host).targetAccountId).toBeNull()
+  callMock.mockResolvedValueOnce(startOk('flow-b', 7))
+  await startAntigravityChatSignIn(host, 'signIn', { accountId: 'acc-b' })
+  expect(readAntigravityChatSignIn(host).targetAccountId).toBe('acc-b')
+  const r = { runtimeId: 'rt-restarted', revision: 8, auth: 'signedOut' as const }
+  streamHandlers.get('reauth-target-host')?.onEvent({ ...r, flow: fail('flow-b', 'r') })
+  expect(readAntigravityChatSignIn(host).targetAccountId).toBeNull()
+  release()
+})

@@ -1,4 +1,5 @@
 import { LogIn } from 'lucide-react'
+import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import type { Translate } from '@/i18n/use-translate'
 import type { AntigravityAccountSummary } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
@@ -27,6 +28,8 @@ export function AntigravitySavedAccountCard({
   account,
   orderHandle,
   active,
+  needsReauth = false,
+  profileMode = false,
   drifted,
   selecting,
   limits,
@@ -50,6 +53,8 @@ export function AntigravitySavedAccountCard({
   account: AntigravityAccountSummary
   orderHandle?: React.ReactNode
   active: boolean
+  needsReauth?: boolean
+  profileMode?: boolean
   drifted: boolean
   selecting: boolean
   limits?: ProviderRateLimits
@@ -64,7 +69,7 @@ export function AntigravitySavedAccountCard({
   note: string | null
   busy: boolean
   rename?: AntigravityAccountRename
-  signInAgain?: { disabled: boolean; onClick: () => void }
+  signInAgain?: { disabled: boolean; pending?: boolean; onClick: () => void }
   savedAccountFallback: string
   t: Translate
   onSelect: () => void
@@ -79,24 +84,28 @@ export function AntigravitySavedAccountCard({
     title,
     namedEmail
   ])
+  const rowLimits = needsReauth ? undefined : limits
   const lastRead =
-    !active && !note && limits?.updatedAt
+    !active && !needsReauth && !note && rowLimits?.updatedAt
       ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
-          time: formatTimeAgo(limits.updatedAt, t)
+          time: formatTimeAgo(rowLimits.updatedAt, t)
         })
       : null
-  const subtitle = joinAccountDetails([namedEmail, note ?? lastRead])
-  const canRemove = !expired && !active
+  const subtitle =
+    needsReauth && cardError ? namedEmail : joinAccountDetails([namedEmail, note ?? lastRead])
+  const canRemove = profileMode ? true : !expired && !active
   const isEditing = rename?.editingId === account.id
   const renaming = rename?.pendingIds.has(account.id) === true
   const signInAgainLabel = t('accounts.antigravity.signInAgain', 'Sign in again')
-  const menuSignInAgain = !expired && signInAgain
+  const reauth = needsReauth || expired
+  const menuSignInAgain = !reauth && signInAgain
   const current = active && !drifted && !adc && !expired
+  const canReapply = current && !needsReauth
   const moreMenu =
-    current || rename || menuSignInAgain || onTogglePause || canRemove ? (
+    canReapply || rename || menuSignInAgain || onTogglePause || canRemove ? (
       <AccountRowMoreMenu
         accountLabel={label}
-        reapply={current ? { disabled: busy || isEditing, onSelect } : undefined}
+        reapply={canReapply ? { disabled: busy || isEditing, onSelect } : undefined}
         t={t}
         rename={
           rename
@@ -108,6 +117,7 @@ export function AntigravitySavedAccountCard({
             ? {
                 label: signInAgainLabel,
                 disabled: busy || signInAgain.disabled,
+                pending: signInAgain.pending,
                 onSignInAgain: signInAgain.onClick
               }
             : undefined
@@ -128,7 +138,7 @@ export function AntigravitySavedAccountCard({
     <AccountCard
       accountId={account.id}
       orderHandle={orderHandle}
-      stackActions={expired}
+      stackActions={reauth}
       title={
         isEditing && rename ? (
           <AccountNameInlineEdit
@@ -145,15 +155,15 @@ export function AntigravitySavedAccountCard({
       active={current}
       label={label}
       usage={
-        limits ? (
+        rowLimits ? (
           <AccountCardUsage
             provider="antigravity"
-            reading={limits}
+            reading={rowLimits}
             isRefreshing={false}
             paused={paused}
             t={t}
           />
-        ) : !active && unreadStatus != null ? (
+        ) : !active && !needsReauth && unreadStatus != null ? (
           paused ? (
             <span className="opacity-60">
               <AntigravityUnreadUsage status={unreadStatus} />
@@ -163,7 +173,13 @@ export function AntigravitySavedAccountCard({
           )
         ) : undefined
       }
-      info={limits && <AccountUsageDetails limits={limits} />}
+      info={
+        needsReauth ? (
+          <div>{t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')}</div>
+        ) : (
+          rowLimits && <AccountUsageDetails limits={rowLimits} />
+        )
+      }
       paused={paused}
       editing={isEditing}
       renaming={renaming}
@@ -180,24 +196,25 @@ export function AntigravitySavedAccountCard({
           </span>
         ) : undefined
       }
-      onSelect={expired && signInAgain ? undefined : onSelect}
+      onSelect={needsReauth || (expired && signInAgain) ? undefined : onSelect}
       selecting={selecting}
       selectDisabled={busy}
       actions={
-        (expired && signInAgain) || moreMenu ? (
+        (reauth && signInAgain) || moreMenu ? (
           <>
-            {expired && signInAgain ? (
+            {reauth && signInAgain ? (
               <Button
                 type="button"
-                size="xs"
+                size={needsReauth ? 'toolbar' : 'xs'}
                 variant="outline"
+                aria-label={profileMode ? `${signInAgainLabel} · ${label}` : undefined}
                 disabled={busy || signInAgain.disabled}
                 onClick={(event) => {
                   event.stopPropagation()
                   signInAgain.onClick()
                 }}
               >
-                <LogIn />
+                {signInAgain.pending ? <LoadingSpinner className="size-3.5" /> : <LogIn />}
                 {signInAgainLabel}
               </Button>
             ) : null}

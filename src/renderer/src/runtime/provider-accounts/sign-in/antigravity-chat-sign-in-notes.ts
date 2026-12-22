@@ -8,6 +8,7 @@ export type SignInHostStatus = AntigravityChatSignInStatus & { runtimeId?: strin
 
 export type SignInAttempt = {
   intent: AntigravityChatSignInIntent
+  accountId?: string | null
   hadBaseline: boolean
   previousFlow: string | null | undefined
   previousRuntime: string | undefined
@@ -16,6 +17,8 @@ export type SignInAttempt = {
   receipt?: SignInHostStatus
 }
 
+export type SignInTarget = { accountId: string; flowId: string | null; runtimeId?: string }
+
 export type SignInNotes = {
   error: string | null
   errorSource?: 'start' | 'cancel' | null
@@ -23,6 +26,7 @@ export type SignInNotes = {
   errorFlow?: string | null
   /** The intent of a rejected Start, preserved for retry until a new attempt or host flow replaces it. */
   failedIntent?: AntigravityChatSignInIntent | null
+  target?: SignInTarget | null
   openFailed: boolean
   /** An ended flow that described agy's previous login, hidden until another flow replaces it. */
   dismissedFlow?: string | null
@@ -34,6 +38,7 @@ export const NO_SIGN_IN_NOTES: SignInNotes = {
   errorSource: null,
   errorFlow: null,
   failedIntent: null,
+  target: null,
   openFailed: false,
   attempt: null,
   dismissedFlow: null
@@ -41,6 +46,38 @@ export const NO_SIGN_IN_NOTES: SignInNotes = {
 
 const isSignInFlowRunning = (flow: AntigravityChatSignInState | null | undefined): boolean =>
   flow?.phase === 'starting' || flow?.phase === 'waiting' || flow?.phase === 'verifying'
+
+type Tgt = SignInTarget | null | undefined
+const sameRt = (a?: string, b?: string) => !a || !b || a === b
+const matches = (t: Tgt, s: SignInHostStatus | null) =>
+  Boolean(t?.flowId != null && s?.flow?.flowId === t.flowId && sameRt(t.runtimeId, s.runtimeId))
+const awaiting = (t: SignInTarget, a: SignInAttempt | null) =>
+  t.flowId !== null && a?.accepted?.flowId === t.flowId && sameRt(t.runtimeId, a.accepted.runtimeId)
+
+export const signInTarget = {
+  preserve: (n: SignInNotes, s: SignInHostStatus | null) =>
+    n.target && isSignInFlowRunning(s?.flow) && matches(n.target, s) ? n.target : null,
+  accept: (p: Tgt, id: string | undefined, flowId: string, rt: string) => {
+    const next = id ? { accountId: id, flowId, runtimeId: rt } : null
+    return p?.flowId === flowId && sameRt(p.runtimeId, rt) ? p : next
+  },
+  clear: (n: SignInNotes, cur: SignInHostStatus | null): Partial<SignInNotes> | null => {
+    const dismissedFlow = endedSignInFlowKey(cur?.flow) ?? n.dismissedFlow ?? null
+    if (n.error === null && dismissedFlow === (n.dismissedFlow ?? null)) {
+      return null
+    }
+    const { attempt, openFailed } = n
+    const target = signInTarget.preserve(n, cur)
+    return { ...NO_SIGN_IN_NOTES, attempt, openFailed, target, dismissedFlow }
+  },
+  visible: (n: SignInNotes, k: SignInHostStatus | null, s: AntigravityChatSignInState | null) => {
+    const t = n.target
+    const err = n.error !== null && n.errorSource === 'start'
+    const ok =
+      t?.flowId === null ? err : Boolean(t && (awaiting(t, n.attempt) || (s && matches(t, k))))
+    return t ? (ok ? t.accountId : null) : (n.attempt?.accountId ?? null)
+  }
+}
 
 export const startErrorFlowKey = (flow: AntigravityChatSignInState | null | undefined): string => {
   if (!flow) {
@@ -69,7 +106,8 @@ export function startRejectionNotesPatch(
   notes: SignInNotes,
   currentObserved: SignInHostStatus | null,
   intent: AntigravityChatSignInIntent,
-  error: string
+  error: string,
+  accountId?: string | null
 ): Partial<SignInNotes> | null {
   const superseded = notes.attempt === null
   const currentFlow = currentObserved?.flow ?? null
@@ -80,15 +118,24 @@ export function startRejectionNotesPatch(
   ) {
     return null
   }
+  const errorFlow = currentObserved ? startErrorFlowKey(currentFlow) : undefined
+  const owned = signInTarget.preserve(notes, currentObserved)
+  if (owned) {
+    return { attempt: null, target: owned, error, errorSource: 'start', errorFlow }
+  }
   return {
     attempt: null,
     failedIntent:
       superseded || preservesVisibleChangeAccount(intent, currentFlow, notes.dismissedFlow)
         ? null
         : intent,
+    target:
+      superseded || !accountId
+        ? null
+        : { accountId, flowId: null, runtimeId: currentObserved?.runtimeId },
     error,
     errorSource: 'start',
-    errorFlow: currentObserved ? startErrorFlowKey(currentFlow) : undefined
+    errorFlow
   }
 }
 
@@ -139,6 +186,7 @@ export function reconcileSignInNotes(
     return changed ? { ...notes, ...next } : notes
   }
   const nextFlowId = effectiveState.flow?.flowId ?? null
+  let errorSource = notes.errorSource
   if (notes.errorSource === 'cancel') {
     if (
       notes.error !== null &&
@@ -148,6 +196,7 @@ export function reconcileSignInNotes(
       next.errorSource = null
       next.errorFlow = null
       next.failedIntent = null
+      errorSource = null
       changed = true
     }
   } else if (notes.errorSource === 'start' && notes.errorFlow === undefined) {
@@ -158,6 +207,7 @@ export function reconcileSignInNotes(
       next.errorSource = null
       next.errorFlow = null
       next.failedIntent = null
+      errorSource = null
       changed = true
     } else {
       next.errorFlow = startErrorFlowKey(effectiveState.flow)
@@ -175,6 +225,7 @@ export function reconcileSignInNotes(
         next.error = null
         next.errorSource = null
         next.errorFlow = null
+        errorSource = null
         changed = true
       }
       if (notes.failedIntent) {
@@ -182,6 +233,13 @@ export function reconcileSignInNotes(
         changed = true
       }
     }
+  }
+  const t = notes.target
+  const live = !attemptCleared && Boolean(t && awaiting(t, attempt))
+  const curOk = matches(t, effectiveState) && effectiveState.flow?.phase !== 'signedIn'
+  if (t && !(t.flowId === null ? errorSource === 'start' : live || curOk)) {
+    next.target = null
+    changed = true
   }
   return changed ? { ...notes, ...next } : notes
 }

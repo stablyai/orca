@@ -13,6 +13,7 @@ export function AccountSwitchRowItem({
   paused = false,
   children,
   action,
+  leading,
   className,
   onFocus,
   onBlur,
@@ -27,10 +28,12 @@ export function AccountSwitchRowItem({
   children?: React.ReactNode
   /** Rendered beside the item, not inside it, so its own menu item stays separately focusable. */
   action?: React.ReactNode
+  /** Optional group heading rendered immediately above this row. */
+  leading?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const [keyboardFocused, setKeyboardFocused] = useState(false)
-  return (
+  const row = (
     // Why the wrapper owns the fill: the row and its action are two menu items that must hover as one.
     <div
       data-current={active ? 'true' : undefined}
@@ -90,5 +93,13 @@ export function AccountSwitchRowItem({
       </DropdownMenuItem>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>
+  )
+  return leading ? (
+    <>
+      {leading}
+      {row}
+    </>
+  ) : (
+    row
   )
 }

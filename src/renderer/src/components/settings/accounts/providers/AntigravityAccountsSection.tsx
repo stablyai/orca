@@ -43,7 +43,13 @@ import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-accou
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
-import { agyAccountSearchText, agyAccountView, agyCurrentLabel } from './antigravity-account-view'
+import {
+  agyAccountSearchText,
+  agyAccountView,
+  agyCurrentLabel,
+  agyHeaderLimits,
+  antigravitySectionDescription
+} from './antigravity-account-view'
 import {
   AntigravityAgyAccountRows,
   type AntigravityAccountAction,
@@ -94,6 +100,7 @@ export function AntigravityAccountsSection({
   const {
     state,
     error: listError,
+    fresh: listFresh,
     shown,
     refresh,
     apply,
@@ -132,10 +139,12 @@ export function AntigravityAccountsSection({
     : hostSays
       ? (state?.agyInstalled ?? null)
       : (agents.detectedIds?.includes('antigravity') ?? null)
+  const retryGuard = !listFresh || state?.profileAccounts === true
   const signIn = useAntigravityChatSignInControls({
     owner,
     label,
     disabled: !chatsHere || agyInstalled !== true,
+    profileMode: retryGuard,
     onStart: () => setActionError(null)
   })
   const directory = useContext(ProviderDirectory)
@@ -167,10 +176,11 @@ export function AntigravityAccountsSection({
   /** `keepShown`: a background re-read, which leaves an error on screen. */
   async function perform(
     action: AntigravityAccountAction | 'Reorder',
-    argument: string | readonly string[] | undefined,
+    argument: string | null | readonly string[] | undefined,
     keepShown: boolean
   ) {
     const accountId = typeof argument === 'string' ? argument : undefined
+    const selectId = typeof argument === 'string' || argument === null ? argument : undefined
     if (!keepShown) {
       setActionError(null)
     }
@@ -182,13 +192,13 @@ export function AntigravityAccountsSection({
             return
           }
           const startedAt = captureSequence()
-          if (action === 'Select' && accountId) {
-            setSelectingId(accountId)
+          if (action === 'Select' && selectId !== undefined) {
+            setSelectingId(selectId ?? 'system')
             const previous = state
             const next = await selectAntigravityAccount(
               owner,
               target,
-              accountId,
+              selectId,
               readAntigravityRunningSessionsPolicy()
             )
             apply(next, startedAt)
@@ -198,10 +208,10 @@ export function AntigravityAccountsSection({
                 target,
                 previous,
                 next,
-                accountId
+                accountId: selectId
               }) !== 'handled'
             ) {
-              announceAntigravityAccountSwitch(next, accountId, target.runtime === 'host')
+              announceAntigravityAccountSwitch(next, selectId, target.runtime === 'host')
             }
             return
           }
@@ -210,7 +220,7 @@ export function AntigravityAccountsSection({
               ? await reorderAntigravityAccounts(
                   owner,
                   target,
-                  typeof argument === 'object' ? argument : []
+                  Array.isArray(argument) ? argument : []
                 )
               : await callAntigravityAccounts(owner, target, action, accountId)
           apply(next, startedAt)
@@ -218,16 +228,13 @@ export function AntigravityAccountsSection({
           if (action === 'Select') {
             announceAntigravityAccountSwitchFailure(cause)
           }
-          if (
-            action === 'Select' ||
-            action === 'Remove' ||
-            action === 'AddCurrent' ||
-            action === 'Reorder'
-          ) {
+          if (action !== 'List' && action !== 'ReadCurrent') {
             await refresh({ fresh: true, quiet: true })
           }
-          // A background re-read fails quietly, and a failed switch says why in its toast.
-          if (mounted.current && !keepShown && action !== 'Select') {
+          // A background re-read fails quietly; failed profile switches also show inline on the row.
+          const rowSelect =
+            action === 'Select' && state?.profileAccounts === true && typeof selectId === 'string'
+          if (mounted.current && !keepShown && (action !== 'Select' || rowSelect)) {
             setActionError({
               message:
                 cause instanceof Error
@@ -248,29 +255,21 @@ export function AntigravityAccountsSection({
 
   const finishingSignIn = useSignInRefresh(signIn, chats && shown, reread)
   useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', () => void reread())
-  const description = windowsHost
-    ? t(
-        'accounts.antigravity.descriptionWindows',
-        'Chats and agy share Google accounts. Switching changes the host’s default agy login. Chats can also use a Gemini API key or gcloud.'
-      )
-    : chats
-      ? t(
-          'accounts.antigravity.description',
-          'Chats and agy share Google accounts. Chats can also use a Gemini API key or gcloud.'
-        )
-      : t(
-          'accounts.antigravity.terminalDescription',
-          "Uses agy's own saved accounts. Switching applies to new agy sessions."
-        )
+  const profileMode = state?.profileAccounts === true
+  const readOnly = state?.readOnlySystemDefault === true
+  const isolatedMode = profileMode || readOnly
+  const description = antigravitySectionDescription(t, windowsHost, chats, profileMode, readOnly)
 
   const view = agyAccountView(state, limits, accountUsage, inactiveReads)
   const login = state?.currentAccount
-  const unsaved = login && !login.unread && !state?.activeAccountId
+  const unsaved = !isolatedMode && login && !login.unread && !state?.activeAccountId
   const fallback = t('accounts.antigravity.saved', 'Saved Google account')
+  const systemLabel = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
   const showSetup = !query || match('agy')
-  const showCurrent = showSetup || Boolean(unsaved && match(login.email, login.subject))
+  const showSystem =
+    showSetup || Boolean(isolatedMode && match(systemLabel, view.systemDefaultEmail))
+  const showCurrent = showSystem || Boolean(unsaved && match(login.email, login.subject))
   const expired = !view.launchesUse && view.currentExpiredAt !== undefined
-  const launch = view.launchAccount
   const current = agyCurrentLabel(state, view, Boolean(listError), t)
   const count = state?.accounts.length
   const reorder =
@@ -306,7 +305,7 @@ export function AntigravityAccountsSection({
           otherMethods={chatsHere ? chatAuth.otherMethods : []}
           onSignIn={() => {
             directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
-            signIn.startForAccount(Boolean(state?.currentAccount))
+            signIn.startForAccount(profileMode || Boolean(state?.currentAccount))
           }}
           onPick={(method) => {
             directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
@@ -314,11 +313,13 @@ export function AntigravityAccountsSection({
           }}
         />
       }
-      signIn={google && <AntigravityAccountSignIn signIn={signIn} busy={busy} />}
+      signIn={
+        google && <AntigravityAccountSignIn signIn={signIn} busy={busy} profileMode={retryGuard} />
+      }
       finishingSignIn={finishingSignIn}
       current={current}
       configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
-      limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}
+      limits={agyHeaderLimits(state, view, expired)}
       matches={showCurrent}
       matchedCount={
         query
@@ -366,7 +367,9 @@ export function AntigravityAccountsSection({
       <AntigravityAgyAccountRows
         state={state}
         view={view}
+        runtimeLabel={label}
         showCurrent={showCurrent}
+        showSystem={showSystem}
         selectingId={selectingId}
         showSetup={showSetup}
         error={error}

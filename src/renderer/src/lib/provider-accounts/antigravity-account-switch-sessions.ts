@@ -234,7 +234,9 @@ function savedAccountLabel(
 ): string {
   const account = state?.accounts.find((entry) => entry.id === accountId)
   return accountId === null
-    ? antigravityAccountLabel(null, {})
+    ? state?.profileAccounts
+      ? translate('auto.components.status.bar.StatusBar.c676918adc', 'System default')
+      : antigravityAccountLabel(null, {})
     : account
       ? getOptionalEmailAccountInlineLabel(
           account,
@@ -250,7 +252,7 @@ export function handleRunningAntigravityTerminalsAfterSelect(args: {
   target: AntigravityAccountTarget
   previous: AntigravityAccountState | null
   next: AntigravityAccountSelectResult
-  accountId: string
+  accountId: string | null
 }): 'show-confirmation' | 'handled' {
   const { owner, target, next, accountId } = args
   if (next.runningTerminals) {
@@ -263,7 +265,8 @@ export function handleRunningAntigravityTerminalsAfterSelect(args: {
       previous: savedAccountLabel(args.previous, args.previous?.selectedAccountId ?? null),
       next: savedAccountLabel(next, accountId)
     },
-    () => answerHostAsk(owner, accountId, target),
+    () =>
+      accountId === null ? Promise.resolve(undefined) : answerHostAsk(owner, accountId, target),
     replaceHostAsk(owner)
   )
 }

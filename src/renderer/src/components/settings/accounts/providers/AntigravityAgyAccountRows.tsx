@@ -6,10 +6,11 @@ import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/ag
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '../../../ui/button'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
-import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-card'
+import { AccountCard, AccountCardPlaceholder } from '../account-card'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
 import { AntigravityAgySignedInCard } from './AntigravityAgySignedInCard'
+import { AntigravityAdcCard, AntigravitySystemDefaultCard } from './AntigravitySystemDefaultCard'
 import {
   AntigravitySavedAccountCard,
   type AntigravityAccountRename
@@ -25,8 +26,10 @@ export type AntigravityAccountError = { message: string; accountId: string | nul
 export function AntigravityAgyAccountRows({
   state,
   view = agyAccountView(state),
+  runtimeLabel,
   showSetup = true,
   showCurrent = true,
+  showSystem = showCurrent,
   selectingId,
   error,
   busy,
@@ -40,13 +43,15 @@ export function AntigravityAgyAccountRows({
 }: {
   state: AntigravityAccountState | null
   view?: ReturnType<typeof agyAccountView>
+  runtimeLabel?: string
   showSetup?: boolean
   showCurrent?: boolean
+  showSystem?: boolean
   selectingId?: string | null
   error: AntigravityAccountError | null
   busy: boolean
   windowsHost: boolean
-  run: (action: AntigravityAccountAction, accountId?: string) => void
+  run: (action: AntigravityAccountAction, accountId?: string | null) => void
   reorder?: (accountIds: string[]) => void
   rename?: AntigravityAccountRename
   pause?: AccountsPanePaused
@@ -57,9 +62,11 @@ export function AntigravityAgyAccountRows({
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const signingIn = signIn?.ownFlow || signIn?.pending
+  const profileMode = state?.profileAccounts === true
+  const isolatedMode = profileMode || state?.readOnlySystemDefault === true
+  const signingIn = Boolean(signIn?.ownFlow || signIn?.pending)
   // Until Orca reads agy's login it can't tell which account holds it, so nothing changed yet.
-  const unread = state?.currentAccount?.unread === true
+  const unread = !isolatedMode && state?.currentAccount?.unread === true
   const { currentExpiredAt, launchesUse, readings } = view
   // agy started with AGY_ADC_AUTH signs in with gcloud; the Google logins below wait unused.
   const adc = state?.agyAdcAuth === true
@@ -94,7 +101,10 @@ export function AntigravityAgyAccountRows({
     error && state && error.accountId === accountId ? <ActionError message={error.message} /> : null
   const currentError = errorOn(null)
   const changed = Boolean(
-    !unread && state?.selectedAccountId && state.activeAccountId !== state.selectedAccountId
+    !isolatedMode &&
+    !unread &&
+    state?.selectedAccountId &&
+    state.activeAccountId !== state.selectedAccountId
   )
   const changedText =
     windowsHost && !state?.restoresSelectionAtLaunch
@@ -107,44 +117,30 @@ export function AntigravityAgyAccountRows({
           'The native account changed. Select a saved account again before launching agy.'
         )
   const changedNote = <span className="text-status-warning-text">{changedText}</span>
+  const savedAccounts = state?.accounts ?? []
+  const tgtId = profileMode && signInAlert ? signIn?.targetAccountId : null
+  const rowSignInAlertId = tgtId ? (savedAccounts.find((a) => a.id === tgtId)?.id ?? null) : null
   // An expired login shows a failed sign-in on its row; any other login, under the accounts.
-  const alertBelow =
-    !adc && Boolean(state?.currentAccount) && !signingIn && currentExpiredAt === undefined
+  const hasCur = isolatedMode ? !rowSignInAlertId : Boolean(state?.currentAccount)
+  const alertBelow = !adc && !signingIn && currentExpiredAt === undefined && hasCur
   // An error about the current login shows on its card when there is one, else above the cards.
   const currentCard = Boolean(
-    showCurrent &&
     state &&
-    !signingIn &&
-    (!state.currentAccount ||
-      unread ||
-      !state.activeAccountId ||
-      state.accounts.some((account) => account.id === state.activeAccountId))
+    (isolatedMode
+      ? showSystem
+      : showCurrent &&
+        !signingIn &&
+        (!state.currentAccount ||
+          unread ||
+          !state.activeAccountId ||
+          savedAccounts.some((a) => a.id === state.activeAccountId)))
   )
   const cards: React.ReactNode[] = []
   if (adc) {
     cards.push(
-      <AccountCard
+      <AntigravityAdcCard
         key="adc"
-        title={t('accounts.antigravity.adcTitle', 'gcloud credentials')}
-        tags={
-          <AccountCardTag tone="runtime">
-            {t('accounts.antigravity.environment', 'Environment')}
-          </AccountCardTag>
-        }
-        detail={
-          <span className="min-w-0">
-            {/* Chats in Orca's own agy home (Gemini API key, Enterprise) launch without it. */}
-            {state?.chatUsesAgy || state?.chatAgySignedOut
-              ? t(
-                  'accounts.antigravity.adcAuth',
-                  'AGY_ADC_AUTH is set, so agy and chats use gcloud · unset it to use a Google account'
-                )
-              : t(
-                  'accounts.antigravity.adcAuthTerminal',
-                  'AGY_ADC_AUTH is set, so agy in the terminal uses gcloud · unset it to use a Google account'
-                )}
-          </span>
-        }
+        chatsOnAgy={Boolean(state?.chatUsesAgy || state?.chatAgySignedOut)}
       />
     )
   }
@@ -177,13 +173,13 @@ export function AntigravityAgyAccountRows({
     )
   }
   // A running sign-in takes the current login's place; its panel sits under the header.
-  if (showCurrent && !adc && !signingIn && state && !state.currentAccount) {
+  if (!isolatedMode && showCurrent && !adc && !signingIn && state && !state.currentAccount) {
     cards.push(
       <AccountCard
         key="signed-out"
         title={t('accounts.antigravity.notSignedIn', 'Not signed in')}
         detail={
-          <DetailLines>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
             {currentError ??
               signInAlert ??
               (signIn ? null : (
@@ -202,7 +198,7 @@ export function AntigravityAgyAccountRows({
                 </span>
               ))}
             {changed ? changedNote : null}
-          </DetailLines>
+          </span>
         }
         actions={
           signIn ? (
@@ -213,7 +209,7 @@ export function AntigravityAgyAccountRows({
         }
       />
     )
-  } else if (showCurrent && !signingIn && unread) {
+  } else if (!isolatedMode && showCurrent && !signingIn && unread) {
     cards.push(
       <AntigravityAgySignedInCard
         key="current"
@@ -222,7 +218,13 @@ export function AntigravityAgyAccountRows({
         onShow={() => run('ReadCurrent')}
       />
     )
-  } else if (showCurrent && !signingIn && state?.currentAccount && !state.activeAccountId) {
+  } else if (
+    !isolatedMode &&
+    showCurrent &&
+    !signingIn &&
+    state?.currentAccount &&
+    !state.activeAccountId
+  ) {
     const { email, identityKnown } = state.currentAccount
     const expiredAt = currentExpiredAt
     const expired = expiredAt !== undefined
@@ -240,7 +242,7 @@ export function AntigravityAgyAccountRows({
         detail={
           currentError ??
           (expiredAt !== undefined ? (
-            <DetailLines>
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
               {signInAlert}
               <span className="truncate">
                 {adc
@@ -249,7 +251,7 @@ export function AntigravityAgyAccountRows({
                     })
                   : expiredOn(expiredAt)}
               </span>
-            </DetailLines>
+            </span>
           ) : changed ? (
             changedNote
           ) : (
@@ -276,8 +278,8 @@ export function AntigravityAgyAccountRows({
       />
     )
   }
-  const savedAccounts = state?.accounts ?? []
   const savedAccountFallback = t('accounts.antigravity.saved', 'Saved Google account')
+  const selId = profileMode ? state?.selectedAccountId : state?.activeAccountId
   if (savedAccounts.length > 0) {
     cards.push(
       <SavedAccountList
@@ -293,11 +295,13 @@ export function AntigravityAgyAccountRows({
         }
         getSearchText={(account) => agyAccountSearchText(account, savedAccountFallback)}
         renderAccount={(account, orderHandle) => {
-          const active = state?.activeAccountId === account.id
-          const expiredAt = active ? currentExpiredAt : undefined
+          const active = selId === account.id
+          const needsReauth = profileMode && account.needsReauth === true
+          const expiredAt = !profileMode && active ? currentExpiredAt : undefined
           const expired = expiredAt !== undefined
-          const note =
-            expiredAt !== undefined
+          const note = needsReauth
+            ? t('accounts.claude.signInRequired', 'Sign in again to use this account')
+            : expiredAt !== undefined
               ? expiredOn(expiredAt)
               : account.id === launchesUse
                 ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
@@ -309,29 +313,40 @@ export function AntigravityAgyAccountRows({
                         'agy in the terminal uses this account'
                       )
                     : null
+          const rowError =
+            errorOn(account.id) ??
+            (rowSignInAlertId === account.id ? signInAlert : null) ??
+            (!isolatedMode && active ? currentError : null)
           return (
             <AntigravitySavedAccountCard
               key={account.id}
               account={account}
               orderHandle={orderHandle}
               active={active}
+              needsReauth={needsReauth}
+              profileMode={profileMode}
               drifted={Boolean(launchesUse)}
               selecting={selectingId === account.id}
-              limits={readings.get(account.id)}
-              unreadStatus={view.unreadStatus(account.id)}
+              limits={needsReauth ? undefined : readings.get(account.id)}
+              unreadStatus={needsReauth ? null : view.unreadStatus(account.id)}
               paused={pause?.isPaused('antigravity', account.id) === true}
               onTogglePause={pause && (() => pause.toggle('antigravity', account.id))}
               adc={adc}
               expiredTag={expiredTag}
               expired={expired}
-              cardError={errorOn(account.id) ?? (active ? currentError : null)}
+              cardError={rowError}
               signInAlert={signInAlert}
               note={note}
               busy={busy}
               rename={rename}
               signInAgain={
                 !adc && signIn
-                  ? { disabled: signIn.signInDisabled, onClick: signIn.addAccount }
+                  ? {
+                      disabled: signIn.signInDisabled || (profileMode && signIn.signingIn),
+                      pending: Boolean(signIn.pending && signIn.targetAccountId === account.id),
+                      onClick: () =>
+                        profileMode ? signIn.reauthenticate(account.id) : signIn.addAccount()
+                    }
                   : undefined
               }
               savedAccountFallback={savedAccountFallback}
@@ -344,13 +359,27 @@ export function AntigravityAgyAccountRows({
       />
     )
   }
+  if (state && isolatedMode && showSystem) {
+    cards.push(
+      <AntigravitySystemDefaultCard
+        key="system-default"
+        state={state}
+        view={view}
+        runtimeLabel={runtimeLabel}
+        error={currentError}
+        selecting={selectingId === 'system'}
+        busy={busy}
+        onSelect={() => run('Select', null)}
+      />
+    )
+  }
   if (showSetup && alertBelow && signInAlert) {
     cards.push(
       <p key="sign-in-alert" className="text-xs">
         {signInAlert}
       </p>
     )
-  } else if (showSetup && !signIn && !adc && state?.currentAccount) {
+  } else if (showSetup && !isolatedMode && !signIn && !adc && state?.currentAccount) {
     // Where Orca can't run agy's sign-in (a WSL distro), adding an account takes these steps.
     cards.push(
       <p
@@ -366,11 +395,6 @@ export function AntigravityAgyAccountRows({
     )
   }
   return <>{cards}</>
-}
-
-/** Detail lines that each start on their own line once they don't fit side by side. */
-function DetailLines({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">{children}</span>
 }
 
 function ActionError({ message }: { message: string }): React.JSX.Element {

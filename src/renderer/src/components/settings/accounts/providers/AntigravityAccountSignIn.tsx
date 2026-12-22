@@ -9,21 +9,28 @@ import { AccountSignInRow } from '../sign-in/AccountSignInRow'
 
 export function AntigravityAccountSignIn({
   signIn,
-  busy
+  busy,
+  profileMode = false
 }: {
   signIn: AntigravityChatSignInControls
   busy: boolean
+  profileMode?: boolean
 }) {
   const t = useTranslate()
   const input = useRef<HTMLInputElement>(null)
   if (!signIn.ownFlow && !signIn.pending) {
+    // Profile retries require a proven target account or an explicit Add (changeAccount) flow.
+    const canRetry =
+      (!profileMode && signIn.canRetryVerification !== false) ||
+      Boolean(signIn.targetAccountId) ||
+      signIn.flow?.intent === 'changeAccount'
     return signIn.verification ? (
       <div className="mb-3" data-account-sign-in="">
         <AntigravityVerificationCallout
           verification={signIn.verification}
           retryDisabled={busy || signIn.signInDisabled}
           retryError={signIn.requestError}
-          onRetry={() => signIn.startForAccount(false)}
+          onRetry={canRetry ? () => signIn.startForAccount(false) : undefined}
           onDismiss={signIn.dismissError}
         />
       </div>

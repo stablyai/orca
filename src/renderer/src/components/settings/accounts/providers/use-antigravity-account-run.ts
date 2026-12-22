@@ -3,7 +3,7 @@ import type { AntigravityAccountAction } from './AntigravityAgyAccountRows'
 import { documentShown } from './use-agy-login-change'
 
 type AccountAction = AntigravityAccountAction | 'Reorder'
-type AccountActionArgument = string | readonly string[]
+type AccountActionArgument = string | null | readonly string[]
 type PerformAccountAction = (
   action: AccountAction,
   argument: AccountActionArgument | undefined,

@@ -25,10 +25,12 @@ export function antigravityAddDisabledReason(
   }
 ): string | undefined {
   if (!chats) {
-    return t(
-      'accounts.antigravity.addWsl',
-      'Sign in with agy in your WSL terminal to add an account.'
-    )
+    return state?.readOnlySystemDefault
+      ? t(
+          'accounts.antigravity.addWslReadOnly',
+          'Antigravity in WSL uses its system default login.'
+        )
+      : t('accounts.antigravity.addWsl', 'Sign in with agy in your WSL terminal to add an account.')
   }
   if (!chatsHere) {
     return t('accounts.antigravity.addPlatform', 'Use agy in a terminal to sign in on this host.')
