@@ -84,9 +84,9 @@ export function useBotSearchMenuActions({
 }
 
 // Find's match color; contrast on both themes: dark text on a light tint, light text on a dim one.
-const MARK_CLASS = 'rounded-[2px] bg-search-match/45 text-foreground dark:bg-search-match/25'
+export const MARK_CLASS = 'rounded-[2px] bg-search-match/45 text-foreground dark:bg-search-match/25'
 
-function Marked({
+export function BotSearchMarkedText({
   text,
   ranges
 }: {
@@ -136,7 +136,11 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   const name = entry.kind === 'bot' ? entry.bot.name : entry.group.name
   const paused = entry.kind === 'bot' && entry.bot.paused
   const snippet = purpose ? botPurposeSnippet(purpose.text, purpose.ranges) : null
-  const detail = snippet ? <Marked text={snippet.text} ranges={snippet.ranges} /> : purposeLine
+  const detail = snippet ? (
+    <BotSearchMarkedText text={snippet.text} ranges={snippet.ranges} />
+  ) : (
+    purposeLine
+  )
   const trigger = (
     <button
       type="button"
@@ -206,7 +210,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
               paused ? 'text-muted-foreground' : 'text-foreground'
             )}
           >
-            <Marked text={name} ranges={nameRanges} />
+            <BotSearchMarkedText text={name} ranges={nameRanges} />
           </span>
           {markerWindowKey ? (
             <span className="ml-auto flex shrink-0 items-center">

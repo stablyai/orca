@@ -169,15 +169,17 @@ export function botGroupCompletedReply(
 }
 
 /** What a member has not seen: posts and replies since it was last asked (all, if new), newest kept
- *  under the cap. Local replies are keyed by operation; remote answers ride on their post. */
+ *  under the cap. Local replies are keyed by operation; remote answers ride on their post. A command's
+ *  turn read none of the room, so it counts for nothing here. */
 export function botGroupContext(
-  messages: readonly BotGroupMessage[],
+  posts: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
   member: Pick<BotGroupMember, 'botId' | 'sessionId'> | { remoteKey: string },
   neverReached?: ReadonlySet<string>
 ): string {
   const local = 'sessionId' in member ? member : null
   const remoteKey = 'remoteKey' in member ? member.remoteKey : null
+  const messages = posts.filter((message) => !message.command)
   const seen = messages.findLastIndex((message) =>
     local
       ? message.turns.some(
