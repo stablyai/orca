@@ -1,3 +1,4 @@
+import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type Database from '../../sqlite/sync-database'
 import { pendingPromptsAllUnanswerableHere } from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { refuse } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -8,12 +9,11 @@ import { journalDomainLinkedInputs } from './journal-domain-input-populations'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
 import {
-  readJournalDomainQueuePauseContext,
+  journalFailureHoldsMail,
   readJournalDomainQueueStopState
 } from './journal-domain-queue-pauses'
 import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
 import { isJournalSqlLatestFailedTurn } from './journal-sql-failed-turn-continuation'
-import { failureHoldsMail } from './queued-messages/queued-message-pause'
 import { journalQueueStopHolds } from './queued-messages/queued-message-pause-marks'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
@@ -160,12 +160,7 @@ export function applyJournalSqlSendAdmission(
   if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
     queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
     if (!queue && operation.fromAgent) {
-      queue = readJournalDomainQueuePauseContext(
-        db,
-        scope,
-        facts.reopenFloor ?? null,
-        []
-      ).pauses.some(failureHoldsMail)
+      queue = journalFailureHoldsMail(db, scope, facts, !!orchestrationMailNotice(input.body.from))
     }
     if (!queue) {
       const next = nextJournalDomainQueueCard(db, scope, {
@@ -173,7 +168,9 @@ export function applyJournalSqlSendAdmission(
         now: savedAt,
         automatic: failedTurn,
         steer: false,
-        mail: facts.mail
+        mail: facts.mail,
+        // Unclaimed mail must not supersede a continuation of the turn that held it.
+        releasedMailTurn: operation.continuationOfTurnItemId ? undefined : facts.releasedMailTurn
       })
       if (next.kind === 'needs-custody') {
         return empty(next)
@@ -182,9 +179,7 @@ export function applyJournalSqlSendAdmission(
       staleMail = queue && next.kind === 'selected' && next.owed === 'stale'
     }
   }
-  if (operation.owesWork) {
-    queue = true
-  }
+  queue ||= operation.owesWork === true
   if (failedTurn && queue) {
     return staleMail
       ? empty({
@@ -201,8 +196,8 @@ export function applyJournalSqlSendAdmission(
     !failedTurn &&
     operation.continuationOfTurnItemId !== undefined &&
     (queue ||
-      readJournalSqlSweepCut(eligibility.context)?.turnItemId !==
-        operation.continuationOfTurnItemId)
+      readJournalSqlSweepCut(eligibility.context, operation.continuationOfTurnItemId)
+        ?.turnItemId !== operation.continuationOfTurnItemId)
   ) {
     return superseded()
   }
@@ -249,6 +244,7 @@ export function applyJournalSqlSendAdmission(
             : {}),
           targetSelection: input.targetSelection,
           deliveryMode: operation.deliveryMode,
+          steerIntoTurnItemId: operation.steerIntoTurnItemId,
           unattended: !operation.fromPerson,
           ...(input.origin === 'client' ? { requireAttachments: true as const } : {})
         }

@@ -5,6 +5,8 @@ import type {
   RuntimeSessionTabsReopenClosedResult
 } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-drawn-follow-selection'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -69,8 +71,34 @@ export async function reopenServerClosedTab(
   // Focus is this window's own: show the tab the server's frame just drew.
   const tabId = serverLayoutApplyRoute(environmentId, worktreeId)?.desktopTabId(result.tabId)
   const state = useAppStore.getState()
-  if (tabId && state.unifiedTabsByWorktree[worktreeId]?.some((tab) => tab.id === tabId)) {
-    state.activateTab(tabId, { worktreeId })
+  const reopenedTab = tabId
+    ? state.unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)
+    : undefined
+  if (reopenedTab) {
+    const patch = buildFrameDrawnTabSelectionPatch(state, worktreeId, reopenedTab)
+    if (Object.keys(patch).length > 0) {
+      useAppStore.setState(patch)
+    }
+    if (
+      reopenedTab.contentType === 'terminal' &&
+      useAppStore.getState().activeWorktreeId === worktreeId &&
+      typeof window !== 'undefined' &&
+      typeof requestAnimationFrame === 'function'
+    ) {
+      focusTerminalTabSurface(reopenedTab.entityId, undefined, {
+        shouldFocus: () => {
+          const latest = useAppStore.getState()
+          const activeGroup = latest.groupsByWorktree[worktreeId]?.find(
+            (group) => group.id === latest.activeGroupIdByWorktree[worktreeId]
+          )
+          return (
+            latest.activeWorktreeId === worktreeId &&
+            activeGroup?.id === reopenedTab.groupId &&
+            activeGroup.activeTabId === reopenedTab.id
+          )
+        }
+      })
+    }
   }
   return 'reopened'
 }

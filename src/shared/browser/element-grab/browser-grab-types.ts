@@ -303,6 +303,7 @@ export const GRAB_BUDGET = {
   nearbyElementsMaxEntries: 6,
   nearbyElementMaxLength: 160,
   selectorMaxLength: 700,
+  capturedAtMaxLength: 100,
   pathMaxLength: 900,
   cssClassesMaxLength: 500,
   selectedTextMaxLength: 500,

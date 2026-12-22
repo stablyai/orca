@@ -1,3 +1,4 @@
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
@@ -18,6 +19,7 @@ import type {
   JournalSendAdmissionResult
 } from '../../agent-session-journal/journal-send-admission'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
+import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import {
   type AgentSessionTurnContext,
@@ -25,6 +27,8 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { codexSteerNeedsNewTurn } from '../options/structured-agent-session-message-options'
+import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 import { sessionProviderSwitchOwedWorkBlock } from '../operations/structured-agent-session-provider-switch-commit'
 import {
@@ -40,6 +44,7 @@ import {
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
+  steerIntoTurnItemId?: string
   delivery?: 'queue-if-active'
   queuedImageCards?: boolean
   options?: Readonly<Record<string, string>>
@@ -62,6 +67,7 @@ export type StructuredSendAdmissionParams = {
 
 export type StructuredSendHostParams = Pick<
   StructuredSendAdmissionParams,
+  | 'steerIntoTurnItemId'
   | 'expectedContinuationLaunch'
   | 'expectedEpoch'
   | 'immediateAtCursor'
@@ -71,6 +77,7 @@ export type StructuredSendHostParams = Pick<
 
 type SendContext = Pick<
   AgentSessionTurnContext,
+  | 'resolvedBy'
   | 'sessionId'
   | 'logger'
   | 'journal'
@@ -161,6 +168,11 @@ export async function admitStructuredAgentSessionSend(
     : params.body.from
       ? AGENT_MESSAGE_SOURCE
       : undefined
+  // A senderless host opener means Continue in a room. A room post or Send again starts new work.
+  const roomOpener =
+    !source &&
+    isBotGroupMemberSession(ctx.sessionId) &&
+    (ctx.resolvedBy.startsWith('bot-group:') || ctx.resolvedBy.startsWith('bot-chat:'))
   const session = switchesAgent && !queueOnly ? context.sessions.get(ctx.sessionId) : undefined
   // Queue a cross-agent send when persistent owed work would park handover past turn end.
   const switchOwesWork =
@@ -169,6 +181,30 @@ export async function admitStructuredAgentSessionSend(
         ? (await sessionProviderSwitchOwedWorkBlock(context, ctx.sessionId, session)) !== null
         : context.deps.hasOpenDispatch?.(record) === true
       : false
+  // Never steer a message meant for a newly selected harness into the old harness's running turn.
+  const requested = structuredAgentSessionSendDelivery({
+    requested: params.delivery,
+    targetAgent: targetSelection?.agent,
+    currentAgent: record?.provider
+  })
+  const host = { store: context.deps.store, sessions: context.sessions }
+  // The drain judges this card by its turn options: a same-agent pick's own win over the captured ones.
+  const deliveryMode =
+    requested === 'steer' &&
+    record?.provider === 'codex' &&
+    (await codexSteerNeedsNewTurn(
+      record,
+      queuedCardTurnOptions(
+        { options: captured.options, optionsAgent: record.provider, targetSelection },
+        true,
+        record
+      ),
+      context.sessions.get(ctx.sessionId)?.child,
+      () => hostStructuredAgentSessionCurrentWork(host, ctx.sessionId),
+      context.deps.adapter
+    ))
+      ? 'queue'
+      : requested
   let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(
@@ -180,7 +216,7 @@ export async function admitStructuredAgentSessionSend(
           payloadFingerprint: agentSessionSendBodyFingerprint(ctx.sessionId, params.body),
           fence: ctx.fence,
           handoverRecorded: true,
-          origin: params.userSend ? 'client' : 'host',
+          origin: params.userSend ? 'client' : roomOpener ? undefined : 'host',
           ...(params.usageLimitContinuation
             ? { usageLimitContinuation: params.usageLimitContinuation }
             : {}),
@@ -190,12 +226,8 @@ export async function admitStructuredAgentSessionSend(
         },
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
-        // Never steer a message meant for a newly selected harness into the old harness's running turn.
-        deliveryMode: structuredAgentSessionSendDelivery({
-          requested: params.delivery,
-          targetAgent: targetSelection?.agent,
-          currentAgent: record?.provider
-        }),
+        deliveryMode,
+        ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
@@ -222,11 +254,7 @@ export async function admitStructuredAgentSessionSend(
         return {
           facts: {
             send: copyJournalCurrentWorkAuthority(
-              captureHostStructuredAgentSessionWork(
-                { store: context.deps.store, sessions: context.sessions },
-                ctx.sessionId,
-                ctx.journal
-              )
+              captureHostStructuredAgentSessionWork(host, ctx.sessionId, ctx.journal)
             )
           },
           custody: (sender) =>

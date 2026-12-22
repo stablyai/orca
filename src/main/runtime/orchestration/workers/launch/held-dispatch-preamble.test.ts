@@ -241,12 +241,12 @@ describe('follow-up dispatch preamble (#45461)', () => {
     // Everything this Dispatch needs: its IDs, the commands that carry them, and the task.
     expect(text).toContain(`Your task ID is: ${params.taskId}`)
     expect(text).toContain(`Your Orca session ID is: ${WORKER}`)
-    expect(text).toContain(`orca orchestration ask --from ${WORKER} --question "<your question>"`)
+    expect(text).toContain(`orca orchestration ask --from ${WORKER} --question '<your question>'`)
     expect(text).toContain(
-      `--type escalation --subject "Blocked: <reason>" --body "<details>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId}`
+      `--type escalation --subject 'Blocked: <reason>' --body '<details>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId}`
     )
     expect(text).toContain(
-      `--type worker_done --subject "<short status>" --body "<3-sentence summary: what you did, what you found, what's left>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded`
+      `--type worker_done --subject '<short status>' --body '<3-sentence summary: what you did, what you found, what remains>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded`
     )
     // It names no command that may not exist, such as `orchestration brief`, and recaps the key rules.
     expect(text).not.toContain('orchestration brief')
