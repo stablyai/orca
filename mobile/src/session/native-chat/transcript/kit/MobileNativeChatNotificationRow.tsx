@@ -2,6 +2,7 @@
 // notification: who or what, the first line, and when.
 import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { feedback, radii, spacing } from '../../../../theme/mobile-theme'
 import {
   chatMetaType,
@@ -44,15 +45,27 @@ export function MobileNativeChatNotificationRow({
   testID
 }: MobileNativeChatNotificationRowProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={
-        accessibilityLabel ?? [title, preview, trailing].filter(Boolean).join(', ')
+        accessibilityLabel ??
+        [title, count > 1 ? String(count) : null, preview, trailing].filter(Boolean).join(', ')
       }
       disabled={!onPress}
       onPress={onPress}
       onLongPress={onLongPress}
+      accessibilityActions={
+        onPress && onLongPress
+          ? [{ name: 'longpress', label: t('chat.message.moreActions', 'More actions') }]
+          : undefined
+      }
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'longpress') {
+          onLongPress?.()
+        }
+      }}
       style={({ pressed }) => [
         styles.row,
         dimmed && styles.dimmed,
