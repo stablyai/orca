@@ -44,7 +44,13 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
   // Returning to a tab keeps all drafts. Only leaving the workspace needs the exit guard.
   const handleBack = () => {
     if (chat) {
-      switchSessionTabRef.current?.(chat)
+      scope.switchSessionTab(chat, {
+        onActivationFailed: () => {
+          // A stale terminal handle must not override the host's replacement tab.
+          scope.pendingSelectionRef.current = null
+          void fetchSessionTabs()
+        }
+      })
     } else {
       scope.requestLeaveSession()
     }
