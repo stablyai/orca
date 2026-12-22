@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { noteUserOpen } from '../query/user-open-intent'
+import { gitHistoryOpenKey } from './history/mobile-git-history'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -79,7 +81,10 @@ export function MobileSourceControlPanel({
   } = useSourceControlHubNavigation(initialTab)
   const [barHeight, setBarHeight] = useState(0)
   const openHubScreen = hubScreens.open
-  const openCommitsScreen = useCallback(() => openHubScreen('commits'), [openHubScreen])
+  const openCommitsScreen = useCallback(() => {
+    noteUserOpen(gitHistoryOpenKey(worktreeId))
+    openHubScreen('commits')
+  }, [openHubScreen, worktreeId])
   // The PR tab owns the Create PR and Merge sheets; the bar and Changes reach them through this.
   const prOpeners = useRef<MobilePrTabOpeners>({ createPr: () => {}, merge: () => {} })
   const openCreatePr = useCallback(() => prOpeners.current.createPr(), [])

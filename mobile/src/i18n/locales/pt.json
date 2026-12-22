@@ -462,7 +462,8 @@
       "removeFile": "Remover {{name}}",
       "uploadingImage": "Enviando imagem",
       "removeImage": "Remover imagem",
-      "uploadingFile": "Enviando {{name}}"
+      "uploadingFile": "Enviando {{name}}",
+      "imageNumber": "Imagem nº {{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Aguardando o terminal…"
@@ -1809,7 +1810,10 @@
     },
     "waitingForHost": "Aguardando host…",
     "connectingToHost": "Conectando ao host…",
-    "loading": "Carregando…"
+    "loading": "Carregando…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} e {{last}}",
+    "listOr": "{{head}} ou {{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -3143,7 +3147,7 @@
     },
     "tabs": {
       "automations": "Automações",
-      "feed": "Atividade",
+      "feed": "Feed",
       "usage": "Uso",
       "agents": "Agentes",
       "bots": "Bots",
@@ -3201,8 +3205,8 @@
       "new": "Novo bot ou grupo",
       "loading": "Carregando bots…",
       "unavailable": "Bots indisponíveis",
-      "checkComputers": "Verifique a conexão dos computadores em Atividade.",
-      "openFeed": "Abrir Atividade",
+      "checkComputers": "Verifique a conexão dos computadores na aba Feed.",
+      "openFeed": "Abrir Feed",
       "pairTitle": "Bots no celular",
       "firstBody": "Escolha um modelo ou descreva o que você quer que o bot faça.",
       "discoveryFailed": "Não foi possível carregar os servidores de {{host}}.",
@@ -6477,6 +6481,7 @@
       "setupSubtitle": "Escolha se deseja executar a configuração de {{name}} antes de criar este espaço de trabalho.",
       "setupTitle": "Executar script de configuração?",
       "skipSetupAndCreate": "Criar sem configuração",
+      "loadApprovalsFailed": "Não foi possível carregar as aprovações atuais do orca.yaml.",
       "trustFailed": "Falha ao marcar o script de configuração como confiável."
     },
     "worktreeCreateRetry": {
@@ -7489,7 +7494,7 @@
       "offlineSeenJustNow": "Offline · visto agora mesmo",
       "seenAgo": "Visto há {{ago}}",
       "seenJustNow": "Visto agora mesmo",
-      "clear": "Limpar",
+      "clearAll": "Limpar tudo",
       "idle": "Inativo",
       "results": "Resultados",
       "needYouCount_one": "{{count}} precisa de você",
@@ -10530,7 +10535,15 @@
     "filteredTitle": "Nenhum espaço de trabalho corresponde a estes filtros",
     "clearFilters": "Limpar filtros",
     "emptyBody": "Crie um espaço de trabalho e ele aparecerá aqui.",
-    "search": "Buscar espaços de trabalho"
+    "search": "Buscar espaços de trabalho",
+    "simple": {
+      "children_many": "{{count}} workspaces filhos",
+      "children_one": "{{count}} workspace filho",
+      "children_other": "{{count}} workspaces filhos",
+      "more": "mais {{count}}",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Mostrar menos"
+    }
   },
   "crashReport": {
     "sent": "Relatório de falha enviado.",
