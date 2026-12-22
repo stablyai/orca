@@ -92,7 +92,7 @@ If the computer was asleep or Orca was closed at the scheduled time, Orca runs t
 orca automations edit <automationId> --missed-run-grace-minutes 30 --json
 ```
 
-When several automations missed their time, the oldest starts at once and each next one keeps the gap its schedule had, up to 60 minutes. Automations scheduled for the same minute start together, and one that is on time doesn't wait for late ones. Until its turn, a late automation shows **Due** as its next run in the desktop app. If its next scheduled time comes first, that run starts on time and replaces the late one.
+When several automations missed their time, the oldest starts at once and each next one keeps the gap its schedule had, up to 60 minutes. That wait doesn't count against the grace. Automations scheduled for the same minute start together, and one that is on time doesn't wait for late ones. Until its turn, a late automation shows **Due** as its next run in the desktop app. If its next scheduled time comes first, that run starts on time and replaces the late one.
 
 ## Reuse an existing automation session
 

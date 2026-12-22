@@ -9,7 +9,7 @@ import {
   onceStartRetryState
 } from '../../shared/automation-once'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
-import { isLateStart } from './dispatch/automation-late-run-spacing'
+import { lateDueSlots } from './dispatch/automation-late-run-spacing'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
 import { runScheduledOccurrence, type AutomationTriggerRunContext } from './automation-trigger-runs'
 
@@ -70,21 +70,10 @@ export async function runDueAutomations(input: {
 
 /** Late runs go last, oldest slot first, so each one's turn counts from the one before it. */
 function lateRunsLast(ctx: AutomationTriggerRunContext, now: number): Automation[] {
-  const automations = ctx.store.listAutomations()
-  const lateSlots = new Map<string, number>()
-  for (const automation of automations) {
-    if (automation.enabled && !automation.once && isLateStart(automation.nextRunAt, now)) {
-      try {
-        const slot = ctx.store.getLatestAutomationOccurrence(automation, now)
-        if (slot !== null && isLateStart(slot, now)) {
-          lateSlots.set(automation.id, slot)
-        }
-      } catch {
-        // The pass itself records a schedule it cannot read.
-      }
-    }
-  }
-  return automations.toSorted((a, b) => (lateSlots.get(a.id) ?? 0) - (lateSlots.get(b.id) ?? 0))
+  const lateSlots = lateDueSlots(ctx.store, now)
+  return ctx.store
+    .listAutomations()
+    .toSorted((a, b) => (lateSlots.get(a.id) ?? 0) - (lateSlots.get(b.id) ?? 0))
 }
 
 /** A wait's deadline is the exact time its owner named; only a schedule is spread. */

@@ -94,6 +94,8 @@ it('starts runs missed during sleep as far apart as their slots, across a second
   addDaily(store, { name: 'docs', time: '06:20' })
   // Its grace ends at 09:30, while it waits.
   addDaily(store, { name: 'backup', time: '07:00', graceMinutes: 150 })
+  // Its turn is 11:00, but 90 minutes of grace don't cover the sleep after that.
+  addDaily(store, { name: 'slept past', time: '08:00', graceMinutes: 90 })
   addDaily(store, { name: 'audit', time: '08:30' })
   addDaily(store, { name: 'on time', time: '09:30' })
   // Its turn is 13:00. No agent opens, so the digest keeps its gap to the audit instead.
@@ -125,14 +127,15 @@ it('starts runs missed during sleep as far apart as their slots, across a second
       .map((run) => [clockTime(run.scheduledFor), run.status])
   ).toEqual([
     ['10:15', 'dispatch_failed'],
+    ['08:00', 'skipped_missed'],
     ['05:00', 'skipped_missed']
   ])
   service.stop()
 })
 
-it('spaces unclaimed rows and missed runs after a restart, and another restart keeps every turn', async () => {
+it('continues the line after a restart, oldest first, and counts a long shutdown against grace', async () => {
   vi.setSystemTime(at('04:00'))
-  const store = storeWithRepo()
+  let store = storeWithRepo()
   // Orca stopped before it claimed these two rows. The digest's grace ends at 09:10.
   for (const daily of [
     { name: 'report', time: '05:00' },
@@ -142,33 +145,36 @@ it('spaces unclaimed rows and missed runs after a restart, and another restart k
     store.createAutomationRun(automation, at(daily.time), 'scheduled')
     store.advanceAutomationNextRun(automation.id, at(daily.time))
   }
-  addDaily(store, { name: 'backup', time: '06:00' })
-  // Its grace ends at 09:10 too.
+  addDaily(store, { name: 'backup', time: '04:40' })
+  // Its grace ends at 09:10 too, and its turn is 10:50.
   addDaily(store, { name: 'audit', time: '07:00', graceMinutes: 130 })
+  addDaily(store, { name: 'docs', time: '08:00' })
   await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
 
   const launched: string[] = []
-  vi.setSystemTime(at('09:00'))
-  const first = startService(store, launched)
-  await awakeUntil('09:15')
-  expect(launched).toEqual(['report at 09:00'])
-  first.stop()
-  await closeTestStores()
-
-  const reopened = createStore()
-  const second = startService(reopened, launched)
-  await awakeUntil('13:00')
+  for (const [opened, closed] of [
+    ['09:00', '09:15'],
+    ['09:15', '09:25'],
+    ['09:25', '09:55'],
+    ['13:00', '13:10']
+  ]) {
+    vi.setSystemTime(at(opened))
+    const service = startService(store, launched)
+    await awakeUntil(closed)
+    service.stop()
+    await closeTestStores()
+    store = createStore()
+  }
   expect(launched).toEqual([
-    'report at 09:00',
-    'digest at 09:30',
-    'backup at 10:00',
-    'audit at 11:00'
+    'backup at 09:00',
+    'report at 09:20',
+    'digest at 09:50',
+    'docs at 13:00'
   ])
-  expect(reopened.listAutomationRuns().map((run) => run.status)).toEqual([
-    'dispatched',
-    'dispatched',
-    'dispatched',
-    'dispatched'
-  ])
-  second.stop()
+  expect(
+    store
+      .listAutomationRuns()
+      .filter((run) => run.status !== 'dispatched')
+      .map((run) => [clockTime(run.scheduledFor), run.status])
+  ).toEqual([['07:00', 'skipped_missed']])
 })

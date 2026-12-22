@@ -69,21 +69,22 @@ export async function runScheduledOccurrence(
   if (now < scheduledFor + spreadMs) {
     return
   }
+  const lateRun = { automationId: automation.id, scheduledFor, now }
   if (
-    !ctx.lateRuns.isInLine(automation.id, scheduledFor) &&
     missedBeyondGrace({
       automation,
       scheduledFor,
       now,
       wakeGateDelayMs: ctx.wakeGateDelayMs,
-      spreadMs
+      spreadMs,
+      inLineMs: ctx.lateRuns.waitedMs(lateRun)
     })
   ) {
     await recordMissedRun({ runs: ctx.runs, automation, scheduledFor })
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
-  if (!ctx.lateRuns.admits({ automationId: automation.id, scheduledFor, now })) {
+  if (!ctx.lateRuns.admits(lateRun)) {
     return
   }
 

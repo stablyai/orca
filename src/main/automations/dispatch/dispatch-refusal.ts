@@ -158,10 +158,12 @@ export function missedBeyondGrace(input: {
   wakeGateDelayMs: number
   /** A scheduled run's spread after its occurrence, which is not lateness. */
   spreadMs?: number
+  /** Its wait behind other late runs, which is not lateness either. */
+  inLineMs?: number
 }): boolean {
   const graceMs = input.automation.missedRunGraceMinutes * 60 * 1000
-  const lateMs = input.now - input.wakeGateDelayMs - input.scheduledFor - (input.spreadMs ?? 0)
-  return lateMs > graceMs + LATE_START_TOLERANCE_MS
+  const allowedMs = input.wakeGateDelayMs + (input.spreadMs ?? 0) + (input.inLineMs ?? 0)
+  return input.now - input.scheduledFor - allowedMs > graceMs + LATE_START_TOLERANCE_MS
 }
 
 /** A missed event folds into the previous missed row, so events missed while Orca was off read as one. */
