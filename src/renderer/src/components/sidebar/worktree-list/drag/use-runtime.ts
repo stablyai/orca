@@ -4,6 +4,7 @@ import type React from 'react'
 import { flushSync } from 'react-dom'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import {
+  classifyWindowDropRelease,
   isOutsideDropWindow,
   useWindowDropHighlightTracker
 } from '@/lib/workspace/ownership/window-drop'
@@ -22,7 +23,24 @@ import {
   type WorktreeRowDragState
 } from './row-state'
 
+const DRAG_LEFT_WINDOW_ATTR = 'data-worktree-drag-left-window'
+
 export type WorktreeDragRuntime = ReturnType<typeof useWorktreeDragRuntime>
+
+/** Hides where a release would leave and shows only back inside, so the board can't flicker at the edge. */
+function hideBoardPreviewOutside(drag: WorktreePointerDrag, outside: boolean): void {
+  const leaves =
+    outside &&
+    classifyWindowDropRelease({
+      clientX: drag.currentX,
+      clientY: drag.currentY,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight
+    }) === 'transfer'
+  if (leaves || !outside) {
+    document.documentElement.toggleAttribute(DRAG_LEFT_WINDOW_ATTR, leaves)
+  }
+}
 
 export function useWorktreeDragRuntime(args: {
   worktreeDragSessionRef: React.MutableRefObject<WorktreeSidebarDragSession | null>
@@ -74,6 +92,7 @@ export function useWorktreeDragRuntime(args: {
   const cleanupWorktreePointerDrag = useCallback(
     (windowDrop?: WindowDrop) => {
       const drag = worktreePointerDragRef.current
+      document.documentElement.removeAttribute(DRAG_LEFT_WINDOW_ATTR)
       dropHighlight.clear(windowDrop)
       cancelWorktreePointerAutoscroll()
       setNativeLineageDropTargetIdentity(null)
@@ -137,10 +156,11 @@ export function useWorktreeDragRuntime(args: {
   /** Several cards leave, or are back in the list, before anything is measured against them. */
   const followWindowEdge = useCallback(
     (drag: WorktreePointerDrag): void => {
+      const outside = isOutsideDropWindow(drag.currentX, drag.currentY)
+      hideBoardPreviewOutside(drag, outside)
       if (!isMultiCardDrag(drag)) {
         return
       }
-      const outside = isOutsideDropWindow(drag.currentX, drag.currentY)
       if (outside === drag.outside) {
         return
       }

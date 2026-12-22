@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useRef, useState } from 'react'
@@ -244,5 +246,77 @@ describe('useWorktreePointerDragWindowEvents drop highlight lifetime', () => {
     })
     expect(result.current.lift).toBeNull()
     unmount()
+  })
+
+  describe('board preview while the drag is outside', () => {
+    const css = readFileSync(join(process.cwd(), 'src/renderer/src/assets/main.css'), 'utf8')
+    const hidingRule = css
+      .match(/(\[data-worktree-drag-left-window\][^{]+)\{\s*opacity: 0;/)![1]
+      .trim()
+    const board = document.createElement('div')
+    board.className = 'workspace-kanban-sheet-content'
+    const hidden = (): boolean => board.matches(hidingRule)
+    const end = (type: string, x: number) => (): boolean =>
+      window.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: x, clientY: 100 }))
+    const answers = (target: string | null) => async (): Promise<string | null> => target
+
+    function startDrag(dropTarget: () => Promise<string | null>) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only dropTarget and windowKey are read
+      window.api = { ownership: { windowKey: 'main', dropTarget } } as unknown as typeof window.api
+      board.dataset.workspaceBoardDragPreview = 'true'
+      document.body.replaceChildren(board)
+      const { result, unmount } = renderHook(() => {
+        const runtime = useWorktreeDragRuntime({
+          worktreeDragSessionRef: useRef(null),
+          statusDropAnchorsRef: useRef(new Map()),
+          onWorkspaceBoardDragPreviewCancel: () => {},
+          setWorktreeLift: () => {}
+        })
+        useWorktreePointerDragWindowEvents({
+          ctx: makeCtx(runtime.clearWorktreeDrag),
+          runtime,
+          beginWorktreePointerDrag: () => {},
+          scheduleWorktreePointerDragFrame: () => {},
+          onWorkspaceBoardDragPreviewCommit: () => {},
+          onDropWorktreesOnWorkspaceBoard: () => {}
+        })
+        return runtime
+      })
+      result.current.worktreePointerDragRef.current = makeDrag()
+      return unmount
+    }
+
+    it('hides 36 px outside, returns only inside, and leaves a board the user opened alone', () => {
+      const unmount = startDrag(answers(null))
+      const seen = [20, -35, -36, -1, 0, -35, -36].map((x) => {
+        moveOutside(1, x)
+        return hidden()
+      })
+      expect(seen).toEqual([false, false, true, true, false, false, true])
+      delete board.dataset.workspaceBoardDragPreview
+      expect(hidden()).toBe(false)
+      unmount()
+    })
+
+    it.each<[string, () => unknown, (() => Promise<string | null>)?]>([
+      ['a drop outside', end('pointerup', -100)],
+      ['a drop on another window', end('pointerup', -100), answers('window-2')],
+      ['a refused drop', end('pointerup', -100), () => Promise.reject(new Error('refused'))],
+      ['a release near the edge', end('pointerup', -10)],
+      ['a cancelled pointer', end('pointercancel', -100)],
+      ['a missed release', () => moveOutside(0)],
+      [
+        'Escape',
+        () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      ],
+      ['the window losing focus', () => window.dispatchEvent(new Event('blur'))]
+    ])('shows for the next drag after %s', async (_name, finish, dropTarget = answers(null)) => {
+      const unmount = startDrag(dropTarget)
+      moveOutside(1)
+      expect(hidden()).toBe(true)
+      await act(async () => void finish())
+      expect(hidden()).toBe(false)
+      unmount()
+    })
   })
 })

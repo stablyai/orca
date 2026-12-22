@@ -4652,6 +4652,12 @@ details[open]::details-content {
   opacity: 0.42;
 }
 
+/* Hidden, not closed: the board comes back as it was, scrolled where it was. */
+[data-worktree-drag-left-window]
+  .workspace-kanban-sheet-content[data-workspace-board-drag-preview='true'] {
+  opacity: 0;
+}
+
 /* Why: while a card drag previews the board, pulse the toolbar trigger with the
    same ring the drawer uses so it reads as another way to open the board. */
 @keyframes workspace-board-trigger-preview-pulse {
