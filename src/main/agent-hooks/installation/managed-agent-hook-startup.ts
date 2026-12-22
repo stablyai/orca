@@ -1,4 +1,3 @@
-import { BARE_SHELL_PLUGIN_AGENTS } from './bare-shell-plugin-agent-presence'
 import type { Store } from '../../persistence/loading-store/store'
 import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -17,7 +16,7 @@ import {
   type BirthProofStore
 } from './agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from './install-telemetry'
-import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
+import { BARE_SHELL_PLUGIN_AGENTS, hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
@@ -41,22 +40,16 @@ export function reconcileStartupManagedAgentHooks(host: {
       }
       // Desktop Codex has its own startup pass, including the selected account.
       const agents = phase
-        ? AGENT_HOOK_TARGETS.filter(
+        ? [...AGENT_HOOK_TARGETS, ...BARE_SHELL_PLUGIN_AGENTS].filter(
             (agent) => agent !== 'codex' && isAgentStatusHooksEnabledForAgent(settings, agent)
           )
         : undefined
-      const pluginAgents =
-        phase || host.birthProof
-          ? BARE_SHELL_PLUGIN_AGENTS.filter((agent) =>
-              isAgentStatusHooksEnabledForAgent(settings, agent)
-            )
-          : undefined
-      if (agents?.length === 0 && !pluginAgents?.length) {
+      if (agents?.length === 0) {
         return
       }
       await installHooks(settings, {
         agents,
-        pluginAgents,
+        birthProof: host.birthProof,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>

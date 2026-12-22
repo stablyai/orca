@@ -161,18 +161,13 @@ export function prepareAgentHookEdit(
     previous: GlobalSettings,
     result: GlobalSettings,
     source: 'runtime' | 'desktop',
-    agents: AgentHookTarget[],
+    agents: AgentHookWriteTarget[],
     full: boolean
   ) {
-    const pluginAgents = change.targets.filter((agent) => !isAgentHookTarget(agent))
-    const shouldContinue = (agent: AgentHookWriteTarget) =>
-      !isHookStartupQuitting(store) && isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
     if (change.remove) {
-      return agents.length || pluginAgents.length
+      return agents.length
         ? removeManagedAgentHooks({
             agents,
-            pluginAgents,
-            shouldContinue,
             launchSettings: result,
             keepSharedEntries: isWslHostOrcadProcessAsync
           })
@@ -181,7 +176,9 @@ export function prepareAgentHookEdit(
     const options = {
       shouldHydrateShellPath: getAppEnvironment().isPackaged(),
       onInstallError: recordManagedHookInstallFailure,
-      shouldContinue
+      shouldContinue: (agent: AgentHookWriteTarget) =>
+        !isHookStartupQuitting(store) &&
+        isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
     }
     if (full) {
       return applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
@@ -194,11 +191,10 @@ export function prepareAgentHookEdit(
     if (hermesLaunchNeedsPlugin(previous, result) && !agents.includes('hermes')) {
       agents.push('hermes')
     }
-    return agents.length || pluginAgents.length
+    return agents.length
       ? installManagedAgentHooks(result, {
           ...options,
           agents,
-          pluginAgents,
           userInitiated: explicitEnable,
           // Rows list detected agents, which can live in folders the installer does not search.
           skipCliCheck: row !== undefined && (row.origin ?? 'row') === 'row'
@@ -210,7 +206,7 @@ export function prepareAgentHookEdit(
     finish(result: GlobalSettings, source: 'runtime' | 'desktop' = 'desktop') {
       const previous = before ?? result
       // Queue in commit order, before Agent View or any other side effect can yield.
-      const agents = change.targets.filter(isAgentHookTarget)
+      const agents = change.remove ? change.targets.filter(isAgentHookTarget) : [...change.targets]
       const full =
         !change.remove &&
         (edit.agentStatusHooksEnabled === false || needsFullHookReconcile(previous, result, edit))

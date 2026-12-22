@@ -12,6 +12,7 @@ import { selectOpenCodeHookAgent } from '../../../../shared/agent-launch/startup
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { resolveOpenCodeConfigDirectory } from '../../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { readSessionShellStartupEnvVar } from '../../../pty/shell-startup/shell-startup-env'
+import { lastHookOutcome } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import type { PtyHookSelection } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { BuildPtyHostEnvOptions } from './types'
 
@@ -64,17 +65,18 @@ export function applyOpenCodeStatusPluginEnv(
   >,
   command: string | undefined
 ): 'opencode' | 'opencode2' | null {
-  const agent = selectOpenCodeHookAgent(
-    options.launchAgent,
-    command,
-    (candidate) =>
-      (options.agentStatusHooksEnabled || options.awaitingHookDecision === true) &&
-      isTuiAgentEnabled(candidate, options.disabledTuiAgents) &&
-      (options.awaitingHookDecision === true ||
-        options.isWsl === true ||
-        (options.allowLocalHook?.(candidate) ?? true)),
-    (candidate) => options.agentsOnPath?.has(candidate) === true
-  )
+  const select = (defer: boolean) =>
+    selectOpenCodeHookAgent(
+      options.launchAgent,
+      command,
+      (candidate) =>
+        (options.agentStatusHooksEnabled || options.awaitingHookDecision === true) &&
+        isTuiAgentEnabled(candidate, options.disabledTuiAgents) &&
+        (defer || options.isWsl === true || (options.allowLocalHook?.(candidate) ?? true)),
+      (candidate) => options.agentsOnPath?.has(candidate) === true
+    )
+  const selected = select(false)
+  const agent = selected ?? (options.awaitingHookDecision ? select(true) : null)
   restoreOrStripOverlayEnv(
     env,
     {
@@ -90,7 +92,17 @@ export function applyOpenCodeStatusPluginEnv(
     return null
   }
   const service = agent === 'opencode2' ? openCode2HookService : openCodeHookService
-  env.ORCA_OPENCODE_AGENT = agent
+  // Both plugins share the default folder. A pending shell cannot predict which one will be enabled.
+  if (
+    selected ||
+    config.directory ||
+    options.launchAgent ||
+    command ||
+    !options.agentsOnPath?.has('opencode2') ||
+    !options.agentsOnPath.has('opencode')
+  ) {
+    env.ORCA_OPENCODE_AGENT = agent
+  }
   // WSL owns its config writes; only the guest overlay may enter a WSL pane.
   if (!options.isWsl) {
     const executionEnv = { ...process.env, ...env }
@@ -105,7 +117,8 @@ export function applyOpenCodeStatusPluginEnv(
         id,
         config.directory,
         defaultConfigDir,
-        options.awaitingHookDecision && !options.allowLocalHook?.(agent)
+        (options.awaitingHookDecision && !options.allowLocalHook?.(agent)) ||
+          (!!options.allowLocalHook && lastHookOutcome(agent)?.errorCode === 'EEXIST')
       )
     )
   }

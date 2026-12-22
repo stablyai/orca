@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type * as NodeOs from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -26,6 +26,7 @@ import { readLocalAgentHookFootprint } from './local-agent-hook-footprint'
 import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
 import { prepareCodexPinnedLaunchHome } from '../../codex/history/resume/codex-pinned-launch-home-preparation'
 import { claudeHookService } from '../../claude/hook-service'
+import { getManagedScriptPath } from '../../codex/hooks/definitions/codex-hook-definition'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { reconcileRetainedCodexHookHomes } from '../../codex/hooks/installation/retained-codex-hook-state'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
@@ -306,7 +307,11 @@ describe('managed hook selection', () => {
     }
   )
 
-  function startAccount(home: string | null, getSettings: () => AgentHookConsentGlobalSettings) {
+  function startAccount(
+    home: string | null,
+    getSettings: () => AgentHookConsentGlobalSettings,
+    selectedHome = () => home
+  ) {
     vi.spyOn(hashes, 'resolveCodexHookAnswer').mockResolvedValue(hashes.CODEX_ANSWER_AWAITED)
     vi.spyOn(hashes, 'resolveCodexHookAnswerForLaunch').mockResolvedValue(
       hashes.CODEX_ANSWER_AWAITED
@@ -323,7 +328,7 @@ describe('managed hook selection', () => {
       installManagedHooks: false,
       isQuitting: () => false,
       resolveCodexAccountHomes: () => (home ? [home] : []),
-      resolveCodexLaunchHome: () => home
+      resolveCodexLaunchHome: selectedHome
     })
     return reconciliation.settledForTesting()
   }
@@ -401,6 +406,19 @@ describe('managed hook selection', () => {
         })
         chmodSync(home, 0o755)
         expect((await codexHookService.reconcileHooks()).state).toBe('installed')
+        const script = getManagedScriptPath()
+        writeFileSync(script, 'stale')
+        chmodSync(dirname(script), 0o555)
+        try {
+          expect(await codexHookService.reconcileHooks()).toMatchObject({
+            ...denied,
+            managedHooksPresent: true,
+            configPath: ''
+          })
+        } finally {
+          chmodSync(dirname(script), 0o755)
+        }
+        expect((await codexHookService.reconcileHooks()).state).toBe('installed')
         rmSync(join(home, 'config.toml'))
         chmodSync(home, 0o555)
         expect(await codexHookService.reconcileHooks()).toMatchObject({
@@ -439,6 +457,33 @@ describe('managed hook selection', () => {
         expect((await codexHookService.reconcileHooks()).state).toBe('not_installed')
       } finally {
         chmodSync(runtimeHomePath, 0o755)
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'reports a failed repair on the account it ran for after a switch',
+    async () => {
+      const { runtimeHomePath } = codexHomes()
+      let selected = runtimeHomePath
+      await startAccount(
+        runtimeHomePath,
+        () => allSelected,
+        () => selected
+      )
+      expect((await codexHookService.reconcileHooks()).managedHooksPresent).toBe(true)
+      const other = join(testHome, 'other-account')
+      mkdirSync(other, { mode: 0o555 })
+      try {
+        const repair = codexHookService.reconcileHooks()
+        selected = other
+        expect(await repair).toMatchObject({
+          state: 'error',
+          managedHooksPresent: false,
+          configPath: join(other, 'config.toml')
+        })
+      } finally {
+        chmodSync(other, 0o755)
       }
     }
   )

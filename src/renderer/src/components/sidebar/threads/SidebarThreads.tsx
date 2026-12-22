@@ -290,7 +290,6 @@ export default function SidebarThreads({
       projectsFirst={projectsFirst}
       collapsed={folded}
       savedHeight={savedHeight}
-      setHeight={appStoreActions.setSidebarThreadsHeight}
     >
       <SidebarSectionHeader
         title={t('threads.title', 'Threads')}
@@ -325,7 +324,7 @@ export default function SidebarThreads({
             const done = Boolean(record?.done || record?.archived)
             const action = done
               ? t('threads.reopen', 'Reopen thread')
-              : t('threads.markDone', 'Mark as done')
+              : t('threads.moveToDone', 'Move to Done')
             const editable = record && history.canEdit(record.key) && deleting !== record.key
             const canToggle =
               editable && !record.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`
@@ -347,7 +346,8 @@ export default function SidebarThreads({
                   canToggle ? (
                     <ThreadDoneButton
                       done={done}
-                      label={[action, thread.paneTitle].join(' ')}
+                      label={action}
+                      title={thread.paneTitle.trim()}
                       onClick={(event) => {
                         if (event.detail === 0 && document.activeElement === event.currentTarget) {
                           focusAfterMove.current = event.currentTarget

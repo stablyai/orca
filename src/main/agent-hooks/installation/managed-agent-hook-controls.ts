@@ -1,4 +1,3 @@
-import { BARE_SHELL_PLUGIN_AGENTS } from './bare-shell-plugin-agent-presence'
 import {
   readAgentHookAdmissionPhase,
   type AgentHookWriteTarget
@@ -19,9 +18,15 @@ import {
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
-import { detectLocalManagedAgentCliPresence, cliPresenceTarget } from './local-agent-cli-presence'
 import {
-  getManagedAgentHookStatuses,
+  BARE_SHELL_PLUGIN_AGENTS,
+  detectLocalManagedAgentCliPresence,
+  cliPresenceTarget
+} from './local-agent-cli-presence'
+import {
+  MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
+  MANAGED_AGENT_HOOK_STATUS_READERS,
+  type ManagedAgentHookStatusReader as Reader,
   selectedInstallers,
   runInstaller,
   MANAGED_AGENT_HOOK_REMOVERS,
@@ -47,9 +52,9 @@ type InstallOptions = {
   userInitiated?: boolean
   shouldHydrateShellPath?: boolean
   onInstallError?: (agent: AgentHookTarget, error: unknown) => void
-  pluginAgents?: readonly AgentHookWriteTarget[]
+  birthProof?: boolean
   shouldContinue?: (agent: AgentHookWriteTarget) => boolean
-  agents?: readonly AgentHookTarget[]
+  agents?: readonly AgentHookWriteTarget[]
   skipCliCheck?: boolean
 }
 
@@ -59,7 +64,7 @@ type ApplyOptions = InstallOptions & {
   keepSharedEntries?: boolean | (() => Promise<boolean>)
 }
 
-type RemoveOptions = Pick<InstallOptions, 'agents' | 'pluginAgents' | 'shouldContinue'> & {
+type RemoveOptions = Pick<InstallOptions, 'agents'> & {
   /** Removes the copies installs made where these launch settings run an agent, too. */
   launchSettings?: NonNullable<ManagedHookSettings>
 }
@@ -137,7 +142,7 @@ async function installHooks(
   await refreshScripts(options, settings)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   const admitted = readAgentHookAdmissionPhase(settings) !== null
-  const requested = selectedInstallers(options)
+  const requested = selectedInstallers({ agents: options.agents?.filter(isManagedAgentHookTarget) })
   const installers = admitted
     ? requested.filter(
         ([agent]) => disabled.has(agent) || eligibleForInstall(settings, options, agent)
@@ -147,11 +152,12 @@ async function installHooks(
     disabled.has(agent) ? [] : (getManagedAgentHookTarget(agent) ?? [])
   )
   const plugins =
-    admitted || options.pluginAgents
+    admitted || options.birthProof
       ? BARE_SHELL_PLUGIN_AGENTS.filter(
           (agent) =>
-            (options.pluginAgents?.includes(agent) ?? !options.agents) &&
-            isAgentStatusHooksEnabledForAgent(settings, agent)
+            (!options.agents || options.agents.includes(agent)) &&
+            isAgentStatusHooksEnabledForAgent(settings, agent) &&
+            options.shouldContinue?.(agent) !== false
         )
       : []
   let presenceByAgent
@@ -179,11 +185,10 @@ async function installHooks(
   const results: AgentHookInstallStatus[] = []
   if (plugins.length) {
     const { installPluginAgents } = await import('./plugin-agent-files.js')
-    await installPluginAgents(
-      plugins.filter((agent) => presenceByAgent[agent]?.state === 'found'),
-      settings,
-      shouldContinue
-    )
+    const found = (agent: AgentHookWriteTarget) =>
+      options.skipCliCheck || presenceByAgent[agent]?.state === 'found'
+    const agents = plugins.filter((agent) => agent === 'omp' || found(agent))
+    results.push(...(await installPluginAgents(agents, settings, shouldContinue, !found('omp'))))
   }
   for (const entry of installers) {
     const [agent] = entry
@@ -241,17 +246,6 @@ export function removeManagedAgentHooks(
 }
 
 async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStatus[]> {
-  const { launchSettings, pluginAgents, shouldContinue } = options
-  if (
-    launchSettings?.agentHookAdmission?.version === 3 &&
-    (!options.agents || pluginAgents?.length)
-  ) {
-    const { removePluginAgents } = await import('./plugin-agent-files.js')
-    const keep = await removePluginAgents(launchSettings, pluginAgents)
-    if (keep.length) {
-      await installHooks(launchSettings, { agents: [], pluginAgents: keep, shouldContinue })
-    }
-  }
   clearManagedAgentHookOutcomes(options.agents)
   const allowed = options.agents ? new Set(options.agents) : null
   const results: AgentHookInstallStatus[] = []
@@ -268,10 +262,27 @@ async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStat
   return results
 }
 
-export {
-  removeManagedAgentHooksAsync,
-  getManagedAgentHookStatuses
-} from './managed-agent-hook-registry'
+function runForAgents(readers: readonly Reader[], agents?: readonly string[]) {
+  return Promise.all(
+    readers
+      .filter(([agent]) => !agents || agents.includes(agent))
+      .map(async ([agent, run]) => {
+        try {
+          return await run()
+        } catch (error) {
+          return errorStatus(agent, error)
+        }
+      })
+  )
+}
+
+export function removeManagedAgentHooksAsync(options: RemoveOptions = {}) {
+  return runForAgents(MANAGED_AGENT_HOOK_ASYNC_REMOVERS, options.agents)
+}
+
+export function getManagedAgentHookStatuses(agents?: readonly string[]) {
+  return runForAgents(MANAGED_AGENT_HOOK_STATUS_READERS, agents)
+}
 
 export function applyAgentStatusHooksEnabled(
   enabled: boolean,
@@ -301,21 +312,13 @@ async function applyHooks(
     .filter(isManagedAgentHookTarget)
     .filter((agent) => !options.agents || options.agents.includes(agent))
   const installed = options.cleanupOnly || waiting ? [] : await installHooks(settings, options)
-  const { shouldContinue } = options
-  const disabledToRemove = shouldContinue
-    ? disabled.filter((agent) => !shouldContinue(agent))
+  const disabledToRemove = options.shouldContinue
+    ? disabled.filter((agent) => !options.shouldContinue?.(agent))
     : disabled
-  const pluginAgents =
-    admission?.version === 3
-      ? BARE_SHELL_PLUGIN_AGENTS.filter(
-          (agent) => settings?.disabledTuiAgents?.includes(agent) && !shouldContinue?.(agent)
-        )
-      : []
-  if ((!disabledToRemove.length && !pluginAgents.length) || (await keepSharedEntries())) {
+  if (disabledToRemove.length === 0 || (await keepSharedEntries())) {
     return installed
   }
-  const removal = { agents: disabledToRemove, pluginAgents, launchSettings, shouldContinue }
-  const statuses = await removeHooks(removal)
+  const statuses = await removeHooks({ agents: disabledToRemove, launchSettings })
   const removed = new Map(statuses.map((status) => [status.agent, status]))
   return installed.map((status) => removed.get(status.agent) ?? status)
 }

@@ -1,5 +1,12 @@
 import type * as NodeOs from 'node:os'
-import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  renameSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -33,7 +40,7 @@ import {
 import { RuntimeClientSettingsController } from '../../runtime/client/settings/runtime-client-settings'
 import { agentHookTransportEnabled } from './agent-hook-host-settings'
 import { disableHooksForUninstall } from './agent-hook-uninstall'
-import { setAgentHookRow } from './agent-hook-enable-result'
+import { readAgentHookRows, setAgentHookRow } from './agent-hook-enable-result'
 import { agentHookTransition, saveAgentHookEdit } from './agent-hook-settings-transition'
 import * as controls from './managed-agent-hook-controls'
 import * as cliPresence from './local-agent-cli-presence'
@@ -174,7 +181,7 @@ it.each(['override', 'global'])(
   }
 )
 
-it('compares inherited preferences only for Chat-capable agents and keeps plugin enablement launch-only', async () => {
+it('compares inherited preferences only for Chat-capable agents', async () => {
   const store = chatStore()
   const global = agentHookTransition(store.getSettings(), { agentDefaultSurface: 'terminal' })
   expect(global.targets).toContain('codex')
@@ -330,6 +337,42 @@ it('turns on a listed agent whose command is not on PATH, without widening autom
   expect(await automatic.hookResult).toMatchObject([{ skipReason: 'cli_not_found' }])
   expect(await setAgentHookRow(store, { agents: ['kimi'], enabled: true })).toEqual([])
   expect(kimiHookService.getStatus().state).toBe('installed')
+})
+
+it('retries a detected plugin without PATH and keeps the other agent installed', async () => {
+  const store = chatStore()
+  vi.stubEnv('XDG_CONFIG_HOME', home.path)
+  vi.stubEnv('PATH', '')
+  const dir = join(home.path, 'opencode', 'plugins')
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, 'orca-opencode-status.js')
+  writeFileSync(file, 'mine')
+  const edit = { agents: ['opencode', 'opencode2'], enabled: true }
+  const failed = [
+    {
+      agent: 'opencode',
+      state: 'error',
+      failureKind: 'write',
+      configPath: file,
+      errorCode: 'EEXIST'
+    }
+  ]
+  expect(await setAgentHookRow(store, edit)).toMatchObject(failed)
+  expect(await readAgentHookRows(store, edit.agents)).toEqual([
+    { agent: 'opencode', present: false },
+    { agent: 'opencode2', present: true }
+  ])
+  expect(existsSync(join(dir, 'orca-opencode2-status.js'))).toBe(true)
+  const retry = { agents: ['opencode'], enabled: true, retry: 'saved' }
+  expect(await setAgentHookRow(store, retry)).toMatchObject(failed)
+  renameSync(file, join(dir, 'mine.js'))
+  expect(await setAgentHookRow(store, retry)).toEqual([])
+  expect(readFileSync(file, 'utf8')).toContain('OrcaOpenCodeStatusPlugin')
+  await setAgentHookRow(store, { agents: ['opencode'], enabled: false })
+  expect(await readAgentHookRows(store, ['opencode'])).toEqual([
+    { agent: 'opencode', present: null }
+  ])
+  expect(existsSync(file)).toBe(true)
 })
 
 it('removes hooks on a row off even when the saved choice is already off', async () => {
