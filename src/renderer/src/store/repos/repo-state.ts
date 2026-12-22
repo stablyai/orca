@@ -38,6 +38,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import type { ConfirmedUnsavedDiscards } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
 import type { HostCatalogIdentity } from '../host-catalog/host-catalog-fence'
+import type { WorkspaceActivationOutcome } from '@/lib/workspace/activation/worktree-activation-outcome'
 
 export type FolderWorkspaceDeleteOptions = {
   executionHostId?: ExecutionHostId
@@ -174,8 +175,11 @@ export type FolderWorkspacePathStatusRouteOptions = { runtimeEnvironmentId: stri
 
 export type { AddRepoPathOptions }
 
-/** A folder project was added; whether its workspace could be revealed is reported separately. */
-export type NonGitFolderAddResult = { repo: Repo; workspaceOpened: boolean }
+/** A folder project was added; how its workspace reveal ended is reported separately (null when no reveal ran). */
+export type NonGitFolderAddResult = {
+  repo: Repo
+  workspaceActivation: WorkspaceActivationOutcome | null
+}
 
 export type RuntimeCatalogFetchOptions = {
   /** Whose catalog to fetch: a server's environment id, or `null` for this app's own. */

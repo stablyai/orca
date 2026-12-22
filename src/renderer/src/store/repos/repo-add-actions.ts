@@ -33,6 +33,7 @@ import { showWslHostWindowsDriveRefusal } from '@/lib/workspace/creation/wsl-hos
 import { selectWslHostEnvironmentUnavailableReason } from '@/runtime/hosts/wsl/wsl-host-connect-gate'
 import { oneClickAddHost, pickDefaultWslHostFolder } from './pick-default-wsl-host-folder'
 import { showAddProjectFailure } from './wsl-host-ready-for-add'
+import type { WorkspaceActivationOutcome } from '@/lib/workspace/activation/worktree-activation-outcome'
 
 export function createRepoAddActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -121,7 +122,8 @@ export function createRepoAddActions(
         repo = adoptFromEndpoint(target, { kind: 'repo', row: repo })
         const repoIdentity = getRepoHostIdentity(repo)
         const alreadyAdded = get().repos.some((r) => getRepoHostIdentity(r) === repoIdentity)
-        if (alreadyAdded) {
+        // Why: re-registering a project resets its hook trust, but opening an existing project must not.
+        if (alreadyAdded && !options?.preserveExistingHookTrust) {
           get().clearOrcaHookTrustForRepo(repo.id, getRepoExecutionHostId(repo), { silent: true })
         }
         set((s) => {
@@ -258,7 +260,7 @@ export function createRepoAddActions(
         const folderWorktree = selectWorktreesByRepo(get())[repo.id]?.find(
           (worktree) => executionHostId === undefined || worktree.hostId === executionHostId
         )
-        let workspaceOpened = false
+        let workspaceActivation: WorkspaceActivationOutcome | null = null
         if (folderWorktree) {
           // Why: lazy-import to avoid a circular module load (the launch graph imports the store root).
           const {
@@ -273,13 +275,13 @@ export function createRepoAddActions(
             hasExistingProject: hadProjectBeforeAdd,
             executionHostId: executionHostId ?? LOCAL_EXECUTION_HOST_ID
           })
-          workspaceOpened = await revealOnboardingFolderWithAgentLaunch({
+          workspaceActivation = await revealOnboardingFolderWithAgentLaunch({
             worktreeId: folderWorktree.id,
             executionHostId,
             launch
           })
         }
-        return { repo, workspaceOpened }
+        return { repo, workspaceActivation }
       } catch (err) {
         console.error('Failed to add folder:', err)
         const message = readIpcErrorDetail(err) ?? String(err)

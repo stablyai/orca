@@ -8,7 +8,7 @@ import { useAppStore } from '@/store'
 import type { AddRepoPathOptions, NonGitFolderAddResult } from '@/store/repos/repo-state'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 
 const host = vi.hoisted(() => ({
   pickFolder: vi.fn<() => Promise<string | null>>(),
@@ -119,13 +119,14 @@ it('reuses or creates the folder project for the picked folder and closes the co
       badgeColor: '#000000',
       addedAt: 0
     },
-    workspaceOpened: true
+    workspaceActivation: { opened: { primaryTabId: null } }
   })
 
   await openFolderAsBlankWorkspace()
 
   expect(host.addNonGitFolder).toHaveBeenCalledWith('/Users/me/notes', {
-    runtimeEnvironmentId: null
+    runtimeEnvironmentId: null,
+    preserveExistingHookTrust: true
   })
   expect(host.closeModal).toHaveBeenCalledTimes(1)
 })
@@ -140,7 +141,7 @@ it('leaves the composer open when the folder workspace does not open', async () 
       badgeColor: '#000000',
       addedAt: 0
     },
-    workspaceOpened: false
+    workspaceActivation: { refused: { reason: 'path-blocked', failureNotified: true } }
   })
 
   await openFolderAsBlankWorkspace()
@@ -168,7 +169,7 @@ it('leaves another modal open when it replaces the composer while the add is pen
         badgeColor: '#000000',
         addedAt: 0
       },
-      workspaceOpened: true
+      workspaceActivation: { opened: { primaryTabId: null } }
     })
     await pendingAdd
   })
@@ -197,7 +198,7 @@ it('leaves a reopened composer open when the add resolves after a dismiss and re
         badgeColor: '#000000',
         addedAt: 0
       },
-      workspaceOpened: true
+      workspaceActivation: { opened: { primaryTabId: null } }
     })
     await pendingAdd
   })
@@ -234,4 +235,43 @@ it('leaves the composer open when adding the folder fails', async () => {
 
   expect(host.addNonGitFolder).toHaveBeenCalledTimes(1)
   expect(host.closeModal).not.toHaveBeenCalled()
+})
+
+it('leaves the composer open when no folder workspace was revealed', async () => {
+  host.pickFolder.mockResolvedValue('/Users/me/notes')
+  host.addNonGitFolder.mockResolvedValue({
+    repo: {
+      id: 'repo-notes',
+      path: '/Users/me/notes',
+      displayName: 'notes',
+      badgeColor: '#000000',
+      addedAt: 0
+    },
+    workspaceActivation: null
+  })
+
+  await openFolderAsBlankWorkspace()
+
+  expect(host.closeModal).not.toHaveBeenCalled()
+})
+
+it('tells the user the folder is open in another window and keeps the composer open', async () => {
+  host.pickFolder.mockResolvedValue('/Users/me/notes')
+  host.addNonGitFolder.mockResolvedValue({
+    repo: {
+      id: 'repo-notes',
+      path: '/Users/me/notes',
+      displayName: 'notes',
+      badgeColor: '#000000',
+      addedAt: 0
+    },
+    workspaceActivation: { refused: { reason: 'owned-by-other-window', failureNotified: true } }
+  })
+
+  await openFolderAsBlankWorkspace()
+
+  expect(host.closeModal).not.toHaveBeenCalled()
+  expect(toast.info).toHaveBeenCalledWith('Folder is open in another window', {
+    description: 'Switch to that window to use notes.'
+  })
 })

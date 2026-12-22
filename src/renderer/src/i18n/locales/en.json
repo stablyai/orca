@@ -18897,6 +18897,12 @@
             "manageProjects": "Manage projects",
             "openFolderAsBlankWorkspace": "Open folder as blank workspace…"
           },
+          "composer": {
+            "openFolderAsBlankWorkspace": {
+              "openedInAnotherWindow": "Folder is open in another window",
+              "openedInAnotherWindowDescription": "Switch to that window to use {{name}}."
+            }
+          },
           "RunTargetCombobox": {
             "listLabel": "Run targets",
             "label": "Run on",

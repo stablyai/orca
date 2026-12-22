@@ -21,7 +21,8 @@ import {
   shouldSeedFolderAgentAfterDismissedOnboarding,
   type OnboardingFolderAgentStartup
 } from '@/components/onboarding/onboarding-folder-agent-startup'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import type { WorkspaceActivationOutcome } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 
 export type OnboardingFolderAgentLaunch = {
@@ -96,39 +97,39 @@ export async function resolveDismissedOnboardingFolderAgentLaunch(args: {
   return { agent, plan, startup }
 }
 
-/** Share post-onboarding folder reveal/default-agent launch across local and SSH adds; store callers import lazily to avoid the launch/store cycle. Returns whether the folder workspace was opened. */
+/** Share post-onboarding folder reveal/default-agent launch across local and SSH adds; store callers import lazily to avoid the launch/store cycle. Reports how the reveal ended, or null when no reveal ran. */
 export async function revealOnboardingFolderWithAgentLaunch(args: {
   worktreeId: string
   executionHostId: ExecutionHostId | undefined
   launch: OnboardingFolderAgentLaunch
-}): Promise<boolean> {
+}): Promise<WorkspaceActivationOutcome | null> {
   const reveal = (
     startup: OnboardingFolderAgentStartup | undefined,
     providesInitialSurface = false
-  ): boolean =>
-    activateAndRevealWorktree(args.worktreeId, {
+  ): WorkspaceActivationOutcome =>
+    activateAndRevealWorktreeWithOutcome(args.worktreeId, {
       // Why user-open: like a git project add, an empty folder opens on the user's default surface; startup or a provided surface still wins.
       navigationIntent: 'user-open',
       sidebarRevealBehavior: 'auto',
       ...(args.executionHostId ? { executionHostId: args.executionHostId } : {}),
       ...(startup ? { startup } : {}),
       ...(providesInitialSurface ? { providesInitialSurface: true } : {})
-    }) !== false
+    })
   const { plan } = args.launch
   const structured = plan?.route === 'structured-native-chat'
   if (!structured) {
     return reveal(args.launch.startup)
   }
-  let opened = false
-  const launch = beginStructuredAgentSessionProvisionalLaunch({
+  let outcome: WorkspaceActivationOutcome | null = null
+  beginStructuredAgentSessionProvisionalLaunch({
     plan,
     hooks: {},
     target: { worktreeId: args.worktreeId },
     beforeOpen: () => {
       // Why: the reveal runs synchronously inside the launch begin, so capture its outcome for the caller.
-      opened = reveal(undefined, true)
-      return opened
+      outcome = reveal(undefined, true)
+      return 'opened' in outcome
     }
   })
-  return launch !== null && opened
+  return outcome
 }
