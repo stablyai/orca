@@ -20,6 +20,7 @@ import { useWindowDimensions, View } from 'react-native'
 import { arrangeByFolders } from '../../../../src/shared/bots/bot-folder-mirror'
 import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import { homeListStylesSheet } from '../home-list-styles'
 import type { HomeBotFolder } from './home-bot-folders'
 import type { HomeBots, HomeBotRow } from './home-bot-rows'
@@ -29,7 +30,7 @@ const keepNow = (now: number): number => now
 const noClock = (): number => 0
 
 /** A bot or room on Home: the computer's Bots row. */
-export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
+function HomeBotRowComponent(props: {
   row: HomeBotRow
   divider: boolean
   /** It sits on Feed's grouped panel, which its status ring matches. */
@@ -104,7 +105,10 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       titleTrailing={row.needsYou > 0 ? <MobileBotNeedsYouCount count={row.needsYou} /> : null}
     />
   )
-})
+}
+
+// Each host refresh rebuilds the row objects, including bots whose data stayed the same.
+export const MobileHomeBotRow = memo(HomeBotRowComponent, areStructurallyEqual)
 
 /** Home's bot rows, kept from redrawing while their list is unchanged. */
 export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {

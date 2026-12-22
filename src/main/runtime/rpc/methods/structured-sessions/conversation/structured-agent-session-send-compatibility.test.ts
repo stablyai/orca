@@ -12,6 +12,7 @@ import {
   OPERATION,
   STRUCTURED_CLIENT,
   STRUCTURED_MOBILE_CLIENT,
+  envelope,
   sendParams
 } from '../protocol/structured-agent-session-rpc-client.test-fixture'
 
@@ -79,4 +80,20 @@ it.each([
 
   await vi.waitFor(() => expect(waitForSendSettlement).toHaveBeenCalled())
   expect(reply).not.toHaveBeenCalled()
+})
+
+it('refuses to queue a compact on a group member outside its room, where it could never run', async () => {
+  const conversationCommand = vi.fn()
+  setStructuredAgentSessionHost(Object.assign(hostStub(), { conversationCommand }))
+  await expect(
+    call('agentSession.conversationCommand', {
+      envelope: envelope({ sessionId: 'bot-group-member-scout' }),
+      command: 'compact',
+      delivery: 'queue-if-active'
+    })
+  ).resolves.toMatchObject({
+    ok: false,
+    error: { message: expect.stringContaining('Send through the group conversation') }
+  })
+  expect(conversationCommand).not.toHaveBeenCalled()
 })
