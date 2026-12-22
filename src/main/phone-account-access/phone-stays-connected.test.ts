@@ -134,6 +134,9 @@ beforeEach(async () => {
       throw new Error('unused')
     }
   })
+  // Read before the clock is faked, which a real file does not wait for.
+  const phones = signedInPhones()
+  await phones.load()
   vi.useFakeTimers({
     toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'],
     now: NOW
@@ -186,7 +189,7 @@ beforeEach(async () => {
     discardCode: (deviceId) => server.discardPendingMobilePairingDevice(deviceId),
     endPhones: () => server.endAccountPhones(),
     linkedAccount: () => linked,
-    phones: signedInPhones()
+    phones
   })
   runtime.phoneAccess = access
 })
