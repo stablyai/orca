@@ -31,7 +31,11 @@ const events: BotItemEvent[] = [
 ]
 const bot = makeTestBot({ id: 'pip', chatSessionId: 'pip-home' })
 
-const host = vi.hoisted((): { down: boolean; sent: string[] } => ({ down: true, sent: [] }))
+const host = vi.hoisted((): { botDown: boolean; chatDown: boolean; sent: string[] } => ({
+  botDown: false,
+  chatDown: false,
+  sent: []
+}))
 
 vi.mock('@/components/bots/items/use-bot-items', () => ({
   useBotItems: () => ({ read: { items: [item] } })
@@ -47,15 +51,16 @@ vi.mock('@/components/bots/items/use-bot-item-pending-comments', () => ({
     discard: () => {}
   })
 }))
-vi.mock('@/lib/bot-host-views', () => ({ useBotHostOffline: () => host.down }))
+vi.mock('@/lib/bot-host-views', () => ({ useBotHostOffline: () => host.botDown }))
 vi.mock('../host-access/use-native-chat-host-outage', () => ({
-  useNativeChatHostOutage: () => null
+  useNativeChatHostOutage: () => (host.chatDown ? { kind: 'down' } : null)
 }))
 
 afterEach(() => {
   cleanup()
   host.sent = []
-  host.down = true
+  host.botDown = false
+  host.chatDown = false
 })
 
 function dock(): React.JSX.Element {
@@ -70,15 +75,19 @@ function dock(): React.JSX.Element {
   )
 }
 
-it('keeps the pinned question while the host is down, and sends the pick only once it is back', () => {
-  const view = render(dock())
-  expect(screen.getByText(QUESTION)).toBeTruthy()
+it.each(['botDown', 'chatDown'] as const)(
+  'keeps the pinned question while the host is down (%s), and sends the pick only once it is back',
+  (signal) => {
+    host[signal] = true
+    const view = render(dock())
+    expect(screen.getByText(QUESTION)).toBeTruthy()
 
-  fireEvent.click(screen.getByRole('button', { name: /CSV/ }))
-  expect(host.sent).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: /CSV/ }))
+    expect(host.sent).toEqual([])
 
-  host.down = false
-  view.rerender(dock())
-  fireEvent.click(screen.getByRole('button', { name: /CSV/ }))
-  expect(host.sent).toEqual(['CSV'])
-})
+    host[signal] = false
+    view.rerender(dock())
+    fireEvent.click(screen.getByRole('button', { name: /CSV/ }))
+    expect(host.sent).toEqual(['CSV'])
+  }
+)

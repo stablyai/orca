@@ -26,7 +26,7 @@ export function usePinnedQuestionFocus(
   const handled = useRef(place)
 
   useLayoutEffect(() => {
-    // Shown again unchanged (a tab, an outage) is no reason to take focus.
+    // Shown again unchanged (a tab) is no reason to take focus.
     if (handled.current === place) {
       return
     }

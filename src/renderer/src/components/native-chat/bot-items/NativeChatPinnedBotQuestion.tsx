@@ -16,6 +16,7 @@ import {
 } from '@/components/bots/items/bot-item-held-answers'
 import { useBotItemOffline } from '@/components/bots/items/bot-item-offline-context'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { useBotItemAttachSession } from '@/components/bots/items/use-bot-item-attach-session'
 import { useBotItemPendingComments } from '@/components/bots/items/use-bot-item-pending-comments'
 import { useBotItemQuestionSteps } from '@/components/bots/items/use-bot-item-question-steps'
 import { useBotItemView } from '@/components/bots/items/use-bot-item-view'
@@ -50,7 +51,8 @@ export function NativeChatPinnedBotQuestion({
   const offline = useBotItemOffline()
   const view = useBotItemView(bot, listed.uid, listed)
   const item = view.item ?? listed
-  const pending = useBotItemPendingComments(bot, item.uid, view.events)
+  const attachSession = useBotItemAttachSession(bot, item)
+  const pending = useBotItemPendingComments(bot, item.uid, view.events, attachSession)
   const sendComment: Parameters<typeof useBotItemQuestionSteps>[3] = (text, paths = [], ...rest) =>
     pending.send(text, paths, view.events.at(-1)?.id ?? item.lastEventId, ...rest)
   const send = useLatestHandler(sendComment)
