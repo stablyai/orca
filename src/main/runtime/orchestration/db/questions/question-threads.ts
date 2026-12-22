@@ -202,6 +202,12 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
             AND NOT EXISTS (
               SELECT 1 FROM messages m
                WHERE m.to_handle = 'dispatch:' || q.dispatch_id AND m.sequence > asked.sequence
+                 -- Orca's unanswered-ask notice does not end the wait for an answer.
+                 AND NOT (
+                   q.told IS NOT NULL AND m.thread_id = q.message_id
+                   AND m.reply_to = q.message_id AND m.type = 'status'
+                   AND m.from_handle = 'run:' || q.run_id
+                 )
             )
        ) OR EXISTS (
          -- Bot questions settle through bot request outcomes, outside question_threads. CROSS JOIN keeps

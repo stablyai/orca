@@ -142,7 +142,10 @@ export class OrchestrationMailboxOwner {
     requestedMailbox: string
   ): RunRow | undefined {
     const runs = this.runsBoundToTerminal(db, terminal)
-    return runs.find((bound) => requestedMailbox === `run:${bound.id}`) ?? runs[0]
+    if (requestedMailbox.startsWith('run:') || requestedMailbox.startsWith('dispatch:')) {
+      return runs.find((bound) => requestedMailbox === `run:${bound.id}`)
+    }
+    return runs[0]
   }
 
   routeForeignDirectMessages(terminal: OrchestrationMailboxTerminal): RoutedOrchestrationMailbox[] {
