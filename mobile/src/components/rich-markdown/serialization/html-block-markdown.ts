@@ -7,6 +7,7 @@ import {
   trailingLineBreaks
 } from './html-inline-markdown'
 import { holdsUnownedList, listMarkdown } from './html-list-markdown'
+import { headingMarkdown } from './markdown-headings'
 import { escapeParagraphLines } from './markdown-paragraph-escape'
 
 // A line after a typed blank line opens a paragraph on reload, so its indent is spelled as an entity or it reads as code.
@@ -189,7 +190,7 @@ export function blockMarkdown(
     if (Array.from(node.children).some((child) => child.tagName.toLowerCase() === 'pre')) {
       return headingCodeMarkdown(node)
     }
-    return `${'#'.repeat(Number(tag.slice(1)))} ${inlineChildren(node).trim()}`
+    return headingMarkdown(node, inlineChildren(node).trim())
   }
   if (tag === 'p' || tag === 'div') {
     if (node.querySelector('pre') && hasParagraphCodeBlock(node)) {

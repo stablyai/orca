@@ -1,8 +1,9 @@
 import { escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
 import { markBlankBesideCode, renderItemInline, renderListItems } from './markdown-list-render'
-import { HEADING_LINE, isBlockStart, isThematicBreak, parseListTree } from './markdown-list-parse'
+import { isBlockStart, isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
+import { readHeading, underlinedHeadings } from './markdown-headings'
 import { readIndentedCode } from './markdown-indented-code'
 import { authoredQuoteSource, explicitQuoteLines } from './markdown-lazy-quote-lines'
 import { literalCorruptsCodeEntity } from './markdown-quote-escape'
@@ -114,6 +115,8 @@ export function markdownToHtml(
   insideListItem = false
 ): string {
   const { lines: normalized, source } = explicitQuoteLines(markdown.replace(/\r\n?/g, '\n'))
+  // An item's writer has no headings, so an underline in one stays text.
+  const underlined = underlinedHeadings(insideListItem ? '' : normalized.join('\n'))
   let lines = normalized
   let sourceOffset = 0
   // The note's final newline ends its last line; a list item's trailing blank line is content, as in CommonMark.
@@ -218,11 +221,7 @@ export function markdownToHtml(
       pushBlock(blockStart, index, '<hr />')
       continue
     }
-    if (
-      index + 1 < lines.length &&
-      !isBlockStart(line) &&
-      isTableSeparator(line, lines[index + 1] ?? '')
-    ) {
+    if (!isBlockStart(line) && isTableSeparator(line, lines[index + 1] ?? '')) {
       const headers = splitTableRow(line)
       const separators = splitTableRow(lines[index + 1] ?? '')
       index += 2
@@ -256,11 +255,10 @@ export function markdownToHtml(
       )
       continue
     }
-    const heading = line.match(HEADING_LINE)
-    if (heading && heading[2]!.trim()) {
-      const level = heading[1]!.length
-      index += 1
-      pushBlock(blockStart, index, `<h${level}>${renderInline(heading[2]!.trim())}</h${level}>`)
+    const heading = readHeading(lines, index, underlined(sourceOffset + index, parents.length))
+    if (heading) {
+      index = heading.end
+      pushBlock(blockStart, index, heading.html)
       continue
     }
     if (/^ {0,3}>/.test(line)) {
@@ -302,6 +300,7 @@ export function markdownToHtml(
       index < lines.length &&
       (lines[index] ?? '').trim() &&
       !isBlockStart(lines[index] ?? '') &&
+      !underlined(sourceOffset + index, parents.length) &&
       !(index + 1 < lines.length && isTableSeparator(lines[index] ?? '', lines[index + 1] ?? ''))
     ) {
       paragraph.push(lines[index] ?? '')

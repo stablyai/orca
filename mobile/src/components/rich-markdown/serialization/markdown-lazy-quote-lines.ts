@@ -65,7 +65,8 @@ export function authoredQuoteSource(
   return authored?.join('\n').trim() ?? null
 }
 
-const blockMarkdown = new MarkdownIt({ html: true }).disable([
+/** Reads a note's blocks as CommonMark does; inline text stays unparsed. */
+export const noteBlocks = new MarkdownIt({ html: true }).disable([
   'inline',
   'linkify',
   'replacements',
@@ -85,7 +86,7 @@ export function explicitQuoteLines(markdown: string): {
   }
   let quoteDepth = 0
   let listDepth = 0
-  for (const token of blockMarkdown.parse(markdown, {})) {
+  for (const token of noteBlocks.parse(markdown, {})) {
     if (token.type === 'list_item_open') {
       listDepth += 1
     } else if (token.type === 'list_item_close') {

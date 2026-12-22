@@ -188,6 +188,30 @@ it.each([
   expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
 })
 
+// CommonMark §4.3: which underlines make a heading; saving leaves both lines as written.
+it.each([
+  ['Title\n=====\n\ntext', ['H1 Title']],
+  ['Section\n-----\n\ntext', ['H2 Section']],
+  ['Two *line\ntitle* with `code`\n---', ['H2 Two line\ntitle with code']],
+  ['> Title\n> ---\n>\n> > Nested\n> > =', ['H2 Title', 'H1 Nested']],
+  ['a | b\n---', ['H2 a | b']],
+  ['- foo\n\n---\n\n===', ['HR']],
+  ['| a |\n| --- |\n| b |', []],
+  ['- foo\nbar\n===', []],
+  ['Foo\n    ===', []],
+  ['Foo\n= =', []],
+  ['[foo]: /url\n===', []],
+  ['<div>\nfoo\n===\n</div>', []]
+])('reads the underlined headings of %j and saves them unchanged', (markdown, headings) => {
+  const { scope, editor } = load(markdown)
+  const read = Array.from(editor.querySelectorAll('h1, h2, hr'), (element) =>
+    `${element.tagName} ${element.textContent}`.trim()
+  )
+
+  expect(read).toEqual(headings)
+  expect(currentMarkdown(scope)).toBe(markdown)
+})
+
 // An authored break in its own item paragraph is no caret placeholder; lists write every `<br>` form as `<br />`.
 it.each([
   ['- a\n\n  <br />', '- a\n\n  <br />'],
