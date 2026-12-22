@@ -36,11 +36,11 @@ describe('TerminalContextMenuLinkActions', () => {
       />
     )
 
-    expect(screen.getByRole('button', { name: 'Open Link' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Copy Link' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Reveal in File Manager' })).toBeNull()
-    screen.getByRole('button', { name: 'Open Link' }).click()
-    screen.getByRole('button', { name: 'Copy Link' }).click()
+    expect(screen.getByRole('button', { name: 'Open link' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Reveal in file manager' })).toBeNull()
+    screen.getByRole('button', { name: 'Open link' }).click()
+    screen.getByRole('button', { name: 'Copy link' }).click()
     expect(onOpenLinkTarget).toHaveBeenCalledTimes(1)
     expect(onCopyLinkTarget).toHaveBeenCalledTimes(1)
   })
@@ -65,8 +65,8 @@ describe('TerminalContextMenuLinkActions', () => {
       />
     )
 
-    expect(screen.getByRole('button', { name: 'Open Path' })).toBeTruthy()
-    const revealItem = screen.getByRole('button', { name: 'Reveal in File Manager' })
+    expect(screen.getByRole('button', { name: 'Open file' })).toBeTruthy()
+    const revealItem = screen.getByRole('button', { name: 'Reveal in file manager' })
     revealItem.click()
     expect(onRevealLinkTarget).toHaveBeenCalledTimes(1)
   })
