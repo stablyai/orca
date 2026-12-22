@@ -68,8 +68,6 @@ export function externalChromiumCommandArguments(
       return ['find', text('locator'), text('value'), text('action'), ...optional('text')]
     case 'browserSetDevice':
       return ['set', 'device', text('name')]
-    case 'browserSetOffline':
-      return ['set', 'offline', ...optional('state')]
     case 'browserSetHeaders':
       return ['set', 'headers', text('headers')]
     case 'browserSetCredentials':
