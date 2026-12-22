@@ -18,13 +18,18 @@ import type {
 } from './pr-watch-storage'
 import { prWatchCandidate, type PRWatchServiceDeps } from './pr-watch-types'
 
-const resume = vi.hoisted(() => ({ settle: null as PRPendingActionResumeDeps['settle'] | null }))
+const resume = vi.hoisted(() => ({
+  settle: null as PRPendingActionResumeDeps['settle'] | null,
+  verifyRead: async () => {}
+}))
 vi.mock('./pr-pending-action-resume', () => ({
   PRPendingActionResume: class {
     constructor(deps: PRPendingActionResumeDeps) {
       resume.settle = deps.settle
     }
-    async verifyRead(): Promise<void> {}
+    verifyRead(): Promise<void> {
+      return resume.verifyRead()
+    }
     drain(): void {}
     clear(): void {}
   }
@@ -276,6 +281,31 @@ it('keeps a verified watch registered during cleanup of the old owner', async ()
   await new Promise<void>((resolve) => setImmediate(resolve))
   release.resolve()
   await Promise.all([sweeping, settling])
+  expect(watch.scheduled()).toBe('new')
+  expect(watch.pendingCI()).toBe(true)
+})
+
+it('retains a verified watch when an already received CI result is delayed in verification', async () => {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  resume.verifyRead = async () => {
+    entered.resolve()
+    await release.promise
+  }
+  const watch = fixture()
+  await watch.service.start()
+  const observe = vi.mocked(refresh.addPRRefreshOutcomeObserver).mock.lastCall?.[0]
+  expect(observe).toBeDefined()
+  observe?.(prWatchCandidate(workspace('old'), 12), closed, [])
+  const received = watch.service['outcomes'].get(PR_KEY)
+  try {
+    await entered.promise
+    await watch.settle()
+  } finally {
+    release.resolve()
+    await received
+    resume.verifyRead = async () => {}
+  }
   expect(watch.scheduled()).toBe('new')
   expect(watch.pendingCI()).toBe(true)
 })

@@ -74,8 +74,9 @@ export class PRWatchService {
     }
     this.stopObserving = refresh.addPRRefreshOutcomeObserver((candidate, outcome) => {
       const key = outcome.kind === 'found' ? prKeyOf(outcome.pr) : null
+      const watch = key ? this.chatWatches.get(key) : undefined
       void orderPRWatchOutcome(this.outcomes, key ?? candidate.cacheKey, () =>
-        this.observe(candidate, outcome)
+        this.observe(candidate, outcome, watch)
       ).catch(this.failed)
     })
     refresh.setPRWatchJobHooks({
@@ -218,7 +219,8 @@ export class PRWatchService {
 
   private async observe(
     candidate: reads.GitHubPRRefreshCandidate,
-    outcome: reads.PRRefreshOutcome
+    outcome: reads.PRRefreshOutcome,
+    receivedWatch?: ChatWatch
   ): Promise<void> {
     if (this.stopped) {
       return
@@ -232,15 +234,16 @@ export class PRWatchService {
       return
     }
     await this.resume.verifyRead(candidate, pr, outcome.fetchedAt)
-    if (this.stopped) {
+    const active = this.chatWatches.get(prKey)
+    if (!active || this.stopped || (receivedWatch && receivedWatch !== active)) {
       return
     }
-    const active = this.chatWatches.get(prKey)
-    if (!active || active.lastActionAt + ACTION_WINDOW_MS <= this.now()) {
+    const { lastActionAt } = active
+    if (outcome.fetchedAt < lastActionAt || lastActionAt + ACTION_WINDOW_MS <= this.now()) {
       return
     }
     await this.sweepGoneChats(false)
-    if (this.stopped) {
+    if (this.stopped || this.chatWatches.get(prKey) !== active) {
       return
     }
     const rollup = observedPRCheckRollup(outcome)
@@ -257,8 +260,7 @@ export class PRWatchService {
       return
     }
     if (prWatchSettled(pr)) {
-      await this.updateWatches(() => this.endChatWatch(prKey, active))
-      return
+      return this.updateWatches(() => this.endChatWatch(prKey, active))
     }
     const plan = prWatchReadPlan(outcome)
     const nextDueAt = plan && prWatchPlanDueAt(plan)
