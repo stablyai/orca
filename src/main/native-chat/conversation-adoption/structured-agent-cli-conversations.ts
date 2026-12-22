@@ -92,8 +92,13 @@ export function directoryTranscriptImport(directories: {
   }
 }
 
-/** null permits any conversation, e.g. bare --continue. */
-export type StructuredAgentResumeInvocation = { target: string | null }
+/** null permits any conversation, e.g. bare --continue.
+ *  `scope: 'cwd'` marks targetless invocations that only resume sessions in the process's
+ *  working directory (e.g. `claude --continue`). */
+export type StructuredAgentResumeInvocation = {
+  target: string | null
+  scope?: 'cwd'
+}
 
 export type StructuredAgentSessionHistory = {
   /** One CLI may own rows under several names; these also identify terminal-resume binaries. */

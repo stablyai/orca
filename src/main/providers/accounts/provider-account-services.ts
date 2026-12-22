@@ -163,6 +163,13 @@ export function createProviderAccountServices(
   store.onSettingsChanged((updates, settings) => {
     reconcileAgentView(pendingAgentHookBirthProof(), settings)
     if (
+      'agentHookAdmission' in updates ||
+      'agentStatusHooksEnabled' in updates ||
+      'disabledTuiAgents' in updates
+    ) {
+      claudeRuntimeAuth.router.resumeDeferredHooks()
+    }
+    if (
       'disabledTuiAgents' in updates ||
       'claudeManagedAccounts' in updates ||
       'codexManagedAccounts' in updates ||

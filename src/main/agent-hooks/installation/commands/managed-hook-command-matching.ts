@@ -101,7 +101,7 @@ export function removeManagedCommands(
   })
 }
 
-function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandPredicate) {
+export function hookHasManagedCommand(hook: HookCommandConfig, matches: ManagedCommandPredicate) {
   if (!isPlainObject(hook) || typeof hook.command !== 'string') {
     return false
   }

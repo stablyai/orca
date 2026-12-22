@@ -12,6 +12,10 @@ import { TAKEN } from './bot-turn-rules.test-fixture'
 
 const SLACK_IDENTITY_LINE =
   "- Slack is always you, the bot: `orca slack` (`find [--search '<words>' --workspace <name>]|read|post|react|edit`; correct a post with `slack edit <ref>`, never a second post; ask your owner if a place or workspace is ambiguous)."
+const LARK_APP_LINE =
+  '- Feishu / Lark, as yourself: `orca lark find`, `read`, `post`, `react` (`orca lark --help`; never use it in the waking thread — use `orca bot reply`).'
+const TELEGRAM_APP_LINE =
+  '- Telegram, as yourself: `orca telegram find`, `post` (`orca telegram --help`; never use it in the waking thread — use `orca bot reply`).'
 const IMESSAGE_APP_LINE =
   '- iMessage: paired owner only via `orca bot post --to owner` when routed there.'
 
@@ -48,17 +52,33 @@ describe('per-bot chat app rules outside the shared preamble cache', () => {
     expect(withSlack).toContain('--leave-thread')
     expect(withSlack).toContain('- `slack` —')
 
-    const withIMessageAndUnregisteredLark = buildBotPreamble({
+    const withLocalApps = buildBotPreamble({
       name: 'LocalBot',
       agent: 'claude',
       soul: null,
       memory: null,
-      chatApps: ['lark', 'imessage']
+      chatApps: ['lark', 'telegram', 'discord', 'imessage']
     })
-    expect(withIMessageAndUnregisteredLark).toContain(IMESSAGE_APP_LINE)
-    expect(withIMessageAndUnregisteredLark).not.toContain('Slack is always you, the bot:')
+    expect(withLocalApps).toContain(LARK_APP_LINE)
+    expect(withLocalApps).toContain(TELEGRAM_APP_LINE)
+    expect(withLocalApps).toContain(IMESSAGE_APP_LINE)
+    expect(withLocalApps).toContain('Multiple chat apps are connected:')
+    expect(withLocalApps).not.toContain('Slack is always you, the bot:')
     // Unavailable CLI entry points are omitted until registered.
-    expect(withIMessageAndUnregisteredLark).not.toContain('lark find')
+    expect(withLocalApps).not.toContain('discord find')
+
+    // Single-app Slack bot never gets the multi-app line.
+    expect(withSlack).not.toContain('Multiple chat apps are connected:')
+    const withSlackAndLark = buildBotPreamble({
+      name: 'BothBot',
+      agent: 'claude',
+      soul: null,
+      memory: null,
+      chatApps: ['slack', 'lark']
+    })
+    expect(withSlackAndLark).toContain(SLACK_IDENTITY_LINE)
+    expect(withSlackAndLark).toContain(LARK_APP_LINE)
+    expect(withSlackAndLark).toContain('Multiple chat apps are connected:')
   })
 
   it('never leaks one bot’s connected chat apps through the shared rules cache', async () => {

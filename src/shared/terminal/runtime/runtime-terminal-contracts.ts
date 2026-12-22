@@ -272,6 +272,7 @@ type RuntimeTerminalCreateBaseRequestPayload = {
   envToDelete?: string[]
   launchConfig?: AgentSessionResume.SleepingAgentLaunchConfig
   resumeProviderSession?: AgentSessionResume.AgentProviderSessionMetadata
+  resumeOrigin?: 'saved'
   launchToken?: string
   launchAgent?: TuiAgent
   /** Options `command` applies; the window spawns with them so paired phones can show them. */
@@ -287,12 +288,11 @@ type RuntimeTerminalCreateBaseRequestPayload = {
   shellOverride?: string
 }
 
-export type RuntimeTerminalCreateRequestPayload =
-  | (RuntimeTerminalCreateBaseRequestPayload & { source?: undefined })
-  | (RuntimeTerminalCreateBaseRequestPayload & {
-      worktreeId: string
-      source: 'runtime-session'
-    })
+export type RuntimeTerminalCreateRequestPayload = RuntimeTerminalCreateBaseRequestPayload &
+  (
+    | { source?: undefined; resolveWorktreeOnly?: true }
+    | { worktreeId: string; source: 'runtime-session' }
+  )
 
 export type RuntimeTerminalSplit = {
   handle: string

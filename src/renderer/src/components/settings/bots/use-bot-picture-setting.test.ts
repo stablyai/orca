@@ -32,6 +32,11 @@ import {
   subscribeBotPictureEvents,
   type BotPictureEvent
 } from '@/components/bots/bot-picture-ops'
+import {
+  resetAvatarRequestsForTests,
+  setWaitingPicture,
+  useWaitingPicture
+} from '@/components/bots/avatar-generation-requests'
 
 const A = PICKABLE_BOT_MASCOT_IDS[0]
 const B = PICKABLE_BOT_MASCOT_IDS[1]
@@ -60,6 +65,7 @@ describe('useBotPictureSetting', () => {
   })
   afterEach(() => {
     stop()
+    resetAvatarRequestsForTests()
     vi.useRealTimers()
     vi.clearAllMocks()
     mocks.look = { src: null, outfit: null, held: false }
@@ -164,5 +170,53 @@ describe('useBotPictureSetting', () => {
 
     act(() => result.current.upload('TkVX', 0))
     expect(mocks.readBotAvatarPng).not.toHaveBeenCalled()
+  })
+
+  it('lets a waiting picture go only once that picture is saved for that bot', async () => {
+    const OTHER = 'local\u0000b2'
+    const made = { png: 'TkVX', description: 'a fox' }
+    const newer = { png: 'TkVYVA', description: 'a fox' }
+    const waitingFor = (key: string): unknown =>
+      renderHook(() => useWaitingPicture(key)).result.current
+    const { result } = renderHook(() => useBotPictureSetting(bot(), vi.fn()))
+    act(() => {
+      setWaitingPicture(KEY, made)
+      setWaitingPicture(OTHER, { ...made })
+    })
+
+    mocks.uploadBotAvatar.mockRejectedValueOnce(new Error('refused'))
+    await act(async () => result.current.upload(made.png, 0))
+    expect(mocks.uploadBotAvatar).toHaveBeenCalledTimes(1)
+    expect(waitingFor(KEY)).toBe(made)
+    // Put back, so the picker offers the waiting picture again.
+    expect(result.current.custom?.src).not.toBe(`data:image/png;base64,${made.png}`)
+
+    let save: (saved: Bot) => void = () => {}
+    mocks.uploadBotAvatar.mockImplementationOnce(() => new Promise((done) => (save = done)))
+    await act(async () => result.current.upload(made.png, 0))
+    act(() => setWaitingPicture(KEY, newer))
+    await act(async () => save(bot({ avatar: 'upload:v1' })))
+    expect(waitingFor(KEY)).toBe(newer)
+
+    mocks.uploadBotAvatar.mockResolvedValueOnce(bot({ avatar: 'upload:v2' }))
+    await act(async () => result.current.upload(newer.png, 0))
+    expect(waitingFor(KEY)).toBeNull()
+    expect(waitingFor(OTHER)).toEqual(made)
+  })
+
+  it('keeps a waiting picture that is undone while its save is in flight', async () => {
+    const made = { png: 'TkVX', description: 'a fox' }
+    const update = vi.fn(async () => bot())
+    const { result } = renderHook(() => useBotPictureSetting(bot(), update))
+    act(() => setWaitingPicture(KEY, made))
+    let save: (saved: Bot) => void = () => {}
+    mocks.uploadBotAvatar.mockImplementationOnce(() => new Promise((done) => (save = done)))
+    await act(async () => result.current.upload(made.png, 0))
+
+    await act(async () => result.current.undo())
+    await act(async () => save(bot({ avatar: 'upload:v1' })))
+
+    expect(update).toHaveBeenCalledWith({ avatar: mascotAvatar(A) })
+    expect(renderHook(() => useWaitingPicture(KEY)).result.current).toBe(made)
   })
 })

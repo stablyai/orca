@@ -99,6 +99,18 @@ export function localGroupAllowed(
   )
 }
 
+/** Whether a human sender's attachments in a group chat may be included or downloaded. */
+export const canIncludeLocalGroupAttachments = (
+  bot: Pick<Bot, 'members'>,
+  source: ConnectorSource,
+  workspaceId: string,
+  owner: string | null | undefined,
+  chatId: string,
+  senderId: string
+): boolean =>
+  localSenderRole(bot, source, workspaceId, owner, senderId) !== null ||
+  localGroupAllowed(bot, source, workspaceId, chatId)
+
 // Matches Slack/Discord (owner-controls.ts): owner or invited Who-can-ask members may answer prompts or stop turns.
 export const canActOnLocalConversation = (
   bot: Pick<Bot, 'members'>,

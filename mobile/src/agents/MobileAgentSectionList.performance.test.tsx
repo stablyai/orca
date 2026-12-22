@@ -158,6 +158,7 @@ function homeData(now: number): MobileHomeData {
     worktreeInfo: agentList.worktreeInfo,
     unreachableHosts: new Set<string>(),
     hostCatalogLoaded: true,
+    allClients: [],
     agentList,
     refreshAgents: () => Promise.resolve()
   } as unknown as MobileHomeData
