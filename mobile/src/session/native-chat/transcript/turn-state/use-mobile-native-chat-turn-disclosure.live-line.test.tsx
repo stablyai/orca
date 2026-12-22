@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
 import type { MobileNativeChatTurnDisclosureInput } from './mobile-native-chat-turn-disclosure-types'
@@ -60,7 +60,8 @@ afterEach(() => {
 
 function disclose(
   messages: NativeChatMessage[],
-  input: Partial<MobileNativeChatTurnDisclosureInput> = {}
+  input: Partial<MobileNativeChatTurnDisclosureInput> = {},
+  then?: (latest: Disclosure) => void
 ): Disclosure {
   let latest: Disclosure | null = null
   function Probe(): null {
@@ -78,6 +79,7 @@ function disclose(
   act(() => {
     tree = create(createElement(Probe))
   })
+  act(() => then?.(latest!))
   return latest!
 }
 
@@ -209,4 +211,76 @@ it("gives copy and ⋯ only to a settled turn's last words", () => {
 
   expect(meta(disclose(rows, { isWorking: false }))).toEqual([true, false])
   expect(meta(disclose(rows))).toEqual([true, true])
+})
+
+describe('where the turn line draws', () => {
+  // Each drawn row in order, with the turn line where it sits among them.
+  const drawn = (turns: Disclosure) =>
+    turns.listMessages.flatMap((message, index) => {
+      const row = turns.resolveRow(index, message)
+      const content = row.foldedAway || row.joinsWorkRun ? [] : [message.id]
+      return !row.turnStatus
+        ? content
+        : row.turnStatusWithin
+          ? [`${message.id} words`, 'line', `${message.id} steps`]
+          : row.turnStatusAbove
+            ? ['line', ...content]
+            : [...content, 'line']
+    })
+  const settled = (verdict: 'success' | 'cancellation') => ({
+    isWorking: false,
+    settledTurns: new Map([[ask.id, { startedAt: 1_000, workedSeconds: 8, verdict }]])
+  })
+
+  it('draws a plain answer with no line, so nothing above it goes when the turn ends', () => {
+    expect(drawn(disclose([ask]))).toEqual([ask.id, 'line'])
+    expect(drawn(disclose([ask, reply]))).toEqual([ask.id, reply.id])
+    expect(drawn(disclose([ask, reply], settled('success')))).toEqual([ask.id, reply.id])
+  })
+
+  it('draws the line at the first step, never above words already read', () => {
+    expect(drawn(disclose([ask, commands]))).toEqual([ask.id, 'line', commands.id])
+    expect(drawn(disclose([ask, reply, commands]))).toEqual([ask.id, reply.id, 'line', commands.id])
+    expect(drawn(disclose([ask, reply, commands, answer]))).toEqual([
+      ask.id,
+      reply.id,
+      'line',
+      commands.id,
+      answer.id
+    ])
+    expect(drawn(disclose([ask, reply, commands, answer], settled('success')))).toEqual([
+      ask.id,
+      'line',
+      answer.id
+    ])
+  })
+
+  it('draws the line between words and steps sent as one row, and keeps it there', () => {
+    const both = { ...commands, blocks: [...reply.blocks, ...commands.blocks] }
+    const line = [`${both.id} words`, 'line', `${both.id} steps`]
+    expect(drawn(disclose([ask, both]))).toEqual([ask.id, ...line])
+    expect(drawn(disclose([ask, both, answer]))).toEqual([ask.id, ...line, answer.id])
+  })
+
+  it('draws a stopped plain answer’s line under it', () => {
+    expect(drawn(disclose([ask, reply], settled('cancellation')))).toEqual([
+      ask.id,
+      reply.id,
+      'line'
+    ])
+  })
+
+  it('draws the line where steps folded after words that stay, open or closed', () => {
+    const interrupted: NativeChatMessage = {
+      ...reply,
+      id: 'interrupted',
+      role: 'system',
+      blocks: [{ type: 'text', text: '[Request interrupted by user]' }]
+    }
+    const rows = [ask, reply, interrupted]
+    expect(drawn(disclose(rows, settled('cancellation')))).toEqual([ask.id, reply.id, 'line'])
+
+    const turns = disclose(rows, settled('cancellation'), (latest) => latest.onToggleTurn(ask.id))
+    expect(drawn(turns)).toEqual([ask.id, reply.id, 'line', interrupted.id])
+  })
 })
