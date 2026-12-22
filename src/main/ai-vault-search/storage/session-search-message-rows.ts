@@ -5,6 +5,7 @@ import {
   cjkChunkBridge,
   cjkClippedEdges,
   cjkShadowText,
+  FOLDED_DIACRITIC,
   combineShadowText
 } from './session-search-cjk'
 import { SESSION_SEARCH_QUERY_MAX_LENGTH } from '../query/session-search-engine-types'
@@ -13,9 +14,6 @@ const CHUNK_TARGET_CHARS = 8000
 // Canonical equivalents can use four UTF-16 units for one query unit.
 const CJK_CHUNK_OVERLAP = 4 * SESSION_SEARCH_QUERY_MAX_LENGTH
 
-// Folded diacritics remain inside tokens; see sqlite3Fts5UnicodeIsdiacritic in fts5_unicode2.c.
-const FOLDED_DIACRITIC =
-  /[\u0300-\u0304\u0306-\u030c\u030f\u0311\u031b\u0323-\u0328\u032d-\u032e\u0330-\u0331]/
 const TOKEN_BOUNDARY = /[^\p{L}\p{N}\p{Co}_.\-/+\uD800-\uDFFF]/u
 
 function lastTokenBoundaryEnd(text: string, floor: number, end: number): number {

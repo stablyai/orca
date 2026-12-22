@@ -1,6 +1,12 @@
 import type { SessionSearchScope } from './session-search-engine-types'
 import { identifierShadowTerms } from '../storage/session-search-identifier-split'
-import { cjkQueryParts, hasCjk } from '../storage/session-search-cjk'
+import {
+  CJK_SPLIT_HANGUL,
+  cjkQueryParts,
+  CJK_TOKEN_SEPARATOR,
+  couldMatchSplitHangul,
+  hasCjk
+} from '../storage/session-search-cjk'
 
 // Match unicode61 token characters; session-search-fts5-contract.test.ts checks against SQLite.
 const INDEX_TOKEN = /[\p{L}\p{N}\p{M}\p{Co}_./+-]+/gu
@@ -102,6 +108,7 @@ export function orExpression(terms: readonly string[]): string {
   return terms.map(quoteFtsTerm).join(' OR ')
 }
 
+const PROSE_COLUMNS = '{user_text assistant_text tool_text}'
 const CONVERSATION_COLUMNS = '{user_text assistant_text}'
 const CONVERSATION_CJK_COLUMNS = '{user_text assistant_text identifiers}'
 
@@ -117,23 +124,30 @@ function formatCjkPart(text: string, prefix: boolean): string {
 
 /** Build an FTS5 match expression for a single term, expanding CJK substrings into identifiers without widening non-CJK terms. */
 export function termMatchExpression(term: string, scope: SessionSearchScope): string {
+  if (term.includes(CJK_TOKEN_SEPARATOR)) {
+    return `${scope === 'all' ? PROSE_COLUMNS : CONVERSATION_COLUMNS}: ${quoteFtsTerm(term)}`
+  }
   if (!hasCjk(term)) {
     const quoted = quoteFtsTerm(term)
     return scope === 'all' ? quoted : `${CONVERSATION_COLUMNS}: ${quoted}`
   }
   const parts = cjkQueryParts(term)
-  if (parts.kind === 'prefix') {
-    const prefixExpr = formatCjkPart(parts.value, true)
-    return scope === 'all' ? prefixExpr : `${CONVERSATION_CJK_COLUMNS}: ${prefixExpr}`
+  const shadow =
+    parts.kind === 'shadow-phrase'
+      ? parts.parts.map((part) => formatCjkPart(part.text, part.prefix)).join(' + ')
+      : formatCjkPart(parts.value, parts.kind === 'prefix')
+  if (couldMatchSplitHangul(term, term)) {
+    // Keep genuine jamo, including raw hits in installations still awaiting repair.
+    const raw = parts.kind === 'shadow-phrase' ? quoteFtsTerm(term) : shadow
+    const prose = scope === 'all' ? raw : `${CONVERSATION_COLUMNS}: ${raw}`
+    return `((${prose} NOT identifiers: ${quoteFtsTerm(CJK_SPLIT_HANGUL)}) OR identifiers: (${shadow}))`
   }
-  if (parts.kind === 'exact') {
-    const exactExpr = quoteFtsTerm(parts.value)
-    return scope === 'all' ? exactExpr : `${CONVERSATION_CJK_COLUMNS}: ${exactExpr}`
+  if (parts.kind !== 'shadow-phrase') {
+    return scope === 'all' ? shadow : `${CONVERSATION_CJK_COLUMNS}: ${shadow}`
   }
-  const shadowPhrase = parts.parts.map((part) => formatCjkPart(part.text, part.prefix)).join(' + ')
   const verbatim = quoteFtsTerm(term)
   const prose = scope === 'all' ? verbatim : `${CONVERSATION_COLUMNS}: ${verbatim}`
-  return `(${prose} OR identifiers: (${shadowPhrase}))`
+  return `(${prose} OR identifiers: (${shadow}))`
 }
 
 export function phraseMatchExpression(
@@ -151,7 +165,18 @@ export function phraseMatchExpression(
   const expression = phraseExpression(terms)
   // Overlapping CJK bigrams in one shadow are not separate words in a phrase.
   const adjacentCjk = terms.some((term, i) => i > 0 && hasCjk(term) && hasCjk(terms[i - 1]!))
-  const match = adjacentCjk ? `{user_text assistant_text tool_text}: ${expression}` : expression
+  const proseOnly = adjacentCjk || terms.some((term) => term.includes(CJK_TOKEN_SEPARATOR))
+  if (couldMatchSplitHangul(terms[0] ?? '', terms.at(-1) ?? '')) {
+    const guard = `NOT identifiers: ${quoteFtsTerm(CJK_SPLIT_HANGUL)}`
+    const prose = `(${PROSE_COLUMNS}: ${expression} ${guard})`
+    const match = proseOnly ? prose : `(${prose} OR identifiers: ${expression})`
+    return {
+      match,
+      scoped: scope === 'all' ? match : `(${CONVERSATION_COLUMNS}: ${expression} ${guard})`,
+      cjk: true
+    }
+  }
+  const match = proseOnly ? `${PROSE_COLUMNS}: ${expression}` : expression
   return {
     match,
     scoped: scope === 'all' ? match : scopedExpression(scope, expression),

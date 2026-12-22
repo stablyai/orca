@@ -14,6 +14,7 @@ import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-
 
 // Bump to discard and rebuild this transcript-derived cache.
 export const SESSION_SEARCH_SCHEMA_VERSION = 8
+export const CJK_SEARCH_FILES_VERSION = 4
 
 // Keep paths and C++ intact; omit # so #123 also matches 123.
 const TOKENIZER = `tokenize="unicode61 tokenchars '_.-/+'"`
@@ -235,14 +236,14 @@ END;
 DROP TRIGGER IF EXISTS cjk_schedule_rebuild;
 INSERT OR IGNORE INTO cjk_unchecked_messages(id)
   SELECT m.id FROM (SELECT 1 WHERE NOT EXISTS (
-    SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '3'
+    SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '${CJK_SEARCH_FILES_VERSION}'
   )) AS pending CROSS JOIN messages m WHERE m.role IN ('user', 'assistant');
 INSERT OR REPLACE INTO cjk_rebuild_sessions(id)
   SELECT sessions.id FROM (SELECT 1 WHERE NOT EXISTS (
-    SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '3'
+    SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '${CJK_SEARCH_FILES_VERSION}'
   )) AS pending CROSS JOIN sessions WHERE ${cjkRepairMatch('sessions.title')};
 ${CJK_SCHEDULE_PENDING_SQL}
-INSERT OR REPLACE INTO meta(key, value) VALUES ('cjk_search_files_version', '3');
+INSERT OR REPLACE INTO meta(key, value) VALUES ('cjk_search_files_version', '${CJK_SEARCH_FILES_VERSION}');
 COMMIT;
 `
 

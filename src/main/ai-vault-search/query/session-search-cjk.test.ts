@@ -68,6 +68,67 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
     expect(assistantPage.hits[0]?.evidence?.snippet).toBe('已完成[[整理浙小智]]工作计划的摘要')
   })
 
+  it('highlights the original spelling of unicode61 matches inside mixed tokens', async () => {
+    const { db, engine } = await createHarness('orca-cjk-diacritics')
+    addSyntheticSession(db, { id: 1, text: '用café写' })
+    addSyntheticSession(db, { id: 2, text: '用cafe写' })
+    addSyntheticSession(db, { id: 3, text: '用q\u0301uery写' })
+    bumpIndexGeneration(db)
+    expect(engine.search({ query: 'query' }).hits[0]?.evidence?.snippet).toBe('用[[q\u0301uery]]写')
+    for (const query of ['cafe', 'café']) {
+      const hits = engine.search({ query }).hits
+      expect
+        .soft(hits.map((hit) => hit.evidence?.snippet).sort())
+        .toEqual(['用[[cafe]]写', '用[[café]]写'])
+    }
+  })
+
+  it('indexes composed Hangul only at primary and bridge edges without rewriting prose', async () => {
+    const { db, engine } = await createHarness('orca-cjk-hangul-cut')
+    const sources = [
+      `${'甲'.repeat(7999)}가\u11a8나`,
+      `${'甲'.repeat(7998)}\u1100\u1161\u11a8나`,
+      `${'甲'.repeat(7999)}\u1100\u1161\u11a8나`,
+      `${'甲'.repeat(10047)}가\u11a8나`,
+      `${'甲'.repeat(5951)}가\u11a8나${'甲'.repeat(3000)}`,
+      `${'甲'.repeat(7999)}가\u11a8${'a'.repeat(7994)}😀xyz😀${'z'.repeat(100)}`
+    ]
+    for (const [i, text] of sources.entries()) {
+      addSyntheticSession(db, { id: i + 1, rows: 0 })
+      const rows = Array.from(searchMessageRows([{ role: 'user', text, timestamp: null }]))
+      expect(rows[0]!.text).toBe(text.slice(0, 8000))
+      expect(rows[2]!.text).toBe(text.slice(8000, 16000))
+      if (text.length > 16000) {
+        expect(rows[3]!.text).toBe(text.slice(16000))
+      }
+      for (const row of rows) {
+        insertSearchMessage(db, i + 1, row)
+      }
+    }
+    bumpIndexGeneration(db)
+    const ids = (query: string) =>
+      engine
+        .search({ query })
+        .hits.map((hit) => hit.sessionId)
+        .sort()
+    expect.soft(ids('甲각')).toEqual(['1', '2', '3', '4', '5', '6'])
+    expect(ids('xyz')).toEqual(['6'])
+    for (const query of ['가', '\u1100', '甲가', '甲\u1100', '\u11a8나', '\u1161\u11a8나']) {
+      expect.soft(ids(query)).toEqual([])
+    }
+  })
+
+  it('retains mixed Hangul phrase priority and prose-only matches while repairing', async () => {
+    const { db, engine } = await createHarness('orca-cjk-hangul-phrase')
+    addSyntheticSession(db, { id: 1, text: 'react가' })
+    addSyntheticSession(db, { id: 2, text: 'react other 가' })
+    addSyntheticSession(db, { id: 3, text: '가' })
+    db.prepare("UPDATE messages_fts SET identifiers = '' WHERE rowid = ?").run(3)
+    bumpIndexGeneration(db)
+    expect(engine.search({ query: 'react 가' }).hits.map((hit) => hit.sessionId)).toEqual(['1'])
+    expect(engine.search({ query: '\u1100\u1161' }).hits.map((hit) => hit.sessionId)).toContain('3')
+  })
+
   it('matches Japanese, NFD/NFC kana, Korean syllables, and surrogate-pair Han characters', async () => {
     const { db, engine } = await createHarness('orca-cjk-ja-ko')
     addSyntheticSession(db, { id: 1, text: '東京タワーの設計図と人々を見る' })

@@ -6,8 +6,16 @@ import type {
 } from '../indexing/session-search-indexer-options'
 import { SessionSearchWorkerStore } from '../worker/session-search-worker-store'
 import { createAiVaultScanCancelledError } from '../../ai-vault/scan-lifecycle/ai-vault-scan-cancellation'
-import { deleteExpiredSearchFiles } from './session-search-retention-delete'
-import { SESSION_SEARCH_SCHEMA_VERSION } from './session-search-schema'
+import {
+  deleteExpiredSearchFiles,
+  drainOrphanedMessages,
+  RETENTION_DELETE_ROWS_PER_STEP
+} from './session-search-retention-delete'
+import { readIndexGeneration } from './session-search-index-generation'
+import { SessionSearchFileRecords } from './session-search-file-records'
+import type { DiscoverDeletedSources } from './session-search-store-types'
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
+import { CJK_SEARCH_FILES_VERSION, SESSION_SEARCH_SCHEMA_VERSION } from './session-search-schema'
 import { SessionSearchDirectStore } from './session-search-direct-store'
 
 // Large repairs must publish atomically. Keep that transaction off the scanner IPC thread.
@@ -19,7 +27,7 @@ function needsRepairWorker(path: string): boolean {
   try {
     db = new SyncDatabase(path, { readonly: true, fileMustExist: true, timeout: 0 })
     return !db
-      .prepare(`SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '3'
+      .prepare(`SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '${CJK_SEARCH_FILES_VERSION}'
         AND NOT EXISTS(SELECT 1 FROM cjk_unchecked_messages)
         AND NOT EXISTS(SELECT 1 FROM cjk_rebuild_sessions)`)
       .get()
@@ -31,11 +39,58 @@ function needsRepairWorker(path: string): boolean {
   }
 }
 
-type RetentionSweep = { cutoff: number | null; signal?: AbortSignal }
+type RetentionSweep = {
+  cutoff: number | null
+  signal?: AbortSignal
+  discoverDeleted?: DiscoverDeletedSources
+}
+
+async function retireMissingSources(
+  db: SyncDatabase,
+  discover: DiscoverDeletedSources,
+  stopped: () => boolean
+): Promise<void> {
+  const records = new SessionSearchFileRecords(db)
+  let generation = readIndexGeneration(db)
+  const sessions = new Map(records.files().map((row) => [row.path, row.sessionRowId]))
+  if (!sessions.size) {
+    return
+  }
+  const deleted = await discover([...sessions.keys()])
+  for (let i = 0; i < deleted.length; i += RETENTION_DELETE_ROWS_PER_STEP) {
+    await yieldToEventLoop()
+    if (stopped()) {
+      return
+    }
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      // Another writer may have refreshed a path while discovery was awaiting I/O.
+      if (readIndexGeneration(db) !== generation) {
+        db.exec('ROLLBACK')
+        return
+      }
+      for (const path of deleted.slice(i, i + RETENTION_DELETE_ROWS_PER_STEP)) {
+        if (!sessions.has(path)) {
+          continue
+        }
+        const session = sessions.get(path)
+        if (session != null) {
+          records.deleteSession(session)
+        }
+        records.deleteFile(path)
+      }
+      generation = readIndexGeneration(db)
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+}
 
 async function purgeExistingCache(
   path: string,
-  cutoff: number,
+  sweep: RetentionSweep,
   stopped: () => boolean
 ): Promise<void> {
   if (stopped() || !existsSync(path)) {
@@ -45,7 +100,13 @@ async function purgeExistingCache(
   try {
     const version = db.prepare("SELECT value FROM meta WHERE key='schema_version'").get()
     if (version?.value === String(SESSION_SEARCH_SCHEMA_VERSION)) {
-      await deleteExpiredSearchFiles(db, cutoff, stopped)
+      if (sweep.cutoff !== null) {
+        await deleteExpiredSearchFiles(db, sweep.cutoff, stopped)
+      }
+      if (sweep.discoverDeleted && !stopped()) {
+        await retireMissingSources(db, sweep.discoverDeleted, stopped)
+        await drainOrphanedMessages(db, stopped)
+      }
     }
   } finally {
     db.close()
@@ -83,12 +144,17 @@ export const createScannerSearchStore: SessionSearchStoreFactory = ({
     try {
       await active.prepare()
     } catch (error) {
-      if (sweep && sweep.cutoff !== null && !closed && !active.acceptingReads) {
+      if (
+        sweep &&
+        (sweep.cutoff !== null || sweep.discoverDeleted) &&
+        !closed &&
+        !active.acceptingReads
+      ) {
         // Never open a second writer alongside a repair or run migrations on the scanner.
         await active.retired()
         const stopped = () =>
           closed || sweep.signal?.aborted === true || sweep.cutoff !== active.retentionCutoff
-        await purgeExistingCache(databasePath, sweep.cutoff, stopped).catch(onError)
+        await purgeExistingCache(databasePath, sweep, stopped).catch(onError)
       }
       throw error
     }
@@ -139,8 +205,8 @@ export const createScannerSearchStore: SessionSearchStoreFactory = ({
     stateCounts: (...args) => active.stateCounts(...args),
     removeFile: (path) => active.removeFile(path),
     updateAntigravitySessions: (update) => active.updateAntigravitySessions(update),
-    async purgeOlderThan(cutoff, signal) {
-      await prepare({ cutoff, signal })
+    async purgeOlderThan(cutoff, signal, discoverDeleted) {
+      await prepare({ cutoff, signal, discoverDeleted })
       await active.purgeOlderThan(cutoff, signal)
     },
     flush: () => active.flush(),

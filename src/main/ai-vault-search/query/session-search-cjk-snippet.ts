@@ -2,7 +2,7 @@ import {
   SESSION_SEARCH_SNIPPET_MARK_CLOSE,
   SESSION_SEARCH_SNIPPET_MARK_OPEN
 } from './session-search-engine-types'
-import { hasCjk } from '../storage/session-search-cjk'
+import { FOLDED_DIACRITIC, hasCjk } from '../storage/session-search-cjk'
 
 const WORD_CHAR = /[\p{L}\p{N}\p{Co}]/u
 const CONTEXT_BEFORE_POINTS = 32
@@ -16,7 +16,31 @@ function isNonCjkWordChar(ch: string): boolean {
   return WORD_CHAR.test(ch) && !hasCjk(ch)
 }
 
-function foldPoint(ch: string): string {
+// Keep uncomposed accents attached for display while matching the tokenizer's base point.
+function prosePoints(text: string): string[] {
+  const points: string[] = []
+  for (const ch of text.normalize('NFC')) {
+    if (points.length && FOLDED_DIACRITIC.test(ch)) {
+      points[points.length - 1] += ch
+    } else {
+      points.push(ch)
+    }
+  }
+  return points
+}
+
+function foldPoint(point: string): string {
+  const ch = String.fromCodePoint(point.codePointAt(0)!)
+  // unicode61's default folds single Latin accents, but keeps multi-accent letters.
+  if (ch >= '\u00c0' && /^\p{Script=Latin}$/u.test(ch)) {
+    const decomposed = ch.normalize('NFD')
+    if (/^[a-zA-Z]\p{M}$/u.test(decomposed)) {
+      return decomposed[0]!.toLowerCase()
+    }
+    if (ch === 'ſ' || ch === 'ẛ') {
+      return 's'
+    }
+  }
   return Array.from(ch.toLowerCase())[0] ?? ch
 }
 
@@ -24,11 +48,11 @@ function buildSearchTargets(terms: readonly string[]): SearchTarget[] {
   const seen = new Set<string>()
   const targets: SearchTarget[] = []
   for (const raw of terms) {
-    const trimmed = raw.trim().normalize('NFC')
+    const trimmed = raw.trim()
     if (!trimmed) {
       continue
     }
-    const points = Array.from(trimmed).map(foldPoint)
+    const points = prosePoints(trimmed).map(foldPoint)
     const key = points.join('')
     if (seen.has(key)) {
       continue
@@ -99,7 +123,7 @@ export function buildCjkProseSnippet(
   if (targets.length === 0) {
     return null
   }
-  const rawPoints = Array.from(text.normalize('NFC'))
+  const rawPoints = prosePoints(text)
   const folded = rawPoints.map(foldPoint)
   const spans = () => orderedMatchSpans(folded, rawPoints, targets)
   let first: MatchSpan | undefined

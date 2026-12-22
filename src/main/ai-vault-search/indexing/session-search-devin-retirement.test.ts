@@ -80,18 +80,16 @@ test('retires a hidden Devin session only on a full listing and a deleted databa
   const engine = new SessionSearchEngine(store.connection)
   const unregister = registerSessionSearchIndexConsumer(store)
   const roots = isolatedScanRoots(root)
-  let previousRootsWithFiles: Set<string> | undefined
+  const rootHistory = {}
   async function scan(full: boolean) {
-    const result = await runSessionSearchPass({
+    return runSessionSearchPass({
       store,
       roots,
       full,
       recentPerAgent: 1,
-      previousRootsWithFiles,
+      rootHistory,
       listings: new SessionSearchDirectoryListings()
     })
-    previousRootsWithFiles = result.rootsWithFiles
-    return result
   }
   const hits = () => engine.search({ query: 'archiveneedle' }).hits.map(({ agent }) => agent)
 

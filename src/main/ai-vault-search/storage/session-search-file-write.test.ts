@@ -1,4 +1,6 @@
 import '../worker/session-search-worker.test-fixture'
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { isolatedScanRoots } from '../../ai-vault/scanner-fixtures/session-scanner-test-fixtures'
 import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
 import { runSessionSearchPass } from '../indexing/session-search-pass'
@@ -340,6 +342,51 @@ it('purges expired rows on a scheduled sweep even when the repair worker stays o
     expect(
       index.db.prepare("SELECT 1 FROM meta WHERE key='cjk_search_files_version'").get()
     ).toBeUndefined()
+    expect(errors).toEqual([unavailable])
+  } finally {
+    writer.close()
+    await writer.retired()
+  }
+})
+
+it('retires proven deletions during repair outages even with unlimited history', async () => {
+  const roots = isolatedScanRoots(dirname(index.path))
+  const folder = join(roots.claudeProjectsDir, 'project')
+  const path = join(folder, 'source.jsonl')
+  await mkdir(folder, { recursive: true })
+  await writeFile(path, '{}\n')
+  replayTranscriptRead({
+    candidate: syntheticCandidate({ path }),
+    messages: userMessages('cachedevidence', 1),
+    outcome: { session: syntheticSession({ filePath: path }) }
+  })
+  store.close()
+  index.db.exec("DELETE FROM meta WHERE key = 'cjk_search_files_version'")
+  const writer = createScannerSearchStore({
+    databasePath: index.path,
+    onError: (error) => errors.push(error),
+    onInvalidated: () => {}
+  })
+  const unavailable = new Error('repair worker unavailable')
+  vi.spyOn(SessionSearchWorkerStore.prototype, 'prepare').mockRejectedValue(unavailable)
+  const sweep = (signal?: AbortSignal) =>
+    runSessionSearchPass({
+      store: writer,
+      roots,
+      full: true,
+      recentPerAgent: 1,
+      listings: new SessionSearchDirectoryListings(),
+      signal
+    })
+  try {
+    await writer.prepare('initialize')
+    await expect(sweep()).rejects.toBe(unavailable)
+    expect(matches(index.db, 'messages_fts', 'cachedevidence')).toBe(1)
+    await unlink(path)
+    await expect(sweep(AbortSignal.abort())).rejects.toBe(unavailable)
+    expect(matches(index.db, 'messages_fts', 'cachedevidence')).toBe(1)
+    await expect(sweep()).rejects.toBe(unavailable)
+    expect(counts(index.db)).toEqual({ sessions: 0, messages: 0, files: 0, full: 0 })
     expect(errors).toEqual([unavailable])
   } finally {
     writer.close()
