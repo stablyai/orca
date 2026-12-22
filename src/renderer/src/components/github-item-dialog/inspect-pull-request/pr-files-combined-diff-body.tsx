@@ -12,16 +12,16 @@ import type { DecoratedDiffComment } from '@/components/diff-comments/decorated-
 import { CombinedDiffFileTree } from '../../editor/combined-diff/browse-files/combined-diff-file-tree'
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
 import type { CombinedDiffFileTreeEntry } from '../../editor/combined-diff/resolve-changes/combined-diff-section-identity'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitBranchChangeEntry } from '../../../../../shared/git/diff/git-diff-compare-types'
 import { PRFilesCombinedDiffToolbar } from './pr-files-combined-diff-toolbar'
 
 export function PRFilesCombinedDiffBody({
   imageUploadAddress,
-  files,
+  toolbarSummary,
   repoPath,
-  repoId,
-  prNumber,
+  worktreeId,
+  openSectionTitle,
+  renderSection,
   fileTreeCollapsed,
   allSectionsCollapsed,
   sideBySide,
@@ -52,10 +52,13 @@ export function PRFilesCombinedDiffBody({
   getCommentableLineNumbers
 }: {
   imageUploadAddress?: GitHubImageIntake['address']
-  files: GitHubPRFile[]
+  toolbarSummary: string
   repoPath: string
-  repoId: string
-  prNumber: number
+  /** Matches the worktreeId of inlineReviewComments so each section finds its notes. */
+  worktreeId: string
+  openSectionTitle: string
+  /** Draws a row in place of the Monaco section, e.g. raw diff rows when contents failed to load. */
+  renderSection?: (section: DiffSection, index: number) => React.ReactNode
   fileTreeCollapsed: boolean
   allSectionsCollapsed: boolean
   sideBySide: boolean
@@ -93,7 +96,7 @@ export function PRFilesCombinedDiffBody({
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <PRFilesCombinedDiffToolbar
-        files={files}
+        summary={toolbarSummary}
         fileTreeCollapsed={fileTreeCollapsed}
         allSectionsCollapsed={allSectionsCollapsed}
         sideBySide={sideBySide}
@@ -133,40 +136,39 @@ export function PRFilesCombinedDiffBody({
                   className="absolute left-0 top-0 w-full"
                   style={{ top: `${virtualItem.start}px` }}
                 >
-                  <DiffSectionItem
-                    section={section}
-                    index={virtualItem.index}
-                    isBranchMode={false}
-                    sideBySide={sideBySide}
-                    isDark={isDark}
-                    sectionHeight={sectionHeights[virtualItem.index]}
-                    worktreeId={`github-pr:${repoId}:${prNumber}`}
-                    inlineComments={inlineReviewComments}
-                    loadSection={loadSection}
-                    retrySection={retrySection}
-                    toggleSection={toggleSection}
-                    openSection={openFilesOnGitHub}
-                    openSectionTitle={t(
-                      'auto.components.GitHubItemDialog.85a2b66f54',
-                      'Open files on GitHub'
-                    )}
-                    renderHeaderTrailingContent={renderViewedCheckbox}
-                    imageUploadAddress={imageUploadAddress}
-                    onAddLineComment={handleAddLineComment}
-                    addLineCommentLabel={t(
-                      'auto.components.GitHubItemDialog.bf43425540',
-                      'Comment'
-                    )}
-                    addLineCommentPlaceholder={t(
-                      'auto.components.GitHubItemDialog.86d84a17ca',
-                      'Add a review comment'
-                    )}
-                    getCommentableLineNumbers={getCommentableLineNumbers}
-                    setSectionHeights={setSectionHeights}
-                    setSections={setSections}
-                    modifiedEditorsRef={modifiedEditorsRef}
-                    handleSectionSaveRef={handleSectionSaveRef}
-                  />
+                  {renderSection?.(section, virtualItem.index) ?? (
+                    <DiffSectionItem
+                      section={section}
+                      index={virtualItem.index}
+                      isBranchMode={false}
+                      sideBySide={sideBySide}
+                      isDark={isDark}
+                      sectionHeight={sectionHeights[virtualItem.index]}
+                      worktreeId={worktreeId}
+                      inlineComments={inlineReviewComments}
+                      loadSection={loadSection}
+                      retrySection={retrySection}
+                      toggleSection={toggleSection}
+                      openSection={openFilesOnGitHub}
+                      openSectionTitle={openSectionTitle}
+                      renderHeaderTrailingContent={renderViewedCheckbox}
+                      imageUploadAddress={imageUploadAddress}
+                      onAddLineComment={handleAddLineComment}
+                      addLineCommentLabel={t(
+                        'auto.components.GitHubItemDialog.bf43425540',
+                        'Comment'
+                      )}
+                      addLineCommentPlaceholder={t(
+                        'auto.components.GitHubItemDialog.86d84a17ca',
+                        'Add a review comment'
+                      )}
+                      getCommentableLineNumbers={getCommentableLineNumbers}
+                      setSectionHeights={setSectionHeights}
+                      setSections={setSections}
+                      modifiedEditorsRef={modifiedEditorsRef}
+                      handleSectionSaveRef={handleSectionSaveRef}
+                    />
+                  )}
                 </div>
               )
             })}

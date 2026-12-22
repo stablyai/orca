@@ -30,6 +30,7 @@ import {
   togglePRFilesCombinedDiffSection
 } from './pr-files-combined-diff-load'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { useTranslate } from '@/i18n/use-translate'
 
 type PRFilesCombinedDiffSectionsProps = PRFilesCombinedDiffViewerProps & {
   signature: string
@@ -92,6 +93,7 @@ function PRFilesCombinedDiffSections({
   fileTreeCollapsed,
   setFileTreeCollapsed
 }: PRFilesCombinedDiffSectionsProps): React.JSX.Element {
+  const t = useTranslate()
   const isDark = useDocumentDarkTheme()
   // The keyed mount fixes this file set; state preserves its identity without a render-time ref cache.
   const [entries] = useState<GitBranchChangeEntry[]>(() =>
@@ -335,10 +337,18 @@ function PRFilesCombinedDiffSections({
   return (
     <PRFilesCombinedDiffBody
       imageUploadAddress={imageUploadAddress}
-      files={files}
+      toolbarSummary={t(
+        'auto.components.GitHubItemDialog.filesViewed',
+        '{{viewed}} / {{count}} files viewed',
+        {
+          viewed: files.filter(isPRFileViewed).length,
+          count: files.length,
+          defaultValue_one: '{{viewed}} / {{count}} file viewed'
+        }
+      )}
       repoPath={repoPath}
-      repoId={repoId}
-      prNumber={prNumber}
+      worktreeId={`github-pr:${repoId}:${prNumber}`}
+      openSectionTitle={t('auto.components.GitHubItemDialog.85a2b66f54', 'Open files on GitHub')}
       fileTreeCollapsed={fileTreeCollapsed}
       allSectionsCollapsed={allSectionsCollapsed}
       sideBySide={sideBySide}
