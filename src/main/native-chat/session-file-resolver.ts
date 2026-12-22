@@ -294,17 +294,12 @@ async function findFirstInDirs(
   options: HostSessionLookupOptions,
   resolveHit?: (hit: string, dir: string) => Promise<string | null>
 ): Promise<string | null> {
-  const { signal, strictErrors } = options
+  const { signal, strictErrors, followCodexContinuation, includeCompressed } = options
   let unavailable: WslTranscriptFsError | undefined
   for (const dir of dirs) {
     try {
       const wsl = isWslUncPath(dir)
-      if (
-        !wsl &&
-        agent === 'codex' &&
-        options.followCodexContinuation &&
-        !options.includeCompressed
-      ) {
+      if (!wsl && agent === 'codex' && followCodexContinuation && !includeCompressed) {
         const indexed = await indexedCodexContinuation(dir, sessionId, signal)
         signal?.throwIfAborted()
         options.assertCurrent?.()

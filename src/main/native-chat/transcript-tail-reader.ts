@@ -296,12 +296,11 @@ export async function readNativeChatTranscriptTail(
           )
         : null
     signal?.throwIfAborted()
+    // Historical pages cannot rewind the live turn.
+    const lifecycle = args.beforeOffset === undefined ? result.lifecycle : undefined
     return {
       messages: [...(older?.messages ?? []), ...inTipOrder(result.messages, source)],
-      // Historical pages cannot rewind live lifecycle; only the current tail describes present turn state.
-      ...(args.beforeOffset === undefined && result.lifecycle
-        ? { lifecycle: result.lifecycle }
-        : {}),
+      ...(lifecycle ? { lifecycle } : {}),
       hasMore: older?.hasMore ?? result.hasMore,
       beforeOffset: older?.messages[0]?.transcriptOrder ?? result.beforeOffset - source.shift
     }
