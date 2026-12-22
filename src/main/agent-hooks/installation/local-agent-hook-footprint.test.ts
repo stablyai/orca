@@ -251,6 +251,20 @@ afterEach(() => {
 })
 
 describe('readLocalAgentHookFootprint', () => {
+  it('finds the first backup created as a listed agent file opens', async () => {
+    const { home, env } = makeTempHome()
+    const path = join(home, '.kiro', 'agents', 'custom.json')
+    writeFile(
+      path,
+      '{"hooks":[{"name":"orca-agent-status-SessionStart","action":{"command":"echo ok"}}]}'
+    )
+    state.rotateOnOpen = path
+    expect(await readLocalAgentHookFootprint({ homeDir: home, env, platform: 'linux' })).toBe(
+      'present'
+    )
+    expect(readFileSync(path, 'utf8')).toBe('{}')
+  })
+
   it('detects every file created or changed by each registry and plugin installer on its own', async () => {
     const registryMap = new Map<string, (typeof MANAGED_AGENT_HOOK_INSTALLERS)[number][1]>(
       MANAGED_AGENT_HOOK_INSTALLERS

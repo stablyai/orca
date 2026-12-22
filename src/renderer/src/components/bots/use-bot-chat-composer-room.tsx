@@ -12,7 +12,8 @@ import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import {
   botMentionServer,
   crossHostBotMentionToken,
-  deriveBotMentionHostBadge
+  deriveBotMentionHostBadge,
+  orderActiveHostMentionBots
 } from '../../../../shared/bots/bot-mention-targets'
 import { usePairedServerClientHosts } from './use-paired-server-client-mentions'
 import {
@@ -59,9 +60,11 @@ export function useBotChatComposerRoom(
   const clientHosts = usePairedServerClientHosts(hostId)
   const listed = useMemo(() => {
     const here = bots.filter((bot) => bot.hostId === hostId)
-    const own = self ? here.find((bot) => isSameBot(bot, self)) : undefined
-    const others = here.filter((bot) => bot !== own)
-    const first = [...(own && selfChats ? [own] : []), ...others]
+    const first = orderActiveHostMentionBots(
+      here,
+      self && self.hostId === hostId ? self.id : null,
+      selfChats
+    )
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
       return [...first, ...bots.filter(isOnPairedServer)]
     }
