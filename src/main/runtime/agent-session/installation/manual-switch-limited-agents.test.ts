@@ -1,8 +1,15 @@
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
+import type { OwnedMobileTerminalCreateOptions } from '../../terminal/launch/mobile-terminal-create'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { createRootDispatch } from '../../orchestration/db/root-dispatch-test-fixture'
 import {
   createRuntime,
   PANE_KEY,
+  TAB_ID,
+  LEAF_ID,
   PTY_ID,
   WORKTREE_ID,
   TERMINAL_HANDLE
@@ -38,9 +45,15 @@ import { makePty, makeRow } from '../../terminal/recovery/terminal-usage-limit.t
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { usageLimitedAgents } from './manual-switch-limited-agents'
 
+let home: string
 beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'limited-switch-'))
+  installFakeAppEnvironment({ getPath: () => home })
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
-  return () => void vi.useRealTimers()
+  return () => {
+    vi.useRealTimers()
+    rmSync(home, { recursive: true, force: true })
+  }
 })
 
 const query = { provider: 'codex' as const, accountId: 'b' }
@@ -53,7 +66,6 @@ function observations(provider: 'claude' | 'codex') {
   return indexAccountUsageObservations({ ...healthy, provider, updatedAt: NOW, usageMetadata }, [])
 }
 function setup(auto: boolean, existing?: OrcaRuntimeService) {
-  installFakeAppEnvironment({ getPath: () => '/tmp/orca-limited-agent-fixture' })
   const settings = {
     ...getDefaultSettings('/tmp'),
     automaticAccountSwitching: auto,
@@ -158,6 +170,7 @@ it.each([100, 1000])(
     const selection = { switchedAt: 200, cutIds: result.agents.map((a) => a.cutId) }
     await usageLimitedAgents(runtime, query, selection)
     expect(sent).toHaveLength(n)
+    expect(existsSync(join(home, 'orchestration.db'))).toBe(false)
     const reads = vi.spyOn(runtime.getAutomaticSwitchRuntime(), 'readCooldowns')
     onMove.mockImplementationOnce(() => settings.automaticAccountSwitchFloors.codex++)
     await usageLimitedAgents(runtime, query, selection)
@@ -205,14 +218,13 @@ it.each([false, true])(
         expect(stopped.map((row) => row.eligible)).toEqual([true])
       })
       const { runtime, settings, sent } = setup(auto)
+      const db = new OrchestrationDb(':memory:')
+      runtime.setOrchestrationDb(db)
+      const chat = createRootDispatch(db, taskFor(db).id, `orca_session_id:${SESSION}`)
       const hostRead = vi.spyOn(registry, 'getStructuredAgentSessionHost').mockReturnValue(host)
       try {
         settings.automaticAccountSwitchFloors = { codex: NOW + 1000 }
         if (!auto) {
-          const db = new OrchestrationDb(':memory:')
-          runtime.setOrchestrationDb(db)
-          const task = taskFor(db)
-          const chat = createRootDispatch(db, task.id, `orca_session_id:${SESSION}`)
           const result = await usageLimitedAgents(runtime, query)
           expect(result.action).toBe('offer')
           expect(result.agents.filter((a) => a.eligible).map((a) => a.id)).toEqual([
@@ -222,12 +234,13 @@ it.each([false, true])(
           ])
           expect(result.agents.find((a) => a.id === 'unknown')?.eligible).toBe(false)
           db.completeDispatch(chat.id)
+          createRootDispatch(db, taskFor(db).id, `orca_session_id:${SESSION}`)
           await usageLimitedAgents(runtime, query, {
             switchedAt: result.switchedAt,
             cutIds: [result.agents[0].cutId]
           })
           expect(await journal.reads.pendingSubmissions()).toHaveLength(0)
-          result.agents = (await usageLimitedAgents(runtime, query)).agents
+          const fresh = await usageLimitedAgents(runtime, query)
           const scan = vi.spyOn(runtime.getAutomaticSwitchRuntime().paneMover.holders, 'scan')
           vi.spyOn(host.usageLimitContinue.selected, 'list').mockImplementationOnce(async () => {
             settings.automaticAccountSwitchFloors.codex++
@@ -238,15 +251,15 @@ it.each([false, true])(
           settings.automaticAccountSwitchFloors = { codex: NOW + 1000 }
           await usageLimitedAgents(runtime, query, {
             switchedAt: result.switchedAt,
-            cutIds: result.agents.map((a) => a.cutId)
+            cutIds: fresh.agents.map((a) => a.cutId)
           })
-          db.close()
         } else {
           await usageLimitedAgents(runtime, query, { switchedAt: NOW + 1000 })
         }
         expect(sent).toEqual(['one/one/Continue', 'two/two/Continue'])
       } finally {
         hostRead.mockRestore()
+        db.close()
       }
       const pending = await journal.reads.pendingSubmissions()
       expect(pending.filter((x) => x.origin === 'host')).toHaveLength(1)
@@ -292,7 +305,6 @@ it('waits for a refreshed successful reading before offering a stale destination
 it.each(['claude', 'codex', 'antigravity'] as const)(
   'runs recovery only on committed %s host picks with silent store writes',
   async (provider) => {
-    installFakeAppEnvironment({ getPath: () => '/tmp/orca-limited-agent-fixture' })
     const state = getDefaultPersistedState('/tmp')
     state.settings.automaticAccountSwitching = true
     const store = new Store({ serializedState: JSON.stringify(state) })
@@ -490,23 +502,24 @@ it.each(['stop', 'direct', 'missing', 'reassigned', 'held'])(
         pty: runtime['ptysById'].get(PTY_ID)!,
         session
       })
-      const taskId = taskFor(db).id
-      const dispatch =
-        scenario === 'direct'
-          ? createRootDispatch(db, taskId, TERMINAL_HANDLE, PANE_KEY, undefined, processIncarnation)
-          : db.createStartingWorkerDispatch({
-              taskId,
-              creator: { kind: 'system' },
-              maxDepth: 10,
-              startOptions: { topology: 'current', agent: 'codex' }
-            }).dispatch
-      const dispatchId = dispatch.id
-      if (scenario !== 'direct') {
+      const start = (paneKey: string, handle: string, process: string) => {
+        const taskId = taskFor(db).id
+        if (scenario === 'direct') {
+          return createRootDispatch(db, taskId, handle, paneKey, undefined, process).id
+        }
+        const {
+          dispatch: { id: dispatchId }
+        } = db.createStartingWorkerDispatch({
+          taskId,
+          creator: { kind: 'system' },
+          maxDepth: 10,
+          startOptions: { topology: 'current', agent: 'codex' }
+        })
         db.prepareStartingWorkerAuthority({
           dispatchId,
-          handle: TERMINAL_HANDLE,
-          paneKey: PANE_KEY,
-          processIncarnation,
+          handle,
+          paneKey,
+          processIncarnation: process,
           worktreeId: WORKTREE_ID,
           setupState: 'not_applicable',
           effects: [],
@@ -515,9 +528,34 @@ it.each(['stop', 'direct', 'missing', 'reassigned', 'held'])(
         db.markWorkerDispatchReady(dispatchId)
         if (scenario !== 'missing') {
           db.db
-            .prepare('UPDATE worker_terminal_resources SET resume_session = ?')
-            .run(JSON.stringify({ agent: 'codex', providerSession: session, connectionId: null }))
+            .prepare(
+              'UPDATE worker_terminal_resources SET resume_session = ? WHERE owner_dispatch_id = ?'
+            )
+            .run(
+              JSON.stringify({ agent: 'codex', providerSession: session, connectionId: null }),
+              dispatchId
+            )
         }
+        return dispatchId
+      }
+      const dispatchId = start(PANE_KEY, TERMINAL_HANDLE, processIncarnation)
+      const resume = runtime.restartResume
+      const prompts: string[] = []
+      const unrelated = scenario === 'held' ? 100 : 0
+      let visits = 0
+      for (let i = 0; i < unrelated; i++) {
+        const pane = `tab_${i}:leaf_${i}`
+        const id = start(pane, `term_other_${i}`, `other-${i}:old`)
+        const release = resume.holdAcrossPaneRestart(id, pane, `other-${i}:old`, vi.fn())!
+        db.onClose(release)
+        const worker = resume['held'].get(id)!
+        const inPlace = worker.inPlace
+        Object.defineProperty(worker, 'inPlace', {
+          get() {
+            visits++
+            return inPlace
+          }
+        })
       }
       const exits: string[] = []
       const controller = runtime['ptyController']!
@@ -541,15 +579,63 @@ it.each(['stop', 'direct', 'missing', 'reassigned', 'held'])(
           }
           return { busy: false }
         },
-        createRuntimeOwnedMobileSessionTerminal: async () => {
-          throw new Error('end after exit')
+        deliverStartupFollowup: async (
+          _handle: string,
+          followup: NonNullable<OwnedMobileTerminalCreateOptions['startupFollowup']>
+        ) => {
+          followup.assertBeforePromptWrite?.()
+          prompts.push(followup.prompt)
+          return true
+        },
+        createRuntimeOwnedMobileSessionTerminal: async (
+          _home: string,
+          _active: boolean,
+          _surface: unknown,
+          opts: OwnedMobileTerminalCreateOptions
+        ) => {
+          opts.onPtySpawnDispatched?.()
+          const ptyId = 'pty-new'
+          const incarnationId = 'inc-new'
+          const pane = { tabId: TAB_ID, leafId: LEAF_ID }
+          registerBoundPty(runtime, ptyId, WORKTREE_ID, null, {
+            ...pane,
+            incarnationId,
+            agentLaunchAuthority: { launchToken: 'launch-new', launchAgent: 'codex' }
+          })
+          await runtime.syncWindowGraph(1, {
+            tabs: [
+              {
+                tabId: TAB_ID,
+                worktreeId: WORKTREE_ID,
+                title: 'Codex',
+                activeLeafId: LEAF_ID,
+                layout: null
+              }
+            ],
+            leaves: [{ ...pane, worktreeId: WORKTREE_ID, paneRuntimeId: 1, ptyId }]
+          })
+          const terminal = {
+            handle: runtime.getTerminalHandleForPaneKey(PANE_KEY)!,
+            ptyId,
+            incarnationId,
+            worktreeId: WORKTREE_ID,
+            title: null
+          }
+          opts.onPtyCreated?.(ptyId, terminal)
+          runtime['deliverTerminalStartupFollowup'](
+            terminal,
+            { startupFollowup: opts.startupFollowup },
+            false
+          )
+          resume.observePaneAgents([{ paneKey: PANE_KEY, sessionId: session.id }])
+          return { tab: { status: 'ready', ptyId } }
         }
       })
-      const held = runtime.restartResume['held']
-      const scans = vi.spyOn(held, 'values')
+      expect(resume['held'].size).toBe(unrelated)
       const offer = await usageLimitedAgents(runtime, query)
       if (scenario === 'reassigned') {
         db.completeDispatch(dispatchId)
+        start(PANE_KEY, TERMINAL_HANDLE, processIncarnation)
       }
       await usageLimitedAgents(runtime, query, {
         switchedAt: offer.switchedAt,
@@ -557,9 +643,16 @@ it.each(['stop', 'direct', 'missing', 'reassigned', 'held'])(
       })
       expect(exits).toEqual(scenario === 'held' ? [PTY_ID] : [])
       expect(offer.agents).toHaveLength(['direct', 'missing'].includes(scenario) ? 0 : 1)
-      expect(scans).not.toHaveBeenCalled()
+      expect(visits).toBe(0)
+      expect(prompts.map((p) => p.split(' ')[0])).toEqual(scenario === 'held' ? ['Continue'] : [])
+      if (scenario === 'held') {
+        expect(db.getDispatchContextById(dispatchId)?.process_incarnation).toBe('pty-new:inc-new')
+      }
       if (!exits.length) {
         await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+      }
+      if (scenario === 'stop') {
+        expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
       }
     } finally {
       db.close()

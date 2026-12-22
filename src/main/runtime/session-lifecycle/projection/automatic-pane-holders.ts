@@ -132,8 +132,8 @@ export function noteHolderSnapshotRestarted(
     return
   }
   const hadPrevious = snapshot.sessionByPty.has(previousPtyId)
-  snapshot.changedPtys?.delete(previousPtyId)
   snapshot.ptyIds.delete(previousPtyId)
+  snapshot.changedPtys?.delete(previousPtyId)
   snapshot.ptyIds.add(nextPtyId)
   snapshot.sessionByPty.delete(previousPtyId)
   snapshot.paneKeyByPty.delete(previousPtyId)
