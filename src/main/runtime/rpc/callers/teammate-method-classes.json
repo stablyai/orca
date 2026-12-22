@@ -768,6 +768,7 @@
     "bots.avatar.upload",
     "bots.chats.adoptContinuedHome",
     "bots.chats.close",
+    "bots.chats.context",
     "bots.chats.open",
     "bots.chats.seen",
     "bots.chats.unseen",

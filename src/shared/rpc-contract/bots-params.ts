@@ -17,6 +17,7 @@ import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
 import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
+import { BOT_CHAT_CONTEXT_SCOPES } from '../bots/bot-chat-context'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
 export * from './bots-lifecycle-params'
@@ -142,6 +143,19 @@ export const BotChatsClose = lazyZodSchema(() =>
   })
 )
 
+/** Reads, or with `scope` sets, what a chat of the bot hears of its other chats and work: the chat
+ *  `chatId` names, else the calling chat; with `botDefault`, the bot's default instead. `default`
+ *  clears the choice. */
+export const BotChatContextParams = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    callerSessionId: OptionalString,
+    chatId: OptionalString,
+    botDefault: OptionalBoolean,
+    scope: z.enum([...BOT_CHAT_CONTEXT_SCOPES, 'default']).optional()
+  })
+)
+
 /** Every bot with what it is for; run from a bot's chat, that bot is marked as itself. */
 /** `allComputers`: the paired servers' bots too, after this host's own; `withoutChats`: no Chats
  *  line, so no bot's chats are read. */
@@ -188,6 +202,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     | 'itemActivityMarks'
     | 'shares'
     | 'slackPending'
+    | 'chatContext'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait

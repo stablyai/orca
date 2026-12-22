@@ -15,10 +15,12 @@ import { botShareAsker } from './team-share/bot-share-chats'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { createBotTurnContext } from './bot-turn-context'
 import { createBotTurnNotes } from './bot-turn-notes'
+import type { BotChatContextScope } from '../../shared/bots/bot-chat-context'
 
 const BOT = 'bot-1'
 const OWNER_CHAT = '11111111-1111-4111-8111-111111111111'
 const TEAMMATE_CHAT = '22222222-2222-4222-8222-222222222222'
+const OTHER_OWNER_CHAT = '33333333-3333-4333-8333-333333333333'
 const NOW = 1_800_000_000_000
 
 let directory = ''
@@ -88,7 +90,11 @@ const runtime = () =>
 async function turnText(
   sessionId: string,
   typedBy?: AgentJournalMessageItem['typedBy'],
-  { agent, recentTitle = 'Owner debugging chat' }: { agent?: BotAgent; recentTitle?: string } = {}
+  {
+    agent,
+    recentTitle = 'Owner debugging chat',
+    chatContext
+  }: { agent?: BotAgent; recentTitle?: string; chatContext?: BotChatContextScope } = {}
 ): Promise<string> {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
@@ -120,7 +126,8 @@ async function turnText(
     activeWork: (botId, scope, turn) => readBotActiveWork(runtime(), botId, scope, turn),
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
-    routeIdleItems: () => (chatId) => chatId
+    routeIdleItems: () => (chatId) => chatId,
+    ...(chatContext ? { chatContext: () => chatContext } : {})
   })
   const context = createBotTurnContext(
     localBotHomeFilesystem,
@@ -223,4 +230,43 @@ it("keeps a recent chat's and an item's `$name` from naming a Codex skill", asyn
   const claude = await turnText(OWNER_CHAT, undefined, { agent: 'claude', recentTitle })
   expect(claude).toContain('"Notes on $sample-orchard"')
   expect(claude).toContain('"Planning $sample-harvest"')
+})
+
+it("narrows only an owner chat's context to its own items or nothing, and leaves the default as it was", async () => {
+  items.add(
+    {
+      ownerBotId: BOT,
+      chatId: OTHER_OWNER_CHAT,
+      source: { kind: 'home', title: null },
+      actsForAccounts: null,
+      title: 'Owner other topic',
+      status: 'working',
+      links: []
+    },
+    { kind: 'bot', botId: BOT, chatId: OTHER_OWNER_CHAT }
+  )
+  const all = await turnText(OWNER_CHAT)
+  expect(all).toBe(await turnText(OWNER_CHAT, undefined, { chatContext: 'all' }))
+  for (const shown of ['Owner invite delay', 'Owner other topic', 'Owner debugging chat']) {
+    expect(all).toContain(shown)
+  }
+  expect(all).not.toContain('your owner set this chat')
+
+  const own = await turnText(OWNER_CHAT, undefined, { chatContext: 'own' })
+  expect(own).toContain('Owner invite delay')
+  expect(own).toContain('your owner set this chat to hear only its own items')
+  for (const hidden of ['Owner other topic', 'Owner debugging chat', 'Teammate report draft']) {
+    expect(own).not.toContain(hidden)
+  }
+
+  const none = await turnText(OWNER_CHAT, undefined, { chatContext: 'none' })
+  expect(none).toContain('your owner set this chat apart')
+  for (const hidden of ['Owner invite delay', 'Owner other topic', 'Owner debugging chat']) {
+    expect(none).not.toContain(hidden)
+  }
+
+  // A teammate's chat is scoped by whom it is for, never by the owner's choice.
+  const teammate = await turnText(TEAMMATE_CHAT, undefined, { chatContext: 'none' })
+  expect(teammate).toContain('Teammate report draft')
+  expect(teammate).not.toContain('your owner set this chat')
 })

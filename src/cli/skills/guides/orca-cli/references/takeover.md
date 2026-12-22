@@ -81,6 +81,7 @@ Write it to a new file outside the repository and send the whole file back with 
   ORCA orchestration send --to bot:<name> --chat <id> --type question --subject '<topic>' --body-file <file>
   ```
   If more than one chat could match, ask your owner which one, naming them.
+- **Keep a chat to itself**: when your owner asks this chat to stop hearing about the others (or to hear them again), run `ORCA bot chats context own|none|all` here: `own` keeps only this chat's items, `none` drops your other chats and live work, `default` follows the bot's default. `--bot-default` sets that default for every chat without its own choice. It applies from the next turn.
 - **Separate job in a new chat**: add `--chat new` to a handoff or question to another bot or yourself (`--to bot:<your name>`): it starts a new chat titled from `--subject`. Without `--chat`, sending to yourself lands in your Home Chat (the chat you send from is refused; from a group room, sending to yourself is refused, so do the work in the room).
 
 ## Proposing a new bot, Look around, fresh Home Chat & forgetting work

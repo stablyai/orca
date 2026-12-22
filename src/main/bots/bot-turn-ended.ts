@@ -22,6 +22,8 @@ import { botOfSession } from './bot-session-tabs'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { botSessionAgent } from './bot-preamble'
 import { noteBotGroupMemberReply } from './bot-group-latest'
+import { botChatContextScope } from '../../shared/bots/bot-chat-context'
+import { chatRoot } from './bot-unanswered-question-note'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -162,7 +164,12 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         : undefined
     },
     isLookOpening: (botId, sessionId, clientMessageId) =>
-      isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
+      isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId),
+    chatContext: (botId, sessionId) =>
+      botChatContextScope(
+        runtime.bots.list().find((bot) => bot.id === botId)?.chatContext,
+        chatRoot(sessionId)
+      )
   })
   return {
     turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),

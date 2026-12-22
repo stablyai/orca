@@ -24,6 +24,11 @@ import {
   type BotChatsResult
 } from './bot-chats-format'
 import { formatBotAsks, type BotAsksResult } from './bot-asks-format'
+import { formatBotChatContext } from './bot-chat-context-format'
+import {
+  type BotChatContextResult,
+  isBotChatContextScope
+} from '../../shared/bots/bot-chat-context'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
 
@@ -187,6 +192,30 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       (value) =>
         `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId} in ${value.bot}'s tabs.`
     )
+  },
+  'bot chats context': async ({ flags, client, json }) => {
+    const scope = getOptionalStringFlag(flags, 'scope')
+    if (scope !== undefined && scope !== 'default' && !isBotChatContextScope(scope)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Unknown context ${scope}: pass all, own, none or default.`
+      )
+    }
+    const chatId = getOptionalStringFlag(flags, 'chat')
+    const botDefault = flags.has('bot-default')
+    if (chatId && botDefault) {
+      throw new RuntimeClientError('invalid_argument', 'Pass --chat or --bot-default, not both.')
+    }
+    const selector = getPresentStringFlag(flags, 'bot')
+    const botId = selector ? (await findBot(client, selector)).id : undefined
+    const result = await callBots<BotChatContextResult>(client, 'bots.chats.context', {
+      ...callerChat(),
+      ...(botId ? { botId } : {}),
+      ...(chatId ? { chatId } : {}),
+      ...(botDefault ? { botDefault: true } : {}),
+      ...(scope ? { scope } : {})
+    })
+    printResult(result, json, (value) => formatBotChatContext(value, scope !== undefined))
   },
   'bot list': async ({ client, json }) => {
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined

@@ -18,7 +18,12 @@ import { botMessageTypist } from './bot-typed-in-orca'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { BOT_WORK_NOTE_TIMEOUT_MS } from './bot-work-record'
 import { botSessionCliCommand } from './bot-session-cli-command'
-import { botNeedsYouInChatNote, botUnansweredQuestionNote } from './bot-unanswered-question-note'
+import {
+  botNeedsYouInChatNote,
+  botUnansweredQuestionNote,
+  chatRoot
+} from './bot-unanswered-question-note'
+import type { BotChatContextScope } from '../../shared/bots/bot-chat-context'
 
 export type BotTurnNoteSources = {
   audience: (sessionId: string) => BotTurnAudience
@@ -44,6 +49,9 @@ export type BotTurnNoteSources = {
   ) => Parameters<typeof botIdleItemsNote>[3] | undefined
   /** Whether this turn is a registered Look-around opening message. */
   isLookOpening?: (botId: string, sessionId: string, clientMessageId: string) => boolean
+  /** What the owner chose this chat hears of the bot's other work (`orca bot chats context`);
+   *  absent or unreadable is `all`. */
+  chatContext?: (botId: string, sessionId: string) => BotChatContextScope
 }
 
 export type BotTurnNotes = {
@@ -59,6 +67,38 @@ export type BotTurnNotes = {
 /** Whose items a turn lists: only its own person's, the owner's turns included (his choice). */
 const turnItems = (audience: BotTurnAudience): BotItemAccess =>
   botItemsOfPeople(botItemPeopleOfAudience(audience))
+
+/** Told once when an owner chat's context is narrowed, so the agent knows why the rest went quiet. */
+export function botChatContextNote(
+  scope: Exclude<BotChatContextScope, 'all'>,
+  cliCommand: string
+): BotActiveWorkSection {
+  const rest = `\`${cliCommand} bot chats\` and \`${cliCommand} bot item list\` still show the rest when your owner asks for it; don't bring up other chats' topics on your own. \`${cliCommand} bot chats context all\` undoes it.`
+  return {
+    text:
+      scope === 'own'
+        ? `[Orca: your owner set this chat to hear only its own items, not your other chats or their work. ${rest}]`
+        : `[Orca: your owner set this chat apart: it no longer hears of your other chats or your live work. ${rest}]`,
+    key: `context:${scope}`
+  }
+}
+
+/** The chat's context: only an owner chat's can be narrowed, and a failed read is `all`. */
+function chatContextOf(
+  sources: BotTurnNoteSources,
+  audience: BotTurnAudience,
+  botId: string,
+  sessionId: string
+): BotChatContextScope {
+  if (audience.kind !== 'owner' || !sources.chatContext) {
+    return 'all'
+  }
+  try {
+    return sources.chatContext(botId, sessionId)
+  } catch {
+    return 'all'
+  }
+}
 
 export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
   // A slow or failed read keeps what the chat last got (undefined).
@@ -84,6 +124,33 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     recentChats: async (botId, sessionId) => {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
+      const cliCommand = botSessionCliCommand(sessionId)
+      const context = chatContextOf(sources, audience, botId, sessionId)
+      if (context !== 'all') {
+        // The explanation rides the chats slot, so it is said once per setting and not whenever the
+        // work changes. A slow own-work read (undefined) leaves the chat with what it last heard.
+        const work =
+          context === 'own'
+            ? await withTimeout<BotActiveWorkSection | undefined>(
+                sources.activeWork(
+                  botId,
+                  {
+                    items: turnItems(audience),
+                    workers: true,
+                    chatIds: [...new Set([chatRoot(sessionId), sessionId])]
+                  },
+                  { agent, cliCommand }
+                ),
+                BOT_WORK_NOTE_TIMEOUT_MS,
+                undefined
+              ).catch(() => undefined)
+            : undefined
+        return {
+          chats: botChatContextNote(context, cliCommand),
+          ...(work ? { work } : {}),
+          scope: botItemPeopleOfAudience(audience)?.toSorted()
+        }
+      }
       const [chats, work] = await Promise.all([
         botTurnScope(audience).ownerWork
           ? withTimeout(
