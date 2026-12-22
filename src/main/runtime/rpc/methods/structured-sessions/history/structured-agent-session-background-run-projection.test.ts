@@ -15,7 +15,7 @@ function run(id: string, ended: boolean, failed: number, others: number): AgentC
     phaseIndex: 1,
     // The failures sit last, so a plain head cut would lose them.
     state: index < others ? ('done' as const) : ('failed' as const),
-    ...(index < others ? {} : { error: '模型不可用'.repeat(32) })
+    ...(index < others ? {} : { error: '模型不可用'.repeat(60) })
   }))
   return {
     id,

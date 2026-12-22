@@ -21,6 +21,15 @@ function label(value: unknown): string | undefined {
   return normalizeChildWorkText(value, AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH)
 }
 
+function errorText(value: unknown): string | undefined {
+  const max = AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH
+  const text = normalizeChildWorkText(value, max * 2)
+  if (!text || text.length <= max) {
+    return text
+  }
+  return `${normalizeChildWorkText(text, max - 1)}…`
+}
+
 /** Same reading as Claude Desktop: an error outranks a missing start, and `start` without one is queued. */
 function agentState(entry: Record<string, unknown>): AgentChildWorkWorkflowAgentState {
   if (entry.state === 'done') {
@@ -83,10 +92,7 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
       phaseAt(phaseIndex, entry.phaseTitle)
     }
     const state = agentState(entry)
-    const error =
-      state === 'failed'
-        ? normalizeChildWorkText(entry.error, AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH)
-        : undefined
+    const error = state === 'failed' ? errorText(entry.error) : undefined
     agents.set(index, {
       index,
       label: name,

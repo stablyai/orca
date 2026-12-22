@@ -124,13 +124,16 @@ function Phase({
   open,
   onToggle,
   showAll,
-  onToggleAll
+  onToggleAll,
+  onEngage
 }: {
   phase: WorkflowRunPhase
   open: boolean
   onToggle: () => void
   showAll: boolean
   onToggleAll: () => void
+  /** The user is working inside this phase's agents. */
+  onEngage: () => void
 }) {
   const t = useTranslate()
   const title =
@@ -174,7 +177,7 @@ function Phase({
         </div>
       )}
       {open && phase.total > 0 ? (
-        <ul className="pb-1 pl-6">
+        <ul className="pb-1 pl-6" onFocus={onEngage}>
           {phase.agents.map((agent) => (
             <Agent key={agent.index} agent={agent} />
           ))}
@@ -230,6 +233,12 @@ export function WorkerDockWorkflowTree({
   showsAll: (index: number | null) => boolean
   onToggleAll: (index: number | null, all: boolean) => void
 }) {
+  // Recorded as the user's choice, so finishing does not close a phase they are using.
+  const keepOpen = (index: number | null): void => {
+    if (openPhases(index) === undefined) {
+      onTogglePhase(index, true)
+    }
+  }
   return (
     <div id={id} data-worker-dock-workflow="" className="min-w-0 pb-2 pl-6 pr-2">
       {error ? (
@@ -244,7 +253,11 @@ export function WorkerDockWorkflowTree({
             open={open}
             onToggle={() => onTogglePhase(phase.index, !open)}
             showAll={showsAll(phase.index)}
-            onToggleAll={() => onToggleAll(phase.index, !showsAll(phase.index))}
+            onToggleAll={() => {
+              keepOpen(phase.index)
+              onToggleAll(phase.index, !showsAll(phase.index))
+            }}
+            onEngage={() => keepOpen(phase.index)}
           />
         )
       })}

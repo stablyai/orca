@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { MobileNativeChatStopCircle, STOP_CIRCLE_SIZE } from './MobileNativeChatStopCircle'
+import { AGENT_STATE_DOT_SIZE, AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { feedback, spacing } from '../../../../theme/mobile-theme'
@@ -37,26 +38,23 @@ function stateWord(t: Translate, state: MarkState): string {
   }
 }
 
-/** Filled for running, done and failed; a ring for everything that is not. */
+/** The app's working ring while running, filled once done or failed, hollow otherwise. */
 function Mark({ state }: { state: MarkState }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
-  const fill =
-    state === 'failed'
-      ? colors.statusRed
-      : state === 'running'
-        ? colors.statusAmber
-        : state === 'done'
-          ? colors.statusGreen
-          : null
+  if (state === 'running') {
+    return <AgentStateDot state="working" decorative />
+  }
+  const fill = state === 'failed' ? colors.statusRed : state === 'done' ? colors.statusGreen : null
   return (
-    <View
-      importantForAccessibility="no"
-      style={[
-        styles.mark,
-        fill ? { backgroundColor: fill } : { borderWidth: 1.5, borderColor: colors.textMuted }
-      ]}
-    />
+    <View importantForAccessibility="no" style={styles.markBox}>
+      <View
+        style={[
+          styles.mark,
+          fill ? { backgroundColor: fill } : { borderWidth: 1.5, borderColor: colors.textMuted }
+        ]}
+      />
+    </View>
   )
 }
 
@@ -69,7 +67,9 @@ function Agent({ agent }: { agent: WorkflowRunAgent }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={styles.agent}>
-      <Mark state={agent.state} />
+      <View style={styles.agentMark}>
+        <Mark state={agent.state} />
+      </View>
       <View style={styles.words}>
         <View style={styles.line}>
           <Text style={styles.agentLabel} numberOfLines={1}>
@@ -93,7 +93,9 @@ function Phase({ phase }: { phase: WorkflowRunPhase }) {
   const colors = useMobileColors()
   const [chosen, setChosen] = useState<boolean | null>(null)
   const [showAll, setShowAll] = useState(false)
-  const open = chosen ?? phase.autoOpen
+  // Nothing to open, as on desktop.
+  const empty = phase.total === 0
+  const open = !empty && (chosen ?? phase.autoOpen)
   const unlisted = phase.hidden - phase.rest.length
   const Chevron = open ? ChevronDown : ChevronRight
   const title =
@@ -104,8 +106,9 @@ function Phase({ phase }: { phase: WorkflowRunPhase }) {
   return (
     <View>
       <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
+        accessibilityRole={empty ? undefined : 'button'}
+        accessibilityState={empty ? undefined : { expanded: open }}
+        disabled={empty}
         accessibilityLabel={[
           title,
           stateWord(t, phase.state),
@@ -117,7 +120,11 @@ function Phase({ phase }: { phase: WorkflowRunPhase }) {
         style={({ pressed }) => [styles.phase, pressed && styles.pressed]}
         onPress={() => setChosen(!open)}
       >
-        <Chevron size={14} color={colors.textMuted} />
+        {empty ? (
+          <View style={styles.chevronSpace} />
+        ) : (
+          <Chevron size={14} color={colors.textMuted} />
+        )}
         <Mark state={phase.state} />
         <Text style={styles.phaseTitle} numberOfLines={1}>
           {title}
@@ -134,7 +141,11 @@ function Phase({ phase }: { phase: WorkflowRunPhase }) {
             accessibilityRole="button"
             accessibilityState={{ expanded: showAll }}
             style={({ pressed }) => [styles.moreButton, pressed && styles.pressed]}
-            onPress={() => setShowAll(!showAll)}
+            onPress={() => {
+              // Asking for more keeps the phase open after it finishes.
+              setChosen(true)
+              setShowAll(!showAll)
+            }}
           >
             {showAll ? (
               <ChevronDown size={14} color={colors.textMuted} />
@@ -247,7 +258,7 @@ export function MobileNativeChatWorkflowRows({
       {open ? (
         <View style={styles.tree}>
           {workflow.error ? (
-            <Text style={styles.red} selectable>
+            <Text style={[styles.red, styles.runError]} selectable>
               {workflow.error}
             </Text>
           ) : null}
@@ -276,6 +287,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   button: { width: STOP_CIRCLE_SIZE, alignItems: 'center' },
   pressed: { opacity: feedback.pressedOpacity },
   title: { color: colors.textPrimary, fontSize: 16, lineHeight: 21, fontWeight: '500' },
+  // Back out of the tree's indent to the row title's edge.
+  runError: { marginLeft: spacing.lg + 20 + spacing.md - (spacing.xl + spacing.lg) },
   tree: {
     paddingLeft: spacing.xl + spacing.lg,
     paddingRight: spacing.lg,
@@ -306,5 +319,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     paddingLeft: spacing.xl
   },
-  mark: { width: 8, height: 8, borderRadius: 4, marginTop: 5 }
+  chevronSpace: { width: 14 },
+  // The first text line's height, so a wrapped error leaves the mark beside the label.
+  agentMark: { height: 18, justifyContent: 'center' },
+  markBox: {
+    width: AGENT_STATE_DOT_SIZE,
+    height: AGENT_STATE_DOT_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  mark: { width: 8, height: 8, borderRadius: 4 }
 }))

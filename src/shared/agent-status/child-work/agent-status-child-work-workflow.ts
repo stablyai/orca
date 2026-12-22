@@ -4,7 +4,7 @@ import { hasOnlyKeys, isChildWorkText, isRecord } from './agent-status-child-wor
 
 export const AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX = 200
 export const AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH = 80
-export const AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH = 160
+export const AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH = 300
 
 const AGENT_STATES = ['queued', 'running', 'done', 'failed'] as const
 
