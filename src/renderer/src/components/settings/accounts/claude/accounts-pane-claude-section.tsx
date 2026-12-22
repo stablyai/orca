@@ -200,7 +200,7 @@ function ClaudeAccounts({
                   t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')
                 }
                 detail={
-                  <span className="truncate">
+                  <span className={systemClaudeNeedsSignIn ? undefined : 'truncate'}>
                     {shownLaneBlocked
                       ? t(
                           'accounts.selection.claudeWslLanesNotReset',
@@ -212,17 +212,23 @@ function ClaudeAccounts({
                             'Switches the host only. WSL keeps its current Claude account.'
                           )
                         : systemClaudeNeedsSignIn
-                          ? systemDefaultAuthWarning === 'missing'
-                            ? t(
-                                'accounts.claude.systemDefaultMissingSignIn',
-                                'No Claude sign-in was found for {{value0}}.',
-                                { value0: accountRuntimeSentenceLabel }
-                              )
-                            : t(
-                                'accounts.claude.systemDefaultExpiredSignIn',
-                                'The Claude login for {{value0}} needs a fresh sign-in.',
-                                { value0: accountRuntimeSentenceLabel }
-                              )
+                          ? `${
+                              systemDefaultAuthWarning === 'missing'
+                                ? t(
+                                    'accounts.claude.systemDefaultMissingSignIn',
+                                    'No Claude sign-in was found for {{value0}}.',
+                                    { value0: accountRuntimeSentenceLabel }
+                                  )
+                                : t(
+                                    'accounts.claude.systemDefaultExpiredSignIn',
+                                    'The Claude login for {{value0}} needs a fresh sign-in.',
+                                    { value0: accountRuntimeSentenceLabel }
+                                  )
+                            } ${t(
+                              'accounts.claude.systemDefaultSignInHelp',
+                              'Run claude auth login in a terminal on {{value0}}, then refresh usage.',
+                              { value0: accountRuntimeSentenceLabel }
+                            )}`
                           : t(
                               'auto.components.settings.AccountsPane.e05d0ff737',
                               'Use the Claude login on {{value0}}.',

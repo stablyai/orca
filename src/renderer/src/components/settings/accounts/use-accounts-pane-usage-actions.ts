@@ -177,6 +177,10 @@ export function useAccountsPaneUsageActions(
         activeSet.delete(scopeAtStart)
         if (mountedRef.current && currentScopeKeyRef.current === scopeAtStart) {
           setRefreshing((current) => ({ ...current, [provider]: activeSet.has(scopeAtStart) }))
+          // The sign-in warning lives in the roster, which a usage refresh does not reread.
+          if (provider === 'claude' && model.claudeAccounts.systemDefaultNeedsSignIn) {
+            roster.reloadRoster()
+          }
         }
       }
     })
