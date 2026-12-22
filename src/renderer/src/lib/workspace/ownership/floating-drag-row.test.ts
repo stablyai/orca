@@ -40,7 +40,7 @@ function startDrag(options: { answerLate?: boolean } = {}) {
 
   const preview = document.createElement('div')
   document.body.append(preview)
-  const main = { visible: false, sent: [] as FloatingRowMessage[] }
+  const main: { visible: boolean; sent: FloatingRowMessage[] } = { visible: false, sent: [] }
   let listener: ((event: FloatingRowEvent) => void) | null = null
   const owed: FloatingRowEvent[] = []
   const answer = (): void => owed.splice(0).forEach((event) => listener?.(event))
