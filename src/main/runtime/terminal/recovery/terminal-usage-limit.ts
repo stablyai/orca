@@ -1,3 +1,4 @@
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
@@ -135,7 +136,18 @@ export class TerminalUsageLimit {
         this.settledOutcomeKeys,
         change.paneKey,
         eligibleRow,
-        (entry) => this.handle(eligibleRow, adapter, failure, onward, isRestored, entry, warmRetry),
+        async (next) => {
+          if (isHostShuttingDown()) {
+            return UNMOVED
+          }
+          next.dispatchId =
+            entry?.unhydrated &&
+            entry.stateStartedAt === next.stateStartedAt &&
+            entry.dispatchId !== undefined
+              ? entry.dispatchId
+              : this.deps.paneMover().paneRestartDispatchId?.(change.paneKey)
+          return this.handle(eligibleRow, adapter, failure, onward, isRestored, next, warmRetry)
+        },
         true
       )
     }
@@ -182,6 +194,9 @@ export class TerminalUsageLimit {
     const terminal = adapter.terminal!
     const now = this.deps.now()
     const deadline = now + (this.deps.attemptTimeoutMs ?? WAIT)
+    const capture = this.deps.paneMover().capturePaneRestartWorker
+    const initial = capture && terminal.paneForKey?.(paneKey)
+    const worker = initial ? capture(initial) : undefined
     const resolved = await outcomes.findTerminalLimitPane(
       terminal,
       paneKey,
@@ -199,6 +214,14 @@ export class TerminalUsageLimit {
       }
       return UNMOVED
     }
+    if (
+      initial &&
+      (initial.pty.ptyId !== pane.pty.ptyId ||
+        initial.pty.incarnationId !== pane.pty.incarnationId ||
+        initial.session?.id !== pane.session?.id)
+    ) {
+      return UNMOVED
+    }
     const onwardAccount = resolveTerminalOnwardAccount(pending ?? undefined, adapter, pane, account)
     const onward = onwardAccount === null ? null : pending
     if (onward && !onwardAccount) {
@@ -214,7 +237,10 @@ export class TerminalUsageLimit {
       !entry.superseded &&
       this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
+    const captured = worker ?? capture?.(pane)
     return continueLimitedTerminal({
+      dispatchId: entry.dispatchId === undefined ? captured?.dispatchId : entry.dispatchId,
+      worker: captured,
       inFlightMap: this.inFlightSwitchByProvider,
       pendingOnwardByPane: this.pendingOnwardByPane,
       row,

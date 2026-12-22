@@ -20,6 +20,7 @@ import { getWorkItemDetails } from '../../../github/work-items/work-item-details
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { readGitHubRepoPathUnlessWslStopped } from '../../../ipc/source-control/github-repo-routing'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
@@ -36,18 +37,27 @@ export class RuntimeGitHubRepositoryQueryCommands {
     limit?: number,
     query?: string,
     page?: number,
-    noCache?: boolean
+    noCache?: boolean,
+    /** A client's Tasks Refresh, search or single-repo open; anything else is passive (E9). */
+    options: { wakeWslDistro?: boolean } = {}
   ): Promise<ListWorkItemsResult<MainWorkItem>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return listWorkItems(
+    const localGitArgs = this.deps.getLocalGitArgs(repo)
+    return readGitHubRepoPathUnlessWslStopped(
       repo.path,
-      limit,
-      query,
-      page,
-      repo.issueSourcePreference,
-      getRepoRoutingConnectionId(repo),
-      noCache,
-      ...this.deps.getLocalGitArgs(repo)
+      localGitArgs[0]?.wslDistro,
+      () =>
+        listWorkItems(
+          repo.path,
+          limit,
+          query,
+          page,
+          repo.issueSourcePreference,
+          getRepoRoutingConnectionId(repo),
+          noCache,
+          ...localGitArgs
+        ),
+      { wake: options.wakeWslDistro === true }
     )
   }
 
@@ -56,12 +66,20 @@ export class RuntimeGitHubRepositoryQueryCommands {
     limit?: number
   ): Promise<Awaited<ReturnType<typeof listIssues>>['items']> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    const result = await listIssues(
+    const localGitArgs = this.deps.getLocalGitArgs(repo)
+    // No client marks this a user act, so it never starts a stopped WSL distro (E9).
+    const result = await readGitHubRepoPathUnlessWslStopped(
       repo.path,
-      limit,
-      repo.issueSourcePreference,
-      getRepoRoutingConnectionId(repo),
-      ...this.deps.getLocalGitArgs(repo)
+      localGitArgs[0]?.wslDistro,
+      () =>
+        listIssues(
+          repo.path,
+          limit,
+          repo.issueSourcePreference,
+          getRepoRoutingConnectionId(repo),
+          ...localGitArgs
+        ),
+      { retryStartsIt: false }
     )
     return result.items
   }
@@ -143,14 +161,25 @@ export class RuntimeGitHubRepositoryQueryCommands {
     return source
   }
 
-  async countRepoWorkItems(repoSelector: string, query?: string): Promise<number> {
+  async countRepoWorkItems(
+    repoSelector: string,
+    query?: string,
+    options: { wakeWslDistro?: boolean } = {}
+  ): Promise<number> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return countWorkItems(
+    const localGitArgs = this.deps.getLocalGitArgs(repo)
+    return readGitHubRepoPathUnlessWslStopped(
       repo.path,
-      query,
-      repo.issueSourcePreference,
-      getRepoRoutingConnectionId(repo),
-      ...this.deps.getLocalGitArgs(repo)
+      localGitArgs[0]?.wslDistro,
+      () =>
+        countWorkItems(
+          repo.path,
+          query,
+          repo.issueSourcePreference,
+          getRepoRoutingConnectionId(repo),
+          ...localGitArgs
+        ),
+      { wake: options.wakeWslDistro === true }
     )
   }
 

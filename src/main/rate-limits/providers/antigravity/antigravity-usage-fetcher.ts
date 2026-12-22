@@ -52,6 +52,7 @@ import {
   ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON,
   antigravitySpawnFailureMessage,
   buildMissingAntigravityReadingResult,
+  formatAgyErrorForDisplay,
   stderrShowsInteractiveSignIn
 } from './antigravity-usage-error'
 
@@ -314,7 +315,11 @@ function classifyUsage(
   }
 
   if (reading.buckets.length === 0) {
-    return unavailable(ANTIGRAVITY_NO_QUOTA_REASON, 'usage-unavailable', now())
+    return unavailable(
+      formatAgyErrorForDisplay(reading.emptyQuotaNote ?? '') ?? ANTIGRAVITY_NO_QUOTA_REASON,
+      'usage-unavailable',
+      now()
+    )
   }
 
   return response.projectAntigravityUsageLimits(reading, now())
