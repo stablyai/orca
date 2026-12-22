@@ -1,12 +1,16 @@
 import { Easing } from 'react-native'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   CONTENT_RESIZE_MS,
   SHEET_CURVE,
   SHEET_PRESENT_MS
 } from '../../../../components/motion/sheet-motion-values'
 import { readReduceMotion } from '../../../../platform/accessibility/use-reduced-motion.web'
-import { mobileNativeChatRowId } from './mobile-native-chat-reading-place'
+import {
+  newestUserRow,
+  rowElement,
+  userRowCount,
+  type CommittedChatRows
+} from './mobile-native-chat-user-rows'
 
 let curve: ((t: number) => number) | null = null
 // Built on first use, so modules that only import this one don't need RN's Easing.
@@ -21,11 +25,6 @@ export type MobileNativeChatPinScroller = {
   getBoundingClientRect: () => { top: number; bottom: number }
 }
 type Box = HTMLElement
-type Committed = {
-  rows: readonly NativeChatMessage[]
-  keys: readonly string[]
-  rowKeys: { scope: string; current: (key: string) => string | undefined }
-}
 type Ease =
   | { kind: 'row'; key: string; from: number; to: number; start: number; ms: number }
   | { kind: 'end'; from: number; start: number; ms: number }
@@ -59,30 +58,6 @@ export function mobileNativeChatScrollEaseMs(distance: number, viewHeight: numbe
   return Math.round(CONTENT_RESIZE_MS + (SHEET_PRESENT_MS - CONTENT_RESIZE_MS) * share)
 }
 
-// All rows, not just the drawn window: a reader parked far up must not mistake an older row for the sent one.
-function newestUserRow(cur: Committed): string | null {
-  for (let at = cur.rows.length - 1; at >= 0; at -= 1) {
-    if (cur.rows[at]?.role === 'user') {
-      return cur.keys[at] ?? null
-    }
-  }
-  return null
-}
-
-const userRowCount = (cur: Committed): number =>
-  cur.rows.reduce((count, row) => (row.role === 'user' ? count + 1 : count), 0)
-
-// Rows draw in order and the sent one is near the end, so search from there; never build a selector from a key.
-function rowElement(box: Box, key: string): Box | null {
-  const id = mobileNativeChatRowId(key)
-  for (let el = box.lastElementChild; el; el = el.previousElementSibling) {
-    if (el.getAttribute('data-testid') === id && el instanceof HTMLElement) {
-      return el
-    }
-  }
-  return null
-}
-
 const topPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingTop) || 0
 
@@ -90,7 +65,7 @@ const topPadding = (content: Box): number =>
 export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScroller>(deps: {
   rowBox: () => Box | null
   scroller: () => S | null
-  latest: () => Committed
+  latest: () => CommittedChatRows
   write: (s: S, to: number) => void
   resting: () => boolean
   /** The sent turn still runs; its room stays while it may still grow or shrink. */
@@ -103,7 +78,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
 }): MobileNativeChatSendPin<S> {
   let expected: { after: string | null; count: number; at: number; scope: string } | null = null
   let ease: Ease | null = null
-  let room: { key: string; content: Box } | null = null
+  let room: { key: string; content: Box; count: number } | null = null
   let scope = ''
   let frame: number | null = null
   // How far the content reached past the view at the last layout, to undo this layout's push at the end.
@@ -116,7 +91,10 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     if (el) {
       return { key, el }
     }
-    // The pending echo became its transcript row under a new key.
+    // A mid-reply send's echo goes before its row returns under a new key: until then the newest is an earlier message.
+    if (room && userRowCount(cur) < room.count) {
+      return null
+    }
     const newest = newestUserRow(cur)
     const swapped = newest ? rowElement(box, newest) : null
     return newest && swapped ? { key: newest, el: swapped } : null
@@ -163,6 +141,9 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     } else {
       const box = deps.rowBox()
       const found = box ? find(box, ease.key) : null
+      if (!found && performance.now() - ease.start < EXPECT_MS) {
+        return
+      }
       if (found) {
         ease.key = found.key
         const y = ease.from + (ease.to - ease.from) * at
@@ -206,7 +187,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     // At the end, this layout's growth already pushed the chat up: start from the last painted place, so the row glides in.
     const pushed = s.scrollTop > -1 && extent !== null ? Math.max(0, reach(s) - extent) : 0
     const from = Math.min(Math.max(top + pushed, inset), s.clientHeight)
-    room = { key, content }
+    room = { key, content, count: userRowCount(deps.latest()) }
     fitRoom(s)
     ease = {
       kind: 'row',
@@ -232,7 +213,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
   }
 
   /** The row this send drew, or null until it does. */
-  const sentRow = (cur: Committed): string | null => {
+  const sentRow = (cur: CommittedChatRows): string | null => {
     const newest = expected ? newestUserRow(cur) : null
     if (!expected || !newest || newest === expected.after) {
       return null

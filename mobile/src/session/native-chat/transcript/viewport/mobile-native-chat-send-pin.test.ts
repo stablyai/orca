@@ -49,8 +49,9 @@ function mount() {
   const draw = (next: string[]) => {
     keys = next
     box.replaceChildren(
-      ...next.map((key) => {
+      ...next.map((key, at) => {
         const row = document.createElement('div')
+        row.getBoundingClientRect = () => new DOMRect(0, at * 100, 300, 100)
         row.setAttribute('data-testid', mobileNativeChatRowId(key))
         return row
       })
@@ -77,4 +78,19 @@ it('pins a message drawn in the same commit that saves the earlier one', () => {
   pin.expect()
   draw(['first-saved', 'second-pending'])
   expect(onPinned).toHaveBeenCalledTimes(1)
+})
+
+it('holds the sent message, not the earlier one, while a mid-reply send is redrawn under a new key', () => {
+  const { pin, draw } = mount()
+  const room = () => box.parentElement!.style.minHeight
+  draw(['first'])
+  pin.expect()
+  draw(['first', 'second-echo'])
+  expect(room()).toBe('700px')
+
+  draw(['first'])
+  expect(room()).toBe('700px')
+
+  draw(['new-first-page', 'first', 'second-queued'])
+  expect(room()).toBe('800px')
 })
