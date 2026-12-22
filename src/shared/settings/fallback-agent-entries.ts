@@ -27,21 +27,42 @@ export const fallbackEntryKey = (entry: FallbackAgentEntry<string>): string =>
 const catalogOf = (agent: AgentType) =>
   getAgentSessionOptionLaunchCatalog(optionCatalogAgent(agent))
 
-/** Why `model` cannot run on `agent`: malformed, or missing from a catalog that lists every model. */
-export function fallbackModelRefusal(agent: string, model: string): string | undefined {
+export type FallbackModelRefusalReason = 'invalid' | 'provider-id' | 'unlisted'
+
+/** Why `model` cannot run on `agent`: malformed, not Pi's provider/id form, or missing from a
+ *  catalog that lists every model. */
+export function fallbackModelRefusalReason(
+  agent: string,
+  model: string
+): FallbackModelRefusalReason | undefined {
   if (!BotLaunchSchema.safeParse({ model }).success) {
-    return `"${model}" is not a valid model id.`
+    return 'invalid'
   }
-  const pi = agent === 'pi' ? piModelOptionIdRefusal(model) : undefined
-  if (pi) {
-    return pi
+  if (agent === 'pi' && piModelOptionIdRefusal(model)) {
+    return 'provider-id'
   }
   const catalog = catalogOf(agent)
   // A catalog with unknown-model options also runs models it discovers at run time.
   if (catalog?.models.length && !catalog.unknownModelOptions && !findCatalogModel(catalog, model)) {
-    return `${agent} has no model "${model}"; its models are ${catalog.models.map((row) => row.id).join(', ')}.`
+    return 'unlisted'
   }
   return undefined
+}
+
+/** `fallbackModelRefusalReason` as the CLI and host print it. */
+export function fallbackModelRefusal(agent: string, model: string): string | undefined {
+  switch (fallbackModelRefusalReason(agent, model)) {
+    case 'invalid':
+      return `"${model}" is not a valid model id.`
+    case 'provider-id':
+      return piModelOptionIdRefusal(model)
+    case 'unlisted':
+      return `${agent} has no model "${model}"; its models are ${(catalogOf(agent)?.models ?? [])
+        .map((row) => row.id)
+        .join(', ')}.`
+    case undefined:
+      return undefined
+  }
 }
 
 /** Whether `model` (on `agent`) offers `effort`, as a bot's launch keeps only offered efforts. */

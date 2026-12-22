@@ -3630,7 +3630,17 @@
       "searchBots": "bots",
       "defaultChoice": "Default",
       "model": "Model for {{agent}}",
-      "effort": "Effort for {{agent}}"
+      "effort": "Effort for {{agent}}",
+      "customChoice": "Custom model…",
+      "customModel": "Custom model for {{agent}}",
+      "customPlaceholder": "Model id",
+      "customSave": "Use model",
+      "customCancel": "Cancel",
+      "customEmpty": "Enter a model id.",
+      "customInvalid": "\"{{model}}\" is not a valid model id.",
+      "customProviderId": "Use a provider/id model, such as anthropic/claude-sonnet-4-5.",
+      "customUnlisted": "{{agent}} runs only the models it lists.",
+      "customRepeat": "The list already has {{agent}} on this model."
     }
   },
   "menu": {
