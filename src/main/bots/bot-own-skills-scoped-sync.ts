@@ -1,10 +1,11 @@
 // Scoped copy-mode sync for `.agents/skills` when a watcher reports specific changed skill folders.
 import { lstat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { BOT_AGENT_SKILLS_FOLDERS, BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
+import { BOT_AGENT_SKILLS_FOLDERS } from '../../shared/bots/bot-package'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { pruneOrphanedSkillCopies, syncManagedAgentSkillsFolder } from './bot-own-skill-copies'
+import { resolveSkillFolder, type OwnSkillsDir } from './bot-own-skill-source'
 import { createSkillLink } from './bot-own-skills-dir-link'
 import {
   isBotHomeOwnSkillsSyncSuspended,
@@ -124,12 +125,11 @@ function isValidChangedEntryName(name: string): boolean {
 }
 
 async function readScopedOwnSkillEntries(
-  realHome: string,
+  skillsFolder: string,
   entries: ReadonlySet<string>,
   platform: NodeJS.Platform,
   onIncomplete: () => void
 ): Promise<{ skills: OwnSkillEntry[]; scopedKeys: Set<string>; activeKeys: Set<string> }> {
-  const skillsDir = join(realHome, BOT_OWN_SKILLS_FOLDER)
   const uniqueByKey = new Map<string, string>()
   for (const name of entries) {
     if (!isValidChangedEntryName(name)) {
@@ -145,20 +145,22 @@ async function readScopedOwnSkillEntries(
   for (let i = 0; i < names.length; i += 8) {
     const batch = await Promise.all(
       names.slice(i, i + 8).map(async (name) => {
-        const expected = join(skillsDir, name)
+        const path = join(skillsFolder, name)
         let stat: Awaited<ReturnType<typeof lstat>>
         try {
-          stat = await lstat(expected)
+          stat = await lstat(path)
         } catch (error) {
           if (!isDefinitiveAbsence(error)) {
             onIncomplete()
           }
           return []
         }
-        if (!stat.isDirectory() || stat.isSymbolicLink()) {
+        const linked = stat.isSymbolicLink()
+        const folder = linked ? await resolveSkillFolder(path, onIncomplete) : path
+        if (!folder) {
           return []
         }
-        const skillFile = join(expected, 'SKILL.md')
+        const skillFile = join(folder, 'SKILL.md')
         const fileStat = await lstat(skillFile).catch((error: unknown) =>
           isDefinitiveAbsence(error) ? null : ('unreadable' as const)
         )
@@ -169,8 +171,8 @@ async function readScopedOwnSkillEntries(
         if (!fileStat?.isFile()) {
           return []
         }
-        const skill = await readAdmittedOwnSkillFast(skillFile, expected, platform, onIncomplete)
-        return skill ? [{ ...skill, entry: basename(skill.folder) }] : []
+        const skill = await readAdmittedOwnSkillFast(skillFile, folder, platform, onIncomplete)
+        return skill ? [{ ...skill, entry: linked ? name : basename(skill.folder) }] : []
       })
     )
     skills.push(...batch.flat())
@@ -184,17 +186,17 @@ async function readScopedOwnSkillEntries(
 }
 
 /** Attempts a targeted copy sync for only `changedEntries`. Returns `true` if handled, or `false`
- *  when preconditions (real `skills/`, real `.agents/skills`, no pending recovery) require a full pass. */
+ *  when preconditions (a `skills/` folder, real `.agents/skills`, no pending recovery) require a full pass. */
 export async function trySyncScopedOwnSkillCopies(args: {
   home: string
   realHome: string
-  skillsState: 'real' | 'missing' | 'other'
+  skillsDir: OwnSkillsDir
   recorded: ManagedSkillCopyMap | null
   changedEntries: ReadonlySet<string>
   platform: NodeJS.Platform
   onIncomplete: readonly (() => void)[]
 }): Promise<boolean> {
-  const { home, realHome, skillsState, recorded, changedEntries, platform, onIncomplete } = args
+  const { home, realHome, skillsDir, recorded, changedEntries, platform, onIncomplete } = args
   if (changedEntries.size === 0) {
     return true
   }
@@ -207,7 +209,7 @@ export async function trySyncScopedOwnSkillCopies(args: {
     notifyIncomplete()
     return true
   }
-  if (skillsState !== 'real') {
+  if (skillsDir.state !== 'found') {
     return false
   }
   for (const entry of recorded.values()) {
@@ -223,7 +225,7 @@ export async function trySyncScopedOwnSkillCopies(args: {
   }
   const targetDir = join(realHome, ...folder.split('/'))
   const { skills, scopedKeys, activeKeys } = await readScopedOwnSkillEntries(
-    realHome,
+    skillsDir.folder,
     changedEntries,
     platform,
     notifyIncomplete

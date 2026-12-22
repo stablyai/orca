@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { renameWithWindowsRetry } from '../filesystem/windows-rename-retry'
+import { linksToOwnSkill } from './bot-own-skills-dir-link'
 import {
   dropManagedCopyTracking,
   matchesManagedCopyDigest,
@@ -56,8 +57,7 @@ export async function removeVerifiedLink(
   platform: NodeJS.Platform
 ): Promise<boolean> {
   const latest = await lstat(path).catch(() => null)
-  const resolved = latest?.isSymbolicLink() ? await realpath(path).catch(() => null) : null
-  if (!latest?.isSymbolicLink() || !sameSkillPath(resolved, expectedTarget, platform)) {
+  if (!latest?.isSymbolicLink() || !(await linksToOwnSkill(path, expectedTarget, platform))) {
     return false
   }
   const remove = async (fn: (target: string) => Promise<void>) => {
@@ -128,19 +128,8 @@ async function sourceSkillAbsence(
   realHome: string,
   entry: string
 ): Promise<'absent' | 'present' | 'unreadable'> {
-  const dirState = await inspectPathState(join(realHome, BOT_OWN_SKILLS_FOLDER, entry))
-  if (dirState.state !== 'present') {
-    return dirState.state === 'missing' ? 'absent' : 'unreadable'
-  }
-  if (!dirState.stat.isDirectory() || dirState.stat.isSymbolicLink()) {
-    return 'absent'
-  }
   const file = await inspectPathState(join(realHome, BOT_OWN_SKILLS_FOLDER, entry, 'SKILL.md'))
-  return file.state === 'missing'
-    ? 'absent'
-    : file.state === 'unreadable'
-      ? 'unreadable'
-      : 'present'
+  return file.state === 'missing' ? 'absent' : file.state
 }
 
 /** Removes tracked managed copies whose source skill is confirmed absent from `skills/`. Retains

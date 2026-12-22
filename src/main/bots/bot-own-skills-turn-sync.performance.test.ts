@@ -1,10 +1,11 @@
 // Perf contracts for STA-29799 (regression from PR #68383):
 // - Unchanged Windows Antigravity bot replies, steers, and queued follow-ups must perform
 //   zero skill-tree walks, zero stat fingerprints, zero directory listings, and zero per-skill lstats
-//   (at most 1 O(1) root-identity lstat on skills/ per reply).
+//   (at most 1 O(1) root-identity stat on skills/ per reply).
 // - Delivery (`rideAlong.claim`) for queued turns, steers, and follow-ups must never block
 //   waiting on an in-flight own-skills copy sync.
 // - Editing 1 of K skills must scope the copy sync to only that skill rather than walking all K.
+// The first and the last also hold when skills/ links to a folder elsewhere (issue #48777).
 import type * as FsModule from 'node:fs'
 import type * as FsPromisesModule from 'node:fs/promises'
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
@@ -25,7 +26,7 @@ const counts = vi.hoisted(
     readdirCalls: number
     skillsRootReaddirCalls: number
     perSkillLstatCalls: number
-    skillsRootLstatCalls: number
+    skillsRootStatCalls: number
     trackedHomes: string[]
     blockNextLink: boolean
     releaseBlockedLink: (() => void) | null
@@ -39,7 +40,7 @@ const counts = vi.hoisted(
     readdirCalls: 0,
     skillsRootReaddirCalls: 0,
     perSkillLstatCalls: 0,
-    skillsRootLstatCalls: 0,
+    skillsRootStatCalls: 0,
     trackedHomes: [],
     blockNextLink: false,
     releaseBlockedLink: null,
@@ -83,7 +84,7 @@ const resetCounts = () => {
   counts.readdirCalls = 0
   counts.skillsRootReaddirCalls = 0
   counts.perSkillLstatCalls = 0
-  counts.skillsRootLstatCalls = 0
+  counts.skillsRootStatCalls = 0
   counts.lastLinkDone = null
 }
 
@@ -132,11 +133,17 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     lstat: vi.fn((...args: Parameters<typeof actual.lstat>) => {
       const kind = classifySkillsPath(String(args[0]))
       if (kind === 'root') {
-        counts.skillsRootLstatCalls += 1
+        counts.skillsRootStatCalls += 1
       } else if (kind === 'nested') {
         counts.perSkillLstatCalls += 1
       }
       return actual.lstat(...args)
+    }),
+    stat: vi.fn((...args: Parameters<typeof actual.stat>) => {
+      if (classifySkillsPath(String(args[0])) === 'root') {
+        counts.skillsRootStatCalls += 1
+      }
+      return actual.stat(...args)
     })
   }
 })
@@ -276,12 +283,25 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  async function setupBotWith10Skills(id: string, opts?: { withForeignLink?: boolean }) {
+  async function setupBotWith10Skills(
+    id: string,
+    opts?: { withForeignLink?: boolean; linkedSkills?: boolean }
+  ) {
     const bot = makeTestBot({ id, folder: id, agent: 'antigravity' })
     const home = botHomeFolder(bot)
     await mkdir(home, { recursive: true })
     const realHome = await realpath(home)
     counts.trackedHomes = [...new Set([normalizeTrackPath(home), normalizeTrackPath(realHome)])]
+    if (opts?.linkedSkills) {
+      const shared = join(root, 'shared')
+      await mkdir(join(shared, 'skills'), { recursive: true })
+      await symlink(
+        join(shared, 'skills'),
+        join(home, 'skills'),
+        process.platform === 'win32' ? 'junction' : 'dir'
+      )
+      counts.trackedHomes.push(normalizeTrackPath(await realpath(shared)))
+    }
     await writeFile(join(home, 'SOUL.md'), '# Bot\n')
     for (let i = 0; i < 10; i += 1) {
       await writeSkillWithFiles(home, `skill-${i}`, 9)
@@ -410,7 +430,7 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
       perSkillLstatCalls: 0
     })
     // O(1) root identity probe on skills/: at most 1 per reply, 0 on steers/queued turns.
-    expect(counts.skillsRootLstatCalls).toBeLessThanOrEqual(5)
+    expect(counts.skillsRootStatCalls).toBeLessThanOrEqual(5)
   })
 
   it('never blocks queued turns, steers, or follow-ups on an in-flight skill copy sync', async () => {
@@ -463,6 +483,27 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
     // On Windows, openDirectory() delegates to readdir() internally (#50875), so the 7 skill-0 opens use readdir.
     expect(counts.skillsRootReaddirCalls).toBe(0)
     expect(counts.readdirCalls).toBe(process.platform === 'win32' ? 7 : 0)
+    expect(counts.otherSkillDirOpens).toBe(0)
+    expect(counts.fingerprints).toBe(3)
+    expect(counts.dirOpens).toBe(7)
+  })
+
+  it('walks only the edited skill across unchanged replies and an edit behind a linked skills/', async () => {
+    const s = await setupBotWith10Skills('bot-perf-linked', { linkedSkills: true })
+    resetCounts()
+
+    for (let i = 1; i <= 5; i += 1) {
+      s.reply(`t-${i}`)
+    }
+    await s.editSkill('linked-v2\n')
+    s.reply('t-edit')
+    await vi.waitFor(async () => {
+      await counts.lastLinkDone
+      const copied = await readFile(join(s.home, '.agents/skills/skill-0/note-0.txt'), 'utf8')
+      expect(copied).toBe('linked-v2\n')
+    })
+
+    expect(counts.skillsRootReaddirCalls).toBe(0)
     expect(counts.otherSkillDirOpens).toBe(0)
     expect(counts.fingerprints).toBe(3)
     expect(counts.dirOpens).toBe(7)
