@@ -31626,7 +31626,8 @@
         "face": "Generate a picture",
         "agent": "Generate with {{agent}}",
         "setupAgents": "Set up Codex, Grok or Antigravity to generate pictures.",
-        "signInForPicture": "Sign in to generate a picture"
+        "signInForPicture": "Sign in to generate a picture",
+        "checking": "Checking…"
       }
     },
     "linear": {

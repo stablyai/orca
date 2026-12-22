@@ -2,12 +2,13 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as agyCredentials from '../antigravity/agy-credential-presence'
 import * as fileCredentials from '../antigravity/native-file-credentials'
 import * as linuxCredentials from '../antigravity/native-linux-credentials'
 import * as macCredentials from '../antigravity/native-macos-credentials'
+import { antigravityAvatarSignIn } from './antigravity-avatar-sign-in'
 import { avatarRunFailure } from './avatar-image-agent-output'
 import { runAvatarImageAgent } from './avatar-image-agent-run'
-import { probeAvatarGenerationCapability } from './avatar-generation-capability'
 
 vi.mock('electron', () => ({ app: { getPath: () => join(tmpdir(), 'orca-no-such-data') } }))
 
@@ -36,12 +37,8 @@ async function fakeAgy(failure = { code: 3, stdout: '', stderr: '' }): Promise<v
   await chmod(agy, 0o755)
 }
 
-const status = async (overrides: NodeJS.ProcessEnv = {}) =>
-  (
-    await probeAvatarGenerationCapability(async (agent) =>
-      agent === 'antigravity' ? { ...env, ...overrides } : null
-    )
-  ).agents[0]?.status
+const status = (overrides: NodeJS.ProcessEnv = {}) =>
+  antigravityAvatarSignIn({ ...env, ...overrides })
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-agy-picture-'))
@@ -54,6 +51,7 @@ beforeEach(async () => {
   await fakeAgy()
 })
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   await rm(root, { recursive: true, force: true })
 })
@@ -100,6 +98,18 @@ describe.skipIf(process.platform === 'win32')('Antigravity sign-in before a pict
     await settings({})
     await write('.gemini/config/config.json', '{broken')
     expect(await status()).toBe('ready')
+  })
+
+  it('is ready when the check never finishes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const check = vi
+      .spyOn(agyCredentials, 'agyCredentialPresence')
+      .mockReturnValue(new Promise(() => {}))
+    const answer = status()
+    await vi.waitFor(() => expect(check).toHaveBeenCalled())
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(await answer).toBe('ready')
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('follows the OS keychain, and is ready when it is locked or slow', async () => {
