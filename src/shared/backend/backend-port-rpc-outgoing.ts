@@ -28,6 +28,8 @@ type WaitingCall = {
   detachWait?: () => void
 }
 
+type WaitingQueue = { items: Set<WaitingCall>; iterator: IterableIterator<WaitingCall> }
+
 type OutgoingHooks = {
   isClosed(): boolean
   onClose(): void
@@ -50,7 +52,7 @@ const tooManyRequests = (channel: string): Error =>
 export class BackendRpcOutgoing {
   private readonly pending = new Map<string, PendingCall>()
   private readonly budget: BackendRpcChannelBudget
-  private readonly waiting = new Map<string, Set<WaitingCall>>()
+  private readonly waiting = new Map<string, WaitingQueue>()
   private readonly fullWarned = new Set<string>()
   private readonly maxWaiting: number
   private readonly neverWait: ReadonlySet<string>
@@ -109,7 +111,7 @@ export class BackendRpcOutgoing {
       return Promise.reject(tooManyRequests(channel))
     }
     let queue = this.waiting.get(channel)
-    if (queue && queue.size >= this.maxWaiting) {
+    if (queue && queue.items.size >= this.maxWaiting) {
       if (!this.fullWarned.has(channel)) {
         this.fullWarned.add(channel)
         const label = channel === DEFAULT_CHANNEL_BUCKET ? 'default' : channel
@@ -121,7 +123,8 @@ export class BackendRpcOutgoing {
     }
     return new Promise((resolve, reject) => {
       if (!queue) {
-        queue = new Set<WaitingCall>()
+        const items = new Set<WaitingCall>()
+        queue = { items, iterator: items.values() }
         this.waiting.set(channel, queue)
       }
       const entry: WaitingCall = {
@@ -134,7 +137,7 @@ export class BackendRpcOutgoing {
         resolve,
         reject
       }
-      queue.add(entry)
+      queue.items.add(entry)
       this.totalWaiting += 1
       this.attachWaitAbort(entry)
     })
@@ -185,11 +188,11 @@ export class BackendRpcOutgoing {
     }
     this.pending.clear()
     for (const queue of this.waiting.values()) {
-      for (const entry of queue) {
+      for (const entry of queue.iterator) {
         this.cleanupWaiter(entry)
         entry.reject(error)
       }
-      queue.clear()
+      queue.items.clear()
     }
     this.waiting.clear()
     this.fullWarned.clear()
@@ -246,13 +249,13 @@ export class BackendRpcOutgoing {
   }
 
   private releaseOrDrain(bucket: string): void {
-    const queue = this.totalWaiting > 0 ? this.waiting.get(bucket) : undefined
-    if (!queue) {
-      this.budget.release(bucket)
-      return
-    }
     while (!this.hooks.isClosed()) {
-      const next = queue.values().next().value
+      const queue = this.totalWaiting > 0 ? this.waiting.get(bucket) : undefined
+      if (!queue) {
+        this.budget.release(bucket)
+        return
+      }
+      const next = queue.iterator.next().value
       if (!next) {
         this.waiting.delete(bucket)
         this.fullWarned.delete(bucket)
@@ -273,12 +276,12 @@ export class BackendRpcOutgoing {
     }
   }
 
-  private dequeueWaiter(queue: Set<WaitingCall>, entry: WaitingCall): boolean {
-    if (!queue.delete(entry)) {
+  private dequeueWaiter(queue: WaitingQueue, entry: WaitingCall): boolean {
+    if (!queue.items.delete(entry)) {
       return false
     }
     this.totalWaiting -= 1
-    if (queue.size === 0) {
+    if (queue.items.size === 0) {
       this.waiting.delete(entry.bucket)
       this.fullWarned.delete(entry.bucket)
     }

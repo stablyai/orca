@@ -549,4 +549,63 @@ describe('BackendPortRpc call waiting over real paired MessagePorts', () => {
       pair.close()
     }
   })
+
+  it('preserves arrival order across first, middle, and last waiter cancels plus new calls added during drain', async () => {
+    const releases: (() => void)[] = []
+    const arrived: string[] = []
+    const pair = startPair(
+      async (_m, params) => {
+        const label = String(params)
+        arrived.push(label)
+        if (label.startsWith('held-') || label === 'w1') {
+          await new Promise<void>((resolve) => void releases.push(resolve))
+        }
+        return label
+      },
+      { channels: { lane: 2 }, maxWaiting: 16 }
+    )
+    try {
+      const held0 = pair.client.call('lane.a', 'held-0')
+      const held1 = pair.client.call('lane.a', 'held-1')
+      await vi.waitFor(() => expect(releases).toHaveLength(2))
+
+      const cancelFirst = new AbortController()
+      const cancelMiddle = new AbortController()
+      const cancelLast = new AbortController()
+      const w0 = pair.client.call('lane.a', 'w0', cancelFirst.signal)
+      const w1 = pair.client.call('lane.a', 'w1')
+      const w2 = pair.client.call('lane.a', 'w2', cancelMiddle.signal)
+      const w3 = pair.client.call('lane.a', 'w3')
+      const w4 = pair.client.call('lane.a', 'w4', cancelLast.signal)
+
+      cancelFirst.abort()
+      cancelMiddle.abort()
+      cancelLast.abort()
+      await expect(w0).rejects.toMatchObject({ name: 'AbortError' })
+      await expect(w2).rejects.toMatchObject({ name: 'AbortError' })
+      await expect(w4).rejects.toMatchObject({ name: 'AbortError' })
+      expect(pair.client.waitingCount).toBe(2)
+
+      releases.shift()!()
+      await vi.waitFor(() => expect(arrived).toContain('w1'))
+      const late1 = pair.client.call('lane.a', 'late-1')
+      const late2 = pair.client.call('lane.a', 'late-2')
+      expect(pair.client.waitingCount).toBe(3)
+
+      releases.splice(0).forEach((release) => release())
+      await expect(Promise.all([held0, held1, w1, w3, late1, late2])).resolves.toEqual([
+        'held-0',
+        'held-1',
+        'w1',
+        'w3',
+        'late-1',
+        'late-2'
+      ])
+      expect(arrived).toEqual(['held-0', 'held-1', 'w1', 'w3', 'late-1', 'late-2'])
+      expect(pair.client.waitingCount).toBe(0)
+      expect(pair.client.pendingCount).toBe(0)
+    } finally {
+      pair.close()
+    }
+  })
 })

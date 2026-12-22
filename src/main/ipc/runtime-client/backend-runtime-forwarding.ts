@@ -110,7 +110,7 @@ export function createBackendRuntimeForwarder(
           if (event.senderFrame !== event.sender.mainFrame) {
             throw new Error('Runtime RPC call must originate from the current main frame')
           }
-          if (event.sender.isDestroyed?.()) {
+          if (event.sender.isDestroyed()) {
             return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
           }
           const lifetime = abortWhenRendererGone(event.sender)
