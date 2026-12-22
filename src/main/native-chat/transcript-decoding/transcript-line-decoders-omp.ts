@@ -7,7 +7,6 @@ import {
   type NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
 import type { AgentSessionTokenUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
-import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { buildImageDataUri } from '../../../shared/file-preview/image-data-uri'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
@@ -17,6 +16,7 @@ import { blockText, toolResultOutput } from './transcript-record-blocks'
 import { agentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session/view/structured-agent-session-status-block'
 import { agentSessionReplyBoundaryBody } from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { decodeKnownCustomMessageBlocks } from './omp-custom-message-blocks'
 
 const OMP_TODO_REMINDER_PREFIX =
   /^<system-reminder>\nYou stopped with \d+ incomplete todo item\(s\):/
@@ -122,9 +122,12 @@ function decodeOmpRecord(
         }
   }
 
-  // Pre-v3 custom/hookMessage rows use the same display gate as current custom_message rows.
-  if ((role === 'custom' || role === 'hookMessage') && message.display !== true) {
-    return null
+  // Pre-v3 custom/hookMessage rows share the display gate and custom decoders with custom_message.
+  if (role === 'custom' || role === 'hookMessage') {
+    const customBlocks = displayedCustomMessageBlocks(message)
+    return customBlocks.length === 0
+      ? null
+      : { id, role: 'system', blocks: customBlocks, timestamp, source: 'transcript' }
   }
   const blocks = ompContentBlocks(message.content)
   if (blocks.length === 0) {
@@ -235,24 +238,7 @@ export function displayedCustomMessageBlocks(record: Record<string, unknown>): N
 }
 
 function ompCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
-  if (record.customType !== 'advisor') {
-    return ompContentBlocks(record.content)
-  }
-  // OMP shows advisor cards from their notes; the content is the model-facing <advisory> markup.
-  const notes = asRecord(record.details)?.notes
-  const lines = (Array.isArray(notes) ? notes : []).flatMap((value) => {
-    const entry = asRecord(value)
-    const note = extractString(entry?.note)
-    if (!note) {
-      return []
-    }
-    const source = extractString(entry?.advisor) ?? 'Advisor'
-    const severity = extractString(entry?.severity)
-    return [`${source}${severity ? ` (${severity})` : ''}: ${note}`]
-  })
-  return lines.length === 0
-    ? []
-    : [{ type: 'text', text: lines.join('\n'), presentation: NATIVE_CHAT_ADVISOR_PRESENTATION }]
+  return decodeKnownCustomMessageBlocks(record) ?? ompContentBlocks(record.content)
 }
 
 function ompContentBlocks(content: unknown): NativeChatBlock[] {
