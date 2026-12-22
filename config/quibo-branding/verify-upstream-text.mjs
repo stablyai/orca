@@ -23,6 +23,7 @@ const HOOK_TESTS = new Set([
   'src/main/lark/lark-e2e.test.ts',
   'src/main/lark/lark-multi-app-prompt-replay.test.ts',
   'src/main/lark/lark-prompt-lifecycle.test.ts',
+  'src/main/lark/lark-prompt-plain-words.test.ts',
   'src/main/lark/lark-reply-drainer.test.ts',
   'src/main/lark/lark-restart-resume.test.ts',
   'src/main/lark/lark-status-card-update.test.ts',

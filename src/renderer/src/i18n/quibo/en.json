@@ -1308,7 +1308,7 @@
             "copy": "Stop idle background agent terminals after a delay. Reopen to resume supported sessions. Agents started by Quibo keep their launch options. Others may use current defaults. Experimental."
           },
           "nativeChat": {
-            "resumeCopy": "Resume chats that were working when Quibo quit or updated."
+            "resumeCopy": "Continue interrupted chats when Quibo restarts. After this computer reboots, also reopen supported terminal agents and ask those that were working to continue."
           }
         },
         "FloatingWorkspacePane": {
@@ -1361,7 +1361,7 @@
         "MobilePane": {
           "dd3cd78d04": "Scan with Quibo Mobile",
           "310924ad2c": "Scan this code with the Quibo mobile app. Each code creates a unique device token.",
-          "1592afcc7a": "No devices paired yet. Scan the QR code with the Quibo mobile app.",
+          "1592afcc7a": "No phones paired yet. Scan the QR code with the Quibo mobile app.",
           "pairingQrError": "This pairing code couldn’t be rendered as a QR code. Copy it into Quibo Mobile instead.",
           "legacyEncryption": "Uses older encryption. Update the Quibo app on this device.",
           "olderPairingMethod": "Uses an older pairing method. Update the Quibo app on this phone."
@@ -1585,7 +1585,7 @@
                 "cards": {
                   "19fb419c12": "Gitea credentials are configured but could not authenticate. Check the token, API base URL, and repository permissions, then restart Quibo if environment variables changed.",
                   "40f678df73": "Azure DevOps credentials are configured but could not authenticate. Check the token, API base URL, and repository permissions, then restart Quibo if environment variables changed.",
-                  "7bd345e3f6": "only when Quibo cannot derive the API base URL from the git remote.",
+                  "7bd345e3f6": "for self-hosted Azure DevOps Server or when Quibo cannot derive the API base URL from the git remote.",
                   "6154b02093": "Bitbucket credentials are configured but could not authenticate. Check the token and repository permissions, then restart Quibo if environment variables changed."
                 }
               }
@@ -2188,7 +2188,12 @@
           "rateLimitedBody": "Quibo Relay is busy. Wait a minute and retry, or use LAN to pair over Tailscale or the same Wi‑Fi."
         },
         "DesktopPairingNotificationToast": {
-          "pairedRelayBody": "{{deviceName}} connected via Quibo Relay."
+          "pairedRelayBody": "{{deviceName}} connected via Quibo Relay.",
+          "accountPhoneBody": "{{deviceName}} connected using your Quibo account."
+        },
+        "phoneRemoval": {
+          "description": "It will be signed out of Quibo and can’t open your computers anymore.",
+          "stillSignedIn": "Quibo couldn’t sign the phone out yet, so it can still open your other computers. Quibo will keep trying."
         }
       },
       "gitlab": {
@@ -2708,7 +2713,8 @@
         "restartContinued": "Quibo asked the agent to continue after the restart.",
         "restartContinueRefused": "Quibo couldn't continue this chat after the restart. Send a message to continue it.",
         "restartContinueUnconfirmed": "Quibo asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
-        "restartNotConnected": "Quibo couldn't reconnect this chat after the restart, so it didn't ask the agent to continue."
+        "restartNotConnected": "Quibo couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
+        "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Quibo automatically approves requests to run outside it. To work without the sandbox, start a new chat."
       },
       "composer": {
         "draftNotSaved": "This draft couldn't be saved yet. Quibo keeps trying.",
@@ -3099,8 +3105,7 @@
       "updateHost": "Update Quibo on {{host}} to switch branches from here."
     },
     "multiRepo": {
-      "updateHost": "Update Quibo on {{host}} (and on the computer it's reached through) to see all of this Task Folder's repositories here",
-      "upgradeActions": "Update Quibo on the host to commit and push safely."
+      "repoNotLoaded": "This repository’s checkout isn’t loaded in Quibo yet."
     }
   },
   "rendererRecovery": {
@@ -3850,9 +3855,6 @@
       "mentionChatOlderHostHere": "This Quibo can't send to a specific chat yet.",
       "mentionChatUnverifiable": "Quibo can't confirm this chat can take messages."
     },
-    "agentSwitch": {
-      "threads": "Slack threads with an existing Quibo chat keep that chat's agent"
-    },
     "avatar": {
       "intake": {
         "type": "Quibo can't read that image. Try PNG or JPEG."
@@ -4016,8 +4018,7 @@
       "updateServerShort": "Update Quibo on the server"
     },
     "page": {
-      "serverDownBody": "Check that Quibo is running on {{host}}, then reconnect.",
-      "serverReconnectingBody": "The connection to the server dropped. Quibo is retrying automatically."
+      "serverDownBody": "Check that Quibo is running on {{host}}, then reconnect."
     },
     "host": {
       "errors": {
@@ -4214,7 +4215,8 @@
     "unreadAfterUpdate": "Quibo could not read the version of {{location}} after the update.",
     "readsVersion": "Quibo reads {{agent}} {{version}} from {{location}}.",
     "readsBehindLatest": "Quibo reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.",
-    "unwritableInstall": "Quibo can't update {{agent}}: it's installed in {{directory}}, which this account can't write to. Update it with the tool that installed it."
+    "unwritableInstall": "Quibo can't update {{agent}}: it's installed in {{directory}}, which this account can't write to. Update it with the tool that installed it.",
+    "defaultOnBody": "Quibo installs agent updates where it can, or reminds you."
   },
   "perfNotices": {
     "orcaChatHistory": {
@@ -4664,5 +4666,14 @@
         "remoteHint": "To add an organisation to {{computer}}, open Quibo on that computer."
       }
     }
+  },
+  "agentHooks": {
+    "failedPermission": "Quibo doesn’t have permission to change the <file>{{agent}} settings file</file>.",
+    "failedPermissionMany": "Quibo doesn’t have permission to change their <file>settings files</file>.",
+    "failedRead": "Quibo couldn’t read the <file>{{agent}} settings file</file>.",
+    "failedReadMany": "Quibo couldn’t read their <file>settings files</file>.",
+    "failedNotFound": "Quibo couldn’t find {{agent}} on this computer.",
+    "failedSave": "Quibo couldn’t save your settings.",
+    "noticeBody": "Quibo set up CLI hooks so you can see when agents are working, waiting for your input, or done."
   }
 }

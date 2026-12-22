@@ -117,7 +117,10 @@ export class LarkCredentialStore {
       const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
         ...preservedSend,
         ...input,
-        installationId: input.installationId ?? randomUUID(),
+        installationId:
+          input.installationId && current?.installationId === input.installationId
+            ? input.installationId
+            : randomUUID(),
         updatedAt: input.updatedAt ?? new Date().toISOString()
       })
       map[saved.appId] = saved

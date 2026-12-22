@@ -2,7 +2,7 @@
 
 How to pull `stablyai/orca` into Quibo. Run it weekly: smaller gaps mean smaller merges.
 
-**Expect conflicts.** The [dry-run](./UPSTREAM-SYNC-DRY-RUN.md) found 25 conflicted files (11 locale JSON, 14 code and tests) with upstream 206 commits ahead. No real sync has been done with this playbook yet, so treat its time cost as unknown.
+**Expect conflicts.** The first sync with this playbook (Q-443) had 14 conflicted files with upstream 501 commits ahead, down from 39 before the branding layer.
 
 ## 1. Prepare
 
@@ -42,6 +42,14 @@ Merge, never rebase or cherry-pick.
 | Unsure                                            | Stop and ask. `git merge --abort` costs nothing but the resolutions not yet recorded.                                           |
 
 After taking upstream's locale files, run `pnpm sync:localization-catalog`, `pnpm sync:localization-runtime-catalog` and `pnpm verify:localization-catalogs` (needs `bun`). They read Orca's catalogs with Quibo's on top and write only to `src/renderer/src/i18n/quibo`.
+
+Those commands don't refresh the overlay when upstream rewords, removes or adds text. In every `i18n/quibo/<language>.json`:
+
+- Reworded upstream: replace the entry with the new wording and the Quibo name, or the old wording keeps showing.
+- Removed upstream: delete the entry.
+- New upstream text that says "Orca": add an entry.
+
+If `pnpm verify:quibo-factory-core:bundle` says the Factory plugin is stale, upstream changed a package it bundles. Run `pnpm generate:quibo-factory-core`.
 
 Then `git add` the resolved files and `git commit`.
 

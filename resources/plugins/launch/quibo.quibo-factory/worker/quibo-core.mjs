@@ -3662,8 +3662,8 @@ var require_lib = __commonJS({
     var helper = require_helper();
     module.exports = function(connInfo, cb) {
       var file2 = helper.getFileName();
-      fs.stat(file2, function(err, stat6) {
-        if (err || !helper.usePgPass(stat6, file2)) {
+      fs.stat(file2, function(err, stat7) {
+        if (err || !helper.usePgPass(stat7, file2)) {
           return cb(void 0);
         }
         var st = fs.createReadStream(file2);
@@ -12597,15 +12597,15 @@ var require_windows = __commonJS({
       }
       return false;
     }
-    function checkStat(stat6, path3, options) {
-      if (!stat6.isSymbolicLink() && !stat6.isFile()) {
+    function checkStat(stat7, path3, options) {
+      if (!stat7.isSymbolicLink() && !stat7.isFile()) {
         return false;
       }
       return checkPathExt(path3, options);
     }
     function isexe(path3, options, cb) {
-      fs.stat(path3, function(er, stat6) {
-        cb(er, er ? false : checkStat(stat6, path3, options));
+      fs.stat(path3, function(er, stat7) {
+        cb(er, er ? false : checkStat(stat7, path3, options));
       });
     }
     function sync(path3, options) {
@@ -12621,20 +12621,20 @@ var require_mode = __commonJS({
     isexe.sync = sync;
     var fs = __require("fs");
     function isexe(path3, options, cb) {
-      fs.stat(path3, function(er, stat6) {
-        cb(er, er ? false : checkStat(stat6, options));
+      fs.stat(path3, function(er, stat7) {
+        cb(er, er ? false : checkStat(stat7, options));
       });
     }
     function sync(path3, options) {
       return checkStat(fs.statSync(path3), options);
     }
-    function checkStat(stat6, options) {
-      return stat6.isFile() && checkMode(stat6, options);
+    function checkStat(stat7, options) {
+      return stat7.isFile() && checkMode(stat7, options);
     }
-    function checkMode(stat6, options) {
-      var mod = stat6.mode;
-      var uid = stat6.uid;
-      var gid = stat6.gid;
+    function checkMode(stat7, options) {
+      var mod = stat7.mode;
+      var uid = stat7.uid;
+      var gid = stat7.gid;
       var myUid = options.uid !== void 0 ? options.uid : process.getuid && process.getuid();
       var myGid = options.gid !== void 0 ? options.gid : process.getgid && process.getgid();
       var u = parseInt("100", 8);
@@ -40379,9 +40379,10 @@ function isCmdInterpretedProgram(program) {
 
 // src/packages/process-host/src/windows-cmd-shim-resolution.ts
 import { readFileSync, statSync } from "node:fs";
+import { win32 as win322 } from "node:path";
+
+// src/packages/process-host/src/windows-cmd-shim-parser.ts
 import { win32 } from "node:path";
-var DISABLE_FLAG = "ORCA_DISABLE_CMD_SHIM_RESOLUTION";
-var MAX_SHIM_BYTES = 64 * 1024;
 var DP0 = String.raw`(?:%~dp0|%dp0%)\\?`;
 var DP0_NODE_EXE = `"${DP0}node\\.exe"`;
 var dp0Path = (group) => `"${DP0}(?<${group}>[^"\\r\\n]+)"`;
@@ -40403,7 +40404,6 @@ var NPM_DIRECT_SHIM = new RegExp(
 );
 var PNPM_DIRECT_SHIM = new RegExp(String.raw`^(?:@SETLOCAL\n)?@?${dp0Path("target")} +%\*$`, "i");
 var UNSAFE_SHIM_PATH = /[%^&|<>":\r\n]/;
-var DIRECT_TARGET_EXTENSIONS = [".exe", ".com"];
 function isPlainRelativePath(spelled) {
   return !UNSAFE_SHIM_PATH.test(spelled) && !win32.isAbsolute(spelled);
 }
@@ -40438,6 +40438,11 @@ function parseWindowsCmdShim(contents) {
   }
   return null;
 }
+
+// src/packages/process-host/src/windows-cmd-shim-resolution.ts
+var DISABLE_FLAG = "ORCA_DISABLE_CMD_SHIM_RESOLUTION";
+var MAX_SHIM_BYTES = 64 * 1024;
+var DIRECT_TARGET_EXTENSIONS = [".exe", ".com"];
 var parseCache = /* @__PURE__ */ new Map();
 var PARSE_CACHE_LIMIT = 256;
 var nodeCache = /* @__PURE__ */ new Map();
@@ -40449,6 +40454,13 @@ function statFile(path3) {
   } catch {
     return null;
   }
+}
+function storeParsedShim(program, stats, parsed) {
+  if (parseCache.size >= PARSE_CACHE_LIMIT) {
+    parseCache.clear();
+  }
+  parseCache.set(program, { mtimeMs: stats.mtimeMs, size: stats.size, parsed });
+  return parsed;
 }
 function readParsedShim(program) {
   const stats = statFile(program);
@@ -40465,50 +40477,67 @@ function readParsedShim(program) {
   } catch {
     return null;
   }
-  const parsed = parseWindowsCmdShim(contents);
-  if (parseCache.size >= PARSE_CACHE_LIMIT) {
-    parseCache.clear();
-  }
-  parseCache.set(program, { mtimeMs: stats.mtimeMs, size: stats.size, parsed });
-  return parsed;
+  return storeParsedShim(program, stats, parseWindowsCmdShim(contents));
 }
 function firstEnvKey(env, name) {
   const lower = name.toLowerCase();
-  return Object.keys(env).find((key) => key.toLowerCase() === lower && env[key] !== void 0);
+  let winner;
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === lower && env[key] !== void 0) {
+      if (winner === void 0 || key < winner) {
+        winner = key;
+      }
+    }
+  }
+  return winner;
 }
 var DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC";
-function resolveShimNode(directory, env) {
+function shimNodeLookupInputs(directory, env) {
   const pathKey = firstEnvKey(env, "PATH");
   const pathValue = (pathKey ? env[pathKey] : void 0) ?? "";
   const pathExtKey = firstEnvKey(env, "PATHEXT");
   const pathExtValue = (pathExtKey ? env[pathExtKey] : void 0) || DEFAULT_PATHEXT;
-  const key = `${directory}
+  return { pathValue, pathExtValue, key: `${directory}
 ${pathValue}
-${pathExtValue}`;
-  const cached2 = nodeCache.get(key);
-  if (cached2 !== void 0 && (cached2 === null || statFile(cached2))) {
-    return cached2;
+${pathExtValue}` };
+}
+function parsePathextExtensions(pathExtValue) {
+  return pathExtValue.split(";").map((extension) => extension.trim().toLowerCase()).filter((extension) => extension.startsWith("."));
+}
+function absoluteWindowsPathEntries(pathValue) {
+  const entries = [];
+  for (const entry of pathValue.split(";")) {
+    const trimmed = entry.trim().replace(/^"(.*)"$/, "$1");
+    if (trimmed && win322.isAbsolute(trimmed)) {
+      entries.push(trimmed);
+    }
   }
-  const resolved = probeShimNode(directory, pathValue, pathExtValue);
+  return entries;
+}
+function storeNodeCache(key, resolved) {
   if (nodeCache.size >= NODE_CACHE_LIMIT) {
     nodeCache.clear();
   }
   nodeCache.set(key, resolved);
   return resolved;
 }
+function resolveShimNode(directory, env) {
+  const { pathValue, pathExtValue, key } = shimNodeLookupInputs(directory, env);
+  const cached2 = nodeCache.get(key);
+  if (cached2 !== void 0 && (cached2 === null || statFile(cached2))) {
+    return cached2;
+  }
+  return storeNodeCache(key, probeShimNode(directory, pathValue, pathExtValue));
+}
 function probeShimNode(directory, pathValue, pathExtValue) {
-  const sibling = win32.join(directory, "node.exe");
+  const sibling = win322.join(directory, "node.exe");
   if (statFile(sibling)) {
     return sibling;
   }
-  const extensions = pathExtValue.split(";").map((extension) => extension.trim().toLowerCase()).filter((extension) => extension.startsWith("."));
-  for (const entry of pathValue.split(";")) {
-    const trimmed = entry.trim().replace(/^"(.*)"$/, "$1");
-    if (!trimmed || !win32.isAbsolute(trimmed)) {
-      continue;
-    }
+  const extensions = parsePathextExtensions(pathExtValue);
+  for (const entry of absoluteWindowsPathEntries(pathValue)) {
     for (const extension of extensions) {
-      const candidate = win32.join(trimmed, `node${extension}`);
+      const candidate = win322.join(entry, `node${extension}`);
       if (!statFile(candidate)) {
         continue;
       }
@@ -40522,28 +40551,31 @@ function withNodePath(env, prefix) {
   const existing = env[key];
   return { ...env, [key]: existing ? `${prefix};${existing}` : prefix };
 }
-function resolveWindowsCmdShim(program, env) {
+function isShimResolutionDisabled(env) {
   const disableKey = firstEnvKey(env, DISABLE_FLAG);
-  if (disableKey && env[disableKey]) {
-    return null;
-  }
-  if (!win32.isAbsolute(program)) {
+  return Boolean(disableKey && env[disableKey]);
+}
+function hasDirectTargetExtension(target) {
+  const lower = target.toLowerCase();
+  return DIRECT_TARGET_EXTENSIONS.some((extension) => lower.endsWith(extension));
+}
+function resolveWindowsCmdShim(program, env) {
+  if (isShimResolutionDisabled(env) || !win322.isAbsolute(program)) {
     return null;
   }
   const parsed = readParsedShim(program);
   if (!parsed) {
     return null;
   }
-  const directory = win32.dirname(program);
+  const directory = win322.dirname(program);
   if (parsed.kind === "direct") {
-    const target = win32.resolve(directory, parsed.target);
-    const lower = target.toLowerCase();
-    if (!DIRECT_TARGET_EXTENSIONS.some((extension) => lower.endsWith(extension))) {
+    const target = win322.resolve(directory, parsed.target);
+    if (!hasDirectTargetExtension(target)) {
       return null;
     }
     return statFile(target) ? { program: target, prefixArgs: [] } : null;
   }
-  const script = win32.resolve(directory, parsed.script);
+  const script = win322.resolve(directory, parsed.script);
   if (!statFile(script)) {
     return null;
   }
@@ -40558,9 +40590,179 @@ function resolveWindowsCmdShim(program, env) {
   };
 }
 
+// src/packages/process-host/src/native-executable-resolution.ts
+import { accessSync, constants, statSync as statSync2 } from "node:fs";
+import { access, stat } from "node:fs/promises";
+import { posix } from "node:path";
+var NATIVE_LOOKUP = /* @__PURE__ */ Symbol("native lookup required");
+function stamp(stats) {
+  return [stats.dev, stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs, stats.mode].join(":");
+}
+function statFailure(error62) {
+  return error62 && typeof error62 === "object" && "code" in error62 && (error62.code === "ENOENT" || error62.code === "ENOTDIR") ? null : NATIVE_LOOKUP;
+}
+function probeSync(file2) {
+  let stats;
+  try {
+    stats = statSync2(file2);
+  } catch (error62) {
+    return statFailure(error62);
+  }
+  if (!stats.isFile()) {
+    return NATIVE_LOOKUP;
+  }
+  try {
+    accessSync(file2, constants.X_OK);
+    return stamp(stats);
+  } catch {
+    return NATIVE_LOOKUP;
+  }
+}
+async function probeAsync(file2) {
+  let stats;
+  try {
+    stats = await stat(file2);
+  } catch (error62) {
+    return statFailure(error62);
+  }
+  if (!stats.isFile()) {
+    return NATIVE_LOOKUP;
+  }
+  try {
+    await access(file2, constants.X_OK);
+    return stamp(stats);
+  } catch {
+    return NATIVE_LOOKUP;
+  }
+}
+var NativeExecutableResolver = class {
+  constructor(platform = process.platform, now = () => performance.now()) {
+    this.platform = platform;
+    this.now = now;
+  }
+  platform;
+  now;
+  entries = /* @__PURE__ */ new Map();
+  pending = /* @__PURE__ */ new Map();
+  key(program, env) {
+    const path3 = env.PATH;
+    return this.platform === "darwin" && program.length > 0 && !program.includes("/") && !program.includes("\0") && typeof path3 === "string" && path3.length > 0 && path3.split(":").every((entry) => posix.isAbsolute(entry)) ? JSON.stringify([program, path3]) : null;
+  }
+  store(key, entry) {
+    if (!this.entries.has(key) && this.entries.size >= 512) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest !== void 0) {
+        this.entries.delete(oldest);
+      }
+    }
+    this.entries.set(key, entry);
+  }
+  *lookup(program, path3, key) {
+    const native = { program, file: program };
+    if (key === null) {
+      return native;
+    }
+    let previous = this.entries.get(key);
+    if (previous && previous.expiresAt <= this.now()) {
+      this.entries.delete(key);
+      previous = void 0;
+    }
+    if (previous?.file === null) {
+      return native;
+    }
+    if (previous?.file) {
+      const validated = yield previous.file;
+      if (this.entries.get(key) !== previous || previous.file === null) {
+        return native;
+      }
+      if (validated === previous.stamp) {
+        return { program, file: previous.file, key, entry: previous };
+      }
+      this.entries.delete(key);
+      previous = void 0;
+    }
+    for (const directory of path3.split(":")) {
+      const file2 = `${directory}/${program}`;
+      const found = yield file2;
+      if (found === NATIVE_LOOKUP) {
+        return native;
+      }
+      if (found !== null) {
+        if (this.entries.get(key) !== previous) {
+          return native;
+        }
+        const entry = { file: file2, stamp: found, expiresAt: this.now() + 3e4 };
+        this.store(key, entry);
+        return { program, file: file2, key, entry };
+      }
+    }
+    if (this.entries.get(key) === previous) {
+      this.entries.delete(key);
+    }
+    return native;
+  }
+  resolve(program, env = process.env) {
+    const walk = this.lookup(program, env.PATH, this.key(program, env));
+    let step = walk.next();
+    while (!step.done) {
+      step = walk.next(probeSync(step.value));
+    }
+    return step.value;
+  }
+  resolveAsync(program, env = process.env) {
+    const key = this.key(program, env);
+    const path3 = env.PATH;
+    if (key !== null) {
+      const pending = this.pending.get(key);
+      if (pending) {
+        return pending;
+      }
+    }
+    const lookup = async () => {
+      const walk = this.lookup(program, path3, key);
+      let step = walk.next();
+      while (!step.done) {
+        step = walk.next(await probeAsync(step.value));
+      }
+      return step.value;
+    };
+    const result = lookup();
+    if (key !== null) {
+      if (this.pending.size >= 512) {
+        const oldest = this.pending.keys().next().value;
+        if (oldest !== void 0) {
+          this.pending.delete(oldest);
+        }
+      }
+      this.pending.set(key, result);
+      const cleanup = () => {
+        if (this.pending.get(key) === result) {
+          this.pending.delete(key);
+        }
+      };
+      void result.then(cleanup, cleanup);
+    }
+    return result;
+  }
+  file(selection, env = process.env) {
+    const { key, entry } = selection;
+    return key && entry && (key !== JSON.stringify([selection.program, env.PATH]) || entry.expiresAt <= this.now() || this.entries.get(key) !== entry || entry.file === null) ? selection.program : selection.file;
+  }
+  nativeFallbackStarted(selection) {
+    if (selection.key && this.entries.get(selection.key) === selection.entry && selection.entry) {
+      selection.entry.file = null;
+    }
+  }
+};
+var nativeExecutableResolver = new NativeExecutableResolver();
+
 // src/packages/process-host/src/windows-path-executable.ts
-import { lstatSync, statSync as statSync2 } from "node:fs";
-import { win32 as win322 } from "node:path";
+import { lstatSync, statSync as statSync3 } from "node:fs";
+import { win32 as win324 } from "node:path";
+
+// src/packages/process-host/src/windows-path-probe-async.ts
+import { lstat, stat as stat2 } from "node:fs/promises";
+import { win32 as win323 } from "node:path";
 
 // src/packages/process-host/src/windows-system-binary.ts
 import { win32 as pathWin32 } from "node:path";
@@ -40597,13 +40799,130 @@ function windowsSystem32Binary(fileName, env = process.env) {
   return pathWin32.join(windowsSystemRoot(env), "System32", fileName);
 }
 
+// src/packages/process-host/src/windows-path-probe-async.ts
+var MAX_STALLED_DIRECTORY_PROBES = 2;
+function normalizeWindowsDirKey(dir) {
+  const normalized = win323.normalize(dir).replace(/[\\/]+$/, "").toLowerCase();
+  return normalized || dir.toLowerCase();
+}
+function searchWindowsPathDirectories(pathValue, env) {
+  const dirs = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const rawEntry of pathValue.split(";")) {
+    const trimmed = rawEntry.trim().replace(/^"(.*)"$/, "$1");
+    if (!trimmed || !win323.isAbsolute(trimmed)) {
+      continue;
+    }
+    const key = normalizeWindowsDirKey(trimmed);
+    if (!seen.has(key)) {
+      seen.add(key);
+      dirs.push(trimmed);
+    }
+  }
+  const system32Dir = win323.join(windowsSystemRoot(env), "System32");
+  if (!seen.has(normalizeWindowsDirKey(system32Dir))) {
+    dirs.push(system32Dir);
+  }
+  return dirs;
+}
+var stalledDirectories = /* @__PURE__ */ new Set();
+var activeDirectoryProbes = /* @__PURE__ */ new Map();
+var slotWaiters = [];
+async function defaultIsFileAsync(filePath) {
+  try {
+    return (await stat2(filePath)).isFile();
+  } catch (error62) {
+    const code = error62 instanceof Error && "code" in error62 ? error62.code : void 0;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return false;
+    }
+    try {
+      return !(await lstat(filePath)).isDirectory();
+    } catch {
+      return false;
+    }
+  }
+}
+async function probeCandidateAsync(filePath, dirKey, isFile, probeTimeoutMs) {
+  while (true) {
+    if (stalledDirectories.has(dirKey)) {
+      return "timeout";
+    }
+    const active = activeDirectoryProbes.get(dirKey);
+    if (active) {
+      await active;
+      continue;
+    }
+    if (stalledDirectories.size >= MAX_STALLED_DIRECTORY_PROBES) {
+      return "timeout";
+    }
+    if (activeDirectoryProbes.size + stalledDirectories.size >= MAX_STALLED_DIRECTORY_PROBES) {
+      await new Promise((resolve3) => {
+        slotWaiters.push(resolve3);
+      });
+      if (activeDirectoryProbes.has(dirKey) || stalledDirectories.has(dirKey) || stalledDirectories.size >= MAX_STALLED_DIRECTORY_PROBES) {
+        slotWaiters.shift()?.();
+      }
+      continue;
+    }
+    break;
+  }
+  let releaseGate;
+  const gate2 = new Promise((resolve3) => {
+    releaseGate = resolve3;
+  });
+  activeDirectoryProbes.set(dirKey, gate2);
+  let timer;
+  try {
+    let probePromise;
+    try {
+      probePromise = Promise.resolve(isFile(filePath));
+    } catch {
+      return "missing";
+    }
+    return await new Promise((resolve3) => {
+      let settled = false;
+      const finish = (outcome) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        resolve3(outcome);
+      };
+      timer = setTimeout(() => {
+        stalledDirectories.add(dirKey);
+        const clearStalled = () => {
+          stalledDirectories.delete(dirKey);
+          slotWaiters.shift()?.();
+        };
+        void probePromise.then(clearStalled, clearStalled);
+        finish("timeout");
+      }, probeTimeoutMs);
+      timer.unref?.();
+      probePromise.then(
+        (exists2) => finish(exists2 ? "found" : "missing"),
+        () => finish("missing")
+      );
+    });
+  } finally {
+    clearTimeout(timer);
+    activeDirectoryProbes.delete(dirKey);
+    releaseGate();
+    slotWaiters.shift()?.();
+  }
+}
+
 // src/packages/process-host/src/windows-path-executable.ts
 var LIBUV_WINDOWS_EXTENSIONS = [".com", ".exe"];
 var CMD_SHIM_EXTENSIONS = [".cmd", ".bat"];
 var CACHE_LIMIT = 256;
 var POSITIVE_CACHE_TTL_MS = 5e3;
 var NEGATIVE_CACHE_TTL_MS = 5e3;
+var DEFAULT_PROBE_TIMEOUT_MS = 3e3;
 var executableCache = /* @__PURE__ */ new Map();
+var inFlightAsync = /* @__PURE__ */ new Map();
+var cacheGeneration = 0;
 function pruneExecutableCache(now) {
   for (const [key, entry] of executableCache) {
     if (now >= entry.expiresAt) {
@@ -40618,9 +40937,23 @@ function firstEnvKey2(env, name) {
   const lower = name.toLowerCase();
   return Object.keys(env).find((key) => key.toLowerCase() === lower && env[key] !== void 0);
 }
+function resolveEffectivePathValue(env) {
+  const pathKey = firstEnvKey2(env, "PATH");
+  const fallbackPathKey = pathKey ? void 0 : firstEnvKey2(process.env, "PATH");
+  return (pathKey ? env[pathKey] : fallbackPathKey ? process.env[fallbackPathKey] : void 0) ?? "";
+}
+function storeExecutableCache(cacheKey, resolved, now) {
+  if (executableCache.size >= CACHE_LIMIT) {
+    pruneExecutableCache(now);
+  }
+  executableCache.set(cacheKey, {
+    resolved,
+    expiresAt: now + (resolved !== null ? POSITIVE_CACHE_TTL_MS : NEGATIVE_CACHE_TTL_MS)
+  });
+}
 function defaultIsFile(filePath) {
   try {
-    return statSync2(filePath).isFile();
+    return statSync3(filePath).isFile();
   } catch (error62) {
     const code = error62 instanceof Error && "code" in error62 ? error62.code : void 0;
     if (code === "ENOENT" || code === "ENOTDIR") {
@@ -40645,33 +40978,40 @@ function candidateNames(program) {
 }
 function probeWindowsPath(program, pathValue, env, isFile) {
   const names2 = candidateNames(program);
-  for (const rawEntry of pathValue.split(";")) {
-    const trimmed = rawEntry.trim().replace(/^"(.*)"$/, "$1");
-    if (!trimmed || !win322.isAbsolute(trimmed)) {
-      continue;
-    }
+  for (const dir of searchWindowsPathDirectories(pathValue, env)) {
     for (const name of names2) {
-      const candidate = win322.join(trimmed, name);
+      const candidate = win324.join(dir, name);
       if (isFile(candidate)) {
         return candidate;
       }
     }
   }
-  for (const name of names2) {
-    const candidate = windowsSystem32Binary(name, env);
-    if (isFile(candidate)) {
-      return candidate;
+  return null;
+}
+async function probeWindowsPathAsync(program, pathValue, env, isFile, probeTimeoutMs) {
+  const names2 = candidateNames(program);
+  let timedOut = false;
+  for (const dir of searchWindowsPathDirectories(pathValue, env)) {
+    const dirKey = normalizeWindowsDirKey(dir);
+    for (const name of names2) {
+      const candidate = win324.join(dir, name);
+      const outcome = await probeCandidateAsync(candidate, dirKey, isFile, probeTimeoutMs);
+      if (outcome === "found") {
+        return { resolved: candidate, timedOut };
+      }
+      if (outcome === "timeout") {
+        timedOut = true;
+        break;
+      }
     }
   }
-  return null;
+  return { resolved: null, timedOut };
 }
 function resolveWindowsPathExecutableIfPresent(program, env = process.env, platform = process.platform, isFile = defaultIsFile, options) {
   if (platform !== "win32" || !isBareWindowsExecutable(program)) {
     return program;
   }
-  const pathKey = firstEnvKey2(env, "PATH");
-  const fallbackPathKey = pathKey ? void 0 : firstEnvKey2(process.env, "PATH");
-  const pathValue = (pathKey ? env[pathKey] : fallbackPathKey ? process.env[fallbackPathKey] : void 0) ?? "";
+  const pathValue = resolveEffectivePathValue(env);
   const systemRootValue = windowsSystemRoot(env);
   const useCache = options?.cache ?? isFile === defaultIsFile;
   const now = useCache ? options?.now ? options.now() : Date.now() : 0;
@@ -40692,19 +41032,82 @@ function resolveWindowsPathExecutableIfPresent(program, env = process.env, platf
   }
   const resolved = probeWindowsPath(program, pathValue, env, isFile);
   if (useCache) {
-    if (executableCache.size >= CACHE_LIMIT) {
-      pruneExecutableCache(now);
-    }
-    executableCache.set(cacheKey, {
-      resolved,
-      expiresAt: now + (resolved !== null ? POSITIVE_CACHE_TTL_MS : NEGATIVE_CACHE_TTL_MS)
-    });
+    cacheGeneration += 1;
+    storeExecutableCache(cacheKey, resolved, now);
   }
   return resolved;
 }
 function resolveWindowsPathExecutable(program, env = process.env, platform = process.platform, isFile = defaultIsFile, options) {
   const resolved = resolveWindowsPathExecutableIfPresent(program, env, platform, isFile, options);
   return resolved ?? windowsSystem32Binary(program, env);
+}
+async function resolveWindowsPathExecutableDetailedAsync(program, env = process.env, platform = process.platform, isFile = defaultIsFileAsync, options) {
+  if (platform !== "win32" || !isBareWindowsExecutable(program)) {
+    return { resolved: program, timedOut: false };
+  }
+  const pathValue = resolveEffectivePathValue(env);
+  const systemRootValue = windowsSystemRoot(env);
+  const useCache = options?.cache ?? isFile === defaultIsFileAsync;
+  const now = useCache ? options?.now ? options.now() : Date.now() : 0;
+  const cacheKey = useCache ? `${program}\0${pathValue}\0${systemRootValue}` : "";
+  const probeTimeoutMs = options?.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
+  if (useCache) {
+    const pending = inFlightAsync.get(cacheKey);
+    if (pending) {
+      return pending;
+    }
+  }
+  const startGeneration = cacheGeneration;
+  const run = async () => {
+    if (useCache) {
+      const cached2 = executableCache.get(cacheKey);
+      if (cached2 !== void 0) {
+        if (now < cached2.expiresAt) {
+          if (cached2.resolved === null) {
+            return { resolved: null, timedOut: false };
+          }
+          const cachedDirKey = normalizeWindowsDirKey(win324.dirname(cached2.resolved));
+          const outcome = await probeCandidateAsync(
+            cached2.resolved,
+            cachedDirKey,
+            isFile,
+            probeTimeoutMs
+          );
+          if (outcome === "found") {
+            return { resolved: cached2.resolved, timedOut: false };
+          }
+          if (outcome === "timeout") {
+            return { resolved: cached2.resolved, timedOut: true };
+          }
+        }
+        if (cacheGeneration === startGeneration && executableCache.get(cacheKey) === cached2) {
+          executableCache.delete(cacheKey);
+        }
+      }
+    }
+    const result = await probeWindowsPathAsync(program, pathValue, env, isFile, probeTimeoutMs);
+    if (useCache && !result.timedOut && cacheGeneration === startGeneration) {
+      storeExecutableCache(cacheKey, result.resolved, now);
+    }
+    return result;
+  };
+  const promise2 = run();
+  if (useCache) {
+    inFlightAsync.set(cacheKey, promise2);
+    const cleanup = () => {
+      if (inFlightAsync.get(cacheKey) === promise2) {
+        inFlightAsync.delete(cacheKey);
+      }
+    };
+    void promise2.then(cleanup, cleanup);
+  }
+  return promise2;
+}
+async function resolveWindowsPathExecutableIfPresentAsync(...args) {
+  return (await resolveWindowsPathExecutableDetailedAsync(...args)).resolved;
+}
+async function resolveWindowsPathExecutableAsync(...args) {
+  return await resolveWindowsPathExecutableIfPresentAsync(...args) ?? windowsSystem32Binary(args[0], args[1]);
 }
 
 // src/packages/process-host/src/wsl-distro-allowlist.ts
@@ -40914,174 +41317,6 @@ import {
   execFileSync
 } from "node:child_process";
 import { constants as constants2, getPriority, setPriority } from "node:os";
-
-// src/packages/process-host/src/native-executable-resolution.ts
-import { accessSync, constants, statSync as statSync3 } from "node:fs";
-import { access, stat } from "node:fs/promises";
-import { posix } from "node:path";
-var NATIVE_LOOKUP = /* @__PURE__ */ Symbol("native lookup required");
-function stamp(stats) {
-  return [stats.dev, stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs, stats.mode].join(":");
-}
-function statFailure(error62) {
-  return error62 && typeof error62 === "object" && "code" in error62 && (error62.code === "ENOENT" || error62.code === "ENOTDIR") ? null : NATIVE_LOOKUP;
-}
-function probeSync(file2) {
-  let stats;
-  try {
-    stats = statSync3(file2);
-  } catch (error62) {
-    return statFailure(error62);
-  }
-  if (!stats.isFile()) {
-    return NATIVE_LOOKUP;
-  }
-  try {
-    accessSync(file2, constants.X_OK);
-    return stamp(stats);
-  } catch {
-    return NATIVE_LOOKUP;
-  }
-}
-async function probeAsync(file2) {
-  let stats;
-  try {
-    stats = await stat(file2);
-  } catch (error62) {
-    return statFailure(error62);
-  }
-  if (!stats.isFile()) {
-    return NATIVE_LOOKUP;
-  }
-  try {
-    await access(file2, constants.X_OK);
-    return stamp(stats);
-  } catch {
-    return NATIVE_LOOKUP;
-  }
-}
-var NativeExecutableResolver = class {
-  constructor(platform = process.platform, now = () => performance.now()) {
-    this.platform = platform;
-    this.now = now;
-  }
-  platform;
-  now;
-  entries = /* @__PURE__ */ new Map();
-  pending = /* @__PURE__ */ new Map();
-  key(program, env) {
-    const path3 = env.PATH;
-    return this.platform === "darwin" && program.length > 0 && !program.includes("/") && !program.includes("\0") && typeof path3 === "string" && path3.length > 0 && path3.split(":").every((entry) => posix.isAbsolute(entry)) ? JSON.stringify([program, path3]) : null;
-  }
-  store(key, entry) {
-    if (!this.entries.has(key) && this.entries.size >= 512) {
-      const oldest = this.entries.keys().next().value;
-      if (oldest !== void 0) {
-        this.entries.delete(oldest);
-      }
-    }
-    this.entries.set(key, entry);
-  }
-  *lookup(program, path3, key) {
-    const native = { program, file: program };
-    if (key === null) {
-      return native;
-    }
-    let previous = this.entries.get(key);
-    if (previous && previous.expiresAt <= this.now()) {
-      this.entries.delete(key);
-      previous = void 0;
-    }
-    if (previous?.file === null) {
-      return native;
-    }
-    if (previous?.file) {
-      const validated = yield previous.file;
-      if (this.entries.get(key) !== previous || previous.file === null) {
-        return native;
-      }
-      if (validated === previous.stamp) {
-        return { program, file: previous.file, key, entry: previous };
-      }
-      this.entries.delete(key);
-      previous = void 0;
-    }
-    for (const directory of path3.split(":")) {
-      const file2 = `${directory}/${program}`;
-      const found = yield file2;
-      if (found === NATIVE_LOOKUP) {
-        return native;
-      }
-      if (found !== null) {
-        if (this.entries.get(key) !== previous) {
-          return native;
-        }
-        const entry = { file: file2, stamp: found, expiresAt: this.now() + 3e4 };
-        this.store(key, entry);
-        return { program, file: file2, key, entry };
-      }
-    }
-    if (this.entries.get(key) === previous) {
-      this.entries.delete(key);
-    }
-    return native;
-  }
-  resolve(program, env = process.env) {
-    const walk = this.lookup(program, env.PATH, this.key(program, env));
-    let step = walk.next();
-    while (!step.done) {
-      step = walk.next(probeSync(step.value));
-    }
-    return step.value;
-  }
-  resolveAsync(program, env = process.env) {
-    const key = this.key(program, env);
-    const path3 = env.PATH;
-    if (key !== null) {
-      const pending = this.pending.get(key);
-      if (pending) {
-        return pending;
-      }
-    }
-    const lookup = async () => {
-      const walk = this.lookup(program, path3, key);
-      let step = walk.next();
-      while (!step.done) {
-        step = walk.next(await probeAsync(step.value));
-      }
-      return step.value;
-    };
-    const result = lookup();
-    if (key !== null) {
-      if (this.pending.size >= 512) {
-        const oldest = this.pending.keys().next().value;
-        if (oldest !== void 0) {
-          this.pending.delete(oldest);
-        }
-      }
-      this.pending.set(key, result);
-      const cleanup = () => {
-        if (this.pending.get(key) === result) {
-          this.pending.delete(key);
-        }
-      };
-      void result.then(cleanup, cleanup);
-    }
-    return result;
-  }
-  file(selection, env = process.env) {
-    const { key, entry } = selection;
-    return key && entry && (key !== JSON.stringify([selection.program, env.PATH]) || entry.expiresAt <= this.now() || this.entries.get(key) !== entry || entry.file === null) ? selection.program : selection.file;
-  }
-  nativeFallbackStarted(selection) {
-    if (selection.key && this.entries.get(selection.key) === selection.entry && selection.entry) {
-      selection.entry.file = null;
-    }
-  }
-};
-var nativeExecutableResolver = new NativeExecutableResolver();
-
-// src/packages/process-host/src/native-process-spawn.ts
 function eligible(options) {
   const stdio = options.stdio;
   return !options.shell && options.uid === void 0 && options.gid === void 0 && (stdio === void 0 || typeof stdio === "string" || stdio.every(
@@ -41151,6 +41386,10 @@ function spawnNativeProcess(program, args, options, selection, observe) {
   return fallback;
 }
 
+// src/packages/process-host/src/process-spec.ts
+var DEFAULT_PROCESS_TIMEOUT_MS = 3e4;
+var DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+
 // src/packages/process-host/src/spawn-process.ts
 function spawnProcess(spec, selection) {
   const resolved = resolveSpawn(spec, process.platform);
@@ -41165,6 +41404,72 @@ function spawnProcess(spec, selection) {
 var defaultLauncher = null;
 function launchWithDefaultProcessLauncher(spec, outputCapture = "head") {
   return spec.launch ? spec.launch(spec, outputCapture) : defaultLauncher?.(spec, outputCapture) ?? null;
+}
+var directSpawnSpecs = /* @__PURE__ */ new WeakSet();
+function awaitPendingWindowsSpec(spec, pending, reportTerminated, runDirect) {
+  const budgetMs = spec.timeoutMs === null ? null : spec.timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS;
+  const deadline = budgetMs === null ? null : Date.now() + budgetMs;
+  return new Promise((resolve3, reject) => {
+    let settled = false;
+    let timer;
+    const done = (act) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      spec.signal?.removeEventListener("abort", onAbort);
+      act();
+    };
+    const finishEarly = (timedOut) => done(() => {
+      reportTerminated();
+      resolve3({ code: null, signal: null, stdout: "", stderr: "", timedOut });
+    });
+    const onAbort = () => finishEarly(false);
+    spec.signal?.addEventListener("abort", onAbort, { once: true });
+    if (spec.signal?.aborted) {
+      return onAbort();
+    }
+    if (budgetMs !== null) {
+      timer = setTimeout(() => finishEarly(true), budgetMs);
+      timer.unref?.();
+    }
+    pending.then(
+      (next) => {
+        const remaining = deadline === null ? null : deadline - Date.now();
+        if (remaining !== null && remaining <= 0) {
+          return finishEarly(true);
+        }
+        done(() => {
+          const directSpec = { ...next, timeoutMs: remaining };
+          directSpawnSpecs.add(directSpec);
+          resolve3(runDirect(directSpec));
+        });
+      },
+      (error62) => done(() => {
+        reportTerminated();
+        reject(error62);
+      })
+    );
+  });
+}
+function launchOrSpawnProcess(spec, outputCapture = "head") {
+  if (directSpawnSpecs.delete(spec)) {
+    return { launched: null, child: spawnProcess(spec) };
+  }
+  const launched = launchWithDefaultProcessLauncher(spec, outputCapture);
+  if (!launched && process.platform === "win32" && isBareWindowsExecutable(spec.program)) {
+    assertWslNotLatchedAbsent(spec.program);
+    assertWslDistroAllowed(spec.program, spec.args ?? []);
+    const lookup = resolveWindowsPathExecutableAsync(spec.program, spec.env ?? process.env).then(
+      (program) => ({ ...spec, program })
+    );
+    return {
+      launched: null,
+      pending: (reportTerminated, runDirect) => awaitPendingWindowsSpec(spec, lookup, reportTerminated, runDirect)
+    };
+  }
+  return { launched, child: launched?.child ?? spawnProcess(spec) };
 }
 function terminateChild(child, signal) {
   try {
@@ -41740,10 +42045,6 @@ function createChildTerminationReporter(callback, secondary) {
   return { report, reportIf: (confirmed) => confirmed ? report() : void 0 };
 }
 
-// src/packages/process-host/src/process-spec.ts
-var DEFAULT_PROCESS_TIMEOUT_MS = 3e4;
-var DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
-
 // src/packages/process-host/src/run-process.ts
 var BARRIER_UNVERIFIED_EXIT_GRACE_MS = 1e4;
 function runProcess(spec, outputCapture = "head") {
@@ -41760,15 +42061,19 @@ function runProcess(spec, outputCapture = "head") {
       spec.onTreeTerminationVerified,
       terminationReporter.report
     );
-    let child;
-    let launched = null;
+    let started;
     try {
-      launched = launchWithDefaultProcessLauncher(spec, outputCapture);
-      child = launched?.child ?? spawnProcess(spec);
+      started = launchOrSpawnProcess(spec, outputCapture);
     } catch (error62) {
       treeTerminationReporter.report();
       return reject(error62);
     }
+    if (started.pending) {
+      return resolve3(
+        started.pending(treeTerminationReporter.report, (next) => runProcess(next, outputCapture))
+      );
+    }
+    const { child, launched } = started;
     const stdout = createOutputSink(maxOutputBytes, outputCapture);
     const stderr = createOutputSink(maxOutputBytes, outputCapture);
     let timedOut = false;
@@ -42205,7 +42510,7 @@ async function createPgReader(options) {
 
 // src/packages/quibo/src/panels/runner.ts
 import { constants as constants4 } from "node:fs";
-import { access as access2, readdir, realpath, stat as stat2 } from "node:fs/promises";
+import { access as access2, readdir, realpath, stat as stat3 } from "node:fs/promises";
 import { basename, extname, join, sep } from "node:path";
 
 // src/packages/quibo/src/panels/actions.ts
@@ -42506,7 +42811,7 @@ var PanelRunError = class extends Error {
 async function containedFile(dir, entry) {
   try {
     const file2 = await realpath(join(dir, entry));
-    if (!file2.startsWith(dir + sep) || !(await stat2(file2)).isFile()) {
+    if (!file2.startsWith(dir + sep) || !(await stat3(file2)).isFile()) {
       return null;
     }
     return file2;
@@ -48262,7 +48567,7 @@ import { join as join3, resolve } from "node:path";
 var import_yaml = __toESM(require_dist3());
 
 // src/packages/quibo/src/agent-definitions/project-files.ts
-import { readdir as readdir2, readFile as readFile2, realpath as realpath2, stat as stat3 } from "node:fs/promises";
+import { readdir as readdir2, readFile as readFile2, realpath as realpath2, stat as stat4 } from "node:fs/promises";
 import { basename as basename2, isAbsolute, join as join2, relative, sep as sep2 } from "node:path";
 var MAX_FILE_BYTES = 256 * 1024;
 var MAX_MATCHES = 200;
@@ -48271,7 +48576,7 @@ var localFileSystem = {
   list: (path3) => readdir2(path3),
   realPath: (path3) => realpath2(path3),
   stat: async (path3) => {
-    const info = await stat3(path3);
+    const info = await stat4(path3);
     return { isFile: info.isFile(), size: info.size };
   },
   read: (path3) => readFile2(path3, "utf8")
@@ -48766,7 +49071,7 @@ function createReconnectMonitor(options) {
 }
 
 // src/packages/quibo/src/bridge/health.ts
-import { stat as stat4 } from "node:fs/promises";
+import { stat as stat5 } from "node:fs/promises";
 import path from "node:path";
 var DEFAULT_DEADLINE_MS = 450;
 var SLOW_MS = 250;
@@ -48774,7 +49079,7 @@ var DEFAULT_FRESH_MS = 15e4;
 var DEFAULT_STALE_MS = 6e5;
 async function mtimeOf(file2) {
   try {
-    return (await stat4(file2)).mtimeMs;
+    return (await stat5(file2)).mtimeMs;
   } catch {
     return void 0;
   }
@@ -49012,7 +49317,7 @@ function createProjectSwitcher(options = {}) {
 
 // src/packages/quibo/src/agent-definitions/writer.ts
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdir, readFile as readFile3, realpath as realpath3, rename, rm, writeFile } from "node:fs/promises";
+import { lstat as lstat2, mkdir, readFile as readFile3, realpath as realpath3, rename, rm, writeFile } from "node:fs/promises";
 import { basename as basename3, join as join5 } from "node:path";
 var DefinitionError = class extends Error {
 };
@@ -49025,7 +49330,7 @@ function patternsFor({ kind, paths = {} }) {
 }
 var hash2 = (content) => createHash("sha256").update(content).digest("hex");
 async function exists(path3) {
-  return lstat(path3).then(
+  return lstat2(path3).then(
     () => true,
     () => false
   );
@@ -49043,7 +49348,7 @@ async function locate(project, path3) {
   }
   const root = await realpath3(project.root);
   const file2 = join5(root, path3);
-  const info = await lstat(file2).catch(() => null);
+  const info = await lstat2(file2).catch(() => null);
   if (!info?.isFile() || !isInside(root, file2) || await realpath3(file2) !== file2) {
     throw new DefinitionError("Linked or missing files cannot be changed here");
   }
@@ -49103,7 +49408,7 @@ async function saveDefinition({
   }
   const temporary = `${file2}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temporary, content, { flag: "wx", mode: (await lstat(file2)).mode });
+    await writeFile(temporary, content, { flag: "wx", mode: (await lstat2(file2)).mode });
     await rename(temporary, file2);
   } finally {
     await rm(temporary, { force: true });
@@ -49138,7 +49443,7 @@ async function createDefinition({
         throw error62;
       }
     });
-    if (!(await lstat(folder)).isDirectory()) {
+    if (!(await lstat2(folder)).isDirectory()) {
       throw new DefinitionError("The folder is a link, so nothing was created");
     }
   }
@@ -49472,7 +49777,7 @@ function createEngineReader(source) {
 }
 
 // src/packages/quibo/src/bridge/engine-token.ts
-import { readFile as readFile4, stat as stat5 } from "node:fs/promises";
+import { readFile as readFile4, stat as stat6 } from "node:fs/promises";
 import { homedir as homedir3 } from "node:os";
 import { join as join6 } from "node:path";
 var EngineSettingsError = class extends Error {
@@ -49483,7 +49788,7 @@ async function readEngineToken(file2, platform = process.platform) {
     throw new EngineSettingsError("Set the engine token file in the plugin settings");
   }
   const path3 = /^~[/\\]/.test(file2) ? join6(homedir3(), file2.slice(2)) : file2;
-  const info = await stat5(path3).catch(() => {
+  const info = await stat6(path3).catch(() => {
     throw new EngineSettingsError("Cannot read the engine token file");
   });
   if (platform !== "win32" && info.mode & 63) {

@@ -1208,7 +1208,7 @@
             "copy": "Inaktive Agenten-Terminals im Hintergrund nach einer Wartezeit stoppen. Zum Fortsetzen unterstützter Sitzungen erneut öffnen. Von Quibo gestartete Agenten behalten ihre Startoptionen. Andere verwenden möglicherweise aktuelle Standards. Experimentell."
           },
           "nativeChat": {
-            "resumeCopy": "Chats fortsetzen, die beim Beenden oder Aktualisieren von Quibo noch gearbeitet haben."
+            "resumeCopy": "Unterbrochene Chats beim Neustart von Quibo fortsetzen. Nach einem Neustart dieses Computers auch unterstützte Terminal-Agenten wieder öffnen und zuvor arbeitende Agenten zum Fortfahren auffordern."
           }
         },
         "FloatingWorkspacePane": {
@@ -1261,7 +1261,7 @@
         "MobilePane": {
           "dd3cd78d04": "Mit Quibo Mobile scannen",
           "310924ad2c": "Diesen Code mit der mobilen Quibo-App scannen. Jeder Code erstellt einen eindeutigen Geräte-Token.",
-          "1592afcc7a": "Noch keine Geräte gekoppelt. Den QR-Code mit der mobilen Quibo-App scannen.",
+          "1592afcc7a": "Noch keine Smartphones gekoppelt. Den QR-Code mit der mobilen Quibo-App scannen.",
           "pairingQrError": "Dieser Kopplungscode konnte nicht als QR-Code dargestellt werden. Stattdessen in Quibo Mobile kopieren.",
           "legacyEncryption": "Verwendet ältere Verschlüsselung. Aktualisiere die Quibo-App auf diesem Gerät.",
           "olderPairingMethod": "Verwendet eine ältere Kopplungsmethode. Aktualisiere die Quibo-App auf diesem Telefon."
@@ -2076,7 +2076,12 @@
           "signInBody": "Melde dich unter Einstellungen > Quibo-Konto an, um Quibo Relay zu nutzen, oder nutze LAN zum Koppeln über Tailscale oder dasselbe WLAN."
         },
         "DesktopPairingNotificationToast": {
-          "pairedRelayBody": "{{deviceName}} hat sich über Quibo Relay verbunden."
+          "pairedRelayBody": "{{deviceName}} hat sich über Quibo Relay verbunden.",
+          "accountPhoneBody": "{{deviceName}} hat sich über dein Quibo-Konto verbunden."
+        },
+        "phoneRemoval": {
+          "description": "Es wird von Quibo abgemeldet und kann deine Computer nicht mehr öffnen.",
+          "stillSignedIn": "Quibo konnte das Smartphone noch nicht abmelden, daher kann es deine anderen Computer weiterhin öffnen. Quibo versucht es weiter."
         }
       },
       "gitlab": {
@@ -2846,10 +2851,6 @@
     }
   },
   "sourceControl": {
-    "multiRepo": {
-      "updateHost": "Aktualisiere Quibo auf {{host}} und auf dem Computer, über den du diesen Host erreichst, damit hier alle Repositorys dieses Aufgabenordners angezeigt werden.",
-      "upgradeActions": "Aktualisiere Quibo auf dem Host, um sicher zu committen und zu pushen."
-    },
     "createReviewFailure": {
       "reviewLookupUnavailable": "Quibo konnte nicht bestätigen, ob für diesen Branch bereits ein {{reviewLabel}} vorhanden ist. Erneut versuchen, sobald die Abfrage bei {{providerName}} erfolgreich ist.",
       "stacked": {
@@ -2874,6 +2875,9 @@
       "discoveryFailed": "Quibo konnte keine Remote-Branches finden. Du kannst trotzdem zu lokalen Branches wechseln oder einen Branch erstellen.",
       "switchFailed": "Quibo konnte den Branch nicht wechseln. Versuche es erneut.",
       "updateHost": "Aktualisiere Quibo auf {{host}}, um von hier aus Branches zu wechseln."
+    },
+    "multiRepo": {
+      "repoNotLoaded": "Der Checkout dieses Repositorys ist in Quibo noch nicht geladen."
     }
   },
   "rendererRecovery": {
@@ -3510,9 +3514,6 @@
       "mentionChatOlderHostHere": "Diese Quibo-Version kann noch nicht an einen bestimmten Chat senden.",
       "mentionChatUnverifiable": "Quibo kann nicht bestätigen, dass dieser Chat Nachrichten annehmen kann."
     },
-    "agentSwitch": {
-      "threads": "Slack-Threads mit einem bestehenden Quibo-Chat behalten den Agenten dieses Chats"
-    },
     "avatar": {
       "intake": {
         "type": "Quibo kann dieses Bild nicht lesen. Versuche PNG oder JPEG."
@@ -3573,8 +3574,7 @@
       "updateServerShort": "Quibo auf dem Server aktualisieren"
     },
     "page": {
-      "serverDownBody": "Prüfe, ob Quibo auf {{host}} läuft, und verbinde dich dann erneut.",
-      "serverReconnectingBody": "Die Verbindung zum Server wurde unterbrochen. Quibo versucht es automatisch erneut."
+      "serverDownBody": "Prüfe, ob Quibo auf {{host}} läuft, und verbinde dich dann erneut."
     },
     "templates": {
       "publisher": "von Quibo",
@@ -3935,7 +3935,8 @@
     "unreadAfterUpdate": "Quibo konnte nach dem Update die Version von {{location}} nicht lesen.",
     "readsVersion": "Quibo verwendet {{agent}} {{version}} aus {{location}}.",
     "readsBehindLatest": "Quibo verwendet {{agent}} {{version}} aus {{location}}; die neueste Version ist {{latest}}.",
-    "unwritableInstall": "Quibo kann {{agent}} nicht aktualisieren: Es ist in {{directory}} installiert, und dieses Konto hat dort keine Schreibrechte. Aktualisiere es mit dem Tool, mit dem es installiert wurde."
+    "unwritableInstall": "Quibo kann {{agent}} nicht aktualisieren: Es ist in {{directory}} installiert, und dieses Konto hat dort keine Schreibrechte. Aktualisiere es mit dem Tool, mit dem es installiert wurde.",
+    "defaultOnBody": "Quibo installiert Agenten-Updates, wo es möglich ist, oder erinnert dich daran."
   },
   "appRail": {
     "intro": {
@@ -4059,5 +4060,14 @@
   },
   "projectSetup": {
     "folderLinkUpdateRequired": "Aktualisiere Quibo auf diesem Host, um Ordnerprojekte zu verknüpfen."
+  },
+  "agentHooks": {
+    "failedPermission": "Quibo hat keine Berechtigung, die <file>{{agent}}-Einstellungsdatei</file> zu ändern.",
+    "failedPermissionMany": "Quibo hat keine Berechtigung, ihre <file>Einstellungsdateien</file> zu ändern.",
+    "failedRead": "Quibo konnte die <file>{{agent}}-Einstellungsdatei</file> nicht lesen.",
+    "failedReadMany": "Quibo konnte ihre <file>Einstellungsdateien</file> nicht lesen.",
+    "failedNotFound": "Quibo konnte {{agent}} auf diesem Computer nicht finden.",
+    "failedSave": "Quibo konnte deine Einstellungen nicht speichern.",
+    "noticeBody": "Quibo hat CLI-Hooks eingerichtet, damit du siehst, wann Agenten arbeiten, auf deine Eingabe warten oder fertig sind."
   }
 }

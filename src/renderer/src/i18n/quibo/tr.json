@@ -1219,7 +1219,7 @@
             "copy": "Boştaki arka plan ajan terminallerini bir süre sonra durdurun. Desteklenen oturumları sürdürmek için yeniden açın. Quibo tarafından başlatılan ajanlar başlatma seçeneklerini korur. Diğerleri güncel varsayılanları kullanabilir. Deneyseldir."
           },
           "nativeChat": {
-            "resumeCopy": "Quibo kapatıldığında veya güncellendiğinde çalışmakta olan sohbetleri sürdürün."
+            "resumeCopy": "Quibo yeniden başladığında kesintiye uğrayan sohbetleri sürdür. Bu bilgisayar yeniden başladığında desteklenen terminal ajanlarını da yeniden aç ve çalışmakta olanlardan devam etmelerini iste."
           }
         },
         "FloatingWorkspacePane": {
@@ -1272,7 +1272,7 @@
         "MobilePane": {
           "dd3cd78d04": "Quibo Mobile ile Tarayın",
           "310924ad2c": "Bu kodu Quibo mobil uygulamasıyla tarayın. Her kod benzersiz bir cihaz belirteci oluşturur.",
-          "1592afcc7a": "Henüz eşleştirilmiş cihaz yok. QR kodunu Quibo mobil uygulamasıyla tarayın.",
+          "1592afcc7a": "Henüz eşleştirilmiş telefon yok. QR kodunu Quibo mobil uygulamasıyla tarayın.",
           "pairingQrError": "Bu eşleştirme kodu QR kod olarak oluşturulamadı. Bunun yerine kodu Quibo Mobile'a kopyalayın.",
           "legacyEncryption": "Eski şifreleme kullanıyor. Bu cihazdaki Quibo uygulamasını güncelleyin.",
           "olderPairingMethod": "Eski bir eşleştirme yöntemi kullanıyor. Bu telefondaki Quibo uygulamasını güncelleyin."
@@ -2096,7 +2096,12 @@
           "signInBody": "Quibo Relay'i kullanmak için Ayarlar > Quibo Hesabı bölümünden oturum açın veya Tailscale ya da aynı Wi‑Fi üzerinden eşleştirmek için LAN'ı kullanın."
         },
         "DesktopPairingNotificationToast": {
-          "pairedRelayBody": "{{deviceName}}, Quibo Relay üzerinden bağlandı."
+          "pairedRelayBody": "{{deviceName}}, Quibo Relay üzerinden bağlandı.",
+          "accountPhoneBody": "{{deviceName}}, Quibo hesabınızla bağlandı."
+        },
+        "phoneRemoval": {
+          "description": "Quibo oturumu kapatılacak ve artık bilgisayarlarınızı açamayacak.",
+          "stillSignedIn": "Quibo telefonun oturumunu henüz kapatamadı, bu nedenle telefon diğer bilgisayarlarınızı hâlâ açabilir. Quibo denemeye devam edecek."
         }
       },
       "gitlab": {
@@ -2875,10 +2880,6 @@
     }
   },
   "sourceControl": {
-    "multiRepo": {
-      "updateHost": "Bu Görev Klasöründeki tüm repository'leri burada görmek için {{host}} üzerindeki (ve erişim sağlanan bilgisayardaki) Quibo'yı güncelleyin",
-      "upgradeActions": "Güvenli şekilde commit ve push yapmak için ana makinedeki Quibo’yı güncelleyin."
-    },
     "createReviewFailure": {
       "reviewLookupUnavailable": "Bu branch için zaten bir {{reviewLabel}} olup olmadığı Quibo tarafından doğrulanamadı. {{providerName}} sorgusu başarılı olduğunda yeniden deneyin.",
       "stacked": {
@@ -2903,6 +2904,9 @@
       "discoveryFailed": "Quibo uzak dalları bulamadı. Yine de yerel dallara geçebilir veya bir dal oluşturabilirsiniz.",
       "switchFailed": "Quibo dal değiştiremedi. Tekrar deneyin.",
       "updateHost": "Buradan dal değiştirmek için {{host}} üzerindeki Quibo'yı güncelleyin."
+    },
+    "multiRepo": {
+      "repoNotLoaded": "Bu deponun çalışma kopyası henüz Quibo’ya yüklenmedi."
     }
   },
   "rendererRecovery": {
@@ -3710,9 +3714,6 @@
       "mentionChatOlderHostHere": "Quibo’nın bu sürümü henüz belirli bir sohbete mesaj gönderemiyor.",
       "mentionChatUnverifiable": "Quibo bu sohbetin mesaj kabul edip edemediğini doğrulayamıyor."
     },
-    "agentSwitch": {
-      "threads": "Quibo’da zaten bir sohbeti olan Slack yazışmaları aynı ajanı kullanmaya devam eder"
-    },
     "avatar": {
       "intake": {
         "type": "Quibo bu görseli okuyamıyor. PNG veya JPEG deneyin."
@@ -3793,8 +3794,7 @@
       "updateServerShort": "Sunucudaki Quibo'yı güncelle"
     },
     "page": {
-      "serverDownBody": "{{host}} üzerinde Quibo'nın çalıştığını kontrol edip yeniden bağlanın.",
-      "serverReconnectingBody": "Sunucuyla bağlantı kesildi. Quibo otomatik olarak yeniden bağlanmayı deniyor."
+      "serverDownBody": "{{host}} üzerinde Quibo'nın çalıştığını kontrol edip yeniden bağlanın."
     },
     "teamShare": {
       "addPlaceholderOrca": "E-posta veya Quibo hesabı"
@@ -3948,7 +3948,8 @@
     "unreadAfterUpdate": "Quibo, güncellemeden sonra {{location}} konumundaki programın sürümünü okuyamadı.",
     "readsVersion": "Quibo, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor.",
     "readsBehindLatest": "Quibo, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor; en son sürüm {{latest}}.",
-    "unwritableInstall": "Quibo, {{agent}} programını güncelleyemiyor: {{directory}} konumuna kurulu ve bu hesabın oraya yazma izni yok. Onu kuran araçla güncelleyin."
+    "unwritableInstall": "Quibo, {{agent}} programını güncelleyemiyor: {{directory}} konumuna kurulu ve bu hesabın oraya yazma izni yok. Onu kuran araçla güncelleyin.",
+    "defaultOnBody": "Quibo mümkün olduğunda ajan güncellemelerini yükler, aksi halde size hatırlatır."
   },
   "wslDriveProject": {
     "converted": "Quibo bu proje için Git’i Windows üzerinde çalıştırır. Terminaller ve ajanlar {{distro}} içinde çalışmaya devam eder.",
@@ -4099,5 +4100,14 @@
   },
   "projectSetup": {
     "folderLinkUpdateRequired": "Klasör projelerini bağlamak için bu ana bilgisayarda Quibo’yı güncelleyin."
+  },
+  "agentHooks": {
+    "failedPermission": "Quibo’nın <file>{{agent}} ayar dosyasını</file> değiştirme izni yok.",
+    "failedPermissionMany": "Quibo’nın <file>ayar dosyalarını</file> değiştirme izni yok.",
+    "failedRead": "Quibo <file>{{agent}} ayar dosyasını</file> okuyamadı.",
+    "failedReadMany": "Quibo <file>ayar dosyalarını</file> okuyamadı.",
+    "failedNotFound": "Quibo bu bilgisayarda {{agent}} uygulamasını bulamadı.",
+    "failedSave": "Quibo ayarlarınızı kaydedemedi.",
+    "noticeBody": "Quibo, ajanların ne zaman çalıştığını, girdinizi beklediğini veya işini bitirdiğini görebilmeniz için CLI kancalarını kurdu."
   }
 }

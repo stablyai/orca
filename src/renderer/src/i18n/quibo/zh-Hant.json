@@ -1219,7 +1219,7 @@
             "copy": "閒置一段時間後停止背景代理程式終端機。重新開啟可恢復受支援的工作階段。由 Quibo 啟動的代理程式會保留啟動選項，其他代理程式可能使用目前預設值。此功能為實驗性功能。"
           },
           "nativeChat": {
-            "resumeCopy": "繼續 Quibo 結束或更新時仍在工作的聊天。"
+            "resumeCopy": "Quibo 重新啟動時會恢復中斷的聊天。這部電腦重新啟動後，也會重新開啟支援的終端機代理程式，並要求當時正在工作的代理程式繼續執行任務。"
           }
         },
         "FloatingWorkspacePane": {
@@ -1272,7 +1272,7 @@
         "MobilePane": {
           "dd3cd78d04": "使用 Quibo Mobile 掃描",
           "310924ad2c": "使用 Quibo 手機應用程式掃描此配對碼。每個配對碼都會建立一個唯一的裝置權杖。",
-          "1592afcc7a": "尚未配對任何裝置。使用 Quibo 手機應用程式掃描 QR Code。",
+          "1592afcc7a": "尚未配對任何手機。使用 Quibo 手機應用程式掃描 QR Code。",
           "pairingQrError": "無法將此配對碼呈現為 QR Code。請改為將其複製到 Quibo Mobile。",
           "legacyEncryption": "使用舊版加密。請在此裝置上更新 Quibo 應用程式。",
           "olderPairingMethod": "使用較舊的配對方式。請更新這支手機上的 Quibo App。"
@@ -2094,7 +2094,12 @@
           "signInBody": "若要使用 Quibo Relay，請到「設定 > Quibo 帳戶」登入，或使用區域網路透過 Tailscale 或同一個 Wi‑Fi 配對。"
         },
         "DesktopPairingNotificationToast": {
-          "pairedRelayBody": "{{deviceName}} 已透過 Quibo Relay 連線。"
+          "pairedRelayBody": "{{deviceName}} 已透過 Quibo Relay 連線。",
+          "accountPhoneBody": "{{deviceName}} 已使用你的 Quibo 帳戶連線。"
+        },
+        "phoneRemoval": {
+          "description": "它會登出 Quibo，且無法再開啟你的電腦。",
+          "stillSignedIn": "Quibo 尚無法將這支手機登出，因此它仍可開啟你的其他電腦。Quibo 會繼續嘗試。"
         }
       },
       "gitlab": {
@@ -2877,10 +2882,6 @@
     }
   },
   "sourceControl": {
-    "multiRepo": {
-      "updateHost": "請在 {{host}} 和用來連線至該主機的中繼電腦上更新 Quibo，才能在此看到此任務資料夾中的所有儲存庫。",
-      "upgradeActions": "請更新主機上的 Quibo 以安全地提交與推送。"
-    },
     "createReviewFailure": {
       "reviewLookupUnavailable": "Quibo 無法確認此分支是否已有 {{reviewLabel}}。請待 {{providerName}} 查詢成功後再試一次。",
       "stacked": {
@@ -2905,6 +2906,9 @@
       "discoveryFailed": "Quibo 找不到遠端分支。你仍然可以切換本機分支或建立分支。",
       "switchFailed": "Quibo 無法切換分支。請再試一次。",
       "updateHost": "請在 {{host}} 上更新 Quibo，以便從這裡切換分支。"
+    },
+    "multiRepo": {
+      "repoNotLoaded": "此存放庫的簽出尚未在 Quibo 中載入。"
     }
   },
   "rendererRecovery": {
@@ -3552,9 +3556,6 @@
       "mentionChatOlderHostHere": "這個 Quibo 還無法傳送到指定的聊天。",
       "mentionChatUnverifiable": "Quibo 無法確認此聊天能否接收訊息。"
     },
-    "agentSwitch": {
-      "threads": "已有 Quibo 聊天的 Slack 討論串會繼續使用該聊天的代理程式"
-    },
     "avatar": {
       "intake": {
         "type": "Quibo 無法讀取該圖片。請嘗試 PNG 或 JPEG。"
@@ -3615,8 +3616,7 @@
       "updateServerShort": "更新伺服器上的 Quibo"
     },
     "page": {
-      "serverDownBody": "請確認 {{host}} 上的 Quibo 正在執行，然後重新連線。",
-      "serverReconnectingBody": "與伺服器的連線已中斷。Quibo 正在自動重試。"
+      "serverDownBody": "請確認 {{host}} 上的 Quibo 正在執行，然後重新連線。"
     },
     "templates": {
       "publisher": "來自 Quibo",
@@ -3980,7 +3980,8 @@
     "unreadAfterUpdate": "更新後，Quibo 無法讀取 {{location}} 的版本。",
     "readsVersion": "Quibo 從 {{location}} 讀取到 {{agent}} {{version}}。",
     "readsBehindLatest": "Quibo 從 {{location}} 讀取到 {{agent}} {{version}}；最新版本為 {{latest}}。",
-    "unwritableInstall": "Quibo 無法更新 {{agent}}：它安裝在 {{directory}}，目前帳戶沒有該目錄的寫入權限。請使用安裝它的工具進行更新。"
+    "unwritableInstall": "Quibo 無法更新 {{agent}}：它安裝在 {{directory}}，目前帳戶沒有該目錄的寫入權限。請使用安裝它的工具進行更新。",
+    "defaultOnBody": "Quibo 會在可行時安裝代理程式更新，否則會提醒您。"
   },
   "appRail": {
     "intro": {
@@ -4105,5 +4106,14 @@
   },
   "projectSetup": {
     "folderLinkUpdateRequired": "請先更新這台主機上的 Quibo，才能連結資料夾專案。"
+  },
+  "agentHooks": {
+    "failedPermission": "Quibo 沒有權限變更 <file>{{agent}} 設定檔</file>。",
+    "failedPermissionMany": "Quibo 沒有權限變更其<file>設定檔</file>。",
+    "failedRead": "Quibo 無法讀取 <file>{{agent}} 設定檔</file>。",
+    "failedReadMany": "Quibo 無法讀取其<file>設定檔</file>。",
+    "failedNotFound": "Quibo 在這台電腦上找不到 {{agent}}。",
+    "failedSave": "Quibo 無法儲存你的設定。",
+    "noticeBody": "Quibo 已設定 CLI 掛鉤，讓你查看代理程式何時正在工作、等待你的輸入或已完成。"
   }
 }

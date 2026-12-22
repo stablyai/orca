@@ -1,4 +1,7 @@
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type {
+  AgentChatPermissionChoice,
+  AgentChatPermissionMode
+} from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentModelCatalogLiveListing } from '../../agent-model-catalog/agent-model-catalog-entry'
 import type { AgentSessionCapabilities } from '../../../../shared/agent-session/capabilities/agent-session-capabilities'
@@ -26,8 +29,8 @@ export type StructuredAgentSessionProviderOpenResult = {
   /** Live steering mode reported by an agent whose steering command is discovered at runtime. */
   steering?: AgentSessionCapabilities['steering']
   catalogListing?: AgentModelCatalogLiveListing
-  /** Set when an unavailable first-start Auto fell back to Ask during handshake. */
-  permissionFallback?: 'ask'
+  /** First-start Auto fell back to Ask, or an adopted session enforced a stricter mode. */
+  permissionFallback?: 'ask' | { from: AgentChatPermissionMode; to: AgentChatPermissionMode }
 }
 
 export type StructuredAgentSessionProviderOpen = (

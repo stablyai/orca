@@ -1216,7 +1216,7 @@
             "copy": "Arrêtez les terminaux d’agents inactifs en arrière-plan après un délai. Rouvrez-les pour reprendre les sessions compatibles. Les agents démarrés par Quibo conservent leurs options de lancement. Les autres peuvent utiliser les réglages par défaut actuels. Expérimental."
           },
           "nativeChat": {
-            "resumeCopy": "Reprenez les chats qui étaient en cours lorsque Quibo a été fermé ou mis à jour."
+            "resumeCopy": "Reprenez les chats interrompus au redémarrage d’Quibo. Au redémarrage de cet ordinateur, rouvrez aussi les agents de terminal compatibles et demandez à ceux qui travaillaient de continuer."
           }
         },
         "FloatingWorkspacePane": {
@@ -1269,7 +1269,7 @@
         "MobilePane": {
           "dd3cd78d04": "Scanner avec Quibo Mobile",
           "310924ad2c": "Scannez ce code avec l'app mobile Quibo. Chaque code crée un jeton d'appareil unique.",
-          "1592afcc7a": "Aucun appareil appairé pour le moment. Scannez le QR code avec l'app mobile Quibo.",
+          "1592afcc7a": "Aucun téléphone appairé pour le moment. Scannez le QR code avec l'app mobile Quibo.",
           "pairingQrError": "Ce code d'appairage n'a pas pu être rendu sous forme de QR code. Copiez-le plutôt dans Quibo Mobile.",
           "legacyEncryption": "Utilise un ancien chiffrement. Mettez à jour l’app Quibo sur cet appareil.",
           "olderPairingMethod": "Utilise une ancienne méthode d’association. Mettez à jour l’app Quibo sur ce téléphone."
@@ -2092,7 +2092,12 @@
           "signInBody": "Connectez-vous dans Paramètres > Compte Quibo pour utiliser Quibo Relay, ou utilisez le réseau local (LAN) pour appairer via Tailscale ou le même Wi‑Fi."
         },
         "DesktopPairingNotificationToast": {
-          "pairedRelayBody": "{{deviceName}} s’est connecté via Quibo Relay."
+          "pairedRelayBody": "{{deviceName}} s’est connecté via Quibo Relay.",
+          "accountPhoneBody": "{{deviceName}} s’est connecté avec votre compte Quibo."
+        },
+        "phoneRemoval": {
+          "description": "Il sera déconnecté d’Quibo et ne pourra plus ouvrir vos ordinateurs.",
+          "stillSignedIn": "Quibo n’a pas encore pu déconnecter le téléphone de votre compte, il peut donc toujours ouvrir vos autres ordinateurs. Quibo continuera d’essayer."
         }
       },
       "gitlab": {
@@ -2914,10 +2919,6 @@
     }
   },
   "sourceControl": {
-    "multiRepo": {
-      "updateHost": "Mettez Quibo à jour sur {{host}} et sur l’ordinateur par lequel vous accédez à cet hôte pour voir ici tous les dépôts de ce dossier de tâches.",
-      "upgradeActions": "Mettez à jour Quibo sur l’hôte pour commiter et pousser en toute sécurité."
-    },
     "createReviewFailure": {
       "reviewLookupUnavailable": "Quibo n'a pas pu confirmer si cette branche a déjà une {{reviewLabel}}. Réessayez une fois que la recherche sur {{providerName}} aura réussi.",
       "stacked": {
@@ -2942,6 +2943,9 @@
       "discoveryFailed": "Quibo n’a pas pu rechercher les branches distantes. Vous pouvez toujours passer à une branche locale ou créer une branche.",
       "switchFailed": "Quibo n’a pas pu changer de branche. Réessayez.",
       "updateHost": "Mettez à jour Quibo sur {{host}} pour changer de branche d’ici."
+    },
+    "multiRepo": {
+      "repoNotLoaded": "Le checkout de ce dépôt n’est pas encore chargé dans Quibo."
     }
   },
   "rendererRecovery": {
@@ -3589,9 +3593,6 @@
       "mentionChatOlderHostHere": "Cette version d’Quibo ne peut pas encore envoyer vers un chat précis.",
       "mentionChatUnverifiable": "Quibo ne peut pas confirmer que ce chat peut recevoir des messages."
     },
-    "agentSwitch": {
-      "threads": "Les fils Slack liés à un chat Quibo existant gardent l’agent de ce chat"
-    },
     "toolApp": {
       "updateHost": "Mettez à jour Quibo sur {{host}} pour vous connecter aux apps",
       "updateServer": "Mettez à jour Quibo sur le serveur pour vous connecter aux apps",
@@ -3599,8 +3600,7 @@
       "updateServerShort": "Mettre à jour Quibo sur le serveur"
     },
     "page": {
-      "serverDownBody": "Vérifiez qu’Quibo s’exécute sur {{host}}, puis reconnectez-vous.",
-      "serverReconnectingBody": "La connexion au serveur a été interrompue. Quibo réessaie automatiquement."
+      "serverDownBody": "Vérifiez qu’Quibo s’exécute sur {{host}}, puis reconnectez-vous."
     },
     "templates": {
       "publisher": "par Quibo",
@@ -4000,7 +4000,8 @@
     "unreadAfterUpdate": "Quibo n'a pas pu lire la version de {{location}} après la mise à jour.",
     "readsVersion": "Quibo lit {{agent}} {{version}} depuis {{location}}.",
     "readsBehindLatest": "Quibo lit {{agent}} {{version}} depuis {{location}} ; la dernière version est {{latest}}.",
-    "unwritableInstall": "Quibo ne peut pas mettre à jour {{agent}} : il est installé dans {{directory}}, où ce compte ne peut pas écrire. Mettez-le à jour avec l'outil qui l'a installé."
+    "unwritableInstall": "Quibo ne peut pas mettre à jour {{agent}} : il est installé dans {{directory}}, où ce compte ne peut pas écrire. Mettez-le à jour avec l'outil qui l'a installé.",
+    "defaultOnBody": "Quibo installe les mises à jour des agents quand c’est possible, ou vous les rappelle."
   },
   "perfNotices": {
     "orcaChatHistory": {
@@ -4125,5 +4126,14 @@
   },
   "projectSetup": {
     "folderLinkUpdateRequired": "Mettez à jour Quibo sur cet hôte pour lier des projets de dossier."
+  },
+  "agentHooks": {
+    "failedPermission": "Quibo n’est pas autorisé à modifier le <file>fichier de paramètres {{agent}}</file>.",
+    "failedPermissionMany": "Quibo n’est pas autorisé à modifier leurs <file>fichiers de paramètres</file>.",
+    "failedRead": "Quibo n’a pas pu lire le <file>fichier de paramètres {{agent}}</file>.",
+    "failedReadMany": "Quibo n’a pas pu lire leurs <file>fichiers de paramètres</file>.",
+    "failedNotFound": "Quibo n’a pas trouvé {{agent}} sur cet ordinateur.",
+    "failedSave": "Quibo n’a pas pu enregistrer vos paramètres.",
+    "noticeBody": "Quibo a configuré des hooks CLI pour que vous puissiez voir quand les agents travaillent, attendent votre réponse ou ont terminé."
   }
 }

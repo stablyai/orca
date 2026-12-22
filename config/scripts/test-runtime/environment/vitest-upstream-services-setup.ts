@@ -7,5 +7,6 @@ vi.mock('../../../../src/shared/upstream-services', async (importOriginal) => ({
   isUpstreamUpdateFeedEnabled: () => true,
   isUpstreamReportUploadEnabled: () => true,
   isUpstreamStarPromptEnabled: () => true,
-  isUpstreamPluginCatalogSeedEnabled: () => true
+  isUpstreamPluginCatalogSeedEnabled: () => true,
+  isUpstreamOAuthClientDocumentEnabled: () => true
 }))
