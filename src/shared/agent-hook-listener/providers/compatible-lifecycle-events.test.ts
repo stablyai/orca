@@ -11,7 +11,7 @@ const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
 
 function compatibleHook(
   state: HookListenerState,
-  source: 'codebuddy' | 'qoder' | 'qoder-cn',
+  source: 'codebuddy' | 'qoder' | 'qoder-cn' | 'devin',
   payload: Record<string, unknown>
 ) {
   const normalized = normalizeHookPayload(
@@ -70,4 +70,14 @@ it('clears the StopFailure verdict when codebuddy ends the session for /clear or
     reason: 'clear'
   })
   expect(agentMainAgentVerdict(cleared.payload)).toBeNull()
+})
+
+it('keeps the cancellation verdict when Devin exits after an interrupted Stop, but not on /clear', () => {
+  const state = createHookListenerState()
+  admit(state, compatibleHook(state, 'devin', { hook_event_name: 'Stop', is_interrupt: true }))
+
+  const exit = { hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' }
+  expect(agentMainAgentVerdict(compatibleHook(state, 'devin', exit).payload)).toBe('cancellation')
+  const clear = { hook_event_name: 'SessionEnd', reason: 'clear' }
+  expect(agentMainAgentVerdict(compatibleHook(state, 'devin', clear).payload)).toBeNull()
 })

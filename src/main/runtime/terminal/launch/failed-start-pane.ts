@@ -86,45 +86,46 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
 
   /** Main's side of a client's startPane, wake or restartPane; undefined for any other command. */
   protected layoutCommandRun(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
-    const sleepRun = sleepLayoutCommandRun(command, this.paneStartStatuses)
-    if (sleepRun) {
-      return sleepRun
+    if (command.type === 'sleep') {
+      return sleepLayoutCommandRun(command, this.paneStartStatuses, (id) =>
+        this.markPtyStopRequested(id)
+      )
     }
     if (command.type === 'renameTabs' || !startsPanes(command)) {
       return undefined
     }
-    const { workspace } = command
     return {
       live: {
-        // Why unverifiable counts as live: lost contact is never evidence the terminal ended.
+        // Why unverifiable counts as live: lost contact is never evidence the terminal ended; stop-requested PTYs are already ending (#73893).
         isBindingLive: (paneKey: string, ptyId: string) =>
+          !this.isPtyStopRequested(ptyId) &&
+          !this.paneStartStatuses.peek(paneKey) &&
           (this.ptysById.get(ptyId)?.connected === true ||
-            this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'unverifiable') &&
-          !this.paneStartStatuses.peek(paneKey),
+            this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'unverifiable'),
         isStartConsumed: (paneKey: string, ptyId: string | undefined) => {
           const pane = parsePaneKey(paneKey)
           return (
-            pane !== null && this.paneStarter().isSpent({ worktreeId: workspace, ...pane }, ptyId)
+            pane !== null &&
+            this.paneStarter().isSpent({ worktreeId: command.workspace, ...pane }, ptyId)
           )
         },
         // Why local only: a remote or SSH terminal may hold output this host never saw.
         retiresBinding: (paneKey: string, ptyId: string) => {
           const pty = this.ptysById.get(ptyId)
-          const record =
-            this.getWorkspaceSessionForWorktree(workspace)?.sleepingAgentSessionsByPaneKey?.[
-              paneKey
-            ]
+          const record = this.getWorkspaceSessionForWorktree(command.workspace)
+            ?.sleepingAgentSessionsByPaneKey?.[paneKey]
           return (
-            pty?.connected === true &&
-            pty.connectionId === null &&
-            !isRemoteRuntimePtyId(ptyId) &&
-            pty.lastOutputAt == null &&
-            // An in-flight start already bound this pane; a repeat startPane must join it, not restart it.
-            this.paneStartStatuses.peek(paneKey)?.status !== 'starting' &&
-            record !== undefined &&
-            isHibernationDoneRecord(record) &&
-            // Main's own launch of that agent, not yet printing, is its resume, not the shell it left.
-            !isLaunchStarting(pty, record.agent)
+            this.isPtyStopRequested(ptyId) ||
+            (pty?.connected === true &&
+              pty.connectionId === null &&
+              !isRemoteRuntimePtyId(ptyId) &&
+              pty.lastOutputAt == null &&
+              // An in-flight start already bound this pane; a repeat startPane must join it, not restart it.
+              this.paneStartStatuses.peek(paneKey)?.status !== 'starting' &&
+              record !== undefined &&
+              isHibernationDoneRecord(record) &&
+              // Main's own launch of that agent, not yet printing, is its resume, not the shell it left.
+              !isLaunchStarting(pty, record.agent))
           )
         }
       },

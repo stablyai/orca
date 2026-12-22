@@ -110,11 +110,10 @@ describe('bots.chats at fleet scale', () => {
       expect(indexed).toEqual(bots.map((bot) => listBotChats(scanned, db, bot, id(86), runs)))
       partySpy.mockRestore()
       const rows = indexed.flat()
-      expect(new Set(rows.map((row) => row.reason))).toEqual(
-        new Set([undefined, 'ended', 'unverifiable'])
-      )
+      expect(new Set(rows.map((row) => row.reason))).toEqual(new Set([undefined, 'ended']))
       expect(rows.find((row) => row.self)?.id).toBe(id(65))
       expect(rows.some((row) => row.id === id(170))).toBe(true)
+      expect(rows.some((row) => row.id === worker)).toBe(false)
 
       // Guards #63414: tidy-up busy check and bots.roster share the workspace index, bots.roster
       // ensures the chat host once (including on failure) and yields between bots.
@@ -134,7 +133,7 @@ describe('bots.chats at fleet scale', () => {
         .spyOn(runtime, 'ensureStructuredAgentSessionHost')
         .mockResolvedValue(undefined)
       vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-      vi.spyOn(runtime.bots, 'list').mockReturnValue(fullBots)
+      const list = vi.spyOn(runtime.bots, 'list').mockReturnValue(fullBots)
       vi.spyOn(runtime.bots, 'roster').mockResolvedValue(
         fullBots.map((bot) => ({
           id: bot.id,
@@ -162,6 +161,24 @@ describe('bots.chats at fleet scale', () => {
         }
         pumpTimer = setTimeout(pump, 0)
         const dispatcher = new RpcDispatcher({ runtime, methods: BOT_METHODS })
+        list.mockClear()
+        const descriptions = (requestId: string) =>
+          dispatcher.dispatch(
+            {
+              id: requestId,
+              authToken: 'local',
+              method: 'bots.roster',
+              params: { withoutChats: true }
+            },
+            { caller: { kind: 'desktop' } }
+          )
+        const replies = await Promise.all([descriptions('first'), descriptions('second')])
+        for (const reply of replies) {
+          expect(reply.ok ? reply.result : null).toEqual({ bots: await runtime.bots.roster() })
+        }
+        expect(list).not.toHaveBeenCalled()
+        expect(ensureHost).not.toHaveBeenCalled()
+
         const rosterRes = await dispatcher.dispatch(
           {
             id: 'roster',

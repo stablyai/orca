@@ -101,6 +101,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
                 ),
               exchangePairingTicket: (params) =>
                 exchangeSocketPairingTicket(this.deviceRegistry!, authenticatedSocket, params),
+              renewPhonePass: (token) => this.accountPhones.renew(device.accountPhone, token),
               ...this.desktopAccountSelf(device, authenticatedSocket.connectionId)
             }
           : undefined,

@@ -1,7 +1,7 @@
 import { translate } from '../../../i18n/mobile-i18n'
 import { buildMobileDiffChanges, type MobileDiffChange } from './mobile-diff-line-changes'
 
-export type MobileDiffLineKind = 'context' | 'add' | 'delete'
+export type MobileDiffLineKind = 'context' | 'add' | 'delete' | 'no-final-newline'
 
 export type MobileDiffLine = {
   kind: MobileDiffLineKind
@@ -56,6 +56,8 @@ export function buildMobileDiffLines(
 
   const truncated = lines.length > MAX_MOBILE_DIFF_LINES
   if (truncated) {
+    // A newline marker can follow the extra row.
+    lines.length = MAX_MOBILE_DIFF_LINES + 1
     // The file tab has no truncation footer, so the marker row is its only notice.
     lines[MAX_MOBILE_DIFF_LINES] = {
       kind: 'context',
@@ -86,7 +88,8 @@ function splitContentLines(content: string): string[] {
   if (content.length === 0) {
     return []
   }
-  const lines = content.split(/\r?\n/)
+  // NUL ends a last line that lacks a newline so it never matches one that has it; text diffs hold no NUL.
+  const lines = `${content}\0`.split(/\r?\n/)
   if (content.endsWith('\n')) {
     lines.pop()
   }
@@ -172,7 +175,15 @@ function buildChangeDiffLines(
         originalIndex += 1
         modifiedIndex += 1
       }
+      const unterminated = line.text.endsWith('\0')
+      if (unterminated) {
+        line.text = line.text.slice(0, -1)
+      }
       lines.push(line)
+      // Renderers own the marker's copy so the shared diff chunk stays small.
+      if (unterminated && line.kind !== 'context') {
+        lines.push({ kind: 'no-final-newline', text: '' })
+      }
       // One extra row distinguishes an exact fit from a truncated preview.
       if (lines.length > MAX_MOBILE_DIFF_LINES) {
         return lines
