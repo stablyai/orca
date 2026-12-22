@@ -26,7 +26,8 @@ import {
 import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 import { launchWithClaudeAccountChoice } from '../../claude-account-prompt/choose-claude-launch-account'
 
-function botChatDefaults(worktreeId: string, agent: TuiAgent) {
+/** A bot home's saved model, effort and access for a new chat with `agent` there. */
+export function botChatDefaults(worktreeId: string, agent: TuiAgent) {
   const state = useAppStore.getState()
   if (!workspaceMayHaveAgent(worktreeId) || !selectBotsEnabled(state) || !isBotAgent(agent)) {
     return undefined

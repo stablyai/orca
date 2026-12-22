@@ -155,7 +155,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
 
       const promptDelivery = quickDraftPrompt ? 'draft' : 'auto-submit'
       // Why: the verdict is persisted on the request as data and re-entered once the worktree exists.
-      const agentLaunchRoute = agentLaunch.resolveRoute({
+      const launch = agentLaunch.resolveRoutes({
         workspace: {
           kind: selectedRepoIsGit ? 'git-worktree' : 'folder',
           executionHostId: ephemeralVmRecipe
@@ -165,7 +165,6 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         prompt: quickDraftPrompt ?? quickPrompt,
         promptDelivery
       })
-      const structuredLaunch = agentLaunchRoute === 'structured-native-chat'
 
       const { prepareQuickComposerStartup } = await loadQuickStartupPlan()
       const quickStartup = await prepareQuickComposerStartup({
@@ -179,7 +178,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         shell: selectedRepoStartupShell,
         isRemote: selectedRepoIsRemote,
         telemetrySource,
-        route: agentLaunchRoute,
+        route: launch.agentLaunchRoute,
         launchInputs: options?.launchInputs,
         claudeAccountId: agentLaunch.claudeAccountId,
         legacyLaunchInputs: options?.legacyLaunchInputs,
@@ -218,7 +217,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         linkedPR: submitLinkedPR,
         pushTarget: submitPushTarget,
         agent,
-        agentLaunchRoute,
+        ...launch,
         launchInputs: options?.launchInputs,
         legacyLaunchInputs: options?.legacyLaunchInputs,
         creationStartup: quickStartup.creationStartup,
@@ -245,7 +244,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         linkedGitLabMR,
         linkedGitLabIssue,
         includeGitLabLinks: smartGitHubResolution.kind === 'none',
-        startup: structuredLaunch ? undefined : quickStartup.backendStartup,
+        startup: quickStartup.backendStartup,
         hookPreparation: ephemeralVmRecipe
           ? {
               ...hookPreparation,

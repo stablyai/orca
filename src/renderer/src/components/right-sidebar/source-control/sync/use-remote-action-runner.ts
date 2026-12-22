@@ -1,3 +1,4 @@
+import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
 import { useCallback } from 'react'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { isSyncPushStageError } from '@/lib/source-control/remote/source-control-remote-error'
@@ -80,6 +81,7 @@ export function useSourceControlRemoteActionRunner({
   worktreePath: string | null
 }) {
   const scope = useSourceControlScope()
+  const memberReview = useTaskFolderMemberReview()
   const runRemoteAction = useCallback(
     async (
       kind: SourceControlRemoteActionKind,
@@ -125,31 +127,24 @@ export function useSourceControlRemoteActionRunner({
       return runWithFinally(
         async () => {
           try {
-            if (kind === 'publish') {
-              await pushBranch(
-                target.worktreeId,
-                target.worktreePath,
-                true,
-                target.connectionId,
-                target.pushTarget,
-                { runtimeTarget: target.target }
-              )
-              retireOrcaRebaseMarker()
-              return { status: 'ok' }
-            }
-            if (kind === 'push' || kind === 'force_push') {
-              // Plain Push never escalates to force; only an explicit Force Push sends the lease.
-              await pushBranch(
-                target.worktreeId,
-                target.worktreePath,
-                false,
-                target.connectionId,
-                target.pushTarget,
-                {
-                  ...(kind === 'force_push' ? { forceWithLease: true } : {}),
-                  runtimeTarget: target.target
-                }
-              )
+            if (kind === 'publish' || kind === 'push' || kind === 'force_push') {
+              await (memberReview && memberReview.memberRootPath === target.worktreePath
+                ? memberReview.push({
+                    pushTarget: target.pushTarget,
+                    forceWithLease: kind === 'force_push',
+                    setUpstream: kind === 'publish'
+                  })
+                : pushBranch(
+                    target.worktreeId,
+                    target.worktreePath,
+                    kind === 'publish',
+                    target.connectionId,
+                    target.pushTarget,
+                    {
+                      ...(kind === 'force_push' ? { forceWithLease: true } : {}),
+                      runtimeTarget: target.target
+                    }
+                  ))
               retireOrcaRebaseMarker()
               return { status: 'ok' }
             }
@@ -215,7 +210,13 @@ export function useSourceControlRemoteActionRunner({
               target.connectionId,
               target.pushTarget,
               {
-                runtimeTarget: target.target
+                runtimeTarget: target.target,
+                ...(memberReview && memberReview.memberRootPath === target.worktreePath
+                  ? {
+                      reviewedPush: () =>
+                        memberReview.refreshAndPush({ pushTarget: target.pushTarget })
+                    }
+                  : {})
               }
             )
             retireOrcaRebaseMarker()
@@ -257,6 +258,7 @@ export function useSourceControlRemoteActionRunner({
     },
     [
       scope,
+      memberReview,
       activeRepoTarget,
       activeWorktree?.pushTarget,
       activeWorktreeId,
