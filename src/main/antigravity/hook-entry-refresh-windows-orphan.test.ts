@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, win32 } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as Os from 'node:os'
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 
 // A cmd-safe drive-letter scripts dir that never exists on any host, so repairs take the caret cmd.exe form.
 const home = vi.hoisted(() => ({
@@ -33,10 +34,12 @@ function seed(raw: string): void {
 }
 
 beforeEach(() => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
   home.dir = mkdtempSync(join(tmpdir(), 'antigravity-entry-refresh-'))
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   rmSync(home.dir, { recursive: true, force: true })
 })
 
