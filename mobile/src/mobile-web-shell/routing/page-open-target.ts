@@ -60,7 +60,7 @@ export function usePageOpenTarget(args: {
     const restorable =
       located.href.startsWith(`${route.pathname}/`) &&
       located.href.length <= BRIDGE_MAX_ROUTE_PARAM_CHARS
-    setRestore(restorable && located.trail === null ? located.href : null)
+    setRestore(restorable ? located.href : null)
   }
   const requested = route.params?.[BRIDGE_OPEN_ROUTE_PARAM]
   const requestedOpenIntent = route.params?.[BRIDGE_OPEN_INTENT_ROUTE_PARAM]
@@ -76,8 +76,8 @@ export function usePageOpenTarget(args: {
       (sessionId !== null && openIntentOwner !== null && openIntentOwner !== sessionId))
   // A tap or notification names its own target, which beats the stack to rebuild.
   const trail = requested === undefined ? restoreTrail : null
-  // The stack already ends where the page last was.
-  const reopen = opensTargets && trail === null ? (restore ?? undefined) : undefined
+  // Sent beside the stack: a page that cannot rebuild it still reopens where it last was.
+  const reopen = opensTargets ? (restore ?? undefined) : undefined
   const open = goesNative ? undefined : (requested ?? reopen)
 
   const pageRoute = useMemo(() => {

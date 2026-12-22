@@ -96,8 +96,12 @@ function planTrailSplice(
 ): OpenSplice | null {
   const [only, ...others] = state.routes
   const trail = route?.trail
-  if (only === undefined || others.length > 0 || !route || !trail || openTargetOf(route) !== '') {
+  if (only === undefined || others.length > 0 || !route || !trail) {
     return null
+  }
+  // The shell sends the last place as `open` too, for when this stack cannot be rebuilt; the stack already ends there.
+  const { [BRIDGE_OPEN_ROUTE_PARAM]: _reopen, ...ownParams }: Record<string, unknown> = {
+    ...only.params
   }
   const routes: object[] = []
   const panes: (readonly [string, string])[] = []
@@ -110,15 +114,17 @@ function planTrailSplice(
     }
     // The document's own screen keeps the params its shell gave it.
     const key = own ? only.key : `${opened.name}-restored-${index}`
-    routes.push(
-      own ? { ...only, params: { ...opened.params, ...only.params } } : { ...opened, key }
-    )
+    routes.push(own ? { ...only, params: { ...opened.params, ...ownParams } } : { ...opened, key })
     const paneKey = new URL(href, 'orca-page://document').searchParams.get('paneKey')
     if (paneKey) {
       panes.push([key, paneKey])
     }
   }
-  return { target: null, state: { ...state, index: routes.length - 1, routes }, panes }
+  return {
+    target: openTargetOf(route) || null,
+    state: { ...state, index: routes.length - 1, routes },
+    panes
+  }
 }
 
 function decodedPathnameOf(href: string): string {

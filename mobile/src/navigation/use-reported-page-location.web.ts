@@ -9,8 +9,9 @@ import { STANDALONE_SESSION_PARAM } from './host-stack-navigation'
 import { useWorkspacePeerRouteSupport } from './use-workspace-peer-route-support.web'
 
 // Tell the shell which session this document shows, so it can treat a notification for it as already seen,
-// and the stack that led there, so a document that replaces this one can rebuild it. `trail` is null while it is unknown.
-export function useReportedPageLocation(trail: readonly string[] | null): void {
+// and the stack that led there, so a document that replaces this one can rebuild it. `trail` is null when it cannot be rebuilt.
+// Nothing is reported while `settling`: the shell would take the missing stack as one to forget.
+export function useReportedPageLocation(trail: readonly string[] | null, settling: boolean): void {
   const client = usePageBridgeClient()
   const supportsPeerRoutes = useWorkspacePeerRouteSupport()
   const segments = useSegments()
@@ -46,9 +47,20 @@ export function useReportedPageLocation(trail: readonly string[] | null): void {
     [trailKey]
   )
   useEffect(() => {
+    if (settling) {
+      return
+    }
     client.notifyPageLocation(
       !supportsPeerRoutes && firstParam(params.expectedPeerFingerprint) ? host : pinned,
       stableTrail
     )
-  }, [client, pinned, supportsPeerRoutes, params.expectedPeerFingerprint, host, stableTrail])
+  }, [
+    client,
+    pinned,
+    supportsPeerRoutes,
+    params.expectedPeerFingerprint,
+    host,
+    stableTrail,
+    settling
+  ])
 }

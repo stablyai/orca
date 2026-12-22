@@ -39,7 +39,10 @@ function HostStackContent({ animation }: { animation: HostStackAnimation }) {
   const { state } = Navigator.useContext()
   const panes = useTrailPanes()
   // The stack is not this document's own until the shell's target or the stack to rebuild is in.
-  useReportedPageLocation(opening ? null : trailOf(state.routes, (key) => panes.get(key) ?? null))
+  useReportedPageLocation(
+    trailOf(state.routes, (key) => panes.get(key) ?? null),
+    opening
+  )
   return opening ? null : <HostStackView animation={animation} />
 }
 

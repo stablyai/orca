@@ -128,12 +128,47 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
   {
     // A document replacing a lost one (renderer reclaim, relaunch) rebuilds the stack its shell held.
     id: 'session-stack-restore',
+    routes: ['/h/[hostId]/session/[worktreeId]', '/h/[hostId]/tasks'],
+    initialRoute: {
+      pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
+      // The shell also names the last place as `open`; the rebuilt stack must not open it a second time.
+      params: {
+        name: 'manta-1',
+        open: `/h/mock-host/session/${encodedSecondWorktree}?name=narwhal-2`
+      },
+      trail: [
+        `/h/mock-host/session/${encodedDefaultWorktree}?name=manta-1`,
+        '/h/mock-host/tasks',
+        `/h/mock-host/session/${encodedSecondWorktree}?name=narwhal-2`
+      ]
+    },
+    async run(ctx) {
+      const { page } = ctx
+      const shown = (name) => page.getByText(name, { exact: true }).locator('visible=true').first()
+      await shown('narwhal-2').waitFor()
+      await page
+        .getByRole('button', { name: 'Back to worktrees' })
+        .locator('visible=true')
+        .first()
+        .click()
+      await shown('narwhal-2').waitFor({ state: 'detached' })
+      // The screen in between, which `open` alone would skip.
+      await page.getByText('Fix mobile bundle boot').waitFor()
+    }
+  },
+  {
+    // A stack with an entry this document cannot open is dropped whole, and the last place still reopens.
+    id: 'session-stack-restore-fallback',
     routes: ['/h/[hostId]/session/[worktreeId]'],
     initialRoute: {
       pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
-      params: { name: 'manta-1' },
+      params: {
+        name: 'manta-1',
+        open: `/h/mock-host/session/${encodedSecondWorktree}?name=narwhal-2`
+      },
       trail: [
         `/h/mock-host/session/${encodedDefaultWorktree}?name=manta-1`,
+        '/h/other-host/tasks',
         `/h/mock-host/session/${encodedSecondWorktree}?name=narwhal-2`
       ]
     },

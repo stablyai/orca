@@ -23,6 +23,7 @@ const SPENT_ROUTE_PARAMS: readonly string[] = [
   'linkNotice',
   'itemOnly',
   'new',
+  'automation',
   // React Navigation's own nested-navigation params.
   'screen',
   'params',
