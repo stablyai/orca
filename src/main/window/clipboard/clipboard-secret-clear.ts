@@ -40,7 +40,7 @@ export function createSecretClipboardClearer<Timer>(
 export const clearSecretFromClipboard = createSecretClipboardClearer({
   readText: () => clipboard.readText(),
   // The same publisher wrote the secret: on Wayland only its helper owns the clipboard.
-  clear: () => publishClipboardText('', 'cleanup'),
+  clear: () => publishClipboardText('', 'ordinary'),
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (timer) => clearTimeout(timer)
 })

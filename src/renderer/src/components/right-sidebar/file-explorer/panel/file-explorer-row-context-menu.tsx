@@ -11,7 +11,6 @@ import {
   Files,
   FolderPlus,
   Globe,
-  Link,
   ListCollapse,
   Pencil,
   Search,
@@ -50,11 +49,8 @@ import {
   shouldShowRemoteDownloadAction,
   shouldShowViewFileAction
 } from './file-explorer-row-action-visibility'
-import {
-  copyFileToOsClipboard,
-  copyRemoteFileUrl,
-  downloadRemoteFile
-} from './file-explorer-row-file-transfer'
+import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
+import { FileExplorerRemoteUrlItem } from './FileExplorerRemoteUrlItem'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
 import { appStoreActions } from '@/store/actions'
 
@@ -197,10 +193,7 @@ export function FileExplorerRowContextMenu({
         ) : null}
       </ContextMenuItem>
       {activeWorktreeId && shouldShowCopyRemoteUrlAction(node, selectionSize) && (
-        <ContextMenuItem onSelect={() => void copyRemoteFileUrl(node, activeWorktreeId)}>
-          <Link />
-          {t('auto.components.editor.MonacoGutterContextMenu.7b57b1b468', 'Copy Remote URL')}
-        </ContextMenuItem>
+        <FileExplorerRemoteUrlItem node={node} worktreeId={activeWorktreeId} />
       )}
       {!node.isDirectory && (
         <ContextMenuItem disabled={writesBlocked} onSelect={() => onDuplicate(node)}>

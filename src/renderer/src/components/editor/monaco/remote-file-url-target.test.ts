@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { adoptEndpointRepo } from '../../../../../shared/project/catalog/endpoint-catalog-adoption'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { resolveRemoteFileUrlTarget } from './remote-file-url-target'
 
@@ -59,6 +60,26 @@ describe('resolveRemoteFileUrlTarget in a folder workspace', () => {
     expect(resolve()?.git.worktreeId).toBe('r::/ws/app')
     state.activeWorkspaceExecutionHostId = 'ssh:box'
     expect(resolve()?.git.connectionId).toBe('box')
+  })
+
+  it('requires proof of the selected runtime before using an unstamped child repo', () => {
+    const state = folderState('/ws', '/ws/app')
+    const file = { ...folderFile('/ws/app/a.ts', 'app/a.ts'), runtimeEnvironmentId: 'demo' }
+    const host = 'runtime:demo'
+    state.activeWorktreeId = file.worktreeId
+    state.activeWorkspaceExecutionHostId = host
+    state.folderWorkspaces[0].executionHostId = host
+    state.projectGroups[0].executionHostId = host
+    const resolve = () => resolveRemoteFileUrlTarget(state, file, file.relativePath, host)
+
+    // A local checkout with the same path cannot stand in for a missing runtime row.
+    expect(resolve()).toBeNull()
+    const target = { kind: 'environment', environmentId: 'demo' } as const
+    state.repos = [adoptEndpointRepo(target, state.repos[0])]
+    expect(resolve()).toMatchObject({
+      git: { target, worktreeId: 'r::/ws/app' },
+      relativePath: 'a.ts'
+    })
   })
 
   it.each([

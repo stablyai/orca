@@ -37,17 +37,10 @@ type ClipboardTextPublisherDeps = {
 // Workaround for https://github.com/electron/electron/issues/54645; removal checks are in the native README.
 export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   let pending = Promise.resolve()
-  let revision = 0
   let count = 0
   let queuedCodeUnits = 0
   let operationCount = 0
   let operationBytes = 0
-  // Git can take seconds. Observe the shared queue without reserving a slot or delaying other copies.
-  async function beginRemoteUrlCopy(): Promise<number | null> {
-    const request = ++revision
-    await pending
-    return request === revision ? request : null
-  }
   function enqueue<T>(operation: () => T | Promise<T>): Promise<T> {
     const next = pending.then(operation)
     pending = next.then(
@@ -65,7 +58,6 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     }
     operationCount += 1
     operationBytes += retainedBytes
-    revision += 1
     return enqueue(async () => {
       try {
         return await operation()
@@ -75,15 +67,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       }
     })
   }
-  function publishText(
-    text: unknown,
-    kind: ClipboardTextWriteKind | 'cleanup' = 'terminal',
-    remoteUrlRevision?: number
-  ): Promise<void> {
-    // Only delayed Explorer links opt in. Any newer copy in any window takes precedence.
-    if (remoteUrlRevision !== undefined && remoteUrlRevision !== revision) {
-      return Promise.resolve()
-    }
+  function publishText(text: unknown, kind: ClipboardTextWriteKind = 'terminal'): Promise<void> {
     if (typeof text !== 'string') {
       return Promise.reject(new Error('Clipboard text must be a string'))
     }
@@ -99,16 +83,12 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     }
     count += 1
     queuedCodeUnits += text.length
-    // Expiring a previous copy is not a new user request and must not discard the pending URL.
-    if (kind !== 'cleanup') {
-      revision += 1
-    }
     const wayland = deps.isWayland()
     return enqueue(async () => {
       try {
         const safeText = await deps.validate(text)
         if (!wayland) {
-          await deps.write(safeText, kind === 'cleanup' ? 'ordinary' : kind)
+          await deps.write(safeText, kind)
           return
         }
         const result = await deps.run({
@@ -128,7 +108,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       }
     })
   }
-  return { publish, publishText, beginRemoteUrlCopy }
+  return { publish, publishText }
 }
 
 let stagedPublisher: Promise<string> | undefined
@@ -165,16 +145,13 @@ function publisherPath(): string | Promise<string> {
   return stagedPublisher
 }
 
-export const {
-  publish: publishClipboardOperation,
-  publishText: publishClipboardText,
-  beginRemoteUrlCopy
-} = createClipboardPublisher({
-  isWayland: isCurrentLinuxWaylandSession,
-  helperPath: publisherPath,
-  run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
-  clearCache: () => clipboard.clear(),
-  write: (text, kind) =>
-    kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
-  validate: assertClipboardTextWriteWithinLimitWithYield
-})
+export const { publish: publishClipboardOperation, publishText: publishClipboardText } =
+  createClipboardPublisher({
+    isWayland: isCurrentLinuxWaylandSession,
+    helperPath: publisherPath,
+    run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
+    clearCache: () => clipboard.clear(),
+    write: (text, kind) =>
+      kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
+    validate: assertClipboardTextWriteWithinLimitWithYield
+  })

@@ -55,7 +55,6 @@ import { buildClipboardImageThumbnail } from './clipboard-image-thumbnail'
 import { readClipboardNativeImage } from './clipboard-native-image'
 import { clipboardImagePngBytes } from './clipboard-image-png-encode'
 import {
-  beginRemoteUrlCopy,
   ClipboardPublisherBusyError,
   publishClipboardOperation,
   publishClipboardText
@@ -129,7 +128,6 @@ export function registerClipboardHandlers(
     ipcMain.removeHandler('clipboard:readText')
     ipcMain.removeHandler('clipboard:readPasteContent')
     ipcMain.removeHandler('clipboard:readSelectionText')
-    ipcMain.removeHandler('clipboard:beginRemoteUrlCopy')
     ipcMain.removeHandler('clipboard:writeText')
     ipcMain.removeHandler('clipboard:writeTerminalText')
     ipcMain.removeHandler('clipboard:writeSecretText')
@@ -248,14 +246,10 @@ export function registerClipboardHandlers(
       })
     }
   )
-  ipc.handle('clipboard:beginRemoteUrlCopy', (event) => {
-    assertTrustedClipboardSender(event)
-    return beginRemoteUrlCopy()
-  })
-  ipc.handle('clipboard:writeText', async (event, text: string, remoteUrlRevision?: number) => {
+  ipc.handle('clipboard:writeText', async (event, text: string) => {
     assertTrustedClipboardTextSender(event)
     try {
-      await publishClipboardText(text, 'ordinary', remoteUrlRevision)
+      await publishClipboardText(text, 'ordinary')
     } catch (error) {
       // Native failures can name paths or platform state, so they stay here; the renderer
       // only renders a vetted reason (describeClipboardWriteFailure).
