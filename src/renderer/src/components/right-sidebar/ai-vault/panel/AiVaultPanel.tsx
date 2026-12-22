@@ -335,7 +335,12 @@ export default function AiVaultPanel({
             )
           : sessions.length > 0 && (
               <AiVaultSessionListBar
-                label={aiVaultSessionCountLabel(filteredSessions.length, sessions.length, t)}
+                label={aiVaultSessionCountLabel(
+                  filteredSessions.length,
+                  // With no agent selected nothing can list, so don't report the scan as hidden by filters.
+                  agents.length > 0 ? sessions.length : 0,
+                  t
+                )}
                 value={sort}
                 menu={aiVaultBrowseSortMenu(t)}
                 onChange={setSort}
