@@ -19,6 +19,8 @@ const MAX_WORKER_TRANSCRIPT_METADATA_CHARS = 512
 const MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES = 512 * 1024
 const TRUNCATION_MARKER = '\n… (truncated)'
 const WIRE_SIZE_CLIPPED_WARNING = 'Transcript response was clipped to the wire-size limit.'
+// V1 journal archives stored this exact warning as their only record of text clipping.
+export const TEXT_CLIPPED_WARNING = 'Oversized transcript text was clipped.'
 
 type TranscriptBoundState = {
   warnings: Set<string>
@@ -246,7 +248,7 @@ function clipText(value: string, state: TranscriptBoundState): string {
   if (redacted.length <= MAX_WORKER_TRANSCRIPT_BLOCK_CHARS) {
     return redacted
   }
-  markClipped(state, 'Oversized transcript text was clipped.')
+  markClipped(state, TEXT_CLIPPED_WARNING)
   return `${sliceAtCodeUnitLimit(redacted, MAX_WORKER_TRANSCRIPT_BLOCK_CHARS)}${TRUNCATION_MARKER}`
 }
 

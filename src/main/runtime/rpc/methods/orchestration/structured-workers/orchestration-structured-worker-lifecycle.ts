@@ -17,7 +17,7 @@ import {
   decodeWorkerOutputCursor,
   encodeWorkerOutputCursor
 } from '../../../../orchestration/workers/transcripts/worker-output-cursor'
-import { pageWorkerTranscriptMessages } from '../../../../orchestration/workers/transcripts/worker-transcript-payload'
+import * as transcript from '../../../../orchestration/workers/transcripts/worker-transcript-payload'
 import {
   projectStructuredItemToNativeChat,
   projectStructuredItemsToNativeChat
@@ -304,9 +304,11 @@ function pageMessages(input: {
   archived: boolean
   liveness: StructuredWorkerObservation['status']
 }): OrchestrationWorkerReadTranscriptResult {
-  const page = pageWorkerTranscriptMessages(input)
+  const { end, ...page } = transcript.pageWorkerTranscriptMessages(input)
   const clipping = [...input.clipping, ...page.clipping]
-  const end = page.end
+  if (input.alreadyBounded && input.warnings.includes(transcript.TEXT_CLIPPED_WARNING)) {
+    clipping.push('transcript_payload')
+  }
   // Stamp the prefix through end so later revisions below it invalidate the next cursor.
   const sourceIdentity = input.identityAt(end)
   const nextCursor = encodeWorkerOutputCursor(input.dispatchId, 'transcript', sourceIdentity, end)
@@ -318,7 +320,7 @@ function pageMessages(input: {
     transcript: {
       messages: page.messages,
       nextCursor,
-      limited: clipping.length > 0,
+      limited: input.clipping.length > 0 || page.limited,
       returnedMessageCount: page.messages.length
     },
     cursor: nextCursor,

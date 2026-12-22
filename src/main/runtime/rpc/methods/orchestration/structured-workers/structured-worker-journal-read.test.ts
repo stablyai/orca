@@ -7,6 +7,7 @@ import {
 } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { boundStructuredJournalTail } from '../../../../orchestration/workers/archives/structured-worker-journal-archive'
 import {
   decodeWorkerOutputCursor,
   encodeWorkerOutputCursor
@@ -312,6 +313,50 @@ describe('structured worker journal tailing and cursor continuation', () => {
       })
     ).rejects.toMatchObject({ code: 'source_changed' })
   })
+
+  it.each([
+    ['intact text', '… (truncated)', false, []],
+    ['redaction only', `dcap_${'A'.repeat(43)}`, false, []],
+    ['clipped text', 'x'.repeat(1_500), false, ['transcript_payload']],
+    [
+      'clipped text and missing history',
+      'x'.repeat(1_500),
+      true,
+      ['archive_message_limit', 'transcript_payload']
+    ]
+  ] as const)(
+    'preserves the saved message limit for a v1 journal with %s',
+    (_, text, hasOlder, reasons) => {
+      const saved = boundStructuredJournalTail([journalMessage(0, text)])
+      if (reasons.length > 0) {
+        expect(saved.warnings).toEqual(['Oversized transcript text was clipped.'])
+      }
+      const args = {
+        dispatchId: DISPATCH_ID,
+        workerState: 'settled',
+        resourceId: 'res-1',
+        createdAt: '2026-12-04T00:00:00Z',
+        releaseState: 'released',
+        archive: {
+          version: 1,
+          agent: 'antigravity',
+          processIncarnation: IDENTITY.processIncarnation,
+          ...saved,
+          limited: saved.limited || hasOlder
+        }
+      } satisfies Parameters<typeof readArchivedStructuredJournal>[0]
+      const tail = readArchivedStructuredJournal(args)
+      const idle = readArchivedStructuredJournal({ ...args, cursor: tail.cursor })
+      expect(tail.transcript.messages).toEqual(saved.messages)
+      expect(idle.transcript.messages).toEqual([])
+      expect(idle.cursor).toBe(tail.cursor)
+      for (const result of [tail, idle]) {
+        expect(result.transcript.limited).toBe(hasOlder)
+        expect(result.contentComplete).toBe(reasons.length === 0)
+        expect(result.clipping ?? []).toEqual(reasons)
+      }
+    }
+  )
 
   it('keeps a saved archive limit visible after the reader reaches its end', () => {
     const args = {
