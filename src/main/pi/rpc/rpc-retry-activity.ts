@@ -29,13 +29,14 @@ export function piRpcRetryActivity(frame: JsonlRpcRecord): ProviderTimelineEvent
 /** The failure Pi's auto_retry_end leaves on the turn; none once a retry succeeded. */
 export function piRpcRetryFailure(
   frame: JsonlRpcRecord,
-  previous?: AgentSessionFailureFact
+  previous?: AgentSessionFailureFact,
+  relativeFrom?: number | null
 ): AgentSessionFailureFact | undefined {
   if (frame.success === true) {
     return undefined
   }
   if (typeof frame.finalError === 'string' && frame.finalError) {
-    return piRpcFailureFact(frame.finalError, 'providerResponseFailed')
+    return piRpcFailureFact(frame.finalError, 'providerResponseFailed', false, relativeFrom)
   }
   return previous ?? piRpcFailureFact('Pi auto-retry failed', 'providerResponseFailed')
 }
