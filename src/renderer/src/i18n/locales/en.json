@@ -5277,7 +5277,11 @@
         "approvalsRemainingOfRequired_one": "{{count}} approval remaining of {{required}} required",
         "approvalsRemainingOfRequired_other": "{{count}} approvals remaining of {{required}} required",
         "approvalsRemaining_one": "{{count}} approval remaining",
-        "approvalsRemaining_other": "{{count}} approvals remaining"
+        "approvalsRemaining_other": "{{count}} approvals remaining",
+        "diffRefsMissing": "Diff unavailable because the merge request commit SHAs are missing.",
+        "filesChanged_one": "{{count}} file changed",
+        "filesChanged_other": "{{count}} files changed",
+        "openFilesOnGitLab": "Open files on GitLab"
       },
       "JiraIssueWorkspace": {
         "b0b92666c9": "Comment",

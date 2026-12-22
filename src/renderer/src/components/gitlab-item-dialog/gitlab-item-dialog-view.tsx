@@ -25,6 +25,8 @@ import type { GitLabPipelineActions } from './use-gitlab-pipeline-actions'
 import type { GitLabPrimaryActions } from './use-gitlab-primary-actions'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { cn } from '@/lib/class-names'
+import { useState } from 'react'
 
 type Props = {
   item: GitLabWorkItem | null
@@ -65,6 +67,7 @@ export function GitLabItemDialogView({
   const visibleTitle = details?.item.title || item?.title || ''
   const visibleLabels = normalizeGitLabLabels(details?.item.labels ?? item?.labels ?? [])
   const field = useCommentField(commentDraft)
+  const [activeTab, setActiveTab] = useState('description')
 
   return (
     <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
@@ -72,7 +75,11 @@ export function GitLabItemDialogView({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
+        className={cn(
+          'flex w-full flex-col gap-0 p-0',
+          // The Monaco diff needs the width the GitHub review panel gets.
+          activeTab === 'files' && isMR ? 'sm:max-w-6xl' : 'sm:max-w-2xl'
+        )}
       >
         <VisuallyHidden.Root>
           <SheetTitle>
@@ -146,7 +153,11 @@ export function GitLabItemDialogView({
               </div>
             </header>
 
-            <Tabs defaultValue="description" className="flex min-h-0 flex-1 flex-col">
+            <Tabs
+              value={isMR || activeTab !== 'files' ? activeTab : 'description'}
+              onValueChange={setActiveTab}
+              className="flex min-h-0 flex-1 flex-col"
+            >
               <TabsList className="mx-5 mt-3 self-start">
                 <TabsTrigger value="description">
                   {t('auto.components.GitLabItemDialog.908d8d2a73', 'Description')}
