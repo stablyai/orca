@@ -1,3 +1,4 @@
+import { runProcess } from '@orca/process-host'
 import { DBUS_DAEMON, openSessionBus, type DbusSessionConnection } from './dbus-session-connection'
 import { dbusString, dbusStringArray } from './dbus-wire-types'
 
@@ -7,11 +8,46 @@ export const SECRET_SERVICE = {
   interface: 'org.freedesktop.Secret.Service'
 }
 
+const DEFAULT_COLLECTION = '/org/freedesktop/secrets/aliases/default'
+const PROBE_TIMEOUT_MS = 1500
+type CollectionState = 'unlocked' | 'locked' | 'unavailable'
+
+// GLib can use a TCP session bus that our Unix socket client cannot open.
+async function probeWithGdbus(): Promise<CollectionState> {
+  const result = await runProcess({
+    program: 'gdbus',
+    args: [
+      'call',
+      '--session',
+      '--dest',
+      SECRET_SERVICE.destination,
+      '--object-path',
+      SECRET_SERVICE.path,
+      '--method',
+      `${SECRET_SERVICE.interface}.Unlock`,
+      `['${DEFAULT_COLLECTION}']`
+    ],
+    timeoutMs: PROBE_TIMEOUT_MS,
+    maxOutputBytes: 1024
+  }).catch(() => null)
+  if (result?.code !== 0 || result.timedOut || result.outputTruncated) {
+    return 'unavailable'
+  }
+  const reply = result.stdout.trim()
+  if (reply === `([objectpath '${DEFAULT_COLLECTION}'], objectpath '/')`) {
+    return 'unlocked'
+  }
+  return reply.startsWith("(@ao [], objectpath '/org/freedesktop/secrets/prompt/")
+    ? 'locked'
+    : 'unavailable'
+}
+
 // A passwordless collection can report Locked until opened. Never invoke the returned Prompt.
-export async function openDefaultCollectionWithoutPrompt(): Promise<
-  'unlocked' | 'locked' | 'unavailable'
-> {
-  const deadline = Date.now() + 1500
+export async function openDefaultCollectionWithoutPrompt(): Promise<CollectionState> {
+  if (/(?:^|;)(?:nonce-)?tcp:/.test(process.env.DBUS_SESSION_BUS_ADDRESS ?? '')) {
+    return probeWithGdbus()
+  }
+  const deadline = Date.now() + PROBE_TIMEOUT_MS
   const connection = await openSessionBus(deadline).catch(() => null)
   if (!connection) {
     return 'unavailable'
@@ -21,7 +57,7 @@ export async function openDefaultCollectionWithoutPrompt(): Promise<
       ...SECRET_SERVICE,
       member: 'Unlock',
       signature: 'ao',
-      body: [['/org/freedesktop/secrets/aliases/default']],
+      body: [[DEFAULT_COLLECTION]],
       timeoutMs: deadline - Date.now()
     })
     if (dbusString(prompt) !== '/') {
