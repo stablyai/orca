@@ -3,6 +3,7 @@ import {
   normalizeBackgroundTaskState
 } from '../../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { isWordlessProviderFrameBlock } from '../../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import type {
   NativeChatBlock,
   NativeChatSubagentState
@@ -10,7 +11,7 @@ import type {
 
 type WorkerTranscriptActivityBlock = Extract<
   NativeChatBlock,
-  { type: 'subagent-group' | 'subagent' | 'background-task' }
+  { type: 'text' | 'subagent-group' | 'subagent' | 'background-task' }
 >
 
 export type WorkerTranscriptActivityBlockBounders = {
@@ -26,6 +27,24 @@ export function boundWorkerTranscriptActivityBlock(
   block: WorkerTranscriptActivityBlock,
   bounders: WorkerTranscriptActivityBlockBounders
 ): NativeChatBlock {
+  if (block.type === 'text') {
+    const { providerFrame, ...textBlock } = block
+    if (providerFrame && isWordlessProviderFrameBlock(block)) {
+      // Keep a payload-free marker so wordless frames stay suppressed without leaking frame payloads.
+      const provider = bounders.clipMetadata(providerFrame.provider)
+      const kind = bounders.clipMetadata(providerFrame.kind)
+      return {
+        ...textBlock,
+        text: `${provider} · ${kind}`,
+        providerFrame: {
+          provider,
+          kind,
+          payload: { head: '', byteLength: 0, digest: '', truncated: false }
+        }
+      }
+    }
+    return { ...textBlock, text: bounders.clipText(block.text) }
+  }
   if (block.type === 'subagent-group') {
     const agents = block.agents.slice(0, MAX_WORKER_TRANSCRIPT_SUBAGENTS)
     if (agents.length < block.agents.length) {

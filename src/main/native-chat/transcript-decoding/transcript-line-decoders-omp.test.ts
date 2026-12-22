@@ -34,16 +34,22 @@ describe('decodeOmpTranscriptLine', () => {
     ])
   })
 
+  const piGoalLine = (id: string, details: unknown, content = 'raw', display = true): string =>
+    JSON.stringify({
+      type: 'custom_message',
+      id,
+      customType: 'pi-goal-event',
+      display,
+      content,
+      details
+    })
+
   it('decodes pi-goal-event v3 and pre-v3 custom messages into compact goal rows', () => {
     const rawPrompt =
       'Continue working toward the active thread goal.\n\n<untrusted_objective>\nRefactor SSH retry loop\n</untrusted_objective>'
-    const v3Line = JSON.stringify({
-      type: 'custom_message',
-      id: 'g1',
-      customType: 'pi-goal-event',
-      display: true,
-      content: rawPrompt,
-      details: {
+    const v3Line = piGoalLine(
+      'g1',
+      {
         kind: 'continuation',
         goal: {
           version: 1,
@@ -54,8 +60,9 @@ describe('decodeOmpTranscriptLine', () => {
           tokensUsed: 12_400,
           timeUsedSeconds: 185
         }
-      }
-    })
+      },
+      rawPrompt
+    )
     const decoded = decodeOmpTranscriptLine(v3Line, 'fallback')
     expect(decoded?.role).toBe('system')
     expect(decoded?.blocks).toHaveLength(1)
@@ -99,21 +106,13 @@ describe('decodeOmpTranscriptLine', () => {
   })
 
   it('bounds long pi-goal objectives without splitting surrogate pairs and handles numeric edge cases', () => {
-    const emojiObjective = '🚀'.repeat(1_500)
-    const line = JSON.stringify({
-      type: 'custom_message',
-      id: 'g-long',
-      customType: 'pi-goal-event',
-      display: true,
-      content: 'raw',
-      details: {
-        kind: 'budget_limited',
-        goal: {
-          objective: emojiObjective,
-          tokenBudget: 999_950,
-          tokensUsed: 999_950,
-          timeUsedSeconds: 45
-        }
+    const line = piGoalLine('g-long', {
+      kind: 'budget_limited',
+      goal: {
+        objective: '🚀'.repeat(1_500),
+        tokenBudget: 999_950,
+        tokensUsed: 999_950,
+        timeUsedSeconds: 45
       }
     })
     const block = decodeOmpTranscriptLine(line, 'fallback')?.blocks[0]
@@ -128,23 +127,13 @@ describe('decodeOmpTranscriptLine', () => {
     }
 
     // Sub-0.5 fractional tokenBudget rounds to 0 and falls back to elapsed seconds consistently.
-    const fractionalBudgetLine = JSON.stringify({
-      type: 'custom_message',
-      id: 'g-frac',
-      customType: 'pi-goal-event',
-      display: true,
-      content: 'raw',
-      details: {
+    const fractionalBlock = decodeOmpTranscriptLine(
+      piGoalLine('g-frac', {
         kind: 'active',
-        goal: {
-          objective: 'Check budget',
-          tokenBudget: 0.2,
-          tokensUsed: 3,
-          timeUsedSeconds: 45
-        }
-      }
-    })
-    const fractionalBlock = decodeOmpTranscriptLine(fractionalBudgetLine, 'fallback')?.blocks[0]
+        goal: { objective: 'Check budget', tokenBudget: 0.2, tokensUsed: 3, timeUsedSeconds: 45 }
+      }),
+      'fallback'
+    )?.blocks[0]
     expect(fractionalBlock).toMatchObject({
       type: 'text',
       presentation: PI_GOAL_EVENT_PRESENTATION,
@@ -152,75 +141,44 @@ describe('decodeOmpTranscriptLine', () => {
     })
     expect(
       fractionalBlock?.type === 'text' ? readPiGoalEventFrame(fractionalBlock.providerFrame) : null
-    ).toEqual({
-      kind: 'active',
-      objective: 'Check budget',
-      usage: { timeUsedSeconds: 45 }
-    })
+    ).toEqual({ kind: 'active', objective: 'Check budget', usage: { timeUsedSeconds: 45 } })
 
-    // Control-stripped leading spaces trim cleanly, trailing whitespace does not add an ellipsis,
-    // and a summary cut on a space right at the 96-unit boundary still keeps its ellipsis.
-    const boundaryLine = JSON.stringify({
-      type: 'custom_message',
-      id: 'g-boundary',
-      customType: 'pi-goal-event',
-      display: true,
-      content: 'raw',
-      details: {
+    // Control-stripped leading spaces trim cleanly, trailing whitespace adds no ellipsis, and a
+    // summary cut on a space right at the 96-unit boundary keeps its ellipsis.
+    const boundaryBlock = decodeOmpTranscriptLine(
+      piGoalLine('g-boundary', {
         kind: 'continuation',
-        goal: {
-          objective: `\u0007   ${'a'.repeat(96)} ${'b'.repeat(100)}${' '.repeat(2_100)}`
-        }
-      }
-    })
-    const boundaryBlock = decodeOmpTranscriptLine(boundaryLine, 'fallback')?.blocks[0]
+        goal: { objective: `\u0007   ${'a'.repeat(96)} ${'b'.repeat(100)}${' '.repeat(2_100)}` }
+      }),
+      'fallback'
+    )?.blocks[0]
     expect(boundaryBlock).toMatchObject({
       type: 'text',
       text: `Goal (continuing): ${'a'.repeat(95)}…`
     })
     expect(
       boundaryBlock?.type === 'text' ? readPiGoalEventFrame(boundaryBlock.providerFrame) : null
-    ).toEqual({
-      kind: 'continuation',
-      objective: `${'a'.repeat(96)} ${'b'.repeat(100)}`
-    })
+    ).toEqual({ kind: 'continuation', objective: `${'a'.repeat(96)} ${'b'.repeat(100)}` })
   })
 
   it('falls back to raw content on malformed pi-goal-event details and hides display: false rows', () => {
     const rawPrompt = 'Continue working toward the active thread goal.'
-    const malformedLine = JSON.stringify({
-      type: 'custom_message',
-      id: 'g3',
-      customType: 'pi-goal-event',
-      display: true,
-      content: rawPrompt,
-      details: { kind: 'unknown-kind' }
-    })
-    expect(decodeOmpTranscriptLine(malformedLine, 'fallback')?.blocks).toEqual([
-      { type: 'text', text: rawPrompt }
-    ])
-
-    const nonStringObjectiveLine = JSON.stringify({
-      type: 'custom_message',
-      id: 'g3b',
-      customType: 'pi-goal-event',
-      display: true,
-      content: rawPrompt,
-      details: { kind: 'continuation', goal: { objective: 42 } }
-    })
-    expect(decodeOmpTranscriptLine(nonStringObjectiveLine, 'fallback')?.blocks).toEqual([
-      { type: 'text', text: rawPrompt }
-    ])
-
-    const hiddenLine = JSON.stringify({
-      type: 'custom_message',
-      id: 'g4',
-      customType: 'pi-goal-event',
-      display: false,
-      content: rawPrompt,
-      details: { kind: 'paused', goal: null }
-    })
-    expect(decodeOmpTranscriptLine(hiddenLine, 'fallback')).toBeNull()
+    expect(
+      decodeOmpTranscriptLine(piGoalLine('g3', { kind: 'unknown-kind' }, rawPrompt), 'fallback')
+        ?.blocks
+    ).toEqual([{ type: 'text', text: rawPrompt }])
+    expect(
+      decodeOmpTranscriptLine(
+        piGoalLine('g3b', { kind: 'continuation', goal: { objective: 42 } }, rawPrompt),
+        'fallback'
+      )?.blocks
+    ).toEqual([{ type: 'text', text: rawPrompt }])
+    expect(
+      decodeOmpTranscriptLine(
+        piGoalLine('g4', { kind: 'paused', goal: null }, rawPrompt, false),
+        'fallback'
+      )
+    ).toBeNull()
   })
 
   it('keeps the first indent of saved OMP text and thinking blocks while dropping edge blank lines', () => {

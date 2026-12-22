@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isWordlessProviderFrameBlock } from '../../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import { boundWorkerTranscriptMessages } from './worker-transcript-payload'
 
 describe('worker transcript wire bounds', () => {
@@ -137,7 +138,20 @@ describe('worker transcript wire bounds', () => {
         timestamp: null,
         source: 'transcript',
         blocks: [
-          { type: 'text', text: `Use --dispatch-capability ${capability}` },
+          {
+            type: 'text',
+            text: `Use --dispatch-capability ${capability}`,
+            providerFrame: {
+              provider: 'pi',
+              kind: 'custom:pi-goal-event',
+              payload: {
+                head: JSON.stringify({ kind: 'continuation', objective: capability }),
+                byteLength: 80,
+                digest: 'test',
+                truncated: false
+              }
+            }
+          },
           {
             type: 'tool-call',
             name: 'exec_command',
@@ -146,13 +160,29 @@ describe('worker transcript wire bounds', () => {
               [capability]: 'secret key'
             }
           },
-          { type: 'tool-result', output: `echoed ${capability}` }
+          { type: 'tool-result', output: `echoed ${capability}` },
+          {
+            type: 'text',
+            text: 'orca · agent-session:reply-boundary',
+            providerFrame: {
+              provider: 'orca',
+              kind: 'agent-session:reply-boundary',
+              payload: {
+                head: capability,
+                byteLength: capability.length,
+                digest: 'test',
+                truncated: false
+              }
+            }
+          }
         ]
       }
     ])
 
     expect(JSON.stringify(result)).not.toContain(capability)
     expect(JSON.stringify(result.messages)).toContain('[dispatch capability redacted]')
+    expect(result.messages[0]?.blocks[0]).not.toHaveProperty('providerFrame')
+    expect(isWordlessProviderFrameBlock(result.messages[0]!.blocks[3]!)).toBe(true)
     expect(result.warnings).toContain(
       'Dispatch capability tokens were redacted from transcript output.'
     )
