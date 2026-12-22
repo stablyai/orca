@@ -38,6 +38,9 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
     command: WindowLayoutCommand,
     ptyIds: readonly string[]
   ): boolean {
+    if (command.type === 'restartPane' && this.paneStarter().pending(command.paneKey)) {
+      return false
+    }
     return stopReplacedTerminals(ptyIds, (ptyId) => {
       this.forgetRestoredPaneStart(ptyId)
       const verdict = this.getPtyLivenessVerdict(ptyId)

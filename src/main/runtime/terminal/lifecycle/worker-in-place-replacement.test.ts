@@ -1,4 +1,5 @@
 import {
+  holdOpening,
   observeTerminalLimit,
   NOW,
   restartCases,
@@ -811,12 +812,14 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
           return { ...cuts[0], movedTo: 'B' }
         }
       }
+      const opened = holdOpening(runtime, scenario, pane, exits)
       const outcome = observeTerminalLimit(adapter, mover, PANE_KEY, timing, () => {
         db.completeDispatch(dispatchId)
         if (scenario === 'reassigned') {
           seedReadyWorker(db)
         }
       })
+      await opened?.()
       await vi.advanceTimersByTimeAsync(91_000)
       pastDeadline.resolve()
       await vi.advanceTimersByTimeAsync(1_000)

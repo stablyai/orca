@@ -136,7 +136,7 @@ export class AutomaticPaneMover {
       if (!canMoveNow()) {
         return { moved: false, reason: 'superseded' }
       }
-      const result = await this.deps.restartAgentPaneInPlace(
+      const args: Parameters<AutomaticPaneMoveDeps['restartAgentPaneInPlace']> = [
         pane.pty.ptyId,
         {
           agent: pane.agent,
@@ -174,7 +174,15 @@ export class AutomaticPaneMover {
           return result.ok && result.value
         },
         canMoveNow
-      )
+      ]
+      let result = await this.deps.restartAgentPaneInPlace(...args)
+      // Join only the opening that won admission. No worker hold exists until the stop.
+      if (!result.ok && result.pendingStart && deadline !== undefined) {
+        const started = await result.pendingStart
+        if (started?.id === pane.pty.ptyId && canMoveNow()) {
+          result = await this.deps.restartAgentPaneInPlace(...args)
+        }
+      }
       if (!result.ok || result.keptOldAccount) {
         return { moved: false, reason: result.ok ? 'kept_old_account' : result.reason }
       }

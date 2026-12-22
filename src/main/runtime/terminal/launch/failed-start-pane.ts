@@ -115,7 +115,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           const record = this.getWorkspaceSessionForWorktree(command.workspace)
             ?.sleepingAgentSessionsByPaneKey?.[paneKey]
           return (
-            this.isPtyStopRequested(ptyId) ||
+            (this.isPtyStopRequested(ptyId) && !this.paneStarter().pending(paneKey)) ||
             (pty?.connected === true &&
               pty.connectionId === null &&
               !isRemoteRuntimePtyId(ptyId) &&

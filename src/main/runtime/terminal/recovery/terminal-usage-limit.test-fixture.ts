@@ -1,4 +1,5 @@
-import { vi } from 'vitest'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { expect, vi } from 'vitest'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -104,6 +105,9 @@ const coldCases = [
 export const restartCases = [
   ...coldCases,
   ['moved tab', 'continued'],
+  ['opening worker', 'continued'],
+  ['opening terminal', 'ordinary'],
+  ['opening past deadline', 'untouched'],
   ['query fails', 'ordinary'],
   ['query fails after capture', 'untouched'],
   ['stop', 'untouched'],
@@ -129,6 +133,34 @@ export const restartCases = [
   ['reused id', 'failed'],
   ['account changed during spawn', 'failed']
 ] as const
+
+export function holdOpening(
+  runtime: OrcaRuntimeService,
+  scenario: (typeof restartCases)[number][0],
+  pane: { paneKey: string; pty: RuntimePtyWorktreeRecord },
+  exits: string[]
+) {
+  if (!scenario.startsWith('opening ')) {
+    return
+  }
+  const opening = Promise.withResolvers<string>()
+  const { worktreeId, ptyId } = pane.pty
+  const started = runtime['startPaneWith'](
+    { worktreeId, ...parsePaneKey(pane.paneKey)! },
+    () => opening.promise,
+    (id) => id
+  )
+  return async () => {
+    await vi.advanceTimersByTimeAsync(scenario === 'opening past deadline' ? 91_000 : 0)
+    opening.resolve(ptyId)
+    expect(exits).toEqual([])
+    const dispatch = runtime.paneRestartDispatchId(pane.paneKey)
+    if (dispatch) {
+      expect(runtime['terminalWorkerRestartResume'].isHeld(dispatch)).toBe(false)
+    }
+    await started
+  }
+}
 
 export function restartMover(
   runtime: OrcaRuntimeService,

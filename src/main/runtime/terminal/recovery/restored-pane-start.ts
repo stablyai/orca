@@ -169,7 +169,8 @@ export class PaneStarter {
   startWith<T>(
     pane: RestoredPane,
     run: () => Promise<T>,
-    ptyIdOf: (result: T) => string | null | undefined
+    ptyIdOf: (result: T) => string | null | undefined,
+    replacesPtyId?: string
   ): Promise<T> | null {
     const key = makePaneKey(pane.tabId, pane.leafId)
     if (this.inFlight.has(key)) {
@@ -180,7 +181,7 @@ export class PaneStarter {
     const result = run()
     // A start that left no terminal on a pane main still holds (it failed) is spent as it ends; a refused tab leaves none.
     const ranWithout = (): void => {
-      if (this.ports.boundPtyId(pane) !== null) {
+      if (!replacesPtyId && this.ports.boundPtyId(pane) !== null) {
         remember(this.windowStarts, key, NO_TERMINAL)
       }
     }
@@ -189,6 +190,14 @@ export class PaneStarter {
         (created) => {
           const id = ptyIdOf(created)
           if (!id) {
+            // A refused restart leaves the original terminal for callers that joined it.
+            if (
+              replacesPtyId &&
+              this.ports.boundPtyId(pane) === replacesPtyId &&
+              this.isOwnLive(pane, replacesPtyId)
+            ) {
+              return { id: replacesPtyId }
+            }
             ranWithout()
             return null
           }
@@ -211,7 +220,11 @@ export class PaneStarter {
       })
     this.inFlight.set(key, start)
     start.catch(() => {})
-    return result
+    return replacesPtyId ? start.then(() => result) : result
+  }
+
+  pending(paneKey: string): Promise<StartedPty | null> | undefined {
+    return this.inFlight.get(paneKey)
   }
 
   /** Settles once the pane's in-flight start does; at once when none runs. */

@@ -19,7 +19,10 @@ import {
   storeFolderWorkspace
 } from '../../construction/test-context/runtime-store-partial-fixture'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
-import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
+import {
+  committingSpawn,
+  registerBoundPty
+} from '../../terminal/layout/bind-first-pane.test-fixture'
 
 const WORKSPACE = 'folder:ws'
 const TAB = 'tab-1'
@@ -404,3 +407,85 @@ it('refuses busy after 5 s when the buffer snapshot stalls without stopping or c
     vi.useRealTimers()
   }
 })
+
+const pane = { worktreeId: WORKSPACE, tabId: TAB, leafId: LEAF }
+
+it('leaves the original terminal running if its pane is still starting', async () => {
+  const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const opening = Promise.withResolvers<string>()
+  const started = runtime['startPaneWith'](
+    pane,
+    () => opening.promise,
+    (id) => id
+  )
+  try {
+    expect(await runtime.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
+      ok: false,
+      reason: 'busy'
+    })
+    expect(stopped).toEqual([])
+  } finally {
+    opening.resolve(RUNNING)
+    await started
+  }
+})
+
+it.each([true, false])(
+  'shares one replacement with concurrent opens (spawn succeeds: %s)',
+  async (succeeds) => {
+    const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+    const spawns: (string | undefined)[] = []
+    const opens: ReturnType<typeof runtime.ensureRestoredPaneStarted>[] = []
+    const views: ReturnType<typeof runtime.settledPaneForAttach>[] = []
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => 'claude',
+      stopAndWait: async (id) => {
+        runtime.markPtyStopRequested(id)
+        await runtime.onPtyExit(id, 0, undefined, {
+          providerExitObserved: true,
+          hostExitConfirmed: true
+        })
+        opens.push(
+          runtime.ensureRestoredPaneStarted(pane, { byLayoutCommand: true }),
+          runtime.ensureRestoredPaneStarted(pane)
+        )
+        for (const open of opens) {
+          void open.catch(() => {})
+        }
+        views.push(runtime.settledPaneForAttach(pane), runtime.settledPaneForAttach(pane))
+        return true
+      },
+      spawn: committingSpawn(runtime, async (args) => {
+        spawns.push(args.sessionId)
+        if (!succeeds || args.sessionId === RUNNING) {
+          throw new Error('spawn failed')
+        }
+        return { id: 'replacement' }
+      })
+    })
+    const result = await runtime.restartAgentPaneInPlace(RUNNING, {
+      agent: 'claude',
+      providerSession
+    })
+    const attached = await Promise.all(views)
+    const joined = await Promise.all(opens)
+    expect(spawns).toHaveLength(1)
+    expect(spawns[0]).not.toBe(RUNNING)
+    if (succeeds) {
+      expect(result).toMatchObject({ ok: true, ptyId: 'replacement' })
+      expect(joined.map((pty) => pty?.id)).toEqual(['replacement', 'replacement'])
+      expect(attached.map((view) => view.ptyId)).toEqual(['replacement', 'replacement'])
+      expect(await runtime.ensureRestoredPaneStarted(pane)).toEqual({ id: 'replacement' })
+      expect(spawns).toHaveLength(1)
+    } else {
+      expect(result).toEqual({ ok: false, reason: 'create_failed' })
+      expect(joined).toEqual([null, null])
+      expect(attached).toMatchObject([
+        { consumed: false, resumable: true },
+        { consumed: false, resumable: true }
+      ])
+    }
+  }
+)
