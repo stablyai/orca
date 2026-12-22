@@ -25,7 +25,8 @@ export function decodeOmpTranscriptLine(
   line: string,
   fallbackId: string
 ): NativeChatMessage | null {
-  return decodeOmpRecord(parseJsonObject(line), fallbackId)
+  // Worker transcript reads keep raw pi-goal prompt text rather than chat-only compact summaries.
+  return decodeOmpRecord(parseJsonObject(line), fallbackId, { compactPiGoal: false })
 }
 
 /** Chat reads end the reply where a todo_reminder sends OMP back to work, so the answer stays visible. */
@@ -44,7 +45,8 @@ export function decodeOmpChatTranscriptLine(
 
 function decodeOmpRecord(
   record: Record<string, unknown> | null,
-  fallbackId: string
+  fallbackId: string,
+  customOptions?: { compactPiGoal?: boolean }
 ): NativeChatMessage | null {
   if (
     !record ||
@@ -67,7 +69,7 @@ function decodeOmpRecord(
   }
 
   if (record.type === 'custom_message') {
-    const customBlocks = displayedCustomMessageBlocks(record)
+    const customBlocks = displayedCustomMessageBlocks(record, customOptions)
     return customBlocks.length === 0
       ? null
       : { id, role: 'system', blocks: customBlocks, timestamp, source: 'transcript' }
@@ -124,7 +126,7 @@ function decodeOmpRecord(
 
   // Pre-v3 custom/hookMessage rows share the display gate and custom decoders with custom_message.
   if (role === 'custom' || role === 'hookMessage') {
-    const customBlocks = displayedCustomMessageBlocks(message)
+    const customBlocks = displayedCustomMessageBlocks(message, customOptions)
     return customBlocks.length === 0
       ? null
       : { id, role: 'system', blocks: customBlocks, timestamp, source: 'transcript' }
@@ -233,12 +235,13 @@ function ompFileMentionPaths(files: unknown): string[] {
 }
 
 /** An extension's custom message, shared by OMP and Pi; undisplayed ones are hidden extension state. */
-export function displayedCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
-  return record.display === true ? ompCustomMessageBlocks(record) : []
-}
-
-function ompCustomMessageBlocks(record: Record<string, unknown>): NativeChatBlock[] {
-  return decodeKnownCustomMessageBlocks(record) ?? ompContentBlocks(record.content)
+export function displayedCustomMessageBlocks(
+  record: Record<string, unknown>,
+  options?: { compactPiGoal?: boolean }
+): NativeChatBlock[] {
+  return record.display === true
+    ? (decodeKnownCustomMessageBlocks(record, options) ?? ompContentBlocks(record.content))
+    : []
 }
 
 function ompContentBlocks(content: unknown): NativeChatBlock[] {

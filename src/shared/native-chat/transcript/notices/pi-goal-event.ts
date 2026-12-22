@@ -45,11 +45,11 @@ const MAX_PI_GOAL_OBJECTIVE_CODE_UNITS = 2_000
 const MAX_LEADING_WS_SCAN = 4_096
 const PI_GOAL_OBJECTIVE_SUMMARY_CODE_UNITS = 96
 
-// Strip non-whitespace C0/C1/DEL and bidi override/isolate controls while preserving newlines/tabs.
+// Replace non-whitespace C0/C1/DEL and bidi controls with spaces to preserve word boundaries and newlines/tabs.
 /* eslint-disable no-control-regex */
 const UNSAFE_CONTROL_CHARS =
-  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g
-const ALL_CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]+/g
+const ALL_CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]+/g
 /* eslint-enable no-control-regex */
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -79,7 +79,7 @@ function normalizeObjective(value: unknown): string | undefined {
   }
   const windowLimit = MAX_PI_GOAL_OBJECTIVE_CODE_UNITS + 64
   const slice = sliceAtCodeUnitLimit(value.slice(start, start + windowLimit + 1), windowLimit)
-  const cleaned = slice.replace(UNSAFE_CONTROL_CHARS, '').trim()
+  const cleaned = slice.replace(UNSAFE_CONTROL_CHARS, ' ').trim()
   if (!cleaned) {
     return undefined
   }
@@ -139,13 +139,13 @@ export function piGoalEventObjectiveSummary(
   max = PI_GOAL_OBJECTIVE_SUMMARY_CODE_UNITS
 ): string {
   const bounded = sliceAtCodeUnitLimit(objective, MAX_PI_GOAL_OBJECTIVE_CODE_UNITS)
-  const sanitized = bounded.replace(UNSAFE_CONTROL_CHARS, '')
+  const sanitized = bounded.replace(UNSAFE_CONTROL_CHARS, ' ')
   const collapsed = collapsedPrefix(sanitized, max)
   const truncated =
     collapsed.length > max ||
     (bounded.length < objective.length &&
       objective.slice(bounded.length, bounded.length + MAX_LEADING_WS_SCAN).search(/\S/) !== -1)
-  const line = collapsed.replace(ALL_CONTROL_CHARS, '').trim()
+  const line = collapsed.replace(ALL_CONTROL_CHARS, ' ').trim()
   if (!truncated) {
     return line
   }

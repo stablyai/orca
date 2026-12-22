@@ -17,9 +17,13 @@ import {
 
 /** Decode known OMP/Pi extension customType rows; returns undefined to fall back to raw content. */
 export function decodeKnownCustomMessageBlocks(
-  record: Record<string, unknown>
+  record: Record<string, unknown>,
+  options?: { compactPiGoal?: boolean }
 ): NativeChatBlock[] | undefined {
   if (record.customType === PI_GOAL_CUSTOM_TYPE) {
+    if (options?.compactPiGoal === false) {
+      return undefined
+    }
     // pi-goal's content is the LLM-facing continuation prompt; show a compact row from details.
     const event = parsePiGoalEventDetails(record.details)
     if (!event) {
