@@ -1,4 +1,4 @@
-import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
@@ -7,10 +7,7 @@ import type { AppState } from '@/store/types'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   resolveGitBlameTarget,
@@ -31,17 +28,15 @@ export function resolveRemoteFileUrlTarget(
   const scope = parseWorkspaceKey(file.worktreeId)
   if (scope?.type === 'folder') {
     if (host) {
-      const selected = resolveQualifiedIndexedFolderWorkspace(state, scope.folderWorkspaceId, host)
-      if (selected.kind !== 'selected') {
+      const selected = selectFolderWorkspaceOnHost(state, scope.folderWorkspaceId, host)
+      if (!selected) {
         return null
       }
       // Folder and repo paths can both repeat across hosts. Scope both before matching paths.
       return resolveGitBlameTarget(
         {
           ...state,
-          folderWorkspaces: selectFolderWorkspaces(state).filter(
-            (row) => row === selected.value.workspace
-          ),
+          folderWorkspaces: [selected],
           repos: state.repos.filter((repo) => getRepoExecutionHostId(repo) === host)
         },
         file

@@ -1,4 +1,4 @@
-import { ipcMain, shell, type WebContents } from 'electron'
+import { ipcMain, type WebContents } from 'electron'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import {
@@ -17,7 +17,6 @@ import {
 import { resolveSenderWindow, sendToMainWindow } from '../window/app-window-routing'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
-import { clipboardCopyOrder } from '../window/clipboard/clipboard-copy-order'
 import type { WindowListUIStore } from '../window/window-list/window-list-metadata'
 import { scheduleRebuildAppMenu } from '../menu/app-menu-rebuild-scheduler'
 import type { Store } from '../persistence/loading-store/store'
@@ -205,7 +204,7 @@ export function registerUIHandlers(
   })
 
   ipcMain.removeHandler('ui:performNativeSelectionAction')
-  ipcMain.handle('ui:performNativeSelectionAction', (event, action: unknown, mode?: unknown) => {
+  ipcMain.handle('ui:performNativeSelectionAction', (event, action: unknown): boolean => {
     try {
       if (
         (action !== 'copy' && action !== 'select-all') ||
@@ -219,16 +218,10 @@ export function registerUIHandlers(
         return false
       }
       if (action === 'copy') {
-        const result = clipboardCopyOrder.copyNative(
-          window.webContents,
-          mode === 'native-only' ? undefined : event.sender
-        )
-        if (result === false && mode === 'native-only') {
-          shell.beep()
-        }
-        return result
+        window.webContents.copy()
+      } else {
+        window.webContents.selectAll()
       }
-      window.webContents.selectAll()
       return true
     } catch {
       return false

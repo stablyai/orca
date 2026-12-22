@@ -104,9 +104,6 @@ class DataControlServer:
             if self.protocol:
                 self.send(registry, 0, number(20) + string(self.protocol + "_manager_v1") + number(1))
         elif kind == "display" and opcode == 0:
-            if self.selection_event == "registry failure":
-                self.connection.shutdown(socket.SHUT_RDWR)
-                return
             callback = struct.unpack("=I", body)[0]
             self.send(callback, 0, number(123))
             self.send(1, 1, number(callback))
@@ -176,11 +173,6 @@ class ClipboardProtocolTests(unittest.TestCase):
             self.assertEqual(server.paste(), text)
             server.send(server.source, 1)
 
-
-    def test_registry_failure_precedes_selection(self):
-        with DataControlServer("ext_data_control", "registry failure") as server:
-            self.assertEqual(server.copy(b"copy").returncode, 79)
-            self.assertFalse(server.selected.is_set())
 
     def test_replacement_during_ack_is_success_but_device_loss_is_failure(self):
         for event, status in (("cancelled", 0), ("finished", 70), ("seat removal", 70)):

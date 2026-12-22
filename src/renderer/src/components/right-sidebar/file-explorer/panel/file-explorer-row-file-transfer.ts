@@ -1,7 +1,7 @@
-import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { resolveRemoteFileUrlTarget } from '@/components/editor/monaco/remote-file-url-target'
+import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRuntimeGitRemoteFileUrl } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { useAppStore } from '@/store/index'
@@ -74,13 +74,27 @@ export async function copyFileToOsClipboard(
   }
 }
 
-let latestRemoteUrlCopy = 0
+let pendingRemoteUrlCopy: AbortController | undefined
 
 export async function copyRemoteFileUrl(node: TreeNode, worktreeId: string): Promise<void> {
   if (!shouldShowCopyRemoteUrlAction(node, 1)) {
     return
   }
-  const request = ++latestRemoteUrlCopy
+  pendingRemoteUrlCopy?.abort()
+  const request = new AbortController()
+  pendingRemoteUrlCopy = request
+  const { signal } = request
+  // Native Copy/Cut can bypass the app's clipboard queue. Only listen during this lookup.
+  for (const event of ['copy', 'cut', 'blur']) {
+    window.addEventListener(event, () => request.abort(), { signal, capture: event !== 'blur' })
+  }
+  const failed = () =>
+    toast.error(
+      translate(
+        'auto.components.editor.richMarkdownLinkClipboard.copyLinkFailed',
+        'Failed to copy link'
+      )
+    )
   try {
     const guard = captureFileExplorerOperationGuard(worktreeId, node.operationOwner)
     const file = {
@@ -90,6 +104,7 @@ export async function copyRemoteFileUrl(node: TreeNode, worktreeId: string): Pro
       runtimeEnvironmentId: runtimeTargetEnvironmentId(guard.route.target)
     }
     const resolveTarget = () => {
+      guard.assertCurrent()
       const state = useAppStore.getState()
       return state.activeWorktreeId === worktreeId
         ? resolveRemoteFileUrlTarget(
@@ -100,67 +115,62 @@ export async function copyRemoteFileUrl(node: TreeNode, worktreeId: string): Pro
           )
         : null
     }
-    const resolved = resolveTarget()
-    if (!resolved || (resolved.git.target.kind === 'local' && resolved.git.connectionId)) {
+    const target = resolveTarget()
+    if (
+      !target ||
+      (target.git.target.kind === 'local' && target.git.connectionId) ||
+      runtimeTargetEnvironmentId(target.git.target) !== file.runtimeEnvironmentId
+    ) {
+      failed()
       return
     }
-
+    // A folder can keep the same host while a different child repo takes over the path.
     const isCurrent = () => {
-      if (request !== latestRemoteUrlCopy) {
-        return false
-      }
-      try {
-        guard.assertCurrent()
-        // A folder can keep the same host while a different child repo takes over the path.
-        const current = resolveTarget()
-        if (
-          !current ||
-          current.git.worktreeId !== resolved.git.worktreeId ||
-          current.git.worktreePath !== resolved.git.worktreePath ||
-          current.git.connectionId !== resolved.git.connectionId ||
-          current.relativePath !== resolved.relativePath
-        ) {
-          return false
-        }
-        return true
-      } catch {
-        return false
-      }
+      const current = !signal.aborted && resolveTarget()
+      return (
+        current &&
+        runtimeTargetEnvironmentId(current.git.target) === file.runtimeEnvironmentId &&
+        current.git.worktreeId === target.git.worktreeId &&
+        current.git.worktreePath === target.git.worktreePath &&
+        current.git.connectionId === target.git.connectionId &&
+        current.relativePath === target.relativePath
+      )
     }
     try {
-      const ticket = await window.api.ui.beginClipboardCopy?.()
-      if (ticket === undefined || !isCurrent()) {
+      const revision = await window.api.ui.beginRemoteUrlCopy?.()
+      if (revision == null || !isCurrent()) {
         return
       }
       // The editor RPC requires a line. All supported hosts put it in the fragment.
-      const url = await getRuntimeGitRemoteFileUrl(resolved.git, {
-        relativePath: resolved.relativePath,
+      const url = await getRuntimeGitRemoteFileUrl(target.git, {
+        relativePath: target.relativePath,
         line: 1
       })
       if (!isCurrent()) {
         return
       }
       if (!url) {
-        throw new Error('Missing remote URL')
+        failed()
+        return
       }
       const link = new URL(url)
       if (link.protocol !== 'https:' || link.username || link.password) {
-        throw new Error('Invalid remote URL')
-      }
-      link.hash = ''
-      await window.api.ui.writeClipboardText(link.href, isCurrent, ticket)
-    } catch {
-      if (!isCurrent()) {
+        failed()
         return
       }
-      toast.error(
-        translate(
-          'auto.components.editor.richMarkdownLinkClipboard.copyLinkFailed',
-          'Failed to copy link'
-        )
-      )
+      link.hash = ''
+      await window.api.ui.writeClipboardText(link.href, revision)
+    } catch {
+      if (isCurrent()) {
+        failed()
+      }
     }
   } catch {
-    // The Explorer owner changed before the request could start.
+    // The Explorer owner changed before the copy could finish.
+  } finally {
+    request.abort()
+    if (pendingRemoteUrlCopy === request) {
+      pendingRemoteUrlCopy = undefined
+    }
   }
 }

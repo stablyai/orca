@@ -136,35 +136,10 @@ export const uiClipboardAndWindowControlsApi = {
   },
   readClipboardImageThumbnail: (): Promise<ClipboardImageThumbnail | null> =>
     ipcRenderer.invoke('clipboard:readImageThumbnail'),
-  beginClipboardCopy: (): Promise<number> => ipcRenderer.invoke('clipboard:beginCopy'),
-  async writeClipboardText(
-    text: string,
-    isCurrent?: () => boolean,
-    ticket?: number
-  ): Promise<void> {
-    if (!isCurrent) {
-      return ipcRenderer.invoke('clipboard:writeText', text)
-    }
-    const id = crypto.randomUUID()
-    const unsubscribe = subscribeToIpc('clipboard:confirmWrite', (event, requestId) => {
-      if (requestId !== id) {
-        return
-      }
-      const port = event.ports[0]
-      try {
-        port.postMessage(isCurrent() === true)
-      } catch {
-        port.postMessage(false)
-      } finally {
-        port.close()
-      }
-    })
-    try {
-      await ipcRenderer.invoke('clipboard:writeText', text, id, ticket)
-    } finally {
-      unsubscribe()
-    }
-  },
+  beginRemoteUrlCopy: (): Promise<number | null> =>
+    ipcRenderer.invoke('clipboard:beginRemoteUrlCopy'),
+  writeClipboardText: (text: string, remoteUrlRevision?: number): Promise<void> =>
+    ipcRenderer.invoke('clipboard:writeText', text, remoteUrlRevision),
   /** For a secret: cleared from the clipboard after a minute if it's still there. */
   writeSecretClipboardText: (text: string): Promise<{ clearsLater: boolean }> =>
     ipcRenderer.invoke('clipboard:writeSecretText', text),
@@ -179,11 +154,9 @@ export const uiClipboardAndWindowControlsApi = {
       mode: options?.mode === 'paste-and-match-style' ? 'paste-and-match-style' : 'paste'
     })
   },
-  async performNativeSelectionAction(action, mode) {
+  performNativeSelectionAction: async (action: 'copy' | 'select-all'): Promise<boolean> => {
     try {
-      const channel = 'ui:performNativeSelectionAction'
-      const result: unknown = await ipcRenderer.invoke(channel, action, mode)
-      return typeof result === 'number' ? result : result === true
+      return (await ipcRenderer.invoke('ui:performNativeSelectionAction', action)) === true
     } catch {
       return false
     }

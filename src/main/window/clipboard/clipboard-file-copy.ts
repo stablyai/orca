@@ -8,7 +8,6 @@ export type ClipboardFileResult = { ok: boolean; reason?: string }
 
 // Inject OS clipboard/process boundaries for platform tests.
 export type ClipboardFileDeps = {
-  onUncertainWrite?: () => void
   platform: NodeJS.Platform
   // Linux XDG_CURRENT_DESKTOP selects KDE URI lists versus GNOME copied-files payloads.
   desktop?: string
@@ -56,20 +55,16 @@ export async function writeFileToClipboard(
 
   if (deps.platform === 'win32') {
     // Set-Clipboard publishes CF_HDROP, unlike Electron's custom formats; pass the literal path via environment to avoid script parsing.
-    const copied = await runClipboardHelper(
-      deps.runProcess,
-      {
-        program: windowsPowerShellPath(),
-        args: [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `Set-Clipboard -LiteralPath $env:${WINDOWS_CLIPBOARD_FILE_ENV}`
-        ],
-        env: { ...process.env, [WINDOWS_CLIPBOARD_FILE_ENV]: clipboardPath }
-      },
-      deps.onUncertainWrite
-    )
+    const copied = await runClipboardHelper(deps.runProcess, {
+      program: windowsPowerShellPath(),
+      args: [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `Set-Clipboard -LiteralPath $env:${WINDOWS_CLIPBOARD_FILE_ENV}`
+      ],
+      env: { ...process.env, [WINDOWS_CLIPBOARD_FILE_ENV]: clipboardPath }
+    })
     return copied ? { ok: true } : { ok: false, reason: 'clipboard-command-failed' }
   }
 
@@ -92,8 +87,7 @@ export async function writeFileToClipboard(
 // True only on a clean exit; a helper that cannot start, fails or times out is false.
 async function runClipboardHelper(
   runProcess: ClipboardFileDeps['runProcess'],
-  spec: ProcessSpec,
-  onUncertainWrite?: () => void
+  spec: ProcessSpec
 ): Promise<boolean> {
   try {
     const result = await runProcess({
@@ -101,10 +95,6 @@ async function runClipboardHelper(
       // wl-copy/xclip fork selection owners; inherited output pipes would keep the request open until owner exit.
       stdio: ['pipe', 'ignore', 'ignore']
     })
-    // Set-Clipboard may have published before PowerShell timed out.
-    if (result.timedOut) {
-      onUncertainWrite?.()
-    }
     return result.code === 0 && !result.timedOut
   } catch {
     return false

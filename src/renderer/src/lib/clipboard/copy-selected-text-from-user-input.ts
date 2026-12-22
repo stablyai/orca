@@ -68,11 +68,6 @@ export async function copySelectedTextFromUserInput({
     beforeNativeCopy?.()
     const binding = bindNextNativeCopyText(text)
     const dispatched = await window.api.ui.performNativeSelectionAction('copy').catch(() => false)
-    if (typeof dispatched === 'number') {
-      binding.clear()
-      // Main reserved this position before any later window could copy.
-      return window.api.ui.writeClipboardText(text, () => true, dispatched)
-    }
     if (dispatched) {
       binding.armExpiry()
       return

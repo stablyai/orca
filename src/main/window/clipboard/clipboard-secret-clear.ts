@@ -1,14 +1,12 @@
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { clipboard } from 'electron'
-import { clearClipboardIfMatches } from './clipboard-text-publisher'
+import { publishClipboardText } from './clipboard-text-publisher'
 
 // A copied secret (a webhook key) leaves the clipboard after a minute, unless something else replaced it.
 export const SECRET_CLIPBOARD_CLEAR_MS = 60_000
-const MAX_CLEAR_RETRIES = 2
 
 type SecretClipboardDeps<Timer> = {
   readText: () => Promise<string>
-  clearIfMatches: typeof clearClipboardIfMatches
+  clear: () => Promise<void>
   setTimer: (run: () => void, ms: number) => Timer
   clearTimer: (timer: Timer) => void
 }
@@ -23,31 +21,18 @@ export function createSecretClipboardClearer<Timer>(
       deps.clearTimer(pending)
     }
     const scheduled = ++generation
-    let retries = 0
-    function retry() {
-      if (scheduled !== generation) {
-        return
-      }
-      if (retries++ < MAX_CLEAR_RETRIES) {
-        pending = deps.setTimer(attempt, 1000)
-      } else {
-        console.error('[clipboard] secret clear failed')
-      }
-    }
-    function attempt() {
-      if (scheduled !== generation) {
-        return
-      }
+    pending = deps.setTimer(() => {
       pending = null
       void deps
-        .clearIfMatches(async () => {
-          // A stalled external owner must not keep later copies behind this read.
-          const current = await withTimeout(deps.readText(), 2000, null)
-          return current === null ? null : current === text && scheduled === generation
-        }, retry)
-        .catch(retry)
-    }
-    pending = deps.setTimer(attempt, SECRET_CLIPBOARD_CLEAR_MS)
+        .readText()
+        // A newer secret supersedes a read already in flight.
+        .then((current) =>
+          current === text && scheduled === generation ? deps.clear() : undefined
+        )
+        .catch((error: unknown) => {
+          console.error('[clipboard] secret clear failed', error)
+        })
+    }, SECRET_CLIPBOARD_CLEAR_MS)
   }
 }
 
@@ -55,7 +40,7 @@ export function createSecretClipboardClearer<Timer>(
 export const clearSecretFromClipboard = createSecretClipboardClearer({
   readText: () => clipboard.readText(),
   // The same publisher wrote the secret: on Wayland only its helper owns the clipboard.
-  clearIfMatches: clearClipboardIfMatches,
+  clear: () => publishClipboardText('', 'cleanup'),
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (timer) => clearTimeout(timer)
 })

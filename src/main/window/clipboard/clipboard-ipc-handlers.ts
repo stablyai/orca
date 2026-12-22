@@ -1,4 +1,3 @@
-import { beginClipboardCopy, publishRendererClipboardText } from './clipboard-write-confirmation'
 import {
   clipboardFormatSnapshot,
   writeClipboardBuffer,
@@ -56,6 +55,7 @@ import { buildClipboardImageThumbnail } from './clipboard-image-thumbnail'
 import { readClipboardNativeImage } from './clipboard-native-image'
 import { clipboardImagePngBytes } from './clipboard-image-png-encode'
 import {
+  beginRemoteUrlCopy,
   ClipboardPublisherBusyError,
   publishClipboardOperation,
   publishClipboardText
@@ -129,7 +129,7 @@ export function registerClipboardHandlers(
     ipcMain.removeHandler('clipboard:readText')
     ipcMain.removeHandler('clipboard:readPasteContent')
     ipcMain.removeHandler('clipboard:readSelectionText')
-    ipcMain.removeHandler('clipboard:beginCopy')
+    ipcMain.removeHandler('clipboard:beginRemoteUrlCopy')
     ipcMain.removeHandler('clipboard:writeText')
     ipcMain.removeHandler('clipboard:writeTerminalText')
     ipcMain.removeHandler('clipboard:writeSecretText')
@@ -232,12 +232,11 @@ export function registerClipboardHandlers(
           return { ok: false, reason: isENOENT(error) ? 'not-found' : 'invalid-path' }
         }
       }
-      return publishClipboardOperation(request.filePath.length * 2, (onUncertainWrite) =>
+      return publishClipboardOperation(request.filePath.length * 2, () =>
         writeFileToClipboard(request.filePath, {
           platform: process.platform,
           desktop: process.env.XDG_CURRENT_DESKTOP,
           resolveFilePath,
-          onUncertainWrite,
           writeBuffer: writeClipboardBuffer,
           runProcess
         })
@@ -249,14 +248,14 @@ export function registerClipboardHandlers(
       })
     }
   )
-  ipc.handle('clipboard:beginCopy', (event) => {
-    assertTrustedClipboardTextSender(event)
-    return beginClipboardCopy(event.sender)
+  ipc.handle('clipboard:beginRemoteUrlCopy', (event) => {
+    assertTrustedClipboardSender(event)
+    return beginRemoteUrlCopy()
   })
-  ipc.handle('clipboard:writeText', async (event, text: string, id?: string, ticket?: number) => {
+  ipc.handle('clipboard:writeText', async (event, text: string, remoteUrlRevision?: number) => {
     assertTrustedClipboardTextSender(event)
     try {
-      await publishRendererClipboardText(event, text, id, ticket)
+      await publishClipboardText(text, 'ordinary', remoteUrlRevision)
     } catch (error) {
       // Native failures can name paths or platform state, so they stay here; the renderer
       // only renders a vetted reason (describeClipboardWriteFailure).

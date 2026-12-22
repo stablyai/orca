@@ -49,19 +49,16 @@ export type UiWindowApi = {
   /** A sweep tried to remove this chat-attachment upload folder; drafts naming it check again. */
   onAgentSessionUploadRemoved: (callback: (uploadDir: string) => void) => () => void
   readClipboardImageThumbnail: () => Promise<ClipboardImageThumbnail | null>
-  beginClipboardCopy?: () => Promise<number>
-  writeClipboardText: (text: string, isCurrent?: () => boolean, ticket?: number) => Promise<void>
+  beginRemoteUrlCopy?: () => Promise<number | null>
+  writeClipboardText: (text: string, remoteUrlRevision?: number) => Promise<void>
   writeTerminalClipboardText: (text: string) => Promise<void>
   /** For a secret: cleared after a minute if it's still there; clearsLater false where that isn't promised. */
   writeSecretClipboardText: (text: string) => Promise<{ clearsLater: boolean }>
   writeSelectionClipboardText: (text: string) => Promise<void>
   writeClipboardImage: (dataUrl: string) => Promise<void>
   performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
-  /** A numeric result reserves the original order for an already captured selection. */
-  performNativeSelectionAction: (
-    action: 'copy' | 'select-all',
-    mode?: 'native-only'
-  ) => Promise<boolean | number>
+  /** Reports native action dispatch, not clipboard delivery. */
+  performNativeSelectionAction: (action: 'copy' | 'select-all') => Promise<boolean>
   writeClipboardFile: (
     args:
       | {
