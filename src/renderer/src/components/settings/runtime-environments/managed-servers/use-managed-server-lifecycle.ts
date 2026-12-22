@@ -289,7 +289,13 @@ export function useManagedServerLifecycle({
       if (mountedRef.current) {
         setBusy(null)
       }
-      void loadStatus()
+      // A joined load may predate the action; request a fresh snapshot once it settles so cleanup never keeps pre-action state.
+      void (async () => {
+        const { joined } = await loadStatus()
+        if (joined && mountedRef.current) {
+          await loadStatus()
+        }
+      })()
     }
   }
 
