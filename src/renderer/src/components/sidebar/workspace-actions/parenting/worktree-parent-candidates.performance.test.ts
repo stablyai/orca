@@ -3,6 +3,7 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import { makeWorktree } from '../../../../store/slices/worktrees/worktree.test-fixture'
 import { getCachedRowsByIdentity, worktreeParentPlacementFor } from './worktree-parent-candidates'
 
+// STA-32355 (#76926, fixed in #77089): pending saves caused a full scan per selected row per hover.
 it('checks changing parent chains without scanning the drag snapshot again', () => {
   const rows = Array.from({ length: 300 }, (_, i) =>
     makeWorktree({ id: `r::${i}`, repoId: 'r', hostId: 'local' })
