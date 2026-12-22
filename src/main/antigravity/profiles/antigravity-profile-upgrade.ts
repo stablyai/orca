@@ -3,7 +3,7 @@ import { hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { waiting, withProfileLock } from './antigravity-profile-lock'
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
-import { rename, rm } from 'node:fs/promises'
+import { access, constants, rename, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
@@ -43,12 +43,24 @@ export class DamagedVault extends Error {
 }
 export { waiting }
 const failed = new Map<string, { version?: string; until: number; error?: Error }>()
+const checkWritable = (data: string) => access(dirname(vaultFile(data)), constants.W_OK)
+export const importError = (data: string) => failed.get(data)?.error?.message
 export async function needsImport(data: string, state: ProfileAccounts | null, retry = false) {
-  const version = await vaultVersion(data).catch((e) =>
-    state && e instanceof DamagedVault ? state.vaultVersion : Promise.reject(e)
-  )
+  const version = await vaultVersion(data).catch((error) => {
+    if (!(error instanceof DamagedVault)) {
+      throw error
+    }
+    failed.set(data, { until: 0, error })
+    return state ? null : Promise.reject(error)
+  })
   const last = failed.get(data)
-  if (retry) {
+  if (retry && last && !last.error && last.version === version) {
+    last.until = Date.now() + 60000
+    return (await checkWritable(data).catch(() => false)) !== false
+  }
+  if (version === null) {
+    return false
+  } else if (retry || !version) {
     failed.delete(data)
   } else if (last && last.version === version && Date.now() < last.until) {
     if (!state && last.error) {
@@ -105,13 +117,21 @@ async function stage(data: string, row: legacy.StoredAntigravityAccount) {
 }
 type State = ProfileAccounts
 type Commit = (change: (s: State) => Promise<State>) => Promise<State>
-export async function fillProfile(
-  data: string,
-  id: string,
-  load: () => Promise<State | null>,
-  tx: Commit,
-  retry: boolean
-) {
+export async function clearInterruptedFill(data: string, id: string, tx: Commit) {
+  const dir = paths.antigravityProfileDir(data, id)
+  return withProfileLock(dirname(dir), dir, () =>
+    tx(async (state) => {
+      const row = state.byId.get(id)
+      if (row?.pending && !row.retiring && !(await paths.pendingCommit(dir, id))) {
+        await rm(dir, { force: true, recursive: true })
+      }
+      return state
+    })
+  )
+}
+
+type Load = () => Promise<State | null>
+export async function fillProfile(data: string, id: string, load: Load, tx: Commit) {
   const dir = paths.antigravityProfileDir(data, id)
   await withProfileLock(dirname(dir), dir, async () => {
     const row = (await load())?.byId.get(id)
@@ -120,7 +140,7 @@ export async function fillProfile(
     }
     assert(hasSecretStore(), waiting)
     const version = await vaultVersion(data)
-    const vault = await readVault(data, version, retry)
+    const vault = await readVault(data, version)
     const saved = vault.accounts.find((a) => a.id === id)
     assert(saved && version, 'Antigravity login changed.')
     const promote = await stage(data, saved)
@@ -159,10 +179,10 @@ async function readPending(data: string, state: State) {
   return new Map(vault.accounts.map((a) => [a.id, parse(a.credentials)]))
 }
 
-async function readVault(data: string, key: string | undefined, retry = false) {
+async function readVault(data: string, key: string | undefined) {
   assert(!key || hasSecretStore(), waiting)
   const last = failed.get(data)
-  if (!retry && last?.error && last.version === key && Date.now() < last.until) {
+  if (last?.error && last.version === key && Date.now() < last.until) {
     throw last.error
   }
   const vault = await legacyStore(data)
@@ -214,6 +234,7 @@ export async function startingState(data: string, current: State | null, fallbac
       delete vault.pendingAutomaticSelection
     }
     try {
+      await checkWritable(data)
       await legacyStore(data).write(vault, async () =>
         assert.equal(await vaultVersion(data), version)
       )

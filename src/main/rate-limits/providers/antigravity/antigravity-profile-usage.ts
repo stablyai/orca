@@ -76,7 +76,7 @@ export async function profileUsage(
     throw new Error('Selection changed.')
   }
   if (state.byId.get(id)?.pending) {
-    await store.fill(id, explicitRefresh)
+    await store.fill(id)
     const filled = await store.read()
     if (filled.revision !== state.revision) {
       throw new Error('Selection changed.')
