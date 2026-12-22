@@ -50,9 +50,7 @@ export function confirmGoogleSetupCards(
     cardCopies[key] = copy
     cardChats[key] = chat
     changed = true
-    if (copy > 0) {
-      replaced = true
-    }
+    replaced ||= copy > 0
   }
   if (!changed) {
     return null
@@ -87,13 +85,8 @@ export function writeReservedSetupCards(
   return Promise.all(
     active.map(async ({ card, key }) => {
       const id = `${card.runId}:${googleSetupCardKey(card)}:${card.copy ?? 0}`
-      const written = await writeInChatThrough(
-        host,
-        chat,
-        googleSetupCardBody(card),
-        'google-setup:',
-        id
-      )
+      const body = googleSetupCardBody(card)
+      const written = await writeInChatThrough(host, chat, body, 'google-setup:', id)
       if (!written) {
         release(key, card)
       }

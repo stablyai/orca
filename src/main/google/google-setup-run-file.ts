@@ -95,7 +95,7 @@ export class GoogleSetupRunFile {
     this.runs ??= {}
   }
 
-  all(): Runs {
+  all(view?: 'saved'): Runs {
     // An unreadable profile must stay retryable and never be overwritten as empty.
     if (!this.runs && !this.readFailed) {
       try {
@@ -105,7 +105,7 @@ export class GoogleSetupRunFile {
         this.handleReadError(error)
       }
     }
-    return this.runs ?? {}
+    return (view === 'saved' ? this.durable : null) ?? this.runs ?? {}
   }
 
   /** Wait only for this bot's decisions. Receipt retries must not block setup reads. */
@@ -182,9 +182,7 @@ export class GoogleSetupRunFile {
 
   trackDelivery(delivery: Promise<void>): void {
     this.deliveries.add(delivery)
-    const done = (): void => {
-      this.deliveries.delete(delivery)
-    }
+    const done = () => this.deliveries.delete(delivery)
     void delivery.then(done, done)
   }
 
@@ -197,7 +195,6 @@ export class GoogleSetupRunFile {
     await this.writer.settled()
   }
 
-  /** Called after every change, with the run as saved. */
   onChange(listener: (run: GoogleSetupRun) => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
@@ -234,17 +231,12 @@ export class GoogleSetupRunFile {
   private async commit({ runs, decisions }: Snapshot): Promise<boolean> {
     if (runs !== this.durable && !(await this.write(runs))) {
       // Reservations can retry. A rejected decision must never silently land after its RPC failed.
-      const ids = [...decisions]
-        .filter(([, change]) => !change.saved && !change.batch.rejected)
-        .map(([id]) => id)
-      if (ids.length && this.durable) {
+      const failed = [...decisions].filter(([, d]) => !d.saved && !d.batch.rejected)
+      if (failed.length && this.durable) {
         const restored = { ...(this.pending ?? this.writer.pending?.runs ?? runs) }
-        for (const id of ids) {
-          const current = this.decisions.get(id)
-          if (current) {
-            current.batch.rejected = true
-            this.decisions.delete(id)
-          }
+        for (const [id, change] of failed) {
+          change.batch.rejected = true
+          this.decisions.delete(id)
           if (this.durable[id]) {
             restored[id] = this.durable[id]
           } else {
@@ -269,22 +261,18 @@ export class GoogleSetupRunFile {
         this.decisions.delete(id)
       }
     }
-    try {
-      this.publish(runs)
-    } catch (error) {
-      console.warn('[bots] could not announce saved Google setup runs', error)
-    }
-    return true
-  }
-
-  private publish(runs: Runs): void {
     for (const id of this.changed) {
       const run = runs[id]
       if (run && run === this.runs?.[id]) {
         this.changed.delete(id)
-        this.listeners.forEach((listener) => listener(run))
+        try {
+          this.listeners.forEach((listener) => listener(run))
+        } catch (error) {
+          console.warn('[bots] could not announce saved Google setup runs', error)
+        }
       }
     }
+    return true
   }
 
   private async write(runs: Runs): Promise<boolean> {

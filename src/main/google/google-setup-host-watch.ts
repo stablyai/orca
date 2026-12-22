@@ -1,6 +1,7 @@
 // What a Google setup run needs from the host that runs its agent, desktop or server: the key taken
 // as its download lands and client-page text withheld, wherever the page's browser runs. Each host
 // installs this once with its own browser adapter (in-process Electron or out-of-process engine).
+import { googleSetupAwaitsKey } from '../../shared/google/google-setup-run'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setPageTextWithheld } from '../browser/agent-browser/agent-browser-withheld-page-text'
 import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-manager-download-creation'
@@ -43,12 +44,16 @@ export function installGoogleSetupHostWatch(
   const deps: GoogleSetupKeyDownloadDeps = {
     runs: () => googleSetupRuns().list(),
     botWorkspace,
-    importKey: async (text, live) => {
+    importKey: async (text, live, run) => {
       const connect = await resolveGoogleConnect()
       if (!connect) {
         throw new Error("Google isn't available on this computer.")
       }
-      if (!live()) {
+      // A failed Stop rolls back before this wait rejects. Recheck both views before importing.
+      const runs = googleSetupRuns()
+      await runs.load(run.botId).catch(() => undefined)
+      const current = runs.get(run.botId)
+      if (!live() || current?.id !== run.id || !googleSetupAwaitsKey(current)) {
         return false
       }
       await connect.importClient(text)
@@ -86,7 +91,8 @@ export function installGoogleSetupHostWatch(
   setClientDownloadClaimant(googleSetupClientDownloadClaimant(deps))
   setOwnBrowserPageWorkspace(workspaceOfPage)
   // Keeps Google's OAuth client page out of click effects on in-process and out-of-process tabs.
-  setPageTextWithheld((page) => googleSetupWithholdsPageText(deps.runs, page, deps.botWorkspace))
+  const pageRuns = () => googleSetupRuns().list('with-pending')
+  setPageTextWithheld((page) => googleSetupWithholdsPageText(pageRuns, page, deps.botWorkspace))
   return () => {
     if (browser && 'setStandingDownloadClaim' in browser) {
       browser.setStandingDownloadClaim(null)

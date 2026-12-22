@@ -225,7 +225,7 @@ describe('bots.googleSetup.write start with an app already here', () => {
   })
 })
 
-describe('bots.googleSetup.start from Orca', () => {
+describe('bots.googleSetup.start from Orca with newApp', () => {
   it('starts a new-app run in the bot chat, and the old key is not its key', async () => {
     const { run } = await start.handler({ botId: BOT.id, from: 'settings', newApp: true }, context)
     expect(run).toMatchObject({ state: 'running', mode: 'unchosen', newApp: true })
@@ -267,7 +267,7 @@ describe('bots.googleSetup.start from Orca', () => {
   })
 
   it('keeps one durable run for simultaneous cold starts', async () => {
-    const begin = () => start.handler({ botId: BOT.id, from: 'settings' }, context)
+    const begin = () => start.handler({ botId: BOT.id, from: 'settings', newApp: true }, context)
     const [first, again] = await Promise.all([begin(), begin()])
     expect(again.run.id).toBe(first.run.id)
     const restarted = new GoogleSetupRuns(() => join(dir, 'runs.json'))

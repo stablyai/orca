@@ -80,21 +80,10 @@ export class GoogleSetupRuns {
     private readonly now: () => number = Date.now
   ) {}
 
-  load(botId?: string): Promise<void> {
-    return this.file.load(botId)
-  }
-
-  requireSaved(botId?: string): Promise<void> {
-    return this.file.requireSaved(botId)
-  }
-
-  trackDelivery(delivery: Promise<void>): void {
-    this.file.trackDelivery(delivery)
-  }
-
-  settled(): Promise<void> {
-    return this.file.settled()
-  }
+  readonly load = this.file.load.bind(this.file)
+  readonly requireSaved = this.file.requireSaved.bind(this.file)
+  readonly trackDelivery = this.file.trackDelivery.bind(this.file)
+  readonly settled = this.file.settled.bind(this.file)
 
   async forget(botId: string): Promise<void> {
     try {
@@ -104,12 +93,22 @@ export class GoogleSetupRuns {
     }
   }
 
-  get(botId: string): GoogleSetupRun | null {
-    return this.file.all()[botId] ?? null
+  get(botId: string, view?: 'saved'): GoogleSetupRun | null {
+    const current = this.file.all()[botId]
+    return (view && current ? this.file.all(view)[botId] : current) ?? null
   }
 
-  list(): GoogleSetupRun[] {
-    return Object.values(this.file.all())
+  // Only saved runs can claim downloads. Redact both pages until a page change commits.
+  list(view: 'saved' | 'with-pending' = 'saved'): GoogleSetupRun[] {
+    const current = this.file.all()
+    const saved = this.file.all('saved')
+    const runs = Object.values(saved)
+    if (current === saved) {
+      return runs
+    }
+    return view === 'with-pending'
+      ? runs.concat(Object.values(current))
+      : runs.filter((run) => current[run.botId])
   }
 
   stampCards(botId: string, chat: string, refs: GoogleSetupCardRef[]): GoogleSetupCardRef[] {
@@ -119,7 +118,6 @@ export class GoogleSetupRuns {
     }
     const { next, cards } = reserveGoogleSetupCards(run, chat, refs)
     if (next !== run) {
-      // Only internal cardWrites / initial 0-copy entries changed; clients wait for delivery.
       this.file.save({ ...this.file.all(), [botId]: next })
     }
     return cards
@@ -140,10 +138,8 @@ export class GoogleSetupRuns {
       return
     }
     // Replay uses the durable reservation if the receipt write fails.
-    this.file.save(
-      { ...this.file.all(), [botId]: confirmed.next },
-      { notify: confirmed.replaced ? botId : undefined }
-    )
+    const notify = confirmed.replaced ? botId : undefined
+    this.file.save({ ...this.file.all(), [botId]: confirmed.next }, { notify })
   }
 
   /** Stamps a run started before its Home was kept; a stamped run keeps its own. */
@@ -154,6 +150,7 @@ export class GoogleSetupRuns {
     }
   }
 
+  /** Called after every change, with the run as saved. */
   onChange(listener: (run: GoogleSetupRun) => void): () => void {
     return this.file.onChange(listener)
   }
@@ -231,10 +228,8 @@ export class GoogleSetupRuns {
   }
 
   private save(run: GoogleSetupRun): GoogleSetupRun {
-    this.file.save(
-      { ...this.file.all(), [run.botId]: run },
-      { decision: run.botId, notify: run.botId }
-    )
+    const { botId } = run
+    this.file.save({ ...this.file.all(), [botId]: run }, { decision: botId, notify: botId })
     return run
   }
 }

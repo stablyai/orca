@@ -22,7 +22,7 @@ export type GoogleSetupKeyDownloadDeps = {
   /** The workspace an agent's browser pages belong to. */
   botWorkspace: (botId: string) => string | null
   /** Saves the key as this host's Google app; throws why it isn't one. */
-  importKey: (text: string, live: () => boolean) => Promise<boolean>
+  importKey: (text: string, live: () => boolean, run: GoogleSetupRun) => Promise<boolean>
   keyArrived: (run: GoogleSetupRun) => Promise<unknown>
   keyRefused: (run: GoogleSetupRun, reason: string) => Promise<unknown>
 }
@@ -168,7 +168,7 @@ export function googleSetupClientDownloadClaimant(
 async function readKey(
   run: GoogleSetupRun,
   file: KeyFile
-): Promise<{ text: string } | { reason: string }> {
+): Promise<{ text: string; projectId?: string } | { reason: string }> {
   const text = await file.read(GOOGLE_CLIENT_FILE_MAX_BYTES)
   if (text === null) {
     return { reason: 'the file is too large to be a Google app key.' }
@@ -180,7 +180,7 @@ async function readKey(
   if (parsed.projectId && run.projectId && parsed.projectId !== run.projectId) {
     return { reason: `the key is for project ${parsed.projectId}, not ${run.projectId}.` }
   }
-  return { text }
+  return { text, projectId: parsed.projectId }
 }
 
 /** Imports the key for the run that claimed it, if that run still waits for it; the staged copy is
@@ -191,6 +191,7 @@ async function takeKey(
   download: KeyFile | { reason: string; file: KeyFile }
 ): Promise<void> {
   const file = 'file' in download ? download.file : download
+  let projectId = armed.projectId
   const live = (): boolean =>
     deps
       .runs()
@@ -198,17 +199,19 @@ async function takeKey(
         (run) =>
           run.id === armed.id &&
           run.browserPageId === armed.browserPageId &&
+          (!projectId || !run.projectId || run.projectId === projectId) &&
           googleSetupAwaitsKey(run)
       )
   let outcome: { ok: true } | { ok: false; reason: string } | null = null
   try {
     const key = 'reason' in download ? download : await readKey(armed, file)
+    projectId ??= 'reason' in key ? undefined : key.projectId
     if (!live()) {
       return
     }
     if ('reason' in key) {
       outcome = { ok: false, reason: key.reason }
-    } else if (await deps.importKey(key.text, live)) {
+    } else if (await deps.importKey(key.text, live, armed)) {
       outcome = { ok: true }
     }
   } catch (error) {

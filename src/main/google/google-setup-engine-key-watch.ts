@@ -182,7 +182,7 @@ export function watchGoogleSetupEngineDownloads(
     }
     const live = (): boolean => !disposed && !stop.signal.aborted && isTargetLive(target)
     try {
-      if (await deps.importKey(result.text, live)) {
+      if (await deps.importKey(result.text, live, target)) {
         rememberHandled(beforeId)
         if ((await fileIdentity(result.filePath)) === beforeId) {
           await rm(result.filePath, { force: true }).catch((e: unknown) =>
