@@ -185,7 +185,7 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
       askerHandle: WORKER_ADDRESS,
       question: 'Which branch?'
     })
-    db.insertMessage({
+    const notice = db.insertMessage({
       from: `run:${runId}`,
       to: `dispatch:${dispatchId}`,
       subject: 'Re: Question',
@@ -195,6 +195,7 @@ describe('post-reply idle-stop dedupe for open chat workers', () => {
       replyTo: message.id,
       runId
     })
+    db.markAsRead([notice.id], { kind: 'session', sessionId: WORKER_SESSION })
     db.db
       .prepare('UPDATE question_threads SET told = ? WHERE message_id = ?')
       .run('unanswered', message.id)
