@@ -1,10 +1,6 @@
 import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import type { MobileConnectionPath } from './stable-logical-rpc-client'
 
-export function hasSteadyRelayVerdict(state: RelayHostReachability): boolean {
-  return state === 'credential-refused' || state === 'host-offline' || state === 'signed-out'
-}
-
 export class LogicalClientConnectionPath {
   private migration: MobileConnectionPath | null = null
   private recovery: MobileConnectionPath | null = null
@@ -78,7 +74,11 @@ export class LogicalClientConnectionPath {
   }
 
   holdsSteadyVerdict(): boolean {
-    return hasSteadyRelayVerdict(this.relayHostReachability)
+    return (
+      this.relayHostReachability === 'credential-refused' ||
+      this.relayHostReachability === 'host-offline' ||
+      this.relayHostReachability === 'signed-out'
+    )
   }
 
   subscribe(listener: () => void): () => void {

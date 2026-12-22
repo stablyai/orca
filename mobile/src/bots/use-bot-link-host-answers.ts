@@ -7,7 +7,6 @@ import { loadHostCatalog } from '../host-catalog/host-store'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useRpcClientContext } from '../transport/connection/client-context'
-import { hasSteadyRelayVerdict } from '../transport/connection/logical-client-connection-path'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 import type { BotLinkHostAnswer } from '../../../src/shared/bots/bot-link-resolution'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
@@ -108,12 +107,8 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
       if (deadlinePassed.current || previous === null) {
         continue
       }
-      if (
-        entry.state === 'auth-failed' ||
-        (previous &&
-          entry.state !== 'connected' &&
-          (entry.pairingRejected || hasSteadyRelayVerdict(entry.relayHostReachability)))
-      ) {
+      // A Relay warning can outlast a failed dial while another route is still recovering.
+      if (entry.state === 'auth-failed') {
         previous?.controller.abort()
         record(entry.hostId, [unreachable(entry.hostId)])
       } else if (entry.state === 'connected') {
