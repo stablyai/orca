@@ -20,6 +20,11 @@ import {
   MobileNativeChatNoticeContext
 } from './mobile-native-chat-notice-context'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
+import { MobileNativeChatChecklist } from '../../input/tasks/MobileNativeChatTaskList'
+import {
+  planDocumentChecklist,
+  planStepLabelMarkdown
+} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-plan-checklist'
 import { MobileNativeChatAutomationResultRow } from '../MobileNativeChatAutomationResultRow'
 import {
   MobileNativeChatAutomaticSwitchDivider,
@@ -44,7 +49,8 @@ import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatBotCard } from '../bot-cards/mobile-native-chat-bot-cards'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
-import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatUsageLimitCard } from './MobileNativeChatUsageLimitStatus'
@@ -264,18 +270,31 @@ export function MobileNativeChatNoticeRow({
               )}
         </MobileNativeChatQuietNotice>
       )
-    case 'plan':
+    case 'plan': {
+      const checklist = planDocumentChecklist(notice.text)
+      const planMarkdown = (content: string) => (
+        <MobileNativeChatMarkdown
+          content={content}
+          rangeSelectable
+          textScale={fontScale}
+          onLongPress={onLongPress}
+        />
+      )
       return (
         <View style={styles.card}>
           <Text style={styles.planTitle}>{copy.plan}</Text>
-          <MobileNativeChatMarkdown
-            content={notice.text}
-            rangeSelectable
-            textScale={fontScale}
-            onLongPress={onLongPress}
-          />
+          {checklist ? (
+            <MobileNativeChatChecklist
+              list={checklist}
+              renderLabel={(text) => planMarkdown(planStepLabelMarkdown(text))}
+              fontScale={fontScale}
+            />
+          ) : (
+            planMarkdown(notice.text)
+          )}
         </View>
       )
+    }
     case 'aside':
       return (
         <MobileNativeChatQuietNotice {...quiet}>
@@ -297,7 +316,7 @@ export function MobileNativeChatNoticeRow({
       }
       const textStyle = [
         styles.line,
-        scaledType(TEXT_SIZE, fontScale),
+        scaledType(chatReadingSize().body, fontScale),
         look.tone && { color: toneColor(colors, muted ? 'notice' : look.tone) }
       ]
       const continuation = names.continuation

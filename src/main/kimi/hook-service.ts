@@ -1,3 +1,4 @@
+import { rethrowFileWriteError } from '../filesystem/file-write-error'
 import {
   copyFileSync,
   chmodSync,
@@ -23,7 +24,7 @@ import { createManagedCommandMatcher } from '../agent-hooks/installation/command
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
   readTextFileRemote,
@@ -71,7 +72,7 @@ function getManagedScriptPath(): string {
 
 export function getManagedCommand(scriptPath: string): string {
   return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
+    ? wrapWindowsGuardedBatchHookCommand(scriptPath, { quoting: 'cmd-inline' })
     : wrapPosixHookCommand(scriptPath)
 }
 
@@ -133,7 +134,8 @@ function readConfigToml(configPath: string): string | null {
 // An open value can hide an older block or swallow a new one until the file is repaired.
 function checkedKimiConfig(
   configPath: string,
-  text: string | null
+  text: string | null,
+  location: 'local' | 'remote'
 ): { text: string; events: Set<string> } | AgentHookInstallStatus {
   const hooks = text === null ? null : inspectManagedKimiHooks(text, isManagedKimiCommand)
   if (text !== null && hooks?.complete && !hooks.unsafe) {
@@ -144,6 +146,7 @@ function checkedKimiConfig(
     state: 'error',
     configPath,
     managedHooksPresent: hooks?.present ?? false,
+    ...(location === 'local' && !hooks?.unsafe ? { failureKind: hooks ? 'parse' : 'read' } : {}),
     detail:
       text === null
         ? 'Could not read Kimi config.toml'
@@ -182,6 +185,8 @@ function writeConfigToml(configPath: string, text: string): void {
       copyFileSync(configPath, `${configPath}.bak`)
     }
     renameSync(tmpPath, configPath)
+  } catch (error) {
+    rethrowFileWriteError(error, configPath)
   } finally {
     if (existsSync(tmpPath)) {
       try {
@@ -217,7 +222,7 @@ export class KimiHookService {
 
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = checkedKimiConfig(configPath, readConfigToml(configPath))
+    const config = checkedKimiConfig(configPath, readConfigToml(configPath), 'local')
     if (!('text' in config)) {
       return config
     }
@@ -226,7 +231,7 @@ export class KimiHookService {
 
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = checkedKimiConfig(configPath, readConfigToml(configPath))
+    const config = checkedKimiConfig(configPath, readConfigToml(configPath), 'local')
     if (!('text' in config)) {
       return config
     }
@@ -272,7 +277,8 @@ export class KimiHookService {
       // Kimi creates config lazily; a missing remote file starts empty.
       const config = checkedKimiConfig(
         remoteConfigPath,
-        (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''
+        (await readTextFileRemote(sftp, remoteConfigPath)) ?? '',
+        'remote'
       )
       if (!('text' in config)) {
         return config
@@ -311,7 +317,7 @@ export class KimiHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = checkedKimiConfig(configPath, readConfigToml(configPath))
+    const config = checkedKimiConfig(configPath, readConfigToml(configPath), 'local')
     if (!('text' in config)) {
       return config
     }

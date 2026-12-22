@@ -1,5 +1,6 @@
 // Guards #69245: opening `@` on mobile reads only the active host's bot roster,
 // without fanning out bot-listing or SOUL.md reads across paired/relayed hosts.
+import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -191,7 +192,7 @@ function wireAutoResponses(
 async function flushMicrotasks(): Promise<void> {
   for (let i = 0; i < 6; i += 1) {
     await act(async () => {
-      await Promise.resolve()
+      await new Promise<void>((resolve) => notifyManager.schedule(resolve))
     })
   }
 }
@@ -228,23 +229,28 @@ describe('open @ menu operation-count contract (#69245)', () => {
           }
 
           let renderer!: ReactTestRenderer
+          const queryClient = new QueryClient()
           act(() => {
             renderer = create(
               createElement(
-                HostStatusGatesContext.Provider,
-                {
-                  value: {
-                    hostCapabilities: [...CAPABILITIES],
-                    desktopAppVersion: '1.0.0',
-                    compatVerdict: { kind: 'ok' },
-                    hostProtocolWindow: { protocolVersion: 1, minCompatibleMobileVersion: 1 },
-                    statusPending: false,
-                    statusReadable: true,
-                    floatingWorkspaceEnabled: false,
-                    hostInstallationId: 'inst-desktop'
-                  }
-                },
-                createElement(Probe)
+                QueryClientProvider,
+                { client: queryClient },
+                createElement(
+                  HostStatusGatesContext.Provider,
+                  {
+                    value: {
+                      hostCapabilities: [...CAPABILITIES],
+                      desktopAppVersion: '1.0.0',
+                      compatVerdict: { kind: 'ok' },
+                      hostProtocolWindow: { protocolVersion: 1, minCompatibleMobileVersion: 1 },
+                      statusPending: false,
+                      statusReadable: true,
+                      floatingWorkspaceEnabled: false,
+                      hostInstallationId: 'inst-desktop'
+                    }
+                  },
+                  createElement(Probe)
+                )
               )
             )
           })

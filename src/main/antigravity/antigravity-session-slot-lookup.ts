@@ -88,6 +88,37 @@ export function antigravitySessionSlotRoots(
     : [primary]
 }
 
+async function validSlotRoot(base: string, ...segs: string[]) {
+  let [cur, real] = [resolve(base), await statSafe(fs.realpath(resolve(base)))]
+  for (const seg of real ? segs : []) {
+    cur = join(cur, seg)
+    const s = await statSafe(fs.lstat(cur))
+    const next = s?.isDirectory() && !s.isSymbolicLink() ? await statSafe(fs.realpath(cur)) : null
+    if (!next || normPath(next) !== normPath(join(real!, seg))) {
+      return null
+    }
+    real = next
+  }
+  return real ? cur : null
+}
+
+export async function validAntigravitySessionSlotRoots(
+  dataDir: string,
+  opts?: AntigravitySlotRootOptions
+): Promise<string[]> {
+  const dir = resolve(dataDir)
+  const [seg, pDir, id] = [basename(antigravitySessionSlotsRoot(dir)), dirname(dir), basename(dir)]
+  const root = profiles.ANTIGRAVITY_PROFILES_DIR_NAME
+  const prof = basename(pDir) === root && profiles.isValidAntigravityAccountId(id)
+  const home = !prof && (opts?.userHome ?? antigravityUserHome(process.env, opts?.platform))
+  const extra = home && antigravitySessionSlotRoots(dir, opts).length > 1
+  const out = await Promise.all([
+    prof ? validSlotRoot(dirname(pDir), root, id, seg) : validSlotRoot(dir, seg),
+    ...(extra ? [validSlotRoot(home, '.gemini', 'sessions')] : [])
+  ])
+  return out.filter((r): r is string => r !== null)
+}
+
 export async function hasCommittedAntigravityConversationDb(
   storeDir: string,
   convId: string
@@ -112,7 +143,7 @@ export async function findInAntigravitySlots<T>(
 ): Promise<T | null> {
   const excluded = options?.excludeSlotDir ? lockKey(options.excludeSlotDir) : null
   const slots: string[] = []
-  for (const root of antigravitySessionSlotRoots(dataDir, options)) {
+  for (const root of await validAntigravitySessionSlotRoots(dataDir, options)) {
     options?.assertCurrent?.()
     for (const e of await fs.readdir(root, { withFileTypes: true }).catch(() => [])) {
       const dir = join(root, e.name)
@@ -195,9 +226,11 @@ export async function prepareAntigravitySlotResumeForTerminal(
       : null
   const canonical = profile ? profiles.antigravityProfileAppDataDir(profile) : external
   const norm = parent ? normPath(parent) : null
-  const roots = norm ? antigravitySessionSlotRoots(dataDirectory, { userHome, platform: plat }) : []
-  if (profile) {
-    roots.push(antigravitySessionSlotsRoot(profile))
+  const roots = norm
+    ? await validAntigravitySessionSlotRoots(dataDirectory, { userHome, platform: plat })
+    : []
+  if (norm && profile) {
+    roots.push(...(await validAntigravitySessionSlotRoots(profile, { userHome, platform: plat })))
   }
   const realRoots = await Promise.all(roots.map((r) => statSafe(fs.realpath(r))))
   if (

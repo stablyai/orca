@@ -35,13 +35,39 @@ describe('Windows native hook guard', () => {
     }
   })
 
-  it('owns its guard entries but never a user command that wraps the exe', () => {
-    const guard = buildWindowsNativeHookGuard(exeIn('C:\\Users\\Jo Smith'), 'claude', ENV)!
-    const userEntry = { ...guard, args: [...guard.args!, '&', 'echo', 'user'] }
-    const cleaned = removeManagedCommands(
-      [{ hooks: [guard] }, { hooks: [userEntry] }],
-      createManagedCommandMatcher('claude-hook.cmd')
+  it('owns current and legacy guard entries but never a user command that wraps the exe', () => {
+    const exePath = exeIn('C:\\Users\\Jo Smith')
+    const guard = buildWindowsNativeHookGuard(exePath, 'claude', ENV)!
+    expect(guard.args).toEqual(
+      expect.arrayContaining(['ORCA_PANE_KEY', 'ORCA_AGENT_PANE', 'exist'])
     )
-    expect(cleaned).toEqual([{ hooks: [userEntry] }])
+    const legacy = {
+      type: 'command' as const,
+      command: 'C:\\Windows\\System32\\cmd.exe',
+      args: ['/d', '/v:off', '/c', '2>nul', exePath, 'claude', '||', '(echo', '{}&', 'exit', '0)'],
+      timeout: 10
+    }
+    expect(parseWindowsNativeHookGuard(legacy.command, legacy.args)).toEqual({
+      exePath,
+      agent: 'claude'
+    })
+    const b = buildWindowsNativeHookGuard
+    const p = parseWindowsNativeHookGuard
+    const ae = exeIn('C:\\Users\\Alice')
+    for (const sr of ['C:\\Windows', 'D:\\', 'D:\\Custom Windows', 'D:\\Fenêtres']) {
+      const h = b(ae, 'claude', { SystemRoot: sr })!
+      expect(p(h.command, h.args!)).toEqual({ exePath: ae, agent: 'claude' })
+    }
+    const nonSys = { ...guard, command: 'X:\\Tools\\cmd.exe' }
+    const nonOrca = b('C:\\User\\agent-hooks\\orca-agent-hook.exe', 'claude', ENV)!
+    const idx = guard.args!.indexOf(exePath)
+    const other = 'C:\\Users\\Jo Smith\\.orca\\agent-hooks\\other.exe'
+    const mis = { ...guard, args: guard.args!.map((t, i) => (i === idx ? other : t)) }
+    expect(p(nonSys.command, nonSys.args!) ?? p(mis.command, mis.args)).toBeNull()
+    const userEntry = { ...guard, args: [...guard.args!, '&', 'echo', 'user'] }
+    const keep = [userEntry, nonSys, nonOrca, mis].map((h) => ({ hooks: [h] }))
+    const mc = createManagedCommandMatcher('claude-hook.cmd')
+    const res = removeManagedCommands([{ hooks: [guard] }, { hooks: [legacy] }, ...keep], mc)
+    expect(res).toEqual(keep)
   })
 })
