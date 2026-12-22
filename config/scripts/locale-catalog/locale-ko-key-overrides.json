@@ -119,9 +119,6 @@
   "auto.components.GitLabItemDialog.9bfb4a24d7": {
     "ko": "작성자"
   },
-  "auto.components.GitLabItemDialog.a7eb4f4916": {
-    "ko": "이전 경로: "
-  },
   "auto.components.GitLabItemDialog.f11e3e7675": {
     "ko": "이 MR에 실행된 파이프라인이 없습니다."
   },

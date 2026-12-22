@@ -25,8 +25,9 @@ import type { GitLabPipelineActions } from './use-gitlab-pipeline-actions'
 import type { GitLabPrimaryActions } from './use-gitlab-primary-actions'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { cn } from '@/lib/class-names'
 import { useState } from 'react'
+
+const WIDE_FILES_SHEET = { maxWidth: 'min(72rem, 100%)' }
 
 type Props = {
   item: GitLabWorkItem | null
@@ -75,11 +76,9 @@ export function GitLabItemDialogView({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className={cn(
-          'flex w-full flex-col gap-0 p-0',
-          // The Monaco diff needs the width the GitHub review panel gets.
-          activeTab === 'files' && isMR ? 'sm:max-w-6xl' : 'sm:max-w-2xl'
-        )}
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
+        // The Monaco diff needs the width the GitHub review panel gets.
+        style={activeTab === 'files' && isMR ? WIDE_FILES_SHEET : undefined}
       >
         <VisuallyHidden.Root>
           <SheetTitle>

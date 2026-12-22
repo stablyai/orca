@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { getMRFileContents } from './mr-file-contents'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
+import type { GitLabMRFile } from '../../../shared/gitlab/gitlab-types'
 
 vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
   glabExecFileAsync: vi.fn()
@@ -28,12 +29,12 @@ beforeEach(() => {
   })
 })
 
-const read = (file: { path: string; oldPath?: string; status: string }) =>
+const read = (file: { path: string; oldPath?: string; status: GitLabMRFile['status'] }) =>
   getMRFileContents('/repo', {
     projectRef,
     path: file.path,
     oldPath: file.oldPath,
-    status: file.status as 'modified',
+    status: file.status,
     baseSha,
     headSha
   })
