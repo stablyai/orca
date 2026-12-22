@@ -1,3 +1,4 @@
+import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { runProcess } from '@orca/process-host'
 import { lstat, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -46,7 +47,7 @@ async function probe(
       cwd: dir,
       env: {
         ...ANTIGRAVITY_PROBE_ENV,
-        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+        ...AGY_FILE_STORAGE,
         HOME: dir,
         USERPROFILE: dir,
         ...windowsEnv
