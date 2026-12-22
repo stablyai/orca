@@ -10,12 +10,17 @@ import { profileStateAccessBootIdentity } from '../persistence/profile-state/acc
 import { readPosixProcessRow, providerOwnerPidAbsent } from './provider-process-row-read'
 import { proveProviderOwnershipBeforeLaunch } from './provider-ownership-launch-proof'
 import {
+  isOriginalProcessGone,
   sweepOrphanedProviderGroup,
   providerGroupAbsent,
   providerOwnershipAbsent,
   type ProviderGroupIdentity
 } from './provider-group-orphan-guard'
-import { PROVIDER_GROUP_REAP_TIMEOUT_MS } from './provider-process-supervisor'
+import {
+  PROVIDER_GROUP_REAP_TIMEOUT_MS,
+  PROVIDER_SUPERVISOR_MAX_STOP_MS
+} from './provider-process-supervisor'
+import { CLAUDE_REFRESH_WAIT_MS } from '../claude-accounts/runtime-auth/claude-refresh-lock'
 import { terminateProviderFaultDescendants } from './provider-fault-ownership'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { openDirectory } from '../../shared/open-directory'
@@ -31,7 +36,7 @@ const row = lazyZodSchema(() =>
 )
 const recordSchema = lazyZodSchema(() =>
   z.object({
-    version: z.literal(1),
+    version: z.union([z.literal(1), z.literal(2)]),
     nonce: z.string().uuid(),
     hostname: z.string().max(255),
     statePath: z.string().max(4096),
@@ -154,7 +159,7 @@ export function recoverProviderOwnership(directory: string, bootId: string): Pro
   return startup
 }
 
-async function scanOwnership(directory: string, bootId: string): Promise<void> {
+async function scanOwnership(directory: string, bootId: string, only?: string[]): Promise<void> {
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const info = await lstat(directory)
   if (
@@ -166,12 +171,13 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
   }
   const owners = new Map<string, ReturnType<typeof readPosixProcessRow>>()
   const localHostname = hostname()
-  const dir = await openDirectory(directory)
-  for await (const entry of dir) {
-    if (!entry.isFile() || !entry.name.endsWith('.json')) {
+  const deferred: string[] = []
+  for await (const item of only ?? (await openDirectory(directory))) {
+    const name = typeof item === 'string' ? item : item.isFile() ? item.name : ''
+    if (!name.endsWith('.json')) {
       continue
     }
-    const path = join(directory, entry.name)
+    const path = join(directory, name)
     const record = await readRecord(path)
     if (!record || record.statePath !== directory) {
       continue
@@ -206,13 +212,11 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
     ) {
       continue
     }
-    const leader = await readPosixProcessRow(record.leader.pid, record.leader.startResolution)
-    const originalLeaderGone =
-      leader === null
-        ? providerOwnerPidAbsent(record.leader.pid)
-        : leader !== 'unverifiable' &&
-          leader.startResolution === record.leader.startResolution &&
-          leader.startedAt !== record.leader.startedAt
+    if (record.version === 2 && !only && !(await isOriginalProcessGone(record.watcher))) {
+      await (providerOwnershipAbsent(record) ? unlink(path).catch(() => {}) : deferred.push(name))
+      continue
+    }
+    const originalLeaderGone = await isOriginalProcessGone(record.leader)
     // A gone anchor cannot recover detached ancestry; this is not a descendant-exit verdict.
     const descendants = originalLeaderGone
       ? undefined
@@ -225,6 +229,10 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
     ) {
       await unlink(path).catch(() => {})
     }
+  }
+  if (deferred.length > 0) {
+    const retry = (): void => void scanOwnership(directory, bootId, deferred).catch(() => {})
+    setTimeout(retry, PROVIDER_SUPERVISOR_MAX_STOP_MS + CLAUDE_REFRESH_WAIT_MS).unref?.()
   }
 }
 
@@ -257,23 +265,27 @@ async function readRecord(path: string): Promise<z.infer<typeof recordSchema> | 
 
 export async function publishProviderOwnership(
   directory: string,
-  bootId: string,
+  bootId: string | null,
   leaderPid: number,
   watcherPid: number,
-  parentPid = process.pid
+  parentPid = process.pid,
+  version: 1 | 2 = 1
 ) {
-  await recoverProviderOwnership(directory, bootId)
+  await (bootId !== null ? recoverProviderOwnership(directory, bootId) : undefined)
   const { owner, leader, watcher } = await proveProviderOwnershipBeforeLaunch(
     leaderPid,
     watcherPid,
     parentPid
   )
   const identity: ProviderGroupIdentity = { leader, watcher, pgid: leaderPid }
+  if (bootId === null) {
+    return { identity, remove: async () => {}, removeAfterNativeExit: async () => {} }
+  }
   const nonce = randomUUID()
   const path = join(directory, `${nonce}.json`)
   const pending = `${path}.pending`
   const record = {
-    version: 1,
+    version,
     nonce,
     hostname: hostname(),
     statePath: resolve(directory),
@@ -295,11 +307,8 @@ export async function publishProviderOwnership(
   }
   return {
     identity,
-    remove: async () => {
-      if (providerOwnershipAbsent(identity)) {
-        await unlink(path).catch(() => {})
-      }
-    },
+    remove: () =>
+      providerOwnershipAbsent(identity) ? unlink(path).catch(() => {}) : Promise.resolve(),
     removeAfterNativeExit: () => unlink(path).catch(() => {})
   }
 }
