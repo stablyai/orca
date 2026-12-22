@@ -47,7 +47,7 @@ export async function beginStructuredAgentSessionInputHandover(
   sessionId: string,
   session: StructuredAgentSessionHostSession,
   awaitedChild: StructuredAgentSessionProviderChild,
-  next: AgentJournalSubmission,
+  next: AgentJournalSubmission & { liveTurnId?: string },
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   let binding = awaitedChild
@@ -205,7 +205,7 @@ export async function beginStructuredAgentSessionInputHandover(
               ) {
                 throw new Error('input continuation lost its provider binding')
               }
-              return deps.startProviderChild(sessionId, next.clientMessageId)
+              return deps.startProviderChild(sessionId, next)
             }),
             signal
           )

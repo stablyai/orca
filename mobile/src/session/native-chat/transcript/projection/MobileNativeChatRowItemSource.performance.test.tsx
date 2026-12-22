@@ -62,6 +62,10 @@ vi.mock(
   'lucide-react-native',
   () => new Proxy({}, { get: (_, name) => String(name), has: () => true })
 )
+// A live step's glyph breathes through Reduce Motion and Animated, which this react-native mock leaves out.
+vi.mock('../messages/MobileNativeChatBreathing', () => ({
+  MobileNativeChatBreathing: 'MobileNativeChatBreathing'
+}))
 vi.mock('expo-clipboard', () => ({ setStringAsync: () => Promise.resolve() }))
 vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '1.0.0' } } }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: () => {}, back: () => {} }) }))

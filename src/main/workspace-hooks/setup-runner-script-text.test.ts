@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
-import { describe, expect, it } from 'vitest'
+import { assert, describe, expect, it } from 'vitest'
+import { inspectCopilotSetupStepsConfig } from '../../shared/workspace-setup/setup-script-import-copilot-setup-steps'
 import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
 const HEADER =
@@ -187,7 +188,7 @@ describe('buildWindowsRunnerScript', () => {
     [
       'a set with trailing blanks',
       'set NODE_ENV=production  \nnpm run build',
-      ['call set NODE_ENV=production', CHECK, 'call npm run build', CHECK]
+      ['set NODE_ENV=production', CHECK, 'call npm run build', CHECK]
     ],
     [
       'a || fallback opened with a same-line rem',
@@ -203,11 +204,11 @@ describe('buildWindowsRunnerScript', () => {
       'set, cd and goto :eof',
       'set FOO=bar\nif not defined BAZ set BAZ=qux\ncd ..\necho %FOO% %BAZ%\ngoto :eof\necho not-here',
       [
-        'call set FOO=bar',
+        'set FOO=bar',
         CHECK,
-        'if not defined BAZ call set BAZ=qux',
+        'if not defined BAZ set BAZ=qux',
         CHECK,
-        'call cd ..',
+        'cd ..',
         CHECK,
         'call echo %FOO% %BAZ%',
         CHECK,
@@ -234,7 +235,7 @@ describe('buildWindowsRunnerScript', () => {
       [
         'for /f "delims=" %%v in (',
         "'echo v1'",
-        ') do call set VER=%%v',
+        ') do set VER=%%v',
         CHECK,
         'call echo ver=%VER%',
         CHECK
@@ -353,6 +354,18 @@ describe('buildWindowsRunnerScript', () => {
       ]
     ],
     ['@npm i\ncall npm ci', ['@call npm i', CHECK, 'call npm ci', CHECK]],
+    [
+      'pushd "100%% done" && set "BASE=%%home%%" && set/install.cmd',
+      ['pushd "100%% done" && set "BASE=%%home%%" && call set/install.cmd', CHECK]
+    ],
+    [
+      'CD /d "%TARGET%" && set /a X=13%%5 && cd/d',
+      ['CD /d "%TARGET%" && set /a X=13%%5 && call cd/d', CHECK]
+    ],
+    [
+      'set^foo.cmd && chdir"bar".cmd && pushd/test.cmd',
+      ['call set^foo.cmd && call chdir"bar".cmd && call pushd/test.cmd', CHECK]
+    ],
     ['iffy.exe "a b"', ['call iffy.exe "a b"', CHECK]],
     ['echo a ^^\necho b', ['call echo a ^^', CHECK, 'call echo b', CHECK]],
     ['(\n) else for x ) else for y', ['(', ') else for x ) else for y', CHECK]]
@@ -388,7 +401,7 @@ describe('buildWindowsRunnerScript', () => {
         'for /f "tokens=2 delims=:." %%c in (\'chcp\') do set /a orca_code_page=%%c\r\n' +
         'if defined orca_code_page chcp 65001 >nul\r\n' +
         'call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n' +
-        ':orca_setup_script\r\ncall cd "C:\\Users\\J\u00f6rg"\r\n' +
+        ':orca_setup_script\r\ncd "C:\\Users\\J\u00f6rg"\r\n' +
         'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b\r\n'
     )
   })
@@ -414,5 +427,32 @@ describe.skipIf(process.platform === 'win32')('buildPosixRunnerScript', () => {
   ])('replays safe shebang options for %s', (shebang, body, expectedStatus) => {
     const runner = buildPosixRunnerScript(`${shebang}\n${body}`)
     expect(spawnSync('bash', ['-s'], { input: runner }).status).toBe(expectedStatus)
+  })
+
+  it('stops imported Copilot setup when a Bash step has a failed pipeline', async () => {
+    const candidate = await inspectCopilotSetupStepsConfig(
+      async () => `
+defaults:
+  run:
+    shell: bash
+jobs:
+  copilot-setup-steps:
+    steps:
+      - shell: sh
+        run: |
+          false | cat
+          echo sh-step-continued
+      - run: |
+          false | cat
+          echo bash-step-continued
+      - run: echo later-step-started
+`
+    )
+    assert(candidate)
+    const runner = buildPosixRunnerScript(candidate.setup)
+    const { status, stdout } = spawnSync('bash', ['-s'], { input: runner, encoding: 'utf8' })
+
+    expect(status).toBe(1)
+    expect(stdout).toBe('sh-step-continued\n')
   })
 })

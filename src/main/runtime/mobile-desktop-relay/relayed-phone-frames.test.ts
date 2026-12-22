@@ -30,6 +30,7 @@ import {
   BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY,
   BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY
 } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../shared/agent-launch/installation/agent-cli-update'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import {
   declareRelayedPhoneCapabilities,
@@ -125,6 +126,26 @@ describe('relayed phone capabilities', () => {
     expect(
       JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities
     ).not.toContain(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
+  })
+
+  it('strips agent-cli-update.finish-event.v1 because runtime.clientEvents.subscribe is desktop-local', () => {
+    const phone = [
+      'agent-session.turn-item.v1',
+      AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY,
+      COMPRESSED_FRAMES_CLIENT_CAPABILITY
+    ]
+    const update = JSON.stringify({
+      id: 'r3',
+      method: 'runtime.clientCapabilities.update',
+      params: { clientCapabilities: phone }
+    })
+
+    expect(relayedPhoneCapabilities(phone)).not.toContain(
+      AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY
+    )
+    expect(
+      JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities
+    ).not.toContain(AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY)
   })
 })
 

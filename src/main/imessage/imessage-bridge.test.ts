@@ -6,7 +6,6 @@ import {
   start as openJournal
 } from '../external-conversations/connector-reply-matrix.test-fixture'
 import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
-import { enqueueFilledJournalConnectorReply } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
 import { createIMessageBridge, type BridgeDeps } from './imessage-bridge'
 import { disconnect } from './imessage-state'
 import { lockLogin, workerCommands } from './imessage-worker'
@@ -211,77 +210,100 @@ it.each([
   }
 )
 
-it('retains an iMessage report event and retries enqueue on the next poll after journal failure', async () => {
-  const { reader, add } = fixture()
-  disconnect(reader.state, reader.connection, reader.target)
-  let now = start
-  const sent: string[] = []
-  const call = workerCommands(
-    reader.state,
-    reader.path,
-    async (_target, text) => {
-      sent.push(text)
-      add(text, 1, now)
-      add(text, 0, now + 50)
-    },
-    () => now
-  )
-  const { binding } = await call({
-    kind: 'open',
-    setup: { ...reader.target, botId: 'scout', address: 'self@example.test' }
-  })
-  const rig = openJournal({ bot: true })
-  let failEnqueue = true
-  const journal = {
-    ...rig.journal,
-    enqueueFilled: async (entry: Parameters<typeof enqueueFilledJournalConnectorReply>[1]) => {
-      if (failEnqueue) {
-        failEnqueue = false
-        throw new Error('transient_sqlite_busy')
+it('acks an unknown-request row once across drains and still posts a later worker report row', async () => {
+  const account = 'imessage:gen-skip-1'
+  const conversation = { source: 'imessage' as const, externalId: account }
+  const rows = [
+    {
+      account,
+      deliveryId: 'aaa-old-request',
+      conversation,
+      sessionId: 'chat-1',
+      epoch: 'ep-1',
+      messageId: 'm-1',
+      queued: false,
+      fill: {
+        outcome: 'answered' as const,
+        prose: 'stale answer',
+        answerDeliveryId: 'aaa-old-request',
+        filledAt: start
       }
-      return enqueueFilledJournalConnectorReply(rig.db, entry)
+    },
+    {
+      account,
+      deliveryId: 'report:0001',
+      conversation,
+      sessionId: 'chat-1',
+      epoch: 'ep-1',
+      messageId: 'm-2',
+      queued: false,
+      fill: {
+        outcome: 'answered' as const,
+        prose: 'worker report',
+        answerDeliveryId: 'report:0001',
+        filledAt: start
+      }
     }
-  }
-  let emit: ConversationWatchListener = () => {}
-  const bridge = createIMessageBridge(binding!, {
+  ]
+  const posted: string[] = []
+  const sentIds: string[] = []
+  const helperCalls = new Map<string, number>()
+  const deps: BridgeDeps = {
     bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: false }),
-    call,
+    call: async (command) => {
+      if (command.kind !== 'reply') {
+        return { rows: [] }
+      }
+      helperCalls.set(command.reply.id, (helperCalls.get(command.reply.id) ?? 0) + 1)
+      if (command.reply.request === 'aaa-old-request') {
+        return { outcome: 'unknown-request' }
+      }
+      posted.push(command.reply.id)
+      return { outcome: 'submitted' }
+    },
     host: () => ({}),
-    journal: () => journal,
-    now: () => now,
+    journal: () => ({
+      read: async () => [],
+      readOwed: async () => rows.filter((row) => !sentIds.includes(row.deliveryId)),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        for (const key of keys) {
+          sentIds.push(key.deliveryId)
+        }
+      }
+    }),
+    now: () => start,
     seam: {
       signal: new AbortController().signal,
-      watch: (_, listener) => {
-        emit = listener
-        return () => {}
-      },
+      watch: () => () => {},
       linkedChat: () => ({ worktreeId: 'workspace', sessionId: 'chat-1' }),
-      start: async (_, conversation) => ({ conversation, initial: { outcome: 'accepted' } }),
+      start: async () => ({ conversation, initial: { outcome: 'accepted' } }),
       send: async () => ({ outcome: 'accepted' }),
       answer: async () => ({ outcome: 'accepted' }),
       cancel: async () => ({ outcome: 'accepted' })
     }
-  })
+  }
+  const bridge = createIMessageBridge(
+    {
+      generation: 'gen-skip-1',
+      botId: 'scout',
+      owner: 'self@example.test',
+      dedicated: false,
+      address: 'self@example.test',
+      accountId: 'acc-1',
+      deliveryUnknown: false,
+      pause: null
+    },
+    deps
+  )
   try {
-    add('initial ask', 1, now)
-    add('initial ask', 0, now + 50)
     await bridge.poll()
-    now += 2_000
-    emit({
-      kind: 'turn-ended',
-      conversation: { source: 'imessage', externalId: `imessage:${binding!.generation}` },
-      worktreeId: 'workspace',
-      paneKey: 'pane:chat-1',
-      turnId: 9,
-      stopReason: 'success',
-      origin: 'delivery',
-      lastAssistantMessage: 'Retried report text',
-      at: now
-    })
-    await vi.waitFor(() => expect(failEnqueue).toBe(false))
-    expect(sent).toEqual([])
     await bridge.poll()
-    expect(sent).toEqual(['[Scout] Retried report text'])
+    await bridge.poll()
+    expect(posted).toEqual(['answer:report:0001'])
+    expect(sentIds).toEqual(['aaa-old-request', 'report:0001'])
+    expect(helperCalls.get('answer:aaa-old-request')).toBe(1)
+    expect(helperCalls.get('answer:report:0001')).toBe(1)
   } finally {
     bridge.stop()
   }

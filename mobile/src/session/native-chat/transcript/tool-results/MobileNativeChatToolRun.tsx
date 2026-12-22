@@ -1,4 +1,4 @@
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Pressable,
   Platform,
@@ -10,7 +10,7 @@ import {
   type ScrollViewInstance
 } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
-import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
+import { MobileNativeChatBreathing } from '../messages/MobileNativeChatBreathing'
 import {
   nativeChatToolActivityCopy,
   nativeChatToolCallCount
@@ -26,10 +26,8 @@ import {
   nativeChatToolRunClauses,
   nativeChatToolRunSentence
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
-import {
-  mobileNativeChatStepDescription,
-  mobileNativeChatTidyCommand
-} from './mobile-native-chat-step-words'
+import { mobileNativeChatStepDescription } from './mobile-native-chat-step-words'
+import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
 import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
 import {
   isToolCallBlock,
@@ -154,7 +152,7 @@ function ToolRunMembers({
   )
 }
 
-export function ToolRun({
+export const ToolRun = memo(function ToolRun({
   blocks,
   disclosureId,
   asides,
@@ -203,7 +201,7 @@ export function ToolRun({
   const latestCall = live ? calls.at(-1) : undefined
   const latestWords =
     (latestCall ? mobileNativeChatStepDescription(latestCall.input) : null) ??
-    (latestCallLabel ? mobileNativeChatTidyCommand(latestCallLabel) || null : null)
+    (latestCallLabel ? nativeChatTidyCommand(latestCallLabel) || null : null)
   const failed = header.failedCallCount > 0
   const fallbackLabel =
     header.fallbackLabel === 'result'
@@ -262,31 +260,29 @@ export function ToolRun({
         accessibilityState={{ expanded: open }}
         accessibilityLiveRegion="polite"
       >
-        {/* The chat's one spinner sits on the step that's running now. */}
-        {live ? (
-          <View style={styles.glyphSlot}>
-            <LoadingSpinner size={14 * fontScale} color={colors.textMuted} />
-          </View>
-        ) : headerIcon ? (
-          <View style={styles.glyphSlot}>
+        {/* The step running now breathes, glyph and words, in place of a spinner. */}
+        {headerIcon ? (
+          <MobileNativeChatBreathing active={live} style={styles.glyphSlot}>
             <MobileNativeChatToolGlyph
               name={failed ? 'alert' : headerIcon}
               size={iconSize}
               color={failed ? colors.statusRed : colors.textMuted}
             />
-          </View>
+          </MobileNativeChatBreathing>
         ) : null}
         {/* While it runs, the run says the step it is on; settled, what it did. */}
-        <Text
-          style={[
-            styles.headerSentence,
-            type.row,
-            live && latestWords && styles.headerSentenceLive
-          ]}
-          numberOfLines={1}
-        >
-          {(live ? latestWords : null) ?? sentence ?? fallbackLabel}
-        </Text>
+        <MobileNativeChatBreathing active={live} style={HEADER_WORDS}>
+          <Text
+            style={[
+              type.row,
+              styles.headerSentence,
+              live && latestWords && styles.headerSentenceLive
+            ]}
+            numberOfLines={1}
+          >
+            {(live ? latestWords : null) ?? sentence ?? fallbackLabel}
+          </Text>
+        </MobileNativeChatBreathing>
         {marks.length > 0 ? (
           <Text
             style={[styles.lineMeta, styles.headerMarks, type.meta, failed && styles.errorText]}
@@ -314,7 +310,7 @@ export function ToolRun({
       ) : null}
     </View>
   )
-}
+})
 
 // Mount pairing only while open so collapsed runs avoid its work.
 function ToolRunMemberList({
@@ -411,3 +407,6 @@ function ToolRunMemberList({
     </>
   )
 }
+
+// Holds the sentence so it can breathe while it runs and still shrink before the marks.
+const HEADER_WORDS = { flexShrink: 1, minWidth: 0 } as const

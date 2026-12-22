@@ -1,12 +1,13 @@
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
+import { evaluatePayerDemand } from '../../../../shared/agent-accounts/next-account-in-order'
+import { hostCooldownPayer } from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
-import { cooldownHolds } from '../../../../shared/settings/account-fallback-cooldowns'
+import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import {
   getSystemCodexHomePath,
@@ -15,7 +16,6 @@ import {
 import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-pane-launch-account'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../ipc/pty/host-env/codex-home'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
-import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-switch-reason'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
@@ -54,20 +54,20 @@ export function isCodexHostAccountBlocked(args: {
     accountId !== null &&
     (!account ||
       switchDestinationBlock(account, readPausedAccountIds(settings, 'codex')) !== undefined ||
-      (account.signedOutAt !== undefined && account.lastAuthenticatedAt <= account.signedOutAt))
+      (account.signedOutAt ?? -Infinity) >= account.lastAuthenticatedAt)
   ) {
     return true
   }
   const latest = observations
     ? getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })
     : null
-  const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
+  const cd = effectiveProviderCooldowns(settings, 'codex', observations, now)
+  const payers = [hostCooldownPayer('codex', accountId)]
+  const opts = { payers, cd, auth: account, staleMs: STALE_THRESHOLD_MS, retainStale: !!account }
+  const spent =
+    evaluatePayerDemand({ provider: 'codex', scope: 'all' }, latest, now, opts).status === 'spent'
   const signedOutAt = account && latest ? usageSignedOutAt(latest) : undefined
-  return (
-    cooldownHolds(settings, 'codex', hostCooldownAccountKey('codex', accountId), latest, now) ||
-    subscriptionSpentUntil(reading, undefined, now) !== undefined ||
-    Boolean(account && signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt)
-  )
+  return spent || Boolean(account && (signedOutAt ?? -Infinity) >= account.lastAuthenticatedAt)
 }
 
 export function resolveCodexHostHomeOwner(

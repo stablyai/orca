@@ -184,6 +184,7 @@ export type StructuredAgentSessionEventTarget = {
   publishLiveText?: (read: LiveTextRead) => void
   /** Turn rows any writer's commit left terminal on this journal. */
   observeSettledTurns?: (listener: (turnItemIds: readonly string[]) => void) => () => void
+  onCompacted?: () => void
 }
 
 export type DeferredStructuredAgentSessionEventSink = {
@@ -244,7 +245,6 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
     deps.onFailed?.(error)
   }
   const queue = new StructuredAgentSessionSinkQueue({ ...deps, watermarks, onFailed: failed })
-  const resolvedAppend = createStructuredAgentSessionResolvedAppend(queue)
 
   const appendLifecycleBatch = (
     settlementId: string,
@@ -293,7 +293,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
       appendItem: (identity, body, options, onCommitted) =>
         void appendItem(identity, body, options, onCommitted),
       tryAppendItem: appendItem,
-      ...resolvedAppend,
+      ...createStructuredAgentSessionResolvedAppend(queue),
       ...createStructuredAgentSessionTransitionMembers(queue),
       journalEpoch: queue.journalEpoch,
       observeSettledTurns: queue.observeSettledTurns,

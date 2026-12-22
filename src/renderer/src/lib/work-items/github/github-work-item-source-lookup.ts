@@ -38,6 +38,8 @@ type GitHubWorkItemLookupArgs = {
   number: number
   type?: 'issue' | 'pr'
   checkContract?: PRCheckContract
+  /** A user act (submit, pasted link, Refresh) may start a stopped WSL distro (E9). */
+  wakeWslDistro?: boolean
 }
 
 type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs & {
@@ -47,8 +49,6 @@ type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs & {
   type: 'issue' | 'pr'
   /** One light call for hover cards; older hosts ignore it. */
   preview?: boolean
-  /** An automatic re-check: the host reads only within its PR refresh budget and cadence. */
-  budgeted?: boolean
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
 }
@@ -65,6 +65,8 @@ type GitHubWorkItemDetailsLookupArgs = {
   expectedGhAccount?: GhAccountBinding | null
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
+  /** A user act: a dialog opened by a click, Retry or Refresh (E9). */
+  wakeWslDistro?: boolean
 }
 
 function runtimeRepoId(args: Pick<GitHubWorkItemLookupArgs, 'repoId' | 'sourceContext'>): string {
@@ -119,7 +121,8 @@ export async function lookupGitHubWorkItemForSource(
           repoPath: args.repoPath,
           repoId: args.repoId,
           number: args.number,
-          type: args.type
+          type: args.type,
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
   if (contract && !(args.checkContract ? contract.current() : contract.sourceCurrent())) {
     return null
@@ -163,8 +166,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
             ...(args.host ? { host: args.host } : {}),
             number: args.number,
             type: args.type,
-            ...(args.preview ? { preview: true } : {}),
-            ...(args.budgeted ? { budgeted: true } : {})
+            ...(args.preview ? { preview: true } : {})
           },
           {
             timeoutMs: 30_000,
@@ -192,7 +194,7 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           number: args.number,
           type: args.type,
           ...(args.preview ? { preview: true } : {}),
-          ...(args.budgeted ? { budgeted: true } : {})
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
   if (args.accepts?.() === false) {
     return null
@@ -274,7 +276,8 @@ export async function lookupGitHubWorkItemDetailsForSource(
           sourceContext,
           number: args.number,
           type: args.type,
-          ...exact
+          ...exact,
+          ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
     })
   } catch (error) {

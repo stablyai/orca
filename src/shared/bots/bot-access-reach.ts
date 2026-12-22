@@ -61,7 +61,7 @@ export function botPermissionNotes(
       mode === 'full-access' ? 'codexNoSandbox' : mode === 'auto' ? 'codexOwnSandbox' : 'codexAsk'
     )
   }
-  // Approvals are answered in the thread by whoever asked, except group-only askers (owner only).
+  // Approvals are answered in the thread by whoever asked, except apps and group-only askers (owner only).
   if (mode !== 'full-access') {
     notes.push(
       approvers === 'owner'

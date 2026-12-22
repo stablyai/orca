@@ -18,7 +18,7 @@ export type AcpTurnFlightContext = {
   markEnded: () => void
   clearStop: () => void
   advanceSteers: () => void
-  notifyIdle: () => void
+  notifyIdle: (promptsDone?: boolean) => void
 }
 
 /** The active prompt, the steers waiting behind it, and a cancel to apply when they are promoted. */

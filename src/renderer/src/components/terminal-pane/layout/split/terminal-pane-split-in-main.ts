@@ -6,7 +6,7 @@ import { refusalActsAsToday } from '@/runtime/workspace-layout/commands/layout-a
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { expectPaneToMountUnfocused } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+import { expectPaneToMountFocused } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { useAppStore } from '@/store/index'
 import { recordCreatedTerminalPaneSplit } from './terminal-pane-split-completion'
 
@@ -75,8 +75,8 @@ function sendPaneSplit(
   const { worktreeId, tabId, sourceLeafId, direction, telemetry } = request
   const newLeafId = mintStablePaneId()
   const forgetFocus = request.keepSourceFocused
-    ? expectPaneToMountUnfocused(tabId, newLeafId)
-    : () => {}
+    ? () => {}
+    : expectPaneToMountFocused(tabId, newLeafId)
   const ask = (cwd: string | undefined): Promise<unknown> =>
     callRuntimeRpc(target, 'terminal.split', {
       pane: { worktreeId, tabId: hostTabId, leafId: sourceLeafId },

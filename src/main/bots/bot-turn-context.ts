@@ -2,11 +2,11 @@
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   type BotMemoryTopics,
-  botMemoryTopicsKey,
   botTurnFingerprint as fingerprint,
   readBotMemoryTopics
 } from './bot-turn-memory-update'
-import type { BotRecentChatsSection } from './bot-recent-chats'
+import { botListKey, botTurnListsUpdate, unknownBotLists, unrunBotLists } from './bot-turn-lists'
+import type { BotTurnNotes } from './bot-turn-notes'
 import { type BotTurnNoteRead, withNoteGiven } from './bot-active-work'
 import {
   type BotTurnLinkedSkills,
@@ -17,18 +17,26 @@ import {
 } from './bot-turn-linked-skills'
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
-import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-update'
+import {
+  botLaunchedInstructions,
+  resolvedBotTurnRules,
+  withBotRulesUpdate
+} from './bot-turn-rules-update'
 import {
   type BotTurnGiven as Given,
   botTurnHomeUpdate,
+  clearedBotTurnFiles,
   createBotTurnEndWait,
   launchedBotTurnGiven,
+  mergeBotTurnContextKeys,
   rewoundBotTurnFiles
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from './bot-turn-end-memory'
-import { readBotHomeFiles } from './bot-preamble'
-import { botTurnFirstRunRules } from './bot-turn-first-run'
+import type { BotAgent } from '../../shared/bot-types'
+import type { ChatAppSource } from '../../shared/connectors/chat-app-registry'
+import { readBotHomeFiles, type BotRulesOwner } from './bot-preamble'
+import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from './bot-memory-record'
 
@@ -56,20 +64,20 @@ export function createBotTurnContext(
     'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   > = createBotMemoryRecord(fs),
   linkedSkills: BotTurnLinkedSkills = NO_BOT_TURN_LINKED_SKILLS,
-  /** What the bot's other chats did lately, as this turn's message may hear of it. */
-  recentChats: (
-    botId: string,
-    sessionId: string
-  ) => Promise<BotRecentChatsSection | null> = async () => null,
+  /** The chats and live work visible to this turn. */
+  recentChats: BotTurnNotes['recentChats'] = async () => null,
   /** Idle work for this chat and, outside automation runs, its owner-question reminders. */
-  unansweredQuestionNote: BotTurnNoteRead = async () => null,
-  /** Current metadata, so a rename also reaches an already-running chat. */
-  currentBotName: (botId: string) => string | null = () => null,
-  turnEndWaitMs?: number
+  turnNote: BotTurnNoteRead = async () => null,
+  currentBot: (botId: string) => BotRulesOwner | null = () => null,
+  turnEndWaitMs?: number,
+  /** Current connected chat apps, so connection changes refresh an already-running chat on its next turn. */
+  currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
   const given = new Map<string, Given>()
+  const compactions = new Map<string, number>()
+  const compactionGeneration = (sessionId: string) => compactions.get(sessionId) ?? 0
   const turnEnd = createBotTurnEndWait(given, turnEndWaitMs)
   const firstRunEnd = createBotTurnEndWait(given, turnEndWaitMs)
   const storedAfterTurn = async (sessionId: string) => {
@@ -82,6 +90,16 @@ export function createBotTurnContext(
       given.set(sessionId, { ...entry, ...fields })
     }
   }
+  const recordListInvalidation = (sessionId: string, lists: Given['lists']) => {
+    update(sessionId, { lists })
+    return { recentChats: botListKey(lists) }
+  }
+  const markTurnActive = (sessionId: string, extra?: Partial<Omit<Given, 'botId' | 'folder'>>) => {
+    const entry = given.get(sessionId)
+    if (entry) {
+      update(sessionId, { ...extra, turnEpoch: entry.turnEpoch + 1, turnActive: true })
+    }
+  }
   /** A project linked or unlinked since launch makes the list the agent should have now. */
   const relinked = async (sessionId: string, entry: Given): Promise<Given> => {
     const next = await relinkedSkills(linkedSkills, sessionId, entry)
@@ -90,13 +108,21 @@ export function createBotTurnContext(
     }
     return given.get(sessionId) ?? entry
   }
-  /** Orca's Tools and Rules, under the bot's current name, go first, where they outrank memory. */
-  const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) => {
-    const known = { ...entry.orcaRules, name: currentBotName(entry.botId) ?? entry.orcaRules.name }
-    return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
-  }
+  /** Orca's Tools and Rules, under the bot's current name and connected chat apps, go first. */
+  const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) =>
+    withBotRulesUpdate(
+      resolvedBotTurnRules(
+        entry.orcaRules,
+        entry.botId,
+        currentBot(entry.botId),
+        currentBotChatApps
+      ),
+      held,
+      plan,
+      (orcaRules) => update(sessionId, { orcaRules })
+    )
   return {
-    launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed) => {
+    launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, recordedKeys) => {
       if (!resumed) {
         turnEnd.clear(sessionId)
         firstRunEnd.clear(sessionId)
@@ -116,7 +142,8 @@ export function createBotTurnContext(
           ),
           orcaRules,
           prior: given.get(sessionId),
-          resumed
+          resumed,
+          recordedKeys
         })
       )
       // A resumed conversation keeps the memory/ it saw, so its first turn tells what changed since.
@@ -137,38 +164,66 @@ export function createBotTurnContext(
     // skills replacement must not wait for a person's words.
     launchedInstructions: (sessionId) => {
       const entry = given.get(sessionId)
-      return entry ? botLaunchedInstructions(entry.orcaRules) : null
+      return entry
+        ? { ...botLaunchedInstructions(entry.orcaRules), botContextKeys: entry.launchedHomeKeys }
+        : null
+    },
+    providerDisconnected: (sessionId) => update(sessionId, { lists: unknownBotLists() }),
+    compacted: (sessionId) => {
+      compactions.set(sessionId, (compactions.get(sessionId) ?? 0) + 1)
+      const entry = given.get(sessionId)
+      if (entry) {
+        update(sessionId, clearedBotTurnFiles(entry))
+      }
+    },
+    compactionGeneration,
+    unrun: (sessionId, id) => {
+      const lists = unrunBotLists(given.get(sessionId)?.lists, id)
+      return lists && recordListInvalidation(sessionId, lists)
     },
     launchUpdate: async (sessionId, message, held) => {
       const stored = await storedAfterTurn(sessionId)
       if (!stored) {
         return null
       }
+      const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
+      const recorded = given.get(sessionId) ?? stored
       const receiptVersion = record.version(stored.botId)
       const [entry, files, topics, unanswered] = await Promise.all([
         relinked(sessionId, stored),
         readBotHomeFiles(fs, stored.folder),
         readTopics(stored.folder),
-        unansweredQuestionNote(sessionId, stored.botId, message).catch(() => null)
+        turnNote(sessionId, stored.botId, message, undefined, recorded).catch(() => null)
       ])
-      update(sessionId, {
-        memoryAtStart: fingerprint(files.memory),
-        receiptAtStart: { memory: files.memory, topics, version: receiptVersion },
-        topicsAtStart: botMemoryTopicsKey(topics),
-        ...(entry.topics ? {} : { topics })
-      })
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false)
-      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+      update(sessionId, home.atStart)
+      const rules = carriesBotFirstRunRules(message)
+        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+        : null
       const skillsNow = skillsUpdate(entry)
       const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
-      const taken = withNoteGiven(unanswered, () =>
-        update(sessionId, { ...home.given(), ...(skillsNow ? { skills: skillsNow.skills } : {}) })
-      )
+      const { noteKeys, botContextKeys } = mergeBotTurnContextKeys(home.contextKeys, unanswered)
+      const taken = withNoteGiven(unanswered, () => {
+        if ((compactions.get(sessionId) ?? 0) !== gen) {
+          return
+        }
+        update(sessionId, {
+          ...home.given(),
+          ...(rules ? { firstRunRulesGiven: true } : {}),
+          ...(skillsNow ? { skills: skillsNow.skills } : {}),
+          ...noteKeys
+        })
+      })
       const plan =
-        text.length === 0
+        text.length === 0 && !unanswered
           ? null
-          : { text: text.join('\n\n'), ...(home.note ? { note: home.note } : {}), given: taken }
+          : {
+              text: text.join('\n\n'),
+              ...(home.note ? { note: home.note } : {}),
+              ...(botContextKeys ? { botContextKeys } : {}),
+              given: taken
+            }
       return withOrcaRules(sessionId, entry, held, plan)
     },
     plan: async (sessionId, message, held, clientMessageId) => {
@@ -176,7 +231,9 @@ export function createBotTurnContext(
       if (!stored) {
         return null
       }
+      const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
+      const recorded = given.get(sessionId) ?? stored
       const receiptVersion = record.version(stored.botId)
       const [entry, files, work, topics, recent, unanswered] = await Promise.all([
         relinked(sessionId, stored),
@@ -184,47 +241,75 @@ export function createBotTurnContext(
         workNote(sessionId, message).catch(() => null),
         readTopics(stored.folder),
         recentChats(stored.botId, sessionId).catch(() => null),
-        unansweredQuestionNote(sessionId, stored.botId, message, clientMessageId).catch(() => null)
+        turnNote(sessionId, stored.botId, message, clientMessageId, recorded).catch(() => null)
       ])
-      update(sessionId, {
-        memoryAtStart: fingerprint(files.memory),
-        receiptAtStart: { memory: files.memory, topics, version: receiptVersion },
-        topicsAtStart: botMemoryTopicsKey(topics),
-        ...(entry.topics ? {} : { topics })
-      })
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, true)
+      update(sessionId, home.atStart)
       const skillsNow = skillsUpdate(entry)
-      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
-      const others = recent && recent.key !== entry.recentChats ? recent.text : null
+      const rules = carriesBotFirstRunRules(message)
+        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+        : null
+      const lists = recent && botTurnListsUpdate(entry.lists, recent, clientMessageId)
+      const listKeys = lists ? { recentChats: botListKey(lists.next) } : undefined
+      const { noteKeys, botContextKeys } = mergeBotTurnContextKeys(
+        home.contextKeys,
+        unanswered,
+        listKeys
+      )
+      const isCurrent = () => {
+        const current = given.get(sessionId)
+        return (
+          compactionGeneration(sessionId) === gen &&
+          current?.launchedHomeKeys === stored.launchedHomeKeys &&
+          current.lists === entry.lists
+        )
+      }
       const workNotes = [work, unanswered?.text].filter(Boolean)
-      const updates = [...home.updates, skillsNow?.text, others].filter(Boolean)
-      if (updates.length === 0 && !rules && workNotes.length === 0) {
+      const updates = [...home.updates, skillsNow?.text, lists?.text].filter(Boolean)
+      if (updates.length === 0 && !rules && workNotes.length === 0 && !unanswered) {
         return withOrcaRules(sessionId, entry, held, null)
       }
       return withOrcaRules(sessionId, entry, held, {
         text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
         ...(home.note ? { note: home.note } : {}),
-        given: withNoteGiven(unanswered, () =>
+        ...(botContextKeys ? { botContextKeys } : {}),
+        uncertain: () =>
+          lists && isCurrent() ? recordListInvalidation(sessionId, lists.uncertain) : undefined,
+        given: withNoteGiven(unanswered, () => {
+          if (!isCurrent()) {
+            return
+          }
           update(sessionId, {
             ...home.given(),
-            ...(recent ? { recentChats: recent.key } : {}),
-            ...(skillsNow ? { skills: skillsNow.skills } : {})
+            ...(rules ? { firstRunRulesGiven: true } : {}),
+            ...(lists ? { lists: lists.next } : {}),
+            ...(skillsNow ? { skills: skillsNow.skills } : {}),
+            ...noteKeys
           })
-        )
+        })
       })
     },
     handedOver: (sessionId) =>
-      update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
+      markTurnActive(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
+    turnRunning: (sessionId) => markTurnActive(sessionId),
     turnReplied: (sessionId, turnId, readItems) => {
       const entry = given.get(sessionId)
-      const done = entry ? firstRun.turnReplied(entry.botId, sessionId, turnId, readItems) : null
+      const done = entry?.firstRunRulesGiven
+        ? firstRun.turnReplied(entry.botId, sessionId, turnId, readItems)
+        : null
       if (done) {
         firstRunEnd.track(sessionId, done)
       }
     },
-    turnEnded: (sessionId, turnId, readItems, writeNote) => {
-      const memory = { fs, chats, record, given, update, readTopics }
-      const done = endBotTurnMemory(memory, sessionId, turnId, readItems, writeNote)
+    turnEnded: (sessionId, turnId, readItems, writeNote, _ended, recordBotContextKeys) => {
+      const done = endBotTurnMemory(
+        { fs, chats, record, given, update, readTopics, compactionGeneration },
+        sessionId,
+        turnId,
+        readItems,
+        writeNote,
+        recordBotContextKeys
+      )
       if (done) {
         turnEnd.track(sessionId, done)
       }

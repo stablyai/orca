@@ -166,11 +166,11 @@ export class AcpTurnFlight {
     }
   }
 
-  private advanceQueued(): void {
+  private advanceQueued(promptsDone = false): void {
     if (!this.ctx.steerCancel.is('recycling')) {
       this.ctx.advanceSteers()
     }
-    this.ctx.notifyIdle()
+    this.ctx.notifyIdle(promptsDone)
   }
 
   /** Opens one turn for the first steer. The agent read the rest with it, so they join that turn,
@@ -342,6 +342,6 @@ export class AcpTurnFlight {
   private tail(): void {
     this.ctx.clearStop()
     this.cancelPromoted = null
-    this.advanceQueued()
+    this.advanceQueued(true)
   }
 }

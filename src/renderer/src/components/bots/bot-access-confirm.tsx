@@ -16,7 +16,13 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useHostBots } from '@/lib/bot-catalog'
 import { botMemberSource, type Bot } from '../../../../shared/bot-types'
-import { botAccessGrantFacts, type BotAccessGrant } from '../../../../shared/bots/bot-access-grant'
+import {
+  botAccessApproval,
+  botAccessGrantFacts,
+  botSharedApproves,
+  type BotAccessApproval,
+  type BotAccessGrant
+} from '../../../../shared/bots/bot-access-grant'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
 import {
   botAccessConfirm,
@@ -72,7 +78,7 @@ function AccessTile({ grant }: { grant: BotAccessConfirm }): React.JSX.Element {
   )
 }
 
-/** "@neil · Slack (Stably)": who, which truncates, then where, which doesn't. */
+/** "@neil · Slack (Stably)": who, then where, wrapping so a long handle stays readable. */
 function AccessWho({
   grant,
   place
@@ -84,16 +90,9 @@ function AccessWho({
   // Without a handle, the full name, since the title shows only the first.
   const who = person ? (identity ?? (person !== firstName ? person : null)) : names.join(', ')
   return (
-    <p className="flex min-w-0 whitespace-nowrap">
-      {who ? (
-        <span className="min-w-0 truncate" title={who}>
-          {who}
-        </span>
-      ) : null}
-      <span className="max-w-full shrink-0 truncate">
-        {who ? ' · ' : null}
-        {place}
-      </span>
+    <p className="min-w-0 [overflow-wrap:anywhere]">
+      {who ? `${who} · ` : null}
+      {place}
     </p>
   )
 }
@@ -145,10 +144,29 @@ function hasExistingIndividualApprovers(grant: BotAccessConfirm, bot: Bot): bool
     (member) =>
       botMemberSource(member) === connector &&
       (workspaceId === undefined || member.workspaceId === workspaceId) &&
-      member.kind !== 'group' &&
-      member.kind !== 'role' &&
+      member.kind === undefined &&
       !addingIds.has(member.id)
   )
+}
+
+// Literal keys, so the protected-copy list keeps finding this dialog's sentences.
+function approvalWords(t: Translate, approval: BotAccessApproval): string {
+  switch (approval.id) {
+    case 'confirmApproveOne':
+      return t('bots.access.confirmApproveOne', BOT_ACCESS_COPY.confirmApproveOne, {
+        person: approval.person
+      })
+    case 'confirmApproveMany':
+      return t('bots.access.confirmApproveMany', BOT_ACCESS_COPY.confirmApproveMany)
+    case 'confirmApproveOnlyOne':
+      return t('bots.access.confirmApproveOnlyOne', BOT_ACCESS_COPY.confirmApproveOnlyOne, {
+        person: approval.person
+      })
+    case 'confirmApproveOnlyInvited':
+      return t('bots.access.confirmApproveOnlyInvited', BOT_ACCESS_COPY.confirmApproveOnlyInvited)
+    case 'confirmApproveOwnerOnly':
+      return t('bots.access.confirmApproveOwnerOnly', BOT_ACCESS_COPY.confirmApproveOwnerOnly)
+  }
 }
 
 function rowWords(
@@ -176,47 +194,8 @@ function rowWords(
         warn: true
       }
     case 'approves': {
-      const individuals = grant.people.filter((p) => !p.role && !p.group)
-      if (individuals.length === grant.people.length) {
-        const { firstName } = botAccessGrantFacts(grant)
-        return {
-          text: firstName
-            ? t('bots.access.confirmApproveOne', BOT_ACCESS_COPY.confirmApproveOne, {
-                person: firstName
-              })
-            : t('bots.access.confirmApproveMany', BOT_ACCESS_COPY.confirmApproveMany),
-          Icon: ShieldAlert
-        }
-      }
-      if (existingIndividualApprovers) {
-        return {
-          text: t(
-            'bots.access.confirmApproveOnlyInvited',
-            BOT_ACCESS_COPY.confirmApproveOnlyInvited
-          ),
-          Icon: ShieldAlert
-        }
-      }
-      if (individuals.length === 0) {
-        return {
-          text: t('bots.access.confirmApproveOwnerOnly', BOT_ACCESS_COPY.confirmApproveOwnerOnly),
-          Icon: ShieldAlert
-        }
-      }
-      if (individuals.length === 1) {
-        const person =
-          botAccessGrantFacts({ ...grant, people: individuals }).firstName ?? individuals[0].name
-        return {
-          text: t('bots.access.confirmApproveOnlyOne', BOT_ACCESS_COPY.confirmApproveOnlyOne, {
-            person
-          }),
-          Icon: ShieldAlert
-        }
-      }
-      return {
-        text: t('bots.access.confirmApproveOnlyInvited', BOT_ACCESS_COPY.confirmApproveOnlyInvited),
-        Icon: ShieldAlert
-      }
+      const approval = botAccessApproval(grant.people, existingIndividualApprovers)
+      return { text: approvalWords(t, approval), Icon: ShieldAlert }
     }
     case 'google':
       return { text: t('bots.access.confirmGoogle', BOT_ACCESS_COPY.confirmGoogle), Icon: Mail }
@@ -225,12 +204,13 @@ function rowWords(
   }
 }
 
-/** One warning line, which describes the dialog, then what they reach, one line each. */
+/** One warning line, which describes the dialog, then what they reach, one row each. */
 function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element {
   const t = useTranslate()
   const asked = grant.details.bot
   const bot = useHostBots(asked.hostId).find((candidate) => candidate.id === asked.id) ?? asked
-  const existingIndividualApprovers = hasExistingIndividualApprovers(grant, bot)
+  const existingIndividualApprovers =
+    hasExistingIndividualApprovers(grant, bot) || botSharedApproves(bot, grant.details.connector)
   const place = useBotAccessPlace(asked.hostId)
   const { tone, rows } = useAccessConfirm(grant)
   const roles = grant.people.filter((p) => p.role).map((p) => p.name)
@@ -257,9 +237,14 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
     <div className="mt-0.5 min-w-0">
       {/* The description keeps its own type; the tone and weight sit on the line inside it. */}
       <DialogDescription asChild>
-        <p className="flex items-center gap-2.5">
-          <ShieldAlert className={cn('size-4 shrink-0', TONE[tone].icon)} aria-hidden />
-          <span className={cn('min-w-0 text-sm leading-5 font-medium', TONE[tone].ink)}>
+        <p className="flex items-start gap-2.5">
+          <ShieldAlert className={cn('mt-0.5 size-4 shrink-0', TONE[tone].icon)} aria-hidden />
+          <span
+            className={cn(
+              'min-w-0 text-sm leading-5 font-medium [overflow-wrap:anywhere]',
+              TONE[tone].ink
+            )}
+          >
             {t('bots.access.confirmWarning', BOT_ACCESS_COPY.confirmWarning, place)}
           </span>
         </p>
@@ -268,14 +253,15 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
         {rows.map((row) => {
           const { text, Icon, warn } = rowWords(t, grant, row, existingIndividualApprovers)
           return (
-            <li key={row.kind} className="flex min-w-0 items-center gap-2.5">
+            <li key={row.kind} className="flex min-w-0 items-start gap-2.5">
               <Icon
-                className={cn('size-4 shrink-0', warn ? TONE.high.icon : 'text-muted-foreground')}
+                className={cn(
+                  'mt-0.5 size-4 shrink-0',
+                  warn ? TONE.high.icon : 'text-muted-foreground'
+                )}
                 aria-hidden
               />
-              <span className="min-w-0 truncate" title={text}>
-                {text}
-              </span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
             </li>
           )
         })}
@@ -283,7 +269,7 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
       {scopeNote ? (
         <p className="mt-3 flex items-start gap-2.5 border-t border-border pt-2.5 text-[13px] leading-[18px] text-muted-foreground">
           <Users className="mt-px size-4 shrink-0" aria-hidden />
-          <span className="min-w-0">{scopeNote}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{scopeNote}</span>
         </p>
       ) : null}
     </div>
