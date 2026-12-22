@@ -1,14 +1,13 @@
+import { agentBrowserOfflineChange } from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../../../runtime/browser/commands/browser-commands'
 import { BrowserError } from '../../../browser/browser-error'
-import { nextOfflineState } from '../../../browser/cdp/commands/cdp-page-offline'
 import { assertUploadFilesExist } from '../../../browser/cdp/input/browser-upload-files'
 import {
   agentBrowserEvalCommand,
   ExternalChromiumBrowserSession,
-  type AgentBrowserTab,
   type ExternalChromiumLaunch
 } from './external-chromium-browser-session'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
@@ -43,15 +42,13 @@ export class ExternalChromiumBrowserProcess {
   private available = false
 
   constructor(agentBrowserPath: string, launch: ExternalChromiumLaunch, statePath: string) {
-    this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath)
+    this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath, () =>
+      this.tabs.resetOffline()
+    )
     this.tabs = new ExternalChromiumTabRegistry(
       this.session,
-      (agentPageId) => {
-        this.childFrameScopedPages.delete(agentPageId)
-      },
-      () => {
-        this.childFrameScopedPages.clear()
-      }
+      (agentPageId) => this.childFrameScopedPages.delete(agentPageId),
+      () => this.childFrameScopedPages.clear()
     )
   }
 
@@ -163,14 +160,15 @@ export class ExternalChromiumBrowserProcess {
     if (switched) {
       this.childFrameScopedPages.clear()
     }
+    const beforeUrl = selectedTab?.url
     if (typeof params.expectUrl !== 'string') {
-      return this.runOnPage(this.session, page, method, params, selectedTab)
+      return this.runOnPage(this.session, page, method, params, { beforeUrl })
     }
     const guard = new ExpectedPageUrlGuard(params.expectUrl, page.publicPageId)
     const verifyExpectedUrl = this.expectedUrlVerifier(guard, page, method)
     const rechecking = createRecheckingPageSession(this.session, verifyExpectedUrl)
     return guard.withReceipt(
-      await this.runOnPage(rechecking, page, method, params, selectedTab, verifyExpectedUrl)
+      await this.runOnPage(rechecking, page, method, params, { verifyExpectedUrl, beforeUrl })
     )
   }
 
@@ -196,8 +194,10 @@ export class ExternalChromiumBrowserProcess {
     page: PageRecord,
     method: string,
     params: Record<string, unknown>,
-    selectedTab?: AgentBrowserTab,
-    verifyExpectedUrl?: () => Promise<void>
+    {
+      verifyExpectedUrl,
+      beforeUrl
+    }: { verifyExpectedUrl?: () => Promise<void>; beforeUrl?: string }
   ): Promise<unknown> {
     if (method === 'browserSnapshot') {
       return captureExternalChromiumSnapshot({
@@ -205,7 +205,7 @@ export class ExternalChromiumBrowserProcess {
         page,
         params,
         describePageFromTabs: (tabs) => this.tabs.describePageFromTabs(page, tabs),
-        beforeUrl: selectedTab?.url,
+        beforeUrl,
         skipDomFallback: this.childFrameScopedPages.has(page.agentPageId)
       })
     }
@@ -232,13 +232,6 @@ export class ExternalChromiumBrowserProcess {
     }
     if (method === 'browserEval') {
       return session.run(agentBrowserEvalCommand(String(params.expression ?? '')))
-    }
-    if (method === 'browserSetOffline') {
-      const readMode = () =>
-        withExternalChromiumPageCdp(session, this.session, page.agentPageId, nextOfflineState, {
-          tab: selectedTab
-        })
-      return session.run(['set', 'offline', String(params.state ?? (await readMode()))])
     }
     if (method === 'browserWait') {
       const { args, processTimeoutMs } = externalChromiumWaitCommand(params)
@@ -293,7 +286,7 @@ export class ExternalChromiumBrowserProcess {
       const files: unknown[] = Array.isArray(params.files) ? params.files : []
       await assertUploadFilesExist(files.map(String))
     }
-    const command = externalChromiumCommandArguments(method, params)
+    const command = externalChromiumCommandArguments(method, params, this.tabs.isOffline(page))
     if (!command) {
       throw new BrowserError(
         'browser_command_unavailable',
@@ -308,6 +301,7 @@ export class ExternalChromiumBrowserProcess {
       method,
       command
     )
+    this.tabs.recordOfflineChange(page, await agentBrowserOfflineChange(command, result))
     return normalizeExternalChromiumCommandResult(method, params, result)
   }
 }

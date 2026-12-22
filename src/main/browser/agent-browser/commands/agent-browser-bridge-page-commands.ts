@@ -2,8 +2,7 @@ import { redactBrowserMetadata } from '../../../../shared/browser/browser-metada
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { BrowserError } from '../../browser-error'
-import { nextOfflineState } from '../../cdp/commands/cdp-page-offline'
-import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import { agentBrowserOfflineCommand } from '../protocol/agent-browser-offline'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
@@ -40,13 +39,12 @@ export type BrowserDialogAnswer = { accepted: boolean; browserPageId?: string; c
 
 export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBridgeSiteDisplayCommands {
   async setOffline(state?: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
-      const wc = this.requireTargetWebContents(target)
-      const mode =
-        state ??
-        (await nextOfflineState((method, params) => sendGuestCdpCommand(wc, method, params)))
-      return this.execAgentBrowser(sessionName, ['set', 'offline', mode])
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
+      this.execAgentBrowser(
+        sessionName,
+        agentBrowserOfflineCommand(state, this.sessions.get(sessionName)?.offline)
+      )
+    )
   }
 
   async clipboardRead(worktreeId?: string, browserPageId?: string): Promise<unknown> {

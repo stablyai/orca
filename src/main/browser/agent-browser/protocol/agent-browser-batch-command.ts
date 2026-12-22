@@ -14,9 +14,15 @@ type AgentBrowserBatchEntry = { result?: unknown }
 /** Parses --json output; Orca's own one-command batch reply becomes the single-command envelope. */
 export function parseAgentBrowserJsonOutput(
   stdout: string,
-  { cliArgv = false }: { cliArgv?: boolean } = {}
+  { cliArgv = false }: { cliArgv?: boolean } = {},
+  onBrowserLaunch?: () => void
 ): AgentBrowserEnvelope {
   const parsed = JSON.parse(stdout)
+  // A fresh helper reuses tab IDs. A settings relaunch reapplies emulation.
+  const lifecycle = (Array.isArray(parsed) ? parsed[0]?.result : parsed?.data)?.lifecycle
+  if (lifecycle?.launched === true && lifecycle.relaunchedBrowser !== true) {
+    onBrowserLaunch?.()
+  }
   if (!Array.isArray(parsed)) {
     return withoutDaemonLifecycle(parsed)
   }

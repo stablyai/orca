@@ -19,6 +19,8 @@ export class ExternalChromiumTabRegistry {
   private readonly pagesByAgentId = new Map<string, ExternalChromiumPageRecord>()
   private readonly activePageIdByWorktree = new Map<string, string>()
   private initialAgentPageId: string | null = null
+  private offlinePages = new WeakSet<ExternalChromiumPageRecord>()
+  private newTabOffline = false
 
   constructor(
     private readonly session: ExternalChromiumBrowserSession,
@@ -30,7 +32,30 @@ export class ExternalChromiumTabRegistry {
     this.initialAgentPageId = agentPageId
   }
 
+  resetOffline(): void {
+    this.offlinePages = new WeakSet()
+    this.newTabOffline = false
+  }
+
+  isOffline(page: ExternalChromiumPageRecord): boolean {
+    return this.offlinePages.has(page)
+  }
+
+  recordOfflineChange(page: ExternalChromiumPageRecord, offline: boolean | undefined): void {
+    if (offline === undefined) {
+      return
+    }
+    if (offline) {
+      this.offlinePages.add(page)
+    } else {
+      this.offlinePages.delete(page)
+    }
+    // agent-browser applies the last explicit setting to newly created tabs too.
+    this.newTabOffline = offline
+  }
+
   clear(): void {
+    this.resetOffline()
     this.pagesByPublicId.clear()
     this.pagesByAgentId.clear()
     this.activePageIdByWorktree.clear()
@@ -81,6 +106,7 @@ export class ExternalChromiumTabRegistry {
     }
     const publicPageId = requestedPageId ?? randomUUID()
     const page = { agentPageId, publicPageId, worktreeId }
+    this.recordOfflineChange(page, this.newTabOffline)
     this.pagesByPublicId.set(publicPageId, page)
     this.pagesByAgentId.set(agentPageId, page)
     this.setActivePage(page)

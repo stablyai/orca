@@ -19,8 +19,11 @@ import {
 } from '../../../browser/agent-browser/observation/agent-browser-screenshot-arguments'
 import { AGENT_BROWSER_EXEC_TIMEOUT_MS as COMMAND_TIMEOUT_MS } from '../../../browser/agent-browser/helper-process/agent-browser-exec-options'
 import { runProcess } from '@orca/process-host'
+import type { ExternalChromiumCommandBudgetOptions } from './external-chromium-command-budget'
 import { resolveExternalChromiumProfilePath } from './external-chromium-profile-path'
 import { externalChromiumAgentBrowserEnvironment } from './external-chromium-agent-browser-environment'
+
+type RunOptions = ExternalChromiumCommandBudgetOptions & { cliArgv?: boolean }
 
 const MAX_OUTPUT_BYTES = 50 * 1024 * 1024
 const CLOSE_TIMEOUT_MS = 5_000
@@ -104,7 +107,8 @@ export class ExternalChromiumBrowserSession {
   constructor(
     private readonly agentBrowserPath: string,
     private readonly launch: ExternalChromiumLaunch,
-    private readonly statePath: string
+    private readonly statePath: string,
+    private readonly onLaunch?: () => void
   ) {
     this.identity = createHash('sha256')
       .update(`${statePath}:${launch.provider}`)
@@ -238,18 +242,14 @@ export class ExternalChromiumBrowserSession {
 
   async run(
     command: readonly string[],
-    options: {
-      timeoutMs?: number
-      signal?: AbortSignal
-      /** Raw CLI tokens: global options apply, so only for Orca-authored or passthrough lines. */
-      cliArgv?: boolean
-    } = {}
+    // Raw CLI tokens permit global options. Use only for Orca-authored or passthrough lines.
+    options: RunOptions = {}
   ): Promise<unknown> {
     const { envelope, stderr } = await this.execute(
       options.cliArgv ? [...command, '--json'] : AGENT_BROWSER_BATCH_ARGS,
       options.cliArgv ? undefined : agentBrowserBatchInput(command),
       options,
-      (stdout) => AgentBrowserEnvelope.parse(parseAgentBrowserJsonOutput(stdout, options))
+      (reply) => AgentBrowserEnvelope.parse(reply)
     )
     if (!envelope.success) {
       throw agentBrowserError(envelope.error ?? stderr)
@@ -265,8 +265,8 @@ export class ExternalChromiumBrowserSession {
     const { envelope, stderr } = await this.execute(
       [...AGENT_BROWSER_BATCH_ARGS, ...(options.bail ? ['--bail'] : [])],
       agentBrowserBatchInput(...commands),
-      options,
-      (stdout) => AgentBrowserBatch.parse(parseAgentBrowserJsonOutput(stdout, { cliArgv: true }))
+      { ...options, cliArgv: true },
+      (reply) => AgentBrowserBatch.parse(reply)
     )
     // A launch or daemon failure answers the whole batch with one envelope.
     if (!envelope.success || !envelope.data) {
@@ -278,8 +278,8 @@ export class ExternalChromiumBrowserSession {
   private async execute<T>(
     command: readonly string[],
     input: string | undefined,
-    { timeoutMs = COMMAND_TIMEOUT_MS, signal }: { timeoutMs?: number; signal?: AbortSignal },
-    read: (stdout: string) => T
+    { timeoutMs = COMMAND_TIMEOUT_MS, signal, cliArgv }: RunOptions,
+    read: (reply: unknown) => T
   ): Promise<{ envelope: T; stderr: string }> {
     signal?.throwIfAborted()
     const profilePath = await this.profilePath()
@@ -314,7 +314,8 @@ export class ExternalChromiumBrowserSession {
       throw new BrowserError('browser_timeout', 'Browser command timed out.')
     }
     try {
-      return { envelope: read(result.stdout), stderr: result.stderr }
+      const reply = parseAgentBrowserJsonOutput(result.stdout, { cliArgv }, this.onLaunch)
+      return { envelope: read(reply), stderr: result.stderr }
     } catch {
       const detail = sliceAtCodeUnitLimit(result.stderr.trim() || `exit ${result.code}`, 1000)
       throw new BrowserError('browser_error', `Browser command failed: ${detail}`)

@@ -9,6 +9,7 @@ import {
   isTabClosedTransportError,
   pageUnavailableMessageForSession
 } from './agent-browser-command-errors'
+import { agentBrowserOfflineChange } from '../protocol/agent-browser-offline'
 import { translateResult } from '../protocol/agent-browser-bridge-result'
 import {
   AGENT_BROWSER_BATCH_ARGS,
@@ -132,6 +133,8 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       )
     }
 
+    session.offline =
+      (await agentBrowserOfflineChange(commandArgs, translated.result)) ?? session.offline
     if (agentBrowserResultMintsRefs(translated.result)) {
       const browserPageId = this.resolveTabIdSafe(session.webContentsId)
       if (browserPageId) {
