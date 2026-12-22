@@ -107,6 +107,9 @@ export function CreateForm({
 }): React.JSX.Element {
   const t = useTranslate()
   const [title, setTitle] = useState(props.current?.title ?? '')
+  const [objective, setObjective] = useState('')
+  const [acceptance, setAcceptance] = useState('')
+  const [authority, setAuthority] = useState('')
   const [project, setProject] = useState(NONE)
   const [busy, setBusy] = useState(false)
   return (
@@ -120,7 +123,10 @@ export function CreateForm({
         setBusy(true)
         const ok = await props.onCreate({
           title: title.trim(),
-          project: project === NONE ? null : project
+          project: project === NONE ? null : project,
+          objective: objective.trim() || title.trim(),
+          acceptance: acceptance.trim(),
+          authority: authority.trim()
         })
         setBusy(false)
         if (ok) {
@@ -155,6 +161,24 @@ export function CreateForm({
           </SelectContent>
         </Select>
       )}
+      <Input
+        value={objective}
+        onChange={(event) => setObjective(event.target.value)}
+        placeholder={t('workBoard.objectivePlaceholder', 'What outcome do you want?')}
+        aria-label={t('workBoard.objective', 'Objective')}
+      />
+      <Input
+        value={acceptance}
+        onChange={(event) => setAcceptance(event.target.value)}
+        placeholder={t('workBoard.acceptancePlaceholder', 'How will we know it is done?')}
+        aria-label={t('workBoard.acceptance', 'Acceptance')}
+      />
+      <Input
+        value={authority}
+        onChange={(event) => setAuthority(event.target.value)}
+        placeholder={t('workBoard.authorityPlaceholder', 'What is the allowed scope?')}
+        aria-label={t('workBoard.authority', 'Authority')}
+      />
       <div className="flex justify-end gap-1.5">
         <Button type="button" size="xs" variant="ghost" onClick={close}>
           {t('workBoard.cancel', 'Cancel')}

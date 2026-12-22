@@ -1,6 +1,9 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '../../i18n/i18n'
-import type { PersistantWorkBoardItem } from '../../../../shared/orchestration/persistant-work-board'
+import type {
+  PersistantManagementSummary,
+  PersistantWorkBoardItem
+} from '../../../../shared/orchestration/persistant-work-board'
 import { WorkBoard, type WorkBoardProps } from './WorkBoard'
 
 const NOW = Date.UTC(2026, 11, 21, 10, 0)
@@ -41,6 +44,18 @@ function props(zh: boolean): WorkBoardProps {
   const text = (en: string, cn: string) => (zh ? cn : en)
   return {
     now: NOW,
+    summary: {
+      generatedAt: NOW,
+      total: 4,
+      running: 2,
+      needsYou: 1,
+      blocked: 0,
+      failed: 0,
+      completed: 1,
+      stale: 0,
+      topAttention: []
+    } satisfies PersistantManagementSummary,
+    knowledge: [],
     unavailable: false,
     projects: ['Atlas', 'Orbit', 'Helpdesk'],
     projectLabel: (p) => p,
@@ -99,7 +114,9 @@ function props(zh: boolean): WorkBoardProps {
     onOpenQuestion: () => undefined,
     onResolveDecision: async () => true,
     onArchive: () => undefined,
-    onCreate: async () => true
+    onCreate: async () => true,
+    onCreateKnowledge: async () => true,
+    onArchiveKnowledge: async () => undefined
   }
 }
 

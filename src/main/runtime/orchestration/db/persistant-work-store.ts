@@ -37,6 +37,7 @@ export type PersistantWorkStoreMethods = {
   bindPersistantWorkSession(workId: string, sessionId: string): void
   linkPersistantWorkDispatch(workId: string, dispatchId: string): void
   getPersistantWorkForSession(sessionId: string): PersistantWork | undefined
+  getPersistantWorkForDispatch(dispatchId: string): PersistantWork | undefined
   updatePersistantWork(
     id: string,
     expectedRevision: number,
@@ -202,6 +203,14 @@ export function attachPersistantWorkStore(ctor: { prototype: object }): void {
       )
       return row ? rowToWork(row) : undefined
     },
+    getPersistantWorkForDispatch(this: OrchestrationDb, dispatchId: string) {
+      const row = persistantRow<WorkRow>(
+        this,
+        'SELECT w.* FROM persistant_works w JOIN persistant_work_dispatches d ON d.work_id=w.id WHERE d.dispatch_id=?',
+        dispatchId
+      )
+      return row ? rowToWork(row) : undefined
+    },
     updatePersistantWork(
       this: OrchestrationDb,
       id: string,
@@ -214,6 +223,37 @@ export function attachPersistantWorkStore(ctor: { prototype: object }): void {
       }
       if (current.revision !== expectedRevision) {
         throw new Error('Persistant work revision conflict')
+      }
+      if (patch.state === 'completed') {
+        const dispatches = persistantRows<{ status: string }>(
+          this,
+          'SELECT d.status FROM dispatch_contexts d JOIN persistant_work_dispatches p ON p.dispatch_id=d.id WHERE p.work_id=?',
+          id
+        )
+        if (dispatches.length === 0) {
+          throw new Error('Persistant work cannot complete without execution evidence')
+        }
+        if (
+          dispatches.some((dispatch) =>
+            ['pending', 'dispatched', 'starting'].includes(dispatch.status)
+          )
+        ) {
+          throw new Error('Persistant work cannot complete while workers are still running')
+        }
+        if (dispatches.some((dispatch) => ['failed', 'circuit_broken'].includes(dispatch.status))) {
+          throw new Error('Persistant work cannot complete while a worker has failed')
+        }
+        const pendingDecision = persistantRow<{ id: string }>(
+          this,
+          `SELECT g.id FROM decision_gates g
+           JOIN dispatch_contexts d ON d.task_id=g.task_id
+           JOIN persistant_work_dispatches p ON p.dispatch_id=d.id
+           WHERE p.work_id=? AND g.status='pending' LIMIT 1`,
+          id
+        )
+        if (pendingDecision) {
+          throw new Error('Persistant work cannot complete with an unresolved decision')
+        }
       }
       const next = { ...current, ...patch, revision: current.revision + 1, updatedAt: Date.now() }
       const result = this.db

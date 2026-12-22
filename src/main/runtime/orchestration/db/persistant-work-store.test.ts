@@ -111,4 +111,43 @@ describe('Persistant work store', () => {
       rmSync(directory, { recursive: true, force: true })
     }
   })
+
+  it('derives a management summary with actionable attention items', () => {
+    const db = new OrchestrationDb(':memory:')
+    const blocked = db.createPersistantWork({ ...base, title: 'Blocked work', state: 'blocked' })
+    const failed = db.createPersistantWork({ ...base, title: 'Failed work', state: 'failed' })
+    const running = db.createPersistantWork({ ...base, title: 'Running work', state: 'active' })
+    addDispatch(db, 'failed-dispatch', 'failed')
+    db.linkPersistantWorkDispatch(failed.id, 'failed-dispatch')
+    const summary = db.getPersistantManagementSummary()
+    expect(summary).toMatchObject({ total: 3, blocked: 1, failed: 1, running: 1 })
+    expect(summary.topAttention.map((item) => item.reason)).toEqual(
+      expect.arrayContaining(['blocked', 'failed'])
+    )
+    expect(db.getPersistantWorkForDispatch('failed-dispatch')?.id).toBe(failed.id)
+    expect(db.getPersistantWorkForDispatch('missing')).toBeUndefined()
+    void blocked
+    void running
+    db.close()
+  })
+
+  it('does not mark work complete without settled evidence', () => {
+    const db = new OrchestrationDb(':memory:')
+    const work = db.createPersistantWork(base)
+    expect(() => db.updatePersistantWork(work.id, work.revision, { state: 'completed' })).toThrow(
+      /without execution evidence/
+    )
+    addDispatch(db, 'running', 'dispatched')
+    db.linkPersistantWorkDispatch(work.id, 'running')
+    const active = db.getPersistantWork(work.id)!
+    expect(() =>
+      db.updatePersistantWork(active.id, active.revision, { state: 'completed' })
+    ).toThrow(/still running/)
+    db.db.prepare("UPDATE dispatch_contexts SET status='completed'").run()
+    const settled = db.getPersistantWork(work.id)!
+    expect(
+      db.updatePersistantWork(settled.id, settled.revision, { state: 'completed' }).state
+    ).toBe('completed')
+    db.close()
+  })
 })

@@ -67,6 +67,25 @@ export async function deliverWorkerDispatchPreamble(args: {
     recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
   })
+  const persistedWork = args.db.getPersistantWorkForDispatch(args.dispatchId)
+  const persistedKnowledge = persistedWork
+    ? args.db
+        .listPersistantKnowledge(persistedWork.project)
+        .slice(0, 12)
+        .map((item) => `- ${item.kind}: ${item.title}\n  ${item.body}`)
+        .join('\n')
+    : ''
+  const contextNotes = persistedWork
+    ? [
+        `Work: ${persistedWork.title}`,
+        `Objective: ${persistedWork.objective}`,
+        persistedWork.acceptance ? `Acceptance: ${persistedWork.acceptance}` : '',
+        persistedWork.authority ? `Authority: ${persistedWork.authority}` : '',
+        persistedKnowledge ? `Relevant knowledge:\n${persistedKnowledge}` : ''
+      ]
+        .filter(Boolean)
+        .join('\n')
+    : ''
   const preamble = buildDispatchPreamble({
     configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
@@ -85,7 +104,8 @@ export async function deliverWorkerDispatchPreamble(args: {
           : terminalHandle,
     devMode: args.devMode,
     ...cliTarget,
-    unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
+    unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined,
+    contextNotes
   })
   if (chat) {
     const dispatch = args.db.getDispatchContextById(args.dispatchId)

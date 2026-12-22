@@ -19,6 +19,7 @@ import { WorkBoard, type WorkBoardQuestion } from './WorkBoard'
 import { refreshWorkBoard, useWorkBoard } from './use-work-board'
 import { useActiveAgentSession } from './use-active-agent-session'
 import { useWorkspaceProjects } from './use-workspace-projects'
+import { usePersistantKnowledge } from './use-persistant-knowledge'
 import { workBoardTarget } from './work-board-target'
 
 function threadSessionId(thread: AgentPaneThread): string | null {
@@ -50,6 +51,7 @@ export default function WorkBoardPanel(): React.JSX.Element {
   const owner = useFileListOperationOwner(workspace)
   const target = workBoardTarget(owner)
   const board = useWorkBoard(target)
+  const knowledge = usePersistantKnowledge(target)
   const projects = useWorkspaceProjects({
     target,
     workspace,
@@ -113,6 +115,8 @@ export default function WorkBoardPanel(): React.JSX.Element {
   return (
     <WorkBoard
       items={items}
+      summary={board.summary}
+      knowledge={knowledge}
       questions={questions}
       unavailable={board.unavailable}
       now={now}
@@ -164,7 +168,7 @@ export default function WorkBoardPanel(): React.JSX.Element {
           toast.error(t('workBoard.archiveFailed', 'Could not archive. Try again.'))
         }
       }}
-      onCreate={async ({ title, project }) => {
+      onCreate={async ({ title, project, objective, acceptance, authority }) => {
         if (!target || !session) {
           return false
         }
@@ -172,6 +176,9 @@ export default function WorkBoardPanel(): React.JSX.Element {
           await callRuntimeRpc(target, 'orchestration.persistant.workCreate', {
             title,
             project,
+            objective,
+            acceptance,
+            authority,
             sessionId: session.sessionId
           })
           refreshWorkBoard(target)
@@ -179,6 +186,32 @@ export default function WorkBoardPanel(): React.JSX.Element {
         } catch {
           toast.error(t('workBoard.createFailed', 'Could not track this chat. Try again.'))
           return false
+        }
+      }}
+      onCreateKnowledge={async ({ title, body }) => {
+        if (!target) return false
+        try {
+          await callRuntimeRpc(target, 'orchestration.persistant.knowledgeCreate', {
+            scope: 'shared',
+            kind: 'lesson',
+            title,
+            body
+          })
+          return true
+        } catch {
+          toast.error(t('workBoard.knowledgeCreateFailed', 'Could not save knowledge.'))
+          return false
+        }
+      }}
+      onArchiveKnowledge={async (item) => {
+        if (!target) return
+        try {
+          await callRuntimeRpc(target, 'orchestration.persistant.knowledgeArchive', {
+            id: item.id,
+            expectedRevision: item.revision
+          })
+        } catch {
+          toast.error(t('workBoard.knowledgeArchiveFailed', 'Could not archive knowledge.'))
         }
       }}
     />

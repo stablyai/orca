@@ -1,9 +1,14 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { useRelativeTime } from './use-relative-time'
-import type { PersistantWorkBoardItem } from '../../../../shared/orchestration/persistant-work-board'
+import type {
+  PersistantManagementSummary,
+  PersistantWorkBoardItem
+} from '../../../../shared/orchestration/persistant-work-board'
+import type { PersistantKnowledgeView } from './use-persistant-knowledge'
 import { CreateForm, DecisionCard, ProjectTag, QuestionCard } from './WorkBoardCards'
 
 /** An agent stopped on a question for the person; `workId` when its session belongs to a work. */
@@ -17,6 +22,8 @@ export type WorkBoardQuestion = {
 
 export type WorkBoardProps = {
   items: PersistantWorkBoardItem[] | null
+  summary: PersistantManagementSummary | null
+  knowledge: PersistantKnowledgeView[]
   questions: WorkBoardQuestion[]
   unavailable: boolean
   now: number
@@ -29,7 +36,15 @@ export type WorkBoardProps = {
   onOpenQuestion: (question: WorkBoardQuestion) => void
   onResolveDecision: (decisionId: string, option: string) => Promise<boolean>
   onArchive: (item: PersistantWorkBoardItem) => void
-  onCreate: (input: { title: string; project: string | null }) => Promise<boolean>
+  onCreate: (input: {
+    title: string
+    project: string | null
+    objective: string
+    acceptance: string
+    authority: string
+  }) => Promise<boolean>
+  onCreateKnowledge: (input: { title: string; body: string }) => Promise<boolean>
+  onArchiveKnowledge: (item: PersistantKnowledgeView) => Promise<void>
 }
 
 function Section({
@@ -123,6 +138,78 @@ function workersText(t: ReturnType<typeof useTranslate>, item: PersistantWorkBoa
       })
 }
 
+function KnowledgeSection({ props }: { props: WorkBoardProps }): React.JSX.Element {
+  const t = useTranslate()
+  const [creating, setCreating] = useState(false)
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <section className="border-t border-border px-3 py-2">
+      <div className="mb-1 flex items-center gap-2">
+        <span className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
+          {t('workBoard.knowledge', 'Knowledge')} ({props.knowledge.length})
+        </span>
+        <Button size="xs" variant="ghost-muted" onClick={() => setCreating((value) => !value)}>
+          {t('workBoard.addKnowledge', 'Add')}
+        </Button>
+      </div>
+      {creating && (
+        <form
+          className="mb-2 flex flex-col gap-1.5 rounded border border-border bg-card p-2"
+          onSubmit={async (event) => {
+            event.preventDefault()
+            if (!title.trim() || !body.trim()) return
+            setBusy(true)
+            const ok = await props.onCreateKnowledge({ title: title.trim(), body: body.trim() })
+            setBusy(false)
+            if (ok) {
+              setTitle('')
+              setBody('')
+              setCreating(false)
+            }
+          }}
+        >
+          <Input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder={t('workBoard.knowledgeTitle', 'Title')}
+          />
+          <Input
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            placeholder={t('workBoard.knowledgeBody', 'What should Persistant remember?')}
+          />
+          <Button type="submit" size="xs" disabled={busy || !title.trim() || !body.trim()}>
+            {t('workBoard.saveKnowledge', 'Save')}
+          </Button>
+        </form>
+      )}
+      {props.knowledge.map((item) => (
+        <div key={item.id} className="group flex items-start gap-2 py-1">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-xs text-foreground">{item.title}</div>
+            <div className="line-clamp-2 text-2xs text-muted-foreground">{item.body}</div>
+          </div>
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            className="opacity-0 group-hover:opacity-100"
+            onClick={() => void props.onArchiveKnowledge(item)}
+          >
+            {t('workBoard.archiveKnowledge', 'Archive')}
+          </Button>
+        </div>
+      ))}
+      {props.knowledge.length === 0 && !creating && (
+        <p className="text-2xs text-muted-foreground">
+          {t('workBoard.noKnowledge', 'No saved knowledge yet.')}
+        </p>
+      )}
+    </section>
+  )
+}
+
 export function WorkBoard(props: WorkBoardProps): React.JSX.Element {
   const t = useTranslate()
   const [creating, setCreating] = useState(false)
@@ -151,10 +238,21 @@ export function WorkBoard(props: WorkBoardProps): React.JSX.Element {
               ? t('workBoard.currentTracked', 'This chat: {{title}}', {
                   title: props.current.workTitle
                 })
-              : t('workBoard.summary', '{{running}} running · {{attention}} need you', {
-                  running: items.filter((i) => i.group === 'running').length,
-                  attention: attentionCount
-                })}
+              : props.summary
+                ? t(
+                    'workBoard.summaryWithBlocked',
+                    '{{running}} running · {{attention}} need you · {{blocked}} blocked · {{stale}} stale',
+                    {
+                      running: props.summary.running,
+                      attention: attentionCount,
+                      blocked: props.summary.blocked,
+                      stale: props.summary.stale
+                    }
+                  )
+                : t('workBoard.summary', '{{running}} running · {{attention}} need you', {
+                    running: items.filter((i) => i.group === 'running').length,
+                    attention: attentionCount
+                  })}
           </div>
         </div>
         {props.current && !props.current.workTitle && !creating && (
@@ -275,6 +373,8 @@ export function WorkBoard(props: WorkBoardProps): React.JSX.Element {
                 </p>
               )}
             </Section>
+
+            <KnowledgeSection props={props} />
           </>
         )}
       </div>

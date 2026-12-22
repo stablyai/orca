@@ -1,17 +1,21 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { PersistantWorkBoardItem } from '../../../../shared/orchestration/persistant-work-board'
+import type {
+  PersistantManagementSummary,
+  PersistantWorkBoardItem
+} from '../../../../shared/orchestration/persistant-work-board'
 
 export type WorkBoardSnapshot = {
   /** `null` until the first answer arrives. */
   items: PersistantWorkBoardItem[] | null
+  summary: PersistantManagementSummary | null
   /** The host runs an Orca without the work board, or could not be reached. */
   unavailable: boolean
 }
 
 const POLL_MS = 5_000
-const EMPTY: WorkBoardSnapshot = { items: null, unavailable: false }
+const EMPTY: WorkBoardSnapshot = { items: null, summary: null, unavailable: false }
 
 type Entry = {
   snapshot: WorkBoardSnapshot
@@ -43,15 +47,22 @@ async function poll(target: RuntimeClientTarget, entry: Entry): Promise<void> {
   }
   entry.inFlight = true
   try {
-    const result = await callRuntimeRpc<{ items: PersistantWorkBoardItem[] }>(
+    const result = await callRuntimeRpc<{
+      items: PersistantWorkBoardItem[]
+      summary: PersistantManagementSummary
+    }>(
       target,
       'orchestration.persistant.workBoard',
       {},
       { background: true, skipCompatibilityCheck: true }
     )
-    publish(entry, { items: result.items, unavailable: false })
+    publish(entry, { items: result.items, summary: result.summary, unavailable: false })
   } catch {
-    publish(entry, { items: entry.snapshot.items ?? [], unavailable: true })
+    publish(entry, {
+      items: entry.snapshot.items ?? [],
+      summary: entry.snapshot.summary,
+      unavailable: true
+    })
   } finally {
     entry.inFlight = false
     if (entry.listeners.size > 0) {

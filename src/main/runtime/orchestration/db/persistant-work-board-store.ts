@@ -4,7 +4,8 @@ import { rowToWork, type PersistantWorkEvidence, type WorkRow } from './persista
 import type {
   PersistantWorkBoardGroup,
   PersistantWorkBoardItem,
-  PersistantWorkState
+  PersistantWorkState,
+  PersistantManagementSummary
 } from '../../../../shared/orchestration/persistant-work-board'
 
 type DispatchRow = {
@@ -124,6 +125,7 @@ export function boardGroup(
 export type PersistantWorkBoardMethods = {
   getPersistantWorkEvidence(workId: string): PersistantWorkEvidence
   getPersistantWorkBoard(): PersistantWorkBoardItem[]
+  getPersistantManagementSummary(): PersistantManagementSummary
 }
 
 export function attachPersistantWorkBoard(ctor: { prototype: object }): void {
@@ -198,6 +200,67 @@ export function attachPersistantWorkBoard(ctor: { prototype: object }): void {
           )
         }
       })
+    },
+    getPersistantManagementSummary(this: OrchestrationDb): PersistantManagementSummary {
+      const items = this.getPersistantWorkBoard()
+      const now = Date.now()
+      const staleAfter = 24 * 60 * 60 * 1000
+      type Attention = PersistantManagementSummary['topAttention'][number]
+      const attention: Attention[] = items.flatMap<Attention>((item) => {
+        if (item.decisions.length > 0) {
+          return [
+            {
+              workId: item.work.id,
+              title: item.work.title,
+              reason: 'decision' as const,
+              lastActivityAt: item.lastActivityAt
+            }
+          ]
+        }
+        if (item.workers.failed > 0 || item.work.state === 'failed') {
+          return [
+            {
+              workId: item.work.id,
+              title: item.work.title,
+              reason: 'failed' as const,
+              lastActivityAt: item.lastActivityAt
+            }
+          ]
+        }
+        if (item.work.state === 'blocked') {
+          return [
+            {
+              workId: item.work.id,
+              title: item.work.title,
+              reason: 'blocked' as const,
+              lastActivityAt: item.lastActivityAt
+            }
+          ]
+        }
+        if (item.work.state === 'active' && now - item.lastActivityAt >= staleAfter) {
+          return [
+            {
+              workId: item.work.id,
+              title: item.work.title,
+              reason: 'stale' as const,
+              lastActivityAt: item.lastActivityAt
+            }
+          ]
+        }
+        return []
+      })
+      return {
+        generatedAt: now,
+        total: items.length,
+        running: items.filter((item) => item.group === 'running').length,
+        needsYou: items.filter((item) => item.group === 'needs-you').length,
+        blocked: items.filter((item) => item.work.state === 'blocked').length,
+        failed: items.filter((item) => item.work.state === 'failed' || item.workers.failed > 0)
+          .length,
+        completed: items.filter((item) => item.group === 'done').length,
+        stale: attention.filter((item) => item.reason === 'stale').length,
+        topAttention: attention.sort((a, b) => a.lastActivityAt - b.lastActivityAt).slice(0, 8)
+      }
     }
   })
 }

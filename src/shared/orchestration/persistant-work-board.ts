@@ -47,3 +47,21 @@ export type PersistantWorkBoardItem = {
   decisions: { id: string; question: string; options: string[] }[]
   lastActivityAt: number
 }
+
+/** Deterministic management facts derived from the persisted work board. */
+export type PersistantManagementSummary = {
+  generatedAt: number
+  total: number
+  running: number
+  needsYou: number
+  blocked: number
+  failed: number
+  completed: number
+  stale: number
+  topAttention: {
+    workId: string
+    title: string
+    reason: 'decision' | 'failed' | 'blocked' | 'stale'
+    lastActivityAt: number
+  }[]
+}

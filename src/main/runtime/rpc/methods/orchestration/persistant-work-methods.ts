@@ -115,7 +115,8 @@ export const ORCHESTRATION_PERSISTANT_WORK_METHODS = [
     share: 'not-shared',
     params: PersistantWorkBoardParams,
     handler: (_params, { runtime }) => ({
-      items: runtime.getOrchestrationDb().getPersistantWorkBoard()
+      items: runtime.getOrchestrationDb().getPersistantWorkBoard(),
+      summary: runtime.getOrchestrationDb().getPersistantManagementSummary()
     })
   }),
   defineOrchestrationMethod({
