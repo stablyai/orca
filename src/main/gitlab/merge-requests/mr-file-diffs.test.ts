@@ -126,7 +126,7 @@ it('ignores per_page and HTTP status text in a partial diff left on stdout', asy
   ])
 })
 
-it('keeps GitLab binary and too-large flags apart from an empty rename diff', async () => {
+it('sets binary only for GitLab binary files, not too-large files or an empty rename diff', async () => {
   const rows = [
     { old_path: 'a.png', new_path: 'a.png', diff: '', binary: true },
     { old_path: 'big.json', new_path: 'big.json', diff: '', too_large: true },
@@ -134,12 +134,10 @@ it('keeps GitLab binary and too-large flags apart from an empty rename diff', as
   ]
   vi.mocked(glabExecFileAsync).mockResolvedValue({ stdout: JSON.stringify(rows), stderr: '' })
   const files = await fetchMRFiles('/repo', { host: 'gitlab.flags.example', path: 'team/app' }, 3)
-  expect(
-    files.map(({ path, isBinary, binary, tooLarge }) => ({ path, isBinary, binary, tooLarge }))
-  ).toEqual([
-    { path: 'a.png', isBinary: true, binary: true, tooLarge: undefined },
-    { path: 'big.json', isBinary: true, binary: undefined, tooLarge: true },
-    { path: 'new.ts', isBinary: true, binary: undefined, tooLarge: undefined }
+  expect(files.map(({ path, isBinary, binary }) => ({ path, isBinary, binary }))).toEqual([
+    { path: 'a.png', isBinary: true, binary: true },
+    { path: 'big.json', isBinary: true, binary: undefined },
+    { path: 'new.ts', isBinary: true, binary: undefined }
   ])
 })
 
@@ -160,11 +158,9 @@ it('keeps the same file flags when GitLab before 15.7 answers on the changes rou
     { host: 'gitlab.old-flags.example', path: 'team/app' },
     4
   )
-  expect(
-    files.map(({ path, oldPath, binary, tooLarge }) => ({ path, oldPath, binary, tooLarge }))
-  ).toEqual([
-    { path: 'a.png', oldPath: undefined, binary: true, tooLarge: undefined },
-    { path: 'big.json', oldPath: undefined, binary: undefined, tooLarge: true },
-    { path: 'new.ts', oldPath: 'old.ts', binary: undefined, tooLarge: undefined }
+  expect(files.map(({ path, oldPath, binary }) => ({ path, oldPath, binary }))).toEqual([
+    { path: 'a.png', oldPath: undefined, binary: true },
+    { path: 'big.json', oldPath: undefined, binary: undefined },
+    { path: 'new.ts', oldPath: 'old.ts', binary: undefined }
   ])
 })

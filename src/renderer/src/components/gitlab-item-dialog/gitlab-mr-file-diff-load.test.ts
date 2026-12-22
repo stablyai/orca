@@ -90,7 +90,7 @@ it('limits a side GitLab could not send in full instead of drawing it', async ()
     modified: '',
     modifiedTooLarge: true
   }))
-  const file: GitLabMRFile = { ...modified, isBinary: true, tooLarge: true, diff: undefined }
+  const file: GitLabMRFile = { ...modified, isBinary: true, diff: undefined }
   const loaded = await loadGitLabMRFileDiff({ file, refs, readContents })
   expect(loaded.largeDiffRenderLimit).toMatchObject({ limited: true })
 })

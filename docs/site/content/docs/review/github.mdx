@@ -44,8 +44,7 @@ Bitbucket Cloud connects in-app from the same pane — **Connect** with **Email 
   before 15.7 has no merge request `diffs` endpoint, so Orca lists files through the older `changes`
   endpoint and still opens them in the viewer. When a merge request has no `diff_refs` yet (GitLab
   fills them in after creation), or a file cannot be read, that file shows its patch as colored rows
-  instead. GitLab 18.4 and later mark diffs it will not send as `too_large`; on older versions Orca
-  reads those files in full and shows them up to its normal size limit.
+  instead. Orca reads every changed file in full, up to its normal size limit.
 </Callout>
 
 ### Auto-merge
