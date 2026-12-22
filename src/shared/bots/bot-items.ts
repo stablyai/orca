@@ -342,11 +342,11 @@ export function botItemPrUrl(ref: string): string | null {
   return parsed ? `https://github.com/${parsed.repo}/pull/${parsed.number}` : null
 }
 
+const PR_URL = /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i
+
 /** `owner/repo#n` for a GitHub pull request URL; null for anything else. */
 export function botItemPrRefOfUrl(url: string): string | null {
-  const match = /^https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i.exec(
-    url.trim()
-  )
+  const match = PR_URL.exec(url.trim())
   return match ? `${match[1]}#${match[2]}` : null
 }
 
