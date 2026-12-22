@@ -1,4 +1,5 @@
 import { StringDecoder } from 'node:string_decoder'
+import { readJsonObjectMembers } from '../../ai-vault/parsing/session-json-object'
 import type { ProviderRelayRecordTaking } from '../../provider-relay/relayed-provider-consumption'
 
 const UUID_KEY = '"uuid":"'
@@ -16,8 +17,9 @@ const CONTROL_PREFIXES = TAKEN_ON_READ.map((type) => `{"type":"${type}"`)
 /** Marks a held line that counts as taken as soon as every line before it is. */
 const TAKEN_ON_REACH = ''
 // The SDK yields user frames in order. Their tool_use_result can put another uuid after the envelope's.
-const USER_FRAME = { id: null }
-type FrameKey = string | null | { id: string | null }
+const USER_FRAME = Symbol('user')
+type FrameKey = string | null | typeof USER_FRAME
+const ENVELOPE = new Set(['type', 'uuid'])
 
 /** The CLI writes the id after the body for the remaining message types. */
 function lineUuid(line: string): string | null {
@@ -31,13 +33,7 @@ function lineUuid(line: string): string | null {
   if (end === -1) {
     return null
   }
-  // A nested key can carry an escaped quote; an unreadable id only holds acks back.
-  try {
-    const id: unknown = JSON.parse(line.slice(at + UUID_KEY.length - 1, end + 1))
-    return typeof id === 'string' && id ? id : null
-  } catch {
-    return null
-  }
+  return stringField(line.slice(start - 1, end + 1))
 }
 
 function frameKey(line: string): FrameKey {
@@ -52,27 +48,29 @@ function frameKey(line: string): FrameKey {
     : lineUuid(line)
 }
 
-// A reordered control must never stand in for the next user message. Keep large payloads out of JSON.parse.
+// A reordered control must never stand in for the next user message. Skip nested tool payloads.
 function unorderedKey(line: string): FrameKey {
-  if (line.length <= 16_384) {
-    try {
-      const frame: unknown = JSON.parse(line)
-      if (frame && typeof frame === 'object' && 'type' in frame) {
-        if (frame.type === 'user') {
-          return USER_FRAME
-        }
-        if (typeof frame.type === 'string' && TAKEN_ON_READ.includes(frame.type)) {
-          return TAKEN_ON_REACH
-        }
-        return 'uuid' in frame && typeof frame.uuid === 'string' && frame.uuid ? frame.uuid : null
-      }
-    } catch {
-      return null
-    }
+  const fields = readJsonObjectMembers(line, ENVELOPE)
+  if (!fields) {
+    return null
   }
-  const id = lineUuid(line)
-  // Never skip a possible user line for a later one, even if its ID is buried in a large frame.
-  return line.includes('"user"') || line.includes('\\u') ? { id } : id
+  const type = stringField(fields.get('type'))
+  if (type === 'user') {
+    return USER_FRAME
+  }
+  return type && TAKEN_ON_READ.includes(type) ? TAKEN_ON_REACH : stringField(fields.get('uuid'))
+}
+
+function stringField(raw: string | undefined): string | null {
+  if (!raw?.startsWith('"')) {
+    return null
+  }
+  try {
+    const value: unknown = JSON.parse(raw)
+    return typeof value === 'string' && value ? value : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -125,19 +123,12 @@ export function claudeRelaySdkRecordTaking(records: ProviderRelayRecordTaking): 
       }
     },
     handled: (message) => {
-      const id = typeof message.uuid === 'string' && message.uuid ? message.uuid : undefined
-      const user = message.type === 'user'
-      if (!id && !user) {
+      const key = message.type === 'user' ? USER_FRAME : message.uuid
+      if (key !== USER_FRAME && (typeof key !== 'string' || !key)) {
         return
       }
-      let at = head
-      for (; at < ids.length; at++) {
-        const key = ids[at]
-        if (key && (typeof key === 'string' ? key === id : user || key.id === id)) {
-          break
-        }
-      }
-      if (at === ids.length) {
+      const at = ids.indexOf(key, head)
+      if (at === -1) {
         return
       }
       while (head <= at) {

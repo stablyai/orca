@@ -48,7 +48,11 @@ describe('Claude relay acks through the SDK', () => {
     consumption.pushed(true, 1)
     consumption.pushed(true, 2)
     consumption.pushed(true, 3)
-    taking.observe('{"request_id":"cancel","type":"control_cancel_request"}\n')
+    const cancel = {
+      request: { type: 'user', data: 'x'.repeat(20_000) },
+      type: 'control_cancel_request'
+    }
+    taking.observe(`${JSON.stringify(cancel)}\n`)
     taking.observe('  \n{"type":"user","uuid":"first","tool_use_result":{"uuid":"second"}}\n')
     taking.observe('{"type":"user","uuid":"second"}\n')
     taking.handled({ type: 'user', uuid: 'first' })
