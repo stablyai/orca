@@ -136,3 +136,19 @@ export type ListWorkItemsResult<T> = {
    * Optional literal true preserves legacy consumers and forbids erroneous explicit false writes. */
   issueSourceFellBack?: true
 }
+
+export const GITHUB_WORK_ITEMS_BATCH_MAX = 4
+
+export type ListWorkItemsBatchEntry<T> = {
+  items: T[]
+  errors?: ListWorkItemsResult<T>['errors']
+  /** Set when this query threw while a sibling query in the same batch succeeded. */
+  error?: string
+}
+
+/** Multiple queries against one repo in one RPC, sharing remote resolution and one operation slot. */
+export type ListWorkItemsBatchResult<T> = {
+  results: ListWorkItemsBatchEntry<T>[]
+  sources: ListWorkItemsResult<T>['sources']
+  issueSourceFellBack?: true
+}
