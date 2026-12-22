@@ -62,7 +62,28 @@ export type OrcadUpdateDeferCode =
   | typeof ORCAD_UPDATE_CHATS_RUNNING_CODE
   | typeof ORCAD_UPDATE_CHATS_UNCOUNTED_CODE
 
-/** Defer live-session mixed-build pairs unless the operator chooses force; force cannot authorize an unsupported daemon protocol. */
+/** A relay count alone cannot tell us which loaded chats quit will hand back. */
+function canKeepSessions(census: OrcadTerminalCensus, protocol: number): boolean {
+  const { liveSessions, liveRelays, chatSessions, chatsStoppedByQuit } = census
+  if (
+    census.inProcessSessions !== 0 ||
+    census.daemonProtocolVersion !== protocol ||
+    census.daemonProtocolVersions?.length !== 1 ||
+    census.daemonProtocolVersions[0] !== protocol ||
+    liveSessions === null ||
+    typeof liveRelays !== 'number' ||
+    liveRelays > liveSessions
+  ) {
+    return false
+  }
+  if (chatSessions === 0 && liveRelays === 0) {
+    return chatsStoppedByQuit === undefined || chatsStoppedByQuit === 0
+  }
+  // Shared and unmatched relays keep the existing confirmation path.
+  return chatsStoppedByQuit === 0 && liveRelays > 0 && chatSessions === liveRelays
+}
+
+/** Force cannot authorize an unsupported daemon protocol. */
 export function planOrcadUpdate(input: {
   record: OrcadActivationRecord
   candidateVersion: string
@@ -71,6 +92,7 @@ export function planOrcadUpdate(input: {
   /** Daemon generations the candidate found alive on the host; consulted when the census cannot name them, or under force when it is uncounted. */
   hostDaemonProtocols?: readonly number[]
   force?: OrcadUpdateForce
+  allowSessionHandoff?: boolean
 }): OrcadUpdateDecision {
   if (input.record.active === input.candidateVersion) {
     return {
@@ -186,10 +208,22 @@ export function planOrcadUpdate(input: {
       ]
     }
   }
-  // A chat's provider runs inside orcad, so the restart ends its turn though terminals survive;
-  // passing live terminals never covers that. Only full force (which accepts losses) goes on.
+  if (
+    input.allowSessionHandoff &&
+    crossing.state === 'attachable' &&
+    canKeepSessions(input.census, input.candidateDaemonProtocol.protocolVersion)
+  ) {
+    return {
+      action: 'proceed',
+      preservesLiveDaemon: true,
+      notes: [
+        `Keeping ${describeOrcadLiveWork(liveSessions, input.census.liveRelays)} on the existing daemon.`
+      ]
+    }
+  }
+  // Passing live terminals alone never authorizes interrupting a chat.
   const chats = input.census.chatSessions
-  if (liveSessions > 0 && typeof chats === 'number' && chats > 0 && input.force !== true) {
+  if (typeof chats === 'number' && chats > 0 && input.force !== true) {
     return {
       action: 'defer',
       code: ORCAD_UPDATE_CHATS_RUNNING_CODE,
@@ -200,7 +234,10 @@ export function planOrcadUpdate(input: {
   }
   // Servers from before chat counts, or a count that failed, may still run chats. Said up front so
   // plain Update doesn't offer passing terminals that would only stop here.
-  if (liveSessions > 0 && typeof chats !== 'number' && input.force !== true) {
+  if (
+    input.force !== true &&
+    ((liveSessions > 0 && typeof chats !== 'number') || input.census.chatsStoppedByQuit === null)
+  ) {
     return {
       action: 'defer',
       code: ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,

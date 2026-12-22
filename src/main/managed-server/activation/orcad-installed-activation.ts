@@ -76,7 +76,7 @@ export async function activateInstalledOrcad(
       ...(defer.liveTerminals !== undefined ? { liveTerminals: defer.liveTerminals } : {})
     })
   const record = await readOrcadActivationRecord(options)
-  const planFor = orcadUpdatePlanner(record, fullVersion, options.force)
+  const planFor = orcadUpdatePlanner(record, fullVersion, options)
   const census = censusForLockedRecord(options, record)
   let plan = planFor(census)
   if (plan.action === 'noop') {
@@ -177,7 +177,8 @@ export async function activateInstalledOrcad(
       now: () => now().getTime(),
       refuse: (recounted) => {
         const plan =
-          recountLostInProcessCount(census, recounted) ?? planFor(recounted, hostDaemonProtocols)
+          recountLostInProcessCount(census, recounted) ??
+          planFor(recounted, hostDaemonProtocols, 'recount')
         return plan.action === 'defer' ? deferred(plan) : null
       },
       prepare: () => writeOrcadActivationTransaction(options, transaction),

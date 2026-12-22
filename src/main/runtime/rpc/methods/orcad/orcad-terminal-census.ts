@@ -36,15 +36,20 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
   })
 ]
 
-/** Chats are not terminals, but their providers run inside orcad and end with its stop. */
 function withChatSessions(census: OrcadTerminalCensus): OrcadTerminalCensus {
-  let chatSessions: number | null
+  let chatSessions: number | null = null
   try {
-    chatSessions = getStructuredAgentSessionHost()?.chatSessionCount() ?? 0
+    const host = getStructuredAgentSessionHost()
+    chatSessions = host?.chatSessionCount() ?? 0
+    // Report only the count. A start in flight can still change who owns the provider.
+    const chatsStoppedByQuit =
+      host && host.startingSessionIds().length > 0
+        ? null
+        : (host?.reads.agentsStoppedByQuit().length ?? 0)
+    return { ...census, chatSessions, chatsStoppedByQuit }
   } catch {
-    chatSessions = null
+    return { ...census, chatSessions, chatsStoppedByQuit: null }
   }
-  return { ...census, chatSessions }
 }
 
 async function countTerminals(

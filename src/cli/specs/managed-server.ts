@@ -21,7 +21,7 @@ export const MANAGED_SERVER_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca environment update --environment <selector> [--force [--yes]] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'environment', 'force', 'yes'],
     notes: [
-      'Without --force, an update that would restart over running terminals is deferred and reported, not applied.',
+      'Update keeps same-protocol daemon terminals and chats the server confirms it can hand back. Otherwise live sessions can defer the update.',
       'When the server cannot count its terminals, --force alone still defers. --force --yes goes ahead only if no terminal daemon is running, and terminals the server runs itself end, the same as Update anyway in Settings > Orca on your SSH hosts.',
       SELECTOR_NOTE,
       DESKTOP_NOTE

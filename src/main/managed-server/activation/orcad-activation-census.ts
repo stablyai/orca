@@ -62,15 +62,23 @@ export function awaitsCandidateDaemonProbe(
 export function orcadUpdatePlanner(
   record: OrcadActivationRecord,
   candidateVersion: string,
-  force: OrcadUpdateForce | undefined
-): (census: OrcadTerminalCensus, hostDaemonProtocols?: readonly number[]) => OrcadUpdatePlan {
-  return (census, hostDaemonProtocols) =>
+  options: Pick<OrcadDeployOptions, 'force' | 'allowSessionHandoff'>
+): (
+  census: OrcadTerminalCensus,
+  hostDaemonProtocols?: readonly number[],
+  phase?: 'initial' | 'recount'
+) => OrcadUpdatePlan {
+  return (census, hostDaemonProtocols, phase = 'initial') =>
     planOrcadUpdate({
       record,
       candidateVersion,
       census,
       candidateDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
       ...(hostDaemonProtocols ? { hostDaemonProtocols } : {}),
-      ...(force !== undefined ? { force } : {})
+      force: options.force,
+      // Older servers may ignore a request to close admission.
+      allowSessionHandoff:
+        options.allowSessionHandoff &&
+        (phase === 'initial' || (census.admissionClosedUntil ?? 0) > 0)
     })
 }

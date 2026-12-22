@@ -67,7 +67,7 @@ export async function updateManagedOrcadEnvironment(
       userDataPath,
       managed,
       await resolveLinkedOrcadContext(managed.environment, managed.deployment, args.signal),
-      { signal: args.signal, force, admitRecord }
+      { signal: args.signal, force, admitRecord, allowSessionHandoff: true }
     )
     // A completed manual update clears automatic failure suppression; deferred attempts do not.
     if (result.outcome !== 'deferred') {
@@ -83,6 +83,7 @@ export async function runManagedOrcadUpdate(
   context: OrcadRemoteContext,
   args: {
     force?: OrcadUpdateForce
+    allowSessionHandoff?: boolean
     signal?: AbortSignal
     localOrcadDir?: string
     admitRecord?: OrcadDeployOptions['admitRecord']
@@ -114,6 +115,7 @@ export async function runManagedOrcadUpdate(
       ...recount,
       censusRecord: context.activationRecord,
       force: args.force,
+      allowSessionHandoff: args.allowSessionHandoff,
       appVersion: getAppEnvironment().getVersion(),
       ...(args.admitRecord ? { admitRecord: args.admitRecord } : {})
     })

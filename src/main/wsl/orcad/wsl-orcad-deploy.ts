@@ -169,6 +169,7 @@ async function launchOverTransport(
       localOrcadDir,
       target: context.serverTarget,
       ...wslOrcadDeployPolicy(context, appVersion, intent, options.pastLiveTerminals),
+      allowSessionHandoff: intent !== 'connect',
       ...(incumbent
         ? {
             census: incumbent.census,

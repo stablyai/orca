@@ -57,6 +57,8 @@ export type OrcadDeployOptions = {
   /** Best-effort reopen when incumbent keeps serving; admission also expires server-side. */
   releaseIncumbentAdmission: () => Promise<void>
   force?: OrcadUpdateForce
+  /** Explicit updates may keep verified daemon sessions. Background connects still defer. */
+  allowSessionHandoff?: boolean
   /** The Orca app version activating, recorded so an older client never downgrades the host. */
   appVersion?: string
   /** Reapply version policy under lock because peer activation/stop may land during upload. */
