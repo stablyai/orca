@@ -324,9 +324,8 @@ it('turns on a listed agent whose command is not on PATH, without widening autom
   const store = chatStore()
   const automatic = await saveAgentHookEdit(store, { nativeChatProviders: { kimi: false } })
   expect(await automatic.hookResult).toMatchObject([{ skipReason: 'cli_not_found' }])
-  expect(await setAgentHookRow(store, { agent: 'kimi', enabled: true })).toMatchObject([
-    { agent: 'kimi', state: 'installed' }
-  ])
+  expect(await setAgentHookRow(store, { agent: 'kimi', enabled: true })).toEqual([])
+  expect(kimiHookService.getStatus().state).toBe('installed')
 })
 
 it('removes hooks on a row off even when the saved choice is already off', async () => {
