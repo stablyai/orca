@@ -8,6 +8,7 @@ import { removeTree } from '../../../../shared/file-write/windows-transient-lock
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { gitListingDrivePathSpelling } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { Store } from '../../../persistence/loading-store/store'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -23,8 +24,8 @@ installRealWorkerThreadChildProcesses()
 // Runs real Git several times, which is slow on Windows CI.
 it('answers from the last good scan only, and never as proof of what exists', async () => {
   const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-known-local-')))
-  const repoPath = join(scratch, 'project')
-  const linkedPath = join(scratch, 'linked')
+  const repoPath = gitListingDrivePathSpelling(join(scratch, 'project'))
+  const linkedPath = gitListingDrivePathSpelling(join(scratch, 'linked'))
   const repo: Repo = {
     id: 'known-local',
     path: repoPath,

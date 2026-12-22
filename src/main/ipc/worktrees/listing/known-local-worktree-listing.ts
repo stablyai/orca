@@ -8,6 +8,7 @@ import type {
   DetectedWorktree,
   DetectedWorktreeListResult
 } from '../../../../shared/worktree/types'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
 import type { Store } from '../../../persistence/loading-store/store'
 import { resolveWorktreeScanRuntime } from '../../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
 import { peekWorktreeCatalog } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
@@ -39,7 +40,7 @@ export function listKnownLocalWorktrees(store: Store): DetectedWorktreeListResul
       return null
     }
     const rows = withoutInFlightWorktreeCreates(repo.id, last.observation.outcome.worktrees)
-    const ids = rows.map((row) => `${repo.id}::${row.path}`)
+    const ids = rows.map((row) => composeWorktreeId(repo.id, row.path))
     return hasConflictingStoredWorktreeOwner(store, repo, ids)
       ? null
       : projectPendingWorktreeRemovals(
