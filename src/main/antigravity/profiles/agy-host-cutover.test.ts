@@ -13,7 +13,7 @@ import * as recorder from '../../rate-limits/providers/antigravity/antigravity-p
 import * as fixture from '../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
 import * as capabilities from './agy-isolation-capability'
 import { pinAgyCommand } from './agy-terminal-routing'
-import { pinnedProfile, selectedAgyProfile } from './agy-profile-launch'
+import { pinnedProfile, resolveAgyProfileLaunch, selectedAgyProfile } from './agy-profile-launch'
 import * as serviceApi from './agy-profile-service'
 import { profileBackups, profileSignedOut } from './agy-profile-service'
 import * as durable from '../../filesystem/durable-file-write'
@@ -687,3 +687,111 @@ it('rolls back automatic switching if agentCmdOverrides.antigravity changes duri
   expect((await profileAccounts().read()).selectedAccountId).toBe('a')
   expect(await read(pointer())).toBe(a)
 })
+
+it.each(['antigravity-agy-chat', 'antigravity-chat'])(
+  'uses the selected Google login in %s',
+  async (folder) => {
+    const path = await add('a', 1)
+    await profileAccounts().select('a')
+    const accountHome = { variable: 'GEMINI_HOME', path: join(data, folder) }
+    const auth = (
+      method: 'oauth-business' | 'oauth-personal' | 'gemini-api-key' | 'agent-platform'
+    ) => ({ method, gcpProject: 'p', gcpLocation: 'global' })
+    const launch = (method: Parameters<typeof auth>[0]) =>
+      acpLaunchHome(spec, accountHome, {
+        dataDirectory: data,
+        resolveCommandSettings: () => ({ antigravityChatAuth: auth(method) })
+      })
+    for (const method of ['oauth-business', 'oauth-personal'] as const) {
+      const selected = await launch(method)
+      expect(selected).toEqual({ variable: 'GEMINI_HOME', path })
+      const bound = acpLaunchSpecForAccount(spec, selected)
+      await bound.prepareSessionStore!({
+        env: { HOME: home, USERPROFILE: home },
+        dataDirectory: data,
+        accountHome,
+        antigravityChatAuth: auth(method),
+        sessionId: 'chat',
+        assertCurrent: () => {}
+      })
+      if (method === 'oauth-business') {
+        expect(
+          JSON.parse(await read(join(antigravitySessionSlotDir(data, 'chat'), 'settings.json')))
+        ).toEqual({ auth: { type: method }, gcp: { project: 'p', location: 'global' } })
+      }
+      expect(await read(join(antigravitySessionSlotDir(data, 'chat'), token))).toBe(
+        credential('a', 1)
+      )
+    }
+    expect(await launch('gemini-api-key')).toEqual(accountHome)
+    expect(await launch('agent-platform')).toEqual(accountHome)
+    await profileAccounts().select(null)
+    expect(await launch('oauth-personal')).toEqual(accountHome)
+    expect(await launch('oauth-business')).toEqual(accountHome)
+  }
+)
+
+it('finishes a pending release move once and keeps the original', async () => {
+  const path = await add('a', 1)
+  const app = join(external, 'antigravity-cli')
+  const slot = antigravitySessionSlotDir(data, 'chat')
+  const db = join('conversations', 'old.db')
+  await fs.mkdir(join(app, 'conversations'), { recursive: true })
+  await fs.writeFile(join(app, db), 'before')
+  const { stageAntigravitySessionMigration } = await import('../antigravity-session-migration')
+  await stageAntigravitySessionMigration(app, slot, 'old', true, process.platform)
+  const start = () =>
+    hooks.prepareSessionStore!({
+      env: { HOME: home, USERPROFILE: home },
+      dataDirectory: data,
+      accountHome: { variable: 'GEMINI_HOME', path },
+      sessionId: 'chat',
+      resumeNativeId: 'old',
+      assertCurrent: () => {}
+    })
+  await fs.rename(join(app, db), join(app, 'saved'))
+  await expect(start()).rejects.toThrow()
+  await fs.rename(join(app, 'saved'), join(app, db))
+  await start()
+  await fs.appendFile(join(slot, db), 'after')
+  await start()
+  await start()
+  expect(await read(join(slot, db))).toBe('beforeafter')
+  expect(await read(join(app, db))).toBe('before')
+  await scrubbed(join(slot, `${db}.migrating`))
+})
+
+it('switches on the home configured for the agent', async () => {
+  await add('a', 1)
+  const b = await add('b', 2)
+  await profileAccounts().select('a')
+  const h = await createAgyHarness(join(data, 'other'))
+  await h.runSwitch([await h.makeCut('chat-a', 'a', 'gemini-pro')])
+  expect(await read(pointer())).toBe(b)
+})
+
+it.skipIf(process.platform === 'win32')(
+  'shares only terminal history across saved launches and plain agy',
+  async () => {
+    const app = join(external, 'antigravity-cli')
+    const launch = (id: string) =>
+      resolveAgyProfileLaunch(data, `id:${id}`, [], {
+        HOME: home,
+        PATH: process.env.PATH,
+        ORCA_AGY_LAUNCHER: process.execPath
+      })
+    const a = join(await add('a', 1), 'antigravity-cli')
+    const b = join(await add('b', 2), 'antigravity-cli')
+    await launch('a')
+    const db = 'conversations/old.db'
+    await fs.writeFile(join(a, db), 'first')
+    await fs.mkdir(join(a, 'brain', 'old'))
+    await launch('b')
+    await fs.appendFile(join(b, db), 'second')
+    expect(await read(join(app, db))).toBe('firstsecond')
+    expect(await fs.realpath(join(b, 'brain', 'old'))).toBe(join(app, 'brain', 'old'))
+    await scrubbed(join(app, token))
+    expect(await read(join(a, token))).toBe(credential('a', 1))
+    expect(await read(join(b, token))).toBe(credential('b', 2))
+  }
+)

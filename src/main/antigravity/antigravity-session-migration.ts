@@ -1,3 +1,4 @@
+import { hasCode, statSafe } from './antigravity-default-store'
 // Recoverable lazy migration of an Antigravity conversation (.db + WAL/SHM + brain/subagents/swarm)
 // into a per-chat slot, guarding against concurrent writes and cancelled launches.
 
@@ -16,11 +17,6 @@ import { readSwarmMembersFile } from './antigravity-swarm-members'
 export const { removeStagedMigrationFiles } = destination
 const { DB_SFX } = destination
 const BUSY_ERR = 'Antigravity conversation is changing in another process; try again in a moment.'
-const hasCode = (e: unknown, ...c: readonly string[]) =>
-  typeof e === 'object' && e !== null && 'code' in e && c.includes(String(e.code))
-const statSafe = <T>(p: Promise<T>): Promise<T | null> =>
-  p.catch((e: unknown) => (hasCode(e, 'ENOENT', 'ENOTDIR') ? null : Promise.reject(e)))
-
 const snapDb = async (dir: string, id: string) =>
   (
     await Promise.all(
@@ -246,6 +242,10 @@ async function stageFiles(
   }
   let done = false
   if (!move) {
+    if (hasMarker) {
+      assertCurrent?.()
+      await fs.unlink(marker)
+    }
     return undefined
   }
   const pending = join(slotDir, 'conversations', `${convId}.db.migrating`)

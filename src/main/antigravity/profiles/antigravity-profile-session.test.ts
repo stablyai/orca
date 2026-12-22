@@ -20,7 +20,7 @@ import { acpLaunchSpecForAccount } from '../../acp/launch/acp-launch-command'
 import * as paths from '../../orca-profiles/profile-storage-paths'
 import { ANTIGRAVITY_LAUNCH_SPEC as spec } from '../antigravity-acp-launch-spec'
 import { resolveAntigravityBrainDir } from '../antigravity-brain-paths'
-import { prepareAntigravitySlotResumeForTerminal } from '../antigravity-session-slot-lookup'
+import { stageAntigravitySessionMigration } from '../antigravity-session-migration'
 import { antigravitySessionSlotDir } from '../antigravity-session-store'
 import * as imports from '../antigravity-transcript-import'
 import { profileAccounts } from './antigravity-profile-accounts'
@@ -124,9 +124,9 @@ it('keeps concurrent chat and bot credentials private across account changes and
   expect((await fs.readdir(first)).filter((n) => n.startsWith(token))).toEqual([token])
   expect(await read(bot, unified)).toBe(refresh)
 })
-it('copies an old conversation for chat, fork and terminal without changing the original', async () => {
+it('copies an old conversation for chat and fork without changing the original', async () => {
   const a = await profile('A')
-  const { external, db, log, resume } = await history()
+  const { external, db, log } = await history()
   await w(external, mcp, '{}')
   const before = await fs.readdir(external, { recursive: true })
   const parent = await a.start('chat', 'old')
@@ -142,9 +142,6 @@ it('copies an old conversation for chat, fork and terminal without changing the 
   await fork.cleanup()
   expect(await read(child, 'conversations/new.db')).toBe('fork')
   expect(await read(parent, db)).toBe('parent')
-  expect(await resume(a.profileDir, 'different')).toBe(false)
-  expect(await resume(a.profileDir, 'old')).toBe(true)
-  expect(await read(a.appDataDir, db)).toBe('external')
   expect((await fs.readdir(external, { recursive: true })).sort()).toEqual(before.sort())
   expect(await readAll(external, db, log)).toEqual(['external', 'original'])
   expect(await fs.readdir(external)).not.toContain('installation_id')
@@ -188,11 +185,7 @@ async function history(external = join(userHome, '.gemini', 'antigravity-cli'), 
   const db = join('conversations', `${id}.db`)
   const log = join('brain', id, '.system_generated', 'logs', 'transcript_full.jsonl')
   await putAll(external, { [db]: 'external', [log]: 'original' })
-  const opts = { dataDirectory, userHome, filePath: join(external, log) }
-  const isConversationOwned = () => false
-  const resume = (profileDir: string, sessionId?: string) =>
-    prepareAntigravitySlotResumeForTerminal({ ...opts, profileDir, sessionId, isConversationOwned })
-  return { external, db, log, resume }
+  return { external, db, log }
 }
 type Profile = Awaited<ReturnType<typeof profile>>
 async function adoptInto(a: Profile, sessionId: string, tp?: string, providerSessionId = 'old') {
@@ -287,7 +280,7 @@ it('adopts global slot transcripts and rejects outside, invalid, or aliased root
 it('imports a terminal conversation from another saved account once', async () => {
   const a = await profile('A')
   const b = await profile('B')
-  const { db, log } = await history(a.appDataDir)
+  const { db, log, external } = await history()
   vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   vi.spyOn(app, 'hasAppEnvironment').mockReturnValue(true)
   const query = {
@@ -297,7 +290,7 @@ it('imports a terminal conversation from another saved account once', async () =
     workspaceCwd: dataDirectory
   }
   const found = await imports.ANTIGRAVITY_TRANSCRIPT_IMPORT.findTranscript(query)
-  expect(found).toBe(join(a.appDataDir, log))
+  expect(found).toBe(join(external, log))
   expect(
     await imports.ANTIGRAVITY_TRANSCRIPT_IMPORT.admitTranscriptPath({
       store: query.store,
@@ -309,7 +302,7 @@ it('imports a terminal conversation from another saved account once', async () =
   await w(slot, db, 'updated')
   expect(await a.start('chat', 'old')).toBe(slot)
   expect(await readAll(slot, db, token)).toEqual(['updated', tok('A')])
-  expect(await read(a.appDataDir, db)).toBe('external')
+  expect(await read(external, db)).toBe('external')
 })
 async function interruptCopy(src: string, dest: string, fork: boolean) {
   const script = `
@@ -328,8 +321,8 @@ async function interruptCopy(src: string, dest: string, fork: boolean) {
   await expect(promisify(execFile)(process.execPath, args)).rejects.toMatchObject({ code: 42 })
 }
 it('recovers interrupted staging and preserves existing profile children', async () => {
-  const { profileDir, appDataDir: dest } = await profile('A')
-  const { external, db, log, resume } = await history(undefined, 'P')
+  const { appDataDir: dest } = await profile('A')
+  const { external, db, log } = await history(undefined, 'P')
   for (const id of ['C', 'D', 'E']) {
     await put(join(external, `brain/P/.system_generated/subagents/${id}.json`), '{}')
     await put(join(external, `brain/${id}/note`), id)
@@ -346,7 +339,7 @@ it('recovers interrupted staging and preserves existing profile children', async
       await put(join(external, 'brain/E/note'), 'new')
     }
   })
-  expect(await resume(profileDir, 'P')).toBe(true)
+  await stageAntigravitySessionMigration(external, dest, 'P', false, process.platform)
   expect(await readAll(dest, db, log, 'brain/C/note')).toEqual(['external', 'original', 'C'])
   expect(await readAll(dest, ...Object.keys(local))).toEqual(['local', 'keep', 'D'])
   expect(await read(dest, 'brain/E/local')).toBe('keep')
@@ -355,13 +348,15 @@ it('recovers interrupted staging and preserves existing profile children', async
 })
 it('refuses linked destinations without touching external history', async () => {
   const a = await profile('A')
-  const { external, db, log, resume } = await history()
+  const { external, db, log } = await history()
   const empty = await fs.mkdtemp(join(dataDirectory, 'empty-'))
   for (const name of ['conversations', 'brain']) {
     const target = join(a.appDataDir, name)
     await fs.symlink(name === 'brain' ? join(external, name) : empty, target, 'junction')
     const before = await fs.readdir(a.appDataDir)
-    await expect(resume(a.profileDir)).rejects.toThrow()
+    await expect(
+      stageAntigravitySessionMigration(external, a.appDataDir, 'old', false, process.platform)
+    ).rejects.toThrow()
     expect(await fs.readdir(a.appDataDir)).toEqual(before)
     await fs.rm(target)
   }
