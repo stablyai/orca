@@ -4,6 +4,7 @@ import {
   type DaemonPidOwner
 } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
+import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { isTargetDaemonProcessExited } from './daemon-endpoint-exit-wait'
 import {
@@ -143,6 +144,60 @@ export function createProbeOwnerTracker(
     }
   }
   return { owners, note }
+}
+
+export function mayReplacePreflightIncumbent(
+  aborted: boolean,
+  options: {
+    restartOwner?: DaemonPidOwner | null
+    restartOwnerStopped?: boolean
+    isRestartInFlight?: () => boolean
+  },
+  incumbent: DaemonPidOwner | null,
+  onBlockedByRestart: () => void
+): boolean {
+  if (aborted) {
+    return false
+  }
+  if (options.restartOwner === undefined) {
+    if (options.isRestartInFlight?.() === true) {
+      onBlockedByRestart()
+      return false
+    }
+    return true
+  }
+  return (
+    !options.restartOwnerStopped &&
+    !!options.restartOwner &&
+    !!incumbent &&
+    sameEndpointIdentity(options.restartOwner, incumbent)
+  )
+}
+
+export async function canRecoverProvenDeadObserved(
+  mayReplace: boolean,
+  attributedReason: unknown,
+  incumbent: DaemonPidOwner | null,
+  owners: readonly (DaemonPidOwner | null | undefined)[],
+  socketPath: string
+): Promise<boolean> {
+  if (!mayReplace) {
+    return false
+  }
+  const eligible = attributedReason !== null || allObservedMatchIncumbent(incumbent, owners)
+  return (
+    eligible &&
+    endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath))
+  )
+}
+
+export function allObservedMatchIncumbent(
+  incumbent: DaemonPidOwner | null,
+  owners: readonly (DaemonPidOwner | null | undefined)[]
+): boolean {
+  return (
+    incumbent !== null && owners.every((owner) => !owner || sameEndpointIdentity(incumbent, owner))
+  )
 }
 
 export function retainDifferingObservedOwners(

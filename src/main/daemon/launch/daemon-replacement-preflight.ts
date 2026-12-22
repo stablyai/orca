@@ -7,7 +7,6 @@ import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { checkDaemonHealth, getMacDaemonSystemResolverHealth } from '../health/daemon-health'
 import * as launchPaths from './daemon-launch-paths'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
-import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
 import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
@@ -32,22 +31,11 @@ export async function prepareDaemonReplacement(
   const { adoptionIdentity, preserveDaemon } = options
   const isAborted = () => options.signal?.aborted === true || options.isRestartCanceled?.() === true
   let blockedByRestart = false
-  // A restart can join an ordinary startup while it is probing the incumbent.
-  const mayReplace = () => {
-    if (isAborted()) {
-      return false
-    }
-    if (options.restartOwner === undefined) {
-      blockedByRestart ||= options.isRestartInFlight?.() === true
-      return !blockedByRestart
-    }
-    return (
-      !options.restartOwnerStopped &&
-      !!options.restartOwner &&
-      !!incumbent &&
-      incarnation.sameEndpointIdentity(options.restartOwner, incumbent)
-    )
-  }
+  const mayReplace = () =>
+    !blockedByRestart &&
+    preflightGuard.mayReplacePreflightIncumbent(isAborted(), options, incumbent, () => {
+      blockedByRestart = true
+    })
   const pidPath = getDaemonPidPath(runtimeDir)
   const { owners: observedProbeOwners, note: noteProbeOwner } =
     preflightGuard.createProbeOwnerTracker(incumbent, options.onIncumbentReplaced)
@@ -153,13 +141,23 @@ export async function prepareDaemonReplacement(
     options.releaseAdoptionClient()
     return reprobeOwner()
   }
-  const isIntentionalSelfRetireDead = async () =>
-    options.attributedReason !== null &&
-    mayReplace() &&
-    endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath))
+  const canRecoverDead = (owners: readonly (incarnation.DaemonPidOwner | null | undefined)[]) =>
+    preflightGuard.canRecoverProvenDeadObserved(
+      mayReplace(),
+      options.attributedReason,
+      incumbent,
+      owners,
+      socketPath
+    )
   const observed = adoptionIdentity ?? pidRecord
   if (observed && (!incumbent || !incarnation.sameEndpointIdentity(incumbent, observed))) {
-    if (incumbent || !adoptionIdentity || pidRecord || !(await isIntentionalSelfRetireDead())) {
+    if (
+      incumbent ||
+      !adoptionIdentity ||
+      pidRecord ||
+      options.attributedReason === null ||
+      !(await canRecoverDead([adoptionIdentity]))
+    ) {
       return reprobeOwner()
     }
     options.onIncumbentReplaced?.(adoptionIdentity, { unprovenLiveOwner: true })
@@ -268,7 +266,8 @@ export async function prepareDaemonReplacement(
   }
   if (
     health === 'pty-spawn-unhealthy' ||
-    ((adoptionIdentity || observedProbeOwners.length > 0) && !(await isIntentionalSelfRetireDead()))
+    ((adoptionIdentity || observedProbeOwners.length > 0) &&
+      !(await canRecoverDead([adoptionIdentity, ...observedProbeOwners])))
   ) {
     return reprobeOwner()
   }
