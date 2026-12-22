@@ -162,6 +162,9 @@ export class Session extends SessionProcessInspection {
     }
   }
 
+  readonly armStartupCommandExecFallback = (build: (shell: string) => string): void =>
+    this.shellReady.setExecFallback(build)
+
   resize(cols: number, rows: number, cell?: PtyCellSize): void {
     const next = this.isAlive && !this._disposed && normalizeResizePtySize(cols, rows)
     if (!next) {
