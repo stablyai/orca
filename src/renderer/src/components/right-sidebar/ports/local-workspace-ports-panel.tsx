@@ -294,6 +294,7 @@ export function LocalWorkspacePortsPanel({
       {forwardOwner && showForwarded && (
         <SshForwardedPortsSection
           owner={forwardOwner}
+          scanPorts={displayScan?.unavailableReason ? undefined : displayScan?.ports}
           canAdd={canForward}
           onOpenDialog={setForwardDialog}
         />

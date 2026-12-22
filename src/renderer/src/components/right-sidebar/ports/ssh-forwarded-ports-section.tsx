@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { ChevronRight, Plus } from 'lucide-react'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
@@ -7,11 +7,15 @@ import type {
   PortForwardEntry,
   UnrestoredPortForward
 } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
 import { useTranslate } from '@/i18n/use-translate'
 import { SshForwardedPortRow } from './ssh-forwarded-port-row'
 import { SshUnrestoredPortRow } from './ssh-unrestored-port-row'
 import type { PortForwardDialogState } from './ssh-port-forward-dialog'
-import { browserUrlForPortForwardEntry } from '@/lib/workspace-ports/workspace-port-urls'
+import {
+  browserUrlForPortForwardEntry,
+  forwardRowsForScan
+} from '@/lib/workspace-ports/workspace-port-urls'
 import { portForwardOwnerKey, type PortForwardOwner } from './port-forward-owner'
 import { openForwardedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
 
@@ -20,10 +24,12 @@ const NO_UNRESTORED: readonly UnrestoredPortForward[] = []
 
 export function SshForwardedPortsSection({
   owner,
+  scanPorts,
   canAdd,
   onOpenDialog
 }: {
   owner: PortForwardOwner
+  scanPorts?: readonly WorkspacePort[]
   /** The owner's connection can start a forward now. */
   canAdd: boolean
   onOpenDialog: (state: PortForwardDialogState) => void
@@ -34,6 +40,10 @@ export function SshForwardedPortsSection({
     'portForwardsByConnection',
     connectionId,
     (entry) => entry ?? NO_FORWARDS
+  )
+  const forwardRows = useMemo(
+    () => (owner.kind === 'runtime' ? forwardRowsForScan(forwards, scanPorts) : forwards),
+    [forwards, owner.kind, scanPorts]
   )
   // Only SSH hosts save forwards across restarts, so only they have saved forwards that didn't start.
   const unrestored = useAppStoreKey(
@@ -83,12 +93,12 @@ export function SshForwardedPortsSection({
       {!collapsed &&
         (count > 0 ? (
           <>
-            {forwards.map((entry) => (
+            {forwardRows.map((entry, index) => (
               <SshForwardedPortRow
                 key={entry.id}
                 owner={owner}
                 entry={entry}
-                onEdit={() => onOpenDialog({ mode: 'edit', owner, entry })}
+                onEdit={() => onOpenDialog({ mode: 'edit', owner, entry: forwards[index] })}
                 // Use the system browser: this forward listens locally, while Orca’s browser may run on another host.
                 onOpenInBrowser={() =>
                   void openForwardedUrlInSystemBrowser(

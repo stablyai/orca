@@ -3,6 +3,7 @@ import type {
   EnrichedDetectedPort
 } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { WorkspacePort } from '../../../../shared/workspace/ports/workspace-ports'
+import { isEligibleLocalCertificateHost } from '../../../../shared/browser/navigation/browser-url'
 import { portForwardKey } from '@/components/right-sidebar/ports/port-forward-remote-host'
 
 const HTTPS_PORTS = new Set([443, 8443])
@@ -86,6 +87,59 @@ export function browserUrlForPortForwardEntry(entry: PortForwardEntry): string {
   const protocol = advertisedProtocolForPort(entry)
   const host = customHostFromAdvertised(entry.advertisedUrl) ?? '127.0.0.1'
   return `${protocol}://${host}:${entry.localPort}`
+}
+
+export function forwardRowsForScan(
+  forwards: readonly PortForwardEntry[],
+  ports: readonly WorkspacePort[] | null | undefined
+): readonly PortForwardEntry[] {
+  if (!ports?.length || forwards.length === 0) {
+    return forwards
+  }
+
+  const originsByListener = new Map<string, URL | null>()
+  for (const port of ports) {
+    if (port.kind !== 'workspace' || !port.advertisedUrl) {
+      continue
+    }
+    let advertised: URL
+    try {
+      advertised = new URL(port.advertisedUrl)
+    } catch {
+      continue
+    }
+    if (advertised.protocol !== 'http:' && advertised.protocol !== 'https:') {
+      continue
+    }
+    const key = portForwardKey(port.connectHost, port.port)
+    const previous = originsByListener.get(key)
+    originsByListener.set(
+      key,
+      previous === undefined || previous?.origin === advertised.origin ? advertised : null
+    )
+  }
+
+  return forwards.map((entry) => {
+    if (
+      entry.advertisedUrl !== undefined ||
+      entry.advertisedProtocol !== undefined ||
+      !isEligibleLocalCertificateHost(entry.remoteHost)
+    ) {
+      return entry
+    }
+    const advertised = originsByListener.get(portForwardKey(entry.remoteHost, entry.remotePort))
+    if (!advertised) {
+      return entry
+    }
+    return {
+      ...entry,
+      advertisedProtocol: advertised.protocol === 'https:' ? 'https' : 'http',
+      // Why: a remote banner can name a host outside the local tunnel.
+      ...(isEligibleLocalCertificateHost(advertised.hostname)
+        ? { advertisedUrl: advertised.origin }
+        : {})
+    }
+  })
 }
 
 /** Case-insensitive, unbracketed and without a root dot (localhost. names localhost too). */
