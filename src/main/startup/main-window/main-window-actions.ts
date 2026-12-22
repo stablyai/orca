@@ -300,8 +300,9 @@ export function getAppMenuQuitHandlers(): AppMenuQuitHandlers {
 export function syncTrayIconVisibility(showMenuBarIcon: boolean, onCreated?: () => void): void {
   const linux = process.platform === 'linux'
   void (linux ? Promise.resolve() : loadCachedRolloutConfig()).then(() => {
-    // A Linux serve runtime can still open a desktop window, which keeps its tray.
-    const options = (linux || !state.isServeMode) && !state.isQuitting && getSystemTrayOptions()
+    // A Linux serve runtime has a tray only for a desktop window it opened.
+    const wanted = !state.isServeMode || (linux && mainWindow() !== null)
+    const options = wanted && !state.isQuitting && getSystemTrayOptions()
     const tray = options && setTrayIconVisible(showMenuBarIcon, { ...options, onCreated })
     // The macOS icon reports itself once shown.
     if (tray && linux) {
