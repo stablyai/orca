@@ -110,6 +110,11 @@ export function createReadStatusPass(readStatus: Map<string, Status>, publish: (
     handOff(id: string): void {
       handedOff.add(id)
     },
+    /** Restores an account's pre-pass status (or clears "reading") when a probe was skipped. */
+    restore(id: string): void {
+      put(id, beforePass.get(id) ?? null)
+      flush()
+    },
     /** A pass that ends early leaves its unread accounts as they were before it, not stuck reading. */
     finish(): void {
       for (const [id, status] of readStatus) {

@@ -284,14 +284,16 @@ async function runInactiveAntigravityPass(
       if (isCancelled()) {
         break
       }
-      if (!outcome || outcome.kind !== 'ok') {
-        reads.set([account.id], outcome?.kind === 'sign-in-hold' ? 'sign-in-hold' : 'failed')
-      }
-      if (!outcome || outcome.kind === 'skipped') {
-        continue
-      }
       if (shared) {
         reads.handOff(account.id)
+        continue
+      }
+      if (outcome?.kind === 'skipped') {
+        reads.restore(account.id)
+        continue
+      }
+      if (!outcome || outcome.kind !== 'ok') {
+        reads.set([account.id], outcome?.kind === 'sign-in-hold' ? 'sign-in-hold' : 'failed')
         continue
       }
       const recordInput = toInactiveAntigravityRecordInput(account, outcome)

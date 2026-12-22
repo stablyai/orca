@@ -501,3 +501,64 @@ describe.skipIf(process.platform === 'win32')(
     })
   }
 )
+
+describe('RateLimitService skipped and shared inactive Antigravity read statuses', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockReset()
+    vi.mocked(prepareHostAntigravityRunner).mockReset().mockResolvedValue(dummyRunner)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('restores prior status or clears reading on skipped probes instead of marking them failed', async () => {
+    const active = makeAccount('active')
+    const bob = makeAccount('bob')
+    const carol = makeAccount('carol')
+    const harness = createHarness([active, bob, carol], active.credentials)
+
+    // Seed bob as failed via a failed probe while carol has no prior status.
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async (account) => {
+      if (account.id === 'bob') {
+        return { kind: 'error', refreshedCredentials: null }
+      }
+      return { kind: 'skipped' }
+    })
+    const first = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+    await vi.advanceTimersByTimeAsync(INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS)
+    await first
+    expect(await readStatuses(harness.rateLimits)).toEqual([{ accountId: 'bob', status: 'failed' }])
+
+    // Re-running with both skipped keeps bob's prior failed status and leaves carol unset.
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue({ kind: 'skipped' })
+    vi.advanceTimersByTime(INACTIVE_FETCH_DEBOUNCE_MS + 1_000)
+    const second = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+    await vi.advanceTimersByTimeAsync(INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS)
+    await second
+    expect(await readStatuses(harness.rateLimits)).toEqual([{ accountId: 'bob', status: 'failed' }])
+  })
+
+  it('hands off shared in-flight probes before writing any non-ok status', async () => {
+    const active = makeAccount('active')
+    const eve = makeAccount('eve')
+    const harness = createHarness([active, eve], active.credentials)
+    const sharedQueue = (
+      harness.rateLimits as unknown as {
+        inactiveAntigravityQueue: {
+          inFlightProbes: Map<string, Promise<{ outcome: { kind: string }; finishedAt: number }>>
+        }
+      }
+    ).inactiveAntigravityQueue
+    sharedQueue.inFlightProbes.set(
+      'eve',
+      Promise.resolve({ outcome: { kind: 'sign-in-hold' }, finishedAt: Date.now() })
+    )
+
+    await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+    expect(await readStatuses(harness.rateLimits)).toEqual([
+      { accountId: 'eve', status: 'reading' }
+    ])
+  })
+})
