@@ -18,6 +18,7 @@ import {
   type BotSidebarChatView
 } from '../../../../shared/bots/bot-sidebar-tree'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { useBotWorkerLines, type BotWorkerLines } from './use-bot-worker-lines'
 import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
 import { BotChatPaging, botChatTrailingText, useBotChatPress } from './BotChatRowControls'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
@@ -79,7 +80,6 @@ export function BotSidebarChats({
   onOpen: () => void
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
-  const t = useTranslate()
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
@@ -211,18 +211,7 @@ export function BotSidebarChats({
     lineageChildrenByParentIdentity
   )
 
-  const notes = useMemo(() => {
-    const labels = new Map<string, string>()
-    for (const [worktreeId, note] of view.notes) {
-      labels.set(
-        worktreeId,
-        note === 'handed-over'
-          ? t('bots.chats.handedOverInline', 'handed over')
-          : t('bots.chats.fromClosedChatInline', 'from closed chat')
-      )
-    }
-    return labels
-  }, [view.notes, t])
+  const workerLines = useBotWorkerLines(view.notes, tree.workspaceTasks, hostId)
 
   const chatRow = (chatView: BotSidebarChatView<Worktree>, folded: boolean): React.JSX.Element => (
     <BotSidebarChat
@@ -235,7 +224,7 @@ export function BotSidebarChats({
       // The list's one front-tab read marks the current row, so no row subscribes to the tabs itself.
       active={front?.entityId === chatView.chat.chatId}
       onOlderFocus={setOlderFocused}
-      notes={notes}
+      workerLines={workerLines}
       lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
       onStep={(next) => onStep(chatView.chat.chatId, next)}
       onOpen={onOpen}
@@ -274,7 +263,7 @@ export function BotSidebarChats({
           lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
           compactLine
           lineOwnerHostId={bot.hostId}
-          lineNotes={notes}
+          {...workerLines}
           onOpen={onOpen}
         />
       ) : null}
@@ -301,7 +290,7 @@ function BotSidebarChat({
   folded,
   active,
   onOlderFocus,
-  notes,
+  workerLines,
   lineageChildrenByParentIdentity,
   onStep,
   onOpen
@@ -314,7 +303,7 @@ function BotSidebarChat({
   active: boolean
   /** The row's chat id when focus enters a listed older row (or its menu), null when it leaves. */
   onOlderFocus: (chatId: string | null) => void
-  notes: ReadonlyMap<string, string>
+  workerLines: BotWorkerLines
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   onStep: (steps: number) => void
   onOpen: () => void
@@ -406,7 +395,7 @@ function BotSidebarChat({
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
             compactLine
             lineOwnerHostId={bot.hostId}
-            lineNotes={notes}
+            {...workerLines}
             onOpen={onOpen}
           />
           <BotChatPaging
