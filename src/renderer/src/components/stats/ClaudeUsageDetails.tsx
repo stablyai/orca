@@ -7,6 +7,7 @@ import type {
 import { ClaudeUsageDailyChart } from './ClaudeUsageDailyChart'
 import { UsageBreakdownSection } from './UsageBreakdownSection'
 import { UsageRecentSessionsTable } from './UsageRecentSessionsTable'
+import { getTotalTokens } from './share-card-utils'
 import { useTranslate } from '@/i18n/use-translate'
 
 type ClaudeUsageDetailsProps = {
@@ -37,7 +38,7 @@ export function ClaudeUsageDetails({
           rows={modelBreakdown.map((row) => ({
             key: row.key,
             label: row.label,
-            tokens: row.inputTokens + row.outputTokens,
+            tokens: getTotalTokens(row),
             sessions: row.sessions,
             eventsOrTurns: row.turns
           }))}
@@ -50,7 +51,7 @@ export function ClaudeUsageDetails({
           rows={projectBreakdown.map((row) => ({
             key: row.key,
             label: row.label,
-            tokens: row.inputTokens + row.outputTokens,
+            tokens: getTotalTokens(row),
             sessions: row.sessions,
             eventsOrTurns: row.turns
           }))}

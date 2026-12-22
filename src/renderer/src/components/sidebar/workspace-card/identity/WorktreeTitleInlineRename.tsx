@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -145,6 +145,10 @@ export function WorktreeTitleInlineRename({
     },
     [measureTitleTruncated, onEditingChange]
   )
+
+  // Why: a card can remount its title mid-rename (an auto-name error coming or going) and would stay stuck renaming.
+  const endEditingOnUnmount = useEffectEvent(() => setEditingMode(false))
+  useEffect(() => () => endEditingOnUnmount(), [])
 
   const openRenameEditor = useCallback(() => {
     focusBeforeEditingRef.current = document.activeElement

@@ -19,7 +19,14 @@ function runtimeDirname(pathValue: string): string {
   return normalized.slice(0, index)
 }
 
-type WorktreeCommonGitDirectory = { kind: 'resolved'; path: string } | { kind: 'unavailable' }
+type WorktreeCommonGitDirectory =
+  | {
+      kind: 'resolved'
+      path: string
+      /** Set when `.git` points straight at the common dir: this checkout, not the common dir's parent, is the main row. */
+      primaryCheckoutPath?: string
+    }
+  | { kind: 'unavailable' }
 
 export async function resolveWorktreeCommonGitDirectory(
   repo: Repo
@@ -58,13 +65,9 @@ export async function resolveWorktreeCommonGitDirectory(
       return null
     }
     const resolvedGitDir = resolveRuntimePath(repo.path, gitDir)
-    return {
-      kind: 'resolved',
-      path:
-        getRuntimePathBasename(runtimeDirname(resolvedGitDir)) === 'worktrees'
-          ? runtimeDirname(runtimeDirname(resolvedGitDir))
-          : resolvedGitDir
-    }
+    return getRuntimePathBasename(runtimeDirname(resolvedGitDir)) === 'worktrees'
+      ? { kind: 'resolved', path: runtimeDirname(runtimeDirname(resolvedGitDir)) }
+      : { kind: 'resolved', path: resolvedGitDir, primaryCheckoutPath: repo.path }
   } catch (error) {
     if (isUnavailablePathError(error)) {
       return { kind: 'unavailable' }

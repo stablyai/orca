@@ -1,4 +1,5 @@
-import type { IBuffer, IBufferLine, Terminal } from '@xterm/xterm'
+import type { IBuffer, Terminal } from '@xterm/xterm'
+import { isWideGlyphWrapPadding } from '../../../../../shared/terminal/viewport/terminal-line-applied-columns'
 
 const CONTEXT_SCROLLBACK_ROWS = 800
 
@@ -21,7 +22,7 @@ function readBufferText(buffer: IBuffer, firstRow: number, cols: number): string
     }
     const next = buffer.getLine(row + 1)
     // Why: alternate-buffer lines keep their old width after a shrink; only the visible columns count.
-    const end = next?.isWrapped ? wrappedLineEnd(line, next, cols) : cols
+    const end = next?.isWrapped && isWideGlyphWrapPadding(line, next, cols) ? cols - 1 : cols
     logicalLine += line.translateToString(false, 0, end)
     if (!next?.isWrapped) {
       lines.push(logicalLine.trimEnd())
@@ -32,12 +33,4 @@ function readBufferText(buffer: IBuffer, firstRow: number, cols: number): string
     lines.pop()
   }
   return lines.join('\n')
-}
-
-// Keeps cursor-move gaps before a soft wrap but drops the blank cell left by a wide glyph that didn't fit.
-function wrappedLineEnd(line: IBufferLine, next: IBufferLine, cols: number): number {
-  const last = line.getCell(cols - 1)
-  const isWidePadding =
-    next.getCell(0)?.getWidth() === 2 && last?.getWidth() === 1 && last.getChars() === ''
-  return isWidePadding ? cols - 1 : cols
 }

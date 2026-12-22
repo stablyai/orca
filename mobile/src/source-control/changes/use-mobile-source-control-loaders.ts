@@ -6,6 +6,7 @@ import { useMobileSourceControlSettings } from '../settings/mobile-source-contro
 import { useFocusEffect } from 'expo-router'
 import type { HostInstance } from 'react-native'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useUserOpenRead } from '../../query/user-open-intent'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { isSyntheticWorkspaceRoute } from '../../session/synthetic-workspace-route'
@@ -17,6 +18,7 @@ import {
   type BranchCompareAttempt
 } from '../branches/mobile-branch-compare-outcome'
 import {
+  gitStatusOpenKey,
   gitStatusQuery,
   publishGitStatusSummary,
   type GitStatusRead
@@ -108,6 +110,7 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
     enabled: statusEnabled,
     subscribed: focused
   })
+  useUserOpenRead(gitStatusOpenKey(worktreeId), statusEnabled && client !== null)
   // Published as each read is accepted: a summary read answering just after would otherwise look newer.
   useEffect(() => {
     const statusKey = hostQueryKey(hostId, gitStatusQuery.family, target, NO_INPUT)
