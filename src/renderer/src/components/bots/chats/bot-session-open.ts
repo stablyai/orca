@@ -260,6 +260,7 @@ export function openBotSession(
 }
 
 export function openBotChatRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']>): void {
+  cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   const { worktreeId, paneKey = '' } = run
   const host = parseExecutionHostId(bot.hostId)
