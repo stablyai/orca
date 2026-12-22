@@ -127,6 +127,8 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
       if (this.canFallBack() && (!this.ready || this.streams.size > 0)) {
         this.fallBack(true)
       } else {
+        // The GPU already answered what CPU checks still hold: release it before the session hears of the exit.
+        this.checker?.fail()
         this.emit('exit', code)
       }
     }

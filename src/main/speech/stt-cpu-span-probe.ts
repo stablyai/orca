@@ -141,7 +141,10 @@ export class CpuSpanChecker {
   /** Hands the child over as the dictation worker; spans already sent still settle here. */
   adopt(): SttWorkerProcess {
     this.adopted = true
-    this.clearTimer()
+    // Spans already queued keep their watchdog: a hung one must not hold the dictations queued behind it.
+    if (this.idle) {
+      this.clearTimer()
+    }
     return this.child
   }
 
