@@ -5,7 +5,7 @@ import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fall
 // A page that stopped answering cannot be captured either; a hidden window draws no frames.
 const RESET_LIMIT_MS = 1_000
 const HOST_FRAMES_LIMIT_MS = 250
-const TWO_FRAMES_SCRIPT =
+export const TWO_FRAMES_SCRIPT =
   'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))'
 
 type Page = Pick<WebContents, 'isDestroyed' | 'send'> & {

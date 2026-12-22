@@ -1,6 +1,7 @@
 import { webFrame, type IpcRenderer } from 'electron'
 import {
   BROWSER_PINCH_ZOOM_CHANNEL,
+  isTrackpadPinch,
   type BrowserPinchZoomCommand
 } from '../../../shared/browser/guest-lifecycle/browser-pinch-zoom'
 import { isVerticalScroller, ownsHorizontalScroll } from '../../history-swipe/history-swipe-wheel'
@@ -17,7 +18,8 @@ function scrollsInside(event: WheelEvent): boolean {
     ownsHorizontalScroll(inside, event.deltaX) ||
     inside.filter(isVerticalScroller).some((target) => {
       const range = target.scrollHeight - target.clientHeight
-      const reversed = getComputedStyle(target).flexDirection === 'column-reverse'
+      const { display, flexDirection } = getComputedStyle(target)
+      const reversed = display.endsWith('flex') && flexDirection === 'column-reverse'
       const top = target.scrollTop + (reversed ? range : 0)
       return event.deltaY < 0 ? top > 1 : event.deltaY > 0 && top < range - 1
     })
@@ -61,7 +63,13 @@ export function installBrowserGuestPinchZoom(
     }
   }
   const pan = (event: WheelEvent): void => {
-    if (event.ctrlKey || event.defaultPrevented || !event.cancelable || scrollsInside(event)) {
+    if (
+      !event.isTrusted ||
+      event.ctrlKey ||
+      event.defaultPrevented ||
+      !event.cancelable ||
+      scrollsInside(event)
+    ) {
       return
     }
     event.preventDefault()
@@ -75,12 +83,8 @@ export function installBrowserGuestPinchZoom(
       behavior: 'instant'
     })
   }
-  const pinch = (event: WheelEvent & { wheelDeltaY?: number }): void => {
-    if (!event.ctrlKey || !event.isTrusted) {
-      return
-    }
-    // A pinch counts as a whole wheel notch but moves few pixels; a notch of real Ctrl+wheel moves a quarter or more.
-    if (Math.abs(event.deltaY) * 4 >= Math.abs(event.wheelDeltaY ?? 0)) {
+  const pinch = (event: WheelEvent): void => {
+    if (!event.isTrusted || !isTrackpadPinch(event)) {
       return
     }
     // A task later, so a page that handles the pinch itself has claimed it.
