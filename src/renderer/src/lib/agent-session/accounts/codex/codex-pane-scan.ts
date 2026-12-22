@@ -16,9 +16,6 @@ import {
 import type { AppState } from '@/store/types'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
-import { mapWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'
-
-const CODEX_PANE_INSPECTION_CONCURRENCY = 8
 
 export type CodexPaneScanResult = {
   ptyId: string
@@ -93,42 +90,44 @@ export async function scanCodexPanes(
   const recordedLanes = await readRecordedCodexPaneLanes(panes.map((pane) => pane.ptyId))
 
   // Labels can remain fallback names; use live process evidence plus recorded launchAgent to find Codex.
-  return mapWithConcurrency(panes, CODEX_PANE_INSPECTION_CONCURRENCY, async ({ tab, ptyId }) => {
-    const lane = resolveCodexPaneSelectionLane({
-      state,
-      tab,
-      ptyId,
-      recordedLaneKey: recordedLanes[ptyId]
-    })
-    if (!args.isLaneInScope(lane.laneKey)) {
-      // Spawn lane is immutable; an out-of-lane answer is final and must not consume another retry.
+  return Promise.all(
+    panes.map(async ({ tab, ptyId }) => {
+      const lane = resolveCodexPaneSelectionLane({
+        state,
+        tab,
+        ptyId,
+        recordedLaneKey: recordedLanes[ptyId]
+      })
+      if (!args.isLaneInScope(lane.laneKey)) {
+        // Spawn lane is immutable; an out-of-lane answer is final and must not consume another retry.
+        return {
+          ptyId,
+          eligible: false,
+          inconclusive: false,
+          launchedCodex: false,
+          notified: false,
+          laneKey: lane.laneKey,
+          laneSource: lane.source
+        }
+      }
+      const inspection = await inspectRuntimeTerminalProcess(ptyId).then(
+        (result) => result,
+        // Why: one stale remote pane must not hide restart notices for other confirmed Codex panes.
+        () => null
+      )
+      const eligible =
+        inspection !== null &&
+        (isCodexRestartEligiblePane({ inspection, launchAgent: tab.launchAgent }) ||
+          (await isConfirmedCodexForegroundDespiteShellReading(ptyId, tab.launchAgent, inspection)))
       return {
         ptyId,
-        eligible: false,
-        inconclusive: false,
-        launchedCodex: false,
+        eligible,
+        inconclusive: inspection === null || isClientOnlyUnverifiableInspection(inspection),
+        launchedCodex: tab.launchAgent === 'codex',
         notified: false,
         laneKey: lane.laneKey,
         laneSource: lane.source
       }
-    }
-    const inspection = await inspectRuntimeTerminalProcess(ptyId).then(
-      (result) => result,
-      // Why: one stale remote pane must not hide restart notices for other confirmed Codex panes.
-      () => null
-    )
-    const eligible =
-      inspection !== null &&
-      (isCodexRestartEligiblePane({ inspection, launchAgent: tab.launchAgent }) ||
-        (await isConfirmedCodexForegroundDespiteShellReading(ptyId, tab.launchAgent, inspection)))
-    return {
-      ptyId,
-      eligible,
-      inconclusive: inspection === null || isClientOnlyUnverifiableInspection(inspection),
-      launchedCodex: tab.launchAgent === 'codex',
-      notified: false,
-      laneKey: lane.laneKey,
-      laneSource: lane.source
-    }
-  })
+    })
+  )
 }

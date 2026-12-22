@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Guards startup stale-Codex sweep: checks listStalePanes before inspecting terminal processes and caps scan concurrency at 8.
+// Guards startup stale-Codex sweep: checks listStalePanes before inspecting terminal processes.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
@@ -14,10 +14,7 @@ import {
   countIo,
   expectIoAtScale
 } from '../../../../../../shared/testing/operation-count.test-support'
-import {
-  markLiveCodexSessionsForRestart,
-  markRestoredStaleCodexSessionsForRestart
-} from './codex-session-restart'
+import { markRestoredStaleCodexSessionsForRestart } from './codex-session-restart'
 import { sweepRestoredCodexPanesForStaleAccounts } from './codex-stale-pane-sweep'
 
 type StalePaneEntry = {
@@ -124,12 +121,14 @@ function installCodexAccountsApi(args: {
           Object.fromEntries(ptyIds.map((id) => [id, 'host'])))
     )
   )
-  const list = vi.fn(async () => ({
-    accounts: [
-      { id: 'acct-a', email: 'old@example.test' },
-      { id: 'acct-b', email: 'new@example.test' }
-    ]
-  }))
+  const list = vi.fn(
+    wrap(async () => ({
+      accounts: [
+        { id: 'acct-a', email: 'old@example.test' },
+        { id: 'acct-b', email: 'new@example.test' }
+      ]
+    }))
+  )
   vi.stubGlobal('window', {
     api: { codexAccounts: { listStalePanes, listRecordedPaneLanes, list } }
   })
@@ -305,64 +304,6 @@ describe('codex stale-pane startup sweep performance and correctness', () => {
 
     expect(useAppStore.getState().codexRestartNoticeByPtyId[stalePtyId]).toBeUndefined()
     expect(api.listStalePanes).toHaveBeenCalledTimes(2)
-  })
-
-  it('runs at most 8 concurrent process inspections during both restored sweeps and live account switches', async () => {
-    const ptyIds = makeLocalPtyIds(24, `concurrency-${runCounter}`)
-    seedTerminals(ptyIds)
-
-    installCodexAccountsApi({
-      listStalePanes: async ({ ptyIds: queried }) => queried.map(staleEntry)
-    })
-
-    let inFlight = 0
-    let peakInFlight = 0
-    const pending: (() => void)[] = []
-    vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          inFlight += 1
-          peakInFlight = Math.max(peakInFlight, inFlight)
-          pending.push(() => {
-            inFlight -= 1
-            resolve(CODEX_INSPECTION)
-          })
-        })
-    )
-
-    const flushAllPending = async () => {
-      while (pending.length > 0) {
-        for (const release of pending.splice(0)) {
-          release()
-        }
-        await vi.advanceTimersByTimeAsync(0)
-      }
-    }
-
-    const sweepPromise = markRestoredStaleCodexSessionsForRestart({ ptyIds })
-    await vi.advanceTimersByTimeAsync(0)
-    expect(pending.length).toBe(8)
-    expect(peakInFlight).toBe(8)
-    await flushAllPending()
-    await sweepPromise
-    expect(peakInFlight).toBe(8)
-    expect(Object.keys(useAppStore.getState().codexRestartNoticeByPtyId)).toHaveLength(24)
-
-    // Live account switch also bounds concurrent inspections to 8.
-    peakInFlight = 0
-    const switchPromise = markLiveCodexSessionsForRestart({
-      previousAccountLabel: 'Account A',
-      nextAccountLabel: 'Account B',
-      previousAccountId: 'acct-a',
-      nextAccountId: 'acct-b',
-      owner: { kind: 'local' }
-    })
-    await vi.advanceTimersByTimeAsync(0)
-    expect(pending.length).toBe(8)
-    expect(peakInFlight).toBe(8)
-    await flushAllPending()
-    await switchPromise
-    expect(peakInFlight).toBe(8)
   })
 
   it('keeps WSL terminals notified on their WSL lane while excluding non-stale local and remote terminals', async () => {
