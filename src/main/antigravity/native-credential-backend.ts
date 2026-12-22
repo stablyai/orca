@@ -1,13 +1,6 @@
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { join } from 'node:path'
-import {
-  macosCredentialTargetForSlot,
-  readAntigravityMacOSCredential,
-  readAntigravityMacOSCredentialPresence,
-  readAntigravityMacOSCredentialRevision,
-  writeAntigravityMacOSCredential,
-  type AntigravityKeychainRevision
-} from './native-macos-credentials'
+import * as mac from './native-macos-credentials'
 import {
   readAntigravityLinuxCredential,
   writeAntigravityLinuxCredential
@@ -15,10 +8,7 @@ import {
 import type { AntigravityCredentialBackend } from './native-account-service'
 import type { AntigravityNativeCredential } from './native-credential-codec'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
-import {
-  createAntigravityWindowsCredentialBackend,
-  getAntigravityWindowsHome
-} from './native-windows-credentials'
+import * as windows from './native-windows-credentials'
 import {
   readAntigravityCredentialFile,
   createAntigravityFileCredentialBackend,
@@ -65,15 +55,15 @@ function hostKeyring(slot: AntigravityCredentialSlot): {
   read: () => Promise<AntigravityNativeCredential | null>
   write: (contents: string, beforeWrite?: () => void) => Promise<void>
   /** Only where reading the secret can raise a dialog: the Linux keyring refuses when locked. */
-  revision?: () => Promise<AntigravityKeychainRevision | null>
+  revision?: () => Promise<mac.AntigravityKeychainRevision | null>
 } {
   if (process.platform === 'darwin') {
-    const target = macosCredentialTargetForSlot(slot)
+    const target = mac.macosCredentialTargetForSlot(slot)
     return {
-      read: () => readAntigravityMacOSCredential(target),
+      read: () => mac.readAntigravityMacOSCredential(target),
       write: (contents, beforeWrite) =>
-        writeAntigravityMacOSCredential(contents, target, beforeWrite),
-      revision: () => readAntigravityMacOSCredentialRevision(target)
+        mac.writeAntigravityMacOSCredential(contents, target, beforeWrite),
+      revision: () => mac.readAntigravityMacOSCredentialRevision(target)
     }
   }
   if (process.platform === 'linux') {
@@ -87,7 +77,9 @@ function hostKeyring(slot: AntigravityCredentialSlot): {
 
 export function createAntigravityHostCredentialBackend(home: string): AntigravityCredentialBackend {
   if (process.platform === 'win32') {
-    return createAntigravityWindowsCredentialBackend(getAntigravityWindowsHome(process.env))
+    return windows.createAntigravityWindowsCredentialBackend(
+      windows.getAntigravityWindowsHome(process.env)
+    )
   }
   const root = join(home, '.gemini', 'antigravity-cli')
   const fileFor = (slot: AntigravityCredentialSlot) => {
@@ -209,16 +201,16 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
       if (slot === 'unreadable') {
         return false
       }
-      const presence = await readAntigravityMacOSCredentialPresence(
-        macosCredentialTargetForSlot(slot)
+      const presence = await mac.readAntigravityMacOSCredentialPresence(
+        mac.macosCredentialTargetForSlot(slot)
       )
       if (presence !== 'absent') {
         return presence === 'timeout' ? presence : presence !== 'locked'
       }
       // A cross-slot switch from a file-backed slot still writes into an existing keychain item.
       const other: AntigravityCredentialSlot = slot === 'unified' ? 'legacy' : 'unified'
-      const otherPresence = await readAntigravityMacOSCredentialPresence(
-        macosCredentialTargetForSlot(other)
+      const otherPresence = await mac.readAntigravityMacOSCredentialPresence(
+        mac.macosCredentialTargetForSlot(other)
       )
       return otherPresence === 'timeout' ? otherPresence : otherPresence !== 'locked'
     },
