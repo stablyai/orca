@@ -2,6 +2,7 @@ import type { SpawnSourceControlAgent } from '../../text-generation/source-contr
 import { discoverModelsLocal } from '../../text-generation/models/commit-message-model-discovery'
 import { addOrcaWslInteropEnv } from '../../pty/shell-startup/wsl-orca-env'
 import * as headless from './agy-headless-launch'
+import { profileAccounts } from './antigravity-profile-accounts'
 import { pinAgyWorkerPath } from './agy-worker-path'
 import { buildAgentResumeStartupPlan } from '../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import { resolveAcpLaunchInvocation } from '../../acp/launch/acp-structured-launch-resolution'
@@ -33,9 +34,38 @@ let data: string
 async function select(id: string) {
   const { profileDir, appDataDir } = await ensureAntigravityProfileDir(data, id)
   await writeFile(join(appDataDir, 'antigravity-oauth-token'), '{}')
+  await profileAccounts(data).edit((state) => ({
+    accounts: [
+      ...state.accounts.filter((a) => a.id !== id),
+      {
+        id,
+        email: null,
+        subject: id,
+        authMethod: 'consumer',
+        createdAt: 1,
+        updatedAt: 1,
+        needsReauth: false
+      }
+    ],
+    selectedAccountId: id
+  }))
   await writeAntigravityHostPointer(data, profileDir)
   return profileDir
 }
+
+it('allows a plain shell but requires sign-in before launching a migrated account', async () => {
+  vi.spyOn(routing, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  const dir = await select('A')
+  await profileAccounts(data).edit((state) => ({
+    accounts: state.accounts.map((row) => ({ ...row, needsReauth: true })),
+    selectedAccountId: 'A'
+  }))
+  await rm(dir, { recursive: true })
+  await installAgyLauncher({}, data, null)
+  await expect(pinAgyCommand('agy', 'posix', data)).rejects.toThrow(
+    'Sign in again to use this Antigravity account.'
+  )
+})
 
 beforeEach(async () => {
   data = await mkdtemp(join(tmpdir(), 'agy test $-'))
@@ -353,7 +383,7 @@ it('refuses a batch-only launcher for a managed PowerShell command', async () =>
   const env = {}
   await installAgyLauncher(env, data, 'orca.cmd')
   expect(env).toHaveProperty('ORCA_AGY_UNAVAILABLE', '1')
-  await writeAntigravityHostPointer(data, null)
+  await profileAccounts(data).select(null)
   const normal = {}
   await installAgyLauncher(normal, data, 'orca.cmd')
   expect(normal).not.toHaveProperty('ORCA_AGY_UNAVAILABLE')

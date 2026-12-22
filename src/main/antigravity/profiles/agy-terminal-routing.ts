@@ -1,5 +1,4 @@
 import type { SleepingAgentLaunchConfig } from '../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
-import { requireAntigravityProfile } from './antigravity-profile-paths'
 import { homedir } from 'node:os'
 import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-command-setup-prefix'
 import { stripAgyHostEnvironment } from '../../../shared/shell/launch/agents/agy-guest-environment'
@@ -10,7 +9,7 @@ import {
   type AgentStartupShell
 } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import { selectedAgyProfile } from './agy-profile-launch'
+import { pinnedProfile, selectedAgyProfile, selectedAgyAccountId } from './agy-profile-launch'
 import { appAgyLauncher } from './agy-headless-launch'
 import { usableAgyLauncher } from './agy-worker-path'
 
@@ -33,7 +32,7 @@ export async function installAgyLauncher(
   const path = await usableAgyLauncher(launcher === undefined ? appAgyLauncher(data) : launcher)
   if (path) {
     env.ORCA_AGY_LAUNCHER = path
-  } else if (await selectedAgyProfile(data)) {
+  } else if (await selectedAgyAccountId(data)) {
     env.ORCA_AGY_UNAVAILABLE = '1'
   }
   return data
@@ -85,7 +84,7 @@ export async function pinAgyCommand(
     if (!pin.startsWith('id:')) {
       throw new Error('Invalid saved agy account.')
     }
-    await requireAntigravityProfile(data, pin.slice(3), homedir())
+    await pinnedProfile(data, pin.slice(3), homedir())
   }
   if (config) {
     config.agentEnv = { ...config.agentEnv, ORCA_AGY_PIN: pin }

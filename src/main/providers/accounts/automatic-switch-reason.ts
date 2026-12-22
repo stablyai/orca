@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import type {
   ClaudeManagedAccount,
   CodexManagedAccount
@@ -13,7 +14,7 @@ import {
 import { samePausedAccountIds } from '../../../shared/settings/paused-accounts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { AntigravityAccountVault } from '../../antigravity/native-account-store'
+import type { AntigravityAccountService } from '../../antigravity/native-account-service'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import {
   hasSwitchDestination,
@@ -255,20 +256,15 @@ export function automaticAccountSwitchOnwardStoppedText(from: string, agent: str
 }
 
 export function markAntigravityVaultAccountSignedOut(
-  service: {
-    runPromptFreeUsageOp: <T>(
-      op: (deps: {
-        store: {
-          read: () => Promise<AntigravityAccountVault>
-          write: (vault: AntigravityAccountVault) => Promise<void>
-        }
-        withVaultWrite?: <R>(op: () => Promise<R>) => Promise<R>
-      }) => Promise<T>
-    ) => Promise<T | undefined>
-  },
+  service: Pick<AntigravityAccountService, 'runPromptFreeUsageOp'>,
   accountId: string,
   signedOutAt: number
 ): Promise<boolean | undefined> {
+  if (agyProfileRoutingEnabled()) {
+    return import('../../antigravity/profiles/agy-profile-service').then(({ profileSignedOut }) =>
+      profileSignedOut(accountId, signedOutAt)
+    )
+  }
   return service.runPromptFreeUsageOp((d) =>
     (d.withVaultWrite ?? ((op: () => Promise<boolean>) => op()))(async () => {
       const latest = await d.store.read()

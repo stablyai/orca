@@ -5,6 +5,8 @@ import {
   readHandledSwitchRoot
 } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
+import * as profiles from '../../antigravity/profiles/agy-profile-service'
 import { readAgySwitchBackups } from '../../antigravity/agy-quota-group'
 import { antigravityChatSignIn } from '../../antigravity/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
@@ -98,32 +100,36 @@ export async function switchAntigravityAfterLimit(
       boundedSwitchAwait(p, deadlineAt, deps.now).catch((e: unknown) =>
         e === SWITCH_BOUNDED_TIMEOUT ? undefined : Promise.reject(e)
       )
-    const snapshot = await bound(
+    const paused = readPausedAccountIds(settings, 'antigravity')
+    const managed = agyProfileRoutingEnabled()
+    const after = automaticAccountSwitchAfter(settings, 'antigravity')
+    const record = (
+      ids: Readonly<{ has(id: string): boolean }>,
+      home: Parameters<typeof recordAgySourceCooldowns>[4]
+    ) => recordAgySourceCooldowns(eligibleCuts, after, now, ids, home, input.isCurrent, deps)
+    if (managed) {
+      const ids = await bound(profiles.profileIds())
+      if (!ids || !stillValid()) {
+        return run.settle()
+      }
+      settings = record(ids, profiles.sourceHome)
+    }
+    const ok = () => deps.now() < deadlineAt && stillValid()
+    const profile = managed ? await bound(profiles.profileBackups(paused, now, ok)) : undefined
+    const legacy = () =>
       service.runPromptFreeUsageOp(async ({ store, parseCredential }) =>
-        readAgySwitchBackups(
-          await store.read(),
-          parseCredential,
-          readPausedAccountIds(settings, 'antigravity'),
-          now
-        )
+        readAgySwitchBackups(await store.read(), parseCredential, paused, now)
       )
-    )
+    const snapshot = managed ? profile : await bound(legacy())
     const env = snapshot && stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
     if (!snapshot || !env || !stillValid()) {
       return run.settle()
     }
     const homePath = resolveAntigravityHostHome(env, process.platform)
-    const hostHome = antigravityHostAccountHome(homePath)
-    // Record verified source cooldowns independently of current selection, backups, or switch outcome.
-    settings = recordAgySourceCooldowns(
-      eligibleCuts,
-      automaticAccountSwitchAfter(settings, 'antigravity'),
-      now,
-      snapshot.accountIds,
-      hostHome,
-      input.isCurrent,
-      deps
-    )
+    const hostHome = profile?.home ?? antigravityHostAccountHome(homePath)
+    if (!managed) {
+      settings = record(snapshot.accountIds, hostHome)
+    }
     const pickCandidate = quotaCuts.createAgyCandidatePicker(
       snapshot.backups,
       settings.accountCooldowns?.antigravity,
@@ -251,6 +257,7 @@ export async function switchAntigravityAfterLimit(
         reasons,
         onwardMeta: onward ? onwardState : undefined,
         waiting,
+        profileRevision: profile?.profileRevision,
         homePath,
         entryDeadlineAt,
         current,

@@ -1,4 +1,9 @@
 import { AGY_FILE_STORAGE } from './agy-file-storage'
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
+import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
+import assert from 'node:assert/strict'
+import { profileAccounts, SIGN_IN_AGAIN } from './antigravity-profile-accounts'
+import { privateEntry } from '../antigravity-private-file'
 import { pinAgyWorkerPath } from './agy-worker-path'
 import { antigravityUserHome } from '../antigravity-chat-user-skills'
 import { homedir } from 'node:os'
@@ -17,8 +22,42 @@ import {
   readAntigravityHostPointer,
   requireAntigravityProfile
 } from './antigravity-profile-paths'
+const launches = new InFlightPromiseDedupe<string | null>(0)
+async function launch(data: string, home: string) {
+  const { locked, load, publish, ptr } = profileAccounts(data)
+  return locked(async () => {
+    const state = await load()
+    if (state) {
+      return (await publish(state), state.selectedAccountId)
+    }
+    const vault = join(data, 'antigravity-accounts', 'vault')
+    const prior = (await privateEntry(ptr)) ?? (await privateEntry(vault))
+    assert(!prior, 'Account recovery required.')
+    return null
+  }, home)
+}
+export async function pinnedProfile(data: string, id: string, home: string) {
+  if (!agyProfileRoutingEnabled()) {
+    return requireAntigravityProfile(data, id, home)
+  }
+  const row = (await profileAccounts(data).load())?.byId.get(id)
+  assert(row && !row.retiring, 'Antigravity profile is unavailable.')
+  assert(!row.needsReauth, SIGN_IN_AGAIN)
+  const dir = await requireAntigravityProfile(data, id, home)
+  await assertCommitted(dir)
+  return dir
+}
+
+export function selectedAgyAccountId(data: string, userHome = homedir()) {
+  return launches.run(data, () => launch(data, userHome))
+}
 
 export async function selectedAgyProfile(data: string, userHome = homedir()) {
+  if (agyProfileRoutingEnabled()) {
+    const accountId = await selectedAgyAccountId(data, userHome)
+    const profileDir = accountId && (await pinnedProfile(data, accountId, userHome))
+    return profileDir && accountId ? { kind: 'managed' as const, accountId, profileDir } : null
+  }
   const selection = await readAntigravityHostPointer(data, { userHome })
   if (selection.kind === 'invalid') {
     throw new Error(`Cannot launch agy: ${selection.reason}`)
@@ -124,7 +163,7 @@ export async function resolveAgyProfileLaunch(
       : account === 'default'
         ? undefined
         : account.startsWith('id:')
-          ? await requireAntigravityProfile(data, account.slice(3), user)
+          ? await pinnedProfile(data, account.slice(3), user)
           : null
   if (profile === null) {
     throw new Error('Invalid agy launch account.')
@@ -156,6 +195,7 @@ export async function resolveAgyProfileLaunch(
   env.ORCA_AGY_USER_DATA = data
   env.GEMINI_HOME = profile
   await pinAgyWorkerPath(env, capability.binaryPath)
+  await pinnedProfile(data, basename(profile), user)
   return {
     program: capability.binaryPath,
     args:

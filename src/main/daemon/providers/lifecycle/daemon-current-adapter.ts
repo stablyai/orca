@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../../../shared/shell/launch/agents/agy-shell-function'
 import * as hostShutdown from '../../../startup/quit/host-shutdown-state'
 import {
   DaemonEndpointOwnershipError,
@@ -295,8 +296,14 @@ export function createCurrentDaemonAdapter(
     packagedAppVersion: spawner.staleDaemonRecycleVersion,
     historyPath,
     respawn,
-    onAuthenticatedIdentity: (identity) =>
-      reconcile.noteDaemonIncarnationObservedLive(spawner, identity),
+    onAuthenticatedIdentity: (identity) => {
+      reconcile.noteDaemonIncarnationObservedLive(spawner, identity)
+      if (agyProfileRoutingEnabled()) {
+        void import('../../../antigravity/native-account-host')
+          .then((host) => host.repairAgyHostPointer())
+          .catch((e: unknown) => console.warn('Could not load Antigravity accounts', e))
+      }
+    },
     onIdleRetirementAccepted: (identity) =>
       reconcile.noteDaemonIncarnationRetiredByRestart(spawner, identity, { provenStopped: false })
   })

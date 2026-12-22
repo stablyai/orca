@@ -78,6 +78,9 @@ async function verifyBearer(
 }
 
 const challenges = new Map<string, number>()
+export const forgetChallenge = (dir: string) => challenges.delete(dir)
+export const profileChallenged = (dir: string, updatedAt: number) =>
+  challenges.get(dir) === updatedAt
 type Run = {
   result: Promise<AntigravityVersionProbeResult | false | 'sign-in-hold'>
   controller: AbortController
@@ -111,7 +114,7 @@ export async function profileUsage(
     if (!row || row.needsReauth) {
       throw new Error('Sign in again to read usage.')
     }
-    if (!explicitRefresh && challenges.get(dir) === row.updatedAt) {
+    if (!explicitRefresh && profileChallenged(dir, row.updatedAt)) {
       return 'sign-in-hold' as const
     }
     const capability = await profileUsageCapability(runner, signal)

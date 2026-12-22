@@ -10,15 +10,12 @@ import {
   type AgyQuotaGroup
 } from '../../antigravity/agy-quota-group'
 import { reserveAntigravityAutomaticLoginWrite } from '../../antigravity/antigravity-chat-sign-in'
-import { agySignsInWithPersonalGoogle } from '../../antigravity/antigravity-host-acp'
+import * as profiles from '../../antigravity/profiles/agy-profile-service'
 import type { AntigravityAccountService } from '../../antigravity/native-account-service'
 import type { AntigravityNativeCredential } from '../../antigravity/native-credential-codec'
-import {
-  AntigravitySelectionSuperseded,
-  isDefinitePrePublishFailure
-} from '../../antigravity/native-account-selection-commit'
+import { AntigravitySelectionSuperseded } from '../../antigravity/native-account-selection-commit'
 import type { StoredAntigravityAccount } from '../../antigravity/native-account-store'
-import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
+import type { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'
 import {
@@ -150,6 +147,7 @@ export function commitAgySwitchSelection(args: {
   onwardMeta: { label?: string; hop?: number } | undefined
   scanned: Set<quotaCuts.QueuedCuts>
   waiting: Parameters<typeof quotaCuts.queuedAgyChanges>[0]
+  profileRevision?: string
   homePath: string
   entryDeadlineAt: number
   current: () => boolean
@@ -189,7 +187,7 @@ export function commitAgySwitchSelection(args: {
       isAgyCredentialSignedIn(chosen.parsed, at)
     let selectP: ReturnType<typeof applyAntigravityAccountSelection> | undefined
     try {
-      selectP = applyAntigravityAccountSelection(
+      selectP = profiles.selectAfterLimit(group, deps.now, args.profileRevision)(
         deps.runtime,
         service,
         { target: hostTarget, accountId: candidate.accountId, movesRunningSessions: true },
@@ -237,7 +235,7 @@ export function commitAgySwitchSelection(args: {
               new AntigravitySelectionSuperseded()
             )
             const personal = await boundedSwitchAwait(
-              agySignsInWithPersonalGoogle(args.homePath),
+              profiles.personalSwitchHome(args.homePath),
               entryDeadlineAt,
               deps.now,
               new AntigravitySelectionSuperseded()
@@ -273,13 +271,13 @@ export function commitAgySwitchSelection(args: {
           selectP,
           candidate.accountId,
           () => ({ beforeState, recorded, releaseWrite }),
-          isDefinitePrePublishFailure,
+          profiles.unpublished,
           deps
         )
         return undefined
       }
       settled = true
-      definiteUnpublished = isDefinitePrePublishFailure(error)
+      definiteUnpublished = profiles.unpublished(error)
       if (!args.swallows(error, definiteUnpublished && !releaseWrite)) {
         throw error
       }

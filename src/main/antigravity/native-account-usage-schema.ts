@@ -18,7 +18,7 @@ export type StoredAntigravityUsageSource = 'active' | 'inactive'
 export type StoredAntigravityUsage = {
   target: RateLimitRuntimeTarget
   rateLimits: ProviderRateLimits
-  source?: StoredAntigravityUsageSource
+  source?: StoredAntigravityUsageSource | 'verified-profile'
 }
 
 export function antigravityOAuthGrant(credential: AntigravityNativeCredential): string | undefined {
@@ -194,7 +194,8 @@ function isTrustedStoredAntigravityUsage(
   target: RateLimitRuntimeTarget,
   platform: NodeJS.Platform
 ): boolean {
-  return !(platform === 'darwin' && target.runtime === 'host' && entry.source !== 'active')
+  const verified = entry.source === 'active' || entry.source === 'verified-profile'
+  return platform !== 'darwin' || target.runtime !== 'host' || verified
 }
 
 export function storedAntigravityReading(

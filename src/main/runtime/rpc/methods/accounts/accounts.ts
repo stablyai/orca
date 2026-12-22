@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../../../../shared/shell/launch/agents/agy-shell-function'
 import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
@@ -115,6 +116,11 @@ const ACCOUNT_METHOD_DEFINITIONS = [
         throw new Error('Only the Orca desktop that owns this host can set its accounts.')
       }
       runtime.setHostAccountLaunchEnv(params)
+      if (agyProfileRoutingEnabled()) {
+        void import('../../../../antigravity/native-account-host')
+          .then((host) => host.repairAgyHostPointer())
+          .catch((e: unknown) => console.warn('Could not load Antigravity accounts', e))
+      }
       return {}
     }
   }),

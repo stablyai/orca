@@ -17,7 +17,8 @@ export class AgyAccountProcessTracker {
   hasTrackedProcess = (k: string): boolean =>
     (this.confirmedCounts.get(k) ?? 0) + (this.unconfirmedCounts.get(k) ?? 0) > 0
   otherAccountRunning = (sel: string | null): boolean =>
-    [...this.confirmedCounts.keys(), ...this.unconfirmedCounts.keys()].some((k) => k !== sel)
+    this.confirmedCounts.size > Number(sel !== null && this.confirmedCounts.has(sel)) ||
+    this.unconfirmedCounts.size > Number(sel !== null && this.unconfirmedCounts.has(sel))
   beginSwitch = (target: string | null) => {
     const openedAt = this.driftGen
     const active = { target, drifted: new Map<string, number>() }
