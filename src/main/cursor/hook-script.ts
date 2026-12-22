@@ -2,15 +2,17 @@ import { dirname, join, win32 } from 'node:path'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
-  buildWindowsHookPowerShellCommand,
-  isSafeUnicodeWindowsBatchHookPath
+  buildCmdInlinePaneGuardPrefix,
+  buildWindowsGuardedCmdHookCommand
+} from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import {
+  isSafeUnicodeWindowsBatchHookPath,
+  wrapWindowsHookCommand
 } from '../agent-hooks/installation/commands/windows-hook-command'
-import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
-import { wrapWindowsPowerShellEncodedCommand } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
 import {
   createManagedCommandMatcher,
   hasNonEmptySiblingArgs,
-  removeManagedCommands,
+  stripManagedHookEntries,
   type ManagedCommandPredicate
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
@@ -98,22 +100,7 @@ export function stripManagedCursorHookEntries(
   hooks: Record<string, HookDefinition[] | undefined>,
   skipEvents?: ReadonlySet<string>
 ): boolean {
-  let changed = false
-  for (const [eventName, definitions] of Object.entries(hooks)) {
-    if (skipEvents?.has(eventName) || !Array.isArray(definitions)) {
-      continue
-    }
-    const cleaned = removeManagedCommands(definitions, isCursorManagedCommand)
-    if (cleaned.length !== definitions.length || cleaned.some((d, i) => d !== definitions[i])) {
-      changed = true
-    }
-    if (cleaned.length === 0) {
-      delete hooks[eventName]
-    } else {
-      hooks[eventName] = cleaned
-    }
-  }
-  return changed
+  return stripManagedHookEntries(hooks, isCursorManagedCommand, skipEvents)
 }
 
 export function getPosixManagedCommand(scriptPath: string, eventName: CursorEvent): string {
@@ -128,20 +115,23 @@ export function getPosixManagedCommand(scriptPath: string, eventName: CursorEven
 export function getWindowsManagedCommand(scriptPath: string, eventName: CursorEvent): string {
   const response = getCursorHookResponse(eventName)
   const entryPath = response === '{}' ? scriptPath : getWindowsPromptWrapperScriptPath(scriptPath)
-  const direct = wrapWindowsDirectCmdHookCommand(entryPath)
-  if (direct) {
-    return direct
+  const guarded = buildWindowsGuardedCmdHookCommand(entryPath, {
+    quoting: 'cmd-inline',
+    fallbackStdout: response
+  })
+  if (guarded) {
+    return guarded
   }
-  const command = buildWindowsHookPowerShellCommand(
+  const encoded = wrapWindowsHookCommand(
     scriptPath,
     { [CURSOR_HOOK_RESPONSE_ENV]: response },
-    { fallbackStdout: response }
+    {
+      useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath),
+      fallbackStdout: response,
+      utf8: true
+    }
   )
-  // PowerShell 5.1 defaults to the ANSI code page when translating hook stdin.
-  return wrapWindowsPowerShellEncodedCommand(
-    `[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding; ${command}`,
-    { useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath) }
-  )
+  return `${buildCmdInlinePaneGuardPrefix(response)}${encoded}`
 }
 
 export function getPosixShellManagedCommand(scriptPath: string, eventName: CursorEvent): string {

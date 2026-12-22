@@ -64,6 +64,7 @@ export type BotChatTreeDispatch = {
   agent?: string
   /** The chat session its worker runs in, when one does. */
   workerSessionId?: string
+  reassigned?: true
 }
 
 /** A row that is not a Dispatch of the bot's: a handed-over agent or a terminal-only automation run. */
