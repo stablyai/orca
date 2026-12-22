@@ -5,7 +5,7 @@ import type {
 } from '../../../../shared/worktree/create-types'
 import type { WorkspaceHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { SetupGitBashProbe } from '../../../pty/shell-startup/git-bash'
-import { loadHooksAsync, runHook } from '../../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync, loadHooksAsync, runHook } from '../../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
   resolveSetupRunnerShellAsync
@@ -24,7 +24,9 @@ import {
 } from '../../../workspace-hooks/created-worktree-setup-trust'
 import type { HookWorkspaceIdentity } from '../../../workspace-hooks/setup-hook-env-vars'
 import { mergeShippedHookSettings } from '../../../../shared/workspace-setup/hooks/merge-shipped-hook-settings'
+import { WorktreeCreateSetupChoiceRefusedError } from './worktree-create-setup-choice-refusal'
 import { scopeHooksToRepoKind } from '../../../../shared/folder-workspaces/folder-workspace-hooks'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -39,6 +41,26 @@ export function resolveRuntimeSetupDecision(
   request: Pick<RuntimeManagedWorktreeCreateArgs, 'runHooks' | 'setupDecision'>
 ): SetupDecision {
   return request.runHooks ? 'run' : (request.setupDecision ?? 'inherit')
+}
+
+/** Resolve ask setup before Git work; checking after add formerly orphaned refused worktrees. */
+export async function assertRuntimeSetupAdmitted(
+  repo: Repo,
+  request: RuntimeManagedWorktreeCreateArgs
+): Promise<void> {
+  // Admit against the same merged settings the setup step will run with.
+  const admissionRepo = mergeShippedHookSettings(repo, request.hookSettings)
+  if (!(await getEffectiveHooksAsync(admissionRepo))?.scripts.setup) {
+    return
+  }
+  try {
+    shouldRunSetupForCreate(admissionRepo, resolveRuntimeSetupDecision(request))
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Setup decision required for this repository') {
+      throw new WorktreeCreateSetupChoiceRefusedError(error.message, { cause: error })
+    }
+    throw error
+  }
 }
 
 export async function prepareRuntimeLocalWorktreeSetup(args: {
