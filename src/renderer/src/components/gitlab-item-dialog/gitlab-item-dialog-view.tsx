@@ -69,7 +69,7 @@ export function GitLabItemDialogView({
   const visibleLabels = normalizeGitLabLabels(details?.item.labels ?? item?.labels ?? [])
   const field = useCommentField(commentDraft)
   const [activeTab, setActiveTab] = useState('description')
-  // Opening, closing or switching items starts on Description, like the uncontrolled tabs did.
+  // Opening, closing or switching items starts on the Description tab.
   const tabItemKey = item ? `${item.repoId}:${item.type}:${item.number}` : null
   const [tabOwnerKey, setTabOwnerKey] = useState(tabItemKey)
   if (tabOwnerKey !== tabItemKey) {
