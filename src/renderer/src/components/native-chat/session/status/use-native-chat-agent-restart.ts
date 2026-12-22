@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { canResumePaneAgent, restartPaneAgent } from '@/lib/agent-session/resume/pane-agent-restart'
 import type {
   PaneAgentRestartMode,
@@ -13,6 +13,15 @@ import { stopNativeChatHostRestarts } from './native-chat-host-restarts-stop'
 
 // Why: past this the agent never reported back; the notice keeps its buttons for another try.
 const AGENT_RESTART_SETTLE_MS = 60_000
+/** Each pane's newest restart attempt, outliving the chat's remounts: only it may launch or report back. */
+const newestAttemptByPane = new Map<string, number>()
+let lastAttempt = 0
+
+function startRestartAttempt(paneKey: string): () => boolean {
+  const attempt = ++lastAttempt
+  newestAttemptByPane.set(paneKey, attempt)
+  return () => newestAttemptByPane.get(paneKey) === attempt
+}
 
 export type NativeChatAgentRestartPhase =
   | { kind: 'idle' }
@@ -68,7 +77,6 @@ export function useNativeChatAgentRestart(args: {
     onRestored
   } = args
   const [phase, setPhase] = useState<NativeChatAgentRestartPhase>({ kind: 'idle' })
-  const operationRef = useRef(0)
   // A new exit starts without the last one's failure; a restart in flight rides through its own stop.
   const [seenExited, setSeenExited] = useState(exited)
   if (seenExited !== exited) {
@@ -101,25 +109,26 @@ export function useNativeChatAgentRestart(args: {
           : null
       const target: Partial<NativeChatAgentRestartTarget> =
         retried ?? (mode === 'resume' && sessionId ? { sessionId, transcriptPath } : {})
-      const operation = ++operationRef.current
+      const isCurrent = startRestartAttempt(paneKey)
       withdrawNativeChatHistoryPrompt(paneKey)
       // A named resume waits for its own session, exited or not; a fresh start takes any new one.
       setPhase({ kind: 'restarting', mode, ...target })
       // The host's automatic resume stops first, including one already preparing its own restart.
       const run = (): ReturnType<typeof restartPaneAgent> =>
         stopNativeChatHostRestarts(paneKey).then(() =>
-          restartPaneAgent({
-            paneKey,
-            mode,
-            agent,
-            sessionId: target.sessionId ?? sessionId,
-            transcriptPath: target.sessionId ? (target.transcriptPath ?? null) : transcriptPath,
-            ...(launchConfig && (target.sessionId ?? sessionId) === sessionId
-              ? { launchConfig }
-              : {})
-          })
+          !isCurrent()
+            ? { ok: true as const }
+            : restartPaneAgent({
+                paneKey,
+                mode,
+                agent,
+                sessionId: target.sessionId ?? sessionId,
+                transcriptPath: target.sessionId ? (target.transcriptPath ?? null) : transcriptPath,
+                ...(launchConfig && (target.sessionId ?? sessionId) === sessionId
+                  ? { launchConfig }
+                  : {})
+              })
         )
-      const isCurrent = (): boolean => operationRef.current === operation
       void (
         history
           ? history.read().then((prompt) => {

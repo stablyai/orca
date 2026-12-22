@@ -77,6 +77,16 @@ export function isDeliberateChatAgentExit(cause: ChatAgentExitCause): boolean {
   return cause === 'clean' || cause === 'interrupted'
 }
 
+/** Not resumed automatically: an exit on purpose, or one its own terminal gave no code for (maybe a /exit) unless the
+ *  kernel killed it; a replaced terminal's exit (Orca restarted) counts as unplanned. */
+export function isPlannedChatAgentExit(
+  cause: ChatAgentExitCause,
+  oom: boolean,
+  sameTerminal: boolean
+): boolean {
+  return isDeliberateChatAgentExit(cause) || (cause === 'gone' && !oom && sameTerminal)
+}
+
 /** A finish the user caused: an exit on purpose, or a stop (Ctrl+Z) that still holds the session. */
 export function isDeliberateChatAgentFinish(exitCode: number | null): boolean {
   return (

@@ -1,7 +1,7 @@
 import {
   classifyChatAgentExit,
   isChatAgentSuspension,
-  isDeliberateChatAgentExit,
+  isPlannedChatAgentExit,
   isDeliberateChatAgentFinish,
   nextChatAgentRestartDelay,
   recentChatAgentRestarts
@@ -230,10 +230,9 @@ export class ChatAgentWatchdog {
     if (!current || current.state.exit?.at !== at) {
       return
     }
-    const withOom = oom
-      ? withChatAgentState(current, { exit: { at, exitCode, cause, oom } })
-      : current
-    if (isDeliberateChatAgentExit(cause) || !this.deps.autoRestartEnabled() || !isCurrent()) {
+    const withOom = withChatAgentState(current, { exit: { at, exitCode, cause, oom } })
+    const planned = isPlannedChatAgentExit(cause, oom, record.seenPtyId === pane.ptyId)
+    if (planned || !this.deps.autoRestartEnabled() || !isCurrent()) {
       this.update(pane.paneKey, withOom)
       return
     }

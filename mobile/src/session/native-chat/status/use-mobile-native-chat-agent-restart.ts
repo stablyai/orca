@@ -110,11 +110,16 @@ export function useMobileNativeChatAgentRestart(args: {
         }
       }
       withdrawHistory()
+      // This attempt's own held prompt: its refusal withdraws it even once its report is stale.
+      let ownHistory: (() => void) | undefined
       const report = (next: MobileNativeChatAgentRestartPhase): void => {
-        if (operationRef.current === operation) {
-          if (next.kind === 'failed') {
-            withdrawHistory()
+        if (next.kind === 'failed' && ownHistory && terminal) {
+          ownHistory()
+          if (withdrawHistoryRef.current.get(terminal) === ownHistory) {
+            withdrawHistoryRef.current.delete(terminal)
           }
+        }
+        if (operationRef.current === operation) {
           setPhase(next)
         }
       }
@@ -164,7 +169,8 @@ export function useMobileNativeChatAgentRestart(args: {
                 report(failed('no_history'))
                 return undefined
               }
-              withdrawHistoryRef.current.set(terminal, history.hold(prompt))
+              ownHistory = history.hold(prompt)
+              withdrawHistoryRef.current.set(terminal, ownHistory)
               return run()
             })
           : run()

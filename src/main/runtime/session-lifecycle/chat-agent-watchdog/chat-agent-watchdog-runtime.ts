@@ -61,6 +61,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
    *  without its env, which never leaves the host: a Resume keeps the model and flags after Orca restarted. */
   async chatAgentStateForPaneKey(paneKey: string): Promise<ChatAgentWatchdogState | null> {
     this.kickChatAgentHeartbeat()
+    await this.chatAgentWatchdogLoaded
     const record = this.chatAgentWatchdogInstance?.recordOf(paneKey)
     if (!record) {
       return null
@@ -145,6 +146,8 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
       return null
     }
     const history = new ChatAgentHistoryKeeper(userDataPath)
+    // A file that could not be read keeps its records: this run's partial map must not replace them.
+    let recordsLoaded = false
     this.chatAgentHistory = history
     const watchdog = new ChatAgentWatchdog({
       listChatPanes: () => this.listChatAgentPanes(),
@@ -153,7 +156,9 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
       restart: (pane, record, guard) => this.restartChatAgentPane(pane, record, guard),
       autoRestartEnabled: () => this.store?.getSettings?.()?.nativeChatAgentAutoRestart !== false,
       save: (records) => {
-        saveChatAgentWatchdogRecords(userDataPath, records)
+        if (recordsLoaded) {
+          saveChatAgentWatchdogRecords(userDataPath, records)
+        }
         history.retain(records.keys())
       },
       publish: (paneKey, state) => history.noteState(paneKey, state),
@@ -167,6 +172,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
     this.chatAgentWatchdogInstance = watchdog
     this.chatAgentWatchdogLoaded = loadChatAgentWatchdogRecords(userDataPath).then((saved) => {
       if (saved) {
+        recordsLoaded = true
         watchdog.restore(saved)
         history.markRecordsRestored()
       }
@@ -297,7 +303,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
     }
     const providerSession = this.paneAgentRestartSession(pty, pane.agent, {
       sessionId: record.state.sessionId,
-      transcriptPath: null
+      transcriptPath: record.state.transcriptPath ?? null
     })
     if (!providerSession) {
       return { ok: false, reason: 'no_resume' }

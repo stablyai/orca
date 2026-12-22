@@ -150,6 +150,40 @@ describe('ChatAgentWatchdog foreground reads across an exit', () => {
   })
 })
 
+describe('ChatAgentWatchdog exit without a code', () => {
+  it('offers rather than resumes an exit its own terminal reported no code for, which may be a /exit', async () => {
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: 'session-1'
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => 'shell',
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: () => () => {}
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: pane.ptyId,
+          state: { phase: 'running', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+
+    expect(await watchdog.confirmGone(pane)).toBe(true)
+    expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('exited')
+  })
+})
+
 describe('ChatAgentWatchdog generation checks at the point of use', () => {
   const pane: ChatAgentWatchdogPane = {
     paneKey: 'tab-1:leaf-1',
