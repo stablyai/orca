@@ -1,7 +1,9 @@
+import { foldLatinAccents } from '../../text/latin-accent-folding'
+
 const MAX_SKILL_BUNDLE_NAME_LENGTH = 64
 
 export function normalizeSkillBundleName(value: string): string {
-  return value
+  return foldLatinAccents(value)
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase('en-US')
