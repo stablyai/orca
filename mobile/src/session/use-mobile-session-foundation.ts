@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { ITEM_ONLY_PARAM, STANDALONE_SESSION_PARAM } from '../navigation/host-stack-navigation'
+import { opensBotItem } from './mobile-session-route'
 import { HOST_DOCK_MIN_WIDTH } from '../storage/preferences'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
@@ -129,7 +130,7 @@ export function useMobileSessionFoundation() {
     isFloatingWorkspaceRoute,
     router,
     standalone: standaloneParam === '1',
-    itemOnly: itemOnlyParam === '1' || itemOnlyParam === 'chat',
+    itemOnly: opensBotItem(itemOnlyParam),
     itemFromChat: itemOnlyParam === 'chat',
     insets,
     client,

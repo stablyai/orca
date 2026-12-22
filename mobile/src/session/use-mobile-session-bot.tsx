@@ -240,10 +240,18 @@ export function useMobileSessionBot(
       openBotPanel(only ? { access: accessId, only: true } : { access: accessId })
     }
   }, [accessId, access, openBotPanel])
+  const coverBot = useCoverUntilBotItemsPage(
+    pageKey,
+    activePanel !== 'items' &&
+      Boolean(initial?.accessId || botItemUidOfPaneKey(initial?.paneRequest?.value))
+  )
+  // Once the destination chat is usable, a late page must not take it over or pop it on Back.
+  const fromChat = initial?.fromChat && initial.paneRequest === paneRequest
+  const canOpen = itemsOnPhone && (!fromChat || (coverBot && (published || canDockPanel)))
   // An item question's push or cold/handed-off Items route opens once the bot is read.
   const openedPaneRequest = useRef<typeof paneRequest>(null)
   useEffect(() => {
-    if (!itemsOnPhone || openedPaneRequest.current === paneRequest) {
+    if (!canOpen || openedPaneRequest.current === paneRequest) {
       return
     }
     const item = botItemUidOfPaneKey(paneRequest?.value)
@@ -258,12 +266,7 @@ export function useMobileSessionBot(
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })
     }
-  }, [paneRequest, itemsOnPhone, initial, openBotPanel, openBotPanelWithOptions])
-  const coverBot = useCoverUntilBotItemsPage(
-    pageKey,
-    activePanel !== 'items' &&
-      Boolean(initial?.accessId || botItemUidOfPaneKey(initial?.paneRequest?.value))
-  )
+  }, [paneRequest, canOpen, initial, openBotPanel, openBotPanelWithOptions])
   const now = useNow(60_000, routeBot !== null)
 
   const botStatus = useMemo(() => {
