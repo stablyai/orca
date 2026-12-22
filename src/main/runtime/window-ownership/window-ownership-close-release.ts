@@ -15,6 +15,7 @@ import type {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
+import { currentOwnerOfClaim } from './window-ownership-validation'
 import { executeClaimMutationReconcile } from './window-ownership-reconcile-commit'
 import type { WindowGroupOwnership } from './window-group-service'
 
@@ -52,11 +53,12 @@ export function validateTargetedRelease(params: {
     if (item.kind === 'group' || isFloatingTerminalWindowClaim(item)) {
       return 'target_failed'
     }
-    const directOwner = state.claimByItem.get(claimItemIdentity(item))
-    if (!directOwner || directOwner === MAIN_WINDOW_KEY) {
+    // One without a claim of its own is fine if it follows a released parent, as its landing shows.
+    const owner = state.claimByItem.get(claimItemIdentity(item)) ?? currentOwnerOfClaim(state, item)
+    if (owner === MAIN_WINDOW_KEY) {
       return 'target_failed'
     }
-    if (expectedSourceWindowKey !== undefined && directOwner !== expectedSourceWindowKey) {
+    if (expectedSourceWindowKey !== undefined && owner !== expectedSourceWindowKey) {
       return 'target_failed'
     }
     const landing =

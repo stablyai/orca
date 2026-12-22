@@ -9,14 +9,11 @@ import {
 } from '../../../../../shared/window-ownership/window-claim-conflicts'
 import {
   isUnsupportedMoveItem,
-  planWindowMoveAction,
   planWindowMoveDestinations,
   type WindowMovePlanInput
 } from '../../../../../shared/window-ownership/window-move-planner'
 import type {
   ClaimResult,
-  WindowDropHighlightItem,
-  WindowMoveAction,
   WindowMoveDestination,
   WindowMoveDestinationsResult
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
@@ -26,7 +23,6 @@ import { claimWindowItem, releaseWindowItemToTarget } from './window-ownership-r
 
 export type WindowMoveDestinationsOptions = {
   readonly snapshot?: WindowOwnershipSnapshot
-  readonly claimIndex?: WindowClaimIndex
   readonly isBotHome?: boolean
   readonly available?: boolean
   readonly allowReleaseWhenUnavailable?: boolean
@@ -47,7 +43,7 @@ function buildMovePlanInput(
   return {
     item,
     windows: snapshot.claims,
-    claimIndex: options?.claimIndex ?? indexWindowClaims(snapshot.claims),
+    claimIndex: indexWindowClaims(snapshot.claims),
     ownerByWorkspace: snapshot.ownerByWorkspace,
     releaseOwnerByWorkspace: snapshot.releaseOwnerByWorkspace,
     availability: {
@@ -74,22 +70,6 @@ export function resolveWindowMoveDestinations(
     return null
   }
   return planWindowMoveDestinations(input)
-}
-
-export function resolveWindowMoveActions(
-  items: readonly WindowDropHighlightItem[],
-  target: string | null,
-  snapshot: WindowOwnershipSnapshot,
-  hydrated: boolean,
-  sourceWindowKey: string
-): WindowMoveAction[] {
-  const claimIndex = indexWindowClaims(snapshot.claims)
-  return items.map(({ claim, availability }) => {
-    const input = buildMovePlanInput(claim, snapshot, hydrated, { ...availability, claimIndex })
-    return input
-      ? planWindowMoveAction(input, target, { sourceWindowKey })
-      : { action: 'refuse', reason: 'unavailable' }
-  })
 }
 
 export async function executeWindowMoveDestination(

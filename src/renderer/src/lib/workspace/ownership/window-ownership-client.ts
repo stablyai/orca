@@ -11,6 +11,7 @@ import {
   type WorkspaceSplitWindow,
   type WorkspaceWindowClaim
 } from '../../../../../shared/window-ownership/window-claims'
+import { planWindowMoveActions } from '../../../../../shared/window-ownership/window-move-planner'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
 import type {
   WindowDropHighlightItem,
@@ -41,7 +42,6 @@ import { resolveWindowSidebarScope } from './window-sidebar-scope'
 import { attachWindowOwnershipClientSync } from './window-ownership-rpc'
 import {
   executeWindowMoveDestination,
-  resolveWindowMoveActions,
   resolveWindowMoveDestinations,
   type WindowMoveDestinationsOptions
 } from './window-move-client'
@@ -220,13 +220,9 @@ export const planWindowMovesFromSnapshot = (
   target: string | null,
   sourceWindowKey: string
 ): WindowMoveAction[] =>
-  resolveWindowMoveActions(
-    items,
-    target,
-    currentSnapshot,
-    ownershipSnapshotHydrated,
-    sourceWindowKey
-  )
+  ownershipSnapshotHydrated
+    ? planWindowMoveActions(items, currentSnapshot, target, sourceWindowKey)
+    : [{ action: 'refuse', reason: 'unavailable' }]
 
 export function setWindowOwnershipSnapshot(
   snapshot: WindowOwnershipSnapshot,

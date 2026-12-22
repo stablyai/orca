@@ -13,9 +13,11 @@ import {
   isNonFloatingWindowClaim,
   workspaceIdentityOf,
   type WindowClaim,
-  type WindowClaims
+  type WindowClaims,
+  type WindowOwnershipSnapshot
 } from './window-claims'
 import type {
+  WindowDropHighlightItem,
   WindowMoveAction,
   WindowMoveDestination,
   WindowMoveDestinationsResult,
@@ -113,11 +115,7 @@ function resolveReleaseOwnerKey(
   if (item.kind === 'project') {
     return MAIN_WINDOW_KEY
   }
-  const wsIdentity =
-    item.kind === 'bot'
-      ? workspaceIdentityOf(item.hostId, item.homeWorkspaceKey)
-      : workspaceIdentityOf(item.hostId, item.workspaceKey)
-  const mapped = input.releaseOwnerByWorkspace?.[wsIdentity]
+  const mapped = input.releaseOwnerByWorkspace?.[movedIdentityOf(item)]
   if (mapped !== undefined) {
     return mapped
   }
@@ -125,6 +123,15 @@ function resolveReleaseOwnerKey(
     return directEntry.parentWindowKey
   }
   return MAIN_WINDOW_KEY
+}
+
+function movedIdentityOf(claim: WindowClaim): string {
+  return claim.kind === 'project' || claim.kind === 'group'
+    ? claimItemIdentity(claim)
+    : workspaceIdentityOf(
+        claim.hostId,
+        claim.kind === 'bot' ? claim.homeWorkspaceKey : claim.workspaceKey
+      )
 }
 
 /**
@@ -146,15 +153,9 @@ export function planWindowMoveDestinations(
   const directEntry = claimIndex.holderByItem.get(itemId)
 
   const currentOwnerWindowKey =
-    item.kind === 'workspace'
-      ? (ownerByWorkspace[workspaceIdentityOf(item.hostId, item.workspaceKey)] ??
-        directEntry?.windowKey ??
-        MAIN_WINDOW_KEY)
-      : item.kind === 'bot'
-        ? (ownerByWorkspace[workspaceIdentityOf(item.hostId, item.homeWorkspaceKey)] ??
-          directEntry?.windowKey ??
-          MAIN_WINDOW_KEY)
-        : (directEntry?.windowKey ?? MAIN_WINDOW_KEY)
+    (item.kind === 'project' ? undefined : ownerByWorkspace[movedIdentityOf(item)]) ??
+    directEntry?.windowKey ??
+    MAIN_WINDOW_KEY
 
   const available = input.availability?.available ?? true
   const allowReleaseWhenUnavailable = input.availability?.allowReleaseWhenUnavailable ?? false
@@ -306,4 +307,27 @@ export function planWindowMoveAction(
     }
   }
   return { action: 'claim', targetWindowKey: destination.windowKey }
+}
+
+/** Plans dragged items as one move. One that can't go there on its own, but whose parent is dragged
+ *  too, has no action of its own: it follows. */
+export function planWindowMoveActions(
+  items: readonly WindowDropHighlightItem[],
+  snapshot: WindowOwnershipSnapshot,
+  target: string | null,
+  sourceWindowKey: string,
+  isWindowLive?: (windowKey: string) => boolean
+): WindowMoveAction[] {
+  const { claims: windows, enclosingClaimByWorkspace = {}, ...owners } = snapshot
+  const shared = { ...owners, windows, isWindowLive, claimIndex: indexWindowClaims(windows) }
+  const dragged = new Set<string | undefined>(items.map(({ claim }) => movedIdentityOf(claim)))
+  return items.flatMap(({ claim, availability }) => {
+    const input = { ...shared, item: claim, availability }
+    const action = planWindowMoveAction(input, target, { sourceWindowKey })
+    const follows =
+      action.action === 'refuse' &&
+      action.reason === 'incompatible_target' &&
+      dragged.has(enclosingClaimByWorkspace[movedIdentityOf(claim)])
+    return follows ? [] : [action]
+  })
 }

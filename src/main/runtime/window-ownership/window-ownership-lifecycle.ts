@@ -36,7 +36,7 @@ export function applyRestoreReserveToState(
   state.appliedGroups.clear()
   state.windowNumberByKey.clear()
   state.parentWindowKeyByWindow.clear()
-  state.releaseOwnerByWorkspace.clear()
+  state.nesting = {}
   for (const record of restorable) {
     const claims = record.payload.claims.map(cloneWindowClaim)
     state.claimsByWindow.set(record.windowKey, claims)

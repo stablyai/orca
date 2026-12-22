@@ -1,11 +1,10 @@
 import { planTabDrop } from '../../../shared/window-ownership/tab-window-destinations'
-import { indexWindowClaims } from '../../../shared/window-ownership/window-claim-conflicts'
 import {
   workspaceIdentityOf,
   type WindowOwnershipSnapshot,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import { planWindowMoveAction } from '../../../shared/window-ownership/window-move-planner'
+import { planWindowMoveActions } from '../../../shared/window-ownership/window-move-planner'
 import type {
   WindowDropHighlight,
   WindowDropHighlightItem,
@@ -34,24 +33,12 @@ export function evaluateTargetHighlight(args: {
   if (args.items.length === 0) {
     return 'refused'
   }
-  const claimIndex = indexWindowClaims(args.snapshot.claims)
-  for (const item of args.items) {
-    const action = planWindowMoveAction(
-      {
-        item: item.claim,
-        windows: args.snapshot.claims,
-        claimIndex,
-        ownerByWorkspace: args.snapshot.ownerByWorkspace,
-        releaseOwnerByWorkspace: args.snapshot.releaseOwnerByWorkspace,
-        availability: item.availability,
-        isWindowLive: args.isWindowLive
-      },
-      args.targetWindowKey,
-      { sourceWindowKey: args.sourceWindowKey }
-    )
-    if (action.action === 'refuse') {
-      return 'refused'
-    }
-  }
-  return 'allowed'
+  const planned = planWindowMoveActions(
+    args.items,
+    args.snapshot,
+    args.targetWindowKey,
+    args.sourceWindowKey,
+    args.isWindowLive
+  )
+  return planned.some(({ action }) => action === 'refuse') ? 'refused' : 'allowed'
 }

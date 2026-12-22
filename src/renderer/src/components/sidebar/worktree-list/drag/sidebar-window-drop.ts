@@ -13,7 +13,6 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
-import { getWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
@@ -35,9 +34,7 @@ import { projectGroupIdFromRepoId } from '../../../../../../shared/folder-worksp
 import { isRepoHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
-  claimedWorkspaceClaimsOf,
   projectIdentityOf,
-  workspaceIdentityOf,
   type WorkspaceWindowClaim
 } from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowDropHighlightItem } from '../../../../../../shared/window-ownership/window-ownership-contracts'
@@ -45,15 +42,11 @@ import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/
 import { getProjectGroupSubtreeIds } from '../../../../../../shared/project/groups/project-groups'
 import { getSidebarLineageParentsByIdentity } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import { rowWorkspaceIdentity } from '../../../../../../shared/window-ownership/lineage-cycle-anchors'
-import {
-  resolveLineageMembershipFromParents,
-  resolveLineageRootsFromParents
-} from '../../../../../../shared/window-ownership/project-membership-roots'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { resolveLineageRootsFromParents } from '../../../../../../shared/window-ownership/project-membership-roots'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { buildDesktopWorkspaceRowFactReader } from '../listing/desktop-workspace-row-facts'
 import { buildVisibleWorktreeOptionsFromState } from '../listing/visible-worktree-options-from-state'
-import type { DraggedWorktreeCopies } from './dragged-worktree-copies'
+import { dropWriteRows, type DraggedWorktreeCopies } from './dragged-worktree-copies'
 
 function buildProjectDropItems(repo: Repo): readonly WindowDropHighlightItem[] {
   return [{ claim: { kind: 'project', hostId: getRepoExecutionHostId(repo), repoId: repo.id } }]
@@ -70,14 +63,7 @@ export function projectDropHighlightSource(repo: Repo): WindowDropHighlightSourc
 }
 
 function workspaceDropDeps(state: AppState): readonly unknown[] {
-  return [
-    selectWorktreesByRepo(state),
-    selectFolderWorkspaces(state),
-    // Changes with every kind of parent record.
-    selectSidebarChildrenByParentIdentity(state, readRuntimeStatuses()),
-    readBots(),
-    getWindowOwnershipIndex()
-  ]
+  return [selectWorktreesByRepo(state), selectFolderWorkspaces(state), readBots()]
 }
 
 export function workspaceDropHighlightSource(
@@ -89,33 +75,22 @@ export function workspaceDropHighlightSource(
   }
 }
 
-function readWorkspaceTree() {
-  const state = useAppStore.getState()
-  const rows = buildRowsByHostIdentity(selectWorktreesByRepo(state), selectFolderWorkspaces(state))
-  const parents = selectSidebarLineageParentIdentities(state, readRuntimeStatuses())
-  return {
-    rows,
-    parents: getSidebarLineageParentsByIdentity(state.worktreeLineageById, rows, parents)
-  }
+function buildWorkspaceDrop(copies: DraggedWorktreeCopies): WindowDropPayload {
+  const rows = dropWriteRows(useAppStore.getState(), copies)
+  return buildRowsDrop(copies, ({ id, hostId }) =>
+    rows.status(id).find((candidate) => candidate.hostId === hostId)
+  )
 }
 
-function buildWorkspaceDrop(
-  copies: DraggedWorktreeCopies,
-  { rows, parents } = readWorkspaceTree()
+/** Nested ones are sent too: main knows which of them follow a parent in the same move. */
+function buildRowsDrop<Copy extends DraggedWorktreeCopies[number]>(
+  copies: readonly Copy[],
+  rowOf: (copy: Copy) => Worktree | undefined
 ): WindowDropPayload {
-  const idOf = ({ id, hostId }: DraggedWorktreeCopies[number]) =>
-    workspaceIdentityOf(hostId ?? LOCAL_EXECUTION_HOST_ID, id)
-  const claimed = claimedWorkspaceClaimsOf(getWindowOwnershipSnapshot().claims)
-  const dragged = new Set(copies.map(idOf))
-  const draggedAbove = resolveLineageMembershipFromParents(rows, parents, undefined, dragged)
   const items: WindowDropHighlightItem[] = []
   let firstName: string | undefined
   for (const copy of copies) {
-    // One nested under another dragged one follows it, unless a window claims it on its own.
-    if (draggedAbove.enclosingClaimAnchorByIdentity.has(idOf(copy)) && !claimed.has(idOf(copy))) {
-      continue
-    }
-    const row = rows.get(getWorktreeHostIdentity(copy))
+    const row = rowOf(copy)
     firstName ??= row?.displayName
     const hostId = row?.hostId ?? copy.hostId ?? LOCAL_EXECUTION_HOST_ID
     const workspaceKey = row?.id ?? copy.id
@@ -156,12 +131,15 @@ export function dropWorkspacesOutsideWindow(
 
 /** What a group still has in this window, filtered rows too. As in a project claim, a nested
  *  workspace goes where its topmost parent goes; a window holds only one project claim. */
-function projectGroupCopies(
-  groupId: string,
-  { rows, parents }: ReturnType<typeof readWorkspaceTree>
-): DraggedWorktreeCopies {
+function projectGroupRows(groupId: string): Worktree[] {
   const state = useAppStore.getState()
   const statuses = readRuntimeStatuses()
+  const rows = buildRowsByHostIdentity(selectWorktreesByRepo(state), selectFolderWorkspaces(state))
+  const parents = getSidebarLineageParentsByIdentity(
+    state.worktreeLineageById,
+    rows,
+    selectSidebarLineageParentIdentities(state, statuses)
+  )
   const groupIds = getProjectGroupSubtreeIds(state.projectGroups, groupId)
   const projects = new Set(
     state.repos
@@ -194,8 +172,7 @@ function projectGroupCopies(
 }
 
 function buildProjectGroupDrop(groupId: string): WindowDropPayload | null {
-  const tree = readWorkspaceTree()
-  const items = buildWorkspaceDrop(projectGroupCopies(groupId, tree), tree).items.filter(
+  const items = buildRowsDrop(projectGroupRows(groupId), (row) => row).items.filter(
     ({ availability }) => !availability?.isBotHome
   )
   const group = useAppStore.getState().projectGroups.find(({ id }) => id === groupId)
@@ -205,9 +182,17 @@ function buildProjectGroupDrop(groupId: string): WindowDropPayload | null {
 export const projectGroupWindowDrop = {
   getWindowDropSource: (groupId: string): WindowDropHighlightSource => {
     const state = useAppStore.getState()
-    const groups = [groupId, state.projectGroups, state.repos, selectBotsListed(state)]
     return {
-      deps: [...groups, ...workspaceDropDeps(state)],
+      deps: [
+        groupId,
+        state.projectGroups,
+        state.repos,
+        selectBotsListed(state),
+        // Changes with every kind of parent record.
+        selectSidebarChildrenByParentIdentity(state, readRuntimeStatuses()),
+        getWindowOwnershipIndex(),
+        ...workspaceDropDeps(state)
+      ],
       build: () => buildProjectGroupDrop(groupId)
     }
   },

@@ -242,19 +242,15 @@ it.each(['groups', 'hosts'] as const)(
   }
 )
 
-it.each([
-  { name: 'a child that follows its parent', claims: ['api::/main'] },
-  { name: 'a child claimed on its own', claims: ['api::/main', 'api::/child'] }
-])('brings nested workspaces back to main: $name', async ({ claims }) => {
+it('sends nested workspaces too, as only main knows whether that nesting is saved', async () => {
   useAppStore.setState({ worktreesByRepo: { api: nested }, folderWorkspaces: [] })
-  setOwned(['api::/main', 'api::/child'], claims)
-  inSecondWindow(MAIN_WINDOW_KEY)
 
   projectGroupWindowDrop.onWindowDrop(released, 'inner')
   dropWorkspacesOutsideWindow(released, nested)
   await act(async () => {})
 
-  expect(claimed).toEqual([claims, claims])
+  const both = ['api::/main', 'api::/child']
+  expect(claimed).toEqual([both, both])
 })
 
 it.each([true, false])("leaves a bot's workspace with the bot, hidden: %s", (hidden) => {
