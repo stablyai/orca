@@ -24,7 +24,7 @@ import {
 } from './window-claim-title-format'
 import { planWindowMoveAction, planWindowMoveDestinations } from './window-move-planner'
 import type { WindowMoveAction } from './window-ownership-contracts'
-import { desiredOwners, ownerByWorkspaceRecord } from './window-owner-resolution'
+import { desiredOwners, indexClaimOwners, ownerByWorkspaceRecord } from './window-owner-resolution'
 import { releaseOwnersByWorkspaceOf, resolveClaimReleaseOwner } from './window-release-owners'
 import { botClaim as fixtureBotClaim, folderParentsOf } from './window-bot-claims.test-fixture'
 import { folderRow, lineageEdge, wsId, wt } from './window-ownership.test-fixture'
@@ -424,10 +424,9 @@ describe('shared window move planner', () => {
       withOwnWindows
     )
 
-    expect(resolveClaimReleaseOwner(withOwnWindows, 'win-bot-2', nested, roots)).toBe('win-bot-1')
-    expect(resolveClaimReleaseOwner(withOwnWindows, 'win-bot-1', outer, roots)).toBe(
-      MAIN_WINDOW_KEY
-    )
+    const index = indexClaimOwners(withOwnWindows)
+    expect(resolveClaimReleaseOwner(index, nested, roots)).toBe('win-bot-1')
+    expect(resolveClaimReleaseOwner(index, outer, roots)).toBe(MAIN_WINDOW_KEY)
 
     const releaseOwners = Object.fromEntries(releaseOwnersByWorkspaceOf(withOwnWindows, roots))
     const owners = ownerByWorkspaceRecord(desiredOwners(withOwnWindows, rows, roots))
