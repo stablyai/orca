@@ -289,3 +289,30 @@ it('moves a bot chat whose turn Orca stopped as hung, and only that turn', async
   expect(events).toEqual([`begin ${SESSION} codex`])
   await eventually(() => expect(store.getRecord(SESSION)?.provider).toBe('codex'))
 })
+
+it.each([
+  ['an ordinary turn', undefined, true],
+  [
+    'a turn a person aimed at a picked model',
+    { targetSelection: { agent: 'claude' as const, options: { model: 'claude-opus-4-1' } } },
+    false
+  ]
+] as const)('lets Orca stop a hung turn only when it may move it: %s', async (_name, pick, may) => {
+  const { journal, fence, host } = await botChat()
+  const id = await rig!.workingSend(pick)
+  await rig!.settleAccepted(id, 'user-item-1')
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: 'hang' },
+    {
+      kind: 'turn',
+      turnId: 'hang',
+      providerTurnId: 'hang',
+      state: 'running',
+      startedAt: NOW,
+      userItemId: (await journal.reads.submission(id))!.providerItemId!
+    },
+    { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  expect(await host.usageLimitContinue.fallback.mayStopHungTurn(SESSION, 'orca:hang')).toBe(may)
+  expect(await host.usageLimitContinue.fallback.mayStopHungTurn(SESSION, 'orca:other')).toBe(false)
+})

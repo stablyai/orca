@@ -17,7 +17,10 @@ import { runUsageLimitContinueSweep } from './structured-agent-session-usage-lim
 import { keepMovedModel, runsOnEntry } from './structured-agent-session-usage-limit-fallback-model'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
-import { isMovableCut } from './structured-agent-session-usage-limit-fallback-cut'
+import {
+  hasNextFallbackAgent,
+  isMovableCut
+} from './structured-agent-session-usage-limit-fallback-cut'
 import {
   pruneUsageLimitRestarts,
   reserveUsageLimitLaunch,
@@ -287,18 +290,17 @@ export class UsageLimitProviderFallbackRunner {
     return outcome
   }
 
+  /** Whether Orca may stop the chat's hung turn `turnItemId`: it has an agent to move to, and no
+   *  person picked the turn's agent, which would keep the move from happening once it stopped. */
+  async mayStopHungTurn(id: string, turnItemId: string): Promise<boolean> {
+    const read = this.hasNextAgent(id) ? this.deps.readUnresponsiveCut : undefined
+    const cut = await read?.(id, { hungTurn: turnItemId, running: true })
+    return !!cut && cut.explicitPick !== true
+  }
+
   /** Whether the chat has an agent it could move to now: a hung turn is stopped only then. */
   hasNextAgent(id: string): boolean {
-    const { host, canSwitchTo } = this.deps
-    const record = host.store.getRecord(id)
-    if (!record) {
-      return false
-    }
-    const runsOn = { agent: record.provider, model: record.options?.model }
-    return (host.usageLimitProviderFallback?.candidates(record) ?? []).some(
-      (entry) =>
-        !isCurrentFallbackEntry(entry, runsOn) && canSwitchTo?.(record, entry.agent) !== false
-    )
+    return hasNextFallbackAgent(this.deps, id)
   }
 
   clear(): void {

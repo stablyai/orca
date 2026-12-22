@@ -15,8 +15,13 @@ export function createBotHungTurns(deps: {
     deps.host()?.usageLimitContinue.fallback.hasNextAgent(sessionId) === true
   const stop = async (sessionId: string, turn: HungBotTurn): Promise<void> => {
     const host = deps.host()
-    // No agent to move to: the turn keeps running, as before.
-    if (!host || !hasNextAgent(sessionId)) {
+    // No agent to move to, or a person picked this turn's agent: the turn keeps running, as before.
+    if (
+      !host ||
+      !(await host.usageLimitContinue.fallback.mayStopHungTurn(sessionId, turn.turnItemId)) ||
+      // A tool or prompt that started while that was read makes it work again.
+      !watch.stillHung(sessionId, turn)
+    ) {
       return
     }
     stopped.set(sessionId, turn)
