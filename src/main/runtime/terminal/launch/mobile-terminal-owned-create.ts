@@ -234,7 +234,8 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       // Why: a pane new to its tab joins its siblings' layout; a fresh one drops their panes from every row.
       existingSurface?.parentLayout ?? findTerminalParentLayout(existing?.tabs, parentTabId)
     )
-    // A terminal restarted for a saved tab keeps the tab's saved name; a row's null stays cleared.
+    // A terminal restarted for a saved tab keeps the tab's saved name (a row's null stays cleared) and the view the row
+    // switched to while it spawned.
     const customTitle =
       existingSurface?.customTitle !== undefined
         ? existingSurface.customTitle
@@ -253,7 +254,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         ? { startupCwd: terminal.savedStartupCwd ?? cwd }
         : {}),
       ...(livePty.pty.launchAgent ? { launchAgent: livePty.pty.launchAgent } : {}),
-      ...(!terminal.agentResumeRefused && opts.viewMode ? { viewMode: opts.viewMode } : {}),
+      ...(!terminal.agentResumeRefused && { viewMode: existingSurface?.viewMode ?? opts.viewMode }),
       parentLayout,
       isActive: activate
     }
