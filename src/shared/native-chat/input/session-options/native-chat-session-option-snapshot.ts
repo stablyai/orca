@@ -18,7 +18,10 @@ import {
   type NativeChatSessionOptionRecord,
   type TrackedNativeChatSessionOption
 } from './native-chat-session-option-state'
-import { nativeChatOptionsWithoutModel } from './native-chat-session-option-values-without-model'
+import {
+  nativeChatListlessModellessOptions,
+  nativeChatOptionsWithoutModel
+} from './native-chat-session-option-values-without-model'
 import { disambiguateModelChoiceLabels } from './native-chat-model-choice-labels'
 
 export type NativeChatSessionOptionMode = 'draft' | 'live'
@@ -180,10 +183,8 @@ export function withTrackedNativeChatModel(
       id: trackedId,
       label: unlistedModelLabel(record.agent, trackedId),
       description: trackedId,
-      // Muse lists no models, so its effort lives here; suffix-composed options would not apply to an unlisted id.
-      options: (catalog.unknownModelOptions ?? []).filter(
-        (option) => !option.apply.composedIntoModel
-      )
+      // Only Muse lists no models and keeps its effort here; every other agent's unlisted id gets no options.
+      options: nativeChatListlessModellessOptions(catalog)
     }
   ]
 }
@@ -313,7 +314,7 @@ export function buildNativeChatSessionOptionSnapshot(args: {
     controls: effectiveModelId
       ? (model?.options ?? [])
       : models.length === 0
-        ? nativeChatOptionsWithoutModel(catalog)
+        ? nativeChatListlessModellessOptions(catalog)
         : // Only held values show, so a launch without an effort gets no empty Effort row.
           nativeChatOptionsWithoutModel(catalog).filter(
             (option) => values[option.id] !== undefined

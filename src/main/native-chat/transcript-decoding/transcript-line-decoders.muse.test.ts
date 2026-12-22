@@ -114,4 +114,40 @@ describe('decodeMuseTranscriptLine', () => {
     expect(decoded?.role).toBe('user')
     expect(decoded?.blocks).toEqual([{ type: 'text', text: '  hi\n' }])
   })
+
+  it('merges same-role children of one frame and reads frames lacking retained_frame', () => {
+    const assistant = (id: string, text: string) =>
+      JSON.stringify({
+        id,
+        recorded_at: 1793949171954000,
+        payload_type: 'runtime.session',
+        payload: { kind: 'run', event: { kind: 'assistant_message_committed', text } }
+      })
+    const frame = JSON.stringify({
+      children: [
+        { record_json: assistant('a1', 'one') },
+        { record_json: '{not json' },
+        { record_json: assistant('a2', 'two') }
+      ]
+    })
+    const decoded = decodeMuseTranscriptLine(frame, 'fallback')
+    expect(decoded?.id).toBe('a1')
+    expect(decoded?.role).toBe('assistant')
+    expect(decoded?.blocks).toEqual([
+      { type: 'text', text: 'one' },
+      { type: 'text', text: 'two' }
+    ])
+  })
+
+  it('skips frames whose children carry no conversation and blank assistant text', () => {
+    const blank = JSON.stringify({
+      id: 'b',
+      payload_type: 'runtime.session',
+      payload: { kind: 'run', event: { kind: 'assistant_message_committed', text: '  \n' } }
+    })
+    expect(
+      decodeMuseTranscriptLine(JSON.stringify({ children: [{ record_json: blank }] }), 'f')
+    ).toBe(null)
+    expect(decodeMuseTranscriptLine(JSON.stringify({ children: [] }), 'f')).toBe(null)
+  })
 })

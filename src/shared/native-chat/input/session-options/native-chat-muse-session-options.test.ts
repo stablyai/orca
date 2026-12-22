@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { getAgentSessionOptionCatalog } from '../../../agent-session/options/agent-session-option-catalog'
+import { createStructuredAgentSessionOptionState } from '../../../agent-session/options/structured-agent-session-options'
+import { structuredAgentSessionOptionSnapshot } from '../../../agent-session/options/view/structured-agent-session-option-snapshot'
 import { canToggleNativeChat } from '../../native-chat-availability'
 import {
   buildNativeChatSessionOptionSnapshot,
@@ -18,6 +20,37 @@ describe('Muse native chat options', () => {
       liveTransport: 'agent-session'
     })
     expect(snapshot.map((option) => option.id)).toEqual(['effort'])
+  })
+
+  it('exposes effort in the structured snapshot without a tracked model', () => {
+    const state = {
+      ...createStructuredAgentSessionOptionState('muse', getAgentSessionOptionCatalog('muse')),
+      catalogSource: 'live' as const
+    }
+    expect(structuredAgentSessionOptionSnapshot(state).map((option) => option.id)).toContain(
+      'effort'
+    )
+  })
+
+  it('keeps empty-catalog agents without the opt-in free of model-independent controls', () => {
+    const snapshot = buildNativeChatSessionOptionSnapshot({
+      catalog: getAgentSessionOptionCatalog('omp')!,
+      models: [],
+      record: { agent: 'omp', valuesByModel: {} } as never,
+      mode: 'live',
+      modelLabel: 'Model',
+      liveTransport: 'agent-session'
+    })
+    expect(snapshot).toEqual([])
+  })
+
+  it('keeps effort on a tracked unlisted Muse model', () => {
+    const catalog = getAgentSessionOptionCatalog('muse')!
+    const models = withTrackedNativeChatModel(catalog, [], {
+      agent: 'muse',
+      model: { value: 'm-1', source: 'reported' } as never
+    })
+    expect(models[0]?.options.map((option) => option.id)).toEqual(['effort'])
   })
 
   it('does not give suffixed Cursor stand-ins composed effort controls', () => {

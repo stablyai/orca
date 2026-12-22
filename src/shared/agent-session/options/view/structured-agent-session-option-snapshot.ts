@@ -1,4 +1,4 @@
-import { nativeChatOptionsWithoutModel } from '../../../native-chat/input/session-options/native-chat-session-option-values-without-model'
+import { nativeChatListlessModellessOptions } from '../../../native-chat/input/session-options/native-chat-session-option-values-without-model'
 import type {
   AgentSessionOptionCatalog,
   CatalogModel,
@@ -225,7 +225,7 @@ function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionO
     modelLabel: 'Model',
     liveTransport: 'agent-session',
     model: shown,
-    controls: models.length === 0 ? nativeChatOptionsWithoutModel(catalog) : controls,
+    controls: models.length === 0 ? nativeChatListlessModellessOptions(catalog) : controls,
     values,
     modelIsCliDefault: isCliDefault
   })
@@ -240,7 +240,9 @@ function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionO
     snapshot,
     state.record.agent
   )
-  return snapshot.length === 0 ? [AGENT_CHOSEN_MODEL, ...shownSnapshot] : shownSnapshot
+  return snapshot.length === 0 || models.length === 0
+    ? [AGENT_CHOSEN_MODEL, ...shownSnapshot]
+    : shownSnapshot
 }
 
 /** The pill and the checked row name the fallback; an unlisted one is named like the agent's listed rows. */

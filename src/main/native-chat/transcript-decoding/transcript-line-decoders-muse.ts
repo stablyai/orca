@@ -17,15 +17,8 @@ export function decodeMuseTranscriptLine(
   fallbackId: string
 ): NativeChatMessage | null {
   const outer = parseJsonObject(line)
-  if (outer && outer.retained_frame !== undefined && !asRecord(outer.payload)) {
-    for (const child of arrayValue(outer.children)) {
-      const raw = asRecord(child)?.record_json
-      const decoded = typeof raw === 'string' ? decodeMuseTranscriptLine(raw, fallbackId) : null
-      if (decoded) {
-        return decoded
-      }
-    }
-    return null
+  if (outer && !asRecord(outer.payload) && Array.isArray(outer.children)) {
+    return decodeFrameChildren(outer.children, fallbackId)
   }
   const record = outer
   const payload = asRecord(record?.payload)
@@ -58,6 +51,22 @@ export function decodeMuseTranscriptLine(
     default:
       return null
   }
+}
+
+// A retained frame batches records; same-role children merge since decoders return one message per line.
+function decodeFrameChildren(children: unknown[], fallbackId: string): NativeChatMessage | null {
+  const decoded = children.flatMap((child, index) => {
+    const raw = asRecord(child)?.record_json
+    const message =
+      typeof raw === 'string' ? decodeMuseTranscriptLine(raw, `${fallbackId}:${index}`) : null
+    return message ? [message] : []
+  })
+  const first = decoded[0]
+  if (!first) {
+    return null
+  }
+  const sameRole = decoded.filter((message) => message.role === first.role)
+  return { ...first, blocks: sameRole.flatMap((message) => message.blocks) }
 }
 
 function textBlocks(value: unknown): NativeChatBlock[] {

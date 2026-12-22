@@ -53,5 +53,6 @@ export const MUSE_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       '--model'
     )
   },
-  unknownModelOptions: [MUSE_EFFORT]
+  unknownModelOptions: [MUSE_EFFORT],
+  exposesOptionsWithoutModel: true
 }
