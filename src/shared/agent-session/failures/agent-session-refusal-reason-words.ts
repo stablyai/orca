@@ -234,6 +234,32 @@ const HELD_IN_TERMINAL: AgentSessionRefusalReasonWords = {
 
 const SAVED_IN_OTHER_FOLDER = causeWords('savedInOtherFolder', 'goElsewhere')
 
+/** Share actionable wording for /clear and /compact blocked by running work. */
+const COMMAND_WHILE_WORKING: Partial<
+  Record<AgentSessionWriteKind, Partial<Record<string, AgentSessionWriteNoticeSentence[]>>>
+> = {
+  clear: {
+    turnActive: ['agentStillWorking', 'runClearWhenDone'],
+    messagesUnsettled: ['agentStillWorking', 'runClearWhenDone'],
+    promptPending: ['clearAfterAnswer']
+  },
+  compact: {
+    turnActive: ['agentStillWorking', 'runCompactWhenDone'],
+    messagesUnsettled: ['agentStillWorking', 'runCompactWhenDone'],
+    promptPending: ['compactAfterAnswer']
+  }
+}
+
+/** The wording a /clear or /compact refused for running work shares; undefined for any other. */
+export function agentSessionCommandWhileWorkingParts(
+  failure: AgentSessionWriteRefusal,
+  write: AgentSessionWriteKind
+): AgentSessionWriteNoticeSentence[] | undefined {
+  return failure.code === 'agent_session_operation_invalid'
+    ? COMMAND_WHILE_WORKING[write]?.[failure.details?.reason ?? '']
+    : undefined
+}
+
 /** The chat a failed start's refusal named as holding the conversation, or null when it named
  *  none; absent where the refusal's owner was not kept, so who holds it is unknown. */
 export type AgentSessionRefusalHolder = { owner?: AgentSessionConversationOwner | null }

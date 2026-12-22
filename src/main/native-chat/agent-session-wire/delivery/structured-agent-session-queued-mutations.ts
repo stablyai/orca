@@ -15,10 +15,6 @@ import type {
   AgentSessionQueuedMessageDeleteResult,
   AgentSessionQueuedMessagesResumeResult
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import {
-  QueuedMessageNotConsumableError,
-  QueuedMessageNotOwedError
-} from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   journalRowReceiptResult,
@@ -28,7 +24,6 @@ import type { CommandReceiptResult } from '../../agent-session-journal/writing/c
 import { structuredQueueHold } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import * as steerAhead from './structured-agent-session-queued-steer-ahead'
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
 import {
   mutateStructuredAgentSession,
@@ -177,48 +172,9 @@ export async function sendQueuedStructuredAgentMessage(
           ctx.operationReceipt
         )
       } catch (error) {
-        // Steers handed over ahead of it already reached the agent, so whatever refused the pressed
-        // card, the notice says they went and this one did not.
-        const refusedAfterSteers =
-          sentAhead > 0 && steerAhead.isQueuedCardRefusal(error)
-            ? { ok: false as const, refusal: steerAhead.earlierQueuedMessagesSentRefusal() }
-            : undefined
-        if (error instanceof QueuedMessageNotConsumableError) {
-          return (
-            refusedAfterSteers ??
-            invalid('The queued message changed underneath this Send; try again.')
-          )
-        }
-        // Typed reasons, so desktop and phone say what happened: one notice, never this prose.
-        if (error instanceof QueuedMessageNotOwedError) {
-          if (error.owed === 'unavailable') {
-            return (
-              refusedAfterSteers ?? {
-                ok: false,
-                // Not only after a restart, so never the restart's words: refused before admission,
-                // so the same Send can be pressed again once the mailbox answers.
-                refusal: refuse(
-                  'execution_owner_reconciling',
-                  { reason: 'mailOwnerUnconfirmed' },
-                  "Orca can't confirm this queued mail is still owed to this chat."
-                )
-              }
-            )
-          }
-          await ctx.journal.queuedMessages.withdraw([messageId], undefined, true)
-          return (
-            refusedAfterSteers ?? {
-              ok: false,
-              refusal: refuse(
-                'agent_session_operation_invalid',
-                { reason: 'continuationSuperseded' },
-                'This message no longer applies to this chat, so it was removed.'
-              )
-            }
-          )
-        }
-        if (refusedAfterSteers) {
-          return refusedAfterSteers
+        const refused = await steerAhead.queuedCardRefusalAnswer(ctx, messageId, error, sentAhead)
+        if (refused) {
+          return refused
         }
         throw error
       }

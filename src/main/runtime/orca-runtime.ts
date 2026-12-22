@@ -64,8 +64,12 @@ import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lo
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
-  protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
-    BotHosts.assertBotGroupQueuedMessage(this, sessionId, messageId)
+  protected override assertStructuredQueuedMessageAllowed(
+    sessionId: string,
+    messageId: string,
+    quiet?: true
+  ) {
+    BotHosts.assertBotGroupQueuedMessage(this, sessionId, messageId, quiet)
   }
 
   // Bot rules only for bot sessions; lazy, as the base builds its mail delivery first.

@@ -21,6 +21,7 @@ import {
   type AgentSessionWriteRefusal
 } from './agent-session-write-failure'
 import {
+  agentSessionCommandWhileWorkingParts,
   agentSessionPickUnavailablePart,
   agentSessionRefusalAgentContext,
   agentSessionRefusalReasonWords,
@@ -43,22 +44,6 @@ const NOT_DONE: Record<AgentSessionWriteKind, AgentSessionWriteNoticeSentence> =
   clear: 'notDoneCommand',
   compact: 'notDoneCommand',
   goal: 'notDoneGoalChangeIncomplete'
-}
-
-/** Share actionable wording for /clear and /compact blocked by running work. */
-const COMMAND_WHILE_WORKING: Partial<
-  Record<AgentSessionWriteKind, Partial<Record<string, AgentSessionWriteNoticeSentence[]>>>
-> = {
-  clear: {
-    turnActive: ['agentStillWorking', 'runClearWhenDone'],
-    messagesUnsettled: ['agentStillWorking', 'runClearWhenDone'],
-    promptPending: ['clearAfterAnswer']
-  },
-  compact: {
-    turnActive: ['agentStillWorking', 'runCompactWhenDone'],
-    messagesUnsettled: ['agentStillWorking', 'runCompactWhenDone'],
-    promptPending: ['compactAfterAnswer']
-  }
 }
 
 /** For retryable writes, name how only on the phone, whose message returns to the composer; other surfaces retry with the sending control. */
@@ -138,10 +123,7 @@ function reasonParts(
   if (pickUnavailable) {
     return [pickUnavailable, NOT_DONE[write]]
   }
-  const commandWhileWorking =
-    failure.code === 'agent_session_operation_invalid'
-      ? COMMAND_WHILE_WORKING[write]?.[failure.details?.reason ?? '']
-      : undefined
+  const commandWhileWorking = agentSessionCommandWhileWorkingParts(failure, write)
   if (commandWhileWorking) {
     return commandWhileWorking
   }

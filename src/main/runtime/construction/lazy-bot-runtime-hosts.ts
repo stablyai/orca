@@ -37,14 +37,17 @@ export function localBotGroupsForOwnership(runtime: OrcaRuntimeService) {
 
 const UNVERIFIED_GROUP_REQUEST = 'This group request can no longer be verified.'
 
+/** `quiet`: a refusal records no failure on the room's turn, as a Send now asks of the steers ahead
+ *  of the card pressed. */
 export function assertBotGroupQueuedMessage(
   runtime: OrcaRuntimeService,
   sessionId: string,
-  messageId: string
+  messageId: string,
+  quiet?: true
 ): void {
   const bots = loadedBotSubsystems()
   if (bots) {
-    bots.assertBotGroupQueuedMessageAllowed(runtime, sessionId, messageId)
+    bots.assertBotGroupQueuedMessageAllowed(runtime, sessionId, messageId, quiet)
   } else if (isBotGroupMemberSession(sessionId)) {
     if (!isHostShuttingDown()) {
       void loadBotSubsystems().catch((error: unknown) =>
