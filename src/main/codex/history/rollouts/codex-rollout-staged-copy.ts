@@ -75,28 +75,17 @@ async function cloneOnDarwin(sourcePath: string, temporaryPath: string): Promise
 export async function stageRolloutCopy(
   source: BigIntStats,
   sourcePath: string,
-  temporaryPath: string,
-  checkNamed?: () => Promise<void>
+  temporaryPath: string
 ): Promise<void> {
   if (
     process.platform === 'darwin' &&
     source.size >= MIN_DARWIN_CLONE_BYTES &&
-    (await stat(dirname(temporaryPath), { bigint: true })).dev === source.dev
+    (await stat(dirname(temporaryPath), { bigint: true })).dev === source.dev &&
+    (await cloneOnDarwin(sourcePath, temporaryPath))
   ) {
-    if (checkNamed) {
-      await checkNamed()
-    }
-    if (await cloneOnDarwin(sourcePath, temporaryPath)) {
-      return
-    }
-  }
-  if (checkNamed) {
-    await checkNamed()
+    return
   }
   await copyFile(sourcePath, temporaryPath, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE)
   // Compressed-twin rules and recency read the rollout's mtime.
-  if (checkNamed) {
-    await checkNamed()
-  }
   await utimes(temporaryPath, Number(source.atimeNs) / 1e9, Number(source.mtimeNs) / 1e9)
 }

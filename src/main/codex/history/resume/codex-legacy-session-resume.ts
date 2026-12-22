@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { link, lstat, mkdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 
@@ -14,7 +16,6 @@ import {
   createCodexSessionBackfillAuditWriter
 } from '../rollouts/codex-session-ledger-stream'
 import {
-  assertMatchingExistingTarget,
   AtomicNoReplaceUnsupportedError,
   copyCodexRolloutWithoutOverwrite
 } from '../rollouts/codex-rollout-copy'
@@ -26,6 +27,7 @@ import {
   swapLegacySessionCopy
 } from '../bridges/codex-legacy-session-copy'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
 import { legacyCopyLocks } from '../bridges/codex-legacy-session-copy-lock-holder'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 
@@ -134,20 +136,14 @@ async function swapLegacySessionCopyBeforeCodex(args: {
   }
 }
 
-type RolloutChecks = {
-  assertCurrent?: () => void
-  checkNamed?: () => Promise<void>
-}
-
 /** Explicit account restarts must move the verified rollout before changing credentials. */
-export async function prepareCodexAccountRestartResume(
-  args: {
-    sourceHome: string
-    transcriptPath: string
-    targetHome: string
-    systemCodexHomePath: string
-  } & RolloutChecks
-): Promise<string> {
+export async function prepareCodexAccountRestartResume(args: {
+  sourceHome: string
+  transcriptPath: string
+  targetHome: string
+  checkNamed?: () => Promise<void>
+  systemCodexHomePath: string
+}): Promise<string> {
   if (sameRuntimePath(args.sourceHome, args.targetHome)) {
     return args.targetHome
   }
@@ -174,7 +170,12 @@ export async function prepareCodexAccountRestartResume(
     }
     await swapLegacySessionCopyBeforeCodex({ managedHome: legacyCodexHomePath, relativePath })
   }
-  await materializeLegacyRollout(args.transcriptPath, targetPath, paths.auditLogPath, args)
+  await materializeLegacyRollout(
+    args.transcriptPath,
+    targetPath,
+    paths.auditLogPath,
+    args.checkNamed
+  )
   return args.targetHome
 }
 
@@ -225,7 +226,7 @@ async function materializeLegacyRollout(
   sourcePath: string,
   targetPath: string,
   auditLogPath: string,
-  checks: RolloutChecks = {}
+  checkNamed?: () => Promise<void>
 ): Promise<void> {
   const sourceStat = await lstat(sourcePath)
   if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
@@ -234,7 +235,7 @@ async function materializeLegacyRollout(
   // A cleanup deleting every name of this rollout would miss one installed meanwhile.
   if (
     (await linkCodexRolloutUnlessHeld(sourcePath, () =>
-      installRollout(sourcePath, targetPath, checks)
+      installRollout(sourcePath, targetPath, checkNamed)
     )) === 'held'
   ) {
     throw new Error('This rollout is being deleted with its workspace.')
@@ -253,9 +254,6 @@ async function materializeLegacyRollout(
     failedFiles: 0,
     failedHealAuditRecords: 0
   }
-  if (checks.checkNamed) {
-    await checks.checkNamed()
-  }
   await appendCodexSessionHealAuditRecord(
     createCodexSessionBackfillAuditWriter(auditLogPath),
     summary,
@@ -266,30 +264,20 @@ async function materializeLegacyRollout(
 async function installRollout(
   sourcePath: string,
   targetPath: string,
-  { assertCurrent, checkNamed }: RolloutChecks
+  checkNamed?: () => Promise<void>
 ): Promise<void> {
-  if (checkNamed) {
-    await checkNamed()
-  }
   await mkdir(dirname(targetPath), { recursive: true })
   if (checkNamed) {
     await checkNamed()
   }
-  assertCurrent?.()
   try {
     await link(sourcePath, targetPath)
   } catch (linkError) {
-    assertCurrent?.()
     if (isExistsError(linkError)) {
       await assertMatchingExistingTarget(sourcePath, targetPath)
     } else {
       try {
-        const outcome = await copyCodexRolloutWithoutOverwrite(
-          sourcePath,
-          targetPath,
-          assertCurrent,
-          checkNamed
-        )
+        const outcome = await copyCodexRolloutWithoutOverwrite(sourcePath, targetPath, checkNamed)
         if (outcome === 'existing') {
           await assertMatchingExistingTarget(sourcePath, targetPath)
         }
@@ -303,6 +291,34 @@ async function installRollout(
       }
     }
   }
+}
+
+async function assertMatchingExistingTarget(sourcePath: string, targetPath: string): Promise<void> {
+  if (!(await codexRolloutsMatch(sourcePath, targetPath))) {
+    throw new Error('A different rollout already occupies the real-home target path.')
+  }
+}
+
+export async function codexRolloutsMatch(sourcePath: string, targetPath: string): Promise<boolean> {
+  const [source, target] = await Promise.all([
+    lstat(sourcePath, { bigint: true }),
+    lstat(targetPath, { bigint: true })
+  ])
+  if (!target.isFile() || source.size !== target.size) {
+    return false
+  }
+  if (sameFile(source, target)) {
+    return true
+  }
+  return (await fileDigest(sourcePath)) === (await fileDigest(targetPath))
+}
+
+async function fileDigest(filePath: string): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(filePath)) {
+    hash.update(chunk as Buffer)
+  }
+  return hash.digest('hex')
 }
 
 function sameRuntimePath(left: string, right: string): boolean {

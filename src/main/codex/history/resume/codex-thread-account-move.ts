@@ -1,154 +1,272 @@
-import { realpath } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { realpath, rename, stat, unlink } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import {
+  COMPRESSED_ROLLOUT_SUFFIX,
+  isRolloutTwinKeptFromStore,
+  plainWins,
+  rolloutTwinPath
+} from '../rollouts/codex-rollout-compressed-twin'
 import { findCodexStoreRollout } from '../rollouts/codex-store-rollout'
 import { listCodexSessionRolloutFilesIncrementally } from '../rollouts/codex-session-file-listing'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
-import { prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
-import { extendCodexRollout } from './codex-rollout-extension'
+import { codexRolloutsMatch, prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
+
+async function replaceStaleTarget(targetPath: string, install: () => Promise<void>): Promise<void> {
+  const backup = join(
+    dirname(targetPath),
+    `.${basename(targetPath)}.replacing-${randomBytes(4).toString('hex')}`
+  )
+  await rename(targetPath, backup)
+  try {
+    await install()
+  } catch (error) {
+    await rename(backup, targetPath).catch(() => undefined)
+    throw error
+  }
+  await unlink(backup).catch(() => undefined)
+}
+
+async function installReplacingIfPresent(
+  targetPath: string,
+  install: () => Promise<void>
+): Promise<void> {
+  await ((await lstatIfPresent(targetPath)) ? replaceStaleTarget(targetPath, install) : install())
+}
+
+async function installRolloutIntoHome(
+  transcriptPath: string,
+  targetHome: string,
+  checkNamed?: () => Promise<void>
+): Promise<void> {
+  await prepareCodexAccountRestartResume({
+    // <home>/sessions/<yyyy>/<mm>/<dd>/rollout-*.jsonl
+    sourceHome: resolve(transcriptPath, '../../../../..'),
+    transcriptPath,
+    targetHome,
+    checkNamed,
+    systemCodexHomePath: getSystemCodexHomePath()
+  })
+}
 
 type CodexThreadAccountMoveArgs = {
   threadId: string
   fromHome: string
-  toHome: string
-  mode?: 'move' | 'return' | 'fill'
+  lastHome?: string | null
   checkNamed?: () => Promise<void>
-  current?: () => boolean
+  toHome: string
 }
 
-async function threadRollouts(
-  home: string,
-  id: string,
-  assertCurrent: () => void,
-  target: boolean
-) {
-  const files = new Map<string, string | null>()
-  let scanError: unknown
-  const entries = listCodexSessionRolloutFilesIncrementally(
+async function threadRollouts(home: string, threadId: string): Promise<Map<string, string>> {
+  const paths = new Map<string, string>()
+  const rollouts = listCodexSessionRolloutFilesIncrementally(
     join(home, 'sessions'),
-    { batchSize: 256, yieldMs: 0, includeSymlinks: target },
-    (_path, error) => {
+    { batchSize: 256, yieldMs: 0 },
+    (_directoryPath, error) => {
+      // A partial scan would resume the thread without its later segments.
       if (!isDefinitiveAbsence(error)) {
-        if (!target) {
-          throw error
-        }
-        scanError ??= error
+        throw error
       }
     }
   )
-  for await (const path of entries) {
-    assertCurrent()
-    const rollout = parseCodexRolloutThreadId(path)
-    if (rollout?.threadId !== id) {
-      continue
+  for await (const filePath of rollouts) {
+    const rollout = parseCodexRolloutThreadId(filePath)
+    if (rollout?.threadId === threadId) {
+      if (!paths.has(rollout.segmentId) || !filePath.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+        paths.set(rollout.segmentId, filePath)
+      }
     }
-    const duplicate = files.has(rollout.segmentId)
-    files.set(rollout.segmentId, duplicate ? null : path)
   }
-  return { files, scanError }
+  return paths
 }
 
-function warnKept(error: unknown): void {
-  console.warn(
-    '[codex-account-move] Resuming with existing history:',
-    error instanceof Error ? error.message : 'transfer failed'
-  )
-}
-
+/** Codex resumes a thread only from a rollout in its own CODEX_HOME, and the background history
+ *  bridge may not have linked it yet, so a chat moving accounts brings its rollout along first.
+ *  A thread can span several `_<rollout id>` rollouts, each chaining to the last, so all move. */
 export async function moveCodexThreadIntoAccountHome(
   args: CodexThreadAccountMoveArgs
 ): Promise<void> {
-  const { fromHome, toHome, mode, checkNamed: verify } = args
-  const id = args.threadId.toLowerCase()
-  const assertCurrent = () => {
-    if (args.current?.() === false) {
-      throw new Error('Launch superseded')
-    }
+  const { threadId, lastHome, ...homes } = args
+  const first = threadId.toLowerCase()
+  if (
+    lastHome &&
+    lastHome !== homes.fromHome &&
+    lastHome !== homes.toHome &&
+    (await addLastAccountRollouts(first, lastHome, homes))
+  ) {
+    return
   }
-  // Transfer conflicts may keep existing history. A failed account check must always escape.
+  const paths = await threadRollouts(homes.fromHome, first)
+  for (const rolloutId of new Set([first, ...paths.keys()])) {
+    await moveCodexRolloutIntoAccountHome({ ...homes, rolloutId })
+  }
+}
+
+async function newestMtime(rollouts: Map<string, string>): Promise<bigint> {
+  let newest = 0n
+  for (const path of rollouts.values()) {
+    const { mtimeNs } = await stat(path, { bigint: true })
+    newest = mtimeNs > newest ? mtimeNs : newest
+  }
+  return newest
+}
+
+async function addLastAccountRollouts(
+  first: string,
+  lastHome: string,
+  { fromHome, toHome, checkNamed }: Omit<CodexThreadAccountMoveArgs, 'threadId'>
+): Promise<boolean> {
+  let installedFirst = false
+  // A refused account must never trigger a retry from the original home.
   let refused = false
-  const checkNamed =
-    verify &&
+  const verify =
+    checkNamed &&
     (async () => {
-      try {
-        await verify()
-        assertCurrent()
-      } catch (error) {
-        refused = true
-        throw error
-      }
+      refused = true
+      await checkNamed()
+      refused = false
     })
   try {
-    assertCurrent()
-    if (normalizeRuntimePathForComparison(fromHome) === normalizeRuntimePathForComparison(toHome)) {
-      return
+    const [source, target, original] = await Promise.all([
+      threadRollouts(lastHome, first),
+      threadRollouts(toHome, first),
+      threadRollouts(fromHome, first)
+    ])
+    const base = source.get(first)
+    // The last account may never have run a turn since the original account did.
+    if (!base || (await newestMtime(original)) > (await newestMtime(source))) {
+      return false
     }
-    const { files: targets, scanError } = await threadRollouts(toHome, id, assertCurrent, true)
-    assertCurrent()
-    const { files: sources } = await threadRollouts(fromHome, id, assertCurrent, false)
-    for (const [segment, target] of targets) {
-      assertCurrent()
-      // An incomplete scan cannot rule out another copy of this segment.
-      if (scanError || mode === 'fill') {
-        continue
+    if (target.size) {
+      // Codex rejects a rewind chained to a different first file.
+      const existing = target.get(first)
+      if (!existing || !(await codexRolloutsMatch(base, existing))) {
+        return false
       }
-      try {
-        const source = sources.get(segment)
-        if (!source || !target) {
-          throw new Error('Missing or ambiguous history')
+      if ([...source.keys()].some((id) => !target.has(id))) {
+        for (const [id, path] of target) {
+          const other = source.get(id)
+          if (id !== first && other && !(await codexRolloutsMatch(other, path))) {
+            return false
+          }
         }
-        await extendCodexRollout(source, target, toHome, id, assertCurrent, checkNamed)
-      } catch (error) {
-        assertCurrent()
-        // On return, a newer segment could displace the first account's independent branch.
-        if (refused || mode === 'return') {
-          throw error
-        }
-        warnKept(error)
+      }
+    } else {
+      await installRolloutIntoHome(await realpath(base), toHome, verify)
+      installedFirst = true
+    }
+    for (const [id, path] of source) {
+      if (id !== first && !target.has(id)) {
+        await installRolloutIntoHome(await realpath(path), toHome, verify)
       }
     }
-    for (const segment of new Set([id, ...sources.keys()])) {
-      assertCurrent()
-      if (targets.has(segment)) {
-        continue
-      }
-      const source = await findCodexStoreRollout(join(fromHome, 'sessions'), segment, {
-        assertCurrent,
-        strictErrors: true
-      })
-      assertCurrent()
-      const found = source ?? (await resolveSessionFilePath('codex', segment, { assertCurrent }))
-      if (!found) {
-        continue
-      }
-      if (scanError) {
-        throw scanError
-      }
-      assertCurrent()
-      const transcriptPath = await realpath(found)
-      assertCurrent()
-      await prepareCodexAccountRestartResume({
-        sourceHome: resolve(transcriptPath, '../../../../..'),
-        transcriptPath,
-        targetHome: toHome,
-        systemCodexHomePath: getSystemCodexHomePath(),
-        assertCurrent,
-        checkNamed
-      })
-    }
+    return true
   } catch (error) {
     if (refused) {
       throw error
     }
-    if (args.current?.() === false) {
+    console.warn(
+      '[codex-session-bridge] Could not read chat files from the last Codex account:',
+      error
+    )
+    // Never mix in the original account's branch after installing a new first file.
+    return installedFirst
+  }
+}
+
+async function moveCodexRolloutIntoAccountHome(
+  args: Omit<CodexThreadAccountMoveArgs, 'threadId'> & { rolloutId: string }
+): Promise<void> {
+  const inTarget = await resolveSessionFilePath('codex', args.rolloutId, {
+    codexSessionsDirs: [join(args.toHome, 'sessions')],
+    strictErrors: true,
+    includeCompressedCodex: true
+  })
+  const inSource = await findCodexStoreRollout(join(args.fromHome, 'sessions'), args.rolloutId)
+  const targetCompressed = inTarget?.endsWith(COMPRESSED_ROLLOUT_SUFFIX) ?? false
+
+  if (inTarget && !targetCompressed) {
+    // Plain rollout in target: only replace when source holds a strictly newer non-empty `.zst`.
+    if (!inSource?.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
       return
     }
-    if (mode !== 'return') {
-      throw error
+    const transcriptPath = await realpath(inSource)
+    const [targetStats, sourceStats] = await Promise.all([
+      stat(inTarget, { bigint: true }),
+      stat(transcriptPath, { bigint: true })
+    ])
+    if (sourceStats.size === 0n || sourceStats.mtimeNs <= targetStats.mtimeNs) {
+      return
     }
-    warnKept(error)
+    const install = () => installRolloutIntoHome(transcriptPath, args.toHome, args.checkNamed)
+    if (args.checkNamed) {
+      await args.checkNamed()
+    }
+    // The plain moves aside first: Codex reads it before a `.zst`, so one left behind would win.
+    await replaceStaleTarget(inTarget, () =>
+      installReplacingIfPresent(rolloutTwinPath(inTarget), install)
+    )
+    return
+  }
+
+  let found: string | null = inSource
+  let replaceTargetCompressed = false
+  if (inTarget && targetCompressed && inSource?.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+    const plainFallback = await resolveSessionFilePath('codex', args.rolloutId)
+    const [targetStats, sourceStats, plainStats] = await Promise.all([
+      stat(inTarget, { bigint: true }),
+      stat(inSource, { bigint: true }),
+      plainFallback ? stat(plainFallback, { bigint: true }).catch(() => null) : null
+    ])
+    if (
+      plainFallback &&
+      plainStats &&
+      plainStats.mtimeNs >= sourceStats.mtimeNs &&
+      plainWins(plainStats, targetStats)
+    ) {
+      found = plainFallback
+    } else if (
+      sourceStats.size > 0n &&
+      (targetStats.size === 0n || sourceStats.mtimeNs > targetStats.mtimeNs)
+    ) {
+      replaceTargetCompressed = true
+    } else {
+      return
+    }
+  } else {
+    found = inSource ?? (await resolveSessionFilePath('codex', args.rolloutId))
+  }
+  if (!found) {
+    // Never saved; Codex's own resume refusal decides what happens next.
+    return
+  }
+  // A bridged symlink names its source; the file itself is what gets linked or copied.
+  const transcriptPath = await realpath(found)
+  // Codex reads a plain rollout first, so one joins a compressed target only with newer turns.
+  if (
+    inTarget &&
+    !replaceTargetCompressed &&
+    (await isRolloutTwinKeptFromStore(transcriptPath, rolloutTwinPath(inTarget)))
+  ) {
+    return
+  }
+  const install = () => installRolloutIntoHome(transcriptPath, args.toHome, args.checkNamed)
+  if (inTarget && args.checkNamed) {
+    await args.checkNamed()
+  }
+  if (inTarget && replaceTargetCompressed) {
+    // An older plain twin moves aside first, or Codex would read it before the newer `.zst`.
+    await installReplacingIfPresent(rolloutTwinPath(inTarget), () =>
+      replaceStaleTarget(inTarget, install)
+    )
+  } else if (inTarget) {
+    // A plain twin the target's `.zst` already outdated would refuse the newer plain its name.
+    await installReplacingIfPresent(rolloutTwinPath(inTarget), install)
+  } else {
+    await install()
   }
 }
