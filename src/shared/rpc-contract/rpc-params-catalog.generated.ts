@@ -953,8 +953,12 @@ import {
   QuiboDecideApprovalParams,
   QuiboGetOrgSnapshotParams,
   QuiboGetRepeatedFailuresParams,
+  QuiboGetTicketChangesParams,
+  QuiboGetTicketDiagramsParams,
   QuiboGetUsageParams,
-  QuiboLaunchTicketParams
+  QuiboLaunchTicketParams,
+  QuiboMakeTicketDiagramsParams,
+  QuiboPostTicketDiagramsParams
 } from './quibo/control-room-params'
 import { ReferenceFind, ReferenceList } from './references/reference-params'
 import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
@@ -2447,10 +2451,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'quibo.getMachineHealth': null,
   'quibo.getOrgSnapshot': QuiboGetOrgSnapshotParams,
   'quibo.getRepeatedFailures': QuiboGetRepeatedFailuresParams,
+  'quibo.getTicketChanges': QuiboGetTicketChangesParams,
+  'quibo.getTicketDiagrams': QuiboGetTicketDiagramsParams,
   'quibo.getUsage': QuiboGetUsageParams,
   'quibo.launchTicket': QuiboLaunchTicketParams,
   'quibo.listCloudSessions': null,
   'quibo.listOrgs': null,
+  'quibo.makeTicketDiagrams': QuiboMakeTicketDiagramsParams,
+  'quibo.postTicketDiagrams': QuiboPostTicketDiagramsParams,
   'reference.find': ReferenceFind,
   'reference.list': ReferenceList,
   'repo.add': RepoPath,

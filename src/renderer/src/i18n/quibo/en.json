@@ -4828,6 +4828,48 @@
         "adviceOlderFailures": "Quibo on that computer cannot report repeated failures yet. Update it to see them.",
         "failuresUnread": "Could not read repeated failures from {{computer}}"
       }
+    },
+    "ticket": {
+      "back": "Back to the ticket list",
+      "tabChanges": "Changes",
+      "changes": {
+        "noGit": "This ticket’s folder is not a Git repository.",
+        "noBranch": "This ticket has no open workspace and no pull request on GitHub.",
+        "noBase": "Quibo found no base branch to compare with.",
+        "nothing": "There is nothing to compare",
+        "noFiles": "The branch has no committed changes yet.",
+        "needsUpdate": "This computer needs a newer version",
+        "needsUpdateHint": "Quibo on that computer cannot compare a ticket’s changes yet. Update it to see them.",
+        "unavailable": "Could not read the changes",
+        "flow": "Changed flow",
+        "writtenBy": "Written by {{agent}} from commit {{commit}}",
+        "writtenFrom": "Written by an agent from commit {{commit}}",
+        "beforeAfter": "Before and after",
+        "partial": "The diff was too large to read whole, so these two diagrams may miss parts.",
+        "posting": "Posting to {{place}}…",
+        "post": "Post to {{place}}",
+        "postHint": "Posts the three diagrams as one comment. Posting again updates that comment.",
+        "postUpdated": "Comment updated.",
+        "postAdded": "Comment posted.",
+        "openComment": "Open comment",
+        "postFailed": "Could not post to {{place}}",
+        "loading": "Reading the changes…",
+        "fromWorkspace": "Workspace branch at commit {{commit}}, compared with {{base}}",
+        "fromPullRequest": "Pull request at commit {{commit}}, compared with {{base}}",
+        "making": "Making diagrams…",
+        "makeAgain": "Make again",
+        "make": "Make diagrams",
+        "files": "Files by area",
+        "filesHint": "From the diff",
+        "runningTitle": "An agent is reading the diff",
+        "runningHint": "It draws the changed flow and the before and after. This can take a minute or two, and you can leave this page.",
+        "failed": "The agent could not make the diagrams",
+        "outdated": "The diagrams below are outdated",
+        "outdatedHint": "They describe commit {{old}}. The branch is now at {{current}}.",
+        "notMade": "Changed flow, and before and after",
+        "notMadeHint": "An agent draws these two from the diff. It starts only when you press Make diagrams.",
+        "noPullRequest": "This ticket has no pull request on GitHub, so there is nowhere to post the diagrams."
+      }
     }
   }
 }

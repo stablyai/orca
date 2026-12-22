@@ -42,3 +42,24 @@ export type QuiboGetOrgSnapshotArgs = z.infer<typeof QuiboGetOrgSnapshotParams>
 export type QuiboDecideApprovalArgs = z.infer<typeof QuiboDecideApprovalParams>
 export type QuiboLaunchTicketArgs = z.infer<typeof QuiboLaunchTicketParams>
 export type QuiboGetUsageArgs = z.infer<typeof QuiboGetUsageParams>
+
+const ticketRef = () => ({ orgName: z.string().min(1), ticketId: z.string().min(1) })
+const changeSource = () => ({
+  /** The ticket's open workspace on this computer. */
+  workspaceId: z.string().min(1).nullable(),
+  prUrl: z.string().max(500).nullable()
+})
+
+export const QuiboGetTicketChangesParams = lazyZodSchema(() => z.object(changeSource()))
+export const QuiboGetTicketDiagramsParams = lazyZodSchema(() => z.object(ticketRef()))
+export const QuiboMakeTicketDiagramsParams = lazyZodSchema(() =>
+  z.object({ ...ticketRef(), ...changeSource(), title: z.string().max(1000) })
+)
+export const QuiboPostTicketDiagramsParams = lazyZodSchema(() =>
+  z.object({ ...ticketRef(), prUrl: z.string().min(1).max(500) })
+)
+
+export type QuiboGetTicketChangesArgs = z.infer<typeof QuiboGetTicketChangesParams>
+export type QuiboGetTicketDiagramsArgs = z.infer<typeof QuiboGetTicketDiagramsParams>
+export type QuiboMakeTicketDiagramsArgs = z.infer<typeof QuiboMakeTicketDiagramsParams>
+export type QuiboPostTicketDiagramsArgs = z.infer<typeof QuiboPostTicketDiagramsParams>

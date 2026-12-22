@@ -11,6 +11,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { pipelineComputers, type QuiboPipelineComputer } from './quibo-pipeline-computers'
 import {
+  COLUMNS,
   filterPipeline,
   NO_PIPELINE_FILTER,
   PIPELINE_STATUSES,
@@ -22,7 +23,12 @@ import {
   workspacesByTicketSlug,
   type QuiboPipelineRow
 } from './quibo-pipeline-rows'
-import { QuiboPipelineRowView, type QuiboPipelineRowActions } from './QuiboPipelineRow'
+import {
+  pipelinePhaseLabel,
+  QuiboPipelineRowView,
+  type QuiboPipelineRowActions
+} from './QuiboPipelineRow'
+import { QuiboTicketDetail } from './QuiboTicketDetail'
 import { formatComputerName } from './QuiboTopBar'
 import type { QuiboCloudSessionsByComputer } from './use-quibo-cloud-sessions'
 import { useQuiboPipelineReviews } from './use-quibo-pipeline-reviews'
@@ -137,6 +143,7 @@ function PipelineTable({
 }: QuiboPipelineRowActions & {
   rows: readonly QuiboPipelineRow[]
   showComputer: boolean
+  onOpenTicket: (row: QuiboPipelineRow) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const head = 'px-3 py-2 text-left font-medium'
@@ -187,11 +194,31 @@ export function QuiboPipelineTab({
   const t = useTranslate()
   const [filter, setFilter] = useState({ ...NO_PIPELINE_FILTER, search: initialSearch })
   const [limit, setLimit] = useState(PAGE_SIZE)
+  const [openKey, setOpenKey] = useState<string | null>(null)
   const { computers, rows, unknown } = usePipelineRows(data)
+  const openRow = rows.find(({ key }) => key === openKey)
+  const openTicket = data.state.workItems.tickets.find(({ key }) => key === openKey)
   const shown = filterPipeline(rows, filter)
   const offline = computers.filter((entry) => entry.state === 'offline')
   const loading = computers.some((entry) => entry.state === 'loading')
   const hiddenCount = Math.max(0, shown.length - limit)
+
+  if (openRow && openTicket) {
+    return (
+      <QuiboTicketDetail
+        key={openRow.key}
+        ticket={openTicket}
+        status={
+          openRow.cancelled
+            ? t('quibo.shell.factory.cancelled', 'Cancelled')
+            : pipelinePhaseLabel(COLUMNS[openRow.phase].id, t)
+        }
+        prUrl={openRow.prUrl}
+        onOpenUrl={onOpenUrl}
+        onBack={() => setOpenKey(null)}
+      />
+    )
+  }
 
   return (
     <div
@@ -275,6 +302,7 @@ export function QuiboPipelineTab({
           onOpenUrl={onOpenUrl}
           onOpenWorkspace={onOpenWorkspace}
           onOpenCloudSession={onOpenCloudSession}
+          onOpenTicket={(row) => setOpenKey(row.key)}
         />
       ) : rows.length > 0 ? (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">

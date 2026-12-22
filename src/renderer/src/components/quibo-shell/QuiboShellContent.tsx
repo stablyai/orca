@@ -107,6 +107,7 @@ export function QuiboShellContent({
       target={state.target}
       activeOrg={state.activeOrg}
       snapshot={state.snapshot}
+      workItems={state.workItems}
       busyActionId={busyTaskId(state.workItems, state.busyActionId)}
       actionNotice={state.actionNotice}
       onLaunchTicket={(id) => launchTaskById(state.workItems, id, state.launchTicket)}

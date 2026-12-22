@@ -82,6 +82,18 @@ session (PR only). Review needs an open workspace. A dash means there is no data
 these facts shows more of them. The row links to what is known: source card,
 branch, PR, CI run, and the terminal or cloud session.
 
+Click a ticket's title to open it. **Changes** shows what its branch or PR does, in three diagrams:
+
+- **Files by area** comes from the diff, without an agent. An open workspace is compared first, else the PR.
+- **Changed flow** and **Before and after** are written by the agent chosen for pull request text in
+  Settings. It starts only when you press **Make diagrams**. Check them against the code.
+- The page names the commit the diagrams describe, and says when the branch has moved since.
+- **Post to _owner/repo #number_** puts the diagrams in one PR comment, and updates it next time. Only
+  PRs on github.com.
+- A workspace on an SSH host is compared through its PR only.
+
+In **Tasks**, the **Changes** button of a ticket opens the same page.
+
 **Costs** shows the tokens and cost of agent sessions, for this week, the last 4 weeks or all time, by
 ticket, agent, model or week. Click a ticket to find it in **Pipeline**.
 

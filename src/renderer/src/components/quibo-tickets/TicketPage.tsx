@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { Badge } from '@/components/ui/badge'
+import { PageBackButton } from '@/components/ui/page-back-button'
+import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { useTranslate } from '@/i18n/use-translate'
 import type {
   InsightsSpan,
   InsightsTrace
@@ -13,14 +16,16 @@ export type TicketPageData = {
   title: string
   status: string
   description: string
-  sessionIds: string[]
-  timeline: TicketTimelineEntry[]
+  /** A tab whose data is not known is left out. */
+  sessionIds?: string[]
+  timeline?: TicketTimelineEntry[]
 }
 
-export type TicketTab = 'overview' | 'timeline' | 'trace'
+export type TicketTab = 'overview' | 'changes' | 'timeline' | 'trace'
 
-const TABS: { id: TicketTab; label: string }[] = [
+const TABS: { id: TicketTab; label?: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'changes' },
   { id: 'timeline', label: 'Timeline' },
   { id: 'trace', label: 'Trace' }
 ]
@@ -31,15 +36,19 @@ const stamp = (ms: number): string => new Date(ms).toISOString().replace('T', ' 
 function Overview({ ticket }: { ticket: TicketPageData }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-3 p-4">
-      <p className="text-sm">{ticket.description}</p>
-      <div className="flex gap-2 text-xs text-muted-foreground">
-        <span>Sessions</span>
-        {ticket.sessionIds.map((id) => (
-          <span key={id} className="font-mono">
-            {id}
-          </span>
-        ))}
+      <div className="text-sm">
+        <CommentMarkdown content={ticket.description} variant="document" />
       </div>
+      {ticket.sessionIds ? (
+        <div className="flex gap-2 text-xs text-muted-foreground">
+          <span>Sessions</span>
+          {ticket.sessionIds.map((id) => (
+            <span key={id} className="font-mono">
+              {id}
+            </span>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -108,26 +117,48 @@ function TraceView({ traces }: { traces: InsightsTrace[] }): React.JSX.Element {
 export function TicketPage({
   ticket,
   traces,
-  initialTab = 'overview'
+  changes,
+  initialTab = 'overview',
+  onBack
 }: {
   ticket: TicketPageData
-  traces: InsightsTrace[]
+  traces?: InsightsTrace[]
+  changes?: React.ReactNode
   initialTab?: TicketTab
+  onBack?: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [tab, setTab] = useState<TicketTab>(initialTab)
   const ticketTraces = useMemo(
-    () => traces.filter((t) => t.sessionId !== null && ticket.sessionIds.includes(t.sessionId)),
+    () =>
+      (traces ?? []).filter(
+        (trace) => trace.sessionId !== null && ticket.sessionIds?.includes(trace.sessionId)
+      ),
     [traces, ticket.sessionIds]
   )
+  const known: Record<TicketTab, boolean> = {
+    overview: true,
+    changes: changes !== undefined,
+    timeline: ticket.timeline !== undefined,
+    trace: traces !== undefined
+  }
   return (
-    <div className="flex flex-col bg-background text-foreground">
-      <header className="flex items-center gap-2 px-4 pt-3">
-        <span className="font-mono text-xs text-muted-foreground">{ticket.id}</span>
-        <h2 className="text-base font-semibold">{ticket.title}</h2>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
+      <header className="flex min-w-0 items-center gap-2 px-4 pt-3">
+        {onBack ? (
+          <PageBackButton
+            label={t('quibo.ticket.back', 'Back to the ticket list')}
+            onBack={onBack}
+          />
+        ) : null}
+        <span className="shrink-0 font-mono text-xs text-muted-foreground">{ticket.id}</span>
+        <h2 className="truncate text-base font-semibold" title={ticket.title}>
+          {ticket.title}
+        </h2>
         <Badge variant="secondary">{ticket.status}</Badge>
       </header>
-      <div role="tablist" className="flex gap-1 border-b border-border/50 px-3 pt-2">
-        {TABS.map(({ id, label }) => (
+      <div role="tablist" className="flex shrink-0 gap-1 border-b border-border/50 px-3 pt-2">
+        {TABS.filter(({ id }) => known[id]).map(({ id, label }) => (
           <button
             key={id}
             role="tab"
@@ -140,13 +171,16 @@ export function TicketPage({
                 : 'text-muted-foreground hover:text-foreground'
             )}
           >
-            {label}
+            {label ?? t('quibo.ticket.tabChanges', 'Changes')}
           </button>
         ))}
       </div>
-      {tab === 'overview' ? <Overview ticket={ticket} /> : null}
-      {tab === 'timeline' ? <Timeline entries={ticket.timeline} /> : null}
-      {tab === 'trace' ? <TraceView traces={ticketTraces} /> : null}
+      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+        {tab === 'overview' ? <Overview ticket={ticket} /> : null}
+        {tab === 'changes' ? changes : null}
+        {tab === 'timeline' ? <Timeline entries={ticket.timeline ?? []} /> : null}
+        {tab === 'trace' ? <TraceView traces={ticketTraces} /> : null}
+      </div>
     </div>
   )
 }
