@@ -3,7 +3,7 @@ import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifec
 import { keptClaudeAgentAccountRecipe } from '../../relay/claude-kept-agent-account'
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
 import { claudeStructuredLaunchPart } from './claude-structured-launch-resolution'
-import { publishKeptClaudeAccount } from '../lifecycle/claude-structured-acquisition-message'
+import { publishKeptClaudeAccount } from '../lifecycle/claude-structured-acquisition-frames'
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -24,7 +24,12 @@ vi.mock('./claude-launch-account', () => ({
   followsDesktopClaudeSelection: async () => false,
   pinnedLaunchEnvToDelete: () => [],
   prepareClaudeLaunchAccount: vi.fn(async () => PINNED),
-  withClaudeLaunchAccountPin: async (_router: unknown, env: Record<string, string>) => env
+  claudeAccountProbe: async () => ({
+    command: '/fixture/claude',
+    prefixArgs: [],
+    cwd: '/',
+    env: {}
+  })
 }))
 vi.mock('../../../claude-accounts/profiles/routing/claude-profile-installed-router', () => ({
   getClaudeProfileRouter: () => ({})
@@ -35,13 +40,12 @@ vi.mock('../../../claude-accounts/profiles/routing/claude-account-pins', () => (
 vi.mock(
   '../../../../shared/agent-session/conversation-context/agent-session-provider-context',
   () => ({
-    activeProviderContext: vi.fn(() => ({ head: null, pendingClear: false }))
+    activeProviderContext: vi.fn(() => ({ head: null, pendingClear: false, handleChain: [] }))
   })
 )
 vi.mock('./claude-structured-child-env', () => ({
   resolveClaudeChildEnvSources: async () => ({ command: '/fixture/claude', prefixArgs: [] }),
-  claudeChildEnvAsync: async () => ({}),
-  claudeProbeEnvAsync: async () => ({})
+  claudeChildEnvAsync: async () => ({})
 }))
 vi.mock('./claude-structured-launch-flags', () => ({
   resolveClaudeLaunchFlags: async () => ({
@@ -59,7 +63,7 @@ vi.mock('./claude-structured-launch-home', () => ({
   claudeLaunchResumesTranscript: vi.fn(async () => false)
 }))
 vi.mock('../../../mcp-servers/session-host-mcp-delivery', () => ({
-  deliverHostMcpServers: async () => ({ hostNames: [] }),
+  deliverHostMcpServers: async () => ({ hostNames: [], servers: [] }),
   noteSessionIgnoresHostMcp: () => {}
 }))
 vi.mock('../../../mcp-servers/session-mcp-tools', () => ({
@@ -133,7 +137,11 @@ it('prepares the pinned account when no agent was kept', async () => {
 /** The chat continues a transcript only the kept agent's home can read (an unlinked `projects`). */
 function historyOnlyInKeptHome(): AgentSessionPreSpawnError {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch part reads only these two fields of the provider context.
-  vi.mocked(activeProviderContext).mockReturnValue({ head: null, pendingClear: true } as never)
+  vi.mocked(activeProviderContext).mockReturnValue({
+    head: null,
+    pendingClear: true,
+    handleChain: []
+  } as never)
   const refusal = new AgentSessionPreSpawnError(new Error('elsewhere'), {
     reason: 'historyInOtherAccount'
   })
@@ -190,7 +198,11 @@ it('keeps the pin refusal when the kept home cannot read history found in anothe
   })
   vi.mocked(prepareClaudeLaunchAccount).mockRejectedValueOnce(refusal)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch part reads only these two fields of the provider context.
-  vi.mocked(activeProviderContext).mockReturnValue({ head: null, pendingClear: true } as never)
+  vi.mocked(activeProviderContext).mockReturnValue({
+    head: null,
+    pendingClear: true,
+    handleChain: []
+  } as never)
   vi.mocked(claudeLaunchResumesTranscript).mockRejectedValue(
     new AgentSessionPreSpawnError(new Error('elsewhere'), { reason: 'historyInOtherAccount' })
   )

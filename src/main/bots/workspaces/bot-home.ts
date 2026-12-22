@@ -142,11 +142,16 @@ export type BotSpecialty = {
 
 export async function readBotRoster(
   bots: readonly Bot[],
-  filesystem: BotHomeFilesystem,
-  root: string,
-  specialties: Map<string, BotSpecialty>,
-  accounts?: BotClaudeAccountSettings
+  host: {
+    filesystem: BotHomeFilesystem
+    botsRoot: () => string
+    getStore: () => { getSettings(): BotClaudeAccountSettings } | null
+  },
+  specialties: Map<string, BotSpecialty>
 ): Promise<BotRosterEntry[]> {
+  const { filesystem } = host
+  const root = host.botsRoot()
+  const accounts = host.getStore()?.getSettings()
   async function rosterSpecialty(bot: Bot): Promise<string | null> {
     const path = join(botHomeFolder(bot, root), 'SOUL.md')
     let slot = specialties.get(bot.id)
