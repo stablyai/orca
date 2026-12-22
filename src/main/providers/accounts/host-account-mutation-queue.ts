@@ -6,6 +6,7 @@ import {
   dismissAutomaticAccountSwitchCuts,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
+import { startSpan } from '../../observability/tracer'
 
 type FloorSettings = Pick<
   AutomaticAccountSwitchSettings,
@@ -79,6 +80,7 @@ export class HostAccountMutationQueue {
         const settings = this.store.getSettings()
         const picked = hostSelectionId(this.provider, settings)
         if (picked !== before) {
+          this.trace(before, picked, 'person')
           this.store.updateSettings({
             ...dismissAutomaticAccountSwitchCuts(settings, [this.provider]),
             ...this.pickedAccountMarkCleared(settings, picked)
@@ -123,10 +125,23 @@ export class HostAccountMutationQueue {
     if (!this.idle()) {
       return Promise.resolve(undefined)
     }
-    const selected = runKeyedSerializedOperation(this.queue, KEY, () =>
-      select(() => this.queue.get(KEY) === tail)
-    )
+    const selected = runKeyedSerializedOperation(this.queue, KEY, async () => {
+      const before = hostSelectionId(this.provider, this.store.getSettings())
+      try {
+        return await select(() => this.queue.get(KEY) === tail)
+      } finally {
+        const after = hostSelectionId(this.provider, this.store.getSettings())
+        if (after !== before) {
+          this.trace(before, after, 'automatic')
+        }
+      }
+    })
     const tail = this.queue.get(KEY)
     return selected
+  }
+
+  /** Persists each host account change so a later unexpected switch can be traced to its cause. */
+  private trace(from: string | null, to: string | null, cause: 'person' | 'automatic'): void {
+    startSpan('accounts.select', { attributes: { provider: this.provider, from, to, cause } }).end()
   }
 }
