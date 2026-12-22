@@ -43,7 +43,10 @@ function entryOf(hostId: ExecutionHostId): BotHostAccountEntry {
     // Keep cached statuses current even while no account card is mounted.
     onBotsChanged(
       (changedHostId) => {
-        if (hosts.has(changedHostId)) {
+        const entry = hosts.get(changedHostId)
+        if (entry?.reading) {
+          entry.changedWhileReading = true
+        } else if (entry) {
           void refreshBotHostOrcaAccount(changedHostId)
         }
       },
@@ -102,6 +105,10 @@ export function refreshBotHostOrcaAccount(
       }
       entry.reading = null
       notify()
+      if (entry.changedWhileReading) {
+        entry.changedWhileReading = false
+        void refreshBotHostOrcaAccount(hostId)
+      }
     })
   entry.reading = reading
   // A view that must not act on the last read waits for this one.
@@ -116,6 +123,7 @@ onBotHostCameBack((hostId) => {
     return
   }
   entry.reading = null
+  entry.changedWhileReading = false
   entry.settled = false
   notify()
 })
@@ -266,7 +274,11 @@ async function follow(
     if (flow.phase === 'signedIn') {
       entry.flowId = null
       setSignIn(hostId, IDLE)
-      await Promise.all([refreshBotHostOrcaAccount(hostId), refreshBotHost(hostId)])
+      // A read sent before the sign-in finished would still answer signed out.
+      await Promise.all([
+        refreshBotHostOrcaAccount(hostId, { fresh: true }),
+        refreshBotHost(hostId)
+      ])
       return
     }
     if (flow.phase === 'failed' || flow.phase === 'cancelled') {

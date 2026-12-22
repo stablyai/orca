@@ -16,6 +16,8 @@ export type BotHostAccountEntry = {
   // A read has finished, so a null status means unknown rather than not read yet.
   settled: boolean
   reading: Promise<boolean> | null
+  // The host changed after the read under way was sent, so its answer may already be old.
+  changedWhileReading: boolean
   signIn: BotHostSignInView
   // The flow this window started; a newer start or a cancel replaces it.
   flowId: string | null
@@ -41,6 +43,7 @@ export function hostEntryOf(hostId: ExecutionHostId): BotHostAccountEntry {
       status: null,
       settled: false,
       reading: null,
+      changedWhileReading: false,
       signIn: IDLE,
       flowId: null,
       startAttempt: 0

@@ -138,6 +138,28 @@ describe('useBotHostOrcaAccount', () => {
     later.unmount()
   })
 
+  it('reads again when the host changes while a read is under way', async () => {
+    const hostId = toRuntimeExecutionHostId('env-changed-while-reading')
+    let releaseOld!: (status: OrcaAccountServerStatus) => void
+    mocks.callRuntimeRpc
+      .mockReturnValueOnce(
+        new Promise<OrcaAccountServerStatus>((resolve) => {
+          releaseOld = resolve
+        })
+      )
+      .mockResolvedValueOnce(SIGNED_IN)
+
+    const card = renderHook(() => useBotHostOrcaAccount(hostId))
+    emitBotsChangedWindowEvent(hostId)
+    emitBotsChangedWindowEvent(hostId)
+    expect(statusCalls()).toHaveLength(1)
+
+    await act(async () => releaseOld(account('signed-out')))
+    await waitFor(() => expect(card.result.current?.state).toBe('signed-in'))
+    expect(statusCalls()).toHaveLength(2)
+    card.unmount()
+  })
+
   it('retries a failed account read on a later mount without clearing settled', async () => {
     const hostId = toRuntimeExecutionHostId('env-shared-read-after-failure')
     mocks.callRuntimeRpc
