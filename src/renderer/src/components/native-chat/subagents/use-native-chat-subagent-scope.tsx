@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useContext, useEffect, useMemo } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { latestAgentSessionContextClearSequence } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentSessionLatestTurn } from '../../../../../shared/agent-session/agent-session-wire'
@@ -38,6 +38,7 @@ import {
 } from './NativeChatSubagentSheetHeader'
 import { NativeChatSubagentViewBar } from './NativeChatSubagentViewBar'
 import { NativeChatSubagentPrompt } from './NativeChatSubagentPrompt'
+import { NativeChatRecoveredSubagentAssignment } from './NativeChatSubagentAssignmentProvider'
 import { nativeChatSubagentHandoff } from './native-chat-subagent-handoff'
 import {
   projectionBesideStreamedText,
@@ -133,6 +134,7 @@ export function useNativeChatSubagentView({
   isWorking
 }: SubagentViewInput) {
   const agentId = view?.agentId ?? null
+  const recovered = useContext(NativeChatRecoveredSubagentAssignment)
   // Entries, heads and child rows in order read no reply text, so they hold while a reply or a
   // child streams; drawn rows still come from the current lists.
   const savedConversation = projectionBesideStreamedText(conversation)
@@ -250,6 +252,7 @@ export function useNativeChatSubagentView({
   )
   const open = view?.open
   const sheetWaiting = view?.sheet?.waiting
+  const prompt = handoff?.prompt ?? (recovered?.agentId === agentId ? recovered.prompt : null)
   return {
     agentId,
     open,
@@ -268,9 +271,7 @@ export function useNativeChatSubagentView({
               onShow={() => view.sheet?.showWaiting(sheetWaiting)}
             />
           ) : null}
-          {handoff?.prompt ? (
-            <NativeChatSubagentPrompt agentId={agentId} prompt={handoff.prompt} />
-          ) : null}
+          {prompt ? <NativeChatSubagentPrompt agentId={agentId} prompt={prompt} /> : null}
         </>
       ),
     /** Drawn above a subagent's own transcript in its sheet. */

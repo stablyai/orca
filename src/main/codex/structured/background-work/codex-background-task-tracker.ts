@@ -21,6 +21,7 @@ import type { CodexAbandonedCommand } from '../prompts/codex-prompt-registry'
 import type { CodexStructuredSessionAdapterDeps } from '../session-lifecycle/codex-structured-session-state'
 import { boundSubagentLabel } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
 import { codexChildCommandDescription } from '../../../../shared/agent-hook-listener/providers/codex/codex-child-command-description'
+import type { CodexSubagentAssignmentRecovery } from './codex-subagent-assignment-recovery'
 
 export type CodexChildWorkSink = {
   deliver: (evidence: AgentChildWorkEvidence[]) => void
@@ -53,7 +54,8 @@ export class CodexBackgroundTaskTracker {
   constructor(
     readonly primaryThreadId: string,
     private readonly executions = new CodexSubagentExecutions(),
-    private readonly childWorkSink?: CodexChildWorkSink
+    private readonly childWorkSink?: CodexChildWorkSink,
+    private readonly assignments?: Pick<CodexSubagentAssignmentRecovery, 'observe' | 'clear'>
   ) {
     this.commands = new CodexBackgroundCommandTracker(primaryThreadId)
     this.childWork = new CodexChildWorkEvidence(
@@ -168,6 +170,7 @@ export class CodexBackgroundTaskTracker {
           : [])
     ]
     observeCodexExecutionFrame(this.executions, frame, this.primaryThreadId)
+    this.assignments?.observe(event)
     this.childWork.observe(event, frame, commands)
     // The journal may have dirtied this shared registry before admitting the frame.
     return this.updateProjection(this.executions.takeChangedThreads(), commands)
@@ -212,6 +215,7 @@ export class CodexBackgroundTaskTracker {
   }
 
   clear(processExit?: StructuredAgentSessionEndedEvent['processExit']): boolean {
+    this.assignments?.clear()
     this.childWork.clear(this.commands.clear(), processExit)
     this.executions.clear()
     this.projectedTasks.clear()

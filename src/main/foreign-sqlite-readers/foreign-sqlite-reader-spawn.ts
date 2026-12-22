@@ -113,3 +113,7 @@ export function readOpenCodeBinderSessions(
 ): Promise<BinderSessionRow[]> {
   return sharedClient.readOpenCodeBinderSessions(dbPath, cursor)
 }
+
+export function readCodexRolloutPath(codexHome: string, threadId: string): Promise<string | null> {
+  return sharedClient.readCodexRolloutPath(codexHome, threadId)
+}

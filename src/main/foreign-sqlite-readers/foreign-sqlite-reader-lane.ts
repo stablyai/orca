@@ -9,6 +9,7 @@ import {
 } from './foreign-sqlite-reader-protocol'
 
 export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
+  codexRolloutPath: 2_000,
   // Allow margin beyond observed 4–6s WAL-index rebuilds.
   cursorProfile: 10_000,
   openCodeBinderSessions: 60_000,

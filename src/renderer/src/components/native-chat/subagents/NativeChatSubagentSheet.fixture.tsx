@@ -1,4 +1,8 @@
+import { NativeChatRecoveredSubagentAssignment } from './NativeChatSubagentAssignmentProvider'
+import { NativeChatMessageList } from '../NativeChatMessageList'
+import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { Button } from '@/components/ui/button'
 import type {
   NativeChatMessage,
@@ -68,7 +72,7 @@ function bash(command: string, output: string): NativeChatMessage['blocks'] {
   ]
 }
 
-function session(state: State): NativeChatLiveSession {
+function session(state: State, assignment = true): NativeChatLiveSession {
   const messages: NativeChatMessage[] = [
     {
       id: 'ask',
@@ -87,12 +91,16 @@ function session(state: State): NativeChatLiveSession {
           type: 'text',
           text: "I'll split this up: one agent maps the streamed page RPC, one finds the annotate entry points, one checks auth on the remote host."
         },
-        {
-          type: 'tool-call',
-          name: 'spawn_agent',
-          input: { prompt: PROMPT, agents: ['a1'] },
-          state: 'completed'
-        },
+        ...(assignment
+          ? [
+              {
+                type: 'tool-call' as const,
+                name: 'spawn_agent',
+                input: { prompt: PROMPT, agents: ['a1'] },
+                state: 'completed' as const
+              }
+            ]
+          : []),
         { type: 'subagent-group', groupId: 'turn-1', agents: agents(state) }
       ]
     },
@@ -138,6 +146,8 @@ function Pane({
   state = 'working',
   waiting,
   tallPrompt = false,
+  assignment = true,
+  recovered = false,
   height = 620
 }: {
   paneKey: string
@@ -145,6 +155,8 @@ function Pane({
   waiting?: string | null
   /** The waiting approval carries a long plan, as a plan approval does. */
   tallPrompt?: boolean
+  assignment?: boolean
+  recovered?: boolean
   height?: number
 }) {
   return (
@@ -166,13 +178,26 @@ function Pane({
           ) : undefined
         }
       >
-        <NativeChatSubagentTranscripts
-          paneKey={paneKey}
-          find={{ isOpen: false, query: '' }}
-          session={session(state)}
-          isWorking={state === 'working'}
-          expandSignal={false}
-        />
+        {recovered ? (
+          <NativeChatRecoveredSubagentAssignment value={{ agentId: 'a1', prompt: PROMPT }}>
+            <NativeChatInSubagentSheet value>
+              <NativeChatMessageList
+                session={session(state, false)}
+                subagentView={{ agentId: 'a1', open: (id) => openNativeChatSubagent(paneKey, id) }}
+                isWorking={false}
+                expandSignal={false}
+              />
+            </NativeChatInSubagentSheet>
+          </NativeChatRecoveredSubagentAssignment>
+        ) : (
+          <NativeChatSubagentTranscripts
+            paneKey={paneKey}
+            find={{ isOpen: false, query: '' }}
+            session={session(state, assignment)}
+            isWorking={state === 'working'}
+            expandSignal={false}
+          />
+        )}
         {waiting === undefined ? null : (
           <NativeChatSubagentSheetPromptSlot agentId={waiting ?? undefined}>
             <NativeChatApprovalCard
@@ -232,6 +257,14 @@ export const closed = defineFixture({
 export const working = sheet('working')
 export const working360 = sheet('working360', { width: 360 })
 export const working1000 = sheet('working1000', { width: 1000 })
+export const codexMissingAssignment = defineFixture({
+  ...sheet('codexMissingAssignment', { width: 1000, assignment: false }),
+  store: { settings: { ...getDefaultSettings('/fixture'), uiLanguage: 'en' } }
+})
+export const codexRecoveredAssignment = defineFixture({
+  ...sheet('codexRecoveredAssignment', { width: 1000, assignment: false, recovered: true }),
+  store: { settings: { ...getDefaultSettings('/fixture'), uiLanguage: 'en' } }
+})
 export const shortPane = sheet('short', { height: 380 })
 export const completed = sheet('completed', { state: 'completed' })
 export const failed = sheet('failed', { state: 'failed' })
