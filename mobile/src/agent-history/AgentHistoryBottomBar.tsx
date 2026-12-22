@@ -1,3 +1,4 @@
+import { aiVaultRowFilterAgent } from '../../../src/shared/ai-vault/session-display/ai-vault-session-filters'
 import { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
@@ -99,7 +100,7 @@ function AgentHistoryFilterSheet({
   const t = useMobileTranslation()
   // Only agents with history here: desktop's full list is two dozen rows, most of them empty.
   const listedAgents = useMemo(() => {
-    const present = new Set<AiVaultAgent>(sessions.map((session) => session.agent))
+    const present = new Set<AiVaultAgent>(sessions.map(aiVaultRowFilterAgent))
     return AI_VAULT_AGENTS.filter((agent) => present.has(agent) || !agents.includes(agent))
   }, [sessions, agents])
   const scopeOptions: { value: AiVaultScope; label: string }[] = [

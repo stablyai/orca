@@ -32,6 +32,11 @@ import {
   projectStructuredAiVaultSearchResponse,
   projectStructuredAiVaultSessions
 } from '../../../ai-vault/structured-sessions/structured-session-ownership'
+import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { AiVaultSearchResponseSchema } from '../../../../shared/ai-vault/search/ai-vault-search-contract'
+import type { AiVaultSearchResponse } from '../../../../shared/ai-vault/search/ai-vault-search-types'
+import type Database from '../../../sqlite/sync-database'
+import { filterAiVaultSessions } from '../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { historySession } from '../../../ai-vault/structured-sessions/structured-session-ownership.test-support'
 import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -55,7 +60,8 @@ const HOMES = {
   claude: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/.claude-work' },
   codex: { variable: 'CODEX_HOME', path: '/home/dev/.codex-work' },
   gemini: { variable: 'GEMINI_CLI_HOME', path: '/home/dev/.gemini-work' },
-  pi: { variable: 'PI_CODING_AGENT_DIR', path: '/home/dev/.pi-work' }
+  pi: { variable: 'PI_CODING_AGENT_DIR', path: '/home/dev/.pi-work' },
+  opencode: { variable: 'XDG_DATA_HOME', path: '/home/dev/.opencode-work' }
 } as const
 
 const cleanup: (() => void)[] = []
@@ -73,7 +79,7 @@ const tempDir = () => {
 
 function releasedChat(
   sessionId: string,
-  provider: 'claude' | 'codex' | 'gemini' | 'pi',
+  provider: keyof typeof HOMES,
   nativeIds: readonly string[],
   overrides: Partial<AgentSessionRecord> = {}
 ): AgentSessionRecord {
@@ -160,7 +166,7 @@ function attachStoreHost(store: Store) {
   setStructuredAgentSessionHost({
     deps: {
       store,
-      adapter: { copyConversation: async () => ({ sessionId: 'copy-1', filePath: '' }) }
+      adapter: { copyConversation: async () => ({ sessionId: 'copy-1' }) }
     },
     hasSession: () => false,
     isSessionTabVisible: () => false,
@@ -168,6 +174,42 @@ function attachStoreHost(store: Store) {
     mutations: { removeStatus: () => {} }
   } as never)
 }
+
+const savedRecord = (db: Database.Database, sessionId: string) =>
+  JSON.parse(
+    String(
+      db
+        .prepare('SELECT record_json FROM agent_session_records WHERE session_id = ?')
+        .get(sessionId)?.record_json
+    )
+  )
+
+const searchResults = ({
+  agent,
+  sessionId,
+  title,
+  filePath
+}: Pick<AiVaultSession, 'agent' | 'sessionId' | 'title' | 'filePath'>): AiVaultSearchResponse => ({
+  kind: 'results',
+  hits: [
+    {
+      agent,
+      sessionId,
+      title,
+      cwd: '/repo',
+      branch: null,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      messageCount: 2,
+      score: 1,
+      source: { presence: 'present', filePath },
+      evidence: { snippet: 'matched old text', role: 'user', timestamp: null }
+    }
+  ],
+  page: { cursor: null, hasMore: false },
+  generation: 1,
+  truncated: { candidates: false, snippets: 0, query: false, freshness: false },
+  durationMs: 1
+})
 
 const fakeRuntime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members.
@@ -272,15 +314,7 @@ describe('pastConversations commit rule, lookup, search, restart and delete', ()
     await closeTestAgentSessionDatabase(dir)
     await withTestAgentSessionDatabase(dir, (db) => {
       // Give chat-switch an active Codex handle (simulating sending after switch).
-      const switched = JSON.parse(
-        String(
-          (
-            db
-              .prepare('SELECT record_json FROM agent_session_records WHERE session_id = ?')
-              .get('chat-switch') as { record_json: string }
-          ).record_json
-        )
-      )
+      const switched = savedRecord(db, 'chat-switch')
       switched.providerHandleChain = [
         {
           linkId: 'link-codex-1',
@@ -303,15 +337,7 @@ describe('pastConversations commit rule, lookup, search, restart and delete', ()
           input: { kind: 'record', sessionId: 'chat-double', command: switchCommand(dbl, 'codex') }
         }
       })
-      const dblAfterFirst = JSON.parse(
-        String(
-          (
-            db
-              .prepare('SELECT record_json FROM agent_session_records WHERE session_id = ?')
-              .get('chat-double') as { record_json: string }
-          ).record_json
-        )
-      )
+      const dblAfterFirst = savedRecord(db, 'chat-double')
       dblAfterFirst.providerHandleChain = [
         {
           linkId: 'link-dbl-x1',
@@ -343,15 +369,7 @@ describe('pastConversations commit rule, lookup, search, restart and delete', ()
       })
 
       // Repeated /clear after a second conversation clr-c2 started.
-      const cleared = JSON.parse(
-        String(
-          (
-            db
-              .prepare('SELECT record_json FROM agent_session_records WHERE session_id = ?')
-              .get('chat-clear') as { record_json: string }
-          ).record_json
-        )
-      )
+      const cleared = savedRecord(db, 'chat-clear')
       cleared.providerHandleChain = [
         {
           linkId: 'link-clr-c2',
@@ -397,7 +415,7 @@ describe('pastConversations commit rule, lookup, search, restart and delete', ()
     const lookup = historyRowOwnershipLookup()!
     expect(lookup({ agent: 'claude', sessionId: 'sw-c1' })).toMatchObject({
       sessionId: 'chat-switch',
-      ownerProvider: 'codex',
+      chatNow: { provider: 'codex' },
       role: 'past'
     })
     expect(lookup({ agent: 'claude', sessionId: 'dbl-c1' })?.sessionId).toBe('chat-double')
@@ -445,25 +463,12 @@ describe('pastConversations commit rule, lookup, search, restart and delete', ()
 
     // Search hitting only the pre-switch Claude transcript resolves to the switched chat.
     const search = projectStructuredAiVaultSearchResponse(
-      {
-        kind: 'results',
-        hits: [
-          {
-            id: 'local:claude:sw-c1',
-            agent: 'claude',
-            sessionId: 'sw-c1',
-            title: 'Old text',
-            cwd: '/repo',
-            modifiedAt: '2026-08-11T00:00:00.000Z',
-            messageCount: 2,
-            resumeCommand: 'claude --resume sw-c1',
-            source: { filePath: '/c/sw-c1.jsonl' },
-            evidence: { snippet: 'matched old text', role: 'user' }
-          } as never
-        ],
-        totalCount: 1,
-        indexState: { status: 'ready', totalSessions: 1, indexedSessions: 1 }
-      } as never,
+      searchResults({
+        agent: 'claude',
+        sessionId: 'sw-c1',
+        title: 'Old text',
+        filePath: '/c/sw-c1.jsonl'
+      }),
       OPENS_EVERY_STRUCTURED_CHAT
     )
     expect(search.kind === 'results' && search.hits[0]?.structuredSession?.sessionId).toBe(
@@ -478,27 +483,148 @@ describe('pastConversations commit rule, lookup, search, restart and delete', ()
     // Terminal resume command check (`claude --resume sw-c1` by hand) stays active-only.
     expect(resumeCommandOwners(parseResumeInvocations('claude --resume sw-c1'))).toEqual([])
 
-    // Legacy History resume refuses terminal launch for a past conversation; CLI copy refuses past.
-    expect(() =>
-      assertLegacyAiVaultResumeAllowed({
-        executionHostId: 'local',
-        codexHome: null,
-        agent: 'claude',
-        sessionId: 'sw-c1',
-        filePath: '/c/sw-c1.jsonl',
-        fork: false
-      })
-    ).toThrow('agent_session_ownership_unknown')
-    await expect(
-      copyStructuredChatConversation({
-        executionHostId: 'local',
-        codexHome: null,
-        agent: 'opencode',
-        sessionId: 'sw-c1',
-        filePath: '',
-        fork: true
-      })
-    ).rejects.toThrow()
+    // Legacy History resume refuses a terminal writer for a past conversation, named by id or only by its file.
+    const row = { executionHostId: 'local', codexHome: null, agent: 'claude', fork: false } as const
+    for (const sessionId of ['sw-c1', 'some-other-id']) {
+      expect(() =>
+        assertLegacyAiVaultResumeAllowed({ ...row, sessionId, filePath: '/c/sw-c1.jsonl' })
+      ).toThrow('agent_session_ownership_unknown')
+    }
+  })
+
+  it('refuses to copy a conversation the chat has left to a new CLI', async () => {
+    const dir = tempDir()
+    await seedTestAgentSessionRecordStore(dir, {
+      records: [
+        releasedChat('chat-left-opencode', 'claude', ['c-now'], {
+          pastConversations: [{ provider: 'opencode', nativeId: 'oc-left' }]
+        })
+      ]
+    })
+    attachStoreHost(await openTestAgentSessionRecordStore(dir))
+    const copy = {
+      executionHostId: 'local',
+      codexHome: null,
+      agent: 'opencode',
+      sessionId: 'oc-left',
+      filePath: '',
+      fork: true
+    } as const
+    expect(findResumeOwnership(copy)).toMatchObject({ sessionId: 'chat-left-opencode' })
+    await expect(copyStructuredChatConversation(copy)).rejects.toThrow(
+      'This chat cannot be copied to a new CLI.'
+    )
+  })
+
+  it('hides a conversation two chats shared once both are deleted at the same time', async () => {
+    const dir = tempDir()
+    await seedTestAgentSessionRecordStore(dir, {
+      records: [
+        releasedChat('chat-leaver-a', 'codex', ['x-a'], {
+          pastConversations: [
+            { provider: 'claude', nativeId: 'shared-1' },
+            { provider: 'claude', nativeId: 'prior' }
+          ]
+        }),
+        releasedChat('chat-leaver-b', 'claude', ['shared-1'])
+      ]
+    })
+    const store = await openTestAgentSessionRecordStore(dir)
+    attachStoreHost(store)
+    const runtime = fakeRuntime()
+
+    expect(
+      await Promise.all([
+        deleteOrcaChat(runtime, 'chat-leaver-a'),
+        deleteOrcaChat(runtime, 'chat-leaver-b')
+      ])
+    ).toEqual([{ outcome: 'deleted' }, { outcome: 'deleted' }])
+
+    const shared = { provider: 'claude', providerSessionId: 'shared-1' }
+    expect(store.deletedChats.hasConversation(shared)).toBe(true)
+    await closeTestAgentSessionRecordStores()
+    const reopened = await openTestAgentSessionRecordStore(dir)
+    expect(reopened.deletedChats.hasConversation(shared)).toBe(true)
+  })
+
+  it('offers under a chat name only rows that open that chat, one per chat before any second', async () => {
+    const dir = tempDir()
+    await seedTestAgentSessionRecordStore(dir, {
+      records: [
+        releasedChat('chat-alpha', 'codex', ['x-alpha'], {
+          conversationName: 'UniqueAlpha',
+          pastConversations: [
+            { provider: 'claude', nativeId: 'shared-1' },
+            { provider: 'claude', nativeId: 'only-alpha' }
+          ]
+        }),
+        releasedChat('chat-beta', 'claude', ['shared-1'], { conversationName: 'DifferentBeta' }),
+        releasedChat('chat-alpha-two', 'claude', ['c-two'], { conversationName: 'UniqueAlpha two' })
+      ]
+    })
+    attachStoreHost(await openTestAgentSessionRecordStore(dir))
+
+    expect(
+      historyRowsOfChatsNamed('UniqueAlpha').map(({ agent, sessionId }) => `${agent}:${sessionId}`)
+    ).toEqual([
+      'codex:x-alpha',
+      'claude:c-two',
+      'codex:chat-alpha',
+      'claude:chat-alpha-two',
+      'claude:only-alpha'
+    ])
+  })
+
+  it("shows a past-only row as the chat's current agent and last turn, keeping the file's identity", async () => {
+    const dir = tempDir()
+    await seedTestAgentSessionRecordStore(dir, {
+      records: [
+        releasedChat('chat-now-codex', 'codex', ['x-now'], {
+          pastConversations: [{ provider: 'gemini', nativeId: 'g-old' }],
+          lastTurn: { state: 'settled', at: Date.parse('2026-12-20T10:00:00.000Z') }
+        })
+      ]
+    })
+    attachStoreHost(await openTestAgentSessionRecordStore(dir))
+    const file = historySession({
+      id: 'local:gemini:g-old',
+      agent: 'gemini',
+      sessionId: 'g-old',
+      title: 'Old Gemini title',
+      model: 'gemini-pro',
+      filePath: '/g/g-old.json',
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    })
+    const shown = {
+      agent: 'gemini',
+      sessionId: 'g-old',
+      title: 'Codex Chat',
+      updatedAt: '2026-12-20T10:00:00.000Z',
+      structuredSession: { sessionId: 'chat-now-codex', agent: 'codex' }
+    }
+
+    const listed = projectStructuredAiVaultSessions(
+      { sessions: [file], issues: [], scannedAt: '2026-12-21T00:00:00.000Z' },
+      OPENS_EVERY_STRUCTURED_CHAT
+    )
+    expect(listed.sessions).toMatchObject([{ ...shown, filePath: '/g/g-old.json', model: null }])
+    const filters = {
+      query: '',
+      scope: 'all',
+      sort: 'updated',
+      activeWorktreePaths: [],
+      hideEmptySessions: false
+    } as const
+    expect(filterAiVaultSessions(listed.sessions, { ...filters, agents: ['codex'] })).toHaveLength(
+      1
+    )
+    expect(filterAiVaultSessions(listed.sessions, { ...filters, agents: ['gemini'] })).toEqual([])
+
+    // Parsed as a client receives it.
+    const searched = AiVaultSearchResponseSchema.parse(
+      projectStructuredAiVaultSearchResponse(searchResults(file), OPENS_EVERY_STRUCTURED_CHAT)
+    )
+    expect(searched).toMatchObject({ hits: [shown] })
   })
 
   it('prefers an active owner over a past owner and handles shared-conversation Delete both ways round', async () => {
@@ -583,11 +709,11 @@ describe('pastConversations commit rule, lookup, search, restart and delete', ()
     expect(visibleIds(['cleared-only-1'])).toEqual([])
   })
 
-  it('keeps pastConversations across downgrade round-trips and drops malformed values safely', () => {
+  it('keeps pastConversations through a save, switch and /clear, and drops malformed values safely', () => {
     const record = releasedChat('chat-downgrade', 'claude', ['c-live'], {
       pastConversations: [{ provider: 'codex', nativeId: 'x-old' }]
     })
-    const persisted = JSON.parse(JSON.stringify(encodeAgentSessionRecord(record))) as unknown
+    const persisted: unknown = JSON.parse(JSON.stringify(encodeAgentSessionRecord(record)))
     expect(isPersistedAgentSessionRecord(persisted)).toBe(true)
     if (!isPersistedAgentSessionRecord(persisted)) {
       throw new Error('expected persisted record to be readable')
@@ -597,7 +723,6 @@ describe('pastConversations commit rule, lookup, search, restart and delete', ()
     expect(normalized).toBe(false)
     expect(decoded.pastConversations).toEqual([{ provider: 'codex', nativeId: 'x-old' }])
 
-    // Existing switch and /clear record builders preserve pastConversations untouched (as older builds do).
     const switched = commitAgentSessionProviderSwitch(decoded, {
       provider: 'codex',
       accountHome: HOMES.codex,
@@ -619,11 +744,13 @@ describe('pastConversations commit rule, lookup, search, restart and delete', ()
 
     // Malformed entries do not brick the record; valid ones survive.
     const damaged = {
-      ...(persisted as Record<string, unknown>),
+      ...persisted,
       pastConversations: [{ provider: 'claude', nativeId: 'ok-1' }, { provider: 123 }, null]
     }
-    expect(isPersistedAgentSessionRecord(damaged)).toBe(true)
-    const repaired = decodePersistedAgentSessionRecord(damaged as never)
+    if (!isPersistedAgentSessionRecord(damaged)) {
+      throw new Error('expected the damaged list to leave the record readable')
+    }
+    const repaired = decodePersistedAgentSessionRecord(damaged)
     expect(repaired.normalized).toBe(true)
     expect(repaired.record.pastConversations).toEqual([{ provider: 'claude', nativeId: 'ok-1' }])
   })

@@ -27,26 +27,21 @@ import {
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   activeOwnershipKeys,
+  bestOwnership,
   historyOwnershipKeys,
   listStructuredProviderSessionOwnership,
   ownershipKey,
-  ownershipRoleRank,
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 
-// Each row asks the store's ownership index, so a projection never walks every saved chat.
-export function historyRowOwnershipLookup():
-  | ((row: {
-      agent: string
-      sessionId: string
-      filePath?: string
-    }) => StructuredProviderSessionOwnership | null)
-  | null {
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    return null
-  }
-  const { store } = host.deps
+/** Every chat link naming a row's exact id. It asks the store's ownership index, so a projection never
+ *  walks every saved chat. */
+export function rowConversationOwners(
+  store: Pick<
+    NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>['deps']['store'],
+    'conversationsKeyedBy'
+  >
+): (rowAgent: string, sessionId: string) => StructuredProviderSessionOwnership[] {
   // A long chain's links can fill a page, so each chat is projected once per projection.
   const projected = new Map<string, Map<string, StructuredProviderSessionOwnership[]>>()
   const ownedBy = (view: AgentSessionConversationView) => {
@@ -60,6 +55,28 @@ export function historyRowOwnershipLookup():
     }
     return byKey
   }
+  return (rowAgent, sessionId) =>
+    historyRowOwners(rowAgent).flatMap((provider) => {
+      const key = ownershipKey({ provider, providerSessionId: sessionId })
+      return store
+        .conversationsKeyedBy(historyOwnershipKeys, key.toLowerCase())
+        .flatMap((view) => ownedBy(view).get(key) ?? [])
+    })
+}
+
+export function historyRowOwnershipLookup():
+  | ((row: {
+      agent: string
+      sessionId: string
+      filePath?: string
+    }) => StructuredProviderSessionOwnership | null)
+  | null {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return null
+  }
+  const { store } = host.deps
+  const ownersOf = rowConversationOwners(store)
   return (row) => {
     const journal = row.filePath ? splitOrcaJournalSessionPath(row.filePath) : null
     if (journal) {
@@ -68,17 +85,7 @@ export function historyRowOwnershipLookup():
         ? journalConversationOwnership(view, row.sessionId)
         : null
     }
-    // Per provider the highest-ranked match (head > earlier > past), first in listing order.
-    const owners = historyRowOwners(row.agent)
-    const found = owners.flatMap((owner) => {
-      const key = ownershipKey({ provider: owner, providerSessionId: row.sessionId })
-      const owned = store
-        .conversationsKeyedBy(historyOwnershipKeys, key.toLowerCase())
-        .flatMap((view) => ownedBy(view).get(key) ?? [])
-      const best = pickBestOwnership(owned)
-      return best ? [best] : []
-    })
-    const matched = pickBestOwnership(found)
+    const matched = bestOwnership(ownersOf(row.agent, row.sessionId))
     if (matched || row.filePath) {
       return matched
     }
@@ -86,7 +93,7 @@ export function historyRowOwnershipLookup():
     const direct = store.getConversation(row.sessionId)
     return direct &&
       direct.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
-      owners.includes(direct.provider)
+      historyRowOwners(row.agent).includes(direct.provider)
       ? journalConversationOwnership(direct, row.sessionId)
       : null
   }
@@ -115,13 +122,6 @@ export function oneRowPerChat<Row>(rows: readonly HistoryRowWithOwner<Row>[]): R
     !ownership || kept.get(ownership.sessionId)?.index === index ? [row] : []
   )
 }
-
-const pickBestOwnership = (owned: readonly StructuredProviderSessionOwnership[]) =>
-  owned.reduce<StructuredProviderSessionOwnership | null>(
-    (best, next) =>
-      !best || ownershipRoleRank(next.role) > ownershipRoleRank(best.role) ? next : best,
-    null
-  )
 
 function chatRowPriority(
   ownership: StructuredProviderSessionOwnership,

@@ -10,6 +10,10 @@ import {
   decodePersistedAgentSessionProviderHandleChain,
   encodePersistedAgentSessionProviderHandleChain
 } from '../provider-handles/agent-session-provider-handle'
+import {
+  isAgentSessionProviderHandleField,
+  isStructuredAgentId
+} from '../provider-handles/agent-session-provider-handle-encoding'
 import { isAgentSessionLastTurn } from './agent-session-last-turn'
 import type { AgentSessionDeathEvidence } from '../leases/agent-session-death-evidence'
 import type { AgentSessionBotContextKeys, AgentSessionRecord } from '../agent-session-record'
@@ -70,31 +74,19 @@ function decodeBotContextKeys(value: unknown): AgentSessionBotContextKeys | unde
   return Object.keys(out).length > 0 ? out : undefined
 }
 
-const isPastConversation = (value: unknown): value is AgentSessionPastConversation => {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
-  const { provider, nativeId } = value as { provider?: unknown; nativeId?: unknown }
-  return (
-    typeof provider === 'string' &&
-    provider.length > 0 &&
-    provider.length <= 64 &&
-    typeof nativeId === 'string' &&
-    nativeId.length > 0 &&
-    nativeId.length <= 512
-  )
-}
+const isPastConversation = (value: unknown): value is AgentSessionPastConversation =>
+  typeof value === 'object' &&
+  value !== null &&
+  'provider' in value &&
+  isStructuredAgentId(value.provider) &&
+  'nativeId' in value &&
+  isAgentSessionProviderHandleField(value.nativeId)
 
 function decodePastConversations(value: unknown): AgentSessionPastConversation[] | undefined {
-  if (!Array.isArray(value) || value.length === 0) {
-    return undefined
+  const valid = Array.isArray(value) ? value.filter(isPastConversation) : []
+  if (Array.isArray(value) && valid.length === value.length) {
+    return valid.length > 0 ? value : undefined
   }
-  if (value.every(isPastConversation)) {
-    return value
-  }
-  const valid = value
-    .filter(isPastConversation)
-    .map(({ provider, nativeId }) => ({ provider, nativeId }))
   return valid.length > 0 ? valid : undefined
 }
 

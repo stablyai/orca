@@ -10,7 +10,6 @@ import type { OrcaChatDeleteResult } from '../../../shared/agent-session/chat-de
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { dropUnreadBotRequests } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
-import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { botOfSession } from '../../bots/bot-session-tabs'
 import { handOverBotChatToHome } from '../../bots/bot-side-chat-handover'
@@ -18,8 +17,14 @@ import type { Bot } from '../../../shared/bot-types'
 import { withoutBotHome } from '../../../shared/bots/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { DeletedChatConversation } from './deleted-chats'
+import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
-import { survivingChatHoldsConversation } from '../agent-session-wire/host/structured-provider-session-ownership'
+import { historyRowOwners } from '../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import {
+  chatConversations,
+  historyOwnershipKeys,
+  ownershipKey
+} from '../agent-session-wire/host/structured-provider-session-ownership'
 import { forgetHostChatFiles } from '../chat-files/chat-file-cleanup'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -57,29 +62,40 @@ function chatLineage(
   }
 }
 
-/** Every provider conversation the chat's records name (active or past), except any a surviving chat still holds. */
-function chatConversations(
+/** Every conversation the leaving chats hold, active or past, except any another saved chat still holds. */
+function conversationsHeldOnlyBy(
   store: ChatHost['deps']['store'],
-  records: readonly AgentSessionRecord[],
-  deletingIds: ReadonlySet<string>
+  leavingIds: readonly string[]
 ): DeletedChatConversation[] {
-  const conversations = new Map<string, DeletedChatConversation>()
-  const add = (provider: string, nativeId: string) => {
-    const history = structuredAgentRuntimeMetadata(provider)?.sessionHistory
-    const providerSessionId = history ? history.rowSessionId({ handle: { nativeId } }) : nativeId
-    const key = `${provider}\0${providerSessionId}`
-    if (
-      !conversations.has(key) &&
-      !survivingChatHoldsConversation(store, provider, providerSessionId, deletingIds)
-    ) {
-      conversations.set(key, { provider, providerSessionId })
-    }
+  const heldBy = (sessionIds: Iterable<string>) =>
+    new Map(
+      [...sessionIds].flatMap((id) => {
+        const chat = store.getConversation(id)
+        return (chat ? chatConversations(chat, true) : []).map(
+          ({ provider, providerSessionId }) =>
+            [
+              ownershipKey({ provider, providerSessionId }),
+              { provider, providerSessionId }
+            ] as const
+        )
+      })
+    )
+  // Providers listed under one row agent name the same conversation.
+  const spellings = ({ provider, providerSessionId }: DeletedChatConversation) => {
+    const rowAgents = structuredAgentRuntimeMetadata(provider)?.sessionHistory.rowAgents ?? []
+    return [provider, ...rowAgents.flatMap(historyRowOwners)].map((owner) =>
+      ownershipKey({ provider: owner, providerSessionId })
+    )
   }
-  for (const { provider, providerHandleChain, pastConversations } of records) {
-    providerHandleChain.forEach((link) => add(provider, link.handle.nativeId))
-    pastConversations?.forEach((past) => add(past.provider, past.nativeId))
-  }
-  return [...conversations.values()]
+  const leaving = [...heldBy(leavingIds).values()]
+  const survivors = new Set(
+    leaving
+      .flatMap(spellings)
+      .flatMap((key) => store.conversationIdsKeyedBy(historyOwnershipKeys, key.toLowerCase()))
+  )
+  leavingIds.forEach((id) => survivors.delete(id))
+  const kept = heldBy(survivors)
+  return leaving.filter((held) => !spellings(held).some((key) => kept.has(key)))
 }
 
 /** A worker chat an orchestration still waits on settles through its record. */
@@ -118,7 +134,7 @@ function commitChatDeletion(
       .forgetChat({
         chatId,
         sessionIds,
-        conversations: chatConversations(host.deps.store, current, new Set(sessionIds))
+        conversations: () => conversationsHeldOnlyBy(host.deps.store, sessionIds)
       })
       .catch((error: unknown) => {
         console.warn('[chat-delete] the chat store refused the delete', error)

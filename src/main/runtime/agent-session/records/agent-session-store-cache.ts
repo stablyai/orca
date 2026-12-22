@@ -121,6 +121,13 @@ export function prepareAgentSessionStoreCachePatch(
   }
   for (const [id, row] of next.records) {
     const prior = before.records.get(id)
+    // A chat's past list only grows, so an equal length is the same list: keep the one already indexed.
+    if (
+      prior?.pastConversations &&
+      prior.pastConversations.length === row.pastConversations?.length
+    ) {
+      row.pastConversations = prior.pastConversations
+    }
     if (prior && isDeepStrictEqual(prior, row)) {
       next.records.set(id, prior)
     }

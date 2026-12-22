@@ -23,7 +23,10 @@ import { SessionTime } from './ai-vault-session-time'
 import { aiVaultSessionMessageCountKnown } from '../../../../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { sessionModelLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
 import './ai-vault-session-filters'
-import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import {
+  agentLabel,
+  aiVaultRowAgent
+} from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import './ai-vault-session-worktree'
 import {
   aiVaultWorktreeStatusLabel,
@@ -53,6 +56,7 @@ export function SessionMetadata({
 }) {
   const t = useTranslate()
   const modelLabel = sessionModelLabel(session)
+  const agent = aiVaultRowAgent(session)
   const origin = antigravitySessionOrigin(session.filePath)
   return (
     <div
@@ -60,12 +64,12 @@ export function SessionMetadata({
       className="mt-1 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 gap-y-0.5 text-[11px] leading-4 text-muted-foreground"
     >
       <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-        <AgentIcon agent={session.agent} size={14} />
+        <AgentIcon agent={agent} size={14} />
       </span>
       <div className="flex min-w-0 items-center gap-1.5">
         {/* Most finished panes are done; reserve dots for live attention states. */}
         {liveState && liveState !== 'done' ? <AgentStateDot state={liveState} /> : null}
-        <span className="min-w-0 shrink-[2] truncate">{agentLabel(session.agent)}</span>
+        <span className="min-w-0 shrink-[2] truncate">{agentLabel(agent)}</span>
         {sourceHostLabel ? (
           <WorktreeHostContextBadge
             label={sourceHostLabel}

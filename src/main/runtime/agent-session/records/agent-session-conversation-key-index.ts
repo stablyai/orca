@@ -10,7 +10,6 @@ import {
   type AgentSessionStoreState
 } from './agent-session-store-state'
 import { clearSuccessor } from './agent-session-sender-identity-revision'
-import { sameAgentSessionPastConversations } from './agent-session-past-conversations'
 
 /** What keys may depend on: a write that leaves these alone (a lease renewal) moves no key. */
 type AgentSessionConversationKeyInputs = Pick<
@@ -246,6 +245,6 @@ function sameKeyInputs(
         link.handle.nativeId === next.handle.nativeId
       )
     }) &&
-    sameAgentSessionPastConversations(before.pastConversations, after.pastConversations)
+    before.pastConversations === after.pastConversations
   )
 }

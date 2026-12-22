@@ -7,13 +7,17 @@ import {
   claudeProviderHandle,
   codexProviderHandle
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { AgentSessionPastConversation } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
-import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
-  OPENS_EVERY_STRUCTURED_CHAT,
-  projectStructuredAiVaultSessions
-} from '../../../ai-vault/structured-sessions/structured-session-ownership'
-import { historySession } from '../../../ai-vault/structured-sessions/structured-session-ownership.test-support'
+  encodeAgentSessionRecord,
+  type AgentSessionPastConversation
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { findResumeOwnership } from '../../../ai-vault/structured-sessions/structured-session-ownership'
+import { deleteOrcaChat } from '../../../native-chat/chat-deletion/orca-chat-delete'
+import type { DeletedChatConversation } from '../../../native-chat/chat-deletion/deleted-chats'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import { prepareAgentSessionStoreCachePatch } from './agent-session-store-cache'
 import { AgentSessionConversationKeyIndexes } from './agent-session-conversation-key-index'
 import { retainAgentSessionPastConversations } from './agent-session-past-conversations'
 import {
@@ -38,6 +42,101 @@ function countedPastList(count: number) {
   })
   return { proxy, reads: () => reads }
 }
+
+const pastIds = (count: number) => Array.from({ length: count }, (_, i) => `past-${i}`)
+
+function withPast(
+  sessionId: string,
+  provider: 'claude' | 'codex',
+  nativeId: string,
+  past: readonly string[]
+): AgentSessionRecord {
+  const base = agentSessionRecordFixture(
+    agentSessionLeaseFixture({ sessionId, claimStatus: 'released', ownerProcess: null })
+  )
+  const handle =
+    provider === 'claude' ? claudeProviderHandle(nativeId, null) : codexProviderHandle(nativeId)
+  return {
+    ...base,
+    sessionId,
+    provider,
+    providerHandleChain: [{ ...base.providerHandleChain[0]!, handle }],
+    pastConversations: past.map((id) => ({ provider: 'claude', nativeId: id }))
+  }
+}
+
+/** A store over the real key index that counts every past id read. */
+function countedStore(
+  chats: readonly AgentSessionRecord[],
+  onDelete: (conversations: readonly DeletedChatConversation[]) => void = () => {}
+) {
+  let reads = 0
+  const counted = (nativeId: string): AgentSessionPastConversation => ({
+    provider: 'claude',
+    get nativeId() {
+      reads += 1
+      return nativeId
+    }
+  })
+  const saved: AgentSessionStoreState = {
+    records: new Map(
+      chats.map((chat) => [
+        chat.sessionId,
+        {
+          ...chat,
+          pastConversations: chat.pastConversations?.map(({ nativeId }) => counted(nativeId))
+        }
+      ])
+    ),
+    operations: new Map(),
+    retiredClaimKeys: [],
+    unreadableRecords: new Map(),
+    sessionTabs: null
+  }
+  const indexes = new AgentSessionConversationKeyIndexes()
+  type Keys = Parameters<typeof indexes.conversations>[1]
+  const install = () =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume and delete touch only these host members.
+    setStructuredAgentSessionHost({
+      deps: {
+        adapter: {},
+        store: {
+          hostId: 'local',
+          getRecord: (id: string) => saved.records.get(id) ?? null,
+          listRecords: () => [...saved.records.values()],
+          getConversation: (id: string) => getAgentSessionConversation(saved, id),
+          listConversations: () => listAgentSessionConversations(saved),
+          conversationsKeyedBy: (keys: Keys, key: string) =>
+            indexes.conversations(saved, keys, key),
+          conversationIdsKeyedBy: (keys: Keys, key: string) =>
+            indexes.get(saved, keys).sessionIds(key),
+          forgetChat: async ({
+            conversations
+          }: {
+            conversations: () => readonly DeletedChatConversation[]
+          }) => {
+            onDelete(conversations())
+            return true
+          }
+        }
+      },
+      hasSession: () => false,
+      isSessionTabVisible: () => false,
+      serialize: (_id: string, work: () => unknown) => work(),
+      mutations: { removeStatus: () => {} }
+    } as never)
+  return { saved, install, reads: () => reads }
+}
+
+const fakeRuntime = () =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members.
+  ({
+    ensureStructuredAgentSessionHost: async () => {},
+    reconcileStructuredQuestionAttention: () => {},
+    bots: { list: () => [] },
+    chatTabPeople: () => [],
+    getExistingOrchestrationDb: () => null
+  }) as unknown as OrcaRuntimeService
 
 describe('pastConversations hot-path work contracts', () => {
   it.each([0, 100, 1_000])(
@@ -106,83 +205,65 @@ describe('pastConversations hot-path work contracts', () => {
     }
   )
 
-  it.each([300, 3_000, 30_000])(
-    'performs exactly one ownership index lookup per listed history row at %i rows',
-    (rowCount) => {
-      const chatCount = Math.min(rowCount, 1_000)
-      const records = new Map<string, ReturnType<typeof agentSessionRecordFixture>>()
-      for (let i = 0; i < chatCount; i++) {
-        const sid = `chat-${i}`
-        const lease = agentSessionLeaseFixture({ sessionId: sid })
-        const rec = agentSessionRecordFixture(lease)
-        const nativeId = `019fd532-7c11-7a90-b6de-${String(i).padStart(12, '0')}`
-        records.set(sid, {
-          ...rec,
-          sessionId: sid,
-          provider: 'codex',
-          providerHandleChain: [
-            { ...rec.providerHandleChain[0]!, handle: codexProviderHandle(nativeId) }
-          ],
-          ...(i % 3 === 0
-            ? {
-                pastConversations: [
-                  {
-                    provider: 'claude',
-                    nativeId: `019fd532-7c11-7a90-past-${String(i).padStart(12, '0')}`
-                  }
-                ]
-              }
-            : {})
-        })
-      }
-      const state: AgentSessionStoreState = {
-        records,
-        operations: new Map(),
-        retiredClaimKeys: [],
-        unreadableRecords: new Map(),
+  it('keeps the same past list object through a save that leaves it alone', () => {
+    const chat = withPast('chat-saved', 'claude', 'c-1', pastIds(100))
+    const { saved } = countedStore([chat])
+    const renewed = { ...chat, updatedAt: chat.updatedAt + 10_000 }
+    const { next, writes } = prepareAgentSessionStoreCachePatch(saved, [
+      {
+        records: {
+          upsert: [[chat.sessionId, JSON.stringify(encodeAgentSessionRecord(renewed))]],
+          remove: []
+        },
+        operations: { upsert: [], remove: [] },
+        retiredClaimKeys: null,
         sessionTabs: null
       }
-      const indexes = new AgentSessionConversationKeyIndexes()
-      let lookupCalls = 0
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: projection touches only these store methods.
-      setStructuredAgentSessionHost({
-        deps: {
-          store: {
-            hostId: 'local',
-            getRecord: (id: string) => state.records.get(id) ?? null,
-            getConversation: (id: string) => getAgentSessionConversation(state, id),
-            listConversations: () => listAgentSessionConversations(state),
-            conversationsKeyedBy: (
-              keys: Parameters<typeof indexes.conversations>[1],
-              key: string
-            ) => {
-              lookupCalls += 1
-              return indexes.conversations(state, keys, key)
-            }
-          }
-        }
-      } as never)
+    ])
+    expect(writes?.records.upsert).toHaveLength(1)
+    expect(next.records.get(chat.sessionId)?.pastConversations).toBe(
+      saved.records.get(chat.sessionId)?.pastConversations
+    )
+  })
 
-      const sessions = Array.from({ length: rowCount }, (_, i) => {
-        const isPast = i < chatCount && i % 3 === 0
-        const agent = isPast ? 'claude' : 'codex'
-        const sid = isPast
-          ? `019fd532-7c11-7a90-past-${String(i).padStart(12, '0')}`
-          : `019fd532-7c11-7a90-b6de-${String(i).padStart(12, '0')}`
-        return historySession({
-          id: `local:${agent}:${sid}`,
-          agent,
-          sessionId: sid,
-          filePath: `/sessions/${sid}.jsonl`
-        })
-      })
+  it.each([100, 1_000])(
+    'reads no unrelated past id to resume a row, with %i past conversations in another chat',
+    (count) => {
+      const { reads, install } = countedStore([
+        withPast('chat-long', 'claude', 'c-long', pastIds(count)),
+        withPast('chat-short', 'codex', 'x-short', ['short-past'])
+      ])
+      install()
+      const find = (sessionId: string) =>
+        findResumeOwnership({ agent: 'claude', sessionId, filePath: `/c/${sessionId}.jsonl` })
+      // The first lookup builds the index, which visits every link once.
+      find('warm-up')
+      const before = reads()
+      expect(find('absent')).toBeNull()
+      expect(find('short-past')?.sessionId).toBe('chat-short')
+      // Only the short chat's one entry is projected.
+      expect(reads() - before).toBe(1)
+    }
+  )
 
-      const result = projectStructuredAiVaultSessions(
-        { sessions, issues: [], scannedAt: '2026-08-11T00:00:00.000Z' },
-        OPENS_EVERY_STRUCTURED_CHAT
+  it.each([100, 1_000])(
+    'reads a survivor once to delete a chat sharing %i conversations with it',
+    async (count) => {
+      const deleted: DeletedChatConversation[] = []
+      const { reads, install } = countedStore(
+        [
+          withPast('chat-leaving', 'codex', 'x-leaving', pastIds(count)),
+          withPast('chat-staying', 'codex', 'x-staying', pastIds(count))
+        ],
+        (conversations) => deleted.push(...conversations)
       )
-      expect(lookupCalls).toBe(rowCount)
-      expect(result.sessions[0]?.structuredSession?.sessionId).toBe('chat-0')
+      install()
+      findResumeOwnership({ agent: 'claude', sessionId: 'warm-up', filePath: '' })
+      const before = reads()
+      expect(await deleteOrcaChat(fakeRuntime(), 'chat-leaving')).toEqual({ outcome: 'deleted' })
+      expect(deleted).toEqual([{ provider: 'codex', providerSessionId: 'x-leaving' }])
+      // Each chat's list once.
+      expect(reads() - before).toBe(2 * count)
     }
   )
 })

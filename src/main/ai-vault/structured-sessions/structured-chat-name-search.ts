@@ -1,13 +1,12 @@
 import {
-  AI_VAULT_TITLE_FIT,
   aiVaultTitleFit,
   aiVaultTitleMatchesTerms,
   aiVaultTitleQuery,
-  closerAiVaultTitleFit,
   type AiVaultSearchNamedSession
 } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { listStructuredProviderSessionOwnership } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
+import { historyRowOwnershipLookup } from './history-row-ownership-lookup'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 /** History rows of the chats whose name matches the query; the index holds transcript titles only. */
@@ -20,26 +19,31 @@ export function historyRowsOfChatsNamed(query: string): AiVaultSearchNamedSessio
   const named = store
     .listConversations()
     .filter((chat) => aiVaultTitleMatchesTerms(chat.conversationName ?? '', titleQuery.terms))
-  // A chat without a provider transcript is indexed from its journal, under its own id.
-  const rows = [
-    ...listStructuredProviderSessionOwnership(named, { includePast: true }).map((ownership) => ({
-      provider: ownership.provider,
-      sessionId: ownership.providerSessionId,
-      conversationName: ownership.conversationName
-    })),
-    ...named
-  ]
-  // A chat resumed many times repeats one provider id; each row is named once, by its closest name.
-  const sessions = new Map<string, AiVaultSearchNamedSession>()
-  for (const { provider, sessionId, conversationName } of rows) {
-    const fit = aiVaultTitleFit(conversationName ?? '', titleQuery)
-    for (const agent of structuredAgentRuntimeMetadata(provider)?.sessionHistory.rowAgents ?? []) {
-      if (sessionId) {
-        const key = `${agent}\0${sessionId}`
-        const known = sessions.get(key)?.fit ?? AI_VAULT_TITLE_FIT.none
-        sessions.set(key, { agent, sessionId, fit: closerAiVaultTitleFit(fit, known) })
+  const ownerOf = historyRowOwnershipLookup()
+  const perChat = named.map((chat) => {
+    const held = listStructuredProviderSessionOwnership([chat], { includePast: true })
+    // What the chat continues first; one without a provider transcript is indexed under its own id.
+    const ids = [
+      ...held.filter(({ role }) => role === 'head'),
+      { provider: chat.provider, providerSessionId: chat.sessionId },
+      ...held.filter(({ role }) => role !== 'head')
+    ]
+    const fit = aiVaultTitleFit(chat.conversationName ?? '', titleQuery)
+    const rows = new Map<string, AiVaultSearchNamedSession>()
+    for (const { provider, providerSessionId: sessionId } of ids) {
+      const agents = structuredAgentRuntimeMetadata(provider)?.sessionHistory.rowAgents ?? []
+      for (const agent of agents) {
+        // A conversation two chats held lists under one of them; only that one's name finds it.
+        if (sessionId && ownerOf?.({ agent, sessionId })?.sessionId === chat.sessionId) {
+          rows.set(`${agent}\0${sessionId}`, { agent, sessionId, fit })
+        }
       }
     }
-  }
-  return [...sessions.values()]
+    return [...rows.values()]
+  })
+  // The search caps this list, so every chat's first row comes before any chat's second.
+  return perChat
+    .flatMap((rows) => rows.map((row, depth) => ({ row, depth })))
+    .sort((a, b) => a.depth - b.depth)
+    .map(({ row }) => row)
 }
