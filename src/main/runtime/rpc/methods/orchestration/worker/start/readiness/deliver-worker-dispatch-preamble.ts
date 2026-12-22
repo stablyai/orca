@@ -26,6 +26,7 @@ import { chatAssigneeOf } from '../../../chat-assignee-admission'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { sendChatTask, type ChatTaskDelivery } from '../../../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/dispatch/dispatch-task-source'
+import { persistantWorkContextNotes } from '../../../../../../orchestration/workers/launch/persistant-work-context'
 import type { AgentMessageSource } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { WorkerTurnStartObservation } from './worker-start-turn-observation'
 import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
@@ -67,25 +68,6 @@ export async function deliverWorkerDispatchPreamble(args: {
     recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
   })
-  const persistedWork = args.db.getPersistantWorkForDispatch(args.dispatchId)
-  const persistedKnowledge = persistedWork
-    ? args.db
-        .listPersistantKnowledge(persistedWork.project)
-        .slice(0, 12)
-        .map((item) => `- ${item.kind}: ${item.title}\n  ${item.body}`)
-        .join('\n')
-    : ''
-  const contextNotes = persistedWork
-    ? [
-        `Work: ${persistedWork.title}`,
-        `Objective: ${persistedWork.objective}`,
-        persistedWork.acceptance ? `Acceptance: ${persistedWork.acceptance}` : '',
-        persistedWork.authority ? `Authority: ${persistedWork.authority}` : '',
-        persistedKnowledge ? `Relevant knowledge:\n${persistedKnowledge}` : ''
-      ]
-        .filter(Boolean)
-        .join('\n')
-    : ''
   const preamble = buildDispatchPreamble({
     configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
@@ -105,7 +87,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     devMode: args.devMode,
     ...cliTarget,
     unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined,
-    contextNotes
+    contextNotes: persistantWorkContextNotes(args.db, args.dispatchId)
   })
   if (chat) {
     const dispatch = args.db.getDispatchContextById(args.dispatchId)
