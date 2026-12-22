@@ -19,16 +19,13 @@ import { requireStructuredHost } from './bot-chat-session'
 import { botRunAdmission, type BotRunFields } from './bot-run-message-body'
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { assertTurnActive, recordTurnError } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
-import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
-import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
@@ -62,12 +59,17 @@ export async function sendBotGroupMessage(
     if (group.members.length === 0) {
       throw new BotFailureError('groupEmptyBeforeSend')
     }
-    const bots = requireGroupBots(
-      groups,
-      group.members.map((member) => member.botId)
-    )
+    const memberIds = group.members.map((member) => member.botId)
+    if (group.responsibility) {
+      groups.runtime.bots.assertEnabled()
+    }
+    const bots = group.responsibility
+      ? groups.runtime.bots
+          .list()
+          .filter((bot) => bot.hostId === 'local' && memberIds.includes(bot.id))
+      : requireGroupBots(groups, memberIds)
     const requestedImages = input.images ?? []
-    const audience = botGroupAudience(
+    const { ids: audience, responsibilityRouted } = botGroupAudience(
       stripSentImagePromptMarkers(input.text, requestedImages.length),
       group,
       bots
@@ -110,6 +112,7 @@ export async function sendBotGroupMessage(
         ...(input.followUps ? { followUps: input.followUps } : {}),
         ...(images.length > 0 ? { images } : {}),
         createdAt: Date.now(),
+        ...(responsibilityRouted ? { responsibilityRouted } : {}),
         turns,
         ...(remote ? { remoteAsks: remote.asks } : {})
       },
@@ -258,40 +261,5 @@ export async function deliverTurn(
     return undefined
   } finally {
     groups.deliveries.delete(turn.operationId)
-  }
-}
-
-// Why: a page rides in one 4 MiB remote reply with the group record; the same scale as a replies batch.
-const BOT_GROUP_PAGE_BUDGET = 1024 * 1024
-
-/** One room's latest page: its newest posts that fit the page budget, at least one. Its `group`
- *  carries that room's member sessions. */
-export function readBotGroup(
-  groups: BotGroupRuntime,
-  groupId: string,
-  beforeSequence?: number,
-  threadId?: string
-) {
-  const group = groups.store.room(groupId, threadId)
-  const messages = collectRemoteAnswers(
-    groups,
-    groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
-  )
-  settleDeadGroupMailTurns(groups, messages)
-  const page = presentPageAnswers(messages).map(presentBotGroupPageMessage)
-  let start = page.length
-  for (let bytes = 0; start > 0; start -= 1) {
-    bytes += Buffer.byteLength(JSON.stringify(page[start - 1])) + 1
-    if (bytes > BOT_GROUP_PAGE_BUDGET && start < page.length) {
-      break
-    }
-  }
-  return {
-    group,
-    messages: page.slice(start),
-    hasEarlier:
-      start > 0 ||
-      (messages.length > 0 &&
-        groups.store.roomMessages(groupId, threadId, 1, messages[0].sequence).length > 0)
   }
 }

@@ -2,12 +2,13 @@ import { botErrorText } from './bot-presentation'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import { useState } from 'react'
-import { AtSign, ChevronDown, Users } from 'lucide-react'
+import { AtSign, Check, ChevronDown, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -15,9 +16,13 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import type { Bot } from '../../../../shared/bot-types'
+import { botTarget } from '@/lib/bot-hosts'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { BOTS_GROUP_RESPONSIBILITY_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { BotGroup, BotGroupReplyMode } from '../../../../shared/bots/bot-group'
 import { toast } from 'sonner'
 import { BotAvatar } from './BotAvatar'
+import { BotGroupResponsibilityForm } from './BotGroupResponsibilityForm'
 
 function replyModeValue(mode: BotGroupReplyMode): string {
   return mode.kind === 'bot' ? `bot:${mode.botId}` : mode.kind
@@ -36,10 +41,23 @@ export function BotGroupReplyPicker({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const mode = group.replyMode
-  const choose = async (replyMode: BotGroupReplyMode) => {
-    if (saving || replyModeValue(replyMode) === replyModeValue(mode)) {
+  const capability = useStructuredAgentSessionHostCapabilityState(
+    open && group.hostId !== 'local' ? botTarget(group) : null,
+    BOTS_GROUP_RESPONSIBILITY_RUNTIME_CAPABILITY
+  )
+  const canConfigure = group.hostId === 'local' || capability === 'supported'
+  const choose = async (
+    change:
+      | { replyMode: BotGroupReplyMode }
+      | { responsibility: NonNullable<BotGroup['responsibility']> }
+  ) => {
+    if (saving) {
+      return
+    }
+    if ('replyMode' in change && replyModeValue(change.replyMode) === replyModeValue(mode)) {
       return
     }
     setSaving(true)
@@ -47,17 +65,30 @@ export function BotGroupReplyPicker({
       const result = await callBotGroupRpc<{ group: BotGroup }>(group, 'bots.groups.update', {
         groupId: group.id,
         revision: group.revision,
-        replyMode
+        ...change
       })
       // The host's bots-changed refreshes the catalog; the room takes the result now so its next send carries the new revision.
       onChange(result.group)
+      setOpen(false)
+      setEditing(false)
     } catch (error) {
       toast.error(botErrorText(error))
     }
     setSaving(false)
   }
   return (
-    <DropdownMenu open={open} onOpenChange={(next) => setOpen(next && !saving)}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={(next) => {
+        if (saving) {
+          return
+        }
+        setOpen(next)
+        if (!next) {
+          setEditing(false)
+        }
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
@@ -88,44 +119,73 @@ export function BotGroupReplyPicker({
         align="start"
         side="top"
         collisionPadding={8}
-        className="w-64 max-w-[calc(100vw-1rem)]"
+        className={editing ? 'w-72 max-w-[calc(100vw-1rem)]' : 'w-64 max-w-[calc(100vw-1rem)]'}
       >
-        <DropdownMenuLabel>
-          {t('bots.groups.whoAnswers', 'Who replies by default')}
-        </DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={replyModeValue(mode)}>
-          <DropdownMenuRadioItem
-            value="all"
-            indicator="check"
-            onSelect={() => void choose({ kind: 'all' })}
-          >
-            <Users className="size-5 p-0.5 text-muted-foreground" />
-            {t('bots.groups.allBots', 'All bots')}
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem
-            value="mentions"
-            indicator="check"
-            onSelect={() => void choose({ kind: 'mentions' })}
-          >
-            <AtSign className="size-5 p-0.5 text-muted-foreground" />
-            {t('bots.groups.onlyWhenMentioned', 'Only when mentioned')}
-          </DropdownMenuRadioItem>
-          {bots.length ? <DropdownMenuSeparator /> : null}
-          {bots.map((bot) => (
-            <DropdownMenuRadioItem
-              key={bot.id}
-              value={`bot:${bot.id}`}
-              textValue={bot.name}
-              indicator="check"
-              onSelect={() => void choose({ kind: 'bot', botId: bot.id })}
-            >
-              <BotAvatar bot={bot} className="size-5" />
-              <span className="truncate" title={bot.name}>
-                {bot.name}
-              </span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        {editing ? (
+          <BotGroupResponsibilityForm
+            bots={bots}
+            settings={group.responsibility}
+            saving={saving}
+            onSave={(responsibility) => void choose({ responsibility })}
+            onCancel={() => setEditing(false)}
+          />
+        ) : (
+          <>
+            <DropdownMenuLabel>
+              {t('bots.groups.whoAnswers', 'Who replies by default')}
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={replyModeValue(mode)}>
+              <DropdownMenuRadioItem
+                value="all"
+                indicator="check"
+                onSelect={() => void choose({ kind: 'all' })}
+              >
+                <Users className="size-5 p-0.5 text-muted-foreground" />
+                {t('bots.groups.allBots', 'All bots')}
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem
+                value="mentions"
+                indicator="check"
+                onSelect={() => void choose({ kind: 'mentions' })}
+              >
+                <AtSign className="size-5 p-0.5 text-muted-foreground" />
+                {t('bots.groups.onlyWhenMentioned', 'Only when mentioned')}
+              </DropdownMenuRadioItem>
+              {bots.length ? <DropdownMenuSeparator /> : null}
+              {bots.map((bot) => (
+                <DropdownMenuRadioItem
+                  key={bot.id}
+                  value={`bot:${bot.id}`}
+                  textValue={bot.name}
+                  indicator="check"
+                  onSelect={() => void choose({ kind: 'bot', botId: bot.id })}
+                >
+                  <BotAvatar bot={bot} className="size-5" />
+                  <span className="truncate" title={bot.name}>
+                    {bot.name}
+                  </span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            {canConfigure ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  disabled={saving}
+                  onSelect={(event) => {
+                    event.preventDefault()
+                    setEditing(true)
+                  }}
+                >
+                  <span className="flex-1">
+                    {t('bots.groups.byResponsibility', 'By responsibility')}
+                  </span>
+                  {group.responsibility ? <Check className="size-4" /> : null}
+                </DropdownMenuItem>
+              </>
+            ) : null}
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

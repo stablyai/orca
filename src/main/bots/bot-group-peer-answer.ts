@@ -6,10 +6,20 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 export async function groupAnswerTurn(
   groups: BotGroupRuntime,
   sessionId: string,
-  text: string
+  text: string,
+  rootRequestId: string
 ): Promise<string | null> {
+  const root = groups.store.message(rootRequestId)
+  if (root?.responsibilityRouted && root.turns[0]?.sessionId !== sessionId) {
+    return null
+  }
   const operationId = text.trim() ? await liveGroupOperation(groups, sessionId) : null
-  return operationId && groups.store.operationMessage(operationId) ? operationId : null
+  const turn = operationId
+    ? groups.store
+        .operationMessage(operationId)
+        ?.turns.find((turn) => turn.operationId === operationId)
+    : undefined
+  return turn && !turn.internal ? operationId : null
 }
 
 /** Shows the answer on that turn, after any answer it already sent; run once the reply is written,
