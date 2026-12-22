@@ -169,19 +169,23 @@ export async function acquireOwner(
     } else if (target) {
       const proof = acquired.launchAccount
       const recipe = proof.kind === 'fresh' ? proof.accountAcquisition?.recipe : undefined
+      if (!recipe) {
+        throw new Error('agent_session_ownership_unknown')
+      }
+      try {
+        await checkClaudeTarget(target, getClaudeProfileRouter(), recipe)
+        input.acquireSignal?.throwIfAborted()
+      } catch {
+        throw new Error('agent_session_ownership_unknown')
+      }
       if (
         proof.kind !== 'fresh' ||
-        !recipe ||
+        !target.current() ||
         proof.route !== recipe.route ||
         !proof.accountHome ||
         !('path' in proof.accountHome) ||
         proof.accountHome.path !== recipe.home
       ) {
-        throw new Error('agent_session_ownership_unknown')
-      }
-      try {
-        checkClaudeTarget(target, getClaudeProfileRouter(), recipe)
-      } catch {
         throw new Error('agent_session_ownership_unknown')
       }
     }

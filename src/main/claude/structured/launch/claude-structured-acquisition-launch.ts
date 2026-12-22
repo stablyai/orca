@@ -210,7 +210,14 @@ export async function resolveClaudeAcquisitionLaunch(args: {
       }
       const configDir = recipe.route === 'managed' ? recipe.home : recipe.configDir
       const check = async (env: Record<string, string>, expectedDir: string | null) => {
-        if ((readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR') ?? null) !== expectedDir) {
+        const hostCredentials = await claudeUsesHostCredentials(recipe.home, env)
+        await checkClaudeTarget(target, getClaudeProfileRouter(), recipe)
+        input.signal?.throwIfAborted()
+        acquisitions.assertCurrent(sessionId, attempt)
+        if (
+          !target.current() ||
+          (readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR') ?? null) !== expectedDir
+        ) {
           throw launchAccountFencedError()
         }
         if (target.accountId !== null && configDir === null) {
@@ -222,10 +229,6 @@ export async function resolveClaudeAcquisitionLaunch(args: {
             throw launchAccountFencedError()
           }
         }
-        const hostCredentials = await claudeUsesHostCredentials(recipe.home, env)
-        input.signal?.throwIfAborted()
-        acquisitions.assertCurrent(sessionId, attempt)
-        checkClaudeTarget(target, getClaudeProfileRouter(), recipe)
         if (launch.configuredProgram || !hostCredentials) {
           throw new AgentSessionPreSpawnError(new Error('Claude account overridden'), {
             reason: 'managedAccountEnvOverride'

@@ -16,7 +16,7 @@ import {
   openTestAgentSessionRecordStore
 } from './agent-session-record-store-test-harness'
 
-it('commits moves only against the released proof and consumes them with a fresh successor', async () => {
+it('commits moves only against the released proof and carries them across reattachment until a fresh start', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-account-move-'))
   onTestFinished(async () => {
     await closeTestAgentSessionRecordStores()
@@ -40,8 +40,13 @@ it('commits moves only against the released proof and consumes them with a fresh
       now: NOW
     })
   const launchAccount = { kind: 'fresh', route: 'managed', accountHome, accountId: 'a' } as const
+  const placement = {
+    kind: 'relayed',
+    relayId: 'relay',
+    daemon: { instance: 'run', pid: 123, startedAtMs: NOW }
+  } as const
   await reserve(null)
-  await store.commitProcessIdentity({ sessionId, fence: 1, process, now: NOW })
+  await store.commitProcessIdentity({ sessionId, fence: 1, process, placement, now: NOW })
   const live = await store.proveOwner({
     sessionId,
     fence: 1,
@@ -106,10 +111,26 @@ it('commits moves only against the released proof and consumes them with a fresh
     accountId: null,
     launchFence: 1
   })
-  await store.commitProcessIdentity({ sessionId, fence, process, now: NOW })
-  const proved = await store.proveOwner({
+  await store.commitProcessIdentity({ sessionId, fence, process, placement, now: NOW })
+  const kept = await store.proveOwner({
     sessionId,
     fence,
+    launchAccount: { kind: 'kept' },
+    now: NOW
+  })
+  expect(kept.launchedAccount?.fence).toBe(3)
+  expect(kept.pendingAccountMove).toEqual({ accountId: null, launchFence: 3 })
+  const evicted = await store.evictProvenDeadOwner({
+    sessionId,
+    expectedFence: fence,
+    probe: { outcome: 'pid-absent' },
+    now: NOW
+  })
+  const fresh = (await reserve(evicted.lease.runtimeFence)).record.lease.runtimeFence
+  await store.commitProcessIdentity({ sessionId, fence: fresh, process, now: NOW })
+  const proved = await store.proveOwner({
+    sessionId,
+    fence: fresh,
     launchAccount: { kind: 'fresh', route: 'system', accountHome },
     now: NOW
   })

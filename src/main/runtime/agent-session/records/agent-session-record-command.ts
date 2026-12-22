@@ -1,6 +1,6 @@
 import {
   applyAccountMove,
-  consumeAccountMove,
+  reconcileAccountMove,
   type AccountMoveCommand
 } from './agent-session-account-move'
 import type {
@@ -200,9 +200,7 @@ export function applyAgentSessionRecordCommand(
       break
     case 'prove':
       next = applyAgentSessionOwnerProof(record, command.args, command.leaseTtlMs)
-      if (command.args.launchAccount.kind === 'fresh') {
-        next = consumeAccountMove(record, next)
-      }
+      next = reconcileAccountMove(record, next, command.args.launchAccount.kind)
       break
     case 'evict':
       next = evictAgentSessionOwner({ ...command.args, record })
