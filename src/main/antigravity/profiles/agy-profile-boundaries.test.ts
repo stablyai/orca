@@ -199,11 +199,39 @@ async function login(subject: string) {
   return { id, dir: antigravityProfileDir(data, id) }
 }
 
-it('keeps host hooks working when the saved account list is damaged', async () => {
+it.skipIf(process.platform === 'win32')(
+  'cleans saved hooks before reporting a host removal error',
+  async () => {
+    const service = new AntigravityHookService()
+    await service.install()
+    const { dir } = await login('saved')
+    const hooks = () => read(dir, 'config', 'hooks.json').then(JSON.parse)
+    const savedSettings = () => read(dir, cli, 'settings.json').then(JSON.parse)
+    expect(await hooks()).toHaveProperty('orca-status')
+    expect(await savedSettings()).toHaveProperty('title')
+    const settings = join(app, 'settings.json')
+    const original = await read(settings)
+    await fs.rename(settings, join(home, 'settings.json'))
+    await fs.symlink(join(home, 'settings.json'), settings)
+    await expect(service.remove()).rejects.toThrow('Refusing to modify symlinked settings')
+    expect(await read(settings)).toBe(original)
+    expect(await hooks()).not.toHaveProperty('orca-status')
+    expect(await savedSettings()).not.toHaveProperty('title')
+  }
+)
+
+it('reports incomplete changes but keeps host hooks working with a damaged account list', async () => {
   const service = new AntigravityHookService()
-  await fs.mkdir(join(data, 'antigravity-profiles'), { mode: 0o700 })
-  await fs.writeFile(join(data, 'antigravity-profiles', '.accounts.json'), '{', { mode: 0o600 })
-  expect((await service.install()).state).toBe('installed')
+  await service.install()
+  const { dir } = await login('saved')
+  const list = join(data, 'antigravity-profiles', '.accounts.json')
+  const accounts = await read(list)
+  await fs.writeFile(list, '{')
+  const failure = 'Could not update hooks for saved Antigravity accounts'
+  await expect(service.remove()).rejects.toThrow(failure)
+  expect((await readAntigravityHookStatus()).managedHooksPresent).toBe(false)
+  expect(JSON.parse(await read(dir, 'config', 'hooks.json'))).toHaveProperty('orca-status')
+  await expect(service.install()).rejects.toThrow(failure)
   expect((await readAntigravityHookStatus()).managedHooksPresent).toBe(true)
   const file = join(external, 'config', 'hooks.json')
   const raw = await read(file)
@@ -212,6 +240,7 @@ it('keeps host hooks working when the saved account list is damaged', async () =
   await fs.writeFile(file, `${JSON.stringify(stale, null, 2)}\n`)
   await service.refreshManagedScripts()
   expect(await read(file)).toBe(raw)
+  await fs.writeFile(list, accounts)
   expect((await service.remove()).state).toBe('not_installed')
 })
 
