@@ -95,6 +95,7 @@ export const makeMockRuntime = (
 const coldCases = [
   ['no file', 'ordinary'],
   ['cold empty', 'ordinary'],
+  ['cold assigned', 'continued', 'reattach'],
   ['opens empty', 'ordinary'],
   ['opens assigned', 'untouched']
 ] as const
@@ -177,11 +178,15 @@ export function expectRestartDatabase(
   runtime: OrcaRuntimeService,
   scenario: (typeof restartCases)[number][0],
   paneKey: string,
-  dispatchId: string
+  dispatchId: string,
+  expected: (typeof restartCases)[number][1]
 ) {
   if (scenario === 'cold empty' || scenario === 'no file') {
     expect(runtime['orchestrationDbPath']).not.toHaveBeenCalled()
     expect(runtime['_orchestrationDb']).toBeNull()
+  } else if (expected === 'continued') {
+    const assignment = runtime['_orchestrationDb']?.getDispatchContextById(dispatchId)
+    expect(assignment?.process_incarnation).toBe('pty-new:inc-new')
   } else if (scenario === 'opens assigned') {
     expect(runtime['_orchestrationDb']?.getActiveDispatchForPane(paneKey)?.id).toBe(dispatchId)
   }

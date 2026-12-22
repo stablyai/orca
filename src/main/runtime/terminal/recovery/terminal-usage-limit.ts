@@ -1,3 +1,4 @@
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
@@ -136,8 +137,13 @@ export class TerminalUsageLimit {
         change.paneKey,
         eligibleRow,
         async (next) => {
+          if (isHostShuttingDown()) {
+            return UNMOVED
+          }
           next.dispatchId =
-            entry?.unhydrated && entry.stateStartedAt === next.stateStartedAt
+            entry?.unhydrated &&
+            entry.stateStartedAt === next.stateStartedAt &&
+            entry.dispatchId !== undefined
               ? entry.dispatchId
               : this.deps.paneMover().paneRestartDispatchId?.(change.paneKey)
           return this.handle(eligibleRow, adapter, failure, onward, isRestored, next, warmRetry)
@@ -232,7 +238,7 @@ export class TerminalUsageLimit {
       this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
     return continueLimitedTerminal({
-      dispatchId: entry.dispatchId,
+      dispatchId: capture ? (entry.dispatchId ?? null) : undefined,
       worker: worker ?? capture?.(pane),
       inFlightMap: this.inFlightSwitchByProvider,
       pendingOnwardByPane: this.pendingOnwardByPane,

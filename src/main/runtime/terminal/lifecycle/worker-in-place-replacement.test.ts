@@ -814,6 +814,10 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         }
       }
       const outcome = observeTerminalLimit(adapter, mover, PANE_KEY, timing, () => {
+        if (scenario === 'cold assigned') {
+          runtime.getExistingOrchestrationDbForReceipts()
+          return
+        }
         db.completeDispatch(dispatchId)
         if (scenario === 'reassigned') {
           seedReadyWorker(db)
@@ -823,14 +827,11 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       pastDeadline.resolve()
       await vi.advanceTimersByTimeAsync(1_000)
       const result = await outcome()
-      expectRestartDatabase(runtime, scenario, PANE_KEY, dispatchId)
+      expectRestartDatabase(runtime, scenario, PANE_KEY, dispatchId, expected)
       expect(runtime.restartResume.isHeld(dispatchId)).toBe(false)
       expect(account).not.toBe('a')
       if (expected === 'continued' || expected === 'ordinary') {
         expect(heldBeforeExit).toBe(expected === 'continued')
-        if (dispatchId) {
-          expect(db.getDispatchContextById(dispatchId)?.process_incarnation).toBe('pty-new:inc-new')
-        }
         expect(prompts).toEqual([NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE])
         expect(result).toEqual({ outcome: 'moved', continued: true })
       } else if (expected === 'failed') {
