@@ -125,17 +125,17 @@ export function buildPromptCard(input: {
         truncateUtf8(`${index + 1}. ${option.label}`, LARK_CARD_OPTION_MAX_BYTES)
       )
     : rawClippedLabels
-  const body = larkPlainWords(input.body)
-  const fullBody = hasClippedCollision
+  const written = hasClippedCollision
     ? [
-        body.trim(),
+        input.body.trim(),
         input.options
           .map((option, index) => `${index + 1}. ${escapeCardHtml(option.label)}`)
           .join('\n')
       ]
         .filter(Boolean)
         .join('\n\n')
-    : body
+    : input.body
+  const fullBody = larkPlainWords(written)
 
   const make = (bodyText: string): LarkCard2 => {
     const elements: Record<string, unknown>[] = bodyText.trim()
