@@ -15,7 +15,11 @@ import {
   type SkippedWorktreeCopyPath,
   type WorktreeCopyBudget
 } from './worktree-include-copy-budget'
-import { getSafeRelativePath } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
+import {
+  getSafeRelativePath,
+  matchesWorktreeLink,
+  type WorktreeSymlinkDetectionOptions
+} from '../../../git/worktrees/content-paths/worktree-symlink-detection'
 import { copyPath } from '../../../../shared/copy-path'
 
 type WorktreeLinkedPathOptions = {
@@ -309,7 +313,8 @@ export async function createWorktreeSymlinks(
 
 export async function removeWorktreeLinkedPaths(
   worktreePath: string,
-  paths: readonly string[]
+  paths: readonly string[],
+  options: WorktreeSymlinkDetectionOptions & { primaryPath: string }
 ): Promise<void> {
   for (const rawPath of paths) {
     const safePath = getSafeRelativePath(rawPath)
@@ -318,8 +323,7 @@ export async function removeWorktreeLinkedPaths(
     }
     const target = resolve(worktreePath, safePath.rel)
     try {
-      const s = await lstat(target)
-      if (s.isSymbolicLink()) {
+      if (await matchesWorktreeLink(worktreePath, safePath.rel, options)) {
         await unlink(target)
       }
     } catch (error) {
@@ -328,17 +332,4 @@ export async function removeWorktreeLinkedPaths(
       }
     }
   }
-}
-
-/** Unlink configured symlinks before Git removal so shared paths do not look untracked.
- *
- *  Safety: only removes entries that are actually symbolic links. A regular
- *  file or directory at the same path is left alone — we never want to clobber
- *  something the user created that happens to share a name with a configured
- *  entry. Missing entries (ENOENT) are silently ignored. */
-export async function removeWorktreeSymlinks(
-  worktreePath: string,
-  paths: readonly string[]
-): Promise<void> {
-  await removeWorktreeLinkedPaths(worktreePath, paths)
 }

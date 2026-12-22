@@ -1,6 +1,10 @@
-import { lstat } from 'node:fs/promises'
-import { resolve, sep } from 'node:path'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { lstat, readlink, realpath } from 'node:fs/promises'
+import { dirname, join, resolve, sep, toNamespacedPath } from 'node:path'
+import {
+  resolveGitPathValue,
+  resolveWorktreeHostPath
+} from '../../../../shared/git/metadata/git-metadata-path'
+import { gitRepositoryPathKey } from '../../../../shared/git/metadata/git-repository-path-key'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
 // Keep read-only symlink detection independent of APFS materialization and child-process imports.
@@ -37,6 +41,42 @@ export function getSafeRelativePath(rawPath: string): SafeRelativePathResult {
 export type WorktreeSymlinkDetectionOptions = {
   /** Distro that spelled `worktreePath`, for a Windows host reopening a guest path. */
   wslDistro?: string
+  primaryPath?: string
+}
+
+// A configured name alone cannot authorize removing a user's link.
+export async function matchesWorktreeLink(
+  worktree: string,
+  rel: string,
+  options: WorktreeSymlinkDetectionOptions
+): Promise<boolean> {
+  const path = resolve(worktree, rel)
+  if (options.primaryPath === undefined) {
+    return (await lstat(path)).isSymbolicLink()
+  }
+  if (!options.primaryPath) {
+    return false
+  }
+  let parent = worktree
+  for (const part of rel.split('/').slice(0, -1)) {
+    parent = join(parent, part)
+    if (!(await lstat(parent)).isDirectory()) {
+      return false
+    }
+  }
+  if (!(await lstat(path)).isSymbolicLink()) {
+    return false
+  }
+  // Compare the pointer rather than following it. The shared directory may already be gone.
+  const dest = resolveGitPathValue(dirname(path), await readlink(path), options)
+  if (!dest) {
+    return false
+  }
+  const primary = resolveWorktreeHostPath(options.primaryPath, options) ?? options.primaryPath
+  const target = gitRepositoryPathKey(toNamespacedPath(dest))
+  const matches = (base: string) =>
+    gitRepositoryPathKey(toNamespacedPath(resolve(base, rel))) === target
+  return matches(primary) || matches(await realpath(primary))
 }
 
 export async function findExistingWorktreeSymlinkPaths(
@@ -52,11 +92,7 @@ export async function findExistingWorktreeSymlinkPaths(
   })
   // Independent lstats: overlap them so slow WSL/UNC round-trips don't serialize git status.
   const isSymlink = await mapWithConcurrency(safePaths, SYMLINK_PROBE_CONCURRENCY, (rel) =>
-    lstat(resolve(hostWorktreePath, rel)).then(
-      (stats) => stats.isSymbolicLink(),
-      // Why: only a positively identified symlink may bypass dirty preflight.
-      () => false
-    )
+    matchesWorktreeLink(hostWorktreePath, rel, options).catch(() => false)
   )
   return safePaths.filter((_, index) => isSymlink[index])
 }

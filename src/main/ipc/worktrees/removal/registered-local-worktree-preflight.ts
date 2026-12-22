@@ -100,7 +100,10 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   assertGitCanRemoveMarker(canonicalWorktreePath, guard.gitdir)
   const ignoredLinkedPaths = force
     ? []
-    : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)
+    : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, {
+        ...localOptions,
+        primaryPath: repo.path
+      })
   const markerMissing = await nativeWindowsMarkerMissing(canonicalWorktreePath, localOptions)
   await assertRegisteredLocalWorktreePreflight(
     repo.path,
@@ -120,6 +123,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     markerMissing,
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(
+        repo.path,
         canonicalWorktreePath,
         linkedPaths,
         guard,
@@ -195,6 +199,7 @@ export async function assertRegisteredLocalWorktreePreflight(
 
 /** Unlink shared links only while the exact accepted `.git` marker file still proves checkout ownership. */
 export async function removeVerifiedWorktreeLinkedPaths(
+  primaryPath: string,
   canonicalWorktreePath: string,
   linkedPaths: readonly string[],
   guard: AcceptedCheckoutGuard,
@@ -207,6 +212,9 @@ export async function removeVerifiedWorktreeLinkedPaths(
     linkedPaths.length > 0 &&
     (await isAcceptedMarkerStillPresent(canonicalWorktreePath, guard.gitdir, localOptions))
   ) {
-    await removeWorktreeLinkedPaths(canonicalWorktreePath, linkedPaths)
+    await removeWorktreeLinkedPaths(canonicalWorktreePath, linkedPaths, {
+      ...localOptions,
+      primaryPath
+    })
   }
 }
