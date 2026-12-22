@@ -12,10 +12,10 @@ import { stylesSheet } from '../mobile-tasks-legacy-styles'
 import { classifyConnection } from '../../transport/connection/connection-health'
 import { taskProject } from '../repositories/mobile-tasks-repository-presentation'
 import {
-  groupByProject,
   itemEntries,
   mergeWithGitHub,
   missingKeptOtherEntries,
+  newestFirst,
   otherSourceItems,
   projectEntries
 } from '../task-list/task-entries'
@@ -230,10 +230,7 @@ export function useMobileTasksConnectionPresentation(model: TaskWorkspacesModel)
       return EMPTY_ENTRIES
     }
     if (model.taskSort === 'repository') {
-      const project = (item: TaskItem) => taskProject(item, model.reposById)
-      const compareProjects = (a: TaskItem, b: TaskItem) =>
-        project(a).label.localeCompare(project(b).label, undefined, { sensitivity: 'base' })
-      return projectEntries(groupByProject(otherItems, compareProjects), project)
+      return projectEntries(newestFirst(otherItems), (item) => taskProject(item, model.reposById))
     }
     return pendingNewestOtherItems.length === 0
       ? EMPTY_ENTRIES
