@@ -160,6 +160,10 @@ export class CpuSpanChecker {
       return
     }
     const pending = [...this.checks.values()]
+    // A taken-over child keeps serving dictations: drop the abandoned spans from its queue.
+    for (const id of this.checks.keys()) {
+      this.child.postMessage({ type: 'discard', streamId: id })
+    }
     this.close()
     for (const check of pending) {
       check.settled = true

@@ -216,13 +216,13 @@ describe('STT empty-transcript GPU fallback', () => {
     expect(children).toHaveLength(1)
   })
 
-  it('flags a returned phrase as speech only once VAD reaches minimum speech duration', async () => {
+  it('flags speech per returned slice from the VAD frames inside it', async () => {
     let probs: number[] = []
-    const vad = {
-      streamFeed: async () => ({ probs, firstFrame: 0, segments: [] }),
-      streamFlush: async () => ({ probs: [], firstFrame: 0, segments: [] })
-    }
-    const segmenter = new VadPauseSegmenter(vad, 16_000, 512)
+    const segmenter = new VadPauseSegmenter(
+      fakeVad(() => probs),
+      16_000,
+      512
+    )
 
     // A lone 32 ms click (< 250 ms minimum speech) flushed at stop is not confirmed speech.
     probs = [0.9]
@@ -231,11 +231,47 @@ describe('STT empty-transcript GPU fallback', () => {
     expect(click).toHaveLength(1)
     expect(segmenter.isSpeech(click[0])).toBe(false)
 
-    // Ten 32 ms speech frames (>= 250 ms) flushed at stop count as confirmed speech.
-    probs = Array.from({ length: 10 }, () => 0.9)
-    await segmenter.push(new Float32Array(5_120))
-    const phrase = await segmenter.flush()
-    expect(phrase).toHaveLength(1)
-    expect(segmenter.isSpeech(phrase[0])).toBe(true)
+    // 1 s of speech, then undecided noise until the 30 s bound splits it: the tail has no speech of its own.
+    probs = [...repeat(0.9, 32), ...repeat(0.4, 906)]
+    const head = await segmenter.push(new Float32Array(938 * 512))
+    const tail = await segmenter.flush()
+    expect([head.length, tail.length]).toEqual([1, 1])
+    expect(segmenter.isSpeech(head[0])).toBe(true)
+    expect(segmenter.isSpeech(tail[0])).toBe(false)
+  })
+
+  it('reports where each returned phrase ends in the stream, past the silence it dropped', async () => {
+    const probs = [
+      ...repeat(0.1, 30),
+      ...repeat(0.9, 10),
+      ...repeat(0.1, 60),
+      ...repeat(0.9, 10),
+      ...repeat(0.1, 5)
+    ]
+    const segmenter = new VadPauseSegmenter(
+      fakeVad(() => probs),
+      16_000,
+      512
+    )
+    // Sample i holds the value i, so a phrase's samples name their own stream positions.
+    const audio = Float32Array.from({ length: probs.length * 512 }, (_, i) => i)
+
+    const phrases = [...(await segmenter.push(audio)), ...(await segmenter.flush())]
+    expect(phrases).toHaveLength(2)
+    for (const phrase of phrases) {
+      const end = segmenter.phraseEnd(phrase) ?? -1
+      expect([phrase[0], phrase.at(-1)]).toEqual([end - phrase.length, end - 1])
+    }
   })
 })
+
+function repeat(probability: number, frames: number): number[] {
+  return Array.from({ length: frames }, () => probability)
+}
+
+function fakeVad(probs: () => number[]) {
+  return {
+    streamFeed: async () => ({ probs: probs(), firstFrame: 0, segments: [] }),
+    streamFlush: async () => ({ probs: [], firstFrame: 0, segments: [] })
+  }
+}

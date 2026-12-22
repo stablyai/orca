@@ -56,11 +56,7 @@ class SttCpuFallbackWorker extends EventEmitter implements SttWorkerProcess {
   private readonly order = new SttTranscriptOrder((message) => this.emit('message', message), {
     ms: HELD_STOP_CHECK_TIMEOUT_MS,
     // A CPU too slow to check before the session gives up loses the span, not the dictation.
-    onExpired: () => {
-      if (this.checker && this.checker.child !== this.child) {
-        this.checker.fail()
-      }
-    }
+    onExpired: () => this.checker?.fail()
   })
   private checker: CpuSpanChecker | null = null
   private checkerFailed = false

@@ -139,13 +139,16 @@ export async function createTranscribeCppRecognizer(
       return
     }
     stream.span = { audio: [], samples: 0, texts: [], speech: false }
+    // Mid-batch, silence dropped before the batch's later phrases is not this span's: end at its last phrase.
+    const last = audio.at(-1)
+    const end = undecoded > 0 && last ? stream.segmenter.phraseEnd?.(last) : undefined
     const signal = controllers.get(streamId)?.signal
     const text =
       audio.length === 1 && texts.length === 1
         ? texts[0]
         : (await transcribeChunk(joinAudio(audio), stream.options, signal)).trim()
     if (!canceled.has(streamId)) {
-      report(streamId, stream, text, position(stream, undecoded), speech)
+      report(streamId, stream, text, end ?? position(stream, undecoded), speech)
     }
   }
 

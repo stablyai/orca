@@ -94,6 +94,7 @@ export type AudioSegmenter = {
   readonly heldSamples: number
   readonly phraseOpen?: boolean
   isSpeech?(phrase: Float32Array): boolean
+  phraseEnd?(phrase: Float32Array): number | undefined
   push(samples: Float32Array, signal?: AbortSignal): Float32Array[] | Promise<Float32Array[]>
   flush(): Float32Array[] | Promise<Float32Array[]>
 }
