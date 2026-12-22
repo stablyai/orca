@@ -177,6 +177,7 @@ export class LarkRestClient {
     sortType?: 'ByCreateTimeAsc' | 'ByCreateTimeDesc'
     pageSize?: number
     pageToken?: string
+    timeoutMs?: number
     maxRateLimitRetries?: number
     cardMsgContentType?: 'user_card_content'
   }): Promise<PageResult<LarkListedMessage>> {
