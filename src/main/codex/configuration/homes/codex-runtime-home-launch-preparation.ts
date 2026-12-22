@@ -1,8 +1,6 @@
+import { agentHookHostSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
-import {
-  readAgentHookAdmissionPhase,
-  agentHookSettingsForOtherHost
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
@@ -62,10 +60,18 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       // Propagate home failures: null selects the system account, which could launch the wrong identity (STA-4422).
       const runtimeHomePath = await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, {
         unavailableManagedHomePath: launchContext?.unavailableManagedHomePath,
-        deferConfigSync: (homes) => {
-          mirrorHomes = homes
-        }
+        assertHome: launchContext?.assertHome,
+        reusePreparedLaunch: launchContext?.reusePreparedLaunch,
+        deferConfigSync: launchContext?.reusePreparedLaunch
+          ? undefined
+          : (homes) => {
+              mirrorHomes = homes
+            }
       })
+      if (launchContext?.reusePreparedLaunch) {
+        configComplete = true
+        return runtimeHomePath
+      }
       const launchesCodex = launchContext?.launchesCodex === true
       const birthProof = target?.runtime !== 'wsl' && pendingAgentHookBirthProof()
       if (birthProof) {
@@ -85,9 +91,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
             }
           : target
       const getSettings = () =>
-        hookTarget?.runtime === 'wsl'
-          ? agentHookSettingsForOtherHost(deps.getSettings())
-          : deps.getSettings()
+        agentHookHostSettings(deps.getSettings(), hookTarget?.runtime === 'wsl')
       const settings = getSettings()
       const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
       const hooksEnabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')
