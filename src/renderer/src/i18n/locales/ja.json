@@ -94,7 +94,7 @@
         "useChatAgent": "チャットの Agent を使用",
         "configuredCliAgent": "設定済みの CLI Agent を使用（{{agent}}）",
         "configuredCliAgentUnknown": "設定済みの CLI Agent を使用",
-        "clearCliArguments": "CLI引数を消去すると各チャットの Agent を使用します。",
+        "clearCliArguments": "CLI 引数を消去すると各チャットの Agent を使用します。",
         "cliArgumentsPlaceholder": "名前生成用の CLI Agent の任意の引数",
         "recipeDescription": "新規チャットの最初のメッセージから短い名前を生成します。",
         "customCommandDescription": "カスタムコマンドのレシピで共有します。{prompt} で入力を渡し、省略すると標準入力を使います。",
@@ -118,9 +118,9 @@
       "permissionsDescriptionOwnAgents": "新しいチャットは、設定 → Agent にある各 Agent の権限に従います。"
     },
     "terminal": {
-      "optionLayoutAlt": "ABCまたはU.S. — OptionはAlt/Escシーケンスを送信します",
-      "optionLayoutCompose": "この配列ではOptionで@、€、[、]などの文字を入力します",
-      "optionLayoutUnknown": "不明な配列 — Optionで文字を入力します（安全な既定値）",
+      "optionLayoutAlt": "ABC または U.S. — Option は Alt/Esc シーケンスを送信します",
+      "optionLayoutCompose": "この配列では Option で @、€、[、] などの文字を入力します",
+      "optionLayoutUnknown": "不明な配列 — Option で文字を入力します（安全な既定値）",
       "optionShortcutHint": "ショートカットには「両方」、記号入力には「オフ」、左右で使い分けるには「左」または「右」を選択します。",
       "windows": {
         "administratorDialogScope": "これによりアプリ全体の権限が変更されます。SSH と WSL はそれぞれ独自の権限を保持します。",
@@ -158,16 +158,16 @@
       "limit": {
         "label": "実行中のターミナルの上限",
         "description": "このホスト上の全プロジェクトで実行中のターミナル数を制限します。",
-        "system": "システムのPTY上限: {{value}}",
+        "system": "システムの PTY 上限: {{value}}",
         "unknown": "利用不可",
         "shared": "他のターミナルアプリと共有されます。空き数ではなく総容量です。",
         "disconnected": "このホストは切断されています。再接続してターミナルの上限を確認または変更してください。",
         "unsupported": "このホストのターミナルサービスは、まだ上限の変更に対応していません。",
-        "environment": "このOrcaインスタンスのターミナル上限は環境変数で設定されています。ここで編集するには、このホストの環境変数による設定を削除してください。",
+        "environment": "この Orca インスタンスのターミナル上限は環境変数で設定されています。ここで編集するには、このホストの環境変数による設定を削除してください。",
         "savedUnreadable": "このホストに保存されたターミナル上限を読み取れませんでした。{{value}} を使用しています。値を入力し、Enter キーを押して置き換えてください。",
         "failed": "ターミナルの上限を確認できませんでした。もう一度お試しください。",
         "retry": "再試行",
-        "unit": "ターミナル",
+        "unit": "個のターミナル",
         "search": {
           "limit": "上限",
           "maximum": "最大",
@@ -1415,7 +1415,7 @@
         "schedule": "スケジュール",
         "usesComputerClock": "コンピュータの時計を使用します。",
         "repeat": "繰り返し",
-        "after": "以降",
+        "after": "次の時刻以降：",
         "runAfter": "実行時刻",
         "neverAnyTime": "まだ実行されていません。新規チャット後に初回が実行されます。"
       },
@@ -1451,7 +1451,7 @@
       "soulStats": "{{lines}} 行 · {{words}} 語",
       "soulDoubleClickHint": "ダブルクリックで編集",
       "soulEmpty": "指示はまだありません。ダブルクリックするか [編集] を選択して書き始めてください。",
-      "teamDisabled": "Bots はチームによってオフにされています。",
+      "teamDisabled": "ボットはチームによってオフにされています。",
       "lookAround": {
         "firstLook": "最初の見回り: {{time}}",
         "notArmed": "最初の見回りは、最初の会話の数時間後に行われます。",
@@ -1611,7 +1611,7 @@
       "askAgentSwitchDescription": "ホームチャットで Agent を切り替えると、ボットのデフォルト Agent も変わります。"
     },
     "sharedLinks": {
-      "bots": "Bots",
+      "bots": "ボット",
       "skills": "スキル",
       "title": "共有リンク",
       "description": "公開したリンクです。",
@@ -1912,7 +1912,7 @@
     },
     "pairedServerAccess": {
       "thisServer": "このサーバー",
-      "sectionTitle": "他のコンピューターからのメッセージ",
+      "sectionTitle": "他のコンピュータからのメッセージ",
       "tooltip": "オフの場合、Agent はメッセージごとに承認が必要です。",
       "switchLabel": "{{server}} の Agent がここのボットにメッセージを送ることを常に許可",
       "updateServer": "{{server}} の Orca を更新してください",
@@ -1945,8 +1945,8 @@
         "howToUpdate": "更新方法"
       },
       "status": {
-        "browserBlockGuidance": "ブラウザープロセス (PID {{pids}}) を終了してから再試行してください。サーバーは動作し続けます。",
-        "browserBlockGuidanceMany": "ブラウザープロセス (PID {{pids}}) を終了してから再試行してください。サーバーは動作し続けます。",
+        "browserBlockGuidance": "ブラウザプロセス (PID {{pids}}) を終了してから再試行してください。サーバーは動作し続けます。",
+        "browserBlockGuidanceMany": "ブラウザプロセス (PID {{pids}}) を終了してから再試行してください。サーバーは動作し続けます。",
         "blocked": "ブロック中",
         "heldNarrow": "{{version}} {{date}} まで保留",
         "notes": "ノート",
@@ -2261,7 +2261,7 @@
         "hooksDesc": "セットアップ・アーカイブスクリプト、orca.yaml、ワークスペースのクリーンアップ",
         "workspaceHostsGroup": "ワークスペースとホスト",
         "workspaceHostsGroupDesc": "ホスト固有のチェックアウト、ワークツリーのデフォルト、ローカル設定。",
-        "worktreesDesc": "共有パス、スパースチェックアウトのプリセット、フォーマッタ",
+        "worktreesDesc": "共有パス、スパースチェックアウトのプリセット、フォーマッター",
         "hostsDesc": "ホストのセットアップとローカルランタイムの設定",
         "agentsDesc": "フォルダーの信頼ポリシーと共有ブラウザプロファイル",
         "sourceControlDesc": "フォーク同期、GitHub アカウント、AI コミット設定"
@@ -24895,7 +24895,7 @@
           "baseUrlPlaceholder": "https://api.groq.com/openai/v1",
           "model": "モデル",
           "modelPlaceholder": "whisper-large-v3-turbo",
-          "apiKey": "APIキー",
+          "apiKey": "API キー",
           "keySaved": "保存済みのキーを保持",
           "keyOptional": "ローカルサーバーでは任意",
           "save": "保存",
@@ -24941,7 +24941,7 @@
           "download": "ダウンロード",
           "cloud": "クラウド",
           "where": "モデルの実行場所",
-          "local": "このコンピューター",
+          "local": "このコンピュータ",
           "sendsToCompatible": "音声を設定したサービスに送信します。",
           "downloadingProgress": "ダウンロード中、{{done}} / {{total}} MB（{{percent}}%）",
           "needsUpdate": "高速エンジン用に一度だけダウンロードが必要です。",
@@ -25169,18 +25169,18 @@
       },
       "orcaAccount": {
         "server": {
-          "sectionDescription": "{{host}} が Bot の Slack、GitHub、Linear、Webhook に使用する Orca アカウントです。",
+          "sectionDescription": "{{host}} がボットの Slack、GitHub、Linear、Webhook に使用する Orca アカウントです。",
           "unread": "{{host}} の Orca アカウントを読み取れません。{{host}} を更新するか、再接続してください。",
           "signInThere": "サインインするには、{{host}} で `orca auth login` を実行してください。",
           "wslConnecting": "{{host}} に接続中…",
-          "wslNotConnected": "この Orca アカウントを表示またはサインインするには、「設定 → リモート Orca サーバー」で {{host}} に接続してください。"
+          "wslNotConnected": "「設定 → リモート Orca サーバー」で {{host}} に接続すると、その Orca アカウントの表示やサインインを行えます。"
         }
       },
       "hostScope": {
         "loadFailed": "このホストの設定を読み込めませんでした。",
         "updateHostToChange": "この設定を変更するには、{{host}} の Orca を更新してください。",
         "updateFailed": "{{host}} の設定を更新できませんでした。",
-        "thisComputer": "このコンピューター",
+        "thisComputer": "このコンピュータ",
         "aRemoteServer": "リモートサーバー"
       },
       "git": {
@@ -25476,10 +25476,10 @@
           "mobileSignedOutShort": "サインアウト済み",
           "mobileExpiredShort": "サインイン期限切れ",
           "mobileUpdateFirstShort": "先に Orca を更新",
-          "mobileSingleSignedOut": "サインインしていません — スマートフォンからの直接アクセスに必要です。",
-          "mobileSingleExpired": "サインインの有効期限が切れています — スマートフォンからの直接アクセスに必要です。",
-          "mobileSingleUpdateFirst": "スマートフォンからの直接アクセスには Orca の更新が必要です。",
-          "mobileSingleCantSave": "サインイン情報を保存できません：{{reason}}"
+          "mobileSingleSignedOut": "はサインインしていません — スマートフォンからの直接アクセスに必要です。",
+          "mobileSingleExpired": "のサインインは有効期限が切れています — スマートフォンからの直接アクセスに必要です。",
+          "mobileSingleUpdateFirst": "では、スマートフォンからの直接アクセスに Orca の更新が必要です。",
+          "mobileSingleCantSave": "ではサインイン情報を保存できません：{{reason}}"
         }
       },
       "TerminalPredictiveEcho": {
@@ -25502,11 +25502,11 @@
       },
       "accounts": {
         "hostBadgeShowing": "{{value0}} のアカウントを表示しています。",
-        "hostBadgeLocalUnchanged": "このコンピューター上のアカウントは変更されません。"
+        "hostBadgeLocalUnchanged": "このコンピュータ上のアカウントは変更されません。"
       },
       "integrations": {
         "hostBadgeShowing": "{{value0}} の連携を表示しています。",
-        "hostBadgeLocalUnchanged": "このコンピューター上のサインインは変更されません。"
+        "hostBadgeLocalUnchanged": "このコンピュータ上のサインインは変更されません。"
       },
       "plugins": {
         "localOnlyNotice": "このコンピュータにインストールされているプラグインです。{{host}} のプラグインは別に管理されます。"
@@ -28015,7 +28015,7 @@
       "chatOtherWindow": "別のウィンドウでサインインが進行中です。",
       "chatPasteCode": "コードを貼り付け",
       "chatPasteCodeLabel": "サインイン後に Google が表示するコード、またはそのページのアドレス",
-      "apiKeyGet": "APIキーを取得する",
+      "apiKeyGet": "API キーを取得する",
       "launchesUse": "新しく起動する agy はこのアカウントを使います",
       "chatBillingDetail": "従量課金",
       "chatBillingShort": "GCP",
@@ -28150,7 +28150,7 @@
         "hostAskOther": "{{count}} 件の Claude セッションがまだ {{previous}} で実行中です。",
         "hostAskDescription": "再起動すると進行中の作業は停止します。",
         "hostAskRestart": "再起動",
-        "heldBusyAndFresh": "{{count}} 件のセッションは実行を継続しました（作業中 {{busy}} 件、新規チャット開始 {{fresh}} 件）。",
+        "heldBusyAndFresh": "{{count}} 件のセッションは実行を継続しました（作業中 {{busy}} 件、再起動時に新規チャット開始 {{fresh}} 件）。",
         "heldBusyOne": "1 件のセッションは作業中のため継続しました。",
         "heldBusyOther": "{{count}} 件のセッションは作業中のため継続しました。",
         "heldFreshOne": "1 件のセッションは再開できる会話がないため継続しました。",
@@ -28188,13 +28188,13 @@
       "pasteCodeHelp": "サインインすると、ページにコードが表示されます。ここに貼り付けてください。",
       "enterCode": "そのページに次のコードを入力してください：",
       "verifying": "{{host}} でサインインを完了しています…",
-      "cancelFailed": "キャンセルするためのサーバーにまだ接続できませんでした。",
+      "cancelFailed": "サーバーから応答がなく、まだキャンセルを確認できていません。",
       "starting": "{{host}} でサインインを開始しています…",
       "waiting": "このデバイスでこのページを開いてサインインしてください。アカウントは {{host}} に保存されます。",
       "errors": {
         "ownerSilent": "このサインインを開始したデバイスが応答しなくなりました。",
         "superseded": "このホスト上でアカウントが変更されたため、サインインが中止されました。やり直してください。",
-        "noPrompt": "サーバーのログインコマンドが1分以内にサインインリンクを表示しませんでした。サーバーのOrcaを更新してから、もう一度お試しください。",
+        "noPrompt": "サーバーのログインコマンドが1分以内にサインインリンクを表示しませんでした。サーバーの Orca を更新してから、もう一度お試しください。",
         "failed": "サインインに失敗しました。もう一度お試しください。"
       }
     },
