@@ -1,4 +1,4 @@
-import { claudeIdle65 } from '../input/terminal-move-screen.test-fixture'
+import { claudeIdle65, codexIdle65 } from '../input/terminal-move-screen.test-fixture'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -95,7 +95,11 @@ export async function setupMove(
     hostAccount: () => 'b',
     paneStillMoves: () => true
   }
-  runtime.onPtyData(PTY_ID, `\x1b[2J\x1b[H\x1b[?25l${claudeIdle65.join('\r\n')}`, 1)
+  runtime.onPtyData(
+    PTY_ID,
+    `\x1b[2J\x1b[H\x1b[?25l${(agent === 'codex' ? codexIdle65 : claudeIdle65).join('\r\n')}`,
+    1
+  )
   await runtime['readCurrentTerminalWaitScreen'](PTY_ID)
   return { agent, runtime, store, pane, busy, id, launchConfig, terminal }
 }
