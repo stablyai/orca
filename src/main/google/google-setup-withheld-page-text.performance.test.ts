@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { countIo } from '../../shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '../../shared/testing/operation-count.test-support'
 import { newBotRecord } from '../bots/bot-new-record'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
@@ -308,25 +308,26 @@ describe('STA-32812: unreadable setup file retries are throttled and recover aft
     const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => fakeNow)
     cleanups.push(() => nowSpy.mockRestore())
 
-    for (const actionCount of [10, 100]) {
-      const env = makeTempEnv()
-      mkdirSync(env.runsFile)
-      const {
-        markImmutableBotSnapshot,
-        installGoogleSetupHostWatch,
-        stripWithheldActionEffectsPage
-      } = await freshModules()
-
-      const stop = installGoogleSetupHostWatch(
-        fakeRuntime(() => markImmutableBotSnapshot([])),
-        {
-          getWorktreeIdForTab: () => undefined,
-          engineDownloadsDir: () => env.downloads
-        }
-      )
-      try {
+    await expectIoAtScale(
+      async () => {
+        const env = makeTempEnv()
+        mkdirSync(env.runsFile)
+        const {
+          markImmutableBotSnapshot,
+          installGoogleSetupHostWatch,
+          stripWithheldActionEffectsPage
+        } = await freshModules()
+        const stop = installGoogleSetupHostWatch(
+          fakeRuntime(() => markImmutableBotSnapshot([])),
+          {
+            getWorktreeIdForTab: () => undefined,
+            engineDownloadsDir: () => env.downloads
+          }
+        )
         syncSpy.mockClear()
-        const beforeBurst = io.read()
+        return { env, stop, stripWithheldActionEffectsPage }
+      },
+      async ({ stripWithheldActionEffectsPage }, actionCount) => {
         for (let i = 0; i < actionCount; i++) {
           fakeNow += 20
           expect(
@@ -339,45 +340,42 @@ describe('STA-32812: unreadable setup file retries are throttled and recover aft
         }
         await io.settled()
         expect(syncSpy, `actions=${actionCount}`).toHaveBeenCalledTimes(0)
-        expect(io.delta(beforeBurst), `actions=${actionCount}`).toEqual({ fs: 1, rpc: 0, sql: 0 })
+      },
+      {
+        n: 10,
+        ceiling: { fs: 1, rpc: 0, sql: 0 },
+        io,
+        cleanup: async ({ env, stop, stripWithheldActionEffectsPage }) => {
+          try {
+            // Clear the unreadable blocker and advance past the 5 s retry cooldown: recovers in 1 read.
+            rmSync(env.runsFile, { recursive: true, force: true })
+            fakeNow += 5_000
+            const beforeRecover = io.read()
+            expect(
+              await stripWithheldActionEffectsPage(fx, {
+                browserPageId: 'page-0',
+                workspaceId: 'wt-1'
+              })
+            ).toBe(fx)
+            await io.settled()
+            expect(syncSpy).toHaveBeenCalledTimes(0)
+            expect(io.delta(beforeRecover)).toEqual({ fs: 1, rpc: 0, sql: 0 })
 
-        // Clear the unreadable blocker and advance past the 5 s retry cooldown: recovers with 1 read.
-        rmSync(env.runsFile, { recursive: true, force: true })
-        fakeNow += 5_000
-        const beforeRecover = io.read()
-        expect(
-          await stripWithheldActionEffectsPage(fx, {
-            browserPageId: 'page-0',
-            workspaceId: 'wt-1'
-          }),
-          `actions=${actionCount} recover`
-        ).toBe(fx)
-        await io.settled()
-        expect(syncSpy, `actions=${actionCount} recover`).toHaveBeenCalledTimes(0)
-        expect(io.delta(beforeRecover), `actions=${actionCount} recover`).toEqual({
-          fs: 1,
-          rpc: 0,
-          sql: 0
-        })
-
-        // Steady state after recovery does 0 filesystem reads.
-        const beforeSteady = io.read()
-        expect(
-          await stripWithheldActionEffectsPage(fx, {
-            browserPageId: 'page-0',
-            workspaceId: 'wt-1'
-          }),
-          `actions=${actionCount} steady`
-        ).toBe(fx)
-        await io.settled()
-        expect(io.delta(beforeSteady), `actions=${actionCount} steady`).toEqual({
-          fs: 0,
-          rpc: 0,
-          sql: 0
-        })
-      } finally {
-        stop()
+            // Steady state after recovery does 0 filesystem reads.
+            const beforeSteady = io.read()
+            expect(
+              await stripWithheldActionEffectsPage(fx, {
+                browserPageId: 'page-0',
+                workspaceId: 'wt-1'
+              })
+            ).toBe(fx)
+            await io.settled()
+            expect(io.delta(beforeSteady)).toEqual({ fs: 0, rpc: 0, sql: 0 })
+          } finally {
+            stop()
+          }
+        }
       }
-    }
+    )
   })
 })

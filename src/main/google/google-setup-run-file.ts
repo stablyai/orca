@@ -146,14 +146,18 @@ export class GoogleSetupRunFile {
     if (this.runs !== null) {
       return true
     }
-    if (!this.loading && this.readFailedAt !== null) {
-      const elapsed = this.now() - this.readFailedAt
-      if (elapsed >= 0 && elapsed < READ_RETRY_COOLDOWN_MS) {
-        return false
+    try {
+      if (!this.loading && this.readFailedAt !== null) {
+        const elapsed = this.now() - this.readFailedAt
+        if (elapsed >= 0 && elapsed < READ_RETRY_COOLDOWN_MS) {
+          return false
+        }
       }
+      await this.load()
+      return this.runs !== null
+    } catch {
+      return false
     }
-    await this.load().catch(() => undefined)
-    return this.runs !== null
   }
 
   // A deleted bot stays gone through write retries and the next successful read.
