@@ -12,12 +12,27 @@ const PREPARABLE = /^\s*(select|with|insert|update|delete)\b/i
 // column added while such a statement is prepared makes Postgres refuse to run it.
 const READS_EVERY_COLUMN = /(\b(select|all|distinct|returning)|[,.)])\s*\*/i
 
+// What a prepared statement fails with once a column it uses changed type: Postgres refuses the plan
+// (0A000), or still reads a parameter as the old type, so finds no operator or assignment for it
+// (42883, 42804) or can't read its value (22P02, 22P03, 22003, 22007, 22008). A caller's own mistake
+// gives most of these too.
+const STALE_CODES = new Set([
+  '0A000',
+  '42883',
+  '42804',
+  '22P02',
+  '22P03',
+  '22003',
+  '22007',
+  '22008'
+])
+
 // Which statements one process prepares, by their final Postgres text.
 export class PreparedStatements {
   private readonly uses = new Map<string, number>()
   // Null: never prepared again, since its plan went stale once.
   private readonly names = new Map<string, string | null>()
-  private readonly staleErrors = new WeakSet<Error>()
+  private readonly suspects = new WeakMap<Error, string>()
 
   nameFor(text: string, params: readonly unknown[]): string | undefined {
     const known = this.names.get(text)
@@ -44,19 +59,28 @@ export class PreparedStatements {
     return name
   }
 
-  // A table change can alter what a prepared statement returns (a column's type); Postgres then
-  // refuses it before running it, with 0A000. True for that error: the statement is safe to run
-  // again, and from now on runs unprepared.
+  // Whether running it unprepared could go better. A failed statement changed nothing, so its caller
+  // may run it again; what the error means shows only then.
   noteFailure(text: string, name: string | undefined, error: unknown): boolean {
-    if (name === undefined || !(error instanceof Error) || Reflect.get(error, 'code') !== '0A000') {
-      return false
+    const suspect =
+      name !== undefined &&
+      error instanceof Error &&
+      STALE_CODES.has(String(Reflect.get(error, 'code')))
+    if (suspect) {
+      this.suspects.set(error, text)
     }
-    this.names.set(text, null)
-    this.staleErrors.add(error)
-    return true
+    return suspect
   }
 
-  isStale(error: unknown): boolean {
-    return error instanceof Error && this.staleErrors.has(error)
+  isSuspect(error: unknown): error is Error {
+    return error instanceof Error && this.suspects.has(error)
+  }
+
+  // It went better unprepared, so a table change it was, not the caller's own mistake.
+  retire(error: Error): void {
+    const text = this.suspects.get(error)
+    if (text !== undefined) {
+      this.names.set(text, null)
+    }
   }
 }

@@ -129,17 +129,90 @@ describe.runIf(postgresUrl)('a table change under prepared statements', () => {
     expect(await prepared(older)).toHaveLength(3)
   })
 
+  const retype = (type: string) =>
+    newer.query(`ALTER TABLE prepared_fruit ALTER COLUMN size TYPE ${type}`)
+
   it('runs a statement again, unprepared, when a column it reads changed type', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const older = await open(true)
     const read = 'SELECT size FROM prepared_fruit WHERE id = ?'
-    const lockedRead = `${read} FOR UPDATE`
-    const locked = () => older.transaction((tx) => tx.query(lockedRead, [1]))
     await times(12, () => older.query(read, [1]))
-    await times(12, locked)
-    await newer.query('ALTER TABLE prepared_fruit ALTER COLUMN size TYPE TEXT')
+    await retype('TEXT')
     expect(await older.query(read, [1])).toEqual([{ size: '10' }])
-    expect(await locked()).toEqual([{ size: '10' }])
-    await times(3, () => older.query(read, [1]))
+    expect(await prepared(older)).toHaveLength(1)
+    await times(12, () => older.query(read, [1]))
+  })
+
+  it.each([
+    ['TEXT', '10', '10'],
+    ['TEXT', '10', 'ten'],
+    ['BIGINT', 10, 3_000_000_000]
+  ])('takes a parameter of the new type after a change to %s (%s, then %s)', async (type, was, is) => {
+    const older = await open(true)
+    const find = 'SELECT id FROM prepared_fruit WHERE size = ?'
+    const write = 'UPDATE prepared_fruit SET size = ? WHERE id = ?'
+    const writeAndFind = () =>
+      older.transaction(async (tx) => {
+        await tx.query(write, [is, 1])
+        return await tx.query(find, [is])
+      })
+    await times(12, () => older.query(write, [was, 1]))
+    await times(12, () => older.query(find, [was]))
+    await retype(type)
+    expect(await older.query(find, [is])).toEqual(is === was ? [{ id: 1 }] : [])
+    expect(await writeAndFind()).toEqual([{ id: 1 }])
+  })
+
+  it('runs a whole transaction again when several of its statements broke, or it hid the failure', async () => {
+    const older = await open(true)
+    let hidden = 0
+    const run = () =>
+      older.transaction(async (tx) => {
+        await tx.query('UPDATE prepared_fruit SET note = ? WHERE id = ?', ['seen', 1])
+        for (const name of ['a', 'b', 'c', 'd']) {
+          await tx.query(`SELECT size AS ${name} FROM prepared_fruit WHERE id = ?`, [1])
+        }
+      })
+    const hiding = () =>
+      older.transaction(async (tx) => {
+        await tx.query('UPDATE prepared_fruit SET note = ? WHERE id = ?', ['kept', 1])
+        await tx.query('SELECT size AS e FROM prepared_fruit WHERE id = ?', [1]).catch(() => {
+          hidden++
+        })
+      })
+    const note = async () => (await newer.query('SELECT note FROM prepared_fruit'))[0]?.note
+    await times(12, run)
+    await times(12, hiding)
+    await newer.query("UPDATE prepared_fruit SET note = 'ripe'")
+    await retype('TEXT')
+    await run()
+    expect(await note()).toBe('seen')
+    await hiding()
+    expect(hidden).toBe(1)
+    expect(await note()).toBe('kept')
+  })
+
+  it("passes on a caller's own mistake and keeps the statement prepared", async () => {
+    const older = await open(true)
+    const find = 'SELECT id FROM prepared_fruit WHERE size = ?'
+    await times(12, () => older.query(find, [10]))
+    let runs = 0
+    const inTransaction = older.transaction((tx) => {
+      runs++
+      return tx.query(find, ['ten'])
+    })
+    await expect(inTransaction).rejects.toMatchObject({ code: '22P02' })
+    expect(runs).toBe(2)
+    await expect(older.query(find, ['ten'])).rejects.toMatchObject({ code: '22P02' })
+    const uses = async () =>
+      Number(
+        (
+          await older.query(
+            'SELECT generic_plans + custom_plans AS n FROM pg_prepared_statements'
+          )
+        )[0]?.n
+      )
+    const before = await uses()
+    await older.query(find, [10])
+    expect(await uses()).toBe(before + 1)
   })
 })

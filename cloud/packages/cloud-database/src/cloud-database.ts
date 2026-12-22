@@ -262,6 +262,7 @@ class PostgresTransaction implements CloudDatabase {
   readonly dialect = 'postgres' as const
   // Lost replies leave pg's active query running; queued COMMIT could commit timed-out work.
   private lostReply: Error | undefined
+  private suspectPlan: Error | undefined
 
   constructor(
     private readonly client: pg.ClientBase,
@@ -273,6 +274,11 @@ class PostgresTransaction implements CloudDatabase {
     return this.lostReply
   }
 
+  // A prepared statement a table change may have broken; the transaction is worth one unprepared run.
+  get suspectedPlan(): Error | undefined {
+    return this.suspectPlan
+  }
+
   async query(sql: string, params: unknown[] = []): Promise<SqlRow[]> {
     if (this.lostReply) {
       throw this.lostReply
@@ -282,6 +288,9 @@ class PostgresTransaction implements CloudDatabase {
     } catch (error) {
       if (isPostgresReadTimeout(error)) {
         this.lostReply ??= error
+      }
+      if (this.prepared?.isSuspect(error)) {
+        this.suspectPlan ??= error
       }
       throw error
     }
@@ -341,6 +350,10 @@ export async function runClientTransaction<T>(
     // Even if the callback caught a read timeout, COMMIT must not run behind an uncertain query.
     if (transaction.poisonedBy) {
       throw transaction.poisonedBy
+    }
+    // Likewise caught: the transaction is aborted, and its COMMIT would only roll it back unseen.
+    if (transaction.suspectedPlan) {
+      throw transaction.suspectedPlan
     }
     // COMMIT of an aborted transaction (a caught SQL error) rolls back and reports ROLLBACK.
     const commit = await client.query('COMMIT')
@@ -413,12 +426,13 @@ class PostgresDatabase implements CloudDatabase {
     const client = await this.pool.connect()
     let destroyError: Error | undefined
     try {
-      return await runPostgres(client, this.prepared, sql, params).catch((error: unknown) => {
-        // Refused before it ran, so once more, unprepared.
-        if (this.prepared?.isStale(error)) {
-          return runPostgres(client, this.prepared, sql, params)
+      return await runPostgres(client, this.prepared, sql, params).catch(async (error: unknown) => {
+        if (!this.prepared?.isSuspect(error)) {
+          throw error
         }
-        throw error
+        const rows = await runPostgres(client, undefined, sql, params)
+        this.prepared.retire(error)
+        return rows
       })
     } catch (error) {
       if (shouldDestroyPostgresClient(error)) {
@@ -431,24 +445,36 @@ class PostgresDatabase implements CloudDatabase {
   }
 
   async transaction<T>(operation: (transaction: CloudDatabase) => Promise<T>): Promise<T> {
+    // Set by the one attempt a table change may have broken. All the later ones run unprepared, since
+    // the change may have broken several statements.
+    let suspectedPlan: Error | undefined
     for (let attempt = 1; attempt <= POSTGRES_TRANSACTION_ATTEMPTS; attempt++) {
       const client = await this.pool.connect()
       let destroyError: Error | undefined
       try {
-        return await runClientTransaction(
+        const result = await runClientTransaction(
           client,
           operation,
           (destroyReason) => {
             destroyError ??= destroyReason
           },
-          this.prepared
+          suspectedPlan ? undefined : this.prepared
         )
+        if (suspectedPlan) {
+          this.prepared?.retire(suspectedPlan)
+        }
+        return result
       } catch (error) {
         if (shouldDestroyPostgresClient(error)) {
           destroyError ??= toReleaseDestroyError(error)
         }
+        if (!suspectedPlan && this.prepared?.isSuspect(error)) {
+          suspectedPlan = error
+          attempt--
+          continue
+        }
         if (
-          !(retryablePostgresTransactionError(error) || this.prepared?.isStale(error)) ||
+          !retryablePostgresTransactionError(error) ||
           attempt === POSTGRES_TRANSACTION_ATTEMPTS
         ) {
           throw error
