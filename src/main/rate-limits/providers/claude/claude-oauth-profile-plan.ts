@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { readClaudePlanType } from './claude-oauth-credentials'
-import { requestClaudeOAuthEndpoint, type ClaudeUsageAccount } from './claude-oauth-usage-request'
+import {
+  PROXY_NOT_SETTLED,
+  requestClaudeOAuthEndpoint,
+  type ClaudeUsageAccount
+} from './claude-oauth-usage-request'
 
 const OAUTH_PROFILE_URL = 'https://api.anthropic.com/api/oauth/profile'
 const PROFILE_TIMEOUT_MS = 5_000
@@ -88,7 +92,7 @@ async function lookupProfilePlan(
       return SKIPPED
     }
     // Not an error: the proxy policy was not settled, so this poll skips the lookup and a later one retries.
-    return error instanceof Error && error.name === 'ProxyNotSettledError' ? SKIPPED : undefined
+    return error instanceof Error && error.name === PROXY_NOT_SETTLED ? SKIPPED : undefined
   } finally {
     clearTimeout(timer)
   }
@@ -154,14 +158,15 @@ function planForCredential(planType: string, credentialPlan: string | undefined)
     : planType
 }
 
-// A bare Max and a Max with its tier name the same plan; two tiers, or two plans, differ.
-function isSamePlan(a: string | undefined, b: string | undefined): boolean {
-  if (a === b) {
+// The credential names the plan it named at confirmation, or the same Max without its tier. A tier
+// it names now and did not then can be another tier than the confirmed one, so the credential's shows.
+function isSamePlan(atConfirmation: string | undefined, now: string | undefined): boolean {
+  if (atConfirmation === now) {
     return true
   }
-  const bare = (plan: string | undefined) => plan?.toLowerCase() === 'max'
-  const tiered = (plan: string | undefined) => Boolean(plan && MAX_TIER_PLAN.test(plan))
-  return (bare(a) && tiered(b)) || (tiered(a) && bare(b))
+  return Boolean(
+    atConfirmation && MAX_TIER_PLAN.test(atConfirmation) && now?.toLowerCase() === 'max'
+  )
 }
 
 /** Returns the last plan Claude's OAuth profile confirmed for this token or its login; when that is missing or older than a day, starts one background lookup. The usage path never waits on it. */
@@ -176,8 +181,9 @@ export function readClaudeProfilePlanType(
   const digest = createHash('sha256').update(token).digest('hex')
   const now = Date.now()
   const ownPlan = planByTokenDigest.get(digest)
-  if (ownPlan && ownPlan.expiresAt > now) {
-    // The credential and this token are read together, and a plan change comes with a new token.
+  // Within a day, the confirmed plan shows unless the credential now names another plan than at
+  // confirmation: then the plan changed since, and it is looked up again without waiting the day.
+  if (ownPlan && ownPlan.expiresAt > now && isSamePlan(ownPlan.credentialPlan, credentialPlan)) {
     return planForCredential(ownPlan.planType, credentialPlan)
   }
   const kept =

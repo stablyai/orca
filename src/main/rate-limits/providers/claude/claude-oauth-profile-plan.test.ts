@@ -1,7 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const request = vi.hoisted(() => vi.fn())
-vi.mock('./claude-oauth-usage-request', () => ({ requestClaudeOAuthEndpoint: request }))
+vi.mock('./claude-oauth-usage-request', () => ({
+  PROXY_NOT_SETTLED: 'ProxyNotSettledError',
+  requestClaudeOAuthEndpoint: request
+}))
 
 import {
   claudeProfilePlanLookupsForTest,
@@ -61,11 +64,15 @@ it('skips an unsettled proxy without a retry pause and never prepares the proxy'
 
 it('lets a bare Max profile replace a stale plan but keep a Max tier the credential names', async () => {
   request.mockImplementation(async () => profile('claude_max', ''))
-  readClaudeProfilePlanType('token-f')
+  // Each token is confirmed with the credential it is read with: a credential that names another
+  // plan than at confirmation is a plan change, which shows the credential's plan instead.
+  readClaudeProfilePlanType('token-f1', undefined, 'pro')
+  readClaudeProfilePlanType('token-f2', undefined, undefined)
+  readClaudeProfilePlanType('token-f3', undefined, 'max_20x')
   await claudeProfilePlanLookupsForTest()
-  expect(readClaudeProfilePlanType('token-f', undefined, 'pro')).toBe('max')
-  expect(readClaudeProfilePlanType('token-f', undefined, undefined)).toBe('max')
-  expect(readClaudeProfilePlanType('token-f', undefined, 'max_20x')).toBe('max_20x')
+  expect(readClaudeProfilePlanType('token-f1', undefined, 'pro')).toBe('max')
+  expect(readClaudeProfilePlanType('token-f2', undefined, undefined)).toBe('max')
+  expect(readClaudeProfilePlanType('token-f3', undefined, 'max_20x')).toBe('max_20x')
 })
 
 it('does not send when the refresh that started the lookup is already cancelled', async () => {
@@ -372,4 +379,76 @@ it('treats a bare Max credential and a Max tier as one plan, but two tiers or tw
     readClaudeProfilePlanType('token-y3', undefined, 'pro', undefined, undefined, 'refresh-i')
   ).toBeUndefined()
   await claudeProfilePlanLookupsForTest()
+})
+
+it('keeps a tier confirmed beside a bare Max credential only until the credential names a tier', async () => {
+  request.mockImplementation(async () => profile('claude_max', 'default_claude_max_20x'))
+  readClaudeProfilePlanType('token-aa1', undefined, 'max', undefined, undefined, 'refresh-k')
+  await claudeProfilePlanLookupsForTest()
+  request.mockReset()
+  request.mockRejectedValue(new Error('offline'))
+  // A refreshed token of the login: the credential's own tier wins over the confirmed one.
+  expect(
+    readClaudeProfilePlanType('token-aa2', undefined, 'max_5x', undefined, undefined, 'refresh-k')
+  ).toBeUndefined()
+  expect(
+    readClaudeProfilePlanType('token-aa3', undefined, 'max', undefined, undefined, 'refresh-k')
+  ).toBe('max_20x')
+  // The token's own plan, within the day, the same way.
+  expect(readClaudeProfilePlanType('token-aa1', undefined, 'max_5x')).toBeUndefined()
+  await claudeProfilePlanLookupsForTest()
+  expect(readClaudeProfilePlanType('token-aa1', undefined, 'max')).toBe('max_20x')
+})
+
+it('looks a token up again within the day once its credential names another plan, one lookup at a time', async () => {
+  vi.useFakeTimers()
+  try {
+    request.mockImplementation(async () => profile('claude_max', 'default_claude_max_20x'))
+    readClaudeProfilePlanType('token-ab', undefined, 'pro')
+    await claudeProfilePlanLookupsForTest()
+    // The credential still names the plan it named at confirmation: the profile's shows, no lookup.
+    expect(readClaudeProfilePlanType('token-ab', undefined, 'pro')).toBe('max_20x')
+    expect(request).toHaveBeenCalledTimes(1)
+    // It names another plan: the credential's shows, and one lookup runs at once.
+    request.mockImplementation(async () => profile('claude_team', 'default_claude_ai'))
+    expect(readClaudeProfilePlanType('token-ab', undefined, 'team')).toBeUndefined()
+    expect(readClaudeProfilePlanType('token-ab', undefined, 'team')).toBeUndefined()
+    expect(request).toHaveBeenCalledTimes(2)
+    await claudeProfilePlanLookupsForTest()
+    expect(readClaudeProfilePlanType('token-ab', undefined, 'team')).toBe('team')
+    expect(request).toHaveBeenCalledTimes(2)
+    // A lookup that fails is asked again only after the pause.
+    request.mockRejectedValue(new Error('offline'))
+    expect(readClaudeProfilePlanType('token-ab', undefined, 'pro')).toBeUndefined()
+    await claudeProfilePlanLookupsForTest()
+    expect(readClaudeProfilePlanType('token-ab', undefined, 'pro')).toBeUndefined()
+    expect(request).toHaveBeenCalledTimes(3)
+    vi.advanceTimersByTime(10 * 60 * 1000 + 1)
+    readClaudeProfilePlanType('token-ab', undefined, 'pro')
+    expect(request).toHaveBeenCalledTimes(4)
+    await claudeProfilePlanLookupsForTest()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it("does not let a skipped lookup take the login's turn", async () => {
+  const answers = new Map<string, (response: Response) => void>()
+  request.mockImplementation(async (_url, token: string, options) => {
+    if (options.shouldAbortBeforeSend()) {
+      throw new DOMException('Request aborted before send', 'AbortError')
+    }
+    return new Promise<Response>((resolve) => answers.set(token, resolve))
+  })
+  readClaudeProfilePlanType('token-ac1', undefined, undefined, undefined, undefined, 'refresh-l')
+  // A newer lookup of the same login, held back: it sends nothing and answers nothing.
+  readClaudeProfilePlanType('token-ac2', undefined, undefined, undefined, () => true, 'refresh-l')
+  await vi.waitFor(() => expect(answers.has('token-ac1')).toBe(true))
+  answers.get('token-ac1')!(profile('claude_pro', 'default_claude_ai'))
+  await claudeProfilePlanLookupsForTest()
+  expect(answers.has('token-ac2')).toBe(false)
+  // So the older lookup's answer is the login's.
+  expect(
+    readClaudeProfilePlanType('token-ac3', undefined, undefined, undefined, () => true, 'refresh-l')
+  ).toBe('pro')
 })
