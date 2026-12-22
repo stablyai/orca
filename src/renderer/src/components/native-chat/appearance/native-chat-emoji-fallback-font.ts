@@ -5,7 +5,8 @@ import notoColorEmojiUrl from '../../../assets/fonts/NotoColorEmoji-COLRv1.woff2
 export const NATIVE_CHAT_EMOJI_FALLBACK_FAMILY = 'Orca Emoji Fallback'
 
 const CHAT_FONT_STACKS: readonly `--${string}`[] = ['--chat-font-family', '--chat-code-font-family']
-const LISTED_SYSTEM_EMOJI = /(?<=^|,)\s*(?=(["']?)Apple Color Emoji\1\s*(?:,|$))/i
+const LISTED_SYSTEM_EMOJI =
+  /(?<=^|,)\s*(?=(?:(["'])Apple Color Emoji\1|Apple\s+Color\s+Emoji)\s*(?:,|$))/i
 
 // Emoji, plus the keycap bases, joiner, variation selector, keycap mark and tag letters their sequences use.
 const EMOJI_UNICODE_RANGE = [
