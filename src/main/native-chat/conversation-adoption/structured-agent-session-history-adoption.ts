@@ -23,7 +23,7 @@ export type StructuredAgentSessionAdoptionOwnership = {
   provider: StructuredAgentId
   providerSessionId: string
   ownerObservation: AgentSessionOwnerObservation
-  role: 'head' | 'earlier' | 'past'
+  role: 'head' | 'earlier'
 }
 
 export type StructuredAgentSessionAdoption = {

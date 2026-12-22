@@ -3,10 +3,7 @@ import type {
   AgentSessionOwnerObservation,
   AgentSessionConversationView
 } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type {
-  AgentSessionProviderHandleLink,
-  StructuredAgentId
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionOwnerObservationVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import type { AgentSessionConversationKeys } from '../../../runtime/agent-session/records/agent-session-conversation-key-index'
@@ -24,13 +21,13 @@ export type StructuredProviderSessionOwnership = {
   workspaceId: string
   launchDirectory?: string
   provider: StructuredAgentId
-  /** A past conversation's chat as it is now: its agent and its last turn. */
-  chatNow?: { provider: StructuredAgentId; lastTurnAt?: number }
+  /** The agent the chat runs now; only on a `past` conversation. */
+  chatAgent?: StructuredAgentId
   providerSessionId: string
   conversationName?: string
   leaseNeverAcquired: boolean
   ownerObservation: AgentSessionOwnerObservation
-  /** `head`: active continuation; `earlier`: earlier link in active chain; `past`: left active chain. */
+  /** `head`: the conversation the chat continues now; `earlier`: one its chain held before; `past`: one that left its chain. */
   role: 'head' | 'earlier' | 'past'
   key: ConversationKey
 }
@@ -43,63 +40,58 @@ export function bestOwnership(
   return inRole('head') ?? inRole('earlier') ?? owned[0] ?? null
 }
 
-/** Every conversation a chat holds, as Session History rows it: active links, then past ones without a link. */
-export function chatConversations(
-  { provider, providerHandleChain, pastConversations }: Parameters<AgentSessionConversationKeys>[0],
-  includePast: boolean
-): {
-  provider: StructuredAgentId
-  providerSessionId: string
-  link?: AgentSessionProviderHandleLink
-}[] {
-  return [
-    ...providerHandleChain.map((link) => ({ provider, nativeId: link.handle.nativeId, link })),
-    ...((includePast && pastConversations) || [])
-  ].map(({ nativeId, ...held }) => ({
-    ...held,
-    providerSessionId:
-      structuredAgentRuntimeMetadata(held.provider)?.sessionHistory.rowSessionId({
-        handle: { nativeId }
-      }) ?? nativeId
-  }))
-}
+const chatFacts = (record: AgentSessionConversationView) => ({
+  executionHostId: record.location.executionHostId,
+  sessionId: record.sessionId,
+  wslDistro: record.location.wslDistro,
+  workspaceId: record.location.workspaceId,
+  ...(record.launchDirectory ? { launchDirectory: record.launchDirectory } : {}),
+  conversationName: record.conversationName,
+  leaseNeverAcquired: record.leaseNeverAcquired,
+  ownerObservation: record.ownerObservation
+})
 
-/** Use registration-defined History row IDs for both ownership display and duplicate-adoption checks. */
+/** Every active link. Registration-defined History row IDs serve both ownership display and duplicate-adoption checks. */
 export function listStructuredProviderSessionOwnership(
-  records: readonly AgentSessionConversationView[],
-  options?: { includePast?: boolean }
-): StructuredProviderSessionOwnership[] {
+  records: readonly AgentSessionConversationView[]
+): (StructuredProviderSessionOwnership & { role: 'head' | 'earlier' })[] {
   return records.flatMap((record) => {
-    const base = {
-      executionHostId: record.location.executionHostId,
-      sessionId: record.sessionId,
-      wslDistro: record.location.wslDistro,
-      workspaceId: record.location.workspaceId,
-      ...(record.launchDirectory ? { launchDirectory: record.launchDirectory } : {}),
-      conversationName: record.conversationName,
-      leaseNeverAcquired: record.leaseNeverAcquired,
-      ownerObservation: record.ownerObservation
-    }
+    const history = structuredAgentRuntimeMetadata(record.provider)?.sessionHistory
     const head = record.providerHandleChain.at(-1)
     const headKey = head ? recordConversationKey(record, head) : null
-    return chatConversations(record, options?.includePast === true).flatMap(
-      ({ link, ...conversation }): StructuredProviderSessionOwnership[] => {
-        if (!link) {
-          const { provider, providerSessionId: id } = conversation
-          const chatNow = { provider: record.provider, lastTurnAt: record.lastTurn?.at }
-          const key = { family: conversationFamily(provider), id, home: null }
-          return structuredAgentRuntimeMetadata(provider)
-            ? [{ ...base, ...conversation, chatNow, role: 'past', key }]
+    return history && headKey
+      ? record.providerHandleChain.flatMap((link) => {
+          const key = recordConversationKey(record, link)
+          return key
+            ? [
+                {
+                  ...chatFacts(record),
+                  provider: record.provider,
+                  providerSessionId: history.rowSessionId(link),
+                  // A repeat resume link of the head's id is the head too.
+                  role: keysMayMatch(key, headKey) ? ('head' as const) : ('earlier' as const),
+                  key
+                }
+              ]
             : []
-        }
-        const key = recordConversationKey(record, link)
-        // A repeat resume link of the head's id is the head too.
-        const role = key && headKey && keysMayMatch(key, headKey) ? 'head' : 'earlier'
-        return key ? [{ ...base, ...conversation, role, key }] : []
-      }
-    )
+        })
+      : []
   })
 }
+
+/** One past conversation the index says this chat holds. */
+export const pastOwnership = (
+  record: AgentSessionConversationView,
+  provider: StructuredAgentId,
+  providerSessionId: string
+): StructuredProviderSessionOwnership => ({
+  ...chatFacts(record),
+  provider,
+  chatAgent: record.provider,
+  providerSessionId,
+  role: 'past',
+  key: { family: conversationFamily(provider), id: providerSessionId, home: null }
+})
 
 /** A writer is ruled out only by a never-acquired lease or a proven exit. */
 export function agentSessionLeasePossiblyWriting(
@@ -127,10 +119,33 @@ export function terminalResumeBlocked(holding: StructuredProviderSessionOwnershi
 export const ownershipKey = (ownership: { provider: string; providerSessionId: string }): string =>
   `${ownership.provider}\0${ownership.providerSessionId}`
 
-/** Active links only, for terminal resume command checks. */
-export const activeOwnershipKeys: AgentSessionConversationKeys = (chat) =>
-  chatConversations(chat, false).map((held) => ownershipKey(held).toLowerCase())
+/** A conversation as Session History rows it. */
+export const historyConversation = (
+  provider: StructuredAgentId,
+  { nativeId }: { nativeId: string }
+) => ({
+  provider,
+  providerSessionId:
+    structuredAgentRuntimeMetadata(provider)?.sessionHistory.rowSessionId({
+      handle: { nativeId }
+    }) ?? nativeId
+})
 
-/** Active and past links, for History listing, search and Delete chat. */
+type HeldConversations = Parameters<AgentSessionConversationKeys>[0]
+
+const activeConversations = ({ provider, providerHandleChain }: HeldConversations) =>
+  providerHandleChain.map(({ handle }) => historyConversation(provider, handle))
+
+/** Every conversation a chat holds, active then past. */
+export const chatConversations = (chat: HeldConversations) => [
+  ...activeConversations(chat),
+  ...(chat.pastConversations ?? []).map((past) => historyConversation(past.provider, past))
+]
+
+/** Active links only, in any case, for terminal resume command checks. */
+export const activeOwnershipKeys: AgentSessionConversationKeys = (chat) =>
+  activeConversations(chat).map((held) => ownershipKey(held).toLowerCase())
+
+/** Active and past conversations in exact case, for History, Resume and Delete chat. */
 export const historyOwnershipKeys: AgentSessionConversationKeys = (chat) =>
-  chatConversations(chat, true).map((held) => ownershipKey(held).toLowerCase())
+  chatConversations(chat).map(ownershipKey)

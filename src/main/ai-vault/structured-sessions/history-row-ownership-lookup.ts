@@ -31,10 +31,11 @@ import {
   historyOwnershipKeys,
   listStructuredProviderSessionOwnership,
   ownershipKey,
+  pastOwnership,
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 
-/** Every chat link naming a row's exact id. It asks the store's ownership index, so a projection never
+/** Every chat holding a row's exact id. It asks the store's ownership index, so a projection never
  *  walks every saved chat. */
 export function rowConversationOwners(
   store: Pick<
@@ -42,15 +43,12 @@ export function rowConversationOwners(
     'conversationsKeyedBy'
   >
 ): (rowAgent: string, sessionId: string) => StructuredProviderSessionOwnership[] {
-  // A long chain's links can fill a page, so each chat is projected once per projection.
+  // A long chain's links can fill a page, so each chat's active links are projected once.
   const projected = new Map<string, Map<string, StructuredProviderSessionOwnership[]>>()
-  const ownedBy = (view: AgentSessionConversationView) => {
+  const activeOf = (view: AgentSessionConversationView) => {
     let byKey = projected.get(view.sessionId)
     if (!byKey) {
-      byKey = Map.groupBy(
-        listStructuredProviderSessionOwnership([view], { includePast: true }),
-        ownershipKey
-      )
+      byKey = Map.groupBy(listStructuredProviderSessionOwnership([view]), ownershipKey)
       projected.set(view.sessionId, byKey)
     }
     return byKey
@@ -59,8 +57,8 @@ export function rowConversationOwners(
     historyRowOwners(rowAgent).flatMap((provider) => {
       const key = ownershipKey({ provider, providerSessionId: sessionId })
       return store
-        .conversationsKeyedBy(historyOwnershipKeys, key.toLowerCase())
-        .flatMap((view) => ownedBy(view).get(key) ?? [])
+        .conversationsKeyedBy(historyOwnershipKeys, key)
+        .flatMap((view) => activeOf(view).get(key) ?? pastOwnership(view, provider, sessionId))
     })
 }
 

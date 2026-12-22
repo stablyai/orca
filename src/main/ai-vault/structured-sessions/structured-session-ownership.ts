@@ -88,14 +88,12 @@ export function projectStructuredAiVaultSessions(
           ? []
           : [{ row: session, ownership, filePath: session.filePath }]
       }
-      if (!opensChat(ownership.chatNow?.provider ?? ownership.provider)) {
+      if (!opensChat(ownership.chatAgent ?? ownership.provider)) {
         return []
       }
       const row = {
         ...session,
         ...ownedRow(session.agent, ownership),
-        // The file names the model of an agent the chat has left.
-        ...(ownership.role === 'past' ? { model: null } : null),
         ...(ownership.role === 'head' && isCursorAcpSessionRow(session)
           ? ownedRowLastTurnPreview(session, ownership.sessionId)
           : null)
@@ -155,7 +153,7 @@ export function projectStructuredAiVaultSearchResponse(
           ? []
           : [{ row: redactForTransport(hit, transport), ownership, filePath }]
       }
-      if (!opensChat(ownership.chatNow?.provider ?? ownership.provider)) {
+      if (!opensChat(ownership.chatAgent ?? ownership.provider)) {
         return []
       }
       const { resumeCommand: _resumeCommand, ...owned } = hit
@@ -212,21 +210,19 @@ export async function searchWithStructuredOwners(
 }
 
 function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnership) {
-  const { chatNow } = ownership
   const structuredSession = {
     sessionId: ownership.sessionId,
     workspaceId: ownership.workspaceId,
-    ...(chatNow ? { agent: chatNow.provider } : {})
+    ...(ownership.chatAgent ? { agent: ownership.chatAgent } : {})
   }
   const account = {
     accountHome: projectedAccountHome(ownership),
-    accountWslDistro: ownership.wslDistro,
-    ...(chatNow?.lastTurnAt ? { updatedAt: new Date(chatNow.lastTurnAt).toISOString() } : {})
+    accountWslDistro: ownership.wslDistro
   }
   const title =
     ownership.conversationName ??
-    (historyRowFallsBackToChatLabel(chatNow?.provider ?? rowAgent)
-      ? defaultAgentChatLabel(chatNow?.provider ?? ownership.provider)
+    (ownership.role !== 'past' && historyRowFallsBackToChatLabel(rowAgent)
+      ? defaultAgentChatLabel(ownership.provider)
       : null)
   return title === null
     ? { structuredSession, ...account }

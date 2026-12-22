@@ -1,16 +1,15 @@
 import { isPathInsideOrEqual } from '../../../src/shared/file-access/cross-platform-path'
 import { latestSessionConversationTurn } from '../../../src/shared/ai-vault/session-display/ai-vault-session-display'
 import {
-  agentLabel,
-  aiVaultRowAgent
-} from '../../../src/shared/ai-vault/session-display/ai-vault-session-filters'
-import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+  aiVaultAgentLabel,
+  type AiVaultSession
+} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 
 import { aiVaultSessionMessageCountKnown } from '../../../src/shared/ai-vault/session-display/cursor-acp-session-path'
 import type { Translate } from '../i18n/mobile-i18n'
 
 type MobileAgentHistoryCard = {
-  agent: ReturnType<typeof aiVaultRowAgent>
+  agent: AiVaultSession['agent']
   agentLabel: string
   title: string
   /** The session is a forked chat, so its title follows the fork mark. */
@@ -41,8 +40,8 @@ export function buildMobileAgentHistoryCard(
   const latestTurn = latestSessionConversationTurn(session)
   const updatedAtMs = Date.parse(session.updatedAt ?? session.modifiedAt)
   return {
-    agent: aiVaultRowAgent(session),
-    agentLabel: agentLabel(aiVaultRowAgent(session)),
+    agent: session.agent,
+    agentLabel: aiVaultAgentLabel(session.agent),
     title: session.title || t('agentHistory.sessionCard.untitledSession', 'Untitled session'),
     forked: session.forked === true,
     lastMessage: latestTurn?.text.trim() ?? '',

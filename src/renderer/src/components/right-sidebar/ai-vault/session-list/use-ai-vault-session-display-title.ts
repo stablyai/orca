@@ -11,7 +11,6 @@ import { useBotGroups } from '@/lib/bot-group-list'
 import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
 import { useStructuredChatNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { aiVaultRowAgent } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
 
@@ -25,7 +24,7 @@ export function useAiVaultSessionDisplayTitle(
     const tab = owner
       ? structuredChatTabBySessionId(unifiedTabsByWorktree, owner.workspaceId, owner.sessionId)
       : undefined
-    return tab?.agentSessionAgent === aiVaultRowAgent(session) &&
+    return tab?.agentSessionAgent === session.agent &&
       (tab.executionHostId ?? 'local') === session.executionHostId
       ? tab.customLabel
       : undefined

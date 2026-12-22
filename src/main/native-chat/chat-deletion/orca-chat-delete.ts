@@ -67,35 +67,25 @@ function conversationsHeldOnlyBy(
   store: ChatHost['deps']['store'],
   leavingIds: readonly string[]
 ): DeletedChatConversation[] {
-  const heldBy = (sessionIds: Iterable<string>) =>
-    new Map(
-      [...sessionIds].flatMap((id) => {
-        const chat = store.getConversation(id)
-        return (chat ? chatConversations(chat, true) : []).map(
-          ({ provider, providerSessionId }) =>
-            [
-              ownershipKey({ provider, providerSessionId }),
-              { provider, providerSessionId }
-            ] as const
-        )
-      })
-    )
-  // Providers listed under one row agent name the same conversation.
-  const spellings = ({ provider, providerSessionId }: DeletedChatConversation) => {
+  const leaving = new Map(
+    leavingIds.flatMap((id) => {
+      const chat = store.getConversation(id)
+      return chat ? chatConversations(chat).map((held) => [ownershipKey(held), held] as const) : []
+    })
+  )
+  const heldElsewhere = ({ provider, providerSessionId }: DeletedChatConversation) => {
+    // Providers listed under one row agent name the same conversation.
     const rowAgents = structuredAgentRuntimeMetadata(provider)?.sessionHistory.rowAgents ?? []
-    return [provider, ...rowAgents.flatMap(historyRowOwners)].map((owner) =>
-      ownershipKey({ provider: owner, providerSessionId })
+    return [provider, ...rowAgents.flatMap(historyRowOwners)].some((owner) =>
+      store
+        .conversationIdsKeyedBy(
+          historyOwnershipKeys,
+          ownershipKey({ provider: owner, providerSessionId })
+        )
+        .some((id) => !leavingIds.includes(id))
     )
   }
-  const leaving = [...heldBy(leavingIds).values()]
-  const survivors = new Set(
-    leaving
-      .flatMap(spellings)
-      .flatMap((key) => store.conversationIdsKeyedBy(historyOwnershipKeys, key.toLowerCase()))
-  )
-  leavingIds.forEach((id) => survivors.delete(id))
-  const kept = heldBy(survivors)
-  return leaving.filter((held) => !spellings(held).some((key) => kept.has(key)))
+  return [...leaving.values()].filter((held) => !heldElsewhere(held))
 }
 
 /** A worker chat an orchestration still waits on settles through its record. */

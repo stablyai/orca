@@ -13,12 +13,14 @@ export function retainAgentSessionPastConversations(
   }
   const conversations = ({ providerHandleChain }: AgentSessionRecord) =>
     providerHandleChain.map(({ handle }) => ({ provider: handle.agent, nativeId: handle.nativeId }))
-  const active = new Set(conversations(after).map(keyOf))
-  const left = conversations(before).filter((held) => !active.has(keyOf(held)))
+  const known = after.pastConversations ?? []
+  const held = new Set(conversations(after).map(keyOf))
+  const left = conversations(before).filter((pair) => !held.has(keyOf(pair)))
   if (left.length === 0) {
     return after
   }
-  const known = after.pastConversations ?? []
-  const past = new Map([...known, ...left].map((held) => [keyOf(held), held]))
-  return past.size === known.length ? after : { ...after, pastConversations: [...past.values()] }
+  // Append only: the store cache takes an equal length to mean the same list.
+  known.forEach((pair) => held.add(keyOf(pair)))
+  const added = left.filter((pair) => !held.has(keyOf(pair)) && held.add(keyOf(pair)))
+  return added.length === 0 ? after : { ...after, pastConversations: [...known, ...added] }
 }

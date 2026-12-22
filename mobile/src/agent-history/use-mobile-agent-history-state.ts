@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { mobileChatShownName } from '../session/fork/mobile-fork-marked-name'
 import { useQueryClient } from '@tanstack/react-query'
 import { mobileStructuredSessionStatusFeed } from '../session/native-chat/agent-session/mobile-structured-session-status-feed'
-import { aiVaultRowAgent } from '../../../src/shared/ai-vault/session-display/ai-vault-session-filters'
 import type { AgentSessionConversationNames } from '../../../src/shared/agent-session/conversation-naming/agent-session-conversation-names'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
@@ -259,7 +258,7 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
       const sessions = read.sessions.map((session): MobileAgentHistorySession => {
         const id = session.structuredSession?.sessionId
         const note = id ? names.get(id) : undefined
-        const title = note ? mobileChatShownName(names, note, aiVaultRowAgent(session)) : null
+        const title = note ? mobileChatShownName(names, note, session.agent) : null
         return title || note?.forkedFrom
           ? {
               ...session,

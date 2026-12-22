@@ -22,15 +22,11 @@ import {
   type AiVaultSession,
   type AiVaultSort,
   aiVaultAgentLabel,
-  isAiVaultAgent,
   isAiVaultSessionRecoverableEmpty,
   isAiVaultSessionResumableContent
 } from '../contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import { sessionPreviewSearchText } from './ai-vault-session-display'
-import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
-import { formatAgentTypeLabel } from '../../agent-status/presentation/agent-type-label'
 
 // Truly empty only: preview-inferred turns and queued/subagent recovery content keep lost conversations visible.
 export function isAiVaultSessionEmpty(session: AiVaultSession): boolean {
@@ -95,7 +91,7 @@ export function filterAiVaultSessions(
   )
 
   const filtered = sessions.filter((session) => {
-    if (!agentSet.has(aiVaultRowFilterAgent(session))) {
+    if (!agentSet.has(session.agent)) {
       return false
     }
     if (filters.hideEmptySessions && isAiVaultSessionEmpty(session)) {
@@ -168,22 +164,8 @@ export function folderGroupKey(pathValue: string | null): string {
   return pathValue ? `folder:${normalizeRuntimePathForComparison(pathValue)}` : 'unknown'
 }
 
-export function agentLabel(agent: TuiAgent): string {
-  return isAiVaultAgent(agent) ? aiVaultAgentLabel(agent) : formatAgentTypeLabel(agent)
-}
-
-/** The agent a row shows: its chat's current one when the row's file is from an agent the chat has left. */
-export function aiVaultRowAgent(
-  session: Pick<AiVaultSession, 'agent' | 'structuredSession'>
-): TuiAgent {
-  const current = session.structuredSession?.agent
-  return isTuiAgent(current) ? current : session.agent
-}
-
-/** The agent filter a row answers to; History has no filter for some chat agents. */
-export function aiVaultRowFilterAgent(session: AiVaultSession): AiVaultAgent {
-  const shown = aiVaultRowAgent(session)
-  return isAiVaultAgent(shown) ? shown : session.agent
+export function agentLabel(agent: AiVaultAgent): string {
+  return aiVaultAgentLabel(agent)
 }
 
 /** Delegate operators to the index's shared parser; fold values here for panel matching while the index retains original case. */
@@ -266,7 +248,7 @@ function sessionSearchableText(session: AiVaultSession): SearchableSessionText {
     const lower = [
       session.title,
       session.sessionId,
-      aiVaultRowAgent(session),
+      session.agent,
       session.branch,
       session.model,
       session.cwd,
@@ -311,8 +293,7 @@ function getGroupIdentity(
   }
 ): Pick<AiVaultSessionGroup, 'key' | 'label'> {
   if (group === 'agent') {
-    const agent = aiVaultRowAgent(session)
-    return { key: agent, label: agentLabel(agent) }
+    return { key: session.agent, label: agentLabel(session.agent) }
   }
   if (group === 'project') {
     const sessionProject = options.sessionProjectById?.get(session.id)
