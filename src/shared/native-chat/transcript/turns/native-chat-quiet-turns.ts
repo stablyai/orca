@@ -5,6 +5,7 @@ import {
   type TaskTeardownSuffix
 } from '../../../agent-session/requests/turn-reply-task-teardown'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
+import { nativeChatCallOutlivesTurn } from '../../media/native-chat-output-files'
 import { isNativeChatAskCall } from '../../input/questions/native-chat-ask-row'
 import { nativeChatRowRunsPullRequestCreate } from '../../tools/native-chat-opened-pull-requests'
 import {
@@ -70,7 +71,8 @@ function readQuietTurnRow(message: NativeChatMessage): QuietTurnRow {
     hasVisibleOutput: message.blocks.some(
       (block) =>
         isNativeChatAskCall(block) ||
-        (block.type === 'tool-call' && (block.mcpApp !== undefined || block.state === 'failed')) ||
+        nativeChatCallOutlivesTurn(block) ||
+        (block.type === 'tool-call' && block.state === 'failed') ||
         (block.type === 'tool-result' && block.isError === true) ||
         block.type === 'background-task' ||
         block.type === 'subagent-group' ||

@@ -196,6 +196,7 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/shared/rpc-contract/structured-agent-session/structured-agent-session-params.ts',
   'src/shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params.ts',
   'src/shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params.ts',
+  'src/shared/rpc-contract/structured-agent-session/structured-agent-session-show-file-params.ts',
   'src/shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params.ts',
   'src/main/runtime/rpc/methods/terminal/',
   'src/main/runtime/runtime-worktree-agent-',

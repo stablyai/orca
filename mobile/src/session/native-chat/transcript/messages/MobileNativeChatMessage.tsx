@@ -3,7 +3,7 @@ import { MobileNativeChatUnsentNoticeUpdate } from './MobileNativeChatUnsentNoti
 import { Text, View } from 'react-native'
 import { MobileNativeChatLongPressContent as Content } from '../message-content/MobileNativeChatLongPressContent'
 import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
-import { nativeChatToolRunViewedImages } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-viewed-images'
+import { useMobileNativeChatToolFiles } from '../tool-results/use-mobile-native-chat-tool-files'
 import { selectActiveToolCall } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-activity'
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { withoutSubagentGroupTwins } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
@@ -112,11 +112,6 @@ function MobileNativeChatMessageImpl({
     onToggleReasoning,
     openSheet
   })
-  // Asks and prose read no files, so the run's own blocks or this message's give the same images.
-  const viewedImages = useMemo(
-    () => nativeChatToolRunViewedImages(run?.blocks ?? message.blocks),
-    [run, message.blocks]
-  )
   // Task rows replace their plain-text twins, which the host writes for readers without task blocks.
   const { backgroundTasks } = deriveNativeChatRowContent(message.blocks)
   const drawnProse = isReasoning
@@ -151,6 +146,12 @@ function MobileNativeChatMessageImpl({
   )
   // Long-press opens the message's actions everywhere; Select text is one of them.
   const onLongPress = openActions
+  // Asks and prose read no files, so the run's own blocks or this message's give the same files.
+  const toolFiles = useMobileNativeChatToolFiles(
+    run?.blocks ?? message.blocks,
+    fontScale,
+    onLongPress
+  )
   const bubbleStyle = [styles.content, isUser && styles.userBubble]
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
   const growingBlock =
@@ -365,20 +366,7 @@ function MobileNativeChatMessageImpl({
                   previousTodoWrite={previousTodoWrite}
                   previousUpdatePlan={previousUpdatePlan}
                   fontScale={fontScale}
-                  viewedImages={
-                    viewedImages.length > 0
-                      ? // Keyed by path: a read finishing late inserts above images already loaded.
-                        viewedImages.map((image) => (
-                          <Prose
-                            key={image.path}
-                            block={image}
-                            text=""
-                            fontScale={fontScale}
-                            onLongPress={onLongPress}
-                          />
-                        ))
-                      : undefined
-                  }
+                  viewedImages={toolFiles}
                 />
               ) : null}
             </View>

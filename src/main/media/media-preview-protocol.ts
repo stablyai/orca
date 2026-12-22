@@ -24,6 +24,8 @@ import { resolveLocalFileRequestPath } from '../ipc/filesystem/access/local-file
 import { openLocalRegularFile } from '../filesystem/local-file-io/local-regular-file-read'
 import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
 import { createMediaRangeResponse } from './media-range-response'
+import { RemoteMediaReadAhead } from './remote-media-read-ahead'
+import { openRemoteMediaStream } from './remote-media-stream'
 import {
   REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE,
   RemotePreviewPairingChangedError,
@@ -181,11 +183,19 @@ async function handleRemotePreviewRequest(
     await read((remote) =>
       assertRemotePreviewRasterHeader(grant.preview, remote, size, controller.signal)
     )
+    const readAhead = new RemoteMediaReadAhead({
+      readChunk: (offset, length) =>
+        read((remote) => readRemotePreviewChunk(remote, offset, length, controller.signal)),
+      openStream: (offset, length) =>
+        read(async (remote) =>
+          openRemoteMediaStream(remote, offset, length, version.snapshot, controller.signal)
+        )
+    })
     return await createMediaRangeResponse(request, grant.mimeType, {
       size,
-      read: (offset, length) =>
-        read((remote) => readRemotePreviewChunk(remote, offset, length, controller.signal)),
+      read: (offset, length, end) => readAhead.read(offset, length, end),
       close: async () => {
+        readAhead.close()
         request.signal.removeEventListener('abort', forwardAbort)
         controller.abort()
       }

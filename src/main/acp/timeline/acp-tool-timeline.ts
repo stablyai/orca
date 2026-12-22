@@ -15,13 +15,17 @@ import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import { heldNativeChatOutputFiles } from '../../../shared/native-chat/media/native-chat-output-files'
 import { nativeChatToolImageReadPath } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import { acpCompanionDiffKey } from '../../../shared/native-chat/tools/native-chat-companion-diff'
 import {
   AcpToolBackgroundHandoff,
   type AcpToolBackgroundOptions
 } from './acp-tool-background-handoff'
-import { acpToolImagePaths } from './acp-tool-images'
+import {
+  isToolOutputFile,
+  storeToolOutputFiles
+} from '../../native-chat/agent-session-attachments/tool-output-files'
 
 const rawStreamsSchema = z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
 const rawExitCodeSchema = z.looseObject({ exitCode: z.number().int().safe() })
@@ -68,12 +72,12 @@ export class AcpToolTimeline {
   // Ownership remembers only the latest ended turn; late updates may name older calls.
   private readonly endedCalls = new BoundedMap<string, true>({ maxEntries: 512 })
 
-  private storeImages = true
+  private storeFiles = true
 
   constructor(private readonly owners: AcpItemOwnership) {}
 
-  skipImageStore(): void {
-    this.storeImages = false
+  skipFileStore(): void {
+    this.storeFiles = false
   }
 
   /** Close running calls as launched; each continues as a background task. The call row reads
@@ -215,16 +219,12 @@ export class AcpToolTimeline {
                 : journalToolPayload(output, state === 'running')
           })
     }
-    // Content replaces the call's snapshot; an update without it keeps the images it had.
+    // Content replaces the call's snapshot; an update without it keeps the files it had.
     // A read's file already previews by its path.
-    const imagePaths =
-      update.content == null
-        ? previous?.body.outputImagePaths
-        : this.storeImages && nativeChatToolImageReadPath(body) === null
-          ? acpToolImagePaths(update.content)
-          : undefined
-    if (imagePaths?.length) {
-      body.outputImagePaths = imagePaths
+    if (update.content == null) {
+      Object.assign(body, heldNativeChatOutputFiles(previous?.body))
+    } else if (this.storeFiles && nativeChatToolImageReadPath(body) === null) {
+      Object.assign(body, storeToolOutputFiles(update.content))
     }
     if (turn !== undefined) {
       this.owners.remember(`tool:${update.toolCallId}`, turn)
@@ -282,7 +282,7 @@ export class AcpToolTimeline {
         })
       } else if (
         content.type === 'terminal' ||
-        (content.content.type !== 'text' && content.content.type !== 'image')
+        (!['text', 'image'].includes(content.content.type) && !isToolOutputFile(content))
       ) {
         events.push({
           type: 'provider.frame',

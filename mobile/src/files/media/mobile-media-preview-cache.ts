@@ -24,6 +24,14 @@ export type AcquiredCachedMobileMedia = {
 const cachedMedia = new Map<string, CachedMediaEntry>()
 let totalCachedBytes = 0
 
+// The page's CSP blocks fetching blob URLs, so readers take the blob itself.
+const blobsByUri = new Map<string, Blob>()
+
+function revokeMediaUri(uri: string): void {
+  URL.revokeObjectURL(uri)
+  blobsByUri.delete(uri)
+}
+
 function scopedKey(client: MobileFilePreviewRpcSender, mediaKey: string): string {
   return `${clientToken(client)}\0${mediaKey}`
 }
@@ -35,7 +43,7 @@ function evictEntry(entry: CachedMediaEntry): void {
   }
   entry.evicted = true
   if (entry.refs === 0) {
-    URL.revokeObjectURL(entry.uri)
+    revokeMediaUri(entry.uri)
   }
 }
 
@@ -51,7 +59,7 @@ function acquire(entry: CachedMediaEntry): AcquiredCachedMobileMedia {
       released = true
       entry.refs -= 1
       if (entry.refs === 0 && entry.evicted) {
-        URL.revokeObjectURL(entry.uri)
+        revokeMediaUri(entry.uri)
       }
     }
   }
@@ -126,6 +134,10 @@ export function rememberCachedMobileMediaUri(
   return handle
 }
 
+export function mobileMediaBlob(uri: string): Blob | undefined {
+  return blobsByUri.get(uri)
+}
+
 export function createMobileMediaSink(_relativePath: string, mimeType: string): MobileMediaSink {
   let parts: Uint8Array<ArrayBuffer>[] = []
   let uri: string | null = null
@@ -142,13 +154,15 @@ export function createMobileMediaSink(_relativePath: string, mimeType: string): 
       )
     },
     finish: () => {
-      uri = URL.createObjectURL(new Blob(parts, { type: blobType }))
+      const blob = new Blob(parts, { type: blobType })
+      uri = URL.createObjectURL(blob)
+      blobsByUri.set(uri, blob)
       parts = []
       return uri
     },
     dispose: () => {
       if (uri) {
-        URL.revokeObjectURL(uri)
+        revokeMediaUri(uri)
         uri = null
       }
       parts = []

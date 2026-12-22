@@ -1717,6 +1717,15 @@
       "waitingOnCommands_other": "명령어 {{count}}개가 끝나기를 기다리는 중",
       "waitingOnTasks_one": "백그라운드 작업 {{count}}개가 끝나기를 기다리는 중",
       "waitingOnTasks_other": "백그라운드 작업 {{count}}개가 끝나기를 기다리는 중"
+    },
+    "nativeChatMedia": {
+      "missing": "파일을 찾을 수 없음",
+      "failed": "파일을 불러오지 못함",
+      "retry": "{{problem}} · 탭하여 다시 시도",
+      "loadHint": "플레이어를 불러옵니다",
+      "play": "재생",
+      "pause": "일시 중지",
+      "position": "위치"
     }
   },
   "common": {
@@ -5261,6 +5270,11 @@
       "title": "공유 링크",
       "bots": "Bots",
       "description": "게시한 링크입니다."
+    },
+    "nativeChatMedia": {
+      "heading": "동영상 및 오디오",
+      "footer": "끄면 동영상은 썸네일에 필요한 만큼만 불러오고, 탭하면 나머지를 불러옵니다. 자동으로 불러오면 데이터를 더 많이 사용합니다.",
+      "loadAutomatically": "자동으로 불러오기"
     }
   },
   "sourceControl": {

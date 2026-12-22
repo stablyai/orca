@@ -32,12 +32,14 @@ import {
   NativeChatMarkdownImageLinkContext,
   NativeChatMarkdownImage
 } from '../media/images/NativeChatMarkdownImage'
+import { NativeChatMarkdownImageFallback } from '../media/images/NativeChatMarkdownImageFallback'
 import { NativeChatDeferredMarkdownImage } from '../media/images/NativeChatDeferredMarkdownImage'
 import {
   CommentMarkdownCarouselImageContext,
   type CommentMarkdownCarouselImageRenderer
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import {
+  NATIVE_CHAT_LINKED_PREVIEW_PROPERTY,
   NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
   remarkNativeChatFileDestinations
 } from './native-chat-markdown-file-destinations'
@@ -136,6 +138,11 @@ function withFileDestinations(
       ...visualExtension?.sanitizeAttributes,
       ...mentions?.sanitizeAttributes,
       a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY],
+      img: [
+        ...(visualExtension?.sanitizeAttributes.img ?? []),
+        ...(mentions?.sanitizeAttributes.img ?? []),
+        NATIVE_CHAT_LINKED_PREVIEW_PROPERTY
+      ],
       span: [
         ...(visualExtension?.sanitizeAttributes.span ?? []),
         ...(mentions?.sanitizeAttributes.span ?? []),
@@ -223,30 +230,6 @@ const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] 
   )
 }
 
-function NativeChatMarkdownImageFallback({
-  src,
-  alt,
-  Anchor
-}: {
-  src?: string
-  alt?: string
-  Anchor: CommentMarkdownExtension['components']['a']
-}): React.JSX.Element | null {
-  const insideLink = useContext(NativeChatMarkdownImageLinkContext) !== undefined
-  if (!src) {
-    return alt ? <span>{alt}</span> : null
-  }
-  const label = alt || src
-  if (insideLink) {
-    return <span>{label}</span>
-  }
-  return typeof Anchor === 'function' ? (
-    <Anchor href={src}>{label}</Anchor>
-  ) : (
-    <a href={src}>{label}</a>
-  )
-}
-
 function createNativeChatImageExtension(
   visualExtension: CommentMarkdownExtension | undefined,
   onLinkClick: CommentMarkdownLinkClickHandler | undefined,
@@ -276,11 +259,16 @@ function createNativeChatImageExtension(
     components: {
       ...(documentVariant ? NATIVE_CHAT_TEXT_BLOCK_COMPONENTS : {}),
       ...base.components,
-      img: ({ src, alt }) =>
+      img: ({ src, alt, ...props }) =>
         renderImages ? (
           <NativeChatDeferredMarkdownImage src={src} alt={alt} />
         ) : (
-          <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
+          <NativeChatMarkdownImageFallback
+            src={src}
+            alt={alt}
+            linkedPreview={'data-native-chat-linked-preview' in props}
+            Anchor={Anchor}
+          />
         ),
       a: (props) => {
         const renderAnchor = (children: ReactNode): ReactNode => {

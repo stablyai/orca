@@ -460,6 +460,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.sendRecorded',
   'agentSession.setOption',
   'agentSession.setTargetSelection',
+  'agentSession.showFile',
   'agentSession.signInEnv',
   'agentSession.skipAsyncQuestions',
   'agentSession.threadGoal',

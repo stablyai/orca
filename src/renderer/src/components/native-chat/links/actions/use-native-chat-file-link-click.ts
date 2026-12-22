@@ -13,7 +13,7 @@ import type { AppState } from '@/store/types'
 import { isTerminalLinkActionActivation } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
 import { useAppStore } from '../../../../store/index'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
-import { resolveNativeChatFileLink } from './native-chat-file-link'
+import { resolveNativeChatFileLink, type NativeChatResolvedFileLink } from './native-chat-file-link'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import { nativeChatPlainLinkClickBehavior } from './native-chat-link-click-behavior'
 import {
@@ -28,7 +28,8 @@ import {
   nativeChatLinkRoot,
   nativeChatVideoLinkRoute,
   openNativeChatVideoLink,
-  withVideoPrimary
+  withVideoPrimary,
+  type NativeChatVideoLinkRoute
 } from '../../media/notes/video/native-chat-video-link'
 
 /** An explicit open button's actions on chat file hrefs; undefined where the chat cannot open files. */
@@ -117,6 +118,54 @@ function openNativeChatFileHref(
   })
 }
 
+/** The path on this computer, as the editor route maps it (a WSL worktree's POSIX path). */
+function mappedFilePath(
+  target: NativeChatResolvedFileLink,
+  context: NativeChatFileLinkContext
+): string {
+  return mapTerminalFilePath(
+    target.absolutePath,
+    context.worktreePath,
+    terminalLinkWslDistro(undefined, context.runtimeEnvironmentId)
+  )
+}
+
+function videoRouteFor(
+  state: AppState,
+  absolutePath: string,
+  context: NativeChatFileLinkContext
+): NativeChatVideoLinkRoute {
+  return nativeChatVideoLinkRoute(state, {
+    absolutePath,
+    worktreeId: context.worktreeId,
+    runtimeEnvironmentId: context.runtimeEnvironmentId
+  })
+}
+
+/** Opens an inline player's file where its link opens it, whatever a link click is set to do. */
+export function openNativeChatMediaFile(
+  href: string,
+  context: NativeChatFileLinkContext,
+  anchor: HTMLElement
+): void {
+  const target = resolveNativeChatFileLink(href, context)
+  const openInEditor = (): void =>
+    openNativeChatFileHref(href, context, { explicitDestination: 'editor' })
+  const absolutePath = target && mappedFilePath(target, context)
+  if (
+    !absolutePath ||
+    !openNativeChatVideoLink({
+      route: videoRouteFor(useAppStore.getState(), absolutePath, context),
+      absolutePath,
+      root: nativeChatLinkRoot(anchor),
+      anchor,
+      openInEditor
+    })
+  ) {
+    openInEditor()
+  }
+}
+
 /** Honor terminal link-click settings: plain-click popover, modifier opens in Orca, Shift uses the default app. */
 export function useNativeChatFileLinkClick(
   context: NativeChatFileLinkContext | null,
@@ -146,23 +195,10 @@ export function useNativeChatFileLinkClick(
       const openInEditor = (): void =>
         openNativeChatFileHref(href, context, { openWithSystemDefault: event.shiftKey })
       const resolved = resolveNativeChatFileLink(href, context)
-      // The path on this computer, as the editor route maps it (a WSL worktree's POSIX path).
-      const videoPath = !resolved
-        ? null
-        : mapTerminalFilePath(
-            resolved.absolutePath,
-            context.worktreePath,
-            terminalLinkWslDistro(undefined, context.runtimeEnvironmentId)
-          )
+      const videoPath = resolved && mappedFilePath(resolved, context)
       // A video opens where notes can be made on its frames; Shift keeps the default app.
       const videoRoute =
-        videoPath && !event.shiftKey
-          ? nativeChatVideoLinkRoute(state, {
-              absolutePath: videoPath,
-              worktreeId: context.worktreeId,
-              runtimeEnvironmentId: context.runtimeEnvironmentId
-            })
-          : null
+        videoPath && !event.shiftKey ? videoRouteFor(state, videoPath, context) : null
       const openVideo = (): boolean =>
         videoPath !== null &&
         openNativeChatVideoLink({

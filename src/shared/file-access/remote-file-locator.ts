@@ -3,20 +3,22 @@ export type RemoteFileLocator =
   | { relativePath: string; grantId?: never; absolutePath?: never }
   | { grantId: string; absolutePath: string; relativePath?: never }
 
-type RemoteFileOperation = 'read' | 'preview' | 'stat' | 'readChunk'
+type RemoteFileOperation = 'read' | 'preview' | 'stat' | 'readChunk' | 'readStream'
 
 const WORKSPACE_FILE_METHODS = {
   read: 'files.read',
   preview: 'files.readPreview',
   stat: 'files.stat',
-  readChunk: 'files.readChunk'
+  readChunk: 'files.readChunk',
+  readStream: 'files.readStream'
 } as const satisfies Record<RemoteFileOperation, string>
 
 const GRANTED_FILE_METHODS = {
   read: 'files.readTerminalArtifact',
   preview: 'files.readTerminalArtifactPreview',
   stat: 'files.statTerminalArtifact',
-  readChunk: 'files.readTerminalArtifactChunk'
+  readChunk: 'files.readTerminalArtifactChunk',
+  readStream: 'files.readTerminalArtifactStream'
 } as const satisfies Record<RemoteFileOperation, string>
 
 /** The path that names the file's type; a granted file's is absolute. */

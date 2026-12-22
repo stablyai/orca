@@ -1721,6 +1721,15 @@
       "waitingOnCommands_other": "{{count}} komutun tamamlanması bekleniyor",
       "waitingOnTasks_one": "{{count}} arka plan görevinin tamamlanması bekleniyor",
       "waitingOnTasks_other": "{{count}} arka plan görevinin tamamlanması bekleniyor"
+    },
+    "nativeChatMedia": {
+      "missing": "Dosya bulunamadı",
+      "failed": "Dosya yüklenemedi",
+      "retry": "{{problem}} · Yeniden denemek için dokunun",
+      "loadHint": "Oynatıcıyı yükler",
+      "play": "Oynat",
+      "pause": "Duraklat",
+      "position": "Konum"
     }
   },
   "common": {
@@ -5259,6 +5268,11 @@
       "title": "Paylaşılan bağlantılar",
       "bots": "Botlar",
       "description": "Yayımladığınız bağlantılar."
+    },
+    "nativeChatMedia": {
+      "heading": "Video ve ses",
+      "footer": "Kapalıyken sohbet, bir videonun yalnızca küçük resmi için gereken kısmını, kalanını ise dokunduğunuzda yükler. Otomatik yükleme daha fazla veri kullanır.",
+      "loadAutomatically": "Otomatik yükle"
     }
   },
   "sourceControl": {

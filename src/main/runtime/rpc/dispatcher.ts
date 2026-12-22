@@ -1,4 +1,4 @@
-import { MOBILE_TASK_FILE_METHODS } from './server/runtime-rpc-mobile-method-routing'
+import { isMobileTaskFileCall } from './dispatch/mobile-task-file-call'
 import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
   isStreamingMethod,
@@ -168,11 +168,19 @@ export class RpcDispatcher {
       reply
     )
     try {
-      const result = await method.handler(
-        params,
-        rpcCallContext(this.runtime, request, options, this.pinnedCallerScope, caller, params),
-        emit
+      const context = rpcCallContext(
+        this.runtime,
+        request,
+        options,
+        this.pinnedCallerScope,
+        caller,
+        params
       )
+      const run = () => method.handler(params, context, emit)
+      // A phone streams a file by the same task-relative path its chunk reads use.
+      const result = await (isMobileTaskFileCall(context, request.method)
+        ? runWithActiveRpcCaller(context.caller, run, undefined, undefined, true)
+        : run())
       recordRuntimeFeatureInteraction(
         this.runtime,
         request.method,
@@ -296,9 +304,7 @@ export class RpcDispatcher {
             ),
           request.orchestrationCompatibilityEvidence?.agentSessionId,
           context.deviceSelf?.clientInstanceId(),
-          context.clientKind === 'mobile' &&
-            context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
-            MOBILE_TASK_FILE_METHODS.has(request.method),
+          isMobileTaskFileCall(context, request.method),
           activeRpcDesktopBridgeRequester(context, request.orchestrationCompatibilityEvidence)
         )
       }

@@ -1,6 +1,10 @@
 // Stats a workspace/terminal-artifact file and exposes a range reader for progressive playback.
 
-import { MAX_FILE_RANGE_READ_BYTES } from '../../../../src/shared/file-content/file-range-read'
+import {
+  MEDIA_FILE_STREAM_FRAME_BYTES,
+  sameMediaFileVersion
+} from '../../../../src/shared/file-content/media-file-stream'
+import { remoteFileRequest } from '../../../../src/shared/file-access/remote-file-locator'
 import { translate } from '../../i18n/mobile-i18n'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -18,9 +22,10 @@ import {
   type MobileMediaDownloadOptions,
   type MobileMediaDownloadTarget
 } from './mobile-file-media-download'
+import { createStreamedChunkReader, type MobileMediaStreamClient } from './mobile-media-file-stream'
 
 // Keep 2 concurrent range replies (~683 KiB) safely under the 1 MiB relay queue and desktop gzip soft cap.
-const PROGRESSIVE_FILE_CHUNK_BYTES = Math.floor(MAX_FILE_RANGE_READ_BYTES / 3) * 3
+const PROGRESSIVE_FILE_CHUNK_BYTES = MEDIA_FILE_STREAM_FRAME_BYTES
 const STAT_REVALIDATE_EVERY_CHUNKS = 16
 const FILE_CHANGED_ERROR = 'File changed during download. Retry the preview'
 
@@ -53,7 +58,9 @@ export async function openMobileFileMediaRangeSource(
   client: MobileFilePreviewRpcSender,
   media: MobileMediaDownloadTarget,
   signal: AbortSignal,
-  refreshTerminalArtifactSource?: MobileMediaDownloadOptions['refreshTerminalArtifactSource']
+  refreshTerminalArtifactSource?: MobileMediaDownloadOptions['refreshTerminalArtifactSource'],
+  /** Streams sequential reads for playback; without it each chunk is its own request. */
+  streamClient?: MobileMediaStreamClient
 ): Promise<MobileMediaRangeSource> {
   let artifact = 'source' in media && media.source === 'terminalArtifact' ? media.artifact : null
   const worktreeParams =
@@ -86,13 +93,7 @@ export async function openMobileFileMediaRangeSource(
       : media
     const { stat: latest } = await statMobileMediaTarget(client, statTarget, rpcOpts(checkSignal))
     checkActive(checkSignal)
-    const ctimeMismatch = stat.ctime !== undefined && latest.ctime !== stat.ctime
-    if (
-      latest.isDirectory ||
-      latest.size !== stat.size ||
-      latest.mtime !== stat.mtime ||
-      ctimeMismatch
-    ) {
+    if (latest.isDirectory || !sameMediaFileVersion(latest, stat)) {
       throw new Error(FILE_CHANGED_ERROR)
     }
   }
@@ -161,15 +162,29 @@ export async function openMobileFileMediaRangeSource(
     }
     chunksSinceStat += 1
     if (chunksSinceStat >= STAT_REVALIDATE_EVERY_CHUNKS) {
-      await verifyStatUnchanged(chunkSignal)
       chunksSinceStat = 0
+      await verifyStatUnchanged(chunkSignal)
     }
     return out
+  }
+  const streamed = streamClient
+    ? createStreamedChunkReader({
+        client: streamClient,
+        version: stat,
+        request: () =>
+          artifact
+            ? remoteFileRequest(`id:${artifact.worktreeId}`, artifact, 'readStream')
+            : remoteFileRequest(worktreeParams!.worktree, worktreeParams!, 'readStream'),
+        readChunk
+      })
+    : null
+  if (streamed) {
+    signal.addEventListener('abort', streamed.close, { once: true })
   }
   return {
     size: stat.size,
     chunkSize: PROGRESSIVE_FILE_CHUNK_BYTES,
-    readChunk,
+    readChunk: streamed?.readChunk ?? readChunk,
     downloadAll: async (sink, downloadSignal, onProgress, cachedChunk0) => {
       let offset = 0
       if (cachedChunk0?.byteLength === Math.min(PROGRESSIVE_FILE_CHUNK_BYTES, stat.size)) {

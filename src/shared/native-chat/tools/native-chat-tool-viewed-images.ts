@@ -29,6 +29,15 @@ export function nativeChatToolImageReadPath(
   return path !== null && isRuntimePathAbsolute(path) && isRasterImagePath(path) ? path : null
 }
 
+/** Audio and video files a run's tools returned. */
+export function nativeChatToolRunMedia(blocks: readonly NativeChatBlock[]): string[] {
+  return [
+    ...new Set(
+      blocks.flatMap((block) => (isToolCallBlock(block) ? (block.outputMediaPaths ?? []) : []))
+    )
+  ]
+}
+
 /** Images a run's tools showed the agent: the raster file a successful read names, else what a call returned. */
 export function nativeChatToolRunViewedImages(
   blocks: readonly NativeChatBlock[]

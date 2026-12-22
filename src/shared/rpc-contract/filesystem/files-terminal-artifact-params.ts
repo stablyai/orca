@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { WorktreeSelector } from './files-target-params'
-import { FileChunkRange } from './files-params'
+import { FileChunkRange, fileStreamRange } from './files-params'
 
 export const TerminalArtifactFile = lazyZodSchema(() =>
   WorktreeSelector.extend({
@@ -26,4 +26,8 @@ export const TerminalArtifactFileWrite = lazyZodSchema(() =>
 
 export const TerminalArtifactFileChunk = lazyZodSchema(() =>
   TerminalArtifactFile.extend(FileChunkRange)
+)
+
+export const TerminalArtifactFileStream = lazyZodSchema(() =>
+  TerminalArtifactFile.extend(fileStreamRange())
 )

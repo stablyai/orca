@@ -145,6 +145,26 @@ export const FileChunkRange = {
 
 export const FileReadChunk = lazyZodSchema(() => FileOpen.extend(FileChunkRange))
 
+const streamId = () => z.number().int().min(1).max(0xffff_ffff)
+
+export const fileStreamRange = () => ({
+  offset: z.number().int().nonnegative(),
+  length: z.number().int().positive(),
+  streamId: streamId(),
+  /** Raw frames in place of base64 events, for a client whose socket reads them. */
+  binaryFrames: z.boolean().optional()
+})
+
+export const FileReadStream = lazyZodSchema(() => FileOpen.extend(fileStreamRange()))
+
+export const FileReadStreamAck = lazyZodSchema(() =>
+  z.object({
+    streamId: streamId(),
+    receivedBytes: z.number().int().nonnegative(),
+    close: z.boolean().optional()
+  })
+)
+
 export const DocPreviewFileReadChunk = lazyZodSchema(() =>
   DocPreviewFileRead.extend(FileChunkRange).extend({
     /** Streams audio/video past the whole-read caps; older hosts drop it and keep refusing media. */

@@ -25587,7 +25587,13 @@
         "remoteImageCopied": "Copied URL",
         "copyRemoteImageUrl": "Copy image URL",
         "loadRemoteImage": "Load image",
-        "openRemoteImageInBrowser": "Open in browser"
+        "openRemoteImageInBrowser": "Open in browser",
+        "openInViewer": "Open in viewer",
+        "playerFailed": "Couldn’t load this file.",
+        "playerUnsupported": "This file can’t be played here. Its format may not be supported.",
+        "playerMissing": "File not found.",
+        "playerTooLarge": "Too large to play in the chat (over {{max}}).",
+        "loadPlayer": "Load"
       },
       "steer": {
         "notAnswered": "Not answered",

@@ -23,6 +23,7 @@ import {
 } from './rpc-subscription-result-shapes'
 import { RpcClientTerminalStreamRouter } from './rpc-client-terminal-stream-router'
 import * as sessionTabsStream from './rpc-client-session-tabs-stream'
+import * as mediaStream from './rpc-client-media-file-stream'
 import type { RpcEnvelopeFields } from './rpc-envelope-fields'
 import type { RpcResponse, RpcSuccess } from './rpc-wire-types'
 import { translate } from '../../i18n/mobile-i18n'
@@ -157,9 +158,9 @@ export class RpcClientStreamRegistry {
     const browserFrame = decodeBrowserScreencastFrame(bytes)
     if (browserFrame) {
       this.handleBrowserFrame(browserFrame)
-      return
+    } else if (!mediaStream.deliverMediaFileStreamFrame(bytes, this.streams.values())) {
+      this.terminalRouter.handle(bytes)
     }
-    this.terminalRouter.handle(bytes)
   }
 
   updateTerminalViewport(terminal: string, viewport: { cols: number; rows: number }): void {
@@ -283,7 +284,8 @@ export class RpcClientStreamRegistry {
   }
 
   private send(id: string, stream: StreamRequest): boolean {
-    const { method, params, envelope } = stream
+    const { method, envelope } = stream
+    const params = mediaStream.withMediaFileStreamFrames(method, stream.params)
     return this.options.sendFrame({ id, method, params, envelope })
   }
 

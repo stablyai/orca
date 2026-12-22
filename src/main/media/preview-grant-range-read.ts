@@ -17,7 +17,7 @@ import {
 export const PREVIEW_RANGE_READ_MAX_BYTES = 4 * 1024 * 1024
 
 /**
- * A document grant's bytes for the renderer that minted it, keeping orca-media free of fetch/CORS.
+ * A document or audio grant's bytes for the renderer that minted it, keeping orca-media free of fetch/CORS.
  */
 export async function readPreviewGrantRange(
   sender: PreviewSender,
@@ -36,7 +36,7 @@ export async function readPreviewGrantRange(
   }
   // Per window: its iframes share the id, but only its main frame has the preload API.
   const found = previewGrantForSender(url, sender.id)
-  if (!found || !isDocumentPreview(found.grant.preview)) {
+  if (!found || !(isDocumentPreview(found.grant.preview) || found.grant.preview.kind === 'audio')) {
     throw new Error('Preview is no longer available')
   }
   const { token, grant } = found

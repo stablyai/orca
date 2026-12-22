@@ -11,6 +11,10 @@ import {
   updateTerminalSubscriptionViewport
 } from '../rpc/rpc-client-terminal-subscription'
 import { RelayRpcStreams } from '../../../../src/shared/remote-runtime/relay/client/relay-rpc-streams'
+import {
+  deliverMediaFileStreamFrame,
+  withMediaFileStreamFrames
+} from '../rpc/rpc-client-media-file-stream'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { RpcEnvelopeFields, RpcRequestFrame } from '../rpc/rpc-envelope-fields'
 import type { RpcResponse } from '../rpc/rpc-wire-types'
@@ -80,7 +84,7 @@ export class MobileRelayRpcStreams {
   ): () => void {
     const { id, release } = this.core.subscribe(
       method,
-      params,
+      withMediaFileStreamFrames(method, params),
       listener,
       subscribeOptions?.envelope
     )
@@ -106,6 +110,9 @@ export class MobileRelayRpcStreams {
         : this.binaryListeners.get(this.activeBrowserStreamId)
     if (browserFrame && browserListener) {
       browserListener(browserFrame)
+      return
+    }
+    if (deliverMediaFileStreamFrame(bytes, this.core.values())) {
       return
     }
     handleTerminalBinaryFrame(bytes, {

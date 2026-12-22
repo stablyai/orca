@@ -141,7 +141,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     async () => (await import('./orcad/orcad-migration')).ORCAD_MIGRATION_METHODS
   ),
   group(['files.'], async () => (await import('./files/files')).FILE_METHODS, {
-    streamingNames: ['files.watch']
+    streamingNames: ['files.watch', 'files.readStream', 'files.readTerminalArtifactStream']
   }),
   group(['git.'], async () => (await import('./source-control/git/git')).GIT_METHODS),
   group(['clipboard.'], async () => (await import('./clipboard/clipboard')).CLIPBOARD_METHODS),

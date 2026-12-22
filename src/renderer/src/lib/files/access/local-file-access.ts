@@ -7,6 +7,7 @@ import type { WorktreeRuntimeOwnerState } from '../../workspace/ownership/worktr
 
 const USER_FILE_ACCESS: LocalFileAccess = { kind: 'user-file' }
 const CHAT_IMAGE_ACCESS: LocalFileAccess = { kind: 'chat-image' }
+const CHAT_MEDIA_ACCESS: LocalFileAccess = { kind: 'chat-media' }
 const PROJECT_FOLDER_LINK_ACCESS: LocalFileAccess = { kind: 'project-folder-link' }
 
 /** For a path the user named by a gesture (click, drop, typed path); never for document content. */
@@ -22,6 +23,11 @@ export function projectFolderLinkAccess(): LocalFileAccess {
 /** Read content-referenced local images by actual type; main refuses network shares even without a user gesture. */
 export function chatImageAccess(): LocalFileAccess {
   return CHAT_IMAGE_ACCESS
+}
+
+/** Play content-referenced local audio and video, under the chat-image path rules. */
+export function chatMediaAccess(): LocalFileAccess {
+  return CHAT_MEDIA_ACCESS
 }
 
 /** User-opened document actions may rename to a typed path; image insertion remains inside its folder. */

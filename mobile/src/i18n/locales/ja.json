@@ -1717,6 +1717,15 @@
       "waitingOnCommands_other": "コマンド {{count}} 件の完了待ち",
       "waitingOnTasks_one": "バックグラウンドタスク {{count}} 件の完了待ち",
       "waitingOnTasks_other": "バックグラウンドタスク {{count}} 件の完了待ち"
+    },
+    "nativeChatMedia": {
+      "missing": "ファイルが見つかりません",
+      "failed": "ファイルを読み込めませんでした",
+      "retry": "{{problem}} · タップして再試行",
+      "loadHint": "プレーヤーを読み込みます",
+      "play": "再生",
+      "pause": "一時停止",
+      "position": "再生位置"
     }
   },
   "common": {
@@ -5255,6 +5264,11 @@
       "title": "共有リンク",
       "bots": "Bots",
       "description": "公開したリンクです。"
+    },
+    "nativeChatMedia": {
+      "heading": "動画と音声",
+      "footer": "オフの場合、動画はサムネイルに必要な分だけを読み込み、タップすると残りを読み込みます。自動で読み込むとデータ使用量が増えます。",
+      "loadAutomatically": "自動で読み込む"
     }
   },
   "sourceControl": {

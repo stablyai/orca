@@ -36,7 +36,7 @@ class AcpHistoryTranslator extends AcpTimelineTranslator {
   constructor(options: AcpTimelineTranslatorOptions) {
     super(options)
     // Replays run on every open, and live turns already stored their images.
-    this.ownership.tools.skipImageStore()
+    this.ownership.tools.skipFileStore()
   }
 
   openHistoryTurn(turn: string, at: number): ProviderTimelineEvent[] {

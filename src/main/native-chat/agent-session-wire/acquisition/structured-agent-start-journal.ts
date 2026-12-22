@@ -1,7 +1,8 @@
 import type { AgentJournalOrcaCardItem } from '../../../../shared/agent-journal-orca-card-items'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalPlainStatusItem
+  type AgentJournalPlainStatusItem,
+  type AgentJournalToolCallItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -12,8 +13,11 @@ import type {
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
 
-/** A status line Orca writes into a chat, named so a retry writes it once. */
-export type OrcaStatusLine = { body: AgentJournalPlainStatusItem; messageId: string }
+/** A status line or shown file Orca writes into a chat, named so a retry writes it once. */
+export type OrcaStatusLine = {
+  body: AgentJournalPlainStatusItem | AgentJournalToolCallItem
+  messageId: string
+}
 
 // One card per started worker or agent launch, per saved version of an automation, and per added tool.
 function orcaCardMessageId(entry: AgentJournalOrcaCardItem | OrcaStatusLine): string {
@@ -38,8 +42,11 @@ function orcaCardMessageId(entry: AgentJournalOrcaCardItem | OrcaStatusLine): st
   }
 }
 
-function isBotOwnItemNote(entry: AgentJournalOrcaCardItem | OrcaStatusLine): boolean {
-  return !('messageId' in entry) && entry.kind === 'bot-item-note' && entry.by === 'bot'
+/** The agent's own act, by its tools: a bot's item write or a file shown in the chat. */
+function isAgentOwnWrite(entry: AgentJournalOrcaCardItem | OrcaStatusLine): boolean {
+  return 'messageId' in entry
+    ? entry.body.kind === 'tool-call'
+    : entry.kind === 'bot-item-note' && entry.by === 'bot'
 }
 
 export type AgentStartDestination = { sessionId: string; epoch: string; contextId: string | null }
@@ -104,8 +111,8 @@ export function structuredAgentStartJournal(
       clientMessageId: orcaCardMessageId(entry)
     }
     const body = 'messageId' in entry ? entry.body : entry
-    // The bot's own item write joins the turn running it, so its adds in one turn draw as one row.
-    const turnScope: AgentJournalTurnScope = isBotOwnItemNote(entry)
+    // An agent's own write joins the turn running it, so a bot's adds in one turn draw as one row.
+    const turnScope: AgentJournalTurnScope = isAgentOwnWrite(entry)
       ? await runningTurnScope(sessionId)
       : AGENT_JOURNAL_THREAD_SCOPE
     const result = await journal.appendSteps(

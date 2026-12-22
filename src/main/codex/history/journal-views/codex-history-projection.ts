@@ -1,3 +1,4 @@
+import { heldNativeChatOutputFiles } from '../../../../shared/native-chat/media/native-chat-output-files'
 import { historicalTurnLifecycle } from '../../structured/journal/codex-structured-journal-translation-restore'
 import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { interruptedAgentJournalToolCall } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
@@ -77,9 +78,13 @@ export function preserveSavedHistoryPayload(
       translated.output = old.output
     }
   }
-  // The app is the host's own capture; Codex's history never names it.
-  if (old?.kind === 'tool-call' && old.mcpApp && translated.kind === 'tool-call') {
-    translated = { ...translated, mcpApp: old.mcpApp }
+  // The app and stored files are the host's own capture; Codex's history never names them.
+  if (old?.kind === 'tool-call' && translated.kind === 'tool-call') {
+    translated = {
+      ...translated,
+      ...(old.mcpApp ? { mcpApp: old.mcpApp } : {}),
+      ...heldNativeChatOutputFiles(old)
+    }
   }
   return translated
 }

@@ -204,6 +204,7 @@ export async function appendWithQuotaEviction(args: {
   fetchSignal?: AbortSignal
   isClosed: () => boolean
   allowProactiveEvict?: boolean
+  onQuotaExceeded?: () => void
   cursor?: SegmentScanCursor
 }): Promise<boolean> {
   const { sb, segments, video, bytes, media, signal, fetchSignal, isClosed, cursor } = args
@@ -239,6 +240,7 @@ export async function appendWithQuotaEviction(args: {
       if (!isQuota || attempt > 0) {
         throw error
       }
+      args.onQuotaExceeded?.()
       const freed = await evictBufferedMemory(
         sb,
         segments,

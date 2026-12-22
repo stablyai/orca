@@ -152,13 +152,12 @@ describe('automatic image loads and dot segments that resolve to a device name',
     fsCalls.length = 0
   })
 
-  it('refuses a project image whose real target is a device name', async () => {
+  it.each([
+    { kind: 'document-resource', documentPath: 'C:\\repo\\README.md' },
+    { kind: 'chat-media' }
+  ])('refuses a project file whose real target is a device name for $kind', async (access) => {
     await expect(
-      resolveLocalFileRequestPath(
-        'C:\\repo\\dev-link.png',
-        { kind: 'document-resource', documentPath: 'C:\\repo\\README.md' },
-        store
-      )
+      resolveLocalFileRequestPath('C:\\repo\\dev-link.png', access, store)
     ).rejects.toThrow('Access denied')
   })
 })

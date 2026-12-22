@@ -35,7 +35,10 @@ clearer.
   names first; a missing image shows as a placeholder.
 - `<audio>` and `<video>` elements can't load media here, even from `data:` URLs. To share a
   recording, save it as its own file in the `ORCA_CHAT_SCRATCH_DIR` folder (in the workspace only
-  if the user wants it in the project) and give its path in your reply instead.
+  if the user wants it in the project) and link its absolute path in your reply instead:
+  `[demo.mp4](</abs/path/demo.mp4>)`. Orca draws a player under the paragraph. A path without a link
+  gets no player. To show the file before your reply, run `orca chat show /abs/path/demo.mp4`
+  (`$ORCA_CLI_COMMAND` when set); don't also link it. MP4 (H.264), WebM, MP3, M4A and WAV are the safest formats, up to 256 MB.
 - Don't size anything to the viewport height (`100vh`); Orca fits the frame to your content.
 - The page is as wide as your reply, and its left edge lines up with your text. Don't add side
   padding, a max-width or centering to `html`, `body` or the outermost element, and don't wrap the

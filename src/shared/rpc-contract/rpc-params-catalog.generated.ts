@@ -522,6 +522,8 @@ import {
   FilePathSearch,
   FilePathsExist,
   FileReadChunk,
+  FileReadStream,
+  FileReadStreamAck,
   FileSearch,
   FileTreePath,
   FileUnwatch,
@@ -540,6 +542,7 @@ import { FileOpen, FileWatch, WorktreeSelector } from './filesystem/files-target
 import {
   TerminalArtifactFile,
   TerminalArtifactFileChunk,
+  TerminalArtifactFileStream,
   TerminalArtifactFileWrite
 } from './filesystem/files-terminal-artifact-params'
 import { BindableAccounts, ValidateAccountBinding } from './github/github-account-binding-params'
@@ -1138,6 +1141,7 @@ import {
   EarlierOperationsParams,
   SendRecordedParams
 } from './structured-agent-session/structured-agent-session-send-recorded-params'
+import { ShowFileParams } from './structured-agent-session/structured-agent-session-show-file-params'
 import {
   LiveTextShownParams,
   SubscribeParams
@@ -1440,6 +1444,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.sendRecorded': SendRecordedParams,
   'agentSession.setOption': SetOptionParams,
   'agentSession.setTargetSelection': SetTargetSelectionParams,
+  'agentSession.showFile': ShowFileParams,
   'agentSession.signInEnv': OptionsParams,
   'agentSession.skipAsyncQuestions': SkipAsyncQuestionsParams,
   'agentSession.sleepWorkspace': SleepWorkspaceParams,
@@ -1903,9 +1908,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.readDocPreview': DocPreviewFileRead,
   'files.readDocPreviewChunk': DocPreviewFileReadChunk,
   'files.readPreview': FileOpen,
+  'files.readStream': FileReadStream,
+  'files.readStreamAck': FileReadStreamAck,
   'files.readTerminalArtifact': TerminalArtifactFile,
   'files.readTerminalArtifactChunk': TerminalArtifactFileChunk,
   'files.readTerminalArtifactPreview': TerminalArtifactFile,
+  'files.readTerminalArtifactStream': TerminalArtifactFileStream,
   'files.rename': FileRename,
   'files.replaceWithUpload': FileReplaceWithUpload,
   'files.resolveTerminalPath': ResolveTerminalPath,

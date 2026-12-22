@@ -26788,7 +26788,13 @@
         "remoteImageCopied": "URL copiada",
         "copyRemoteImageUrl": "Copiar URL da imagem",
         "loadRemoteImage": "Carregar imagem",
-        "openRemoteImageInBrowser": "Abrir no navegador"
+        "openRemoteImageInBrowser": "Abrir no navegador",
+        "openInViewer": "Abrir no visualizador",
+        "playerFailed": "Não foi possível carregar este arquivo.",
+        "playerUnsupported": "Este arquivo não pode ser reproduzido aqui. O formato pode não ser compatível.",
+        "playerMissing": "Arquivo não encontrado.",
+        "playerTooLarge": "Grande demais para reproduzir no chat (mais de {{max}}).",
+        "loadPlayer": "Carregar"
       },
       "steer": {
         "notAnswered": "Não respondida",

@@ -1721,6 +1721,15 @@
       "waitingOnCommands_other": "Warten auf {{count}} Befehle",
       "waitingOnTasks_one": "Warten auf {{count}} Hintergrundaufgabe",
       "waitingOnTasks_other": "Warten auf {{count}} Hintergrundaufgaben"
+    },
+    "nativeChatMedia": {
+      "missing": "Datei nicht gefunden",
+      "failed": "Datei konnte nicht geladen werden",
+      "retry": "{{problem}} · Zum Wiederholen tippen",
+      "loadHint": "Lädt den Player",
+      "play": "Abspielen",
+      "pause": "Pause",
+      "position": "Position"
     }
   },
   "common": {
@@ -5259,6 +5268,11 @@
       "title": "Geteilte Links",
       "bots": "Bots",
       "description": "Links, die du veröffentlicht hast."
+    },
+    "nativeChatMedia": {
+      "heading": "Video und Audio",
+      "footer": "Wenn deaktiviert, lädt der Chat von einem Video nur so viel, wie das Vorschaubild braucht, und den Rest, sobald du darauf tippst. Automatisches Laden verbraucht mehr Daten.",
+      "loadAutomatically": "Automatisch laden"
     }
   },
   "sourceControl": {
