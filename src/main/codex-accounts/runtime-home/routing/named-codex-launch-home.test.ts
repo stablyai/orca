@@ -269,3 +269,40 @@ it('leaves hooks alone when the start expires in the trust queue', async () => {
   ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
   expect(read(hooks)).toBe('{}')
 })
+
+it('lets an ordinary launch finish when a named chat cancels their shared history pass', async () => {
+  const { a, store, desktop } = await fixture(false)
+  store.updateSettings({
+    activeCodexManagedAccountId: aId,
+    activeCodexManagedAccountIdsByRuntime: { host: aId, wsl: {} }
+  })
+  const { CodexAccountCopiesCleanupRun } =
+    await import('../../../codex/history/shared-store/codex-account-copies-cleanup-run')
+  const { CodexHistoryPassRequests } =
+    await import('../../../codex/history/shared-store/codex-history-pass-queue')
+  const waiting = Promise.withResolvers<void>()
+  const joined = Promise.withResolvers<void>()
+  vi.spyOn(CodexAccountCopiesCleanupRun.prototype, 'stop').mockImplementationOnce(() => {
+    waiting.resolve()
+    return joined.promise
+  })
+  let live = true
+  const named = desktop.prepareCodexStructuredLaunch({
+    launchEnv: {},
+    targetAccount: { accountId: aId, current: () => live }
+  })
+  await waiting.promise
+  const queue = CodexHistoryPassRequests.prototype
+  const request = queue.request
+  vi.spyOn(queue, 'request').mockImplementationOnce(function (this: typeof queue, ...args) {
+    const pass = request.apply(this, args)
+    live = false
+    joined.resolve()
+    return pass
+  })
+  const ordinary = desktop.prepareCodexStructuredLaunch({ launchEnv: {} })
+  await Promise.all([
+    expect(named).rejects.toMatchObject({ reason: 'accountSwitchInProgress' }),
+    expect(ordinary).resolves.toBe(a)
+  ])
+})

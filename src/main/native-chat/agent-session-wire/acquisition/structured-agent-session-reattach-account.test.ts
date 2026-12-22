@@ -1,3 +1,7 @@
+import { codexConnectionOpener } from '../../../codex/structured/acquisition/codex-structured-connection-opener'
+import { CodexSharedServerPool } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
+import * as shared from '../../../codex/app-server/shared-servers/codex-shared-server-pool-fixture'
+import { launchAccountFencedError } from '../providers/structured-agent-session-adapter-errors'
 import { codexRunAccount } from '../../../codex/structured/launch/codex-structured-launch-account'
 import {
   createStructuredAgentSessionOutgrownRetirement,
@@ -256,4 +260,42 @@ it('keeps idle chats across a committed switch unless their authentication retir
   } finally {
     await rig.dispose()
   }
+})
+
+it('lets an ordinary chat join when the named chat cancels before shared spawn', async () => {
+  const { connect, servers } = shared.fakeCodex()
+  const starting = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  const pool = new CodexSharedServerPool(
+    async (spec, handlers) => {
+      starting.resolve()
+      await resume.promise
+      await spec.beforeSpawn?.()
+      return connect(spec, handlers)
+    },
+    async () => true,
+    () => undefined
+  )
+  const start = new AbortController()
+  const ordinary = shared.chat()
+  const open = (id: string, check?: () => Promise<void>) =>
+    codexConnectionOpener(
+      { sharedServers: () => true },
+      id,
+      { codexVersion: 'codex-cli 0.177.3', checkNamed: check },
+      {},
+      'linux',
+      () => pool
+    )(shared.launch(), check ? {} : ordinary.handlers)
+  const named = open('named', async () => start.signal.throwIfAborted())
+  await starting.promise
+  const joined = open('ordinary')
+  await eventually(() => expect(pool['allServers']()[0]?.leases.size).toBe(2))
+  start.abort(launchAccountFencedError())
+  resume.resolve()
+  await expect(named).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
+  const lease = await joined
+  expect(ordinary.exits).toEqual([])
+  expect(servers).toHaveLength(1)
+  await lease.close()
 })
