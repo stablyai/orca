@@ -1,5 +1,4 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
-import type { RuntimeClient } from '../../runtime/client'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
@@ -8,7 +7,10 @@ import { checkView } from './message-agent-views'
 import { getPresentNonBlankStringFlag } from '../../arguments/flags'
 import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type {
+  RuntimeRequestSelection,
+  RuntimeRpcSuccess
+} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   formatOrchestrationCheckText,
   prepareOrchestrationCheckOutput,
@@ -62,9 +64,6 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     }
     const ack = getPresentNonBlankStringFlag(flags, 'ack')
     await refuseAgentServerRoute('check', ctx)
-    if (dispatch) {
-      await assertRuntimeReadsNamedDispatch(client)
-    }
     const terminal = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'terminal')
     // Sessions use their injected id; inherited pane keys belong to a different caller.
     const paneKey =
@@ -73,7 +72,7 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     const stopKeepalive = wait ? startCheckKeepalive(timeoutMs) : null
     let result: Awaited<ReturnType<typeof client.call<CheckResult>>>
     try {
-      result = await callOrchestrationMutation<CheckResult>(client, flags, 'orchestration.check', {
+      const params = {
         terminal,
         terminalPaneKey: paneKey || undefined,
         // unread:false makes hosts that ignore peek fall back to non-consuming all mode.
@@ -89,7 +88,14 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
         ack,
         wait: wait ? true : undefined,
         timeoutMs
-      })
+      }
+      result = await callOrchestrationMutation<CheckResult>(
+        client,
+        flags,
+        'orchestration.check',
+        params,
+        dispatch ? { requestSelection: namedDispatchSelection(params) } : undefined
+      )
     } finally {
       stopKeepalive?.()
     }
@@ -124,13 +130,25 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
   }
 }
 
-async function assertRuntimeReadsNamedDispatch(client: RuntimeClient): Promise<void> {
-  const { capabilities } = await client.ensureOrchestrationContractCompatible()
-  if (!capabilities.includes(ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY)) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'The connected Orca runtime cannot read a named Dispatch. Update Orca there, or check without --dispatch. No messages were read.'
-    )
+/** Checked on the connection that sends the read, so a runtime replaced in between cannot take it. */
+function namedDispatchSelection(params: unknown): RuntimeRequestSelection {
+  return {
+    paramsForStatus: (status) => {
+      const capabilities =
+        typeof status === 'object' &&
+        status !== null &&
+        'capabilities' in status &&
+        Array.isArray(status.capabilities)
+          ? status.capabilities
+          : []
+      if (!capabilities.includes(ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY)) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          'The connected Orca runtime cannot read a named Dispatch. Update Orca there, or check without --dispatch. No messages were read.'
+        )
+      }
+      return params
+    }
   }
 }
 

@@ -15,12 +15,22 @@ afterEach(() => {
 
 async function checkNamedDispatch(capabilities: string[]) {
   const client = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
-  const call = vi.spyOn(client, 'call').mockImplementation(async (method) => ({
-    id: 'req-1',
-    ok: true,
-    _meta: { runtimeId: 'rt' },
-    result: method === 'status.get' ? { capabilities } : { messages: [], count: 0 }
-  }))
+  const sent: unknown[] = []
+  vi.spyOn(client, 'call').mockImplementation(async (method, params, options) => {
+    // The transport picks the params from the status of the connection that sends them.
+    const selected = options?.requestSelection
+      ? options.requestSelection.paramsForStatus({ capabilities })
+      : params
+    if (method === 'orchestration.check') {
+      sent.push(selected)
+    }
+    return {
+      id: 'req-1',
+      ok: true,
+      _meta: { runtimeId: 'rt' },
+      result: { messages: [], count: 0 }
+    }
+  })
   vi.spyOn(console, 'log').mockImplementation(() => {})
   const error = await dispatch(['orchestration', 'check'], {
     flags: new Map([
@@ -34,21 +44,21 @@ async function checkNamedDispatch(capabilities: string[]) {
     () => null,
     (reason: unknown) => reason
   )
-  return { error, checks: call.mock.calls.filter(([method]) => method === 'orchestration.check') }
+  return { error, sent }
 }
 
 // An older runtime drops the name and consumes the mail of whichever mailbox a plain check reads.
 it('refuses a named Dispatch before reading when the runtime would ignore the name', async () => {
-  const { error, checks } = await checkNamedDispatch([ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY])
+  const { error, sent } = await checkNamedDispatch([ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY])
   expect(error).toMatchObject({ code: 'invalid_argument' })
-  expect(checks).toEqual([])
+  expect(sent).toEqual([])
 })
 
 it('sends the named Dispatch to a runtime that reads it', async () => {
-  const { error, checks } = await checkNamedDispatch([
+  const { error, sent } = await checkNamedDispatch([
     ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
     ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY
   ])
   expect(error).toBeNull()
-  expect(checks[0]?.[1]).toMatchObject({ dispatch: 'ctx_a' })
+  expect(sent).toEqual([expect.objectContaining({ dispatch: 'ctx_a' })])
 })
