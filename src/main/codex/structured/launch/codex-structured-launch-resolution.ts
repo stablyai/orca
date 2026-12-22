@@ -27,7 +27,6 @@ import {
 // follows the selection, as Claude chats do.
 
 import {
-  agentSessionAccountHomePath,
   agentSessionAccountHomesEqual,
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
@@ -224,7 +223,6 @@ export function codexStructuredLaunchPart(
         checkNamed,
         threadId: resumeThreadId,
         fromHome: recordHome.path,
-        lastHome: agentSessionAccountHomePath(record.launchedAccount?.accountHome ?? null),
         toHome: accountHome.path
       })
     }

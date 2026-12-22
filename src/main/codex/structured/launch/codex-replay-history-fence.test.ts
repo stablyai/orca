@@ -28,13 +28,6 @@ import { prepareCodexConnectionLaunch as prepareLaunch } from '../acquisition/co
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 import { codexStructuredLaunchPart } from './codex-structured-launch-resolution'
 
-// Run hook effects under the fixture's homedir instead of the worker's inherited home.
-vi.mock('../../trust/project-trust/codex-project-trust-worker-spawn', async () => ({
-  spawnCodexProjectTrustWorker: (
-    await import('../../trust/project-trust/codex-project-trust-worker.test-fixture')
-  ).codexProjectTrustTestWorker.factory
-}))
-
 let root: string
 afterEach(async () => {
   vi.unstubAllEnvs()
@@ -228,7 +221,7 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
       join(systemHome, 'auth.json'),
       createCodexAuthJson('system@synthetic.test', 'system', 'synthetic')
     )
-    await checkInterruptedMove(c, systemHome, rollout, contents, (current) =>
+    await checkInterruptedMove(from, systemHome, rollout, contents, (current) =>
       start(null, undefined, current)
     )
     const systemLaunch = await start(null)

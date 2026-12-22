@@ -148,7 +148,7 @@
       "fullPageView": "This page has no row in the sidebar",
       "archived": "Archived workspaces aren’t listed in the sidebar",
       "botsOff": "Bots aren’t shown in the sidebar, so this bot isn’t listed",
-      "projectsHidden": "Show Projects and workspaces to reveal this workspace",
+      "projectsHidden": "Show Projects to reveal this workspace",
       "botHidden": "This bot is paused and hidden by Bot options",
       "renameBotPage": "A bot’s or group’s page isn’t a worktree. To rename it, use Rename in its row’s menu.",
       "renameUnlisted": "This workspace isn’t listed in the sidebar right now, so it can’t be renamed there."
@@ -1152,7 +1152,6 @@
         "keptDescription": "You can change them anytime in Settings › Appearance."
       },
       "description": "Keep at least one section visible.",
-      "projects": "Projects and workspaces",
       "botsUnavailable": "Bots are turned off."
     },
     "chat": {
@@ -4722,6 +4721,11 @@
           "copilotNoWslSignIn": "No GitHub Copilot CLI sign-in found in WSL ({{distro}}) — run `copilot login` there.",
           "copilotUnexpectedUsageResponse": "Unexpected response from GitHub Copilot usage API.",
           "copilotCreditsNotReadYet": "Copilot CLI login found, but AI credits could not be read yet. Run a Copilot CLI command or sign in to the same account with `gh auth login`.",
+          "copilotCachedGhSignedOut": "Showing Copilot CLI's cached usage. Sign in with `gh auth login` to refresh.",
+          "copilotCachedGhMissing": "Showing Copilot CLI's cached usage. Install GitHub CLI and sign in to refresh.",
+          "copilotCachedGhMismatch": "Showing Copilot CLI's cached usage for @{{copilotLogin}}. GitHub CLI is signed in as @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI could not refresh Copilot CLI's cached usage.",
+          "copilotCachedWslGhSetup": "Showing Copilot CLI's cached usage from WSL ({{distro}}). Sign in the Windows GitHub CLI as @{{login}} to refresh.",
           "grokRefreshCancelled": "Grok usage refresh was cancelled.",
           "grokCapabilityCheckFailed": "Grok CLI capability check failed",
           "grokUsageTimedOut": "Grok usage request timed out",
@@ -7843,6 +7847,11 @@
             "rateLimitResetsAvailable_one": "{{count}} reset available",
             "rateLimitResetsAvailable_other": "{{count}} resets available",
             "remoteOwnerManagedByDesktop": "Accounts for {{server}} are managed by its host desktop.",
+            "copilot": {
+              "cached": {
+                "label": "Cached usage"
+              }
+            },
             "mistralVibe": {
               "refresh": {
                 "label": "Run Vibe to refresh",
@@ -24255,6 +24264,22 @@
         "checks_other": "{{count}} checks",
         "last-check": "Last goal check"
       },
+      "piGoal": {
+        "label": "Goal",
+        "statusLabel": "Status",
+        "objectiveLabel": "Goal",
+        "usageLabel": "Usage",
+        "tokenUsage": "{{used}} / {{budget}} tokens",
+        "status": {
+          "active": "active",
+          "continuation": "continuing",
+          "paused": "paused",
+          "resumed": "resumed",
+          "cleared": "cleared",
+          "budgetLimited": "budget reached",
+          "complete": "achieved"
+        }
+      },
       "fileLinks": {
         "notFound": "File not found: {{value0}}",
         "unverifiable": "Couldn't check {{value0}}: {{value1}}",
@@ -25871,7 +25896,13 @@
       },
       "paste": {
         "clipboardUnpastable": "Couldn't paste the copied file. Try dragging it into the terminal."
-      }
+      },
+      "draftRestored": "Unsent draft restored in chat",
+      "draftChanged": "The pane or draft changed. Reopen the menu to try again.",
+      "restoreDraft": "Restore Previous Chat Draft",
+      "draftCopied": "Copied draft text and any file references",
+      "draftCopyFailed": "Couldn't copy the draft",
+      "copyPreviousDraft": "Copy Previous Chat Draft"
     },
     "settings": {
       "TerminalRendering": {
@@ -28055,7 +28086,11 @@
       "turnOffAndStop": "Turn off and stop server"
     },
     "paneMove": {
-      "failed": "Couldn't move the pane to a new tab."
+      "failed": "Couldn't move the pane to a new tab.",
+      "pending": "Moving pane… Input is paused.",
+      "toTabFailed": "Couldn't move the pane into this tab.",
+      "unconfirmed": "Orca couldn't confirm the pane move. Check your tabs before trying again.",
+      "draftsUnavailable": "This pane can only move once Orca has loaded saved chat drafts."
     },
     "claudeOldTerminalBanner": {
       "title": "This terminal was opened before Orca's Claude account update, so claude here uses System default's login.",
@@ -31258,7 +31293,7 @@
         "settingUp": "Setting up your Slack app…",
         "create": "Create Slack app",
         "waiting": "Waiting for Slack…",
-        "waitingDetail": "Finish in Slack. If your workspace needs an admin to approve new apps, {{name}} joins once they do. If they decline, Install again reuses the same app.",
+        "waitingDetail": "Finish in Slack. Slack may ask an admin to approve {{name}} first. Once they do, come back here.",
         "close": "Close",
         "installAgain": "Install again",
         "uncertain": "Slack may have created an app named {{name}} that Orca cannot use. Delete it in Slack app settings if it is there, then set up again.",
@@ -31271,7 +31306,7 @@
         "ready": "Your Slack app is ready. Approve it in Slack to finish.",
         "approve": "Approve in Slack",
         "approveAsYourself": "Approve in Slack as yourself. Approving in another browser?",
-        "waitingAdmin": "If your workspace needs an admin to approve new apps, {{name}} joins once they do. If they decline, Install again reuses the same app.",
+        "waitingAdmin": "Slack may ask an admin to approve {{name}} first. Once they do, come back here to finish.",
         "newLink": "Get a new link",
         "linkCopied": "Link copied",
         "copyLink": "Copy link",
@@ -31559,6 +31594,7 @@
       "emptySubtitle": "Ask {{name}} anything. It remembers what matters across chats.",
       "nothingToReport": "Nothing to report",
       "mentionPaused": "Paused",
+      "mentionUnreachable": "Unreachable",
       "mentionPlaceholder": "Ask anything, @ or /",
       "mentionLabel": "Mentioned bot: {{name}}",
       "mentionMissing": "This bot no longer exists; this message won't reach it",
@@ -31616,7 +31652,8 @@
         "face": "Generate a picture",
         "agent": "Generate with {{agent}}",
         "setupAgents": "Set up Codex, Grok or Antigravity to generate pictures.",
-        "signInForPicture": "Sign in to generate a picture"
+        "signInForPicture": "Sign in to generate a picture",
+        "checking": "Checking…"
       }
     },
     "linear": {
@@ -33803,9 +33840,7 @@
     },
     "page": {
       "serverDownTitle": "Can’t reach {{host}}",
-      "serverReconnectingTitle": "Reconnecting to {{host}}",
       "serverDownBody": "Check that Orca is running on {{host}}, then reconnect.",
-      "serverReconnectingBody": "The connection to the server dropped. Orca is retrying automatically.",
       "serverReconnect": "Reconnect"
     },
     "host": {
@@ -34288,6 +34323,13 @@
         "label": "Search items",
         "placeholder": "Search items…",
         "noMatches": "No items match “{{query}}”."
+      },
+      "commentWait": {
+        "working": "Working on this…",
+        "busy": "Finishing something else…",
+        "compacting": "Compacting the chat…",
+        "starting": "Starting up…",
+        "attention": "Waiting for you in the chat"
       }
     },
     "search": {
@@ -35445,8 +35487,14 @@
     "remindHelp": "Show update reminders",
     "auto": "Auto-update",
     "policy": "Your team manages updates",
-    "invite": "Auto-update agent CLIs?",
-    "keep": "Keep reminders",
+    "defaultOn": "Get the latest models sooner",
+    "defaultOnBody": "Orca installs agent updates where it can, or reminds you.",
+    "gotIt": "Got it",
+    "turnOff": "Turn off auto-update",
+    "turnedOff": "Auto-update is off",
+    "turnedOffBody": "You’ll still get update reminders.",
+    "latestModel": "Latest model",
+    "newBadge": "New",
     "updating": "Updating…",
     "tryAgain": "Try again",
     "update": "Update",
@@ -35628,10 +35676,10 @@
       "keep": "Keep it",
       "keepFailed": "Couldn’t save the App rail. Try again.",
       "keptTitle": "App rail and Activity Center are on",
-      "keptDescription": "You can change or turn them off anytime in Settings › Experimental.",
+      "keptDescription": "You can change or turn them off anytime in Settings.",
       "openSettings": "Open Settings",
       "declinedTitle": "App rail stays off",
-      "declinedDescription": "You can turn on App rail anytime in Settings › Experimental."
+      "declinedDescription": "You can turn on App rail anytime in Settings › Appearance."
     }
   },
   "chats": {
@@ -36153,6 +36201,11 @@
     "failedDiskFull": "Your disk is full.",
     "failedNotFound": "Orca couldn’t find {{agent}} on this computer.",
     "failedVersion": "This {{agent}} version doesn’t support live status.",
-    "failedSave": "Orca couldn’t save your settings."
+    "failedSave": "Orca couldn’t save your settings.",
+    "noticeTitle": "Live agent status is on",
+    "noticeBody": "Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.",
+    "noticeSettingsLink": "Settings › Agents",
+    "turnOff": "Turn off",
+    "gotIt": "Got it"
   }
 }

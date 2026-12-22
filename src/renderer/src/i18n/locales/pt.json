@@ -32970,6 +32970,13 @@
         "label": "Buscar itens",
         "placeholder": "Buscar itens…",
         "noMatches": "Nenhum item corresponde a “{{query}}”."
+      },
+      "commentWait": {
+        "working": "Trabalhando nisso…",
+        "busy": "Terminando outra coisa…",
+        "compacting": "Compactando o chat…",
+        "starting": "Iniciando…",
+        "attention": "Aguardando você no chat"
       }
     },
     "hover": {
@@ -33335,7 +33342,7 @@
         "settingUp": "Configurando seu app do Slack…",
         "create": "Criar app do Slack",
         "waiting": "Aguardando o Slack…",
-        "waitingDetail": "Conclua no Slack. Se seu workspace exigir que um admin aprove novos apps, {{name}} entra assim que ele aprovar. Se ele recusar, Instalar de novo reaproveita o mesmo app.",
+        "waitingDetail": "Conclua no Slack. O Slack pode pedir que um admin aprove {{name}} primeiro. Depois da aprovação, volte aqui.",
         "close": "Fechar",
         "installAgain": "Instalar de novo",
         "uncertain": "O Slack pode ter criado um app chamado {{name}} que o Orca não consegue usar. Exclua-o nas configurações de apps do Slack se ele estiver lá e configure de novo.",
@@ -33348,7 +33355,7 @@
         "ready": "Seu app do Slack está pronto. Aprove-o no Slack para concluir.",
         "approve": "Aprovar no Slack",
         "approveAsYourself": "Aprove no Slack com a sua própria conta. Vai aprovar em outro navegador?",
-        "waitingAdmin": "Se seu workspace exigir que um admin aprove novos apps, {{name}} entra assim que ele aprovar. Se ele recusar, Instalar de novo reaproveita o mesmo app.",
+        "waitingAdmin": "O Slack pode pedir que um admin aprove {{name}} primeiro. Depois da aprovação, volte aqui para concluir.",
         "newLink": "Gerar link novo",
         "linkCopied": "Link copiado",
         "copyLink": "Copiar link",
@@ -34828,6 +34835,7 @@
       "emptySubtitle": "Pergunte qualquer coisa a {{name}}. Ele lembra o que importa entre chats.",
       "nothingToReport": "Nada a relatar",
       "mentionPaused": "Pausado",
+      "mentionUnreachable": "Inacessível",
       "mentionPlaceholder": "Pergunte qualquer coisa, @ ou /",
       "mentionLabel": "Bot mencionado: {{name}}",
       "mentionMissing": "Este bot não existe mais; esta mensagem não o alcançará",
@@ -34951,9 +34959,7 @@
     },
     "page": {
       "serverDownTitle": "Não é possível acessar {{host}}",
-      "serverReconnectingTitle": "Reconectando a {{host}}",
       "serverDownBody": "Verifique se o Orca está em execução em {{host}} e reconecte.",
-      "serverReconnectingBody": "A conexão com o servidor caiu. O Orca está tentando reconectar automaticamente.",
       "serverReconnect": "Reconectar"
     },
     "search": {
@@ -35963,8 +35969,14 @@
     "remindHelp": "Mostrar lembretes de atualização",
     "auto": "Atualização automática",
     "policy": "Sua equipe gerencia as atualizações",
-    "invite": "Atualizar as CLIs dos agentes automaticamente?",
-    "keep": "Manter lembretes",
+    "defaultOn": "Receba antes os modelos mais recentes",
+    "defaultOnBody": "O Orca instala as atualizações dos agentes quando possível ou lembra você.",
+    "gotIt": "Entendi",
+    "turnOff": "Desativar atualização automática",
+    "turnedOff": "A atualização automática está desativada",
+    "turnedOffBody": "Você ainda receberá lembretes de atualização.",
+    "latestModel": "Modelo mais recente",
+    "newBadge": "Novo",
     "updating": "Atualizando…",
     "tryAgain": "Tentar novamente",
     "update": "Atualizar",
@@ -36158,10 +36170,10 @@
       "keep": "Manter",
       "keepFailed": "Não foi possível salvar a Barra de apps. Tente novamente.",
       "keptTitle": "A Barra de apps e a Central de atividades estão ativadas",
-      "keptDescription": "Você pode alterá-las ou desativá-las a qualquer momento em Configurações › Experimental.",
+      "keptDescription": "Você pode alterá-las ou desativá-las a qualquer momento em Configurações.",
       "openSettings": "Abrir Configurações",
       "declinedTitle": "A Barra de apps continua desativada",
-      "declinedDescription": "Você pode ativar a Barra de apps a qualquer momento em Configurações › Experimental."
+      "declinedDescription": "Você pode ativar a Barra de apps a qualquer momento em Configurações › Aparência."
     }
   },
   "chats": {
@@ -36746,6 +36758,11 @@
     "failedDiskFull": "Seu disco está cheio.",
     "failedNotFound": "O Orca não conseguiu encontrar o {{agent}} neste computador.",
     "failedVersion": "Esta versão do {{agent}} não oferece suporte ao status ao vivo.",
-    "failedSave": "O Orca não conseguiu salvar suas configurações."
+    "failedSave": "O Orca não conseguiu salvar suas configurações.",
+    "noticeTitle": "O status ao vivo dos agentes está ativado",
+    "noticeBody": "O Orca configurou hooks de CLI para que você veja quando os agentes estão trabalhando, aguardando sua resposta ou já terminaram.",
+    "noticeSettingsLink": "Configurações › Agentes",
+    "turnOff": "Desativar",
+    "gotIt": "Entendi"
   }
 }

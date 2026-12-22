@@ -31707,6 +31707,7 @@
       "emptySubtitle": "Pregúntale lo que quieras a {{name}}. Recuerda lo importante entre chats.",
       "nothingToReport": "Nada que informar",
       "mentionPaused": "En pausa",
+      "mentionUnreachable": "Inaccesible",
       "mentionPlaceholder": "Pregunta lo que quieras, @ o /",
       "mentionLabel": "Bot mencionado: {{name}}",
       "mentionMissing": "Este bot ya no existe; este mensaje no le llegará",
@@ -32075,9 +32076,7 @@
     },
     "page": {
       "serverDownTitle": "No se puede conectar con {{host}}",
-      "serverReconnectingTitle": "Reconectando con {{host}}",
       "serverDownBody": "Comprueba que Orca se esté ejecutando en {{host}} y vuelve a conectar.",
-      "serverReconnectingBody": "Se perdió la conexión con el servidor. Orca está reintentando automáticamente.",
       "serverReconnect": "Reconectar"
     },
     "templates": {
@@ -33272,6 +33271,13 @@
         "label": "Buscar elementos",
         "placeholder": "Buscar elementos…",
         "noMatches": "Ningún elemento coincide con «{{query}}»."
+      },
+      "commentWait": {
+        "working": "Trabajando en esto…",
+        "busy": "Terminando otra cosa…",
+        "compacting": "Compactando el chat…",
+        "starting": "Iniciando…",
+        "attention": "Te espera en el chat"
       }
     },
     "search": {
@@ -33481,7 +33487,7 @@
         "settingUp": "Configurando tu app de Slack…",
         "create": "Crear app de Slack",
         "waiting": "Esperando a Slack…",
-        "waitingDetail": "Termina en Slack. Si tu espacio de trabajo necesita que un administrador apruebe apps nuevas, {{name}} se une en cuanto lo haga. Si lo rechaza, «Volver a instalar» reutiliza la misma app.",
+        "waitingDetail": "Termina en Slack. Puede que Slack pida que un administrador apruebe {{name}} primero. Cuando lo haga, vuelve aquí.",
         "close": "Cerrar",
         "installAgain": "Volver a instalar",
         "uncertain": "Puede que Slack haya creado una app llamada {{name}} que Orca no puede usar. Si está ahí, elimínala en los ajustes de apps de Slack y luego vuelve a configurarlo.",
@@ -33494,7 +33500,7 @@
         "ready": "Tu app de Slack está lista. Apruébala en Slack para terminar.",
         "approve": "Aprobar en Slack",
         "approveAsYourself": "Aprueba en Slack con tu propia cuenta. ¿Vas a aprobar en otro navegador?",
-        "waitingAdmin": "Si tu espacio de trabajo necesita que un administrador apruebe apps nuevas, {{name}} se une en cuanto lo haga. Si lo rechaza, «Volver a instalar» reutiliza la misma app.",
+        "waitingAdmin": "Puede que Slack pida que un administrador apruebe {{name}} primero. Cuando lo haga, vuelve aquí para terminar.",
         "newLink": "Obtener un enlace nuevo",
         "linkCopied": "Enlace copiado",
         "copyLink": "Copiar enlace",
@@ -35953,8 +35959,14 @@
     "remindHelp": "Mostrar recordatorios de actualización",
     "auto": "Actualización automática",
     "policy": "Tu equipo gestiona las actualizaciones",
-    "invite": "¿Actualizar las CLI de agentes automáticamente?",
-    "keep": "Mantener avisos",
+    "defaultOn": "Consigue antes los modelos más recientes",
+    "defaultOnBody": "Orca instala las actualizaciones de los agentes cuando puede o te las recuerda.",
+    "gotIt": "Entendido",
+    "turnOff": "Desactivar actualización automática",
+    "turnedOff": "La actualización automática está desactivada",
+    "turnedOffBody": "Seguirás recibiendo recordatorios de actualización.",
+    "latestModel": "Último modelo",
+    "newBadge": "Nuevo",
     "updating": "Actualizando…",
     "tryAgain": "Volver a intentarlo",
     "update": "Actualizar",
@@ -36148,10 +36160,10 @@
       "keep": "Mantener",
       "keepFailed": "No se pudo guardar la Barra de apps. Vuelve a intentarlo.",
       "keptTitle": "La Barra de apps y el Centro de actividad están activados",
-      "keptDescription": "Puedes cambiarlos o desactivarlos cuando quieras en Ajustes › Experimental.",
+      "keptDescription": "Puedes cambiarlos o desactivarlos cuando quieras en Ajustes.",
       "openSettings": "Abrir ajustes",
       "declinedTitle": "La Barra de apps seguirá desactivada",
-      "declinedDescription": "Puedes activar la Barra de apps cuando quieras en Ajustes › Experimental."
+      "declinedDescription": "Puedes activar la Barra de apps cuando quieras en Ajustes › Apariencia."
     }
   },
   "chats": {
@@ -36736,6 +36748,11 @@
     "failedDiskFull": "Tu disco está lleno.",
     "failedNotFound": "Orca no pudo encontrar {{agent}} en este equipo.",
     "failedVersion": "Esta versión de {{agent}} no es compatible con el estado en vivo.",
-    "failedSave": "Orca no pudo guardar tu configuración."
+    "failedSave": "Orca no pudo guardar tu configuración.",
+    "noticeTitle": "El estado en vivo de los agentes está activado",
+    "noticeBody": "Orca configuró hooks de CLI para que puedas ver cuándo los agentes están trabajando, esperando tu respuesta o han terminado.",
+    "noticeSettingsLink": "Ajustes › Agentes",
+    "turnOff": "Desactivar",
+    "gotIt": "Entendido"
   }
 }

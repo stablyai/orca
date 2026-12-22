@@ -1,5 +1,5 @@
 import { RateLimitServiceAntigravityAccounts } from './service-antigravity-accounts'
-import { readGrokAuthSession } from '../providers/grok/grok-auth'
+import { fetchGrokUsageWithCredentialWatch } from './service-grok-usage-fetch'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import type { FullFetchOptions, GatedUsageProvider } from './service-types'
 import * as claudeFresh from './service-claude-freshness'
@@ -10,6 +10,13 @@ import { applyOpenCodeGoApiKeyErrorFallback } from './opencode-go-credential-fal
 import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
 
 export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceAntigravityAccounts {
+  protected fetchGrokWithCredentialWatch = (signal: AbortSignal) =>
+    fetchGrokUsageWithCredentialWatch(
+      signal,
+      (s) => this.watchHostCredential('grok', 'host', null, s),
+      (configured) => void (this.grokAuthConfigured = configured)
+    )
+
   protected async prepareFetchAllCycle(
     signal: AbortSignal,
     options?: FullFetchOptions
@@ -115,7 +122,6 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       opencodeBlockedBeforeProbe || opencodeMissingCredential || isBlocked('opencode-go')
 
     const grokDisabled = isBlocked('grok')
-    const grokAuthReadResult = grokDisabled ? null : readGrokAuthSession()
 
     const zcodeSkipped = zcodeBlockedBeforeProbe || zcodeMissingCredential || isBlocked('zcode')
     const siblingGates = {
@@ -137,9 +143,6 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const previousState = this.state
     const codexStateBeforeFetch =
       previousState.codex?.status === 'fetching' ? null : previousState.codex
-    if (grokAuthReadResult) {
-      this.grokAuthConfigured = grokAuthReadResult.status === 'ok'
-    }
     const opencodeConfigChanged = this.advanceConfigHash(
       'lastOpencodeConfigHash',
       'opencodeFetchGeneration',
@@ -263,7 +266,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       },
       fetchKimi: (kimiSignal) => this.fetchKimiWithResolvedHome(kimiSignal),
       miniMaxConfigResult,
-      grokAuthReadResult,
+      fetchGrok: (grokSignal) => this.fetchGrokWithCredentialWatch(grokSignal),
       geminiCliOAuthEnabled: this.geminiCliOAuthEnabledResolver?.() ?? false,
       onCursorAuthConfigured: (configured) => void (this.cursorAuthConfigured = configured),
       zcodePlanConfigResult,

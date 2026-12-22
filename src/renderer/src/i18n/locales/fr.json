@@ -31707,6 +31707,7 @@
       "emptySubtitle": "Posez n’importe quelle question à {{name}}. Il se souvient de l’essentiel d’un chat à l’autre.",
       "nothingToReport": "Rien à signaler",
       "mentionPaused": "En pause",
+      "mentionUnreachable": "Injoignable",
       "mentionPlaceholder": "Posez une question, @ ou /",
       "mentionLabel": "Bot mentionné : {{name}}",
       "mentionMissing": "Ce bot n’existe plus ; ce message ne lui parviendra pas",
@@ -31842,9 +31843,7 @@
     },
     "page": {
       "serverDownTitle": "Impossible de joindre {{host}}",
-      "serverReconnectingTitle": "Reconnexion à {{host}}",
       "serverDownBody": "Vérifiez qu’Orca s’exécute sur {{host}}, puis reconnectez-vous.",
-      "serverReconnectingBody": "La connexion au serveur a été interrompue. Orca réessaie automatiquement.",
       "serverReconnect": "Reconnecter"
     },
     "templates": {
@@ -33039,6 +33038,13 @@
         "label": "Rechercher des éléments",
         "placeholder": "Rechercher des éléments…",
         "noMatches": "Aucun élément ne correspond à « {{query}} »."
+      },
+      "commentWait": {
+        "working": "Travaille dessus…",
+        "busy": "Termine autre chose…",
+        "compacting": "Compacte le chat…",
+        "starting": "Démarre…",
+        "attention": "Vous attend dans le chat"
       }
     },
     "search": {
@@ -34706,7 +34712,7 @@
         "settingUp": "Configuration de votre app Slack…",
         "create": "Créer l’app Slack",
         "waiting": "En attente de Slack…",
-        "waitingDetail": "Terminez dans Slack. Si votre espace de travail exige l’approbation d’un administrateur pour les nouvelles apps, {{name}} le rejoindra après cette approbation. En cas de refus, cliquez sur « Installer à nouveau » pour réutiliser la même app.",
+        "waitingDetail": "Terminez dans Slack. Slack peut demander qu’un administrateur approuve d’abord {{name}}. Une fois que c’est fait, revenez ici.",
         "close": "Fermer",
         "installAgain": "Installer à nouveau",
         "uncertain": "Slack a peut-être créé une app nommée {{name}} qu’Orca ne peut pas utiliser. Si elle existe, supprimez-la dans les paramètres de l’app Slack, puis relancez la configuration.",
@@ -34719,7 +34725,7 @@
         "ready": "Votre app Slack est prête. Approuvez-la dans Slack pour terminer.",
         "approve": "Approuver dans Slack",
         "approveAsYourself": "Approuvez dans Slack avec votre propre compte. Vous approuvez dans un autre navigateur ?",
-        "waitingAdmin": "Si votre espace de travail exige l’approbation d’un administrateur pour les nouvelles apps, {{name}} le rejoindra après cette approbation. En cas de refus, cliquez sur « Installer à nouveau » pour réutiliser la même app.",
+        "waitingAdmin": "Slack peut demander qu’un administrateur approuve d’abord {{name}}. Une fois que c’est fait, revenez ici pour terminer.",
         "newLink": "Obtenir un nouveau lien",
         "linkCopied": "Lien copié",
         "copyLink": "Copier le lien",
@@ -35953,8 +35959,14 @@
     "remindHelp": "Afficher les rappels de mise à jour",
     "auto": "Mise à jour auto",
     "policy": "Votre équipe gère les mises à jour",
-    "invite": "Mettre à jour automatiquement les CLI des agents ?",
-    "keep": "Garder les rappels",
+    "defaultOn": "Profitez plus tôt des derniers modèles",
+    "defaultOnBody": "Orca installe les mises à jour des agents quand c’est possible, ou vous les rappelle.",
+    "gotIt": "Compris",
+    "turnOff": "Désactiver la mise à jour auto",
+    "turnedOff": "La mise à jour auto est désactivée",
+    "turnedOffBody": "Vous recevrez toujours des rappels de mise à jour.",
+    "latestModel": "Dernier modèle",
+    "newBadge": "Nouveau",
     "updating": "Mise à jour…",
     "tryAgain": "Réessayer",
     "update": "Mettre à jour",
@@ -36148,10 +36160,10 @@
       "keep": "Conserver",
       "keepFailed": "Impossible d’enregistrer la Barre d'application. Réessayez.",
       "keptTitle": "La Barre d'application et le Centre d'activité sont activés",
-      "keptDescription": "Vous pouvez les modifier ou les désactiver à tout moment dans Paramètres › Expérimental.",
+      "keptDescription": "Vous pouvez les modifier ou les désactiver à tout moment dans Paramètres.",
       "openSettings": "Ouvrir les paramètres",
       "declinedTitle": "La Barre d'application reste désactivée",
-      "declinedDescription": "Vous pouvez activer la Barre d'application à tout moment dans Paramètres › Expérimental."
+      "declinedDescription": "Vous pouvez activer la Barre d'application à tout moment dans Paramètres › Apparence."
     }
   },
   "chats": {
@@ -36736,6 +36748,11 @@
     "failedDiskFull": "Votre disque est plein.",
     "failedNotFound": "Orca n’a pas trouvé {{agent}} sur cet ordinateur.",
     "failedVersion": "Cette version de {{agent}} ne prend pas en charge le statut en direct.",
-    "failedSave": "Orca n’a pas pu enregistrer vos paramètres."
+    "failedSave": "Orca n’a pas pu enregistrer vos paramètres.",
+    "noticeTitle": "Le statut en direct des agents est activé",
+    "noticeBody": "Orca a configuré des hooks CLI pour que vous puissiez voir quand les agents travaillent, attendent votre réponse ou ont terminé.",
+    "noticeSettingsLink": "Paramètres › Agents",
+    "turnOff": "Désactiver",
+    "gotIt": "Compris"
   }
 }

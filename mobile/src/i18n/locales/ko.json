@@ -395,8 +395,9 @@
   },
   "chat": {
     "botContext": {
-      "memory": "이 채팅 밖에서 편집된 메모리",
-      "soul": "업데이트된 소울 적용됨"
+      "soulUpdated": "소울 업데이트됨",
+      "bothUpdated": "소울과 메모리 업데이트됨",
+      "memoryUpdated": "메모리 업데이트됨"
     },
     "tidyUp": {
       "tidiedMemory": "메모리 정리됨",
@@ -1979,12 +1980,7 @@
     "jiraConnectPrompt": {
       "checkAgain": "다시 확인",
       "connectHint": "Orca 데스크톱의 설정 → 연동에서 Jira 사이트를 추가한 뒤 다시 확인하세요.",
-      "connectOnDesktop": "데스크톱에서 Jira 연결",
-      "credentialUnreadable": "Jira 인증 정보가 저장되어 있지만 읽을 수 없습니다: {{credentialError}}",
-      "connectTitle": "Jira 계정 연결",
-      "connectMessage": "할당된 Jira 이슈를 작업에서 바로 둘러보고 작업을 시작하세요.",
-      "connect": "Jira 연결",
-      "needsNewerOrca": "Jira를 사용하려면 더 최신 버전이 필요합니다."
+      "credentialUnreadable": "Jira 인증 정보가 저장되어 있지만 읽을 수 없습니다: {{credentialError}}"
     },
     "markdownBlocks": {
       "copyCode": "코드 복사",
@@ -2465,6 +2461,9 @@
         "changes_one": "변경 {{count}}개",
         "changes_other": "변경 {{count}}개",
         "tidiedMemory": "메모리 정리됨"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "초기화 시각을 알 수 없습니다."
       }
     },
     "hostOfflineBanner": {
@@ -3027,7 +3026,6 @@
   "home": {
     "bots": {
       "noBotsTitle": "아직 봇이 없습니다",
-      "seeAll": "모든 봇 보기",
       "offOneBody": "봇을 켜려면 {{host}}에서 Orca를 열고 설정 › Bots › 봇 활성화로 이동하세요.",
       "offServerBody": "봇을 켜려면 {{desktop}}에서 Orca를 열고 설정 › Bots › {{host}}에서 봇 활성화로 이동하세요.",
       "offManyTitle": "컴퓨터에서 봇이 꺼져 있습니다",
@@ -3045,10 +3043,6 @@
       "pairComputer": "컴퓨터를 페어링하면 여기에 해당 컴퓨터의 봇이 표시됩니다.",
       "needsNewerOrca": "봇을 사용하려면 더 최신 버전이 필요합니다.",
       "search": "봇 검색",
-      "filterNeedsYou": "확인 필요 항목만",
-      "filterPaused": "일시 중지됨",
-      "filterPausedLabel": "일시 중지된 봇 표시",
-      "clearSearchAndFilters": "검색 및 필터 지우기",
       "newGroupOn": "새 그룹을 만들 컴퓨터",
       "new": "새 봇 또는 그룹",
       "loading": "봇 불러오는 중…",
@@ -3058,7 +3052,10 @@
       "pairTitle": "휴대폰에서 봇 사용하기",
       "firstBody": "템플릿을 선택하거나 봇이 할 일을 설명하세요.",
       "discoveryFailed": "{{host}}의 서버를 불러오지 못했습니다.",
-      "readFailed": "{{host}}의 봇을 불러오지 못했습니다."
+      "readFailed": "{{host}}의 봇을 불러오지 못했습니다.",
+      "invites": "초대",
+      "cantReachMany": "컴퓨터 {{count}}대에 연결할 수 없습니다. 다시 연결되면 봇이 표시됩니다.",
+      "allBots": "모든 봇"
     },
     "computers": {
       "pairComputer": "컴퓨터 페어링"
@@ -3136,11 +3133,6 @@
       "addAccountsOnComputer": "컴퓨터의 Orca에서 설정 → 계정으로 이동해 계정을 추가하세요.",
       "openComputerAccountsHint": "이 컴퓨터의 계정을 엽니다"
     },
-    "activeAgents": {
-      "heading": "활성",
-      "nothingRunning": "실행 중인 항목 없음",
-      "seeAll": "모든 에이전트 보기"
-    },
     "hostCard": {
       "activeCount": "{{count}}개 활성",
       "workspaceCount_one": "워크스페이스 {{count}}개",
@@ -3176,6 +3168,24 @@
       "reorderExplainer": "드래그하여 순서를 변경하세요. 상위 3개가 탭 바에 표시됩니다.",
       "saveFailed": "탭 순서를 저장하지 못했습니다. 이전 순서로 되돌렸습니다.",
       "resetOrder": "초기화"
+    },
+    "feed": {
+      "nothingNeedsYou": "확인이 필요한 항목이 없습니다",
+      "moreInSessions": "세션에 {{count}}개 더",
+      "ask": {
+        "plan": "계획 검토 대기 중",
+        "runProgram": "{{program}} 실행 요청",
+        "runCommand": "명령 실행 요청",
+        "browser": "브라우저 사용 요청",
+        "editFile": "{{file}} 편집 요청",
+        "editFiles": "파일 편집 요청",
+        "readFile": "{{file}} 읽기 요청",
+        "lookThrough": "파일 살펴보기 요청",
+        "webSearch": "웹 검색 요청",
+        "openSite": "{{site}} 열기 요청",
+        "useTool": "{{tool}} 사용 요청"
+      },
+      "moreWaiting": "{{count}}개 더 대기 중"
     }
   },
   "hooks": {
@@ -5852,7 +5862,6 @@
       "view": "보기",
       "showOnRows": "행에 표시",
       "workspace": "워크스페이스",
-      "layout": "레이아웃",
       "groupBy": "그룹화 기준",
       "orderBy": "정렬 순서",
       "title": "필터 및 표시",
@@ -5870,7 +5879,13 @@
       "gitlabInboxUnavailable": "사용할 수 없음",
       "which": "범위",
       "show": "표시",
-      "whichAfterSearch": "범위(변경하려면 검색어를 지우세요)"
+      "boards": "보드",
+      "connect": "소스 연결",
+      "connectSources": "{{sources}} 연결",
+      "jiraSite": "Jira 사이트",
+      "linearTeams": "Linear 팀",
+      "linearWorkspace": "Linear 워크스페이스",
+      "sources": "소스"
     },
     "itemComments": {
       "noComments": "아직 댓글이 없습니다",
@@ -5909,11 +5924,14 @@
       "pullRequestsPlaceholder": "PR 검색",
       "issuesPlaceholder": "이슈 검색",
       "sourcePlaceholder": "{{provider}}에서 검색",
-      "filter": "필터"
+      "filter": "필터",
+      "yourTasksPlaceholder": "내 작업 검색"
     },
     "row": {
       "draft": "초안",
-      "approved": "승인됨"
+      "approved": "승인됨",
+      "needsYou": "확인 필요",
+      "workingIn": "{{project}}에서 작업 중"
     },
     "providerItemList": {
       "results": "결과",
@@ -5922,7 +5940,9 @@
       "yourPullRequests": "내 PR",
       "needsYourReview": "내 리뷰 필요",
       "openIssues": "열린 이슈",
-      "todos": "할 일"
+      "closedIssues": "닫힌 이슈",
+      "closedPullRequests": "닫힌 풀 리퀘스트",
+      "mergedPullRequests": "병합된 풀 리퀘스트"
     },
     "itemDetailPage": {
       "checkPassed": "통과",
@@ -6038,7 +6058,8 @@
       "updateGitLabItemFailed": "GitLab 항목을 업데이트하지 못했습니다",
       "updateLinearIssueFailed": "Linear 이슈를 업데이트하지 못했습니다",
       "updateReviewThreadFailed": "리뷰 스레드를 업데이트하지 못했습니다",
-      "updateViewedStateFailed": "읽음 상태를 업데이트하지 못했습니다"
+      "updateViewedStateFailed": "읽음 상태를 업데이트하지 못했습니다",
+      "openWorkspace": "워크스페이스 열기"
     },
     "itemDetailContent": {
       "checks": "체크",
@@ -6109,65 +6130,33 @@
       "changeStatusFrom": "상태 변경(현재: {{status}})"
     },
     "listSurface": {
-      "connectLinearButton": "Linear 연결",
       "needsNewerOrca": "작업을 사용하려면 더 최신 버전이 필요합니다.",
-      "connectLinearMessage": "작업 화면에서 할당받은 Linear 이슈를 바로 살펴보고 작업을 시작하세요.",
-      "connectLinearTitle": "Linear 계정 연결",
       "jiraStatusFailed": "Jira 상태를 읽지 못했습니다."
     },
     "options": {
       "all": "모두",
-      "assignedToMe": "나에게 할당됨",
       "assignee": "담당자",
-      "board": "보드",
-      "boardDescription": "그룹별 열",
       "closedState": "닫힘",
       "completedState": "완료됨",
       "createdState": "내가 만든 이슈",
-      "githubAssignedIssuesDescription": "나에게 할당된 열린 이슈",
-      "githubDescription": "이슈 및 PR",
-      "githubIssuesDescription": "GitHub 이슈",
-      "githubOpenIssuesDescription": "열려 있는 GitHub 이슈",
-      "githubProjectsDescription": "GitHub 프로젝트 보기",
-      "githubPullRequestsDescription": "GitHub PR",
-      "gitlabAllDescription": "모든 GitLab 상태",
-      "gitlabClosedDescription": "닫힌 이슈 및 MR",
-      "gitlabDescription": "이슈 및 MR",
-      "gitlabMergedDescription": "병합된 MR",
-      "gitlabOpenDescription": "열린 이슈 및 MR",
       "identifier": "식별자",
       "issues": "이슈",
-      "jiraDescription": "할당된 이슈 및 보고한 이슈",
       "labels": "라벨",
       "linearAllDescription": "연결된 워크스페이스의 열린 이슈",
       "linearAssignedDescription": "할당받은 이슈",
       "linearCompletedDescription": "최근 완료된 이슈",
       "linearCreatedDescription": "직접 생성한 이슈",
-      "linearDescription": "할당된 이슈 및 팀 이슈",
-      "list": "목록",
-      "listDescription": "이슈를 간결한 행으로 표시",
       "mergedState": "병합됨",
-      "mine": "내 항목",
       "myIssues": "내 이슈",
-      "myPullRequestsDescription": "내가 작성한 PR",
-      "myTodos": "내 할 일",
-      "myTodosDescription": "대기 중인 GitLab 할 일",
-      "needsReview": "리뷰 필요",
       "noGrouping": "그룹화 없음",
-      "openPullRequestsDescription": "열린 PR",
       "openState": "열림",
       "priority": "우선순위",
-      "projectMergeRequests": "프로젝트 MR",
-      "projectMergeRequestsDescription": "저장소별 MR 및 이슈",
-      "projects": "프로젝트",
       "repository": "저장소",
-      "repositorySortDescription": "저장소별로 그룹화한 후 최근 활동순 정렬",
-      "pullRequestsKind": "PR",
-      "reviewRequestsDescription": "나에게 할당된 리뷰 요청",
       "status": "상태",
       "team": "팀",
       "updated": "업데이트됨",
-      "updatedSortDescription": "최근 활동순"
+      "newest": "최신순",
+      "pullRequests": "풀 리퀘스트"
     },
     "pickerProjection": {
       "allRepos": "모든 저장소",
@@ -6183,7 +6172,6 @@
       "sources_one": "소스 {{count}}개",
       "sources_other": "소스 {{count}}개",
       "unsupportedLayout": "모바일에서 지원하지 않는 레이아웃",
-      "updatedSort": "업데이트됨",
       "usesFieldAscending": "{{field}} 오름차순 사용",
       "usesFieldDescending": "{{field}} 내림차순 사용",
       "usesGitHubRankOrder": "GitHub 항목 순서 사용",
@@ -6288,15 +6276,10 @@
       "originSource": "origin · {{slug}}"
     },
     "providerViewProjection": {
-      "all": "모두",
       "allSites": "모든 사이트",
       "allTeams": "모든 팀",
       "allWorkspaces": "모든 워크스페이스",
       "chooseProject": "프로젝트 선택",
-      "default": "기본",
-      "issues": "이슈",
-      "openState": "열림",
-      "projects": "프로젝트",
       "pullRequests": "PR",
       "teams_one": "팀 {{count}}개",
       "teams_other": "팀 {{count}}개",
@@ -6307,9 +6290,6 @@
       "unassigned": "할당되지 않음"
     },
     "screenChrome": {
-      "newGitHubIssue": "새 GitHub 이슈",
-      "newLinearIssue": "새 Linear 이슈",
-      "more": "더 보기",
       "title": "작업"
     },
     "smartSourceModes": {
@@ -6326,14 +6306,13 @@
       "repoRelativeDirectoriesRequired": "루트, 절대 경로, 상위 경로가 아니라 저장소 기준 상대 디렉터리를 사용하세요."
     },
     "taskViewOptions": {
-      "allSubtitle": "선택한 사이트의 미해결 이슈",
-      "assignedSubtitle": "나에게 할당된 미해결 이슈",
-      "doneSubtitle": "최근 해결된 내 이슈",
-      "noGitHubTasks": "GitHub 작업 없음",
-      "noGitLabTasks": "GitLab 작업 없음",
-      "noJiraTasks": "Jira 작업 없음",
       "noLinearTasks": "Linear 작업 없음",
-      "reportedSubtitle": "내가 보고한 미해결 이슈"
+      "noClosedIssues": "닫힌 이슈 없음",
+      "noClosedPullRequests": "닫힌 풀 리퀘스트 없음",
+      "noMergedPullRequests": "병합된 풀 리퀘스트 없음",
+      "noOpenIssues": "열린 이슈 없음",
+      "noOpenPullRequests": "열린 풀 리퀘스트 없음",
+      "nothingForYou": "나에게 할당된 항목 없음"
     },
     "tasksCreateDrawers": {
       "connect": "연결",
@@ -6351,7 +6330,8 @@
       "newIssue": "새 이슈",
       "create": "만들기",
       "fileInRow": "등록 위치",
-      "connectLinear": "Linear 연결"
+      "connectLinear": "Linear 연결",
+      "source": "만들 위치"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "빈 터미널"
@@ -6454,7 +6434,6 @@
       "createLinearIssueFailed": "Linear 이슈를 만들지 못했습니다",
       "createProviderIssueFailed": "{{provider}} 이슈를 만들지 못했습니다",
       "createTaskFailed": "작업을 만들지 못했습니다",
-      "gitlabInboxSourceUnavailable": "선택한 수신함 소스를 사용할 수 없습니다.",
       "loadGitLabTasksFailed": "GitLab 작업을 불러오지 못했습니다",
       "loadGitHubTasksFailed": "GitHub 작업을 불러오지 못했습니다",
       "loadLinearContextFailed": "Linear 컨텍스트를 불러오지 못했습니다",
@@ -6511,9 +6490,6 @@
       "reopenIssueTitle": "이슈 다시 열기",
       "reopenIssueConfirm": "이슈 #{{number}}을(를) 다시 여시겠습니까?"
     },
-    "jiraFilters": {
-      "reported": "보고됨"
-    },
     "repositories": {
       "count_one": "저장소 {{count}}개",
       "count_other": "저장소 {{count}}개",
@@ -6544,6 +6520,15 @@
       "target": {
         "gitlabTodo": "GitLab 할 일"
       }
+    },
+    "boards": {
+      "githubProjects": "GitHub Projects"
+    },
+    "connectSource": {
+      "gitlabHint": "컴퓨터에 glab을 설치하고 그곳에서 로그인하세요."
+    },
+    "tabs": {
+      "forYou": "나에게"
     }
   },
   "terminal": {
@@ -6939,7 +6924,16 @@
       "agentCommandMissing": "자동화 에이전트가 시작되지 않았습니다. 이 호스트에서 해당 명령({{missingCommandLine}})을 실행하지 못했습니다.",
       "agentNoResultWithin6h": "{{agent}}이(가) 6시간 이내에 결과를 보고하지 않았습니다. 다시 실행하기 전에 채팅을 열어 확인하세요.",
       "agentUnconfirmedAfterRestart": "Orca가 다시 시작된 후 {{agent}}이(가) 이번 실행을 확인하지 못했습니다. 다시 실행하기 전에 해당 워크스페이스를 열어 확인하세요.",
-      "agentStoppedReporting": "{{agent}}이(가) 이번 실행 결과 보고를 중단했습니다. 다시 실행하기 전에 채팅을 열어 확인하세요."
+      "agentStoppedReporting": "{{agent}}이(가) 이번 실행 결과 보고를 중단했습니다. 다시 실행하기 전에 채팅을 열어 확인하세요.",
+      "blocked": {
+        "trustWorkspace": "에이전트가 이 폴더를 신뢰하기를 기다리고 있습니다.",
+        "update": "에이전트가 업데이트 프롬프트에 응답하기를 기다리고 있습니다.",
+        "folder": "에이전트가 어느 폴더에서 작업할지 묻고 있습니다.",
+        "model": "에이전트가 모델을 선택해 달라고 요청하고 있습니다.",
+        "approval": "에이전트가 작업을 승인하기를 기다리고 있습니다.",
+        "signIn": "에이전트가 로그인하기를 기다리고 있습니다.",
+        "prompt": "에이전트가 응답이 필요한 프롬프트에서 멈췄습니다."
+      }
     },
     "botTarget": {
       "fieldLabel": "봇 또는 프로젝트",
@@ -7524,7 +7518,7 @@
         "readyTitle": "Slack 앱이 준비되었습니다",
         "prepare": "계속해서 이 봇의 Slack 앱을 설정한 다음 Slack에서 승인하세요.",
         "continue": "설정 계속",
-        "readyDetail": "Slack에서 승인하면 완료됩니다. 워크스페이스에서 새 앱에 관리자 승인이 필요하면, 관리자가 승인한 뒤 {{name}}이(가) 참여합니다.",
+        "readyDetail": "Slack에서 승인하면 완료됩니다. Slack에서 먼저 관리자의 {{name}} 승인을 요구할 수 있습니다. 관리자가 승인하면 여기로 돌아와 다시 승인하세요.",
         "approve": "Slack에서 승인",
         "waiting": "Slack을 기다리는 중…",
         "newLink": "새 링크 받기",
@@ -8818,7 +8812,14 @@
         "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있습니다. 답변을 줄이고 다시 시도하세요.",
         "sending": "보내는 중…"
       },
-      "commentTextLimit": "댓글은 최대 {{max}}자까지 입력할 수 있습니다. 내용을 줄인 후 다시 시도하세요."
+      "commentTextLimit": "댓글은 최대 {{max}}자까지 입력할 수 있습니다. 내용을 줄인 후 다시 시도하세요.",
+      "commentWait": {
+        "working": "이 댓글 처리 중…",
+        "busy": "다른 작업 마무리 중…",
+        "compacting": "채팅 압축 중…",
+        "starting": "시작 중…",
+        "attention": "채팅에서 답변 대기 중"
+      }
     },
     "needs": {
       "permission": "권한 필요",
@@ -8849,6 +8850,9 @@
       "confirmMaySkipApprovals": "먼저 확인하지 않고 작업할 수 있음",
       "confirmApproveOne": "{{person}}님이 봇의 확인 요청을 승인할 수 있음",
       "confirmApproveMany": "이들이 봇의 확인 요청을 승인할 수 있음",
+      "confirmApproveOwnerOnly": "나만 bot의 확인 요청을 승인할 수 있음",
+      "confirmApproveOnlyOne": "나와 {{person}}님만 bot의 확인 요청을 승인할 수 있음",
+      "confirmApproveOnlyInvited": "나와 초대된 사람만 bot의 확인 요청을 승인할 수 있음",
       "confirmGoogle": "내 Google 계정 사용",
       "confirmGitHub": "나를 대신해 GitHub에서 댓글 작성 및 푸시",
       "confirmLinear": "나를 대신해 Linear 이슈 업데이트",
@@ -9899,6 +9903,8 @@
     },
     "usageLimit": {
       "continuesAt": "{{time}}에 계속",
+      "reachedTitle": "사용 한도에 도달함",
+      "resetsDetail": "초기화: {{time}}",
       "continues": "{{time}}에 계속",
       "hitLimit": "한도 도달 · {{time}}에 초기화"
     },
