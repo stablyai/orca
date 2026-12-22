@@ -3,6 +3,8 @@ import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
 import { tabGroupBodyAnchorName } from './tab-group-body-anchor'
 import { subscribeTabGroupBodyRect, type TabGroupBodyRect } from './tab-group-body-geometry'
 import { useTabGroupOverlayFrame } from './use-tab-group-overlay-frame'
+import { useMaximizedGroupId } from '@/store/slices/tabs/use-maximized-group-id'
+import { useTabGroupMaximizeSettle } from '../panel/use-tab-group-maximize-settle'
 
 const HAS_CSS_ANCHOR_POSITIONING =
   typeof CSS !== 'undefined' &&
@@ -148,6 +150,9 @@ export function RetainedPaneHost({
       onFocusOwningGroup(groupId)
     }
   }, [groupId, onFocusOwningGroup])
+
+  const maximizedGroupId = useMaximizedGroupId(worktreeId)
+  useTabGroupMaximizeSettle(overlayRef, maximizedGroupId, isVisible)
 
   const paneFrame = useTabGroupOverlayFrame(worktreeId, groupId)
 

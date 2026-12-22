@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import TabGroupPanel from './TabGroupPanel'
+import { useTabGroupMaximizeSettle } from './panel/use-tab-group-maximize-settle'
 import {
   ALL_OUTER_EDGES,
   resolveTabGroupEdgesById,
@@ -35,7 +37,8 @@ function SplitNode({
   touchesTopRight,
   markdownAnnotationsEnabled,
   isTabDragActive,
-  hoveredTabInsertion
+  hoveredTabInsertion,
+  rootRef
 }: {
   node: TabGroupLayoutNode
   nodePath: string
@@ -50,6 +53,7 @@ function SplitNode({
   markdownAnnotationsEnabled: boolean
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
+  rootRef?: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
@@ -101,6 +105,7 @@ function SplitNode({
 
   return (
     <div
+      ref={rootRef}
       className="flex flex-1 min-w-0 min-h-0 overflow-hidden"
       style={{ flexDirection: isHorizontal ? 'row' : 'column' }}
     >
@@ -200,6 +205,8 @@ export function TabGroupSplitNodeTree({
   const hasSplitGroups = layout.type === 'split'
   const edgesByGroupId = resolveTabGroupEdgesById(layout)
   const maximizedGroupId = useMaximizedGroupId(worktreeId)
+  const rootSplitRef = useRef<HTMLDivElement | null>(null)
+  useTabGroupMaximizeSettle(rootSplitRef, maximizedGroupId, isWorktreeActive)
   return (
     <SplitNode
       node={layout}
@@ -215,6 +222,7 @@ export function TabGroupSplitNodeTree({
       markdownAnnotationsEnabled={markdownAnnotationsEnabled}
       isTabDragActive={isTabDragActive}
       hoveredTabInsertion={hoveredTabInsertion}
+      rootRef={rootSplitRef}
     />
   )
 }
