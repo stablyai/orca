@@ -13,12 +13,13 @@ import {
   type SpeechModelCacheDir
 } from './model-cache-path'
 import { SpeechModelDownloadTransport } from './speech-model-download-transport'
-import { hasSpeechModelFiles } from './speech-model-files'
+import { hasSpeechModelFiles, speechModelStagingPath } from './speech-model-files'
 import type { OpenSpeechDownloadRequest } from './speech-model-download-response'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { previousSpeechModelDir, swapInSpeechModelDir } from './speech-model-dir-swap'
 
 type DownloadHandle = {
+  closing: boolean
   abort: () => void
   settled: Promise<void>
 }
@@ -135,13 +136,13 @@ export class ModelManager extends SpeechModelDownloadTransport {
     return modelDir
   }
 
-  isDeletingModel(modelId: string): boolean {
-    return this.deletions.has(modelId)
+  isModelDownloadBlocked(modelId: string): boolean {
+    return this.deletions.has(modelId) || this.activeDownloads.get(modelId)?.closing === true
   }
 
   async downloadModel(modelId: string): Promise<void> {
-    if (this.isDeletingModel(modelId)) {
-      throw new Error(`Model deletion in progress: ${modelId}`)
+    if (this.isModelDownloadBlocked(modelId)) {
+      throw new Error(`Model cleanup in progress: ${modelId}`)
     }
     if (this.activeDownloads.has(modelId)) {
       return
@@ -173,13 +174,16 @@ export class ModelManager extends SpeechModelDownloadTransport {
     const cancelMigrationWait = this.migrationSourceDir ? Promise.withResolvers<void>() : null
 
     // Reserve before the first await so immediate cancellation and deletion see the download.
-    this.activeDownloads.set(modelId, {
+    const download = {
+      closing: false,
       abort: () => {
+        download.closing = true
         abortController.abort()
         cancelMigrationWait?.resolve()
       },
       settled: settled.promise
-    })
+    }
+    this.activeDownloads.set(modelId, download)
 
     try {
       this.updateState(modelId, 'downloading', 0)
@@ -205,7 +209,8 @@ export class ModelManager extends SpeechModelDownloadTransport {
         downloadSileroVadInBackground(this)
       }
     } catch (err) {
-      // Do not offer a retry until the old attempt has released its staging directory.
+      // Only coalesce with a transfer that can still succeed.
+      download.closing = true
       if (ownsStaging) {
         await clearStaging().catch(() => {})
       }
@@ -304,16 +309,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
 
     let completedBytes = 0
     for (const file of manifest.downloadFiles) {
-      if (
-        !file.name ||
-        file.name === '.' ||
-        file.name === '..' ||
-        file.name.includes('/') ||
-        file.name.includes('\\')
-      ) {
-        throw new Error(`Invalid model download filename: ${file.name}`)
-      }
-      const filePath = join(stagingDir, file.name)
+      const filePath = speechModelStagingPath(stagingDir, file.name)
       await this.downloadFileWithRetry(
         file.url,
         filePath,

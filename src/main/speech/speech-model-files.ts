@@ -18,3 +18,10 @@ export function hasSpeechModelFiles(
     }
   })
 }
+
+export function speechModelStagingPath(stagingDir: string, name: string): string {
+  if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\')) {
+    throw new Error(`Invalid model download filename: ${name}`)
+  }
+  return join(stagingDir, name)
+}
