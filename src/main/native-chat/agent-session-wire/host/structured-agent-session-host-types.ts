@@ -263,6 +263,8 @@ export type StructuredAgentSessionHostDeps = {
     isSupersededRun?: SupersededRunCheck
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  /** Settles once this start has carried on what the last run cut; groups go on from there. */
+  restartContinued?: () => Promise<unknown>
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
   /** Absent means no dispatch ownership. */
   hasOpenDispatch?: IdleRefresh.DispatchWorkCheck

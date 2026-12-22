@@ -5,7 +5,11 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { botGroupLimitText, botGroupLimitTurn } from '../../../../shared/bots/bot-group-limit-line'
+import {
+  botGroupLimitText,
+  botGroupLimitTurn,
+  type BotGroupLimitTurn
+} from '../../../../shared/bots/bot-group-limit-line'
 
 type Member = { hostId: ExecutionHostId; sessionId: string }
 
@@ -14,15 +18,15 @@ export function BotGroupLimitLine({
   items,
   ...member
 }: Member & { items: readonly AgentJournalRenderItem[] }): React.JSX.Element | null {
-  const turnItemId = botGroupLimitTurn(items)
-  return turnItemId ? <LimitLine {...member} turnItemId={turnItemId} /> : null
+  const limit = botGroupLimitTurn(items)
+  return limit ? <LimitLine {...member} limit={limit} /> : null
 }
 
 function LimitLine({
   hostId,
   sessionId,
-  turnItemId
-}: Member & { turnItemId: string }): React.JSX.Element {
+  limit
+}: Member & { limit: BotGroupLimitTurn }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
   const target = botTarget({ hostId })
@@ -36,5 +40,5 @@ function LimitLine({
     subscribe,
     () => feed.getSnapshot().get(sessionId)?.usageLimitContinue
   )
-  return <p className="text-sm">{botGroupLimitText(t, turnItemId, cut, useNow(60_000), locale)}</p>
+  return <p className="text-sm">{botGroupLimitText(t, limit, cut, useNow(60_000), locale)}</p>
 }

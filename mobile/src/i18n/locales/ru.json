@@ -2582,6 +2582,9 @@
         "tidiedMemory": "Память упорядочена",
         "changes_few": "{{count}} изменения",
         "changes_many": "{{count}} изменений"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Время сброса неизвестно."
       }
     },
     "pullDownMenu": {

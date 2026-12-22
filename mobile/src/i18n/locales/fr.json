@@ -2542,6 +2542,9 @@
         "changes_other": "{{count}} modifications",
         "tidiedMemory": "Mémoire rangée",
         "changes_many": "{{count}} modifications"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Heure de réinitialisation inconnue."
       }
     },
     "hostOfflineBanner": {

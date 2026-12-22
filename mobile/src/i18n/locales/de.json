@@ -2474,6 +2474,9 @@
         "changes_one": "{{count}} Änderung",
         "changes_other": "{{count}} Änderungen",
         "tidiedMemory": "Gedächtnis aufgeräumt"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Zeitpunkt des Zurücksetzens unbekannt."
       }
     },
     "hostOfflineBanner": {

@@ -2465,6 +2465,9 @@
         "changes_one": "변경 {{count}}개",
         "changes_other": "변경 {{count}}개",
         "tidiedMemory": "메모리 정리됨"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "초기화 시각을 알 수 없습니다."
       }
     },
     "hostOfflineBanner": {

@@ -2516,6 +2516,9 @@
         "changes_other": "{{count}} mudanças",
         "tidiedMemory": "Memória organizada",
         "changes_many": "{{count}} mudanças"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Horário de redefinição desconhecido."
       }
     },
     "hostOfflineBanner": {

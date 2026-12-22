@@ -13,6 +13,7 @@ import {
   createQueuePauseContext,
   failureHoldsMail,
   failedQueueTurnSequence,
+  roomPostWaits,
   type QueuePauseContext,
   type QueuePauseFacts
 } from './queued-messages/queued-message-pause'
@@ -149,7 +150,9 @@ function failedTurnLimitFacts(
   turnItemId: string,
   commandTurn: boolean,
   releasedMailTurn?: string
-): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue'> & { released?: true } {
+): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue' | 'limitResets'> & {
+  released?: true
+} {
   const status = new JournalSqlStatusContext(
     new JournalSqlScope(db, target.sessionId, target.epoch)
   )
@@ -165,6 +168,7 @@ function failedTurnLimitFacts(
   return {
     failedAtUsageLimit: true,
     limitAwaitsContinue: !released && (!commandTurn || !!cut),
+    limitResets: limit.resetsAt !== undefined,
     ...(released ? { released: true } : {})
   }
 }
@@ -268,4 +272,24 @@ export function journalFailureHoldsMail(
     [],
     mailNotice ? facts.releasedMailTurn : undefined
   ).pauses.some(failureHoldsMail)
+}
+
+/** Whether a group seat's new post waits behind an answer Orca is about to carry on. */
+export function journalRoomPostWaits(
+  db: Database.Database,
+  target: Target,
+  facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string }
+): boolean {
+  return (
+    isBotGroupMemberSession(target.sessionId) &&
+    roomPostWaits(
+      readJournalDomainQueuePauseContext(
+        db,
+        target,
+        facts.reopenFloor ?? null,
+        [],
+        facts.releasedMailTurn
+      )
+    )
+  )
 }

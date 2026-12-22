@@ -1,6 +1,9 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { Text } from 'react-native'
-import { botGroupLimitText } from '../../../src/shared/bots/bot-group-limit-line'
+import {
+  botGroupLimitText,
+  type BotGroupLimitTurn
+} from '../../../src/shared/bots/bot-group-limit-line'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
@@ -15,12 +18,12 @@ import { groupStylesSheet } from './mobile-bot-group-styles'
 export function MobileBotGroupLimitLine({
   client,
   sessionId,
-  turnItemId,
+  limit,
   fontScale
 }: {
   client: RpcClient
   sessionId: string
-  turnItemId: string
+  limit: BotGroupLimitTurn
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(groupStylesSheet)
@@ -34,7 +37,7 @@ export function MobileBotGroupLimitLine({
   )
   return (
     <Text style={[styles.notice, styles.turnNotice, scaledType(typography.metaSize, fontScale, 4)]}>
-      {botGroupLimitText(t, turnItemId, cut, now, locale)}
+      {botGroupLimitText(t, limit, cut, now, locale)}
     </Text>
   )
 }

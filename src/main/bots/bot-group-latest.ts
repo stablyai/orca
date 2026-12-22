@@ -221,11 +221,10 @@ async function settleReply(
   ) {
     return
   }
-  const rawFinished = ended.completed
-    ? botGroupCompletedReply(
-        botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds, takesOver)
-      )
-    : null
+  const answer = botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds, takesOver)
+  // Orca may have carried this answer on in a later turn, whose own end saves it.
+  const endsHere = answer.find((item) => item.body.kind === 'turn')?.itemId === ended.itemId
+  const rawFinished = ended.completed && endsHere ? botGroupCompletedReply(answer) : null
   // Guard quiet wakes so a NO_REPLY marker is never saved as visible reply text when rows age out.
   const finished = rawFinished && !isQuietBotResult(rawFinished.text) ? rawFinished : null
   const at = Math.max(1, finished?.completedAt ?? row?.observedAt ?? endedAt)
@@ -250,8 +249,7 @@ async function settleReply(
     if (!source || !currentTurn) {
       return
     }
-    // A cut read late never takes back the answer a later turn finished.
-    if (!finished && typeof currentTurn.reply === 'string') {
+    if (!endsHere) {
       return
     }
     if (place && wakeOperation) {

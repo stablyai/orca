@@ -2470,6 +2470,9 @@
         "changes_one": "{{count}} 項變更",
         "changes_other": "{{count}} 項變更",
         "tidiedMemory": "已整理記憶"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "重設時間未知。"
       }
     },
     "hostOfflineBanner": {

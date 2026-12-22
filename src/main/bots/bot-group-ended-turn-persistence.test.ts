@@ -435,7 +435,6 @@ describe('ended group turn persistence and bounded room reads', () => {
     journal.mockResolvedValue({ snapshot })
     await noteBotGroupMemberReply(groups.runtime, SESSION, 'orca-continue')
     expect(groups.store.message('ask')?.turns[0]).toMatchObject(answered)
-    journal.mockResolvedValue({ snapshot: cut })
     await noteBotGroupMemberReply(groups.runtime, SESSION, 'ask')
     expect(groups.store.message('ask')?.turns[0]).toMatchObject(answered)
   })

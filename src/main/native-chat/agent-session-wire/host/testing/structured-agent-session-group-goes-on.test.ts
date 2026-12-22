@@ -31,7 +31,8 @@ const journal = () => rig.host.collaboratorsForTests().sessions.get(SESSION)!.jo
 const turnIdentity = (id: string) =>
   ({ provider: 'codex', threadId: THREAD, turnId: `turn-of-${id}`, ordinal: 0 }) as const
 
-async function turn(id: string, end?: 'failure', limitedUntil?: number) {
+async function turn(id: string, end?: 'failure' | 'success', limitedUntil?: number | null) {
+  const fence = rig.store.requireWritableRecord(SESSION).lease.runtimeFence
   if (limitedUntil !== undefined) {
     const turnItemId = agentJournalItemKey(turnIdentity(id))
     await journal().appendItem(
@@ -39,11 +40,13 @@ async function turn(id: string, end?: 'failure', limitedUntil?: number) {
       {
         kind: 'status',
         ...agentSessionFailureWords(
-          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: limitedUntil } }),
+          agentSessionFailureFact('usageLimitReached', {
+            usageLimit: limitedUntil === null ? {} : { resetsAt: limitedUntil }
+          }),
           { surface: 'row' }
         )
       },
-      { fence: 1, turnScope: { kind: 'turn', turnItemId } }
+      { fence, turnScope: { kind: 'turn', turnItemId } }
     )
   }
   await journal().appendItem(
@@ -57,10 +60,7 @@ async function turn(id: string, end?: 'failure', limitedUntil?: number) {
         ? { state: 'completed', outcome: end, completedAt: HOST_TEST_NOW }
         : { state: 'running' })
     },
-    {
-      fence: rig.store.requireWritableRecord(SESSION).lease.runtimeFence,
-      turnScope: AGENT_JOURNAL_THREAD_SCOPE
-    }
+    { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
 }
 
@@ -72,8 +72,45 @@ async function queue(text: string): Promise<string> {
   return result.value.queued.messageId
 }
 
-async function workingWithTwoWaiting() {
-  rig = await createQueuedMessageTestRig()
+/** A limited or restarted agent starts afresh for its next message. */
+const handed = (check: () => Promise<void> | void) =>
+  eventually(async () => {
+    if (rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+      rig.proveOpen()
+    }
+    await check()
+  })
+
+/** Orca's own continue of a cut answer, which the host sends for nobody, runs before all else. */
+async function orcaCarriesOn(before: readonly string[]) {
+  const { id, result } = rig.send('Continue where you left off.', undefined, { internal: true })
+  expect(await result).toMatchObject({ ok: true })
+  await handed(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
+  expect(rig.dispatch.mock.calls[1][0].clientMessageId).toBe(id)
+  await rig.settleAccepted(id, 'carried-on')
+  await turn(id)
+  expect(await waiting()).toEqual(before)
+  await turn(id, 'success')
+}
+
+const waiting = async () => (await rig.drafts()).map(({ messageId }) => messageId)
+
+/** Takes each expected message as its own turn, in order, with nothing overtaking it. */
+async function runsInOrder(cards: readonly string[], end?: 'failure', limit?: null) {
+  for (const [at, card] of cards.entries()) {
+    await handed(async () => expect((await rig.handoff(card))?.handedOverAt).toBeDefined())
+    expect(await waiting()).toEqual(cards.slice(at + 1))
+    const { clientMessageId } = (await rig.handoff(card))!
+    await rig.settleAccepted(clientMessageId, card)
+    await turn(clientMessageId)
+    await turn(clientMessageId, end ?? 'success', limit)
+  }
+}
+
+async function workingWithTwoWaiting(
+  options: Parameters<typeof createQueuedMessageTestRig>[0] = {}
+) {
+  rig = await createQueuedMessageTestRig({ restartable: true, ...options })
   const working = await rig.workingSend()
   await rig.settleAccepted(working, 'working')
   await turn(working)
@@ -83,23 +120,41 @@ async function workingWithTwoWaiting() {
 it('runs a group’s waiting messages in order, each once, while every answer fails', async () => {
   const { working, first, second } = await workingWithTwoWaiting()
   await turn(working, 'failure')
-  for (const card of [first, second]) {
-    await eventually(async () => expect((await rig.handoff(card))?.handedOverAt).toBeDefined())
-    const { clientMessageId } = (await rig.handoff(card))!
-    if (card === first) {
-      expect(await rig.handoff(second)).toBeUndefined()
-    }
-    await rig.settleAccepted(clientMessageId, card)
-    await turn(clientMessageId)
-    await turn(clientMessageId, 'failure')
-  }
+  await runsInOrder([first, second], 'failure')
   expect(rig.dispatch).toHaveBeenCalledTimes(3)
   expect(await rig.queuePause()).toBeNull()
 })
 
-it('keeps a group’s waiting message until its usage limit ends', async () => {
-  const { working, first } = await workingWithTwoWaiting()
+it('keeps a group’s messages, new ones too, behind the answer a usage limit cut', async () => {
+  const { working, first, second } = await workingWithTwoWaiting()
   await turn(working, 'failure', HOST_TEST_NOW + 60_000)
-  expect(await rig.queuePause()).toEqual({ reason: 'failed' })
-  expect(await rig.handoff(first)).toBeUndefined()
+  const third = await queue('third')
+  expect(await waiting()).toEqual([first, second, third])
+  await orcaCarriesOn([first, second, third])
+  await runsInOrder([first, second, third])
 })
+
+it('runs a group’s waiting messages once each when a usage limit gives no time', async () => {
+  const { working, first, second } = await workingWithTwoWaiting()
+  await turn(working, 'failure', null)
+  await runsInOrder([first, second], 'failure', null)
+  expect(rig.dispatch).toHaveBeenCalledTimes(3)
+})
+
+it.each([true, false])(
+  'goes on after a restart with what waited, after the cut answer when Orca carries it on: %s',
+  async (continues) => {
+    const pass = Promise.withResolvers<void>()
+    const { first, second } = await workingWithTwoWaiting({
+      hostDeps: { restartContinued: () => pass.promise }
+    })
+    await rig.restartHostProcess()
+    const third = await queue('third')
+    expect(await waiting()).toEqual([first, second, third])
+    if (continues) {
+      await orcaCarriesOn([first, second, third])
+    }
+    pass.resolve()
+    await runsInOrder([first, second, third])
+  }
+)

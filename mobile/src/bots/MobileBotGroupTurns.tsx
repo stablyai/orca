@@ -117,7 +117,7 @@ export function MobileBotGroupTurn({
   const queued = session?.queued.holds(turn.operationId)
   const header = deriveMobileBotGroupTurnHeader({ turn, clock, queued, t })
   const { working, settled } = header
-  const limitTurn = botGroupLimitTurn(items)
+  const limit = botGroupLimitTurn(items)
   const source = useMemo(() => ({ client, sessionId: turn.sessionId }), [client, turn.sessionId])
   const rawMessages = useMemo(
     () =>
@@ -282,11 +282,11 @@ export function MobileBotGroupTurn({
                   withoutMeta
                 />
               ))}
-              {limitTurn ? (
+              {limit ? (
                 <MobileBotGroupLimitLine
                   client={client}
                   sessionId={turn.sessionId}
-                  turnItemId={limitTurn}
+                  limit={limit}
                   fontScale={fontScale}
                 />
               ) : null}
