@@ -10,6 +10,7 @@ import {
   type WorktreeSleepResumeCapture
 } from '../../terminal/stop/worktree-sleep-resume-records'
 import { indexedPaneBinding, storedPaneBindingIn } from './stored-pane-binding'
+import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { localAgentHostPlatform } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -35,14 +36,12 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
 
   protected readonly agentPaneRestartsByPaneKey = new Set<string>()
 
-  async manualPaneRestartRefusal({
-    agent,
-    pty,
-    paneKey,
-    session
-  }: AutomaticSwitchTerminalPane): Promise<string | null> {
+  async manualPaneRestartRefusal(
+    { agent, pty, paneKey, session }: AutomaticSwitchTerminalPane,
+    listing?: object
+  ): Promise<string | null> {
     const pane = parsePaneKey(paneKey)
-    if (!pane || !session || this.paneOfPty(this.ptysById.get(pty.ptyId)).paneKey !== paneKey) {
+    if (!pane || !session) {
       return 'not_local'
     }
     if (
@@ -55,6 +54,16 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
     const { worktreeId } = pty
     const resumed = { agent, providerSession: session }
     const refusal = () => {
+      const live = this.ptysById.get(pty.ptyId)
+      const recorded = this.paneOfPty(live)
+      if (
+        !isLocalLivePty(live) ||
+        isRemoteRuntimePtyId(pty.ptyId) ||
+        !recorded.tabId ||
+        recorded.paneKey !== paneKey
+      ) {
+        return 'not_local'
+      }
       if (!this.terminalViewSubscribers.everyRemoteViewFollowsHostRespawn(pty.ptyId)) {
         return 'viewer_cannot_follow'
       }
@@ -78,7 +87,13 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
     if (!(await this.resolvePaneRestart(pty, resumed, true))) {
       return 'no_resume_command'
     }
-    return refusal()
+    const busy = await this.isProviderSessionLiveInAnotherPane(
+      resumed,
+      paneKey,
+      undefined,
+      listing
+    ).catch(() => true)
+    return refusal() ?? (busy ? 'busy' : null)
   }
 
   reportMoveContinuation(dispatchId: string, submitted: boolean) {

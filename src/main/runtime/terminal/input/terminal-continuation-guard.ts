@@ -21,7 +21,10 @@ export abstract class OrcaRuntimeWithContinuationGuard extends OrcaRuntimeWithAg
     const facts = this.terminalRunFacts
     const typed = facts.readLastTypedInputAt(ptyId)
     if (typed === null) {
-      return facts.readProcessStartedAt(ptyId, this.ptysById.get(ptyId)?.incarnationId) !== null
+      return (
+        facts.readMovePasteRevision(ptyId) === 0 &&
+        facts.readProcessStartedAt(ptyId, this.ptysById.get(ptyId)?.incarnationId) !== null
+      )
     }
     // Enter alone can be swallowed or advance just one page of a question.
     if (!facts.lastKeyWasEnter(ptyId)) {
@@ -35,32 +38,44 @@ export abstract class OrcaRuntimeWithContinuationGuard extends OrcaRuntimeWithAg
   async prepareMoveInputCheck(ptyId: string) {
     const facts = this.terminalRunFacts
     const revision = facts.readTypedInputRevision(ptyId)
-    const clear = this.moveInputKnownClear(ptyId)
-    const screen = clear ? null : await this.readCurrentTerminalWaitScreen(ptyId).catch(() => null)
+    const pasted = facts.readMovePasteRevision(ptyId)
+    const screen = await this.readCurrentTerminalWaitScreen(ptyId).catch(() => null)
     return () => {
-      if (facts.readTypedInputRevision(ptyId) !== revision) {
+      if (
+        facts.readTypedInputRevision(ptyId) !== revision ||
+        facts.readMovePasteRevision(ptyId) !== pasted
+      ) {
         return 'typing' as const
-      }
-      if (clear) {
-        return null
       }
       if (isPtyActivelyTyping(facts, ptyId)) {
         return 'typing' as const
       }
-      const uncertain =
-        facts.readLastTypedInputAt(ptyId) === null
+      const unknown = () => {
+        if (this.moveInputKnownClear(ptyId)) {
+          return null
+        }
+        return facts.readLastTypedInputAt(ptyId) === null && !pasted
           ? ('screen_unavailable' as const)
           : ('draft' as const)
-      if (!screen || screen.sequence < this.getPtyOutputSequence(ptyId)) {
-        return uncertain
+      }
+      if (!screen) {
+        return unknown()
       }
       const agent = this.getPtyAgent(ptyId)
-      if (this.composerDraft(ptyId, screen)) {
+      const input = moveScreenInput(screen.lines, agent)
+      if (input === 'draft' || this.composerDraft(ptyId, screen)) {
         return 'draft' as const
       }
-      const input = moveScreenInput(screen.lines, agent)
-      if (input !== 'unknown') {
-        return input === 'empty' ? null : input
+      if (input === 'later-page') {
+        return facts.readProcessStartedAt(ptyId) !== null && this.moveInputKnownClear(ptyId)
+          ? null
+          : ('draft' as const)
+      }
+      if (screen.sequence < this.getPtyOutputSequence(ptyId)) {
+        return unknown()
+      }
+      if (input === 'empty') {
+        return null
       }
       if (agent === 'antigravity' && isAntigravityProviderComposerEmpty(screen)) {
         return null
@@ -73,7 +88,7 @@ export abstract class OrcaRuntimeWithContinuationGuard extends OrcaRuntimeWithAg
         agent,
         agent === 'antigravity'
       )
-      return draft === '' ? null : draft ? ('draft' as const) : uncertain
+      return draft === '' ? null : draft ? ('draft' as const) : unknown()
     }
   }
 

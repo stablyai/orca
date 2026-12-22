@@ -1,3 +1,4 @@
+import { BRACKETED_PASTE_START } from '../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import { QUESTION_ANSWER_ENTER_INPUTS } from '../../../../shared/agent-status/lifecycle/agent-question-answered-intent'
 import {
   spawnCommitBindingOrigin,
@@ -34,6 +35,7 @@ type TerminalRunSpawnOrigin = PtySpawnCommitOrigin | 'cold-restore'
 type TerminalRunRecord = {
   incarnationId: string | null
   lastKeyWasEnter?: boolean
+  movePasteRevision?: number
   spawnOrigin: TerminalRunSpawnOrigin
   firstUserInputAt: number | null
   /** When main committed a process it started (spawn, split or cold restore); null for one it
@@ -135,12 +137,16 @@ export class TerminalRunFactsRegister {
     }
     this.lastInputAtByPtyId.set(ptyId, now)
     const run = this.runsByPtyId.get(ptyId)
+    if (run && inputKind !== 'driving' && data.includes(BRACKETED_PASTE_START)) {
+      run.movePasteRevision = (run.movePasteRevision ?? 0) + 1
+      run.lastKeyWasEnter = false
+    }
     if (isDrivingInputKind(inputKind)) {
       if (inputKind === 'driving') {
         this.lastDrivingInputAtByPtyId.set(ptyId, now)
         if (!isTerminalPointerReportOnly(data)) {
           if (run) {
-            run.lastKeyWasEnter = QUESTION_ANSWER_ENTER_INPUTS.has(data)
+            run.lastKeyWasEnter = data !== '\n' && QUESTION_ANSWER_ENTER_INPUTS.has(data)
           }
           this.lastTypedInputAtByPtyId.set(ptyId, now)
           this.typedInputRevisionByPtyId.set(ptyId, this.readTypedInputRevision(ptyId) + 1)
@@ -222,6 +228,10 @@ export class TerminalRunFactsRegister {
    *  pointer reports (hover, clicks, wheel) don't count. */
   readLastTypedInputAt(ptyId: string): number | null {
     return this.lastTypedInputAtByPtyId.get(ptyId) ?? null
+  }
+
+  readMovePasteRevision(ptyId: string): number {
+    return this.runsByPtyId.get(ptyId)?.movePasteRevision ?? 0
   }
 
   lastKeyWasEnter(ptyId: string): boolean {
