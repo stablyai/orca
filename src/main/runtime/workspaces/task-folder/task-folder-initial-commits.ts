@@ -19,8 +19,15 @@ async function needsInitialCommit(
       continue
     }
     try {
-      await runTaskFolderGit(repoPath, ['rev-parse', '--verify', '--quiet', `${base}^{commit}`])
-      return false
+      // Inspect a selected tag's target without depending on Git's localized non-commit error.
+      const ref = base === 'HEAD' ? 'HEAD^{commit}' : `${base}^{}`
+      const oid = await runTaskFolderGit(repoPath, ['rev-parse', '--verify', '--quiet', ref])
+      if (
+        base === 'HEAD' ||
+        (await runTaskFolderGit(repoPath, ['cat-file', '-t', oid])) === 'commit'
+      ) {
+        return false
+      }
     } catch (error) {
       if (!isShowRefNoMatchError(error)) {
         return false
