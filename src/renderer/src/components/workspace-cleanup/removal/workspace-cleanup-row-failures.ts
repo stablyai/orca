@@ -8,8 +8,8 @@ export type WorkspaceCleanupRowFailures = Record<string, WorkspaceCleanupFailure
 export type WorkspaceCleanupRowAttempts = Map<string, { token: symbol; removed?: true }>
 type BrowseSettlement = Pick<
   WorkspaceCleanupRemoveResult,
-  'removedIdentities' | 'failures' | 'keptReplacementFolders'
->
+  'removedIdentities' | 'removalGuards' | 'failures' | 'keptReplacementFolders'
+> & { expiredProvisional?: string[] }
 
 export function startWorkspaceCleanupRowAttempt(
   activeAttempts: WorkspaceCleanupRowAttempts,
@@ -31,24 +31,36 @@ export function startWorkspaceCleanupRowAttempt(
   return {
     owns,
     canReportFailure,
-    settle: ({ removedIdentities, failures, keptReplacementFolders }) => {
+    settle: ({ removedIdentities: deleted, removalGuards, failures, keptReplacementFolders }) => {
       const ownedFailures = failures.filter((failure) =>
         canReportFailure(getWorkspaceCleanupFailureIdentity(failure))
       )
       const ownedKept = keptReplacementFolders?.filter((kept) =>
         owns(getWorkspaceCleanupFailureIdentity(kept))
       )
-      for (const identity of removedIdentities) {
+      const removedIdentities: string[] = []
+      const expiredProvisional: string[] = []
+      for (const identity of deleted) {
         const current = activeAttempts.get(identity)
+        if (current?.token === token) {
+          activeAttempts.delete(identity)
+        }
+        // The run records the original deletion. Browse may already show a replacement pairing.
+        if (removalGuards?.get(identity)?.() === false) {
+          if (current?.token === token) {
+            expiredProvisional.push(identity)
+          }
+          continue
+        }
+        removedIdentities.push(identity)
         if (current && current.token !== token) {
           // An authoritative deletion suppresses errors, but the retry still owns its phase.
           current.removed = true
-        } else {
-          activeAttempts.delete(identity)
         }
       }
       return {
         removedIdentities,
+        ...(expiredProvisional.length && { expiredProvisional }),
         failures: ownedFailures,
         ...(ownedKept && ownedKept.length > 0 ? { keptReplacementFolders: ownedKept } : {})
       }
@@ -67,10 +79,21 @@ export function mergeWorkspaceCleanupRowFailures(
   result: BrowseSettlement
 ): WorkspaceCleanupRowFailures {
   const kept = result.keptReplacementFolders ?? []
-  if (result.removedIdentities.length === 0 && result.failures.length === 0 && kept.length === 0) {
+  const expired = result.expiredProvisional ?? []
+  if (
+    expired.length === 0 &&
+    result.removedIdentities.length === 0 &&
+    result.failures.length === 0 &&
+    kept.length === 0
+  ) {
     return current
   }
   const next = { ...current }
+  for (const identity of expired) {
+    if (next[identity]?.provisional) {
+      delete next[identity]
+    }
+  }
   for (const identity of result.removedIdentities) {
     delete next[identity]
   }

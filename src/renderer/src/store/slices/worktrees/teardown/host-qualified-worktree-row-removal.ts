@@ -156,16 +156,20 @@ export function dropConfirmedHostRow(
 
 export function prepareHostScopedRemovalCompletion(
   set: WorktreeSliceSet,
+  get: WorktreeSliceGet,
   worktreeId: string,
-  requiredExecutionHostId: ExecutionHostId,
+  requiredExecutionHostId: ExecutionHostId | null,
   fallbackSurvivingHostId: ExecutionHostId | null,
-  ignoreWorkspaceCleanupScanSurvivors = false
+  ignoreScan: boolean
 ): boolean {
-  return dropConfirmedHostRow(
-    set,
-    worktreeId,
-    requiredExecutionHostId,
-    fallbackSurvivingHostId,
-    ignoreWorkspaceCleanupScanSurvivors
+  if (!requiredExecutionHostId) {
+    return false
+  }
+  const survivor =
+    resolveSameIdSurvivingHostId(get(), worktreeId, requiredExecutionHostId, ignoreScan) ??
+    fallbackSurvivingHostId
+  return (
+    survivor !== null &&
+    dropConfirmedHostRow(set, worktreeId, requiredExecutionHostId, survivor, ignoreScan)
   )
 }

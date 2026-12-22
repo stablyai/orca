@@ -32,6 +32,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   hostId: ExecutionHostId | undefined
   requiredExecutionHostId: ExecutionHostId | null
   beforeRemoval: WorktreeStateBeforeRemoval
+  preserveTwin: () => boolean
   paired?: PairedWorkspaceVmCleanup
   /** The catalog the host's removal produced, when the host stamps it. */
   catalogVersion?: WorktreeCatalogVersion
@@ -50,6 +51,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
         : { workspaceIds: [worktreeId] }
     )
   const current = () => args.paired?.pairingRevision() !== null
+  const canClearWorkspace = () => current() && !args.preserveTwin()
   const finishDetached = async () =>
     purgeOrphanedRuntimeSshProjects(get, (await cleanupVm()).destroyedSshTargetIds)
   if (!current()) {
@@ -67,6 +69,10 @@ export async function tearDownRemovedWorktreeRendererState(args: {
       )
     )
   }
+  // A twin can reappear during a label save or another teardown await. Stop before touching shared IDs.
+  if (!canClearWorkspace()) {
+    return finishDetached()
+  }
   // Why the captured keys: closing a structured chat keeps its conversation's draft, and a listing
   // refresh may already have dropped these tabs.
   deleteWorkspaceChatDrafts(beforeRemoval.chatDraftKeys)
@@ -83,21 +89,33 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   await Promise.resolve(
     get().shutdownWorktreeBrowsers(worktreeId, { preserveWorktreeSelection: true })
   )
-  if (!current()) {
+  if (!canClearWorkspace()) {
     return finishDetached()
   }
-  // Why here too: an SSH or paired workspace's pages use this desktop's profile, which that host's removal never reaches.
-  void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: worktreeId })
   await get().shutdownWorktreeTerminals(worktreeId, {
     shutdownReason: 'remove-worktree',
     // The backend removal above already killed the workspace's PTYs.
-    backendOwnsPtyTeardown: true
+    backendOwnsPtyTeardown: true,
+    preserveWorkspace: () => {
+      if (!current()) {
+        return 'replaced'
+      }
+      return args.preserveTwin() ? 'shared' : undefined
+    }
   })
+  if (current()) {
+    retireRemovedWorktreeTerminalNotices(beforeRemoval.terminalNotices)
+    if (!args.preserveTwin()) {
+      disposeRemovedWorktreeParkedTerminalWatchers(worktreeId, beforeRemoval.terminalPtyIds)
+    }
+  }
   // Why: dispose the SSH relay AFTER terminal teardown so a still-mounted pane can't hit a gone relay and toast "SSH not active".
   const runtimeCleanup = await cleanupVm()
-  if (!current()) {
+  if (!canClearWorkspace()) {
     return purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
   }
+  // Why here too: an SSH or paired workspace's pages use this desktop's profile, which that host's removal never reaches.
+  void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: worktreeId })
   const tabs = get().tabsByWorktree[worktreeId] ?? []
   const tabIds = new Set(tabs.map((t) => t.id))
 
@@ -110,8 +128,6 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   // Why: snapshot the sidebar top-row anchor in the same tick we remove the row; recording at click time goes stale across the await.
   requestVirtualizedScrollAnchorRecord('[data-worktree-sidebar]')
 
-  // Why: dispose parked terminal watchers only on explicit deletion; identity migration/remounts must keep buffered PTY state.
-  disposeRemovedWorktreeParkedTerminalWatchers(worktreeId, beforeRemoval.terminalPtyIds)
   // Why: delayed views must commit text the teardown may offer back.
   flushPurgedWorkspaceEdits(get(), [{ id: worktreeId }])
   applyRemoveWorktreeSuccessState(
@@ -121,7 +137,6 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     requiredExecutionHostId ?? hostId,
     args.confirmedDiscards
   )
-  retireRemovedWorktreeTerminalNotices(beforeRemoval.terminalNotices)
   // Purge destroyed-target projects after row removal so selection clears with the row, not earlier.
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
   if (!current()) {

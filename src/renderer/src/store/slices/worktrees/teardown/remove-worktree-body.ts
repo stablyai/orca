@@ -191,26 +191,25 @@ export function createCompleteWorktreeRemoval(
     const pairedVmCleanup = original?.vmCleanup
     const canPruneScan = original?.canPruneScan
     const branchTarget = original?.branchTarget() ?? target
+    let keptTwin = false
+    const preserveTwin = (): boolean => {
+      keptTwin ||= prepareHostScopedRemovalCompletion(
+        set,
+        get,
+        worktreeId,
+        requiredExecutionHostId,
+        sameIdSurvivingHostId,
+        ignoreScan
+      )
+      return keptTwin
+    }
     // A new pairing can own the same IDs by now. Finish the old deletion without touching its successor.
     if (requiredExecutionHostId) {
       const detached = !samePairing()
       if (detached && get().deleteStateByWorktreeId[deleteStateKey] === deleteMark) {
         get().clearWorktreeDeleteState(worktreeId, hostId)
       }
-      const survivor =
-        resolveSameIdSurvivingHostId(get(), worktreeId, requiredExecutionHostId, ignoreScan) ??
-        sameIdSurvivingHostId
-      if (
-        detached ||
-        (survivor &&
-          prepareHostScopedRemovalCompletion(
-            set,
-            worktreeId,
-            requiredExecutionHostId,
-            survivor,
-            ignoreScan
-          ))
-      ) {
+      if (detached || preserveTwin()) {
         const scopedResult = await completeSameIdHostScopedRemoval({
           set,
           get,
@@ -258,6 +257,7 @@ export function createCompleteWorktreeRemoval(
       hostId,
       requiredExecutionHostId,
       beforeRemoval,
+      preserveTwin,
       paired: pairedVmCleanup,
       catalogVersion: removalResult?.catalogVersion,
       confirmedDiscards: options?.confirmedDiscards
@@ -295,7 +295,7 @@ export function createCompleteWorktreeRemoval(
       branchCleanupOptions,
       suppressToast: options?.suppressPreservedBranchToast === true
     })
-    if (samePairing()) {
+    if (!keptTwin && samePairing()) {
       pruneHostedReviewLinkMutationGenerations([worktreeId])
     }
     archiveHook.warn(removalResult)

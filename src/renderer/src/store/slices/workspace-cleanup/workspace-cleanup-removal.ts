@@ -57,6 +57,7 @@ export type WorkspaceCleanupKeptReplacementFolder = {
 export type WorkspaceCleanupRemoveResult = {
   removedIds: string[]
   removedIdentities: string[]
+  removalGuards?: Map<string, (() => boolean) | undefined>
   failures: WorkspaceCleanupFailure[]
   keptReplacementFolders?: WorkspaceCleanupKeptReplacementFolder[]
   preservedBranches?: PreservedBranchCleanup[]
@@ -79,6 +80,7 @@ export async function removeWorkspaceCleanupCandidates(
 ): Promise<WorkspaceCleanupRemoveResult> {
   const removedIds: string[] = []
   const removed = new Map<string, (() => boolean) | undefined>()
+  let hasRemovalGuards = false
   const failures: WorkspaceCleanupFailure[] = []
   const keptReplacementFolders: WorkspaceCleanupKeptReplacementFolder[] = []
   const preservedBranches: PreservedBranchCleanup[] = []
@@ -173,6 +175,7 @@ export async function removeWorkspaceCleanupCandidates(
     if (result.ok && !result.replacementCheckoutAtPath) {
       removedIds.push(candidate.worktreeId)
       removed.set(getWorkspaceCleanupCandidateIdentity(candidate), result.canPruneScan)
+      hasRemovalGuards ||= result.canPruneScan !== undefined
       if (result.preservedBranch) {
         preservedBranches.push({
           worktreeId: candidate.worktreeId,
@@ -282,6 +285,7 @@ export async function removeWorkspaceCleanupCandidates(
   return {
     removedIds,
     removedIdentities: [...removed.keys()],
+    ...(hasRemovalGuards && { removalGuards: removed }),
     failures,
     ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {}),
     ...(preservedBranches.length > 0 ? { preservedBranches } : {})
