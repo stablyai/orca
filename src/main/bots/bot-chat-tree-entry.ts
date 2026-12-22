@@ -161,6 +161,9 @@ export function refreshBotChatTreeSessions(
     if ((chat?.chatId ?? null) !== before) {
       return false
     }
+    if (chat && chat.worker !== entry.build.chats.get(chat.chatId)?.worker) {
+      return false
+    }
     if (chat) {
       entry.build.chats.set(chat.chatId, chat)
     }

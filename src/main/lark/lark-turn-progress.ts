@@ -16,6 +16,7 @@ export type LarkTurnActivityState = {
   lastPatchedKey?: string
   pendingPatch?: { messageId: string; key: string; count: number }
   trailingPatchTimer?: ReturnType<typeof setTimeout>
+  failedPatchRetries?: number
 }
 
 const MAX_TRACKED_PLAN_STEPS = 20

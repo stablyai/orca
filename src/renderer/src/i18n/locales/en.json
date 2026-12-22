@@ -1290,7 +1290,8 @@
         "gitBlameToggleDescription": "See who last changed the current line and when. Click to open the commit.",
         "antigravityToggleDescription": "Subscription usage for the active workspace.",
         "deepseekToggleDescription": "Prepaid API balance.",
-        "copilotToggleDescription": "AI credits remaining on your Copilot CLI account."
+        "copilotToggleDescription": "AI credits remaining on your Copilot CLI account.",
+        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI."
       },
       "menuBarIcon": {
         "description": "Access Orca and check activity from the macOS menu bar.",
@@ -1547,6 +1548,7 @@
         "neverHeading_one": "Never saved for {{count}} site",
         "neverHeading_other": "Never saved for {{count}} sites",
         "removeNever": "Remove",
+        "importBlockedByTeam": "Password import is turned off by your team.",
         "importFailed": "Could not import passwords",
         "importDuplicates": "{{count}} already saved",
         "importConflicts": "{{count}} kept because a different password is saved",
@@ -2635,6 +2637,14 @@
         "hooksStillPresent": "Orca hooks are still in this file.",
         "otherBuildUsesHooks": "{{otherBuild}} still uses these hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} still uses them.",
+        "daemonsUnverified": "Could not verify which terminal daemons are running.",
+        "daemonStopUnconfirmed": "Could not confirm that the terminal background process stopped.",
+        "daemonReplaced": "A different terminal daemon started. Review the uninstall plan again.",
+        "retiredMacServiceStopUnconfirmed": "Could not confirm that the retired macOS terminal service stopped.",
+        "daemonStillRunning": "The terminal background process is still running.",
+        "macServicePidUnverified": "Could not verify the macOS terminal service PID",
+        "macServicesTooMany": "Too many macOS terminal services to recover safely",
+        "macServiceReleaseFailed": "Could not release the macOS terminal service.",
         "stillInstalledUnits": "Still installed: {{units}}",
         "stillUsedByAgents": "Still used by {{names}}.",
         "unverifiedDaemon": "Orca could not verify the process ID. Stop the terminal background process manually."
@@ -3076,6 +3086,9 @@
         "remoteHostUnsupported": "Update Orca on this host or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> to configure the Gitea server URL.",
         "loadFailed": "Could not load the saved Gitea server URL for this host.",
         "retryLoad": "Retry"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "For self-hosted Azure DevOps Server, also set ORCA_AZURE_DEVOPS_API_BASE_URL."
       }
     },
     "deleteAccount": {
@@ -7571,7 +7584,8 @@
             "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} reset",
             "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} resets",
             "claudeLimitResetsAvailable_one": "{{count}} reset available",
-            "claudeLimitResetsAvailable_other": "{{count}} resets available"
+            "claudeLimitResetsAvailable_other": "{{count}} resets available",
+            "mistralVibeUsageMenu": "Mistral Vibe Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -7805,7 +7819,13 @@
             },
             "rateLimitResetsAvailable_one": "{{count}} reset available",
             "rateLimitResetsAvailable_other": "{{count}} resets available",
-            "remoteOwnerManagedByDesktop": "Accounts for {{server}} are managed by its host desktop."
+            "remoteOwnerManagedByDesktop": "Accounts for {{server}} are managed by its host desktop.",
+            "mistralVibe": {
+              "refresh": {
+                "label": "Run Vibe to refresh",
+                "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH Host"
@@ -11036,8 +11056,8 @@
           "dd6f0a1d45": "Pet",
           "0e89a574ae": "Floating animated pet in the bottom-right corner.",
           "nativeChat": {
-            "resumeTitle": "Resume running chats on restart",
-            "resumeCopy": "Resume chats that were working when Orca quit or updated.",
+            "resumeTitle": "Resume running agents on restart",
+            "resumeCopy": "Continue interrupted chats when Orca restarts. After this computer reboots, also reopen supported terminal agents and ask those that were working to continue.",
             "resumeToggleLabel": "Toggle automatic resume after a restart",
             "shellEnvNamesLabel": "Variables to pass from your shell",
             "shellEnvNamePlaceholder": "Variable name",
@@ -12970,7 +12990,11 @@
                 "github": "github",
                 "aic": "ai credits"
               }
-            }
+            },
+            "mistralVibeUsage": "Mistral Vibe usage",
+            "mistralVibeUsageDescription": "Show the Mistral Vibe monthly budget in the status bar.",
+            "mistral": "mistral",
+            "vibe": "vibe"
           }
         },
         "auto": {
@@ -14575,7 +14599,7 @@
                   "52f75876be": "Pull requests and commit statuses for detected repositories",
                   "0b5242f8a2": "{{value0}} · Pull requests and commit statuses",
                   "40f678df73": "Azure DevOps credentials are configured but could not authenticate. Check the token, API base URL, and repository permissions, then restart Orca if environment variables changed.",
-                  "7bd345e3f6": "only when Orca cannot derive the API base URL from the git remote.",
+                  "7bd345e3f6": "for self-hosted Azure DevOps Server or when Orca cannot derive the API base URL from the git remote.",
                   "186a6689df": "ORCA_AZURE_DEVOPS_API_BASE_URL",
                   "b8a10b07c1": ". Set",
                   "fbfd237f5e": "ORCA_AZURE_DEVOPS_ACCESS_TOKEN",
@@ -24218,7 +24242,22 @@
         "percentLabel": "Context {{percent}}% used",
         "title": "Context",
         "estimated": "Estimated from the last response.",
-        "deferredNote": "Loaded on demand. Not counted in the used total."
+        "deferredNote": "Loaded on demand. Not counted in the used total.",
+        "categories": {
+          "systemPrompt": "System prompt",
+          "systemTools": "System tools",
+          "deferredSystemTools": "System tools (deferred)",
+          "mcpTools": "MCP tools",
+          "deferredMcpTools": "MCP tools (deferred)",
+          "mcpInstructions": "MCP instructions",
+          "customAgents": "Custom agents",
+          "memoryFiles": "Memory files",
+          "skills": "Skills",
+          "messages": "Messages",
+          "autocompactBuffer": "Autocompact buffer",
+          "compactBuffer": "Compact buffer",
+          "freeSpace": "Free space"
+        }
       },
       "contextMenu": {
         "copyOrcaSessionId": "Copy Orca Session ID",
@@ -25462,6 +25501,7 @@
         "draftOnly": "Notes go to your draft. Nothing is sent.",
         "savedToDraft": "Video notes saved to draft",
         "closeAdds": "Added to your message when you close",
+        "copyToRecover": "Copy notes, paste them somewhere safe, then Discard to close.",
         "closeAndAdd": "Close and add notes to message",
         "captureFailed": "Couldn’t capture this frame. Pin again to retry.",
         "openInEditor": "Open in editor",
@@ -25508,6 +25548,9 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "groupMember": {
+        "sendInRoom": "Send messages in the group chat."
       }
     },
     "tab": {
@@ -25547,6 +25590,9 @@
           "hostUnreachable": "Orca couldn't confirm this chat's host can save names. Try again once it's connected.",
           "windowOnly": "Renamed in this window only",
           "windowOnlyUnavailable": "Saving chat names isn't available on this host or the Orca versions are incompatible, so other windows and devices keep the old name."
+        },
+        "chatTab": {
+          "newChat": "New Chat"
         }
       }
     },
@@ -25606,7 +25652,8 @@
           "botWorkActiveBlocker": "Bot work active",
           "botWorkspaceSharedBlocker": "Needed by a bot",
           "botStorageUnverifiedBlocker": "Bot state unverified",
-          "openPrBlocker": "Open pull request"
+          "openPrBlocker": "Open pull request",
+          "wslStoppedBlocker": "WSL distro unavailable"
         },
         "confirm": {
           "title_one": "Delete {{count}} workspace?",
@@ -25640,7 +25687,8 @@
           "mainCheckout": "Can't delete the project's main checkout.",
           "uncommittedFiles_one": "{{count}} uncommitted file",
           "uncommittedFiles_other": "{{count}} uncommitted files",
-          "couldntCheck": "Couldn't check for changes"
+          "couldntCheck": "Couldn't check for changes",
+          "wslStopped": "Can't check its Git state while its WSL distro is unavailable."
         },
         "group": {
           "nothingLocal": "Nothing local"
@@ -26968,7 +27016,8 @@
         "ghostHostLine": "{{host}} is no longer a saved host. Its files stay on it.",
         "disconnectedHostLine": "{{host}} isn’t connected. Its files stay on the host.",
         "filesStayLine": "Its files stay on {{host}}.",
-        "removing": "Removing…"
+        "removing": "Removing…",
+        "wslOfflineLine": "{{name}} has files in {{distro}}, which Orca no longer opens from Windows. Orca stops its terminals and forgets it, leaving every file where it is."
       }
     },
     "notes": {
@@ -27334,6 +27383,9 @@
     },
     "pull": {
       "pending": "Pulling…"
+    },
+    "summaryOnly": {
+      "viewOnProvider": "Detailed checks and comments are available on {{provider}}."
     }
   },
   "newWorkspace": {
@@ -27347,7 +27399,8 @@
       "selected_other": "{{count}} of {{total}}",
       "selected_one": "{{count}} of {{total}}",
       "selected": "{{count}} of {{total}}"
-    }
+    },
+    "memberOnOtherFilesystem": "“{{member}}” is on {{memberPlace}}, but this workspace’s folder is on {{rootPlace}}, where its checkout would not work. Choose a workspace folder on {{memberPlace}} in this project’s settings, or leave “{{member}}” out, then try again."
   },
   "sourceControl": {
     "sectionAgentStarted": "Started in {{value0}}",
@@ -27422,7 +27475,9 @@
         "stackRegistrationFailed": "The pull request was created, but GitHub could not add it to the stack. Retry to finish stack registration."
       },
       "baseHeadTitleRequired": "base branch, head branch, and title are required.",
-      "baseAndTitleRequired": "base branch and title are required."
+      "baseAndTitleRequired": "base branch and title are required.",
+      "authRequiredAzureDevOps": "Azure DevOps is not authenticated. Next step: set ORCA_AZURE_DEVOPS_TOKEN in this environment (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers).",
+      "signInHintAzureDevOps": "Set ORCA_AZURE_DEVOPS_TOKEN (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers)"
     },
     "variables": {
       "basePrompt": "Orca’s built-in prompt for this action, including the context Orca knows how to gather safely.",
@@ -27658,54 +27713,16 @@
     },
     "multiRepo": {
       "heading": "Workspace repositories ({{count}})",
-      "updateHost": "Update Orca on {{host}} (and on the computer it's reached through) to see all of this Task Folder's repositories here",
-      "statusReadFailed": "Couldn't read this Task Folder's repositories. Commit and push are off until a refresh succeeds.",
-      "otherReposUnreadable": "This Task Folder's other repositories couldn't be read: {{reason}}",
       "clean": "Working tree clean",
-      "emptyDiff": "No textual diff available",
-      "includeRepo": "Include {{name}} in batch",
-      "excluded": "Excluded",
-      "pushPr": "Push & PR",
-      "loadingDiff": "Loading diff...",
-      "allRepos": "All repos",
       "refresh": "Refresh repositories",
-      "prSummaryTooltip": "Pull requests across repositories",
-      "prCountSummary": "{{open}}/{{total}} PRs",
-      "prPopoverTitle": "Pull requests",
-      "refreshPrs": "Refresh pull requests",
-      "noPr": "No PR",
-      "prRefreshFailed": "Could not refresh pull request status.",
-      "batchCommitted": "Committed {{summary}}",
-      "batchPushed": "Pushed {{repos}}",
-      "commit": "Commit",
-      "batchCommit": "Commit ({{count}})",
-      "commitPlaceholder": "Commit message",
-      "batchPushPr": "Push & PR ({{count}})",
-      "includedSummary": "{{included}} of {{total}} repos included",
-      "includeAll": "Include all",
       "unavailable": "Unavailable",
       "projectOverview": "Original checkouts",
       "projectHint": "Read-only view. Create a workspace to work on separate branches.",
       "createWorkspace": "Create workspace",
       "missingMember": "{{name}} is unavailable",
       "loadingOverview": "Checking repositories…",
-      "detachedHead": "Detached HEAD",
-      "includeFile": "Include {{path}} in commit",
-      "changedDraft": "The files or branches changed. Review the selection before committing.",
-      "reviewed": "Confirm selection",
-      "selectedCount_one": "1 file selected",
-      "selectedCount_other": "{{count}} files selected",
-      "upgradeActions": "Update Orca on the host to commit and push safely.",
-      "unavailableWarning": "Refresh or exclude unavailable repositories to continue.",
-      "detached": "Check out a branch before committing or pushing.",
-      "hasConflicts": "Resolve merge conflicts before committing or pushing.",
-      "mixedBranches": "Branches differ. Select one repository or align the branches to continue.",
-      "missingCheckout": "Restore the original checkout at {{path}}, then refresh.",
-      "stagedCount_other": "{{count}} staged only",
-      "stagedCount_one": "{{count}} staged only",
-      "stagedCount": "{{count}} staged only",
-      "unavailableDiff": "File or checkout unavailable. Restore it or refresh the repository list.",
-      "retryDiff": "Retry diff"
+      "selectRepo": "Select repository",
+      "repoNotLoaded": "This repository’s checkout isn’t loaded in Orca yet."
     },
     "projectSecrets": {
       "checkFailedTitle": "Could not check required secrets on this host",
@@ -28591,6 +28608,27 @@
       "unsupportedSignIn": "Usage shows only for Google sign-ins",
       "oldAgy": "Update agy to read this account's usage",
       "notReadInactive": "Updates when this account is active"
+    },
+    "mistralVibe": {
+      "title": "Mistral Vibe",
+      "description": "Shows your monthly Vibe Code budget using the same sign-in as the vibe CLI.",
+      "docs": "Vibe CLI docs",
+      "loading": "Loading…",
+      "signedIn": "Signed in",
+      "disabled": "Usage tracking is off. Enable Mistral Vibe and its status bar item to see usage.",
+      "notSignedIn": "Not signed in to Mistral Vibe",
+      "signInHint": "Run vibe and sign in or set MISTRAL_API_KEY on the host, then refresh usage.",
+      "refresh": "Refresh usage",
+      "monthlyTitle": "Monthly budget used",
+      "resets": "Resets {{when}}",
+      "searchTitle": "Mistral Vibe Usage",
+      "searchDescription": "Monthly Vibe Code budget from the vibe CLI sign-in or MISTRAL_API_KEY.",
+      "source": {
+        "env": "API key from MISTRAL_API_KEY",
+        "dotenv": "API key from the Vibe .env file",
+        "keyring": "API key saved by Vibe in the system keyring",
+        "oidc": "Vibe browser sign-in"
+      }
     }
   },
   "fileSearch": {
@@ -29548,6 +29586,10 @@
       "remove": "Remove from Orca…",
       "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
       "driveRefusal": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
+      "driveProjectRefusal": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.",
+      "hostRefusal": "Orca on the host computer can't open this workspace while {{distro}} is offline there. Remove it from Orca on that computer.",
+      "workspaceTitle": "Offline: inside {{distro}}",
+      "workspaceWhy": "Orca no longer opens folders inside WSL from Windows. Remove it from Orca (its files stay in WSL), or open it from a WSL terminal.",
       "folderRestartWhy": "WSL hosts are off. Restart Orca to open these folder workspaces from Windows again, or remove them from Orca. Your files stay where they are.",
       "restartWhy": "WSL hosts are off. Restart Orca to open this project from Windows again, or remove it from Orca. Your files stay where they are.",
       "folderWsl1": "{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, then move these folder workspaces to its host, or remove them from Orca.",
@@ -31210,7 +31252,7 @@
         "copyLink": "Copy link",
         "linkUntil": "(works once, until {{time}}).",
         "linkOnce": "(works once).",
-        "tryIt": "Try it in any channel or DM",
+        "tryIt": "Mention @{{name}} in any channel or DM",
         "preview": {
           "label": "Mention @{{name}} in Slack to ask it.",
           "now": "now",
@@ -31515,14 +31557,6 @@
       "mentionLabelChat": "Mentioned bot: {{name}}, chat"
     },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
-    "agentSwitch": {
-      "title": "Switch {{name}} to {{agent}}?",
-      "description": "{{name}}'s Home Chat starts fresh on {{agent}}. The current conversation stays in history.",
-      "kept": "Kept: soul, memory, automations, connectors",
-      "notKept": "Not kept: the current conversation",
-      "threads": "Slack threads with an existing Orca chat keep that chat's agent",
-      "action": "Switch to {{agent}}"
-    },
     "avatar": {
       "intake": {
         "tooBig": "That image is over 10 MB.",
@@ -31542,6 +31576,10 @@
         "failedFor": "Couldn't generate a picture for {{name}}.",
         "cancel": "Cancel",
         "cancelRunning": "Cancel generating",
+        "tryAgain": "Try again",
+        "discard": "Discard",
+        "unsaved": "New picture, not saved yet: {{description}}",
+        "readyFor": "New picture ready for {{name}}",
         "signedOut": "{{agent}} isn't signed in. Sign in to it, then try again.",
         "signIn": "Sign in",
         "signInAgent": "Sign in to {{agent}}",
@@ -33230,6 +33268,7 @@
       "sortName": "Name",
       "sortManualDescription": "Drag bots to arrange them. New bots go on top.",
       "sortSmartDescription": "Bots that need you, then most recent activity.",
+      "manualSortSwitchDescription": "Manual keeps bots where you drop them.",
       "hidePaused": "Hide paused bots",
       "hidePoppedOut": "Hide popped-out bots",
       "hideShared": "Hide shared agents",
@@ -34144,7 +34183,6 @@
         "links": "Links",
         "showLess": "Show less",
         "showMore": "Show more",
-        "subWhere": "Item {{number}} · {{chat}}",
         "showEarlier": "Show earlier",
         "next": "Next item",
         "previous": "Previous item",
@@ -34220,7 +34258,12 @@
         "pick": "Assignee: {{name}}",
         "paused": "Paused"
       },
-      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again.",
+      "search": {
+        "label": "Search items",
+        "placeholder": "Search items…",
+        "noMatches": "No items match “{{query}}”."
+      }
     },
     "search": {
       "open": "Search bots",
@@ -34969,7 +35012,7 @@
     "homeAgentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
       "action": "Switch to {{agent}}",
-      "body": "This chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change."
+      "body": "Home Chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change."
     },
     "chatAgentSwitch": {
       "thisChatOnly": "This chat only",
@@ -35996,6 +36039,10 @@
   },
   "projectSetup": {
     "absolutePath": "Project path must be an absolute path",
+    "folderDoesNotExist": "Folder does not exist: {{path}}. Choose an existing folder.",
+    "pathNotFolder": "Path is not a folder: {{path}}. Choose a folder instead.",
+    "sourceIdentityUnconfirmed": "Could not confirm the project identity on the source host.",
+    "folderInaccessible": "Cannot access folder: {{path}}. Check its permissions and try again.",
     "folderAlreadyLinked": "This folder is already linked to another project.",
     "folderRequired": "A folder project must link to a folder on the selected host.",
     "ambiguousSourceFolder": "Cannot identify a unique source folder. Select the project again.",

@@ -20,7 +20,8 @@ export function parseWslUncPath(path: string): WslUncPathInfo | null {
     return null
   }
   const normalized = path.includes('\\') ? path.replace(/\\/g, '/') : path
-  const match = normalized.match(/^\/\/(wsl\.localhost|wsl\$)\/([^/]+)(\/.*)?$/i)
+  // Also the namespaced spellings (`\\?\UNC\wsl.localhost\...`, `\\.\UNC\...`) Windows APIs and typed paths carry.
+  const match = normalized.match(/^\/\/(?:[?.]\/UNC\/)?(wsl\.localhost|wsl\$)\/([^/]+)(\/.*)?$/i)
   if (!match) {
     return null
   }

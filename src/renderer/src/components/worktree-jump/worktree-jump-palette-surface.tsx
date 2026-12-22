@@ -265,6 +265,7 @@ export function WorktreeJumpPaletteSurface({
           <WorktreeJumpPaletteTaskSearchStatus
             loading={controller.taskSearchLoading || awaitingTaskResults}
             failures={controller.taskSearchFailures}
+            wslRefusals={controller.taskSearchWslRefusals}
             onRetry={() => {
               controller.retryTaskSearch()
               controller.focusPaletteInput()

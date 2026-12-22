@@ -11,12 +11,19 @@ export function readGitPathOutput(output: string): string {
   return output.endsWith('\n') ? output.slice(0, -1) : output
 }
 
-export function* readGitWorktreeRootCommands(path: string): GitRepoCommands<string | null> {
+/** `outsideWorkTree`: from a separated gitdir's parent, Git still reports the core.worktree checkout. */
+export function* readGitWorktreeRootCommands(
+  path: string,
+  { outsideWorkTree = false }: { outsideWorkTree?: boolean } = {}
+): GitRepoCommands<string | null> {
   const output = yield* gitRepoOutput(['rev-parse', '--is-inside-work-tree', '--show-toplevel'], {
     cwd: path
   })
   const firstNewline = output.indexOf('\n')
-  if (firstNewline === -1 || output.slice(0, firstNewline).trim() !== 'true') {
+  if (
+    firstNewline === -1 ||
+    (!outsideWorkTree && output.slice(0, firstNewline).trim() !== 'true')
+  ) {
     return null
   }
   return readGitPathOutput(output.slice(firstNewline + 1)) || null
