@@ -1,5 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import { toSafeDisplayBlock } from '../../../../../../../shared/text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '../../../../../../../shared/text/surrogate-safe-text-slice'
 
 export function workerDockStateLabel(t: Translate, state: WorkerDockEntry['state']): string {
@@ -184,12 +185,30 @@ export function workerDockEmptyCopy(
       }
 }
 
+// Match AGENT_CHILD_WORK_LABEL_MAX_LENGTH without pulling host-only modules into the renderer.
+const MODEL_LABEL_MAX = 512
+
+export function workerDockSubagentModel(kind: string | undefined, model?: string | null): string {
+  if (!workerDockIsSubagentKind(kind) || typeof model !== 'string') {
+    return ''
+  }
+  return toSafeDisplayBlock(sliceAtCodeUnitLimit(model, MODEL_LABEL_MAX)).replace(/[\n\t]/g, ' ')
+}
+
 // A command line read aloud stops here; the details dialog keeps all of it.
 const SPOKEN_COMMAND_MAX = 60
 
 /** A row's title as assistive technology hears it, wherever it is spoken (the row, its Stop, the
  *  chip's "latest"): a command line is cut near 60 characters. */
-export function workerDockSpokenTitle(kind: string | undefined, title: string): string {
+export function workerDockSpokenTitle(
+  kind: string | undefined,
+  title: string,
+  model?: string | null
+): string {
+  const reported = workerDockSubagentModel(kind, model)
+  if (reported && reported !== title) {
+    return title ? `${title} · ${reported}` : reported
+  }
   return kind === 'command' && title.length > SPOKEN_COMMAND_MAX
     ? `${sliceAtCodeUnitLimit(title, SPOKEN_COMMAND_MAX - 1).trimEnd()}…`
     : title

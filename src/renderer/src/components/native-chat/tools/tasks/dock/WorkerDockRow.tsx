@@ -3,9 +3,10 @@ import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared
 import {
   workerDockKindLabel,
   workerDockSpokenTitle,
-  workerDockStateLabel
+  workerDockStateLabel,
+  workerDockSubagentModel
 } from './worker-dock-labels'
-import { memo, useId, useState } from 'react'
+import { memo, useId, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockRowDetail } from './WorkerDockRowDetail'
@@ -20,7 +21,9 @@ import {
   type NativeChatEventBadge
 } from '../../../messages/events/NativeChatEventRow'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
+import { MiddleEllipsisLabel } from '@/components/new-workspace/run-target/MiddleEllipsisLabel'
+import { ActivityRowButton, type ActivityRowButtonProps } from '@/components/bots/ActivityRowButton'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { formatAgentTypeLabel } from '../../../../../../../shared/agent-status/presentation/agent-type-label'
@@ -41,6 +44,10 @@ export type WorkerDockRowView = WorkerDockEntry & {
 /** What a row and the pill call the worker: its question while it waits on you, else its title. */
 export function workerDockRowTitle(row: WorkerDockRowView): string {
   return (row.state === 'needs-you' && row.question) || row.title || row.name
+}
+
+export function workerDockRowSpokenTitle(row: WorkerDockRowView): string {
+  return workerDockSpokenTitle(row.kind, workerDockRowTitle(row), row.model)
 }
 
 function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBadge | null {
@@ -78,11 +85,113 @@ function Age({ at, visible }: { at: number | null; visible: boolean }) {
   )
 }
 
+// The dock owns touch activation. Radix cancels touchstart on its default hover trigger.
+function PreviewButton(props: ActivityRowButtonProps) {
+  return <ActivityRowButton {...props} onTouchStart={undefined} />
+}
+
+const PREVIEW_GAP = 12
+const VIEWPORT_INSET = 8
+
+function SubagentOpenButton({
+  row,
+  state,
+  ...props
+}: ActivityRowButtonProps & {
+  row?: WorkerDockRowView
+  state?: string
+}) {
+  const button = useRef<HTMLButtonElement>(null)
+  const [card, setCard] = useState<HTMLDivElement | null>(null)
+  const [open, setOpen] = useState(false)
+  const [side, setSide] = useState<'right' | 'top'>('right')
+  const [align, setAlign] = useState<'start' | 'end'>('start')
+  useLayoutEffect(() => {
+    const anchor = button.current
+    if (!anchor || !card) {
+      return
+    }
+    const place = () => {
+      const rect = anchor.getBoundingClientRect()
+      const room = Math.max(rect.left, window.innerWidth - rect.right)
+      // Radix flips right to left, but would slide a tall card away from the row's edge.
+      const beside = room >= card.offsetWidth + PREVIEW_GAP + VIEWPORT_INSET
+      setSide(beside ? 'right' : 'top')
+      setAlign(
+        beside && rect.top + card.offsetHeight > window.innerHeight - VIEWPORT_INSET
+          ? 'end'
+          : 'start'
+      )
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(card)
+    observer.observe(anchor)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [card])
+  const model = workerDockSubagentModel(row?.kind, row?.model)
+  if (open && !model) {
+    setOpen(false)
+  }
+  return (
+    <HoverCard
+      openDelay={400}
+      closeDelay={80}
+      open={open}
+      onOpenChange={(next) => setOpen(next && !!model)}
+    >
+      <HoverCardTrigger asChild>
+        <PreviewButton
+          {...props}
+          ref={button}
+          title={
+            model ? (
+              <span className="flex min-w-0 items-baseline gap-2">
+                <span className="min-w-0 flex-1 truncate">{props.title}</span>
+                <span className="flex w-1/2 max-w-36 shrink-0 text-right text-2xs font-normal text-muted-foreground">
+                  <MiddleEllipsisLabel text={model} />
+                </span>
+              </span>
+            ) : (
+              props.title
+            )
+          }
+          meta={model ? <span className="block min-w-6 text-right">{props.meta}</span> : props.meta}
+        />
+      </HoverCardTrigger>
+      {row && model ? (
+        <HoverCardContent
+          ref={setCard}
+          side={side}
+          align={align}
+          sideOffset={PREVIEW_GAP}
+          collisionPadding={VIEWPORT_INSET}
+          variant="row-details"
+          className="max-w-[calc(100vw-1rem)]"
+        >
+          <div className="flex items-baseline justify-between gap-3 border-b border-border pb-2">
+            <span className="min-w-0 font-medium">{workerDockRowTitle(row)}</span>
+            <span className="shrink-0 text-2xs text-muted-foreground">{state}</span>
+          </div>
+          <div className="whitespace-pre-wrap pt-2 text-muted-foreground">{model}</div>
+        </HoverCardContent>
+      ) : null}
+    </HoverCard>
+  )
+}
+
 /** One panel row: status mark, title and age, over a state other than plain running or its note
  *  when it has one; on hover or focus Stop or Clear cover the age. A row whose details have not
  *  arrived yet keeps the same button, so focus on it survives their arrival. */
 export const WorkerDockRow = memo(function WorkerDockRow({
   id,
+  kind,
   row,
   mixed,
   visible,
@@ -93,6 +202,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
 }: {
   /** The identity's id, for a row whose details are still loading. */
   id?: string
+  kind?: string
   row: WorkerDockRowView | undefined
   mixed: boolean
   visible: boolean
@@ -137,7 +247,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
-    row ? workerDockSpokenTitle(row.kind, title) : title,
+    row ? workerDockRowSpokenTitle(row) : title,
     row?.kind === 'worker' ? workerDockAgentLabel(row.agent, t) : '',
     state,
     progress,
@@ -148,6 +258,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   // Line 2 only when it says something the icon and title do not: a state other than plain running,
   // else its note (the label above also says when the note was written).
   const detail = row && row.state !== 'running' ? state : progressNote
+  const subagent = (kind ?? row?.kind) === 'agent'
+  const OpenButton = subagent ? SubagentOpenButton : ActivityRowButton
   return (
     <div
       data-worker-dock-row={rowId}
@@ -160,7 +272,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         className="group/worker relative isolate flex min-w-0 rounded-md hover:bg-accent has-focus-visible:bg-accent"
       >
         {/* The open button stretches over the row header, so a press anywhere there opens or toggles it. */}
-        <ActivityRowButton
+        <OpenButton
+          {...(subagent ? { row, state } : {})}
           data-worker-dock-open={rowId}
           aria-label={label}
           aria-disabled={row ? undefined : true}

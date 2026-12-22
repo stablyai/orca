@@ -1,7 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
-import { workerDockRowTitle, type WorkerDockRowView } from './WorkerDockRow'
+import { workerDockRowSpokenTitle, type WorkerDockRowView } from './WorkerDockRow'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockGroupedRows } from './WorkerDockGroupedRows'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -10,8 +10,7 @@ import { workerDockChip, workerDockSummary } from './worker-dock-summary'
 import {
   workerDockAgentGroupLabel,
   workerDockEmptyCopy,
-  workerDockRegionLabel,
-  workerDockSpokenTitle
+  workerDockRegionLabel
 } from './worker-dock-labels'
 import { workerDockGlyph } from './worker-dock-card-order'
 import {
@@ -291,7 +290,7 @@ export function WorkerDockRoster(props: {
             spokenLabel={chip.spoken}
             ariaLabel={ownShown ? undefined : chip.spoken}
             commandsOnly={named.commands > 0 && named.workers === 0 && named.subagents === 0}
-            latest={topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count}
+            latest={topRow ? workerDockRowSpokenTitle(topRow) : count}
             total={named.total}
             expanded={props.expanded}
             listId={id}

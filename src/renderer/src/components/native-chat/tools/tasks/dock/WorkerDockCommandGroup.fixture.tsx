@@ -1,6 +1,7 @@
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
 import type { WorkerDockRowView } from './WorkerDockRow'
+import type { AgentChildWorkView } from '../../../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionBackgroundTask } from '../../../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { workerDockFixturePane } from './worker-dock-pane-fixture'
 
@@ -87,10 +88,12 @@ function dock(
   {
     workers = [],
     tasks = [],
+    childViews,
     offersStopAll = false
   }: {
     workers?: readonly WorkerDockRowView[]
     tasks?: AgentSessionBackgroundTask[]
+    childViews?: AgentChildWorkView[]
     offersStopAll?: boolean
   }
 ) {
@@ -99,6 +102,7 @@ function dock(
     <NativeChatBackgroundTasksStatus
       sessionId={SOURCE}
       tasks={tasks}
+      childViews={childViews}
       settledTasks={[]}
       supportsTaskStop={!offersStopAll}
       offersStopAll={offersStopAll}
@@ -121,6 +125,37 @@ const noop = () => {}
 function chat(expanded: boolean, input: Parameters<typeof dock>[1]) {
   return workerDockFixturePane(dock(expanded, input))
 }
+
+const child: AgentChildWorkView = {
+  id: 'child-1',
+  providerId: 'task-1',
+  kind: 'agent',
+  description: 'Review the sample layout',
+  state: 'working',
+  membership: 'live',
+  firstObservedAt: minutes(2),
+  observedAt: Date.now(),
+  stoppable: true,
+  invocation: { invocationId: 'spawn-1', generation: 1 }
+}
+
+export const subagentModels320 = defineFixture({
+  width: 320,
+  render: () =>
+    chat(true, {
+      workers: WORKERS.slice(0, 1),
+      childViews: [
+        { ...child, model: 'gpt-5.4-mini' },
+        {
+          ...child,
+          id: 'child-2',
+          providerId: 'task-2',
+          description: 'Check the sample tests',
+          invocation: { invocationId: 'spawn-2', generation: 1 }
+        }
+      ]
+    })
+})
 
 const SUBAGENT_2: AgentSessionBackgroundTask = {
   id: 'fixture-sub-2',

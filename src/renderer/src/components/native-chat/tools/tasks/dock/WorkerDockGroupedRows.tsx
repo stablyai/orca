@@ -97,6 +97,7 @@ export function WorkerDockGroupedRows({
         {/* One component either way, so focus on a loading row survives its details arriving. */}
         <WorkerDockRow
           id={identity.id}
+          kind={identity.kind}
           row={row}
           mixed={mixed}
           visible={visible}
