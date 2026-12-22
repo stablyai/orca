@@ -17,7 +17,7 @@ import { CodexJournalTurnBoundaries } from './codex-structured-journal-translati
 import { createCodexJournalTranslatorWriters } from './codex-structured-journal-translation-writers'
 import { publishCodexTurnLifecycle } from './codex-structured-journal-translation-turns'
 import { codexProviderRetryRowBody, isCodexProviderRetryFrame } from './codex-provider-retry-row'
-import { createCodexThreadItemRouter } from './codex-structured-journal-thread-item-routing'
+import { createCodexThreadItemWiring } from './codex-structured-journal-thread-item-routing'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import {
   observeCodexExecutionFrame,
@@ -76,11 +76,13 @@ function createCodexTranslation(
     ...(deps.dispatchTurnOpener ? { turnOpener: deps.dispatchTurnOpener } : {}),
     ...(deps.now ? { now: deps.now } : {})
   })
-  const routeThreadItem = createCodexThreadItemRouter({
+  const { replyBoundaries, routeThreadItem } = createCodexThreadItemWiring({
     deps,
     items,
     turnBoundaries,
-    genericFrames
+    genericFrames,
+    attributionFor,
+    activeTurn: (threadId) => activeTurns.current(threadId)
   })
 
   return {
@@ -173,6 +175,7 @@ function createCodexTranslation(
         items.openText.clear()
         prompts.pending.clear()
         turnBoundaries.clear()
+        replyBoundaries.clear()
         compactions.clear()
         goals.clear()
         return CODEX_JOURNAL_ADMITTED
@@ -237,6 +240,7 @@ function createCodexTranslation(
           genericFrames.forgetTurnFailure(event.threadId, turnId)
           items.openText.forgetTurn(event.threadId, turnId)
         }
+        replyBoundaries.forgetTurn(event.threadId, turnId)
         return admission
       }
       const compaction = compactions.handle(event)
@@ -297,6 +301,7 @@ function createCodexTranslation(
       prompts.dispose()
       genericFrames.dispose()
       turnBoundaries.clear()
+      replyBoundaries.clear()
       compactions.clear()
       goals.dispose()
     }
