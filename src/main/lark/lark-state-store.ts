@@ -24,13 +24,13 @@ const MAX_SEEN_MESSAGES = 50_000
 const MAX_PENDING_CARDS_PER_APP = 500
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
-type SeenMessage = { appId: string; messageId: string; seenAt: number }
+type LarkSeenMessage = { appId: string; messageId: string; seenAt: number }
 
 export class LarkStateStore {
   readonly progress = new LarkProgressRecovery(() => this.schedulePersist())
   private readonly threads = new Map<string, LarkThreadRecord>()
   private readonly seenPeople = new Map<string, LarkSeenPerson>()
-  private readonly seenMessages = new Map<string, SeenMessage>()
+  private readonly seenMessages = new Map<string, LarkSeenMessage>()
   private readonly pendingStatusCards = new Map<string, LarkPendingStatusCard>()
   private insertsSincePrune = 0
   private dirty = false
@@ -214,9 +214,8 @@ export class LarkStateStore {
     return null
   }
 
-  listThreadsForApp(appId: string): LarkThreadRecord[] {
-    return listForApp(this.threads.values(), appId, (entry) => entry.updatedAt)
-  }
+  listThreadsForApp = (appId: string): LarkThreadRecord[] =>
+    listForApp(this.threads.values(), appId, (entry) => entry.updatedAt)
 
   upsertPendingStatusCard(card: LarkPendingStatusCard): void {
     const key = pairKey(card.appId, card.messageId)
@@ -225,9 +224,8 @@ export class LarkStateStore {
     this.schedulePersist()
   }
 
-  hasPendingStatusCard(appId: string, messageId: string): boolean {
-    return this.pendingStatusCards.has(pairKey(appId, messageId))
-  }
+  hasPendingStatusCard = (appId: string, messageId: string): boolean =>
+    this.pendingStatusCards.has(pairKey(appId, messageId))
 
   getPendingStatusCard(appId: string, messageId: string): LarkPendingStatusCard | undefined {
     const entry = this.pendingStatusCards.get(pairKey(appId, messageId))
