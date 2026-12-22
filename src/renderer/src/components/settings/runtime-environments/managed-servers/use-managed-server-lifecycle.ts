@@ -143,40 +143,38 @@ export function useManagedServerLifecycle({
   const loadStatus = useCallback(async () => {
     // Coalesce overlapping foreground loads: one owner holds busy until every required full read settles,
     // so a superseding load's cleanup cannot enable the menu while a repeated read is still pending.
+    // Claim before joining so a joined caller holds busy until the owner settles; never replace an active action's busy.
+    setBusy((current) => current ?? 'status')
     if (foregroundLoad.current) {
       return foregroundLoad.current
     }
     const load = (async () => {
-      // Never replace an active action's busy; only claim it when the row is idle.
-      setBusy((current) => current ?? 'status')
-      try {
-        let published = await readStatus()
-        // A superseding read discarded this result; wait for the newest read, then repeat the full read so a
-        // passive reconnect cannot leave the foreground census stale.
-        while (!published && mountedRef.current) {
-          let latest = latestStatusRead.current
+      let published = await readStatus()
+      // A superseding read discarded this result; wait for the newest read, then repeat the full read so a
+      // passive reconnect cannot leave the foreground census stale.
+      while (!published && mountedRef.current) {
+        let latest = latestStatusRead.current
+        await latest
+        while (mountedRef.current && latestStatusRead.current !== latest) {
+          latest = latestStatusRead.current
           await latest
-          while (mountedRef.current && latestStatusRead.current !== latest) {
-            latest = latestStatusRead.current
-            await latest
-          }
-          if (!mountedRef.current) {
-            break
-          }
-          published = await readStatus()
         }
-      } finally {
-        if (mountedRef.current) {
-          setBusy((current) => (current === 'status' ? null : current))
+        if (!mountedRef.current) {
+          break
         }
+        published = await readStatus()
       }
     })()
     foregroundLoad.current = load
     try {
       await load
     } finally {
+      // Clear the owner before busy so a later caller starts its own load instead of joining a settled one.
       if (foregroundLoad.current === load) {
         foregroundLoad.current = null
+      }
+      if (mountedRef.current) {
+        setBusy((current) => (current === 'status' ? null : current))
       }
     }
   }, [readStatus, mountedRef])
