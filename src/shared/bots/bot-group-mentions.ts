@@ -3,6 +3,7 @@ import { replaceImageReferences } from '../native-chat/attachments/native-chat-i
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botGroupCompactCommand } from './bot-group-compact-command'
+import { addressBotReply } from './bot-group-reply-address'
 import { BotFailureError } from './bot-failure-copy'
 
 type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
@@ -223,16 +224,14 @@ export function botGroupReplyDraft(
   group: Room,
   bots: readonly Named[]
 ): string {
-  const bot = group.members.some((member) => member.botId === botId)
-    ? bots.find((candidate) => candidate.id === botId)
-    : undefined
-  return bot ? `@${bot.name} ${draft}` : draft
+  const room = roomNamed(group, bots)
+  const name = room.find((member) => member.id === botId)?.name
+  return name ? addressBotReply(name, draft, room) : draft
 }
 
 /** A quoted reply to `botId`'s message: an explicit mention wins, an unaddressed draft gets the
  *  member's name as `botGroupReplyDraft` would put it, and a member that left the room leaves the
- *  draft to the room's default. `null` when that name would reach someone else ("@Sage" before
- *  "Bot, …" names "Sage Bot"). */
+ *  draft to the room's default. `null` when that name is ambiguous. */
 export function botGroupQuotedReplyDraft(
   botId: string,
   draft: string,
