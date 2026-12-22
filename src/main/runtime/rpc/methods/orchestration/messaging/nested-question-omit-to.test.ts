@@ -24,9 +24,17 @@ import {
   type SessionCallerHarness,
   WORKSPACE_X
 } from '../../../orchestration/callers/session.test-fixture'
+import type * as BotChatAddress from './bot-chat-address'
 import { ORCHESTRATION_SEND_METHODS } from './send-methods'
 
 const hostRef = vi.hoisted((): { current: object | null } => ({ current: null }))
+const routeGate = vi.hoisted(
+  (): {
+    started: boolean
+    wait: Promise<void> | null
+    release: (() => void) | null
+  } => ({ started: false, wait: null, release: null })
+)
 vi.mock(
   '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
   () => ({
@@ -34,6 +42,19 @@ vi.mock(
     onStructuredAgentSessionHostChanged: () => () => {}
   })
 )
+vi.mock('./bot-chat-address', async (importOriginal) => {
+  const actual = await importOriginal<typeof BotChatAddress>()
+  return {
+    ...actual,
+    routeBotMail: async (...args: Parameters<typeof BotChatAddress.routeBotMail>) => {
+      if (routeGate.wait && args[1]?.params?.type === 'question') {
+        routeGate.started = true
+        await routeGate.wait
+      }
+      return actual.routeBotMail(...args)
+    }
+  }
+})
 
 const SESSION_CHILD = testOrcaSessionId('2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f')
 
@@ -145,6 +166,9 @@ describe('orchestration.send omitting --to from a nested worker', () => {
   })
 
   afterEach(() => {
+    routeGate.wait = null
+    routeGate.release = null
+    routeGate.started = false
     h.close()
     vi.restoreAllMocks()
   })
@@ -303,5 +327,47 @@ describe('orchestration.send omitting --to from a nested worker', () => {
       type: 'question'
     })
     expect(notify).not.toHaveBeenCalledWith(`run:${runId}`, 'question')
+  })
+
+  it('does not strand or reject a nested omitted question when the parent settles during send', async () => {
+    const parent = setupRunningWorker(SESSION_Y, SESSION_X)
+    const child = setupRunningWorker(SESSION_CHILD, SESSION_Y, parent.dispatchId)
+    routeGate.started = false
+    routeGate.wait = new Promise<void>((resolve) => {
+      routeGate.release = resolve
+    })
+
+    const sendPromise = sendOmittingTo(
+      { handle: child.handle, sessionId: SESSION_CHILD },
+      'question',
+      'Need clarification'
+    )
+    for (let i = 0; i < 40 && !routeGate.started; i++) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(routeGate.started).toBe(true)
+
+    resultOf(
+      await reportDone({
+        handle: parent.handle,
+        sessionId: SESSION_Y,
+        taskId: parent.taskId,
+        dispatchId: parent.dispatchId
+      })
+    )
+    expect(h.db.getDispatchContextById(parent.dispatchId)?.status).toBe('completed')
+    routeGate.release?.()
+    routeGate.wait = null
+
+    const sendResponse = await sendPromise
+    expect(
+      h.db.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((message) => message.subject)
+    ).not.toContain('Need clarification')
+
+    const receipt = resultOf(sendResponse)
+    expect(sentToHandle(receipt)).toBe(`run:${runId}`)
+    expect(h.db.getUnreadMessages(`run:${runId}`).map((message) => message.subject)).toContain(
+      'Need clarification'
+    )
   })
 })
