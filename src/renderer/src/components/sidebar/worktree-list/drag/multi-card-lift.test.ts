@@ -84,7 +84,7 @@ describe('dragging several workspace cards', () => {
         containerTop: 0,
         scrollTop: 0,
         groupIds,
-        liftedIds: new Set(['c1', 'c4']),
+        lifts: true,
         draggedIds: ['c1', 'c2', 'c4'],
         draggingWorktreeId: 'c2',
         rects: ['c2', 'c3', 'c5'].map((worktreeId, index) => ({

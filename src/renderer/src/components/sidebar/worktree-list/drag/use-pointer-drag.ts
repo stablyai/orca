@@ -22,6 +22,7 @@ import { useWorktreePointerDragAutoscroll } from './use-pointer-autoscroll'
 import { useWorktreePointerDragWindowEvents } from './use-pointer-window-events'
 import type { WorktreeLift } from './lifted-workspace-rows'
 import { flushWorktreePointerDragFrame } from './pointer-flush'
+import { isMultiCardDrag } from './status-target'
 import { EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS, type WorktreePointerDrag } from './row-state'
 import {
   draggedWorktreeCopiesOf,
@@ -101,7 +102,6 @@ export function useWorktreePointerDrag(args: {
 
   const scheduleWorktreePointerDragFrame = useCallback(
     (drag: WorktreePointerDrag) => {
-      drag.heldTarget = null
       if (drag.frameId !== null) {
         return
       }
@@ -119,10 +119,8 @@ export function useWorktreePointerDrag(args: {
     if (drag.heldTarget && scrollRef.current) {
       drag.heldTarget.scrollTop = scrollRef.current.scrollTop
     }
-    if (drag.frameId === null) {
-      drag.frameId = window.requestAnimationFrame(flushWorktreePointerDrag)
-    }
-  }, [flushWorktreePointerDrag, scrollRef, worktreeLift, worktreePointerDragRef])
+    scheduleWorktreePointerDragFrame(drag)
+  }, [scheduleWorktreePointerDragFrame, scrollRef, worktreeLift, worktreePointerDragRef])
 
   const startWorktreePointerAutoscroll = useWorktreePointerDragAutoscroll({
     session,
@@ -160,7 +158,8 @@ export function useWorktreePointerDrag(args: {
         rects: drag.rects,
         // Hit-test the floating card’s visual offset rather than the raw pointer.
         grab: getWorktreeSidebarDragGrab({ offsetY, height }),
-        anchor: null
+        anchor: null,
+        lifts: isMultiCardDrag(drag)
       }
       setWorktreeDragState({
         draggingWorktreeId: drag.worktreeKey,

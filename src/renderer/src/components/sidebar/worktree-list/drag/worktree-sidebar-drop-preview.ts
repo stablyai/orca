@@ -135,15 +135,16 @@ type DropPreviewArgs = {
 
 /** Finds the slot among the cards still in the list, and returns it as an index into the whole group. */
 export function computeWorktreeSidebarDropPreview({
-  liftedIds,
+  lifts,
   ...args
 }: DropPreviewArgs & {
-  /** The rest of a multi-card drag. Without them the grabbed card drops as a single one does. */
-  liftedIds?: ReadonlySet<string>
+  /** Every dragged card but the grabbed one has left the list. */
+  lifts?: boolean
 }): WorktreeSidebarDropPreview | null {
-  if (!liftedIds?.size) {
+  if (!lifts) {
     return computeDropAmongRows(args)
   }
+  const liftedIds = new Set(args.draggedIds.filter((id) => id !== args.draggingWorktreeId))
   const groupIds = args.groupIds.filter((id) => !liftedIds.has(id))
   const indexById = new Map(groupIds.map((id, index) => [id, index]))
   const preview = computeDropAmongRows({

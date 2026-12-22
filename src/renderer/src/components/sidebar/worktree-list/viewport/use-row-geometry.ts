@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from 'react'
 import type React from 'react'
-import { isLiftedRowKey } from '@/lib/list-interaction/lifted-virtual-rows'
 import type { RenderRow } from '../listing/render-row'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import type { WorktreeListVirtualizer } from './use-virtualizer'
@@ -215,20 +214,6 @@ export function useWorktreeRowGeometry(args: {
     },
     [indexes, projection, rows, virtualization.virtualizer]
   )
-  /** Units a multi-card drag has picked up; their rows hold no slots. Read live, like the rects. */
-  const getLiftedUnits = useCallback(
-    (group: string, draggingWorktreeId: string | null): ReadonlySet<string> => {
-      const measurements = virtualization.virtualizer.measurementsCache
-      const lifted = new Set<string>()
-      for (const range of getRanges(draggingWorktreeId).byGroup.get(group)?.values() ?? []) {
-        if (isLiftedRowKey(measurements[range.first]?.key)) {
-          lifted.add(range.identity)
-        }
-      }
-      return lifted
-    },
-    [getRanges, virtualization.virtualizer]
-  )
   const keepsParent = useCallback(
     (identity: string, point: WorktreeReorderDropPoint | undefined, contentRect?: DOMRect) => {
       if (point?.retainedParentIdentities) {
@@ -296,13 +281,5 @@ export function useWorktreeRowGeometry(args: {
     },
     [keepsParent, scrollRef]
   )
-  return {
-    getUnits,
-    getRanges,
-    indexes,
-    getRects,
-    getLiftedUnits,
-    keepsParent,
-    captureParentRetention
-  }
+  return { getUnits, getRanges, indexes, getRects, keepsParent, captureParentRetention }
 }

@@ -48,6 +48,7 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       drag.currentX = event.clientX
       drag.currentY = event.clientY
+      drag.heldTarget = null
       if (!drag.active) {
         const distance = Math.hypot(drag.currentX - drag.startX, drag.currentY - drag.startY)
         if (distance < SIDEBAR_POINTER_DRAG_THRESHOLD_PX) {
