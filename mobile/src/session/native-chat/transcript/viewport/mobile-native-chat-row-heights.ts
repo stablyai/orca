@@ -46,7 +46,7 @@ export type RowDisclosure = Pick<
   | 'workRun'
   | 'rowGap'
 > &
-  Partial<Pick<MobileNativeChatTurnRow, 'withoutMeta'>>
+  Partial<Pick<MobileNativeChatTurnRow, 'withoutMeta' | 'toolsFolded'>>
 
 export type ResolveRowDisclosure = (
   index: number,
@@ -99,7 +99,8 @@ function rowDisclosureState(
         (r.userMessageOpen ? 16 : 0) |
         (r.turnDiff !== undefined ? 32 : 0) |
         (r.hasReceipt ? 64 : 0) |
-        ((r.workRun?.length ?? 0) << 7)) +
+        // Bit 7 is a kept row's folded steps; the run's length starts at bit 8.
+        ((((r.workRun?.length ?? 0) << 1) | (r.toolsFolded ? 1 : 0)) << 7)) +
         // The gap and a reply's copy and ⋯ are in its measured height: a new neighbour re-measures it.
         ((r.rowGap ?? 0) * 2 ** 32 + (r.withoutMeta === false ? 2 ** 40 : 0))
 }

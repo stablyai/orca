@@ -37,6 +37,8 @@ export type MobileNativeChatTurnRow = {
   /** The space between the row's turn line and the rest of it. */
   turnStatusGap?: number
   foldedAway?: boolean
+  /** The row's steps fold into its collapsed turn's line, which counts them. */
+  toolsFolded?: true
   hasReceipt?: boolean
   openReasoning?: ReadonlySet<string>
   mayStillGrow: boolean

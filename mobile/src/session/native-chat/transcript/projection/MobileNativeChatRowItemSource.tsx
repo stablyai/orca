@@ -143,6 +143,7 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
               bar: props.turnStatus ? (props.turnStatusAbove ? 'above' : 'below') : undefined,
               receipt: props.receipt !== undefined,
               workRun: props.workRun,
+              toolsFolded: props.toolsFolded,
               actions: message.role === 'assistant' && !props.withoutMeta,
               liveReasoning: props.reasoningIsLive === true
             })

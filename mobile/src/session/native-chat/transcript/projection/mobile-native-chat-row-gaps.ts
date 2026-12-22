@@ -65,7 +65,8 @@ export type MobileNativeChatRowParts = { lead: MobileNativeChatEdge | null; line
 
 export function mobileNativeChatRowParts(
   message: Chat.NativeChatMessage,
-  workRun?: readonly Chat.NativeChatMessage[]
+  workRun?: readonly Chat.NativeChatMessage[],
+  toolsFolded = false
 ): MobileNativeChatRowParts {
   const isReasoning = message.role === 'reasoning'
   if (isReasoning && !workRun) {
@@ -78,7 +79,7 @@ export function mobileNativeChatRowParts(
   const backgroundTasks = isReasoning
     ? []
     : deriveNativeChatRowContent(message.blocks).backgroundTasks
-  const lines = backgroundTasks.length > 0 || asks.length > 0 || tools.length > 0
+  const lines = backgroundTasks.length > 0 || asks.length > 0 || (!toolsFolded && tools.length > 0)
   if (agentFrom || nativeChatMessageDrawsOneLineRow(message)) {
     return { lead: 'line', lines }
   }
@@ -122,6 +123,8 @@ export type MobileNativeChatRowShape = {
   diff: boolean
   receipt: boolean
   workRun: readonly Chat.NativeChatMessage[] | undefined
+  /** Its steps fold into its collapsed turn's line. */
+  toolsFolded?: boolean
   /** The reply draws its copy and ⋯. */
   actions: boolean
   liveReasoning: boolean
@@ -165,7 +168,7 @@ export function mobileNativeChatContentEdges(
     return draws ? { top: 'line', bottom: 'line' } : null
   }
   const edges = mobileNativeChatPartsEdges(
-    mobileNativeChatRowParts(message, row.workRun),
+    mobileNativeChatRowParts(message, row.workRun, row.toolsFolded),
     row.actions
   )
   return edges && message.orcaNotice === 'took-over' ? { ...edges, top: 'line' } : edges

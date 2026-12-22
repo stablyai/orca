@@ -5,6 +5,7 @@ import {
   type MobileNativeChatTurnSummary
 } from './mobile-native-chat-turn-summary'
 import { mobileNativeChatRowsToldBySteps } from './mobile-native-chat-told-by-steps'
+import { mobileNativeChatFoldedToolRows } from './mobile-native-chat-folded-tool-rows'
 import { mobileNativeChatStartRowTurnKeys } from './mobile-native-chat-start-row-turn-keys'
 import {
   mobileNativeChatRowGaps,
@@ -197,8 +198,9 @@ export function useMobileNativeChatTranscriptRows({
   fold: NativeChatTurnFold
   trailingRunIndex: number
   workRuns: MobileNativeChatWorkRuns
-  /** The gap above each drawn row, from its neighbour past rows this projection hides. */
-  rowGaps: MobileNativeChatRowGaps
+  /** The gap above each drawn row, from its neighbour past rows this projection hides, and the kept
+   *  rows whose steps fold into their collapsed turn's line. */
+  rowGaps: MobileNativeChatRowGaps & { toolsFolded: ReadonlySet<number> }
   /** The rows that draw their turn's line, and on which side of the row. */
   turnLines: ReadonlyMap<number, 'above' | 'below'>
   /** What each turn did, for its folded line. */
@@ -270,22 +272,30 @@ export function useMobileNativeChatTranscriptRows({
     [active, activeTurnKey, bars, completedByTurn, enabled, fold, quiet]
   )
   const rowGaps = useMemo(() => {
-    return mobileNativeChatRowGaps(
+    const hidden = (index: number): boolean =>
+      // An answered receipt stays drawn when its turn folds.
+      ((fold.foldedRows.has(index) || undrawnRows.has(index)) &&
+        receipts?.has(rows[index]!.id) !== true) ||
+      workRuns.joined.has(index) ||
+      quiet?.ids.has(rows[index]!.id) === true
+    // Disabled, the fold has no foldable turns, so no row folds its steps.
+    const toolsFolded = mobileNativeChatFoldedToolRows(
+      { rows, turnKeys, receipts, hidden, workRuns, turnLines, fold },
+      settledTurnKeys,
+      expandedTurnKeys
+    )
+    const gaps = mobileNativeChatRowGaps(
       rows.length,
       (index) => {
         const message = rows[index]!
-        const receipt = receipts?.has(message.id) === true
         return {
           message,
-          // An answered receipt stays drawn when its turn folds.
-          hidden:
-            ((fold.foldedRows.has(index) || undrawnRows.has(index)) && !receipt) ||
-            workRuns.joined.has(index) ||
-            quiet?.ids.has(message.id) === true,
+          hidden: hidden(index),
           bar: turnLines.get(index),
           diff: turnDiffs.get(message.id) !== undefined,
-          receipt,
+          receipt: receipts?.has(message.id) === true,
           workRun: workRuns.heads.get(index),
+          toolsFolded: toolsFolded.has(index),
           actions: replyActionIndices.has(index),
           liveReasoning: message.id === liveReasoningId
         }
@@ -294,13 +304,16 @@ export function useMobileNativeChatTranscriptRows({
       // in the work, spaced like the rows around it.
       (index) => turnKeys[index] === rows[index]!.id && rows[index]!.from === undefined
     )
+    return { ...gaps, toolsFolded }
   }, [
+    expandedTurnKeys,
     fold,
     liveReasoningId,
     quiet,
     receipts,
     replyActionIndices,
     rows,
+    settledTurnKeys,
     turnDiffs,
     turnKeys,
     turnLines,
