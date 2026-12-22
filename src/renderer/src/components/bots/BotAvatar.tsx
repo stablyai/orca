@@ -118,7 +118,7 @@ function BotAvatarEnlargeable({
   tile,
   overlay
 }: {
-  bot: BotAvatarBot
+  bot: Pick<Bot, 'name'>
   tile: React.ReactNode
   overlay: React.ReactNode
 }): React.JSX.Element {
@@ -144,18 +144,22 @@ function BotAvatarEnlargeable({
       </button>
       {/* The portaled dialog still bubbles React clicks to the row or mark around the avatar
           (the backdrop is a sibling of the content), so stop clicks here around the whole dialog. */}
-      <span className="contents" onClick={(event) => event.stopPropagation()}>
+      <span
+        className="contents"
+        onClick={(event) => event.stopPropagation()}
+        onContextMenu={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent
             aria-describedby={undefined}
             className="w-auto max-w-[min(90vw,34rem)]"
-            onClick={(event) => event.stopPropagation()}
             onCloseAutoFocus={(event) => {
               event.preventDefault()
               triggerRef.current?.focus({ preventScroll: true })
             }}
           >
-            <DialogTitle className="pr-8">{bot.name}</DialogTitle>
+            <DialogTitle className="mr-8">{bot.name}</DialogTitle>
             {overlay}
           </DialogContent>
         </Dialog>
@@ -272,23 +276,54 @@ export function BotAvatar({
 export function CarriedBotAvatar({
   name,
   avatar,
-  className
+  className,
+  enlargeable = false
 }: {
   name: string
   avatar: string | null
   className?: string
+  enlargeable?: boolean
 }): React.JSX.Element {
   const parsed = parseBotAvatar(avatar)
-  if (parsed?.kind === 'mascot') {
-    return (
+  const tile =
+    parsed?.kind === 'mascot' ? (
       <BotMascotBitmapTile
         id={parsed.id}
         color={null}
         className={cn('size-6 rounded-md', className)}
       />
+    ) : (
+      <BotAvatarTile src={null} fallback={botFallback({ name, avatar })} className={className} />
     )
+  if (!enlargeable || !parsed || parsed.kind === 'upload') {
+    return tile
   }
-  return <BotAvatarTile src={null} fallback={botFallback({ name, avatar })} className={className} />
+  return (
+    <BotAvatarEnlargeable
+      bot={{ name }}
+      tile={tile}
+      overlay={
+        <div className="flex justify-center">
+          {parsed.kind === 'mascot' ? (
+            <DressedBotMascotTile
+              key={parsed.id}
+              id={parsed.id}
+              color={null}
+              outfit={null}
+              size="large"
+              className="size-[min(60vh,26rem)] rounded-xl"
+            />
+          ) : (
+            <BotAvatarTile
+              src={null}
+              fallback={parsed.emoji}
+              className="size-40 rounded-xl text-6xl"
+            />
+          )}
+        </div>
+      }
+    />
+  )
 }
 
 /** The tile itself, for a picture not yet saved to a bot (the New bot dialog); `outfit` draws over it. */

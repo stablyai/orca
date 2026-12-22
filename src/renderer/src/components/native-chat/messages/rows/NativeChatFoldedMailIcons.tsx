@@ -169,6 +169,6 @@ export function senderBotAvatar(
   return senderBotMark(
     sender,
     bot ? <BotAvatar bot={bot} className={className} enlargeable={enlargeable} /> : null,
-    (identity) => <CarriedBotAvatar {...identity} className={className} />
+    (identity) => <CarriedBotAvatar {...identity} enlargeable={enlargeable} className={className} />
   )
 }
