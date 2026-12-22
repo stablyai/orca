@@ -176,6 +176,11 @@ function SessionOptionPopover(props: {
       return
     }
     focusReturn.notePick()
+    // A fresh chat can show the catalog default before it owns a model. Clicking that same
+    // row while Blue is active is not a switch and must not reset its access program.
+    if (blue && descriptor.id === 'model' && model.kind.currentValue === value) {
+      return
+    }
     if (
       descriptor.valueSource === 'unknown' ||
       descriptor.valueSource === 'default' ||
