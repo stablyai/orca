@@ -41,3 +41,19 @@ it('keeps the phone region when the chosen language is the phone language', () =
   expect(speechLocaleFor('ca', 'es-ES')).toBe('ca')
   expect(speechLocaleFor('phone', undefined)).toBe('en-US')
 })
+
+it('does not start the recognizer when the session is cancelled while the language is read', async () => {
+  let release: (language: string) => void = () => {}
+  const engine: NativeSpeechEngine = {
+    ...fakeEngine('ca'),
+    readLanguage: () => new Promise<string>((resolve) => (release = resolve))
+  }
+  const server = createNativeSpeechServer(engine)
+
+  const started = server.serve({ action: 'start', locale: 'es-ES' })
+  await server.serve({ action: 'cancel' })
+  release('ca')
+
+  expect(await started).toMatchObject({ started: false })
+  expect(engine.start).not.toHaveBeenCalled()
+})

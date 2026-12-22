@@ -92,11 +92,14 @@ export function VoiceTranscribeOnSection() {
   const [languagePickerOpen, setLanguagePickerOpen] = useState(false)
   const [phone, setPhone] = useState<PhoneSpeech | null>(null)
   // Progress events and the download's promise arrive apart; a late event must not reopen a finished download.
-  const downloadingRef = useRef(false)
+  const downloadingRef = useRef<string | null>(null)
   // A slow answer about the language chosen before this one must not overwrite the current status.
   const readSeq = useRef(0)
   const supported = voiceTranscribeOnShown()
   const speechLocale = onDeviceSpeechLocale(language ?? DICTATION_LANGUAGE_PHONE)
+  // Late download events and completions compare against the language shown now, not the one they started in.
+  const speechLocaleRef = useRef(speechLocale)
+  speechLocaleRef.current = speechLocale
 
   // A busy speech service shows as checking and is asked again while this screen is open; it is never read as unsupported.
   const readPhone = useCallback(async () => {
@@ -129,7 +132,7 @@ export function VoiceTranscribeOnSection() {
     void loadDictationEnginePreference().then(setPreference)
     void loadDictationLanguage().then((saved) => setLanguage((chosen) => chosen ?? saved))
     const progress = addExpoTwoWayAudioEventListener('onSpeechDownloadProgress', (event) => {
-      if (!downloadingRef.current) {
+      if (downloadingRef.current === null || downloadingRef.current !== speechLocaleRef.current) {
         return
       }
       setPhone({ status: 'downloading', progress: Math.min(1, Math.max(0, event.fraction)) })
@@ -177,16 +180,18 @@ export function VoiceTranscribeOnSection() {
   const downloadSize = downloadSizeText(t, speechLocale, intlLocale)
 
   const download = () => {
-    if (downloadingRef.current) {
+    if (downloadingRef.current === speechLocale) {
       return
     }
-    downloadingRef.current = true
+    downloadingRef.current = speechLocale
     setPhone({ status: 'downloading', progress: 0 })
     void speechDownload(speechLocale)
       .catch(() => false)
       .then(() => {
-        downloadingRef.current = false
-        return readPhone()
+        if (downloadingRef.current === speechLocale) {
+          downloadingRef.current = null
+        }
+        return speechLocaleRef.current === speechLocale ? readPhone() : undefined
       })
   }
 

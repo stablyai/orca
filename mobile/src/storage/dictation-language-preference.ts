@@ -20,7 +20,7 @@ export async function loadDictationLanguage(): Promise<string> {
     cached ??= isDictationLanguageChoice(raw) ? raw : DICTATION_LANGUAGE_PHONE
     return cached
   } catch {
-    return DICTATION_LANGUAGE_PHONE
+    return cached ?? DICTATION_LANGUAGE_PHONE
   }
 }
 

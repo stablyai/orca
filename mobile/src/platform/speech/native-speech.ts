@@ -121,7 +121,12 @@ export function createNativeSpeechServer(engine: NativeSpeechEngine): NativeSpee
     shared.live = claimed
     const started = await engine
       .readLanguage()
-      .then((language) => engine.start(speechLocaleFor(language, pageLocale)))
+      .then((language) =>
+        // A cancel or another start while the language was read must not arm the recognizer at all.
+        session === claimed && shared.live === claimed
+          ? engine.start(speechLocaleFor(language, pageLocale))
+          : { started: false as const, reason: 'busy' }
+      )
       .catch(() => ({ started: false as const, reason: 'failed' }))
     const kept = session === claimed && shared.live === claimed
     // Cancelled while arming: stop what native armed, unless another page's start already replaced it.
