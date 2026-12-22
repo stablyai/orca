@@ -1,3 +1,5 @@
+import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WorktreeSleepResumeCapture } from '../../terminal/stop/worktree-sleep-resume-records'
 import type { PaneRestartSession } from './restart-agent-pane-types'
 import { launchStatement } from '../../terminal/launch/launch-evidence'
@@ -14,18 +16,27 @@ export function retainManualResume(
   const entry = capture?.get(pty.ptyId)
   if (
     !entry ||
-    entry.retiredPaneKeys.includes(paneKey) ||
+    entry.retiredPaneKeys.some((key) => isEquivalentPaneKey(key, paneKey)) ||
     !providerSession ||
     !isResumableTuiAgent(agent)
   ) {
     return false
   }
-  const record = entry.records.find((row) => row.paneKey === paneKey)
+  const matches = entry.records.filter((row) => isEquivalentPaneKey(row.paneKey, paneKey))
+  if (matches.length > 1) {
+    return false
+  }
+  const [record] = matches
   if (record) {
-    return (
-      record.agent === agent &&
-      agentProviderSessionsEqual(agent, providerSession, record.providerSession)
-    )
+    if (
+      record.agent !== agent ||
+      !agentProviderSessionsEqual(agent, providerSession, record.providerSession)
+    ) {
+      return false
+    }
+    record.paneKey = paneKey
+    record.tabId = parsePaneKey(paneKey)?.tabId
+    return true
   }
   entry.launchUnknown = launchStatement(pty, agent) === undefined
   const now = Date.now()

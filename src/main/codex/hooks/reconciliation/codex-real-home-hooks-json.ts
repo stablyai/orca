@@ -43,15 +43,18 @@ export class HooksJsonChangedError extends Error {
   }
 }
 
-export function readRealHomeHooksFileProblem(): string | null {
+export function readRealHomeHooksFileProblem(): { detail: string; unparsable: boolean } | null {
   const hooksJsonPath = getRealHomeHooksJsonPath()
-  const { raw, config } = readHooksJsonWithRaw(hooksJsonPath)
+  const { raw, config, unparsable } = readHooksJsonWithRaw(hooksJsonPath)
   if (raw === null) {
     return null
   }
   return isAddableHooksFile(config)
     ? null
-    : `Orca cannot add its hook to ${hooksJsonPath}, so Orca shows no status for ~/.codex`
+    : {
+        detail: `Orca cannot add its hook to ${hooksJsonPath}, so Orca shows no status for ~/.codex`,
+        unparsable: unparsable === true
+      }
 }
 
 // Reject shapes Codex skips so adding Orca hooks cannot clobber unsupported user data.
