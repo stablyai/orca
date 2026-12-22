@@ -3,8 +3,12 @@ import { runProcess } from '@orca/process-host'
 import { access, readdir, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import { homedir, userInfo } from 'node:os'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { isOpenSshConfigBackedTarget } from '../system-transport/system-ssh-args'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 import { expandIdentityFileTokens } from './ssh-identity-file-tokens'
+
+export type SshProbeTarget = Pick<SshTarget, 'source' | 'configHost' | 'host' | 'username'>
 
 export type SshResolvedConfig = {
   hostname: string
@@ -47,7 +51,9 @@ function passwdHomeSshConfigPath(): string {
   }
 }
 
-export async function sshGArgsForHost(host: string): Promise<string[]> {
+export async function sshGArgsForHost(host: string, target?: SshProbeTarget): Promise<string[]> {
+  const username = target && !isOpenSshConfigBackedTarget(target) ? target.username.trim() : ''
+  const args = ['-G', ...(username ? ['-l', username] : []), '--', host]
   // OpenSSH uses passwd home, Node uses HOME. Pin an existing divergent picker config with -F; matching homes retain system config. Missing files cannot use -F (exit255).
   const homeConfigPath = join(homedir(), '.ssh', 'config')
   if (
@@ -57,9 +63,9 @@ export async function sshGArgsForHost(host: string): Promise<string[]> {
       () => false
     ))
   ) {
-    return ['-F', homeConfigPath, '-G', '--', host]
+    return ['-F', homeConfigPath, ...args]
   }
-  return ['-G', '--', host]
+  return args
 }
 
 /** OpenSSH's system-wide client config, which `-F` excludes along with the per-user one. */
@@ -199,8 +205,17 @@ async function expandSiteInclude(pattern: string, baseDir: string): Promise<stri
 }
 
 // Delegate Include/Match/wildcard resolution to OpenSSH rather than duplicate its rules.
-export async function resolveWithSshG(host: string): Promise<SshResolvedConfig | null> {
-  return runSshG(await sshGArgsForHost(host))
+export async function resolveWithSshG(
+  host: string,
+  target?: SshProbeTarget
+): Promise<SshResolvedConfig | null> {
+  const args = await sshGArgsForHost(host, target)
+  const resolved = await runSshG(args)
+  // Why: OpenSSH can reject a username that ssh2 accepts, so keep the host-only config.
+  if (!resolved && args.at(-4) === '-l') {
+    return runSshG(args.toSpliced(-4, 2))
+  }
+  return resolved
 }
 
 /** `ssh` with `-G` among `args`: prints the resolved config and exits, never connecting. */

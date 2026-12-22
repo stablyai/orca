@@ -90,9 +90,10 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
     this.keyboardInteractiveCancelled = false
     this.keyboardInteractivePasswordState = { passwordAutoAnswered: false }
 
-    const resolved = await resolveWithSshG(this.target.configHost || this.target.label).catch(
-      () => null
-    )
+    const resolved = await resolveWithSshG(
+      this.target.configHost || this.target.label,
+      this.target
+    ).catch(() => null)
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
     }
