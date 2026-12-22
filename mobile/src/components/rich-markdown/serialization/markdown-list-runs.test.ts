@@ -20,6 +20,11 @@ it.each([
     '9. one\n   1. a\n10. new\n\n    2. b'
   ],
   [
+    "split off below a paragraph that follows the item's own list",
+    '<ul><li data-item-blocks="">one<ul><li>a</li></ul><p>para</p></li><ol><li value="2">b</li></ol></ul>',
+    '- one\n  - a\n\n  para\n\n  2. b'
+  ],
+  [
     'two levels down',
     '<ul><li>one<ul><li>a</li><ul><li>x</li></ul><li>new</li></ul></li></ul>',
     '- one\n  - a\n    - x\n  - new'
@@ -30,6 +35,7 @@ it.each([
   editor.innerHTML = html
 
   expect(currentMarkdown(scope)).toBe(saved)
+  expect(currentMarkdown(surface(saved).scope)).toBe(saved)
 })
 
 it.each([

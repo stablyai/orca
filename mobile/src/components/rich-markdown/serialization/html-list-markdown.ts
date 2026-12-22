@@ -259,11 +259,14 @@ export function listMarkdown(
         legacyChildIndent && tag === 'ol' && !blockMarkdown ? `${indent}  ` : continuation
       const nested = directNestedLists(item)
         .filter((list) => !blockMarkdown || !item.contains(list.closest('blockquote, table')))
-        .flatMap((list, at) => {
+        .flatMap((list, at, lists) => {
+          const previous = lists[at - 1]
+          const afterText = !previous || blockMarkdown?.afterList.has(previous)
           const blocks = blockMarkdown?.afterList.get(list)
           const lines = listMarkdown(list, writeBlock, childIndent, legacyChildIndent)
           // Without a blank line, a list split off past 1 reads as part of the text above it.
-          const splitPastOne = !at && list.parentElement === element && /^ *(?!1\.)\d/.test(lines)
+          const splitPastOne =
+            afterText && list.parentElement === element && /^ *(?!1\.)\d/.test(lines)
           return [
             splitPastOne ? `\n${lines}` : lines,
             blocks ? indentFollowingLines(`\n${blocks}`, continuation).slice(1) : ''

@@ -112,6 +112,7 @@ async function checkDir(
   scan: TextScanner = scanText
 ): Promise<LocalAgentHookFootprint> {
   const probes: FileProbe[] = []
+  const agentPaths = new Set<string>()
   let entryCount = 0
   let overflow = false
   let opened = false
@@ -136,9 +137,18 @@ async function checkDir(
           { path: join(entryPath, 'config.yaml.bak'), presenceOnly: false }
         )
       } else if (probe.kind === 'agents' && /\.json(?:\.bak)?$/i.test(entry.name)) {
-        probes.push({ path: entryPath, presenceOnly: false })
+        agentPaths.add(entryPath)
       } else if (probe.kind === 'fish' && entry.name.endsWith(FISH_SNIPPET_SUFFIX)) {
         probes.push({ path: entryPath, presenceOnly: false })
+      }
+    }
+    for (const path of agentPaths) {
+      if (path.endsWith('.bak') && agentPaths.has(path.slice(0, -4))) {
+        continue // Paired backups are checked after their primary.
+      }
+      probes.push({ path, presenceOnly: false })
+      if (/\.json$/i.test(path) && (!overflow || agentPaths.has(`${path}.bak`))) {
+        probes.push({ path: `${path}.bak`, presenceOnly: false })
       }
     }
   } catch (error) {

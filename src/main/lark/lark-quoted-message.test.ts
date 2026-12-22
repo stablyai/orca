@@ -14,7 +14,7 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { FakeLarkServer, type FakeLarkAppConfig } from './__tests__/fake-lark-server'
-import { makeFakeJournal } from './__tests__/lark-topic-test-harness'
+import { makeFakeJournal } from './__tests__/fake-reply-journal'
 import { LarkHostService } from './lark-host-service'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 
