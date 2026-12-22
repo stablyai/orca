@@ -40,16 +40,19 @@ import {
 
 /** A saved force flag cannot authorize discarding submodule work created since acceptance. */
 export async function assertResumedSubmodulesSafe(
-  repoPath: string,
+  args: RuntimeLocalWorktreeRemovalFinishArgs,
   record: WorktreeRemovalRecord,
   options: GitWorktreeExecOptions
 ): Promise<void> {
   const guard = await captureAcceptedCheckoutGuard(record.worktreePath, options, {
     gitdir: record.gitdir
   })
+  if (record.force && args.allowUnverifiedPtyStop) {
+    return
+  }
   if (guard.markerOptions.forbidAnyMarker) {
     // Git can drop a missing checkout's submodule repositories even without --force.
-    if (await hasLinkedWorktreeSubmoduleStore(repoPath, record.worktreePath, options)) {
+    if (await hasLinkedWorktreeSubmoduleStore(args.repo.path, record.worktreePath, options)) {
       throw new Error(SUBMODULE_REMOVAL_REFUSAL)
     }
   } else if (record.force) {

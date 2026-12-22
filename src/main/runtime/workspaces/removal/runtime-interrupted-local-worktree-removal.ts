@@ -13,7 +13,7 @@ import {
   resolveWorktreeRemovalMetadata,
   resolveWorktreeRemovalRepoOwner
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
-import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
+import type { InterruptedWorktreeRemovalHost } from './interrupted-worktree-removal-host'
 import { listVisibleWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
@@ -43,19 +43,6 @@ import {
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 
-type InterruptedWorktreeRemovalHost = {
-  store: RuntimeStore
-  acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
-  closeWatchers: (path: string) => Promise<void>
-  preservedBranchCleanup: Pick<RuntimePreservedBranchCleanup, 'preserveHead' | 'remember'>
-  /** A retry's teardown: terminals opened in the folder before the user removed it. */
-  stopPtys?: () => Promise<void>
-  /** Drops the worktree's host state (metadata, history, caches), as every removal path does. */
-  purge: (record: WorktreeRemovalRecord) => void | Promise<void>
-  onRemoved: (record: WorktreeRemovalRecord) => void
-  publish: (repoId: string) => void
-}
-
 /** The background job that finishes one interrupted removal on this host. */
 export function interruptedLocalWorktreeRemovalJob(
   record: WorktreeRemovalRecord,
@@ -84,6 +71,8 @@ export function interruptedLocalWorktreeRemovalJob(
         },
         closeWatchers: host.closeWatchers,
         backgroundBranchProof: mode === 'startup',
+        discardSubmoduleWork:
+          mode === 'retry' && record.force && host.discardSubmoduleWork === true,
         stopPtys: host.stopPtys,
         preserveBranchHead: (result, fallbackHead) =>
           host.preservedBranchCleanup.preserveHead(result, fallbackHead),
@@ -118,6 +107,7 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
   stopPtys?: () => Promise<void>
   stopSignal: AbortSignal
   backgroundBranchProof: boolean
+  discardSubmoduleWork: boolean
 }
 
 /** Finish from current Git/disk evidence; delete only moved-aside trash for unregistered folders. */
@@ -153,6 +143,7 @@ async function finishInterruptedLocalWorktreeRemoval(
     repo,
     localOptions,
     force: record.force,
+    allowUnverifiedPtyStop: args.discardSubmoduleWork,
     backgroundBranchProof,
     deleteBranch: record.deleteBranch,
     target: { id: record.worktreeId }
@@ -235,7 +226,7 @@ async function finishInterruptedLocalWorktreeRemoval(
   }
   // Check before teardown so refused folders retain terminals/watchers.
   if (deletable) {
-    await assertResumedSubmodulesSafe(repo.path, record, optionsWithSignal)
+    await assertResumedSubmodulesSafe(finishArgs, record, optionsWithSignal)
   }
   const leftover =
     !deletable &&
@@ -268,7 +259,7 @@ async function finishInterruptedLocalWorktreeRemoval(
       gate,
       args.stopSignal,
       async () => {
-        await assertResumedSubmodulesSafe(repo.path, record, optionsWithSignal)
+        await assertResumedSubmodulesSafe(finishArgs, record, optionsWithSignal)
         await assertRegisteredCheckoutUnchanged(repo.path, accepted, optionsWithSignal)
         await checkNotReplaced()
       },
