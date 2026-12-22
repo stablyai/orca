@@ -8,11 +8,8 @@ import {
   type HostContextLabelSources
 } from '../../../../src/shared/worktree/row-display/host-context-labels'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
-import { taskTime } from '../item-detail/mobile-tasks-item-mapping'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
-import type { TaskSort } from '../mobile-tasks-view-state-types'
-import type { MobilePalette } from '../../theme/mobile-theme'
 
 export function repositoryCount(count: number, t: Translate = translate): string {
   return t('tasks.repositories.count', '{{count}} repositories', {
@@ -35,15 +32,6 @@ export function buildPartialRepositoryNotice(
       defaultValue_one: '{{failed}} of {{count}} repository failed to load.'
     }
   )
-}
-
-export function repoColor(name: string): string {
-  const palette = ['#f97316', '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16', '#f59e0b', '#6366f1']
-  let hash = 0
-  for (let i = 0; i < name.length; i += 1) {
-    hash = (hash * 31 + name.charCodeAt(i)) | 0
-  }
-  return palette[Math.abs(hash) % palette.length]!
 }
 
 // Name hosts only for mixed-source lists; SSH repos retain bare paths because no target labels are available here.
@@ -75,61 +63,24 @@ export function setupSourceLabel(
   return t('tasks.repositories.repositoryHooks', 'repository hooks')
 }
 
-export function taskRepositoryMeta(
+/** What the Repository sort groups a task under: its repository, or its tracker's own team or project. */
+export function taskProject(
   item: TaskItem,
-  reposById: Map<string, RepoSummary>,
-  colors: MobilePalette
-): { key: string; label: string; color: string } {
-  if (item.provider === 'github' || item.provider === 'gitlab') {
-    const repo = reposById.get(item.source.repoId)
-    return {
-      key: item.source.repoId,
-      label: repo?.displayName ?? item.source.repoName,
-      color: getRepoBadgeColor(repo)
+  reposById: ReadonlyMap<string, RepoSummary>
+): { key: string; label: string } {
+  switch (item.provider) {
+    case 'github':
+    case 'gitlab': {
+      const { repoId, repoName } = item.source
+      return { key: repoId, label: reposById.get(repoId)?.displayName ?? repoName }
     }
-  }
-  if (item.provider === 'gitlabTodo') {
-    return {
-      key: item.source.projectPath,
-      label: item.source.projectPath,
-      color: repoColor(item.source.projectPath)
+    case 'gitlabTodo':
+      return { key: item.source.projectPath, label: item.source.projectPath }
+    case 'jira': {
+      const { project } = item.source
+      return { key: project.id, label: project.name || project.key }
     }
+    case 'linear':
+      return { key: item.source.team.id, label: item.source.team.name }
   }
-  if (item.provider === 'jira') {
-    // Jira lacks issue colors; derive a stable project color as for GitLab todos.
-    return {
-      key: item.source.project.id,
-      label: item.source.project.name || item.source.project.key,
-      color: repoColor(item.source.project.key)
-    }
-  }
-  return {
-    key: item.source.team.id,
-    label: item.source.team.name,
-    color: item.source.state.color || colors.accentBlue
-  }
-}
-
-export function sortMobileTaskItems(
-  items: readonly TaskItem[],
-  sort: TaskSort,
-  reposById: Map<string, RepoSummary>,
-  colors: MobilePalette
-): TaskItem[] {
-  if (items.length < 2) {
-    return [...items]
-  }
-  const byRepository = sort === 'repository'
-  const collator = byRepository ? new Intl.Collator(undefined, { sensitivity: 'base' }) : null
-  return items
-    .map((item) => ({
-      item,
-      updatedAt: taskTime(item.updatedAt),
-      repositoryLabel: byRepository ? taskRepositoryMeta(item, reposById, colors).label : ''
-    }))
-    .sort(
-      (a, b) =>
-        (collator?.compare(a.repositoryLabel, b.repositoryLabel) ?? 0) || b.updatedAt - a.updatedAt
-    )
-    .map(({ item }) => item)
 }

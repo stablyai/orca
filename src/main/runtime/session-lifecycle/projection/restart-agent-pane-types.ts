@@ -5,6 +5,14 @@ import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
 export type PaneRestartSession = {
+  manualMove?: {
+    readonly busy: boolean
+    stopBegan: boolean
+    current: () => boolean
+    beforeStop: () => AgentPaneRestartRefusal | null
+    signal: AbortSignal
+    unconfirmed: () => void
+  }
   agent: TuiAgent
   providerSession: AgentProviderSessionMetadata | null
   /** The launch recipe to resume with when the pane's own was retired by the agent's exit. */
@@ -27,6 +35,22 @@ export type AgentPaneRestartRefusal =
   /** A client viewing the pane would be left on a dead pane by an older Orca. */
   | 'viewer_cannot_follow'
   | 'no_resume_command'
+  | 'wrong_successor'
+  | 'restart_in_progress'
+  | 'resume_in_progress'
+  | 'shared_session'
+  | 'preflight_failed'
+  | 'history_unavailable'
+  | 'foreground_unverified'
+  | 'stale_pane'
+  | 'worker_unavailable'
+  | 'turn_started'
+  | 'timeout'
+  | 'superseded'
+  | 'restart_unavailable'
+  | 'resume_save_failed'
+  | 'resume_conflict'
+  | 'account_preparation_failed'
   | 'busy'
   /** The saved layout gives the pane to another terminal or lacks its tab: the binding retire after
    *  the stop would refuse, leaving no replacement. */

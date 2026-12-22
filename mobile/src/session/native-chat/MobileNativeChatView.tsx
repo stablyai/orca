@@ -1,5 +1,6 @@
 import { isBotGroupMemberSession } from '../../../../src/shared/bots/bot-group'
 import { useMobileBotUpdateList } from './transcript/projection/use-mobile-bot-update-list'
+import { MobileNativeChatWaitingOnYouContext } from './transcript/turn-state/mobile-native-chat-waiting-on-you'
 import { MobileBotFirstScreen, useMobileBotFirstScreen } from './MobileBotFirstScreen'
 import { MobileBotCardSendContext } from './transcript/bot-cards/mobile-bot-card-host'
 import { mobileNativeChatOtherBotCard } from './transcript/bot-cards/mobile-native-chat-bot-cards'
@@ -188,6 +189,7 @@ export function MobileNativeChatView({
     { workerApprovals, sendErrorMessage, onDismissSendError },
     inputRef
   )
+  const waitingOnYou = chatHasPrompt || awaitingInput != null
   // Lock only terminal-backed Send (shown or deferred): it can answer an agent prompt, while drafting is harmless and structured sends queue.
   const hasPrompt = promptShown || promptDeferred
   const member = isBotGroupMemberSession(sessionId)
@@ -195,9 +197,7 @@ export function MobileNativeChatView({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
     agentExited,
-    held:
-      member ||
-      (structuredActivityUi ? status !== 'ready' : chatHasPrompt || awaitingInput != null),
+    held: member || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
     send: onSend,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
@@ -325,7 +325,7 @@ export function MobileNativeChatView({
         {...{ hostOutage, agentNotice }}
       />
       <MobileNativeChatSendErrorBanner message={banner} onDismiss={onDismissSendError} />
-      <MobileNativeChatQueueAbovePromptContext value={promptShown}>
+      <MobileNativeChatQueueAbovePromptContext value={promptShown || workerApproval.card !== null}>
         {trayContent}
         <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} sessionId={sessionId} />
       </MobileNativeChatQueueAbovePromptContext>
@@ -384,13 +384,15 @@ export function MobileNativeChatView({
                 runPlacements={rowKeys.runPlacements}
               >
                 <MobileWorkerApprovalReceiptsContext value={workerReceipts}>
-                  <MobileNativeChatRowList
-                    {...list}
-                    {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
-                    {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
-                    {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
-                    {...{ itemJump, pinchGesture, promptCardState }}
-                  />
+                  <MobileNativeChatWaitingOnYouContext value={waitingOnYou}>
+                    <MobileNativeChatRowList
+                      {...list}
+                      {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
+                      {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
+                      {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
+                      {...{ itemJump, pinchGesture, promptCardState }}
+                    />
+                  </MobileNativeChatWaitingOnYouContext>
                 </MobileWorkerApprovalReceiptsContext>
               </MobileNativeChatScrollRootsBoundary>
             </MobileMarkdownBotCardContext.Provider>
