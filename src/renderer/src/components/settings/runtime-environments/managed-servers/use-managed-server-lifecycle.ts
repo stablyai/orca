@@ -102,8 +102,7 @@ export function useManagedServerLifecycle({
       ? forceUpdateRequest
       : null
 
-  const loadStatus = useCallback(async () => {
-    setBusy('status')
+  const readStatus = useCallback(async () => {
     try {
       const next = await api.getStatus({ selector: environment.id })
       if (mountedRef.current) {
@@ -114,12 +113,19 @@ export function useManagedServerLifecycle({
       if (mountedRef.current) {
         setStatusError(readIpcErrorDetail(error) ?? String(error))
       }
+    }
+  }, [api, environment.id, mountedRef])
+
+  const loadStatus = useCallback(async () => {
+    setBusy('status')
+    try {
+      await readStatus()
     } finally {
       if (mountedRef.current) {
         setBusy(null)
       }
     }
-  }, [api, environment.id, mountedRef])
+  }, [readStatus, mountedRef])
 
   // A dialog update attempt lands in the store; reload once it settles, whether updated, already current or held.
   const dialogAttemptRunning = useAppStoreKey(
@@ -142,10 +148,11 @@ export function useManagedServerLifecycle({
   const wasHostConnected = useRef(hostConnected)
   useEffect(() => {
     if (hostConnected && !wasHostConnected.current) {
-      void loadStatus()
+      // A background refresh: leave busy alone so an in-flight action keeps its progress indicator.
+      void readStatus()
     }
     wasHostConnected.current = hostConnected
-  }, [hostConnected, loadStatus])
+  }, [hostConnected, readStatus])
 
   const run = async (action: ManagedServerAction): Promise<void> => {
     const pastLiveTerminals = action === 'forceUpdate' ? confirmingForceUpdate : null
