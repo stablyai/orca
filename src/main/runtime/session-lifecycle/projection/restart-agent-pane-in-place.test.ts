@@ -299,6 +299,7 @@ it('passes the old pane buffer as historySeed and stops without keepHistory', as
     async (...[, , , opts]: [unknown, unknown, unknown, OwnedMobileTerminalCreateOptions]) => {
       ready.resolve(opts)
       await created.promise
+      registerBoundPty(runtime, 'pty-replacement', WORKSPACE, null, { tabId: TAB, leafId: LEAF })
       return { tab: { status: 'ready', ptyId: 'pty-replacement' } }
     }
   )
@@ -455,6 +456,11 @@ it.each(['claude', 'antigravity', 'fresh'] as const)(
         : agent === 'antigravity'
           ? runtime['restartAgyTerminal'](RUNNING, providerSession)
           : runtime.restartAgentPaneInPlace(RUNNING, { agent: 'claude', providerSession: null })
+    runtime.registerPty(RUNNING, WORKSPACE, null, {
+      tabId: TAB,
+      leafId: LEAF,
+      incarnationId: 'inc-1'
+    })
     opening.resolve(RUNNING)
     await started
     await move
@@ -510,12 +516,22 @@ it('allows Restart and retires a stopped binding while a normal opening settles'
   }
 })
 
-it.each(['bound', 'moved', 'failed'])(
+it.each(['bound', 'failed', 'sleep', 'slept'])(
   'shares one replacement with concurrent opens (%s)',
   async (outcome) => {
     const succeeds = outcome !== 'failed'
-    const target = outcome === 'moved' ? { ...pane, tabId: 'moved' } : pane
     const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+    if (outcome === 'sleep' || outcome === 'slept') {
+      const create = runtime['createRuntimeOwnedMobileSessionTerminal'].bind(runtime)
+      runtime['createRuntimeOwnedMobileSessionTerminal'] = async (...args) => {
+        const result = await create(...args)
+        runtime.markPtyStopRequested('replacement')
+        if (outcome === 'slept') {
+          await runtime.onPtyExit('replacement', 0, undefined, { hostExitConfirmed: true })
+        }
+        return result
+      }
+    }
     const spawns: (string | undefined)[] = []
     const opens: ReturnType<typeof runtime.ensureRestoredPaneStarted>[] = []
     const views: ReturnType<typeof runtime.settledPaneForAttach>[] = []
@@ -529,22 +545,14 @@ it.each(['bound', 'moved', 'failed'])(
           providerExitObserved: true,
           hostExitConfirmed: true
         })
-        if (outcome === 'moved') {
-          const session = runtime.getWorkspaceSessionForWorktree(WORKSPACE)!
-          runtime.setWorkspaceSessionForWorktree(WORKSPACE, {
-            ...session,
-            tabsByWorktree: { [WORKSPACE]: [{ ...savedTab, id: target.tabId, ptyId: id }] },
-            terminalLayoutsByTabId: { [target.tabId]: session.terminalLayoutsByTabId[TAB]! }
-          })
-        }
         opens.push(
-          runtime.ensureRestoredPaneStarted(target, { byLayoutCommand: true }),
-          runtime.ensureRestoredPaneStarted(target)
+          runtime.ensureRestoredPaneStarted(pane, { byLayoutCommand: true }),
+          runtime.ensureRestoredPaneStarted(pane)
         )
         for (const open of opens) {
           void open.catch(() => {})
         }
-        views.push(runtime.settledPaneForAttach(target), runtime.settledPaneForAttach(target))
+        views.push(runtime.settledPaneForAttach(pane), runtime.settledPaneForAttach(pane))
         return true
       },
       spawn: committingSpawn(runtime, async (args) => {
@@ -563,11 +571,16 @@ it.each(['bound', 'moved', 'failed'])(
     const joined = await Promise.all(opens)
     expect(spawns).toHaveLength(1)
     expect(spawns[0]).not.toBe(RUNNING)
-    if (succeeds) {
+    if (outcome === 'sleep' || outcome === 'slept') {
+      expect(result).toEqual({ ok: false, reason: 'create_failed' })
+      expect(joined).toEqual([null, null])
+      const absent = outcome === 'slept' ? null : undefined
+      expect(attached.map((view) => view.ptyId)).toEqual([absent, absent])
+    } else if (succeeds) {
       expect(result).toMatchObject({ ok: true, ptyId: 'replacement' })
       expect(joined.map((pty) => pty?.id)).toEqual(['replacement', 'replacement'])
       expect(attached.map((view) => view.ptyId)).toEqual(['replacement', 'replacement'])
-      expect(await runtime.ensureRestoredPaneStarted(target)).toEqual({ id: 'replacement' })
+      expect(await runtime.ensureRestoredPaneStarted(pane)).toEqual({ id: 'replacement' })
       expect(spawns).toHaveLength(1)
     } else {
       expect(result).toEqual({ ok: false, reason: 'create_failed' })

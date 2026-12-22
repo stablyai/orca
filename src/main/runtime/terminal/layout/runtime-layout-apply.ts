@@ -1,3 +1,4 @@
+import type { RuntimeReplacedPaneStop } from '../lifecycle/replaced-pane-stop'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
@@ -43,6 +44,7 @@ export type RuntimeLayoutApplyRun = Pick<
 
 /** Main's records that follow a committed command. */
 export type WindowLayoutCommandFollowUps = {
+  pendingPaneMove?: RuntimeReplacedPaneStop['pendingPaneMove']
   /** Agent status and orchestration records follow a pane moved into a new tab. */
   onPaneMoved?: (move: TerminalLeafMoveRequest) => void
   /** Every pane close main applies is the user's; effects name the terminal it ended. */
@@ -123,12 +125,25 @@ export async function applyWindowLayoutCommand(
   }
   if (command.type === 'movePaneToNewTab') {
     const sourceTabId = terminalIdOf(store, hostIds[0], command.workspace, command.tabId)
+    let ptyId = command.windowDetach?.ptyId ?? null
+    const pending = followUps.pendingPaneMove?.(
+      command.workspace,
+      sourceTabId,
+      command.leafId,
+      ptyId
+    )
+    if (pending) {
+      ptyId = await pending
+      if (!ptyId) {
+        return { ok: false, code: 'pty_mismatch' }
+      }
+    }
     const reply = await store.applyLayoutCommand(
       {
         ...command,
         // Main mints destination tab ids; discard the window's proposed id.
         windowDetach: {
-          ptyId: command.windowDetach?.ptyId ?? null,
+          ptyId,
           ...(command.windowDetach?.startupCwd
             ? { startupCwd: command.windowDetach.startupCwd }
             : {})

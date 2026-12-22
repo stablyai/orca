@@ -63,6 +63,7 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   /** A user's committed pane close retires the conversation it ended. A PTY-less close (host
    *  cleanup, a withdrawn launch) ends none; sleep and restart stop on purpose and keep theirs. */
   protected readonly layoutFollowUps: WindowLayoutCommandFollowUps = {
+    pendingPaneMove: (...args) => this.pendingPaneMove(...args),
     onUserPaneClose: (close, { stoppedPtys }) => {
       const pty = stoppedPtys?.[0]
       if (pty && this.intentionalPtyStops.claimExit(pty.ptyId, pty.incarnationId).length === 0) {

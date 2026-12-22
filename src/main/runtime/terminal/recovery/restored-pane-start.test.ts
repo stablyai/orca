@@ -254,3 +254,14 @@ describe('PaneStarter restart during a start', () => {
     }
   )
 })
+
+it('shares a start across Windows spellings of the same worktree', async () => {
+  const { starter, starts } = heldPaneStarter()
+  const opened = await Promise.all(
+    ['repo::C:/Work/App', 'repo::c:\\work\\app'].map((worktreeId) =>
+      starter.ensureStarted({ ...pane, worktreeId })
+    )
+  )
+  expect(starts).toHaveLength(1)
+  expect(opened).toEqual([{ id: 'pty-new' }, { id: 'pty-new' }])
+})

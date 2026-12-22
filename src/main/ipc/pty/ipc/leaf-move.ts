@@ -17,8 +17,21 @@ export async function commitLeafMoveAndRekey(
   },
   request: TerminalLeafMoveRequest
 ): Promise<TerminalLeafMoveResult> {
+  const { worktreeId, sourceTabId, leafId } = request
+  const pending = deps.runtime?.pendingPaneMove(worktreeId, sourceTabId, leafId, request.ptyId)
+  if (pending) {
+    const ptyId = await pending
+    if (!ptyId) {
+      return { status: 'refused', reason: 'pty_mismatch' }
+    }
+    request = { ...request, ptyId }
+  }
   const result = (await deps.store?.moveTerminalLeafToNewTab?.(request)) ?? {
     status: 'not_held'
+  }
+  // A window-only move would still attach the terminal the drag began with.
+  if (pending && result.status === 'not_held') {
+    return { status: 'refused', reason: 'pty_mismatch' }
   }
   if (result.status !== 'moved') {
     return result

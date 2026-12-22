@@ -105,7 +105,8 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
         isStartConsumed: (paneKey: string, ptyId: string | undefined) => {
           const pane = parsePaneKey(paneKey)
           return (
-            !!pane && this.paneStarter().isSpent({ worktreeId: command.workspace, ...pane }, ptyId)
+            pane !== null &&
+            this.paneStarter().isSpent({ worktreeId: command.workspace, ...pane }, ptyId)
           )
         },
         // Why local only: a remote or SSH terminal may hold output this host never saw.
@@ -115,7 +116,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
             ?.sleepingAgentSessionsByPaneKey?.[paneKey]
           return (
             (this.isPtyStopRequested(ptyId) &&
-              !this.paneStarter().replacement(command.workspace, paneKey, ptyId)) ||
+              !this.paneStarter().replacement(command.workspace, paneKey)) ||
             (pty?.connected === true &&
               pty.connectionId === null &&
               !isRemoteRuntimePtyId(ptyId) &&
@@ -289,12 +290,10 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   }> {
     const found = await this.settledPaneStart(pane)
     const paneKey = `${pane.tabId}:${pane.leafId}`
+    const session = this.getWorkspaceSessionForWorktree(pane.worktreeId)
     return {
       ...found,
-      resumable: storedPaneResumeRecordIn(
-        this.getWorkspaceSessionForWorktree(pane.worktreeId),
-        pane
-      ),
+      resumable: storedPaneResumeRecordIn(session, pane),
       start: this.paneStartStatuses.peekBoundTo(paneKey, found.ptyId ?? undefined)
     }
   }

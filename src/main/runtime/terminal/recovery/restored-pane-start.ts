@@ -1,5 +1,6 @@
 // Share one main-owned restored-pane start across CLI, mobile and orchestration triggers; resume only from this workspace's stored terminal/agent.
 
+import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { ResumedAgentSession } from '../../session-lifecycle/projection/agent-session-resume-claims'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { isPtyIdMintedForAnotherWorkspace } from './foreign-pane-bindings'
@@ -80,7 +81,7 @@ export function paneStartKey({
   worktreeId,
   leafId
 }: Pick<RestoredPane, 'worktreeId' | 'leafId'>): string {
-  return `${worktreeId}\0${leafId}`
+  return `${worktreeIdentityKey(worktreeId)}\0${leafId}`
 }
 
 type PaneStart = { result: Promise<StartedPty | null>; replaces?: string }
@@ -242,20 +243,20 @@ export class PaneStarter {
     this.ports.starting?.(pane)
     return (id) => {
       this.inFlight.delete(key)
-      resolve(id ? { id } : null)
+      resolve(id && !this.replaced.has(id) ? { id } : null)
       this.ports.startEnded?.(pane)
     }
   }
 
-  replacement(worktreeId: string, paneKey: string, ptyId: string): PaneStart | undefined {
+  replacement(worktreeId: string, paneKey: string): PaneStart | undefined {
     const pane = parsePaneKey(paneKey)
     const start = pane && this.inFlight.get(paneStartKey({ worktreeId, ...pane }))
-    return start?.replaces === ptyId ? start : undefined
+    return start?.replaces ? start : undefined
   }
 
   pendingReplacement(worktreeId: string, paneKey: string, ptyId: string) {
-    const start = this.replacement(worktreeId, paneKey, ptyId)
-    return start && waitForReplacement(start.result)
+    const start = this.replacement(worktreeId, paneKey)
+    return start?.replaces === ptyId ? waitForReplacement(start.result) : undefined
   }
 
   pending(pane: RestoredPane): Promise<StartedPty | null> | undefined {
@@ -263,9 +264,13 @@ export class PaneStarter {
     return start?.replaces ? waitForReplacement(start.result) : start?.result
   }
 
-  async settled(pane: RestoredPane): Promise<void> {
+  async settled(pane: RestoredPane) {
     const start = this.inFlight.get(paneStartKey(pane))
-    await (start?.replaces ? waitForReplacement(start.result) : start?.result.catch(() => {}))
+    if (start?.replaces) {
+      return waitForReplacement(start.result)
+    }
+    await start?.result.catch(() => {})
+    return undefined
   }
 
   /** The terminal the pane's last start bound, while it lives: its binding write may still trail. */

@@ -106,6 +106,7 @@ export const restartCases = [
   ...coldCases,
   ['moved tab', 'continued'],
   ['opening worker', 'continued'],
+  ['drag during stop', 'continued'],
   ['opening terminal', 'ordinary'],
   ['opening past deadline', 'untouched'],
   ['query fails', 'ordinary'],
@@ -140,6 +141,23 @@ export function holdOpening(
   pane: { paneKey: string; pty: RuntimePtyWorktreeRecord },
   exits: string[]
 ) {
+  if (scenario === 'drag during stop') {
+    const controller = runtime['ptyController']!
+    const stop = controller.stopAndWait!
+    const { tabId, leafId } = parsePaneKey(pane.paneKey)!
+    const failed = vi.fn(runtime['observeWorkerTerminalExit'].bind(runtime))
+    runtime['observeWorkerTerminalExit'] = failed
+    let drag: Promise<string | null> | undefined
+    controller.stopAndWait = (...args) => {
+      drag = runtime.pendingPaneMove(pane.pty.worktreeId, tabId, leafId, pane.pty.ptyId)
+      return stop(...args)
+    }
+    return async () => {
+      await vi.advanceTimersByTimeAsync(121_000)
+      expect(await drag).toBeNull()
+      expect(failed).not.toHaveBeenCalled()
+    }
+  }
   if (!scenario.startsWith('opening ')) {
     return
   }

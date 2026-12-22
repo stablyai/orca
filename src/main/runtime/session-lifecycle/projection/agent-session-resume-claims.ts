@@ -80,6 +80,15 @@ export class AgentSessionResumeClaims {
     return this.share(hold, request)
   }
 
+  holdsPty(ptyId: string): boolean {
+    for (const hold of this.holds) {
+      if (hold.ptys.has(ptyId)) {
+        return true
+      }
+    }
+    return false
+  }
+
   private find(session: ResumedAgentSession): Hold | undefined {
     for (const hold of this.holds) {
       if (
