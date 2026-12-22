@@ -1,6 +1,7 @@
 // The five checks. Each returns { status: 'pass' | 'fail' | 'skip', detail }.
 import { buildScreenPendingExpression } from '../../../config/scripts/quibo-cdp-smoke.mjs'
 import { sleep, waitUntilReady } from '../../../config/scripts/quibo-cdp-smoke-ready.mjs'
+import { describeOpenDialog, findOpenDialog } from './dialogs.mjs'
 
 const AGENTS_VIEW = '[data-testid="quibo-agents-view"]'
 const TASKS_VIEW = '[data-testid="quibo-tasks-view"]'
@@ -208,7 +209,10 @@ async function checkTopBar({ page }) {
     return fail(`top bar -webkit-app-region is “${region}”, not “drag”`)
   }
   if (width < MIN_DRAG_WIDTH_PX) {
-    return fail(`only ${width}px of the top bar can be dragged`)
+    const dialog = await findOpenDialog(page)
+    return fail(
+      dialog ? describeOpenDialog(dialog) : `only ${width}px of the top bar can be dragged`
+    )
   }
   const nudge = await page.evaluate(nudgeWindow)
   if (nudge === 'did not move') {
