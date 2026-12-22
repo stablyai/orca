@@ -1,9 +1,11 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
-import { retainSpentWindows } from './retained-usage-windows'
 import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
-import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import {
+  isSameUsageSlot,
+  retainSpentWindows
+} from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import {
   isCodexUsageSignInRequired,
@@ -100,9 +102,17 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     return withSignOutVerdict(this.mergeWithPrevious(fresh, previous), fresh, previous)
   }
 
+  protected dropSupersededPreview(p: 'claude' | 'codex', r: ProviderRateLimits): void {
+    const slot = r.usageMetadata?.readingAccount ?? r.usageMetadata?.attemptedAccount
+    const id = slot && (slot.accountId ?? hostSystemDefaultUsageId(p, slot))
+    if (id) {
+      ;(p === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache).delete(id)
+    }
+  }
+
   private applyingApiSpend = false
 
-  // Why here: every active-slot write passes through, so inactive-account readings never start a read.
+  // Why here: active fetches pass through, so inactive-account readings never start a read.
   protected override updateState(next: InternalRateLimitState): void {
     if (this.applyingApiSpend) {
       super.updateState(next)
@@ -117,11 +127,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       ) {
         continue
       }
-      const slot = r.usageMetadata?.readingAccount ?? r.usageMetadata?.attemptedAccount
-      const id = slot && (slot.accountId ?? hostSystemDefaultUsageId(p, slot))
-      if (id) {
-        ;(p === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache).delete(id)
-      }
+      this.dropSupersededPreview(p, r)
     }
     const refresh: ApiSpendProvider[] = []
     super.updateState(this.withApiSpendSlots(next, refresh))

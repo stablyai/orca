@@ -267,6 +267,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       isFetching = fetching.has(accountId)
     } else {
       this.activeFailureStreakByProvider[provider] = 0
+      this.dropSupersededPreview(provider, rateLimits)
       this.state = { ...this.state, [provider]: rateLimits }
     }
     this.recordUsageReading(rateLimits, accountId)

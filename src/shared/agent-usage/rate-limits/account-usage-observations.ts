@@ -1,4 +1,5 @@
-import type { UsageReadingAccount } from './rate-limit-types'
+import { usageSignedOutAt } from './usage-sign-out'
+import type { ProviderRateLimits, RateLimitWindow, UsageReadingAccount } from './rate-limit-types'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../agent-accounts/host-system-default-usage'
 import { isCodexUsageSignInRequired } from '../../agent-accounts/codex/codex-auth-errors'
 
@@ -128,4 +129,40 @@ export function getObservedAccountUsage<T extends StampedReading>(
 ): T | null {
   const key = slotKey(slot)
   return key === null ? null : (observations.get(key) ?? null)
+}
+
+export function retainSpentWindows(
+  fresh: ProviderRateLimits,
+  previous: ProviderRateLimits,
+  now: number
+): ProviderRateLimits {
+  const account = previous.usageMetadata?.readingAccount
+  if (
+    !account ||
+    !isSameUsageSlot(account, fresh.usageMetadata?.attemptedAccount) ||
+    usageSignedOutAt(fresh) !== undefined ||
+    usageSignedOutAt(previous) !== undefined
+  ) {
+    return fresh
+  }
+  const spent = (window?: RateLimitWindow | null) =>
+    window && window.usedPercent >= 100 && window.resetsAt != null && window.resetsAt > now
+      ? window
+      : null
+  const windows = {
+    session: spent(previous.session),
+    weekly: spent(previous.weekly),
+    monthly: spent(previous.monthly),
+    fableWeekly: spent(previous.fableWeekly)
+  }
+  if (!Object.values(windows).some(Boolean)) {
+    return fresh
+  }
+  return {
+    ...fresh,
+    ...windows,
+    updatedAt: previous.updatedAt,
+    extraUsage: previous.extraUsage,
+    usageMetadata: { ...fresh.usageMetadata, readingAccount: account }
+  }
 }

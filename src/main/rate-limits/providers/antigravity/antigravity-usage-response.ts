@@ -22,6 +22,7 @@ export type AntigravityUsageReading = {
   session: RateLimitWindow | null
   weekly: RateLimitWindow | null
   buckets: AntigravityUsageBucket[]
+  disabledBucketIds?: string[]
   /** Managed-account group notes shown when agy reports groups without buckets. */
   emptyQuotaNote: string | null
 }
@@ -39,6 +40,9 @@ export function projectAntigravityUsageLimits(
     error: null,
     status: 'ok',
     usageMetadata: {
+      ...(reading.disabledBucketIds
+        ? { antigravityDisabledBucketIds: reading.disabledBucketIds }
+        : {}),
       source: 'cli',
       attemptedSources: ['cli'],
       lastSuccessfulSource: 'cli',
@@ -104,10 +108,6 @@ function parseBucket(
   if (!id || typeof fraction !== 'number' || !Number.isFinite(fraction)) {
     return null
   }
-  // Disabled means unmetered; drawing it as unused could invent headroom beside an exhausted pool (#22511).
-  if (raw.disabled === true) {
-    return null
-  }
   const usedPercent = Math.min(100, Math.max(0, Math.round((1 - fraction) * 100)))
   const windowName = readString(raw.name)
   return {
@@ -124,7 +124,8 @@ function parseBucket(
   }
 }
 
-function parseGroups(groups: unknown[]): AntigravityUsageBucket[] {
+function parseGroups(groups: unknown[]) {
+  const disabledBucketIds: string[] = []
   const parsed: AntigravityUsageBucket[] = []
   for (const group of groups) {
     if (!isRecord(group)) {
@@ -135,9 +136,21 @@ function parseGroups(groups: unknown[]): AntigravityUsageBucket[] {
     if (!groupName) {
       continue
     }
-    const enabled = buckets.filter(
-      (bucket): bucket is RawBucket => isRecord(bucket) && bucket.disabled !== true
-    )
+    const enabled: RawBucket[] = []
+    for (const bucket of buckets) {
+      if (!isRecord(bucket)) {
+        continue
+      }
+      // Disabled is unmetered. Keep its identity without drawing an unused bucket (#22511).
+      if (bucket.disabled === true) {
+        const id = readString(bucket.id)
+        if (id) {
+          disabledBucketIds.push(id)
+        }
+      } else {
+        enabled.push(bucket)
+      }
+    }
     for (const bucket of enabled) {
       const result = parseBucket(bucket, groupName, enabled.length)
       if (result) {
@@ -145,7 +158,7 @@ function parseGroups(groups: unknown[]): AntigravityUsageBucket[] {
       }
     }
   }
-  return parsed
+  return { buckets: parsed, disabledBucketIds }
 }
 
 function readEmptyGroupDescriptions(groups: unknown[]): string | null {
@@ -184,7 +197,7 @@ export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageR
   if (!isRecord(data) || !Array.isArray(data.groups)) {
     return null
   }
-  const buckets = parseGroups(data.groups)
+  const { buckets, disabledBucketIds } = parseGroups(data.groups)
   const emptyQuotaNote = buckets.length === 0 ? readEmptyGroupDescriptions(data.groups) : null
   if (data.groups.length > 0 && buckets.length === 0 && !emptyQuotaNote) {
     return null
@@ -196,6 +209,7 @@ export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageR
     session: deriveMostConstrainedWindow(windowsOf(SESSION_WINDOW_MINUTES)),
     weekly: deriveMostConstrainedWindow(windowsOf(WEEKLY_WINDOW_MINUTES)),
     buckets,
+    ...(disabledBucketIds.length ? { disabledBucketIds } : {}),
     emptyQuotaNote
   }
 }

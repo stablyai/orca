@@ -222,6 +222,9 @@ export function withStoredAntigravityReading(
   const previous = storedAntigravityReading(account, target)
   // A partial response can omit an entire model group.
   const reported = new Set(rateLimits.buckets?.map(antigravityBucketGroup))
+  for (const id of rateLimits.usageMetadata?.antigravityDisabledBucketIds ?? []) {
+    reported.add(antigravityBucketGroup({ id }))
+  }
   const retained = previous?.buckets?.filter(
     (b) =>
       b.usedPercent >= 100 &&

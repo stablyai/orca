@@ -96,6 +96,7 @@ export type UsageReadingAccount = {
 }
 
 export type UsageRateLimitMetadata = {
+  antigravityDisabledBucketIds?: string[]
   source?: UsageRateLimitSource
   attemptedSources?: UsageRateLimitSource[]
   failureKind?: UsageRateLimitFailureKind

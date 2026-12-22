@@ -128,7 +128,7 @@ export function limitProjector(
       const p = [codec.hostCooldownPayer(provider, id)]
       return demandEval.payerCooldownUntil(provider, p, demand, cdIdx, now) ?? 0
     }
-    const holdOpts = { staleMs: STALE, allowOverage: true, retainStale: provider === 'antigravity' }
+    const holdOpts = { staleMs: STALE, allowOverage: true, retainStale: false }
     const freshSpent = (r: Reading) => {
       const v = demandEval.evaluatePayerDemand(demand, r, now, holdOpts)
       if (provider === 'antigravity' && v.freesAt != null) {

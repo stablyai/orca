@@ -1,5 +1,10 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  parseAntigravityUsageEnvelope,
+  projectAntigravityUsageLimits
+} from '../providers/antigravity/antigravity-usage-response'
+import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
 import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
 import {
   fetchCodexRateLimits,
@@ -18,6 +23,9 @@ import { storedAccount } from '../../providers/accounts/automatic-antigravity-ac
 import { createAgyCandidatePicker } from '../../providers/accounts/automatic-antigravity-quota-cuts'
 import { withStoredAntigravityReading } from '../../antigravity/native-account-usage-schema'
 
+vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
+  fetchActiveClaudeRateLimits: vi.fn()
+}))
 vi.mock('../providers/claude/claude-managed-account-usage', () => ({
   fetchInactiveClaudeAccountUsage: vi.fn()
 }))
@@ -206,4 +214,67 @@ it('keeps a Gemini limit through a partial update for the other model group unti
   expect(pick('gemini')).toMatchObject({ candidate: { accountId: 'c' } })
   expect(pick('3p')).toMatchObject({ candidate: { accountId: 'b' } })
   expect(picker(reset)('gemini')).toMatchObject({ candidate: { accountId: 'b' } })
+})
+
+it('does not revive a spent preview after a newer live reading and a failed check', async () => {
+  const s = serviceFor()
+  s.setInactiveClaudeAccountsResolver(() => [{ id: 'backup' }])
+  vi.mocked(fetchInactiveClaudeAccountUsage).mockResolvedValueOnce({
+    ...full,
+    provider: 'claude'
+  })
+  await s.fetchInactiveClaudeAccountsOnOpen()
+  s.setInactiveClaudeAccountsResolver((selected) => {
+    selected?.set('backup', [slot])
+    return []
+  })
+  await s.refreshForClaudeAccountChange('first', host, { skipFetch: true })
+  const read = () => latestAccountReading(s.cachedAccountUsage('claude', true), 'backup')
+  expect(read()?.session?.usedPercent).toBe(100)
+  vi.setSystemTime(start + 1000)
+  s.setAccountUsageDeltasEnabled(() => true)
+  s.setLiveUsageAccountResolver(() => ({
+    account: slot,
+    credentialRevision: 1,
+    selectedOnHost: true
+  }))
+  const report = s.bindClaudeRateLimits('/fixture', 'backup')
+  report?.({
+    configDir: '/fixture',
+    fiveHour: { used_percentage: 20, resets_at: reset / 1000 },
+    sevenDay: null
+  })
+  expect(read()?.session?.usedPercent).toBe(20)
+  vi.setSystemTime(offline.updatedAt)
+  vi.mocked(fetchActiveClaudeRateLimits).mockResolvedValueOnce({ ...offline, provider: 'claude' })
+  await s.refreshClaudeForTarget(host, true)
+  expect(
+    evaluatePayerDemand({ provider: 'claude', scope: 'ordinary' }, read(), Date.now(), {
+      staleMs: 60000
+    }).status
+  ).toBe('unknown')
+})
+
+it('clears a spent Gemini group when agy explicitly disables its quota', () => {
+  const weekly = {
+    name: 'Weekly Limit Remaining',
+    window: 'weekly',
+    remaining_fraction: 0.8,
+    reset_time: new Date(reset).toISOString()
+  }
+  const reading = parseAntigravityUsageEnvelope({
+    status: 'SUCCESS',
+    command: {
+      name: 'usage',
+      data: {
+        groups: [
+          { name: 'Gemini Models', buckets: [{ ...weekly, id: 'gemini-weekly', disabled: true }] },
+          { name: 'Claude and GPT models', buckets: [{ ...weekly, id: '3p-weekly' }] }
+        ]
+      }
+    }
+  })
+  const limits = projectAntigravityUsageLimits(reading!, start + 1)
+  const usage = withStoredAntigravityReading(first, host, limits, 'active')
+  expect(usage[0].rateLimits.buckets?.map((b) => b.id)).toEqual(['3p-weekly'])
 })

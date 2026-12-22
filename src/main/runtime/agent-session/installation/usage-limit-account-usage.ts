@@ -218,7 +218,7 @@ export function earliestOtherCoolingDownAccountResetAt(
   type RLArg = Parameters<typeof demandEval.evaluatePayerDemand>[1]
   const check = (id: string, r: RLArg, auth?: { lastAuthenticatedAt: number }) => {
     const payers = [cdCodec.hostCooldownPayer(p, id)]
-    const o = { payers, cd, staleMs: STALE_THRESHOLD_MS, auth }
+    const o = { payers, cd, staleMs: STALE_THRESHOLD_MS, retainStale: p !== 'antigravity', auth }
     const v = demandEval.evaluatePayerDemand(demand, r, now, o)
     if (freshness && v.freshUntil !== undefined) {
       freshness.staleAt = Math.min(freshness.staleAt, v.freshUntil - 1)

@@ -154,7 +154,8 @@ export function evaluatePayerDemand(d: Demand, r: Reading, now: number, o: Opts)
   const evidence = ok ?? carried
   const sameGen = !o.auth || !evidence || evidence.updatedAt >= o.auth.lastAuthenticatedAt
   const fresh = ok && now - ok.updatedAt <= o.staleMs ? ok : null
-  const act = fresh ?? (o.retainStale !== false && sameGen ? evidence : null)
+  const retain = p === 'antigravity' || o.retainStale !== false
+  const act = fresh ?? (retain && sameGen ? evidence : null)
   const ov = o.allowOverage && act && rlW.overageCarriesTurns(act.extraUsage)
   const over = Boolean(ov || (p === 'antigravity' && act?.extraUsage?.enabled))
   let [unk, rK] = [false, 0]
