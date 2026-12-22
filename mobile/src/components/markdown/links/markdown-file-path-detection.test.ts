@@ -79,15 +79,15 @@ describe('detectFilePathSegments', () => {
 
   it('links bare file:// URIs while preserving encoded colons and leaving non-file or invalid URIs plain', () => {
     const demoMock = 'file:///workspace/demo/mock.html'
-    expect(linkedPaths(`Open ${demoMock} to review`).map(splitFilePathLineSuffix)).toEqual([
-      { path: '/workspace/demo/mock.html', line: null, column: null }
-    ])
-    expect(linkedPaths(`See (${demoMock}).`).map(splitFilePathLineSuffix)).toEqual([
+    expect(
+      linkedPaths(`Open ${demoMock} to review`).map((path) => splitFilePathLineSuffix(path))
+    ).toEqual([{ path: '/workspace/demo/mock.html', line: null, column: null }])
+    expect(linkedPaths(`See (${demoMock}).`).map((path) => splitFilePathLineSuffix(path))).toEqual([
       { path: '/workspace/demo/mock.html', line: null, column: null }
     ])
     expect(
-      linkedPaths(`Check ${demoMock}:42:7 and file:///tmp/preview/a.ts#L12`).map(
-        splitFilePathLineSuffix
+      linkedPaths(`Check ${demoMock}:42:7 and file:///tmp/preview/a.ts#L12`).map((path) =>
+        splitFilePathLineSuffix(path)
       )
     ).toEqual([
       { path: '/workspace/demo/mock.html', line: 42, column: 7 },
@@ -96,7 +96,7 @@ describe('detectFilePathSegments', () => {
     expect(
       linkedPaths(
         'Open file:///tmp/name%3A123 and file:///tmp/name%3A123:42:7 and file:///tmp/name%3A123#L12 and file:///tmp/name%3A123#line-12'
-      ).map(splitFilePathLineSuffix)
+      ).map((path) => splitFilePathLineSuffix(path))
     ).toEqual([
       { path: '/tmp/name:123', line: null, column: null },
       { path: '/tmp/name:123', line: 42, column: 7 },
@@ -105,18 +105,20 @@ describe('detectFilePathSegments', () => {
     ])
     expect(
       linkedPaths('Windows file:///C:/Users/demo/mock.html and file:///tmp/my%20file.html').map(
-        splitFilePathLineSuffix
+        (path) => splitFilePathLineSuffix(path)
       )
     ).toEqual([
       { path: 'C:/Users/demo/mock.html', line: null, column: null },
       { path: '/tmp/my file.html', line: null, column: null }
     ])
-    expect(linkedPaths(`Compare ${demoMock} with src/app.ts`).map(splitFilePathLineSuffix)).toEqual(
-      [
-        { path: '/workspace/demo/mock.html', line: null, column: null },
-        { path: 'src/app.ts', line: null, column: null }
-      ]
-    )
+    expect(
+      linkedPaths(`Compare ${demoMock} with src/app.ts`).map((path) =>
+        splitFilePathLineSuffix(path)
+      )
+    ).toEqual([
+      { path: '/workspace/demo/mock.html', line: null, column: null },
+      { path: 'src/app.ts', line: null, column: null }
+    ])
     expect(
       linkedPaths(
         'Ignore file:/// file:///tmp/preview/ file://remote.example/etc/passwd https://example.com/mock.html http://localhost:3000/mock.html mailto:a@b.com https://example.com/file:///a/b.html custom+file:///tmp/a.ts custom-file:///tmp/a.ts custom.file:///tmp/a.ts'

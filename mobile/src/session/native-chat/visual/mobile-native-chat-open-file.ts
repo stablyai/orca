@@ -8,14 +8,14 @@ import {
 export type OpenMobileNativeChatFileTapOptions<T extends FileTapSessionTab> = Omit<
   OpenMobileFileTapOptions<T>,
   'terminalHandle' | 'candidates'
-> & { pathText: string }
+> & { pathText: string; pathKind?: 'literal' }
 
 // Resolve chat citations from the chat's own folder (`cwd`, the workspace root when unset), never a
 // live terminal's cwd, which would misplace them. Preserve path:line:column locations.
 export function openMobileNativeChatFileTap<T extends FileTapSessionTab>(
   options: OpenMobileNativeChatFileTapOptions<T>
 ): void {
-  const { pathText, ...rest } = options
-  const { path, line, column } = splitFilePathLineSuffix(pathText)
+  const { pathText, pathKind, ...rest } = options
+  const { path, line, column } = splitFilePathLineSuffix(pathText, pathKind)
   openMobileFileTap<T>({ ...rest, candidates: [{ pathText: path, line, column }] })
 }
