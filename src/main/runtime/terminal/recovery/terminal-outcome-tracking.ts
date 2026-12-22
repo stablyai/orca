@@ -34,16 +34,17 @@ export const isTerminalOutcomeHandled = (
   entry: TerminalOutcomeEntry | undefined,
   row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } } | null
 ): boolean => {
-  if (!entry || !row || entry.unhydrated) {
+  if (!entry || !row) {
     return false
   }
   const same =
     entry.stateStartedAt === row.stateStartedAt ||
-    (entry.resolvedAccount === true && entry.turnEndedAt === terminalRowTurnEndedAt(row))
+    (Boolean(entry.resolvedAccount || entry.unhydrated || entry.superseded) &&
+      entry.turnEndedAt === terminalRowTurnEndedAt(row))
   if (same && entry.stateStartedAt !== row.stateStartedAt) {
     entry.stateStartedAt = row.stateStartedAt
   }
-  return same
+  return same && !entry.unhydrated
 }
 
 export const canRetryTerminalWarm = (
