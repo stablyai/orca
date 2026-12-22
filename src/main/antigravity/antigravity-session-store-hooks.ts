@@ -15,15 +15,8 @@ import { antigravityUserHome } from './antigravity-chat-user-skills'
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
 import { profileDirectoryIdentity } from './profiles/antigravity-profile-paths'
 import { lstatIfPresent } from '../filesystem/merged-directory-link'
-import {
-  withAntigravitySlotTurn,
-  hasCommittedAntigravityConversationDb as committed
-} from './antigravity-session-slot-lookup'
-import {
-  collectChildBrainIds,
-  removeStagedMigrationFiles,
-  stageAntigravitySessionMigration as stage
-} from './antigravity-session-migration'
+import * as slots from './antigravity-session-slot-lookup'
+import * as migration from './antigravity-session-migration'
 import {
   antigravityCanonicalAppDataDir,
   prepareAntigravitySessionStore,
@@ -39,6 +32,8 @@ const sessionSlotArgs = (geminiDir: string, appDataArg: string) => [
   appDataArg
 ]
 
+const committed = slots.hasCommittedAntigravityConversationDb
+const stage = migration.stageAntigravitySessionMigration
 type StoreInput = Parameters<NonNullable<AcpLaunchSpec['prepareSessionStore']>>[0]
 type CopyInput = Parameters<NonNullable<AcpLaunchSpec['prepareCopyStore']>>[0]
 
@@ -139,7 +134,7 @@ export async function prepareAntigravityCopySlot(input: {
   }
   const acquired = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
-  const turn = withAntigravitySlotTurn(slotDir, async () => {
+  const turn = slots.withAntigravitySlotTurn(slotDir, async () => {
     acquired.resolve()
     await release.promise
   })
@@ -208,25 +203,15 @@ export async function prepareAntigravityCopySlot(input: {
         if (orig && orig.dev === child?.dev && orig.ino === child.ino) {
           throw new Error('Aliased Antigravity fork')
         }
-        await removeStagedMigrationFiles(slotDir, parent, [parent])
+        await migration.removeStagedMigrationFiles(slotDir, parent, [parent])
         if (!(await committed(slotDir, childId))) {
           throw new Error('Missing Antigravity fork database')
         }
         finalized = true
         return
       }
-      await withAntigravitySlotTurn(canonical, async () => {
-        const has = (p: string) => lstatIfPresent(join(canonical, p))
-        if ((await has(`conversations/${childId}.db`)) || (await has(`brain/${childId}`))) {
-          throw new Error('Antigravity fork already exists')
-        }
-        const brain = join(slotDir, 'brain')
-        const children = await collectChildBrainIds(brain, childId)
-        for (const id of children) {
-          if (!(await fs.lstat(join(brain, id))).isDirectory() || (await has(`brain/${id}`))) {
-            throw new Error('Unsafe Antigravity child history')
-          }
-        }
+      await slots.withAntigravitySlotTurn(canonical, async () => {
+        const children = await migration.collectChildBrainIds(join(slotDir, 'brain'), childId)
         await stage(slotDir, canonical, childId, false, plat, input.assertCurrent, children)
         if (!(await committed(canonical, childId))) {
           throw new Error('Missing Antigravity fork database')

@@ -102,17 +102,17 @@ export async function stageAntigravitySessionMigration(
   if (!isSafeAntigravityConversationId(convId) || resolve(srcDir) === resolve(slotDir)) {
     return
   }
-  return destination.withHistoryDestination(srcDir, slotDir, (ctx) =>
+  const fork = forkChildren && [convId, ...forkChildren]
+  return destination.withHistoryDestination(srcDir, slotDir, fork, (ctx) =>
     stageFiles(ctx, srcDir, slotDir, convId, move, plat, assertCurrent, forkChildren)
   )
 }
 
 async function stageFiles(
-  ctx: destination.HistoryDestCtx,
+  { conv: convDir, brain: brainDir }: destination.HistoryDestCtx,
   ...args: Parameters<typeof stageAntigravitySessionMigration>
 ) {
   const [srcDir, slotDir, convId, move, plat, assertCurrent, forkChildren] = args
-  const [convDir, brainDir, forkBrains] = [ctx.conv, ctx.brain, ctx.created]
   const destDb = join(convDir, `${convId}.db`)
   const marker = `${destDb}.migrating`
   const [hasDest, hasMarker, srcConvDir, srcBrainDir] = await Promise.all([
@@ -123,8 +123,8 @@ async function stageFiles(
   ])
   if (
     (hasDest && !hasMarker) ||
-    (srcConvDir && !srcConvDir.isDirectory()) ||
-    (srcBrainDir && !srcBrainDir.isDirectory())
+    (srcConvDir && (srcConvDir.isSymbolicLink() || !srcConvDir.isDirectory())) ||
+    (srcBrainDir && (srcBrainDir.isSymbolicLink() || !srcBrainDir.isDirectory()))
   ) {
     return undefined
   }
@@ -133,17 +133,15 @@ async function stageFiles(
     return undefined
   }
   const brainSnaps: { path: string; snap: string }[] = []
-  const profileDest = destination.isProfileDestination(resolve(slotDir))
-  const copyBrain = async (id: string) => {
-    assertCurrent?.()
-    const [srcBrain, destBrain] = [join(srcDir, 'brain', id), join(brainDir, id)]
-    const snap = () => snapTree(srcBrain, assertCurrent)
-    if (!forkChildren && id !== convId && profileDest) {
-      const s = await destination.preserveBrain(srcBrain, destBrain, snap, assertCurrent)
-      return s ? (brainSnaps.push({ path: srcBrain, snap: s }), true) : false
-    }
+  let stagedOwnBrain = false
+  const copyBrain = async (id: string, stage?: string) => {
+    const destBrain = stage ?? join(brainDir, id)
+    const srcBrain = join(srcDir, 'brain', id)
     for (let attempt = 0; attempt < 3; attempt++) {
       assertCurrent?.()
+      if (stage && (await statSafe(fs.lstat(join(brainDir, id))))) {
+        return false
+      }
       const before = await snapTree(srcBrain, assertCurrent)
       if (before === null) {
         if (attempt === 0 && (!forkChildren || id === convId)) {
@@ -151,7 +149,12 @@ async function stageFiles(
         }
         throw new Error(BUSY_ERR)
       }
-      await destination.prepareBrain(destBrain, Boolean(forkChildren), attempt, forkBrains)
+      if (attempt > 0 || (!forkChildren && !stage)) {
+        await fs.rm(destBrain, { recursive: true, force: true })
+      }
+      if (forkChildren || stage) {
+        await fs.mkdir(destBrain, { mode: 0o700 })
+      }
       await copyPath(srcBrain, destBrain, {
         recursive: true,
         force: true,
@@ -165,11 +168,14 @@ async function stageFiles(
     await fs.rm(destBrain, { recursive: true, force: true }).catch(() => undefined)
     throw new Error(BUSY_ERR)
   }
-  const stagedOwnBrain = await copyBrain(convId)
-  if (stagedOwnBrain) {
-    for (const child of forkChildren ??
-      (await collectChildBrainIds(join(srcDir, 'brain'), convId))) {
-      await copyBrain(child)
+  if (await copyBrain(convId)) {
+    stagedOwnBrain = true
+    const preserve = !forkChildren && destination.isProfileDestination(resolve(slotDir))
+    const children = forkChildren ?? (await collectChildBrainIds(join(srcDir, 'brain'), convId))
+    for (const child of children) {
+      await (preserve
+        ? destination.preserveBrain(join(brainDir, child), (path) => copyBrain(child, path))
+        : copyBrain(child))
     }
   }
   const chmodPrivate = (p: string) => (plat === 'win32' ? Promise.resolve() : fs.chmod(p, 0o600))
@@ -209,12 +215,7 @@ async function stageFiles(
       }
       if (!gone && (await snapDb(srcDir, convId)) === before) {
         if (move) {
-          const markerTmp = `${marker}.${tag}`
-          await fs.writeFile(markerTmp, '', { flag: 'wx', mode: 0o600 })
-          await fs.rename(markerTmp, marker).catch(async (e) => {
-            await fs.rm(markerTmp, { force: true }).catch(() => undefined)
-            throw e
-          })
+          await destination.writeMarker(marker, '')
         }
         const present = new Set(staged.map((f) => f.sfx))
         for (const sfx of DB_SFX) {
@@ -232,7 +233,6 @@ async function stageFiles(
           await fs.rename(main.tmp, main.dst)
         }
         dbResult = { snap: before, files: staged.map((f) => f.src) }
-        forkBrains.length = 0
         break
       }
     } catch (e) {

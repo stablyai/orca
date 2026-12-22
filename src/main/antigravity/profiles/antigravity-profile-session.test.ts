@@ -4,6 +4,8 @@ import { applyAgentSessionReservation } from '../../runtime/agent-session/owners
 import { prepareAcpLaunch } from '../../acp/launch/acp-structured-launch-preparation'
 import { settleAcpSessionMigration } from '../../acp/launch/acp-session-store-migration'
 import { createChatFileCleanup } from '../../native-chat/chat-files/chat-file-cleanup'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import * as copyMod from '../../../shared/copy-path'
 import * as dirs from '../../../shared/open-directory'
 import * as stranded from '../agy-stranded-login'
@@ -26,12 +28,6 @@ import { antigravityProfilesRoot, ensureAntigravityProfileDir } from './antigrav
 vi.mock('node:fs/promises', async (orig) => {
   const m = await orig<typeof fs>()
   return { ...m, lstat: vi.fn(m.lstat), copyFile: vi.fn(m.copyFile) }
-})
-const realCopyRef = vi.hoisted((): { fn?: typeof copyMod.copyPath } => ({}))
-vi.mock('../../../shared/copy-path', async (orig) => {
-  const m = await orig<typeof copyMod>()
-  realCopyRef.fn = m.copyPath
-  return { ...m, copyPath: vi.fn(m.copyPath) }
 })
 let [dataDirectory, userHome] = ['', '']
 const install = (id: string) => `${id.repeat(8)}-1111-4111-8111-111111111111`
@@ -62,7 +58,6 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
-  vi.mocked(copyMod.copyPath).mockImplementation(realCopyRef.fn!)
   await fs.rm(dataDirectory, { recursive: true, force: true })
 })
 async function profile(id: string) {
@@ -265,46 +260,47 @@ it('adopts global slot transcripts and rejects outside, invalid, or aliased root
   const rv = { ...a.input, sessionId: 'reval-b', resumeNativeId: 'only-b', adoptedTranscript: bLog }
   await expect(a.bound.prepareSessionStore!(rv)).rejects.toThrow('Missing adopted Antigravity')
 })
-it('preserves profile child brains and stages privately across copy errors and retries', async () => {
-  const [a, b, c] = await Promise.all([profile('A'), profile('B'), profile('C')])
-  const { external, db, resume } = await history(undefined, 'P')
-  const [cNote, dNote] = ['brain/C/note.txt', 'brain/D/note.txt']
-  for (const k of ['C', 'D']) {
-    await put(join(external, `brain/P/.system_generated/subagents/${k}.json`), '{}')
-    await put(join(external, `brain/${k}/note.txt`), `external-${k}`)
+async function interruptCopy(src: string, dest: string, fork: boolean) {
+  const script = `
+    const fs = require('node:fs')
+    const { join } = require('node:path')
+    const { stageAntigravitySessionMigration } = require('./src/main/antigravity/antigravity-session-migration')
+    const [src, dest, fork] = process.argv.slice(1)
+    const brain = join(dest, 'brain')
+    stageAntigravitySessionMigration(src, dest, 'P', false, process.platform, () => {
+      if (!fs.existsSync(brain)) return
+      const stage = fs.readdirSync(brain).find(n => n.startsWith('.orca-stage-C'))
+      if (fork ? fs.existsSync(join(brain, 'C/note')) : stage) process.exit(42)
+    }, fork ? ['C'] : undefined)
+  `
+  const args = ['--import', 'tsx', '-e', script, src, dest, fork ? 'fork' : '']
+  await expect(promisify(execFile)(process.execPath, args)).rejects.toMatchObject({ code: 42 })
+}
+it('recovers interrupted staging and preserves existing profile children', async () => {
+  const { profileDir, appDataDir: dest } = await profile('A')
+  const { external, db, log, resume } = await history(undefined, 'P')
+  for (const id of ['C', 'D', 'E']) {
+    await put(join(external, `brain/P/.system_generated/subagents/${id}.json`), '{}')
+    await put(join(external, `brain/${id}/note`), id)
   }
-  const d = a.appDataDir
-  await put(join(d, 'conversations/C.db'), 'profile-C-db')
-  await putAll(d, { [cNote]: 'profile-C', 'brain/C/extra.txt': 'keep' })
-  expect(await resume(a.profileDir, 'P')).toBe(true)
-  const got = await readAll(d, db, dNote, cNote, 'brain/C/extra.txt', 'conversations/C.db')
-  expect(got).toEqual(['external', 'external-D', 'profile-C', 'keep', 'profile-C-db'])
-  const [realCopy, copySpy] = [realCopyRef.fn!, vi.mocked(copyMod.copyPath)]
-  const noStage = async (dir: string) =>
-    expect((await fs.readdir(dir)).filter((n) => n.startsWith('.orca-stage-'))).toEqual([])
-  const onChildC = (fn: typeof copyMod.copyPath) => {
-    let hit = false
-    copySpy.mockImplementation(async (s, dst, o) =>
-      !hit && s.endsWith(`${sep}C`) ? ((hit = true), fn(s, dst, o)) : realCopy(s, dst, o)
-    )
-  }
-  const [bC, cC] = [join(b.appDataDir, 'brain/C'), join(c.appDataDir, 'brain/C')]
-  onChildC(() => Promise.reject(new Error('copy-interrupted')))
-  await expect(resume(b.profileDir, 'P')).rejects.toThrow('copy-interrupted')
-  await missing(bC)
-  await noStage(dirname(bC))
-  expect(await resume(b.profileDir, 'P')).toBe(true)
-  expect(await readAll(b.appDataDir, db, cNote)).toEqual(['external', 'external-C'])
-  onChildC(async (s, dst, o) => {
-    await realCopy(s, dst, o)
-    await (dst === cC ? fs.rename(dst, `${dst}.aside`) : undefined)
-    await put(join(cC, 'local.txt'), 'concurrent')
-    await put(join(external, cNote), 'external-C-v2')
+  const local = { 'brain/D/note': 'local', 'brain/D/extra': 'keep', 'conversations/D.db': 'D' }
+  await putAll(dest, local)
+  await interruptCopy(external, dest, false)
+  await missing(join(dest, 'brain/C'))
+  const copy = copyMod.copyPath
+  vi.spyOn(copyMod, 'copyPath').mockImplementation(async (src, dst, opts) => {
+    await copy(src, dst, opts)
+    if (basename(src) === 'E') {
+      await put(join(dest, 'brain/E/local'), 'keep')
+      await put(join(external, 'brain/E/note'), 'new')
+    }
   })
-  expect(await resume(c.profileDir, 'P')).toBe(true)
-  expect(await read(c.appDataDir, 'brain/C/local.txt')).toBe('concurrent')
-  await missing(join(cC, 'note.txt'))
-  await noStage(dirname(cC))
+  expect(await resume(profileDir, 'P')).toBe(true)
+  expect(await readAll(dest, db, log, 'brain/C/note')).toEqual(['external', 'original', 'C'])
+  expect(await readAll(dest, ...Object.keys(local))).toEqual(['local', 'keep', 'D'])
+  expect(await read(dest, 'brain/E/local')).toBe('keep')
+  await missing(join(dest, 'brain/E/note'))
+  expect((await fs.readdir(join(dest, 'brain'))).sort()).toEqual(['C', 'D', 'E', 'P'])
 })
 it('refuses linked destinations without touching external history', async () => {
   const a = await profile('A')
@@ -448,21 +444,22 @@ it('reserves a fork until cleanup, rolls back failed DB copy, and protects targe
   const temp = await fork()
   await expect(temp.finalize('missing')).rejects.toThrow('Missing')
   const dir = store(temp.args)
-  await put(join(dir, 'brain/new/.system_generated/subagents/C.json'), '{}')
-  await w(dir, 'conversations/new.db', 'new')
-  const canonical = join(a.appDataDir, 'brain/C')
-  await fs.mkdir(canonical, { recursive: true })
-  await expect(temp.finalize('new')).rejects.toThrow()
-  await fs.mkdir(join(dir, 'brain/C'))
-  await expect(temp.finalize('new')).rejects.toThrow()
-  expect(await fs.readdir(dirname(canonical))).toEqual(['C'])
-  await fs.rmdir(canonical)
+  const sub = 'brain/P/.system_generated/subagents/C.json'
+  await putAll(dir, { [sub]: '{}', 'brain/C/note': 'child' })
+  const forkDb = 'conversations/P.db'
+  await w(dir, forkDb, 'new')
+  const brain = join(a.appDataDir, 'brain')
+  await put(join(brain, 'C/local'), 'keep')
+  await expect(temp.finalize('P')).rejects.toThrow()
+  expect(await read(brain, 'C/local')).toBe('keep')
+  await fs.rm(join(brain, 'C'), { recursive: true })
   vi.mocked(fs.copyFile).mockRejectedValueOnce(new Error('db-copy-failed'))
-  await expect(temp.finalize('new')).rejects.toThrow('db-copy-failed')
-  expect(await fs.readdir(dirname(canonical))).toEqual([])
-  await temp.finalize('new')
-  expect(await read(a.appDataDir, 'conversations/new.db')).toBe('new')
-  expect((await fs.readdir(dirname(canonical))).sort()).toEqual(['C', 'new'])
+  await expect(temp.finalize('P')).rejects.toThrow('db-copy-failed')
+  expect(await fs.readdir(brain)).toEqual([])
+  await interruptCopy(dir, a.appDataDir, true)
+  await missing(join(a.appDataDir, forkDb))
+  await temp.finalize('P')
+  expect(await readAll(a.appDataDir, forkDb, sub, 'brain/C/note')).toEqual(['new', '{}', 'child'])
   await temp.cleanup()
 })
 it('removes newly copied login files when initial preparation fails verification', async () => {
