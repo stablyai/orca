@@ -1,3 +1,4 @@
+import type { NativeChatComposerDraftJournalSnapshot } from './native-chat-composer-draft-journal'
 import { isStablePaneId, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { savedForm } from './native-chat-composer-draft-saved-form'
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
@@ -137,63 +138,97 @@ export function paneTransferToJournal(
   return { ...move, cleared }
 }
 
-/** Clear only the input the user saw. A save racing the startup read is checked again at commit. */
-export function replayClearedPaneDrafts(
+// An ordinary clear or a later transfer can outlive a crash between commit and journal pruning.
+export function expiredPaneDraftReceipts(
+  receipts: ReadonlyMap<string, number>,
+  journal: NativeChatComposerDraftJournalSnapshot
+): string[] {
+  const held = new Set<string>()
+  for (const entry of journal) {
+    if ('transfer' in entry && entry.transfer) {
+      held.add(entry.transfer.id)
+      for (const id of Object.keys(entry.transfer.previous ?? {})) {
+        held.add(id)
+      }
+    }
+  }
+  // Leave recent writes alone while other renderers may still be checkpointing them.
+  const before = Date.now() - 24 * 60 * 60 * 1000
+  return [...receipts]
+    .filter(([key, at]) => at < before && !held.has(key.split(':', 1)[0]!))
+    .map(([key]) => key)
+}
+
+type TransferEntry = { scopeKey: string; at: number; draft: Draft | null }
+
+/** A live move commits all addresses at once. Recovery can commit each address separately. */
+export function replayPaneTransfer(
+  entry: TransferEntry,
   transfer: PaneTransfer,
-  destination: string,
-  at: number,
   drafts: Map<string, Draft | null>,
   changed: Set<string>,
-  removedAt: Map<string, number>
-): void {
-  for (const scope of [...transfer.from, destination]) {
-    if ((removedAt.get(scope) ?? -Infinity) >= at) {
-      continue
-    }
-    const before = drafts.get(scope) ?? null
-    const next =
-      before && before.savedAt !== transfer.cleared?.[scope]
-        ? rebasePaneDraft(transfer.shown, null, before)
-        : null
+  removedAt: Map<string, number>,
+  receipts: ReadonlyMap<string, number>
+): boolean {
+  const { scopeKey: destination, at } = entry
+  const target = drafts.get(destination)
+  const { id } = transfer
+  const applied = (scope: string) =>
+    receipts.has(`${id}:${scope}`) || (removedAt.get(scope) ?? -Infinity) >= at
+  if (receipts.has(id) || (target?.paneTransferId === id && !applied(destination))) {
+    return false
+  }
+  let pending = false
+  const write = (scope: string, next: Draft | null) => {
+    replayedPaneEdits.set(scope, {
+      before: null,
+      at: next?.savedAt ?? at,
+      cleared: !next,
+      id
+    })
     if (!next) {
       removedAt.set(scope, at)
     }
-    replayedPaneEdits.set(scope, { before, at, id: transfer.id })
     drafts.set(scope, next)
     changed.add(scope)
+    pending = true
   }
-}
-
-/** A queued edit can outlive its predecessor's commit but precede its acknowledgement. */
-export function restorePaneTransfer(
-  destination: string,
-  transfer: PaneTransfer,
-  drafts: Map<string, Draft | null>,
-  changed: Set<string>
-): Draft | undefined {
-  const target = drafts.get(destination)
-  const id = target?.paneTransferId
-  if (
-    transfer.id === id ||
-    transfer.from.some((key) => drafts.get(key)?.paneTransferId === transfer.id)
-  ) {
-    return
-  }
-  if (id && transfer.previous && Object.hasOwn(transfer.previous, id)) {
-    return transfer.previous[id]
-  }
-  const moved = target && !transfer.from.some((key) => drafts.get(key))
-  for (const edit of transfer.edits ?? []) {
-    const { before, draft, fallback } = edit
-    const scope = moved && !transfer.hadDestination ? destination : edit.scope
-    const original = drafts.get(scope) ?? null
-    const base = fallback !== undefined && original?.savedAt !== before?.savedAt ? fallback : before
-    const result = rebasePaneDraft(base, draft, original)
-    if (!replayedPaneEdits.has(scope)) {
-      replayedPaneEdits.set(scope, { before: original, at: draft.savedAt, id: transfer.id })
+  if (!entry.draft) {
+    for (const scope of [...transfer.from, destination]) {
+      if (!applied(scope)) {
+        const before = drafts.get(scope)
+        write(
+          scope,
+          before && before.savedAt !== transfer.cleared?.[scope]
+            ? rebasePaneDraft(transfer.shown, null, before)
+            : null
+        )
+      }
     }
-    drafts.set(scope, result)
-    changed.add(scope)
+    return pending
   }
-  return transfer.shown
+  const previous = Object.entries(transfer.previous ?? {}).find(
+    ([key]) => key === target?.paneTransferId || receipts.has(key)
+  )
+  const moved = target && !transfer.from.some((scope) => drafts.get(scope))
+  if (!previous) {
+    for (const edit of transfer.edits ?? []) {
+      const scope = moved && !transfer.hadDestination ? destination : edit.scope
+      if (applied(scope)) {
+        continue
+      }
+      const original = drafts.get(scope) ?? null
+      const { before, fallback } = edit
+      const base =
+        fallback !== undefined && original?.savedAt !== before?.savedAt ? fallback : before
+      write(scope, rebasePaneDraft(base, edit.draft, original))
+    }
+  }
+  const scope = transfer.from.find((key) => drafts.get(key) || applied(key)) ?? destination
+  if (!applied(scope)) {
+    const current = drafts.get(scope) ?? null
+    const result = rebasePaneDraft(previous?.[1] ?? transfer.shown, entry.draft, current)
+    write(scope, result && { ...result, savedAt: at })
+  }
+  return pending
 }

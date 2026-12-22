@@ -15,7 +15,10 @@ import {
 import { replayNativeChatComposerDraftJournal } from './native-chat-composer-draft-journal'
 import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
 import { moveNativeChatPaneDraft } from './native-chat-composer-draft-move'
-import { nativeChatComposerDraftWritesSettled } from './native-chat-composer-draft-persistence'
+import {
+  nativeChatComposerDraftWriteSettled,
+  nativeChatComposerDraftWritesSettled
+} from './native-chat-composer-draft-persistence'
 import { deleteNativeChatComposerDraftsForTab } from './native-chat-composer-draft-removal'
 import {
   appendToNativeChatComposerDraft,
@@ -91,6 +94,29 @@ it.each([
   }
 )
 
+it('never retires a newer save when the pane returns before its first transfer runs', async () => {
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  storage.drafts.set(from, { text: 'First', images: [], savedAt: 1 })
+  setNativeChatComposerDraftStorageForTests(storage)
+  await hydrateNativeChatComposerDrafts()
+  const release = Promise.withResolvers<void>()
+  const update = storage.update.bind(storage)
+  storage.update = async (...args) => {
+    storage.update = update
+    await release.promise
+    return update(...args)
+  }
+  moveNativeChatPaneDraft(move)
+  moveNativeChatPaneDraft({ ...move, sourceTabId: 'new', targetTabId: 'old' })
+  updateNativeChatComposerDraft(from, { text: 'Updated' }, 'immediate')
+  await nativeChatComposerDraftWriteSettled(from)
+  release.resolve()
+  await nativeChatComposerDraftWritesSettled()
+  expect([...storage.drafts].map(([scope, draft]) => [scope, draft.text])).toEqual([
+    [from, 'Updated']
+  ])
+})
+
 it('keeps a queued addition and revisions another window saved on both sides of the move', async () => {
   const storage = createMemoryNativeChatComposerDraftStorage()
   storage.drafts.set(from, { text: 'First', images: [], savedAt: 1 })
@@ -134,6 +160,49 @@ it.each(['before', 'during'])(
     expect(localStorage.getItem('orca:nativeChatPaneDraftJournal:v1')).toBeNull()
   }
 )
+
+it('retries only the unfinished half of an interrupted two-address clear', async () => {
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  const draft = { text: 'Sent', images: [], savedAt: 1 }
+  storage.drafts.set(from, draft)
+  storage.drafts.set(to, draft)
+  localStorage.setItem(
+    'orca:nativeChatPaneDraftJournal:v1',
+    JSON.stringify([
+      {
+        scopeKey: to,
+        at: 2,
+        draft: null,
+        transfer: {
+          id: 'aaaa1111-0000-4000-8000-000000000001',
+          from: [from],
+          shown: draft,
+          cleared: { [from]: 1, [to]: 1 }
+        }
+      }
+    ])
+  )
+  const update = storage.update.bind(storage)
+  storage.update = async (...args) => {
+    if (args[0] === to) {
+      throw new DOMException('refused', 'QuotaExceededError')
+    }
+    return update(...args)
+  }
+  setNativeChatComposerDraftStorageForTests(storage)
+  await hydrateNativeChatComposerDrafts()
+  await nativeChatComposerDraftWritesSettled()
+  expect([...storage.drafts.keys()]).toEqual([to])
+  clearNativeChatComposerDraftsForTests()
+  storage.update = update
+  storage.drafts.set(from, { ...draft, text: 'Sent again', savedAt: 3 })
+  setNativeChatComposerDraftStorageForTests(storage)
+  await hydrateNativeChatComposerDrafts()
+  await nativeChatComposerDraftWritesSettled()
+  expect([...storage.drafts].map(([scope, saved]) => [scope, saved.text])).toEqual([
+    [from, 'Sent again']
+  ])
+})
 
 it('clears only the original text after an interrupted move of a large draft', async () => {
   const storage = createMemoryNativeChatComposerDraftStorage()

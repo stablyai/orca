@@ -24,11 +24,13 @@ type Recovery = {
   worktreeId: string
   ptyId?: string
   executionHostId?: string
+  sourceAt?: number
   awaitingBinding?: true
 }
 type Recoveries = ReverseIndexedMap<string, Recovery, string>
 const moves = new Map<string, string>()
 const checkpoints = new Map<string, string[]>()
+export const previousPaneDrafts = new Map<string, Recovery>()
 let startup: Recoveries | undefined
 const onLoaded = new Set<() => void>()
 
@@ -63,20 +65,27 @@ export function ownerForDraftSave(
 }
 
 /** A different client may have moved the pane while this window was closed. */
-export function noteSavedPaneDraft(scope: string, owner?: NativeChatComposerDraftOwner): void {
+export function noteSavedPaneDraft(
+  scope: string,
+  owner: NativeChatComposerDraftOwner | undefined,
+  savedAt: number
+): void {
   if (!owner || !isPaneScope(scope)) {
     return
   }
   const candidates = pendingPaneDraftRecoveries()
   const checkpoint = candidates.get(scope)
+  // Another process can save to the old address after an interrupted move.
+  const matches =
+    checkpoint?.worktreeId === owner.workspaceId &&
+    (!checkpoint.executionHostId || checkpoint.executionHostId === owner.executionHostId) &&
+    (!owner.panePtyId ||
+      checkpoint.ptyId === owner.panePtyId ||
+      savedAt <= (checkpoint.sourceAt ?? -Infinity))
   candidates.set(scope, {
     worktreeId: owner.workspaceId,
-    awaitingBinding:
-      checkpoint?.worktreeId === owner.workspaceId ? checkpoint.awaitingBinding : undefined,
-    ptyId:
-      checkpoint?.worktreeId === owner.workspaceId
-        ? (checkpoint.ptyId ?? owner.panePtyId)
-        : owner.panePtyId,
+    awaitingBinding: matches ? checkpoint.awaitingBinding : undefined,
+    ptyId: matches ? (checkpoint.ptyId ?? owner.panePtyId) : owner.panePtyId,
     executionHostId: owner.executionHostId
   })
 }
@@ -126,7 +135,7 @@ function readRecovery(): Recoveries {
       if (!Array.isArray(entry)) {
         continue
       }
-      const [scope, worktreeId, ptyId, other] = entry
+      const [scope, worktreeId, ptyId, other, at, host] = entry
       if (
         !isPaneScope(scope) ||
         typeof worktreeId !== 'string' ||
@@ -137,17 +146,23 @@ function readRecovery(): Recoveries {
       }
       rememberCheckpoint(scope, key)
       const waiting = typeof other?.awaitingHost === 'string'
-      candidates.set(scope, {
+      const sourceAt = typeof at === 'number' ? at : undefined
+      const candidate: Recovery = {
         worktreeId,
         ptyId,
+        sourceAt,
+        executionHostId: typeof host === 'string' ? host : undefined,
         ...(waiting ? { executionHostId: other.awaitingHost, awaitingBinding: true } : {})
-      })
+      }
+      if ((candidates.get(scope)?.sourceAt ?? 0) <= (sourceAt ?? 0)) {
+        candidates.set(scope, candidate)
+      }
       if (
         isPaneScope(other) &&
         !candidates.has(other) &&
         parsePaneKey(other)?.leafId === parsePaneKey(scope)?.leafId
       ) {
-        candidates.set(other, { worktreeId, ptyId })
+        candidates.set(other, candidate)
       }
     }
   } catch {
@@ -158,6 +173,18 @@ function readRecovery(): Recoveries {
 
 export function pendingPaneDraftRecoveries(): Recoveries {
   return (startup ??= readRecovery())
+}
+
+/** Keep the process check across restarts even when the draft predates owner metadata. */
+export function reservePreviousPaneDraft(from: string): boolean {
+  const candidate = startup?.get(from)
+  const draft = records.get(from)
+  if (!candidate?.executionHostId || !draft) {
+    return false
+  }
+  previousPaneDrafts.set(from, { ...candidate, sourceAt: draft.savedAt })
+  startup?.delete(from)
+  return true
 }
 
 /** Give each attempt its own key. A refusal in another window must never clear this one. */
@@ -173,7 +200,19 @@ export function preparePaneDraftMove(
   const candidates = pendingPaneDraftRecoveries()
   const key = PREFIX + createNonSecureContextUuid()
   try {
-    localStorage.setItem(key, JSON.stringify([from, worktreeId, ptyId, other]))
+    const draft = records.get(from)
+    const owner = draft?.owner ?? resolveNativeChatComposerDraftOwner(from)
+    localStorage.setItem(
+      key,
+      JSON.stringify([
+        from,
+        worktreeId,
+        ptyId,
+        other,
+        draft?.savedAt ?? Date.now(),
+        owner?.executionHostId
+      ])
+    )
     if (!other) {
       return (outcome) =>
         outcome === 'unconfirmed' ? rememberCheckpoint(from, key) : removeCheckpoint(key)
@@ -227,7 +266,11 @@ export function confirmDraftRemovals(
   change: { at: number } & Partial<UnconfirmedDraftChange>,
   channel: BroadcastChannel | null
 ): boolean {
-  if (change.draft === null && moves.has(scope) && !deferredRemovals.has(scope)) {
+  if (
+    change.draft === null &&
+    (moves.has(scope) || previousPaneDrafts.has(scope)) &&
+    !deferredRemovals.has(scope)
+  ) {
     forgetPaneDraftMove(scope)
   }
   let released = false
@@ -262,6 +305,7 @@ export function confirmDraftRemovals(
 
 export function forgetPaneDraftMove(source: string): void {
   moves.delete(source)
+  previousPaneDrafts.delete(source)
   startup?.delete(source)
   for (const key of checkpoints.get(source) ?? []) {
     removeCheckpoint(key)
@@ -270,6 +314,7 @@ export function forgetPaneDraftMove(source: string): void {
 }
 
 export function resetPaneDraftMovesForTests(): void {
+  previousPaneDrafts.clear()
   replayedPaneEdits.clear()
   onLoaded.clear()
   startup = undefined

@@ -108,10 +108,19 @@ export async function writeMovedPaneDraft(
     keys.add(copy.origin)
   }
   const revision: Revision = { scope, input, at: undefined }
+  let superseded = false
   try {
     await nativeChatComposerDraftStorage().update(
       scope,
-      (stored, sources) => {
+      (stored, sources, committed) => {
+        // A return to a previous tab cancels its retirement, even for a queued transaction.
+        if (
+          retire &&
+          [...retire].some(([from, copy]) => deferredRemovals.get(from)?.pane !== copy)
+        ) {
+          superseded = true
+          return undefined
+        }
         const current = parseStoredNativeChatComposerDraft(stored)
         if (retire) {
           result = resolveTransfer(scope, input, current, sources, retire)
@@ -120,7 +129,7 @@ export async function writeMovedPaneDraft(
           const before =
             previous && previous.at === current?.savedAt ? previous.input : replay.before
           result =
-            replay.id && current?.paneTransferId === replay.id && change.at === replay.at
+            (committed || current?.paneTransferId === replay.id) && change.at === replay.at
               ? current
               : rebasePaneDraft(before, input, current)
         }
@@ -137,8 +146,12 @@ export async function writeMovedPaneDraft(
         // A rebase can advance savedAt before a crash interrupts the journal acknowledgement.
         return result && transferId ? { ...result, paneTransferId: transferId } : result
       },
-      retire?.keys()
+      retire?.keys(),
+      change.transfer?.id ?? (replay && `${replay.id}:${scope}`)
     )
+    if (superseded) {
+      return
+    }
     for (const key of keys) {
       written.set(key, revision)
     }

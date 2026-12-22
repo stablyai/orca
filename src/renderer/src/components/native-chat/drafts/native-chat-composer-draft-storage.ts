@@ -69,18 +69,20 @@ export type DeferredDraftRemoval = {
 
 /** Resolve writes/removals only after commit; reject refused persistence. */
 export type NativeChatComposerDraftStorage = {
-  loadAll(): Promise<ReadonlyMap<string, unknown>>
+  loadAll(receipts?: Map<string, number>): Promise<ReadonlyMap<string, unknown>>
   read(scopeKey: string): Promise<unknown>
   write(scopeKey: string, draft: StoredNativeChatComposerDraft): Promise<void>
-  remove(scopeKeys: readonly string[]): Promise<void>
+  remove(scopeKeys: readonly string[], receipts?: readonly string[]): Promise<void>
   /** Read all involved drafts, write the result and retire its sources in one transaction. */
   update(
     scopeKey: string,
     apply: (
       stored: unknown,
-      sources: ReadonlyMap<string, unknown>
-    ) => StoredNativeChatComposerDraft | null,
-    retire?: Iterable<string>
+      sources: ReadonlyMap<string, unknown>,
+      committed?: boolean
+    ) => StoredNativeChatComposerDraft | null | undefined,
+    retire?: Iterable<string>,
+    receipt?: string
   ): Promise<void>
 }
 
@@ -90,23 +92,17 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
   refuseWrites: boolean
 } {
   const drafts = new Map<string, StoredNativeChatComposerDraft>()
-  const receipts = new Map<string, string>()
-  const remove = (key: string) => {
-    drafts.delete(key)
-    receipts.delete(key)
-  }
+  const committed = new Map<string, number>()
   const storage = {
     drafts,
     refuseWrites: false,
-    loadAll: async () => {
-      const loaded = new Map(drafts)
-      for (const [scope, paneTransferId] of receipts) {
-        const draft = loaded.get(scope)
-        if (draft) {
-          loaded.set(scope, { paneTransferId, ...draft })
+    loadAll: async (receipts?: Map<string, number>) => {
+      if (receipts) {
+        for (const [id, at] of committed) {
+          receipts.set(id, at)
         }
       }
-      return loaded
+      return new Map(drafts)
     },
     read: async (scopeKey: string) => drafts.get(scopeKey),
     write: (scopeKey: string, draft: StoredNativeChatComposerDraft) => {
@@ -116,9 +112,12 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
       drafts.set(scopeKey, draft)
       return Promise.resolve()
     },
-    remove: (scopeKeys: readonly string[]) => {
+    remove: (scopeKeys: readonly string[], receipts: readonly string[] = []) => {
+      for (const id of receipts) {
+        committed.delete(id)
+      }
       for (const scopeKey of scopeKeys) {
-        remove(scopeKey)
+        drafts.delete(scopeKey)
       }
       return Promise.resolve()
     },
@@ -126,9 +125,11 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
       scopeKey: string,
       apply: (
         stored: unknown,
-        sources: ReadonlyMap<string, unknown>
-      ) => StoredNativeChatComposerDraft | null,
-      retire?: Iterable<string>
+        sources: ReadonlyMap<string, unknown>,
+        committed?: boolean
+      ) => StoredNativeChatComposerDraft | null | undefined,
+      retire?: Iterable<string>,
+      receipt?: string
     ) => {
       if (storage.refuseWrites) {
         return Promise.reject(new DOMException('refused', 'QuotaExceededError'))
@@ -137,17 +138,24 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
       for (const key of retire ?? []) {
         sources.set(key, drafts.get(key))
       }
-      const next = apply(drafts.get(scopeKey), sources)
+      const next = apply(
+        drafts.get(scopeKey),
+        sources,
+        receipt ? committed.has(receipt) || committed.has(receipt.split(':', 1)[0]!) : false
+      )
+      if (next === undefined) {
+        return Promise.resolve()
+      }
+      if (receipt) {
+        committed.set(receipt, Date.now())
+      }
       for (const key of sources.keys()) {
-        remove(key)
+        drafts.delete(key)
       }
       if (next) {
         drafts.set(scopeKey, next)
-        if (next.paneTransferId) {
-          receipts.set(scopeKey, next.paneTransferId)
-        }
       } else {
-        remove(scopeKey)
+        drafts.delete(scopeKey)
       }
       return Promise.resolve()
     }

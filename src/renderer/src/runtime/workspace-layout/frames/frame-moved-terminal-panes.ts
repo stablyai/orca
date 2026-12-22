@@ -1,10 +1,12 @@
 import { moveNativeChatPaneDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-move'
+import { load } from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   forgetPaneDraftMove,
   onPaneDraftsLoaded,
   pendingPaneDraftMoves,
   pendingPaneDraftRecoveries,
-  preparePaneDraftMove
+  preparePaneDraftMove,
+  reservePreviousPaneDraft
 } from '@/components/native-chat/drafts/native-chat-pane-draft-moves'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { AppState } from '@/store/types'
@@ -36,7 +38,8 @@ export function recoverFramePaneDrafts(
   transferAuthority?: AppState['transferAgentPaneAuthority']
 ): void {
   const recoveries = pendingPaneDraftRecoveries()
-  if (!recoveries.size) {
+  // A saved draft can carry a newer owner than a checkpoint read before hydration.
+  if (!recoveries.size || !load.hydrated || load.gaveUp) {
     return
   }
   for (const worktreeId of changed) {
@@ -61,6 +64,16 @@ export function recoverFramePaneDrafts(
       const { ptyId, executionHostId, awaitingBinding } = recoveries.get(from)!
       // An empty binding can be followed by a separate handle frame.
       if (target === null || (executionHostId && target && target.host !== executionHostId)) {
+        continue
+      }
+      if (
+        source &&
+        target &&
+        source.tabId !== target.tabId &&
+        ptyId &&
+        target.ptyId !== ptyId &&
+        reservePreviousPaneDraft(from)
+      ) {
         continue
       }
       // An older draft lacks a process ID. Its unique leaf can move while siblings keep the tab open.

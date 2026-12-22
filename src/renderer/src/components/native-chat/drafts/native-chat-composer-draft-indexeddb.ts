@@ -17,11 +17,6 @@ const DRAFTS = 'drafts'
 // Older renderers skip array keys but can rewrite a draft without its transfer ID.
 const RECEIPT = 'pane-transfer'
 
-function removeDraft(drafts: IDBObjectStore, scope: string): void {
-  drafts.delete(scope)
-  drafts.delete([RECEIPT, scope])
-}
-
 export function createIndexedDbNativeChatComposerDraftStorage(
   factory: IDBFactory
 ): NativeChatComposerDraftStorage {
@@ -48,7 +43,7 @@ export function createIndexedDbNativeChatComposerDraftStorage(
   }
 
   return {
-    loadAll: async () => {
+    loadAll: async (receipts) => {
       const drafts = (await database()).transaction(DRAFTS, 'readonly').objectStore(DRAFTS)
       const [keys, values] = await Promise.all([
         settledRequest(drafts.getAllKeys()),
@@ -56,15 +51,16 @@ export function createIndexedDbNativeChatComposerDraftStorage(
       ])
       const loaded = new Map<string, unknown>()
       if (Array.isArray(keys) && Array.isArray(values)) {
-        // IndexedDB orders strings before arrays.
         keys.forEach((key, index) => {
           if (typeof key === 'string') {
             loaded.set(key, values[index])
-          } else if (Array.isArray(key) && key[0] === RECEIPT && typeof key[1] === 'string') {
-            const draft = loaded.get(key[1])
-            if (draft && typeof draft === 'object') {
-              loaded.set(key[1], { paneTransferId: values[index], ...draft })
-            }
+          } else if (
+            Array.isArray(key) &&
+            key[0] === RECEIPT &&
+            typeof key[1] === 'string' &&
+            typeof values[index] === 'number'
+          ) {
+            receipts?.set(key[1], values[index])
           }
         })
       }
@@ -78,13 +74,16 @@ export function createIndexedDbNativeChatComposerDraftStorage(
       change((drafts) => {
         drafts.put(draft, scopeKey)
       }),
-    remove: (scopeKeys) =>
+    remove: (scopeKeys, receipts = []) =>
       change((drafts) => {
+        for (const id of receipts) {
+          drafts.delete([RECEIPT, id])
+        }
         for (const scopeKey of scopeKeys) {
-          removeDraft(drafts, scopeKey)
+          drafts.delete(scopeKey)
         }
       }),
-    update: async (scopeKey, apply, retire) => {
+    update: async (scopeKey, apply, retire, receipt) => {
       const transaction = (await database()).transaction(DRAFTS, 'readwrite')
       const done = committedTransaction(transaction)
       const drafts = transaction.objectStore(DRAFTS)
@@ -94,22 +93,34 @@ export function createIndexedDbNativeChatComposerDraftStorage(
         const source = drafts.get(key)
         source.onsuccess = () => sources.set(key, source.result)
       }
+      // Another renderer can finish the same recovery between loadAll and this transaction.
+      const prior =
+        receipt && !retire
+          ? [drafts.get([RECEIPT, receipt]), drafts.get([RECEIPT, receipt.split(':', 1)[0]!])]
+          : []
       const read = drafts.get(scopeKey)
       let failure: { error: unknown } | undefined
       // Why inside the read's callback: the write must land in the same transaction as the read.
       read.onsuccess = () => {
         try {
-          const next = apply(read.result, sources)
+          const next = apply(
+            read.result,
+            sources,
+            prior.some((request) => request.result != null)
+          )
+          if (next === undefined) {
+            return
+          }
+          if (receipt) {
+            drafts.put(Date.now(), [RECEIPT, receipt])
+          }
           if (next) {
             drafts.put(next, scopeKey)
-            if (next.paneTransferId) {
-              drafts.put(next.paneTransferId, [RECEIPT, scopeKey])
-            }
           } else {
-            removeDraft(drafts, scopeKey)
+            drafts.delete(scopeKey)
           }
           for (const key of sources.keys()) {
-            removeDraft(drafts, key)
+            drafts.delete(key)
           }
           transaction.commit?.()
         } catch (error) {

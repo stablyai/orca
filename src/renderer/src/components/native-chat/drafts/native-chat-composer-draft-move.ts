@@ -3,6 +3,7 @@ import {
   readNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
 import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
   terminalLeafMovePaneKeys,
   type TerminalLeafMoveRequest
@@ -12,14 +13,20 @@ import {
   installMovedPaneDraft
 } from './native-chat-composer-draft-load'
 import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
-import { rememberPaneDraftMove, preparePaneDraftMove } from './native-chat-pane-draft-moves'
+import {
+  previousPaneDrafts,
+  rememberPaneDraftMove,
+  preparePaneDraftMove
+} from './native-chat-pane-draft-moves'
 import {
   deferredRemovals,
+  hasLocalChange,
   installNativeChatDraftRecord,
   load,
   notifyScope,
   reconcileRestoredImageChecks,
   records,
+  resolveNativeChatComposerDraftOwner,
   type NativeChatDraftPosition
 } from './native-chat-composer-draft-memory'
 import type {
@@ -50,6 +57,73 @@ function hasDraftOrAttachments(scope: string): boolean {
     hasNativeChatStagedFiles(scope) ||
     nativeChatPendingAttachmentSnapshot(scope).length > 0
   )
+}
+
+// A restarted process cannot claim the previous terminal's draft automatically.
+function previousPaneDraft(to: string) {
+  if (!previousPaneDrafts.size || hasLocalChange(to) || hasDraftOrAttachments(to)) {
+    return
+  }
+  const pane = parsePaneKey(to)
+  const owner = resolveNativeChatComposerDraftOwner(to)
+  if (!pane || !owner?.panePtyId) {
+    return
+  }
+  let found: { move: TerminalLeafMoveRequest; draft: NativeChatComposerDraft } | undefined
+  for (const [from, saved] of previousPaneDrafts) {
+    const source = parsePaneKey(from)
+    if (
+      source?.leafId !== pane.leafId ||
+      source.tabId === pane.tabId ||
+      saved.worktreeId !== owner.workspaceId ||
+      saved.executionHostId !== owner.executionHostId
+    ) {
+      continue
+    }
+    const draft = records.get(from)
+    if (
+      !draft ||
+      draft.savedAt !== saved.sourceAt ||
+      hasLocalChange(from) ||
+      (draft.owner &&
+        (draft.owner.workspaceId !== owner.workspaceId ||
+          draft.owner.executionHostId !== owner.executionHostId))
+    ) {
+      continue
+    }
+    if (
+      found ||
+      resolveNativeChatComposerDraftOwner(from)?.panePtyId ||
+      saved.ptyId === owner.panePtyId
+    ) {
+      return
+    }
+    const move = {
+      worktreeId: owner.workspaceId,
+      sourceTabId: source.tabId,
+      targetTabId: pane.tabId,
+      leafId: pane.leafId,
+      ptyId: owner.panePtyId
+    }
+    found = { move, draft }
+  }
+  return found
+}
+
+/** Consult saved drafts only while the pane menu is open. Recheck both owners on selection. */
+export function restorePreviousPaneDraft(to: string): (() => boolean) | undefined {
+  const held = previousPaneDraft(to)
+  if (!held) {
+    return
+  }
+  return () => {
+    const next = previousPaneDraft(to)
+    if (next?.draft !== held.draft || next.move.ptyId !== held.move.ptyId) {
+      return false
+    }
+    moveNativeChatPaneDraft(next.move)
+    return true
+  }
 }
 
 /** An ordinary shell can move during startup. Any saved draft follows once the read finishes. */

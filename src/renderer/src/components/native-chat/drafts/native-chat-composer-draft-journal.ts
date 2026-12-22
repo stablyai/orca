@@ -3,11 +3,9 @@
 import {
   parsePaneTransfer,
   paneTransferToJournal,
-  replayClearedPaneDrafts,
-  restorePaneTransfer,
+  replayPaneTransfer,
   type PaneTransfer
 } from './native-chat-pane-draft-journal'
-import { rebasePaneDraft } from './native-chat-pane-draft-rebase'
 import { replayedPaneEdits } from './native-chat-pane-draft-edits'
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
 import {
@@ -133,7 +131,8 @@ export function snapshotNativeChatComposerDraftJournal(): NativeChatComposerDraf
 /** Replay newer drafts and additions once, return changed drafts for persistence, and discard entries older than storage. */
 export function replayNativeChatComposerDraftJournal(
   drafts: Map<string, StoredNativeChatComposerDraft | null>,
-  entries: NativeChatComposerDraftJournalSnapshot
+  entries: NativeChatComposerDraftJournalSnapshot,
+  receipts: ReadonlyMap<string, number> = new Map()
 ): Set<string> {
   const changed = new Set<string>()
   const removedAt = new Map<string, number>()
@@ -141,40 +140,22 @@ export function replayNativeChatComposerDraftJournal(
     if (isAddition(entry)) {
       continue
     }
-    // An interrupted move may still be at its original address. The layout will move that record once.
-    const { transfer } = entry
-    const shown = transfer && restorePaneTransfer(entry.scopeKey, transfer, drafts, changed)
-    if (transfer && !shown) {
-      pruneNativeChatComposerDraftJournal(entry.scopeKey, entry.at, transfer.id)
+    const { scopeKey: scope, transfer, draft } = entry
+    if (transfer) {
+      if (!replayPaneTransfer(entry, transfer, drafts, changed, removedAt, receipts)) {
+        pruneNativeChatComposerDraftJournal(scope, entry.at, transfer.id)
+      }
       continue
     }
-    if (transfer && !entry.draft) {
-      replayClearedPaneDrafts(transfer, entry.scopeKey, entry.at, drafts, changed, removedAt)
-      continue
-    }
-    const scope = transfer?.from.find((key) => drafts.get(key)) ?? entry.scopeKey
     const stored = drafts.get(scope)
     if ((removedAt.get(scope) ?? -Infinity) >= entry.at) {
       continue
     }
-    if (
-      !transfer &&
-      stored &&
-      (stored.savedAt > entry.at || (entry.draft && stored.savedAt === entry.at))
-    ) {
+    if (stored && (stored.savedAt > entry.at || (entry.draft && stored.savedAt === entry.at))) {
       pruneNativeChatComposerDraftJournal(entry.scopeKey, entry.at)
       continue
     }
-    const draft = shown ? rebasePaneDraft(shown, entry.draft, stored ?? null) : entry.draft
-    if (transfer) {
-      const prior = replayedPaneEdits.get(scope)
-      replayedPaneEdits.set(scope, {
-        before: prior ? prior.before : (stored ?? null),
-        at: entry.at,
-        id: transfer.id
-      })
-    }
-    drafts.set(scope, transfer && draft ? { ...draft, savedAt: entry.at } : draft)
+    drafts.set(scope, draft)
     if (!draft) {
       removedAt.set(scope, entry.at)
     }
@@ -268,12 +249,23 @@ export function journalNativeChatComposerDraftChanges(
       return !(entry.run === THIS_RUN && moved && moved !== entry && entry.at <= moved.at)
     })
     const transfers = entries.filter((entry) => !isAddition(entry) && entry.transfer)
-    if (writeEntries(PANE_JOURNAL_KEY, transfers)) {
-      writeEntries(
-        JOURNAL_KEY,
-        entries.filter((entry) => isAddition(entry) || !entry.transfer)
+    const ordinary = entries.filter((entry) => isAddition(entry) || !entry.transfer)
+    if (!writeEntries(PANE_JOURNAL_KEY, transfers)) {
+      // Keep earlier source checkpoints until the replacement is durable.
+      const sources = new Set(
+        transfers.flatMap((entry) => (isAddition(entry) ? [] : (entry.transfer?.from ?? [])))
       )
+      for (const entry of held) {
+        if (
+          sources.has(entry.scopeKey) &&
+          !ordinary.includes(entry) &&
+          (isAddition(entry) || !entry.transfer)
+        ) {
+          ordinary.push(entry)
+        }
+      }
     }
+    writeEntries(JOURNAL_KEY, ordinary)
   }
 }
 
@@ -302,7 +294,7 @@ export function pruneNativeChatComposerDraftJournal(
     const kept = entries.filter((entry) => {
       if (!isAddition(entry) && entry.transfer) {
         if (transferId && entry.transfer.id === transferId) {
-          return false
+          return [...replayedPaneEdits.values()].some((edit) => edit.id === transferId)
         }
         if (entry.run !== THIS_RUN) {
           return true

@@ -83,7 +83,8 @@ function persist(scopeKey: string): void {
   // A refused deliberate setup removal retries only null, even beside new live input.
   const record = isNativeChatSetupDraft(scopeKey) ? undefined : records.get(scopeKey)
   const draft = record ? savedForm(record) : null
-  const at = draft?.savedAt ?? nextSavedAt()
+  const replay = replayedPaneEdits.get(scopeKey)
+  const at = draft?.savedAt ?? (replay?.cleared ? replay.at : nextSavedAt())
   const retire = paneDrafts.retiringPaneDrafts(scopeKey, at)
   const previous = retire && unconfirmed.get(scopeKey)
   const change = {
@@ -96,7 +97,6 @@ function persist(scopeKey: string): void {
   }
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
-  const replay = replayedPaneEdits.get(scopeKey)
   const write =
     change.retire || replay
       ? writeMovedPaneDraft(scopeKey, change, replay)

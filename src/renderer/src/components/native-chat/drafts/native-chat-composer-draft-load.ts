@@ -2,7 +2,12 @@
 
 import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import { joinPaneDrafts } from './native-chat-pane-draft-rebase'
-import { pendingPaneEdit, rememberPaneEdit } from './native-chat-pane-draft-edits'
+import {
+  pendingPaneEdit,
+  rememberPaneEdit,
+  replayedPaneEdits
+} from './native-chat-pane-draft-edits'
+import { expiredPaneDraftReceipts } from './native-chat-pane-draft-journal'
 import {
   forgetPaneDraftMove,
   noteSavedPaneDraft,
@@ -103,7 +108,8 @@ type DraftLoadResult = {
 function applyLoaded(
   loaded: ReadonlyMap<string, unknown>,
   readAtSequence: number,
-  journal: NativeChatComposerDraftJournalSnapshot
+  journal: NativeChatComposerDraftJournalSnapshot,
+  receipts: ReadonlyMap<string, number>
 ): void {
   const drafts = new Map<string, StoredNativeChatComposerDraft | null>()
   for (const [scopeKey, value] of loaded) {
@@ -111,7 +117,12 @@ function applyLoaded(
       drafts.set(scopeKey, parseStoredNativeChatComposerDraft(value))
     }
   }
-  for (const scopeKey of replayNativeChatComposerDraftJournal(drafts, journal)) {
+  for (const scopeKey of replayNativeChatComposerDraftJournal(drafts, journal, receipts)) {
+    const replay = replayedPaneEdits.get(scopeKey)
+    if (replay) {
+      // Another journal entry may have changed this address during the same replay.
+      replay.before = parseStoredNativeChatComposerDraft(loaded.get(scopeKey))
+    }
     dirtyScopes.add(scopeKey)
   }
   const moves = pendingPaneDraftMoves()
@@ -151,7 +162,7 @@ function applyLoaded(
       moved.set(scopeKey, draft)
       continue
     }
-    noteSavedPaneDraft(scopeKey, draft.owner)
+    noteSavedPaneDraft(scopeKey, draft.owner, stored.savedAt)
     noteRestoredNativeChatDraft(scopeKey, draft)
     reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
     installNativeChatDraftRecord(
@@ -251,7 +262,15 @@ export function hydrateNativeChatComposerDrafts(): Promise<void> {
     const journal = snapshotNativeChatComposerDraftJournal().filter(
       (entry) => !isNativeChatSetupDraft(entry.scopeKey)
     )
-    applyLoaded(await nativeChatComposerDraftStorage().loadAll(), readAtSequence, journal)
+    const storage = nativeChatComposerDraftStorage()
+    const receipts = new Map<string, number>()
+    applyLoaded(await storage.loadAll(receipts), readAtSequence, journal, receipts)
+    if (receipts.size) {
+      const stale = expiredPaneDraftReceipts(receipts, journal)
+      if (stale.length) {
+        void storage.remove([], stale).catch(() => {})
+      }
+    }
   })().catch(retryLater)
   return hydration
 }
