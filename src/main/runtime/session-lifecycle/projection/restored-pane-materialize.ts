@@ -48,6 +48,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     listener: Parameters<WorkspaceLayoutStream['subscribe']>[0]
   ): ReturnType<WorkspaceLayoutStream['subscribe']>
 
+  abstract isPtyStopRequested(ptyId: string): boolean
   private restoredPanes: PaneStarter | null = null
 
   /** Publishes the pane's start status (layout-owner build): starting, clear, or failed with its reason. */
@@ -71,6 +72,11 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     return this.paneStarter().ensureStarted(pane, trigger)
   }
 
+  /** A view may have read the old ID before the stop. */
+  pendingPaneReplacement(worktreeId: string, paneKey: string, ptyId: string) {
+    return this.restoredPanes?.pendingReplacement(worktreeId, paneKey, ptyId)
+  }
+
   /** A window tab's first start, under the same per-pane gate as every other start of the pane. */
   protected startPaneWith<T>(
     pane: RestoredPane,
@@ -86,8 +92,10 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
   ): Promise<{ ptyId: string | null | undefined; consumed: boolean }> {
     const starter = this.paneStarter()
     const paneKey = makePaneKey(pane.tabId, pane.leafId)
-    await starter.settled(paneKey)
-    const bound = this.storedPaneBinding(pane)
+    const replacement = await starter.settled(pane)
+    const stored = this.storedPaneBinding(pane)
+    const bound =
+      stored && (replacement === null || this.isPtyStopRequested(stored)) ? undefined : stored
     return {
       ptyId: bound === null ? null : (starter.liveStart(paneKey) ?? bound),
       consumed: bound !== null && starter.isSpent(pane, bound)
@@ -98,7 +106,8 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
   protected paneStarter(): PaneStarter {
     this.restoredPanes ??= new PaneStarter({
       boundPtyId: (target) => this.storedPaneBinding(target),
-      isLive: (ptyId) => this.ptysById.get(ptyId)?.connected === true,
+      isLive: (ptyId) =>
+        !this.isPtyStopRequested(ptyId) && this.ptysById.get(ptyId)?.connected === true,
       hasResumeRecord: (target) =>
         storedPaneResumeRecordIn(this.getWorkspaceSessionForWorktree(target.worktreeId), target),
       isHeld: (target, bound) => this.isRestoredPaneHeld(`${target.tabId}:${target.leafId}`, bound),

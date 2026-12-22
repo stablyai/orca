@@ -13,6 +13,8 @@ const bot = makeTestBot({
   chatSessionId: 'owners-home'
 })
 const chats = { alice: 'alices-chat', bob: 'bobs-chat', owner: 'owners-chat' }
+// One of the owner's automation's chats, whose run the saved history dropped; it has no tab.
+const ownersRunChat = 'owners-run-chat'
 
 /** A worker each chat started, as the host's status rows carry them. */
 function workerRow(chat: string): AgentStatusIpcPayload {
@@ -39,7 +41,7 @@ const ownersHost: BotActivityHost = {
   bots: () => [bot],
   externalConversations: () => [],
   chatTabs: async () => Object.values(chats).map((sessionId) => ({ sessionId, title: sessionId })),
-  statusRows: () => Object.values(chats).map(workerRow),
+  statusRows: () => [...Object.values(chats), ownersRunChat].map(workerRow),
   automations: () => [
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Activity lists an automation by these fields.
     {
@@ -50,6 +52,7 @@ const ownersHost: BotActivityHost = {
     } as unknown as Automation
   ],
   automationRuns: () => new Map(),
+  automationChats: () => new Map([[ownersRunChat, 'Nightly']]),
   recordedWorkers: async () => [],
   upNext: () => ({ state: { running: false, seenAt: 0 }, items: [] })
 }
@@ -60,7 +63,8 @@ describe('a teammate’s Activity on the shared bot', () => {
     expect(owners.workers.map((row) => row.title).sort()).toEqual([
       'alices-chat task',
       'bobs-chat task',
-      'owners-chat task'
+      'owners-chat task',
+      'owners-run-chat task'
     ])
     expect(owners.automations).toHaveLength(1)
     expect(owners.upNext).toBeDefined()
