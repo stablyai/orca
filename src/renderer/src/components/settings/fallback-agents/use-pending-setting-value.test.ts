@@ -16,7 +16,7 @@ it('builds a second quick edit on the first, not on the stored list', async () =
       writes.push({ value, settle })
     })
   let stored: List = list('codex', 'gemini', 'grok')
-  const { result, rerender } = renderHook(() => usePendingSettingValue(stored, write))
+  const { result, rerender } = renderHook(() => usePendingSettingValue(stored, write, 'local'))
 
   act(() => result.current[1](removeFallbackEntry(result.current[0], 0)))
   act(() => result.current[1](removeFallbackEntry(result.current[0], 0)))
@@ -30,4 +30,22 @@ it('builds a second quick edit on the first, not on the stored list', async () =
   await act(async () => writes[1]!.settle())
   rerender()
   expect(result.current[0]).toEqual(list('grok'))
+})
+
+it('never shows one host’s pending edit on another host', () => {
+  const writes: (() => void)[] = []
+  const write = () => new Promise<void>((settle) => void writes.push(settle))
+  let host = 'host-a'
+  const stored = new Map([
+    ['host-a', ['codex']],
+    ['host-b', ['gemini']]
+  ])
+  const { result, rerender } = renderHook(() =>
+    usePendingSettingValue(stored.get(host) ?? [], write, host)
+  )
+  act(() => result.current[1]([]))
+  expect(result.current[0]).toEqual([])
+  host = 'host-b'
+  rerender()
+  expect(result.current[0]).toEqual(['gemini'])
 })
