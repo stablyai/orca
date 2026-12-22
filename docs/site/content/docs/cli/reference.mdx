@@ -318,7 +318,10 @@ orca bot list --json
 orca bot set --bot <name> --model <provider/model-id> --effort high --json
 orca bot chats --bot <name> --json
 orca bot chats open <chat-id> --bot <name> --json
+orca bot chats cleanup --bot <name> --hours 24 --json
 ```
+
+`orca bot chats cleanup` previews up to 50 closed chats, oldest first. The default is 24 hours since last activity. In the bot’s settings, choose **Clean up chats**, enter the age in hours, preview, select chats and confirm deletion. Only the owner can confirm in Orca. Home chats, open chats, linked threads, chats with live work and conversations spanning multiple sessions after `/clear` are excluded. Orca rechecks each selected chat and skips any that no longer qualify. Deletion permanently removes saved Orca history. Provider transcripts, items, automations and workspaces remain.
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
 

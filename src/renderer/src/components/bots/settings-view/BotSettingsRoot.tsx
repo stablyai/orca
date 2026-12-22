@@ -17,6 +17,7 @@ import {
   Users,
   Wrench
 } from 'lucide-react'
+import { BotChatCleanupButton } from './BotChatCleanupButton'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -381,6 +382,7 @@ export function BotSettingsRoot({
       <AccessGroup bot={bot} open={open} />
       <BotSharingGroup bot={bot} open={open} />
       <NotificationsGroup bot={bot} update={update} />
+      <BotChatCleanupButton key={bot.hostId + bot.id} bot={bot} disabled={controlsOff} />
       <div>
         <Button
           variant="ghost-destructive"

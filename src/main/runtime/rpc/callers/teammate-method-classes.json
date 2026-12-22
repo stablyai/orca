@@ -764,6 +764,8 @@
     "bots.avatar.slackIcon.wanted",
     "bots.avatar.upload",
     "bots.chats.adoptContinuedHome",
+    "bots.chats.cleanupPreview",
+    "bots.chats.deleteClosed",
     "bots.chats.open",
     "bots.chats.seen",
     "bots.chats.unseen",
