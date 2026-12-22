@@ -163,6 +163,8 @@ export async function sendQueuedStructuredAgentMessage(
       }
       const submissionId = operationId
       try {
+        // A pressed card that would be refused is refused before any steer goes ahead of it.
+        await steerAhead.assertQueuedCardSendable(context, ctx, row, row.state)
         await steerAhead.handOverSteersAheadOfSend(context, ctx, record, work, row)
         await steerAhead.handOverQueuedCard(
           context,

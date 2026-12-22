@@ -8,9 +8,11 @@ import type { AgentSessionTurnContext } from '../operations/structured-agent-ses
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import {
+  QueuedMessageAdmissionUnavailableError,
   QueuedMessageNotConsumableError,
   QueuedMessageNotOwedError
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
+import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
 import {
   queuedCardPicksOtherAgent,
@@ -102,8 +104,35 @@ export async function handOverSteersAheadOfSend(
         await ctx.journal.queuedMessages.withdraw([card.messageId], undefined, true)
         continue
       }
+      // A steer its guard refuses was not handed over: it stays queued for the drain to hold or
+      // retry, and the card the person pressed still goes.
+      if (
+        error instanceof BotFailureError ||
+        error instanceof QueuedMessageAdmissionUnavailableError
+      ) {
+        continue
+      }
       throw error
     }
+  }
+}
+
+/** Asks the pressed card's guard and owed check before any steer goes ahead of it, so a card that
+ *  would be refused hands nothing over. Its handover asks again, since either can change between. */
+export async function assertQueuedCardSendable(
+  context: StructuredAgentSessionMutationContext,
+  ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>,
+  card: QueuedMessageRow,
+  expect: 'waiting' | 'returned'
+): Promise<void> {
+  const current = await Promise.resolve(ctx.journal.queuedMessages.get(card.messageId))
+  if (current?.state !== expect || current.fingerprint !== card.fingerprint) {
+    throw new QueuedMessageNotConsumableError(card.messageId, expect)
+  }
+  // The owed check is read-only, so asking it here and again at the handover changes nothing.
+  const owed = admitQueuedMessage(context.deps, ctx.sessionId, card.messageId, card.body)?.()
+  if (owed === 'stale' || owed === 'unavailable') {
+    throw new QueuedMessageNotOwedError(card.messageId, owed)
   }
 }
 
