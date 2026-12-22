@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
 import { OPENCODE_ACP_DIALECT } from '../../acp/acp-dialects/opencode-dialect'
 import { AcpAuthRequiredError } from '../../acp/transport/acp-errors'
 import { acpPromptFailureEnding } from '../../acp/turns/acp-prompt-failure'
-import { nativePromptError } from './opencode-acp-connection'
+import { createOpenCodeAcpConnection, nativePromptError } from './opencode-acp-connection'
 
 // OpenCode's ACP answers a provider.auth failure with a bare auth refusal.
 const AUTH_REFUSAL = new AcpAuthRequiredError('provider authentication required', {})
@@ -36,5 +38,63 @@ describe('nativePromptError', () => {
 
   it('ends a provider.auth failure without status as not signed in', () => {
     expect(ending('Authentication required').notSignedIn).toBe(true)
+  })
+})
+
+// A stand-in agent: each prompt names the children that start a tool call before it answers.
+const CHILD_AGENT = `
+const send = (frame) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...frame }) + '\\n')
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line)
+  if (method === 'initialize') send({ id, result: { protocolVersion: 1, agentCapabilities: {} } })
+  if (method === 'session/new') send({ id, result: { sessionId: 'root' } })
+  if (method !== 'session/prompt') return
+  for (const child of params.prompt[0].text.split(' ')) {
+    send({ method: 'opencode/session/child_update', params: { rootSessionId: 'root',
+      childSessionId: child, parentSessionId: 'root', type: 'update',
+      update: { sessionUpdate: 'tool_call', toolCallId: child, title: 'run', status: 'pending' } } })
+  }
+  send({ id, result: { stopReason: 'end_turn' } })
+})
+`
+
+describe('OpenCode subagent facts', () => {
+  it('reads one batch at a time and reports nothing after close', async () => {
+    const reads: { sessionIds: readonly string[]; answer: (found: unknown) => void }[] = []
+    const reported: unknown[] = []
+    const connection = createOpenCodeAcpConnection(
+      {
+        command: process.execPath,
+        args: ['-e', CHILD_AGENT],
+        env: { OPENCODE_DB: join(tmpdir(), 'opencode.db') }
+      },
+      {
+        onExtensionNotification: (method, params) => {
+          if (method === 'orca/opencode/child_facts') {
+            reported.push(params)
+          }
+        }
+      },
+      undefined,
+      undefined,
+      ({ sessionIds }) =>
+        new Promise((resolve) => reads.push({ sessionIds, answer: resolve as never }))
+    )
+    try {
+      await connection.start({ cwd: tmpdir(), mcpServers: [] })
+      await connection.prompt([{ type: 'text', text: 'a' }])
+      await connection.prompt([{ type: 'text', text: 'b c b' }])
+      expect(reads.map((read) => read.sessionIds)).toEqual([['a']])
+
+      reads[0].answer([{ sessionId: 'a', totalTokens: 1 }])
+      await vi.waitFor(() => expect(reads).toHaveLength(2))
+      expect(reads[1].sessionIds).toEqual(['b', 'c'])
+      expect(reported).toEqual([{ rootSessionId: 'root', childSessionId: 'a', totalTokens: 1 }])
+    } finally {
+      await connection.close()
+    }
+    reads[1].answer([{ sessionId: 'b', totalTokens: 2 }])
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(reported).toHaveLength(1)
   })
 })

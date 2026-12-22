@@ -41,3 +41,11 @@ it('reads each child’s model, chosen effort and token total, omitting what Ope
     { sessionId: 'fallback', model: 'model-new', totalTokens: 1 }
   ])
 })
+
+it('answers nothing for a database without OpenCode 2 sessions', () => {
+  const older = join(directory, 'older.db')
+  const db = new SyncDatabase(older)
+  db.exec('CREATE TABLE session (id TEXT PRIMARY KEY)')
+  db.close()
+  expect(readOpenCodeChildFacts({ dbPath: older, sessionIds: ['explicit'] })).toEqual([])
+})
