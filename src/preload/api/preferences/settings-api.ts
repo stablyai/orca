@@ -7,6 +7,10 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type {
+  AgentHookEdit,
+  AgentHookNotice
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import type {
   TerminalConfigImportPreview,
   TerminalConfigImportSource
 } from '../../../shared/terminal/appearance/terminal-config-import-preview'
@@ -21,12 +25,9 @@ export type SettingsApi = {
   set: (args: Partial<GlobalSettings>) => Promise<GlobalSettings>
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) => Promise<void>
   /** Desktop only: one row of the Agent status hooks list. */
-  setAgentHookEnabled?: (args: {
-    agent: string
-    enabled: boolean
-    retry?: boolean
-  }) => Promise<AgentHookInstallStatus[]>
+  setAgentHookEnabled?: (args: AgentHookEdit) => Promise<AgentHookInstallStatus[]>
   getAgentHookRows?: (agents: string[]) => Promise<AgentHookRowState[]>
+  onAgentHookNotice?: (callback: (notice: AgentHookNotice) => void) => () => void
   /** A hook write settled, from any window, the CLI or startup; read the rows again. */
   onAgentHooksChanged?: (callback: () => void) => () => void
   setActiveRuntimeEnvironmentPreference: (args: {

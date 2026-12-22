@@ -28,6 +28,10 @@ export abstract class RestartResumeHolds {
   /** Dispatches this start resumed: the restart's own stop report leaves them to their new terminal. */
   protected readonly resumed = new Set<string>()
 
+  holdsPane(paneKey: string): boolean {
+    return this.heldByPaneKey.has(paneKey)
+  }
+
   deferAgentExit(dispatchId: string): boolean {
     const worker = this.held.get(dispatchId)
     const owner = worker?.restart?.owner

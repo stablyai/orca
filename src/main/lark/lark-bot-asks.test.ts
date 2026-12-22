@@ -212,19 +212,31 @@ describe('another bot asking on Feishu/Lark', () => {
     await personAsks(h, last + 2)
   })
 
+  let chats = 0
+  /** Message ids are never reused on Lark, while each fake server counts from the start. */
+  const ownMessageIds = (h: Harness) => {
+    h.server['msgCounter'] = 1000 * (chats += 1)
+  }
+
   /** People ask Pip, who answers them in one message that tags Scout; returns the card Scout hears. */
-  async function pipAnswersFor(asked: Record<string, string>, scout: BotMember[] = []) {
+  async function pipAnswersFor(
+    asked: Record<string, string>,
+    scout: BotMember[] = [],
+    others: readonly string[] = []
+  ) {
     const ids = Object.keys(asked)
     const h = await createTopicHarness(tracker, {
       messagesById: Object.fromEntries(
         ids.map((id) => [id, [{ message_id: id, sender: { id: asked[id], sender_type: 'user' } }]])
       )
     })
+    ownMessageIds(h)
     h.bots[0]!.members = scout
     const pip = { botOpenId: PIP.self, botName: 'Pip' }
     await h.push(APP_PIP, { id: ids[0]!, text: '@_user_1 ask Scout', ...pip })
     await vi.waitFor(() => expect(h.fake.turns).toHaveLength(1))
-    for (const id of ids) {
+    for (const id of [...ids, ...others]) {
+      const own = others.includes(id)
       h.outbox.rows.push({
         account: larkReplyAccount(APP_PIP),
         deliveryId: id,
@@ -235,8 +247,8 @@ describe('another bot asking on Feishu/Lark', () => {
         queued: false,
         fill: {
           outcome: 'answered',
-          answerDeliveryId: ids[0]!,
-          prose: `<@${SCOUT.seenByOther}> ship it?`,
+          answerDeliveryId: own ? id : ids[0]!,
+          prose: own ? 'done' : `<@${SCOUT.seenByOther}> ship it?`,
           filledAt: 1_700_000_000_000
         }
       })
@@ -282,6 +294,17 @@ describe('another bot asking on Feishu/Lark', () => {
     }
   })
 
+  it('credits nobody when an answer to two people falls across two pages of unsent replies', async () => {
+    const between = Array.from({ length: 49 }, (_, i) => `om_g${String(i).padStart(2, '0')}`)
+    // Lark keeps one message for both pages, so the second page's credit is the one that would count.
+    const asked = { om_first: 'ou_stranger', om_last: 'ou_owner_ada' }
+    const { h } = await pipAnswersFor(asked, [], between)
+    const cards = h.server.ops.filter((op) => op.content?.includes('ship it?'))
+    expect(cards).toHaveLength(1)
+    await ask(h, { id: cards[0]!.messageId, threadId: 'omt_pip', rootId: 'om_first' })
+    await personAsks(h, 2)
+  })
+
   /** The turn's own `orca bot reply`, or its final answer; returns the message's id on Lark. */
   async function says(h: Harness, n: number, how: 'reply' | 'final', deliveryId?: string) {
     const turn = h.fake.turns[n]!
@@ -317,12 +340,10 @@ describe('another bot asking on Feishu/Lark', () => {
     return h.server.ops.findLast((op) => op.kind === 'reply')!.messageId
   }
 
-  let chats = 0
   const samAsksPip = async () => {
     const om_ask = [{ message_id: 'om_ask', sender: { id: 'ou_member_sam', sender_type: 'user' } }]
     const h = await createTopicHarness(tracker, { messagesById: { om_ask } })
-    // Message ids are never reused on Lark, while each fake server counts from the start.
-    h.server['msgCounter'] = 1000 * (chats += 1)
+    ownMessageIds(h)
     h.bots[1]!.members = [
       { id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_PIP }
     ]
