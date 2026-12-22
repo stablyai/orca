@@ -129,7 +129,8 @@ export function useManagedServerLifecycle({
   }, [api, environment.id, mountedRef])
 
   const loadStatus = useCallback(async () => {
-    setBusy('status')
+    // Never replace an active action's busy; only claim it when the row is idle.
+    setBusy((current) => current ?? 'status')
     try {
       const published = await readStatus()
       // A superseding read discarded this result; keep the foreground busy until the latest read settles.
@@ -138,7 +139,7 @@ export function useManagedServerLifecycle({
       }
     } finally {
       if (mountedRef.current) {
-        setBusy(null)
+        setBusy((current) => (current === 'status' ? null : current))
       }
     }
   }, [readStatus, mountedRef])
