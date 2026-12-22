@@ -534,17 +534,48 @@ describe('TUI native chat model catalog enrichment', () => {
     ).toEqual(['claude-sonnet-4-6', 'claude-opus-5-6'])
   })
 
-  it('never re-probes SSH, WSL, paired remote, or custom-command hosts on picker open or expiry', async () => {
-    const customCmdContext = localContext({
-      agentCmdOverrides: { codex: '/custom/codex' }
+  it('updates a local command override from the host without losing rows during a failed read', async () => {
+    const context = localContext({ agentCmdOverrides: { codex: '/custom/codex' } })
+    const hostKey = LOCAL_COMMIT_MESSAGE_HOST_KEY
+    const open = async () => {
+      ensureNativeChatModelEnrichment({
+        agent: 'codex',
+        hostKey,
+        usesHostCatalog: usesLocalHostModelCatalog('codex', context, hostKey),
+        refreshOnDemand: true,
+        discover: (callbacks) =>
+          startNativeChatCatalogModelDiscovery('codex', context, hostKey, callbacks)
+      })
+      await flushMicrotasks()
+      return readNativeChatEnrichedModels('codex', hostKey)?.map((row) => row.id)
+    }
+    mockCallStructuredAgentSession.mockResolvedValueOnce({
+      origin: 'probe',
+      fetchedAt: Date.now(),
+      models: [modelRow('gateway/first', 'First')]
     })
+    expect(await open()).toEqual(['gateway/first'])
+    mockCallStructuredAgentSession.mockRejectedValueOnce(new Error('Host unavailable'))
+    mockDiscoverRuntimeCommitMessageModels.mockResolvedValueOnce({ success: false })
+    expect(await open()).toEqual(['gateway/first'])
+    mockCallStructuredAgentSession.mockResolvedValueOnce({
+      origin: 'probe',
+      fetchedAt: Date.now(),
+      models: [modelRow('gateway/second', 'Second')]
+    })
+    expect(await open()).toEqual(['gateway/second'])
+  })
 
-    // Codex on SSH/WSL/paired/custom-command makes zero probes.
+  it('never re-probes SSH, WSL or paired remote hosts on picker open or expiry', async () => {
+    // A local key alone cannot establish that the runtime belongs to this machine.
     for (const [hostKey, ctx] of [
       ['ssh:conn-1', localContext()],
       ['wsl:Ubuntu', localContext()],
       ['runtime:env-1', localContext()],
-      [LOCAL_COMMIT_MESSAGE_HOST_KEY, customCmdContext]
+      [
+        LOCAL_COMMIT_MESSAGE_HOST_KEY,
+        { ...localContext(), target: { kind: 'environment', environmentId: 'env-1' } }
+      ]
     ] as const) {
       ensureNativeChatModelEnrichment({
         agent: 'codex',

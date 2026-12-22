@@ -88,7 +88,10 @@ export function AgentChoiceMenu({
     )
     return (
       <div className="flex min-h-7 min-w-0 items-center justify-between gap-3">
-        <span className="text-xs text-muted-foreground">{label}</span>
+        <span className="text-xs text-muted-foreground">
+          {label}
+          {hint ? <span className="block">{hint}</span> : null}
+        </span>
         <DropdownMenu
           onOpenChange={(open) => {
             if (open) {

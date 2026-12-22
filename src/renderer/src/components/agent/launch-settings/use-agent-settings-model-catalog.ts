@@ -8,6 +8,7 @@ import {
   withoutUnprovenNewLaunchDefault
 } from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { sourceControlActionAgentPicksModel } from '../../../../../shared/source-control/ai/recipes/source-control-action-options'
+import { isStructuredOnlyWorkerLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import {
   hostModelCatalogGeneration,
   readHostModelCatalogSnapshot,
@@ -50,7 +51,11 @@ export function useAgentSettingsModelCatalog(
   agent: TuiAgent,
   target: RuntimeClientTarget | null,
   selectedModel?: string
-): { catalog: AgentSessionModelCatalogResult | undefined; usesSeedModels: boolean } {
+): {
+  catalog: AgentSessionModelCatalogResult | undefined
+  usesSeedModels: boolean
+  recheckModels: () => void
+} {
   const key = target ? `${structuredAgentSessionHostKey(target)}\u0000${agent}` : null
   // Same array until one changes: a new account or command lists different models.
   const accountSettings = useAppStoreFields(
@@ -62,6 +67,7 @@ export function useAgentSettingsModelCatalog(
   const generation = useSyncExternalStore(subscribeHostModelCatalogForgotten, readGeneration)
   // A paired host's command and environment live in its own settings; re-read, keeping the shown list meanwhile.
   const [hostRevision, setHostRevision] = useState(0)
+  const [menuRead, setMenuRead] = useState<{ key: string }>()
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
   const isLocal = target?.kind === 'local'
   useEffect(
@@ -103,7 +109,13 @@ export function useAgentSettingsModelCatalog(
       : isLocal
         ? { kind: 'local' }
         : null
-    if (!readTarget || !key || !sourceControlActionAgentPicksModel(agent)) {
+    if (!readTarget || !key) {
+      return
+    }
+    if (
+      !sourceControlActionAgentPicksModel(agent) &&
+      !(menuRead?.key === key && isStructuredOnlyWorkerLaunchPreferences(agent))
+    ) {
       return
     }
     let stale = false
@@ -130,6 +142,27 @@ export function useAgentSettingsModelCatalog(
               ...(wait ? { waitForListing: true } : {})
             }
           )
+    const publish = (catalog?: AgentSessionModelCatalogResult) => {
+      setAnswer((previous) => {
+        const last = previous?.catalog
+        if (
+          previous?.key === key &&
+          previous.accountSettings === accountSettings &&
+          previous.generation === generation &&
+          previous.hostRevision === hostRevision &&
+          last &&
+          last.origin !== 'unknown' &&
+          last.models.length &&
+          !last.unavailable &&
+          !catalog?.unavailable &&
+          (!catalog || catalog.origin === 'unknown' || !catalog.models.length)
+        ) {
+          const { listingInProgress, waitExpired } = catalog ?? {}
+          return { ...previous, catalog: { ...last, listingInProgress, waitExpired } }
+        }
+        return { key, accountSettings, generation, hostRevision, catalog }
+      })
+    }
     const read = (wait: boolean): void => {
       void fetchCatalog(wait)
         .then((catalog) => {
@@ -143,24 +176,24 @@ export function useAgentSettingsModelCatalog(
               baseState.attempted.add(initialModel)
             }
           }
-          setAnswer({ key, accountSettings, generation, hostRevision, catalog })
+          publish(catalog)
           if (!settledNow) {
             read(true)
           }
         })
-        // Why not the snapshot: an unanswered read can't vouch for an older list.
         .catch(() => {
           if (!stale) {
             baseState.loading = false
-            setAnswer({ key, accountSettings, generation, hostRevision, catalog: undefined })
+            publish()
           }
         })
     }
     read(false)
     return () => {
       stale = true
+      baseState.loading = false
     }
-  }, [agent, key, environmentId, isLocal, accountSettings, generation, hostRevision])
+  }, [agent, key, environmentId, isLocal, accountSettings, generation, hostRevision, menuRead])
   const settled =
     answer?.key === key &&
     answer.accountSettings === accountSettings &&
@@ -189,7 +222,6 @@ export function useAgentSettingsModelCatalog(
       !key ||
       !demandedModel ||
       !settledCatalog ||
-      !sourceControlActionAgentPicksModel(agent) ||
       (isLocal && agentPickerListsCliModels({ agent }))
     ) {
       return
@@ -251,5 +283,10 @@ export function useAgentSettingsModelCatalog(
       ? readHostModelCatalogSnapshot(target, agent, SETTINGS_LAUNCH)
       : undefined
   const listed = catalog && catalog.origin !== 'unknown' && catalog.models.length > 0
-  return { catalog, usesSeedModels: !listed && (!target || settled !== null) }
+  const recheckModels = () => {
+    if (key && !baseStateRef.current.loading) {
+      setMenuRead({ key })
+    }
+  }
+  return { catalog, usesSeedModels: !listed && (!target || settled !== null), recheckModels }
 }

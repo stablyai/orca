@@ -1,5 +1,8 @@
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
-import { getAgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
+import {
+  getAgentSessionOptionCatalog,
+  mergeDiscoveredAuthoritativeModels
+} from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
 import {
   EXPIRING_AGENT_MODEL_LISTING_TTL_MS,
   expiresAgentModelListing
@@ -129,11 +132,15 @@ export function ensureNativeChatModelEnrichment(args: {
   let cancel: CancelNativeChatModelDiscovery | null = null
   try {
     cancel = args.discover({
-      onModels: (discovered) => {
+      onModels: (discovered, origin) => {
         if (entry.activeRun !== run || discovered.length === 0) {
           return
         }
-        const merged = mergeDiscoveredCatalogModels(args.agent, catalog, discovered)
+        // A Codex probe lists the account's choices. A live session may only name its current model.
+        const merged =
+          args.agent === 'codex' && origin === 'probe'
+            ? mergeDiscoveredAuthoritativeModels(catalog.models, discovered)
+            : mergeDiscoveredCatalogModels(args.agent, catalog, discovered)
         if (entry.models && structuralValuesEqual(entry.models, merged)) {
           return
         }

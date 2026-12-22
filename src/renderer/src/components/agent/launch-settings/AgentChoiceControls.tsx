@@ -6,6 +6,7 @@ import type {
   AgentDedicatedChoices
 } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
 import { reconcileAgentChoiceArgs } from '../../../../../shared/agent-launch/choices/agent-choice-reconciliation'
+import { isStructuredOnlyWorkerLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import {
   findCatalogModel,
   getAgentSessionOptionLaunchCatalog
@@ -53,6 +54,7 @@ export type AgentChoiceControlsProps = {
   value: AgentDedicatedChoices | undefined
   disabled?: boolean
   onOpenChange?: (open: boolean) => void
+  onModelOpen?: () => void
   optionIds?: readonly string[]
   defaultLabels?: { model?: string; options?: Record<string, string> }
   layout?: 'stacked' | 'contents' | 'rows'
@@ -91,6 +93,7 @@ export function AgentChoiceFields({
   value,
   disabled,
   onOpenChange,
+  onModelOpen,
   optionIds,
   defaultLabels,
   layout = 'stacked',
@@ -101,11 +104,12 @@ export function AgentChoiceFields({
   onSelect: (patch: AgentChoicePatch) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const picksModel = sourceControlActionAgentPicksModel(agent)
-  if (!agent || !picksModel) {
+  const chatOnly = agent && isStructuredOnlyWorkerLaunchPreferences(agent)
+  if (!agent || (!chatOnly && !sourceControlActionAgentPicksModel(agent))) {
     return null
   }
-  const catalog = picksModel ? getAgentSessionOptionLaunchCatalog(agent) : null
+  const surface = chatOnly ? 'chat' : 'terminal'
+  const catalog = getAgentSessionOptionLaunchCatalog(agent)
   const selected = value
   const model = catalog && selected?.model ? findCatalogModel(catalog, selected.model) : undefined
   const live =
@@ -116,7 +120,7 @@ export function AgentChoiceFields({
     live && catalog && agent !== 'antigravity'
       ? modelMenuOptions(live.catalog, {
           agent,
-          surface: 'terminal',
+          surface,
           seed: catalog,
           newLaunch: true,
           seedsModel: false,
@@ -124,12 +128,13 @@ export function AgentChoiceFields({
         })
       : undefined
   const effort = menu?.descriptors.find(({ id }) => id === 'effort')
+  const liveRows = live ? (menu?.rows ?? agentPickerModels(live, surface)) : undefined
   const inventory: readonly {
     id: string
     label: string
     resolvedModel?: string | null
     isDefault?: boolean
-  }[] = live ? (menu?.rows ?? agentPickerModels(live)) : (catalog?.models ?? [])
+  }[] = liveRows ?? catalog?.models ?? []
   const modelSections = modelPickerSections({
     agent,
     models: inventory,
@@ -141,11 +146,9 @@ export function AgentChoiceFields({
     selected?.model && !(live ? listedModels.some(({ id }) => id === selected.model) : model)
       ? selected.model
       : undefined
-  const listedRow = live
-    ? (menu?.rows ?? agentPickerModels(live)).find(({ id }) => id === selected?.model)
-    : undefined
+  const listedRow = liveRows?.find(({ id }) => id === selected?.model)
   const liveEffort = live
-    ? agentPickerEntryOptions(live, selected?.model, 'terminal').find(({ id }) => id === 'effort')
+    ? agentPickerEntryOptions(live, selected?.model, surface).find(({ id }) => id === 'effort')
     : undefined
   const effortKind =
     menu && selected?.model
@@ -173,10 +176,16 @@ export function AgentChoiceFields({
       {catalog ? (
         <AgentChoiceMenu
           label={t('settings.sourceControl.actionModel.model', 'Model')}
+          hint={chatOnly ? sourceControlActionRouteHint('chats', t) : null}
           row={layout === 'rows'}
           value={selected?.model ?? AGENT_DEFAULT_VALUE}
           disabled={disabled}
-          onOpenChange={onOpenChange}
+          onOpenChange={(open) => {
+            onOpenChange?.(open)
+            if (open) {
+              onModelOpen?.()
+            }
+          }}
           choices={[
             {
               value: AGENT_DEFAULT_VALUE,
