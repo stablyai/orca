@@ -98,7 +98,8 @@ const HEALTH = {
 }
 
 const METHODS = {
-  // No optional capabilities, so the app does not open streams this fake cannot serve.
+  // Shared control is how the app notices a dropped computer. Nothing else optional is offered, so
+  // the app does not open streams this fake cannot serve.
   'status.get': () => ({
     runtimeId: RUNTIME_ID,
     rendererGraphEpoch: 0,
@@ -108,7 +109,7 @@ const METHODS = {
     liveLeafCount: 0,
     runtimeProtocolVersion: 3,
     minCompatibleRuntimeClientVersion: 2,
-    capabilities: [],
+    capabilities: ['remote-runtime.shared-control.v1'],
     machineName: COMPUTER_NAME,
     hostPlatform: 'darwin',
     headlessServer: true
@@ -203,28 +204,60 @@ function serveConnection(socket, secretKey, state) {
         authenticated = true
         return socket.send(seal({ type: 'e2ee_authenticated' }, key))
       }
-      socket.send(seal(answer(state, message), key))
+      const reply = () => socket.send(seal(answer(state, message), key))
+      if (state.holdHealth && message.method === 'quibo.getMachineHealth') {
+        state.heldHealth.push(reply)
+        return
+      }
+      reply()
     } catch {
       socket.close(4001, 'Invalid message')
     }
   })
 }
 
+const CONTROLS = {
+  '/hold-health': (state) => {
+    state.holdHealth = true
+  },
+  '/release-health': (state) => {
+    state.holdHealth = false
+    // `ws` ignores a send on a socket that closed while its reply was held.
+    state.heldHealth.splice(0).forEach((reply) => reply())
+  },
+  '/drop': (state, sockets) => {
+    state.dropped = true
+    sockets.clients.forEach((client) => client.terminate())
+  },
+  '/restore': (state) => {
+    state.dropped = false
+  }
+}
+
 /** Starts the computer; `environment` is its saved pairing for the profile's orca-environments.json. */
 export async function startSmokeComputer(port = 0) {
   const { publicKey, secretKey } = nacl.box.keyPair()
-  const state = { tickets: new Map(), decisions: new Map(), received: [] }
-  // Plain HTTP is for the smoke, not the app: GET lists the decisions received, DELETE reseeds.
+  const state = { tickets: new Map(), decisions: new Map(), received: [], heldHealth: [] }
+  const sockets = new WebSocketServer({ noServer: true })
+  // Plain HTTP is for the smoke, not the app: GET lists the decisions received and counts the held
+  // health replies, POST runs a control, DELETE reseeds. It still answers while the computer is dropped.
   const server = createServer((req, res) => {
     if (req.method === 'DELETE') {
       state.tickets.clear()
       state.decisions.clear()
       state.received.length = 0
     }
-    res.writeHead(200, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify(state.received))
+    const control = req.method === 'POST' ? CONTROLS[req.url] : () => {}
+    control?.(state, sockets)
+    res.writeHead(control ? 200 : 404, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ received: state.received, heldHealth: state.heldHealth.length }))
   })
-  const sockets = new WebSocketServer({ server })
+  server.on('upgrade', (req, socket, head) => {
+    if (state.dropped) {
+      return socket.destroy()
+    }
+    sockets.handleUpgrade(req, socket, head, (client) => sockets.emit('connection', client, req))
+  })
   await new Promise((resolve, reject) =>
     server.once('error', reject).listen(port, '127.0.0.1', resolve)
   )

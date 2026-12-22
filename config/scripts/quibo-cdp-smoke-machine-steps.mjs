@@ -87,16 +87,21 @@ export function buildApproveExpression(step) {
   })()`
 }
 
-export async function checkReceived(evaluate, step, pending) {
+/** The fake computer's plain HTTP controls share the port of its pairing. */
+export async function computerUrl(evaluate, environmentId) {
   const endpoint = await evaluate(
     `window.__store?.getState().runtimeEnvironments
-      ?.find((env) => env.id === ${JSON.stringify(step.environmentId)})?.endpoints[0].endpoint`
+      ?.find((env) => env.id === ${JSON.stringify(environmentId)})?.endpoints[0].endpoint`
   )
   if (!endpoint) {
-    return pending ?? 'second computer is not paired'
+    throw new Error('second computer is not paired')
   }
-  const url = endpoint.replace(/^ws/, 'http')
-  const received = await (await fetch(url)).json()
+  return endpoint.replace(/^ws/, 'http')
+}
+
+export async function checkReceived(evaluate, step, pending) {
+  const url = await computerUrl(evaluate, step.environmentId)
+  const { received } = await (await fetch(url)).json()
   // Reseeds the fake, so the next theme pass or smoke run finds the approval pending again.
   await fetch(url, { method: 'DELETE' })
   const matches = JSON.stringify(received) === JSON.stringify(step.received)

@@ -1,0 +1,258 @@
+// The CDP smoke steps where the second fake computer is slow to report its health, then goes away.
+import {
+  ALL_MACHINES_STEP,
+  buildSelectComputerExpression,
+  computerUrl
+} from './quibo-cdp-smoke-machine-steps.mjs'
+
+const REMOTE_ITEM = 'Merge PR #77 into main'
+const LOCAL_ITEM = 'Merge PR #42 into main'
+const CHECKING_WATCH_MS = 3_000
+// The app only reports a lost link after its own reconnect attempts, about 20 s in.
+const LINK_CHANGE_TIMEOUT_MS = 60_000
+/** What the app logs for a computer it cannot reach; an error only when nothing was dropped. */
+const UNREACHABLE = /Could not connect to the remote Quibo runtime/
+
+// Page-side helpers shared by the expressions below.
+const PAGE = `
+  const textOf = (node) => (node?.innerText ?? '').replace(/\\s+/g, ' ').trim()
+  const card = (id) => textOf(document.querySelector('[data-testid="machine-health-card-' + id + '"]'))
+  const badge = () => textOf(document.querySelector('[data-testid="quibo-nav-needs-you"]')).replace(/\\D+/g, '')
+  const shows = (text) => document.body.innerText.includes(text)
+  // Either the second computer's own seeded reading, or no reading at all.
+  const isOwnReading = (text) =>
+    !/%|GB|slots/.test(text) ||
+    ['CPU 37%', '12 / 32 GB', 'Workers: 1 / 3 slots'].every((part) => text.includes(part))
+  const borrowed = () => {
+    const mini = card('smoke-mini')
+    if (mini && (!mini.startsWith('Machine health · smoke mini') || !isOwnReading(mini))) {
+      return 'its card shows: ' + mini
+    }
+    const chips = [...document.querySelectorAll('main span')].filter((node) => textOf(node) === 'smoke mini')
+    const rows = chips.map((node) => textOf(node.closest('[class*="rounded-lg"], [class*="rounded-[10px]"]')))
+    const machines = [...document.querySelectorAll('[data-testid="quibo-fleet-tree"] .mb-2')]
+      .map(textOf).filter((text) => text.startsWith('smoke mini'))
+    const wrong = [...rows, ...machines].find((text) => /T-10\\d|Acme Robotics/.test(text))
+    return wrong ? 'listed under its name: ' + wrong : null
+  }
+`
+
+const inPage = (body) => `(() => { ${PAGE} ${body} })()`
+
+/** Checks every render, not samples: the states these steps look for can last under 100 ms. */
+function watchExpression(name, check) {
+  return inPage(`
+    window.__smokeWatch?.observer.disconnect()
+    const seen = {}
+    const look = () => { ${check} }
+    const observer = new MutationObserver(look)
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true })
+    window.__smokeWatch = { name: ${JSON.stringify(name)}, seen, observer }
+    look()
+    return true
+  `)
+}
+
+const watched = (key) => `window.__smokeWatch?.seen[${JSON.stringify(key)}] ?? null`
+
+async function control(url, path) {
+  const response = await fetch(url + path, { method: 'POST' })
+  if (!response.ok) {
+    throw new Error(`second computer refused ${path}: HTTP ${response.status}`)
+  }
+}
+
+async function reloadIntoAllMachines({ evaluate, waitUntilReady, reload, timeoutMs }) {
+  await evaluate('window.__smokeOldPage = true')
+  await reload()
+  const blocked = await waitUntilReady(
+    () =>
+      evaluate(`!window.__smokeOldPage && document.querySelector('[data-testid="quibo-computer-switcher"]') &&
+        window.__store?.getState().runtimeEnvironments?.length ? null : 'shell not back after a reload'`),
+    timeoutMs
+  )
+  if (blocked) {
+    return blocked
+  }
+  return (await evaluate(buildSelectComputerExpression(ALL_MACHINES_STEP))) === true
+    ? null
+    : 'All Machines not found'
+}
+
+async function slowSecondMachine({ evaluate, waitUntilReady, reload, timeoutMs }) {
+  const url = await computerUrl(evaluate, 'smoke-mini')
+  await control(url, '/hold-health')
+  try {
+    // Checking only shows before the first health reply, so the page has to start over.
+    const blocked = await reloadIntoAllMachines({ evaluate, waitUntilReady, reload, timeoutMs })
+    if (blocked) {
+      return blocked
+    }
+    const notChecking = await waitUntilReady(async () => {
+      const { heldHealth } = await (await fetch(url)).json()
+      if (!heldHealth) {
+        return 'no health request reached the second computer'
+      }
+      return evaluate(
+        inPage(`
+          if (!card('smoke-mini').endsWith('Checking…')) return 'second card: ' + card('smoke-mini')
+          if (!card('local').endsWith('Engine online')) return 'first card: ' + card('local')
+          return shows(${JSON.stringify(LOCAL_ITEM)}) ? null : 'first computer’s item not listed'
+        `)
+      )
+    }, timeoutMs)
+    if (notChecking) {
+      return notChecking
+    }
+    await evaluate(
+      watchExpression(
+        'slow',
+        `
+        const mini = card('smoke-mini')
+        const local = card('local')
+        if (!mini.endsWith('Checking…') || /%|GB|slots/.test(mini)) seen.wrong ??= 'second card: ' + mini
+        if (!local.startsWith('Machine health · smoke mac') || !local.endsWith('Engine online')) {
+          seen.wrong ??= 'first card: ' + local
+        }
+        if (!shows(${JSON.stringify(LOCAL_ITEM)})) seen.wrong ??= 'first computer’s item left the list'
+      `
+      )
+    )
+    await new Promise((resolve) => setTimeout(resolve, CHECKING_WATCH_MS))
+    const wrong = await evaluate(watched('wrong'))
+    await evaluate('window.__smokeWatch.observer.disconnect()')
+    if (wrong) {
+      return `while its health was held, ${wrong}`
+    }
+  } finally {
+    await control(url, '/release-health')
+  }
+  return waitUntilReady(
+    () =>
+      evaluate(
+        inPage(`
+          const mini = card('smoke-mini')
+          return mini.includes('CPU 37%') && mini.endsWith('Engine online')
+            ? null : 'after the health reply, second card: ' + mini
+        `)
+      ),
+    timeoutMs
+  )
+}
+
+const goTo = (section) => `document.querySelector('[data-testid="quibo-nav-${section}"]').click()`
+
+async function dropSecondMachine({ evaluate, waitUntilReady, reload, timeoutMs }) {
+  const url = await computerUrl(evaluate, 'smoke-mini')
+  // Why: the approve step removed this approval at once; a hidden window polls slowly, so reload for the reseeded one.
+  const blocked = await reloadIntoAllMachines({ evaluate, waitUntilReady, reload, timeoutMs })
+  if (blocked) {
+    return blocked
+  }
+  await evaluate(goTo('home'))
+  const notReady = await waitUntilReady(
+    () =>
+      evaluate(
+        inPage(`
+          if (!card('smoke-mini').endsWith('Engine online')) return 'second card: ' + card('smoke-mini')
+          return shows(${JSON.stringify(REMOTE_ITEM)}) ? null : 'its approval is not listed before the drop'
+        `)
+      ),
+    timeoutMs
+  )
+  if (notReady) {
+    return notReady
+  }
+  await evaluate(
+    watchExpression(
+      'drop',
+      `
+      const mini = card('smoke-mini')
+      if (mini && !mini.endsWith('Engine online') && shows(${JSON.stringify(REMOTE_ITEM)})) {
+        seen.lingered ??= 'its approval was still listed when its card read: ' + mini
+      }
+      seen.borrowed ??= borrowed() ?? undefined
+    `
+    )
+  )
+  await control(url, '/drop')
+  const stillThere = await waitUntilReady(
+    () =>
+      evaluate(
+        inPage(`
+          const mini = card('smoke-mini')
+          if (!mini || mini.endsWith('Engine online')) return 'second card: ' + (mini || 'not on screen')
+          if (/%|GB|slots/.test(mini)) return 'second card keeps readings: ' + mini
+          if (shows(${JSON.stringify(REMOTE_ITEM)})) return 'its approval is still on Home'
+          if (!shows(${JSON.stringify(LOCAL_ITEM)})) return 'first computer’s item left the list'
+          if (!card('local').endsWith('Engine online')) return 'first card: ' + card('local')
+          if (badge() !== '2') return 'Needs you badge: ' + badge()
+          const org = [...document.querySelectorAll('[data-testid^="quibo-org-tile-"]')]
+            .map(textOf).find((text) => /^GL \\d/.test(text))
+          return org ? 'its organisation keeps a badge: ' + org : null
+        `)
+      ),
+    Math.max(timeoutMs, LINK_CHANGE_TIMEOUT_MS)
+  )
+  if (stillThere) {
+    return stillThere
+  }
+  await evaluate(goTo('needs-you'))
+  const inQueue = await waitUntilReady(
+    () =>
+      evaluate(
+        inPage(`
+          const queue = textOf(document.querySelector('[data-testid="quibo-needs-you-view"]'))
+          if (!queue.includes(${JSON.stringify(LOCAL_ITEM)})) return 'first computer’s item not in Needs you'
+          return /#77|smoke mini/.test(queue) ? 'its approval is still in Needs you' : null
+        `)
+      ),
+    timeoutMs
+  )
+  await evaluate(goTo('home'))
+  const wrong = await evaluate(watched('borrowed'))
+  return inQueue ?? (wrong ? `this computer’s data under its name: ${wrong}` : null)
+}
+
+async function secondMachineReturns({ evaluate, waitUntilReady, timeoutMs }) {
+  await evaluate('window.__smokeWatch?.observer.disconnect()')
+  await control(await computerUrl(evaluate, 'smoke-mini'), '/restore')
+  await evaluate(goTo('home'))
+  return waitUntilReady(
+    () =>
+      evaluate(
+        inPage(`
+          if (!card('smoke-mini').endsWith('Engine online')) return 'second card: ' + card('smoke-mini')
+          return shows(${JSON.stringify(REMOTE_ITEM)}) ? null : 'its approval did not come back'
+        `)
+      ),
+    Math.max(timeoutMs, LINK_CHANGE_TIMEOUT_MS)
+  )
+}
+
+export const SLOW_STEP = { name: 'Slow second machine', run: slowSecondMachine }
+
+export const DROP_STEPS = [
+  { name: 'Dropped second machine', run: dropSecondMachine, ignoreErrors: UNREACHABLE },
+  {
+    name: 'Dropped items leave at once',
+    ignoreErrors: UNREACHABLE,
+    run: async ({ evaluate }) =>
+      (await evaluate(`window.__smokeWatch?.name`)) === 'drop'
+        ? evaluate(watched('lingered'))
+        : 'the drop was not watched'
+  },
+  {
+    name: 'Dropped card reads Engine offline',
+    expectedFailure:
+      'Q-420: the app treats a lost link as reconnecting, so the card stays on Checking…',
+    ignoreErrors: UNREACHABLE,
+    run: ({ evaluate }) =>
+      evaluate(
+        inPage(
+          `return card('smoke-mini').endsWith('Engine offline') ? null : 'second card: ' + card('smoke-mini')`
+        )
+      )
+  },
+  { name: 'Second machine returns', run: secondMachineReturns, ignoreErrors: UNREACHABLE }
+]

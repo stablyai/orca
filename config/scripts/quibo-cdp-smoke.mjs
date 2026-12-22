@@ -4,7 +4,8 @@
 // (up to --ready-timeout-ms); --settle-ms is only extra time to catch late errors.
 // Usage: node config/scripts/quibo-cdp-smoke.mjs [--port 9229] [--out-dir <dir>] [--settle-ms 800]
 //   [--ready-timeout-ms 30000] [--theme dark|light|both] [--machines 2]
-// --machines 2 adds the All Machines steps; the seeded engine must be started with it too.
+// --machines 2 adds the All Machines steps, with the second computer slow and then dropped; the
+// seeded engine must be started with it too. XFAIL marks a known gap, and it fails once it is fixed.
 // --out-dir needs the app started with QUIBO_SMOKE_DISPLAY=1, so screenshots show a fixed machine.
 // Seeded data: node config/scripts/quibo-cdp-smoke-engine.mjs --profile <dir>, then run the launch
 // command it prints (hidden window, disposable HOME, mock keychain and QUIBO_SMOKE_DISPLAY=1).
@@ -14,6 +15,7 @@ import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { DROP_STEPS, SLOW_STEP } from './quibo-cdp-smoke-fault-steps.mjs'
 import {
   ALL_MACHINES_STEP,
   APPROVE_STEP,
@@ -72,8 +74,11 @@ export function layoutBSteps(machines) {
   }
   return [
     ...LAYOUT_B_STEPS.filter((step) => step.kind !== 'settings'),
+    // First, because it reloads the page.
+    SLOW_STEP,
     ALL_MACHINES_STEP,
     APPROVE_STEP,
+    ...DROP_STEPS,
     // Back before Settings and the next theme pass, or both would use the second computer.
     THIS_COMPUTER_STEP,
     ...SETTINGS_STEPS
@@ -480,6 +485,18 @@ export async function waitUntilReady(check, timeoutMs) {
 }
 
 async function runLayoutBStep(session, step, readyTimeoutMs) {
+  if (step.run) {
+    try {
+      return await step.run({
+        evaluate: (expression) => evaluate(session, expression),
+        reload: () => session.send('Page.reload'),
+        waitUntilReady,
+        timeoutMs: readyTimeoutMs
+      })
+    } catch (error) {
+      return error.message
+    }
+  }
   const blocked = await waitUntilReady(
     () => evaluate(session, buildTargetPendingExpression(step)),
     readyTimeoutMs
@@ -508,6 +525,16 @@ async function runFactoryStep(session, step, settleMs) {
   return selected ? null : 'did not become selected'
 }
 
+/** An expected failure that passes counts as failed, so its mark goes when the gap is fixed. */
+function judgeStep(step, failure) {
+  if (!step.expectedFailure) {
+    return { ok: !failure, verdict: failure ? 'FAIL' : 'PASS', detail: failure }
+  }
+  return failure
+    ? { ok: true, verdict: 'XFAIL', detail: `${step.expectedFailure}; ${failure}` }
+    : { ok: false, verdict: 'FAIL', detail: 'passes now: remove its expectedFailure' }
+}
+
 export async function runSmoke({
   port,
   outDir,
@@ -524,9 +551,10 @@ export async function runSmoke({
   const session = connect(target.webSocketDebuggerUrl)
   const errorLog = createErrorLog()
   let currentStep = 'attach'
+  let ignoreErrors = null
   session.onEvent((method, params) => {
     const message = describeCdpError(method, params)
-    if (message) {
+    if (message && !ignoreErrors?.test(message)) {
       errorLog.add(message, currentStep)
     }
   })
@@ -571,6 +599,7 @@ export async function runSmoke({
       }
       for (const step of smokeSteps) {
         currentStep = pass ? `${pass} ${step.name}` : step.name
+        ignoreErrors = step.ignoreErrors ?? null
         let failure
         if (layout === 'b') {
           failure = await runLayoutBStep(session, step, readyTimeoutMs)
@@ -578,8 +607,9 @@ export async function runSmoke({
         } else {
           failure = await runFactoryStep(session, step, settleMs)
         }
-        steps.push({ name: currentStep, ok: !failure })
-        log(`${failure ? 'FAIL' : 'PASS'} ${currentStep}${failure ? ` (${failure})` : ''}`)
+        const result = judgeStep(step, failure)
+        steps.push({ name: currentStep, ok: result.ok })
+        log(`${result.verdict} ${currentStep}${result.detail ? ` (${result.detail})` : ''}`)
         const leaks = synthetic
           ? findMachineDataLeaks(await evaluate(session, VISIBLE_TEXT_EXPRESSION), machineStrings)
           : []
