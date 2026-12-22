@@ -1,3 +1,4 @@
+import type { SidebarDragPreview } from '../../worktree-list/drag/worktree-sidebar-pointer-drag-dom'
 import { CARD_SELECTOR } from './workspace-kanban-card-pointer-drag-dom'
 
 const POINTER_CARD_DRAGGING_ATTR = 'data-workspace-board-card-pointer-dragging'
@@ -72,7 +73,7 @@ export function updateDragPreviewPosition(state: DragPreviewState): void {
   state.preview?.style.setProperty('transform', `translate3d(${left}px, ${top}px, 0)`)
 }
 
-export function createDragPreview(state: DragPreviewState): HTMLElement {
+export function createDragPreview(state: DragPreviewState): SidebarDragPreview {
   const rect = state.sourceCard.getBoundingClientRect()
   const preview = document.createElement('div')
   const previewCard = state.sourceCard.cloneNode(true) as HTMLElement
@@ -98,5 +99,13 @@ export function createDragPreview(state: DragPreviewState): HTMLElement {
   preview.style.setProperty('pointer-events', 'none')
   updateDragPreviewPosition({ ...state, preview })
   document.body.appendChild(preview)
-  return preview
+  return {
+    preview,
+    offsetX: state.previewOffsetX,
+    offsetY: state.previewOffsetY,
+    left: rect.left,
+    width: rect.width,
+    height: rect.height,
+    scale: 1
+  }
 }
