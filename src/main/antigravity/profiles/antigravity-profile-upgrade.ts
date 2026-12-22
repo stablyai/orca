@@ -30,7 +30,7 @@ export class VaultLockedError extends Error {
 
 export const grant = (r: string | null) =>
   r ? createHash('sha256').update(r).digest('hex') : undefined
-const vaultFile = (data: string) => join(data, 'antigravity-accounts', 'vault')
+export const vaultFile = (data: string) => join(data, 'antigravity-accounts', 'vault')
 const parse =
   process.platform === 'win32' ? parseAntigravityWindowsSnapshot : parseAntigravityNativeCredential
 export const legacyStore = (data: string) =>

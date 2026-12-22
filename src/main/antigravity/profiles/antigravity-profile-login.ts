@@ -1,4 +1,4 @@
-import { privateAgyEnvironment } from './agy-private-environment'
+import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { withProfileLock, withCredentialLock } from './antigravity-profile-lock'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
@@ -100,7 +100,8 @@ export function runProfileLogin(
     try {
       await seedAntigravityProfile(dir, userHome, signal, assertReserved, prior)
       assertAgyUnifiedSupported(capability, Boolean(wasUnified), action)
-      Object.assign(env, privateAgyEnvironment(dir))
+      Object.assign(env, AGY_FILE_STORAGE)
+      env.GEMINI_HOME = dir
       env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true'
       if (!capability.supportsUnified || wasUnified === false) {
         env.AGY_UNIFIED_LOGIN = 'false'

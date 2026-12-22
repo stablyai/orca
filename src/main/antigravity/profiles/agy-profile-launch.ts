@@ -1,9 +1,10 @@
-import { privateAgyEnvironment } from './agy-private-environment'
+import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import assert from 'node:assert/strict'
 import { hasSecretStore } from '../../../shared/secure-storage/secret-store'
+import { vaultFile } from './antigravity-profile-upgrade'
 import { profileAccounts, SIGN_IN_AGAIN } from './antigravity-profile-accounts'
 import { mkdir, writeFile } from 'node:fs/promises'
 import * as credentials from '../native-credential-codec'
@@ -40,8 +41,7 @@ async function launch(data: string, home: string) {
     if (state) {
       return (await publish(state), state.selectedAccountId)
     }
-    const prior =
-      (await privateEntry(ptr)) ?? (await privateEntry(join(data, 'antigravity-accounts', 'vault')))
+    const prior = (await privateEntry(ptr)) ?? (await privateEntry(vaultFile(data)))
     assert(!prior, 'Open Orca to finish updating your Antigravity accounts.')
     return null
   }, home)
@@ -58,9 +58,8 @@ export async function pinnedProfile(data: string, id: string, home: string) {
   return dir
 }
 
-export function selectedAgyAccountId(data: string, userHome = homedir()) {
-  return launches.run(data, () => launch(data, userHome))
-}
+export const selectedAgyAccountId = (data: string, userHome = homedir()) =>
+  launches.run(data, () => launch(data, userHome))
 
 export async function selectedAgyProfile(data: string, userHome = homedir()) {
   if (agyProfileRoutingEnabled()) {
@@ -196,7 +195,7 @@ export async function resolveAgyProfileLaunch(
         for (const dir of [dirname(slot), slot, dirname(db)]) {
           assert((await privateEntry(dir))?.isDirectory())
         }
-        env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'
+        Object.assign(env, AGY_FILE_STORAGE)
         args = ['--gemini_dir', dirname(slot), '--app_data_dir', basename(slot), ...args]
       }
     }
@@ -211,11 +210,12 @@ export async function resolveAgyProfileLaunch(
       delete env[key]
     }
   }
-  Object.assign(env, privateAgyEnvironment(profile))
+  Object.assign(env, AGY_FILE_STORAGE)
   env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true'
   env.AGY_UNIFIED_LOGIN = String(capability.unified)
   env.ORCA_AGY_PIN = `id:${basename(profile)}`
   env.ORCA_AGY_USER_DATA = data
+  env.GEMINI_HOME = profile
   await pinAgyWorkerPath(env, capability.binaryPath)
   const profileIdentity = agyProfileRoutingEnabled() ? await avatarIdentity(profile) : undefined
   await pinnedProfile(data, basename(profile), user)
@@ -259,7 +259,7 @@ export async function resolveAgyAvatarSource(
   }
   return async function stage(folder: string, args: string[], runId: string) {
     const home = join(folder, '.gemini')
-    const auth: NodeJS.ProcessEnv = privateAgyEnvironment(home)
+    const auth: NodeJS.ProcessEnv = { GEMINI_HOME: home, ...AGY_FILE_STORAGE }
     const target = join(home, app)
     const put = (name: string, bytes: Buffer | string) =>
       writeFile(join(target, name), bytes, { mode: 0o600, flag: 'wx' })

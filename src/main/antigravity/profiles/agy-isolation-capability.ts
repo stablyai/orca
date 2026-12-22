@@ -1,4 +1,4 @@
-import { privateAgyEnvironment } from './agy-private-environment'
+import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { runProcess } from '@orca/process-host'
 import { lstat, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -48,7 +48,7 @@ async function probe(
       cwd: dir,
       env: {
         ...ANTIGRAVITY_PROBE_ENV,
-        ...privateAgyEnvironment(dir),
+        ...AGY_FILE_STORAGE,
         HOME: dir,
         USERPROFILE: dir,
         ...windowsEnv

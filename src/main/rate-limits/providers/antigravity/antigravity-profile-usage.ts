@@ -1,4 +1,4 @@
-import { privateAgyEnvironment } from '../../../antigravity/profiles/agy-private-environment'
+import { AGY_FILE_STORAGE } from '../../../antigravity/profiles/agy-file-storage'
 import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
 import { resolveAgyBinary } from '../../../antigravity/profiles/agy-isolation-binary'
 import { recordProfileAttempt } from './antigravity-profile-recorder'
@@ -109,8 +109,9 @@ export async function profileUsage(
     }
     scrubAgyOrcaHomeEnvironment(env, {})
     Object.assign(env, usage.ANTIGRAVITY_PROBE_ENV, {
-      ...privateAgyEnvironment(dir),
-      AGY_UNIFIED_LOGIN: String(unified)
+      ...AGY_FILE_STORAGE,
+      AGY_UNIFIED_LOGIN: String(unified),
+      GEMINI_HOME: dir
     })
     await before.assertCurrent()
     await check()
