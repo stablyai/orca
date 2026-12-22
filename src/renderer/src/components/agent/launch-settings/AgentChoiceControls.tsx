@@ -15,6 +15,7 @@ import {
   sourceControlActionOptions
 } from '../../../../../shared/source-control/ai/recipes/source-control-action-options'
 import { encodeCatalogOptionValue } from '../../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import type { CatalogOption } from '../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent-session/agent-session-wire'
 import {
@@ -54,6 +55,8 @@ export type AgentChoiceControlsProps = {
   disabled?: boolean
   onOpenChange?: (open: boolean) => void
   optionIds?: readonly string[]
+  /** Fast mode or Speed, already matched to the chosen model; its row comes last. */
+  speedOption?: CatalogOption
   defaultLabels?: { model?: string; options?: Record<string, string> }
   layout?: 'stacked' | 'contents' | 'rows'
   /** The host's own list; without a listing the fields keep the release's seed models. */
@@ -92,6 +95,7 @@ export function AgentChoiceFields({
   disabled,
   onOpenChange,
   optionIds,
+  speedOption,
   defaultLabels,
   layout = 'stacked',
   liveCatalog,
@@ -167,6 +171,7 @@ export function AgentChoiceFields({
     // A listed model with no reasoning levels gets no effort menu.
     return effortKind ? [{ ...row, option: { ...row.option, kind: effortKind } }] : []
   })
+  const rows = speedOption ? [...options, { option: speedOption, route: null }] : options
   const defaultLabel = t('settings.sourceControl.actionModel.effortDefault', 'Default')
   return (
     <div className={layout === 'contents' ? 'contents' : 'grid min-w-0 grid-cols-1 gap-2'}>
@@ -204,7 +209,7 @@ export function AgentChoiceFields({
           )}
         </p>
       ) : null}
-      {options.map(({ option, route }) => {
+      {rows.map(({ option, route }) => {
         const optionLabel =
           option.label === 'Reasoning effort'
             ? t('settings.agents.reasoningEffort', 'Reasoning effort')
@@ -226,9 +231,11 @@ export function AgentChoiceFields({
               )
         const choices =
           option.kind.type === 'select'
-            ? option.kind.choices.map((choice) => ({
+            ? option.kind.choices.map(({ description, ...choice }) => ({
                 ...choice,
-                label: translatedSessionChoiceLabel(choice, option.id)
+                label: translatedSessionChoiceLabel(choice, option.id),
+                // The agent's own words on what a speed costs, as the launch picker lists them.
+                ...(option.id === 'serviceTier' ? { description } : {})
               }))
             : [
                 {

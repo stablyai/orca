@@ -21,7 +21,7 @@ import { useLegacyModelsExpanded } from '../use-legacy-models-expanded'
 
 const LEGACY_TOGGLE = '__legacy__'
 
-type AgentChoice = { value: string; label: string; legacy?: boolean }
+type AgentChoice = { value: string; label: string; description?: string; legacy?: boolean }
 
 export function AgentChoiceMenu({
   label,
@@ -83,7 +83,12 @@ export function AgentChoiceMenu({
         disabled={disabled}
         onSelect={() => onChange(choice.value)}
       >
-        <span className="min-w-0 truncate py-0.5">{choice.label}</span>
+        <span className="flex min-w-0 flex-col gap-0.5 py-0.5">
+          <span className="truncate">{choice.label}</span>
+          {choice.description ? (
+            <span className="text-xs text-muted-foreground">{choice.description}</span>
+          ) : null}
+        </span>
       </DropdownMenuRadioItem>
     )
     return (
