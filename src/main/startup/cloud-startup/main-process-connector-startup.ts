@@ -29,7 +29,6 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
   }
   const runtime = state.core.runtime
   const userDataPath = getProfileUserDataPath()
-  let host: ConnectorHost | null = null
   // Now for a profile that loaded the bot subsystems before its runtime; else once they load on demand.
   whenBotSubsystemsLoaded(({ installConnectorHost }) => {
     if (isMainProcessCloudFenced() || !state.store) {
@@ -107,10 +106,15 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
 // At most one focus read a minute: switching windows must not poll the cloud.
 const SHARED_BOT_HOSTS_FOCUS_READ_GAP_MS = 60_000
 
+let host: ConnectorHost | null = null
 let connectAsked = false
 
 function connectWhenProxyReady(): void {
-  void state.initialProxyApplicationReady.then(() => mainProcessConnectorCloud()?.connect())
+  void state.initialProxyApplicationReady.then(() => {
+    // First: it needs no poll, so a connector that can't start doesn't stop it.
+    host?.startPhoneAccess()
+    mainProcessConnectorCloud()?.connect()
+  })
 }
 
 // Registered with the relay; like it, the first request waits for the persisted proxy.

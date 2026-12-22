@@ -12,7 +12,6 @@ import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
 import { getRepoKind, isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
 import type { DirectSshDetectedWorktreeRequest } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import { isAdmissibleDirectSshAuthority } from '../../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
 import {
@@ -23,11 +22,8 @@ import {
 import { buildDetectedGitWorktreesAsync } from './hosted-detected-git-worktrees'
 import {
   buildDisconnectedDetectedWorktrees,
-  buildFolderDetectedWorktrees
+  listFolderRepoWorktrees
 } from './folder-workspace-catalog'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
-import { getFolderWorkspaceRootId } from '../folder-workspace-model'
-import { isFolderProjectRowForRepo } from '../../../../shared/worktree/perforce-copy-worktree'
 import {
   findExactRepoOwner,
   hasConflictingStoredWorktreeOwner,
@@ -104,16 +100,8 @@ export async function listDetectedWorktreesForCapturedRepo(
       if (!isCurrent()) {
         return null
       }
-      const rootId = getFolderWorkspaceRootId(repo)
-      const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
-      const folderWorkspaceIds: string[] = []
-      const allWorktreeMeta = store.getAllWorktreeMeta()
-      for (const id in allWorktreeMeta) {
-        if (isFolderProjectRowForRepo(repo, id, allWorktreeMeta, rootId, instancePrefix)) {
-          folderWorkspaceIds.push(id)
-        }
-      }
-      if (hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)) {
+      const worktrees = listFolderRepoWorktrees(store, repo)
+      if (!worktrees) {
         return metaFallback([])
       }
       return {
@@ -123,11 +111,7 @@ export async function listDetectedWorktreesForCapturedRepo(
         source: 'git',
         catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
         ...(workspaceMetadata ? { workspaceMetadata } : {}),
-        worktrees: projectWorktreeLineageWithHostPeers(
-          store,
-          repo,
-          buildFolderDetectedWorktrees(store, repo)
-        )
+        worktrees
       }
     }
     if (connectionId) {

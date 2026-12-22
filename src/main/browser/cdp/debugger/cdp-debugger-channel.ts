@@ -7,6 +7,7 @@ import { sendGuestCdpCommand } from './guest-cdp-command'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
+import { holdBrowserPinchZoom } from '../../guest-lifecycle/input/browser-pinch-zoom'
 import {
   cancelOwnerDescribeProbeWaiters,
   runBoundedNativeDescribeNode,
@@ -198,7 +199,8 @@ export class CdpDebuggerChannel {
     if (method === 'Page.startScreencast') {
       this.sessions.routeScreencastEventsTo(msgSessionId)
       if (!this.screencastPaintRelease) {
-        this.screencastPaintRelease = this.holdPaint()
+        const releases = [this.holdPaint(), holdBrowserPinchZoom(this.webContents)]
+        this.screencastPaintRelease = () => releases.forEach((release) => release())
         return this.screencastPaintRelease
       }
     } else if (method === 'Page.stopScreencast') {

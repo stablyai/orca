@@ -1,6 +1,8 @@
+import { codexReplayAccountMatches } from '../launch/codex-structured-launch-account'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   isAgentSessionPreSpawnError,
+  launchAccountFencedError,
   launchPreparationFailure
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { withLaunchModel } from '../launch/codex-structured-launch-resolution'
@@ -237,6 +239,7 @@ export async function prepareCodexConnectionLaunch(
   const resolvedLaunch = await resolveLaunch({
     identity: acquireInput.identity,
     spawnToken: acquireInput.spawnToken,
+    ...(acquireInput.accountFence ? { accountFence: acquireInput.accountFence } : {}),
     start,
     ...(acquireInput.permissionMode ? { permissionMode: acquireInput.permissionMode } : {})
   }).catch((error: unknown) => {
@@ -248,5 +251,11 @@ export async function prepareCodexConnectionLaunch(
     }
     throw launchPreparationFailure(error)
   })
+  if (
+    acquireInput.accountFence &&
+    !(await codexReplayAccountMatches(acquireInput.accountFence, resolvedLaunch))
+  ) {
+    throw launchAccountFencedError()
+  }
   return withLaunchModel(resolvedLaunch, acquireInput.options)
 }

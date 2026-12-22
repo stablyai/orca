@@ -75,7 +75,15 @@ import type {
 
 import type { RendererRemoveWorktreeResult } from './teardown/renderer-remove-worktree-result'
 
+import type { PendingSidebarParents } from './metadata/pending-sidebar-parents'
+
 export type WorktreeSlice = {
+  pendingSidebarParents: PendingSidebarParents
+  withPendingSidebarParent: (
+    children: readonly Worktree[],
+    parent: Worktree | null,
+    save: () => Promise<void>
+  ) => Promise<void>
   worktreesByRepo: Record<string, Worktree[]>
   detectedWorktreesByRepo: Record<string, DetectedWorktreeListResult>
   /** Newest catalog version applied per repo and host; an older publication is never applied. */
