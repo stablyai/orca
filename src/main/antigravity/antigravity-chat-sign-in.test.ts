@@ -215,11 +215,12 @@ it('lets only the starting client wait, and answers signedIn once the added acco
   await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
   const owner = 'cli-owner'
   const saved = Promise.withResolvers<void>()
+  const signedIn = vi.fn(() => saved.promise)
   const proc = fakeAgy()
   agy.queue = [proc]
   agy.args = []
   const { flowId } = startAntigravityChatSignIn(
-    { agy: async () => ({ command: 'agy', env: {} }), signedIn: () => saved.promise },
+    { agy: async () => ({ command: 'agy', env: {} }), signedIn },
     owner,
     'changeAccount'
   )
@@ -237,19 +238,17 @@ it('lets only the starting client wait, and answers signedIn once the added acco
   expect((await linked).flow).toMatchObject({ flowId, phase: 'waiting', url: LINK })
 
   await completeAntigravityChatSignIn(owner, flowId, '4/0AeanS0secretCode12345')
-  const answered = vi.fn()
+  const order: string[] = []
   const finished = waitAntigravityChatSignIn(
     owner,
     flowId,
     readAntigravityChatSignInStatus(owner).revision
   )
-  void finished.then(answered)
+  void finished.then(() => order.push('answered'))
   proc.emit('close', 0, null)
-  await vi.waitFor(() =>
-    expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe('signedIn')
-  )
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  expect(answered).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(signedIn).toHaveBeenCalled())
+  order.push('saved')
   saved.resolve()
   expect((await finished).flow?.phase).toBe('signedIn')
+  expect(order).toEqual(['saved', 'answered'])
 })
