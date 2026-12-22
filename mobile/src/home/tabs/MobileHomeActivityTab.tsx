@@ -181,7 +181,14 @@ export function MobileHomeActivityTab(props: {
     void Promise.all([data.refreshAgents(), refetchItems()]).finally(() => setRefreshing(false))
   }
 
-  const nameDesktop = hosts.length > 1 && hostFilter === null
+  // Named only when the list really spans computers.
+  const nameDesktop = useMemo(
+    () =>
+      new Set(
+        entries.map((entry) => (entry.kind === 'agent' ? entry.row.hostId : entry.bot.pairedHostId))
+      ).size > 1,
+    [entries]
+  )
   const hostById = useMemo(() => new Map(hosts.map((host) => [host.id, host])), [hosts])
   const renderItem = useCallback(
     ({ item }: { item: ActivityEntry }) => (

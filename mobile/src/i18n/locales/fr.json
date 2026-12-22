@@ -3203,7 +3203,8 @@
       "firstBody": "Choisissez un modèle ou décrivez ce que votre bot doit faire.",
       "discoveryFailed": "Impossible de charger les serveurs de {{host}}.",
       "readFailed": "Impossible de charger les bots de {{host}}.",
-      "invites": "Invitations"
+      "invites": "Invitations",
+      "cantReachMany": "Impossible de joindre {{count}} ordinateurs. Leurs bots s’afficheront une fois la connexion rétablie."
     },
     "computers": {
       "pairComputer": "Appairer un ordinateur"

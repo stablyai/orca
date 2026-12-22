@@ -3048,7 +3048,8 @@
       "firstBody": "템플릿을 선택하거나 봇이 할 일을 설명하세요.",
       "discoveryFailed": "{{host}}의 서버를 불러오지 못했습니다.",
       "readFailed": "{{host}}의 봇을 불러오지 못했습니다.",
-      "invites": "초대"
+      "invites": "초대",
+      "cantReachMany": "컴퓨터 {{count}}대에 연결할 수 없습니다. 다시 연결되면 봇이 표시됩니다."
     },
     "computers": {
       "pairComputer": "컴퓨터 페어링"

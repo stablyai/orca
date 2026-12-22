@@ -3203,7 +3203,8 @@
       "firstBody": "Elige una plantilla o describe lo que quieres que haga tu bot.",
       "discoveryFailed": "No se pudieron cargar los servidores de {{host}}.",
       "readFailed": "No se pudieron cargar los bots de {{host}}.",
-      "invites": "Invitaciones"
+      "invites": "Invitaciones",
+      "cantReachMany": "No se puede conectar con {{count}} computadoras. Sus bots aparecerán cuando vuelvan."
     },
     "computers": {
       "pairComputer": "Emparejar un equipo"

@@ -3125,7 +3125,8 @@
       "firstBody": "Bir şablon seçin veya botunuzun ne yapmasını istediğinizi açıklayın.",
       "discoveryFailed": "{{host}} üzerindeki sunucular yüklenemedi.",
       "readFailed": "{{host}} üzerindeki botlar yüklenemedi.",
-      "invites": "Davetler"
+      "invites": "Davetler",
+      "cantReachMany": "{{count}} bilgisayar yanıt vermiyor. Yeniden bağlandıklarında botları görünür."
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"

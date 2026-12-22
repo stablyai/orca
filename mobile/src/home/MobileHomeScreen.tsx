@@ -238,6 +238,7 @@ export function MobileHomeScreen() {
                     onSeeAllAsks={seeAllAsks}
                     onOpenHost={openHost}
                     onOpenHostActions={openHostActions}
+                    onRemoveHost={setConfirmRemove}
                     onPairDesktop={pairDesktop}
                     onPastePairingCode={pastePairingCode}
                     onOpenSettings={openSettings}

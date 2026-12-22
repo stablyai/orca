@@ -43,6 +43,7 @@ export function MobileHomeFeedTab(
     onSeeAllAsks: () => void
     onOpenHost: (host: HostCatalogEntry) => void
     onOpenHostActions: (host: HostCatalogEntry) => void
+    onRemoveHost: (host: HostCatalogEntry) => void
     onPairDesktop: () => void
     onPastePairingCode: (code: string) => void
     onOpenSettings: () => void
@@ -214,6 +215,8 @@ export function MobileHomeFeedTab(
                 worktreeInfo={data.worktreeInfo}
                 onOpen={props.onOpenHost}
                 onOpenActions={props.onOpenHostActions}
+                onRemove={props.onRemoveHost}
+                now={data.agentList.now}
                 onPairDesktop={props.onPairDesktop}
               />
             </FeedSection>

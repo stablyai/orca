@@ -3197,7 +3197,8 @@
       "firstBody": "Escolha um modelo ou descreva o que você quer que o bot faça.",
       "discoveryFailed": "Não foi possível carregar os servidores de {{host}}.",
       "readFailed": "Não foi possível carregar os bots de {{host}}.",
-      "invites": "Convites"
+      "invites": "Convites",
+      "cantReachMany": "Não foi possível acessar {{count}} computadores. Os bots deles aparecem quando eles voltarem."
     },
     "bottomBar": {
       "newWorkspace": "Novo espaço de trabalho"

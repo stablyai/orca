@@ -81,7 +81,8 @@ function rowText(entry: ActivityEntry, project: ActivityProject | null, t: Trans
       .filter(Boolean)
       .join(' · '),
     source: [row.entry.bot?.name ?? project?.name, row.entry.executionHost?.label]
-      .filter(Boolean)
+      // A bot's chat is often titled with its name.
+      .filter((part) => part && part !== row.title)
       .join(' · '),
     failed
   }

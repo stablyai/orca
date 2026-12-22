@@ -1056,7 +1056,8 @@
       "firstBody": "Start with a template or describe what you want your bot to do.",
       "discoveryFailed": "Couldn’t load the servers on {{host}}.",
       "readFailed": "Couldn’t load bots on {{host}}.",
-      "invites": "Invites"
+      "invites": "Invites",
+      "cantReachMany": "Can’t reach {{count}} computers. Their bots show when they’re back."
     },
     "computers": {
       "pairComputer": "Pair a computer"

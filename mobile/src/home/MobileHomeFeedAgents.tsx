@@ -55,7 +55,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   const { asks } = props
   const working = props.rows.filter((row) => !rowNeedsYou(row))
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
-  const nameDesktop = props.hosts.length > 1
+  // Named only when what's working really spans computers.
+  const nameDesktop = new Set(working.map((agent) => agent.hostId)).size > 1
   const row = (agent: AgentListRow, feedLine: FeedLine) => (
     <MobileAgentListRow
       key={agent.key}

@@ -71,6 +71,9 @@ export function MobileHomeDesktopRow(props: {
   worktreeInfo?: HostWorktreeInfo
   /** Agents on this computer waiting on the user. */
   needsYou: number
+  /** Folded away under Not connected: how long ago it was last connected ("3d"), which tells
+   *  same-named computers apart. */
+  seenAgo?: string
   onPress: () => void
   onLongPress: () => void
 }) {
@@ -104,7 +107,10 @@ export function MobileHomeDesktopRow(props: {
       : props.verdict
   const dotColor = statusDotColor(colors, props.state, statusVerdict)
   // The words take the dot's severity, so an amber warning never reads red.
-  const statusColor = PROBLEM_VERDICTS.has(statusVerdict.kind) ? dotColor : colors.textMuted
+  const statusColor =
+    PROBLEM_VERDICTS.has(statusVerdict.kind) && (props.seenAgo === undefined || credentialMissing)
+      ? dotColor
+      : colors.textMuted
   const worktreeSummary = worktreeSummaries(props.worktreeInfo, t)
   const display = useHostDisplay(props.host)
   const credentialHint = credentialMissing
@@ -114,7 +120,9 @@ export function MobileHomeDesktopRow(props: {
       : null
   // The verdict's own second line (what to check on the desktop); credential copy wins.
   const verdictDetail =
-    credentialHint === null && 'detail' in props.verdict ? (props.verdict.detail ?? null) : null
+    props.seenAgo === undefined && credentialHint === null && 'detail' in props.verdict
+      ? (props.verdict.detail ?? null)
+      : null
   // A relayed server whose rows can't be sent in one reply: its agents aren't listed, so say why.
   const tooLarge = (connected ? (props.worktreeInfo?.tooLargeHosts ?? []) : []).map((server) => ({
     key: server.hostId,
@@ -133,7 +141,9 @@ export function MobileHomeDesktopRow(props: {
     ? active > 0
       ? t('home.hostCard.activeCount', '{{count}} active', { count: active })
       : null
-    : statusLabel
+    : props.seenAgo && !credentialHint
+      ? t('agents.sections.seenAgo', 'Seen {{ago}} ago', { ago: props.seenAgo })
+      : statusLabel
   const needsYou = connected ? props.needsYou : 0
   const needsYouLabel =
     needsYou > 0

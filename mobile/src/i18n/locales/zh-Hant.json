@@ -3121,7 +3121,8 @@
       "firstBody": "選擇範本，或描述你想讓機器人做的事。",
       "discoveryFailed": "無法載入 {{host}} 上的伺服器。",
       "readFailed": "無法載入 {{host}} 上的機器人。",
-      "invites": "邀請"
+      "invites": "邀請",
+      "cantReachMany": "無法連線至 {{count}} 台電腦。恢復連線後會顯示其機器人。"
     },
     "computers": {
       "pairComputer": "配對電腦"
