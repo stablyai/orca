@@ -45,12 +45,13 @@ import {
 /** Default to the next native pane's home, or ~/.codex outside the app. */
 export function readCurrentCodexHookStatus(
   runtimeHomePath?: string,
-  home = resolveCodexHookStatusHome()
+  repairedHome?: ReturnType<typeof resolveCodexHookStatusHome>
 ): AgentHookInstallStatus {
   const answer = readKnownCodexHookAnswer()
   if (runtimeHomePath !== undefined) {
     return readCodexHookHomeStatus(runtimeHomePath, answer)
   }
+  const home = repairedHome ?? resolveCodexHookStatusHome()
   if (home.kind === 'unknown') {
     return {
       agent: 'codex',

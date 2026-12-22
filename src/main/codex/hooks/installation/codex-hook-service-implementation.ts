@@ -18,8 +18,7 @@ import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
 import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
 import {
   reconcileCodexHooks,
-  resolveCodexHookAccountHomes,
-  resolveCodexHookStatusHome
+  resolveCodexHookAccountHomes
 } from '../reconciliation/codex-hook-reconcile'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
 import { removeStaleWslRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
@@ -221,23 +220,20 @@ export class CodexHookService {
   /** App start and explicit enablement may convert older builds' real-home entries. */
   async reconcileHooks(): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
-    const home = resolveCodexHookStatusHome()
-    let scriptFailure: AgentHookInstallStatus | null = null
+    const failed = await reconcileCodexHooks({ convertOlderForms: true })
+    let scriptFailure: AgentHookInstallStatus | undefined
     try {
+      // The repair writes the script before new entries; this replaces a stale one it did not touch.
       writeManagedScript(getManagedScriptPath(), getManagedScript())
     } catch (error) {
       scriptFailure = errorStatus('codex', error)
       console.warn('[codex-hook-service] could not write the Codex hook script:', error)
     }
-    const result = await reconcileCodexHooks({ convertOlderForms: true })
     await cleanupLegacyManagedHookRepresentations()
-    const failure = result?.state === 'error' ? result : scriptFailure
-    // The selected account can change during the repair; report on the one it ran for.
-    const status = this.getStatus(undefined, home)
+    const status = this.getStatus(undefined, failed?.home)
     // Without entries nothing runs the script, so the ordinary status says it all.
-    return failure && (failure === result || status.managedHooksPresent)
-      ? { ...failure, managedHooksPresent: status.managedHooksPresent }
-      : status
+    const failure = failed?.status ?? (status.managedHooksPresent ? scriptFailure : undefined)
+    return failure ? { ...failure, managedHooksPresent: status.managedHooksPresent } : status
   }
 
   // Managed accounts pass their own CODEX_HOME; plain terminal launches skip waiting for Codex's answer.
