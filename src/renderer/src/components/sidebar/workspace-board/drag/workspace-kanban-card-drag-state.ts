@@ -13,10 +13,7 @@ export type WorkspaceKanbanCardDrag = {
   worktreeKeys: string[]
   copies: DraggedWorktreeCopies
   sourceCard: HTMLElement
-  preview: HTMLElement | null
   lifted: SidebarDragPreview | undefined
-  previewOffsetX: number
-  previewOffsetY: number
   started: boolean
   frameId: number | null
   latestDropTarget: WorkspaceKanbanCardTrackedDropTarget | null

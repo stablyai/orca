@@ -15,9 +15,11 @@ function mountBoard() {
   card.dataset.workspaceBoardCardId = IDENTITY
   card.dataset.workspaceBoardWorktreeId = 'wt-1'
   lane.append(card)
-  board.append(lane)
+  const pin = document.createElement('div')
+  pin.setAttribute('data-workspace-pin-drop-target', '')
+  board.append(lane, pin)
   document.body.append(board)
-  document.elementFromPoint = (x, y) => (x >= 300 && x < 900 && y >= 0 && y < 800 ? lane : null)
+  document.elementFromPoint = (x) => (x >= 1000 ? null : x >= 920 && x < 960 ? pin : lane)
   return { board, card }
 }
 
@@ -26,6 +28,7 @@ describe('dragging a workspace card off the board', () => {
   const originalElementFromPoint = document.elementFromPoint
   const dropTarget = vi.fn(async (_x: number, _y: number) => 'main')
   const onDropWorktreesInStatus = vi.fn()
+  const onPinWorktrees = vi.fn()
 
   beforeEach(() => {
     vi.stubGlobal('innerWidth', 1000)
@@ -51,7 +54,7 @@ describe('dragging a workspace card off the board', () => {
         selectedWorktrees: [],
         onDropWorktreesInStatus,
         onShouldShowDropIndicator: () => false,
-        onPinWorktrees: vi.fn(),
+        onPinWorktrees,
         onDragTargetChange: vi.fn(),
         onPinDragTargetChange: vi.fn()
       })
@@ -103,9 +106,20 @@ describe('dragging a workspace card off the board', () => {
     ])
   })
 
-  it('moves nothing when the drag is interrupted outside', () => {
-    dragCard([500, 1100], 'pointercancel')
-    expect(dropTarget).not.toHaveBeenCalled()
+  // 940 is over the pin target; 1003 is past the edge, but close enough to 999 to fall back to that lane.
+  it.each([[[500, 600]], [[500, 940]], [[500, 999, 1003]], [[500, 1100]]])(
+    'changes nothing when the drag is interrupted at the end of %j',
+    (path) => {
+      dragCard(path, 'pointercancel')
+      expect(dropTarget).not.toHaveBeenCalled()
+      expect(onDropWorktreesInStatus).not.toHaveBeenCalled()
+      expect(onPinWorktrees).not.toHaveBeenCalled()
+    }
+  )
+
+  it('pins a card released on the pin target', () => {
+    dragCard([500, 940])
+    expect(onPinWorktrees.mock.calls).toEqual([[['wt-1']]])
     expect(onDropWorktreesInStatus).not.toHaveBeenCalled()
   })
 })

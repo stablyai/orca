@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type React from 'react'
+import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
+import { dropWorkspacesOutsideWindow } from '../../worktree-list/drag/sidebar-window-drop'
 import {
   CARD_SELECTOR,
   getCardDropTarget,
@@ -70,12 +72,12 @@ export function useWorkspaceKanbanCardPointerDrag({
   }, [])
 
   const stopPointerDrag = useCallback(
-    (commit: boolean) => {
+    (commit: boolean, leaving?: WindowDrop) => {
       const state = dragRef.current
       if (!state) {
         return
       }
-      windowDrop.clear()
+      windowDrop.clear(leaving)
       const commitTarget =
         commit && state.started && boardRef.current
           ? resolveWorkspaceKanbanCardDropCommitTarget({
@@ -95,7 +97,7 @@ export function useWorkspaceKanbanCardPointerDrag({
         enabled: false
       })
       removeCardDropIndicator()
-      state.preview?.remove()
+      state.lifted?.preview.remove()
       setDragDocumentStyles(false)
       clearDragTarget()
 
@@ -132,7 +134,6 @@ export function useWorkspaceKanbanCardPointerDrag({
         enabled: true
       })
       state.lifted = createDragPreview(state)
-      state.preview = state.lifted.preview
       setDragDocumentStyles(true)
     },
     [boardRef]
@@ -224,9 +225,15 @@ export function useWorkspaceKanbanCardPointerDrag({
       if (state.started) {
         event.preventDefault()
       }
-      const leaves =
-        state.started && event.type === 'pointerup' && windowDrop.drop(event, state.copies)
-      stopPointerDrag(!leaves)
+      const leaving =
+        (state.started && dropWorkspacesOutsideWindow(event, state.copies)) || undefined
+      stopPointerDrag(!leaving, leaving)
+    }
+
+    const handlePointerCancel = (event: PointerEvent): void => {
+      if (event.pointerId === dragRef.current?.pointerId) {
+        stopPointerDrag(false)
+      }
     }
 
     const handleClick = (event: MouseEvent): void => {
@@ -242,13 +249,13 @@ export function useWorkspaceKanbanCardPointerDrag({
 
     document.addEventListener('pointermove', handlePointerMove, true)
     document.addEventListener('pointerup', handlePointerUp, true)
-    document.addEventListener('pointercancel', handlePointerUp, true)
+    document.addEventListener('pointercancel', handlePointerCancel, true)
     document.addEventListener('click', handleClick, true)
     window.addEventListener('blur', handleBlur)
     return () => {
       document.removeEventListener('pointermove', handlePointerMove, true)
       document.removeEventListener('pointerup', handlePointerUp, true)
-      document.removeEventListener('pointercancel', handlePointerUp, true)
+      document.removeEventListener('pointercancel', handlePointerCancel, true)
       document.removeEventListener('click', handleClick, true)
       window.removeEventListener('blur', handleBlur)
       stopPointerDrag(false)
@@ -297,10 +304,7 @@ export function useWorkspaceKanbanCardPointerDrag({
         worktreeKeys,
         copies: workspaceCopiesOfKeys(worktreeKeys),
         sourceCard: card,
-        preview: null,
         lifted: undefined,
-        previewOffsetX: 0,
-        previewOffsetY: 0,
         started: false,
         frameId: null,
         latestDropTarget: null
