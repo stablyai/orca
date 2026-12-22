@@ -13,7 +13,13 @@ import { scanLocalRepoWorktreesForResolution } from './repo-worktree-resolution-
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { listStoredWorktreeRowsForRepo } from './repo-worktree-row-resolution'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
-import { getRepoSshConnectionId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoSshConnectionId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import type { ScopedWorktreeReads } from './scoped-worktree-row-resolution'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from './workspace-selector-candidates'
+import { findLocalCheckoutOwner } from './local-checkout-owner'
 import {
   blockedWslDistroForPath,
   wslDistroForPath
@@ -243,6 +249,44 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
   invalidateWorktreeCatalog(repoId: string): void {
     this.invalidateResolvedWorktreeCache()
     this.invalidateWorktreeScanCacheForRepo(repoId)
+  }
+
+  /** A cached scan can predate a checkout made outside Orca, so a miss on a real one is looked up again. */
+  protected override async resolveGitWorktreeSelector(
+    selector: string,
+    requiredHostId?: ExecutionHostId,
+    reads?: ScopedWorktreeReads
+  ): Promise<ResolvedWorktree> {
+    try {
+      return await super.resolveGitWorktreeSelector(selector, requiredHostId, reads)
+    } catch (error) {
+      const missed = error instanceof Error && error.message === WORKSPACE_SELECTOR_NOT_FOUND
+      // Batches keep their shared reads.
+      if (!missed || reads || !(await this.refreshCatalogForUnlistedCheckout(selector))) {
+        throw error
+      }
+      return super.resolveGitWorktreeSelector(selector, requiredHostId)
+    }
+  }
+
+  /** Drop the cached scan that misses a real local checkout. True when a second lookup may find it. */
+  private async refreshCatalogForUnlistedCheckout(selector: string): Promise<boolean> {
+    const store = this.store
+    const owned = store && (await findLocalCheckoutOwner(selector, store.getRepos()))
+    if (!owned) {
+      return false
+    }
+    const { repo, checkoutPath } = owned
+    const known = peekWorktreeCatalog(repo, resolveWorktreeScanRuntime(store, repo).runtimeKey)
+    const outcome = known?.current ? known.observation.outcome : null
+    // Leave a failed scan to its back-off, and a listed checkout alone: another lookup found it, or Orca is still creating it.
+    if (
+      outcome?.kind === 'rows' &&
+      !outcome.worktrees.some((row) => areWorktreePathsEqual(row.path, checkoutPath))
+    ) {
+      this.invalidateWorktreeCatalog(repo.id)
+    }
+    return true
   }
 
   protected invalidateSshWorktreeScanCacheInternal(targetId: string): void {
