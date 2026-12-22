@@ -64,6 +64,8 @@ let cloud: {
   registered: ReturnType<typeof ComputerRegisterRequestSchema.parse>[]
   keepsAsks: boolean
   answerStatus: number
+  // The answer lands, but its reply never comes back.
+  losesReply: boolean
 }
 
 const fetchImpl: typeof globalThis.fetch = async (input, init) => {
@@ -104,6 +106,9 @@ const fetchImpl: typeof globalThis.fetch = async (input, init) => {
   }
   if (!cloud.keepsAsks) {
     cloud.asks = cloud.asks.filter((ask) => ask.requestId !== id)
+  }
+  if (cloud.losesReply) {
+    throw new TypeError('fetch failed')
   }
   return new Response(null, { status: 204 })
 }
@@ -215,7 +220,7 @@ beforeEach(async () => {
       throw new Error('unused')
     }
   })
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: NOW })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'], now: NOW })
   setSecretStore({
     isEncryptionAvailable: () => true,
     encryptString: (value) => Buffer.from(value),
@@ -232,7 +237,8 @@ beforeEach(async () => {
     answers: [],
     registered: [],
     keepsAsks: false,
-    answerStatus: 204
+    answerStatus: 204,
+    losesReply: false
   }
   account = 'ada'
   freshWakeToken = async () => ({ token: 'wake-token', expiresAt: Date.now() + HOUR_MS })
@@ -342,6 +348,45 @@ describe('when a computer calls Orca Cloud', () => {
     expect(registers() - before).toBe(1)
     expect(warn).not.toHaveBeenCalled()
     expect(error).not.toHaveBeenCalled()
+  })
+
+  it('keeps its backoff however often the wake socket comes back', async () => {
+    signIn()
+    access.start()
+    await settle()
+    wake.last?.accept()
+    await settle(MINUTE_MS)
+    cloud.online = false
+    await settle(20 * MINUTE_MS)
+    const before = registers()
+    for (let flap = 0; flap < 20; flap++) {
+      wake.last?.end(1006)
+      await settle(MINUTE_MS)
+      wake.last?.accept()
+      await settle(MINUTE_MS)
+    }
+    expect(wake.dialed.length).toBeGreaterThan(15)
+    expect(registers() - before).toBeLessThanOrEqual(5)
+  })
+
+  it('hears a phone at once after the wall clock steps, or sleep ran past the next call', async () => {
+    signIn()
+    access.start()
+    await settle()
+    wake.last?.accept()
+    await settle(MINUTE_MS)
+    vi.setSystemTime(Date.now() + HOUR_MS)
+    cloud.asks = [ask()]
+    await wakeUp()
+    expect(cloud.answers).toHaveLength(1)
+
+    // The clock ran on while asleep; the timer didn't.
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + HOUR_MS)
+    const before = registers()
+    publishSystemResume()
+    await settle()
+    clock.mockRestore()
+    expect(registers() - before).toBe(1)
   })
 
   it('opens no socket when it is turned off while the socket’s token is on its way', async () => {
@@ -472,6 +517,58 @@ describe('a phone that asks to open this computer', () => {
     expect(cloud.answers).toHaveLength(2)
     expect(cloud.asks).toEqual([])
     expect(rows()).toHaveLength(1)
+  })
+
+  it('is told when its code can’t be made, and the next phone is still answered', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await start()
+    vi.spyOn(server, 'createAccountPhoneOffer').mockRejectedValueOnce(new Error('disk full'))
+    cloud.asks = [ask({ requestId: 'open-0' }), ask()]
+    await wakeUp()
+    expect(cloud.answers.map(({ id }) => id)).toEqual(['open-0', 'open-1'])
+    expect(cloud.answers[0].answer).toEqual({ v: 1, state: 'refused', reason: 'failed' })
+    expect(opened(1)).not.toBeNull()
+    expect(cloud.asks).toEqual([])
+    warn.mockRestore()
+  })
+
+  it('leaves no code behind when the cloud refuses the answer, drops the request or rules change', async () => {
+    await start()
+    cloud.answerStatus = 409
+    cloud.asks = [ask()]
+    await wakeUp()
+    expect(cloud.answers).toHaveLength(1)
+    expect(rows()).toEqual([])
+
+    cloud.answerStatus = 429
+    cloud.asks = [ask({ requestId: 'dropped' })]
+    await wakeUp()
+    expect(rows()).toHaveLength(1)
+    cloud.asks = []
+    await settle(11_000)
+    expect(rows()).toEqual([])
+
+    cloud.asks = [ask({ requestId: 'signed-out' })]
+    await wakeUp()
+    expect(rows()).toHaveLength(1)
+    signIn({})
+    await settle()
+    expect(rows()).toEqual([])
+  })
+
+  it('keeps a code the phone may have when only the reply was lost, until its time is up', async () => {
+    await start()
+    cloud.losesReply = true
+    cloud.asks = [ask()]
+    await wakeUp()
+    const code = opened()
+    cloud.losesReply = false
+    // Asked again it would be closed: the first answer landed.
+    await settle(11_000)
+    expect(cloud.answers).toHaveLength(1)
+    expect(server.getDeviceRegistry()?.validateToken(code!.deviceToken)).not.toBeNull()
+    await settle(7 * MINUTE_MS)
+    expect(rows()).toEqual([])
   })
 
   it('is refused, with no code made, for another account, once removed, and under the company rule', async () => {
