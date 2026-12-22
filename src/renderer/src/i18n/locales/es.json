@@ -10167,8 +10167,8 @@
             "shellEnvTitle": "Compartir variables del shell con los chats",
             "shellEnvCopy": "Claude y Codex heredan todas las variables exportadas por el shell de inicio de sesión. Desactívalo para elegir cuáles compartir.",
             "shellEnvToggleLabel": "Alternar el uso del entorno de tu shell",
-            "resumeCopy": "Reanuda los chats que estaban trabajando cuando Orca se cerró o actualizó.",
-            "resumeTitle": "Reanudar los chats en ejecución al reiniciar",
+            "resumeCopy": "Reanuda los chats interrumpidos al reiniciar Orca. Al reiniciar este equipo, también se vuelven a abrir los agentes de terminal compatibles y se pide a los que estaban trabajando que continúen.",
+            "resumeTitle": "Reanudar agentes en ejecución al reiniciar",
             "resumeToggleLabel": "Alternar reanudación automática después de un reinicio"
           },
           "agentDashboard": {
@@ -36675,7 +36675,9 @@
     "expand": "Expandir hilos",
     "collapse": "Contraer hilos",
     "reopen": "Volver a abrir el hilo",
-    "markDone": "Marcar como completado",
+    "moveToDone": "Mover a Completados",
+    "finished": "Agente terminado",
+    "finishedUnread": "Agente terminado · No leído",
     "delete": "Eliminar hilo",
     "deleteTitle": "¿Eliminar el hilo «{{title}}»?",
     "deleteClosed": "Se quitará el hilo de la barra lateral. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",

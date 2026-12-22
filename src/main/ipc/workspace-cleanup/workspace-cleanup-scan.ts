@@ -28,6 +28,7 @@ import {
   mapWorkspaceCleanupWithConcurrency,
   throwIfWorkspaceCleanupScanAborted
 } from './workspace-cleanup-scan-primitives'
+import { isWorkspaceCleanupLockedByGit } from './workspace-cleanup-git-lock'
 import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
 import {
   createWorkspaceCleanupProgressEmitter,
@@ -126,9 +127,7 @@ export async function scanWorkspaceCleanup(
           repoOwnerCount: repoOwnerCountById.get(repo.id) ?? 1,
           scannedAt,
           targetWorktreeIds: targetWorktreeIdsByRepo.get(repo.id),
-          catalogCheck:
-            options.catalogCheck?.(repo.id) ??
-            (!scopedTargetWorktreeIds || refreshTargetActivity ? 'verify' : 'reuse'),
+          catalogCheck: options.catalogCheck?.(repo.id) ?? 'verify',
           includeAllWorkspaces,
           signal: options.signal,
           onWorktreesDiscovered: progress.addDiscovered,
@@ -266,9 +265,11 @@ async function scanLocalRepoWorkspaces(
       if (!reportDiscoveredUpfront) {
         onWorktreesDiscovered?.(1)
       }
+      const lockedByGit = await isWorkspaceCleanupLockedByGit(worktree, discovered, signal)
       const rawCandidate = await buildWorkspaceCleanupCandidate({
         repo,
         worktree: worktreeWithActivity,
+        lockedByGit,
         scannedAt,
         route,
         prCache,
@@ -288,7 +289,12 @@ async function scanLocalRepoWorkspaces(
           throw error
         }
         console.error('Workspace cleanup candidate scan failed', error)
-        return buildWorkspaceCleanupCandidateFromError(repo, worktreeWithActivity, scannedAt)
+        return buildWorkspaceCleanupCandidateFromError(
+          repo,
+          worktreeWithActivity,
+          scannedAt,
+          lockedByGit
+        )
       })
       const botHolds = await getRepoBotHolds()
       const candidate = botHolds

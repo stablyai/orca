@@ -19,7 +19,7 @@ import {
   type AutomaticMobilePairingArgs
 } from './pairing/mobile-pairing-offer-mint'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
-import type { DeviceEntry } from './pairing/device-entry'
+import type { AccountPhone, DeviceEntry } from './pairing/device-entry'
 import type { RuntimePairingReach } from '../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { PairingAdminRpcContext, RpcContext } from '../core'
 import { RuntimeRpcBotShareOffers } from './runtime-rpc-bot-share-offers'
@@ -148,17 +148,32 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
 
   /** The code for one phone signed in to this account, over Relay only. It neither replaces nor waits
    *  for the QR on screen. */
-  async createAccountPhoneOffer(deviceName: string | undefined): Promise<MobilePairingOffer> {
+  async createAccountPhoneOffer(
+    deviceName: string | undefined,
+    { until, ...accountPhone }: AccountPhone & { until: number }
+  ): Promise<MobilePairingOffer> {
     this.discardExpiredMobileOffers()
+    this.accountPhones.extend({ ...accountPhone, until })
     return await this.createAutomaticMobilePairingOffer(
       {
         name: sanitizeDeviceLabel(deviceName, `Mobile ${new Date().toLocaleDateString()}`),
         offerTtlMs: MOBILE_PAIRING_OFFER_TTL_MS,
         reach: 'relay',
-        separate: true
+        accountPhone
       },
       this.mobilePairingOfferGeneration
     )
+  }
+
+  /** Cuts off phones opened by sign-in: all until each shows its pass again, or removed sign-ins' for
+   *  good. Cut off first, so a cleanup that fails keeps the row, not the access. */
+  endAccountPhones(removedSessionIds?: readonly string[]): void {
+    this.accountPhones.end(removedSessionIds)
+    for (const device of removedSessionIds ? (this.deviceRegistry?.listDevices() ?? []) : []) {
+      if (!device.forkedFrom && removedSessionIds?.includes(device.accountPhone?.sessionId ?? '')) {
+        this.revokeDeviceEntry(device)
+      }
+    }
   }
 
   // Expired offers leave through discard so their Relay invites are revoked too.
@@ -245,7 +260,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
         getRelayProvider: () => this.mobileRelayPairingProvider,
         installRelayProvider: this.mobileRelayPairingProviderInstaller,
         isGenerationCurrent: (gen) =>
-          args.separate === true || gen === this.mobilePairingOfferGeneration,
+          args.accountPhone !== undefined || gen === this.mobilePairingOfferGeneration,
         getDeviceRegistry: () => this.deviceRegistry,
         getE2EEPublicKey: () => this.getE2EEPublicKey(),
         createDirectOffer: (directArgs) =>

@@ -6,13 +6,13 @@ import { formatAtRiskLocalFileNames } from '@/lib/workspace/display/at-risk-loca
 
 export function getWorkspaceCleanupBlockerLabel(blocker: WorkspaceCleanupBlocker): string {
   switch (blocker) {
-    case 'locked-by-git':
-      return translate('workspaceCleanup.removal.toast.reason.lockedByGit', 'Locked by Git')
     case 'main-worktree':
       return translate(
         'auto.components.workspace.cleanup.candidateRow.mainWorkspaceBlocker',
         'Main workspace'
       )
+    case 'locked-by-git':
+      return translate('workspaceCleanup.removal.toast.reason.lockedByGit', 'Locked by Git')
     case 'folder-repo':
       return translate(
         'auto.components.workspace.cleanup.candidateRow.folderProjectBlocker',

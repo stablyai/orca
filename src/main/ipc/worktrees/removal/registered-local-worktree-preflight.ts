@@ -21,7 +21,10 @@ import {
   nativeWindowsMarkerMissing,
   usesNativeWindowsRemoval
 } from '../../../git/worktrees/removal/windows-worktree-removal'
-import { assertWorktreeCleanForRemoval } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import {
+  assertWorktreeCleanForRemoval,
+  WorktreeStatusRefusal
+} from '../../../git/worktrees/removal/worktree-removal-preflight'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   captureAcceptedCheckoutGuard,
@@ -59,6 +62,7 @@ export async function runRegisteredArchiveHook(args: {
     hooks: args.hooks,
     projectStore: args.projectStore,
     verifyCheckout: async () => {
+      const guard = await captureAcceptedCheckoutGuard(path, localOptions, accepted)
       const rows = await listWorktreesStrict(repo.path, localOptions)
       const current = getRegisteredDeletableWorktree(repo.path, path, rows, CLIENT_REMOVAL_HOME)
       if (current.locked) {
@@ -66,9 +70,8 @@ export async function runRegisteredArchiveHook(args: {
           createLockedWorktreeRemovalError(current.lockReason).message
         )
       }
-      // A missing marker can be safe for teardown but never for executing a command.
-      const guard = await captureAcceptedCheckoutGuard(path, localOptions, accepted)
-      if (!guard.gitdir) {
+      // Git can't atomically rule out a new lock. Don't run a hook in a checkout swapped during the listing.
+      if (!(await isAcceptedMarkerStillPresent(path, guard.gitdir, localOptions ?? {}))) {
         throw differentCheckoutAtPathError(path)
       }
       args.verifyInstance?.()
@@ -228,6 +231,11 @@ export async function assertRegisteredLocalWorktreePreflight(
     // A refusal names the path, which may itself contain text the orphan classifier matches.
     if (error instanceof CheckoutIdentityRefusal) {
       throw error
+    }
+    if (error instanceof WorktreeStatusRefusal) {
+      throw new Error(
+        [error.message, canonicalWorktreePath, error.stdout?.trim()].filter(Boolean).join('\n')
+      )
     }
     if (!isOrphanCompatiblePreflightError(error)) {
       throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))

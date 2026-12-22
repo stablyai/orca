@@ -20,10 +20,10 @@ export type WorkspaceCleanupRuleReason =
 /** Why the runner leaves a workspace alone; one cause per workspace, the first that applies. */
 export type WorkspaceCleanupKeepCause =
   | 'not-removable'
-  | 'locked-by-git'
   | 'project-off'
   | 'rules-off'
   | 'pinned'
+  | 'locked-by-git'
   | 'no-rule-matched'
   | 'waiting'
   | 'recently-active'
@@ -79,6 +79,7 @@ const BOT_HOLD_KEEP_CAUSES: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupK
 
 // Priority order: the first present blocker names the keep cause.
 const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][] = [
+  ['locked-by-git', 'locked-by-git'],
   ['active-workspace', 'active-workspace'],
   ['live-agent', 'agent-running'],
   ['bot-work-active', 'bot-work-active'],
@@ -194,9 +195,6 @@ export function evaluateWorkspaceCleanup(
   }
   if (input.blockers.includes('pinned')) {
     return { action: 'keep', cause: 'pinned' }
-  }
-  if (input.blockers.includes('locked-by-git')) {
-    return { action: 'keep', cause: 'locked-by-git' }
   }
   const elapsedMs = now - input.lastActivityAt
   const matches = matchRules(input, policy, elapsedMs)

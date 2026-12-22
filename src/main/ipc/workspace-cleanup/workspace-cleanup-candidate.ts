@@ -23,13 +23,7 @@ import {
   createEmptyWorkspaceCleanupGitEvidence,
   readWorkspaceCleanupGitEvidence
 } from './workspace-cleanup-git-evidence'
-import { isAlreadyRemovedWorktreePath } from '../worktrees/removal/worktree-removal-filesystem'
-import { GIT_WORKTREE_ADD_LOCK_REASON } from '../../workspaces/removal/died-worktree-add-lock'
-import {
-  appendWorkspaceCleanupItems,
-  withWorkspaceCleanupTimeout,
-  WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS
-} from './workspace-cleanup-scan-primitives'
+import { appendWorkspaceCleanupItems } from './workspace-cleanup-scan-primitives'
 import {
   getNewestWorkspaceCleanupDiffCommentAt,
   shortWorkspaceCleanupBranchName
@@ -44,6 +38,7 @@ import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-
 export async function buildWorkspaceCleanupCandidate(args: {
   repo: Repo
   worktree: Worktree
+  lockedByGit: boolean
   scannedAt: number
   route: WorkspaceCleanupGitRoute
   prCache: PRCacheView<PRInfo>
@@ -79,17 +74,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
   if (repoIsFolder) {
     blockers.push('folder-repo')
   }
-  if (worktree.locked) {
-    // The catalog already excludes Orca preparations. A missing checkout can be an interrupted Git add.
-    const abandoned =
-      worktree.lockReason === GIT_WORKTREE_ADD_LOCK_REASON &&
-      (await withWorkspaceCleanupTimeout(
-        () => isAlreadyRemovedWorktreePath(worktree.path, args.localGitOptions),
-        WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
-        'Timed out checking the worktree lock.',
-        signal
-      ))
-    blockers.push(abandoned ? 'git-status-error' : 'locked-by-git')
+  if (args.lockedByGit) {
+    blockers.push('locked-by-git')
   }
   if (worktree.isPinned) {
     blockers.push('pinned')
@@ -180,7 +166,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
 export function buildWorkspaceCleanupCandidateFromError(
   repo: Repo,
   worktree: Worktree,
-  scannedAt: number
+  scannedAt: number,
+  lockedByGit: boolean
 ): WorkspaceCleanupCandidate {
   return {
     worktreeId: worktree.id,
@@ -192,7 +179,7 @@ export function buildWorkspaceCleanupCandidateFromError(
     branch: shortWorkspaceCleanupBranchName(worktree.branch),
     path: worktree.path,
     reasons: getWorkspaceCleanupInactivityReasonsForWorkspace(worktree, scannedAt),
-    blockers: worktree.locked ? ['locked-by-git', 'git-status-error'] : ['git-status-error'],
+    blockers: lockedByGit ? ['locked-by-git', 'git-status-error'] : ['git-status-error'],
     lastActivityAt: worktree.lastActivityAt,
     ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
     localContext: buildWorkspaceCleanupLocalContext(worktree),
@@ -269,11 +256,14 @@ function shouldReadWorkspaceCleanupGitEvidence(args: {
   forceGitCheck: boolean
 }): boolean {
   const { repoIsFolder, blockers, worktree, skipGit, forceGitCheck } = args
-  if ((skipGit && !forceGitCheck) || repoIsFolder || worktree.isMainWorktree || worktree.locked) {
+  if ((skipGit && !forceGitCheck) || repoIsFolder || worktree.isMainWorktree) {
     return false
   }
   // Pinned rows remain removable: defer broad-scan Git work, but require forced confirmation-time evidence.
   if (blockers.includes('pinned') && !forceGitCheck) {
+    return false
+  }
+  if (blockers.includes('main-worktree') || blockers.includes('folder-repo')) {
     return false
   }
 

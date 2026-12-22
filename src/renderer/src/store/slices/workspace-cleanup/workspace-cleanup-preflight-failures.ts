@@ -125,7 +125,7 @@ export function getWorkspaceCleanupGitUnavailableFailure(
   }
 }
 
-export function getWorkspaceCleanupBlockerReasonCode(
+function getWorkspaceCleanupBlockerReasonCode(
   blockers: readonly WorkspaceCleanupCandidate['blockers'][number][]
 ): WorkspaceCleanupFailure['reasonCode'] {
   if (blockers.includes('locked-by-git')) {
@@ -143,6 +143,18 @@ export function getWorkspaceCleanupBlockerReasonCode(
   return 'removal-failed'
 }
 
+export function getWorkspaceCleanupBlockedFailure(
+  target: PreflightFailureTarget,
+  candidate: WorkspaceCleanupCandidate
+): WorkspaceCleanupFailure {
+  const reasonCode = getWorkspaceCleanupBlockerReasonCode(candidate.blockers)
+  const message =
+    reasonCode === 'locked-by-git'
+      ? translate('workspaceCleanup.removal.toast.reason.lockedByGit', 'Locked by Git')
+      : candidate.blockers.join(', ') || 'Workspace needs another look before removal.'
+  return getWorkspaceCleanupPreflightFailure(target, candidate, message, reasonCode)
+}
+
 export function getWorkspaceCleanupPreflightFailure(
   target: PreflightFailureTarget,
   candidate: WorkspaceCleanupCandidate,
@@ -155,10 +167,7 @@ export function getWorkspaceCleanupPreflightFailure(
     displayName: candidate.displayName,
     ...(candidate.branch ? { branch: candidate.branch } : {}),
     ...(reasonCode ? { reasonCode } : {}),
-    message:
-      reasonCode === 'locked-by-git'
-        ? translate('workspaceCleanup.removal.toast.reason.lockedByGit', 'Locked by Git')
-        : message
+    message
   }
 }
 

@@ -29,12 +29,6 @@ function getCannotDeleteText(
       'Not a git workspace. Remove the project from Orca instead.'
     )
   }
-  if (candidate.blockers.includes('locked-by-git')) {
-    return t(
-      'worktree.delete.lockedNoReason',
-      'Locked by Git. Run git worktree unlock <worktree-path>, then retry.'
-    )
-  }
   if (candidate.blockers.includes('wsl-stopped')) {
     return t(
       'components.workspace.cleanup.row.wslStopped',

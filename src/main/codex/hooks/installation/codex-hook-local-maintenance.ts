@@ -7,12 +7,15 @@ import {
   createManagedCommandMatcher,
   hookDefinitionHasManagedCommand
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
-import { parseHooksJsonText } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  hooksJsonErrorStatus,
+  parseHooksJson
+} from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { getCodexManagedScriptFileName } from '../definitions/codex-hook-identity'
 import { existsSync } from 'node:fs'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getConfigPath } from '../definitions/codex-hook-definition'
-import { stripCodexManagedHooksFromHome } from './codex-hook-managed-strip'
+import { stripCodexManagedHookEffects } from './codex-hook-managed-strip'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
 import { finishCodexHookPass, runCodexHookPassEffectsOffMain } from './codex-hook-pass-off-main'
 import type { CodexLaunchConfigPreparation } from './codex-hook-launch-preparation'
@@ -44,21 +47,11 @@ export async function removeCodexHooksExclusively(
     await refreshCodexRuntimeUserHooksExclusively(runtimeHomePath, getStatus)
   }
   // Rebuild leaves runtime hooks untouched when system hooks are unreadable, so strip them here too.
-  const stripped = stripCodexManagedHooksFromHome(runtimeHomePath, codexHashes)
+  const stripped = stripCodexManagedHookEffects(runtimeHomePath, codexHashes)
   // A malformed runtime file must not strand real-home or legacy hooks after disabling.
   await removeRealHomeCodexHookForOptOut(codexHashes)
   await cleanupLegacyManagedHookRepresentations()
-  if (!stripped) {
-    return {
-      agent: 'codex',
-      state: 'error',
-      configPath,
-      managedHooksPresent: false,
-      detail: 'Could not parse Codex hooks.json'
-    }
-  }
-
-  return getStatus()
+  return stripped.kind === 'status' ? stripped.status : getStatus()
 }
 
 export async function removeCodexAccountHooks(
@@ -69,7 +62,8 @@ export async function removeCodexAccountHooks(
   let failure: AgentHookInstallStatus | undefined
   for (const runtimeHomePath of accounts) {
     const result = await runExclusivelyForRuntimeAndSystemTrustConfig(runtimeHomePath, async () => {
-      const raw = await readFile(getConfigPath(runtimeHomePath), 'utf8').catch((error: unknown) => {
+      const configPath = getConfigPath(runtimeHomePath)
+      const raw = await readFile(configPath, 'utf8').catch((error: unknown) => {
         if (isDefinitiveAbsence(error)) {
           return null
         }
@@ -78,9 +72,14 @@ export async function removeCodexAccountHooks(
       if (raw === null) {
         return
       }
-      const config = parseHooksJsonText(raw)
+      const { config, unparsable } = parseHooksJson(raw)
       if (!config) {
-        throw new Error('Could not parse Codex hooks.json')
+        return hooksJsonErrorStatus(
+          'codex',
+          configPath,
+          'Could not parse Codex hooks.json',
+          unparsable
+        )
       }
       if (
         !Object.values(config.hooks ?? {}).some(

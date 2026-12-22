@@ -31,15 +31,16 @@ export type WorkspaceCleanupPickRow = {
 
 const REASON_PRIORITY = ['changed', 'merged', 'idle', 'clean'] as const
 
-function isListedLock(candidate: WorkspaceCleanupCandidate): boolean {
-  return canQueueWorkspaceCleanupCandidate({
-    blockers: candidate.blockers.filter(
-      (blocker) => blocker !== 'wsl-stopped' && blocker !== 'locked-by-git'
-    )
-  })
+function isOnlyHeldByStoppedWslDistro(candidate: WorkspaceCleanupCandidate): boolean {
+  return (
+    candidate.blockers.includes('wsl-stopped') &&
+    canQueueWorkspaceCleanupCandidate({
+      blockers: candidate.blockers.filter((blocker) => blocker !== 'wsl-stopped')
+    })
+  )
 }
 
-/** Deletable rows, plus rows held by Git or a stopped WSL distro; oldest activity first, unknown last. */
+/** Deletable rows, plus a stopped distro's kept rows locked; oldest activity first, unknown last. */
 export function buildWorkspaceCleanupPickRows(
   candidates: readonly WorkspaceCleanupCandidate[],
   now: number
@@ -52,8 +53,9 @@ export function buildWorkspaceCleanupPickRows(
       searchText: `${candidate.displayName} ${candidate.repoName} ${candidate.branch}`.toLowerCase()
     }
     if (!canQueueWorkspaceCleanupCandidate(candidate)) {
-      // Show the lock under All only. Other holds, such as a main checkout, stay unlisted.
-      if (isListedLock(candidate)) {
+      // Its Git state is the last snapshot's, so it shows under All only, with no reason tag.
+      // Only when the stopped distro is all that holds it: a main checkout stays unlisted.
+      if (isOnlyHeldByStoppedWslDistro(candidate)) {
         rows.push({ ...listed, presets: new Set(['all']), reason: null, locked: true })
       }
       continue
