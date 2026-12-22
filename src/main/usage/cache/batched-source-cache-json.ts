@@ -30,7 +30,7 @@ function appendBatch(sources: unknown[], text: string): boolean {
   return true
 }
 
-export async function parseCodexSourceCacheJson<T>(
+export async function parseBatchedSourceCacheJson<T>(
   chunks: AsyncIterable<string>,
   ref: Pick<UsageSourceCacheRef, 'schemaVersion' | 'worktreeFingerprint'>
 ): Promise<T | null> {
