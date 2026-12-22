@@ -85,7 +85,7 @@ export function createProjectGroupHeaderDragSession(args: {
     handleEl,
     startX: args.event.clientX,
     startY: args.event.clientY,
-    latestPointerY: args.event.clientY,
+    latestPoint: { clientX: args.event.clientX, clientY: args.event.clientY },
     promoted: false
   }
 }

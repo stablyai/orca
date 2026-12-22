@@ -1,5 +1,4 @@
 import type React from 'react'
-import { classifyWindowDropRelease } from '@/lib/workspace/ownership/window-drop'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import {
   clearWorkspaceKanbanSidebarDropTargetVisual,
@@ -53,18 +52,6 @@ function liftMovingCards(
   const slot = moving === 'all-and-slot' ? null : drag.worktreeKey
   setWorktreeLift((shown) =>
     shown?.identities === identities && shown.slot === slot ? shown : { identities, slot }
-  )
-}
-
-function isOutsideWindow(drag: WorktreePointerDrag): boolean {
-  return (
-    Boolean(window.api?.ownership?.dropTarget) &&
-    classifyWindowDropRelease({
-      clientX: drag.currentX,
-      clientY: drag.currentY,
-      viewportWidth: window.innerWidth,
-      viewportHeight: window.innerHeight
-    }) !== 'local'
   )
 }
 
@@ -123,22 +110,13 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     offsetX: drag.previewOffsetX,
     offsetY: drag.previewOffsetY
   })
-  if (isMultiCardDrag(drag)) {
-    if (isOutsideWindow(drag)) {
-      drag.reorderIntent = null
-      drag.latestStatusDropTarget = null
-      drag.latestBoardDropTarget = null
-      clearWorkspaceKanbanSidebarDropTargetVisual()
-      clearInsertionLine(args)
-      liftMovingCards(args, 'all-and-slot')
-      return
-    }
-    // Back inside, the grabbed card has a slot again before the reorder settles on a place.
-    args.setWorktreeLift((shown) =>
-      shown?.slot === null
-        ? { identities: drag.reorderUnitDraggedKeys, slot: drag.worktreeKey }
-        : shown
-    )
+  if (drag.outside) {
+    drag.reorderIntent = null
+    drag.latestStatusDropTarget = null
+    drag.latestBoardDropTarget = null
+    clearWorkspaceKanbanSidebarDropTargetVisual()
+    clearInsertionLine(args)
+    return
   }
   if (drag.windowOnly) {
     return

@@ -1,11 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import {
-  matchesDragPointerMove,
-  type DragPointerSession
-} from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
+import type { DragPoint } from '@/components/sidebar/worktree-list/drag/project-group-header-drag-contract'
 import { NO_LIFTED_ROWS, type LiftedRows } from '@/lib/list-interaction/lifted-virtual-rows'
-import { classifyWindowDropRelease } from '@/lib/workspace/ownership/window-drop'
+import { isOutsideDropWindow } from '@/lib/workspace/ownership/window-drop'
 import {
   findBotDropSlot,
   findBotDropTarget,
@@ -24,40 +21,17 @@ export type FolderListDrag = FolderDrag & {
 /** What the list draws while several rows are dragged. */
 export type BotListDrag = {
   lifted: LiftedRows
+  /** The drop moves other rows but not the grabbed one. */
+  grabbedStays: boolean
   /** Row index the grabbed row's slot moves in front of, or null to leave it where it is. */
   slot: number | null
   /** The slot is inside a folder. */
   indented: boolean
 }
 
-type Point = Pick<PointerEvent, 'clientX' | 'clientY'>
 type Hover = { outside: boolean; target: BotDropTarget | null }
 const NOWHERE: Hover = { outside: false, target: null }
-
-function sameTarget(a: BotDropTarget | null, b: BotDropTarget | null): boolean {
-  return (
-    a === b ||
-    (a !== null &&
-      b !== null &&
-      a.folder === b.folder &&
-      a.relativeTo === b.relativeTo &&
-      a.after === b.after &&
-      a.own === b.own &&
-      a.otherwise?.relativeTo === b.otherwise?.relativeTo)
-  )
-}
-
-function isOutsideWindow({ clientX, clientY }: Point): boolean {
-  return (
-    Boolean(window.api?.ownership?.dropTarget) &&
-    classifyWindowDropRelease({
-      clientX,
-      clientY,
-      viewportWidth: window.innerWidth,
-      viewportHeight: window.innerHeight
-    }) !== 'local'
-  )
-}
+const OUTSIDE: Hover = { outside: true, target: null }
 
 function readRowBoxes(list: HTMLElement, lifted: LiftedRows): BotRowBox[] {
   const boxes: BotRowBox[] = []
@@ -77,10 +51,24 @@ function readRowBoxes(list: HTMLElement, lifted: LiftedRows): BotRowBox[] {
   return boxes
 }
 
+/** What a drop at `target` does with the list as it is now, or null when it does nothing. */
+function planAt(
+  target: BotDropTarget | null,
+  folderDrag: FolderListDrag | undefined,
+  keys: readonly string[],
+  manual: boolean
+) {
+  const kept = target && folderDrag && keepBotDropTarget(target, folderDrag.rows)
+  if (!kept) {
+    return null
+  }
+  const drop = planFolderDrop(folderDrag.layout, kept, keys, manual)
+  return kept.own && drop.place.relativeTo === undefined ? null : { ...drop, target: kept }
+}
+
 /** Dragging several bots or group chats: one plan says which rows leave the list and where they land. */
 export function useBotMultiDrag(args: {
   listRef: RefObject<HTMLDivElement | null>
-  sessionRef: RefObject<DragPointerSession | null>
   /** The list's height before any row left it. */
   restingHeightRef: RefObject<number>
   /** The grabbed row, or null while fewer than two rows are dragged. */
@@ -90,76 +78,104 @@ export function useBotMultiDrag(args: {
   folderDrag: FolderListDrag | undefined
   manual: boolean
 }) {
-  const { listRef, sessionRef, restingHeightRef, grabbedId, keys, folderDrag, manual } = args
+  const { listRef, restingHeightRef, grabbedId, keys, folderDrag, manual } = args
   const [hover, setHover] = useState<Hover>(NOWHERE)
   const active = grabbedId !== null
   const { outside, target } = active ? hover : NOWHERE
+  const plan = useMemo(
+    () => planAt(target, folderDrag, keys, manual),
+    [folderDrag, keys, manual, target]
+  )
 
-  const plan = useMemo(() => {
-    const kept = target && folderDrag && keepBotDropTarget(target, folderDrag.rows)
-    if (!kept) {
-      return null
-    }
-    const drop = planFolderDrop(folderDrag.layout, kept, keys, manual)
-    return kept.own && drop.place.relativeTo === undefined ? null : { ...drop, target: kept }
-  }, [folderDrag, keys, manual, target])
-
-  const listDrag = useMemo((): BotListDrag | undefined => {
-    if (!active) {
-      return undefined
-    }
-    const inHand = outside
+  const inHand = !active
+    ? []
+    : outside
       ? keys
       : folderDrag
         ? keys.filter((key) => key !== grabbedId && (!plan || plan.moving.has(key)))
         : []
-    return {
-      lifted: inHand.length > 0 ? new Map(inHand.map((key) => [key, 0])) : NO_LIFTED_ROWS,
-      slot:
-        plan && folderDrag ? findBotDropSlot(folderDrag.rows, plan.place, folderDrag.layout) : null,
-      indented: Boolean(plan?.place.folder)
-    }
-  }, [active, folderDrag, grabbedId, keys, outside, plan])
+  // Joined, so a new target that moves the same rows leaves the list alone.
+  const inHandIds = inHand.join('\n')
+  const lifted = useMemo<LiftedRows>(
+    () => (inHandIds ? new Map(inHandIds.split('\n').map((key) => [key, 0])) : NO_LIFTED_ROWS),
+    [inHandIds]
+  )
+  const listDrag = useMemo(
+    (): BotListDrag | undefined =>
+      active
+        ? {
+            lifted,
+            grabbedStays: plan !== null && !plan.moving.has(grabbedId),
+            slot:
+              plan && folderDrag
+                ? findBotDropSlot(folderDrag.rows, plan.place, folderDrag.layout)
+                : null,
+            indented: Boolean(plan?.place.folder)
+          }
+        : undefined,
+    [active, folderDrag, grabbedId, lifted, plan]
+  )
 
-  const lastPoint = useRef<{ x: number; y: number; scrollTop: number } | null>(null)
-  const latest = useRef({ folderDrag, listDrag, plan })
+  const latest = useRef({ folderDrag, lifted, outside })
+  // The last answer holds while the pointer and the list do, even as rows leave under it.
+  const held = useRef<{ x: number; y: number; scrollTop: number; target: Hover['target'] }>(null)
   useLayoutEffect(() => {
-    latest.current = { folderDrag, listDrag, plan }
-  })
+    latest.current = { folderDrag, lifted, outside }
+    if (held.current && listRef.current) {
+      held.current.scrollTop = listRef.current.scrollTop
+    }
+  }, [folderDrag, lifted, listRef, outside])
 
-  function targetAt(point: Point): BotDropTarget | null {
+  /** The drop target under the pointer. The drag draws it and the release saves it. */
+  function targetAt({ clientX: x, clientY: y }: DragPoint): BotDropTarget | null {
+    const beyond = isOutsideDropWindow({ clientX: x, clientY: y })
+    if (beyond !== latest.current.outside) {
+      held.current = null
+      // The rows leave or return before anything is measured against them.
+      flushSync(() => setHover(beyond ? OUTSIDE : NOWHERE))
+    }
     const list = listRef.current
-    const { folderDrag, listDrag } = latest.current
-    const element = document.elementFromPoint(point.clientX, point.clientY)
-    if (!list || !folderDrag || !listDrag || !element || !grabbedId) {
+    const { folderDrag, lifted } = latest.current
+    if (beyond || !list || !folderDrag || !grabbedId) {
       return null
     }
-    if (element.closest('[data-sidebar-section-header="bots"],[data-bot-no-folder]')) {
-      return { folder: null }
+    const { scrollTop } = list
+    const last = held.current
+    if (last?.x === x && last.y === y && last.scrollTop === scrollTop) {
+      return last.target
     }
+    const element = document.elementFromPoint(x, y)
     const rows = list.querySelector('[data-bot-rows]')
-    if (!rows || !list.contains(element)) {
-      return null
+    let target: BotDropTarget | null = null
+    if (element?.closest('[data-sidebar-section-header="bots"],[data-bot-no-folder]')) {
+      target = { folder: null }
+    } else if (rows && list.contains(element)) {
+      const top = y - rows.getBoundingClientRect().top
+      target = findBotDropTarget(readRowBoxes(list, lifted), top, grabbedId, folderDrag.layout)
     }
-    const y = point.clientY - rows.getBoundingClientRect().top
-    return findBotDropTarget(readRowBoxes(list, listDrag.lifted), y, grabbedId, folderDrag.layout)
+    held.current = { x, y, scrollTop, target }
+    return target
   }
 
-  function hoverAt(point: Point): void {
-    lastPoint.current = {
-      x: point.clientX,
-      y: point.clientY,
-      scrollTop: listRef.current?.scrollTop ?? 0
+  /** Follows the pointer; true when this drag, not the single one, finds the drop. */
+  function placeDrag(point: DragPoint): boolean {
+    if (!active) {
+      return false
     }
     const target = targetAt(point)
-    setHover((shown) =>
-      !shown.outside && sameTarget(shown.target, target) ? shown : { outside: false, target }
-    )
+    if (!latest.current.outside) {
+      setHover((shown) =>
+        JSON.stringify(shown.target) === JSON.stringify(target) ? shown : { outside: false, target }
+      )
+    }
+    return folderDrag !== undefined
   }
-  const hoverAtRef = useRef(hoverAt)
-  useLayoutEffect(() => {
-    hoverAtRef.current = hoverAt
-  })
+
+  /** What a release here drops on, or null when it does nothing. */
+  function dropAt(point: DragPoint): BotDropTarget | null {
+    const target = targetAt(point)
+    return planAt(target, latest.current.folderDrag, keys, manual)?.target ?? null
+  }
 
   useLayoutEffect(() => {
     const list = listRef.current
@@ -168,45 +184,12 @@ export function useBotMultiDrag(args: {
     }
     // The sections below stay put while the list is short.
     list.style.minHeight = `${restingHeightRef.current}px`
-    let point: Point | null = null
-    let frame: number | undefined
-    let wasOutside = false
-    const schedule = (): void => {
-      if (point && !wasOutside && latest.current.folderDrag && frame === undefined) {
-        frame = requestAnimationFrame(() => {
-          frame = undefined
-          if (point && !wasOutside) {
-            hoverAtRef.current(point)
-          }
-        })
-      }
-    }
-    // Captured, so the rows are back in the list before the single drag measures it.
-    const onMove = (event: PointerEvent): void => {
-      const session = sessionRef.current
-      if (!session || !matchesDragPointerMove(session, event)) {
-        return
-      }
-      point = event
-      if (isOutsideWindow(event) !== wasOutside) {
-        wasOutside = !wasOutside
-        flushSync(() => setHover({ outside: wasOutside, target: null }))
-      }
-      schedule()
-    }
-    window.addEventListener('pointermove', onMove, true)
-    list.addEventListener('scroll', schedule)
     return () => {
-      if (frame !== undefined) {
-        cancelAnimationFrame(frame)
-      }
-      window.removeEventListener('pointermove', onMove, true)
-      list.removeEventListener('scroll', schedule)
       list.style.minHeight = ''
-      lastPoint.current = null
+      held.current = null
       setHover(NOWHERE)
     }
-  }, [active, listRef, restingHeightRef, sessionRef])
+  }, [active, listRef, restingHeightRef])
 
   // A drop that keeps no position marks the folder it joins instead of a gap.
   const joins = plan && plan.place.relativeTo === undefined ? plan.place.folder : undefined
@@ -221,21 +204,5 @@ export function useBotMultiDrag(args: {
     return () => marked?.removeAttribute('data-bot-folder-drop')
   })
 
-  /** What a release here drops on: exactly what is drawn, unless the pointer moved since. */
-  function releaseTarget(event: PointerEvent): BotDropTarget | null {
-    const { folderDrag, plan } = latest.current
-    const last = lastPoint.current
-    if (
-      last?.x === event.clientX &&
-      last.y === event.clientY &&
-      last.scrollTop === (listRef.current?.scrollTop ?? 0)
-    ) {
-      return plan?.target ?? null
-    }
-    const next = targetAt(event)
-    const drop = next && folderDrag && planFolderDrop(folderDrag.layout, next, keys, manual)
-    return drop && !(next.own && drop.place.relativeTo === undefined) ? next : null
-  }
-
-  return { listDrag, outside, releaseTarget }
+  return { listDrag, outside, placeDrag, dropAt }
 }

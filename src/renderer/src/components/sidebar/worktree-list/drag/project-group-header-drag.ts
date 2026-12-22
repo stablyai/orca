@@ -38,6 +38,7 @@ export function useProjectGroupHeaderDrag({
   getScrollContainer,
   onWindowDrop,
   getWindowDropSource,
+  placeDrag,
   floatingPreview = false
 }: UseProjectGroupHeaderDragArgs): ProjectGroupHeaderDragController {
   const [state, setState] = useState<ProjectGroupDragState>(INITIAL_PROJECT_GROUP_DRAG_STATE)
@@ -61,10 +62,12 @@ export function useProjectGroupHeaderDrag({
 
   const windowDropRef = useRef(onWindowDrop)
   const getWindowDropSourceRef = useRef(getWindowDropSource)
+  const placeDragRef = useRef(placeDrag)
   useLayoutEffect(() => {
     windowDropRef.current = onWindowDrop
     getWindowDropSourceRef.current = getWindowDropSource
-  }, [getWindowDropSource, onWindowDrop])
+    placeDragRef.current = placeDrag
+  }, [getWindowDropSource, onWindowDrop, placeDrag])
   const dragSessionRef = useRef<ProjectGroupHeaderDragSession | null>(null)
   const dropHighlight = useWindowDropHighlightTracker()
   const clickSwallowTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -125,6 +128,19 @@ export function useProjectGroupHeaderDrag({
       )
     },
     [floatingPreview]
+  )
+
+  const place = useCallback(
+    (session: ProjectGroupHeaderDragSession, moved: boolean) => {
+      if (placeDragRef.current?.(session.latestPoint)) {
+        return
+      }
+      if (moved) {
+        refreshHeaderRects()
+      }
+      applyDrop(session.groupId, computeDrop(session.latestPoint.clientY))
+    },
+    [applyDrop, computeDrop, refreshHeaderRects]
   )
 
   const cancelAutoscroll = useCallback(() => {
@@ -189,7 +205,7 @@ export function useProjectGroupHeaderDrag({
       autoscrollLastFrameTimeRef.current = frameTime
       const containerRect = container.getBoundingClientRect()
       const autoscroll = getWorktreeSidebarDragAutoscroll({
-        point: { clientX: containerRect.left, clientY: session.latestPointerY },
+        point: { clientX: containerRect.left, clientY: session.latestPoint.clientY },
         containerRect,
         scrollTop: container.scrollTop,
         scrollHeight: container.scrollHeight,
@@ -200,14 +216,13 @@ export function useProjectGroupHeaderDrag({
         supersedeVirtualizedScrollAnchorRestore(container, autoscroll.scrollTop)
         container.scrollTop = autoscroll.scrollTop
         requestVirtualizedScrollAnchorRecord(container)
-        refreshHeaderRects()
       }
 
-      applyDrop(session.groupId, computeDrop(session.latestPointerY))
+      place(session, autoscroll !== null)
 
       autoscrollFrameIdRef.current = window.requestAnimationFrame(runFrame)
     },
-    [applyDrop, cancelAutoscroll, computeDrop, refreshHeaderRects]
+    [cancelAutoscroll, place]
   )
 
   const ensureAutoscroll = useCallback(() => {
@@ -229,7 +244,7 @@ export function useProjectGroupHeaderDrag({
           endDrag(false)
           return
         }
-        session.latestPointerY = event.clientY
+        session.latestPoint = event
         if (!session.promoted) {
           const dx = event.clientX - session.startX
           const dy = event.clientY - session.startY
@@ -246,15 +261,13 @@ export function useProjectGroupHeaderDrag({
               session.handleEl.setPointerCapture(session.pointerId)
             } catch {}
           }
-          refreshHeaderRects()
           setState({ draggingGroupId: session.groupId, dropIndex: null, dropIndicatorY: null })
         }
         const source = getWindowDropSourceRef.current?.(session.groupId)
         if (source) {
           dropHighlight.update(event, source)
         }
-        refreshHeaderRects()
-        applyDrop(session.groupId, computeDrop(event.clientY))
+        place(session, true)
         ensureAutoscroll()
       },
       onEnd: (commit, event) => {
@@ -272,16 +285,7 @@ export function useProjectGroupHeaderDrag({
         clickSwallowTimeoutRef.current = null
       }
     }
-  }, [
-    applyDrop,
-    cancelAutoscroll,
-    computeDrop,
-    dropHighlight,
-    endDrag,
-    ensureAutoscroll,
-    refreshHeaderRects,
-    sessionArmed
-  ])
+  }, [cancelAutoscroll, dropHighlight, endDrag, ensureAutoscroll, place, sessionArmed])
 
   useHeaderDragBodyCursor(state.draggingGroupId !== null)
 

@@ -22,7 +22,6 @@ import { useWorktreePointerDragAutoscroll } from './use-pointer-autoscroll'
 import { useWorktreePointerDragWindowEvents } from './use-pointer-window-events'
 import type { WorktreeLift } from './lifted-workspace-rows'
 import { flushWorktreePointerDragFrame } from './pointer-flush'
-import { isMultiCardDrag } from './status-target'
 import { EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS, type WorktreePointerDrag } from './row-state'
 import {
   draggedWorktreeCopiesOf,
@@ -167,9 +166,6 @@ export function useWorktreePointerDrag(args: {
         previewOffsetsByWorktreeId: EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS,
         pointerY: drag.currentY
       })
-      if (isMultiCardDrag(drag) && !drag.windowOnly) {
-        setWorktreeLift({ identities: drag.reorderUnitDraggedKeys, slot: drag.worktreeKey })
-      }
       if (!drag.windowOnly) {
         startWorktreePointerAutoscroll()
       }
@@ -179,7 +175,6 @@ export function useWorktreePointerDrag(args: {
       scheduleWorktreePointerDragFrame,
       session,
       setWorktreeDragState,
-      setWorktreeLift,
       startWorktreePointerAutoscroll,
       suppressWorktreeClickUntilRef
     ]

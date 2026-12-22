@@ -51,6 +51,8 @@ export type WorktreePointerDrag = DragPointerSession & {
   sourceGroupKey: string
   rects: readonly WorktreeSidebarDragRect[]
   active: boolean
+  /** Several cards only: whether they are drawn as leaving this window. */
+  outside?: boolean
   preview: HTMLElement | null
   previewOffsetX: number
   previewOffsetY: number

@@ -33,7 +33,8 @@ export function useWorktreePointerDragWindowEvents(args: {
     onWorkspaceBoardDragPreviewCommit,
     onDropWorktreesOnWorkspaceBoard
   } = args
-  const { worktreePointerDragRef, dropHighlight, clearWorktreeDrag } = args.runtime
+  const { worktreePointerDragRef, dropHighlight, clearWorktreeDrag, followWindowEdge } =
+    args.runtime
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent): void => {
@@ -54,6 +55,7 @@ export function useWorktreePointerDragWindowEvents(args: {
         }
         beginWorktreePointerDrag(drag)
       }
+      followWindowEdge(drag)
       event.preventDefault()
       event.stopPropagation()
       dropHighlight.update(event, workspaceDropHighlightSource(drag.pickedCopies))
@@ -77,6 +79,7 @@ export function useWorktreePointerDragWindowEvents(args: {
       event.preventDefault()
       event.stopPropagation()
       dropHighlight.clear()
+      followWindowEdge(drag)
       commitWorktreePointerDrop({
         event,
         drag,
@@ -132,6 +135,7 @@ export function useWorktreePointerDragWindowEvents(args: {
     clearWorktreeDrag,
     ctx,
     dropHighlight,
+    followWindowEdge,
     onDropWorktreesOnWorkspaceBoard,
     onWorkspaceBoardDragPreviewCommit,
     scheduleWorktreePointerDragFrame,

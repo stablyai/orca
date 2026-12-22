@@ -57,6 +57,8 @@ export function useLiftedRowsScroll<TItem extends Element>(args: {
   const { lifted } = args
   const latest = useRef(args)
   const shown = useRef(lifted)
+  // Where the last change left the list, and where the full list would stand.
+  const last = useRef({ scrollTop: 0, whole: 0 })
   useLayoutEffect(() => {
     latest.current = args
   })
@@ -70,34 +72,45 @@ export function useLiftedRowsScroll<TItem extends Element>(args: {
     if (before === lifted || !scroller || !content) {
       return
     }
-    const scrollTop = getLiftedScrollTop({
-      before,
-      after: lifted,
-      count: virtualizer.options.count,
-      getRowKey,
-      getRowSize: (index) => virtualizer.itemSizeCache.get(getRowKey(index)) ?? estimateSize(index),
-      // The browser may already have clamped the live offset to the shorter list.
-      scrollTop: virtualizer.scrollOffset ?? scroller.scrollTop,
-      inset:
-        content.getBoundingClientRect().top -
-        scroller.getBoundingClientRect().top +
-        scroller.scrollTop
-    })
+    const topWith = (from: LiftedRows, to: LiftedRows, scrollTop: number): number =>
+      getLiftedScrollTop({
+        before: from,
+        after: to,
+        count: virtualizer.options.count,
+        getRowKey,
+        getRowSize: (index) =>
+          virtualizer.itemSizeCache.get(getRowKey(index)) ?? estimateSize(index),
+        scrollTop,
+        inset:
+          content.getBoundingClientRect().top -
+          scroller.getBoundingClientRect().top +
+          scroller.scrollTop
+      })
+    // Worked out from the full list, so rows coming back undo exactly what their leaving did.
+    const whole =
+      scroller.scrollTop === last.current.scrollTop
+        ? last.current.whole
+        : // The browser may already have clamped the live offset to the shorter list.
+          topWith(before, NO_LIFTED_ROWS, virtualizer.scrollOffset ?? scroller.scrollTop)
+    const scrollTop = Math.max(0, topWith(NO_LIFTED_ROWS, lifted, whole))
     content.style.minHeight = ''
     // Jump, rather than slide, to the new slots.
     content.dataset.rowsLifting = ''
     forceLayoutReflow(content)
     delete content.dataset.rowsLifting
-    if (Math.abs(scroller.scrollTop - scrollTop) < 1) {
-      return
-    }
-    onScroll?.(scroller, scrollTop)
-    scroller.scrollTop = scrollTop
-    const short = scrollTop - scroller.scrollTop
-    if (short >= 1) {
-      content.style.minHeight = `${content.offsetHeight + short}px`
+    if (Math.abs(scroller.scrollTop - scrollTop) >= 1) {
+      onScroll?.(scroller, scrollTop)
       scroller.scrollTop = scrollTop
+      const short = scrollTop - scroller.scrollTop
+      if (short >= 1) {
+        content.style.minHeight = `${content.offsetHeight + short}px`
+        scroller.scrollTop = scrollTop
+      }
+      onScrolled?.(scroller)
     }
-    onScrolled?.(scroller)
+    last.current = {
+      scrollTop: scroller.scrollTop,
+      whole: lifted.size > 0 ? whole : scroller.scrollTop
+    }
   }, [lifted])
 }

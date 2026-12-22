@@ -10,6 +10,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '../sidebar/worktree-list/drag/project-group-header-drop'
+import type { FolderLayout } from './bot-sidebar-folders'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import { useBotSidebarReorder } from './use-bot-sidebar-reorder'
 
@@ -94,6 +95,45 @@ function Harness({
   )
 }
 
+// Folder f holds Alpha; Beta and Gamma are loose. Rows are 60px and close up as others leave.
+const FOLDER_LAYOUT: FolderLayout = {
+  folders: [{ id: 'f', name: 'f', icon: 'Box', folded: false, keys: [ENTRIES[0].id] }],
+  loose: ['folder:f', ENTRIES[1].id, ENTRIES[2].id, 'local/bot-4']
+}
+const FOLDER_ENTRIES = [...ENTRIES, makeEntry('bot-4', 'Delta', 3)]
+const FOLDER_ROWS = [{ id: 'folder:f' }, ...FOLDER_ENTRIES]
+
+function FolderHarness({ selected, onDrag }: { selected: number[]; onDrag: (d: unknown) => void }) {
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const reorder = useBotSidebarReorder(FOLDER_ENTRIES, listRef, true, true, {
+    layout: FOLDER_LAYOUT,
+    rows: FOLDER_ROWS,
+    savedEntries: FOLDER_ENTRIES,
+    visibleEntries: FOLDER_ENTRIES,
+    selectedEntries: selected.map((index) => FOLDER_ENTRIES[index]!),
+    clearSelection: () => {}
+  })
+  onDrag(reorder.listDrag)
+  return (
+    <>
+      <div data-testid="header" data-sidebar-section-header="bots" />
+      <div ref={listRef} data-testid="bot-list">
+        <div data-bot-rows="">
+          {FOLDER_ROWS.filter(({ id }) => !reorder.listDrag?.lifted.has(id)).map(({ id }) => (
+            <div
+              key={id}
+              data-testid={id}
+              data-bot-row={id}
+              data-project-group-header-drag-handle="true"
+              onPointerDown={(event) => reorder.onHandlePointerDown(event, id)}
+            />
+          ))}
+        </div>
+      </div>
+    </>
+  )
+}
+
 function setRect(
   el: HTMLElement,
   rect: { left: number; top: number; width: number; height: number }
@@ -107,6 +147,54 @@ function setRect(
     toJSON: () => ({})
   })
 }
+
+describe('dragging several bots with folders', () => {
+  beforeEach(() => {
+    const at = (el: HTMLElement) => [...(el.parentElement?.children ?? [])].indexOf(el)
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return at(this) * 60
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60)
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  async function drag(selected: number[], grabbed: number, over: string, clientY: number) {
+    let shown: unknown
+    const view = render(<FolderHarness selected={selected} onDrag={(next) => (shown = next)} />)
+    document.elementFromPoint = () => view.getByTestId(over)
+    const pointer = { bubbles: true, buttons: 1, pointerId: 5, pointerType: 'mouse', clientX: 100 }
+    const row = view.getByTestId(FOLDER_ENTRIES[grabbed]!.id)
+    await act(async () => {
+      row.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientY: 150 }))
+    })
+    // One move is enough: it both starts the drag and shows where it lands.
+    await act(async () => {
+      window.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientY }))
+      await new Promise((resolve) => setTimeout(resolve, 60))
+    })
+    const result = shown
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+    view.unmount()
+    return result
+  }
+
+  it('shows the landing slot from the move that starts the drag', async () => {
+    // Beta and Gamma, by Beta: folder, Alpha, Beta, Delta stay. 200 is Delta's upper half.
+    expect(await drag([1, 2], 1, 'local/bot-4', 200)).toMatchObject({ slot: 4 })
+  })
+
+  it('leaves the grabbed bot in the list when only the others move', async () => {
+    // Leaving the folder moves Alpha; Beta is loose already.
+    expect(await drag([0, 1], 1, 'header', 40)).toMatchObject({
+      grabbedStays: true,
+      lifted: new Map([['local/bot-1', 0]])
+    })
+  })
+})
 
 describe('useBotSidebarReorder without folders (folders off / secondary bot window)', () => {
   let unmount: (() => void) | null = null

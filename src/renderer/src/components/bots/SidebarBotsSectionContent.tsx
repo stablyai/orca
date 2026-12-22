@@ -314,7 +314,7 @@ export function SidebarBotsSectionContent({
                         const entryDrag: BotSidebarEntryDrag | undefined = canReorder
                           ? {
                               index,
-                              dragging: draggingId === entry.id,
+                              dragging: draggingId === entry.id && !drag.listDrag?.grabbedStays,
                               settling: draggingId !== null,
                               offset: drag.offsets?.get(entry.id) ?? 0,
                               onPointerDown

@@ -218,6 +218,7 @@ export function useBotSidebarReorder(
     projectGroupById: dragItemById,
     onCommitProjectGroupTabOrder: canReorder && !folderDrag ? commitOrder : () => {},
     getWindowDropSource: getBotDropSource,
+    placeDrag: (point) => multi.placeDrag(point),
     onWindowDrop:
       folderDrag || window.api?.ownership?.dropTarget
         ? (event, id) => {
@@ -231,7 +232,7 @@ export function useBotSidebarReorder(
               }
               const keys = batchRef.current.keys
               if (multiId) {
-                const target = multi.releaseTarget(event)
+                const target = multi.dropAt(event)
                 if (target) {
                   const clearSelection = batchRef.current.clearSelection ?? (() => {})
                   saveFolderDrop(target, { ...folderDrag, clearSelection }, multiKeys, manual)
@@ -260,7 +261,6 @@ export function useBotSidebarReorder(
   const multiId = draggingId !== null && multiKeys.length > 0 ? draggingId : null
   const multi = useBotMultiDrag({
     listRef,
-    sessionRef: drag.sessionRef,
     restingHeightRef,
     grabbedId: multiId,
     keys: multiKeys,

@@ -24,6 +24,8 @@ export const INITIAL_PROJECT_GROUP_DRAG_STATE: ProjectGroupDragState = {
   dropIndicatorY: null
 }
 
+export type DragPoint = Pick<globalThis.PointerEvent, 'clientX' | 'clientY'>
+
 export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
   sidebarProjectGroupHeaderIdsByBucket: ReadonlyMap<
     ProjectGroupHeaderDragBucketKey,
@@ -36,6 +38,8 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
   floatingPreview?: boolean
   onWindowDrop?: (event: globalThis.PointerEvent, groupId: string) => boolean
   getWindowDropSource?: (groupId: string) => WindowDropHighlightSource | null
+  /** Sees every move and frame first; true when it finds the drop itself. */
+  placeDrag?: (point: DragPoint) => boolean
 }
 
 export type ProjectGroupHeaderDragController = {
@@ -57,7 +61,7 @@ export type ProjectGroupHeaderDragSession = DragPointerSession & {
   handleEl: HTMLElement
   startX: number
   startY: number
-  latestPointerY: number
+  latestPoint: DragPoint
   promoted: boolean
 }
 
