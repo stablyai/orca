@@ -7,6 +7,7 @@ import { initializeCodexAppServerConnection } from '../../app-server/codex-app-s
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
+import type { NamedCheck } from '../launch/codex-structured-launch-account'
 import { codexReplayAccountMatches } from '../launch/codex-structured-launch-account'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
@@ -51,10 +52,11 @@ import {
   refuseFrontOutsideRelay
 } from '../../../provider-relay/provider-relay-front-pins'
 import type {
-  CodexStructuredLaunch,
+  CodexStructuredLaunch as BaseLaunch,
   CodexStructuredSessionAdapterDeps
 } from '../session-lifecycle/codex-structured-session-state'
 
+type CodexStructuredLaunch = BaseLaunch & NamedCheck
 type CodexConnectionOpen = NonNullable<CodexStructuredSessionAdapterDeps['openConnection']>
 
 const sharedOpeners = new WeakSet<CodexConnectionOpen>()
@@ -259,7 +261,7 @@ export async function prepareCodexConnectionLaunch(
   acquireInput: StructuredAgentSessionAcquireInput,
   start: StructuredLaunchRequest['start']
 ): Promise<CodexStructuredLaunch> {
-  const resolvedLaunch = await resolveLaunch({
+  const resolvedLaunch: CodexStructuredLaunch = await resolveLaunch({
     identity: acquireInput.identity,
     spawnToken: acquireInput.spawnToken,
     ...(acquireInput.accountFence ? { accountFence: acquireInput.accountFence } : {}),

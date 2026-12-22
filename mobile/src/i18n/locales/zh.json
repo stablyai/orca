@@ -463,7 +463,9 @@
     "diffCard": {
       "copyDiff": "复制差异",
       "diffGap": "部分行未显示",
-      "diffTruncated": "差异被截断"
+      "diffTruncated": "差异被截断",
+      "linesAdded": "新增行数",
+      "linesRemoved": "删除行数"
     },
     "hostStatus": {
       "continuedOutside": "已在此聊天之外继续",

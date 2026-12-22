@@ -2,8 +2,8 @@ import { ConnectorBotPurposes } from './connector-bot-purposes'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { ConnectorBotGoogle } from './connector-bot-google'
 import {
-  CONNECTOR_CLOUD_MENTIONED_FEATURE,
-  CONNECTOR_REPLIES_STOP_COVERED_FEATURE
+  CONNECTOR_REPLIES_STOP_COVERED_FEATURE,
+  leaveThreadCloudFeature
 } from '../../shared/connector-cloud-features'
 import { installConnectorStopCoverage } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -308,8 +308,8 @@ function threadMuteDeps(runtime: OrcaRuntimeService, store: ConnectorCloudStore)
     write: threadMuteSaves(store),
     saving: threadMuteSaving,
     // Not known yet (no client runs): keep muting; only a cloud known to lack it lets replies on.
-    mentionsKnown: () =>
-      runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE) ?? true,
+    mentionsKnown: (source = 'slack') =>
+      runtime.getConnectorCloud()?.cloudFeatures()?.has(leaveThreadCloudFeature(source)) ?? true,
     queued: (key, work) =>
       runtime.getExternalConversationSeam()?.queued(key, work) ??
       Promise.resolve(work?.()).then(() => undefined)

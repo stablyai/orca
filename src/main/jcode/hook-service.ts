@@ -159,7 +159,7 @@ export class JcodeHookService {
       }
       detail = parts.join('; ')
     }
-    return { agent: 'jcode', state, configPath, managedHooksPresent, detail }
+    return { agent: 'jcode', state, configPath, managedHooksPresent, hasManagedEntries, detail }
   }
 
   install(): AgentHookInstallStatus {
