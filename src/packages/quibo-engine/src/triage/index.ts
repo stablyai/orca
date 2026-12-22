@@ -2,6 +2,7 @@ import { runProcess } from '@orca/process-host'
 import { cloudBudgetRefusal } from '../budget'
 import {
   EngineError,
+  TriageFailedError,
   type Actor,
   type EngineContext,
   type RunFailure,
@@ -70,7 +71,7 @@ export function createTriage(
   const options = triageOptions.parse(context.config.options.triage ?? {})
   const running = new Set<Promise<void>>()
   const abort = new AbortController()
-  const { machineId, claim, bill } = createTriageLedger(context, options)
+  const ledger = createTriageLedger(context, options)
 
   const record = (ticketId: string, type: string, data: Record<string, unknown>) =>
     context.db.transaction((tx) =>
@@ -141,7 +142,7 @@ export function createTriage(
       )
       cost = reply.cost
       // Before acting on the verdict: the money is spent whatever happens next.
-      await bill(ticket.id, billing.machine, billing.uid, cost)
+      await ledger.bill(ticket.id, billing.machine, billing.uid, cost)
       billed = true
       const { verdict } = reply
       const diagnosis = clip(verdict.diagnosis, 4000)
@@ -169,9 +170,12 @@ export function createTriage(
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       if (!billed) {
-        await bill(ticket.id, billing.machine, billing.uid, cost).catch((billError: unknown) =>
-          console.error(`[triage] could not record spend for ticket ${ticket.number}`, billError)
-        )
+        cost = error instanceof TriageFailedError ? error.cost : cost
+        await ledger
+          .bill(ticket.id, billing.machine, billing.uid, cost)
+          .catch((billError: unknown) =>
+            console.error(`[triage] could not record spend for ticket ${ticket.number}`, billError)
+          )
       }
       await record(ticket.id, 'failed', {
         error: reason,
@@ -205,8 +209,13 @@ export function createTriage(
     if (!role || abort.signal.aborted) {
       return
     }
+    // A cancel also ends the agent as a crash; only a ticket still in Needs you is triage's.
+    if ((await context.tickets.get(ENGINE, failure.ticketId)).status !== 'needs-owner') {
+      return
+    }
     const refuse = (reason: string) =>
       record(failure.ticketId, 'refused', { reason, at: context.clock.now().toISOString() })
+    const machineId = ledger.machineId()
     if (!machineId) {
       await refuse('This engine has no machine to bill triage to (dispatcher.machineId)')
       return
@@ -217,7 +226,7 @@ export function createTriage(
       await refuse(overBudget)
       return
     }
-    const claimed = await claim(failure, machineId)
+    const claimed = await ledger.claim(failure, machineId)
     if (claimed.kind === 'deduped') {
       await reportFailedRetry(failure)
       return

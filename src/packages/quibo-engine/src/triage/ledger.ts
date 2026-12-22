@@ -8,8 +8,9 @@ const dispatcherSchema = z.object({ machineId: z.string().optional() })
 
 /** Who may start triage, and what it spent: the cap, the dedupe window and the spend it bills. */
 export function createTriageLedger(context: EngineContext, options: TriageOptions) {
-  /** The machine triage runs on, and bills: the one this engine starts agents on. */
-  const machineId = dispatcherSchema.safeParse(context.config.options.dispatcher).data?.machineId
+  /** The machine triage runs on, and bills. Read late: the service only knows it after creating the engine. */
+  const machineId = () =>
+    dispatcherSchema.safeParse(context.config.options.dispatcher).data?.machineId
   /** Spend uids of the triage this process started; any other open one of this machine is dead. */
   const mine = new Set<string>()
 
@@ -38,7 +39,22 @@ export function createTriageLedger(context: EngineContext, options: TriageOption
     }
   }
 
-  /** False when the ticket had a triage this window; refused once the budget is spent. */
+  /** True when this run is triage's own requeue: nobody else moved the ticket since. */
+  async function isOwnRetry(tx: Queryable, ticketId: string): Promise<boolean> {
+    const rows = await tx.query(
+      `SELECT 1 FROM events f WHERE f.ticket_id = $1 AND f.type = 'triage.finished'
+       AND f.data->>'action' <> 'diagnose' AND NOT EXISTS (
+         SELECT 1 FROM events e WHERE e.ticket_id = f.ticket_id AND e.sequence > f.sequence
+         AND (e.type LIKE 'triage.%' OR (e.type = 'ticket.updated' AND (
+           e.data->'changes'->>'status' = 'done'
+           OR (e.author->>'kind' <> 'engine' AND e.data->'changes'->>'status' IS NOT NULL)))))
+       LIMIT 1`,
+      [ticketId]
+    )
+    return rows.length > 0
+  }
+
+  /** Deduped after a triage this window or its failed requeue; refused once the budget is spent. */
   async function claim(
     failure: RunFailure,
     machine: string
@@ -56,7 +72,8 @@ export function createTriageLedger(context: EngineContext, options: TriageOption
          AND (data->>'at')::timestamptz > $2 LIMIT 1`,
         [failure.ticketId, since]
       )
-      if (recent.length > 0) {
+      // A run may outlast the window, so its age alone would let one ticket loop for ever.
+      if (recent.length > 0 || (await isOwnRetry(tx, failure.ticketId))) {
         return { kind: 'deduped' }
       }
       await closeAbandoned(tx, machine)

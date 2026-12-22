@@ -58,6 +58,10 @@ export function stopReport(
   return { reason, comment: sections.join('\n\n') }
 }
 
+/** Only a failed command blocks a run without a person: a question or an interruption is theirs. */
+export const waitsForPerson = (outcome: RunOutcome): boolean =>
+  outcome.kind === 'blocked' && outcome.errorOutput === undefined
+
 /** Null when the runner cannot read it: a missing tail must not cost the ticket its result. */
 export async function outputOf(
   runner: RunnerHost,

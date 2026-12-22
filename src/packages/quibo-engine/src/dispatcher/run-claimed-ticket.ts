@@ -20,7 +20,7 @@ import { flagDroppedResult } from '../sync/dropped-result'
 import { keepUnsent, postNotes } from './unsent'
 import { resumePoint } from './resume-point'
 import { recordCost, stepRecordId } from './step-records'
-import { explainError, outputOf, reasonLine, stopReport } from './stop-report'
+import { explainError, outputOf, reasonLine, stopReport, waitsForPerson } from './stop-report'
 import { awaitApproval } from './await-approval'
 
 export type ClaimedRun = {
@@ -274,7 +274,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
             kind,
             reason: failed.reason,
             session,
-            mayRequeue: !keepClaim
+            mayRequeue: !keepClaim && !waitsForPerson(outcome)
           }
         }
         return

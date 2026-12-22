@@ -17,8 +17,11 @@ The ticket is already in Needs you when triage starts. Triage only follows these
 | Dispatcher | The run threw (`error`)                                            | No                                             |
 | Recovery   | It cannot tell whether an earlier agent still runs (`cannot-tell`) | No                                             |
 
+A `blocked` step may requeue only when a command failed, such as a push. A question, a permission
+prompt or an interruption is a person's to answer, so triage only diagnoses it.
+
 Known cases with their own way back never reach triage: usage limits, used-up budgets, rejected
-gates, lost claims and person reopens.
+gates, lost claims, cancels and person reopens.
 
 ## What it does
 
@@ -42,7 +45,7 @@ does not allow a requeue, triage falls back to a diagnosis.
 
 - **One triage per ticket per hour** (`perTicketMinutes`). A failure inside that window gets no
   agent. If the last triage requeued the ticket, that run failing again means triage could not fix
-  it. The lead is told once, and no agent runs.
+  it. The lead is told once, and no agent runs. That holds however long the requeued run took.
 - **Budget.** Each run passes `--max-budget-usd` (`maxCostPerRun`). No triage starts once spend in
   the last `budgetWindowHours`, plus a full `maxCostPerRun` for each triage still at work, would go
   over `maxCost`. The run is then recorded as `triage.refused`.
@@ -50,7 +53,8 @@ does not allow a requeue, triage falls back to a diagnosis.
   the engine's machine (`dispatcher.machineId`), so ticket, project, machine and overall budgets
   count it. An engine with no machine refuses triage. On a cloud machine, a used-up budget for the
   ticket refuses triage as it refuses a run. The `triage.started` event carries the `spendUid` its
-  cost is recorded under, and the triage cap is summed from those spend rows.
+  cost is recorded under, and the triage cap is summed from those spend rows. A triage that fails
+  is billed what it reported.
 - **Restarts.** A triage this machine left open when its engine stopped can never report its cost.
   The next triage claim closes it with `triage.failed`, counting only the spend it recorded. Open
   triage on other machines still counts at `maxCostPerRun`.
@@ -167,6 +171,7 @@ cap, triage spend counted against budgets, closing a triage left open by a resta
 
 ## Not done
 
+- A triage that times out or is killed reports no cost, so none is billed or counted against `maxCost`.
 - A triage left open by an engine that never comes back counts at `maxCostPerRun` until it leaves
   the budget window.
 - The herdr runner cannot read terminal output yet, so its failures are triaged without it.

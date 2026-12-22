@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   TEST_DSN_ENV,
+  TriageFailedError,
   type EngineContext,
   type RunFailure,
   type TriageAgent,
@@ -183,6 +184,49 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('triage', () => {
     third.triage.escalate(failure('b'), null)
     await third.triage.idle()
     expect(third.briefs).toHaveLength(0)
+    expect(await events('triage.refused')).toBe(1)
+  })
+
+  it('never triages its own requeue again, however long that run took', async () => {
+    const first = triageWith({ action: 'requeue', diagnosis: 'Looks transient' })
+    first.triage.escalate(failure('a'), null)
+    await first.triage.idle()
+    expect((await ticket('a')).status).toBe('open')
+
+    now = new Date(now.getTime() + 3 * 60 * 60_000)
+    await temp.db.query(`UPDATE tickets SET status = 'needs-owner' WHERE id = 'a'`)
+    const again = triageWith({ action: 'requeue', diagnosis: 'Looks transient' })
+    again.triage.escalate(failure('a'), null)
+    await again.triage.idle()
+    expect(again.briefs).toHaveLength(0)
+    expect((await ticket('a')).status).toBe('needs-owner')
+    expect(told).toEqual(["Ticket #1 failed again after triage's requeue: crashed"])
+  })
+
+  it('starts no agent for a ticket a person cancelled while its run ended', async () => {
+    await temp.db.query(`UPDATE tickets SET status = 'stopping' WHERE id = 'a'`)
+    const { triage, briefs } = triageWith({ action: 'requeue', diagnosis: 'x' })
+    triage.escalate(failure('a'), null)
+    await triage.idle()
+    expect(briefs).toHaveLength(0)
+    expect(told).toEqual([])
+  })
+
+  it('counts what a failed triage cost against the cap', async () => {
+    let started = 0
+    const failing: TriageAgent = {
+      async triage() {
+        started += 1
+        throw new TriageFailedError('over its budget', 1.5)
+      }
+    }
+    const triage = createTriage(context, failing, { tell: async () => {} })
+    triage.escalate(failure('a'), null)
+    await triage.idle()
+    // 1.5 spent of 2 leaves too little for another run at 1.
+    triage.escalate(failure('b'), null)
+    await triage.idle()
+    expect(started).toBe(1)
     expect(await events('triage.refused')).toBe(1)
   })
 

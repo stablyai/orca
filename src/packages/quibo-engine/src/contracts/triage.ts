@@ -11,7 +11,7 @@ export type RunFailure = {
   reason: string
   /** Read for the agent's last terminal output; null when there was none. */
   session: RunSession | null
-  /** False when an agent may still be alive: triage then may only diagnose. */
+  /** False when an agent may still be alive or a person must answer: triage then only diagnoses. */
   mayRequeue: boolean
 }
 
@@ -42,6 +42,17 @@ export type TriageBrief = {
 }
 
 export type TriageReply = { verdict: TriageVerdict; cost: number }
+
+/** A triage that gave no usable verdict but still says what it cost. */
+export class TriageFailedError extends Error {
+  constructor(
+    message: string,
+    readonly cost: number
+  ) {
+    super(message)
+    this.name = 'TriageFailedError'
+  }
+}
 
 export type TriageAgent = {
   triage: (brief: TriageBrief, signal: AbortSignal) => Promise<TriageReply>
