@@ -104,7 +104,7 @@ export function BotGroupChat({
   )
   const readers = useBotGroupReaders(group, bots, messages)
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
-  const { room, mentionNames, recipientId, pickedSessionId, localBots } = useBotGroupComposerRoom(
+  const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
     roomScope,
     group,
     bots,
@@ -112,7 +112,6 @@ export function BotGroupChat({
   )
   const chosenId = group?.members.find((member) => member.botId === recipientId)?.sessionId
   const chosen = chosenId ? sessions.get(chosenId) : undefined
-  const picked = pickedSessionId ? sessions.get(pickedSessionId) : undefined
   const composerRef = useRef<NativeChatComposerHandle>(null)
   const working =
     group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false
@@ -233,7 +232,6 @@ export function BotGroupChat({
       group,
       bots: localBots,
       chosen,
-      contextUsage: picked?.contextUsage,
       onSent,
       onError: setError,
       onSubmitted: jumpToLatest
@@ -248,7 +246,7 @@ export function BotGroupChat({
                 key={turn.sessionId}
                 target={botTarget(group)}
                 turn={turn}
-                chosen={turn.sessionId === chosenId || turn.sessionId === pickedSessionId}
+                chosen={turn.sessionId === chosenId}
                 visible={isVisible}
                 report={report}
               />
