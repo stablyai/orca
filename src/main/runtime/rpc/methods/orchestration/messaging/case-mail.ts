@@ -165,7 +165,14 @@ export async function caseMailOf(
       'Pass the original item UID owned by this bot, not an item number or another bot’s item.'
     )
   }
-  const direct = turn.typedByOwner && !turn.automationRun && !turn.readBack && turn.rootItemId
+  const directive = `Dispatch case ${item.uid} to ${target.id} as ${params.actionId}`
+  // The owner's identity is not consent: the opening line must name this exact action.
+  const direct =
+    turn.typedByOwner &&
+    !turn.automationRun &&
+    !turn.readBack &&
+    turn.rootItemId &&
+    turn.request?.split('\n', 1)[0]?.trim() === directive
   if (!direct) {
     const approvalId = params.caseApproval && parseBotItemEventId(params.caseApproval)
     const [approval] = approvalId ? await items.events(item.uid, approvalId - 1, 1) : []
@@ -180,7 +187,7 @@ export async function caseMailOf(
       approval.data.text !== choice
     ) {
       return deny(
-        `The host could not verify an explicit owner dispatch. Ask on the original card with the choice "${choice}", then pass its owner answer event as --approval <eN>. Nothing was sent.`
+        `The host could not verify an explicit owner dispatch. Ask on the original card with the choice "${choice}", then pass its owner answer event as --approval <eN>; or have the owner open a chat turn with "${directive}". Nothing was sent.`
       )
     }
   }

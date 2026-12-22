@@ -17,7 +17,7 @@ export const ORCHESTRATION_SEND_COMMAND_SPEC: CommandSpec = {
   notes: [
     ORCHESTRATION_STATUS_RULE,
     'Case mail: use --case <root item UID> --action <stable action ID> for an explicitly approved local bot handoff or question. From a bound case chat, omit --case; Orca already knows it. Retry with the same --action; use a different ID for new work. Do not combine this with --chat or --item.',
-    'If this host cannot attest the owner typed the dispatch request, ask on the original card. Offer the exact choice `Dispatch <action ID> to <recipient bot ID>` and pass the owner answer event as --approval <eN>.',
+    'For the initial dispatch ask on the original card with the exact choice `Dispatch <action ID> to <recipient bot ID>` and pass the owner answer event as --approval <eN>. A trusted owner can also open a chat turn with `Dispatch case <root item UID> to <recipient bot ID> as <action ID>`.',
     'To answer a worker question, use orchestration reply --id <msg_id> --body <text> with the same Orca CLI executable.',
     'Group addresses (@all, @idle, @codex, ...) reach the live Dispatches of your own Run; a sender in no Run must use run:<id> or dispatch:<id>. @worktree:<id> names one workspace.',
     'Run groups exclude their owning coordinator; send to run:<id> to raise something with yours. Nested coordinators receive group mail in their child Run mailbox; @worktree:<id> includes workspace coordinators. On Windows PowerShell, quote group addresses such as --to "@all" or --to "@worktree:<id>".',
