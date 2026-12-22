@@ -257,7 +257,7 @@ export async function resolveNextHostAccount(input: {
     const payers = login.covered ? [codec.hostCooldownPayer(provider, null, true), idP] : [idP]
     const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS }
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
-    if (usage === 'spent' || (input.unavailable?.size && usage === 'unknown')) {
+    if (usage === 'spent') {
       skip(account, 'coolingDown')
       continue
     }

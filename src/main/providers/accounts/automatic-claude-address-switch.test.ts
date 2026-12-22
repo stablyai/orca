@@ -13,7 +13,12 @@ import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-fo
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 const NOW = 1_800_000_000_000
 const HOUR = 3600000
-it('keeps the same chat on the next usable Claude account when the first choice cannot be repaired', async () => {
+it.each(['available', 'unknown'])(
+  'continues the chat after a failed Claude address repair with %s usage on the next account',
+  checkSwitch
+)
+
+async function checkSwitch(usage: string) {
   const root = mkdtempSync(join(tmpdir(), 'orca-switch-address-'))
   try {
     const ids = ['first', 'unwritable', 'idle']
@@ -74,23 +79,25 @@ it('keeps the same chat on the next usable Claude account when the first choice 
       cachedAccountUsage: vi.fn(() =>
         indexAccountUsageObservations<ProviderRateLimits>(
           null,
-          ids.map((accountId) => ({
-            accountId,
-            rateLimits: {
-              provider: 'claude',
-              status: 'ok',
-              updatedAt: NOW,
-              error: null,
-              session: {
-                usedPercent: accountId === 'first' ? 100 : 10,
-                windowMinutes: 300,
-                resetsAt: NOW + HOUR,
-                resetDescription: null
-              },
-              weekly: null,
-              usageMetadata: { readingAccount: { accountId, runtime: 'host', wslDistro: null } }
-            }
-          }))
+          ids
+            .filter((id) => usage !== 'unknown' || id !== 'idle')
+            .map((accountId) => ({
+              accountId,
+              rateLimits: {
+                provider: 'claude',
+                status: 'ok',
+                updatedAt: NOW,
+                error: null,
+                session: {
+                  usedPercent: accountId === 'first' ? 100 : 10,
+                  windowMinutes: 300,
+                  resetsAt: NOW + HOUR,
+                  resetDescription: null
+                },
+                weekly: null,
+                usageMetadata: { readingAccount: { accountId, runtime: 'host', wslDistro: null } }
+              }
+            }))
         )
       )
     }
@@ -183,4 +190,4 @@ it('keeps the same chat on the next usable Claude account when the first choice 
     installClaudeProfileRouter(undefined)
     rmSync(root, { recursive: true, force: true })
   }
-})
+}

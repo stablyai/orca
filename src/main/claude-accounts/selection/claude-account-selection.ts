@@ -166,11 +166,12 @@ export class ClaudeAccountSelection {
       normalizeClaudeRuntimeSelection(settings),
       accountId
     )
-    await this.applySelection(settings, target, {
+    const next = {
       activeClaudeManagedAccountId:
         settings.activeClaudeManagedAccountId === accountId ? null : nextSelection.host,
       activeClaudeManagedAccountIdsByRuntime: nextSelection
-    })
+    }
+    await this.applySelection(settings, target, next, 'remove')
     this.selectionApplied(wasSelected ? 'moved' : 'unchanged')
     try {
       await this.runtimeAuth.removeAccountFolder(accountId, target)
