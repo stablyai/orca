@@ -89,7 +89,13 @@ export async function reconcileInvalidatedHttpsOnly(args: {
     return
   }
   const value = settled.runtimePairingHttpsOnly
-  args.set((state) =>
-    state.settings ? { settings: { ...state.settings, runtimePairingHttpsOnly: value } } : state
-  )
+  args.set((state) => {
+    if (!state.settings) {
+      return state
+    }
+    const next = { ...state.settings, runtimePairingHttpsOnly: value }
+    // Replies still in flight captured the old policy and must see this change as newer.
+    invalidateHttpsOnlyWritesForObservation(state.settings, next)
+    return { settings: next }
+  })
 }

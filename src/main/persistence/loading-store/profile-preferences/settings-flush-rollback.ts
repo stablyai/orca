@@ -123,16 +123,8 @@ export function createSettingsFlushRollback(
 
 type HttpsOnlyInFlight = { committed: GlobalSettings['runtimePairingHttpsOnly']; count: number }
 const httpsOnlyInFlightByRuntime = new WeakMap<object, HttpsOnlyInFlight>()
-// A newer write can match this write's previous value, so value equality cannot fence a stale readback.
-const httpsOnlyWriteSequenceByRuntime = new WeakMap<object, number>()
-
-function httpsOnlyWriteSequence(runtime: object): number {
-  return httpsOnlyWriteSequenceByRuntime.get(runtime) ?? 0
-}
-
-function beginHttpsOnlyWriteSequence(runtime: object): void {
-  httpsOnlyWriteSequenceByRuntime.set(runtime, httpsOnlyWriteSequence(runtime) + 1)
-}
+// Identifies the newest write (a newer one can match an older value) and resolves when it settles.
+const httpsOnlyLatestWriteByRuntime = new WeakMap<object, Promise<void>>()
 
 // Offers and sync reads must observe the last durable policy, never a tentative live value.
 export function settledRuntimePairingHttpsOnly(runtime: {
@@ -207,17 +199,23 @@ export async function reconcileHttpsOnlyAfterIndeterminate(
   publish: (value: GlobalSettings['runtimePairingHttpsOnly']) => void
 ): Promise<void> {
   const location = runtime.profileStateLocation
-  const writeSequenceAtStart = httpsOnlyWriteSequence(runtime)
+  const latestWriteAtStart = httpsOnlyLatestWriteByRuntime.get(runtime)
   // Enforce the stricter policy until the worker confirms the transaction outcome.
   const pending = beginHttpsOnlyWrite(runtime, true)
   pending.committed = true
   const committed = location
     ? await committedRuntimePairingHttpsOnly(location).catch(() => null)
     : null
-  settleHttpsOnlyWrite(runtime, pending, false)
-  if (httpsOnlyWriteSequence(runtime) !== writeSequenceAtStart) {
+  const latestWrite = httpsOnlyLatestWriteByRuntime.get(runtime)
+  if (latestWrite !== latestWriteAtStart) {
+    // The newer write may still fail, so read disk again once it settles; stay strict until then.
+    void latestWrite?.then(() => {
+      void reconcileHttpsOnlyAfterIndeterminate(runtime, httpsOnlyWrite, publish)
+      settleHttpsOnlyWrite(runtime, pending, false)
+    })
     return
   }
+  settleHttpsOnlyWrite(runtime, pending, false)
   const reconciled = committed === null ? true : committed
   const live = runtime.state.settings.runtimePairingHttpsOnly
   if (!Object.is(live, httpsOnlyWrite.next) && !Object.is(live, httpsOnlyWrite.previous)) {
@@ -237,11 +235,13 @@ export async function runDurableSettingsWrite(
   mutate: () => DurableProfileStateMutation<undefined>
 ): Promise<void> {
   let inFlight: HttpsOnlyInFlight | undefined
+  let markSettled: (() => void) | undefined
   await runtime
     .runDurableMutation(() => {
       if ('runtimePairingHttpsOnly' in updates) {
         inFlight = beginHttpsOnlyWrite(runtime, runtime.state.settings.runtimePairingHttpsOnly)
-        beginHttpsOnlyWriteSequence(runtime)
+        const settled = new Promise<void>((resolve) => (markSettled = resolve))
+        httpsOnlyLatestWriteByRuntime.set(runtime, settled)
       }
       return mutate()
     })
@@ -250,11 +250,13 @@ export async function runDurableSettingsWrite(
         if (inFlight) {
           settleHttpsOnlyWrite(runtime, inFlight, true)
         }
+        markSettled?.()
       },
       (error: unknown) => {
         if (inFlight) {
           settleHttpsOnlyWrite(runtime, inFlight, false)
         }
+        markSettled?.()
         throw error
       }
     )

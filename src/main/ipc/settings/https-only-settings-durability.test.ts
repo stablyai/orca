@@ -267,6 +267,51 @@ it('does not overwrite a newer enable with a stale indeterminate-disable readbac
   }
 })
 
+it('recovers the committed policy when a newer enable fails after an uncertain disable', async () => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'https-only-settings-'))
+  const store = createStore()
+  await handleSettingsSet(
+    store,
+    undefined,
+    { sender: { id: 7 } },
+    { runtimePairingHttpsOnly: true }
+  )
+  await store.flushPendingOrThrowAsync()
+  const failure = new ProfileStateWriterError('worker-exited', 'writer exited', 'indeterminate')
+  // The disable never commits, and neither does the newer enable.
+  const write = vi
+    .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
+    .mockImplementationOnce(() => {
+      throw failure
+    })
+    .mockImplementationOnce(() => {
+      throw new Error('settings write failed')
+    })
+  const pathGate = deferred()
+  const pathEntered = deferred()
+  vi.spyOn(workerPaths, 'resolveRecoveryWorkerPath').mockImplementationOnce(async () => {
+    pathEntered.resolve()
+    await pathGate.promise
+    return join(bundleRoot, 'writer.js')
+  })
+  try {
+    const first = expect(
+      handleSettingsSet(store, undefined, { sender: { id: 7 } }, { runtimePairingHttpsOnly: false })
+    ).rejects.toThrow(failure.message)
+    await pathEntered.promise
+    await expect(
+      handleSettingsSet(store, undefined, { sender: { id: 7 } }, { runtimePairingHttpsOnly: true })
+    ).rejects.toThrow('settings write failed')
+    pathGate.resolve()
+    await first
+    await vi.waitFor(() => expect(store.getSettings().runtimePairingHttpsOnly).toBe(true))
+    expect(store.getSettledRuntimePairingHttpsOnly()).toBe(true)
+  } finally {
+    write.mockRestore()
+    pathGate.resolve()
+  }
+})
+
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void
   const promise = new Promise<void>((done) => (resolve = done))

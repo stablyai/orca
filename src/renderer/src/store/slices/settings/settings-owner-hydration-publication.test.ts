@@ -288,6 +288,51 @@ describe('owner worktree visibility hydration', () => {
     expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(true)
   })
 
+  it('keeps a reconciled policy when an older non-policy remote save completes', async () => {
+    const initial: GlobalSettings = {
+      ...getDefaultSettings('/Users/test'),
+      activeRuntimeEnvironmentId: 'env-a',
+      runtimePairingHttpsOnly: false
+    }
+    let releaseEnable!: () => void
+    const enableGate = new Promise<void>((resolve) => (releaseEnable = resolve))
+    let releaseRemote!: () => void
+    const remoteGate = new Promise<void>((resolve) => (releaseRemote = resolve))
+    vi.stubGlobal('window', {
+      api: {
+        settings: {
+          get: async () => ({ ...initial, runtimePairingHttpsOnly: true }),
+          set: async (updates: Partial<GlobalSettings>) => {
+            await enableGate
+            return { ...initial, ...updates }
+          }
+        }
+      }
+    })
+    callRuntimeRpcMock.mockImplementation(async () => {
+      await remoteGate
+      return { settings: { worktreeVisibilityDefaults: { external: 'hide' } } }
+    })
+    useAppStore.setState({
+      settings: initial,
+      worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+      worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: 'env-a'
+    })
+
+    const enable = useAppStore.getState().updateSettings({ runtimePairingHttpsOnly: true })
+    invalidateHttpsOnlyWrites()
+    const remote = useAppStore
+      .getState()
+      .updateSettings({ worktreeVisibilityDefaults: { external: 'hide' } })
+    releaseEnable()
+    await enable
+    expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(true)
+    releaseRemote()
+    await remote
+
+    expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(true)
+  })
+
   it('does not roll back saves acknowledged while it was reading the default host', async () => {
     let releaseDefaultHostRead!: () => void
     callRuntimeRpcMock.mockImplementation(
