@@ -20,7 +20,7 @@ type Box = { width: number; font: string }
 
 // Rows remount (a list re-keyed, a row going busy and back); the same line in the same box reuses its cut.
 const CUT_CACHE_LIMIT = 1_024
-const cuts = new Map<string, string>()
+const cuts = new Map<string, string | null>()
 // DOM box width and canvas measureText can differ by a fraction of a pixel on exact-fit text.
 const EXACT_FIT_TOLERANCE_PX = 0.5
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes textOverflow to CSS; RN's type omits it.
@@ -34,17 +34,16 @@ function cutToFit(text: string, email: boolean, box: Box, locale: string): strin
   }
   const fullWidth = textWidth(text, box.font)
   // No canvas: leave text whole so plain CSS end truncation stays active.
-  if (fullWidth === null) {
-    return null
-  }
   const cut =
-    fullWidth <= box.width + EXACT_FIT_TOLERANCE_PX
-      ? text
-      : (email ? emailEllipsis : middleEllipsis)(
-          text,
-          (candidate) => (textWidth(candidate, box.font) ?? 0) <= box.width,
-          locale
-        )
+    fullWidth === null
+      ? null
+      : fullWidth <= box.width + EXACT_FIT_TOLERANCE_PX
+        ? text
+        : (email ? emailEllipsis : middleEllipsis)(
+            text,
+            (candidate) => (textWidth(candidate, box.font) ?? 0) <= box.width,
+            locale
+          )
   if (cuts.size >= CUT_CACHE_LIMIT) {
     cuts.delete(cuts.keys().next().value ?? '')
   }
