@@ -223,7 +223,6 @@ export function bindBunAotSettingsAndManagerSync(options: {
       if (updates.experimentalBunAotRuntime === true) {
         options.state.disabledAfterFailure = false
         options.state.failureMarkerChecked = true
-        options.state.earlyFallbackCount = 0
         lifecycle.resetCircuitBreaker()
         // Queue the durable clear immediately so it orders before any later failure write.
         const clearPromise = manager.clearFailureCircuitBreaker()

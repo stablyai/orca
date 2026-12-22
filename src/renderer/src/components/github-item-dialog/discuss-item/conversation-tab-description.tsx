@@ -9,6 +9,7 @@ import { formatRelativeTime } from '@/components/github/work-item-state-presenta
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { WorkItemDescriptionUnavailable } from '../load-item-details/work-item-details-error-pane'
 
 export function ConversationTabDescription({
   imageUploadAddress,
@@ -21,6 +22,8 @@ export function ConversationTabDescription({
   bodySaving,
   bodyChanged,
   body,
+  bodyUnavailable,
+  onRetryBody,
   bodyImageUrls,
   resolvedBodyDraft,
   markdownGitHubRepo,
@@ -38,6 +41,8 @@ export function ConversationTabDescription({
   bodySaving: boolean
   bodyChanged: boolean
   body: string
+  bodyUnavailable: boolean
+  onRetryBody: () => void
   bodyImageUrls?: Record<string, string>
   resolvedBodyDraft: string
   markdownGitHubRepo: GitHubOwnerRepo | null
@@ -62,7 +67,7 @@ export function ConversationTabDescription({
             time: formatRelativeTime(item.updatedAt, intlLocale)
           })}
         </span>
-        {canEditBody && !loading && detailsLoaded ? (
+        {canEditBody && !loading && detailsLoaded && !bodyUnavailable ? (
           bodyEditing ? (
             <div className="ml-auto flex items-center gap-1">
               <Button
@@ -123,6 +128,8 @@ export function ConversationTabDescription({
           <div className="flex items-center justify-center py-5">
             <LoaderCircle className="size-4 animate-spin text-muted-foreground" />
           </div>
+        ) : bodyUnavailable ? (
+          <WorkItemDescriptionUnavailable onRetry={onRetryBody} />
         ) : bodyEditing ? (
           <GitHubMarkdownComposer
             imageUploadAddress={imageUploadAddress}

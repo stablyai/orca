@@ -36,6 +36,9 @@ async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
   const root = await mkdtemp(join(tmpdir(), 'orca-r1490-'))
   dirsToClean.push(root)
   vi.stubEnv('ORCA_USER_DATA_PATH', root)
+  // Preparing a home installs its hooks, whose scripts live in ~/.orca.
+  vi.stubEnv('HOME', root)
+  vi.stubEnv('USERPROFILE', root)
   const systemHome = join(root, 'system-codex')
   const homeA = join(root, 'account-a')
   const homeB = join(root, 'account-b')

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { translateResult } from './agent-browser-bridge-result'
+import { UnreadableAgentBrowserReply } from './agent-browser-batch-command'
 import {
   rememberBrowserPasswordAgentFilledValue,
   resetBrowserPasswordAgentFilledValuesForTests
@@ -60,8 +61,8 @@ describe('translateResult scrubs a password Orca filled', () => {
       ok: false,
       error: expect.objectContaining({ message: 'No element "[redacted]"' })
     })
-    const garbled = translateResult(`not json ${FILLED}`)
-    expect(garbled.ok).toBe(false)
-    expect(JSON.stringify(garbled)).not.toContain('lantern')
+    const garbled = (): unknown => translateResult(`not json ${FILLED}`)
+    expect(garbled).toThrow(UnreadableAgentBrowserReply)
+    expect(garbled).toThrow(/^Unexpected output from agent-browser: not json \[redacted\]$/)
   })
 })
