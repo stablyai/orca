@@ -3,11 +3,15 @@ import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-st
 import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
 import {
   getRepoExecutionHostId,
+  getRepoSshConnectionId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
-import { listDetectedWorktreesForRepoCoalesced } from './detected-worktree-refresh'
+import {
+  isStaleRuntimeGenerationError,
+  listDetectedWorktreesForRepoCoalesced
+} from './detected-worktree-refresh'
 import { getProjectHostSetupForRepoHost } from './worktree-host-ownership'
 import { getKnownWorktreeIdsForPurge } from './worktree-purge-ids'
 import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
@@ -44,6 +48,10 @@ export function createFetchAllWorktrees(
       async (repo): Promise<WorktreeRefreshResult> => {
         const hostId = getRepoExecutionHostId(repo)
         const failed = { repoId: repo.id, hostId, refresh: null }
+        const rejected = (error: unknown) => ({
+          ...failed,
+          failure: { error, connectionId: getRepoSshConnectionId(repo) }
+        })
         try {
           const requestStartedState = get()
           const requestStartedWorktrees = selectWorktreesByRepo(requestStartedState)[repo.id]
@@ -79,7 +87,7 @@ export function createFetchAllWorktrees(
               )
           })
           if (refresh.status !== 'admitted') {
-            return failed
+            return refresh.error === undefined ? failed : rejected(refresh.error)
           }
           const metadata = listingMetadataCoverage(get(), repo.id, hostId, refresh)
           const outcome = mergeFetchedWorktrees(set, get, {
@@ -99,6 +107,7 @@ export function createFetchAllWorktrees(
         } catch (err) {
           if (!notifyRuntimeScopeForbiddenIfNeeded(err)) {
             console.error(`Failed to fetch worktrees for repo ${repo.id}:`, err)
+            return isStaleRuntimeGenerationError(err) ? failed : rejected(err)
           }
           return failed
         }

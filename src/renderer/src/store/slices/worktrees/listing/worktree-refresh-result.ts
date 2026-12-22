@@ -5,4 +5,5 @@ export type WorktreeRefreshResult = {
   repoId: string
   hostId: ExecutionHostId
   refresh: AdmittedDetectedWorktreeRefresh | null
+  failure?: { error: unknown; connectionId: string | null }
 }

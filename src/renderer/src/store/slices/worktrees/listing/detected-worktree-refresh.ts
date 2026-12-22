@@ -219,9 +219,10 @@ export async function listDetectedWorktreesForRepoCoalesced(
   let providerResult: HostQualifiedDetectedWorktreeResult
   try {
     providerResult = await lease.result
-  } catch {
+  } catch (error) {
     return {
       status: 'not-admitted',
+      error,
       providerResult: {
         providerRequestId: lease.providerRequestId,
         executionHostId: options.executionHostId,

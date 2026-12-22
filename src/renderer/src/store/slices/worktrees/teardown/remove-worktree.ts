@@ -1,4 +1,4 @@
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { readIpcErrorDetailOrName } from '@/runtime/errors/ipc-error'
 import { beginHostQualifiedRemoval } from './host-qualified-worktree-removal'
 import {
   classifyWorktreeRemovalFailure,
@@ -71,7 +71,7 @@ export function createRemoveWorktree(
       // Why: git refusing a non-force delete for dirty/untracked files is a handled user decision, not an app error.
       console.warn('Failed to remove worktree:', err)
       // Strip IPC/channel wrappers so the user-facing refusal leads the toast.
-      const error = readIpcErrorDetail(err) ?? (err instanceof Error ? err.message : String(err))
+      const error = readIpcErrorDetailOrName(err)
       const sessionRefusal = err instanceof StructuredSessionTeardownRefusedError ? err.data : null
       // Read from main's English refusal, before the detail above is localized.
       const wslOfflineDistro = wslBridgeOfflineRefusalDistro(err)

@@ -65,6 +65,7 @@ export type DetectedWorktreeRefreshOutcome =
   | AdmittedDetectedWorktreeRefresh
   | {
       status: 'not-admitted'
+      error?: unknown
       providerResult: HostQualifiedDetectedWorktreeResult
       executionHostId: ExecutionHostId
       directSshAuthority?: DirectSshAuthority

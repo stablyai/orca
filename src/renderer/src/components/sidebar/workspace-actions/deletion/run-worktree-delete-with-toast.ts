@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { readIpcErrorDetailOrName } from '@/runtime/errors/ipc-error'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -225,7 +226,7 @@ export function runWorktreeDeleteWithToast(
         // Notify the caller so batch and Space-panel bookkeeping removes the deleted workspace.
         options.onForceDeleted?.(target)
       })
-      .catch((err: unknown) => failed(err instanceof Error ? err.message : String(err)))
+      .catch((err: unknown) => failed(readIpcErrorDetailOrName(err)))
   }
 
   const removal =
@@ -263,7 +264,7 @@ export function runWorktreeDeleteWithToast(
           'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
           'Failed to delete workspace'
         ),
-        { description: err instanceof Error ? err.message : String(err) }
+        { description: readIpcErrorDetailOrName(err) }
       )
       return false
     })
