@@ -1,6 +1,6 @@
 // A signed-in computer and Orca Cloud, through the real connector link, pairing code maker and device
 // list; the cloud is a fake that holds this computer to the contract's own schemas.
-import { createHmac, generateKeyPairSync, sign } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,6 +31,18 @@ import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import { PhoneAccountAccess } from './phone-account-access'
 import { PhonePassVerifier } from './phone-pass-verifier'
+import {
+  AUTH,
+  auth,
+  authFetch,
+  b64,
+  firstKey,
+  pass,
+  phone,
+  resetAuth,
+  secondKey,
+  thief
+} from './phone-pass.test-fixture'
 
 const NOW = 1_800_000_000_000
 const MINUTE_MS = 60_000
@@ -46,70 +58,6 @@ const identity = {
   linkedAt: 1
 }
 const profile = { ...createDefaultLocalOrcaProfile(1), cloud: identity }
-const phone = nacl.box.keyPair()
-const thief = nacl.box.keyPair()
-const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64')
-
-const AUTH = 'https://login.example.test'
-const signingKey = (kid: string) => ({
-  kid,
-  ...generateKeyPairSync('ec', { namedCurve: 'P-256' })
-})
-const firstKey = signingKey('key-1')
-const secondKey = signingKey('key-2')
-let auth: {
-  online: boolean
-  published: (typeof firstKey)[]
-  ahead: number
-  fetches: string[]
-  beforeAnswer?: () => void
-}
-
-const authFetch: typeof globalThis.fetch = async (input) => {
-  auth.fetches.push(String(input))
-  auth.beforeAnswer?.()
-  if (!auth.online) {
-    throw new TypeError('fetch failed')
-  }
-  return Response.json(
-    {
-      keys: auth.published.map(({ kid, publicKey }) => ({
-        ...publicKey.export({ format: 'jwk' }),
-        kid,
-        use: 'sig',
-        alg: 'ES256'
-      }))
-    },
-    { headers: { date: new Date(Date.now() + auth.ahead).toUTCString() } }
-  )
-}
-
-const part = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url')
-/** A pass as the sign-in service signs it, on that service's clock. */
-function pass(
-  over: Record<string, unknown> = {},
-  key = firstKey,
-  header: Record<string, unknown> = { alg: 'ES256', kid: key.kid }
-): string {
-  const iat = Math.floor((Date.now() + auth.ahead) / 1000)
-  const signed = `${part(header)}.${part({
-    iss: AUTH,
-    aud: 'orca-phone-pass',
-    purpose: 'phone-pass',
-    sub: 'ada',
-    sid: 'rtf_phone',
-    phoneKey: b64(phone.publicKey),
-    iat,
-    exp: iat + 135 * 60,
-    ...over
-  })}`
-  const signature = sign('sha256', Buffer.from(signed), {
-    key: key.privateKey,
-    dsaEncoding: 'ieee-p1363'
-  })
-  return `${signed}.${signature.toString('base64url')}`
-}
-
 let root = ''
 let server: OrcaRuntimeRpcServer
 let access: PhoneAccountAccess
@@ -311,7 +259,7 @@ beforeEach(async () => {
     answerStatus: 204,
     losesReply: false
   }
-  auth = { online: true, published: [firstKey], ahead: 0, fetches: [] }
+  resetAuth()
   account = 'ada'
   freshWakeToken = async () => ({ token: 'wake-token', expiresAt: Date.now() + HOUR_MS })
   connectorCloud = new FakeConnectorCloud()
