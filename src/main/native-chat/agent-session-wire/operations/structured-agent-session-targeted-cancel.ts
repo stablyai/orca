@@ -8,6 +8,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/jou
 import type { AgentSessionCancelResult } from '../../../../shared/agent-session/agent-session-wire'
 import { validatePendingPrompt } from './structured-agent-session-prompt-state'
 import { acceptStopTarget } from './structured-agent-session-stop-acceptance'
+import { agentSessionOperationOutcomeUnknown } from './structured-agent-session-replay-outcome'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   noteStructuredAgentSessionStopUnconfirmed,
@@ -18,6 +19,8 @@ import {
   stopStructuredAgentSessionBackgroundWork,
   type StructuredAgentSessionBackgroundStopInput
 } from '../termination/structured-agent-session-background-stop'
+import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { CommandReceiptExistsError } from '../../agent-session-journal/writing/command-receipt-transaction'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 
 export async function runTargetedCancel(
@@ -26,11 +29,66 @@ export async function runTargetedCancel(
     clientOperationId: string
     turnId?: string
     scope?: 'background-tasks'
+    dismiss?: true
+    flushEventSink?: () => Promise<void>
     prompt?: { itemId: string; expectedRevision: number }
   }
 ): Promise<TurnOutcome<AgentSessionCancelResult>> {
   const named = params.turnId !== undefined ? { turnId: params.turnId } : {}
   const { clientOperationId, prompt } = params
+  if (params.scope && params.dismiss) {
+    // Settle only Orca's record directly in the journal so a write fault cannot kill a live provider.
+    const supported = ctx.adapter.backgroundTaskStops?.(ctx.sessionId)?.supportsDismiss === true
+    const dismiss = ctx.adapter.dismissBackgroundTask
+    if (!supported || !dismiss || !params.taskId) {
+      return { ok: true, value: { ...named, cancelled: false } }
+    }
+    if (agentChildWorkStopTargets(params.childWork?.(), params.taskId).length > 0) {
+      return { ok: true, value: { ...named, cancelled: false } }
+    }
+    try {
+      const settled = await dismiss({
+        sessionId: ctx.sessionId,
+        fence: ctx.fence,
+        taskId: params.taskId,
+        ...(params.flushEventSink ? { flushSink: params.flushEventSink } : {}),
+        persist: async (write) => {
+          const written = await ctx.journal.appendItem(
+            write.identity,
+            write.body,
+            {
+              fence: ctx.fence,
+              turnScope: write.turnScope,
+              observedAt: write.observedAt,
+              onlyUnsettledBackgroundTask: true
+            },
+            ctx.operationReceipt
+          )
+          return Boolean(written)
+        },
+        ...(params.acknowledgeStops ? { publishEvidence: params.acknowledgeStops } : {})
+      })
+      if (settled.unconfirmed) {
+        return { ok: false, refusal: agentSessionOperationOutcomeUnknown(clientOperationId) }
+      }
+      return { ok: true, value: { ...named, cancelled: settled.cancelled } }
+    } catch (error) {
+      if (
+        error instanceof CommandReceiptExistsError ||
+        isAgentSessionRefusalError(error) ||
+        ctx.operationReceipt?.isCommitted()
+      ) {
+        throw error
+      }
+      ctx.logger.warn('dismissing a background task failed; answering unknown', {
+        scope: 'background-task-dismiss',
+        sessionId: ctx.sessionId,
+        taskId: params.taskId,
+        error
+      })
+      return { ok: false, refusal: agentSessionOperationOutcomeUnknown(clientOperationId) }
+    }
+  }
   if (params.scope) {
     const children = params.childWork?.()
     const targets = agentChildWorkStopTargets(children, params.taskId)

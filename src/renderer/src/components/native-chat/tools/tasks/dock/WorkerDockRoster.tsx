@@ -64,9 +64,10 @@ export function WorkerDockRoster(props: {
   expanded: boolean
   onExpandedChange: (value: boolean) => void
   pending: ReadonlySet<string>
+  dismissing?: ReadonlySet<string>
   expandedDetail?: WorkerDockExpandedDetail | null
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
-  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
+  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear' | 'dismiss') => void
   onClearAll: () => void
   loadWindow?: (anchor: string) => Promise<void>
   /** Work running in chats this chat handed work to: read-only rows after its own workers. */
@@ -96,9 +97,7 @@ export function WorkerDockRoster(props: {
     counts: itemCounts
   } = useWorkerDockGroupedOrder(props.identities, props.rows)
   const [focused, setFocused] = useState<string | null>(null)
-  const clearing = props.identities.some(
-    (row) => workerDockClearable(row) && props.pending.has(row.id)
-  )
+  const clearing = props.identities.some((r) => workerDockClearable(r) && props.pending.has(r.id))
   const clearable = props.identities.filter(workerDockClearable).length
   const summary = workerDockSummary(props.countIdentities ?? props.identities, props.rows, t)
   const { mixed, count } = summary
@@ -403,6 +402,7 @@ export function WorkerDockRoster(props: {
                     mixed={mixed}
                     visible={props.visible}
                     pending={props.pending}
+                    dismissing={props.dismissing}
                     expandedDetail={props.expandedDetail}
                     onOpen={onOpen}
                     onAction={onAction}

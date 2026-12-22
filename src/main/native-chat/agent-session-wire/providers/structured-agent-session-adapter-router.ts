@@ -148,9 +148,10 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.owner(input.sessionId).changeThreadGoal?.(input) ??
     Promise.resolve({ ok: false, rejected: 'Goals are unavailable for this provider.' })
 
-  stopBackgroundTasks: NonNullable<Adapter['stopBackgroundTasks']> = (input) =>
-    this.owner(input.sessionId).stopBackgroundTasks?.(input) ??
-    Promise.resolve({ cancelled: false })
+  stopBackgroundTasks: NonNullable<Adapter['stopBackgroundTasks']> = (i) =>
+    this.owner(i.sessionId).stopBackgroundTasks?.(i) ?? Promise.resolve({ cancelled: false })
+  dismissBackgroundTask: NonNullable<Adapter['dismissBackgroundTask']> = (i) =>
+    this.owner(i.sessionId).dismissBackgroundTask?.(i) ?? Promise.resolve({ cancelled: false })
 
   backgroundTaskStops = (id: string) => this.live(id)?.backgroundTaskStops?.(id)
 
@@ -356,9 +357,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     return route?.state === 'live' ? route.registration.adapter : null
   }
 
-  private requireAgent(
-    identity: Pick<AgentSessionJournalIdentity, 'agent'>
-  ): StructuredAgentRegistration {
+  private requireAgent(identity: Pick<AgentSessionJournalIdentity, 'agent'>) {
     const registration = this.agents.registration(identity.agent)
     if (!registration) {
       throw new Error(`structured sessions do not support ${identity.agent}`)

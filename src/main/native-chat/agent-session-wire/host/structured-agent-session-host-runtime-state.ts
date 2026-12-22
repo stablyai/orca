@@ -260,16 +260,16 @@ export class StructuredAgentSessionHostRuntimeState {
 
   /** `landed` waits only for admitted writes, and is false while streamed text is still unsaved. */
   async flushEventSink(sessionId: string, landed?: true): Promise<boolean> {
-    const sink = () => this.currentEventSink(sessionId)
     const ok = Promise.resolve({ ok: true } as const)
-    // A forced save asks in the same task as its flush, so text a source saves only on ask is saved.
-    void (landed || sink()?.hasLiveText())
-    await this.requireSuccessfulBarrier((landed ? sink()?.landed() : sink()?.drained()) ?? ok)
+    const active = this.eventSinks.get(sessionId)
+    void (landed || active?.hasLiveText())
+    await this.requireSuccessfulBarrier((landed ? active?.landed() : active?.drained()) ?? ok)
     if (!landed) {
       await this.childWork?.drainChildWork(sessionId)
-      await this.requireSuccessfulBarrier(sink()?.drained() ?? ok)
+      const tail = active?.state().failed ? active : this.eventSinks.get(sessionId)
+      await this.requireSuccessfulBarrier(tail?.drained() ?? ok)
     }
-    return !landed || !sink()?.hasLiveText()
+    return !landed || !this.eventSinks.get(sessionId)?.hasLiveText()
   }
 
   async lifecycleBarrier(sessionId: string): Promise<StructuredAgentSessionSinkBarrier> {

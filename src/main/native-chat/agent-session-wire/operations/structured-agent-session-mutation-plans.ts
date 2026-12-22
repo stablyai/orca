@@ -241,9 +241,11 @@ export function cancelPlan(params: {
   turnId?: string
   scope?: 'background-tasks'
   taskId?: string
+  dismiss?: true
   prompt?: { itemId: string; expectedRevision: number }
   childWork?: () => readonly AgentChildWorkView[] | undefined
   acknowledgeStops?: (evidence: AgentChildWorkEvidence[]) => void
+  flushEventSink?: () => Promise<void>
   captureStops?: StructuredAgentSessionBackgroundStopInput['captureStops']
   unlisted?: StructuredAgentSessionBackgroundStopInput['unlisted']
 }): MutationPlan<AgentSessionCancelResult> {
@@ -258,13 +260,19 @@ export function cancelPlan(params: {
       ...named,
       ...(params.scope ? { scope: params.scope } : {}),
       ...(params.taskId ? { taskId: params.taskId } : {}),
+      ...(params.dismiss ? { dismiss: params.dismiss } : {}),
       ...(params.prompt ? { prompt: params.prompt } : {})
     },
     // Chat Stop uses mutateWithChatStop; this path handles targeted and prompt interrupts.
     run: (ctx) =>
       runTargetedCancel(ctx, { ...params, clientOperationId: params.envelope.clientOperationId }),
-    // Retry must not interrupt again and accidentally cut a later turn.
-    replay: () => ({ ...named, cancelled: false })
+    // Retry must not interrupt again; a committed dismissal replays its positive result.
+    replay: (_ctx, _outcome, receipt) => ({
+      ...named,
+      cancelled: Boolean(
+        params.dismiss && (receipt?.kind === 'stop' || receipt?.kind === 'journal-row')
+      )
+    })
   }
 }
 

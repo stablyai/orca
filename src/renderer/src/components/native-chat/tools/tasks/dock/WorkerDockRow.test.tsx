@@ -32,7 +32,7 @@ function HeldRow({
   action
 }: {
   row: WorkerDockRowView
-  action: (row: WorkerDockRowView, kind: 'stop' | 'clear') => void
+  action: (row: WorkerDockRowView, kind: 'stop' | 'clear' | 'dismiss') => void
 }) {
   return (
     <WorkerDockRow
@@ -113,6 +113,63 @@ it('keeps a focused Stop unavailable when its accepted failure arrives', () => {
   expect(target).toHaveAttribute('aria-disabled', 'true')
   fireEvent.click(target)
   expect(action).not.toHaveBeenCalled()
+})
+
+it('locks Dismissing copy to pendingAction without leaking after rejected dismiss or clear', () => {
+  const command: WorkerDockRowView = {
+    ...running,
+    id: 'cmd-1',
+    kind: 'command',
+    name: 'Command',
+    title: 'sleep 120',
+    stoppable: false,
+    dismissible: true,
+    providerId: 'acp-task:sh_1'
+  }
+  const tree = (row: WorkerDockRowView, pending: boolean, pendingAction?: 'stop' | 'dismiss') => (
+    <TooltipProvider delayDuration={0}>
+      <WorkerDockRow
+        row={row}
+        mixed={false}
+        visible
+        pending={pending}
+        pendingAction={pendingAction}
+        onOpen={() => {}}
+        onAction={() => {}}
+      />
+    </TooltipProvider>
+  )
+  const { rerender } = render(tree(command, false))
+  const button = screen.getByRole('button', { name: 'Dismiss Command · sleep 120' })
+
+  // 1) Click Dismiss with no transition into pending (e.g. sync early return), then external Stop.
+  fireEvent.click(button)
+  rerender(tree({ ...command, stoppable: true, dismissible: false }, true, 'stop'))
+  expect(button).toHaveAttribute('aria-label', expect.stringContaining('Stopping…'))
+  expect(button).not.toHaveAttribute('aria-label', expect.stringContaining('Dismissing…'))
+
+  // 2) Active Dismiss: blur and flip to stoppable while pending; label stays Dismissing….
+  rerender(tree(command, true, 'dismiss'))
+  act(() => button.blur())
+  rerender(tree({ ...command, stoppable: true, dismissible: false }, true, 'dismiss'))
+  expect(button).toHaveAttribute('aria-label', expect.stringContaining('Dismissing…'))
+  expect(button).not.toHaveAttribute('aria-label', expect.stringContaining('Stopping…'))
+
+  // Once pending clears, the button switches to Stop.
+  rerender(tree({ ...command, stoppable: true, dismissible: false }, false))
+  expect(button).toHaveAttribute('aria-label', 'Stop Command · sleep 120')
+
+  // 3) Clicking Clear does not pollute a subsequent pending Stop.
+  const failedRow: WorkerDockRowView = {
+    ...running,
+    state: 'failed',
+    settlement: 'err-1',
+    stoppable: false
+  }
+  rerender(tree(failedRow, false))
+  fireEvent.click(screen.getByRole('button', { name: 'Clear Verifier' }))
+  rerender(tree(running, true, 'stop'))
+  expect(screen.getByRole('button', { name: /Stopping…/ })).toBeInTheDocument()
 })
 
 function rowText(row: WorkerDockRowView) {

@@ -32,6 +32,8 @@ import {
 export type WorkerDockRowView = WorkerDockEntry & {
   retired?: boolean
   providerId?: string
+  /** A provider task the host can settle locally although it cannot stop it. */
+  dismissible?: boolean
   /** A modern command row's exact child invocation, pinned when its dialog opens. */
   commandDetail?: AgentSessionCommandDetailTuple
   /** The open question a needs-you worker asked: the row's title while it waits. */
@@ -87,6 +89,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   mixed,
   visible,
   pending,
+  pendingAction,
   expandedDetail,
   onOpen,
   onAction
@@ -97,9 +100,10 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   mixed: boolean
   visible: boolean
   pending: boolean
+  pendingAction?: 'stop' | 'dismiss'
   expandedDetail?: WorkerDockExpandedDetail | null
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
-  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
+  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear' | 'dismiss') => void
 }) {
   const t = useTranslate()
   const detailId = useId()
@@ -241,7 +245,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           )}
         >
           {row && !expandedDetail ? (
-            <WorkerDockRowAction row={row} pending={pending} onAction={onAction} />
+            <WorkerDockRowAction
+              row={row}
+              pending={pending}
+              pendingAction={pendingAction}
+              onAction={onAction}
+            />
           ) : null}
         </div>
       </div>

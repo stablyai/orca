@@ -26,6 +26,9 @@ export {
 /** Retain running snapshots and bounded settled labels; the assembler owns durable placement. */
 export class AcpBackgroundTaskTimeline {
   private readonly running = new Map<string, NativeChatBackgroundTaskBlock>()
+  /** Monotonic instance token per running entry so a stale dismiss cannot clear a reused taskId. */
+  private readonly runningVersion = new Map<string, number>()
+  private nextRunVersion = 0
   /** Tasks pinned from receipts without completion notices: taskId -> last confirming turn and bounded hold. */
   private readonly wakePinned = new Map<
     string,
@@ -45,6 +48,13 @@ export class AcpBackgroundTaskTimeline {
 
   hasTask(taskId: string): boolean {
     return this.running.has(taskId) || this.settled.peek(taskId) !== undefined
+  }
+
+  isRunning(taskId: string, version?: number): boolean {
+    return (
+      this.running.has(taskId) &&
+      (version === undefined || this.runningVersion.get(taskId) === version)
+    )
   }
 
   /** Tasks still running, by the id their agent names them. */
@@ -125,6 +135,7 @@ export class AcpBackgroundTaskTimeline {
 
   clear(): void {
     this.running.clear()
+    this.runningVersion.clear()
     this.wakePinned.clear()
     this.settled.clear()
     this.pendingRemovals.length = 0
@@ -156,6 +167,7 @@ export class AcpBackgroundTaskTimeline {
       return null
     }
     this.running.set(block.taskId, block)
+    this.runningVersion.set(block.taskId, ++this.nextRunVersion)
     if (wakePinned) {
       this.wakePinned.set(block.taskId, {
         turn: undefined,
@@ -166,9 +178,43 @@ export class AcpBackgroundTaskTimeline {
     return this.event(block, { thread })
   }
 
-  reconcile(taskId: string, thread: string): ProviderTimelineEvent[] {
+  /** Build the provisional `unverifiable` payload without mutating running/hold state before journal commit. */
+  planReconcile(taskId: string, at?: number) {
+    const previous = this.running.get(taskId)
+    const version = this.runningVersion.get(taskId)
+    if (!previous || version === undefined) {
+      return null
+    }
+    const block: NativeChatBackgroundTaskBlock = {
+      ...previous,
+      taskId,
+      state: 'unverifiable',
+      summary: '',
+      error: '',
+      ...(at === undefined ? {} : { settledAt: at })
+    }
+    return { body: backgroundTaskJournalBody(block), version, kind: block.kind }
+  }
+
+  /** Apply a planned provisional settlement once its journal write commits; false if settled or reused. */
+  commitReconcile(taskId: string, thread: string, version: number, at?: number): boolean {
+    if (!this.isRunning(taskId, version)) {
+      return false
+    }
+    return this.reconcile(taskId, thread, at).length > 0
+  }
+
+  reconcile(taskId: string, thread: string, at?: number): ProviderTimelineEvent[] {
     this.tools.backgrounded.releaseUnverifiableHold(taskId)
-    return this.translate([{ taskId, state: 'unverifiable', summary: '', error: '' }], { thread })
+    const update: AcpBackgroundTaskUpdate = {
+      taskId,
+      state: 'unverifiable',
+      summary: '',
+      error: '',
+      ...(at === undefined ? {} : { settledAt: at })
+    }
+    this.tools.backgrounded.settleExternal(update)
+    return this.translate([update], { thread }, at)
   }
 
   /** Translate a handed-off call's task update plus any independent shell metadata it carried. */
@@ -234,6 +280,7 @@ export class AcpBackgroundTaskTimeline {
       }
       if (settled) {
         this.running.delete(block.taskId)
+        this.runningVersion.delete(block.taskId)
         this.wakePinned.delete(block.taskId)
         this.settled.set(block.taskId, block)
         if (aliased !== undefined) {
@@ -249,6 +296,9 @@ export class AcpBackgroundTaskTimeline {
             holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS,
             ...(trackedPid === undefined ? {} : { pid: trackedPid })
           })
+        }
+        if (!this.running.has(block.taskId)) {
+          this.runningVersion.set(block.taskId, ++this.nextRunVersion)
         }
         this.running.set(block.taskId, block)
       }

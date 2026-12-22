@@ -10,6 +10,7 @@ import {
 type StoppingBackgroundTasks = {
   sessionId: string
   taskIds: ReadonlySet<string>
+  dismissingTaskIds?: ReadonlySet<string>
   all: boolean
 }
 
@@ -22,8 +23,12 @@ const NO_CONFIRMED_STOPS: ReadonlyMap<string, string> = new Map()
 /** The session's background-work Stop, shared by the agents strip and an open subagent's bar. */
 export type StructuredSessionTaskStop = {
   stoppingTaskIds: ReadonlySet<string>
+  /** Subset of `stoppingTaskIds` whose in-flight action is a local Dismiss rather than Stop. */
+  dismissingTaskIds?: ReadonlySet<string>
   stoppingAll: boolean
   onStop: (taskId?: string) => void
+  /** Settle a command the provider cannot report on; it is never sent a stop. */
+  onDismiss?: (taskId: string, sessionId: string) => void
 }
 
 export function useStructuredSessionTaskStop(
@@ -31,6 +36,7 @@ export function useStructuredSessionTaskStop(
   tasks: {
     backgroundTasks: StructuredSessionBackgroundTasksView
     stopBackgroundTask: (taskId?: string) => Promise<AgentSessionCancelResult | null>
+    dismissBackgroundTask?: (taskId: string) => Promise<AgentSessionCancelResult | null>
   }
 ): StructuredSessionTaskStop {
   // Kept with the chat tab: a view released mid-Stop returns with its Stop buttons still pending.
@@ -50,6 +56,7 @@ export function useStructuredSessionTaskStop(
     setConfirmed(confirmedListed?.size ? { sessionId, taskIds: confirmedListed } : null)
   }
   const stoppingIds = activeStopping?.taskIds ?? NO_STOPPING_TASKS
+  const dismissingTaskIds = activeStopping?.dismissingTaskIds ?? NO_STOPPING_TASKS
   const stoppingTaskIds = useMemo(
     () =>
       confirmedListed?.size ? new Set([...stoppingIds, ...confirmedListed.keys()]) : stoppingIds,
@@ -67,16 +74,20 @@ export function useStructuredSessionTaskStop(
       // A provider may reuse the row's id for the task's next run, which this Stop did not end.
       const run = taskId ? structuredSessionListedTaskRun(tasks.backgroundTasks, taskId) : null
       setStopping((current) => {
-        const taskIds = new Set(
-          current?.sessionId === sessionId ? current.taskIds : NO_STOPPING_TASKS
+        const same = current?.sessionId === sessionId
+        const taskIds = new Set(same ? current.taskIds : NO_STOPPING_TASKS)
+        const dismissing = new Set(
+          same ? (current.dismissingTaskIds ?? NO_STOPPING_TASKS) : NO_STOPPING_TASKS
         )
         if (taskId) {
           taskIds.add(taskId)
+          dismissing.delete(taskId)
         }
         return {
           sessionId,
           taskIds,
-          all: taskId ? current?.sessionId === sessionId && current.all : true
+          dismissingTaskIds: dismissing,
+          all: taskId ? same && current.all : true
         }
       })
       void tasks
@@ -98,11 +109,15 @@ export function useStructuredSessionTaskStop(
               return current
             }
             const taskIds = new Set(current.taskIds)
+            const dismissing = new Set(current.dismissingTaskIds ?? NO_STOPPING_TASKS)
             if (taskId) {
               taskIds.delete(taskId)
+              dismissing.delete(taskId)
             }
             const all = taskId ? current.all : false
-            return taskIds.size === 0 && !all ? null : { sessionId, taskIds, all }
+            return taskIds.size === 0 && !all
+              ? null
+              : { sessionId, taskIds, dismissingTaskIds: dismissing, all }
           })
         })
     },
@@ -110,8 +125,57 @@ export function useStructuredSessionTaskStop(
   )
 
   const stoppingAll = activeStopping?.all ?? false
+  const hasDismiss = Boolean(tasks.dismissBackgroundTask)
+  const onDismiss = useCallback(
+    (taskId: string, rowSessionId: string) => {
+      const { sessionId, tasks } = latest.current
+      // A held Dismiss can outlive a slot swap; never settle another chat's matching handle.
+      if (rowSessionId !== sessionId) {
+        return
+      }
+      const dismiss = tasks.dismissBackgroundTask
+      if (!dismiss) {
+        return
+      }
+      setStopping((current) => {
+        const same = current?.sessionId === sessionId
+        return {
+          sessionId,
+          taskIds: new Set([...(same ? current.taskIds : NO_STOPPING_TASKS), taskId]),
+          dismissingTaskIds: new Set([
+            ...(same ? (current.dismissingTaskIds ?? NO_STOPPING_TASKS) : NO_STOPPING_TASKS),
+            taskId
+          ]),
+          all: same && current.all
+        }
+      })
+      void dismiss(taskId)
+        .catch(() => undefined)
+        .finally(() => {
+          setStopping((current) => {
+            if (current?.sessionId !== sessionId) {
+              return current
+            }
+            const taskIds = new Set(current.taskIds)
+            const dismissing = new Set(current.dismissingTaskIds ?? NO_STOPPING_TASKS)
+            taskIds.delete(taskId)
+            dismissing.delete(taskId)
+            return taskIds.size === 0 && !current.all
+              ? null
+              : { ...current, taskIds, dismissingTaskIds: dismissing }
+          })
+        })
+    },
+    [setStopping]
+  )
   return useMemo(
-    () => ({ stoppingTaskIds, stoppingAll, onStop }),
-    [stoppingTaskIds, stoppingAll, onStop]
+    () => ({
+      stoppingTaskIds,
+      dismissingTaskIds,
+      stoppingAll,
+      onStop,
+      ...(hasDismiss ? { onDismiss } : {})
+    }),
+    [stoppingTaskIds, dismissingTaskIds, stoppingAll, onStop, hasDismiss, onDismiss]
   )
 }

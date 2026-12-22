@@ -10,6 +10,8 @@ export type AgentSessionBackgroundTaskStops = {
   supportsTaskStop: boolean
   /** An untargeted "stop everything" exists. */
   supportsStopAll: boolean
+  /** A listed task the provider cannot report on can be settled locally, without stopping it. */
+  supportsDismiss?: boolean
 }
 
 /** Offer targeted Stop only for live, stoppable children with provider IDs; admission uses the same rule. */

@@ -41,6 +41,8 @@ export type StructuredAgentSessionMutationContext = {
   /** Republish held-work changes without journal rows. */
   publishWorkChanged: (sessionId: string) => void
   sealEventSink: (sessionId: string) => void
+  /** Drain the session's event sink before a direct host journal write; rejects if the sink failed. */
+  flushEventSink?: (sessionId: string) => Promise<void>
   captureChildWorkStops: (sessionId: string, handleIds: readonly string[]) => CapturedChildWorkStops
   /** Includes running child work without records. */
   childWorkOpen: (sessionId: string, filter?: 'non-agent') => boolean

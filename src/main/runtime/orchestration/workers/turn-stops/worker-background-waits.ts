@@ -239,10 +239,12 @@ export class WorkerBackgroundWaits {
   ): void {
     try {
       const sessionId = row.tabId ? structuredAgentSessionIdOfTab(row.tabId) : null
-      // A task the person stopped ended by their hand: there's nothing for the agent to pick up.
+      // A task stopped or manually dismissed has no observed exit to send exit-specific instructions for.
       if (
         !heldTurnFinished(row, wait.since) ||
-        (sessionId && this.deps.backgroundStopRequestedSince?.(sessionId, wait.since))
+        (sessionId &&
+          (this.deps.backgroundStopRequestedSince?.(sessionId, wait.since) ||
+            this.deps.backgroundDismissedSince?.(sessionId, wait.since)))
       ) {
         return
       }

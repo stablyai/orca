@@ -40,6 +40,8 @@ export type AgentSessionBackgroundTaskState = {
   settledTasks?: AgentSessionBackgroundTask[]
   /** Optional so clients only send targeted stops to hosts that accept them. */
   supportsTaskStop?: boolean
+  /** The host can settle a listed task it cannot report on; no provider stop is needed. */
+  supportsTaskDismiss?: boolean
   /** Absent means stop-all supported for older hosts; providers without a valid stop must send false. */
   supportsStopAll?: boolean
   /** Host child views derive live/settled task rows; only background-task-child-views.v1 clients may receive settled-only rosters. */

@@ -1,4 +1,8 @@
-import type { JournalDomainItemWrite, JournalDomainItemCommit } from './journal-domain-item-write'
+import {
+  assertJournalDomainItemAuthority,
+  type JournalDomainItemCommit,
+  type JournalDomainItemWrite
+} from './journal-domain-item-write'
 import { capturePRPendingAction } from '../../github/pr-watch/pr-pending-actions'
 import { withUncappedToolOutput } from './journal-tool-output-cap'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
@@ -29,8 +33,8 @@ import {
 } from './journal-sql-message-effects'
 import { journalRenderItem } from './projection/journal-render-item'
 import { resolveJournalGuardedItem } from './writing/journal-timeline-resolution'
+import { preservesSettledBackgroundTask } from '../agent-session-timeline/provider-timeline-background-tasks'
 import { journalRowBase } from './writing/journal-row-builders'
-import { assertJournalFence } from './writing/journal-write-guards'
 import type { JournalItemRow } from './durable-rows/journal-row-schema'
 import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
 import { writeJournalDomainTextSnapshot } from './journal-domain-text-snapshot'
@@ -38,25 +42,10 @@ import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { readJournalSqlAcceptedInputs } from './journal-sql-accepted-inputs'
 import { readJournalStoredItem, readJournalStoredRow } from './journal-stored-output-rows'
 
-export type { JournalDomainItemWrite, JournalDomainItemCommit } from './journal-domain-item-write'
-/** Runs only on the owning writer connection, inside its command SAVEPOINT. */
-export function assertJournalDomainItemAuthority(
-  db: Database.Database,
-  target: { sessionId: string; epoch: string },
-  fence: number
-) {
-  if (!db.isTransaction) {
-    throw new Error('journal message requires its writer transaction')
-  }
-  const head = db
-    .prepare(`SELECT last_sequence, highest_fence, context_boundary FROM journal_chat_state
-    WHERE session_id=? AND epoch=?`)
-    .get(target.sessionId, target.epoch)
-  if (!head) {
-    throw new Error('journal message targets a retired chat epoch')
-  }
-  assertJournalFence(fence, Number(head.highest_fence))
-  return head
+export {
+  assertJournalDomainItemAuthority,
+  type JournalDomainItemCommit,
+  type JournalDomainItemWrite
 }
 
 export function applyJournalDomainItem(
@@ -164,6 +153,13 @@ export function applyJournalDomainItem(
         related.scope_json === null ? { kind: 'thread' } : JSON.parse(String(related.scope_json))
       break
     }
+  }
+  if (
+    input.kind === 'item' &&
+    input.options.onlyUnsettledBackgroundTask &&
+    (!previous || preservesSettledBackgroundTask(previous.body, input.body))
+  ) {
+    return empty
   }
   if (input.kind === 'text-snapshot') {
     const resolved = resolveJournalGuardedItem(
@@ -276,28 +272,25 @@ export function applyJournalDomainItem(
       savedAt
     )
   }
+  const itemsSummary = result.items.map((i) => ({
+    itemId: i.itemId,
+    revision: i.revision,
+    sequence: i.sequence,
+    sequenceIndex: i.sequenceIndex ?? 0
+  }))
+  const isPr =
+    row.body.kind === 'status' && row.body.presentation === PULL_REQUEST_EVENT_PRESENTATION
   appendJournalSqlEvent(
     db,
     target,
     sequence,
     savedAt,
     {
-      items: result.items.map((item) => ({
-        itemId: item.itemId,
-        revision: item.revision,
-        sequence: item.sequence,
-        sequenceIndex: item.sequenceIndex ?? 0
-      })),
-      submissions: result.receipts.map((receipt) => receipt.clientMessageId),
-      cards: result.cards.map((card) => card.messageId)
+      items: itemsSummary,
+      submissions: result.receipts.map((r) => r.clientMessageId),
+      cards: result.cards.map((c) => c.messageId)
     },
-    {
-      fence: row.fence,
-      observedAt:
-        row.body.kind === 'status' && row.body.presentation === PULL_REQUEST_EVENT_PRESENTATION
-          ? 0
-          : row.ts
-    }
+    { fence: row.fence, observedAt: isPr ? 0 : row.ts }
   )
   return result
 }

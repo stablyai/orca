@@ -11,8 +11,14 @@ import type {
   AgentChildWorkStopAcknowledgement,
   AgentSessionBackgroundTaskStops
 } from '../../../shared/agent-status/child-work/agent-child-work-stop-targets'
-import { acpBackgroundTaskStopId } from '../timeline/acp-background-task-child-work'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSessionAdapterStop } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
+import {
+  acpBackgroundTaskRemovedEvidence,
+  acpBackgroundTaskStopId
+} from '../timeline/acp-background-task-child-work'
 import { acpSubagentOutcome } from '../timeline/acp-subagents'
+import { noteBackgroundDismissed } from '../../native-chat/agent-session-wire/termination/background-stop-requests'
 
 type ChildStopResult = {
   cancelled: boolean
@@ -24,6 +30,13 @@ type BackgroundTaskStop = NonNullable<AcpDialect['backgroundTaskStop']>
 
 export const NO_ACP_CHILD_STOPS: AcpChildStops = { subagents: false, backgroundTasks: false }
 
+function supportsAcpBackgroundTaskStop(session: AcpStructuredSession): boolean {
+  return (
+    session.childStops?.backgroundTasks === true &&
+    session.spec.dialect.backgroundTaskStop !== undefined
+  )
+}
+
 export function acpChildStopCapabilities(
   session?: AcpStructuredChild
 ): AgentSessionBackgroundTaskStops | undefined {
@@ -32,7 +45,9 @@ export function acpChildStopCapabilities(
         supportsTaskStop:
           isAcpReadySession(session) &&
           (session.childStops?.subagents === true || session.childStops?.backgroundTasks === true),
-        supportsStopAll: false
+        supportsStopAll: false,
+        // The timeline settles a listed task locally when the provider cannot stop it.
+        supportsDismiss: isAcpReadySession(session) && !supportsAcpBackgroundTaskStop(session)
       }
     : undefined
 }
@@ -158,7 +173,8 @@ async function stopAcpSubagent(
 async function stopAcpBackgroundTask(
   session: AcpStructuredSession,
   control: BackgroundTaskStop,
-  taskId: string
+  taskId: string,
+  now: () => number
 ): Promise<ChildStopResult> {
   const request = control.request(session.lane.translator.providerSessionId, taskId)
   let value: unknown
@@ -177,7 +193,92 @@ async function stopAcpBackgroundTask(
   }
   // Settle missing tasks now; later provider completion replaces this with its actual result.
   if (outcome === 'gone') {
-    session.lane.apply(session.lane.translator.reconcileBackgroundTask(taskId))
+    session.lane.apply(session.lane.translator.reconcileBackgroundTask(taskId, now()))
+  }
+  return { cancelled: true }
+}
+
+/** Settle one listed shell on Orca's side via a direct host journal write (bypassing the provider
+ *  event sink so a storage fault cannot kill a live ACP child). Only commits in-memory state and
+ *  publishes removal after the journal write confirms `wrote === true`. */
+export async function dismissAcpBackgroundTask(
+  session: AcpStructuredChild | undefined,
+  input: Parameters<NonNullable<StructuredAgentSessionAdapterStop['dismissBackgroundTask']>>[0],
+  now: () => number = Date.now
+): Promise<{ cancelled: boolean; unconfirmed?: true }> {
+  if (
+    !isAcpReadySession(session) ||
+    session.journalClosed !== null ||
+    session.fence !== input.fence ||
+    supportsAcpBackgroundTaskStop(session)
+  ) {
+    return { cancelled: false }
+  }
+  const taskId = acpBackgroundTaskStopId(input.taskId)
+  if (taskId === undefined) {
+    return { cancelled: false }
+  }
+  const { lane } = session
+  lane.retry()
+  if (!lane.isActive || lane.hasBacklog) {
+    return { cancelled: false, unconfirmed: true }
+  }
+  if (!lane.translator.backgroundTasks.isRunning(taskId)) {
+    return { cancelled: false }
+  }
+  if (input.flushSink) {
+    try {
+      await input.flushSink()
+    } catch {
+      return { cancelled: false, unconfirmed: true }
+    }
+  }
+  if (
+    !isAcpReadySession(session) ||
+    session.journalClosed !== null ||
+    session.fence !== input.fence ||
+    !lane.isActive ||
+    lane.hasBacklog
+  ) {
+    return { cancelled: false, unconfirmed: true }
+  }
+  if (supportsAcpBackgroundTaskStop(session)) {
+    return { cancelled: false }
+  }
+  const at = now()
+  const planned = lane.translator.backgroundTasks.planReconcile(taskId, at)
+  if (!planned || planned.kind !== 'command') {
+    return { cancelled: false }
+  }
+  const wrote = await input.persist({
+    identity: lane.backgroundTaskIdentity(taskId),
+    body: planned.body,
+    turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+    observedAt: at
+  })
+  if (!wrote) {
+    return { cancelled: false }
+  }
+  const transitioned = lane.translator.backgroundTasks.commitReconcile(
+    taskId,
+    lane.translator.providerSessionId,
+    planned.version,
+    at
+  )
+  if (!transitioned) {
+    // SQLite already committed the row and atomic receipt; match its replay without touching the newer instance.
+    return { cancelled: true }
+  }
+  const committedAt = now()
+  noteBackgroundDismissed(input.sessionId, committedAt)
+  lane.forgetLiveChildWork(input.taskId)
+  const removed = acpBackgroundTaskRemovedEvidence([taskId], committedAt)
+  if (removed.length > 0 && input.publishEvidence) {
+    try {
+      input.publishEvidence(removed)
+    } catch {
+      // Evidence delivery cannot undo a committed journal settlement.
+    }
   }
   return { cancelled: true }
 }
@@ -185,10 +286,14 @@ async function stopAcpBackgroundTask(
 /** Handles come from the host's authoritative stoppable-child records. */
 export async function stopAcpChildren(
   session: AcpStructuredSession,
-  fence: number,
-  taskIds: readonly string[],
-  acknowledge: (acknowledgement: AgentChildWorkStopAcknowledgement) => void = () => {}
+  input: {
+    fence: number
+    taskIds: readonly string[]
+    acknowledge?: (acknowledgement: AgentChildWorkStopAcknowledgement) => void
+  },
+  now: () => number = Date.now
 ): Promise<{ cancelled: boolean; stillRunning?: true }> {
+  const { fence, taskIds, acknowledge = () => {} } = input
   const childSessions =
     session.childStops?.subagents === true && !!session.spec.dialect.childSessionStop
   const subagentStop = session.childStops?.subagents ? session.spec.dialect.subagentStop : undefined
@@ -212,7 +317,7 @@ export async function stopAcpChildren(
     const taskId = acpBackgroundTaskStopId(id)
     const result: ChildStopResult =
       taskId !== undefined && taskStop
-        ? await stopAcpBackgroundTask(session, taskStop, taskId)
+        ? await stopAcpBackgroundTask(session, taskStop, taskId, now)
         : childSessions
           ? await closeAcpChildSession(session, id)
           : subagentStop

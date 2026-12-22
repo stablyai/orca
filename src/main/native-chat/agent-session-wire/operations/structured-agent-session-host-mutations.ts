@@ -143,12 +143,16 @@ export function cancelStructuredAgentSessionTurn(
     turnId?: string
     scope?: 'background-tasks'
     taskId?: string
+    dismiss?: true
     prompt?: { itemId: string; expectedRevision: number }
   }
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
   if (params.scope) {
     const { sessionId } = params.envelope
-    noteBackgroundStopRequested(sessionId)
+    // Record before queueing so a completion handled while Stop waits sees it; Dismiss never stops.
+    if (!params.dismiss) {
+      noteBackgroundStopRequested(sessionId)
+    }
     return mutateStructuredAgentSession(
       context,
       caller,
@@ -157,20 +161,19 @@ export function cancelStructuredAgentSessionTurn(
         ...params,
         childWork: () => context.readChildWork(sessionId),
         acknowledgeStops: (evidence) => context.publishChildWork(sessionId, evidence),
-        captureStops: (targets) =>
+        ...(context.flushEventSink && { flushEventSink: () => context.flushEventSink!(sessionId) }),
+        captureStops: (ts) =>
           context.captureChildWorkStops(
             sessionId,
-            targets.map((target) => target.providerId)
+            ts.map((t) => t.providerId)
           ),
         // At rest, Stop all can end unlisted work with its agent.
-        ...(params.taskId === undefined
-          ? {
-              unlisted: {
-                present: () => context.childWorkIncomplete(sessionId),
-                stop: () => context.stopAgent(sessionId, { cause: 'evict', resting: true })
-              }
-            }
-          : {})
+        ...(params.taskId === undefined && {
+          unlisted: {
+            present: () => context.childWorkIncomplete(sessionId),
+            stop: () => context.stopAgent(sessionId, { cause: 'evict', resting: true })
+          }
+        })
       }),
       openForProviderWrite(context, params.envelope)
     )

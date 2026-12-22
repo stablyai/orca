@@ -24,6 +24,7 @@ export function WorkerDockGroupedRows({
   mixed,
   visible,
   pending,
+  dismissing,
   expandedDetail,
   onOpen,
   onAction,
@@ -45,9 +46,10 @@ export function WorkerDockGroupedRows({
   mixed: boolean
   visible: boolean
   pending: ReadonlySet<string>
+  dismissing?: ReadonlySet<string>
   expandedDetail?: WorkerDockExpandedDetail | null
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
-  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
+  onAction: (row: WorkerDockRowView, action: 'stop' | 'clear' | 'dismiss') => void
   /** The Other chats rows, after `items` in the list's index order. */
   elsewhere: readonly { id: string; entry: WorkerDockElsewhereEntry }[]
   /** A line sets Other chats apart from the background commands above them. */
@@ -101,6 +103,9 @@ export function WorkerDockGroupedRows({
           mixed={mixed}
           visible={visible}
           pending={row ? pending.has(row.id) : false}
+          pendingAction={
+            row && pending.has(row.id) ? (dismissing?.has(row.id) ? 'dismiss' : 'stop') : undefined
+          }
           expandedDetail={expandedDetail?.id === identity.id ? expandedDetail : null}
           onOpen={onOpen}
           onAction={onAction}

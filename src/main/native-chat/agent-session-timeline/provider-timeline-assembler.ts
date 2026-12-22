@@ -51,6 +51,8 @@ export type ProviderTimelineAssembler = {
   readonly openTurnId: string | null
   /** The open turn's row identity, which a send taken while it runs joins. */
   readonly openTurnIdentity: AgentJournalItemIdentity | null
+  /** Derive the journal identity for a timeline item using this assembler's namespace and scheme. */
+  itemIdentity(item: string, thread: string | null): AgentJournalItemIdentity
   flush(): void
   /** Drops buffered text; apply session.ended first to flush it. */
   dispose(): void
@@ -254,6 +256,7 @@ export function createProviderTimelineAssembler(
     get openTurnIdentity() {
       return state.open?.identity ?? null
     },
+    itemIdentity: (item, thread) => context.rows.item('item', providerKey(item), thread).identity,
     flush: () => {
       endSettledTurn()
       streams.flush()

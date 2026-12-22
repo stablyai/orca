@@ -71,6 +71,16 @@ export function workerDockStopBlock(
     : 'blocked'
 }
 
-/** The dock feed's live loss count. A Stop press reads it when it starts and again when it
- *  activates; any loss in between cancels that press, even after the feed recovers. */
-export const WorkerDockFeedLossesContext = createContext<() => number>(() => 0)
+export type WorkerDockPressGuard = {
+  /** The chat the press started in; a slot swap cancels a held press even with no feed. */
+  sessionId: string
+  /** The dock feed's live loss count. */
+  readLosses: () => number
+}
+
+/** A press reads its chat and the feed's live loss count when it starts and again when it
+ *  activates; a chat swap or any loss in between cancels that press, even after the feed recovers. */
+export const WorkerDockFeedLossesContext = createContext<WorkerDockPressGuard>({
+  sessionId: '',
+  readLosses: () => 0
+})

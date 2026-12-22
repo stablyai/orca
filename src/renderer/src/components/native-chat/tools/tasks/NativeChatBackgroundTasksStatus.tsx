@@ -54,6 +54,8 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   /** Use the sidebar’s parent context to qualify child state; without it, trust reported live claims. */
   childRowContext?: AgentChildRowContext
   supportsTaskStop: boolean
+  /** The host can settle a listed command it cannot report on, without stopping it. */
+  supportsTaskDismiss?: boolean
   /** Offer untargeted Stop only when the provider can perform it. */
   offersStopAll: boolean
   /** Some running work is not listed, so the rows are not the whole roster. */
@@ -61,6 +63,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   /** The worker read failed. */
   unavailable?: boolean
   stoppingTaskIds: ReadonlySet<string>
+  dismissingTaskIds?: ReadonlySet<string>
   stoppingAll: boolean
   /** Let monitoring speak only when idle; a running turn owns the indicator. */
   indicatorActive: boolean
@@ -69,6 +72,8 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
   onStop: (taskId?: string) => void
+  /** Settle a listed command the provider can no longer report on. */
+  onDismiss?: (taskId: string, sessionId: string) => void
   /** Open a listed agent's own view. */
   onShowAgent?: (providerId: string) => void
   onShowProviderDetails?: (row: WorkerDockRowView, opener: HTMLElement) => void
@@ -141,6 +146,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
     ],
     [liveProps.workerIdentities, countGroups]
   )
+  const hasDismiss = Boolean(props.onDismiss)
   const providerRows = useMemo(() => {
     const views = new Map(props.childViews?.map((view) => [view.id, view]))
     return groups.flatMap((group) =>
@@ -149,6 +155,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
         .map((row): WorkerDockRowView => {
           const view = views.get(row.id)
           const state = providerRowState(row)
+          const stoppable = backgroundTaskRowStopId(row, props.supportsTaskStop) !== null
           return {
             id: JSON.stringify([
               props.sessionId ?? '',
@@ -173,7 +180,16 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
               state === 'failed' || state === 'unexpected' ? (view?.lastMessage ?? null) : null,
             settlement: null,
             resultId: null,
-            stoppable: backgroundTaskRowStopId(row, props.supportsTaskStop) !== null,
+            stoppable,
+            // A command the host cannot stop can still be settled here: its provider never reports
+            // the exit (OpenCode v2), so the person clears the row themselves.
+            dismissible:
+              hasDismiss &&
+              props.supportsTaskDismiss === true &&
+              !row.settled &&
+              Boolean(row.providerId) &&
+              row.kind === 'command' &&
+              !stoppable,
             providerId: row.providerId,
             ...(view && row.kind === 'command'
               ? { commandDetail: commandDetailTupleOf(view) }
@@ -184,7 +200,15 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
           }
         })
     )
-  }, [groups, props.childViews, props.sessionId, props.supportsTaskStop, t])
+  }, [
+    groups,
+    props.childViews,
+    props.sessionId,
+    props.supportsTaskStop,
+    props.supportsTaskDismiss,
+    hasDismiss,
+    t
+  ])
   const rows = useMemo(
     () =>
       new Map([...(props.workerRows ?? []), ...providerRows.map((row) => [row.id, row] as const)]),
@@ -220,6 +244,15 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             .map((row) => row.id)
         ])
       }
+      dismissing={
+        props.dismissingTaskIds?.size
+          ? new Set(
+              [...rows.values()]
+                .filter((row) => row.providerId && props.dismissingTaskIds!.has(row.providerId))
+                .map((row) => row.id)
+            )
+          : undefined
+      }
       onOpen={(row, opener) => {
         if (row.kind === 'worker') {
           props.onOpenWorker?.(row, opener)
@@ -231,7 +264,11 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
         }
       }}
       onAction={(row, action) => {
-        if (row.kind === 'worker' || action === 'clear') {
+        if (action === 'dismiss') {
+          if (row.providerId) {
+            props.onDismiss?.(row.providerId, row.source)
+          }
+        } else if (row.kind === 'worker' || action === 'clear') {
           props.onWorkerAction?.(row, action)
         } else if (action === 'stop' && row.providerId) {
           props.onStop(row.providerId)
