@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { PromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import * as binary from './agy-isolation-binary'
 import { probeAgyIsolationCapability } from './agy-isolation-capability'
 
@@ -202,17 +203,19 @@ it('refuses a temporary root linked into the external Gemini directory before la
 })
 
 it('shares a cold probe and lets one waiter leave without cancelling the other', async () => {
-  const controller = new AbortController()
-  const probeRunning = Promise.withResolvers<void>()
-  const releaseProbe = Promise.withResolvers<void>()
-  const waiterJoined = Promise.withResolvers<void>()
-  const addEventListener = controller.signal.addEventListener.bind(controller.signal)
-  vi.spyOn(controller.signal, 'addEventListener').mockImplementation((...args) => {
-    addEventListener(...args)
-    if (args[0] === 'abort') {
-      waiterJoined.resolve()
+  const joined = Promise.withResolvers<void>()
+  const wait = PromiseSettlementWaiters.prototype.wait
+  using _join = vi.spyOn(PromiseSettlementWaiters.prototype, 'wait').mockImplementation(function (
+    this: PromiseSettlementWaiters<unknown>,
+    options
+  ) {
+    const pending = wait.call(this, options)
+    if (this.waiterCount === 2) {
+      joined.resolve()
     }
+    return pending
   })
+  const controller = new AbortController()
   const homes = new Set<string>()
   runner.mockImplementation(async ({ args, cwd, signal }) => {
     homes.add(cwd!)
@@ -222,19 +225,16 @@ it('shares a cold probe and lets one waiter leave without cancelling the other',
     if (args?.includes('--help')) {
       return output('', help)
     }
-    probeRunning.resolve()
-    await releaseProbe.promise
+    await joined.promise
+    controller.abort()
     signal?.throwIfAborted()
     await mkdir(join(args![2]!, 'probe-app-data', 'log'), { recursive: true })
     return output('')
   })
-  const supported = probeAgyIsolationCapability({ command })
-  await probeRunning.promise
-  const aborted = probeAgyIsolationCapability({ command, signal: controller.signal })
-  await waiterJoined.promise
-  controller.abort()
-  releaseProbe.resolve()
-  const results = await Promise.all([aborted, supported])
+  const results = await Promise.all([
+    probeAgyIsolationCapability({ command, signal: controller.signal }),
+    probeAgyIsolationCapability({ command })
+  ])
   expect(results).toMatchObject([{ status: 'aborted' }, { status: 'supported' }])
   expect(homes.size).toBe(1)
   expect(runner).toHaveBeenCalledTimes(3)
