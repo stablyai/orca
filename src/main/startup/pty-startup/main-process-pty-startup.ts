@@ -30,9 +30,10 @@ import { reconcileCodexPaneAccountsWithLivePtys } from '../../codex/configuratio
 import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
 import {
-  isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+  applyHookSettings,
+  hookServerSettings
+} from '../../agent-hooks/installation/agent-hook-host-settings'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createLocalTmuxManagedPtyResolver } from '../../agent-hooks/observations/local-tmux-managed-pty'
 import { installLocalHookRootEvidence } from '../../agent-hooks/observations/local-hook-root-evidence'
@@ -181,14 +182,20 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         if (hasRetainedManagedHostPane) {
           const runtimeHomePaths =
             state.core.codexRuntimeHome.getRetainedHostCodexHookHomePaths(livePtyIds)
-          void Promise.all([
+          const birthProof = pendingAgentHookBirthProof()
+          const imports = Promise.all([
             import('../../codex/hooks/installation/retained-codex-hook-state'),
             import('../../codex/hooks/installation/hook-service')
           ])
+          const ready = birthProof
+            ? Promise.all([imports, birthProof]).then(([mods]) => mods)
+            : imports
+          void ready
             .then(([{ reconcileRetainedCodexHookHomes }, { codexHookService }]) =>
               reconcileRetainedCodexHookHomes({
                 hookService: codexHookService,
-                hooksEnabled: isAgentStatusHooksEnabledForAgent(settings, 'codex'),
+                settings: birthProof ? state.store?.getSettings() : settings,
+                getSettings: () => state.store?.getSettings(),
                 runtimeHomePaths
               })
             )
@@ -270,8 +277,14 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       agentHookServer.setTransportInterferenceListener((report) => {
         track('agent_hook_transport_blocked', { count: report.count })
       })
+      const proof = pendingAgentHookBirthProof()
+      if (proof) {
+        void proof.then(() => {
+          applyHookSettings(agentHookServer, state.store?.getSettings())
+        })
+      }
       await agentHookServer.start({
-        statusHooksEnabled: isAgentStatusHooksEnabled(settings),
+        ...hookServerSettings(settings, () => state.core.runtime),
         env: app.isPackaged ? 'production' : 'development',
         // Hooks read this file at invocation to reach the new process after restart; namespace dev worktrees sharing orca-dev.
         userDataPath: app.getPath('userData'),

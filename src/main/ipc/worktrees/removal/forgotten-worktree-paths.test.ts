@@ -92,3 +92,44 @@ it('keeps an earlier forgotten path when a repo with other imports forgets anoth
   rememberForgottenWorktreePaths(store, store.getRepo('r1')!, '/wt/a', undefined)
   expect(store.getRepo('r1')?.forgottenWorktreePaths).toEqual(['/wt/x', '/wt/a'])
 })
+
+it('keeps a checkout forgotten when a client imports another from a copy read before the forget', () => {
+  const store = createStore()
+  store.addRepo(makeRepo({ importedExternalWorktreePaths: ['/wt/a', '/wt/d'] }))
+  rememberForgottenWorktreePaths(store, store.getRepo('r1')!, '/wt/a', undefined)
+  store.updateRepo(store.getRepo('r1')!, {
+    importedExternalWorktreePaths: ['/wt/a', '/wt/d', '/wt/c'],
+    importedExternalWorktreePathsBase: ['/wt/a', '/wt/d']
+  })
+  const repo = store.getRepo('r1')
+  expect(repo?.importedExternalWorktreePaths).toEqual(['/wt/d', '/wt/c'])
+  expect(repo?.forgottenWorktreePaths).toEqual(['/wt/a'])
+  expect(repo).not.toHaveProperty('importedExternalWorktreePathsBase')
+})
+
+it('forgets repeated member paths on the local registration and releases only the recreated path', () => {
+  const store = createStore()
+  const repo = makeRepo()
+  store.addRepo(repo)
+  store.addRepo(
+    makeRepo({ id: 'r2', path: '/remote', executionHostId: 'ssh:remote', connectionId: 'remote' })
+  )
+  store.addRepo(
+    makeRepo({
+      id: 'r2',
+      path: '/api',
+      importedExternalWorktreePaths: [member.checkoutPath, '/keep']
+    })
+  )
+  const other = { ...member, checkoutPath: '/tasks/t1/other' }
+  rememberForgottenWorktreePaths(store, repo, '/tasks/t1/web', [member, other])
+  expect(store.getRepoForHost('r2', 'local')).toMatchObject({
+    forgottenWorktreePaths: ['/tasks/t1/api', '/tasks/t1/other'],
+    importedExternalWorktreePaths: ['/keep']
+  })
+  releaseForgottenWorktreePaths(store, repo, '/tasks/t1/web', [
+    { ...member, checkoutPath: '/tasks/t1/api/' }
+  ])
+  expect(store.getRepoForHost('r2', 'local')?.forgottenWorktreePaths).toEqual(['/tasks/t1/other'])
+  expect(store.getRepoForHost('r2', 'ssh:remote')?.forgottenWorktreePaths).toBeUndefined()
+})

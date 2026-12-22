@@ -10,7 +10,7 @@ import {
   type GhRateLimitBucket
 } from './gh-rate-limit-breaker'
 import { extractExecError, parseRetryAfterMs } from '../process-capture/exec-error'
-import { resolveCommand, type ResolvedCommand } from '../host-routing/wsl-command-resolution'
+import { resolveCommandAsync, type ResolvedCommand } from '../host-routing/wsl-command-resolution'
 import { resolveDefaultWslCliFallback } from './default-wsl-cli-fallback'
 import {
   canFallBackToHostGitHubCli,
@@ -130,7 +130,9 @@ export async function ghExecFileWithScopeAsync(
     options = { ...options, host: options.ghAccount.host.trim().toLowerCase() }
   }
   args = applyGhHostToArgs(args, options.host)
-  let resolved = resolveCommand('gh', args, options.cwd, options.wslDistro, { env: options.env })
+  let resolved = await resolveCommandAsync('gh', args, options.cwd, options.wslDistro, {
+    env: options.env
+  })
   // Skip blocked API buckets; exempt reset probes and local token reads, and isolate host/runtime quotas.
   const rateLimitBucket = classifyGhRateLimitBucket(args)
   const rateLimitExempt = isGhRateLimitProbe(args) || isGhLocalOnlyCommand(args)

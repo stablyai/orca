@@ -1,9 +1,10 @@
 import { escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
-import { renderItemInline, renderListItems } from './markdown-list-render'
+import { markBlankBesideCode, renderItemInline, renderListItems } from './markdown-list-render'
 import { HEADING_LINE, isBlockStart, isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { readIndentedCode } from './markdown-indented-code'
+import { authoredQuoteSource, explicitQuoteLines } from './markdown-lazy-quote-lines'
 import { literalCorruptsCodeEntity } from './markdown-quote-escape'
 import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
@@ -22,7 +23,12 @@ const unindented = (markdown: string) => markdown.replace(/^[> ]+/gm, '')
 type QuoteEntry = { start: number; end: number; html: string }
 
 // Use quote blocks only when they save the source (or older builds' list indent) or what the literal paragraph saves.
-function quoteMarkup(probe: () => Element, quote: string[], structured: string): string {
+function quoteMarkup(
+  probe: () => Element,
+  quote: string[],
+  structured: string,
+  original: () => string | null
+): string {
   const literalSource = quote.join('\n').trim()
   const literal = `<p>${renderInline(literalSource).replace(/\n/g, '<br />')}</p>`
   if (structured === literal || literalCorruptsCodeEntity(literalSource, literal, structured)) {
@@ -41,14 +47,31 @@ function quoteMarkup(probe: () => Element, quote: string[], structured: string):
     return structured
   }
   element.innerHTML = literal
-  return blockMarkdown(element) === structuredMarkdown ? structured : literal
+  if (blockMarkdown(element) === structuredMarkdown) {
+    return structured
+  }
+  // Normalization must not add visible markers to the literal fallback.
+  const authored = original()
+  return authored === null || authored === literalSource
+    ? literal
+    : `<p>${renderInline(authored).replace(/\n/g, '<br />')}</p>`
 }
 
 // A code block always keeps its <pre> markup (the literal paragraph turns fences into inline code),
 // while contiguous non-<pre> runs around it still go through round-trip preservation.
-function resolveQuoteBlocks(probe: () => Element, quote: string[], entries: QuoteEntry[]): string {
+function resolveQuoteBlocks(
+  probe: () => Element,
+  quote: string[],
+  entries: QuoteEntry[],
+  original: (start: number, end: number) => string | null
+): string {
   if (entries.length === 0) {
     return '<p><br /></p>'
+  }
+  const only = entries.length === 1 ? entries[0] : undefined
+  // The child already checked its source; wrapping it again only adds one quote marker per line.
+  if (only?.start === 0 && only.end === quote.length && only.html.startsWith('<blockquote>')) {
+    return only.html
   }
   const resolved: string[] = []
   let runStart = -1
@@ -58,7 +81,11 @@ function resolveQuoteBlocks(probe: () => Element, quote: string[], entries: Quot
     if (runHtml.length === 0) {
       return
     }
-    resolved.push(quoteMarkup(probe, quote.slice(runStart, runEnd), runHtml.join('\n')))
+    resolved.push(
+      quoteMarkup(probe, quote.slice(runStart, runEnd), runHtml.join('\n'), () =>
+        original(runStart, runEnd)
+      )
+    )
     runStart = -1
     runEnd = -1
     runHtml = []
@@ -86,7 +113,9 @@ export function markdownToHtml(
   markdown: string,
   insideListItem = false
 ): string {
-  let lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const { lines: normalized, source } = explicitQuoteLines(markdown.replace(/\r\n?/g, '\n'))
+  let lines = normalized
+  let sourceOffset = 0
   // The note's final newline ends its last line; a list item's trailing blank line is content, as in CommonMark.
   if (!insideListItem && lines.length > 1 && lines.at(-1) === '') {
     lines.pop()
@@ -104,7 +133,10 @@ export function markdownToHtml(
   }[] = []
   // Indented blocks after a list belong to its items (read here as text), never to an indented code block.
   let listContinues = false
-  const pushBlock = (start: number, end: number, markup: string) => {
+  const pushBlock = (start: number, end: number, block: string) => {
+    const markup = insideListItem
+      ? markBlankBesideCode(block, html.at(-1), lines[start - 1])
+      : block
     html.push(markup)
     quoteEntries?.push({ start, end, html: markup })
   }
@@ -121,12 +153,18 @@ export function markdownToHtml(
       if (!parent) {
         break
       }
-      const markup = resolveQuoteBlocks(probe, lines, quoteEntries ?? [])
+      const depth = parents.length + 1
+      const markup = resolveQuoteBlocks(probe, lines, quoteEntries ?? [], (start, end) =>
+        source === null
+          ? null
+          : authoredQuoteSource(source, lines.slice(start, end), sourceOffset + start, depth)
+      )
       lines = parent.lines
       html = parent.html
       quoteEntries = parent.entries
       index = parent.index
       listContinues = parent.listContinues
+      sourceOffset -= parent.start
       pushBlock(parent.start, index, `<blockquote>${markup}</blockquote>`)
       continue
     }
@@ -232,6 +270,7 @@ export function markdownToHtml(
         index += 1
       }
       parents.push({ lines, html, entries: quoteEntries, start: blockStart, index, listContinues })
+      sourceOffset += blockStart
       listContinues = false
       lines = quote
       html = []

@@ -328,7 +328,7 @@ export function NativeChatQuestionCard({
                 ) : (
                   <NativeChatQuestionText
                     content={q.question}
-                    className="break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_p+p]:mt-2"
+                    className="break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_.native-chat-p+p]:mt-2"
                   />
                 )
               }

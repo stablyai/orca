@@ -51,7 +51,7 @@ export function createBotSessionInstructionsResolver(
     bot:
       | (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
           Partial<Pick<Bot, 'skillProjects'>> &
-          BotChatAppLinks)
+          BotRulesOwner)
       | null,
     record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId'>,
     launchDirectory: string,
