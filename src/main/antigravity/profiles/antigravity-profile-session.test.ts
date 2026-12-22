@@ -51,6 +51,7 @@ const assertCurrent = () => undefined
 beforeEach(async () => {
   dataDirectory = await fs.mkdtemp(join(tmpdir(), 'profile-chat-'))
   userHome = join(dataDirectory, 'user')
+  await mk(userHome)
   vi.stubEnv('HOME', userHome)
   vi.stubEnv('USERPROFILE', userHome)
   vi.spyOn(paths, 'getProfileUserDataPath').mockReturnValue(dataDirectory)
@@ -107,6 +108,7 @@ it('keeps concurrent chat and bot credentials private across account changes and
 it('copies an old conversation for chat, fork and terminal without changing the original', async () => {
   const a = await profile('A')
   const { external, db, log, resume } = await history()
+  await w(external, mcp, '{}')
   const before = await fs.readdir(external, { recursive: true })
   const parent = await a.start('chat', 'old')
   expect(await read(parent, db)).toBe('external')
@@ -323,17 +325,41 @@ it('refuses linked destinations without touching external history', async () => 
   }
   expect(await readAll(external, db, log)).toEqual(['external', 'original'])
 })
-it.each([true, false])('isolates writable MCP credentials (seeded %s)', async (seeded) => {
-  const a = await profile('A')
-  await (seeded ? w(a.appDataDir, mcp, 'canonical') : null)
-  const [first, second] = [await a.start('first'), await a.start('second')]
-  await putAll(first, { [mcp]: 'changed', installation_id: 'changed' })
-  expect(await read(a.appDataDir, 'installation_id')).toBe(install('A'))
-  for (const dir of [a.appDataDir, second]) {
-    const actual = seeded ? await read(dir, mcp) : await fs.readdir(dir)
-    expect(actual).toEqual(seeded ? 'canonical' : expect.not.arrayContaining([mcp]))
+it.skipIf(process.platform === 'win32').each([true, false])(
+  'shares rotating tool sign-ins across private sessions (seeded %s)',
+  async (seeded) => {
+    const shared = join(userHome, '.gemini', 'antigravity-cli', mcp)
+    if (seeded) {
+      await put(shared, 'existing')
+    }
+    const a = await profile('A')
+    const first = await a.start('first')
+    const second = await a.start('second')
+    expect(await read(first, mcp)).toBe(seeded ? 'existing' : '{}\n')
+    for (const dir of [a.appDataDir, first, second]) {
+      expect(await fs.readlink(join(dir, mcp))).toBe(shared)
+    }
+    await put(`${shared}.next`, 'rotated')
+    await fs.rename(`${shared}.next`, shared)
+    expect(await read(second, mcp)).toBe('rotated')
+    await w(first, mcp, 'updated')
+    expect(await fs.readFile(shared, 'utf8')).toBe('updated')
   }
-})
+)
+it.skipIf(process.platform !== 'win32').each([true, false])(
+  'isolates writable MCP credentials (seeded %s)',
+  async (seeded) => {
+    const a = await profile('A')
+    await (seeded ? w(a.appDataDir, mcp, 'canonical') : null)
+    const [first, second] = [await a.start('first'), await a.start('second')]
+    await putAll(first, { [mcp]: 'changed', installation_id: 'changed' })
+    expect(await read(a.appDataDir, 'installation_id')).toBe(install('A'))
+    for (const dir of [a.appDataDir, second]) {
+      const actual = seeded ? await read(dir, mcp) : await fs.readdir(dir)
+      expect(actual).toEqual(seeded ? 'canonical' : expect.not.arrayContaining([mcp]))
+    }
+  }
+)
 function cleanupFor(records: ReturnType<typeof chat>[], hasLiveChild = () => false) {
   const byId = new Map(records.map((r) => [r.sessionId, r]))
   const c0 = { stateDirectory: dataDirectory, listRecords: () => records, hasLiveChild }
@@ -406,6 +432,7 @@ it('restores unified login on mid-refresh change and strips retired slots after 
   expect(await fs.readdir(slot)).not.toContain(unified)
   expect(await fs.readdir(other)).not.toContain(token)
   await Promise.all([a.start('chat'), b.start('chat')])
+  await Promise.all([slot, other].map((dir) => fs.rm(join(dir, mcp), { force: true })))
   await Promise.all([w(slot, mcp, 'slot-mcp'), w(b.appDataDir, mcp, 'canonical-mcp')])
   await linkFile(join(b.appDataDir, mcp), join(other, mcp))
   await fs.mkdir(join(slot, `${token}.x.tmp`))

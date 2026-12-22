@@ -133,6 +133,7 @@ beforeEach(async () => {
   await writeFile(join(cfg, 'config.json'), '{"gateway":{"url":"private"},"theme":"light"}')
   const settings = '{"auth":{"type":"custom"},"modelProvider":"other","model":"saved"}'
   await writeFile(join(external, cli, 'settings.json'), settings)
+  await writeFile(join(external, cli, 'mcp_oauth_tokens.json'), '{}')
   snapshot = await externalState()
 })
 afterEach(async () => {

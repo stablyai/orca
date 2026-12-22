@@ -1,3 +1,4 @@
+import { linkMcpLogin } from './agy-mcp-login'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { installationBytes } from '../antigravity-installation-id'
 import { open } from 'node:fs/promises'
@@ -92,6 +93,9 @@ export async function seedAntigravityProfile(
   upgrading = false
 ) {
   const external = join(userHome, '.gemini')
+  if (agyProfileRoutingEnabled()) {
+    await linkMcpLogin(userHome, join(profileDir, CLI), assertReserved)
+  }
   let remaining = 4 * 1024 * 1024
   const copyFile = async (path: string, root = external) => {
     signal.throwIfAborted()
