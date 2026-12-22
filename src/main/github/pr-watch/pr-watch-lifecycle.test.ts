@@ -229,3 +229,28 @@ it('retains a verified watch when an older settled CI read completes', async () 
   expect(watch.scheduled()).toBe('new')
   expect(watch.pendingCI()).toBe(true)
 })
+
+it('keeps pending CI when the prior watch expires before the settlement reply', async () => {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const watch = fixture({
+    async afterWrite(op) {
+      if (op.kind === 'settle') {
+        entered.resolve()
+        await release.promise
+      }
+    }
+  })
+  await watch.service.start()
+  watch.setNow(OLD_TIME + 14 * DAY)
+  const settling = watch.settle(verified(OLD_TIME + 14 * DAY))
+  await entered.promise
+  try {
+    expect(watch.isWatched()).toBe(false)
+  } finally {
+    release.resolve()
+    await settling
+  }
+  expect(watch.scheduled()).toBe('new')
+  expect(watch.pendingCI()).toBe(true)
+})

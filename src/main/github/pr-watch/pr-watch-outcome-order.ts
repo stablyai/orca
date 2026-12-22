@@ -14,3 +14,12 @@ export function orderPRWatchOutcome<T>(
   outcomes.set(prKey, settled)
   return result
 }
+
+export function createPRWatchUpdateQueue(): (update: () => Promise<void>) => Promise<void> {
+  let pending = Promise.resolve()
+  return (update) => {
+    const result = pending.then(update)
+    pending = result.catch(() => {})
+    return result
+  }
+}
