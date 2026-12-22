@@ -105,12 +105,21 @@ export function homeBotsNotice(
   const isAway = (entry: QuietReason) =>
     entry.reason === 'unreachable' && !onDemandHosts.has(entry.key)
   const away = distinct(quiet.filter(isAway))
+  const onDemand = (entry: QuietReason) =>
+    entry.reason === 'unreachable' && onDemandHosts.has(entry.key)
+  const groupOnDemand = onDemandHosts.size > 1 && quiet.filter(onDemand).length > 1
   const lines = quiet
-    .filter((entry) => away.length < 2 || !isAway(entry))
+    .filter((entry) => (away.length < 2 || !isAway(entry)) && (!groupOnDemand || !onDemand(entry)))
     .map((entry) => ({
       key: `${entry.reason}:${entry.key}`,
       text: endLine(entry, t, onDemandHosts.get(entry.key))
     }))
+  if (groupOnDemand) {
+    lines.push({
+      key: 'on-demand',
+      text: t('home.bots.checkComputers', 'Check your computer connections in Feed.')
+    })
+  }
   if (away.length > 1) {
     lines.push({
       key: 'unreachable',

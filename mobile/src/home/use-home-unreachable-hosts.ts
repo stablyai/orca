@@ -40,7 +40,7 @@ export function useHomeUnreachableHosts(
     () => new Set(unreachableKey ? unreachableKey.split('\n') : []),
     [unreachableKey]
   )
-  // A retry on another computer must not invalidate the tap handler on every bot row.
+  // Keep the Home notices stable across retries on other computers.
   const onDemandKey = useMemo(
     () =>
       homeOnDemandHostIds(hosts, {
