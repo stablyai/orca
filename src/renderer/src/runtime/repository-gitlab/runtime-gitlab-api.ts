@@ -122,6 +122,8 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
         ...args,
         ...(background ? {} : { wakeWslDistro: true })
       }),
+    mrFileContents: ({ repoOwnerExecutionHostId: _owner, ...args }) =>
+      route<GitLabApiResult<'mrFileContents'>>(GITLAB_WEB_RPC_METHODS.mrFileContents, args),
     closeMR: (args) =>
       route<GitLabApiResult<'closeMR'>>(GITLAB_WEB_RPC_METHODS.closeMR, {
         ...args,

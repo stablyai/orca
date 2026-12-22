@@ -9,6 +9,8 @@ import {
 import { recordGitLabProjectRecent } from '../../gitlab/projects/gitlab-project-recents'
 import { getWorkItemByProjectRef, listWorkItems } from '../../gitlab/work-items/work-item-queries'
 import { getWorkItemDetails } from '../../gitlab/work-items/work-item-details'
+import { getMRFileContents } from '../../gitlab/merge-requests/mr-file-contents'
+import type { GitLabMRFile } from '../../../shared/gitlab/gitlab-types'
 import type { ProjectRef } from '../../gitlab/projects/project-ref-parser'
 
 import {
@@ -86,6 +88,45 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
       return args.background
         ? guardWslUncPathAccess(repo.path, read, { wslDistro: localGitOptions.wslDistro })
         : read()
+    }
+  )
+
+  ipc.handle(
+    'gitlab:mrFileContents',
+    async (
+      _event,
+      args: GitLabRepoSelectorArgs & {
+        projectRef?: ProjectRef | null
+        path: string
+        oldPath?: string
+        status: GitLabMRFile['status']
+        baseSha: string
+        headSha: string
+        /** A Reload or expand click may start a stopped WSL distro; a section scrolled in may not (E9). */
+        wakeWslDistro?: boolean
+      }
+    ) => {
+      const repo = assertRegisteredRepo(args, store)
+      const localGitOptions = localGitOptionArgs(store, repo)[0] ?? {}
+      return guardWslUncPathAccess(
+        repo.path,
+        () =>
+          getMRFileContents(
+            repo.path,
+            {
+              projectRef: args.projectRef,
+              path: args.path,
+              oldPath: args.oldPath,
+              status: args.status,
+              baseSha: args.baseSha,
+              headSha: args.headSha
+            },
+            repo.issueSourcePreference,
+            repoConnectionId(repo),
+            localGitOptions
+          ),
+        { wslDistro: localGitOptions.wslDistro, wake: args.wakeWslDistro === true }
+      )
     }
   )
 

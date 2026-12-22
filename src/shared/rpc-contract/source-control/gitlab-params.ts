@@ -208,6 +208,18 @@ export const WorkItemDetails = lazyZodSchema(() =>
   })
 )
 
+export const MRFileContents = lazyZodSchema(() =>
+  RepoSelector.extend({
+    projectRef: GitLabProjectRef,
+    path: requiredString('Missing file path'),
+    oldPath: z.string().optional(),
+    status: z.enum(['added', 'modified', 'removed', 'renamed', 'copied', 'changed', 'unchanged']),
+    baseSha: requiredString('Missing base commit'),
+    headSha: requiredString('Missing head commit'),
+    wakeWslDistro: OptionalBoolean
+  })
+)
+
 export const WorkItemByPath = lazyZodSchema(() =>
   RepoSelector.extend({
     host: requiredString('Missing GitLab host'),

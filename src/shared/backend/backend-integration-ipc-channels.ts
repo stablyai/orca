@@ -83,6 +83,7 @@ export const BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS = [
   'gitlab:listAssignableUsers',
   'gitlab:listWorkItems',
   'gitlab:workItemDetails',
+  'gitlab:mrFileContents',
   'gitlab:workItemByPath',
   'gitlab:closeMR',
   'gitlab:reopenMR',

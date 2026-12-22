@@ -19,6 +19,7 @@ const GITLAB_IPC_CHANNELS = [
   'gitlab:listAssignableUsers',
   'gitlab:listWorkItems',
   'gitlab:workItemDetails',
+  'gitlab:mrFileContents',
   'gitlab:workItemByPath',
   'gitlab:closeMR',
   'gitlab:reopenMR',

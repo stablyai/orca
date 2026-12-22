@@ -99,6 +99,18 @@ export const glApi = {
     }
   ) => ipcRenderer.invoke('gitlab:workItemDetails', args),
 
+  mrFileContents: (
+    args: GitLabRepoSelectorArgs & {
+      projectRef?: unknown
+      path: string
+      oldPath?: string
+      status: string
+      baseSha: string
+      headSha: string
+      wakeWslDistro?: boolean
+    }
+  ) => ipcRenderer.invoke('gitlab:mrFileContents', args),
+
   closeMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
