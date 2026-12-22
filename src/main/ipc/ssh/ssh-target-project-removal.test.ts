@@ -126,3 +126,50 @@ it.each(['failed child', 'refused project', 're-added project'])(
     expect(existsSync(history(other))).toBe(true)
   }
 )
+
+it('reports each remaining workspace of a refused project and keeps at least the root when none are listed', async () => {
+  const { dir, store, target, hostId, repo, connections } = setup()
+  const removable = makeRepo({
+    id: 'r2',
+    path: join(dir, 'r2'),
+    connectionId: target.id,
+    executionHostId: hostId
+  })
+  const folderPath = join(dir, 'folder')
+  const emptyFolder = makeRepo({
+    id: 'r3',
+    path: folderPath,
+    kind: 'folder',
+    connectionId: target.id,
+    executionHostId: hostId
+  })
+  store.addRepo(removable)
+  store.addRepo(emptyFolder)
+  setSshTargetRegistryStore(connections)
+  const handlers = new Map<string, SshOperation>()
+  registerSshTargetCrudHandlers((channel, op) => handlers.set(channel, op))
+
+  const main = 'r1::/repo'
+  const child1 = composeWorktreeId(repo.id, join(dir, 'wt-1'))
+  const child2 = composeWorktreeId(repo.id, join(dir, 'wt-2'))
+  const removableMain = `r2::${removable.path}`
+  const removableChild = composeWorktreeId(removable.id, join(dir, 'r2-wt-1'))
+
+  const result = await withProjectWorktreeCreate(repo, () =>
+    withProjectWorktreeCreate(emptyFolder, async () =>
+      handlers.get('ssh:removeTargetWithProjects')!({
+        id: target.id,
+        projectIds: [repo.id, removable.id, emptyFolder.id],
+        worktreeIds: [main, child1, child2, removableMain, removableChild]
+      })
+    )
+  )
+
+  expect(result).toEqual({
+    failedIds: [main, `r3::${folderPath}`, child1, child2]
+  })
+  expect(store.getRepoForHost(removable.id, hostId)).toBeUndefined()
+  expect(store.getRepoForHost(repo.id, hostId)).toBeDefined()
+  expect(store.getRepoForHost(emptyFolder.id, hostId)).toBeDefined()
+  expect(store.getSshTarget(target.id)).toBeDefined()
+})
