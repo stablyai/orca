@@ -178,6 +178,28 @@ export function projectStructuredSessionTab(
       if (input.eligible?.() === false) {
         throw new Error('Chat tab publication was superseded')
       }
+      const current = existing.tabs.find((tab) => tab.id === id)
+      // A harness switch re-projects this tab with a new agent; refresh the tab's agent
+      // and label so its mark stops showing the previous harness (#76680).
+      if (current?.type !== 'agent-session' || current.agent === input.agent) {
+        return
+      }
+      const snapshot: RuntimeMobileSessionTabsSnapshot = {
+        ...existing,
+        snapshotVersion: existing.snapshotVersion + 1,
+        tabs: existing.tabs.map((tab) =>
+          tab.id === id && tab.type === 'agent-session'
+            ? { ...tab, agent: input.agent, title: defaultAgentChatLabel(input.agent) }
+            : tab
+        )
+      }
+      const stored = runtime.storeMobileSessionSnapshot(
+        snapshotWorktreeId,
+        normalizeMobileSessionTabSelection(snapshot)
+      )
+      if (input.notify !== false) {
+        emit(stored)
+      }
       return
     }
     const priorGroups = existing.tabGroups ?? []
@@ -199,7 +221,14 @@ export function projectStructuredSessionTab(
             )
           }
         : {}),
-      tabs: existing.tabs.map((tab) => ({ ...tab, isActive: tab.id === id }))
+      tabs: existing.tabs.map((tab) => {
+        const active = tab.id === id
+        // A harness switch re-projects the same chat tab with a new agent; refresh the
+        // tab's agent and label so its mark stops showing the previous harness (#76680).
+        return tab.type === 'agent-session' && active && tab.agent !== input.agent
+          ? { ...tab, isActive: active, agent: input.agent, title: defaultAgentChatLabel(input.agent) }
+          : { ...tab, isActive: active }
+      })
     }
     if (input.eligible?.() === false) {
       throw new Error('Chat tab publication was superseded')

@@ -4,6 +4,7 @@ import { projectAgentSessionTabsSnapshot } from '../../../../shared/remote-runti
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 
 const WORKTREE = 'repo-1::/wt/app'
 const LEAF = '11111111-1111-4111-8111-111111111111'
@@ -206,5 +207,29 @@ describe('the chat tab a workspace has active', () => {
     await publishWindowOrder(runtime, [A, B, 'term-1'], 4)
     expect(activeChats()).toEqual([])
     expect(runtime.isActiveStructuredAgentSessionTab('repo-1::/wt/other', 'chat-a')).toBe(false)
+  })
+})
+
+describe('harness switch refreshes the chat tab mark', () => {
+  it('updates the tab agent and label when re-projected with a new harness', async () => {
+    const runtime = createRuntime()
+    await publishWindowOrder(runtime, ['term-1'], 1)
+    openChat(runtime, 'chat-a') // agent: 'claude'
+    const A = 'agent-session:chat-a'
+
+    const before = runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs.find((tab) => tab.id === A)
+    expect(before?.type === 'agent-session' && before.agent).toBe('claude')
+
+    // A harness switch re-projects the same chat tab with the new agent.
+    runtime.projectStructuredAgentSessionTab({
+      workspaceId: WORKTREE,
+      sessionId: 'chat-a',
+      agent: 'codex',
+      activate: false
+    })
+
+    const after = runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs.find((tab) => tab.id === A)
+    expect(after?.type === 'agent-session' && after.agent).toBe('codex')
+    expect(after?.type === 'agent-session' && after.title).toBe(defaultAgentChatLabel('codex'))
   })
 })
