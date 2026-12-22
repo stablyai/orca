@@ -1,13 +1,10 @@
 import { useAppStore } from '../../../store/index'
+import { subscribeWslDistroRunning } from './wsl-distro-running-signal'
 
-/** Main saw a WSL distro running that a background check was refused for: re-ask what it refused. */
+/** Main saw a WSL distro running (or backend restarted): re-ask what a stopped distro refused. */
 export function registerPreflightWslRetryIpcBridge(unsubs: (() => void)[]): void {
-  const onWslDistroRunning = window.api.preflight?.onWslDistroRunning
-  if (typeof onWslDistroRunning !== 'function') {
-    return
-  }
   unsubs.push(
-    onWslDistroRunning(() => {
+    subscribeWslDistroRunning(() => {
       const state = useAppStore.getState()
       if (state.preflightStatusError !== null) {
         void state.refreshPreflightStatus()
