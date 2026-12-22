@@ -3,6 +3,7 @@ import {
   asLarkRecord,
   asLarkString,
   isLarkTransientError,
+  isLarkAuthError,
   LarkApiError,
   LarkQuotaPausedError,
   type LarkHttpTransport
@@ -143,7 +144,7 @@ export class LarkNativeProgressApi {
       await this.complete(cotId, messageId, reason)
       this.closed(cotId)
     } catch (error) {
-      if (isLarkTransientError(error) || this.stopped) {
+      if (isLarkTransientError(error) || isLarkAuthError(error) || this.stopped) {
         this.recovery?.defer(this.transport.appId, cotId, reason, error)
       } else {
         this.closed(cotId)

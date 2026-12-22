@@ -32,12 +32,14 @@ afterEach(() => {
 })
 
 it.each([
-  { status: 503, scan: false },
-  { status: 401, scan: false },
-  { status: 401, scan: true }
+  { status: 503, scan: false, early: false },
+  { status: 401, scan: false, early: false },
+  { status: 401, scan: true, early: false },
+  { status: 401, scan: false, early: true },
+  { status: 401, scan: true, early: true }
 ])(
   'hands a retired client failure to its replacement: $status, scan=$scan',
-  async ({ status, scan }) => {
+  async ({ status, scan, early }) => {
     vi.useFakeTimers()
     const failed = Promise.withResolvers<Response>()
     const closing = Promise.withResolvers<void>()
@@ -62,6 +64,12 @@ it.each([
       finish = previous.nativeProgress.finish(bubble.cotId, bubble.messageId, 'done')
     }
     await closing.promise
+    if (early) {
+      failed.resolve(Response.json({ code: status }, { status }))
+      await finish
+      await vi.advanceTimersByTimeAsync(0)
+      expect(recovery.snapshot().map((entry) => entry.cotId)).toEqual(['ct_owned'])
+    }
     const completed: string[] = []
     const replacement = client((url) => {
       completed.push(`${url.pathname}${url.search}`)
@@ -126,8 +134,6 @@ it('rescans a receipt released behind an active scan when its retry wake arrives
 })
 
 it.each([
-  { status: 401, scan: false },
-  { status: 401, scan: true },
   { status: 404, scan: false },
   { status: 404, scan: true }
 ])(
@@ -150,3 +156,23 @@ it.each([
     expect(recovery.snapshot()).toEqual([])
   }
 )
+
+it('retains an in-flight receipt when more than fifty other bubbles open', async () => {
+  const recovery = new LarkProgressRecovery(() => {})
+  recovery.restore([
+    { appId, cotId: 'ct_busy', messageId: 'om_busy', reason: 'done', createdAt: 1 }
+  ])
+  const blocked = Promise.withResolvers<void>()
+  const retry = recovery.retry(appId, async () => blocked.promise)
+  for (let index = 0; index < 51; index++) {
+    recovery.opened(appId, `ct_live_${index}`, `om_live_${index}`)
+  }
+  expect(recovery.snapshot().some((entry) => entry.cotId === 'ct_busy')).toBe(true)
+  blocked.reject(new Error('offline'))
+  await retry
+  const closed: string[] = []
+  await recovery.retry(appId, async (id) => {
+    closed.push(id)
+  })
+  expect(closed).toEqual(['ct_busy'])
+})

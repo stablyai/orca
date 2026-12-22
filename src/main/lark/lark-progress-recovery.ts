@@ -1,5 +1,5 @@
 import { capForApp, deleteForApp, pairKey, type PendingLarkProgress } from './lark-state-codec'
-import { isLarkTransientError } from './lark-http-transport'
+import { isLarkTransientError, isLarkAuthError } from './lark-http-transport'
 
 type Complete = (cotId: string, messageId: string, reason: 'done' | 'error') => Promise<void>
 
@@ -31,7 +31,17 @@ export class LarkProgressRecovery {
 
   private remember(entry: PendingLarkProgress): void {
     this.pending.set(pairKey(entry.appId, entry.cotId), entry)
-    capForApp(this.pending, entry.appId, 50, (e) => e.createdAt)
+    this.trim(entry.appId)
+  }
+
+  private trim(appId: string): void {
+    const idle = new Map([...this.pending].filter(([, entry]) => !this.busy.has(entry)))
+    capForApp(idle, appId, 50, (entry) => entry.createdAt)
+    for (const [key, entry] of this.pending) {
+      if (entry.appId === appId && !this.busy.has(entry) && !idle.has(key)) {
+        this.pending.delete(key)
+      }
+    }
   }
 
   opened(appId: string, cotId: string, messageId: string): void {
@@ -42,8 +52,8 @@ export class LarkProgressRecovery {
       createdAt: Date.now(),
       reason: 'error'
     }
-    this.remember(entry)
     this.busy.add(entry)
+    this.remember(entry)
     this.changed()
   }
 
@@ -60,6 +70,7 @@ export class LarkProgressRecovery {
     }
     this.busy.delete(entry)
     entry.reason = reason
+    this.trim(appId)
     this.changed()
     this.retryOwners.get(appId)?.(error)
   }
@@ -83,7 +94,7 @@ export class LarkProgressRecovery {
       try {
         await complete(entry.cotId, entry.messageId, entry.reason)
       } catch (error) {
-        if (isLarkTransientError(error) || retired()) {
+        if (isLarkTransientError(error) || isLarkAuthError(error) || retired()) {
           this.defer(appId, entry.cotId, entry.reason, error)
           return { error }
         }
