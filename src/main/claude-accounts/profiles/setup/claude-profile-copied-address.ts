@@ -1,14 +1,17 @@
-import { readFile, rename } from 'node:fs/promises'
+import type { ClaudeProfileRouter } from '../routing/claude-profile-router'
+import { readFile, realpath, rename } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
 import {
-  claudeSettingsExternalAuthSnapshot,
+  claudeLaunchExternalAuth,
   isCustomAnthropicBaseUrl
 } from '../../../claude/structured/startup/claude-external-auth'
 import { isPrivateHeader, isRecord } from './claude-profile-private-settings'
 import { CLAUDE_AUTH_ENV_VARS } from '../../runtime-auth/environment'
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
+import { readUserClaudeConfigDir, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 
 function present(value: unknown) {
   return typeof value === 'string' ? !!value.trim() : value !== undefined
@@ -23,10 +26,10 @@ const keys = new Set<string>([
 ])
 const nameOf = (name: string) => (process.platform === 'win32' ? name.toUpperCase() : name)
 
-function hasClaudeCredential(env: Record<string, unknown>, inherited = false): boolean {
+function hasClaudeCredential(env: Record<string, unknown>): boolean {
   return Object.entries(env).some(([name, value]) => {
     const key = nameOf(name)
-    if (!present(value) || (inherited && key === 'CLAUDE_CODE_OAUTH_TOKEN')) {
+    if (!present(value)) {
       return false
     }
     if (key === 'ANTHROPIC_CUSTOM_HEADERS') {
@@ -37,15 +40,11 @@ function hasClaudeCredential(env: Record<string, unknown>, inherited = false): b
           .some((line) => line.trim() && isPrivateHeader(line.split(':')[0].trim()))
       )
     }
-    if (keys.has(key)) {
-      return true
-    }
-    if (!key.startsWith('CLAUDE_CODE_USE_')) {
-      return false
-    }
-    return Object.values(
-      claudeSettingsExternalAuthSnapshot({ effective: { env: { [key]: String(value) } } }) ?? {}
-    ).some(Boolean)
+    return (
+      keys.has(key) ||
+      (key.startsWith('CLAUDE_CODE_USE_') &&
+        Object.values(claudeLaunchExternalAuth({ [key]: String(value) })).some(Boolean))
+    )
   })
 }
 
@@ -55,7 +54,11 @@ async function read(file: string) {
     throw new Error('Expected a regular file')
   }
   const raw = info ? await readFile(file, 'utf8') : null
-  const value: unknown = raw === null ? {} : parseJsonWithoutByteOrderMark(raw)
+  return { raw, mode: Number(info?.mode ?? 0o600) & 0o777 }
+}
+
+function parse(raw: string | null) {
+  const value = raw === null ? {} : parseJsonWithoutByteOrderMark(raw)
   if (!isRecord(value)) {
     throw new SyntaxError('Invalid account settings')
   }
@@ -63,90 +66,120 @@ async function read(file: string) {
   if (!isRecord(env)) {
     throw new SyntaxError('Invalid account settings')
   }
-  const key =
-    Object.keys(env).find((name) => nameOf(name) === 'ANTHROPIC_BASE_URL') ?? 'ANTHROPIC_BASE_URL'
+  const names = Object.keys(env).filter((name) => nameOf(name) === 'ANTHROPIC_BASE_URL')
+  const address = names.map((name) => env[name]).find(isCustomAnthropicBaseUrl) ?? env[names[0]]
   const paired = present(value.apiKeyHelper) || hasClaudeCredential(env)
-  const mode = Number(info?.mode ?? 0o600) & 0o777
-  return { raw, value, env, key, address: env[key], mode, paired }
+  return { raw, value, env, names, address, paired }
 }
 
-export async function checkCopiedAddress(home: string, env: NodeJS.ProcessEnv) {
+export async function checkSavedAccounts(router: ClaudeProfileRouter) {
+  for (const account of router.savedAccounts()) {
+    if (account.managedAuthRuntime !== 'wsl') {
+      await router.checkAddress(account.id)
+    }
+  }
+}
+
+export async function checkCopiedAddress(
+  { home, accountId }: ClaudeProfileDescriptor,
+  dataRoot: string,
+  userHome: string,
+  shell: NodeJS.ProcessEnv,
+  defaults: NodeJS.ProcessEnv = {}
+) {
   const file = join(home, 'settings.json')
+  const stateFile = join(home, '.claude.json')
   const marker = join(dirname(home), 'address-checked.json')
   const pending = join(dirname(home), 'address-pending.json')
-  async function candidate() {
-    const current = await read(file)
-    if (current.paired) {
-      return { current }
-    }
-    if (current.address !== undefined && !isCustomAnthropicBaseUrl(current.address)) {
-      return { current }
-    }
-    const state = await read(join(home, '.claude.json')).catch((error) => {
-      if (!(error instanceof SyntaxError)) {
-        throw error
-      }
-    })
-    const address = state?.paired ? undefined : (current.address ?? state?.address)
-    return { current, state, address: isCustomAnthropicBaseUrl(address) ? address : undefined }
-  }
-  if ((await lstatIfPresent(marker)) || hasClaudeCredential(env, true)) {
+  const unmarked = async () => !(await lstatIfPresent(marker))
+  if (!(await unmarked())) {
     return 'done'
   }
-  for (const dir of [dirname(dirname(home)), dirname(home), home]) {
-    if (!(await lstatIfPresent(dir))?.isDirectory()) {
+  const env = overlayEnvironmentVariables(
+    shell,
+    { CLAUDE_CODE_OAUTH_TOKEN: undefined, ...defaults },
+    process.platform
+  )
+  if (hasClaudeCredential(env)) {
+    return 'done'
+  }
+  const actual = await realpath(home)
+  if (actual !== join(await realpath(dataRoot), 'claude-profiles', accountId, 'home')) {
+    return 'done'
+  }
+  for (const dir of [
+    join(userHome, '.claude'),
+    join(userHome, '.config', 'claude'),
+    readUserClaudeConfigDir(shell),
+    readUserClaudeConfigDir(defaults)
+  ]) {
+    if (dir && (await lstatIfPresent(dir)) && (await realpath(dir)) === actual) {
       return 'done'
     }
   }
-  const mark = async () => {
-    try {
-      await rename(pending, marker)
-    } catch (error) {
-      if (!(await lstatIfPresent(marker))) {
-        throw error
-      }
-    }
+  const owner = parse((await read(join(dirname(home), 'profile.json'))).raw).value
+  if (owner.version !== 1 || owner.accountId !== accountId || owner.runtime !== 'host') {
     return 'done'
   }
-  let published = false
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const { current, address, state } = await candidate()
-    if (!address) {
-      if (current.address === '' && (await lstatIfPresent(pending))) {
-        return mark().catch(() => 'retry')
+  let settings: ReturnType<typeof parse> | undefined
+  let stateRaw: string | null | undefined
+  let state: ReturnType<typeof parse> | undefined
+  let remaining = 4
+  for (;;) {
+    const { raw, mode } = await read(file)
+    if (!settings || settings.raw !== raw) {
+      settings = parse(raw)
+    }
+    const { value, env, names, address, paired } = settings
+    let candidate
+    if (!paired && (address === undefined || isCustomAnthropicBaseUrl(address))) {
+      const text = (await read(stateFile)).raw
+      if (text !== stateRaw) {
+        stateRaw = text
+        try {
+          state = parse(text)
+        } catch {
+          state = undefined
+        }
       }
-      return writePluginFileAtomically(marker, '{}', {
-        mode: 0o600,
-        isCurrent: async () => !(await lstatIfPresent(marker))
-      }).then(
+      candidate = state?.paired ? undefined : (address ?? state?.address)
+    }
+    if (!(await unmarked())) {
+      return 'done'
+    }
+    if (!isCustomAnthropicBaseUrl(candidate)) {
+      const mark =
+        address === '' && (await lstatIfPresent(pending))
+          ? rename(pending, marker)
+          : writePluginFileAtomically(marker, '{}', { mode: 0o600, isCurrent: unmarked })
+      return mark.then(
         () => 'done',
         () => 'retry'
       )
     }
-    const source = current.address === undefined ? '.claude.json' : 'settings.json'
-    current.value.env = { ...current.env, [current.key]: '' }
+    if (remaining-- === 0) {
+      return 'failed'
+    }
+    const source = names.length ? 'settings.json' : '.claude.json'
+    const updated = { ...env }
+    for (const name of names.length ? names : ['ANTHROPIC_BASE_URL']) {
+      updated[name] = ''
+    }
+    const contents = JSON.stringify({ ...value, env: updated }, null, 2)
     try {
-      await writePluginFileAtomically(pending, JSON.stringify({ address, source }), { mode: 0o600 })
-      await writePluginFileAtomically(file, `${JSON.stringify(current.value, null, 2)}\n`, {
-        mode: current.mode,
-        isCurrent: async () => {
-          const next = await candidate().catch(() => null)
-          published = !!next && next.current.raw === current.raw && next.state?.raw === state?.raw
-          return published
-        }
+      await writePluginFileAtomically(pending, JSON.stringify({ address: candidate, source }), {
+        mode: 0o600,
+        isCurrent: unmarked
       })
-    } catch (error) {
-      const code = isRecord(error) ? error.code : undefined
-      return ['EROFS', 'EACCES', 'EPERM', 'ENOSPC', 'EDQUOT'].includes(String(code))
-        ? 'failed'
-        : 'retry'
-    }
-    if ((await read(file)).address === '') {
-      return mark().catch(() => 'retry')
-    }
-    if (await lstatIfPresent(marker)) {
-      return 'done'
+      await writePluginFileAtomically(file, `${contents}\n`, {
+        mode,
+        isCurrent: async () =>
+          (await unmarked()) &&
+          (await read(stateFile)).raw === stateRaw &&
+          (await read(file)).raw === raw
+      })
+    } catch {
+      remaining = 0
     }
   }
-  return published && (await candidate()).address ? 'failed' : 'retry'
 }

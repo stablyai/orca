@@ -1,4 +1,4 @@
-import { checkCopiedAddress } from '../setup/claude-profile-copied-address'
+import { checkSavedAccounts, checkCopiedAddress } from '../setup/claude-profile-copied-address'
 import {
   claudeAccountUsagePreparation,
   claudeHostLaunchEnv,
@@ -55,6 +55,7 @@ export type ClaudeProfileRouterSettings = Pick<
   | 'activeClaudeManagedAccountId'
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'agentStatusHooksEnabled'
+  | 'agentDefaultEnv'
   | 'agentHookAdmission'
   | 'disabledTuiAgents'
 >
@@ -96,13 +97,9 @@ export class ClaudeProfileRouter {
           }
         })
     this.setup = new profileLifecycle.ClaudeProfileSetup(args, this, this.envReady, this.homesCache)
-    void this.envReady.then(async () => {
-      for (const account of this.savedAccounts()) {
-        if (account.managedAuthRuntime !== 'wsl') {
-          await this.checkAddress(account.id)
-        }
-      }
-    })
+    void this.envReady
+      .then(() => checkSavedAccounts(this))
+      .catch(() => console.warn('[claude-profile] Could not check saved accounts'))
   }
 
   checkAddress(id: string): Promise<string> {
@@ -112,13 +109,14 @@ export class ClaudeProfileRouter {
     }
     const job = this.envReady
       .then(() => {
-        const home = this.accountHome(id)
-        return home === this.userConfigDir() ? 'done' : checkCopiedAddress(home, this.env)
+        const { dataRoot, getSettings } = this.args
+        const defaults = getSettings().agentDefaultEnv?.claude
+        return checkCopiedAddress(this.describe(id), dataRoot, this.userHome, this.env, defaults)
       })
       .catch(() => 'done')
     this.checks.set(id, job)
     void job.then((status) => {
-      if (status !== 'done') {
+      if (status !== 'done' && this.checks.get(id) === job) {
         this.checks.delete(id)
       }
     })
@@ -219,23 +217,26 @@ export class ClaudeProfileRouter {
     }
     // Login changes since publication can change the route.
     this.writePointer()
-    const profile = this.routedProfile()
-    if (profile) {
-      await this.prepareManagedLaunch(profile, this.args.refreshWaitMs)
+    let profile = this.routedProfile()
+    while (profile) {
+      const id = profile.accountId
+      const error = await this.prepareManagedLaunch(profile).catch((error: unknown) => error)
+      profile = this.routedProfile()
+      if (profile?.accountId === id) {
+        if (error) {
+          throw error
+        }
+        break
+      }
     }
     return this.preparation()
   }
 
-  private prepareManagedLaunch(
-    profile: ClaudeProfileDescriptor,
-    refreshWaitMs: number | null | undefined
-  ) {
-    return profileLifecycle.prepareClaudeProfileForLaunch(
-      profile,
-      (value) => this.setup.setUp(value),
-      this.checkAddress(profile.accountId),
-      refreshWaitMs
-    )
+  private prepareManagedLaunch(profile: ClaudeProfileDescriptor, explicit = false) {
+    const setup = this.setup.setUp(profile)
+    const check = this.checkAddress(profile.accountId)
+    const wait = explicit ? null : this.args.refreshWaitMs
+    return profileLifecycle.prepareClaudeProfileForLaunch(profile, setup, check, wait)
   }
 
   accountHome(accountId: string): string {
@@ -245,7 +246,7 @@ export class ClaudeProfileRouter {
   async prepareAccount(accountId: string, purpose: 'launch' | 'setup' = 'setup'): Promise<string> {
     const profile = this.describe(accountId)
     if (purpose === 'launch') {
-      await this.prepareManagedLaunch(profile, null)
+      await this.prepareManagedLaunch(profile, true)
       return profile.home
     }
     const report = await this.setup.setUp(profile).catch(() => null)

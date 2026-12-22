@@ -7,6 +7,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,7 +35,7 @@ function fixture() {
     writeFileSync(file, JSON.stringify({ env: { ANTHROPIC_BASE_URL: address, ...env } }))
   write()
   const read = () => JSON.parse(readFileSync(file, 'utf8')).env.ANTHROPIC_BASE_URL
-  return { dataRoot, userHome, profile, file, marker, write, read }
+  return { selected: 'saved', defaults: {}, dataRoot, userHome, profile, file, marker, write, read }
 }
 
 let f: ReturnType<typeof fixture>
@@ -69,7 +70,8 @@ function launchRouter(
           lastAuthenticatedAt: 1
         }
       ],
-      activeClaudeManagedAccountId: 'saved',
+      activeClaudeManagedAccountId: f.selected,
+      agentDefaultEnv: { claude: f.defaults },
       disabledTuiAgents: [],
       agentStatusHooksEnabled: false
     }),
@@ -212,10 +214,92 @@ it.skipIf(process.platform === 'darwin')(
   async () => {
     const pause = pauseSave()
     const router = launchRouter()
+    const launch = router.prepareLaunch()
     await pause.entered
     const removed = router.removeAccount('saved')
     pause.resume()
-    await removed
+    await Promise.all([removed, launch])
     expect(existsSync(dirname(f.profile.home))).toBe(false)
   }
 )
+
+it.each(['link', 'foreign', 'missing'])(
+  'skips a home without exclusive ownership (%s)',
+  async (kind) => {
+    const owner = join(dirname(f.marker), 'profile.json')
+    if (kind === 'link') {
+      const dir = join(f.userHome, '.claude')
+      rmSync(dir, { recursive: true })
+      symlinkSync(f.profile.home, dir, 'junction')
+    } else if (kind === 'foreign') {
+      writeFileSync(owner, JSON.stringify({ version: 1, accountId: 'other', runtime: 'host' }))
+    } else {
+      rmSync(owner)
+    }
+    await launchRouter().checkAddress('saved')
+    expect(f.read()).toBe(address)
+    expect(existsSync(f.marker)).toBe(false)
+  }
+)
+
+it('prepares the account selected during an update', async () => {
+  const other = describeClaudeProfile(f.dataRoot, 'other', f.profile.target)
+  prepareClaudeProfileDirectory(f.dataRoot, other, f.userHome)()
+  const file = join(other.home, 'settings.json')
+  writeFileSync(file, readFileSync(f.file))
+  const pause = pauseSave()
+  const launch = launchRouter().prepareLaunch()
+  await pause.entered
+  f.selected = 'other'
+  pause.resume()
+  expect((await launch).configDir).toBe(other.home)
+  expect(JSON.parse(readFileSync(file, 'utf8')).env.ANTHROPIC_BASE_URL).toBe('')
+})
+
+it.each(['EIO', 'EBUSY'])('stops if a write leaves the unpaired address (%s)', async (code) => {
+  vi.spyOn(publication, 'writePluginFileAtomically').mockRejectedValue(
+    Object.assign(new Error('unavailable'), { code })
+  )
+  await expect(launchRouter().prepareLaunch()).rejects.toMatchObject({
+    reason: 'claudeAccountSetupFailed'
+  })
+  expect(f.read()).toBe(address)
+})
+
+it('honors an address restored by another process during the save', async () => {
+  const pause = pauseSave()
+  const launch = launchRouter().prepareLaunch()
+  await pause.entered
+  writeFileSync(f.marker, '{}')
+  pause.resume()
+  await launch
+  expect(f.read()).toBe(address)
+  expect(readFileSync(f.marker, 'utf8')).toBe('{}')
+})
+
+it('respects Claude launch environment overrides', async () => {
+  f.defaults = { CLAUDE_CODE_USE_BEDROCK: '1' }
+  await launchRouter().checkAddress('saved')
+  expect(f.read()).toBe(address)
+  expect(existsSync(f.marker)).toBe(false)
+  f.defaults = { ANTHROPIC_API_KEY: '' }
+  await launchRouter({ ANTHROPIC_API_KEY: 'set' }).checkAddress('saved')
+  expect(f.read()).toBe('')
+})
+
+it('handles a failed startup enumeration', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.spyOn(launchRouter(), 'savedAccounts').mockImplementation(() => {
+    throw new Error('unavailable')
+  })
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(warn).toHaveBeenCalledTimes(1)
+})
+
+it('parses unchanged account state once while checking a replacement', async () => {
+  const raw = JSON.stringify({ numStartups: 357 })
+  writeFileSync(join(f.profile.home, '.claude.json'), raw)
+  const parse = vi.spyOn(JSON, 'parse')
+  await launchRouter().checkAddress('saved')
+  expect(parse.mock.calls.filter(([text]) => text === raw)).toHaveLength(1)
+})
