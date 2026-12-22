@@ -24,7 +24,7 @@ export type MobileRelayHost = {
   unavailableOnDesktop?: true
   /** The server's store identity as the desktop verified it; cross-store records name it. */
   installationId?: string
-  /** The server process the desktop last verified, new on every start. Only Home reads it (picking relayed
+  /** The server process the desktop last verified, new on every start. Only phone lists read it (picking relayed
    *  hosts and hiding copies the phone pairs directly), to keep copies of one store apart; it never goes into
    *  params or fences. */
   runtimeId?: string

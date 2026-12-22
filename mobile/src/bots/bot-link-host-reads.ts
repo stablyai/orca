@@ -4,6 +4,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
+import type { DirectPairing } from '../host-descriptors/direct-pairing-installations'
 import { readHostStatusReply, hostConnectionEpoch } from '../query/host-status-query'
 import { readProbedHostStatus } from '../transport/connection/host-status-probe-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -14,6 +15,7 @@ import {
 import { relayHostsListRead } from '../worktree/execution-hosts/server-workspace-operations'
 import { hostBotsKey, readHostBots, type HostBotsRead } from './host-bots-read'
 import { readWhileBotLinkConnected } from './bot-link-connection-read'
+import { bestServerCopies } from '../worktree/execution-hosts/server-copy'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 
 type BotLinkAnswer = BotLinkHostAnswer['answer'] & { sessionItemLinks?: true }
@@ -29,6 +31,8 @@ export type BotLinkComputerAnswer<A extends BotLinkAnswer = BotLinkAnswer> = {
   /** A relayed server's name; the paired computer's own name is its profile's. */
   serverLabel?: string
   installationId?: string
+  /** The process that just listed its bots, to keep copies of one store apart (`bestServerCopies`). */
+  runtimeId?: string
   answer: A
 }
 
@@ -83,6 +87,9 @@ export async function readBotComputerAnswers(
     .then((reply) => readProbedHostStatus(reply)?.status ?? null)
     .catch(() => null)
   options?.beforeSend?.()
+  const ownAnswer: BotComputerRead = status?.capabilities
+    ? await readHostBots(client, hostBotsKey(pairedHostId), options)
+    : { kind: 'unreadable' }
   const own: BotComputerAnswer = {
     key: hostBotsKey(pairedHostId),
     pairedHostId,
@@ -90,9 +97,11 @@ export async function readBotComputerAnswers(
     ...(status?.hostDescriptor?.installationId
       ? { installationId: status.hostDescriptor.installationId }
       : {}),
-    answer: status?.capabilities
-      ? await readHostBots(client, hostBotsKey(pairedHostId), options)
-      : { kind: 'unreadable' }
+    // The status may be this connection's cached one: only a list just read proves its process is up.
+    ...(ownAnswer.kind === 'bots' && typeof status?.runtimeId === 'string' && status.runtimeId
+      ? { runtimeId: status.runtimeId }
+      : {}),
+    answer: ownAnswer
   }
   if (status !== null && !relaysToServers(client, status.capabilities ?? [])) {
     return [own]
@@ -134,6 +143,8 @@ export async function readBotComputerAnswers(
         executionHost: server.hostId,
         serverLabel: server.label,
         ...(server.installationId ? { installationId: server.installationId } : {}),
+        // A down server still names the process it last had: only one whose bots just listed counts.
+        ...(answer.kind === 'bots' && server.runtimeId ? { runtimeId: server.runtimeId } : {}),
         answer
       }
     })
@@ -142,17 +153,31 @@ export async function readBotComputerAnswers(
   return [own, ...answers]
 }
 
+/** A relay's last read can name a process that its server's direct pairing has since seen replaced: that
+ *  answer's process is unknown. */
+export function withoutReplacedProcesses<T extends BotLinkComputerAnswer>(
+  answers: readonly T[],
+  pairings: ReadonlyMap<string, DirectPairing>
+): T[] {
+  const replaced = new Set(
+    [...pairings.values()].flatMap(({ staleRuntimeIds }) => [...(staleRuntimeIds ?? [])])
+  )
+  return answers.map((entry) =>
+    entry.executionHost !== LOCAL_EXECUTION_HOST_ID && replaced.has(entry.runtimeId ?? '')
+      ? { ...entry, runtimeId: undefined }
+      : entry
+  )
+}
+
 /** A server paired directly and also relayed is one computer: its direct answer stands. A server
  *  two computers relay is one too: the first relay that lists its bots and can make one there stands,
- *  else the first that lists them, else the first. */
-export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(answers: readonly T[]): T[] {
-  const direct = new Set(
-    answers.flatMap((entry) =>
-      entry.executionHost === LOCAL_EXECUTION_HOST_ID && entry.installationId
-        ? [entry.installationId]
-        : []
-    )
-  )
+ *  else the first that lists them, else the first. Copies of one store stay apart (`bestServerCopies`). */
+export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(
+  read: readonly T[],
+  pairings: ReadonlyMap<string, DirectPairing>
+): T[] {
+  const answers = withoutReplacedProcesses(read, pairings)
+  const own = (entry: T): boolean => entry.executionHost === LOCAL_EXECUTION_HOST_ID
   // A relay passes bots.create on only when its own build takes it.
   const relaysCreate = new Set(
     answers.flatMap((entry) =>
@@ -171,21 +196,13 @@ export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(answers: re
           relaysCreate.has(entry.pairedHostId)
         ? 2
         : 1
-  const chosen = new Map<string, T>()
-  for (const entry of answers) {
-    const id = entry.installationId
-    if (entry.executionHost === LOCAL_EXECUTION_HOST_ID || !id || direct.has(id)) {
-      continue
-    }
-    const kept = chosen.get(id)
-    if (!kept || rank(entry) > rank(kept)) {
-      chosen.set(id, entry)
-    }
-  }
-  return answers.filter(
-    (entry) =>
-      entry.executionHost === LOCAL_EXECUTION_HOST_ID ||
-      !entry.installationId ||
-      chosen.get(entry.installationId) === entry
+  // Every direct answer stays; a relayed one stays only as its copy's best route.
+  const kept = new Set(
+    bestServerCopies(
+      answers,
+      (entry) => entry,
+      (a, b) => (own(a) ? !own(b) : !own(b) && rank(a) > rank(b))
+    )
   )
+  return answers.filter((entry) => own(entry) || kept.has(entry))
 }
