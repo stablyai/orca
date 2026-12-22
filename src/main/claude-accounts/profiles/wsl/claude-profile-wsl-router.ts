@@ -141,10 +141,14 @@ export class ClaudeWslProfileRouter {
   }
 
   /** Wait for initial setup; later refreshes run in the background. */
-  async prepareLaunch(distro: string): Promise<ClaudeRuntimeAuthPreparation> {
+  async prepareLaunch(
+    distro: string,
+    purpose: 'launch' | 'push' = 'launch'
+  ): Promise<ClaudeRuntimeAuthPreparation> {
     const { home, selected, profile } = await this.resolve(distro)
     const prepared = profile && (await hasMarker(distro, profile))
-    const check = profile && this.checks.check(distro, home, profile.accountId)
+    const check =
+      profile && purpose === 'launch' && this.checks.forLaunch(distro, home, profile.accountId)
     if (profile && !prepared) {
       await this.setUp(distro, home, profile.accountId).catch((error: unknown) => {
         console.warn('[claude-profile] WSL account setup failed:', error)

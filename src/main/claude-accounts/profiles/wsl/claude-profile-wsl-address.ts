@@ -11,6 +11,7 @@ import { wslClaudeProfile } from './claude-profile-wsl-paths'
 
 export class WslAddressChecks {
   private readonly jobs = new Map<string, Promise<string>>()
+  private readonly retrying = new Set<string>()
   private readonly started = new Set<string>()
 
   constructor(
@@ -41,6 +42,12 @@ export class WslAddressChecks {
   async remove(id: string) {
     await this.jobs.get(id)
     this.jobs.delete(id)
+    this.retrying.delete(id)
+  }
+
+  forLaunch(distro: string, home: string, id: string) {
+    const job = this.check(distro, home, id)
+    return this.retrying.has(id) ? null : job
   }
 
   check(distro: string, home: string, id: string) {
@@ -51,6 +58,11 @@ export class WslAddressChecks {
     const job = this.run(distro, home, id).catch(() => 'retry')
     this.jobs.set(id, job)
     void job.then((status) => {
+      if (status === 'retry') {
+        this.retrying.add(id)
+      } else {
+        this.retrying.delete(id)
+      }
       if (status !== 'done') {
         this.jobs.delete(id)
       }

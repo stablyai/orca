@@ -164,6 +164,10 @@ function savedRouter() {
 
 it('retries unavailable checks and refuses only an explicit failure', async () => {
   const router = savedRouter()
+  guest.helper.mockImplementation(async ({ input }) => (input ? 'failed' : ''))
+  await expect(router.prepareLaunch('Ubuntu')).rejects.toMatchObject({
+    reason: 'claudeAccountSetupFailed'
+  })
   guest.helper.mockImplementation(async ({ input }) => {
     if (!input) {
       return ''
@@ -171,10 +175,6 @@ it('retries unavailable checks and refuses only an explicit failure', async () =
     throw new Error('missing')
   })
   await router.prepareLaunch('Ubuntu')
-  guest.helper.mockImplementation(async ({ input }) => (input ? 'failed' : ''))
-  await expect(router.prepareLaunch('Ubuntu')).rejects.toMatchObject({
-    reason: 'claudeAccountSetupFailed'
-  })
   guest.guard.mockRejectedValue(new Error('stopped'))
   await router.prepareLaunch('Ubuntu')
 })
@@ -206,23 +206,39 @@ it('shares a slow guest check across launches and joins it before setup and remo
   }
 })
 
-it('holds a retry until an earlier refresh finishes', async () => {
+it('launches again without waiting for a retry, which still waits for refresh', async () => {
   const router = savedRouter()
   const setup = Promise.withResolvers<string>()
+  const retry = Promise.withResolvers<string>()
   const started = Promise.withResolvers<void>()
   let checking = 0
   guest.helper.mockImplementation(async ({ input }) => {
-    if (input) {
-      return ++checking === 1 ? 'retry' : 'failed'
+    if (!input) {
+      return setup.promise
+    }
+    if (++checking === 1) {
+      return 'retry'
     }
     started.resolve()
-    return setup.promise
+    return retry.promise
   })
   await router.prepareLaunch('Ubuntu')
-  await started.promise
-  const retry = router.prepareLaunch('Ubuntu')
-  await new Promise<void>((resolve) => setImmediate(resolve))
-  expect(checking).toBe(1)
-  setup.resolve('')
-  await expect(retry).rejects.toMatchObject({ reason: 'claudeAccountSetupFailed' })
+  vi.useFakeTimers()
+  try {
+    const launched: number[] = []
+    const launch = () => router.prepareLaunch('Ubuntu').then(() => launched.push(checking))
+    const second = launch()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(launched).toEqual([1])
+    setup.resolve('')
+    await started.promise
+    const third = launch()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(launched).toEqual([1, 2])
+    await Promise.all([second, third])
+  } finally {
+    setup.resolve('')
+    retry.resolve('done')
+    vi.useRealTimers()
+  }
 })
