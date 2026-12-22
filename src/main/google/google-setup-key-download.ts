@@ -4,7 +4,6 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../shared/google/google-client-config'
 import {
   googleSetupAwaitsKey,
@@ -14,7 +13,7 @@ import {
 } from '../../shared/google/google-setup-run'
 import type { PageTextWithheldTarget } from '../browser/agent-browser/agent-browser-withheld-page-text'
 import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-active-download'
-import type { ClientDownloadClaimant } from '../runtime/browser/downloads/client-download-claims'
+import type { ClientDownloadClaimant } from '../runtime/browser/downloads/client-download-handoff'
 import { parseGoogleClientFile } from './google-client-file'
 import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'
 
@@ -33,8 +32,6 @@ export type GoogleSetupKeyDownloadDeps = {
 const GOOGLE_SETUP_DOWNLOAD_LABEL = 'Google setup in Orca'
 const DOWNLOAD_REFUSED =
   'Google setup could not accept this download. Try again from the setup tab.'
-// A 30 s file-channel timeout tears down every transfer on the desktop's shared lease.
-const CLIENT_CONFIRM_MS = 5_000
 
 /** The bot's line when a download from its setup page isn't a key Orca can use. */
 export function googleSetupKeyRefusedLine(reason: string): string {
@@ -105,17 +102,15 @@ function claimingRun(
     return null
   }
   const ids = onPage.map(({ id }) => id)
-  // Confirm and import against one decision, once the download finishes and pending changes settle.
-  let owner: Promise<GoogleSetupRun | null> | undefined
+  // Wait for the decision that owns this download, even if it settles after the transfer.
   const saved = (): Promise<GoogleSetupRun | null> => {
-    owner ??= deps
+    return deps
       .saved(run.botId)
       .then((candidate) =>
         candidate && candidate.browserPageId === run.browserPageId && ids.includes(candidate.id)
           ? candidate
           : null
       )
-    return owner
   }
   return { first: run, saved }
 }
@@ -185,18 +180,23 @@ export function googleSetupClientDownloadClaimant(
       maxBytes: GOOGLE_CLIENT_FILE_MAX_BYTES,
       // The desktop shows where it went; the key itself is never saved in the workspace.
       label: GOOGLE_SETUP_DOWNLOAD_LABEL,
-      confirm: async () => {
-        const deadline = Date.now() + CLIENT_CONFIRM_MS
-        const saved = await withTimeout(run.saved(), CLIENT_CONFIRM_MS, null)
-        // A suspended process may resume the save before the expired timer fires.
-        return saved && Date.now() < deadline ? null : DOWNLOAD_REFUSED
-      },
-      take: async (download) => {
+      confirmsTake: true,
+      take: async (download, current) => {
         const file: KeyFile = {
           read: async () => ('bytes' in download ? download.bytes.toString('utf8') : null),
-          remove: async () => {}
+          remove: async () => {},
+          get canceled() {
+            return current?.() === false ? 'the download was canceled.' : undefined
+          }
         }
-        await takeKey(deps, run, 'reason' in download ? { reason: download.reason, file } : file)
+        const refusal = await takeKey(
+          deps,
+          run,
+          'reason' in download ? { reason: download.reason, file } : file
+        )
+        if (refusal && current) {
+          throw new Error(refusal)
+        }
       }
     }
   }

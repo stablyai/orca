@@ -96,6 +96,8 @@ export async function sendStagedDownload(
   return destination
 }
 
+class HandoffPending extends BrowserClientDownloadCommitUnconfirmed {}
+
 export class BrowserClientDownloadRelay {
   private readonly filesystem: RelayFilesystem
 
@@ -187,7 +189,9 @@ export class BrowserClientDownloadRelay {
       )
       return { workspaceRelativePath, hostLabel: this.options.hostLabel }
     } catch (error) {
-      await this.abort(page, transfer)
+      if (!(error instanceof HandoffPending)) {
+        await this.abort(page, transfer)
+      }
       throw error
     } finally {
       await this.filesystem.removeDirectory(transfer.directory).catch(() => undefined)
@@ -232,6 +236,9 @@ export class BrowserClientDownloadRelay {
     }
     if (!chunk.final) {
       return null
+    }
+    if (parsed.data.confirmationPending) {
+      throw new HandoffPending('Remote save unconfirmed. Check before retrying.')
     }
     if (!parsed.data.workspaceRelativePath) {
       throw new Error('browser_client_download_destination_missing')

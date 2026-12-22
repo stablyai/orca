@@ -2,47 +2,16 @@
 // document started it). Claimed bytes go only to that feature (buffered for small secrets or
 // streamed straight to its sink), never to the workspace; anything unclaimed takes the ordinary path.
 
-export type ClientDownloadStart = {
-  browserPageId: string
-  workspaceId: string
-  pageHostGeneration: number
-  filename: string
-  documentUrl: string
-  /** An agent's `download` on the page asked for it (the desktop marks it). */
-  agentDownload?: boolean
-}
-
-export type ClientDownloadSink = {
-  write(chunk: Buffer): Promise<void>
-  commit(isCurrent: () => boolean): Promise<boolean>
-  abort(): Promise<void>
-}
-
-type ClientDownloadClaimBase = {
-  maxBytes: number
-  /** Shown on the desktop as where the download went. */
-  label: string
-  /** The final write is acknowledged only once `take` finishes, and fails the download if it throws. */
-  confirmsTake?: boolean
-}
-
-export type BufferedClientDownloadClaim = ClientDownloadClaimBase & {
-  /** A provisional destination can refuse the handoff while it is still cancelable. */
-  confirm?: () => Promise<string | null>
-  /** Receives the whole download, or why it never arrived; called exactly once. */
-  take(download: { bytes: Buffer } | { reason: string }): Promise<void>
-}
-
-export type StreamingClientDownloadClaim = ClientDownloadClaimBase & {
-  /** Streams chunks into a sink instead of buffering up to maxBytes in memory. */
-  openSink(): Promise<ClientDownloadSink>
-  /** Called once after commit, save error, or abort/disconnect. */
-  take(download: { committed: true } | { error: unknown } | { reason: string }): Promise<void>
-}
-
-export type ClientDownloadClaim = BufferedClientDownloadClaim | StreamingClientDownloadClaim
-
-export type ClientDownloadClaimant = (start: ClientDownloadStart) => ClientDownloadClaim | null
+import {
+  type ClientDownloadStart,
+  type ClientDownloadClaimant,
+  type ClientDownloadSink,
+  type ClientDownloadClaim,
+  type ClaimOutcome,
+  type WriteResult,
+  deliverClientDownload,
+  confirmBufferedDownload
+} from './client-download-handoff'
 
 type Pending = {
   key: string
@@ -64,6 +33,8 @@ const MAX_PENDING = 16
 
 let claimant: ClientDownloadClaimant | null = null
 const pending = new Map<string, Pending>()
+// Handoffs have received all bytes. Waiting for a destination must not evict a streaming download.
+const confirming = new Map<string, Pending>()
 // Claimed transfers already handed over or dropped: their late chunks must never reach the workspace.
 const settled = new Set<string>()
 const MAX_SETTLED = 256
@@ -99,8 +70,6 @@ export function claimNextClientDownload(
 
 const SETTLED_ERROR = 'browser_client_download_transfer_settled'
 
-type ClaimOutcome = Parameters<ClientDownloadClaim['take']>[0]
-
 const keyOf = (browserPageId: string, transferId: string): string =>
   `${browserPageId}\0${transferId}`
 
@@ -129,6 +98,7 @@ function retireEntry(entry: Pending): void {
   if (pending.get(entry.key) === entry) {
     pending.delete(entry.key)
   }
+  confirming.delete(entry.key)
   entry.onSettled()
   settled.add(entry.key)
   if (settled.size > MAX_SETTLED) {
@@ -150,17 +120,7 @@ function handOver(entry: Pending, download: ClaimOutcome): Promise<void> {
     return Promise.resolve()
   }
   entry.handedOver = true
-  const claim = entry.claim
-  const taken =
-    'reason' in download
-      ? claim.take(download)
-      : 'openSink' in claim
-        ? 'bytes' in download
-          ? Promise.resolve()
-          : claim.take(download)
-        : 'bytes' in download
-          ? claim.take(download)
-          : Promise.resolve()
+  const taken = deliverClientDownload(entry.claim, download)
   taken.catch((error: unknown) => {
     console.warn('[browser-downloads] a claimed download could not be handed over', error)
   })
@@ -183,6 +143,10 @@ export function beginClientDownload(
   start: ClientDownloadStart,
   onSettled: () => void = () => {}
 ): boolean {
+  const key = keyOf(start.browserPageId, transferId)
+  if (confirming.has(key)) {
+    throw new Error(SETTLED_ERROR)
+  }
   const next = start.agentDownload ? nextByPage.get(start.browserPageId) : undefined
   if (next) {
     nextByPage.delete(start.browserPageId)
@@ -192,7 +156,6 @@ export function beginClientDownload(
   if (!claim) {
     return false
   }
-  const key = keyOf(start.browserPageId, transferId)
   const previous = pending.get(key)
   if (previous) {
     void abortEntry(previous, 'the download was replaced.')
@@ -226,9 +189,9 @@ type Chunk = { pageHostGeneration: number; contentBase64: string; offset: number
 export async function writeClaimedClientDownload(
   chunk: Chunk & { browserPageId: string; transferId: string },
   isCurrent?: () => boolean
-): Promise<{ workspaceRelativePath?: string } | null> {
+): Promise<WriteResult | null> {
   const key = keyOf(chunk.browserPageId, chunk.transferId)
-  if (settled.has(key)) {
+  if (settled.has(key) || confirming.has(key)) {
     throw new Error(SETTLED_ERROR)
   }
   const entry = pending.get(key)
@@ -237,8 +200,29 @@ export async function writeClaimedClientDownload(
 
 async function finish(
   entry: Pending,
-  download: ClaimOutcome
-): Promise<{ workspaceRelativePath: string }> {
+  download: ClaimOutcome,
+  isCurrent?: () => boolean
+): Promise<WriteResult> {
+  const { claim } = entry
+  if (
+    claim.confirmsTake &&
+    !('openSink' in claim) &&
+    ('bytes' in download || 'reason' in download)
+  ) {
+    if (confirming.size >= MAX_PENDING) {
+      void handOver(entry, { reason: 'too many downloads are waiting for confirmation.' })
+      throw new Error('browser_client_download_busy')
+    }
+    pending.delete(entry.key)
+    confirming.set(entry.key, entry)
+    entry.handedOver = true
+    return confirmBufferedDownload(
+      claim,
+      download,
+      () => !entry.canceled && isCurrent?.() !== false,
+      () => retireEntry(entry)
+    )
+  }
   const taken = handOver(entry, download)
   if (entry.claim.confirmsTake) {
     await taken
@@ -250,7 +234,7 @@ async function writeEntryChunk(
   entry: Pending,
   chunk: Chunk,
   isCurrent?: () => boolean
-): Promise<{ workspaceRelativePath?: string }> {
+): Promise<WriteResult> {
   assertLive(entry)
   if (
     chunk.pageHostGeneration !== entry.start.pageHostGeneration ||
@@ -261,15 +245,6 @@ async function writeEntryChunk(
     void handOver(entry, { reason: 'the download stream broke.' })
     throw new Error('browser_client_download_transfer_stale')
   }
-  if (chunk.final && 'confirm' in entry.claim && entry.claim.confirm) {
-    const refusal = await entry.claim.confirm().catch(() => 'Download failed.')
-    assertLive(entry)
-    if (refusal || isCurrent?.() === false) {
-      const reason = refusal ?? 'the page closed before the download finished.'
-      void handOver(entry, { reason })
-      throw new Error(reason)
-    }
-  }
   const bytes = Buffer.from(chunk.contentBase64, 'base64')
   const nextReceived = entry.received + bytes.byteLength
   if (entry.tooLarge || nextReceived > entry.claim.maxBytes) {
@@ -279,7 +254,7 @@ async function writeEntryChunk(
     await cleanupSink(entry)
     assertLive(entry)
     return chunk.final
-      ? finish(entry, { reason: 'the file is too large to be what was expected.' })
+      ? finish(entry, { reason: 'the file is too large to be what was expected.' }, isCurrent)
       : {}
   }
   if (!('openSink' in entry.claim)) {
@@ -290,7 +265,11 @@ async function writeEntryChunk(
     }
     const chunks = entry.chunks
     entry.chunks = []
-    return finish(entry, { bytes: chunks.length === 1 ? chunks[0] : Buffer.concat(chunks) })
+    return finish(
+      entry,
+      { bytes: chunks.length === 1 ? chunks[0] : Buffer.concat(chunks) },
+      isCurrent
+    )
   }
   try {
     let sink = entry.sink
@@ -338,6 +317,11 @@ export function abortClaimedClientDownload(
   reason = 'the download was canceled.'
 ): boolean {
   const key = keyOf(browserPageId, transferId)
+  const handoff = confirming.get(key)
+  if (handoff) {
+    handoff.canceled = true
+    return true
+  }
   const entry = pending.get(key)
   if (!entry) {
     return settled.has(key)
