@@ -3,10 +3,8 @@ import { AlertTriangle, Loader2, X } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
-import {
-  getCreationProgressLabel,
-  type PendingWorktreeCreation
-} from '@/lib/workspace/creation/pending-worktree-creation'
+import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
+import { getCreationProgressLabel } from '@/lib/workspace/creation/creation-progress-detail-label'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
