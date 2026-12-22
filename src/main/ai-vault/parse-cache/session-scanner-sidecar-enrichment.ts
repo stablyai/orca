@@ -4,9 +4,10 @@ import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault
 import { buildAiVaultResumeCommand } from '../../../shared/ai-vault/resume/ai-vault-resume-command'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { wslGatedReadFile } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { aiVaultSessionRowId, generatedSessionTitle } from '../parsing/session-scanner-accumulator'
+import { aiVaultSessionRowId } from '../parsing/session-scanner-accumulator'
 import { parseJsonObject } from '../parsing/session-json-object'
 import { isMissingTranscriptPathError } from '../discovery/session-path-absence'
+import { generatedSessionTitle } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import {
   readCursorChatMeta,
   wasCursorChatMetaRefused

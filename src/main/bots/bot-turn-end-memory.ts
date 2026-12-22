@@ -1,6 +1,8 @@
 // A bot chat's turn end: tags MEMORY.md's new lines, receipts the turn's own committed writes, and
 // records what of SOUL.md, MEMORY.md and memory/ the chat's next turn already knows.
+import { join } from 'node:path'
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { toolCallHasSideEffects } from '../../shared/agent-session/requests/tool-call-side-effects'
 import type {
   AgentJournalPlainStatusItem,
   AgentJournalRenderItem
@@ -24,9 +26,11 @@ import {
   besideTurn,
   type BotChatJournal,
   type BotTurnBeside,
+  eligibleTurnPeers,
   peerTurnRows,
   turnOpenedAt,
-  turnRows
+  turnRows,
+  turnSettledAt
 } from './bot-turn-rows'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
@@ -52,11 +56,15 @@ export type BotTurnEndMemory = {
 const MAX_CONCURRENT_WRITER_PEERS = 8
 
 const hasEditRow = (rows: readonly AgentJournalRenderItem[]): boolean =>
-  rows.some(({ body }) => body.kind === 'tool-call' || body.kind === 'diff')
+  rows.some(
+    ({ body }) =>
+      body.kind === 'diff' ||
+      (body.kind === 'tool-call' && toolCallHasSideEffects(body.name, body.input))
+  )
 
 async function memoryWriter(
   chats: BotChatJournal,
-  peers: readonly BotTurnBeside[],
+  alongside: () => Promise<readonly BotTurnBeside[]>,
   sessionId: string,
   ownRows: readonly AgentJournalRenderItem[],
   windowEdited: boolean,
@@ -66,10 +74,15 @@ async function memoryWriter(
   change: BotMemoryChange,
   opened: number | null
 ): Promise<string> {
+  const onlyFacts = onlyBotMemoryFactsChanged(before, after)
+  if (!onlyFacts && !windowEdited) {
+    return ''
+  }
+  const peers = await alongside()
   if (peers.length === 0) {
     return windowEdited ? sessionId : ''
   }
-  if (peers.length > MAX_CONCURRENT_WRITER_PEERS || !onlyBotMemoryFactsChanged(before, after)) {
+  if (peers.length > MAX_CONCURRENT_WRITER_PEERS || !onlyFacts) {
     return ''
   }
   const ownProof = windowEdited ? memoryFactProof(ownRows, folder, change, before) : 'none'
@@ -125,7 +138,14 @@ export function endBotTurnMemory(
   }
   const compactionGen = compactionGeneration(sessionId)
   const { memoryAtStart, topicsAtStart, receiptAtStart } = entry
-  update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null })
+  const endEpoch = entry.turnEpoch + 1
+  update(sessionId, {
+    memoryAtStart: null,
+    topicsAtStart: null,
+    receiptAtStart: null,
+    turnEpoch: endEpoch,
+    turnActive: true
+  })
   return record
     .after(
       entry.botId,
@@ -138,15 +158,17 @@ export function endBotTurnMemory(
         // baseline: their outside turns may have written it.
         const own = { sessionId, scannedThrough: since, turn }
         const opened = turnOpenedAt(items, turnId)
-        const { label, alone, alongside } = besideTurn(own, opened, chats, () =>
-          [...given]
-            .filter(([id, other]) => id !== sessionId && other.botId === entry.botId)
-            .map(([id, other]) => ({ sessionId: id, scannedThrough: other.scannedThrough }))
+        const { label, alone, alongside } = besideTurn(
+          own,
+          opened,
+          chats,
+          () => eligibleTurnPeers(given, sessionId, entry.botId, opened),
+          MAX_CONCURRENT_WRITER_PEERS
         )
         const ended = turnRows(journal, turnId, turn)
         const edited = hasEditRow(ended)
         const ownRows = since === null ? ended : turn
-        const windowEdited = edited || hasEditRow(ownRows)
+        const windowEdited = edited || (ownRows !== ended && hasEditRow(ownRows))
         const topics = edited ? await readTopics(entry.folder) : new Map()
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
         // the files the agent had at its start.
@@ -188,8 +210,10 @@ export function endBotTurnMemory(
         // Read through the head: an empty window (a refused send's end names no turn row) must
         // not leave the mark at 0, which would make the next end's window the whole chat.
         const scanned = journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
-        const writtenSoul =
-          since !== null ? writtenHomeFileText(ended, entry.folder, 'SOUL.md') : null
+        const soulEdit = since !== null ? writtenHomeFileText(ended, entry.folder, 'SOUL.md') : null
+        const soulText = soulEdit
+          ? (soulEdit.text ?? (await fs.readText(join(entry.folder, 'SOUL.md'))))
+          : null
         const memory = fingerprint(tagged.text)
         // Only a file the turn changed has anything to take; an unchanged one is already had.
         const changed =
@@ -207,7 +231,7 @@ export function endBotTurnMemory(
           commitChange && !isEmptyBotMemoryChange(commitChange)
             ? await memoryWriter(
                 chats,
-                await alongside(),
+                alongside,
                 sessionId,
                 ownRows,
                 windowEdited,
@@ -253,9 +277,14 @@ export function endBotTurnMemory(
           now.memory === memory &&
           !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
         const ownSoul =
-          uncompacted && writtenSoul !== null && now.soul !== null ? fingerprint(writtenSoul) : null
+          uncompacted && soulEdit !== null && now.soul !== null ? fingerprint(soulText) : null
+        const settledAt =
+          now.turnEpoch === endEpoch
+            ? turnSettledAt(items, turn, turnId, now.lastTurnCompletedAt)
+            : null
         update(sessionId, {
           scannedThrough: scanned,
+          ...(settledAt !== null ? { lastTurnCompletedAt: settledAt, turnActive: false } : {}),
           ...(ownSoul !== null ? { soul: ownSoul } : {}),
           ...(ownMemory
             ? {

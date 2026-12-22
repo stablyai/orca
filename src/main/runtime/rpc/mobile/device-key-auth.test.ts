@@ -809,14 +809,14 @@ describe('device-key authentication (host)', () => {
     expect(listed.map((d) => d.deviceId).sort()).toEqual([forkA.deviceId, forkB.deviceId].sort())
 
     // Revoking one of two forks keeps the anchor and second fork intact.
-    expect(await devices.revokeMobileDevice(forkA.deviceId)).toBe(true)
+    expect(await devices.revokeMobileDevice(forkA.deviceId)).toEqual({ revoked: true })
     expect(registry.getDevice(forkA.deviceId)).toBeNull()
     expect(registry.getDevice(forkB.deviceId)).not.toBeNull()
     expect(registry.getDevice(legacy.deviceId)).not.toBeNull()
     expect(revokedRelayBindings).toEqual([])
 
     // Revoking the final fork cleans up the hidden mobile anchor and its Relay binding.
-    expect(await devices.revokeMobileDevice(forkB.deviceId)).toBe(true)
+    expect(await devices.revokeMobileDevice(forkB.deviceId)).toEqual({ revoked: true })
     expect(registry.getDevice(forkB.deviceId)).toBeNull()
     expect(registry.getDevice(legacy.deviceId)).toBeNull()
     expect(revokedRelayBindings).toEqual([legacy.deviceId])

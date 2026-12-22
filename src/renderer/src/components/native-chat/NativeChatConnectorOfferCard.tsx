@@ -11,10 +11,12 @@ import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
 import { BOT_CONNECTORS, connectorAddAccessLabel, connectorAdded } from '../bots/bot-connectors'
 import { useConnectorSetup } from '../bots/ConnectorSetupDialogs'
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../../shared/bot-types'
-import type {
-  ConnectorOffer,
-  ConnectorOfferSource,
-  LinkedOfferSource
+import {
+  connectorOfferWorkspace,
+  isLinkedConnectorOfferConnected,
+  type ConnectorOffer,
+  type ConnectorOfferSource,
+  type LinkedOfferSource
 } from '../../../../shared/bots/bot-connector-offer'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
@@ -103,15 +105,20 @@ function OfferCard({
   const answering = useNativeChatOffer(bot.id, messageId)
   const setup = useConnectorSetup(bot)
   const connector = BOT_CONNECTORS.find((entry) => entry.id === offer.source)
-  const wanted = offer.workspace?.toLowerCase()
-  const connected = wanted
-    ? names.some((name) => name.toLowerCase() === wanted)
-    : connectorAdded(bot, offer.source)
+  const workspace = connectorOfferWorkspace(offer.source, offer.workspace)
+  const connected =
+    offer.source === 'google'
+      ? connectorAdded(bot, offer.source)
+      : isLinkedConnectorOfferConnected(
+          bot,
+          { source: offer.source, workspace: offer.workspace },
+          names
+        )
   const label = connector?.label ?? offer.source
   // Connected, but its host's sign-in keeps the events away: never reads as done.
   const paused = connected && pause != null
   const footnote = offerFootnote(offer.source)
-  const addsWorkspace = offer.workspace !== undefined && connectorAdded(bot, offer.source)
+  const addsWorkspace = workspace !== undefined && connectorAdded(bot, offer.source)
   const actionLabel = addsWorkspace
     ? offer.source === 'github'
       ? t('components.native-chat.connectorOffer.addOrg', 'Add org')
@@ -130,11 +137,7 @@ function OfferCard({
     )
   ) : (
     <NativeChatOfferActions offer={answering}>
-      <Button
-        type="button"
-        size="sm"
-        onClick={() => setup.start(offer.source, { workspace: offer.workspace })}
-      >
+      <Button type="button" size="sm" onClick={() => setup.start(offer.source, { workspace })}>
         {actionLabel}
       </Button>
     </NativeChatOfferActions>
@@ -158,7 +161,7 @@ function OfferCard({
           </NativeChatCardStatus>
         ) : null
       }
-      title={offer.workspace ? `${label} · ${offer.workspace}` : label}
+      title={workspace ? `${label} · ${workspace}` : label}
       footer={footer}
     >
       {paused ? (

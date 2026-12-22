@@ -20,7 +20,7 @@ import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-sign
 // it now, through a symlink included, as this chat's instructions.
 export const deliverVibeInstructions: AcpInstructionsDelivery = {
   eachStart: false,
-  runsWithoutText: true,
+  withoutText: true,
   launch: async ({ text, env }) => {
     // The child env always pins VIBE_HOME (default ~/.vibe); its AGENTS.md is read at open too.
     const vibeHome = env.VIBE_HOME

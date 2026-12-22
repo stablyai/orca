@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
 
@@ -31,6 +32,8 @@ export function usePaletteKeyboardSelectionReveal(
     openSession,
     query,
     deferredQuery,
+    includesSettings,
+    revealSearchNow,
     resultsReady,
     visible,
     commandSelectedItemId: selectedItemId,
@@ -116,6 +119,12 @@ export function usePaletteKeyboardSelectionReveal(
       } else if (itemId !== selectedItemId && itemId !== explicitSelectionRef.current?.itemId) {
         // cmdk resets to the first DOM row on search changes, even if recents rank above it.
         setReassertSelection(true)
+      }
+    },
+    // cmdk must see the current ranking when this navigation key bubbles.
+    onKeyDownCapture: (event: React.KeyboardEvent) => {
+      if (!includesSettings && query !== deferredQuery && isPaletteNavigationKey(event)) {
+        flushSync(revealSearchNow)
       }
     },
     // Bubble phase skips keys claimed by the emoji picker or Filter menu.

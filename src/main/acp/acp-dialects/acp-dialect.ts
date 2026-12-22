@@ -7,6 +7,7 @@ import type {
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import type { AgentJournalPlanApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-approval-subject'
 import type {
   AgentJournalThreadGoal,
   AgentJournalToolCallItem
@@ -21,6 +22,7 @@ import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpEffortDialect } from './acp-effort-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
+import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
 import type {
   StructuredAgentListedSelection,
   StructuredAgentSwitchedEffort
@@ -239,6 +241,8 @@ export type AcpDialect = AcpHiddenCommands & {
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
+  /** A new session reports a suggested model until its first model write. */
+  pinInitialModel?: true
   /** The reported model can differ from execution until a native setter confirms it. */
   requiresModelWrite?: true
   /** An open that lists no models cannot run a prompt. */
@@ -258,15 +262,7 @@ export type AcpDialect = AcpHiddenCommands & {
   }
   /** Subagents are child sessions that `session/close` interrupts; a user's Stop also ends them. */
   childSessionStop?: { supported(initialized: InitializeResponse): boolean }
-  backgroundTaskStop?: {
-    /** Probe without a target to establish support without killing a task. */
-    probe: { method: string; params: unknown }
-    /** Only explicit route rejection hides Stop. */
-    lacksRoute(error: AcpAgentError): boolean
-    request(sessionId: string, taskId: string): { method: string; params: unknown }
-    /** A missing task may still report its own ending later. */
-    response(value: unknown, taskId: string): 'killed' | 'gone' | 'refused'
-  }
+  backgroundTaskStop?: AcpBackgroundTaskStop
   injectedPromptIdentity?: true
   /** A second `session/prompt` sent while one runs steers it in place without `session/cancel`;
    *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
@@ -303,6 +299,8 @@ export type AcpDialect = AcpHiddenCommands & {
   /** The call's own input already shows its edits, so its `diffCount` diff items would show each file twice. */
   diffRepeatsCall?(call: AgentJournalToolCallItem, diffCount: number): boolean
   toolName?(update: ToolCallUpdate): string | undefined
+  /** The plan a permission request asks to approve; its card shows the plan instead of a tool call. */
+  planApproval?(toolCall: ToolCallUpdate): AgentJournalPlanApprovalSubject | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,
     tool: AgentJournalToolCallItem,
@@ -310,6 +308,7 @@ export type AcpDialect = AcpHiddenCommands & {
   ): AcpBackgroundTaskUpdate[]
   /** A completed receipt that still runs in the background: its background id (and optional pid), or false. */
   toolReceiptRunning?(update: ToolCallUpdate): { taskId: string; pid?: number } | false
+  agentTaskKill?: AcpAgentTaskKill
   toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
@@ -330,7 +329,6 @@ export type AcpDialect = AcpHiddenCommands & {
     params: unknown
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
-  modelEfforts?(model: ModelInfo, hasModelOption: boolean): AcpAdvertisedEfforts | undefined
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
    *  `modelOption` choices that group those variants. */
   familyEfforts?(
@@ -388,6 +386,8 @@ export type AcpDialect = AcpHiddenCommands & {
   promptBusy?(error: AcpAgentError): boolean
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
   modeChangeBusy?(error: AcpAgentError): boolean
+  /** Loading an external session must not raise its permission level. */
+  keepStricterAdoptedMode?: true
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   /** Context the agent reports in the prompt result's `_meta`. */
   promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined

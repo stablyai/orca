@@ -79,6 +79,7 @@ export function useSettingsNavigationMetadata(
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
   const groupingSettings = getProjectGroupingSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
+  const skillsPageAvailable = settings?.skillsPageAvailable === true
   const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
   const typedChatPermissions = useChatSettingsOwnPermissions()
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
@@ -160,9 +161,9 @@ export function useSettingsNavigationMetadata(
               floatingWorkspaceInSettings,
               floatingWorkspaceShortcutsActive,
               workspaceBoardAvailable,
+              skillsPageAvailable,
               isDev: import.meta.env.DEV,
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
-              showBunAotRuntimeExperiment: optInOnlyExperiments.bunAotRuntime,
               isLinearConnected,
               accountSelfDeleteAvailable,
               mcpServersAvailable,
@@ -202,8 +203,8 @@ export function useSettingsNavigationMetadata(
       floatingWorkspaceInSettings,
       floatingWorkspaceShortcutsActive,
       workspaceBoardAvailable,
+      skillsPageAvailable,
       optInOnlyExperiments.agentDashboard,
-      optInOnlyExperiments.bunAotRuntime,
       isLinearConnected,
       accountSelfDeleteAvailable,
       mcpServersAvailable,
