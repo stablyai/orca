@@ -81,7 +81,11 @@ export function removeWorkspaceChatSplitPane(
 export function focusWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry): boolean {
   const state = useAppStore.getState()
   const current = selectedWorkspaceChat(state, entry.worktreeId)
-  if (current?.tabId !== entry.tab.id || current.owner !== entry.owner) {
+  if (
+    current?.tabId !== entry.tab.id ||
+    current.owner !== entry.owner ||
+    current.groupId !== entry.groupId
+  ) {
     return false
   }
   const activeId = getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)
