@@ -112,7 +112,7 @@ export function useBotSlackSetup(
   const showOrca = useCallback(
     async (step: SlackOrcaStep, mount: SetupMount, open: boolean) => {
       const { signal } = mount.admission
-      if (open && mounted.current === mount) {
+      if (mounted.current === mount) {
         setStep({ ...step, busy: true })
       }
       const opened =
@@ -272,7 +272,8 @@ export function useBotSlackSetup(
     bot,
     step.kind === 'prepare' || step.kind === 'orca' ? step.teamId : (linkStep?.teamId ?? null),
     (linkStep !== null && !expired) || step.kind === 'orca',
-    step.kind === 'waiting' ? step.returnUrl : null
+    step.kind === 'waiting' ? step.returnUrl : null,
+    step.kind === 'orca' ? step : null
   )
   // Only a wait for Orca's approval reads more of the state than the outcome.
   const slack = step.kind === 'orca' && view.status === 'ready' ? view.slack : null

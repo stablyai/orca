@@ -10,6 +10,7 @@ import {
   slackOrcaLimit,
   slackOrcaShown,
   slackOrcaStart,
+  slackOrcaWorkspace,
   slackSetupTeamIds
 } from './slack-orca-setup'
 
@@ -30,17 +31,17 @@ afterEach(() => void vi.useRealTimers())
 it('is today’s way wherever the cloud names no such workspace', () => {
   for (const own of [{ state: 'not_created' }, created, { state: 'uncertain', teamId: 'T1' }]) {
     const state = ConnectorBotSlackStateResponse.parse({ ...own, teams: [] })
-    expect(slackOrcaStart(state, undefined)).toBeNull()
     expect(slackOrcaStart(state, 'T1')).toBeNull()
     expect(slackSetupTeamIds(state, ['T2'])).toEqual(['T2'])
   }
 })
 
 it('goes on where a setup was left, also after its link ended or the app restarted', () => {
-  expect(slackOrcaStart(at('waiting'), undefined)).toMatchObject({ ...waiting, teamName: 'Acme' })
-  expect(slackOrcaStart(at('adding', created), undefined)).toEqual({ kind: 'adding', teamId: 'T1' })
-  // Someone else's approval is offered only by name, never taken for a setup of this bot's.
-  expect(slackOrcaStart(at('allow'), undefined)).toBeNull()
+  expect(slackOrcaStart(at('waiting'), 'T1')).toMatchObject({ ...waiting, teamName: 'Acme' })
+  expect(slackOrcaStart(at('adding', created), 'T1')).toEqual({ kind: 'adding', teamId: 'T1' })
+  // Someone else's approval is never taken for a setup of this bot's.
+  expect(slackOrcaWorkspace(at('waiting'))).toMatchObject({ teamId: 'T1' })
+  expect(slackOrcaWorkspace(at('allow'))).toBeNull()
   expect(slackOrcaStart(at('allow'), 'T1')).toMatchObject({ kind: 'orca', already: true })
   expect(slackOrcaStart(at('ready'), 'T1')).toEqual({ kind: 'adding', teamId: 'T1' })
   // A bot with its own app keeps it, whatever was started before.
@@ -100,4 +101,11 @@ it('asks again while Orca adds this bot or another one, until it is in', async (
     left: 0,
     adding: 2
   })
+})
+
+it('gives up on an endless wait with a refusal the screens know', async () => {
+  const send = vi.fn(async () => ({ ok: true as const, value: { state: 'busy' as const } }))
+  const settled = settleSlackSetup('T1', send, { current: () => true, onAdding: () => {} })
+  await vi.advanceTimersByTimeAsync(6 * 60_000)
+  expect(await settled).toEqual({ ok: false, error: 'slack_unavailable' })
 })

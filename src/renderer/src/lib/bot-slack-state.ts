@@ -162,7 +162,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 // One sequential poll per bot however many surfaces follow it, so slow answers are never all superseded.
-const polls = new Map<string, { followers: number; stop: () => void }>()
+const polls = new Map<string, { followers: number; until: number; stop: () => void }>()
 
 /** `returnUrl`: where Slack's page sends the browser back, so a landing there or focus reads at once. */
 function follow(bot: BotRef, returnUrl: string | null): () => void {
@@ -172,13 +172,13 @@ function follow(bot: BotRef, returnUrl: string | null): () => void {
     let timer: ReturnType<typeof setTimeout> | undefined
     const started = {
       followers: 0,
+      until: 0,
       stop: () => {
         clearTimeout(timer)
         returns.stop()
       }
     }
     polls.set(key, started)
-    const until = Date.now() + INSTALL_POLL_FOR_MS
     let reading = false
     let again = false
     const check = (): void => {
@@ -187,7 +187,7 @@ function follow(bot: BotRef, returnUrl: string | null): () => void {
         return
       }
       // Ended, so a later wait (a surface shown, Set up clicked again) starts a fresh one.
-      if (Date.now() >= until) {
+      if (Date.now() >= started.until) {
         polls.delete(key)
         started.stop()
         return
@@ -217,6 +217,7 @@ function follow(bot: BotRef, returnUrl: string | null): () => void {
     poll = started
   }
   poll.followers += 1
+  poll.until = Date.now() + INSTALL_POLL_FOR_MS
   const followed = poll
   return () => {
     followed.followers -= 1
@@ -278,7 +279,9 @@ function useStableBotRefOrNull(bot: BotRef | null): BotRef | null {
 export function useBotSlack(
   bot: BotRef | null,
   awaitInstall: boolean | ((view: BotSlackView) => boolean) = false,
-  returnUrl: string | null = null
+  returnUrl: string | null = null,
+  /** Another one follows for the whole time again. */
+  attempt: object | null = null
 ): BotSlackView {
   const ref = useStableBotRefOrNull(bot)
   const view = useShownBotSlack(ref)
@@ -288,7 +291,7 @@ export function useBotSlack(
       (everyTeam(view.slack).some(awaitsInstall) || slackOrcaWorkspace(view.slack) !== null))
   useEffect(
     () => (ref && following ? follow(ref, returnUrl) : undefined),
-    [ref, following, returnUrl]
+    [ref, following, returnUrl, attempt]
   )
   return view
 }

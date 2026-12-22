@@ -43,20 +43,22 @@ export function SlackOrcaStep({
   const t = useTranslate()
   return (
     <div className="space-y-4">
-      {step.already && step.teamName ? (
+      {step.already ? (
         <p className="text-sm">
           {t(
             'bots.slack.orca.already',
             '{{workspace}} already has Orca in Slack. Press Allow there to add {{name}}.',
-            { workspace: step.teamName, name: botName }
+            { workspace: step.teamName ?? step.teamId, name: botName }
           )}
         </p>
       ) : (
         <div className="space-y-1">
-          <p role="status" className="flex items-center gap-2 text-sm">
-            <Loader2 className="size-4 animate-spin" />
-            {t('bots.slack.setup.waiting', 'Waiting for Slack…')}
-          </p>
+          {step.link ? null : (
+            <p role="status" className="flex items-center gap-2 text-sm">
+              <Loader2 className="size-4 animate-spin" />
+              {t('bots.slack.setup.waiting', 'Waiting for Slack…')}
+            </p>
+          )}
           <p className="text-sm text-muted-foreground">
             {t(
               'bots.slack.orca.waitingDetail',
@@ -66,7 +68,7 @@ export function SlackOrcaStep({
         </div>
       )}
       <DialogFooter className="items-center">
-        {step.already ? null : (
+        {step.already && step.teamName ? null : (
           <SlackConnectOnlyButton botName={botName} disabled={step.busy} onClick={onOnly} />
         )}
         <Button autoFocus={step.already} disabled={step.busy} onClick={onContinue}>

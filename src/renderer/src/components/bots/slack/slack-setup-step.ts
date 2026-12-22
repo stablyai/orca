@@ -4,6 +4,7 @@ import { readHostBots } from '@/lib/bot-catalog'
 import {
   slackOrcaLimit,
   slackOrcaStart,
+  slackOrcaWorkspace,
   slackSetupTeamIds,
   type SlackAddingStep,
   type SlackOrcaStep
@@ -105,10 +106,12 @@ export async function initialSlackSetupStep(
       : { kind: 'token', reconnect: false, error: null }
   }
   const target = resume ?? teamId
-  const left = slackOrcaStart(state, target)
+  const left = target === undefined ? null : slackOrcaStart(state, target)
   if (left) {
     return left
   }
+  // Opened without a workspace, a setup left waiting in one is a choice, so another can start.
+  const choose = target === undefined && slackOrcaWorkspace(state) !== null
   const slack = slackTeamState(state, target)
   if (slack.state === 'installed' && !slack.updateNeeded && !slack.updateAvailable) {
     return { kind: 'installed', teamId: slack.teamId }
@@ -116,7 +119,7 @@ export async function initialSlackSetupStep(
   const chooseWorkspace = async (): Promise<BotSlackSetupStep> => {
     const { teamIds: known, sharedAccountId } = await setupTeams(bot, target, signal)
     const teamIds = slackSetupTeamIds(state, known)
-    if (teamIds.length > 1) {
+    if (choose || teamIds.length > 1) {
       return { kind: 'pick', teamIds, sharedAccountId }
     }
     return teamIds[0]
@@ -128,6 +131,9 @@ export async function initialSlackSetupStep(
           sharedAccountId
         })
       : { kind: 'token', reconnect: false, error: null }
+  }
+  if (choose) {
+    return chooseWorkspace()
   }
   switch (slack.state) {
     case 'installed':

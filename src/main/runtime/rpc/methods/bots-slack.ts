@@ -94,13 +94,15 @@ async function setUpSlackApp(
       ) {
         return accountChanged
       }
-      await recordSlack(
-        runtime,
-        botId,
-        'appId' in result.value
-          ? { set: { appId: result.value.appId, teamId } }
-          : { pending: teamId }
-      )
+      const { value } = result
+      if ('appId' in value) {
+        await recordSlack(runtime, botId, { set: { appId: value.appId, teamId } })
+      } else if (value.state !== 'installed') {
+        await recordSlack(runtime, botId, {
+          pending: teamId,
+          accountChanged: () => (cloud?.signedInAccount() ?? null) !== account
+        })
+      }
     }
     return result
   }
@@ -176,10 +178,11 @@ export const BOT_SLACK_METHODS = [
     handler: async ({ botId, teamId }, context) => {
       const cloud = context.runtime.getConnectorCloud()
       const account = cloud?.knownAccount() ?? null
+      const before = context.runtime.bots.list().find((bot) => bot.id === botId)
       const state = await withHostCloudClient(context, (client) => client.slackState(botId, teamId))
       await recordAddedSlack(
         context.runtime,
-        botId,
+        before,
         state,
         () => (cloud?.knownAccount() ?? null) !== account
       )

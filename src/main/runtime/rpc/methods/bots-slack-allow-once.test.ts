@@ -131,6 +131,9 @@ it('remembers a setup waiting for Slack, and records the bot on the read that fi
   expect(bot).toMatchObject({ slackPending: 'T1', slack: null })
   answers.push({ status: 200, body: { ...app, teams: [app] } })
   await call('bots.slack.state', { botId: 'scout' })
+  // Orca still adds it: the app is there, so nothing waits any more.
+  answers.push({ status: 200, body: { state: 'adding' } })
+  await setUp({ viaOrca: true })
   expect(bot.slackApps).toEqual([{ appId: 'A2', teamId: 'T1' }])
   expect(bot.slackPending).toBeUndefined()
 })
@@ -148,4 +151,39 @@ it('records nothing from a read during which another account signed in', async (
   meanwhile = () => void (account = 'lee')
   await call('bots.slack.state', { botId: 'scout' })
   expect(bot).toMatchObject({ slackPending: 'T1', slack: null })
+})
+
+it('records every workspace Orca added the bot to, not only the last one started', async () => {
+  answers.push({ status: 200, body: ALLOW }, { status: 200, body: ALLOW })
+  await setUp({ viaOrca: true })
+  await setUp({ viaOrca: true, teamId: 'T2' })
+  const viaOrca = [
+    { teamId: 'T1', step: 'ready' },
+    { teamId: 'T2', step: 'waiting' }
+  ]
+  const second = { ...app, teamId: 'T2', appId: 'A9' }
+  answers.push({ status: 200, body: { ...app, teams: [app], viaOrca } })
+  await call('bots.slack.state', { botId: 'scout' })
+  expect(bot.slackApps).toEqual([{ appId: 'A2', teamId: 'T1' }])
+  expect(bot.slackPending).toBe('T2')
+  answers.push({ status: 200, body: { ...app, teams: [app, second], viaOrca } })
+  await call('bots.slack.state', { botId: 'scout' })
+  expect(bot.slackApps).toEqual([
+    { appId: 'A2', teamId: 'T1' },
+    { appId: 'A9', teamId: 'T2' }
+  ])
+  expect(bot.slackPending).toBeUndefined()
+})
+
+it('does not bring back a workspace removed during the read, or a colleague’s', async () => {
+  const viaOrca = [{ teamId: 'T1', step: 'ready' }]
+  bot = applyBotUpdates(bot, { slackApps: [{ appId: 'A2', teamId: 'T1' }] })
+  meanwhile = () => void (bot = applyBotUpdates(bot, { slackApps: [] }))
+  answers.push({ status: 200, body: { ...app, teams: [app], viaOrca } })
+  await call('bots.slack.state', { botId: 'scout' })
+  meanwhile = () => {}
+  const colleague = [{ teamId: 'T1', step: 'allow' }]
+  answers.push({ status: 200, body: { ...app, teams: [app], viaOrca: colleague } })
+  await call('bots.slack.state', { botId: 'scout' })
+  expect(bot.slackApps).toEqual([])
 })

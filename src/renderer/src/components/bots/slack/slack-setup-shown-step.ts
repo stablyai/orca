@@ -59,7 +59,9 @@ export function useSlackApprovalOutcome(
   bot: Bot,
   teamId: string | null,
   follow: boolean,
-  returnUrl: string | null
+  returnUrl: string | null,
+  /** Another one starts the wait's time anew. */
+  attempt: object | null
 ): { installed: boolean; otherUser: boolean; uncertain: boolean; view: BotSlackView } {
   const view = useBotSlack(
     bot,
@@ -69,7 +71,8 @@ export function useSlackApprovalOutcome(
           return !outcome.installed && !outcome.otherUser
         }
       : false,
-    returnUrl
+    returnUrl,
+    attempt
   )
   const outcome = teamId
     ? slackApprovalOutcome(view, teamId)
