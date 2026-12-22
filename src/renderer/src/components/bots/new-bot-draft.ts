@@ -2,6 +2,7 @@
 // A built-in template reads in the UI language; text the owner leaves as shown is saved in the
 // template's English, so SOUL.md keeps the words the template was written in.
 import type { Translate } from '@/i18n/use-translate'
+import { newBotName, type Bot } from '../../../../shared/bot-types'
 import {
   BOT_PURPOSE_MAX_LENGTH,
   proposalIdentity,
@@ -12,8 +13,22 @@ import { botTemplateText } from '../../../../shared/bots/bot-template-text'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { finalSentenceStop, joinSentences } from '../../../../shared/text/sentence-joining'
 import type { NewBotProposalDraft } from './NewBotProposalFields'
+import type { NewBotPicture } from './use-new-bot-picture'
+import { freeBotName, type NewBotShareSource } from './sharing/new-bot-from-share'
 
 export type NewBotDraft = NewBotProposalDraft & { purpose: string }
+
+export function suggestedDraftName(
+  picture: Pick<NewBotPicture, 'avatar' | 'shownUpload'>,
+  bots: readonly Pick<Bot, 'name'>[],
+  share?: NewBotShareSource
+): string {
+  if (share) {
+    return freeBotName(share.review.bot.name, bots)
+  }
+  // An upload keeps the previous mascot as a fallback, but it is no longer visible.
+  return picture.shownUpload ? '' : newBotName('', bots, picture.avatar)
+}
 
 /** A built-in template's words read in the UI language; anything else shows as written. */
 const shownText = (text: string | undefined, t: Translate): string | undefined =>
@@ -135,7 +150,7 @@ export function hasUnsavedNewBotDraft(
     current.skills.size !== skills.length ||
     skills.some((skill) => !current.skills.has(skill)) ||
     current.typedName !==
-      (opened.fromShare ? null : (opened.proposal?.name ?? opened.initialName ?? '')) ||
+      (opened.fromShare ? null : (opened.proposal?.name ?? opened.initialName ?? null)) ||
     current.draft.purpose !== initial.purpose ||
     current.draft.watches !== initial.watches ||
     current.draft.does !== initial.does ||

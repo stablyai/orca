@@ -25,7 +25,7 @@ import { MobileNewBotSources } from './MobileNewBotSources'
 import { MobileBotImportSheet, type BotImportFrom } from './MobileBotImportSheet'
 import { MobileBotShareReceiveSheet } from './sharing/MobileBotShareReceiveSheet'
 import { useBotImportSources } from './bot-import-host-reads'
-import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../src/shared/bot-types'
+import { BOT_NAME_MAX_LENGTH, newBotName, type BotAgent } from '../../../src/shared/bot-types'
 import { botCreate } from './bot-sheet-operations'
 import type { ListedBot, PhoneBot } from './host-bots-operations'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
@@ -107,8 +107,9 @@ function NewBotForm(props: NewBotSheetProps) {
   // Keep the draft intact while trying a template. An offer or handover stays pinned.
   const [choice, setChoice] = useState<{ proposal: BotProposal; avatar: string } | null>(null)
   const proposal = seed?.proposal ?? choice?.proposal
-  const name = typedName ?? proposal?.name ?? ''
   const avatar = choice?.avatar ?? draftAvatar
+  const hostBots = () => (computerId ? props.botsOn(computerId) : [])
+  const name = typedName ?? proposal?.name ?? newBotName('', hostBots(), avatar)
   const [picking, setPicking] = useState<'template' | 'computer' | 'agent' | null>(null)
   // While the computer makes the bot the form stays as it is, as the desktop dialog does.
   const pick = (next: 'template' | 'computer' | 'agent') => {
@@ -262,9 +263,7 @@ function NewBotForm(props: NewBotSheetProps) {
     <BottomDrawerModalHost>
       <MobileBotTemplatesSheet
         visible={props.visible && picking === 'template'}
-        botNames={
-          picking === 'template' && computer ? props.botsOn(computer.id).map((bot) => bot.name) : []
-        }
+        botNames={picking === 'template' ? hostBots().map((bot) => bot.name) : []}
         onClose={() => setPicking(null)}
         onPick={(pick) => {
           setPicking(null)
@@ -378,7 +377,8 @@ function NewBotForm(props: NewBotSheetProps) {
             accessibilityLabel={t('bots.picture.nameLabel', 'Bot name')}
             placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
             maxLength={BOT_NAME_MAX_LENGTH}
-            autoFocus={!proposal && !trimmed}
+            autoFocus={!proposal && !typedName}
+            selectTextOnFocus={!proposal && typedName === null}
             editable={!creating}
             autoCorrect={false}
             returnKeyType="done"

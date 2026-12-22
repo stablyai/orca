@@ -11,6 +11,7 @@ import {
   type BotTelegramLink
 } from './bots/bot-record-schemas'
 import { normalizeTelegramUsername } from './connector-bot-telegram-contract'
+import { mascotBotName } from './bot-avatar'
 
 export {
   BOT_HELD_BACK_AGENTS,
@@ -64,15 +65,20 @@ export function tidyUpSupported(agent: string): boolean {
 
 export const UNNAMED_BOT_NAME = 'New bot'
 
-/** `requested`, or with none "New bot", else the first free "New bot 2", "New bot 3"… among `bots`. */
-export function newBotName(requested: string, bots: readonly { name: string }[]): string {
+/** Keep an explicit name. Number suggestions against the selected computer's bots. */
+export function newBotName(
+  requested: string,
+  bots: readonly { name: string }[],
+  avatar: string | null = null
+): string {
   if (requested.trim()) {
     return requested.trim()
   }
   const used = new Set(bots.map((bot) => bot.name.toLowerCase()))
-  let name = UNNAMED_BOT_NAME
+  const base = mascotBotName(avatar) ?? UNNAMED_BOT_NAME
+  let name = base
   for (let n = 2; used.has(name.toLowerCase()); n += 1) {
-    name = `${UNNAMED_BOT_NAME} ${n}`
+    name = `${base} ${n}`
   }
   return name
 }
