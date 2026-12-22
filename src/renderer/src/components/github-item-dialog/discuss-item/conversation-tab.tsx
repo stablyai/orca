@@ -67,6 +67,7 @@ export function ConversationTab({
   repoId,
   sourceContext,
   body,
+  bodyUnavailable = false,
   bodyImageUrls,
   comments,
   timelineItems,
@@ -90,6 +91,7 @@ export function ConversationTab({
   repoId: string | null
   sourceContext?: TaskSourceContext | null
   body: string
+  bodyUnavailable?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]
   timelineItems?: GitHubIssueTimelineItem[]
@@ -132,6 +134,9 @@ export function ConversationTab({
     () => getIssueConversationEntries(comments, resolvedTimelineItems),
     [comments, resolvedTimelineItems]
   )
+  // An issue's comments share the description's read, so an empty list beside an unread one is unconfirmed.
+  const issueActivityUnread =
+    item.type === 'issue' && bodyUnavailable && issueConversationEntries.length === 0
   const replyTargetComments = getCommentReplyTargetCandidates(item.type, comments, visibleComments)
   const resolvedReplyingTo = resolveCommentReplyTarget(replyingTo, replyTargetComments)
 
@@ -321,6 +326,8 @@ export function ConversationTab({
           bodySaving={bodySaving}
           bodyChanged={bodyChanged}
           body={body}
+          bodyUnavailable={bodyUnavailable}
+          onRetryBody={onMutated}
           bodyImageUrls={bodyImageUrls}
           resolvedBodyDraft={resolvedBodyDraft}
           markdownGitHubRepo={markdownGitHubRepo}
@@ -331,7 +338,7 @@ export function ConversationTab({
           }}
         />
 
-        {detailsLoaded ? (
+        {detailsLoaded && !issueActivityUnread ? (
           <ConversationTabActivity
             item={item}
             comments={comments}

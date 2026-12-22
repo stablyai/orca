@@ -25896,7 +25896,13 @@
       },
       "paste": {
         "clipboardUnpastable": "Couldn't paste the copied file. Try dragging it into the terminal."
-      }
+      },
+      "draftRestored": "Unsent draft restored in chat",
+      "draftChanged": "The pane or draft changed. Reopen the menu to try again.",
+      "restoreDraft": "Restore Previous Chat Draft",
+      "draftCopied": "Copied draft text and any file references",
+      "draftCopyFailed": "Couldn't copy the draft",
+      "copyPreviousDraft": "Copy Previous Chat Draft"
     },
     "settings": {
       "TerminalRendering": {
@@ -28080,7 +28086,11 @@
       "turnOffAndStop": "Turn off and stop server"
     },
     "paneMove": {
-      "failed": "Couldn't move the pane to a new tab."
+      "failed": "Couldn't move the pane to a new tab.",
+      "pending": "Moving pane… Input is paused.",
+      "toTabFailed": "Couldn't move the pane into this tab.",
+      "unconfirmed": "Orca couldn't confirm the pane move. Check your tabs before trying again.",
+      "draftsUnavailable": "This pane can only move once Orca has loaded saved chat drafts."
     },
     "claudeOldTerminalBanner": {
       "title": "This terminal was opened before Orca's Claude account update, so claude here uses System default's login.",

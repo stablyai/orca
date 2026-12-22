@@ -3,7 +3,6 @@ import type {
   BrowserPasswordGuestCapture
 } from '../../shared/browser/passwords/browser-passwords-types'
 import {
-  actionEndpointOf,
   BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS,
   isSameBrowserPasswordForm
 } from '../../shared/browser/passwords/browser-password-same-form'
@@ -47,6 +46,15 @@ const NEXT_DOCUMENT_SETTLE_MS = 2500
 // Chrome keeps a username typed on step one of a sign-in for five minutes.
 const USERNAME_CANDIDATE_TTL_MS = 5 * 60 * 1000
 const MAX_USERNAME_CANDIDATES = 10
+
+function actionEndpointOf(action: string): string {
+  try {
+    const url = new URL(action)
+    return `${url.origin}${url.pathname}`
+  } catch {
+    return action
+  }
+}
 
 function hasSecret(capture: BrowserPasswordGuestCapture): boolean {
   return Boolean(capture.password || capture.newPassword)
