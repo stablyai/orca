@@ -124,6 +124,7 @@ function mountTasksHarness(
   const selectedLinearTeamIds = new Set<string>()
   const repoListEnsureLoaded = async () => repos
   const repoListReload = async () => repos
+  const refreshTaskStreams = async () => {}
   const jiraConnection = { connected: false, sites: [], selection: null, credentialError: null }
   const githubProjectSettings = { recent: [], lastViewByProject: {}, activeProject: null }
   let latest!: ReturnType<typeof useHarness>
@@ -162,14 +163,11 @@ function mountTasksHarness(
       githubCountedTotalPages,
       githubProjectPasteInput: '',
       githubProjectSettings,
-      gitlabFilter: 'opened' as const,
-      gitlabView: 'project' as const,
       hostCapabilities: null,
       hostId: 'host-1',
       items,
       jiraAccountBindingRef,
       jiraConnection,
-      jiraFilter: 'assigned' as const,
       jiraStatusRequestIdRef,
       keepSettings: noop,
       linearAccountBindingRef,
@@ -178,10 +176,12 @@ function mountTasksHarness(
       linearConnected: false,
       linearFilter: 'all' as const,
       linearOrderBy: 'priority' as const,
+      listsGitHub: true,
       loadGenerationRef,
       loading,
       persistGitHubProjectSettings: noop,
       provider: 'github' as const,
+      refreshTaskStreams,
       repoListEnsureLoaded,
       repoListReload,
       repos,
@@ -189,7 +189,6 @@ function mountTasksHarness(
         setGithubPages([])
         setGithubCountedTotalPages(null)
       },
-      selectedGitLabTodoRepoId: null,
       selectedHostedRepos,
       selectedLinearTeamIds,
       selectedLinearWorkspaceId: null,

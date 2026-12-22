@@ -61,7 +61,6 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     setLinearConnectError,
     setLinearConnectState,
     setLinearConnected,
-    setProvider,
     setRetryingGithubSourceRepoPaths,
     setShowLinearConnect,
     setVisibleProviders,
@@ -110,7 +109,6 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       setVisibleProviders((current) =>
         current.includes('linear') ? current : [...current, 'linear']
       )
-      setProvider('linear')
       await loadLinearContext()
     } catch (err) {
       if (!isCurrent()) {

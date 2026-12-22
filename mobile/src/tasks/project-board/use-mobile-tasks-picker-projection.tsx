@@ -2,20 +2,24 @@ import type { DetailCommentRenderersModel } from '../item-detail/use-mobile-task
 import type { PickerOption } from '../../components/sheets/PickerModal'
 import { View } from 'react-native'
 import { useMemo } from 'react'
-import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { orderGitHubTasks, type GitHubTaskItem } from '../task-list/github-task-order'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { orderGitHubTasks } from '../task-list/github-task-order'
+import {
+  forYouSections,
+  groupByProject,
+  itemEntries,
+  mergeWithGitHub,
+  otherSourceItems,
+  projectEntries,
+  sectionEntries
+} from '../task-list/task-entries'
 import type { GitHubRepoSources, RepoSummary } from '../mobile-tasks-provider-detail-types'
+import { PROJECT_VIEW_DEFAULT_SORT, sortOptions } from '../task-list/mobile-tasks-options'
+import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import {
-  PROJECT_VIEW_DEFAULT_SORT,
-  taskProviderOptions,
-  sortOptions
-} from '../task-list/mobile-tasks-options'
-import type { TaskListEntry } from '../mobile-tasks-project-workspace-types'
-import {
-  sortMobileTaskItems,
   getRepoBadgeColor,
   getTaskRepoDetail,
-  taskRepositoryMeta
+  taskProject
 } from '../repositories/mobile-tasks-repository-presentation'
 import {
   hasGitHubIssueSourceChoice,
@@ -44,12 +48,11 @@ function repoCountLabel(count: number, t: Translate): string {
 export function useMobileTasksPickerProjection(model: DetailCommentRenderersModel) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const colorScheme = useMobileColorScheme()
   const {
     createRepoId,
+    createSource,
     createTeamId,
-    githubMode,
     githubProjectAvailableSummaryFields,
     githubProjectSortOverride,
     githubProjectSummaryFields,
@@ -69,13 +72,17 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     selectedHostedRepos,
     effectiveRepoIds,
     repoHostLabels,
+    searchText,
+    shownSources,
+    streamRows,
     taskSort,
-    visibleProviders,
+    taskState,
+    tasksView,
     workspaceRepos
   } = model
   const createTargetOptions = useMemo<PickerOption<string>[]>(
     () =>
-      provider === 'github' || provider === 'gitlab'
+      createSource !== 'linear'
         ? hostedRepos.map((repo) => ({
             value: repo.id,
             label: repo.displayName,
@@ -89,14 +96,14 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
             label: team.name,
             subtitle: team.workspaceName
           })),
-    [hostedRepos, linearTeams, provider, repoHostLabels, styles]
+    [createSource, hostedRepos, linearTeams, repoHostLabels, styles]
   )
   const selectedCreateRepo =
-    provider === 'github' || provider === 'gitlab'
+    createSource !== 'linear'
       ? (hostedRepos.find((repo) => repo.id === createRepoId) ?? hostedRepos[0] ?? null)
       : null
   const selectedCreateTeam =
-    provider === 'github' || provider === 'gitlab'
+    createSource !== 'linear'
       ? null
       : (linearTeams.find((team) => team.id === createTeamId) ?? linearTeams[0] ?? null)
   const selectedCreateTarget = selectedCreateRepo ?? selectedCreateTeam
@@ -105,8 +112,8 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     selectedCreateTeam?.name ??
     t('tasks.pickerProjection.selectTarget', 'Select target')
   const providerLabel = PROVIDER_LABELS[provider]
-  const showHeaderCreateTask =
-    provider === 'linear' || (provider === 'github' && githubMode === 'items')
+  // Jira issues are filed on its site.
+  const createSources = shownSources.filter((source) => source !== 'jira')
   const jiraSiteOptions = useMemo<PickerOption<string>[]>(
     () => [
       { value: 'all', label: t('tasks.pickerProjection.allSites', 'All sites') },
@@ -118,11 +125,6 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     ],
     [jiraConnection.sites, t]
   )
-  const providerOptions = useMemo(
-    () =>
-      taskProviderOptions(t, colors).filter((option) => visibleProviders.includes(option.value)),
-    [colors, t, visibleProviders]
-  )
   // The list read one twin per project; another host's twin of it has the same remotes.
   const createRepoReadTwin =
     selectedCreateRepo &&
@@ -130,7 +132,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
       (repo) => getTaskRepoProjectKey(repo) === getTaskRepoProjectKey(selectedCreateRepo)
     )
   const selectedCreateGitHubSources =
-    provider === 'github' && selectedCreateRepo
+    createSource === 'github' && selectedCreateRepo
       ? (githubRepoSources[selectedCreateRepo.id] ??
         (createRepoReadTwin ? githubRepoSources[createRepoReadTwin.id] : undefined))
       : undefined
@@ -176,57 +178,67 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
       })),
     [repoHostLabels, workspaceRepos, styles]
   )
-  const sortedItems = useMemo(() => {
-    if (provider !== 'github') {
-      return sortMobileTaskItems(items, taskSort, reposById, colors)
+  const displayedEntries = useMemo<TaskListEntry[]>(() => {
+    if (tasksView === 'board') {
+      return []
     }
-    const repoLabel = (item: GitHubTaskItem) => taskRepositoryMeta(item, reposById, colors).label
-    return orderGitHubTasks(
+    if (tasksView === 'for-you') {
+      const rows = forYouSections(streamRows, searchText)
+      return [
+        ...sectionEntries(
+          'review',
+          t('tasks.providerItemList.needsYourReview', 'Needs your review'),
+          rows.review
+        ),
+        ...sectionEntries(
+          'mine',
+          t('tasks.providerItemList.yourPullRequests', 'Your pull requests'),
+          rows.mine
+        ),
+        ...sectionEntries(
+          'assigned',
+          t('tasks.providerItemList.assignedToYou', 'Assigned to you'),
+          rows.assigned
+        )
+      ]
+    }
+    const byRepository = taskSort === 'repository'
+    const project = (item: TaskItem) => taskProject(item, reposById)
+    const compareProjects = (a: TaskItem, b: TaskItem) =>
+      project(a).label.localeCompare(project(b).label, undefined, { sensitivity: 'base' })
+    const github = orderGitHubTasks(
       items.filter((item) => item.provider === 'github'),
       {
         lastPage: githubPages.at(-1) ?? [],
         perRepoLimit: githubPerRepoLimit,
         more: githubHasMorePages,
-        compareRepos:
-          taskSort === 'repository'
-            ? (a, b) => repoLabel(a).localeCompare(repoLabel(b), undefined, { sensitivity: 'base' })
-            : null
+        compareRepos: byRepository ? compareProjects : null
       }
     )
+    const others = otherSourceItems(streamRows, tasksView, taskState)
+    return byRepository
+      ? projectEntries(
+          // Other sources' groups follow GitHub's, once those are all in.
+          githubHasMorePages ? github : [...github, ...groupByProject(others, compareProjects)],
+          project
+        )
+      : itemEntries(mergeWithGitHub(github, others, githubHasMorePages))
   }, [
-    colors,
     githubHasMorePages,
     githubPages,
     githubPerRepoLimit,
     items,
-    provider,
     reposById,
-    taskSort
+    searchText,
+    streamRows,
+    t,
+    taskSort,
+    taskState,
+    tasksView
   ])
-  const displayedEntries = useMemo<TaskListEntry[]>(() => {
-    if (taskSort !== 'repository') {
-      return sortedItems.map((item) => ({ type: 'item', key: item.key, item }))
-    }
-    const entries: TaskListEntry[] = []
-    let previousRepoKey = ''
-    for (const item of sortedItems) {
-      const repo = taskRepositoryMeta(item, reposById, colors)
-      if (repo.key !== previousRepoKey) {
-        entries.push({
-          type: 'section',
-          key: `section:${repo.key}`,
-          label: repo.label,
-          color: repo.color
-        })
-        previousRepoKey = repo.key
-      }
-      entries.push({ type: 'item', key: item.key, item })
-    }
-    return entries
-  }, [colors, reposById, sortedItems, taskSort])
   const sortLabel =
-    sortOptions(t, provider).find((option) => option.value === taskSort)?.label ??
-    t('tasks.pickerProjection.updatedSort', 'Updated')
+    sortOptions(t).find((option) => option.value === taskSort)?.label ??
+    t('tasks.options.newest', 'Newest')
   const githubProjectFields = githubProjectTable?.selectedView.fields ?? []
   const githubProjectViewSort = githubProjectTable?.selectedView.sortByFields?.[0] ?? null
   const githubProjectFieldsLabel =
@@ -290,8 +302,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     selectedCreateTargetLabel,
     jiraSiteOptions,
     providerLabel,
-    showHeaderCreateTask,
-    providerOptions,
+    createSources,
     selectedCreateRepo,
     selectedCreateGitHubSources,
     selectedCreateIssuePreference,
@@ -299,7 +310,6 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     githubIssueSourceLabel,
     repoPickerLabel,
     workspaceRepoOptions,
-    sortedItems,
     displayedEntries,
     sortLabel,
     githubProjectFields,

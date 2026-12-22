@@ -3,6 +3,9 @@ import { tokenizeSearchQueryWithRaw } from '../../../../src/shared/work-items/se
 // Only `key:value` is a qualifier: `TypeError: x` and quoted phrases are plain words.
 const QUALIFIER = /^-?[a-z][a-z-]*:./i
 
+export const hasSearchQualifier = (text: string): boolean =>
+  tokenizeSearchQueryWithRaw(text).some(({ raw }) => QUALIFIER.test(raw))
+
 /** What the search field shows: the words typed on top of the preset, never the preset itself. */
 export function githubSearchFieldText(query: string, presetQuery: string): string {
   if (query.trim() === presetQuery.trim()) {
@@ -16,7 +19,5 @@ export function githubQueryFromSearchField(text: string, presetQuery: string): s
   if (text.trim() === '') {
     return presetQuery
   }
-  return tokenizeSearchQueryWithRaw(text).some(({ raw }) => QUALIFIER.test(raw))
-    ? text
-    : `${presetQuery} ${text}`
+  return hasSearchQualifier(text) ? text : `${presetQuery} ${text}`
 }
