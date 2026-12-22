@@ -137,6 +137,9 @@ export class PushBurstSlots {
           : undefined
       })
       const receipts = await Promise.all(answers)
+      if (!receipts.some(Boolean)) {
+        return []
+      }
       // Another phone's retry can outlast an earlier receipt.
       const answeredAt = this.now()
       const ticks = performance.now()
