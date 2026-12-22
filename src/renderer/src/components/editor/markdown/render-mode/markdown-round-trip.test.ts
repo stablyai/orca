@@ -147,6 +147,13 @@ describe('rich markdown round trip', () => {
     )
   })
 
+  it('keeps links and type names after a bullet that starts with fenced code', () => {
+    const source = '- ```ts\n  read()\n  ```\n  See [[Guide]] and List<T>.'
+    expect(roundTripMarkdown(source)).toBe(
+      '- ```ts\n  read()\n  ```\n\n  See [[Guide]] and List<T>.'
+    )
+  })
+
   it('keeps a cleared first list item as an empty item after reopening', () => {
     expect(roundTripMarkdown(markdownAfterTextReplace('- a\n- b\n', 'a', ''))).toBe('- \n- b')
   })
@@ -405,11 +412,22 @@ describe('rich markdown ordered list start numbers', () => {
     ['- parent\n  0. zero\n  1. one', '- parent\n  0. zero\n  1. one'],
     ['1. one\n   0. zero\n   1. one', '1. one\n   0. zero\n   1. one'],
     ['1. one\n2. two', '1. one\n2. two'],
-    ['3. three\n4. four', '3. three\n4. four']
+    ['3. three\n4. four', '3. three\n4. four'],
+    [
+      '1. [x] done\n8. \n   ```ts\n   read()\n   ```\n7) trailing',
+      '1. [x] done\n2. \n   ```ts\n   read()\n   ```\n3. trailing'
+    ]
   ])('keeps the first number of %j across two saves', (markdown, expected) => {
     const once = roundTripMarkdown(markdown)
     expect(once).toBe(expected)
     expect(roundTripMarkdown(once)).toBe(expected)
+  })
+
+  it.each([
+    '10. \n    ```ts\n    read()\n    ```\n\n    See [[Guide]] and List<T>.\n11. next',
+    '10. parent\n    1. \n       ```ts\n       read()\n       1. marker\n       ```'
+  ])('keeps leading code under a two-digit marker in %j', (source) => {
+    expect(roundTripMarkdown(source)).toBe(source)
   })
 
   it('falls back to 1 when the start is not a number', () => {
