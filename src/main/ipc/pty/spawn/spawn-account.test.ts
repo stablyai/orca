@@ -297,6 +297,9 @@ it('uses the effective IPC pin despite foreign HOME, ADC and a competing launch 
   await buildPtyIpcSpawnOptions(ctx, () => {})
   ctx.finishTerminalInstall()
   expect(readFileSync(join(dir, 'config.toml'), 'utf8')).toBe('')
+  const external = join(dir, '.gemini', 'antigravity-cli', 'settings.json')
+  const original = readFileSync(external, 'utf8')
+  expect(JSON.parse(original).trustedWorkspaces).toEqual([ws])
   ctx.effectiveLaunchConfig = config('id:acct-b')
   ctx.launchCommand = 'agy'
   ctx.env = { ORCA_PANE_KEY: PANE_KEY, HOME: join(dir, 'other'), AGY_ADC_AUTH: '1' }
@@ -307,8 +310,7 @@ it('uses the effective IPC pin despite foreign HOME, ADC and a competing launch 
   expect(await agyTerminalIsForeign(PANE_KEY)).toBe(false)
   const settings = JSON.parse(readFileSync(join(app, 'settings.json'), 'utf8'))
   expect(settings.trustedWorkspaces).toEqual([ws])
-  const external = join(dir, '.gemini', 'antigravity-cli', 'settings.json')
-  expect(() => readFileSync(external)).toThrow(/ENOENT/)
+  expect(readFileSync(external, 'utf8')).toBe(original)
 })
 
 it('restores only the matching managed incarnation after a competing plan', async () => {
