@@ -166,8 +166,8 @@ export function journalSqlReads(
     outgrownChild: async (input) => (await read({ kind: 'outgrown-child', input })).child,
     executionOutputMatches: async (probe, signal) =>
       (await read({ kind: 'execution-output-matches', probe }, { signal })).matchedIndices,
-    contextFloor: async () => (await read({ kind: 'context-floor' })).floor,
-    cursor: async () => (await metadata()).cursor,
+    contextFloor: async (options) => (await read({ kind: 'context-floor' }, options)).floor,
+    cursor: async (signal) => (await metadata(signal)).cursor,
     physicalCursor: async (signal) => (await metadata(signal)).physicalCursor,
     lastActivityAt: async () => (await metadata()).lastActivityAt,
     historyOrigin: async (signal) => (await metadata(signal)).historyOrigin,

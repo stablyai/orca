@@ -137,8 +137,8 @@ export type AgentSessionJournalReads = {
     options?: { signal?: AbortSignal }
   ): Promise<{ bounded: boolean; cut: HostUsageLimitCut | null }>
   orcaStopCut(): Promise<NativeChatOrcaStopCut | null>
-  contextFloor(): Promise<AgentJournalCursor | null>
-  cursor(): Promise<AgentJournalCursor>
+  contextFloor(options?: { signal?: AbortSignal }): Promise<AgentJournalCursor | null>
+  cursor(signal?: AbortSignal): Promise<AgentJournalCursor>
   physicalCursor(signal?: AbortSignal): Promise<AgentJournalCursor>
   lastActivityAt(): Promise<number>
   historyOrigin(signal?: AbortSignal): Promise<JournalReducerState['historyOrigin']>

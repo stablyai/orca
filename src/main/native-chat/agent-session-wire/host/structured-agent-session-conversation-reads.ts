@@ -149,7 +149,10 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
             const journal = sessions.get(read.sessionId)?.journal
             try {
               return journal
-                ? { ...read, observedCursor: await journal.readInOrder(journal.reads.cursor) }
+                ? {
+                    ...read,
+                    observedCursor: await journal.readInOrder((reader) => reader.cursor())
+                  }
                 : read
             } catch (error) {
               deps.logger.warn('capturing a workspace attention boundary failed', {

@@ -66,14 +66,16 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'wait'],
     summary: 'Wait for the turn that took an `agent send` message to end',
-    usage: 'orca agent wait <request-id> [--timeout <seconds>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'request-id', 'timeout'],
+    usage: 'orca agent wait <request-id> [--timeout <seconds>] [--reply] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'request-id', 'timeout', 'reply'],
+    booleanFlags: ['reply'],
     positionalArgs: ['request-id'],
     notes: [
       '<request-id> is the one `orca agent send` printed. Run it against the same host as the send (the same `--environment`).',
       "done: the turn that took the message ended, with its outcome; only success means it answered. shared: the message joined a turn another message opened. timed_out: still queued or running when --timeout ran out (default 60, at most 600). unproven: Orca can't tell which turn handled it, or the host no longer keeps the send's receipt. fenced: the chat's conversation was replaced. refused: the agent refused it before any turn.",
-      'Exits 0 only for done; 2 for timed_out; 1 otherwise. Read the reply with `orca agent read <id>`.'
+      '--reply includes result.reply.text only for a successful turn that answered this message alone. If its text is unavailable, check result.reply.unavailable. Shared turns never return text.',
+      'Exits 0 for done, 2 for timed_out and 1 otherwise. Always check the outcome.'
     ],
-    examples: ['orca agent wait 0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e --timeout 300 --json']
+    examples: ['orca agent wait 0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e --timeout 300 --reply --json']
   }
 ]
