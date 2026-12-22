@@ -36,8 +36,7 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   const t = useTranslate()
   const settings = useAppStoreKey('settings')
   const [preview, setPreview] = useState(false)
-  // The dismissed write lands later; an answered intro must not show again meanwhile.
-  const [answered, setAnswered] = useState(false)
+  const [saving, setSaving] = useState(false)
   const blocked = useAppStoreFields(
     [
       'activeView',
@@ -55,13 +54,32 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
       s.worktreeCardsIntroChoice !== null ||
       s.worktreeCardsMinimalDisplayIntroOpen
   )
-  const controls = useSidebarSectionControls(settings, appStoreActions.updateSettings)
+  async function save(
+    patch: Parameters<typeof appStoreActions.updateSettings>[0],
+    done?: () => void
+  ) {
+    if (saving) {
+      return
+    }
+    setSaving(true)
+    try {
+      await appStoreActions.updateSettingsOrThrow({ ...patch, sidebarSectionsIntro: 'dismissed' })
+      done?.()
+    } catch {
+      toast.error(
+        t('settings.sidebarSections.intro.failed', 'Could not save sidebar settings. Try again.')
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+  const controls = useSidebarSectionControls(settings, (patch) => void save(patch))
   const offered =
     settings?.sidebarSectionsIntro === 'ready' &&
     settings.showProjectsSection === undefined &&
     settings.showBotsSection === undefined &&
     settings.showThreadsSection === undefined
-  if (answered || (!preview && (!offered || blocked))) {
+  if (blocked || (!preview && !offered)) {
     return null
   }
 
@@ -78,28 +96,30 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
       <SidebarSectionsIntroCard
         stage={preview ? 'preview' : 'intro'}
         rows={rows}
-        onDismiss={() => {
-          setAnswered(true)
-          void appStoreActions.updateSettings({ sidebarSectionsIntro: 'dismissed' })
-          showLaterToast()
-        }}
+        saving={saving}
+        onDismiss={() => void save({}, showLaterToast)}
         onPreview={() => {
-          setPreview(true)
-          void appStoreActions.updateSettings({ sidebarSectionsIntro: 'dismissed' })
-          appStoreActions.setSidebarBody('workspaces')
-          appStoreActions.setSidebarOpen(true)
+          void save({}, () => {
+            setPreview(true)
+            appStoreActions.setSidebarBody('workspaces')
+            appStoreActions.setSidebarOpen(true)
+          })
         }}
         onGoBack={() => {
-          void appStoreActions.updateSettings({
-            showProjectsSection: true,
-            showBotsSection: true,
-            showThreadsSection: false
-          })
-          setAnswered(true)
-          showLaterToast()
+          void save(
+            {
+              showProjectsSection: true,
+              showBotsSection: true,
+              showThreadsSection: false
+            },
+            () => {
+              setPreview(false)
+              showLaterToast()
+            }
+          )
         }}
         onKeep={() => {
-          setAnswered(true)
+          setPreview(false)
           toast.success(t('settings.sidebarSections.intro.keptTitle', 'Sidebar sections saved'), {
             id: TOAST_ID,
             description: t(

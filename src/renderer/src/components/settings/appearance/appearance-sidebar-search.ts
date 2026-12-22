@@ -10,10 +10,10 @@ export const getSidebarSectionsEntry = createLocalizedCatalog((): SettingsSearch
     'Keep at least one section visible.'
   ),
   keywords: [
-    translate('dashboard.sidebar.projects', 'Projects'),
-    translate('dashboard.sidebar.workspaces', 'Workspaces'),
-    translate('bots.section.title', 'Bots'),
-    translate('threads.title', 'Threads'),
+    ...translateSearchKeyword('dashboard.sidebar.projects', 'Projects'),
+    ...translateSearchKeyword('dashboard.sidebar.workspaces', 'Workspaces'),
+    ...translateSearchKeyword('bots.section.title', 'Bots'),
+    ...translateSearchKeyword('threads.title', 'Threads'),
     ...translateSearchKeyword('auto.components.settings.appearance.search.648eeada79', 'hide'),
     ...translateSearchKeyword('auto.components.settings.appearance.search.ac79fe4a04', 'show')
   ]

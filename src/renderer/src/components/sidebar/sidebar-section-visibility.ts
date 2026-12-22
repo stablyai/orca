@@ -13,6 +13,15 @@ export function sidebarSectionVisibility(settings: GlobalSettings | null, botsEn
   return { projects, bots, threads }
 }
 
+export function selectProjectsListed(
+  state: Pick<AppState, 'settings' | 'orcaProfileAuthStatus'>
+): boolean {
+  return (
+    isSecondaryAppWindow() ||
+    sidebarSectionVisibility(state.settings, selectBotsEnabled(state)).projects
+  )
+}
+
 /** Whether bot workspaces are listed under Bots; when not, Projects lists them. Popped-out windows ignore section choices. */
 export function selectBotsListed(
   state: Pick<AppState, 'settings' | 'orcaProfileAuthStatus'>

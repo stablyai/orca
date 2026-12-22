@@ -136,9 +136,5 @@ export function SidebarSectionHeader({
       {actions == null ? null : <div className="flex shrink-0 items-center gap-1">{actions}</div>}
     </div>
   )
-  return customizeSection ? (
-    <SidebarSectionContextMenu section={customizeSection}>{header}</SidebarSectionContextMenu>
-  ) : (
-    header
-  )
+  return <SidebarSectionContextMenu section={customizeSection}>{header}</SidebarSectionContextMenu>
 }

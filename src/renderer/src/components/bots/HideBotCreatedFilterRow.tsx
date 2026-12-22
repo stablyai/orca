@@ -16,7 +16,7 @@ export function HideBotCreatedFilterRow(): React.JSX.Element | null {
   const botsListed = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsListed)
   const hasBots = useBots(botsListed).length > 0
   // Kept while off so the change stays reachable to undo.
-  if (!hasBots && hide) {
+  if (!botsListed || (!hasBots && hide)) {
     return null
   }
   return (

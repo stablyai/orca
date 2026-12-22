@@ -47,15 +47,15 @@ export function SidebarSectionContextMenu({
   section,
   children
 }: {
-  section: SidebarSection
+  section: SidebarSection | undefined
   children: ReactElement
 }) {
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent>
-        <HeaderItems section={section} />
-      </ContextMenuContent>
+      <ContextMenuTrigger disabled={!section} asChild>
+        {children}
+      </ContextMenuTrigger>
+      <ContextMenuContent>{section && <HeaderItems section={section} />}</ContextMenuContent>
     </ContextMenu>
   )
 }
