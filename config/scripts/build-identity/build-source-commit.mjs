@@ -17,3 +17,17 @@ export function resolveBuildSourceCommit() {
   }
   return commit
 }
+
+// Committer time of the build commit (ISO 8601): Quibo tells an engine running older code from it.
+export function resolveBuildSourceCommitTime(commit = resolveBuildSourceCommit()) {
+  try {
+    return execFileSync('git', ['show', '-s', '--format=%cI', commit], { encoding: 'utf8' }).trim()
+  } catch {
+    return ''
+  }
+}
+
+/** Main-bundle define; plugin workers compare it with the engine's build (Q-384). */
+export function buildCommitTimeDefine() {
+  return { ORCA_BUILD_COMMIT_TIME: JSON.stringify(resolveBuildSourceCommitTime()) }
+}

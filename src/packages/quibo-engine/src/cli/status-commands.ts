@@ -1,4 +1,6 @@
-import type { Ticket, TicketStatus } from '../contracts'
+import { readEngineBuild } from '../api/engine-build'
+import { compareEngineBuild } from '../client/engine-build-drift'
+import type { EngineBuild, Ticket, TicketStatus } from '../contracts'
 import type { Command } from './command'
 import { connectFromEnvironment, type EngineConnection } from './engine-connection'
 import { describeEvent } from './follow'
@@ -15,7 +17,25 @@ const ORDER: TicketStatus[] = [
   'cancelled'
 ]
 
-type StatusEngine = Pick<EngineConnection, 'call'>
+type StatusEngine = Pick<EngineConnection, 'call'> & Partial<Pick<EngineConnection, 'build'>>
+
+/** The engine's build, and a warning when it differs from the checkout this CLI was built from. */
+export function printEngineBuild(build: EngineBuild | null, own: EngineBuild | undefined): void {
+  if (!build) {
+    print('Engine', 'build unknown (the engine predates build reporting: update it)')
+    return
+  }
+  print(
+    'Engine',
+    build.version ?? 'version unknown',
+    build.commit?.slice(0, 12) ?? 'commit unknown',
+    build.builtAt ? `built ${build.builtAt}` : ''
+  )
+  const drift = compareEngineBuild(build, { ...own, packaged: false })
+  if (drift.kind === 'older' || drift.kind === 'differs') {
+    print('  warning', drift.message)
+  }
+}
 
 async function printRunning(engine: StatusEngine, ticket: Ticket): Promise<void> {
   print(`#${ticket.number}`, `p${ticket.priority}`, ticket.title)
@@ -35,6 +55,10 @@ export async function printStatus(engine: StatusEngine): Promise<void> {
   const machines = await engine.call('machines', 'list')
   const tickets = await engine.call('tickets', 'list')
 
+  if (engine.build) {
+    printEngineBuild(await engine.build(), readEngineBuild())
+    print('')
+  }
   print('Machines')
   for (const machine of machines) {
     print(

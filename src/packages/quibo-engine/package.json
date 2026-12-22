@@ -33,7 +33,7 @@
     }
   },
   "scripts": {
-    "build": "tsx --conditions=orca-source ../process-host/scripts/build-dist.mjs .",
+    "build": "tsx --conditions=orca-source ../process-host/scripts/build-dist.mjs . && node scripts/write-build-info.mjs",
     "typecheck": "node ../../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=src/packages/quibo-engine/tsconfig.json --project=src/packages/quibo-engine/tsconfig.test.json",
     "test": "vitest run --config vitest.config.ts",
     "prune-test-dbs": "node scripts/drop-test-databases.cjs"

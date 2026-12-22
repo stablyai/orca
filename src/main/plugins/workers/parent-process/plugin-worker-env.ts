@@ -138,7 +138,29 @@ export function buildPluginWorkerEnv(
 /** The environment a worker starts with, naming the profile this Orca runs from. */
 export function pluginWorkerEnv(): Record<string, string> {
   const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : undefined
-  return buildPluginWorkerEnv(process.env, process.platform, userDataPath)
+  return {
+    ...buildPluginWorkerEnv(process.env, process.platform, userDataPath),
+    ...appBuildEnv()
+  }
+}
+
+/** Which build of the app runs (not credentials), so Quibo can warn when its engine runs older code. */
+function appBuildEnv(): Record<string, string> {
+  const env: Record<string, string> = {}
+  const version = process.env.ORCA_APP_VERSION
+  if (version) {
+    env.ORCA_APP_VERSION = version
+  }
+  if (typeof ORCA_BUILD_COMMIT === 'string') {
+    env.ORCA_BUILD_COMMIT = ORCA_BUILD_COMMIT
+  }
+  if (typeof ORCA_BUILD_COMMIT_TIME === 'string' && ORCA_BUILD_COMMIT_TIME) {
+    env.ORCA_BUILD_COMMIT_TIME = ORCA_BUILD_COMMIT_TIME
+  }
+  if (hasAppEnvironment()) {
+    env.ORCA_APP_PACKAGED = getAppEnvironment().isPackaged() ? '1' : '0'
+  }
+  return env
 }
 
 export function resolvePluginHostAotLaunch(): {

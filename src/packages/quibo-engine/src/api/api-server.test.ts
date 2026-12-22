@@ -8,6 +8,8 @@ import {
 import { createEngine, type Engine } from '../engine'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, type StreamMessage } from './protocol'
 
+const BUILD = { version: '1.4.214', commit: 'c'.repeat(40), builtAt: '2026-12-21T09:00:00.000Z' }
+
 const engineActor: Actor = { kind: 'engine', memberId: null, machineId: null, role: 'owner' }
 
 describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
@@ -70,7 +72,8 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
       host: '127.0.0.1',
       port: 0,
       runner: 'fake',
-      options: {}
+      options: {},
+      build: BUILD
     })
     await engine.db.migrate()
     const boss = await engine.members.add(engineActor, 'Owner', 'owner')
@@ -116,6 +119,11 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
     }
     const old = await fetch(`${url}/connect`, { headers: headers(owner, 0) })
     expect(old.status).toBe(426)
+  })
+
+  it('reports the build it runs on /connect', async () => {
+    const response = await fetch(`${url}/connect`, { headers: headers(owner) })
+    expect(await response.json()).toMatchObject({ protocol: PROTOCOL_VERSION, engine: BUILD })
   })
 
   it('refuses to listen on every interface', async () => {

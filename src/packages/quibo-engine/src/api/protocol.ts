@@ -1,12 +1,14 @@
 import type { TicketEvent } from '../contracts'
 
+export type { EngineBuild } from '../contracts'
+
 /** Wire protocol shared with clients; no server imports here. Bump on any incompatible change. */
 export const PROTOCOL_VERSION = 1
 export const PROTOCOL_HEADER = 'x-quibo-protocol'
 
 /** POST {method: '<group>.<method>', args} -> {result} | {error: {code, message}} */
 export const RPC_PATH = '/rpc'
-/** GET -> {protocol, schemaVersion, actor} */
+/** GET -> {protocol, schemaVersion, actor, engine?: EngineBuild} */
 export const CONNECT_PATH = '/connect'
 /** WebSocket; `?since=<sequence>` resumes, without it only new events arrive. */
 export const EVENTS_PATH = '/events'

@@ -3840,6 +3840,22 @@ var RPC_PATH = "/rpc";
 var CONNECT_PATH = "/connect";
 var EVENTS_PATH = "/events";
 
+// src/packages/quibo-engine/src/api/engine-build.ts
+var FIELDS = ["version", "commit", "commitTime", "builtAt"];
+function parseEngineBuild(value) {
+  if (!value || typeof value !== "object") {
+    return void 0;
+  }
+  const build = {};
+  for (const field of FIELDS) {
+    const text = Reflect.get(value, field);
+    if (typeof text === "string" && text.trim()) {
+      build[field] = text.trim();
+    }
+  }
+  return Object.keys(build).length > 0 ? build : void 0;
+}
+
 // src/packages/quibo-engine/src/contracts/claims.ts
 var CLAIM_LEASE_MS = 5 * 6e4;
 
@@ -3855,6 +3871,23 @@ var EngineError = class extends Error {
 
 // src/packages/quibo-engine/src/contracts/workflows.ts
 var PINNED_OFFLINE_ESCALATION_MS = 30 * 6e4;
+
+// src/packages/quibo-engine/src/client/parse-result.ts
+function parseMachine(value) {
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  const cap = "maxConcurrent" in value ? value.maxConcurrent : void 0;
+  const valid = typeof cap === "number" && Number.isInteger(cap) && cap > 0;
+  return { ...value, maxConcurrent: valid ? cap : null };
+}
+var PARSE_RESULT = {
+  "machines.list": (result) => Array.isArray(result) ? result.map(parseMachine) : result,
+  "machines.get": parseMachine,
+  "machines.register": parseMachine,
+  "machines.setRunAgents": parseMachine,
+  "machines.seen": parseMachine
+};
 
 // src/packages/quibo-engine/src/client/request.ts
 var TOKEN_REJECTED = "The engine rejected this token. Put a valid one in the token file (issue one on the engine computer: quibo-engine token issue <machine>).";
@@ -3897,24 +3930,58 @@ async function request(options, path, timeoutMs, call) {
   throw new EngineError("offline", "The engine did not answer");
 }
 
+// src/packages/quibo-engine/src/client/engine-build-drift.ts
+var short = (commit) => commit.slice(0, 12);
+function versionParts(version) {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version);
+  return match ? match.slice(1).map(Number) : null;
+}
+function compareVersions(a, b) {
+  const left = versionParts(a);
+  const right = versionParts(b);
+  if (!left || !right) {
+    return null;
+  }
+  return left.map((part, index) => part - right[index]).find((diff) => diff !== 0) ?? 0;
+}
+function time(iso) {
+  const ms = iso ? Date.parse(iso) : Number.NaN;
+  return Number.isNaN(ms) ? null : ms;
+}
+function describe(build) {
+  return [build.version, build.commit && short(build.commit)].filter(Boolean).join(" ");
+}
+function compareEngineBuild(engine, app) {
+  if (!engine || !engine.commit && !engine.version) {
+    return { kind: "unknown" };
+  }
+  if (engine.commit && app.commit && engine.commit === app.commit) {
+    return { kind: "current" };
+  }
+  const versions = engine.version && app.version ? compareVersions(engine.version, app.version) : null;
+  const engineTime = time(engine.commitTime);
+  const appTime = time(app.commitTime);
+  const older = versions !== null && versions !== 0 ? versions < 0 : engineTime !== null && appTime !== null && engineTime < appTime;
+  const running = describe(engine);
+  const own = describe(app);
+  if (older) {
+    return {
+      kind: "older",
+      message: `The engine runs older code (${running}) than this Quibo (${own}): update the engine`
+    };
+  }
+  if (!app.packaged && engine.commit && app.commit) {
+    return {
+      kind: "differs",
+      message: `The engine runs ${short(engine.commit)}, not this checkout's ${short(app.commit)}: rebuild and restart the engine`
+    };
+  }
+  return { kind: "current" };
+}
+
 // src/packages/quibo-engine/src/client/index.ts
 var ACTOR_KINDS = ["person", "agent", "machine", "engine", "doctor"];
 var isActor = (value) => typeof value === "object" && value !== null && "kind" in value && ACTOR_KINDS.includes(value.kind);
-function parseMachine(value) {
-  if (typeof value !== "object" || value === null) {
-    return value;
-  }
-  const cap = "maxConcurrent" in value ? value.maxConcurrent : void 0;
-  const valid = typeof cap === "number" && Number.isInteger(cap) && cap > 0;
-  return { ...value, maxConcurrent: valid ? cap : null };
-}
-var PARSE_RESULT = {
-  "machines.list": (result) => Array.isArray(result) ? result.map(parseMachine) : result,
-  "machines.get": parseMachine,
-  "machines.register": parseMachine,
-  "machines.setRunAgents": parseMachine,
-  "machines.seen": parseMachine
-};
 var FIRST_RETRY_MS = 500;
 var MAX_RETRY_MS = 1e4;
 var CONNECT_TIMEOUT_MS = 1e4;
@@ -4165,11 +4232,16 @@ function createEngineClient(options) {
       }
       return actor;
     },
+    async build() {
+      const { engine } = await request(options, CONNECT_PATH, CONNECT_TIMEOUT_MS);
+      return parseEngineBuild(engine) ?? null;
+    },
     onState: (listener) => subscribe(stateListeners, listener),
     onEvent: (listener) => subscribe(eventListeners, listener)
   };
 }
 export {
+  compareEngineBuild,
   createEngineClient,
   parseMachine
 };

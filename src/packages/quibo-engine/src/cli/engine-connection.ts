@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { CONNECT_PATH, PROTOCOL_HEADER, PROTOCOL_VERSION, RPC_PATH } from '../api/protocol'
-import { EngineError, type Actor, type EngineErrorCode, type EngineOperations } from '../contracts'
+import { parseEngineBuild } from '../api/engine-build'
+import {
+  EngineError,
+  type Actor,
+  type EngineBuild,
+  type EngineErrorCode,
+  type EngineOperations
+} from '../contracts'
 
 export const URL_ENV = 'QUIBO_ENGINE_URL'
 export const TOKEN_ENV = 'QUIBO_ENGINE_TOKEN'
@@ -18,6 +25,8 @@ export type EngineConnection = {
     ...args: Parameters<Operation<G, N>>
   ) => Promise<Awaited<ReturnType<Operation<G, N>>>>
   actor: () => Promise<Actor>
+  /** Null from an engine that does not say (before Q-384). */
+  build: () => Promise<EngineBuild | null>
 }
 
 function readTokenFile(file: string | undefined): string | undefined {
@@ -51,6 +60,7 @@ export function connectFromEnvironment(env: NodeJS.ProcessEnv = process.env): En
       error?: { code: EngineErrorCode; message: string }
       result?: unknown
       actor?: unknown
+      engine?: unknown
     }
     try {
       response = await fetch(new URL(path, url), {
@@ -78,6 +88,9 @@ export function connectFromEnvironment(env: NodeJS.ProcessEnv = process.env): En
     },
     async actor() {
       return (await send(CONNECT_PATH)).actor
+    },
+    async build() {
+      return parseEngineBuild((await send(CONNECT_PATH)).engine) ?? null
     }
   }
 }

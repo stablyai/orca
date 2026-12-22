@@ -49,6 +49,16 @@ export type ConnectionState =
   | 'unauthorized'
   | 'update-required'
 
+/** The code an engine runs, stamped at build. Engines before Q-384 send none; any field may be missing. */
+export type EngineBuild = {
+  /** Quibo's version (the repo's package.json) the engine was built from. */
+  version?: string
+  commit?: string
+  /** Committer time of `commit`, ISO 8601: how old the code is, unlike `builtAt`. */
+  commitTime?: string
+  builtAt?: string
+}
+
 /** While offline, changes are rejected and nothing is queued. */
 export type EngineClient = EngineOperations & {
   connect: () => Promise<void>
@@ -58,6 +68,8 @@ export type EngineClient = EngineOperations & {
   problem: () => string | null
   /** Asked each time: turning Run agents on changes what a token may do. */
   actor: () => Promise<Actor>
+  /** The code the engine runs; null from engines that do not say (before Q-384). */
+  build: () => Promise<EngineBuild | null>
   onState: (listener: (state: ConnectionState) => void) => () => void
   onEvent: (listener: (event: TicketEvent) => void) => () => void
 }

@@ -18,6 +18,10 @@ COPY src/packages/quibo-engine src/packages/quibo-engine
 # Run the builder directly: `pnpm run` would first install the whole workspace.
 RUN cd src/packages/process-host && node_modules/.bin/tsx --conditions=orca-source scripts/build-dist.mjs
 RUN cd src/packages/quibo-engine && node_modules/.bin/tsx --conditions=orca-source ../process-host/scripts/build-dist.mjs .
+# No .git in the context: the build passes the commit /connect reports (Q-384).
+ARG QUIBO_ENGINE_COMMIT=""
+ARG QUIBO_ENGINE_COMMIT_TIME=""
+RUN cd src/packages/quibo-engine && node scripts/write-build-info.mjs
 
 FROM manifests AS dependencies
 RUN pnpm install --frozen-lockfile --ignore-scripts --prod --filter '@quibo/engine...'

@@ -11,6 +11,7 @@ import {
 } from '../contracts'
 import { requireBindAddress } from './bind-address'
 import { lastSequence, streamChanges } from './change-stream'
+import { runningEngineBuild } from './engine-build'
 import { callOperation } from './operations'
 import { CONNECT_PATH, EVENTS_PATH, PROTOCOL_HEADER, PROTOCOL_VERSION, RPC_PATH } from './protocol'
 
@@ -117,7 +118,12 @@ export function createApiServer(context: EngineContext): ApiServer {
         const { actor } = await admit(request)
         if (request.method === 'GET' && request.url === CONNECT_PATH) {
           await requireSameSchema()
-          return { protocol: PROTOCOL_VERSION, schemaVersion: schema, actor }
+          return {
+            protocol: PROTOCOL_VERSION,
+            schemaVersion: schema,
+            actor,
+            engine: context.config.build ?? runningEngineBuild()
+          }
         }
         if (request.method === 'POST' && request.url === RPC_PATH) {
           const { method, args } = await readCall(request)

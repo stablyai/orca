@@ -46,7 +46,10 @@ jobs:
           persist-credentials: false
 
       - name: Build
-        run: docker build -f docker/quibo-engine/Dockerfile -t quibo-engine:ci .
+        run: >-
+          docker build -f docker/quibo-engine/Dockerfile -t quibo-engine:ci
+          --build-arg QUIBO_ENGINE_COMMIT="$(git rev-parse HEAD)"
+          --build-arg QUIBO_ENGINE_COMMIT_TIME="$(git show -s --format=%cI HEAD)" .
 
       - name: Check the image runs as non-root and holds no config
         run: |

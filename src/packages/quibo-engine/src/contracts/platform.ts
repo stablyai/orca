@@ -1,3 +1,5 @@
+import type { EngineBuild } from './remote'
+
 export type EngineConfig = {
   /** Only ever explicit: the engine reads no ambient database settings. */
   dsn: string
@@ -9,6 +11,8 @@ export type EngineConfig = {
   runner: 'fake' | 'orca' | 'herdr'
   /** Module-specific settings, validated by the module that reads them. */
   options: Record<string, unknown>
+  /** The code this engine runs, sent by `/connect`; defaults to the stamp in dist/build-info.json. */
+  build?: EngineBuild
 }
 
 /** Admin DSN the test harness uses to create and drop temporary databases. */
