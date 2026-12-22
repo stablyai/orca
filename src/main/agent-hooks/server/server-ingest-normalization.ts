@@ -160,7 +160,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       })
       retainOpenCodeWriterTopology(event, source, body)
       if (event?.hookEventName === 'SessionStart' && isOpenCodeSharedServerPost(source, body)) {
-        this.kickOpenCodeBinder()
+        this.kickOpenCodeBinder(source)
       }
       return {
         event,
@@ -199,6 +199,9 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     source: AgentHookSource,
     aliasedBody: unknown
   ): NormalizedLocalHook['event'] {
+    if (!this.acceptsHook(source, aliasedBody)) {
+      return null
+    }
     const normalized = this.normalizeLocalHookPayload(source, aliasedBody)
     if (source === 'muse' && !normalized.event) {
       this.rearmIgnoredMuseHook(aliasedBody)
@@ -251,7 +254,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
 
   // Spool records are durable replay evidence, not a live observation.
   protected ingestSpoolRecord(record: SpoolRecord, answerBy?: number): Promise<void> | void {
-    if (!isAgentHookSource(record.source)) {
+    if (!isAgentHookSource(record.source) || !this.acceptsHook(record.source, record)) {
       return
     }
     const token = this.token
@@ -283,7 +286,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
   }
 
   private applySpoolHook(record: SpoolRecord, body: unknown): void {
-    if (!isAgentHookSource(record.source)) {
+    if (!isAgentHookSource(record.source) || !this.acceptsHook(record.source, record)) {
       return
     }
     const normalized = this.normalizeLocalHookPayload(record.source, body, true)
@@ -311,10 +314,10 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       this.observations.rebind(event.paneKey)
     }
     this.recordCurrentAuthorityObservation(event)
-    const enriched = this.applyReplayedHookAndReply(event, normalized, record.receivedAt)
+    const row = this.applyReplayAndReply(record.source, body, event, normalized, record.receivedAt)
     // Replay defers children whose rollout path is unresolved; only the poll finds and reads them.
-    if (enriched && record.source === 'codex') {
-      this.requestReplayTranscriptPoll(body, enriched)
+    if (row && record.source === 'codex') {
+      this.requestReplayTranscriptPoll(body, row)
     }
     if (event.payload.state !== 'done') {
       this.withdrawReplayObservation(this.resolvePaneKeyAlias(event.paneKey))

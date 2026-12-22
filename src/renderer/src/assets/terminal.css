@@ -814,7 +814,8 @@
   color: var(--orca-pane-title-button-hover-fg);
 }
 
-.pane:has(> .pane-top-banner) .xterm-container {
+/* Match banner siblings on the terminal so chat row changes leave the rest of the pane alone. */
+.pane > .xterm-container:is(:has(~ .pane-top-banner), .pane-top-banner ~ *) {
   margin-top: calc(var(--pane-padding-y, 4px) + var(--orca-pane-top-banner-height, 0px));
   height: calc(100% - 2 * var(--pane-padding-y, 4px) - var(--orca-pane-top-banner-height, 0px));
 }
@@ -824,8 +825,8 @@
     .pane[data-has-title],
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])
-  ):has(> .pane-top-banner)
-  .xterm-container {
+  )
+  > .xterm-container:is(:has(~ .pane-top-banner), .pane-top-banner ~ *) {
   margin-top: calc(
     var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px) +
       max(var(--pane-padding-y, 4px), 1px)

@@ -46,7 +46,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
       res.end(JSON.stringify(this.claudeTerminalMail.receive(body)))
       return true
     }
-    if (pathname !== CLAUDE_AGENT_VIEW_PATH) {
+    if (pathname !== CLAUDE_AGENT_VIEW_PATH || !this.acceptsClaudeRoute(body)) {
       return false
     }
     const { durable, observed, ...reply } = this.claudeAgentViews.receive(body, {
@@ -200,8 +200,14 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     return committed
   }
 
-  setStatusHooksEnabled(enabled: boolean): void {
+  setStatusHooksEnabled(enabled: boolean, allowLocalHook?: typeof this.allowLocalHook): void {
+    const filterChanged = this.allowLocalHook !== allowLocalHook
+    this.allowLocalHook = allowLocalHook
     if (enabled === this.statusHooksEnabled) {
+      if (enabled && this.server && filterChanged) {
+        this.activateClaudeHelperObservations()
+        this.startOpenCodeBinderLoop()
+      }
       return
     }
     this.claudeContinuations.requests.clear()

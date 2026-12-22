@@ -74,6 +74,7 @@ function snapshot(extra: Partial<WslUsageSnapshotInput>) {
     getProjects: () => [],
     getFolderWorkspaces: () => folderWorkspaces,
     getProjectGroups: () => [],
+    getHostRepoCatalogSnapshots: () => ({}),
     getSettings: () => ({})
   }
   return buildWslUsageSnapshot({

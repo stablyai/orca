@@ -22,8 +22,16 @@ import {
   TERMINAL_QUICK_COMMAND_LARGE_LISTS_RUNTIME_CAPABILITY,
   TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY
 } from '../../terminal/quick-commands/terminal-quick-command-capabilities'
+import { TERMINAL_HOST_PANE_RESPAWN_CLIENT_CAPABILITY } from '../../terminal/pty/lifecycle/host-pane-respawn-capability'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../../google/google-connect-types'
-import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '../../bot-runtime-capabilities'
+import { SKILL_INSTALL_RESULT_V2_CAPABILITY } from '../../skills/capabilities/skill-install-capability'
+import {
+  BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
+  BOTS_ITEM_REASSIGN_CAPABILITY,
+  BOTS_ITEM_WAITING_CAPABILITY,
+  BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY,
+  ITEM_WAIT_ENDED_CAPABILITY
+} from '../../bot-runtime-capabilities'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../orchestration/orchestration-runtime-capabilities'
 
 /** What the browser client advertises in its handshake with the host it is paired to. */
@@ -45,6 +53,8 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   WORKTREE_BACKGROUND_REMOVAL_RUNTIME_CAPABILITY,
   TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
   TERMINAL_QUICK_COMMAND_LARGE_LISTS_RUNTIME_CAPABILITY,
+  // Same renderer as paired desktop: rebinds its view when the host respawns a terminal pane.
+  TERMINAL_HOST_PANE_RESPAWN_CLIENT_CAPABILITY,
   // Same renderer as the desktop: a restored, unconfirmed agent row shows as identity only.
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
@@ -53,5 +63,14 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Browser window driven by the user: worker approvals and dock owner actions count as a person.
   ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY,
   // Renders Discord/Telegram/Lark/iMessage chat origins; without it the host sends `side`.
-  BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY
+  BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
+  // Shared Bots UI lists Waiting items; without it the host sends them as In progress.
+  BOTS_ITEM_WAITING_CAPABILITY,
+  // Shared Bots UI renders wait_ended and reassigned activity events; without them the host strips both.
+  ITEM_WAIT_ENDED_CAPABILITY,
+  BOTS_ITEM_REASSIGN_CAPABILITY,
+  // Shared Bots UI shows Needs you items past the legacy age cutoff.
+  BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY,
+  // Shared Skills UI renders status 'cancelled'; without it the host rewrites it to 'failed'.
+  SKILL_INSTALL_RESULT_V2_CAPABILITY
 ] as const

@@ -20,6 +20,29 @@ const group: Pick<BotGroup, 'members' | 'replyMode'> = {
   replyMode: { kind: 'bot', botId: 'bot-bob' }
 }
 
+it.each([
+  ['https://x.org/@Alice', false],
+  ['www.example.org?to=@everyone', false],
+  ['example.org#@everyone', false],
+  ['[profile](https://example.org/@Alice) and @Alice', true],
+  ['@Alice see example.org/@everyone', true]
+])('%j addresses Alice: %s', (text, addressed) => {
+  expect(botGroupAudience(text, group, bots)).toEqual([addressed ? 'bot-alice' : 'bot-bob'])
+  expect(botGroupReplyMentions(text, group, bots, 'bot-bob')).toEqual(
+    addressed ? [{ id: 'bot-alice', start: text.lastIndexOf('@Alice') }] : []
+  )
+})
+
+it.each(['@Alice/@Bob please check', '@Alice#@Bob'])('%j reads a glued mention', (text) => {
+  expect(botGroupReplyMentions(text, group, bots, 'bot-carol')).toEqual([
+    { id: 'bot-alice', start: 0 },
+    { id: 'bot-bob', start: 7 }
+  ])
+  expect(() => botGroupAudience(text, group, bots)).toThrow(
+    new BotFailureError('groupMentionUnavailable')
+  )
+})
+
 describe('file references beside quoted prose', () => {
   it.each([
     ['Check `@/src/app.ts` and ask @Alice to run `pnpm test`'],

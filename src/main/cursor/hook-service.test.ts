@@ -43,21 +43,25 @@ function buildLegacyPowerShellHook(scriptPath: string, response: string): string
     `[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding; ${buildWindowsHookPowerShellCommand(
       scriptPath,
       { ORCA_CURSOR_HOOK_RESPONSE: response },
-      { fallbackStdout: response }
+      { fallbackStdout: response, includePaneGuard: false }
     )}`
   )
 }
 
 describe('Cursor Windows hook command routing', () => {
-  it('registers direct forward-slash .cmd paths for cmd-safe profiles without PowerShell', () => {
+  it('registers guarded cmd.exe commands without PowerShell for all events including beforeSubmitPrompt on cmd-safe profiles', () => {
     const core = 'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd'
-    expect(getWindowsManagedCommand(core, 'beforeSubmitPrompt')).toBe(
-      `C:/Users/dev/.orca/agent-hooks/${CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME}`
-    )
+    const wrapper = `C:\\Users\\dev\\.orca\\agent-hooks\\${CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME}`
+    const promptCmd = getWindowsManagedCommand(core, 'beforeSubmitPrompt')
+    expect(promptCmd).not.toContain('-EncodedCommand')
+    expect(promptCmd).toContain('if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE')
+    expect(promptCmd).toContain('{"continue":true}')
+    expect(promptCmd).toContain(`if exist ${wrapper}`)
     for (const event of CURSOR_EVENTS.filter((candidate) => candidate !== 'beforeSubmitPrompt')) {
-      expect(getWindowsManagedCommand(core, event)).toBe(
-        'C:/Users/dev/.orca/agent-hooks/cursor-hook.cmd'
-      )
+      const cmd = getWindowsManagedCommand(core, event)
+      expect(cmd).toContain('if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE')
+      expect(cmd).toContain(`if exist ${core}`)
+      expect(cmd).not.toContain('-EncodedCommand')
     }
   })
 
@@ -255,5 +259,32 @@ describe.skipIf(process.platform === 'win32')('CursorHookService remote install'
     const firstInstall = readFileSync(configPath, 'utf8')
     await service.installRemote(localDiskSftp(), remoteHome)
     expect(readFileSync(configPath, 'utf8')).toBe(firstInstall)
+  })
+})
+
+describe('CursorHookService unreadable hooks.json', () => {
+  let homeDir: string
+
+  beforeEach(() => {
+    homeDir = mkdtempSync(join(tmpdir(), 'orca-cursor-parse-'))
+    homedirMock.mockReturnValue(homeDir)
+  })
+
+  afterEach(() => {
+    rmSync(homeDir, { recursive: true, force: true })
+  })
+
+  it('classifies only text that is not JSON as a parse failure', () => {
+    const configPath = join(homeDir, '.cursor', 'hooks.json')
+    mkdirSync(dirname(configPath), { recursive: true })
+    writeFileSync(configPath, '[]')
+    const wrongShape = new CursorHookService().install()
+    expect(wrongShape.state).toBe('error')
+    expect(wrongShape.failureKind).toBeUndefined()
+    writeFileSync(configPath, '{')
+    expect(new CursorHookService().install()).toMatchObject({
+      state: 'error',
+      failureKind: 'parse'
+    })
   })
 })

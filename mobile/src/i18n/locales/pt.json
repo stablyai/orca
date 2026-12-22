@@ -462,7 +462,8 @@
       "removeFile": "Remover {{name}}",
       "uploadingImage": "Enviando imagem",
       "removeImage": "Remover imagem",
-      "uploadingFile": "Enviando {{name}}"
+      "uploadingFile": "Enviando {{name}}",
+      "imageNumber": "Imagem nº {{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Aguardando o terminal…"
@@ -470,7 +471,9 @@
     "diffCard": {
       "copyDiff": "Copiar diff",
       "diffGap": "Linhas não exibidas",
-      "diffTruncated": "Diff truncado"
+      "diffTruncated": "Diff truncado",
+      "linesAdded": "Linhas adicionadas",
+      "linesRemoved": "Linhas removidas"
     },
     "hostStatus": {
       "continuedOutside": "Continuou fora deste chat.",
@@ -1809,7 +1812,10 @@
     },
     "waitingForHost": "Aguardando host…",
     "connectingToHost": "Conectando ao host…",
-    "loading": "Carregando…"
+    "loading": "Carregando…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} e {{last}}",
+    "listOr": "{{head}} ou {{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -2905,7 +2911,6 @@
       "add": "Adicionar"
     },
     "fileExplorerRow": {
-      "fileUnavailable": "{{name}} indisponível no celular",
       "loadFolderFailed": "Não foi possível carregar a pasta",
       "loadedOfTotal": "{{loaded}} de {{total}}",
       "loading": "Carregando…",
@@ -3144,7 +3149,7 @@
     },
     "tabs": {
       "automations": "Automações",
-      "feed": "Atividade",
+      "feed": "Feed",
       "usage": "Uso",
       "agents": "Agentes",
       "bots": "Bots",
@@ -3202,8 +3207,8 @@
       "new": "Novo bot ou grupo",
       "loading": "Carregando bots…",
       "unavailable": "Bots indisponíveis",
-      "checkComputers": "Verifique a conexão dos computadores em Atividade.",
-      "openFeed": "Abrir Atividade",
+      "checkComputers": "Verifique a conexão dos computadores na aba Feed.",
+      "openFeed": "Abrir Feed",
       "pairTitle": "Bots no celular",
       "firstBody": "Escolha um modelo ou descreva o que você quer que o bot faça.",
       "discoveryFailed": "Não foi possível carregar os servidores de {{host}}.",
@@ -3238,7 +3243,9 @@
     "start": {
       "title": "Começar",
       "sideChatWith": "Chat paralelo com",
-      "allBots": "Todos os bots"
+      "allBots": "Todos os bots",
+      "search": "Buscar",
+      "noBots": "Nenhum bot"
     },
     "more": {
       "tasksNeedsComputer": "Conecte um computador para ver as tarefas dele",
@@ -6476,6 +6483,7 @@
       "setupSubtitle": "Escolha se deseja executar a configuração de {{name}} antes de criar este espaço de trabalho.",
       "setupTitle": "Executar script de configuração?",
       "skipSetupAndCreate": "Criar sem configuração",
+      "loadApprovalsFailed": "Não foi possível carregar as aprovações atuais do orca.yaml.",
       "trustFailed": "Falha ao marcar o script de configuração como confiável."
     },
     "worktreeCreateRetry": {
@@ -7079,6 +7087,7 @@
       },
       "wslDistroStopped": "A distribuição WSL {{distro}} está parada, então esta execução agendada não a iniciou. Inicie a distribuição ou use Executar agora; as próximas execuções acontecem enquanto ela estiver em execução.",
       "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
+      "wslBridgeOfflineDrive": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. Abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
       "botsOff": "Os bots estão desativados nas Configurações, então o Orca pulou esta execução.",
       "botsOffByTeam": "Os bots foram desativados pela sua equipe, então o Orca ignorou esta execução.",
       "botMissing": "O bot com que esta automação é executada não existe mais.",
@@ -7487,7 +7496,7 @@
       "offlineSeenJustNow": "Offline · visto agora mesmo",
       "seenAgo": "Visto há {{ago}}",
       "seenJustNow": "Visto agora mesmo",
-      "clear": "Limpar",
+      "clearAll": "Limpar tudo",
       "idle": "Inativo",
       "results": "Resultados",
       "needYouCount_one": "{{count}} precisa de você",
@@ -10528,7 +10537,15 @@
     "filteredTitle": "Nenhum espaço de trabalho corresponde a estes filtros",
     "clearFilters": "Limpar filtros",
     "emptyBody": "Crie um espaço de trabalho e ele aparecerá aqui.",
-    "search": "Buscar espaços de trabalho"
+    "search": "Buscar espaços de trabalho",
+    "simple": {
+      "children_many": "{{count}} workspaces filhos",
+      "children_one": "{{count}} workspace filho",
+      "children_other": "{{count}} workspaces filhos",
+      "more": "mais {{count}}",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Mostrar menos"
+    }
   },
   "crashReport": {
     "sent": "Relatório de falha enviado.",
@@ -10541,6 +10558,13 @@
     "notSent": "O relatório de falha não foi enviado. Verifique sua conexão e tente novamente.",
     "details": "Detalhes",
     "sendReport": "Enviar relatório",
+    "test": {
+      "title": "Teste de falha",
+      "message": "Para verificar os relatórios de falhas. Cada teste provoca uma falha intencional no aplicativo.",
+      "screen": "Provocar uma falha nesta tela",
+      "native": "Provocar uma falha no código nativo",
+      "app": "Provocar uma falha fatal no aplicativo"
+    },
     "dontSend": "Não enviar"
   }
 }

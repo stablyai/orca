@@ -16,6 +16,8 @@ type UseSidebarResizeOptions<T extends HTMLElement> = {
   /** Read at drag start from live layout, so the limit never trails the space actually free. */
   measureMaxSize?: (container: T) => number
   applyRenderedSize?: (container: T, size: number) => void
+  /** Adjusts a moved drag's clamped end size before it is drawn and saved. */
+  resolveFinalWidth?: (draft: number, start: number) => number
   /** Every drag's end, after the final size is applied and before `setWidth`: the size the drag
    *  ended at, or null when it ended where it started. `setWidth` alone skips a drag that ends at the
    *  current size. */
@@ -72,6 +74,7 @@ export function useSidebarResize<T extends HTMLElement>({
   measureStartSize,
   measureMaxSize,
   applyRenderedSize,
+  resolveFinalWidth,
   onResizeEnd
 }: UseSidebarResizeOptions<T>): UseSidebarResizeResult<T> {
   const containerRef = useRef<T | null>(null)
@@ -145,7 +148,10 @@ export function useSidebarResize<T extends HTMLElement>({
     const moved = draftWidthRef.current !== startWidthRef.current
     // The limit can drop mid-drag, such as when the other sidebar opens.
     const limit = measuredMaxWidthRef.current ?? maxWidth
-    const finalWidth = moved ? Math.min(limit, draftWidthRef.current) : width
+    const clamped = Math.min(limit, draftWidthRef.current)
+    const finalWidth = moved
+      ? (resolveFinalWidth?.(clamped, startWidthRef.current) ?? clamped)
+      : width
     applyRenderedWidth(finalWidth)
     onDraftWidthChange?.(finalWidth)
     onResizeEnd?.(moved ? finalWidth : null)
@@ -158,6 +164,7 @@ export function useSidebarResize<T extends HTMLElement>({
     onDraftWidthChange,
     onResizeEnd,
     resetDocumentStyles,
+    resolveFinalWidth,
     setWidth,
     width
   ])

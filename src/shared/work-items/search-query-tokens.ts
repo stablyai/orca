@@ -1,4 +1,4 @@
-type SearchQueryToken = {
+export type SearchQueryToken = {
   value: string
   raw: string
 }
