@@ -1,5 +1,13 @@
 import { BotSessionLinkResolver } from './BotSessionLinkResolver'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'
 import { PickerModal } from '../components/sheets/PickerModal'
@@ -29,6 +37,7 @@ import { botPlaceClient, useOpenBotHome } from './use-open-bot-home'
 import type { BotLinkComputerAnswer } from './bot-link-host-reads'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import {
+  abortWhenNotPending,
   clearBotLink,
   continueBotLink,
   isPendingBotLink,
@@ -127,8 +136,8 @@ function BotLinkSteps({
   onContinue: (target: BotLinkTarget) => void
   onDone: () => void
 }) {
-  const gate = useBotLinkHostAnswers()
   const { target } = link
+  const gate = useBotLinkHostAnswers(target.kind === 'access-request' ? undefined : target.botId)
   if (target.kind === 'session') {
     return (
       <BotSessionLinkResolver
@@ -183,16 +192,7 @@ function BotLinkResolver({
   const [redeemed, setRedeemed] = useState<BotLinkResolution | null>(null)
   const [pickerOpen, setPickerOpen] = useState(true)
   const pickedRef = useRef<BotLinkMatch | null>(null)
-  const redeemStartedRef = useRef(false)
   const settledRef = useRef(false)
-  // A redeem answering after Cancel or a newer link must neither alert nor open.
-  const liveRef = useRef(true)
-  useEffect(() => {
-    liveRef.current = true
-    return () => {
-      liveRef.current = false
-    }
-  }, [])
   const botResolution = useMemo(
     () => (target.kind === 'bot' && answers ? resolveBotLink(target.botId, answers) : null),
     [target, answers]
@@ -226,26 +226,24 @@ function BotLinkResolver({
     [computers, answers, target]
   )
 
-  useEffect(() => {
-    if (target.kind !== 'access-request' || answers === null || redeemStartedRef.current) {
+  const redeem = useEffectEvent((signal: AbortSignal) => {
+    if (target.kind !== 'access-request' || answers === null) {
       return
     }
-    redeemStartedRef.current = true
     const redeemingHostIds = answers.flatMap(({ hostId, answer }) =>
       answer.kind === 'bots' ? [hostId] : []
     )
-    const current = () => liveRef.current && isPendingBotLink(link)
     void redeemOnFirstHost(redeemingHostIds, (key) => {
-      if (!current()) {
+      if (signal.aborted) {
         return Promise.resolve({ kind: 'failed' as const })
       }
       const computer = computers.get(key)
       const client = computer && clientFor(computer.pairedHostId)
       return client && computer
-        ? redeemBotAccessRequest(botPlaceClient(client, computer), target.token)
+        ? redeemBotAccessRequest(botPlaceClient(client, computer), target.token, signal)
         : Promise.resolve({ kind: 'failed' as const })
     }).then((redemption) => {
-      if (!current()) {
+      if (signal.aborted) {
         return
       }
       if (redemption.kind === 'not-here') {
@@ -268,7 +266,20 @@ function BotLinkResolver({
         )
       )
     })
-  }, [link, target, answers, computers, clientFor, onDone, t])
+  })
+  const readyToRedeem = target.kind === 'access-request' && answers !== null
+  useEffect(() => {
+    if (!readyToRedeem) {
+      return
+    }
+    const attempt = new AbortController()
+    const stopWatching = abortWhenNotPending(link, attempt)
+    redeem(attempt.signal)
+    return () => {
+      stopWatching()
+      attempt.abort()
+    }
+  }, [link, readyToRedeem])
 
   useEffect(() => {
     if (

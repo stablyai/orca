@@ -142,16 +142,11 @@ export async function readBotComputerAnswers(
   return [own, ...answers]
 }
 
-/** A server paired directly and also relayed is one computer: prefer its direct inventory when readable. A server
- *  two computers relay is one too: the first relay that lists its bots and can make one there stands,
- *  else the first that lists them, else the first. */
-export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(answers: readonly T[]): T[] {
-  const direct = new Map<string, boolean>()
-  for (const { executionHost, installationId, answer } of answers) {
-    if (executionHost === LOCAL_EXECUTION_HOST_ID && installationId) {
-      direct.set(installationId, answer.kind === 'bots' || direct.get(installationId) === true)
-    }
-  }
+/** Two inventories can disagree during a handoff. Prefer a route listing this bot, then a direct one. */
+export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(
+  answers: readonly T[],
+  botId?: string
+): T[] {
   // A relay passes bots.create on only when its own build takes it.
   const relaysCreate = new Set(
     answers.flatMap((entry) =>
@@ -162,34 +157,42 @@ export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(answers: re
         : []
     )
   )
-  const rank = (entry: T): number =>
-    entry.answer.kind !== 'bots'
-      ? 0
-      : 'takesCreate' in entry.answer &&
-          entry.answer.takesCreate === true &&
-          relaysCreate.has(entry.pairedHostId)
-        ? 2
-        : 1
-  const chosen = new Map<string, T>()
+  const rank = (entry: T): number => {
+    if (entry.answer.kind !== 'bots') {
+      return 0
+    }
+    if (botId && !entry.answer.bots.some((bot) => bot.id === botId)) {
+      return 1
+    }
+    return entry.executionHost === LOCAL_EXECUTION_HOST_ID ||
+      ('takesCreate' in entry.answer &&
+        entry.answer.takesCreate === true &&
+        relaysCreate.has(entry.pairedHostId))
+      ? 3
+      : 2
+  }
+  const direct = new Map<string, number>()
+  const chosen = new Map<string, { entry: T; rank: number }>()
   for (const entry of answers) {
     const id = entry.installationId
-    if (
-      entry.executionHost === LOCAL_EXECUTION_HOST_ID ||
-      !id ||
-      direct.get(id) ||
-      (direct.has(id) && entry.answer.kind !== 'bots')
-    ) {
+    if (!id) {
       continue
     }
-    const kept = chosen.get(id)
-    if (!kept || rank(entry) > rank(kept)) {
-      chosen.set(id, entry)
+    const priority = rank(entry)
+    if (entry.executionHost === LOCAL_EXECUTION_HOST_ID) {
+      direct.set(id, Math.max(direct.get(id) ?? 0, priority))
+    } else if (priority > (chosen.get(id)?.rank ?? -1)) {
+      chosen.set(id, { entry, rank: priority })
     }
   }
   return answers.filter((entry) => {
-    const relay = entry.installationId && chosen.get(entry.installationId)
-    return relay
-      ? relay === entry
-      : !entry.installationId || entry.executionHost === LOCAL_EXECUTION_HOST_ID
+    const id = entry.installationId
+    if (!id) {
+      return true
+    }
+    const relay = chosen.get(id)
+    return relay && relay.rank > (direct.get(id) ?? -1)
+      ? relay.entry === entry
+      : entry.executionHost === LOCAL_EXECUTION_HOST_ID
   })
 }

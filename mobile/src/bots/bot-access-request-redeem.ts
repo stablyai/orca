@@ -26,11 +26,12 @@ const accessRequestRedeem = bindDeferredRpcOperation(
 /** Asks one host to open an owner's "Review in Orca" link; the host spends the token only for a bot it has. */
 export async function redeemBotAccessRequest(
   client: RpcClient,
-  token: string
+  token: string,
+  signal: AbortSignal
 ): Promise<AccessRequestRedeemOutcome> {
   try {
     const reply = accessRequestRedeem.interpret(
-      await accessRequestRedeem.request(client, { token })
+      await accessRequestRedeem.request(client, { token }, { signal })
     )
     return reply.accepted ? reply.value : { kind: 'failed' }
   } catch {

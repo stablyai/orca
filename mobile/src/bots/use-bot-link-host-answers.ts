@@ -34,7 +34,7 @@ export type BotLinkHostAnswers = {
 
 /** Every paired host's bots, and each server's it relays, once each paired host has answered or the
  *  wait ran out; null until then. An answer's `hostId` is the computer's `hostBotsKey`. */
-export function useBotLinkHostAnswers(): BotLinkHostAnswers {
+export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
   const [hosts, setHosts] = useState<HostProfile[] | null>(null)
   const [answered, setAnswered] = useState<ReadonlyMap<string, BotLinkComputerAnswer[]>>(new Map())
   const [waitOver, setWaitOver] = useState(false)
@@ -96,9 +96,9 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
       if (!pending || context.getRegisteredClient(hostId)) {
         continue
       }
-      // A replacement has no registered client during its credential read.
+      // A replacement can be between retries with no registered client or open promise.
       const state = context.getKnownState(hostId)
-      if (state === null || state === 'disconnected') {
+      if (state === 'disconnected' || (state === null && !context.hasPendingAcquisition(hostId))) {
         pending.controller.abort()
         record(hostId, [unreachable(hostId)])
       }
@@ -160,10 +160,11 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
     () =>
       new Map(
         withoutRelayedTwins(
-          (hosts ?? NO_HOSTS).flatMap((host) => answered.get(host.id) ?? [unreachable(host.id)])
+          (hosts ?? NO_HOSTS).flatMap((host) => answered.get(host.id) ?? [unreachable(host.id)]),
+          botId
         ).map((entry) => [entry.key, entry])
       ),
-    [hosts, answered]
+    [hosts, answered, botId]
   )
   const ready = hosts !== null && (waitOver || hosts.every((host) => answered.has(host.id)))
   // Keyed on readiness, not the deadline: a deadline passing after every host answered must not

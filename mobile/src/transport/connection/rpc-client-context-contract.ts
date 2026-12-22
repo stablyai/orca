@@ -25,6 +25,7 @@ export type RpcClientContextValue = {
   forgetHostClient: (hostId: string) => void
   disconnectHostClient: (hostId: string) => void
   getState: (hostId: string) => ConnectionState
+  hasPendingAcquisition: (hostId: string) => boolean
   getKnownState: (hostId: string) => ConnectionState | null
   getRegisteredClient: (hostId: string) => RpcClient | null
   getClientId: (hostId: string) => string | null
