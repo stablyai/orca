@@ -27,6 +27,7 @@ import { loadedBotGroups } from '../groups/bot-group-runtime-registry'
 import { settleRefusedGroupSwitch } from '../groups/bot-group-stopped-turn'
 import { noteBotGroupMemberReply } from '../groups/bot-group-latest'
 import { markGroupUnread } from '../groups/bot-group-unread'
+import { moveBotChatOffUnresponsiveAgent } from '../bot-agent-fallback'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -194,6 +195,9 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         void settleRefusedGroupSwitch(groups, failure).catch((error: unknown) =>
           console.warn('[bot-groups] could not settle a refused switch', error)
         )
+      }
+      if (botOfSession(runtime.bots, failure.sessionId, getStructuredAgentSessionHost())) {
+        moveBotChatOffUnresponsiveAgent(failure, getStructuredAgentSessionHost())
       }
       void import('../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
         .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))
