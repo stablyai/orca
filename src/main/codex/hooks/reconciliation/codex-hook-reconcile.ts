@@ -94,7 +94,9 @@ function reconcileAfter(ready: Promise<unknown>, request: ReconcileRequest): Pro
   const previous = managedRepair
   return request.convertOlderForms && config?.isAdmitted?.()
     ? running.then((result) =>
-        managedRepair === previous ? previous.then(() => result) : managedRepair
+        managedRepair === previous
+          ? previous.then(() => result)
+          : managedRepair.then((repair) => repair ?? result)
       )
     : running
 }

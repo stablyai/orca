@@ -22,6 +22,7 @@ import {
 import { isBackgroundRefreshSuspended, onSystemResume } from '../power/system-power-lifecycle'
 import type { MobilePairingOffer } from '../runtime/rpc/server/runtime-rpc-pairing-types'
 import type { AccountPhone } from '../runtime/rpc/server/pairing/device-entry'
+import type { SignedInPhones } from './signed-in-phones'
 import { phoneOpenRefusal } from './phone-open-refusal'
 import { makePhoneCode, type MadeCode } from './phone-code'
 import type { PhonePass, PhonePassVerifier } from './phone-pass-verifier'
@@ -51,7 +52,11 @@ export type PhoneAccountAccessDeps = {
     pass: PhonePass
   ) => Promise<MobilePairingOffer | undefined>
   discardCode: (deviceId: string) => void
-  endPhones: (removedSessionIds?: readonly string[]) => void
+  /** Cuts off every phone opened by sign-in, until each shows its pass again. */
+  endPhones: () => void
+  phones: SignedInPhones
+  /** The account this computer is linked to, its session loaded or not; null once signed out. */
+  linkedAccount: () => string | null
   random?: () => number
 }
 
@@ -69,11 +74,13 @@ export class PhoneAccountAccess {
   // Codes made, by request, until the cloud stops listing it: a lost answer goes again unchanged, and
   // a code no phone got is discarded.
   private readonly codes = new Map<string, MadeCode>()
-  // The ended phone sign-ins, as Orca Cloud last listed them.
-  private removed: readonly string[] = []
   private stops: (() => void)[] = []
 
   constructor(private readonly deps: PhoneAccountAccessDeps) {}
+
+  get phones(): SignedInPhones {
+    return this.deps.phones
+  }
 
   start(): void {
     if (this.deps.kind !== 'desktop' || this.stops.length > 0) {
@@ -97,6 +104,7 @@ export class PhoneAccountAccess {
   }
 
   private changed(): void {
+    this.deps.phones.keepOnly(this.deps.linkedAccount())
     const account = phoneSignInOn() ? this.deps.cloud.signedInAccount() : null
     this.serve(account && JSON.stringify([account, relayBlocked()]))
   }
@@ -179,11 +187,14 @@ export class PhoneAccountAccess {
   private async register(): Promise<number> {
     const { invites, signedInAccount } = this.deps.cloud
     const { serving } = this
+    const { phones } = this.deps
+    await phones.load()
     const computer = this.deps.computer()
     // Signing out, quitting or not ready yet: ask nothing.
     if (!computer || !signedInAccount()) {
       return REGISTER_INTERVAL_MS
     }
+    void phones.signOutRemoved()
     const body: ComputerRegisterRequest = {
       v: 1,
       ...computer,
@@ -199,10 +210,7 @@ export class PhoneAccountAccess {
     this.failures = 0
     const { openRequests, removedSessionIds, serverNow, wake } = result.value
     void invites.offerComputers(wake?.wakeUrl ?? null)
-    this.removed = removedSessionIds
-    if (removedSessionIds.length > 0) {
-      this.deps.endPhones(removedSessionIds)
-    }
+    phones.heard(removedSessionIds)
     let resendMs = 0
     for (const request of openRequests) {
       if (request.expiresAt > serverNow && this.serving === serving) {
@@ -245,6 +253,7 @@ export class PhoneAccountAccess {
 
   /** What a connected phone's newer pass proves, or why it doesn't count. */
   async renew(phone: AccountPhone, token: string): Promise<PhonePass | string> {
+    await this.deps.phones.load()
     const pass = await this.deps.passes.verify(token)
     if (typeof pass === 'string') {
       return pass
@@ -263,7 +272,7 @@ export class PhoneAccountAccess {
     return phoneOpenRefusal({
       phone,
       account: this.deps.cloud.signedInAccount(),
-      removedSessionIds: this.removed,
+      removedSessionIds: this.deps.phones.sessionIds(),
       kind: this.deps.kind,
       relayBlocked: relayBlocked()
     })
