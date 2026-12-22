@@ -33,6 +33,8 @@ type MermaidBlockProps = {
   pendingContent?: React.ReactNode
   renderEnabled?: boolean
   onRenderComplete?: () => void
+  /** Whether a diagram, or the space reserved for one, shows instead of the source or an error. */
+  onDiagramShownChange?: (shown: boolean) => void
   onExpand?: (diagram: RenderedMermaidDiagram) => void
 }
 
@@ -49,6 +51,7 @@ export default function MermaidBlock({
   pendingContent,
   renderEnabled = true,
   onRenderComplete,
+  onDiagramShownChange,
   onExpand
 }: MermaidBlockProps): React.JSX.Element {
   const t = useTranslate()
@@ -106,6 +109,10 @@ export default function MermaidBlock({
     bumpMermaidViewEpoch()
     return bumpMermaidViewEpoch
   }, [view])
+  const diagramShown = view === 'diagram' || view === 'placeholder'
+  useLayoutEffect(() => {
+    onDiagramShownChange?.(diagramShown)
+  }, [diagramShown, onDiagramShownChange])
 
   if (showsPendingContent) {
     return <>{pendingContent}</>
@@ -202,9 +209,10 @@ function ExpandableDiagram({
   return (
     <div
       className="group/diagram relative cursor-zoom-in"
-      onClick={() => {
+      onClick={(event) => {
         // Why: dragging across labels selects text; only a plain click expands.
-        if (window.getSelection()?.isCollapsed === false) {
+        const selection = window.getSelection()
+        if (selection?.isCollapsed === false && selection.containsNode(event.currentTarget, true)) {
           return
         }
         // Why: closing the viewer returns focus to whatever was focused when it opened.

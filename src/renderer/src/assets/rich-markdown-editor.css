@@ -1077,6 +1077,31 @@
   background: transparent;
 }
 
+.rich-markdown-code-block-wrapper.is-mermaid {
+  --code-controls-offset: 0px;
+  --mermaid-controls-height: 34px;
+
+  & > pre[data-node-view-content] {
+    padding-top: var(--mermaid-controls-height);
+  }
+}
+
+/* Clipped, not removed: arrow keys, search and review notes still need the text's geometry. */
+:not(.is-source-shown) > .is-source-folded {
+  & > pre[data-node-view-content] {
+    height: 0;
+    padding-block: 0;
+    overflow: clip;
+  }
+
+  & > .mermaid-preview {
+    padding-top: var(--mermaid-controls-height);
+    border-top: 0;
+    /* A press on the diagram would otherwise put the caret in the folded source. */
+    user-select: none;
+  }
+}
+
 @media screen {
   /* Tiptap sets pre-wrap inline on the editable node. */
   [data-wrap-code='false'] .rich-markdown-code-block-wrapper pre[data-node-view-content] {
@@ -1096,12 +1121,19 @@
   /* Size table columns from the controls and let long lines scroll within the cell. */
   [data-wrap-code='false'] :is(td, th) .rich-markdown-code-block-wrapper {
     --code-controls-offset: 0px;
+    --mermaid-controls-height: 6px;
 
     & :is(.rich-markdown-code-block-lang, .code-block-copy-btn) {
       position: static;
       float: right;
       max-width: calc(100% - 6px);
       margin: 6px 6px 0 0;
+    }
+
+    & > [aria-expanded] {
+      position: static;
+      float: left;
+      margin: 4px 0 0 12px;
     }
 
     & pre {
