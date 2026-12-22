@@ -6,9 +6,9 @@ import type { BotChatTreeChat, BotChatTreeRead } from '../../shared/bots/bot-cha
 import {
   HOME_CHAT_TITLE,
   NO_HOME_CHAT_ID,
+  type BotChatHostChat,
   type BotChatHostTree
 } from '../../shared/bots/bot-chat-tree-model'
-import type { BotChatHostChat } from '../../shared/bots/bot-chat-tree-homes'
 import type { Bot } from '../../shared/bot-types'
 import {
   BOT_OWNER_FALLBACK_NAME,

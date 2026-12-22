@@ -216,7 +216,8 @@ function dispatchOf(link: DispatchCreatorLink, chatId: string | null): BotChatTr
     ...(link.workerHostEnvironmentId ? { hostEnvironmentId: link.workerHostEnvironmentId } : {}),
     ...(link.serverAgent ? { agent: link.serverAgent } : {}),
     ...(link.reassigned ? { reassigned: true as const } : {}),
-    ...(link.assigneeOrcaSessionId ? { workerSessionId: link.assigneeOrcaSessionId } : {})
+    ...(link.assigneeOrcaSessionId ? { workerSessionId: link.assigneeOrcaSessionId } : {}),
+    ...(link.assigneePaneKey ? { workerPaneKey: link.assigneePaneKey } : {})
   }
 }
 

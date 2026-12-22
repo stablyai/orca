@@ -10,6 +10,7 @@ import {
   type BotChatHostTree,
   type BotChatTreeExtra
 } from '../../shared/bots/bot-chat-tree-model'
+import { botWorkspaceTasks } from '../../shared/bots/bot-worker-title'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
@@ -262,7 +263,6 @@ export async function readBotChatTreeParts(
             rootOf
           )
         : undefined,
-    workspaceExists: host.workspaceExists,
     page
   })
   const tree = host.pairedServerCards?.(bot.id)
@@ -274,7 +274,8 @@ export async function readBotChatTreeParts(
       }
     : built
   return {
-    tree,
+    // `placed`, not `everyPlaced`: a deleted chat's title is gone with it.
+    tree: { ...tree, workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists) },
     placed,
     workerChats,
     rootOf,

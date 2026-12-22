@@ -1,7 +1,6 @@
 // What a bot's worker lines are called: the worker's task, unless a person named the workspace.
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import { getRuntimePathBasename } from '../file-access/cross-platform-path'
-import type { OrchestrationSessionWorker } from '../orchestration-session-workers'
 import type { Worktree } from '../worktree/types'
 import { clipActivityTitle } from './bot-activity-recorded-workers'
 import type { BotWorkspaceTask } from './bot-chat-tree'
@@ -10,41 +9,48 @@ import { botDispatchHost, botWorkspaceHostKey } from './bot-workspace-chats'
 
 const startOf = ({ startedAt, at }: BotChatTreePlaced['dispatch']): number => startedAt ?? at
 
+/** A chat worker is its session, a terminal worker its pane; one on a paired server names neither. */
+const workerKeyOf = (dispatch: BotChatTreePlaced['dispatch']): string =>
+  dispatch.workerSessionId ?? dispatch.workerPaneKey ?? dispatch.id
+
 /** Each workspace's task, keyed as `workspaceChatsByHost` is. `exists` answers for this host's own workspaces. */
 export function botWorkspaceTasks(
   placed: readonly BotChatTreePlaced[],
-  workers?: ReadonlyMap<string, Pick<OrchestrationSessionWorker, 'hostEnvironmentId'>>,
   exists: (worktreeId: string) => boolean = () => true
 ): Record<string, BotWorkspaceTask> {
-  const newest = new Map<string, BotChatTreePlaced['dispatch'] & { title: string }>()
-  const firstOfWorker = new Map<string, string>()
+  type Titled = BotChatTreePlaced['dispatch'] & { title: string }
+  const newest = new Map<string, Titled>()
+  const firstOfWorker = new Map<string, Titled>()
   for (const { dispatch } of placed) {
-    const { worktreeId, title, workerSessionId } = dispatch
+    const { worktreeId, title } = dispatch
     if (!worktreeId || !title) {
       continue
     }
-    if (workerSessionId && !dispatch.reassigned) {
-      firstOfWorker.set(workerSessionId, title)
+    const task = { ...dispatch, title }
+    const worker = workerKeyOf(task)
+    const first = firstOfWorker.get(worker)
+    if (!first || startOf(task) < startOf(first)) {
+      firstOfWorker.set(worker, task)
     }
-    const host = botDispatchHost(dispatch, workers)
+    const host = botDispatchHost(dispatch)
     const key = botWorkspaceHostKey(host, worktreeId)
     const current = newest.get(key)
     if (
       current
-        ? startOf(dispatch) > startOf(current)
+        ? startOf(task) > startOf(current)
         : host !== LOCAL_EXECUTION_HOST_ID || exists(worktreeId)
     ) {
-      newest.set(key, { ...dispatch, title })
+      newest.set(key, task)
     }
   }
   return Object.fromEntries(
-    [...newest].map(([key, { title, workerSessionId }]) => {
-      const first = (workerSessionId && firstOfWorker.get(workerSessionId)) || title
+    [...newest].map(([key, latest]) => {
+      const { title } = firstOfWorker.get(workerKeyOf(latest)) ?? latest
       return [
         key,
         {
-          title: clipActivityTitle(first),
-          ...(first === title ? {} : { latest: clipActivityTitle(title) })
+          title: clipActivityTitle(title),
+          ...(latest.title === title ? {} : { latest: clipActivityTitle(latest.title) })
         }
       ]
     })
