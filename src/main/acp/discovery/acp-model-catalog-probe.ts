@@ -189,10 +189,12 @@ export function createAcpModelCatalogProbe(
               let listingProcess: ProviderAcquisitionConnection | undefined
               try {
                 assertStructuredAgentResolutionCurrent(operation)
-                const base = spec.args({ fullAccess: false, pluginDirs: [], model })
-                const listed =
+                const base = [
+                  ...prefixArgs,
+                  ...spec.args({ fullAccess: false, pluginDirs: [], model })
+                ]
+                const args =
                   folderArgs && folder ? await folderArgs(folder.path, base, env, resolved) : base
-                const args = [...prefixArgs, ...listed]
                 assertStructuredAgentResolutionCurrent(operation)
                 const launchedAtMs = Date.now()
                 return await runAgentModelCatalogSession(

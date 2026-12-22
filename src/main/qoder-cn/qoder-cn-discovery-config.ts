@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -88,7 +88,7 @@ async function copyDiscoveryTree(
   if (depth > MAX_DISCOVERY_DEPTH) {
     return
   }
-  const sourceStats = await stat(source).catch((error: unknown) => {
+  const sourceStats = await lstat(source).catch((error: unknown) => {
     if (isIgnorableEntryError(error)) {
       return null
     }
@@ -121,7 +121,7 @@ async function copyDiscoveryTree(
       }
       const childSource = join(source, name)
       const childDestination = join(destination, name)
-      const childStats = await stat(childSource).catch((error: unknown) => {
+      const childStats = await lstat(childSource).catch((error: unknown) => {
         if (isIgnorableEntryError(error)) {
           return null
         }

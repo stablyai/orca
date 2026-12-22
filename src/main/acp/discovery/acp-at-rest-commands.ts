@@ -201,6 +201,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
               launch
             )
             let args = [
+              ...invocation.prefixArgs,
               ...launchSpec.args({ fullAccess: false, pluginDirs: skill?.pluginDirs ?? [] }),
               ...(skill?.args ?? [])
             ]
@@ -221,7 +222,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                 {
                   ...launch,
                   env: { ...launch.env, ...skill?.env },
-                  args: [...invocation.prefixArgs, ...args]
+                  args
                 },
                 acpConnectionProtocolOptions(launchSpec)
               )

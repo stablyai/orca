@@ -99,6 +99,8 @@ describe('QODER_CN_LAUNCH_SPEC', () => {
         await symlink('../dotfiles/settings.json', join(sourceConfig, 'settings.json'))
         // A broken link in .auth must not abort copying sibling credentials.
         await symlink('./missing-target', join(sourceConfig, '.auth', '00-dangling'))
+        await symlink('../projects', join(sourceConfig, '.auth', 'linked-history'))
+        await symlink('projects', join(sourceConfig, '.models'))
       }
       await writeFile(join(sourceConfig, '.auth', 'user'), 'token-data')
       await writeFile(join(sourceConfig, '.auth', 'foo.lock'), '')
@@ -136,6 +138,8 @@ describe('QODER_CN_LAUNCH_SPEC', () => {
         expect(existsSync(join(isolatedConfig, '.auth', 'state.tmp'))).toBe(false)
         expect(existsSync(join(isolatedConfig, '.auth', '.credential-transaction'))).toBe(false)
         expect(existsSync(join(isolatedConfig, 'projects'))).toBe(false)
+        expect(existsSync(join(isolatedConfig, '.auth', 'linked-history'))).toBe(false)
+        expect(existsSync(join(isolatedConfig, '.models'))).toBe(false)
 
         // Rewriting the probe copy must never mutate the live settings file.
         await writeFile(join(isolatedConfig, 'settings.json'), '{"model":{"name":"dfmodel"}}')
