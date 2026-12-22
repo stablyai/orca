@@ -1,5 +1,8 @@
 import { translate } from '@/i18n/i18n'
-import { formatUiAutomationScheduleDescriptor } from '../automations/details/automation-schedule-label'
+import {
+  formatUiAutomationScheduleDescriptor,
+  withScheduleZone
+} from '../automations/details/automation-schedule-label'
 import {
   isConnectorSource,
   type AutomationEventKind,
@@ -128,11 +131,11 @@ function eventWithPlace(trigger: BotAutomationTrigger): string {
 }
 
 /** When an automation runs, in words: its schedule, then each event that starts it. */
-export function botAutomationWhen(automation: BotAutomationFacts): string {
+export function botAutomationWhen(automation: BotAutomationFacts, timeZone?: string): string {
   return botAutomationWhenParts(automation)
     .map((part) =>
       part.kind === 'schedule'
-        ? formatUiAutomationScheduleDescriptor(part.schedule)
+        ? withScheduleZone(formatUiAutomationScheduleDescriptor(part.schedule), timeZone)
         : eventWithPlace(part.trigger)
     )
     .join(' · ')

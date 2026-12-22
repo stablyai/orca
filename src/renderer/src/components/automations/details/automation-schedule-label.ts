@@ -63,3 +63,10 @@ export function formatUiAutomationSchedule(
     intlLocale
   )
 }
+
+/** A schedule that runs in another zone says which, so a foreign time never reads as local. */
+export function withScheduleZone(label: string, timeZone: string | undefined): string {
+  return timeZone && timeZone !== Intl.DateTimeFormat().resolvedOptions().timeZone
+    ? `${label} · ${timeZone}`
+    : label
+}
