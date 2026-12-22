@@ -203,14 +203,15 @@ it('reuses one private installation ID and reconciles hooks on first login, rest
   const service = new AntigravityHookService()
   const hooks = join('config', 'hooks.json')
   await fs.writeFile(join(external, hooks), '{"user":true}')
-  expect((await service.install()).state).toBe('not_installed')
+  expect((await service.install()).state).toBe('installed')
+  const title = async (dir: string) => JSON.parse(await read(dir, cli, 'settings.json')).title
+  expect(await title(external)).toBeDefined()
   const a = await login('first')
   expect((await readAntigravityHookStatus()).state).toBe('installed')
   const installation = await read(a.dir, cli, 'installation_id')
   expect(installation).toMatch(/^[a-f0-9-]{36}$/)
-  expect(await fs.readdir(app)).toEqual(
-    process.platform === 'win32' ? [] : ['mcp_oauth_tokens.json']
-  )
+  expect(await title(a.dir)).toEqual(await title(external))
+  expect(await fs.readdir(app)).not.toContain('installation_id')
   await fs.writeFile(join(app, 'installation_id'), 'invalid')
   const b = await login('second')
   expect(await read(b.dir, cli, 'installation_id')).toBe(installation)
@@ -218,7 +219,6 @@ it('reuses one private installation ID and reconciles hooks on first login, rest
   verified.delete(a.dir)
   verified.delete(b.dir)
   expect((await readAntigravityHookStatus()).state).toBe('installed')
-  expect((await service.installRemote(Object.create(null), '/home/remote')).state).toBe('error')
   await fs.writeFile(join(a.dir, hooks), '{"new":1}')
   expect((await service.install()).state).toBe('installed')
   expect(JSON.parse(await read(a.dir, hooks)).new).toBe(1)
@@ -236,11 +236,18 @@ it('reuses one private installation ID and reconciles hooks on first login, rest
   expect((await readAntigravityHookStatus()).state).toBe('installed')
   expect((await service.remove()).state).toBe('not_installed')
   expect(JSON.parse(await read(a.dir, hooks))).toEqual({ new: 1 })
+  expect(await title(external)).toBeUndefined()
+  expect(await title(a.dir)).toBeUndefined()
+  expect(JSON.parse(await read(external, hooks))).toEqual({ user: true })
+  const prior = await read(external, hooks)
   await fs.rename(join(a.dir, 'config'), join(a.dir, 'prior'))
   await fs.symlink(join(external, 'config'), join(a.dir, 'config'), 'junction')
-  await expect(service.install()).rejects.toThrow()
-  expect(await read(external, hooks)).toBe('{"user":true}')
-  expect(await fs.readdir(join(external, 'config'))).toEqual(['hooks.json'])
+  await expect(profileHooks.reconcile('install')).rejects.toThrow()
+  expect(await read(external, hooks)).toBe(prior)
+  expect((await fs.readdir(join(external, 'config'))).sort()).toEqual([
+    'hooks.json',
+    'hooks.json.bak'
+  ])
 })
 
 it('reuses verified hooks and retains no installation content after a cancelled install', async () => {
@@ -272,7 +279,7 @@ it('rejects a profile swapped between validation and opening its config', async 
       return open(home, parts, options, verify)
     }
   )
-  await expect(service.install()).rejects.toThrow()
+  await expect(profileHooks.reconcile('install')).rejects.toThrow()
   expect(await read(hooks)).toBe('{"external":true}')
 })
 

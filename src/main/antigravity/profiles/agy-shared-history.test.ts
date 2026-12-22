@@ -1,4 +1,3 @@
-import { savedAntigravityProfiles } from '../../ai-vault/discovery/ai-vault-scan-roots'
 import * as fs from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -16,13 +15,13 @@ import {
   sharedLaunchAccountKey,
   launchAccountTarget
 } from '../../acp/session/start/acp-restart-account'
-import { withAntigravityWorkspaceScan } from '../../ai-vault/scanners/antigravity/antigravity-workspace-scan'
+import * as capabilities from './agy-isolation-capability'
 import { ANTIGRAVITY_LAUNCH_SPEC as spec } from '../antigravity-acp-launch-spec'
 import { antigravitySessionSlotDir } from '../antigravity-session-store'
 import { credential } from '../native-account-test-fixtures'
 import { ensureAntigravityProfileDir } from './antigravity-profile-paths'
 import { profileAccounts } from './antigravity-profile-accounts'
-import { sharedAgyHistory } from './agy-profile-launch'
+import { resolveAgyProfileLaunch, sharedAgyHistory } from './agy-profile-launch'
 let data: string, home: string, profile: string
 const token = 'antigravity-oauth-token'
 const business = { method: 'oauth-business', gcpProject: 'project', gcpLocation: 'global' } as const
@@ -33,6 +32,12 @@ beforeEach(async () => {
   vi.stubEnv('USERPROFILE', home)
   vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
   vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  vi.spyOn(capabilities, 'probeAgyIsolationCapability').mockResolvedValue({
+    status: 'supported',
+    binaryPath: await fs.realpath(process.execPath),
+    version: '1.5.30',
+    supportsUnified: true
+  })
   vi.spyOn(roots, 'getProfileUserDataPath').mockReturnValue(data)
   await fs.mkdir(sharedAgyHistory(), { recursive: true })
   await fs.writeFile(join(sharedAgyHistory(), token), credential('computer'), { mode: 0o600 })
@@ -128,40 +133,35 @@ it('lists Business models with the chat project and leaves account settings alon
   })
   await folder.remove()
 })
-it('uses saved terminal indexes only for missing folders in shared history', async () => {
-  const path = join(sharedAgyHistory(), 'history.jsonl')
-  const row = (conversationId: string, workspace: string) =>
-    JSON.stringify({ conversationId, workspace, timestamp: 1700000000000 })
-  await fs.writeFile(path, row('first', '/shared'))
-  await fs.writeFile(
-    join(profile, 'antigravity-cli/history.jsonl'),
-    [row('first', '/saved'), row('second', '/other')].join('\n')
-  )
-  await withAntigravityWorkspaceScan(
-    { discoveries: [], profiles: await savedAntigravityProfiles() },
-    async ({ resolver }) => {
-      const lookup = async (sessionId: string) =>
-        (
-          await resolver.enrich(
-            {
-              agent: 'antigravity',
-              sessionId,
-              cwd: null,
-              filePath: join(
-                sharedAgyHistory(),
-                'brain',
-                sessionId,
-                '.system_generated/logs/transcript.jsonl'
-              )
-            },
-            path
-          )
-        ).cwd
-      expect(await lookup('first')).toBe('/shared')
-      expect(await lookup('second')).toBe('/other')
+it.skipIf(process.platform === 'win32')(
+  'shares terminal history without replacing a private file',
+  async () => {
+    const app = join(profile, 'antigravity-cli')
+    const launch = () =>
+      resolveAgyProfileLaunch(data, 'id:b', [], { HOME: home, ORCA_AGY_LAUNCHER: process.execPath })
+    const history = join(app, 'history.jsonl')
+    const summaries = join(app, 'conversation_summaries.db')
+    await fs.writeFile(summaries, 'private')
+    await Promise.all([launch(), launch()])
+    await fs.writeFile(history, 'shared')
+    expect(await fs.readFile(join(sharedAgyHistory(), 'history.jsonl'), 'utf8')).toBe('shared')
+    expect(await fs.readFile(summaries, 'utf8')).toBe('private')
+    await fs.unlink(summaries)
+    await launch()
+    await fs.writeFile(summaries, 'new')
+    for (const name of [
+      'conversations',
+      'brain',
+      'annotations',
+      'presence',
+      'conversation_summaries.db'
+    ]) {
+      expect(await fs.realpath(join(app, name))).toBe(
+        await fs.realpath(join(sharedAgyHistory(), name))
+      )
     }
-  )
-})
+  }
+)
 it('publishes a terminal copy through the shared store directory links', async () => {
   const { stageAntigravitySessionMigration } = await import('../antigravity-session-migration')
   const src = join(data, 'copy')

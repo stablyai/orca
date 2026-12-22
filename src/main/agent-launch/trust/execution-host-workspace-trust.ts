@@ -145,10 +145,7 @@ async function writePreset(
     case 'qwen-code':
       return markQwenWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome)
     case 'antigravity': {
-      if (agyProfileRoutingEnabled()) {
-        if (!host.antigravityManagedRoute) {
-          return
-        }
+      if (agyProfileRoutingEnabled() && host.antigravityManagedRoute) {
         const granted = await grantManagedAntigravityWorkspaceTrust({
           userDataDir: getProfileUserDataPath(),
           ...host.antigravityManagedRoute,
