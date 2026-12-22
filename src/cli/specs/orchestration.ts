@@ -153,7 +153,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['orchestration', 'task-update'],
     summary: 'Update a task status or passive worker note',
     usage:
-      'orca orchestration task-update [--id <task_id>] (--status <status> [--result <text>] | --note <text> | --note-file <path|->) [--run <run_id>] [--from <handle>] [--dispatch-capability <token>] [--retry-request <id>] [--json]',
+      'orca orchestration task-update [--id <task_id>] (--status <status> [--result <text>] | --note <text> | --note-file <path|->) [--idle] [--run <run_id>] [--from <handle>] [--dispatch-capability <token>] [--retry-request <id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'id',
@@ -161,6 +161,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       'result',
       'note',
       'note-file',
+      'idle',
       'run',
       'from',
       'dispatch-capability',
@@ -170,6 +171,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ORCHESTRATION_STATUS_RULE,
       '--note (<= 500 chars, active workers only, omit --id) records passive progress on your active Dispatch without changing status; coordinators update --status with --id.',
+      '--idle (with --note; workers started with --persistent) says this turn ends in an intentional pause, so it is not reported as a missing worker_done.',
       'Valid --status values: pending, ready, dispatched, completed, failed, blocked.',
       'To cancel a Task, stop or abandon its worker, then set --status failed --result cancelled; a later worker-start --retry-of reopens it.'
     ]

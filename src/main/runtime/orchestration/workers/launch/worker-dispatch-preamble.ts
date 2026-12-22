@@ -41,6 +41,8 @@ export type PreambleParams = {
   subWorkersInOwnRun?: boolean
   // Mail already in the Dispatch's mailbox, which no wake will announce.
   unreadMail?: boolean
+  // Opted in with `worker-start --persistent`.
+  persistent?: boolean
 }
 
 /** A session address names a chat worker; any other handle is a terminal. */
@@ -178,7 +180,9 @@ ${postDoneInstructions}`
       : buildSubDispatchSection(cli, params.workerHandle)
     : ''
 
-  return `${header}${drift}${subDispatch}
+  const persistent = params.persistent ? buildPersistentSection(cli, params.workerHandle) : ''
+
+  return `${header}${persistent}${drift}${subDispatch}
 
 === TASK ===
 ${params.taskSpec}`
@@ -277,6 +281,24 @@ If the task asks for sub-workers, create your own Run first, then:
 Wait until every sub-worker has settled (worker_done, a failed start, stop, or
 abandon) before reporting your own, and name any that failed. Nesting is
 capped; your sub-workers may not be able to dispatch further.
+
+---`
+}
+
+function buildPersistentSection(cli: string, workerHandle: string): string {
+  return `
+
+=== PERSISTENT WORKER ===
+Your objective may outlast one turn. When you pause with it unfinished and nothing to report,
+run this last, then end your turn:
+
+\`\`\`sh
+  ${cli} orchestration task-update --from ${workerHandle} --idle --note '<where the work stands>'
+\`\`\`
+
+A later message resumes you under the same task and Dispatch IDs. Run it again before each such
+pause: a turn that ends without it is reported as a missing report. Send worker_done only once the
+whole objective is finished.
 
 ---`
 }

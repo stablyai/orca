@@ -82,6 +82,9 @@ export const ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY =
 /** `orchestration.taskUpdate` accepts worker-only passive `--note` updates on `dispatch_contexts`. */
 export const ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY =
   'orchestration.task-update-note.v1' as const
+/** `workerStart` accepts `--persistent` and `taskUpdate` accepts `--idle`; older hosts drop both. */
+export const ORCHESTRATION_PERSISTENT_WORKER_RUNTIME_CAPABILITY =
+  'orchestration.persistent-worker.v1' as const
 /** `orchestration.send` accepts `--interrupt` to stop a busy chat worker's current turn before waking it. */
 export const ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY =
   'orchestration.send-interrupt.v1' as const
@@ -99,6 +102,7 @@ export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY,
   ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_PERSISTENT_WORKER_RUNTIME_CAPABILITY,
   ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_CONTROL_MAIL_RUNTIME_CAPABILITY,

@@ -10,6 +10,7 @@ import {
   orcaSessionIdOrHandle,
   resolveDispatchAssigneeParty
 } from '../../../../../../orchestration/addressing/orchestration-party'
+import { isPersistentWorker } from '../../../../../../orchestration/db/worker-presence/persistent-worker-store'
 import {
   buildDispatchPreamble,
   type PreambleParams
@@ -85,6 +86,7 @@ export async function deliverWorkerDispatchPreamble(args: {
           : terminalHandle,
     devMode: args.devMode,
     ...cliTarget,
+    persistent: isPersistentWorker(args.db, args.dispatchId),
     unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
   })
   if (chat) {

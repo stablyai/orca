@@ -130,6 +130,10 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   a status to it is refused: reply to it instead. A reply can follow an earlier
   acceptance, and each reply wakes the asker.
 
+For an objective you will feed over several messages, start the worker with
+`--persistent`. It may then pause unfinished without a missing-report alert;
+`send --to dispatch:<id>` resumes it under the same Task and Dispatch.
+
 Never:
 
 - Poll or run watch scripts: a script's plain `check` takes your mail, so it is

@@ -1,0 +1,119 @@
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { OrchestrationDb } from '../../db/orchestration-db'
+import { structuredWorkerOwesWork } from '../../terminal-authority/structured-sessions/structured-worker-custody'
+import '../../db/dispatch-row-writer'
+import {
+  declarePersistentWorkerIdle,
+  markPersistentWorker
+} from '../../db/worker-presence/persistent-worker-store'
+import { observeWorker, type WorkerRest } from './worker-presence-report'
+
+let db: OrchestrationDb
+let dispatchId: string
+let turn: number
+
+beforeEach(() => {
+  db = new OrchestrationDb(':memory:')
+  const run = db.createRun({
+    objective: 'long objective',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: null
+  })
+  const task = db.createTask({ spec: 'ongoing area', runId: run.id })
+  dispatchId = db.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: 'term_worker',
+    creator: { kind: 'terminal', handle: 'term_coordinator' },
+    maxDepth: Number.MAX_SAFE_INTEGER
+  }).id
+  turn = 0
+})
+
+afterEach(() => db.close())
+
+/** One whole turn; true when the coordinator was told about how it ended. */
+function runTurn(
+  options: { declare?: boolean; reason?: WorkerRest['reason']; mailAfter?: boolean } = {}
+): boolean {
+  const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+  const target = { kind: 'local' as const, dispatch: db.getDispatchContextById(dispatchId)! }
+  turn += 1
+  const turnStartedAt = turn * 1_000
+  observeWorker(db, target, { presence: 'working', newTurn: true }, deps)
+  if (options.declare) {
+    declarePersistentWorkerIdle(db, dispatchId, turnStartedAt + 1)
+  }
+  let latestCoordinatorSequence: number | undefined
+  if (options.mailAfter) {
+    const mail = db.insertMessage({
+      from: 'term_coordinator',
+      to: `dispatch:${dispatchId}`,
+      subject: 'follow-up',
+      type: 'status'
+    })
+    db.db.prepare('UPDATE messages SET read = 1 WHERE id = ?').run(mail.id)
+    latestCoordinatorSequence = mail.sequence
+  }
+  return observeWorker(
+    db,
+    target,
+    {
+      presence: 'at-rest',
+      fence: `turn-${turn}`,
+      legacyStopKey: `turn-${turn}`,
+      rest: {
+        from: 'term_worker',
+        reason: options.reason ?? 'finished',
+        lastOutput: undefined,
+        turnStartedAt,
+        latestCoordinatorSequence
+      }
+    },
+    deps
+  )
+}
+
+it('stays quiet only for the turn a persistent worker declared as a pause', () => {
+  markPersistentWorker(db, dispatchId)
+  expect(runTurn({ declare: true })).toBe(false)
+  expect(runTurn({ declare: true })).toBe(false)
+  expect(runTurn()).toBe(true)
+  expect(runTurn({ declare: true, reason: 'errored' })).toBe(true)
+  expect(runTurn({ declare: true, mailAfter: true })).toBe(true)
+  expect(db.getDispatchContextById(dispatchId)?.id).toBe(dispatchId)
+})
+
+it('keeps one-shot workers reporting, since they cannot declare a pause', () => {
+  expect(declarePersistentWorkerIdle(db, dispatchId)).toBe(false)
+  expect(runTurn({ declare: true })).toBe(true)
+})
+
+it('lets a chat worker process stop only while its pause holds', () => {
+  markPersistentWorker(db, dispatchId)
+  db.db
+    .prepare('UPDATE dispatch_contexts SET process_incarnation = ? WHERE id = ?')
+    .run('structured:sess_worker', dispatchId)
+  db.db
+    .prepare(
+      `INSERT INTO worker_terminal_resources (id, origin_dispatch_id, owner_dispatch_id,
+         terminal_handle, pane_key, process_incarnation, host_scope, ownership_state, release_state)
+       VALUES ('res', ?, ?, 'term_worker', 'tab:leaf', 'structured:sess_worker',
+         '{"kind":"local","hostId":"local"}', 'owned', 'not_requested')`
+    )
+    .run(dispatchId, dispatchId)
+  const owesWork = () =>
+    structuredWorkerOwesWork(db, {
+      sessionId: 'sess_worker',
+      location: {
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        workspaceId: 'ws',
+        wslDistro: null,
+        workspaceKind: 'git-worktree'
+      }
+    })
+  runTurn({ declare: true })
+  expect(owesWork()).toBe(false)
+  runTurn()
+  expect(owesWork()).toBe(true)
+})

@@ -10,6 +10,7 @@ import { parseDispatchBriefContext } from '../../db/dispatch-context/dispatch-br
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, TaskRow } from '../../db/orchestration-records'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
+import { isPersistentWorker } from '../../db/worker-presence/persistent-worker-store'
 import { OrchestrationError } from '../../orchestration-error'
 import {
   resolveDispatchCliTarget,
@@ -115,6 +116,7 @@ export function buildStoredDispatchBriefPreamble(args: {
     devMode: args.devMode,
     ...cliTarget,
     ...(briefContext?.baseDrift ? { baseDrift: briefContext.baseDrift } : {}),
+    persistent: isPersistentWorker(db, dispatch.id),
     unreadMail: db.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined
   })
   return briefContext?.gateContext ? `${preamble}${briefContext.gateContext}` : preamble

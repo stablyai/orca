@@ -43,6 +43,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'include-visual-layouts': '--include-visual-layouts Include tab and pane topology in JSON output',
   interrupt: '--interrupt            Send as an interrupt-style input when supported',
   'keep-open': '--keep-open            Stay open after the worker finishes',
+  persistent: '--persistent           May pause unfinished until a later message',
+  idle: '--idle                 This turn ends in an intentional pause',
   'spec-file': '--spec-file <path|->  Read the spec from a file or stdin',
   id: '--id <id>             Identifier for a target item or permission',
   issue: '--issue <number|null>  Linked GitHub issue number',

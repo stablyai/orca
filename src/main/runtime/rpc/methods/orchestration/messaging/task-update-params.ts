@@ -24,6 +24,8 @@ export const TaskUpdateParams = lazyZodSchema(() =>
           `Progress note must be at most ${ORCHESTRATION_PROGRESS_NOTE_MAX} characters.`
         )
         .optional(),
+      /** With --note: a persistent worker's turn ends here in an intentional pause. */
+      idle: z.boolean().optional(),
       run: OptionalString,
       callerTerminalHandle: OptionalString,
       senderPaneKey: OptionalString
@@ -38,6 +40,10 @@ export const TaskUpdateParams = lazyZodSchema(() =>
             ? '--note is for passive worker updates and cannot be combined with --status.'
             : 'Choose --status or --note.'
         })
+        return
+      }
+      if (params.idle && !hasNote) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: '--idle requires --note.' })
         return
       }
       if (hasStatus && !params.id) {

@@ -38,6 +38,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,
+      /** The worker may pause, unfinished, until a later message (`task-update --idle`). */
+      persistent: z.boolean().optional(),
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),
       /** What the creator started this worker for (`bot-item:<uid>`), checked by its owner before the
@@ -69,6 +71,14 @@ export const WorkerStartParams = lazyZodSchema(() =>
           code: z.ZodIssueCode.custom,
           path: ['spec'],
           message: '--task and --spec are mutually exclusive'
+        })
+      }
+      if (params.persistent && params.on) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['persistent'],
+          message:
+            "--persistent can't be combined with --on yet: a paired server's worker reports from there"
         })
       }
       // spec creates a new Task, so retryOf cannot refer to a prior Dispatch for it.

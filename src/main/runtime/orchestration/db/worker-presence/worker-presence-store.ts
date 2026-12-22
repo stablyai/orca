@@ -32,6 +32,17 @@ CREATE TRIGGER IF NOT EXISTS trg_dispatch_contexts_delete_undecided_gone
 BEGIN
   DELETE FROM undecided_gone_workers WHERE dispatch_id = OLD.id;
 END;
+-- Dispatches opted in with worker-start --persistent, and the pause each last declared.
+CREATE TABLE IF NOT EXISTS persistent_workers (
+  dispatch_id            TEXT PRIMARY KEY,
+  idle_declared_at_ms    INTEGER,
+  idle_after_mail        INTEGER
+);
+CREATE TRIGGER IF NOT EXISTS trg_dispatch_contexts_delete_persistent_worker
+  AFTER DELETE ON dispatch_contexts
+BEGIN
+  DELETE FROM persistent_workers WHERE dispatch_id = OLD.id;
+END;
 `
 
 export type WorkerPresence = 'working' | 'resting' | 'prompt' | 'gone'

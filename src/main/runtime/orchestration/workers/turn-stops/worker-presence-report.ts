@@ -11,6 +11,7 @@ import {
   writeWorkerPresence,
   type WorkerPresenceRow
 } from '../../db/worker-presence/worker-presence-store'
+import { isDeclaredIdleRest } from '../../db/worker-presence/persistent-worker-store'
 import {
   approvalReportId,
   isDeliberateRest,
@@ -26,12 +27,9 @@ import {
 } from './worker-turn-stop-report'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
 import { startOutcomeReportIdFor } from './start-outcome-report'
-import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { parseRest, storedReport, type StoredRest } from './worker-rest-record'
 
 const LIVE_ATTACHMENT_STATES: readonly string[] = POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES
-
-// Kept with an undecided rest; the report shows only the end of it.
-const STORED_OUTPUT_MAX_CHARS = 2_000
 
 export type WorkerRest = Pick<WorkerTurnStop, WorkerRestFact> & {
   reason: Exclude<WorkerTurnStop['reason'], WorkerGone['reason']>
@@ -71,12 +69,6 @@ export type WorkerObservation =
       /** Settles the Dispatch in the same transaction as recording its pending report. */
       settle?: () => WorkerTurnStop['settled']
     }
-
-type RestReport = WorkerRest | (WorkerGone & Pick<WorkerTurnStop, 'settled'>)
-type StoredRest = RestReport & {
-  legacyStopKey: string
-  legacyReportId?: string
-}
 
 /** Edges only observe; whether and how the coordinator hears of it is decided below.
  *  Callers have checked the observation is current. True when a report of this rest is in mail. */
@@ -223,20 +215,6 @@ function isDispatchOpen(db: OrchestrationDb, target: WorkerTurnStopDispatch): bo
   return target.kind === 'remote' || status === 'pending' || status === 'dispatched'
 }
 
-function storedReport(
-  report: RestReport,
-  legacy: { legacyStopKey: string; legacyReportId?: string }
-): string {
-  // Trailing blank lines must not take the place of the words before them.
-  const lastOutput = report.lastOutput?.trimEnd()
-  return JSON.stringify({
-    ...report,
-    lastOutput: lastOutput && sliceTailAtCodeUnitLimit(lastOutput, STORED_OUTPUT_MAX_CHARS),
-    legacyStopKey: legacy.legacyStopKey,
-    ...(legacy.legacyReportId ? { legacyReportId: legacy.legacyReportId } : {})
-  })
-}
-
 /** Decides, words and sends the report of the worker's current rest, once. Writes the row once: with the
  *  report's mail when it goes out, else as decided or still undecided. True when it went out now. */
 function reconcileWorkerReport(
@@ -264,6 +242,11 @@ function reconcileWorkerReport(
   }
   if (!isWorkerGone(rest.reason) && db.isWorkerStopRequested(dispatchId)) {
     return keep()
+  }
+  // A declared pause is no news. Mail counts are left alone, so a later undeclared finish still is.
+  if (rest.reason === 'finished' && isDeclaredIdleRest(db, dispatchId, rest)) {
+    writeWorkerPresence(db, dispatchId, decided(undefined))
+    return false
   }
   const finishedMail =
     rest.reason === 'finished'
@@ -335,14 +318,4 @@ function reportedByEarlierBuild(
   return target.kind === 'local'
     ? db.getMessageById(id) !== undefined
     : hasRelayedWorkerReport(db, dispatchId, id)
-}
-
-function parseRest(report: string): StoredRest | null {
-  try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only observeWorker writes this column, from a StoredRest.
-    const rest = JSON.parse(report) as StoredRest
-    return typeof rest?.from === 'string' && typeof rest.reason === 'string' ? rest : null
-  } catch {
-    return null
-  }
 }
