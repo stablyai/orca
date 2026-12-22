@@ -2063,6 +2063,8 @@
       "slackConnected": "已連線",
       "enable": "啟用機器人",
       "enableDescription": "顯示本機與遠端機器人，並讓本機機器人接收訊息及執行自動化。關閉後會隱藏機器人，但保留檔案、記憶與聊天。",
+      "allowCliCreate": "允許本機 CLI 直接建立機器人",
+      "allowCliCreateDescription": "允許在此電腦上執行 `orca bot create` 時跳過確認卡片直接建立機器人。預設關閉；開啟後，此電腦上執行的任何終端機或代理程式都可建立機器人。",
       "slackStatus": {
         "unknown": "無法檢查",
         "notInstalled": "未安裝",

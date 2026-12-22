@@ -2484,6 +2484,8 @@
       "slackConnected": "Bağlandı",
       "enable": "Botları etkinleştir",
       "enableDescription": "Yerel ve uzak botları gösterin; yerel botların mesaj almasına ve otomasyon çalıştırmasına izin verin. Kapatmak botları gizler, dosyaları, hafızayı ve sohbetleri korur.",
+      "allowCliCreate": "Yerel CLI’nin bot oluşturmasına izin ver",
+      "allowCliCreateDescription": "Bu bilgisayardaki `orca bot create` komutunun onay kartı olmadan doğrudan bot oluşturmasına izin verir. Varsayılan olarak kapalıdır; açıldığında bu bilgisayarda çalışan herhangi bir terminal veya ajan bot oluşturabilir.",
       "slackStatus": {
         "unknown": "Kontrol edilemiyor",
         "notInstalled": "Kurulu değil",

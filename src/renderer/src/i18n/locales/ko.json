@@ -1136,6 +1136,8 @@
       "slackConnected": "연결됨",
       "enable": "봇 활성화",
       "enableDescription": "로컬 및 원격 봇을 표시하고 로컬 봇의 메시지 수신과 자동화 실행을 허용합니다. 끄면 봇이 숨겨지지만 파일, 메모리, 채팅은 유지됩니다.",
+      "allowCliCreate": "로컬 CLI에서 봇 생성 허용",
+      "allowCliCreateDescription": "이 컴퓨터에서 `orca bot create` 실행 시 확인 카드 없이 봇을 직접 생성할 수 있게 합니다. 기본값은 꺼짐이며, 켜면 이 컴퓨터에서 실행되는 모든 터미널이나 에이전트가 봇을 생성할 수 있습니다.",
       "slackStatus": {
         "unknown": "확인할 수 없음",
         "notInstalled": "설치되지 않음",

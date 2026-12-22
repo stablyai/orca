@@ -1337,6 +1337,8 @@
       "slackConnected": "接続済み",
       "enable": "ボットを有効にする",
       "enableDescription": "ローカルとリモートのボットを表示し、ローカルのボットのメッセージ受信とオートメーション実行を許可します。オフにしてもファイル、メモリー、チャットは残ります。",
+      "allowCliCreate": "ローカル CLI からのボット作成を許可する",
+      "allowCliCreateDescription": "このコンピューター上の `orca bot create` で確認カードなしにボットを直接作成できるようにします。デフォルトはオフで、オンにするとこのコンピューター上の任意のターミナルや Agent がボットを作成できます。",
       "slackStatus": {
         "unknown": "確認できません",
         "notInstalled": "未インストール",

@@ -1977,6 +1977,8 @@
       "slackConnected": "Connecté",
       "enable": "Activer les bots",
       "enableDescription": "Affichez les bots locaux et distants et autorisez les bots locaux à recevoir des messages et à exécuter des automatisations. Désactiver masque les bots mais conserve fichiers, mémoire et chats.",
+      "allowCliCreate": "Autoriser la CLI locale à créer des bots",
+      "allowCliCreateDescription": "Permet à `orca bot create` sur cet ordinateur de créer des bots directement sans carte de confirmation. Désactivé par défaut ; tout terminal ou agent exécuté sur cet ordinateur pourra alors créer des bots.",
       "slackStatus": {
         "unknown": "État inconnu",
         "notInstalled": "Non installé",
