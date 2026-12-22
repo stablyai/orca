@@ -15,7 +15,7 @@ export function buildRelayHookEnvelope(
   source: AgentHookSource,
   env?: string,
   version?: string,
-  options: { isReplay?: boolean } = {}
+  options: { isReplay?: boolean; continuesOwnerSession?: true } = {}
 ): AgentHookRelayEnvelope {
   return {
     source,
@@ -42,6 +42,9 @@ export function buildRelayHookEnvelope(
     providerPromptId: event.providerPromptId,
     grokPromptBoundary: event.grokPromptBoundary,
     ...(event.opensTurn ? { opensTurn: true } : {}),
+    ...(options.continuesOwnerSession && options.isReplay !== true
+      ? { continuesOwnerSession: true }
+      : {}),
     compactTrigger: event.compactTrigger,
     toolUseId: event.toolUseId,
     // A live batch end carries the requests it resolved; replays attach retained history separately.

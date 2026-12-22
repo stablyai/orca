@@ -105,6 +105,8 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
       setLinearTeams([])
       setSelectedLinearTeamIds(new Set())
       setSelectedLinearWorkspaceId(null)
+    } else if (hydration.linearWorkspaceId !== undefined) {
+      setSelectedLinearWorkspaceId(hydration.linearWorkspaceId)
     }
     setSelectedRepoIds(new Set(settings.defaultRepoSelection ?? []))
     defaultLinearTeamSelectionRef.current = settings.defaultLinearTeamSelection ?? null
