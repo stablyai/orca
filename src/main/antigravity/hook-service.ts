@@ -55,7 +55,6 @@ import {
   getAntigravityTuiStateScript,
   getAntigravityTuiStateScriptPath,
   installLocalAntigravityTuiStateSettings,
-  refreshLocalAntigravityTuiStateSettings,
   removeLocalAntigravityTuiStateSettings
 } from './tui-state-settings'
 
@@ -109,9 +108,6 @@ export class AntigravityHookService {
         ],
         options?.resolveWindowsRuntimePath === false ? null : this.getWindowsRuntimePath
       )
-    }
-    if (process.platform === 'win32') {
-      await refreshLocalAntigravityTuiStateSettings()
     }
     const configPath = getAntigravityHookConfigPath()
     const raw = await readFile(configPath, 'utf8').catch(() => null)

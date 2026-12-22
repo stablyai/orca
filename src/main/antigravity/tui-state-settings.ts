@@ -6,10 +6,7 @@ import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-a
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
-import {
-  shouldRepairOrphanedWindowsHookCommand,
-  wrapWindowsGuardedBatchHookCommand
-} from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 import {
   isPlainObject,
   parseHooksJsonText,
@@ -25,10 +22,7 @@ import {
 } from '../agent-hooks/installation/configuration/hooks-json-write-async'
 import { HOOK_PARENT_CAPTURE } from '../agent-hooks/installation/scripts/hook-process-capture'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import {
-  restoreManagedScript,
-  scriptStillExists
-} from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { restoreManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { ConcurrentFileEditError } from '../filesystem/concurrent-file-edit-guard'
 import { getAntigravityTuiStateScript } from './tui-state-script'
@@ -48,14 +42,11 @@ export const getAntigravityTuiStateScriptPath = (): string =>
 export const getAntigravityTuiStatePosixCommand = (scriptPath: string): string =>
   `/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${wrapPosixHookCommand(scriptPath, {}, { stdinMayStayOpen: true, exitOutsideOrca: true })}`)}`
 
-const getAntigravityTuiStateWindowsCommand = (scriptPath: string): string =>
-  wrapWindowsGuardedBatchHookCommand(scriptPath, { stdinMayStayOpen: true })
-
 export const isManagedAntigravityTuiStateCommand = (command: string): boolean =>
   createManagedCommandMatcher(POSIX_SCRIPT)(command) ||
   createManagedCommandMatcher(WINDOWS_SCRIPT)(command)
 
-const isManagedSlot = (value: unknown): value is Record<string, unknown> & { command: string } =>
+const isManagedSlot = (value: unknown): boolean =>
   isPlainObject(value) &&
   typeof value.command === 'string' &&
   isManagedAntigravityTuiStateCommand(value.command)
@@ -137,14 +128,6 @@ async function withUnlockedCasSettings(
   })
 }
 
-const latchContinue = (keepGoing?: () => boolean): (() => boolean) | undefined => {
-  if (!keepGoing) {
-    return undefined
-  }
-  let cancelled = false
-  return () => !(cancelled ||= !keepGoing())
-}
-
 export async function installLocalAntigravityTuiStateSettings(options?: {
   runtimePath?: string
   shouldContinue?: () => boolean
@@ -154,10 +137,12 @@ export async function installLocalAntigravityTuiStateSettings(options?: {
   const markerPath = getMarkerPath()
   const command =
     process.platform === 'win32'
-      ? getAntigravityTuiStateWindowsCommand(scriptPath)
+      ? wrapWindowsGuardedBatchHookCommand(scriptPath, { stdinMayStayOpen: true })
       : getAntigravityTuiStatePosixCommand(scriptPath)
   let scriptWritten = false
-  const shouldContinue = latchContinue(options?.shouldContinue)
+  let cancelled = false
+  const keepGoing = options?.shouldContinue
+  const shouldContinue = keepGoing ? () => !(cancelled ||= !keepGoing()) : undefined
 
   await withUnlockedCasSettings(
     settingsPath,
@@ -177,47 +162,6 @@ export async function installLocalAntigravityTuiStateSettings(options?: {
       }
       if (shouldContinue?.() !== false) {
         await writeFile(markerPath, '').catch(() => undefined)
-      }
-    },
-    { shouldContinue }
-  )
-}
-
-export async function refreshLocalAntigravityTuiStateSettings(options?: {
-  settingsPath?: string
-  scriptPath?: string
-  shouldContinue?: () => boolean
-}): Promise<void> {
-  if (process.platform !== 'win32') {
-    return
-  }
-  const settingsPath = options?.settingsPath ?? getSettingsPath()
-  const scriptPath = options?.scriptPath ?? getAntigravityTuiStateScriptPath()
-  const command = getAntigravityTuiStateWindowsCommand(scriptPath)
-  let scriptPresent: boolean | undefined
-  const shouldContinue = latchContinue(options?.shouldContinue)
-
-  await withUnlockedCasSettings(
-    settingsPath,
-    async ({ config, raw }) => {
-      if (!config || raw === null) {
-        return
-      }
-      let next: Record<string, unknown> | null = null
-      for (const key of ['title', 'statusLine'] as const) {
-        const slot = config[key]
-        if (!isManagedSlot(slot) || slot.command === command) {
-          continue
-        }
-        scriptPresent ??= await scriptStillExists(scriptPath)
-        if (!scriptPresent && !shouldRepairOrphanedWindowsHookCommand(slot.command)) {
-          continue
-        }
-        next ??= { ...config }
-        next[key] = { ...slot, command }
-      }
-      if (next !== null) {
-        await writeHooksJsonAsync(settingsPath, next, { expectedRaw: raw, shouldContinue })
       }
     },
     { shouldContinue }
