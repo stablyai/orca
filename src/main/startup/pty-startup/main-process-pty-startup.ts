@@ -1,3 +1,4 @@
+import { scheduleRebootRecovery } from './reboot-recovery'
 import { initializeAppProviderOwnerScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { app } from 'electron'
@@ -106,6 +107,7 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
     await state.core.runtime?.sidebarFacts?.reconcileSortStampTiers(getLocalPtyProvider())
     return
   }
+  await scheduleRebootRecovery(state.core.runtime, store, agentHookServer, provider)
   const persistedPtyIdByPaneKey = indexPersistedPaneKeyPtyIds(
     store.getWorkspaceSession().terminalLayoutsByTabId ?? {}
   )
@@ -113,14 +115,7 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
     server: agentHookServer,
     probePtyLiveness: (ptyId) => provider.probePtyLiveness(ptyId),
     isLocalExecutionHost: (worktreeId) =>
-      isLocalExecutionHost(
-        resolveAgentWorkspaceExecutionHostId(worktreeId, {
-          getRepo: (repoId) => store.getRepo(repoId),
-          getWorktreeMeta: (resolvedWorktreeId) => store.getWorktreeMeta(resolvedWorktreeId),
-          getFolderWorkspace: (folderWorkspaceId) => store.getFolderWorkspace(folderWorkspaceId),
-          getProjectGroups: () => store.getProjectGroups()
-        })
-      ),
+      isLocalExecutionHost(resolveAgentWorkspaceExecutionHostId(worktreeId, store)),
     getBoundPtyIdForPaneKey: getPtyIdForPaneKey,
     getPersistedPtyIdForPaneKey: (paneKey) => persistedPtyIdByPaneKey.get(paneKey)
   })
