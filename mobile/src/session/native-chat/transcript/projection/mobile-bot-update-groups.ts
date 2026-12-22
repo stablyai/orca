@@ -1,5 +1,4 @@
 import { workerDockActivityBadge } from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
-import { automationHookId } from '../../../../../../src/shared/automation-event-triggers'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBotChatRowKind } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
@@ -101,21 +100,19 @@ export function mobileBotUpdateGroups(
       return
     }
     // Mobile cards own live sign-in and request actions. Group only passive activity rows.
-    const saved = row.automationSaved?.automation
     const notice = row.role === 'system' ? nativeChatNoticeBlock(row.blocks) : undefined
     if (
       !hidden &&
-      (!(
+      !(
         row.from ||
         row.agentStart ||
         row.automationRun ||
-        saved ||
+        row.automationSaved ||
         row.waitEnded ||
         (row.botItemNote && isAgentOwnItemStatusNote(row.botItemNote)) ||
         notice?.botContext !== undefined ||
         notice?.tidyUp !== undefined
-      ) ||
-        (saved && !saved.once && automationHookId(saved)))
+      )
     ) {
       flush()
       return

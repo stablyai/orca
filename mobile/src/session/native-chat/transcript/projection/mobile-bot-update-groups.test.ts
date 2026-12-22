@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationRunMessage } from '../../../../../../src/shared/automations/automation-run-message'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { webhookRuleId } from '../../../../../../src/shared/connector-webhook-contract'
 import { mobileNativeChatQuietTurns } from '../turn-state/mobile-native-chat-quiet-turns'
 import type { MobileNativeChatTurnRow } from './use-mobile-native-chat-row-props'
 import { mobileBotUpdateGroups } from './mobile-bot-update-groups'
@@ -252,4 +253,33 @@ describe('mobileBotUpdateGroups', () => {
     expect(groups.get('fail-only')).toBeUndefined()
     expect(groups.get('m2')).toBeUndefined()
   })
+})
+
+it('leaves a webhook setup card on its own row between folded updates', () => {
+  const saved: NativeChatMessage = {
+    id: 'hook',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 1,
+    blocks: [],
+    automationSaved: {
+      change: 'created',
+      automation: {
+        id: 'hooked',
+        name: 'Failed payment follow-up',
+        enabled: true,
+        nextRunAt: 0,
+        updatedAt: 0,
+        dtstart: 0,
+        rrule: '',
+        on: [{ id: webhookRuleId('wh_CreatedCreatedCr'), source: 'webhook', event: 'call' }],
+        workspaceId: null
+      }
+    }
+  }
+  const rows = [mail('m1'), mail('m2'), saved, mail('m3'), mail('m4')]
+  const groups = mobileBotUpdateGroups(rows, NO_TURN_CHROME, null, [], undefined, () => undefined)
+  expect(groups.get('m1')?.updates.map((row) => row.id)).toEqual(['m1', 'm2'])
+  expect(groups.get('hook')).toBeUndefined()
+  expect(groups.get('m3')?.updates.map((row) => row.id)).toEqual(['m3', 'm4'])
 })

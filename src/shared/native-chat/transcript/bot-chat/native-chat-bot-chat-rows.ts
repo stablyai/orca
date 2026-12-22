@@ -4,6 +4,7 @@
 // (the owner's words, the bot's turns, prompts, failures) draws as it always has and ends a fold.
 // Mail carries no recipient, so no bot mail counts as addressed to the owner: it all folds.
 import type { NativeChatMessage } from '../../native-chat-types'
+import { automationHookId } from '../../../automation-event-triggers'
 import {
   isAgentOwnItemStatusNote,
   type BotItemNoteEntry,
@@ -114,7 +115,14 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
     // Another agent's mail or Task, or an automation's run; never a person's words.
     return message.from !== undefined || message.automationRun !== undefined ? 'update' : 'kept'
   }
-  if (message.agentStart || message.automationSaved || message.waitEnded) {
+  if (message.automationSaved) {
+    const { automation } = message.automationSaved
+    // A webhook automation draws as its setup card (Copy URL); a wait stays a wait row.
+    return !automation.once && automationHookId(automation)
+      ? NATIVE_CHAT_BOT_CARD_ROW_KIND.webhook
+      : 'update'
+  }
+  if (message.agentStart || message.waitEnded) {
     return 'update'
   }
   const card = nativeChatBotMessageCardOf(message)

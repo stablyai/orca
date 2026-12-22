@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../native-chat-types'
 import type { BotAutomationFacts } from '../../../bots/bot-automation-rows'
 import type { AutomationRunMessage } from '../../../automations/automation-run-message'
+import { webhookRuleId } from '../../../connector-webhook-contract'
 import { nativeChatBotChatRowKind } from './native-chat-bot-chat-rows'
 
 const row = (
@@ -302,4 +303,19 @@ it("folds the agent's own status moves as updates, hides owner/comment bookkeepi
   expect(nativeChatBotChatRowKind(ownerComment)).toBe('hidden')
   expect(nativeChatBotChatRowKind(botComment)).toBe('hidden')
   expect(nativeChatBotChatRowKind(asked)).toBe('ask')
+})
+
+it('keeps a saved webhook automation, whose setup card has the Copy URL, out of the fold', () => {
+  const hooked: BotAutomationFacts = {
+    ...AUTOMATION,
+    on: [{ id: webhookRuleId('wh_CreatedCreatedCr'), source: 'webhook', event: 'call' }]
+  }
+  const saved = (change: 'created' | 'updated', automation: BotAutomationFacts) =>
+    nativeChatBotChatRowKind(row({ automationSaved: { change, automation } }, 'system'))
+  expect(saved('created', hooked)).toBe('kept')
+  expect(saved('updated', hooked)).toBe('kept')
+  expect(saved('updated', { ...hooked, enabled: false })).toBe('kept')
+  // A wait draws as its wait row, which has no card, even when a hook can end it.
+  expect(saved('created', { ...hooked, once: {} })).toBe('update')
+  expect(saved('updated', AUTOMATION)).toBe('update')
 })
