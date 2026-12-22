@@ -1,4 +1,4 @@
-import type { Actor, Id } from './records'
+import type { Actor, Id, TicketFacts } from './records'
 
 export type FindingKind =
   | 'pr-merged'
@@ -33,12 +33,22 @@ export type PullRequest = {
   supersededBy?: number | null
 }
 
+export type PullRequestFacts = Omit<TicketFacts, 'sourceUrl' | 'revertedBy' | 'checkedAt'>
+
 export type PullRequestLookup = {
   /**
    * Those of the ticket behind `branch`, whichever `quibo/ticket-<n>-*` branch they come from.
    * Null when GitHub cannot be asked, which is never read as "no pull request".
    */
   find: (repo: string, branch: string) => Promise<PullRequest[] | null>
+  /** `ciFirstPassed` is what an earlier read found: it never changes. Null as in `find`. */
+  facts?: (
+    repo: string,
+    number: number,
+    ciFirstPassed: boolean | null
+  ) => Promise<PullRequestFacts | null>
+  /** Merged pull requests that revert another, by the number they revert. Null as in `find`. */
+  reverts?: (repo: string) => Promise<Map<number, number> | null>
 }
 
 /** A scripted comparison of engine state with reality. It never runs a model or an agent. */

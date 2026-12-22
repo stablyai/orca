@@ -1,0 +1,67 @@
+import { EngineError, type Id, type Queryable, type TicketFacts } from '../contracts'
+
+export const FACT_COLUMNS: readonly (readonly [keyof TicketFacts, string])[] = [
+  ['sourceUrl', 'source_url'],
+  ['branch', 'branch'],
+  ['prNumber', 'pr_number'],
+  ['prUrl', 'pr_url'],
+  ['prState', 'pr_state'],
+  ['ciState', 'ci_state'],
+  ['ciUrl', 'ci_url'],
+  ['ciFirstPassed', 'ci_first_passed'],
+  ['reviewRounds', 'review_rounds'],
+  ['mergedAt', 'merged_at'],
+  ['revertedBy', 'reverted_by'],
+  ['checkedAt', 'checked_at']
+]
+
+/** Joins as `f` to a query over `tickets`; select FACTS_COLUMN with it. */
+export const FACTS_JOIN = 'LEFT JOIN ticket_facts f ON f.ticket_id = tickets.id'
+
+const pairs = FACT_COLUMNS.map(([field, column]) => {
+  const time = column.endsWith('_at')
+  const value = time
+    ? `to_char(f.${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
+    : `f.${column}`
+  return `'${field}', ${value}`
+})
+export const FACTS_COLUMN = `CASE WHEN f.ticket_id IS NOT NULL THEN
+  jsonb_build_object(${pairs.join(', ')}) END AS facts`
+
+export async function saveFacts(tx: Queryable, ticketId: Id, facts: TicketFacts): Promise<void> {
+  // Locked first, in the order sync locks them.
+  await tx.query('SELECT 1 FROM tickets WHERE id = $1 FOR KEY SHARE', [ticketId])
+  const columns = FACT_COLUMNS.map(([, column]) => column)
+  const values = FACT_COLUMNS.map(([field]) => facts[field])
+  await tx.query(
+    `INSERT INTO ticket_facts (ticket_id, ${columns.join(', ')})
+     VALUES ($1, ${columns.map((_, index) => `$${index + 2}`).join(', ')})
+     ON CONFLICT (ticket_id) DO UPDATE SET
+     ${columns.map((column) => `${column} = EXCLUDED.${column}`).join(', ')}`,
+    [ticketId, ...values]
+  )
+}
+
+export const NO_FACTS: TicketFacts = {
+  sourceUrl: null,
+  branch: null,
+  prNumber: null,
+  prUrl: null,
+  prState: null,
+  ciState: null,
+  ciUrl: null,
+  ciFirstPassed: null,
+  reviewRounds: null,
+  mergedAt: null,
+  revertedBy: null,
+  checkedAt: null
+}
+
+/** Shown as a link, so only a plain https address without sign-in details is kept. */
+export function requireSourceUrl(value: string): string {
+  const url = typeof value === 'string' && URL.canParse(value) ? new URL(value) : null
+  if (url?.protocol !== 'https:' || url.username || url.password || url.href.length > 2000) {
+    throw new EngineError('invalid', 'sourceUrl must be a plain https link')
+  }
+  return url.href
+}

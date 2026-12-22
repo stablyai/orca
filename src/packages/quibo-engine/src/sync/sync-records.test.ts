@@ -10,6 +10,7 @@ import {
 } from '../db/__fixtures__/temporary-database'
 import { createDoctorSettings } from '../doctor/settings'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
+import { NO_FACTS, saveFacts } from '../tickets/ticket-facts'
 import { linkLocalDatabase, syncDatabases } from '.'
 
 const owner: Actor = { kind: 'person', memberId: 'boss', machineId: null, role: 'owner' }
@@ -129,6 +130,43 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync of approvals, money, machines,
     const usage = 'SELECT step, unknown, cost_usd FROM session_usage'
     const row = { step: 'run', unknown: 'no-session', cost_usd: null }
     expect([...(await both(usage)), await rows(other, usage)]).toEqual([[row], [row], [row]])
+  })
+
+  it('shares ticket facts, and the newest answer wins', async () => {
+    const other = await database()
+    await linkLocalDatabase(other.db, central.db)
+    await syncDatabases(other.db, central.db)
+    const { id } = await local.tickets.create(owner, {
+      projectId: (await local.tickets.get(owner, ticketId)).projectId,
+      title: 'From a card',
+      sourceUrl: 'https://example.com/card'
+    })
+    await sync()
+    await syncDatabases(other.db, central.db)
+    const record = (context: EngineContext, day: number, ciState: 'failing' | 'passing') =>
+      context.db.transaction(async (tx) => {
+        const checkedAt = `2026-01-0${day}T00:00:00.000Z`
+        const sourceUrl = 'https://example.com/card'
+        await saveFacts(tx, id, { ...NO_FACTS, sourceUrl, prNumber: 7, ciState, checkedAt })
+        const event = { ticketId: id, author: owner, type: 'pull-request.facts', data: {} }
+        await context.events.append(tx, event)
+      })
+    await record(local, 1, 'failing')
+    await record(other, 2, 'passing')
+    await syncDatabases(other.db, central.db)
+    await sync()
+    await syncDatabases(other.db, central.db)
+
+    for (const context of [central, local, other]) {
+      const listed = (await context.tickets.list(owner)).find((ticket) => ticket.id === id)
+      expect(listed?.facts).toEqual({
+        ...NO_FACTS,
+        sourceUrl: 'https://example.com/card',
+        prNumber: 7,
+        ciState: 'passing',
+        checkedAt: '2026-01-02T00:00:00.000Z'
+      })
+    }
   })
 
   it('keeps the first decision of an approval', async () => {

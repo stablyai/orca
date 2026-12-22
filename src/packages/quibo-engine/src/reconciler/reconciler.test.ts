@@ -20,6 +20,7 @@ import { createFakeRunner } from '../runner/fake'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
 import { createWorkflowService } from '../workflows'
 import { createGhPullRequestLookup, githubSlug, supersededBy } from './github'
+import { firstRunPassed, type CiRun } from './pull-request-facts'
 import { createReconciler } from '.'
 
 const START = new Date('2026-01-01T00:00:00Z')
@@ -76,6 +77,31 @@ it('finds the pull requests of every branch of a ticket, and of no other ticket 
   expect((await find())?.map((entry) => entry.number)).toEqual([385, 389])
   searchCode = 1
   expect(await find()).toBeNull()
+})
+
+it('judges the first CI run that finished, as it first ran', async () => {
+  const run = (sha: string, minute: number, conclusion: string | null, attempts = 1): CiRun => ({
+    id: minute,
+    workflow_id: 1,
+    head_sha: sha,
+    status: conclusion ? 'completed' : 'in_progress',
+    conclusion,
+    created_at: `2026-01-01T00:0${minute}:00Z`,
+    run_attempt: attempts
+  })
+  const first = (runs: CiRun[]) =>
+    firstRunPassed(runs, async () => ({ status: 'completed', conclusion: 'failure' }))
+
+  expect(await first([run('b', 2, 'success'), run('a', 1, 'failure')])).toBe(false)
+  expect(await first([run('b', 2, 'failure'), run('a', 1, 'success')])).toBe(true)
+  // A newer push cancelled the first.
+  expect(await first([run('b', 2, 'success'), run('a', 1, 'cancelled')])).toBe(true)
+  // A re-run turned it green.
+  expect(await first([run('a', 1, 'success', 2)])).toBe(false)
+  expect(await first([run('b', 2, 'success'), run('a', 1, null)])).toBeNull()
+  expect(await first([{ ...run('a', 1, null), workflow_id: 2 }, run('a', 1, 'success')])).toBeNull()
+  expect(await first([run('a', 1, 'skipped')])).toBeNull()
+  expect(await first([])).toBeNull()
 })
 
 describe.skipIf(!process.env[TEST_DSN_ENV])('reconciler', () => {
@@ -273,6 +299,147 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('reconciler', () => {
 
     expect(await racing.run(owner)).toEqual([])
     expect(await statusOf(ticket)).toBe('open')
+  })
+
+  it('records what GitHub says about a pull request, and keeps it while GitHub is away', async () => {
+    const { ticket, claim } = await running(false)
+    await context.claims.release(engine, claim)
+    const branch = `quibo/ticket-${ticket.number}-${ticket.id.slice(0, 8)}`
+    const url = 'https://github.com/acme/widgets/pull/7'
+    const runUrl = 'https://github.com/acme/widgets/actions/runs'
+    const check = (run: number, conclusion: string) => ({
+      __typename: 'CheckRun',
+      name: 'test',
+      workflowName: 'ci',
+      status: 'COMPLETED',
+      conclusion,
+      startedAt: `2026-01-01T00:0${run}:00Z`,
+      detailsUrl: `${runUrl}/${run}/job/1`
+    })
+    const run = (id: number, conclusion: string) => ({
+      id,
+      workflow_id: 1,
+      head_sha: `c${id}`,
+      status: 'completed',
+      conclusion,
+      created_at: `2026-01-01T00:0${id}:00Z`
+    })
+    const review = (id: string, login: string, oid: string) => ({
+      id,
+      state: 'COMMENTED',
+      author: { login },
+      commit: { oid }
+    })
+    const view = {
+      number: 7,
+      url,
+      state: 'OPEN',
+      isDraft: false,
+      headRefName: branch,
+      createdAt: '2026-01-01T00:00:30Z',
+      mergedAt: '',
+      author: { login: 'writer' },
+      reviews: [review('r0', 'writer', 'c1')],
+      statusCheckRollup: [check(1, 'FAILURE')]
+    }
+    let exists = false
+    let online = true
+    let runs = [run(1, 'failure')]
+    let reverts: unknown[] = []
+    let calls: string[] = []
+    const lookup = createGhPullRequestLookup(async (program, args) => {
+      const reply = (value: unknown) => ({ code: online ? 0 : 1, stdout: JSON.stringify(value) })
+      if (program === 'git') {
+        return { code: 0, stdout: 'git@github.com:acme/widgets.git\n' }
+      }
+      calls.push(args[1])
+      if (args[0] === 'api') {
+        return reply({ total_count: runs.length, workflow_runs: runs })
+      }
+      if (args[1] === 'view') {
+        return reply(view)
+      }
+      if (args.includes('--search=revert in:title')) {
+        return reply(reverts)
+      }
+      const { number, state } = view
+      const row = { number, state, headRefName: branch, isCrossRepository: false, comments: [] }
+      return reply(exists ? [row] : [])
+    })
+    const asking = createReconciler(context, { pullRequests: lookup })
+    const factsAfter = async (minutes: number) => {
+      now = new Date(now.getTime() + minutes * 60_000)
+      calls = []
+      await asking.run(owner)
+      return (await context.tickets.list(owner))[0].facts
+    }
+    const unknown = {
+      sourceUrl: null,
+      prNumber: null,
+      prUrl: null,
+      prState: null,
+      ciState: null,
+      ciUrl: null,
+      ciFirstPassed: null,
+      reviewRounds: null,
+      mergedAt: null,
+      revertedBy: null
+    }
+
+    online = false
+    expect(await factsAfter(0)).toBeNull()
+    online = true
+    const none = { ...unknown, branch, checkedAt: '2026-01-01T00:20:00.000Z' }
+    expect(await factsAfter(20)).toEqual(none)
+
+    exists = true
+    const failed = {
+      ...unknown,
+      branch,
+      prNumber: 7,
+      prUrl: url,
+      prState: 'open',
+      ciState: 'failing',
+      ciUrl: `${runUrl}/1`,
+      ciFirstPassed: false,
+      reviewRounds: 0,
+      checkedAt: '2026-01-01T00:25:00.000Z'
+    }
+    expect(await factsAfter(5)).toEqual(failed)
+    await context.tickets.list(owner)
+    expect(await factsAfter(1)).toEqual(failed)
+    expect(calls).not.toContain('view')
+
+    online = false
+    expect(await factsAfter(5)).toEqual(failed)
+    online = true
+    // The failed run is no longer listed; what it said stays.
+    runs = [run(2, 'success')]
+    view.reviews.push(review('r1', 'critic', 'c1'), review('r2', 'critic', 'c1'))
+    view.reviews.push(review('r3', 'critic', 'c2'))
+    view.statusCheckRollup.push(check(2, 'SUCCESS'))
+    const passed = { ...failed, ciState: 'passing', ciUrl: `${runUrl}/2`, reviewRounds: 2 }
+    expect(await factsAfter(15)).toEqual({ ...passed, checkedAt: '2026-01-01T00:46:00.000Z' })
+
+    view.state = 'MERGED'
+    view.mergedAt = '2026-01-01T00:50:00Z'
+    const merged = {
+      ...passed,
+      prState: 'merged',
+      mergedAt: '2026-01-01T00:50:00.000Z',
+      checkedAt: '2026-01-01T00:51:00.000Z'
+    }
+    expect(await factsAfter(5)).toEqual(merged)
+    expect(await statusOf(ticket)).toBe('done')
+
+    reverts = [
+      { number: 8, title: 'Revert "T"', body: 'Reverts acme/other#7' },
+      { number: 9, title: 'Revert "T"', body: 'Reverts acme/widgets#7' }
+    ]
+    expect(await factsAfter(5)).toEqual(merged)
+    expect(calls).toEqual([])
+    expect(await factsAfter(60)).toEqual({ ...merged, revertedBy: 9 })
+    expect(calls).toEqual(['list'])
   })
 
   it('never calls a ticket stuck or orphaned without proof', async () => {

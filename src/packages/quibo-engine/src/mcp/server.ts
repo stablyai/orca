@@ -196,7 +196,12 @@ export function createMcpServer(client: McpEngine, options: McpServerOptions = {
       title: z.string().min(1).max(200),
       body: z.string().max(20_000).optional(),
       priority: z.number().int().optional(),
-      workflowName: id.optional()
+      workflowName: id.optional(),
+      sourceUrl: z
+        .string()
+        .max(2000)
+        .optional()
+        .describe('https link to the card or issue the ticket comes from')
     },
     async (ticket) => {
       const created = await client.tickets.create(ticket)

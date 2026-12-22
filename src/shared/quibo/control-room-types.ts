@@ -9,12 +9,14 @@ import type {
   QuiboOrgSnapshotSchema,
   QuiboOrgSummarySchema,
   QuiboProjectSummarySchema,
+  QuiboTicketFactsSchema,
   QuiboTopProcessSchema,
   QuiboUsageReportSchema
 } from './control-room-schemas'
 
 export type QuiboOrgSummary = z.infer<typeof QuiboOrgSummarySchema>
 export type QuiboEngineTicket = z.infer<typeof QuiboEngineTicketSchema>
+export type QuiboTicketFacts = z.infer<typeof QuiboTicketFactsSchema>
 export type QuiboApprovalItem = z.infer<typeof QuiboApprovalItemSchema>
 export type QuiboAgentClaim = z.infer<typeof QuiboAgentClaimSchema>
 export type QuiboMachineSummary = z.infer<typeof QuiboMachineSummarySchema>

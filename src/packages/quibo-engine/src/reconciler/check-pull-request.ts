@@ -3,7 +3,6 @@ import type {
   EngineContext,
   Finding,
   PullRequest,
-  PullRequestLookup,
   RunSession,
   SessionInspection,
   SessionState,
@@ -11,7 +10,6 @@ import type {
   TicketEvent,
   TicketStatus
 } from '../contracts'
-import { ticketBranch } from '../runner/orca/session-view'
 import {
   TRACKED,
   currentPullRequest,
@@ -30,7 +28,6 @@ export const SETTLED: ReadonlySet<TicketStatus> = new Set(['done', 'cancelled', 
 
 type PullRequestCheckDeps = {
   context: EngineContext
-  pullRequests: PullRequestLookup
   engineActor: () => Actor
   report: (
     history: TicketEvent[],
@@ -47,7 +44,6 @@ type PullRequestCheckDeps = {
 /** Compares a ticket with the pull request it is on now, ignoring those a newer one replaced. */
 export function createPullRequestCheck({
   context,
-  pullRequests,
   engineActor,
   report,
   unclear
@@ -78,11 +74,10 @@ export function createPullRequestCheck({
 
   return async function checkPullRequest(
     listed: Ticket,
-    repo: string,
+    found: PullRequest[],
     sessions: ObservedSession[] | null
   ): Promise<Finding | null> {
-    const found = await pullRequests.find(repo, ticketBranch(listed))
-    const current = found && currentPullRequest(found)
+    const current = currentPullRequest(found)
     if (!current) {
       return null
     }

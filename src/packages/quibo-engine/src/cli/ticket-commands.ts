@@ -71,7 +71,8 @@ export const ticketCommands: Command[] = [
       body: { type: 'string' },
       project: { type: 'string' },
       priority: { type: 'string' },
-      workflow: { type: 'string' }
+      workflow: { type: 'string' },
+      source: { type: 'string' }
     },
     async run([title], flags) {
       const engine = connectFromEnvironment()
@@ -83,7 +84,8 @@ export const ticketCommands: Command[] = [
           projectId: project.id,
           body: text(flags, 'body'),
           priority: priority === undefined ? undefined : Number(priority),
-          workflowName: text(flags, 'workflow')
+          workflowName: text(flags, 'workflow'),
+          sourceUrl: text(flags, 'source')
         })
       )
     }

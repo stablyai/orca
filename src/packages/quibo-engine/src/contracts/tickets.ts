@@ -11,7 +11,10 @@ export type EventStore = {
 }
 
 export type NewTicket = Pick<Ticket, 'projectId' | 'title'> &
-  Partial<Pick<Ticket, 'body' | 'priority' | 'workflowName'>>
+  Partial<Pick<Ticket, 'body' | 'priority' | 'workflowName'>> & {
+    /** https link to the card or issue it came from. */
+    sourceUrl?: string
+  }
 
 export type TicketChanges = Partial<
   Pick<Ticket, 'title' | 'body' | 'status' | 'priority' | 'workflowName' | 'reason' | 'projectId'>

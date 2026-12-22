@@ -10,10 +10,11 @@ export type Records = {
   doctorSettings: Row[]
   spend: Row[]
   usage: Row[]
+  facts: Row[]
 }
 
 export const RECORD_TABLES =
-  'machines, budgets, approvals, machine_allowances, doctor_runs, doctor_settings'
+  'machines, budgets, approvals, machine_allowances, doctor_runs, doctor_settings, ticket_facts'
 
 export async function readRecords(tx: Queryable, ticketIds: (Id | null)[]): Promise<Records> {
   const all = async (from: string, params?: unknown[]): Promise<Row[]> => {
@@ -30,7 +31,8 @@ export async function readRecords(tx: Queryable, ticketIds: (Id | null)[]): Prom
     doctorRuns: await all(`doctor_runs t WHERE state <> 'running'`),
     doctorSettings: await all('doctor_settings t'),
     spend: await all('spend t WHERE ticket_id = ANY($1) ORDER BY id', [ticketIds]),
-    usage: await all('session_usage t WHERE ticket_id = ANY($1) ORDER BY uid', [ticketIds])
+    usage: await all('session_usage t WHERE ticket_id = ANY($1) ORDER BY uid', [ticketIds]),
+    facts: await all('ticket_facts t WHERE ticket_id = ANY($1)', [ticketIds])
   }
 }
 
@@ -105,6 +107,7 @@ export async function writeRecords(tx: Queryable, records: Records): Promise<voi
     )
   )
   await copy(tx, 'machine_allowances', { key: ['ticket_id'], ticket: true }, records.allowances)
+  await copy(tx, 'ticket_facts', { key: ['ticket_id'], ticket: true }, records.facts)
   await copy(
     tx,
     'doctor_runs',

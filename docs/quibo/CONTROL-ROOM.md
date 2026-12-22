@@ -77,8 +77,9 @@ connect you to an agent on another computer; for that, see [Remote runners](REMO
 
 One screen for the selected organisation and computer. **Pipeline** lists each ticket with its phase, PR,
 CI, review and merged state. **Local** or **Cloud** shows where its agent runs; no badge means the agent
-is not known. PR, CI and review appear for tickets with an open workspace, and the PR also for tickets
-with a recorded cloud session. A dash means there is no data. The row links to what is known: source card,
+is not known. PR and CI come from the open workspace, else from the engine, else from a recorded cloud
+session (PR only). Review needs an open workspace. A dash means there is no data; an engine from before
+these facts shows more of them. The row links to what is known: source card,
 branch, PR, CI run, and the terminal or cloud session.
 
 **Costs** shows the tokens and cost of agent sessions, for this week, the last 4 weeks or all time, by

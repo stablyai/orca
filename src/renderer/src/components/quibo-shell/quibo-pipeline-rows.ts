@@ -1,6 +1,9 @@
 import { engineTicketSlug } from '../../../../packages/quibo/src/workers/worker-list'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
-import type { QuiboOrgSnapshot } from '../../../../shared/quibo/control-room-types'
+import type {
+  QuiboOrgSnapshot,
+  QuiboTicketFacts
+} from '../../../../shared/quibo/control-room-types'
 import type { HostedReviewInfo } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { checkedHttpsUrl } from './quibo-https-url'
@@ -118,6 +121,18 @@ function reviewFacts(review: QuiboPipelineReview): PipelinePullRequestFacts {
   }
 }
 
+/** What the engine recorded about the ticket's pull request; null when it knows of none. */
+function engineFacts(facts: QuiboTicketFacts): PipelinePullRequestFacts | null {
+  return facts.prNumber === null
+    ? null
+    : {
+        prs: [{ number: facts.prNumber, url: facts.prUrl ?? undefined }],
+        ci: facts.ciState,
+        review: null,
+        merged: facts.prState === 'merged'
+      }
+}
+
 function cloudFacts(session: QuiboCloudSession): PipelinePullRequestFacts | null {
   return session.prNumber === null
     ? null
@@ -150,8 +165,11 @@ function buildRow(
     cloudSessions.get(ticket.cardId.toUpperCase()) ??
     null
 
-  const fromCloud = !review && cloudSession ? cloudFacts(cloudSession) : null
-  const entry = pipelineEntry(ticket, review ? reviewFacts(review) : fromCloud)
+  // The workspace's own review is the freshest; the engine's facts outlive the workspace.
+  const facts = ticket.facts ?? null
+  const fromEngine = !review && facts ? engineFacts(facts) : null
+  const fromCloud = !review && !fromEngine && cloudSession ? cloudFacts(cloudSession) : null
+  const entry = pipelineEntry(ticket, review ? reviewFacts(review) : (fromEngine ?? fromCloud))
   if (!entry) {
     return null
   }
@@ -165,9 +183,10 @@ function buildRow(
 
   const prUrl = checkedHttpsUrl(entry.card.pr?.href)
   const prRepoUrl = GITHUB_PR.exec(prUrl ?? '')?.[1] ?? null
-  const showsCloudBranch = !review && !workspace
+  const showsCloudBranch = !review && !workspace && !fromEngine && Boolean(cloudSession?.branch)
   const branch =
     (showsCloudBranch ? cloudSession?.branch : workspace?.branch.replace(/^refs\/heads\//, '')) ||
+    facts?.branch ||
     null
   // GitHub confirmed a cloud session's branch; a local one is known to be pushed only once it has a PR.
   const repoUrl =
@@ -175,11 +194,15 @@ function buildRow(
     (showsCloudBranch && cloudSession?.repo ? `https://github.com/${cloudSession.repo}` : null)
   const prState = review
     ? (review.state ?? null)
-    : fromCloud && cloudSession
-      ? CLOUD_PR_STATE[cloudSession.status]
-      : null
+    : fromEngine && facts
+      ? facts.prState
+      : fromCloud && cloudSession
+        ? CLOUD_PR_STATE[cloudSession.status]
+        : null
   // A merged or closed PR's branch is often deleted, so its link may lead nowhere.
   const branchLives = prState !== 'merged' && prState !== 'closed'
+
+  const ciRunUrl = fromEngine ? checkedHttpsUrl(facts?.ciUrl) : null
 
   return {
     ...entry,
@@ -189,7 +212,7 @@ function buildRow(
     places,
     prState,
     prUrl,
-    checksUrl: entry.card.ci && prRepoUrl ? `${prUrl}/checks` : null,
+    checksUrl: entry.card.ci ? (ciRunUrl ?? (prRepoUrl ? `${prUrl}/checks` : null)) : null,
     branch,
     branchUrl:
       branch && repoUrl && branchLives
@@ -198,7 +221,7 @@ function buildRow(
     sourceUrl:
       workspace?.linkedWorkItem?.type === 'issue'
         ? checkedHttpsUrl(workspace.linkedWorkItem.url)
-        : null,
+        : checkedHttpsUrl(facts?.sourceUrl),
     workspaceId: workspace?.id ?? null,
     cloudSession
   }
