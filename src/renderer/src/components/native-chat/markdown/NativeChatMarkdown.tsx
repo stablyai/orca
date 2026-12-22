@@ -129,6 +129,7 @@ function withFileDestinations(
       ...(mentions?.remarkPlugins ?? []),
       ...items.remarkPlugins
     ],
+    blockRemarkPluginForPrefix: visualExtension?.blockRemarkPluginForPrefix,
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
       ? visualExtension.extraFlowSyntaxMarkers
       : [],

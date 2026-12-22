@@ -5,6 +5,9 @@
     "paths": {
       "@/*": ["./src/*"],
       "@noble/hashes/*": ["./node_modules/@noble/hashes/*"],
+      "micromark": ["./node_modules/micromark"],
+      "micromark-extension-gfm": ["./node_modules/micromark-extension-gfm"],
+      "micromark-util-types": ["./node_modules/micromark-util-types"],
       "smol-toml": ["./node_modules/smol-toml"],
       "@tiptap/core": ["./node_modules/@tiptap/core"],
       "@tiptap/pm/*": ["./node_modules/@tiptap/pm/*"],

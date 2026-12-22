@@ -1,16 +1,10 @@
+import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import {
-  NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER,
-  NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE,
-  NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER,
-  parseNativeChatVisualDirectiveLine,
-  withLegacyNativeChatIdeasAsList,
-  type NativeChatVisualDirective
-} from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
-import {
-  nativeChatBotDirectiveCardOf,
-  type NativeChatDirectiveBotCard
-} from '../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
-import { mobileMarkdownCodeLines } from '../parsing/mobile-markdown-tree'
+  nativeChatMountedDirectives,
+  withLegacyNativeChatIdeasAsList
+} from '../../../../../src/shared/native-chat/visuals/native-chat-visual-markdown'
+import type { NativeChatDirectiveBotCard } from '../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
+
 // Private-use delimiters, as the preview normalizer's own code placeholders use.
 const PLACEHOLDER_PREFIX = '\uE000ORCA_VISUAL_'
 const PLACEHOLDER = /^\uE000ORCA_VISUAL_(\d+)\uE000$/
@@ -33,42 +27,26 @@ function placeholderFor(index: number): string {
 export function protectMobileMarkdownVisualLines(raw: string): MobileMarkdownVisualLines {
   const content = withLegacyNativeChatIdeasAsList(raw)
   // Text that already spells a placeholder would alias a real one; it renders no visuals at all.
-  if (
-    content.includes(PLACEHOLDER_PREFIX) ||
-    content.includes(CARD_PREFIX) ||
-    ![NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER, NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER].some((marker) =>
-      content.includes(marker)
-    )
-  ) {
+  if (content.includes(PLACEHOLDER_PREFIX) || content.includes(CARD_PREFIX)) {
     return { text: content, directives: [], cards: [] }
   }
-  const normalized = content.replace(/\r\n?/g, '\n')
-  const code = mobileMarkdownCodeLines(normalized)
+  const mounted = nativeChatMountedDirectives(content)
+  if (!mounted.size) {
+    return { text: content, directives: [], cards: [] }
+  }
   const directives: NativeChatVisualDirective[] = []
   const cards: NativeChatDirectiveBotCard[] = []
-  const next = normalized.split('\n').map((line, index) => {
-    if (code.has(index)) {
-      return line
+  const next = content.split(/\r\n?|\n/)
+  for (const [line, directive] of mounted) {
+    // Blank neighbours make each placeholder a standalone markdown-it block.
+    if (directive.kind === 'webhook') {
+      cards.push(directive)
+      next[line - 1] = `\n${CARD_PREFIX}${cards.length - 1}\uE000\n`
+    } else {
+      directives.push(directive.value)
+      next[line - 1] = `\n${placeholderFor(directives.length - 1)}\n`
     }
-    const card = nativeChatBotDirectiveCardOf(line)
-    if (card) {
-      if (cards.length >= NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE) {
-        return line
-      }
-      cards.push(card)
-      return `\n${CARD_PREFIX}${cards.length - 1}\uE000\n`
-    }
-    if (directives.length >= NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE) {
-      return line
-    }
-    const directive = parseNativeChatVisualDirectiveLine(line)
-    if (!directive) {
-      return line
-    }
-    directives.push(directive)
-    // Blank lines around it make the directive its own block, splitting any paragraph it was in.
-    return `\n${placeholderFor(directives.length - 1)}\n`
-  })
+  }
   return { text: next.join('\n'), directives, cards }
 }
 

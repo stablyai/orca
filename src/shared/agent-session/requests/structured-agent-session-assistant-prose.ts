@@ -1,7 +1,10 @@
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { codexBrowserCompletionTitle } from '../journal/codex-browser-completion'
-import { withoutNativeChatVisualDirectiveLines } from '../../native-chat/visuals/native-chat-visual-directive'
+import {
+  withoutNativeChatVisualDirectiveLines,
+  withoutNativeChatVisualDirectiveLinesInBlocks
+} from '../../native-chat/visuals/native-chat-visual-markdown'
 import { antigravityAssistantEchoDisplayText } from '../view/messages/antigravity-task-notice-echo-display-text'
 import { isQuietBotMessageBlocks, isQuietBotResult } from '../../bot-quiet-result'
 import type { NativeChatBlock } from '../../native-chat/native-chat-types'
@@ -44,29 +47,36 @@ function keyRunAt(whole: string, from: number, offset: number): KeyRun | null {
   return { end, isKey: isWebhookKey(whole.slice(start, end)) }
 }
 
-/** Text blocks a line apart, except where a block boundary falls inside a webhook key. Each character
- *  is read once, however many blocks split one run. */
-export function assistantProse(blocks: readonly NativeChatBlock[]): string {
+/** Keep webhook keys intact even when a key spans several text blocks. */
+function assistantProseChunks(blocks: readonly NativeChatBlock[]): string[] {
   const texts = blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
   if (texts.length < 2) {
-    return texts.join('')
+    return texts
   }
   const whole = texts.join('')
+  const chunks: string[] = []
+  let start = 0
   let offset = 0
   let previous = 0
   let run: KeyRun | null = null
-  return texts
-    .map((text, index) => {
-      // Boundaries only move forward, so a run is reused until a boundary passes its end.
-      if (index > 0 && !(run && offset < run.end)) {
-        run = keyRunAt(whole, previous, offset)
-      }
-      previous = offset
-      const inKey = index > 0 && run !== null && offset < run.end && run.isKey
-      offset += text.length
-      return index === 0 || inKey ? text : `\n${text}`
-    })
-    .join('')
+  for (const text of texts.slice(0, -1)) {
+    offset += text.length
+    // Boundaries only move forward, so a run is reused until a boundary passes its end.
+    if (!run || offset >= run.end) {
+      run = keyRunAt(whole, previous, offset)
+    }
+    previous = offset
+    if (!run?.isKey) {
+      chunks.push(whole.slice(start, offset))
+      start = offset
+    }
+  }
+  chunks.push(whole.slice(start))
+  return chunks
+}
+
+export function assistantProse(blocks: readonly NativeChatBlock[]): string {
+  return assistantProseChunks(blocks).join('\n')
 }
 
 /** A root agent message's prose, without visual directives, which belong only in the transcript;
@@ -82,9 +92,9 @@ export function rootAssistantProse(item: AgentJournalRenderItem): string {
     return ''
   }
   const echo = antigravityAssistantEchoDisplayText(item)
-  return withoutNativeChatVisualDirectiveLines(
-    echo !== undefined ? (echo ?? '') : assistantProse(body.blocks)
-  )
+  return echo === undefined
+    ? withoutNativeChatVisualDirectiveLinesInBlocks(assistantProseChunks(body.blocks))
+    : withoutNativeChatVisualDirectiveLines(echo ?? '')
 }
 
 export function isQuietAssistantRow(

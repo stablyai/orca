@@ -1,5 +1,5 @@
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
-import { collectNativeChatVisualFiles } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { collectNativeChatVisualFiles } from '../../../shared/native-chat/visuals/native-chat-visual-markdown'
 import type { JournalSqlReaderPool, JournalSqlForkReader } from './journal-sql-reader-pool'
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
 import type { JournalForkStageBegin, JournalForkInstall } from './journal-fork-stages'

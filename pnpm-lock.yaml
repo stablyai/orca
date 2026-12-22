@@ -552,9 +552,15 @@ importers:
       mdast-util-gfm:
         specifier: ^3.1.0
         version: 3.1.0(supports-color@7.2.0)
+      micromark:
+        specifier: 4.0.2
+        version: 4.0.2(supports-color@7.2.0)
       micromark-extension-gfm:
         specifier: ^3.0.0
         version: 3.0.0
+      micromark-util-types:
+        specifier: 2.0.2
+        version: 2.0.2
       mime-types:
         specifier: 3.0.2
         version: 3.0.2

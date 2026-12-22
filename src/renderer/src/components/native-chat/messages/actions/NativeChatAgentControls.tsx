@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useMemo } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '../../../../lib/class-names'
@@ -7,7 +7,7 @@ import { NativeChatCopyButton } from './NativeChatCopyButton'
 import { NativeChatReplyAction } from './NativeChatReplyAction'
 import { NativeChatReplyBotContext } from '../../composer/reply/native-chat-reply-context'
 import { NativeChatMessageTimestamp } from '../rows/NativeChatMessageTimestamp'
-import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { withoutMountedNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-markdown'
 
 // Row actions sit a step paler than faint text (about 3:1), so they read as chrome under the reply.
 const ROW_ACTION_TONE = 'text-chat-hint'
@@ -31,6 +31,7 @@ export function NativeChatAgentControls({
 }): React.JSX.Element {
   const t = useTranslate()
   const replyBot = useContext(NativeChatReplyBotContext)
+  const copyText = useMemo(() => withoutMountedNativeChatVisualDirectiveLines(markdown), [markdown])
   const scrollToTopLabel = t(
     'components.native-chat.scrollMessageToTop',
     'Scroll this message to top'
@@ -42,20 +43,15 @@ export function NativeChatAgentControls({
       data-native-chat-reply-actions
       className={cn('-ml-1.25 flex h-5 items-center gap-1', className)}
     >
-      {/* A visual line means nothing pasted outside Orca, so the copy leaves it out. An image-only
-          response has nothing to copy, so it has no Copy. */}
       {markdown.length > 0 ? (
-        <NativeChatCopyButton
-          text={withoutNativeChatVisualDirectiveLines(markdown)}
-          className={ROW_ACTION_TONE}
-        />
+        <NativeChatCopyButton text={copyText} className={ROW_ACTION_TONE} />
       ) : null}
       {messageId && markdown.length > 0 ? (
         <NativeChatReplyAction
           source={{
             messageId,
             author: 'agent',
-            text: withoutNativeChatVisualDirectiveLines(markdown),
+            text: copyText,
             ...replyBot
           }}
           className={ROW_ACTION_TONE}

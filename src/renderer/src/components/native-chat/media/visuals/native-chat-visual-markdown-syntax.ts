@@ -2,26 +2,45 @@
 
 import type { Node, Paragraph, Root, RootContent } from 'mdast'
 import type { Extension as FromMarkdownExtension } from 'mdast-util-from-markdown'
-import type {
-  Code,
-  Construct,
-  Effects,
-  Extension as MicromarkExtension,
-  State,
-  TokenizeContext
-} from 'micromark-util-types'
 import type { Processor, PluggableList } from 'unified'
+import type { VFile } from 'vfile'
 import {
-  NATIVE_CHAT_VISUAL_DIRECTIVE_MAX_LINE_LENGTH,
   NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE,
-  parseNativeChatVisualDirectiveLine
+  parseNativeChatDirectiveLine
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
-import { nativeChatBotDirectiveCardOf } from '../../../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import { nativeChatMountedDirectives } from '../../../../../../shared/native-chat/visuals/native-chat-visual-markdown'
+import { visualMicromarkExtension } from '../../../../../../shared/native-chat/visuals/native-chat-visual-micromark'
 
 const TOKEN_TYPE = 'nativeChatVisual'
-const COLON = 58
-const HORIZONTAL_TAB = -2
-const VIRTUAL_SPACE = -1
+const VISUAL_MOUNT_LIMIT_DATA_KEY = 'nativeChatVisualMountLimit'
+
+// Stable plugin identities keep settled blocks memoized as the prefix grows.
+const VISUAL_MOUNT_LIMIT_PLUGINS = Array.from(
+  { length: NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE },
+  (_, limit) => () => (_tree: Root, file: VFile) => {
+    file.data[VISUAL_MOUNT_LIMIT_DATA_KEY] = limit
+  }
+)
+
+export function nativeChatVisualBlockRemarkPluginForPrefix(
+  settledPrefix: string
+): ((blockLine: number) => PluggableList[number] | undefined) | undefined {
+  const mounted = nativeChatMountedDirectives(settledPrefix)
+  if (mounted.size === 0) {
+    return
+  }
+  return (blockLine) => {
+    let prior = 0
+    for (const line of mounted.keys()) {
+      if (line < blockLine) {
+        prior++
+      }
+    }
+    return prior === 0
+      ? undefined
+      : VISUAL_MOUNT_LIMIT_PLUGINS[NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE - prior]
+  }
+}
 
 // Hast properties the placeholder carries through sanitize to the React component.
 const NONCE_PROPERTY = 'dataOrcaVisual'
@@ -34,23 +53,6 @@ export const NATIVE_CHAT_VISUAL_PLACEHOLDER_PROPERTIES = [
   TITLE_PROPERTY,
   HOOK_PROPERTY
 ] as const
-
-function parseDirectiveLine(
-  line: string
-): { file: string; title: string | null; hookId: null } | { hookId: string } | null {
-  const visual = parseNativeChatVisualDirectiveLine(line)
-  if (visual) {
-    return { ...visual, hookId: null }
-  }
-  const card = nativeChatBotDirectiveCardOf(line)
-  if (!card) {
-    return null
-  }
-  switch (card.kind) {
-    case 'webhook':
-      return { hookId: card.value.hookId }
-  }
-}
 
 export type NativeChatVisualNode = Node & {
   type: 'nativeChatVisual'
@@ -70,40 +72,6 @@ declare module 'mdast' {
   }
 }
 
-declare module 'micromark-util-types' {
-  // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface.
-  interface TokenTypeMap {
-    nativeChatVisual: 'nativeChatVisual'
-  }
-}
-
-function tokenizeVisualLine(this: TokenizeContext, effects: Effects, ok: State, nok: State): State {
-  let line = ''
-  const inside: State = (code: Code) => {
-    // EOF, or a line ending (the negative codes below the tab/virtual-space codes).
-    if (code === null || code < HORIZONTAL_TAB) {
-      effects.exit(TOKEN_TYPE)
-      return parseDirectiveLine(line) ? ok(code) : nok(code)
-    }
-    if (line.length >= NATIVE_CHAT_VISUAL_DIRECTIVE_MAX_LINE_LENGTH) {
-      return nok(code)
-    }
-    if (code !== VIRTUAL_SPACE) {
-      line += code === HORIZONTAL_TAB ? '\t' : String.fromCharCode(code)
-    }
-    effects.consume(code)
-    return inside
-  }
-  return (code) => {
-    effects.enter(TOKEN_TYPE)
-    return inside(code)
-  }
-}
-
-const visualLineConstruct: Construct = { name: TOKEN_TYPE, tokenize: tokenizeVisualLine }
-
-const visualMicromarkExtension: MicromarkExtension = { flow: { [COLON]: visualLineConstruct } }
-
 const visualFromMarkdown: FromMarkdownExtension = {
   enter: {
     [TOKEN_TYPE](token) {
@@ -117,13 +85,13 @@ const visualFromMarkdown: FromMarkdownExtension = {
     [TOKEN_TYPE](token) {
       const node = this.stack.at(-1)
       const source = this.sliceSerialize(token)
-      const directive = parseDirectiveLine(source)
+      const directive = parseNativeChatDirectiveLine(source)
       if (node?.type === 'nativeChatVisual' && directive) {
-        if (directive.hookId === null) {
-          node.file = directive.file
-          node.title = directive.title
+        if (directive.kind === 'visual') {
+          node.file = directive.value.file
+          node.title = directive.value.title
         } else {
-          node.hookId = directive.hookId
+          node.hookId = directive.value.hookId
         }
         node.source = source
       }
@@ -145,16 +113,16 @@ function hasChildren(node: RootContent): node is RootContent & ChildList {
 /** Mount only standalone top-level directives within the per-message cap; render nested/excess directives as authored text. */
 function placeVisuals(
   parent: ChildList,
-  isRoot: boolean,
   nonce: string,
-  mounted: { count: number }
+  limit = NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE
 ): void {
+  let mounted = 0
   parent.children = parent.children.map((child) => {
     if (child.type === 'nativeChatVisual') {
-      if (!isRoot || mounted.count >= NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE) {
+      if (mounted >= limit) {
         return literalParagraph(child)
       }
-      mounted.count += 1
+      mounted++
       child.data = {
         hName: 'div',
         hProperties: {
@@ -170,18 +138,24 @@ function placeVisuals(
       return child
     }
     if (hasChildren(child)) {
-      placeVisuals(child, false, nonce, mounted)
+      placeVisuals(child, nonce, 0)
     }
     return child
   })
 }
 
 /** Use an unguessable per-message nonce so reply HTML cannot forge mountable placeholders. */
-export function remarkNativeChatVisuals(this: Processor, nonce: string): (tree: Root) => void {
+export function remarkNativeChatVisuals(
+  this: Processor,
+  nonce: string
+): (tree: Root, file?: VFile) => void {
   const data = this.data()
   data.micromarkExtensions = [...(data.micromarkExtensions ?? []), visualMicromarkExtension]
   data.fromMarkdownExtensions = [...(data.fromMarkdownExtensions ?? []), visualFromMarkdown]
-  return (tree) => placeVisuals(tree, true, nonce, { count: 0 })
+  return (tree, file) => {
+    const limit = file?.data[VISUAL_MOUNT_LIMIT_DATA_KEY]
+    placeVisuals(tree, nonce, typeof limit === 'number' ? limit : undefined)
+  }
 }
 
 export function nativeChatVisualRemarkPlugins(nonce: string): PluggableList {

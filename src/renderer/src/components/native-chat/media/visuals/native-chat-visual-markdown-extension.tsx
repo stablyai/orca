@@ -2,8 +2,8 @@ import { useMemo, useState, type ComponentPropsWithoutRef } from 'react'
 import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import {
+  DIRECTIVE_MARKERS,
   NATIVE_CHAT_VISUAL_TITLE_MAX_LENGTH,
-  NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER,
   isNativeChatVisualFileName
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { WEBHOOK_HOOK_ID_PATTERN } from '../../../../../../shared/connector-webhook-contract'
@@ -13,6 +13,7 @@ import type { NativeChatVisualOwner } from './native-chat-visual-owner'
 import { useNativeChatVisualOwner } from './native-chat-visual-owner'
 import {
   NATIVE_CHAT_VISUAL_PLACEHOLDER_PROPERTIES,
+  nativeChatVisualBlockRemarkPluginForPrefix,
   nativeChatVisualRemarkPlugins
 } from './native-chat-visual-markdown-syntax'
 
@@ -71,7 +72,8 @@ function createVisualExtension(
   }
   return {
     remarkPlugins: nativeChatVisualRemarkPlugins(nonce),
-    extraFlowSyntaxMarkers: [NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER],
+    blockRemarkPluginForPrefix: nativeChatVisualBlockRemarkPluginForPrefix,
+    extraFlowSyntaxMarkers: DIRECTIVE_MARKERS,
     sanitizeAttributes: { div: [...NATIVE_CHAT_VISUAL_PLACEHOLDER_PROPERTIES] },
     components: { div: VisualPlaceholder }
   }

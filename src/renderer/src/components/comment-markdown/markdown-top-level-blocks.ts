@@ -230,7 +230,12 @@ export function splitMarkdownTopLevelBlocks(
   const baseLine = reparsed?.line ?? 1
   // Kept blocks and their trees slice this tail, so a copy pins only it, not this whole version.
   const tail = base > 0 ? ownRetainedString(source.slice(base)) : source
-  const tree = parse ? parse(tail) : (math ? mathBlockParser : blockParser).parse(tail)
+  // Extension syntax still determines block boundaries when the parsed tree can't be reused.
+  const tree = parseTree ? parseTree(tail) : (math ? mathBlockParser : blockParser).parse(tail)
+  // Micromark strips the leading BOM before assigning offsets, but cuts index the original text.
+  if (tail.startsWith('\uFEFF')) {
+    shiftMarkdownPositions(tree, -1, 0)
+  }
   if (math) {
     chatMathCodeFences(tree, tail)
   }
@@ -246,6 +251,10 @@ export function splitMarkdownTopLevelBlocks(
   // spaces in code, unlike in the whole reply.
   const starts = points.map((point) => (point?.offset ?? 0) - ((point?.column ?? 1) - 1))
   starts[0] = 0
+  // Parsing this block alone would strip an interior BOM and expose literal directive text.
+  if (hasBom && starts.some((start) => start > 0 && tail[start] === '\uFEFF')) {
+    return wholeDocument(source, math && hasLiteralMath(tree), hasBom)
+  }
   const blocks = starts.map((start, index): MarkdownBlock => {
     const child = tree.children[index]
     const text = tail.slice(start, starts[index + 1])
