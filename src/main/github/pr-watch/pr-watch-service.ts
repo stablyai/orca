@@ -9,14 +9,13 @@ import type { AgentSessionJournal } from '../../native-chat/agent-session-journa
 import { resolveGitHubApiRepositoryCandidates } from '../repositories/github-api-repository'
 import { observedPRCheckRollup } from '../client/lookup/pr-refresh-outcome-assembly'
 import * as refresh from '../pull-requests/refresh/pr-refresh-coordinator'
-import {
-  prWatchSettled,
-  prWatchPlanDueAt,
-  prWatchReadPlan,
-  type PRWatchJob
-} from '../pull-requests/refresh/pr-refresh-watch-jobs'
+import { prWatchSettled, type PRWatchJob } from '../pull-requests/refresh/pr-refresh-watch-jobs'
 import { PREarlierHeadJobs } from './pr-earlier-head-jobs'
-import { observePRReviewPosts, type PRReviewWatch } from './pr-review-observations'
+import {
+  observePRReviewPosts,
+  PR_REVIEW_READ_INTERVAL_MS,
+  type PRReviewWatch
+} from './pr-review-observations'
 import { PREventDeliveryTrigger } from './pr-event-delivery'
 import { isCommitInPRHead, resolvePRCommitSha } from './pr-head-check-read'
 import { PRPendingActionResume } from './pr-pending-action-resume'
@@ -263,10 +262,11 @@ export class PRWatchService {
         return
       }
     }
+    const settled = prWatchSettled(pr)
     const reviewChatIds = await observePRReviewPosts(
       prKey,
       this.chatWatches.get(prKey),
-      prWatchSettled(pr),
+      settled,
       this.now(),
       this.deps,
       () => !this.stopped && this.activeCandidate(prKey) !== null
@@ -274,21 +274,21 @@ export class PRWatchService {
     if (this.stopped) {
       return
     }
-    this.deliveries.owe(reviewChatIds)
+    if (settled && reviewChatIds === null) {
+      refresh.schedulePRWatchRead({ prKey }, active, this.now() + PR_REVIEW_READ_INTERVAL_MS)
+    }
+    this.deliveries.owe(reviewChatIds ?? [])
     await (pr.state === 'merged' || pr.state === 'closed'
       ? this.deps.database.write({ kind: 'delete-moved', prKey })
       : this.earlierHeads.scheduleMoved(prKey, active))
     if (this.stopped) {
       return
     }
-    if (prWatchSettled(pr)) {
+    if (settled && reviewChatIds !== null) {
       await this.endChatWatch(prKey)
-      return
     }
-    const plan = prWatchReadPlan(outcome)
-    const nextDueAt = plan && prWatchPlanDueAt(plan)
-    if (plan && nextDueAt !== null) {
-      refresh.schedulePRWatchRead({ prKey }, active, nextDueAt, { defer: true, plan })
+    if (!settled) {
+      refresh.deferPRWatchRead({ prKey }, active, outcome)
     }
   }
 

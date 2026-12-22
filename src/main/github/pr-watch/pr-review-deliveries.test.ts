@@ -1,12 +1,19 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { parsePullRequestBotPost } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-bot-post'
 import { runJournalTransaction } from '../../native-chat/agent-session-journal/database/journal-database'
 import SyncDatabase from '../../sqlite/sync-database'
-import { readPRReviewObservations } from './pr-review-observations'
+import { observePRReviewPosts, readPRReviewObservations } from './pr-review-observations'
 import { applyPRWatchStorage, readPRWatchStorage } from './pr-watch-storage'
 import { ensurePRWatchTables, insertPRChatAction } from './pr-watch-tables'
+
+vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
+  ghExecFileAsync: vi.fn()
+}))
 
 const postedAt = '2026-01-02T00:00:00Z'
 const postTime = Date.parse(postedAt)
@@ -163,4 +170,62 @@ it('keeps one outbox entry per owning chat after editing a post and reopening th
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+it('only opens a bot notice URL for the PR identified by the saved journal item', () => {
+  const itemId = agentJournalItemKey({
+    provider: 'orca',
+    clientMessageId: 'pr-review:github.com/example/orca#12:comment-id'
+  })
+  const text =
+    'New comment by review-bot[bot] on orca#12.\nhttps://github.com/example/orca/pull/12#issuecomment-123'
+  expect(parsePullRequestBotPost(text, itemId)).toEqual({
+    kind: 'comment',
+    author: 'review-bot[bot]',
+    pr: 'orca#12',
+    href: 'https://github.com/example/orca/pull/12#issuecomment-123'
+  })
+  expect(parsePullRequestBotPost(text.replace('github.com/', 'example.com/'), itemId)).toBeNull()
+  expect(parsePullRequestBotPost(text.replace('/pull/12', '/pull/13'), itemId)).toBeNull()
+})
+
+it('distinguishes a failed final scan from a successful empty scan', async () => {
+  const response = JSON.stringify({
+    data: {
+      repository: {
+        pullRequest: { comments: page([]), reviews: page([]), reviewThreads: page([]) }
+      }
+    }
+  })
+  vi.mocked(ghExecFileAsync)
+    .mockRejectedValueOnce(new Error('GitHub read timed out'))
+    .mockResolvedValueOnce({ stdout: response, stderr: '' })
+  const watch = {
+    candidate: {
+      cacheKey: 'pr-watch::checkout::12',
+      repoId: 'example',
+      repoKind: 'git' as const,
+      repoPath: process.cwd(),
+      branch: 'test',
+      linkedPRNumber: 12,
+      connectionId: null
+    }
+  }
+  const unexpectedDatabaseCall = async () => {
+    throw new Error('This scan should not modify the outbox')
+  }
+  const deps = {
+    database: {
+      readOnly: false,
+      isClosed: false,
+      read: unexpectedDatabaseCall,
+      write: unexpectedDatabaseCall
+    },
+    logger: { warn: () => {} }
+  }
+  const prKey = 'github.example.test/example/orca#12'
+  expect(await observePRReviewPosts(prKey, watch, true, postTime, deps, () => true)).toBeNull()
+  expect(
+    await observePRReviewPosts(prKey, watch, true, postTime + 120_000, deps, () => true)
+  ).toEqual([])
 })

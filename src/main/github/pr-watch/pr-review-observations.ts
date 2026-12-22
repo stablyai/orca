@@ -165,7 +165,7 @@ function fetchPRReviewObservations(
   })
 }
 
-const REVIEW_READ_MIN_INTERVAL_MS = 120_000
+export const PR_REVIEW_READ_INTERVAL_MS = 120_000
 
 export type PRReviewWatch = {
   candidate: GitHubPRRefreshCandidate
@@ -179,14 +179,14 @@ export async function observePRReviewPosts(
   now: number,
   { database, logger }: Pick<PRWatchServiceDeps, 'database' | 'logger'>,
   isActive: () => boolean
-): Promise<string[]> {
+): Promise<string[] | null> {
   const pr = parsePRKey(prKey)
   if (
     !pr ||
     !watch ||
     (!settled &&
       watch.lastReviewReadAt !== undefined &&
-      now - watch.lastReviewReadAt < REVIEW_READ_MIN_INTERVAL_MS)
+      now - watch.lastReviewReadAt < PR_REVIEW_READ_INTERVAL_MS)
   ) {
     return []
   }
@@ -198,6 +198,6 @@ export async function observePRReviewPosts(
       : []
   } catch (error) {
     logger.warn('reading PR review posts failed', { scope: 'pr-watch', prKey, error })
-    return []
+    return null
   }
 }
