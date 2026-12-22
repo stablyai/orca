@@ -1,8 +1,16 @@
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import type { GitHubPRRefreshCandidate } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type {
+  GitHubPRRefreshCandidate,
+  PRRefreshOutcome
+} from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PRWatchStorage } from './pr-watch-storage'
 import { schedulePRWatchRead } from '../pull-requests/refresh/pr-refresh-coordinator'
-import { prWatchQueueKey, type PRWatchJob } from '../pull-requests/refresh/pr-refresh-watch-jobs'
+import {
+  prWatchPlanDueAt,
+  prWatchQueueKey,
+  prWatchReadPlan,
+  type PRWatchJob
+} from '../pull-requests/refresh/pr-refresh-watch-jobs'
 import { readPRHeadCheckRollup } from './pr-head-check-read'
 import { parsePRKey } from './pr-watch-types'
 
@@ -30,6 +38,21 @@ export class PREarlierHeadJobs {
   clear(): void {
     this.stopped = true
     this.jobs.clear()
+  }
+
+  async afterUnsettledRead(
+    prKey: string,
+    candidate: GitHubPRRefreshCandidate,
+    outcome: Extract<PRRefreshOutcome, { kind: 'found' }>
+  ): Promise<void> {
+    await (outcome.pr.state === 'merged' || outcome.pr.state === 'closed'
+      ? this.deps.database.write({ kind: 'delete-moved', prKey })
+      : this.scheduleMoved(prKey, candidate))
+    const plan = prWatchReadPlan(outcome)
+    const dueAt = plan && prWatchPlanDueAt(plan)
+    if (!this.stopped && plan && dueAt !== null) {
+      schedulePRWatchRead({ prKey }, candidate, dueAt, { defer: true, plan })
+    }
   }
 
   /** Every moved head of the PR not already queued; `index` spaces a restart's jobs. */

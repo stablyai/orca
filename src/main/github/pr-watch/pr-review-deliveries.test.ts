@@ -3,16 +3,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { parsePullRequestBotPost } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-bot-post'
 import { runJournalTransaction } from '../../native-chat/agent-session-journal/database/journal-database'
 import SyncDatabase from '../../sqlite/sync-database'
-import { readPRReviewObservations } from './pr-review-observations'
+import { readPRReviewObservations, type PRReviewObservation } from './pr-review-observations'
 import { applyPRWatchStorage, readPRWatchStorage } from './pr-watch-storage'
 import { ensurePRWatchTables, insertPRChatAction } from './pr-watch-tables'
 import * as githubRepositories from '../repositories/github-api-repository'
 import { recordPRChatAction } from './pr-head-evaluation'
+import { deliverPendingPullRequestEvents } from './pr-event-delivery'
 import { PRWatchService } from './pr-watch-service'
+import { resolvePushRemote } from './pr-push-remote-resolution'
 import type {
   PRWatchEffect,
   PRWatchEffectValues,
@@ -40,7 +40,10 @@ vi.mock('../repositories/github-api-repository', async (importOriginal) => ({
   resolveGitHubApiRepositoryCandidates: vi.fn()
 }))
 
+vi.mock('./pr-push-remote-resolution', () => ({ resolvePushRemote: vi.fn() }))
+
 vi.mock('../pull-requests/refresh/pr-refresh-coordinator', () => ({
+  enqueuePRRefresh: vi.fn(),
   addPRRefreshOutcomeObserver: vi.fn(),
   setPRWatchJobHooks: vi.fn(),
   schedulePRWatchRead: vi.fn(),
@@ -64,8 +67,16 @@ function page<T>(nodes: T[], endCursor: string | null = null) {
   return { nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } }
 }
 
+async function collectObservations(read: Parameters<typeof readPRReviewObservations>[0]) {
+  const posts: PRReviewObservation[] = []
+  await readPRReviewObservations(read, async (page) => {
+    posts.push(...page)
+  })
+  return posts
+}
+
 it('observes published bot posts including paginated replies in unresolved threads', async () => {
-  const posts = await readPRReviewObservations(async (_query, variables) => {
+  const posts = await collectObservations(async (_query, variables) => {
     if (variables?.threadId === 'open-thread') {
       return JSON.stringify({
         data: {
@@ -108,10 +119,37 @@ it('observes published bot posts including paginated replies in unresolved threa
   ])
 })
 
+it('preserves an eligible post when a later conversation page fails', async () => {
+  const pageOne = JSON.stringify({
+    data: {
+      repository: {
+        pullRequest: {
+          comments: page([post('first-page')], 'older'),
+          reviews: page([]),
+          reviewThreads: page([])
+        }
+      }
+    }
+  })
+  const accepted: string[] = []
+  const read = async (_query: string, variables?: Record<string, string>) => {
+    if (variables?.cursor) {
+      throw new Error('page unavailable')
+    }
+    return pageOne
+  }
+  await expect(
+    readPRReviewObservations(read, async (posts) => {
+      accepted.push(...posts.map(({ id }) => id))
+    })
+  ).rejects.toThrow('page unavailable')
+  expect(accepted).toEqual(['first-page'])
+})
+
 it('keeps one outbox entry per owning chat after editing a post and reopening the database', async () => {
   const prKey = 'github.com/example/orca#12'
   const readComment = (body: string, lastEditedAt: string | null) =>
-    readPRReviewObservations(async () =>
+    collectObservations(async () =>
       JSON.stringify({
         data: {
           repository: {
@@ -134,6 +172,7 @@ it('keeps one outbox entry per owning chat after editing a post and reopening th
   const observation = {
     kind: 'review-posts' as const,
     prKey,
+    chatIds: ['owner-chat', 'later-chat'],
     posts: await readComment('Original comment', null)
   }
   const edited = {
@@ -150,6 +189,7 @@ it('keeps one outbox entry per owning chat after editing a post and reopening th
       for (const [chatId, observedAt, number] of [
         ['owner-chat', postTime - 1, 12],
         ['later-chat', postTime + 1, 12],
+        ['unverified-chat', postTime - 1, 12],
         ['other-pr', postTime - 1, 13]
       ] as const) {
         insertPRChatAction(first, {
@@ -196,35 +236,18 @@ it('keeps one outbox entry per owning chat after editing a post and reopening th
       )
       expect(readPRWatchStorage(reopened, oldest)).toBeNull()
       expect(readPRWatchStorage(reopened, { kind: 'owed-chats' })).toEqual([])
+      reopened.prepare('DELETE FROM pr_chat_actions WHERE chat_id = ?').run('owner-chat')
+      expect(readPRWatchStorage(reopened, { kind: 'watch-chats' })).toContain('owner-chat')
+      runJournalTransaction(reopened, () =>
+        applyPRWatchStorage(reopened, { kind: 'delete-chats', chatIds: ['owner-chat'] })
+      )
+      expect(readPRWatchStorage(reopened, { kind: 'watch-chats' })).not.toContain('owner-chat')
     } finally {
       reopened.close()
     }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
-})
-
-it.each([
-  { kind: 'comment', fragment: 'issuecomment-123' },
-  { kind: 'review', fragment: 'pullrequestreview-123' },
-  { kind: 'inline comment', fragment: 'discussion_r123' }
-])('links a $kind only to the identified PR and post type', ({ kind, fragment }) => {
-  const itemId = agentJournalItemKey({
-    provider: 'orca',
-    clientMessageId: 'pr-review:github.com/example/orca#12:comment-id'
-  })
-  const href = `https://github.com/example/orca/pull/12#${fragment}`
-  const text = `New ${kind} by review-bot[bot] on orca#12.\n${href}`
-  expect(parsePullRequestBotPost(text, itemId)).toEqual({
-    kind,
-    author: 'review-bot[bot]',
-    pr: 'orca#12',
-    href
-  })
-  expect(parsePullRequestBotPost(text.replace('github.com/', 'example.com/'), itemId)).toBeNull()
-  expect(parsePullRequestBotPost(text.replace('/pull/12', '/pull/13'), itemId)).toBeNull()
-  expect(parsePullRequestBotPost(text.replace(fragment, 'conversation'), itemId)).toBeNull()
-  expect(parsePullRequestBotPost(text.replace(`#${fragment}`, ''), itemId)).toBeNull()
 })
 
 const emptyScan = {
@@ -241,11 +264,12 @@ const emptyScan = {
 async function withSettledWatch(
   run: (fixture: {
     db: SyncDatabase
+    database: PRWatchStorage
     queue: PRRefreshQueue
     queueKey: string
     prKey: string
     reads: (outcome: PRRefreshOutcome, candidate?: GitHubPRRefreshCandidate) => void
-    outcome: PRRefreshOutcome
+    outcome: Extract<PRRefreshOutcome, { kind: 'found' }>
     setNow: (time: number) => void
   }) => Promise<void>,
   prepare?: (db: SyncDatabase) => void,
@@ -304,7 +328,7 @@ async function withSettledWatch(
   const headSha = 'a'.repeat(40)
   const prKey = 'github.example.test/example/orca#12'
   const queueKey = prWatchQueueKey({ prKey })
-  const outcome: PRRefreshOutcome = {
+  const outcome: Extract<PRRefreshOutcome, { kind: 'found' }> = {
     kind: 'found',
     fetchedAt: postTime,
     pr: {
@@ -344,6 +368,7 @@ async function withSettledWatch(
     const read = observe
     await run({
       db,
+      database,
       queue,
       queueKey,
       prKey,
@@ -468,25 +493,128 @@ it('keeps pending CI work when the previous watch expires during action settleme
   )
 })
 
+it('releases chat open while a saved bot review notice is still appending', async () => {
+  await withSettledWatch(async ({ database, prKey }) => {
+    await database.write({
+      kind: 'review-posts',
+      prKey,
+      chatIds: ['owner-chat'],
+      posts: [
+        {
+          id: 'saved',
+          kind: 'comment',
+          author: 'review-bot',
+          url: 'https://github.example.test/example/orca/pull/12#issuecomment-123',
+          postedAt: postTime
+        }
+      ]
+    })
+    const appended = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const input: Parameters<typeof deliverPendingPullRequestEvents>[0] = {
+      database,
+      sessionId: 'owner-chat',
+      fence: 1,
+      journal: {
+        reads: {
+          newestTurn: vi.fn(async () => null),
+          pendingSubmissions: vi.fn(async () => []),
+          hasRecordedItem: vi.fn(async () => false)
+        },
+        appendItem: vi.fn(async () => {
+          appended.resolve()
+          await release.promise
+          return false
+        })
+      }
+    }
+
+    const opened = deliverPendingPullRequestEvents({ ...input, openLogger: { warn: vi.fn() } })
+    let openReturned = false
+    void opened.then(() => {
+      openReturned = true
+    })
+    try {
+      await appended.promise
+      await vi.waitFor(() => expect(openReturned).toBe(true))
+    } finally {
+      release.resolve()
+      await deliverPendingPullRequestEvents(input)
+    }
+  })
+})
+
+it('verifies a push result while an earlier review scan is paused', async () => {
+  const started = Promise.withResolvers<void>()
+  const scan = Promise.withResolvers<typeof emptyScan>()
+  const lookup = Promise.withResolvers<void>()
+  vi.mocked(ghExecFileAsync).mockImplementationOnce(() => {
+    started.resolve()
+    return scan.promise
+  })
+  vi.mocked(refresh.enqueuePRRefresh).mockImplementationOnce(() => lookup.resolve())
+  vi.mocked(resolvePushRemote).mockResolvedValueOnce(repository)
+
+  await withSettledWatch(
+    async ({ db, queue, queueKey, reads, outcome, prKey, setNow }) => {
+      try {
+        await lookup.promise
+        queue.delete(queueKey)
+        reads(outcome)
+        await started.promise
+
+        setNow(postTime + 1)
+        reads({
+          ...outcome,
+          fetchedAt: postTime + 1,
+          pr: { ...outcome.pr, headRefName: 'work', headRepo: repository }
+        })
+        await vi.waitFor(() =>
+          expect(
+            readPRWatchStorage(db, {
+              kind: 'review-owners',
+              prKey,
+              since: postTime
+            })
+          ).toContain('new-owner')
+        )
+      } finally {
+        scan.resolve(emptyScan)
+      }
+    },
+    (db) =>
+      seedReplacementAction(db, [
+        {
+          kind: 'pushed',
+          target: { branch: 'work' },
+          evidence: { remoteDisplay: 'origin', newSha: 'a'.repeat(7) }
+        }
+      ])
+  )
+})
+
 const repository = { host: 'github.example.test', owner: 'example', repo: 'orca' }
 
-function seedReplacementAction(db: SyncDatabase): void {
+function seedReplacementAction(
+  db: SyncDatabase,
+  obligations: readonly unknown[] = [
+    {
+      kind: 'opened',
+      target: {
+        forgeHost: repository.host,
+        owner: repository.owner,
+        repo: repository.repo,
+        number: 12
+      }
+    }
+  ]
+): void {
   db.prepare(`INSERT INTO pr_pending_actions (chat_id, anchor_item_id, anchor_revision,
     evidence_json, finished_at, resolve_deadline_at, verify_deadline_at, next_attempt_at, attempts)
     VALUES (?, ?, 1, ?, ?, ?, ?, ?, 0)`).run(
     'new-owner',
     'create',
-    JSON.stringify([
-      {
-        kind: 'opened',
-        target: {
-          forgeHost: repository.host,
-          owner: repository.owner,
-          repo: repository.repo,
-          number: 12
-        }
-      }
-    ]),
+    JSON.stringify(obligations),
     postTime + 1,
     postTime + 60_000,
     postTime + 60_000,

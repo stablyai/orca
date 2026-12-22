@@ -57,7 +57,7 @@ function eventItem(delivery: NonNullable<PRWatchReadValues['oldest-delivery']>) 
 }
 
 /** Lines go between turns, never into one: a turn running or about to start waits for its end. */
-async function canAppendBetweenTurns(journal: AgentSessionJournal): Promise<boolean> {
+async function canAppendBetweenTurns(journal: DeliveryInput['journal']): Promise<boolean> {
   const [turn, pending] = await Promise.all([
     journal.reads.newestTurn(),
     journal.reads.pendingSubmissions()
@@ -67,14 +67,23 @@ async function canAppendBetweenTurns(journal: AgentSessionJournal): Promise<bool
 
 type DeliveryInput = {
   database: PRWatchStorage
-  journal: AgentSessionJournal
+  journal: Pick<AgentSessionJournal, 'appendItem'> & {
+    reads: Pick<
+      AgentSessionJournal['reads'],
+      'newestTurn' | 'pendingSubmissions' | 'hasRecordedItem'
+    >
+  }
   sessionId: string
   /** The chat's current fence: the line is host bookkeeping in whichever generation is current. */
   fence: number
   signal?: AbortSignal
+  openLogger?: PRWatchServiceDeps['logger']
 }
 
-const draining = new Map<string, { again: boolean; done: Promise<void> }>()
+const draining = new Map<
+  string,
+  { again: boolean; checksReady: Promise<void>; done: Promise<void> }
+>()
 
 /**
  * Appends a chat's pending PR notices, each in the transaction that marks it delivered.
@@ -87,24 +96,44 @@ export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<v
   const running = draining.get(input.sessionId)
   if (running) {
     running.again = true
-    return running.done
+    return waitForDelivery(running, input)
   }
-  const state = { again: false, done: Promise.resolve() }
+  const checks = Promise.withResolvers<void>()
+  const state = { again: false, checksReady: checks.promise, done: Promise.resolve() }
   state.done = (async () => {
     try {
       do {
         state.again = false
-        await drain(input)
+        await drain(input, checks.resolve)
       } while (state.again)
     } finally {
       draining.delete(input.sessionId)
     }
   })()
   draining.set(input.sessionId, state)
-  return state.done
+  return waitForDelivery(state, input)
 }
 
-async function drain(input: DeliveryInput): Promise<void> {
+function waitForDelivery(
+  state: { checksReady: Promise<void>; done: Promise<void> },
+  { openLogger, sessionId }: DeliveryInput
+): Promise<void> {
+  if (!openLogger) {
+    return state.done
+  }
+  void state.checksReady.then(() =>
+    state.done.catch((error: unknown) =>
+      openLogger.warn('appending bot review notices on open failed', {
+        scope: 'open-pr-events',
+        sessionId,
+        error
+      })
+    )
+  )
+  return Promise.race([state.checksReady, state.done])
+}
+
+async function drain(input: DeliveryInput, checksReady: () => void): Promise<void> {
   const { database, journal, sessionId, fence } = input
   if (database.readOnly) {
     return
@@ -114,6 +143,9 @@ async function drain(input: DeliveryInput): Promise<void> {
       return
     }
     const delivery = await database.read({ kind: 'oldest-delivery', chatId: sessionId })
+    if (!delivery || delivery.verdict === 'review-post') {
+      checksReady()
+    }
     if (!delivery) {
       return
     }

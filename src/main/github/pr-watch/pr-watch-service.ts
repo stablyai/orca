@@ -12,7 +12,7 @@ import * as refresh from '../pull-requests/refresh/pr-refresh-coordinator'
 import { prWatchSettled, type PRWatchJob } from '../pull-requests/refresh/pr-refresh-watch-jobs'
 import { PREarlierHeadJobs } from './pr-earlier-head-jobs'
 import {
-  observePRReviewPosts,
+  PRReviewScanQueue,
   PR_REVIEW_READ_INTERVAL_MS,
   type PRReviewWatch
 } from './pr-review-observations'
@@ -37,6 +37,7 @@ export class PRWatchService {
   private readonly deliveries: PREventDeliveryTrigger
   private stopObserving: (() => void) | null = null
   private readonly outcomes = new Map<string, Promise<unknown>>()
+  private readonly reviewScans: PRReviewScanQueue
   private readonly updateWatches = createPRWatchUpdateQueue()
   private readonly sweeps = new PRChatSweepCadence(() => this.now())
   private readonly now: () => number
@@ -59,7 +60,7 @@ export class PRWatchService {
     this.earlierHeads = new PREarlierHeadJobs({
       database: deps.database,
       apply: (prKey, headSha, rollup) =>
-        this.inOrder(prKey, () =>
+        orderPRWatchOutcome(this.outcomes, prKey, () =>
           this.deliveries.recordHead(
             { prKey, headSha, rollup, isCurrentHead: false, observedAt: this.now() },
             this.isStopped
@@ -69,6 +70,9 @@ export class PRWatchService {
       now: this.now
     })
     this.deliveries = new PREventDeliveryTrigger(deps)
+    this.reviewScans = new PRReviewScanQueue(deps, this.now, ACTION_WINDOW_MS, (chatIds) =>
+      this.deliveries.owe(chatIds)
+    )
   }
 
   async start(): Promise<void> {
@@ -77,9 +81,9 @@ export class PRWatchService {
     }
     this.stopObserving = refresh.addPRRefreshOutcomeObserver((candidate, outcome) => {
       const key = outcome.kind === 'found' ? prKeyOf(outcome.pr) : null
-      void this.inOrder(key ?? candidate.cacheKey, () => this.observe(candidate, outcome)).catch(
-        this.failed
-      )
+      void orderPRWatchOutcome(this.outcomes, key ?? candidate.cacheKey, () =>
+        this.observe(candidate, outcome)
+      ).catch(this.failed)
     })
     refresh.setPRWatchJobHooks({
       isWatched: (job) => this.isWatched(job),
@@ -222,7 +226,9 @@ export class PRWatchService {
 
   private activeWatch(prKey: string): ChatWatch | undefined {
     const watch = this.chatWatches.get(prKey)
-    return watch && watch.lastActionAt + ACTION_WINDOW_MS > this.now() ? watch : undefined
+    return !this.stopped && watch && watch.lastActionAt + ACTION_WINDOW_MS > this.now()
+      ? watch
+      : undefined
   }
 
   private async observe(
@@ -241,7 +247,7 @@ export class PRWatchService {
       return
     }
     await this.resume.verifyRead(candidate, pr, outcome.fetchedAt)
-    const watch = !this.stopped && this.activeWatch(prKey)
+    const watch = this.activeWatch(prKey)
     if (!watch) {
       return
     }
@@ -260,34 +266,31 @@ export class PRWatchService {
       return
     }
     const settled = prWatchSettled(pr)
-    const reviewChatIds = await observePRReviewPosts(
-      prKey,
-      watch,
-      settled,
-      this.now(),
-      this.deps,
-      () => !this.stopped && this.activeWatch(prKey) !== undefined
-    )
-    if (this.stopped) {
-      return
-    }
-    this.deliveries.owe(reviewChatIds ?? [])
+    void this.reviewScans
+      .start(
+        prKey,
+        watch,
+        settled,
+        () => this.activeWatch(prKey),
+        (complete) =>
+          this.updateWatches(async () => {
+            if (this.activeWatch(prKey) !== watch) {
+              return
+            }
+            if (complete) {
+              return this.endChatWatch(prKey)
+            }
+            refresh.schedulePRWatchRead(
+              { prKey },
+              watch.candidate,
+              this.now() + PR_REVIEW_READ_INTERVAL_MS
+            )
+          })
+      )
+      .catch(this.failed)
     return this.updateWatches(async () => {
-      if (this.stopped || this.chatWatches.get(prKey) !== watch) {
-        return
-      }
-      if (settled && reviewChatIds !== null) {
-        return this.endChatWatch(prKey)
-      }
-      if (settled) {
-        const retryAt = this.now() + PR_REVIEW_READ_INTERVAL_MS
-        refresh.schedulePRWatchRead({ prKey }, watch.candidate, retryAt)
-      }
-      await (pr.state === 'merged' || pr.state === 'closed'
-        ? this.deps.database.write({ kind: 'delete-moved', prKey })
-        : this.earlierHeads.scheduleMoved(prKey, watch.candidate))
-      if (!this.stopped && !settled) {
-        refresh.deferPRWatchRead({ prKey }, watch.candidate, outcome)
+      if (!settled && this.activeWatch(prKey) === watch) {
+        await this.earlierHeads.afterUnsettledRead(prKey, watch.candidate, outcome)
       }
     })
   }
@@ -310,8 +313,4 @@ export class PRWatchService {
   }
   private readonly failed = (error: unknown): void =>
     this.deps.logger.warn('updating CI-line watches failed', { scope: 'pr-watch', error })
-
-  private inOrder<T>(prKey: string, run: () => Promise<T>): Promise<T> {
-    return orderPRWatchOutcome(this.outcomes, prKey, run)
-  }
 }

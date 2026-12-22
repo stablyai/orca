@@ -4,6 +4,8 @@ import {
   markPRReviewDelivered,
   readOldestPRReviewDelivery,
   readPRReviewDeliveryChatIds,
+  readPRReviewOwners,
+  readPRReviewWatchChatIds,
   recordPRReviewObservations
 } from './pr-review-deliveries'
 import type Database from '../../sqlite/sync-database'
@@ -41,6 +43,7 @@ export type PRWatchRead =
   | { kind: 'has-delivery'; chatId: string }
   | { kind: 'owed-chats' }
   | { kind: 'watch-chats' }
+  | { kind: 'review-owners'; prKey: string; since: number }
 
 export type PRWatchReadValues = {
   due: PRPendingActionRow[]
@@ -52,6 +55,7 @@ export type PRWatchReadValues = {
   'has-delivery': boolean
   'owed-chats': string[]
   'watch-chats': string[]
+  'review-owners': string[]
 }
 
 export type PRWatchEffect =
@@ -61,7 +65,12 @@ export type PRWatchEffect =
   | { kind: 'head'; read: Parameters<typeof recordPRHeadObservation>[1] }
   | { kind: 'defer'; row: PRPendingActionRow; nextAt: number }
   | { kind: 'delivered'; chatId: string; eventId: number; itemId: string; reviewPost?: true }
-  | { kind: 'review-posts'; prKey: string; posts: Parameters<typeof recordPRReviewObservations>[2] }
+  | {
+      kind: 'review-posts'
+      prKey: string
+      chatIds: string[]
+      posts: Parameters<typeof recordPRReviewObservations>[2]
+    }
   | { kind: 'end'; prKey: string }
   | { kind: 'delete-moved'; prKey: string }
   | { kind: 'delete-head'; prKey: string; headSha: string }
@@ -102,15 +111,16 @@ export function readPRWatchStorage(
       return readPRPendingHeads(db, operation.prKey)
     case 'oldest-delivery': {
       const check = readOldestPRPendingDelivery(db, operation.chatId)
-      const review = readOldestPRReviewDelivery(db, operation.chatId)
-      return check && (!review || check.completedAt <= review.completedAt) ? check : review
+      return check ?? readOldestPRReviewDelivery(db, operation.chatId)
     }
     case 'has-delivery':
       return hasPRPendingDelivery(db, operation.chatId) || hasPRReviewDelivery(db, operation.chatId)
     case 'owed-chats':
       return [...new Set([...readPRPendingDeliveryChatIds(db), ...readPRReviewDeliveryChatIds(db)])]
     case 'watch-chats':
-      return readPRWatchChatIds(db)
+      return [...new Set([...readPRWatchChatIds(db), ...readPRReviewWatchChatIds(db)])]
+    case 'review-owners':
+      return readPRReviewOwners(db, operation.prKey, operation.since)
   }
 }
 
@@ -134,7 +144,7 @@ export function applyPRWatchStorage(
     case 'defer':
       return deferPRPendingAction(db, operation.row, operation.nextAt)
     case 'review-posts':
-      return recordPRReviewObservations(db, operation.prKey, operation.posts)
+      return recordPRReviewObservations(db, operation.prKey, operation.posts, operation.chatIds)
     case 'delivered':
       return (operation.reviewPost ? markPRReviewDelivered : markPRDeliveryDelivered)(
         db,

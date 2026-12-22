@@ -6,19 +6,22 @@ import { parsePRKey } from './pr-watch-types'
 export function recordPRReviewObservations(
   db: Database.Database,
   prKey: string,
-  posts: readonly PRReviewObservation[]
+  posts: readonly PRReviewObservation[],
+  chatIds: readonly string[]
 ): string[] {
   const pr = parsePRKey(prKey)
-  if (!pr || posts.length === 0) {
+  if (!pr || posts.length === 0 || chatIds.length === 0) {
     return []
   }
   const insert = db.prepare(`
     INSERT OR IGNORE INTO pr_bot_post_deliveries (chat_id, pr_key, post_id, posted_at, text)
     SELECT DISTINCT chat_id, ?, ?, ?, ? FROM pr_chat_actions
     WHERE forge_host = ? AND owner = ? AND repo = ? AND number = ? AND observed_at <= ?
+      AND chat_id IN (SELECT value FROM json_each(?))
     RETURNING chat_id
   `)
   const owed = new Set<string>()
+  const recipients = JSON.stringify(chatIds)
   for (const post of posts) {
     const text = `New ${post.kind} by ${post.author} on ${pr.repo}#${pr.number}.\n${post.url}`
     const rows = insert.all(
@@ -30,13 +33,34 @@ export function recordPRReviewObservations(
       pr.owner,
       pr.repo,
       pr.number,
-      post.postedAt
+      post.postedAt,
+      recipients
     )
     for (const chatId of textColumnValues(rows, 'chat_id')) {
       owed.add(chatId)
     }
   }
   return [...owed]
+}
+
+export function readPRReviewOwners(db: Database.Database, prKey: string, since: number): string[] {
+  const pr = parsePRKey(prKey)
+  return pr
+    ? textColumnValues(
+        db
+          .prepare(`SELECT DISTINCT chat_id FROM pr_chat_actions
+          WHERE forge_host = ? AND owner = ? AND repo = ? AND number = ? AND observed_at >= ?`)
+          .all(pr.host, pr.owner, pr.repo, pr.number, since),
+        'chat_id'
+      )
+    : []
+}
+
+export function readPRReviewWatchChatIds(db: Database.Database): string[] {
+  return textColumnValues(
+    db.prepare('SELECT DISTINCT chat_id FROM pr_bot_post_deliveries').all(),
+    'chat_id'
+  )
 }
 
 export function readOldestPRReviewDelivery(db: Database.Database, chatId: string) {

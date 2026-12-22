@@ -25023,11 +25023,6 @@
       "explicitChatWindows": "This agent's chat isn't available on Windows yet. Open it in a terminal instead.",
       "splitRight": "Split Right",
       "splitDown": "Split Down",
-      "prBotPost": {
-        "comment": "New comment by {{author}} on {{pr}}",
-        "inlineComment": "New inline comment by {{author}} on {{pr}}",
-        "review": "New review by {{author}} on {{pr}}"
-      },
       "sideChat": {
         "description": "Ask a side question in a fork beside this chat",
         "argumentHint": "<question>",

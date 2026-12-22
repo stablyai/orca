@@ -195,7 +195,8 @@ export async function openStructuredAgentSessionConversationJournal(
         journal,
         sessionId,
         fence,
-        signal: options.signal
+        signal: options.signal,
+        openLogger: deps.logger
       })
     } catch (error) {
       deps.logger.warn('appending CI lines on open failed', {

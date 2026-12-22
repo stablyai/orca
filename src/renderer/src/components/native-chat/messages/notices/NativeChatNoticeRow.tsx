@@ -1,4 +1,3 @@
-import { parsePullRequestBotPost } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-bot-post'
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
@@ -14,13 +13,9 @@ import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
 import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
-import { NativeChatPullRequestBotPostLine } from './NativeChatPullRequestBotPostLine'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
-import {
-  PULL_REQUEST_BOT_POST_PRESENTATION,
-  PULL_REQUEST_EVENT_PRESENTATION
-} from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatChecklist } from '../../tools/tasks/NativeChatTaskList'
 import {
@@ -132,11 +127,6 @@ export function NativeChatNoticeRow({
     return (
       <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
     )
-  }
-  const botText = block.presentation === PULL_REQUEST_BOT_POST_PRESENTATION ? block.text : ''
-  const post = botText && parsePullRequestBotPost(botText, messageId)
-  if (post) {
-    return <NativeChatPullRequestBotPostLine post={post} timestamp={timestamp} />
   }
   const look = nativeChatNoticeLook(block, messageId)
   if (look.kind === 'forked-from') {

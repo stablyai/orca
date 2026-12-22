@@ -7,7 +7,13 @@ import { finishSource } from '../client/fetch/pr-conversation-pagination'
 import { assertRateLimitBudget } from '../client/lookup/pr-lookup-rate-limit'
 import { acquire, release } from '../execution/github-operation-slots'
 import { withPRRepository } from './pr-head-check-read'
-import { parsePRKey, type ParsedPRKey, type PRWatchServiceDeps } from './pr-watch-types'
+import { orderPRWatchOutcome } from './pr-watch-outcome-order'
+import {
+  parsePRKey,
+  prWatchCandidate,
+  type ParsedPRKey,
+  type PRWatchServiceDeps
+} from './pr-watch-types'
 
 type Source = 'comments' | 'reviews' | 'reviewThreads'
 
@@ -100,9 +106,12 @@ function botPosts(
   })
 }
 
+type SavePosts = (posts: PRReviewObservation[]) => Promise<void>
+
 export async function readPRReviewObservations(
-  read: (query: string, variables?: Record<string, string>) => Promise<string>
-): Promise<PRReviewObservation[]> {
+  read: (query: string, variables?: Record<string, string>) => Promise<string>,
+  save: SavePosts
+): Promise<void> {
   const readSources = async (source?: Source, cursor?: string) =>
     sourcesSchema.parse(
       JSON.parse(await read(reviewQuery(source), cursor ? { cursor } : undefined))
@@ -111,13 +120,25 @@ export async function readPRReviewObservations(
   if (!comments || !reviews || !reviewThreads) {
     throw new Error('Incomplete GitHub PR review observation')
   }
-  await finishSource(comments, async (cursor) => (await readSources('comments', cursor)).comments)
-  await finishSource(reviews, async (cursor) => (await readSources('reviews', cursor)).reviews)
+  await save([...botPosts(comments.nodes, 'comment'), ...botPosts(reviews.nodes, 'review')])
+  await finishSource(comments, async (cursor) => {
+    const { comments: page } = await readSources('comments', cursor)
+    if (page) {
+      await save(botPosts(page.nodes, 'comment'))
+    }
+    return page
+  })
+  await finishSource(reviews, async (cursor) => {
+    const { reviews: page } = await readSources('reviews', cursor)
+    if (page) {
+      await save(botPosts(page.nodes, 'review'))
+    }
+    return page
+  })
   await finishSource(
     reviewThreads,
     async (cursor) => (await readSources('reviewThreads', cursor)).reviewThreads
   )
-  const results = [...botPosts(comments.nodes, 'comment'), ...botPosts(reviews.nodes, 'review')]
   for (const thread of reviewThreads.nodes) {
     if (!thread || thread.isResolved) {
       continue
@@ -134,20 +155,20 @@ export async function readPRReviewObservations(
       return data.node.comments
     })
     if (!resolved) {
-      results.push(...botPosts(thread.comments.nodes, 'inline comment'))
+      await save(botPosts(thread.comments.nodes, 'inline comment'))
     }
   }
-  return results
 }
 
 function fetchPRReviewObservations(
   candidate: GitHubPRRefreshCandidate,
-  pr: ParsedPRKey
-): Promise<PRReviewObservation[]> {
-  return withPRRepository(candidate, pr, async (repository, options) => {
-    await acquire()
-    try {
-      return await readPRReviewObservations(async (query, variables) => {
+  pr: ParsedPRKey,
+  save: SavePosts
+): Promise<void> {
+  return withPRRepository(candidate, pr, (repository, options) =>
+    readPRReviewObservations(async (query, variables) => {
+      await acquire()
+      try {
         await assertRateLimitBudget('graphql', repository, options)
         const args = ['api', 'graphql', '-f', `query=${query}`]
         if (!variables?.threadId) {
@@ -158,11 +179,11 @@ function fetchPRReviewObservations(
         }
         noteRepositoryRateLimitSpend(repository, 'graphql', 1, options)
         return (await ghExecFileAsync(args, { ...options, host: pr.host })).stdout
-      })
-    } finally {
-      release()
-    }
-  })
+      } finally {
+        release()
+      }
+    }, save)
+  )
 }
 
 export const PR_REVIEW_READ_INTERVAL_MS = 120_000
@@ -172,32 +193,127 @@ export type PRReviewWatch = {
   lastReviewReadAt?: number
 }
 
+export class PRReviewScanQueue {
+  private readonly scans = new Map<string, Promise<unknown>>()
+  private readonly newest = new Map<string, { watch: PRReviewWatch; settled: boolean }>()
+
+  constructor(
+    private readonly deps: Pick<PRWatchServiceDeps, 'database' | 'logger' | 'chatWorkspace'>,
+    private readonly now: () => number,
+    private readonly windowMs: number,
+    private readonly owe: (chatIds: string[]) => void
+  ) {}
+
+  start(
+    prKey: string,
+    watch: PRReviewWatch,
+    settled: boolean,
+    active: () => PRReviewWatch | undefined,
+    finish: (complete: boolean) => Promise<void>
+  ): Promise<void> {
+    const existing = this.newest.get(prKey)
+    if (existing?.watch === watch && (existing.settled || !settled)) {
+      return Promise.resolve()
+    }
+    const next = { watch, settled }
+    this.newest.set(prKey, next)
+    return orderPRWatchOutcome(this.scans, prKey, async () => {
+      if (this.newest.get(prKey) !== next) {
+        return
+      }
+      try {
+        if (active() !== watch) {
+          return
+        }
+        const now = this.now()
+        const complete = await observePRReviewPosts(
+          prKey,
+          watch,
+          settled,
+          { now, since: now - this.windowMs },
+          this.deps,
+          () => active() !== undefined,
+          this.owe
+        )
+        if (settled && active() === watch) {
+          await finish(complete)
+        }
+      } finally {
+        if (this.newest.get(prKey) === next) {
+          this.newest.delete(prKey)
+        }
+      }
+    })
+  }
+}
+
+async function reviewOwnerScopes(
+  prKey: string,
+  prNumber: number,
+  since: number,
+  { database, chatWorkspace }: Pick<PRWatchServiceDeps, 'database' | 'chatWorkspace'>
+): Promise<{ candidate: GitHubPRRefreshCandidate; chatIds: string[] }[]> {
+  const scopes = new Map<string, { candidate: GitHubPRRefreshCandidate; chatIds: string[] }>()
+  for (const chatId of await database.read({ kind: 'review-owners', prKey, since })) {
+    const workspace = await chatWorkspace(chatId)
+    if (!workspace || workspace === 'not-git' || workspace.connectionId) {
+      continue
+    }
+    const key = JSON.stringify([workspace.repoPath, workspace.wslDistro ?? null])
+    const scope = scopes.get(key) ?? {
+      candidate: prWatchCandidate(workspace, prNumber),
+      chatIds: []
+    }
+    scope.chatIds.push(chatId)
+    scopes.set(key, scope)
+  }
+  return [...scopes.values()]
+}
+
 export async function observePRReviewPosts(
   prKey: string,
   watch: PRReviewWatch | undefined,
   settled: boolean,
-  now: number,
-  { database, logger }: Pick<PRWatchServiceDeps, 'database' | 'logger'>,
-  isActive: () => boolean
-): Promise<string[] | null> {
+  timing: { now: number; since: number },
+  deps: Pick<PRWatchServiceDeps, 'database' | 'logger' | 'chatWorkspace'>,
+  isActive: () => boolean,
+  owe: (chatIds: string[]) => void
+): Promise<boolean> {
   const pr = parsePRKey(prKey)
   if (
     !pr ||
     !watch ||
     (!settled &&
       watch.lastReviewReadAt !== undefined &&
-      now - watch.lastReviewReadAt < PR_REVIEW_READ_INTERVAL_MS)
+      timing.now - watch.lastReviewReadAt < PR_REVIEW_READ_INTERVAL_MS)
   ) {
-    return []
+    return true
   }
-  watch.lastReviewReadAt = now
+  watch.lastReviewReadAt = timing.now
+  const { database, logger } = deps
   try {
-    const posts = await fetchPRReviewObservations(watch.candidate, pr)
-    return posts.length > 0 && isActive()
-      ? await database.write({ kind: 'review-posts', prKey, posts })
-      : []
+    const scopes = await reviewOwnerScopes(prKey, pr.number, timing.since, deps)
+    const results = await Promise.allSettled(
+      scopes.map(({ candidate, chatIds }) =>
+        fetchPRReviewObservations(candidate, pr, async (posts) => {
+          if (posts.length > 0 && isActive()) {
+            owe(await database.write({ kind: 'review-posts', prKey, posts, chatIds }))
+          }
+        })
+      )
+    )
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        logger.warn('reading PR review posts failed', {
+          scope: 'pr-watch',
+          prKey,
+          error: result.reason
+        })
+      }
+    }
+    return results.every((result) => result.status === 'fulfilled')
   } catch (error) {
     logger.warn('reading PR review posts failed', { scope: 'pr-watch', prKey, error })
-    return null
+    return false
   }
 }

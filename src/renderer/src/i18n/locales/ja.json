@@ -23738,11 +23738,6 @@
         "use": "{{email}} を使用",
         "staysDefault": "{{email}} が引き続き既定です"
       },
-      "prBotPost": {
-        "comment": "{{author}} が {{pr}} にコメントしました",
-        "inlineComment": "{{author}} が {{pr}} にインラインコメントを投稿しました",
-        "review": "{{author}} が {{pr}} をレビューしました"
-      },
       "workerDock": {
         "commandOutputPending": "まだ出力はありません。",
         "notNow": "後で",
