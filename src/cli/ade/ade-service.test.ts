@@ -25,11 +25,11 @@ describe('Persistant ADE service unit', () => {
     const rendered = renderAdeSystemdUnit({
       homeDir: '/home/alice',
       systemdUnitDir: '/home/alice/.config/systemd/user',
-      command: '/usr/bin/node',
-      entry: '/opt/orca/orcad.js'
+      command: '/home/alice/.persistant-ade/runtime/runtimes/node-a/bin/node',
+      entry: '/home/alice/.persistant-ade/runtime/orcad/orcad.js'
     })
     expect(rendered.content).toContain(
-      'ExecStart=/usr/bin/node /opt/orca/orcad.js --json --no-pairing --port 6810 --bind 127.0.0.1'
+      'ExecStart=/home/alice/.persistant-ade/runtime/runtimes/node-a/bin/node /home/alice/.persistant-ade/runtime/orcad/orcad.js --json --no-pairing --port 6810 --bind 127.0.0.1'
     )
     expect(rendered.content).not.toContain(' serve --supervise')
   })

@@ -42,12 +42,19 @@ orca ade service render --command /absolute/path/to/orca --json
 
 ## 安装阶段
 
-服务器没有桌面 Orca 应用时，使用 direct orcad 模式。先确认 `node` 和 `orcad.js` 都来自同一个 Orca 构建。安装动作会写入当前用户的 systemd unit，并启动 ADE。没有运行这条命令前，仓库代码不会触碰服务器。
+服务器没有桌面 Orca 应用时，使用 direct orcad 模式。先把一份 orcad 包复制到 ADE 自己的 runtime 目录。源目录可以来自当前官方运行时，复制完成后官方更新不会替换这份副本。
+
+```bash
+orca ade runtime stage \
+  --source /path/to/current/orcad.js
+```
+
+然后使用 staging 命令返回的 `stagedNode` 和 `stagedEntry`。两者来自同一个构建。安装动作会写入当前用户的 systemd unit，并启动 ADE。没有运行这条命令前，仓库代码不会触碰服务器。
 
 ```bash
 orca ade service install \
-  --command /absolute/path/to/node \
-  --runtime-entry /absolute/path/to/orcad.js \
+  --command /home/ec2-user/.persistant-ade/runtime/runtimes/<hash>/bin/node \
+  --runtime-entry /home/ec2-user/.persistant-ade/runtime/orcad/orcad.js \
   --port 6810 \
   --bind 127.0.0.1
 ```

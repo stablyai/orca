@@ -23,6 +23,15 @@ const ADE_FLAGS = [
 
 export const ADE_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['ade', 'runtime', 'stage'],
+    summary: 'Copy an orcad runtime into the isolated Persistant ADE runtime directory',
+    usage: 'orca ade runtime stage --source <orcad.js> [--runtime-root <dir>] [--json]',
+    allowedFlags: [...ADE_FLAGS, 'source'],
+    notes: [
+      'The source is copied into ADE storage. Later official Orca updates do not replace the staged package.'
+    ]
+  },
+  {
     path: ['ade', 'pair'],
     summary: 'Create an access link for the isolated Persistant ADE',
     usage:

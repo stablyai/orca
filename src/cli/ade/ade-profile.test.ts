@@ -6,7 +6,7 @@ describe('Persistant ADE profile isolation', () => {
     const profile = resolveAdeProfile({ homeDir: '/home/alice' })
     expect(profile.port).toBe(6810)
     expect(profile.dataDir).toBe('/home/alice/.persistant-ade/data')
-    expect(profile.runtimeDir).toBe('/home/alice/.persistant-ade/data/.orca-remote')
+    expect(profile.runtimeDir).toBe('/home/alice/.persistant-ade/runtime')
     expect(profile.providerHomeDir).toBe('/home/alice/.persistant-ade/provider-home')
     expect(buildAdeEnvironment(profile).ORCA_USER_DATA).toBe(profile.dataDir)
   })
@@ -23,9 +23,9 @@ describe('Persistant ADE profile isolation', () => {
       resolveAdeProfile({
         homeDir: '/home/alice',
         dataDir: '/home/alice/.persistant-ade/data',
-        runtimeDir: '/home/alice/.persistant-ade/runtime'
+        runtimeDir: '/home/alice/.persistant-ade/data/runtime'
       })
-    ).toThrow(/must be inside dataDir/)
+    ).toThrow(/must be separate directories/)
   })
 
   it('fails closed when provider variables point at official data', () => {

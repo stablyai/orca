@@ -42,6 +42,10 @@ function isWithin(candidate: string, parent: string): boolean {
   )
 }
 
+export function isAdePathWithin(candidate: string, parent: string): boolean {
+  return isWithin(resolve(candidate), resolve(parent))
+}
+
 function assertSeparated(label: string, candidate: string, officialHome: string): void {
   for (const name of OFFICIAL_ROOTS) {
     const official = resolve(officialHome, name)
@@ -55,9 +59,8 @@ export function resolveAdeProfile(input: AdeProfileInput = {}): AdeProfile {
   const homeDir = resolve(input.homeDir ?? homedir())
   const rootDir = absolute(input.rootDir ?? '.persistant-ade', homeDir)
   const dataDir = absolute(input.dataDir ?? `${rootDir}/data`, homeDir)
-  // Orca derives managed runtime slots from ORCA_USER_DATA/.orca-remote.
-  // Keep this derived path visible so doctor output names the actual boundary.
-  const runtimeDir = absolute(input.runtimeDir ?? `${dataDir}/.orca-remote`, homeDir)
+  // ADE keeps a copied runtime package outside the official ~/.orca-remote tree.
+  const runtimeDir = absolute(input.runtimeDir ?? `${rootDir}/runtime`, homeDir)
   const providerHomeDir = absolute(input.providerHomeDir ?? `${rootDir}/provider-home`, homeDir)
   const port = input.port ?? ADE_DEFAULT_PORT
   const bind = input.bind ?? ADE_DEFAULT_BIND
@@ -81,11 +84,8 @@ export function resolveAdeProfile(input: AdeProfileInput = {}): AdeProfile {
   for (const [label, path] of paths) {
     assertSeparated(label, path, homeDir)
   }
-  if (!isWithin(runtimeDir, dataDir) || runtimeDir === dataDir) {
-    throw new Error(`runtimeDir must be inside dataDir at ${dataDir}/.orca-remote`)
-  }
   // rootDir is the parent for the three managed subdirectories by design.
-  const managedPaths = paths.filter(([label]) => label !== 'rootDir' && label !== 'runtimeDir')
+  const managedPaths = paths.filter(([label]) => label !== 'rootDir')
   for (let index = 0; index < managedPaths.length; index += 1) {
     for (let other = index + 1; other < managedPaths.length; other += 1) {
       const [leftLabel, left] = managedPaths[index]

@@ -7,6 +7,7 @@ import {
   installAdeService,
   readAdeServiceStatus,
   renderAdeSystemdUnit,
+  stageAdeRuntime,
   uninstallAdeService
 } from './ade-service'
 import { buildAdeEnvironment, resolveAdeProfile } from './ade-profile'
@@ -83,6 +84,26 @@ async function delegatePairing(
 }
 
 export const ADE_HANDLERS: Record<string, CommandHandler> = {
+  'ade runtime stage': async ({ flags, json }) => {
+    const sourceEntry = optionalString(flags.get('source'))
+    if (!sourceEntry) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Usage: orca ade runtime stage --source <orcad.js>'
+      )
+    }
+    emit(
+      await stageAdeRuntime({
+        homeDir: homedir(),
+        rootDir: optionalString(flags.get('root')),
+        dataDir: optionalString(flags.get('data-root')),
+        runtimeDir: optionalString(flags.get('runtime-root')),
+        providerHomeDir: optionalString(flags.get('provider-home')),
+        sourceEntry
+      }),
+      json
+    )
+  },
   'ade pair': async (ctx) => delegatePairing('pair', ctx),
   'ade pair devices': async (ctx) => delegatePairing('pair devices', ctx),
   'ade pair revoke': async (ctx) => delegatePairing('pair revoke', ctx),

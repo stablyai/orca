@@ -1,11 +1,12 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createConnection } from 'node:net'
 import {
   buildAdeEnvironment,
   resolveAdeProfile,
+  isAdePathWithin,
   type AdeProfile,
   type AdeProfileInput
 } from './ade-profile'
@@ -18,6 +19,35 @@ export type AdeServiceInput = AdeProfileInput & {
   memoryMax?: string
   cpuQuota?: string
   tasksMax?: number
+}
+
+export async function stageAdeRuntime(
+  input: AdeProfileInput & { sourceEntry: string }
+): Promise<{ sourceEntry: string; stagedEntry: string; stagedNode: string; runtimeDir: string }> {
+  const profile = resolveAdeProfile(input)
+  const sourceEntry = resolve(input.sourceEntry)
+  if (basename(sourceEntry) !== 'orcad.js') {
+    throw new Error(`Runtime source must be an orcad.js file, got ${sourceEntry}`)
+  }
+  const sourceDir = dirname(sourceEntry)
+  const sourceRemoteRoot = dirname(sourceDir)
+  const runtimeNodeHash = (await readFile(join(sourceDir, '.runtime-node'), 'utf8')).trim()
+  if (!/^[a-f0-9]{64}$/u.test(runtimeNodeHash)) {
+    throw new Error(`Runtime package has no valid .runtime-node reference: ${sourceDir}`)
+  }
+  const sourceNodeDir = join(sourceRemoteRoot, 'runtimes', `node-${runtimeNodeHash}`)
+  const stagedPackageDir = join(profile.runtimeDir, 'orcad')
+  const stagedNodeDir = join(profile.runtimeDir, 'runtimes', `node-${runtimeNodeHash}`)
+  await rm(profile.runtimeDir, { recursive: true, force: true })
+  await mkdir(profile.runtimeDir, { recursive: true, mode: 0o700 })
+  await cp(sourceDir, stagedPackageDir, { recursive: true, preserveTimestamps: true })
+  await cp(sourceNodeDir, stagedNodeDir, { recursive: true, preserveTimestamps: true })
+  return {
+    sourceEntry,
+    stagedEntry: join(stagedPackageDir, 'orcad.js'),
+    stagedNode: join(stagedNodeDir, 'bin', 'node'),
+    runtimeDir: profile.runtimeDir
+  }
 }
 
 function systemdQuote(value: string): string {
@@ -39,6 +69,11 @@ export function renderAdeSystemdUnit(input: AdeServiceInput): {
   content: string
 } {
   const profile = resolveAdeProfile(input)
+  if (input.entry && !isAdePathWithin(input.entry, profile.runtimeDir)) {
+    throw new Error(
+      `runtime-entry must be inside the isolated ADE runtime directory ${profile.runtimeDir}`
+    )
+  }
   const unitPath = `${input.systemdUnitDir}/${profile.serviceName}`
   const args = input.entry
     ? [
