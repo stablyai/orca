@@ -13,16 +13,18 @@ import {
   subscribeHostListLoadRevision
 } from '../host-catalog/host-list-load-sharing'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
-import { ReadCrossedReconnectError } from '../query/host-query-errors'
 import { publishHostBots, readListedHostBotsForSource } from './host-bot-store'
 import { phoneBotSchema } from './host-bots-operations'
-import { hostBotsKey } from './host-bots-read'
+import { botClientId, hostBotsKey } from './host-bots-read'
 import {
   buildPairingTargets,
   buildRelayedServerTargets,
   fingerprintPublicKeyB64,
+  isPairedSnapshotValid,
   loadPublicHostCatalog,
-  pairedServerHostQuery,
+  mobilePairedServerHostStore,
+  pairedHostEpoch,
+  requestPairedServerHost,
   resolveMobileCrossHostSources,
   type PairedServerHostSnapshot,
   type PublicHostCatalogEntry
@@ -35,7 +37,6 @@ vi.mock('../host-catalog/host-store', () => ({
 
 const PUB_KEY_B64 = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc='
 const PUB_KEY_FINGERPRINT = 'S7Bvjk46dxXSAdVz0KpCN2LlXavWGiwCJ4-lbMbSlOA'
-const queryRead = { live: false, previousFromStore: false, hostId: 'host-mac' }
 const RELAY_CAPS = [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY]
 
 const srv = (environmentId: string, serverName: string, serverKey: string) => ({
@@ -65,24 +66,44 @@ const statusOk = (machineName: string, installationId: string) => ({
   result: { machineName, hostDescriptor: { installationId } }
 })
 
-function runFetch(
-  client: ReturnType<typeof createFakeRpcClient>,
-  prev: PairedServerHostSnapshot | undefined,
-  onStatus: (req: ReturnType<typeof createFakeRpcClient>['requests'][number]) => void,
-  onServers: (req: ReturnType<typeof createFakeRpcClient>['requests'][number]) => void
+type FakeClient = ReturnType<typeof createFakeRpcClient>
+type FakeReq = FakeClient['requests'][number]
+
+async function runSeq(
+  hostKey: string,
+  client: FakeClient,
+  onStatus: (r: FakeReq) => void,
+  onServers?: (r: FakeReq) => void,
+  wanted?: () => boolean
 ) {
   client.requests.length = 0
-  const pending = pairedServerHostQuery.fetch(client, { exec: 'local' }, {}, prev, queryRead)
-  const sReq = client.requests.find((r) => r.method === 'status.get')!
-  const pReq = client.requests.find((r) => r.method === 'pairedServerAsks.servers')!
-  onStatus(sReq)
-  onServers(pReq)
-  return pending
+  const p = requestPairedServerHost(
+    { hostKey, rpcClient: client, exec: 'local' },
+    { fresh: true, wanted }
+  )
+  const s = client.requests.find((r) => r.method === 'status.get')
+  if (s) {
+    expect(client.requests.map((r) => r.method)).toEqual(['status.get'])
+    onStatus(s)
+  }
+  let q: FakeReq | undefined
+  for (let i = 0; i < 6 && !q; i++) {
+    await Promise.resolve()
+    q = client.requests.find((r) => r.method === 'pairedServerAsks.servers')
+  }
+  if (onServers && q) {
+    onServers(q)
+  }
+  await p
+  return mobilePairedServerHostStore.getEntry(hostKey)
 }
 
 describe('paired-server-host-query and Part 2a mobile plumbing', () => {
   beforeEach(() => {
     catalogRows.length = 0
+    for (const k of mobilePairedServerHostStore.getSnapshot().keys()) {
+      mobilePairedServerHostStore.deleteEntry(k)
+    }
   })
 
   it('projects only public host catalog fields without leaking deviceToken or profile', async () => {
@@ -154,130 +175,69 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
     expect(fingerprintPublicKeyB64('%%%not-base64%%%')).toBeNull()
   })
 
-  it('fetches pairing identity, handles partial failures/forbidden safely, and detects reconnects', async () => {
-    let generation = 1
-    let lastConnectedAt = 100
-    const client = createFakeRpcClient({
-      getGeneration: () => generation,
-      getLastConnectedAt: () => lastConnectedAt
-    })
-    const serverK = srv('env-k', 'Server K', 'key-k')
-    const serverL = srv('env-l', 'Server L', 'key-l')
-    const cachedA = await runFetch(
-      client,
+  it('serializes status->servers, cancels via wanted/epoch, validates provenance, and handles errors', async () => {
+    let gen = 1
+    const client = createFakeRpcClient({ getGeneration: () => gen, getLastConnectedAt: () => 100 })
+    const key = hostBotsKey('host-mac')
+    const [sK, sL] = [srv('env-k', 'K', 'key-k'), srv('env-l', 'L', 'key-l')]
+    const sOk = (servers: (typeof sK)[]) => (r: FakeReq) =>
+      r.resolve({ id: 's', ok: true, result: { servers } })
+    const err = (code: string, message: string) => (r: FakeReq) =>
+      r.resolve({ id: 'e', ok: false, error: { code, message } })
+    const st = (id: string) => (r: FakeReq) => r.resolve(statusOk('Host A', id))
+    const fail = (r: FakeReq) => r.reject(new Error('t'))
+    const run = (onS: (r: FakeReq) => void, onP?: (r: FakeReq) => void, w?: () => boolean) =>
+      runSeq(key, client, onS, onP, w)
+    const entry = () => mobilePairedServerHostStore.getEntry(key)
+    const ok = (c = client, inst?: string) =>
+      isPairedSnapshotValid({ rpcClient: c, exec: 'local', installationId: inst }, entry())
+    const reqs = () => client.requests.map((r) => r.method)
+
+    const eA = await run(st('inst-a'), sOk([sK]))
+    expect([eA?.read, eA?.complete, ok(client, 'inst-a'), ok(client, 'inst-x'), eA?.meta]).toEqual([
+      { installationId: 'inst-a', servers: [sK] },
+      true,
+      true,
+      false,
+      {
+        machineName: 'Host A',
+        sourceId: botClientId(client),
+        epoch: pairedHostEpoch(client, 'local')
+      }
+    ])
+    let want = true
+    gen = 2
+    await run(
+      (r) => ((want = false), st('inst-a')(r)),
       undefined,
-      (r) => r.resolve(statusOk('Host A', 'inst-a')),
-      (r) => r.resolve({ id: '2', ok: true, result: { servers: [serverK] } })
+      () => want
     )
-    const snap = (
-      installationId: string | null,
-      servers: PairedServerHostSnapshot['read']['servers'],
-      machineName: string | null,
-      complete: boolean,
-      sourceId: unknown = cachedA.sourceId
-    ) => ({ read: { installationId, servers }, machineName, complete, sourceId })
-    expect(cachedA).toEqual(snap('inst-a', [serverK], 'Host A', true, expect.any(Number)))
-
-    // Older hosts returning method_not_found or forbidden settle complete with empty servers.
-    generation = 2
-    lastConnectedAt = 200
-    await expect(
-      runFetch(
-        client,
-        cachedA,
-        (r) => r.resolve(statusOk('Old Mac', 'inst-old')),
-        (r) => r.resolve({ id: '3', ok: false, error: { code: 'method_not_found', message: 'no' } })
-      )
-    ).resolves.toEqual(snap('inst-old', [], 'Old Mac', true))
-
-    generation = 3
-    lastConnectedAt = 300
-    await expect(
-      runFetch(
-        client,
-        cachedA,
-        (r) => r.resolve(statusOk('Old Mac', 'inst-a')),
-        (r) =>
-          r.resolve({
-            id: '4',
-            ok: false,
-            error: { code: 'forbidden', message: 'Method not available to mobile clients' }
-          })
-      )
-    ).resolves.toEqual(snap('inst-a', [], 'Old Mac', true))
-
-    // Cloned prev (as after TanStack replaceEqualDeep) retains [A,B] on same-client servers failure.
-    generation = 4
-    lastConnectedAt = 400
-    const cachedAB = await runFetch(
-      client,
-      cachedA,
-      (r) => r.resolve(statusOk('Host A', 'inst-a')),
-      (r) => r.resolve({ id: '4b', ok: true, result: { servers: [serverK, serverL] } })
-    )
-    expect(cachedAB).toEqual(snap('inst-a', [serverK, serverL], 'Host A', true))
-    generation = 5
-    lastConnectedAt = 500
-    await expect(
-      runFetch(
-        client,
-        { ...cachedAB },
-        (r) => r.resolve(statusOk('Host A', 'inst-a')),
-        (r) => r.reject(new Error('timeout'))
-      )
-    ).resolves.toEqual(snap('inst-a', [serverK, serverL], 'Host A', false))
-
-    // Partial failure dir 1: status B + servers timeout drops A's cached servers.
-    generation = 6
-    lastConnectedAt = 600
-    await expect(
-      runFetch(
-        client,
-        cachedAB,
-        (r) => r.resolve(statusOk('Host B', 'inst-b')),
-        (r) => r.reject(new Error('timeout'))
-      )
-    ).resolves.toEqual(snap('inst-b', [], 'Host B', false))
-
-    // Partial failure dir 2: status timeout + fresh servers drops unconfirmed old identity and servers.
-    generation = 7
-    lastConnectedAt = 700
-    await expect(
-      runFetch(
-        client,
-        cachedAB,
-        (r) => r.reject(new Error('timeout')),
-        (r) => r.resolve({ id: '5', ok: true, result: { servers: [srv('env-b', 'B', 'key-b')] } })
-      )
-    ).resolves.toEqual(snap(null, [], null, false))
-
-    // Client replacement drops cached servers even with a cloned prev and same installation id.
-    const replacedClient = createFakeRpcClient({
-      getGeneration: () => 1,
-      getLastConnectedAt: () => 800
-    })
-    const replaced = await runFetch(
-      replacedClient,
-      { ...cachedAB },
-      (r) => r.resolve(statusOk('Host A', 'inst-a')),
-      (r) => r.reject(new Error('timeout'))
-    )
-    expect(replaced).toEqual(snap('inst-a', [], 'Host A', false, expect.any(Number)))
-    expect(replaced.sourceId).not.toBe(cachedAB.sourceId)
-
-    // Reconnect mid-flight throws ReadCrossedReconnectError.
-    generation = 8
-    lastConnectedAt = 900
-    const reconnectPending = runFetch(
-      client,
-      undefined,
-      (r) => {
-        generation = 9
-        r.resolve(statusOk('Host A', 'inst-a'))
-      },
-      (r) => r.resolve({ id: '6', ok: true, result: { servers: [] } })
-    )
-    await expect(reconnectPending).rejects.toBeInstanceOf(ReadCrossedReconnectError)
+    expect([reqs(), ok()]).toEqual([['status.get'], false])
+    gen = 3
+    await run(st('   '))
+    expect(reqs()).toEqual(['status.get'])
+    gen = 4
+    const eU = await run(st('inst-old'), err('method_not_found', 'no'))
+    gen = 5
+    const eF = await run(st('inst-a'), err('forbidden', 'Method not available to mobile clients'))
+    expect([eU?.complete, eF?.read]).toEqual([true, { installationId: 'inst-a', servers: [] }])
+    gen = 6
+    await run(st('inst-a'), sOk([sK, sL]))
+    const sameEp = await run(st('inst-a'), fail)
+    gen = 7
+    const nextGen = await run(st('inst-a'), fail)
+    const other = createFakeRpcClient({ getGeneration: () => 1, getLastConnectedAt: () => 200 })
+    const swapped = await runSeq(key, other, st('inst-a'), fail)
+    expect([sameEp?.read.servers, nextGen?.read.servers, swapped?.read.servers, ok()]).toEqual([
+      [sK, sL],
+      [],
+      [],
+      false
+    ])
+    const kept = entry()
+    gen = 8
+    await run((r) => ((gen = 9), st('inst-a')(r)))
+    expect([reqs(), entry() === kept]).toEqual([['status.get'], true])
   })
 
   it('guards relay targets and reads on relaysToServers capability and RPC envelope support', async () => {
@@ -295,15 +255,11 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
       buildRelayedServerTargets('host-mac', capableClient, relayRows, true, RELAY_CAPS)
     ).toHaveLength(1)
 
-    await expect(
-      pairedServerHostQuery.fetch(
-        noEnvelopeBridge,
-        { exec: 'runtime:env-lin' },
-        {},
-        undefined,
-        queryRead
-      )
-    ).rejects.toThrow('paired_server_host_unreadable')
+    await requestPairedServerHost({
+      hostKey: hostBotsKey('host-mac', 'runtime:env-lin'),
+      rpcClient: noEnvelopeBridge,
+      exec: 'runtime:env-lin'
+    })
     expect(noEnvelopeBridge.requests).toHaveLength(0)
   })
 

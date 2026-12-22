@@ -1,4 +1,4 @@
-// TanStack host query for pairing identity (`status.get` + `pairedServerAsks.servers`) and cross-host source planning.
+// External store for pairing identity (`status.get` -> `pairedServerAsks.servers`) and cross-host source planning.
 import { sha256 } from '@noble/hashes/sha256'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -9,15 +9,16 @@ import {
   resolveCrossHostMentionSources,
   type CrossHostMentionSource
 } from '../../../src/shared/bots/bot-mention-targets'
+import { createPairedHostReadLimiter } from '../../../src/shared/bots/paired-host-read-limiter'
 import {
-  hostsPairedToServer,
   pairedServerKeyOf,
+  resolvePairedServerClients,
   type PairedServerHostRead
 } from '../../../src/shared/bots/paired-server-host-match'
+import * as hsStore from '../../../src/shared/bots/paired-server-host-store'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
-import { defineHostQuery } from '../query/host-query'
-import { ReadCrossedReconnectError } from '../query/host-query-errors'
+import { loadHostCatalog } from '../host-catalog/host-store'
 import { readViewBase } from '../query/host-read-client'
 import {
   connectionHostStatus,
@@ -33,17 +34,19 @@ import {
 } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { pairedServerAsksServersRead } from './host-bots-operations'
-import { botClientId, hostBotsKey } from './host-bots-read'
+import { botClientId, hostBotsKey, relayInstall } from './host-bots-read'
 
 export type PublicHostCatalogEntry = Pick<
   HostCatalogEntry,
   'id' | 'name' | 'personalName' | 'lastKnownMachineName' | 'publicKeyB64'
 >
+export type PairedServerHostMeta = { machineName: string | null; sourceId: number; epoch: string }
 export type PairedServerHostSnapshot = {
   read: PairedServerHostRead
   machineName: string | null
   complete: boolean
   sourceId?: number
+  epoch?: string
 }
 export type HostTarget = CrossHostMentionSource<string> & {
   pairedHostId: string
@@ -51,10 +54,16 @@ export type HostTarget = CrossHostMentionSource<string> & {
   rpcClient: RpcClient
 }
 
+export const mobileMentionReadLimiter = createPairedHostReadLimiter()
+export const mobilePairedServerHostStore = hsStore.createPairedServerHostStore<
+  string,
+  PairedServerHostMeta
+>()
+
 export async function loadPublicHostCatalog(): Promise<
   ReadonlyMap<string, PublicHostCatalogEntry>
 > {
-  const list = await (await import('../host-catalog/host-store')).loadHostCatalog()
+  const list = await loadHostCatalog()
   return new Map(
     list.map(({ id, name, personalName, lastKnownMachineName, publicKeyB64 }) => [
       id,
@@ -81,89 +90,81 @@ export function fingerprintPublicKeyB64(b64: string): string | null {
 const labelOf = (id: string, e?: PublicHostCatalogEntry, m: string | null = null) =>
   e?.personalName || e?.lastKnownMachineName || m || e?.name || id
 
-export const pairedServerHostQuery = defineHostQuery<
-  Record<string, never>,
-  PairedServerHostSnapshot
->({
-  family: 'bots.pairedServerHost',
-  staleTime: (q) => (q.state.data?.complete ? 60_000 : 0),
-  gcTime: 5 * 60_000,
-  refetchOnWindowFocus: false,
-  retry: (n, err) => n < 1 && err instanceof ReadCrossedReconnectError,
-  signal: { events: ['relayHostsChanged'], floorMs: 3000 },
-  fetch: async (client, target, _i, prev) => {
-    const base = readViewBase(client)
-    const intermediary = base.requestRoute?.(undefined)?.intermediary
-    if (target.exec !== LOCAL_EXECUTION_HOST_ID) {
-      const intermediaryCaps = intermediary
-        ? connectionHostStatus(intermediary)?.status.capabilities
-        : undefined
-      if (
-        client.carriesRpcEnvelope?.() === false ||
-        (intermediary && intermediaryCaps && !relaysToServers(intermediary, intermediaryCaps))
-      ) {
-        throw new Error('paired_server_host_unreadable')
-      }
-    }
-    const feed = intermediary ? relayHostsFeed(intermediary) : null
-    const readEpoch = () => {
-      if (!feed || target.exec === LOCAL_EXECUTION_HOST_ID) {
-        return hostConnectionEpoch(client)
-      }
-      const install =
-        feed.getAllSnapshot()?.find((s) => s.hostId === target.exec)?.installationId ?? ''
-      const returns = feed.getServerReturns(target.exec)?.count ?? 0
-      return `${hostConnectionEpoch(client)}|${install}|${returns}`
-    }
-    const epoch = readEpoch()
-    const [status, servers] = await Promise.all([
-      readHostStatusReply(client)
-        .then((r) => decodeHostStatusReply(r)?.status ?? null)
-        .catch(() => null),
-      pairedServerAsksServersRead
-        .request(client)
-        .then((r) => {
-          if (!r.ok && isMobileMethodUnavailableError(r.error?.code, r.error?.message)) {
-            return []
-          }
-          const res = pairedServerAsksServersRead.interpret(r)
-          return res.accepted ? res.value.servers : null
-        })
-        .catch(() => null)
-    ])
-    if (epoch !== readEpoch()) {
-      throw new ReadCrossedReconnectError()
-    }
-    if (!status && !servers) {
-      throw new Error('paired_server_host_unreadable')
-    }
-    const sourceId = botClientId(client)
-    if (!status) {
-      return {
-        read: { installationId: null, servers: [] },
-        machineName: null,
-        complete: false,
-        sourceId
-      }
-    }
-    const verifiedInstallationId = status.hostDescriptor?.installationId ?? null
-    const sameIdentity =
-      prev !== undefined &&
-      prev.sourceId === sourceId &&
-      verifiedInstallationId !== null &&
-      prev.read.installationId === verifiedInstallationId
-    const nextServers = servers ?? (sameIdentity ? prev.read.servers : [])
-    return {
-      read: {
-        installationId: verifiedInstallationId,
-        servers: nextServers
-      },
-      machineName: status.machineName ?? null,
-      complete: servers !== null && !nextServers.some((e) => e.supported === null),
-      sourceId
-    }
+const interOf = (c: RpcClient, exec: ExecutionHostId) =>
+  exec === LOCAL_EXECUTION_HOST_ID
+    ? undefined
+    : readViewBase(c).requestRoute?.(undefined)?.intermediary
+
+export const pairedHostEpoch = (c: RpcClient, exec: ExecutionHostId): string => {
+  const inter = interOf(c, exec)
+  const feed = inter ? relayHostsFeed(inter) : undefined
+  const base = hostConnectionEpoch(c)
+  return exec === LOCAL_EXECUTION_HOST_ID
+    ? base
+    : `${base}|${relayInstall(feed, exec) ?? ''}|${feed?.getServerReturns(exec)?.count ?? 0}`
+}
+
+type Entry = hsStore.PairedServerHostStoreEntry<PairedServerHostMeta>
+
+export function isPairedSnapshotValid(
+  t: Pick<HostTarget, 'rpcClient' | 'exec' | 'installationId'>,
+  e: Entry | undefined,
+  requireEpoch = true
+): e is Entry & { meta: PairedServerHostMeta } {
+  const inst = e?.read.installationId
+  const sameInst = !t.installationId || inst === t.installationId
+  const sameEpoch = !requireEpoch || e?.meta?.epoch === pairedHostEpoch(t.rpcClient, t.exec)
+  return Boolean(
+    e?.meta && inst && sameInst && e.meta.sourceId === botClientId(t.rpcClient) && sameEpoch
+  )
+}
+
+/** Serialized pairing read (`status.get` -> `wanted`/`epoch` -> `pairedServerAsks.servers`, peak 1 RPC). */
+export function requestPairedServerHost(
+  t: Pick<HostTarget, 'hostKey' | 'rpcClient' | 'exec' | 'installationId'>,
+  opts?: { fresh?: boolean; wanted?: () => boolean }
+): Promise<void> {
+  const wanted = opts?.wanted
+  const inter = interOf(t.rpcClient, t.exec)
+  const caps = inter ? connectionHostStatus(inter)?.status.capabilities : undefined
+  const badRelay =
+    t.rpcClient.carriesRpcEnvelope?.() === false || (inter && caps && !relaysToServers(inter, caps))
+  if (wanted?.() === false || (t.exec !== LOCAL_EXECUTION_HOST_ID && badRelay)) {
+    return Promise.resolve()
   }
-})
+  const cur = mobilePairedServerHostStore.getEntry(t.hostKey)
+  const curInst = cur?.read.installationId
+  if (t.installationId && curInst && curInst !== t.installationId) {
+    mobilePairedServerHostStore.deleteEntry(t.hostKey)
+  }
+  const fresh = opts?.fresh === true || (cur !== undefined && !isPairedSnapshotValid(t, cur))
+  const ep = () => pairedHostEpoch(t.rpcClient, t.exec)
+  const run = async () => {
+    const [epoch, sourceId] = [ep(), botClientId(t.rpcClient)]
+    const rSt = await readHostStatusReply(t.rpcClient).catch(() => null)
+    const st = rSt ? (decodeHostStatusReply(rSt)?.status ?? null) : null
+    const inst = st?.hostDescriptor?.installationId?.trim() || null
+    if (wanted?.() === false || epoch !== ep() || !st || !inst) {
+      return undefined
+    }
+    const rSrv = await pairedServerAsksServersRead.request(t.rpcClient).catch(() => null)
+    if (wanted?.() === false || epoch !== ep()) {
+      return undefined
+    }
+    const unavail =
+      rSrv && !rSrv.ok && isMobileMethodUnavailableError(rSrv.error?.code, rSrv.error?.message)
+    const res = rSrv ? pairedServerAsksServersRead.interpret(rSrv) : null
+    const servers = !rSrv ? null : unavail ? [] : res?.accepted ? res.value.servers : null
+    const kept = mobilePairedServerHostStore.getEntry(t.hostKey)
+    const okKept = isPairedSnapshotValid(t, kept) && kept.read.installationId === inst
+    const next = servers ?? (okKept ? kept.read.servers : [])
+    const meta = { machineName: st.machineName ?? null, sourceId, epoch }
+    const complete = servers !== null && !next.some((e) => e.supported === null)
+    return { read: { installationId: inst, servers: next }, complete, meta }
+  }
+  const limited = () => mobileMentionReadLimiter.run(run, { wanted })
+  return mobilePairedServerHostStore.request(t.hostKey, limited, { fresh, wanted })
+}
 
 export function buildRelayedServerTargets(
   pairedHostId: string,
@@ -245,13 +246,18 @@ export function resolveMobileCrossHostSources(p: {
   snapshots: ReadonlyMap<string, PairedServerHostSnapshot>
   catalogById: ReadonlyMap<string, PublicHostCatalogEntry>
 }): HostTarget[] {
+  const byKey = new Map(p.pairingTargets.map((t) => [t.hostKey, t]))
   const reads = new Map<string, PairedServerHostRead>()
   for (const [k, s] of p.snapshots) {
-    reads.set(k, s.read)
+    const t = byKey.get(k)
+    const srcOk = !t || s.sourceId === undefined || s.sourceId === botClientId(t.rpcClient)
+    const instOk = !t?.installationId || s.read.installationId === t.installationId
+    if (s.read.installationId && srcOk && instOk) {
+      reads.set(k, s.read)
+    }
   }
-  let key = p.activeEnvId
-    ? pairedServerKeyOf(reads.get(hostBotsKey(p.pairedHostId)), p.activeEnvId)
-    : fingerprintPublicKeyB64(p.catalogById.get(p.pairedHostId)?.publicKeyB64 ?? '')
+  const pubKey = p.catalogById.get(p.pairedHostId)?.publicKeyB64 ?? ''
+  let key = p.activeEnvId ? null : fingerprintPublicKeyB64(pubKey)
   if (!key && !p.activeEnvId && p.activeInstallId) {
     for (const c of p.pairingTargets) {
       if (c.hostKey === p.hostKey || c.exec !== LOCAL_EXECUTION_HOST_ID) {
@@ -267,25 +273,28 @@ export function resolveMobileCrossHostSources(p: {
     }
   }
   const clientSources: HostTarget[] = []
-  if (key) {
-    const byKey = new Map(p.pairingTargets.map((t) => [t.hostKey, t]))
-    for (const [k, inst] of hostsPairedToServer(reads, key, p.hostKey)) {
-      const c = byKey.get(k)
-      if (!c) {
-        continue
-      }
-      const m = p.snapshots.get(k)?.machineName ?? null
-      clientSources.push({
-        ...c,
-        server: undefined,
-        installationId: inst,
-        client: inst,
-        hostLabel:
-          c.exec === LOCAL_EXECUTION_HOST_ID
-            ? labelOf(c.pairedHostId, p.catalogById.get(c.pairedHostId), m)
-            : c.hostLabel
-      })
+  for (const [k, inst] of resolvePairedServerClients({
+    reads,
+    serverHostId: p.hostKey,
+    localHostId: hostBotsKey(p.pairedHostId),
+    environmentId: p.activeEnvId,
+    directServerKey: key
+  })) {
+    const c = byKey.get(k)
+    if (!c) {
+      continue
     }
+    const m = p.snapshots.get(k)?.machineName ?? null
+    clientSources.push({
+      ...c,
+      server: undefined,
+      installationId: inst,
+      client: inst,
+      hostLabel:
+        c.exec === LOCAL_EXECUTION_HOST_ID
+          ? labelOf(c.pairedHostId, p.catalogById.get(c.pairedHostId), m)
+          : c.hostLabel
+    })
   }
   return resolveCrossHostMentionSources({
     activeHostKey: p.hostKey,
