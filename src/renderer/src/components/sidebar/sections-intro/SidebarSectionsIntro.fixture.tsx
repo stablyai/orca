@@ -17,6 +17,7 @@ const rows = [
     id: 'threads',
     icon: MessagesSquare,
     label: 'Threads',
+    badge: 'Experimental',
     checked: false
   }
 ]

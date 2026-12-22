@@ -46,7 +46,7 @@ export type RuntimeTerminalSummary = {
 export type RuntimeTerminalAttention = {
   /** A paired client or phone is displaying it. Clients too old to report hidden panes never count. */
   shownRemotely: boolean
-  /** Last user input from any client; null if none reached its current process. */
+  /** Last user input from any client, except hover and wheel reports; null if none reached its current process. */
   lastInputAt: number | null
 }
 

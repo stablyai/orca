@@ -16,6 +16,7 @@ import { nativeChatTurnMembership } from '../../../../../../src/shared/native-ch
 import { mobileNativeChatListedRows } from './mobile-native-chat-listed-rows'
 import { NATIVE_CHAT_STREAMING_ID } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-streaming'
 import { mobileNativeChatFooterGap } from '../projection/mobile-native-chat-row-gaps'
+import { mobileNativeChatTurnLineSideProps } from './mobile-native-chat-turn-line-sides'
 import { useMobileNativeChatTranscriptRows } from './use-mobile-native-chat-transcript-rows'
 import {
   nativeChatRowsInDrawOrder,
@@ -219,7 +220,7 @@ export function useMobileNativeChatTurnDisclosure({
         turnDiff: summaries.get(message.id),
         turnStatus,
         ...(turnSummary ? { turnSummary } : {}),
-        ...(turnLines.get(index) === 'above' ? { turnStatusAbove: true } : {}),
+        ...mobileNativeChatTurnLineSideProps(turnLines.get(index)),
         ...(linePlacement === 'merged' && turnStatus !== null && turnKey === activeTurnKey
           ? { turnStatusLive: true as const }
           : {}),

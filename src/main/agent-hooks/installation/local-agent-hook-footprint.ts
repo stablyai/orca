@@ -1,6 +1,7 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
 import { openDirectory } from '../../../shared/open-directory'
@@ -26,6 +27,7 @@ export type LocalAgentHookFootprintOptions = {
 }
 type TextScanner = (text: string) => LocalAgentHookFootprint
 
+const FILE_CONCURRENCY = 16
 const MAX_CONFIG_FILE_BYTES = 1_048_576
 const MAX_DIRECTORY_ENTRIES = 64
 const DEFAULT_DEADLINE_MS = 2_000
@@ -35,22 +37,45 @@ const errorCode = (error: unknown): unknown =>
   error instanceof Error && 'code' in error ? error.code : undefined
 
 async function firstHit<T>(
-  items: Iterable<T>,
+  items: readonly T[],
   signal: AbortSignal,
-  probe: (item: T) => Promise<LocalAgentHookFootprint>
+  probe: (item: T) => Promise<LocalAgentHookFootprint>,
+  concurrency = 1
 ): Promise<LocalAgentHookFootprint> {
-  let result: LocalAgentHookFootprint = 'absent'
-  for (const item of items) {
+  const hit = Promise.withResolvers<'present'>()
+  const reads = mapWithConcurrency(items, concurrency, async (item) => {
     if (signal.aborted) {
       return 'unknown'
     }
-    const next = await probe(item)
-    if (signal.aborted || next === 'present') {
-      return signal.aborted ? 'unknown' : 'present'
+    const result = await probe(item)
+    if (result === 'present') {
+      hit.resolve(result)
     }
-    result = next === 'unknown' ? 'unknown' : result
-  }
-  return signal.aborted ? 'unknown' : result
+    return result
+  })
+  return Promise.race([
+    hit.promise,
+    reads.then((results): LocalAgentHookFootprint =>
+      results.includes('unknown') ? 'unknown' : 'absent'
+    )
+  ])
+}
+
+function checkFiles(probes: FileProbe[], signal: AbortSignal, scan: TextScanner = scanText) {
+  // A writer can rotate the primary into its backup while we open it.
+  const read = (file: FileProbe) => checkFile(file, signal, scan)
+  const groups = Map.groupBy(probes, ({ path }) => path.replace(/\.bak$/i, ''))
+  return firstHit(
+    [...groups.values()],
+    signal,
+    (files) =>
+      firstHit(
+        files.sort((a, b) => a.path.length - b.path.length),
+        signal,
+        read
+      ),
+    FILE_CONCURRENCY
+  )
 }
 
 async function checkFile(
@@ -154,7 +179,7 @@ async function checkDir(
   } catch (error) {
     return !opened && errorCode(error) === 'ENOENT' ? 'absent' : 'unknown'
   }
-  const result = await firstHit(probes, signal, (file) => checkFile(file, signal, scan))
+  const result = await checkFiles(probes, signal, scan)
   return result === 'present' ? 'present' : overflow ? 'unknown' : result
 }
 
@@ -166,12 +191,11 @@ async function scanAccount(
   options: LocalAgentHookFootprintOptions,
   signal: AbortSignal
 ): Promise<LocalAgentHookFootprint> {
-  // adoptLoginShellAgentHomes covers only GROK_HOME and KIRO_HOME; startup files may override inherited paths.
   const { homeDir = homedir(), env = process.env, platform = process.platform } = options
   const plan = collectFootprintCandidates(homeDir, env, platform, options.launchSettings)
   const hooks = await firstHit(
     [
-      () => firstHit(plan.fileProbes, signal, (probe) => checkFile(probe, signal)),
+      () => checkFiles(plan.fileProbes, signal),
       () =>
         firstHit(plan.directoryProbes, signal, (probe) =>
           // Windows openDirectory buffers the full listing via readdir; stat-only keeps checks bounded.
@@ -184,8 +208,11 @@ async function scanAccount(
   if (hooks !== 'absent' || signal.aborted || plan.hasInvalidOverride) {
     return hooks === 'present' && !signal.aborted ? 'present' : 'unknown'
   }
-  const rc = await firstHit(plan.startupFiles, signal, (probe) =>
-    checkFile(probe, signal, scanStartup)
+  const rc = await firstHit(
+    plan.startupFiles,
+    signal,
+    (probe) => checkFile(probe, signal, scanStartup),
+    FILE_CONCURRENCY
   )
   return signal.aborted || rc === 'unknown'
     ? 'unknown'
@@ -215,6 +242,7 @@ export async function readLocalAgentHookFootprint(
   } catch {
     return 'unknown'
   } finally {
+    controller.abort()
     clearTimeout(timer)
   }
 }

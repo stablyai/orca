@@ -180,24 +180,26 @@ export async function getWorkItemDetails(
               timelineItems: collapsed.timelineItems
             }
           }
-          const [{ body, bodyImageUrls, comments, assignees, timelineItems }, participants] =
-            await Promise.all([
-              getIssueBodyAndComments(
-                repoPath,
-                item.number,
-                resolvedRepository,
-                connectionId,
-                localGitOptions,
-                canonical
-              ),
-              getWorkItemParticipants(
-                repoPath,
-                item,
-                resolvedRepository,
-                connectionId,
-                localGitOptions
-              )
-            ])
+          const [
+            { body, bodyUnavailable, bodyImageUrls, comments, assignees, timelineItems },
+            participants
+          ] = await Promise.all([
+            getIssueBodyAndComments(
+              repoPath,
+              item.number,
+              resolvedRepository,
+              connectionId,
+              localGitOptions,
+              canonical
+            ),
+            getWorkItemParticipants(
+              repoPath,
+              item,
+              resolvedRepository,
+              connectionId,
+              localGitOptions
+            )
+          ])
           const mentionParticipants = await getMentionParticipants(
             repoPath,
             item,
@@ -210,6 +212,7 @@ export async function getWorkItemDetails(
           return {
             item: enrichItemDisplayAvatars(item, mentionParticipants),
             body,
+            bodyUnavailable,
             bodyImageUrls,
             comments,
             assignees: item.assignees?.map((user) => user.login) ?? assignees,
@@ -225,19 +228,15 @@ export async function getWorkItemDetails(
       )
       const [{ viewedStates, participants }, metadata, files, comments] = await Promise.all([
         detailContext,
-        detailContext.then(
-          ({ metadata }) =>
-            metadata ??
-            withWorkItemDetailsPermit(() =>
-              getPRMetadata(
-                repoPath,
-                item.number,
-                resolvedRepository,
-                connectionId,
-                localGitOptions
-              )
-            )
-        ),
+        detailContext.then(async ({ metadata, needsRenderedBody }) => {
+          if (metadata && !needsRenderedBody) {
+            return metadata
+          }
+          const rendered = await withWorkItemDetailsPermit(() =>
+            getPRMetadata(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
+          )
+          return rendered.bodyUnavailable && metadata ? metadata : rendered
+        }),
         withWorkItemDetailsPermit(() =>
           getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions, {
             noCache: canonical
@@ -295,6 +294,7 @@ export async function getWorkItemDetails(
           mentionParticipants
         ),
         body: metadata.body,
+        bodyUnavailable: metadata.bodyUnavailable,
         bodyImageUrls: metadata.bodyImageUrls,
         comments,
         headSha: metadata.headSha,
