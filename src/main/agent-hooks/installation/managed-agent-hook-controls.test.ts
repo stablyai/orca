@@ -351,8 +351,8 @@ describe('managed hook selection', () => {
       const folder = join(testHome, 'dotfiles')
       const link = join(testHome, 'hooks.json')
       mkdirSync(folder)
-      writeFileSync(join(folder, 'settings.tmp'), '{}')
-      symlinkSync(join(folder, 'settings.tmp'), link)
+      writeFileSync(join(folder, 'settings-2026-122115304500.tmp'), '{}')
+      symlinkSync(join(folder, 'settings-2026-122115304500.tmp'), link)
       writeFileSync(join(testHome, 'agent-hooks'), '')
       const failed = (write: () => void) => {
         try {
@@ -366,7 +366,7 @@ describe('managed hook selection', () => {
       try {
         expect(failed(() => writeHooksJson(link, { hooks: {} }))).toMatchObject({
           errorCode: 'EACCES',
-          configPath: join(folder, 'settings.tmp')
+          configPath: join(folder, 'settings-2026-122115304500.tmp')
         })
         expect(
           failed(() => writeManagedScript(join(testHome, 'agent-hooks', 'kimi-hook.sh'), ''))
