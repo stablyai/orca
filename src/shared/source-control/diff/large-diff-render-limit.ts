@@ -59,7 +59,23 @@ export function countLinesEmptyAsZeroUpToLimit(
   }
 
   let lineCount = 1
-  for (let index = content.indexOf('\n'); index !== -1; index = content.indexOf('\n', index + 1)) {
+  let index = 0
+  // After a short sample, switch to scanning if newlines average less than eight characters apart.
+  while (lineCount < 64 || index >= (lineCount - 1) * 8) {
+    index = content.indexOf('\n', index)
+    if (index === -1) {
+      return { count: lineCount, exceeded: false }
+    }
+    lineCount += 1
+    if (lineCount > maxLines) {
+      return { count: lineCount, exceeded: true }
+    }
+    index += 1
+  }
+  for (; index < content.length; index += 1) {
+    if (content.charCodeAt(index) !== 10) {
+      continue
+    }
     lineCount += 1
     if (lineCount > maxLines) {
       return { count: lineCount, exceeded: true }
