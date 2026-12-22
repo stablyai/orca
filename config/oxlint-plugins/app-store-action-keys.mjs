@@ -222,7 +222,7 @@ const ACTION_KEY_LIST = [
   'setRuntimePaneTitle setScrollToDiffCommentId setSelectedAutomationId',
   'setSettingsProjectHostSelection setSettingsSearchQuery setSetupGuideSidebarDismissed',
   'setShowActiveOnly setShowAgentModels setShowDotfilesForWorktree setShowSleepingWorkspaces',
-  'setSidebarBody setSidebarBotsHeight setSidebarOpen setSidebarThreadsHeight setSidebarWidth',
+  'setSidebarBody setSidebarOpen setSidebarSectionHeights setSidebarWidth',
   'setSortBy setSshConnectionState setSshTargetLabels setSshTargetsMetadata setStatsHost',
   'setStatusBarUsageFormat setStatusBarUsageMode setStatusBarVisible',
   'setSyncTaskStatusFromWorkspaceBoard setTabAgentLaunchPane setTabBarOrder setTabCanExpandPane',
@@ -259,7 +259,7 @@ const ACTION_KEY_LIST = [
   'updateSettingsOrThrow updateTabPtyId updateTabTitle updateTabTitles',
   'updateWorktreeBaseStatus updateWorktreeGitIdentity',
   'updateWorktreeLineage updateWorktreeMeta updateWorktreeRemoteBranchConflict',
-  'updateWorktreesMeta upsertTerminalQuickCommand'
+  'updateWorktreesMeta upsertTerminalQuickCommand withPendingSidebarParent'
 ]
   .join(' ')
   .split(' ')
