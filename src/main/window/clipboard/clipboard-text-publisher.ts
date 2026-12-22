@@ -210,6 +210,14 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     if (confirmWrite) {
       return publishConfirmed(text, kind, confirmWrite, owner)
     }
+    return queueText(text, kind)
+  }
+
+  function queueText(
+    text: string,
+    kind: ClipboardTextWriteKind,
+    shouldWrite?: () => Promise<boolean>
+  ): Promise<void> {
     // Native writes are async too, so every queued write counts against the cap.
     if (
       count >= MAX_PENDING_CLIPBOARD_WRITES ||
@@ -224,7 +232,12 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     return enqueue(async () => {
       try {
         const safeText = await deps.validate(text)
-        await write(request, safeText, kind, wayland ? await deps.helperPath() : undefined)
+        const program = wayland ? await deps.helperPath() : undefined
+        // A skipped cleanup must not fence an older pending confirmation.
+        if (shouldWrite && !(await shouldWrite())) {
+          return
+        }
+        await write(request, safeText, kind, program)
         publicationFence = request
       } finally {
         count -= 1
@@ -232,7 +245,10 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       }
     })
   }
-  return { publish, publishText }
+  function clearIf(guard: () => Promise<boolean>): Promise<void> {
+    return queueText('', 'ordinary', guard)
+  }
+  return { publish, publishText, clearIf }
 }
 
 let stagedPublisher: Promise<string> | undefined
@@ -269,13 +285,16 @@ function publisherPath(): string | Promise<string> {
   return stagedPublisher
 }
 
-export const { publish: publishClipboardOperation, publishText: publishClipboardText } =
-  createClipboardPublisher({
-    isWayland: isCurrentLinuxWaylandSession,
-    helperPath: publisherPath,
-    run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
-    clearCache: () => clipboard.clear(),
-    write: (text, kind) =>
-      kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
-    validate: assertClipboardTextWriteWithinLimitWithYield
-  })
+export const {
+  publish: publishClipboardOperation,
+  publishText: publishClipboardText,
+  clearIf: clearClipboardTextIf
+} = createClipboardPublisher({
+  isWayland: isCurrentLinuxWaylandSession,
+  helperPath: publisherPath,
+  run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
+  clearCache: () => clipboard.clear(),
+  write: (text, kind) =>
+    kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
+  validate: assertClipboardTextWriteWithinLimitWithYield
+})

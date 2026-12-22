@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { createSecretClipboardClearer } from './clipboard-secret-clear'
 import { createClipboardPublisher } from './clipboard-text-publisher'
 
 function fixture(validate = async (text: string) => text) {
@@ -236,4 +237,75 @@ it('partitions retained text as well as request counts between senders', async (
     gate.resolve(false)
     await held
   }
+})
+
+it.each(['link', 'same secret', 'failed'])(
+  'rechecks deferred secret cleanup after a pending Wayland copy (%s)',
+  async (outcome) => {
+    let current = 'synthetic'
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const publisher = createClipboardPublisher({
+      isWayland: () => true,
+      helperPath: () => 'fixture',
+      validate: async (text) => text,
+      clearCache: () => {},
+      write: () => {
+        throw new Error('Unexpected native write')
+      },
+      run: async ({ input }) => {
+        if (input !== '') {
+          started.resolve()
+          await release.promise
+          if (outcome === 'failed') {
+            throw new Error('before claim')
+          }
+        }
+        current = String(input)
+        return { code: 0, signal: null, timedOut: false, stdout: '', stderr: '' }
+      }
+    })
+    let expire!: () => void
+    const schedule = createSecretClipboardClearer({
+      readText: async () => current,
+      clear: publisher.clearIf,
+      setTimer: (run) => {
+        expire = run
+      },
+      clearTimer: () => {}
+    })
+    schedule(current)
+    const copy =
+      outcome === 'same secret'
+        ? publisher.publishText(current, 'ordinary').then(() => schedule(current))
+        : publisher.publishText('link', 'ordinary', async () => true)
+    await started.promise
+    expire()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    release.resolve()
+    await (outcome === 'failed' ? expect(copy).rejects.toThrow('before claim') : copy)
+    await publisher.publish(0, () => undefined)
+    expect(current).toBe(outcome === 'failed' ? '' : outcome === 'link' ? 'link' : 'synthetic')
+  }
+)
+
+it('keeps a pending confirmation when cleanup becomes stale during validation', async () => {
+  let current = 'synthetic'
+  const { publisher, writes } = fixture(async (text) => {
+    if (text === '') {
+      current = 'replacement'
+    }
+    return text
+  })
+  const started = Promise.withResolvers<void>()
+  const answer = Promise.withResolvers<boolean>()
+  const copy = publisher.publishText('link', 'ordinary', () => {
+    started.resolve()
+    return answer.promise
+  })
+  await started.promise
+  await publisher.clearIf(async () => current === 'synthetic')
+  answer.resolve(true)
+  await copy
+  expect(writes).toEqual(['link'])
 })

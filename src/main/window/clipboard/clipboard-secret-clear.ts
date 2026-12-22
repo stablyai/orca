@@ -1,12 +1,12 @@
 import { clipboard } from 'electron'
-import { publishClipboardText } from './clipboard-text-publisher'
+import { clearClipboardTextIf } from './clipboard-text-publisher'
 
 // A copied secret (a webhook key) leaves the clipboard after a minute, unless something else replaced it.
 export const SECRET_CLIPBOARD_CLEAR_MS = 60_000
 
 type SecretClipboardDeps<Timer> = {
   readText: () => Promise<string>
-  clear: () => Promise<void>
+  clear: (guard: () => Promise<boolean>) => Promise<void>
   setTimer: (run: () => void, ms: number) => Timer
   clearTimer: (timer: Timer) => void
 }
@@ -24,11 +24,7 @@ export function createSecretClipboardClearer<Timer>(
     pending = deps.setTimer(() => {
       pending = null
       void deps
-        .readText()
-        // A newer secret supersedes a read already in flight.
-        .then((current) =>
-          current === text && scheduled === generation ? deps.clear() : undefined
-        )
+        .clear(async () => (await deps.readText()) === text && scheduled === generation)
         .catch((error: unknown) => {
           console.error('[clipboard] secret clear failed', error)
         })
@@ -40,7 +36,7 @@ export function createSecretClipboardClearer<Timer>(
 export const clearSecretFromClipboard = createSecretClipboardClearer({
   readText: () => clipboard.readText(),
   // The same publisher wrote the secret: on Wayland only its helper owns the clipboard.
-  clear: () => publishClipboardText('', 'ordinary'),
+  clear: clearClipboardTextIf,
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (timer) => clearTimeout(timer)
 })
