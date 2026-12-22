@@ -2,7 +2,6 @@
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { linksToOwnSkill } from './bot-own-skills-dir-link'
 import type { StagedManagedSkillCopy } from './bot-skill-copy-commit'
 import { matchesManagedCopyDigest, type ManagedSkillCopyEntry } from './bot-skill-copy-manifest'
 import { copySkillTreeContained } from './bot-skill-copy-stage'
@@ -84,7 +83,8 @@ export async function inspectManagedSkillCopy(
     if (!createIfMissing) {
       return { status: 'user-owned' }
     }
-    if (!(await linksToOwnSkill(dest, source, platform))) {
+    const resolved = await realpath(dest).catch(() => null)
+    if (!sameSkillPath(resolved, source, platform)) {
       return { status: 'user-owned' }
     }
     mode = 'replace-link'
@@ -189,6 +189,7 @@ export async function stageManagedSkillCopy(
       realHome,
       agentSkillsDir,
       agentSkillsDirIdentity,
+      entry,
       source,
       destination: staged,
       platform

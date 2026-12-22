@@ -22,7 +22,6 @@ import {
 } from '../../skills/package-archive/skill-package-identity'
 import { readBotOwnSkills } from '../bot-own-skills'
 import { admittedSkill, scanSkillProject, type ScannedSkill } from '../bot-skill-projects'
-import { linkedCopiesAtTheirLink } from './bot-share-linked-copies'
 import { ownPath, validPartName, within, type Home } from './bot-share-own-path'
 
 export type BotShareSkill = {
@@ -109,16 +108,7 @@ async function homeSources(
         gathered.add(skill.folder)
       }
     }
-    sources.push({
-      skills:
-        folder === BOT_AGENT_SKILLS_FOLDERS.agents
-          ? await linkedCopiesAtTheirLink(home, root.own, skills)
-          : skills,
-      root: root.own,
-      label: homePath,
-      homePath,
-      optInFrom: () => undefined
-    })
+    sources.push({ skills, root: root.own, label: homePath, homePath, optInFrom: () => undefined })
   }
   return sources
 }

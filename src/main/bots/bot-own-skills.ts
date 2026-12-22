@@ -60,7 +60,7 @@ const AGENT_FOLDERS: readonly (readonly [BotAgentSkillsFolder, string])[] = [
   ['agents', BOT_AGENT_SKILLS_FOLDERS.agents]
 ]
 
-/** skills/'s own skills: folders right under it, or links there to one, holding a SKILL.md. */
+/** skills/'s own skills: folders right under it, or off Windows links there to one, holding a SKILL.md. */
 async function ownSkillEntries(
   skillsDir: OwnSkillsDir,
   platform: NodeJS.Platform = process.platform,
@@ -70,7 +70,9 @@ async function ownSkillEntries(
     return []
   }
   const dirs = (await readdir(skillsDir.folder, { withFileTypes: true })).filter(
-    (entry) => (entry.isDirectory() || entry.isSymbolicLink()) && !entry.name.startsWith('.')
+    (entry) =>
+      (entry.isDirectory() || (platform !== 'win32' && entry.isSymbolicLink())) &&
+      !entry.name.startsWith('.')
   )
   const skills: BotOwnSkills['skills'] = []
   for (let i = 0; i < dirs.length; i += 8) {
@@ -92,7 +94,9 @@ async function ownSkillEntries(
 /** skills/'s own skill folders, resolved, for an agent that is handed them rather than reading the
  *  links: Pi loads a folder's .agents/skills only once the user trusts it, which a chat can't ask. */
 export async function botOwnSkillFolders(home: string): Promise<string[]> {
-  const skills = await ownSkillEntries(await readOwnSkillsDir(await realpath(home)))
+  const skills = await ownSkillEntries(
+    await readOwnSkillsDir(await realpath(home), process.platform)
+  )
   return skills.map((skill) => skill.folder)
 }
 
@@ -104,7 +108,7 @@ export async function readBotOwnSkills(
   platform: NodeJS.Platform = process.platform
 ): Promise<BotOwnSkills> {
   const realHome = await realpath(home)
-  const skills = await ownSkillEntries(await readOwnSkillsDir(realHome), platform)
+  const skills = await ownSkillEntries(await readOwnSkillsDir(realHome, platform), platform)
   const agentFound: BotOwnSkills['agentFound'] = []
   for (const [found, folder] of AGENT_FOLDERS) {
     const scanned = await scanSkillsFolder(join(home, folder), signal)
@@ -190,7 +194,7 @@ export async function linkBotOwnSkills(
   }
   return coalescedLink(lockKey, home, realHome, platform, request, async (req) => {
     const notifyIncomplete = () => req.onIncomplete.forEach((cb) => cb())
-    const skillsDir = await readOwnSkillsDir(realHome)
+    const skillsDir = await readOwnSkillsDir(realHome, platform)
     if (skillsDir.state === 'unreadable') {
       notifyIncomplete()
       return
@@ -204,7 +208,7 @@ export async function linkBotOwnSkills(
       (await trySyncScopedOwnSkillCopies({
         home,
         realHome,
-        skillsDir,
+        skillsState: skillsDir.state === 'found' ? 'real' : skillsDir.state,
         recorded,
         changedEntries: req.changedEntries,
         platform,

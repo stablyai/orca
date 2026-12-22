@@ -1,11 +1,11 @@
 // Per-bot recursive fs.watch attach and O(1) root identity probing for Windows Antigravity skills.
 import { watch } from 'node:fs'
-import { lstat, realpath, stat } from 'node:fs/promises'
+import { lstat, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { watchedDirectoryDeletionCheck } from '../../shared/file-watch/windows-deleted-directory-watch'
-import { readOwnSkillsDir } from './bot-own-skill-source'
+import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { isBotOwnSkillsSyncSuspended } from './bot-own-skills-suspend'
 import {
   closeNativeSkillsWatcher,
@@ -25,10 +25,9 @@ export type BotSkillsWatchAttachHooks = {
   enqueueSync: (entry: BotSkillsWatch) => void
 }
 
-/** The folder at `dir`, or the one its link leads to. */
-async function readDirIdentity(dir: string): Promise<SkillsDirIdentity | null> {
-  const folder = await stat(dir, { bigint: true }).catch(() => null)
-  return folder?.isDirectory() ? { dev: folder.dev, ino: folder.ino } : null
+async function readRealDirIdentity(dir: string): Promise<SkillsDirIdentity | null> {
+  const stat = await lstat(dir, { bigint: true }).catch(() => null)
+  return stat?.isDirectory() && !stat.isSymbolicLink() ? { dev: stat.dev, ino: stat.ino } : null
 }
 
 function sameIdentity(a: SkillsDirIdentity | null, b: SkillsDirIdentity | null): boolean {
@@ -45,7 +44,7 @@ export function probeWatchedSkillsDir(
   entry.probeInFlight = true
   const gen = entry.generation
   const target = entry.skillsDir ?? join(entry.home, BOT_OWN_SKILLS_FOLDER)
-  void readDirIdentity(target)
+  void readRealDirIdentity(target)
     .then((live) => {
       entry.probeInFlight = false
       if (!hooks.isCurrent(entry, gen) || isBotOwnSkillsSyncSuspended(entry.botId)) {
@@ -170,11 +169,12 @@ export function attachBotSkillsWatcher(
         hooks.removeWatch(entry.botId)
         return
       }
-      const found = await readOwnSkillsDir(realHome)
+      const skillsState = await realFolderUnderRoot(entry.home, realHome, [BOT_OWN_SKILLS_FOLDER])
       if (!hooks.isCurrent(entry, gen) || isBotOwnSkillsSyncSuspended(entry.botId)) {
         return
       }
-      entry.skillsDir = join(realHome, BOT_OWN_SKILLS_FOLDER)
+      const skillsDir = join(realHome, BOT_OWN_SKILLS_FOLDER)
+      entry.skillsDir = skillsDir
       const setNonWatching = (mode: 'missing-skills-dir' | 'fallback') => {
         closeNativeSkillsWatcher(entry)
         entry.skillsDirIdentity = null
@@ -184,12 +184,15 @@ export function attachBotSkillsWatcher(
           hooks.enqueueSync(entry)
         }
       }
-      if (found.state !== 'found') {
-        setNonWatching(found.state === 'missing' ? 'missing-skills-dir' : 'fallback')
+      if (skillsState === 'missing') {
+        setNonWatching('missing-skills-dir')
         return
       }
-      const skillsDir = found.folder
-      const identity = await readDirIdentity(skillsDir)
+      if (skillsState !== 'real') {
+        setNonWatching('fallback')
+        return
+      }
+      const identity = await readRealDirIdentity(skillsDir)
       if (!hooks.isCurrent(entry, gen) || isBotOwnSkillsSyncSuspended(entry.botId)) {
         return
       }

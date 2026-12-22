@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, readlink, realpath, rmdir, symlink, unlink } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readlink, rmdir, symlink, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
@@ -48,19 +48,6 @@ export async function linksTo(
     trimSlash(resolve(dirname(link), clean), platform),
     trimSlash(target, platform),
     platform
-  )
-}
-
-/** Whether `link` points at `source`, a skill in skills/ that may be a link itself. A link straight to
- *  the folder behind that one is the owner's, not Orca's. */
-export async function linksToOwnSkill(
-  link: string,
-  source: string,
-  platform: NodeJS.Platform
-): Promise<boolean> {
-  return (
-    sameSkillPath(await realpath(link).catch(() => null), source, platform) ||
-    (await linksTo(link, source, platform))
   )
 }
 

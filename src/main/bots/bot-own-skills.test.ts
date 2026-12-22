@@ -104,22 +104,10 @@ describe('bot own skills on Windows Antigravity', () => {
       skillDoc('user-owned', 'Manual local copy')
     )
     await symlink(join(root, 'outside/external'), join(home, '.agents/skills/external'), linkType)
-    // Two skills that are links in skills/ too: a per-skill link to the first, the user's own link to
-    // the folder behind the second.
-    for (const [name, target] of [
-      ['shared', join(await realpath(home), 'skills/shared')],
-      ['theirs', join(root, 'outside/theirs')]
-    ]) {
-      await writeText(root, `outside/${name}/SKILL.md`, skillDoc(name))
-      await symlink(join(root, 'outside', name), join(home, 'skills', name), linkType)
-      await symlink(target, join(home, '.agents/skills', name), linkType)
-    }
 
     await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
 
     expect((await lstat(join(home, '.agents/skills/triage'))).isSymbolicLink()).toBe(false)
-    expect((await lstat(join(home, '.agents/skills/shared'))).isSymbolicLink()).toBe(false)
-    expect((await lstat(join(home, '.agents/skills/theirs'))).isSymbolicLink()).toBe(true)
     expect(await readFile(join(home, '.agents/skills/user-owned/SKILL.md'), 'utf8')).toContain(
       'Manual local copy'
     )
@@ -563,55 +551,48 @@ describe('linkBotOwnSkills', () => {
     )
   })
 
-  it('finds the skills behind a linked skills/, also ones added there later, and leaves them as they are', async () => {
-    const home = join(root, 'linked-skills-home')
-    const shared = join(root, 'shared-skills')
-    await mkdir(home)
-    await writeText(shared, 'alpha/SKILL.md', skillDoc('alpha'))
-    await symlink(shared, join(home, 'skills'), process.platform === 'win32' ? 'junction' : 'dir')
+  // Windows skips links in skills/.
+  it.skipIf(process.platform === 'win32')(
+    'finds the skills behind a linked skills/, also ones added there later, and leaves them as they are',
+    async () => {
+      const home = join(root, 'linked-skills-home')
+      const shared = join(root, 'shared-skills')
+      await mkdir(home)
+      await writeText(shared, 'alpha/SKILL.md', skillDoc('alpha'))
+      await symlink(shared, join(home, 'skills'))
 
-    await linkBotOwnSkills(home, { agent: 'claude' })
-    await writeText(shared, 'beta/SKILL.md', skillDoc('beta'))
+      await linkBotOwnSkills(home, { agent: 'claude' })
+      await writeText(shared, 'beta/SKILL.md', skillDoc('beta'))
 
-    for (const folder of ['.claude/skills', '.agents/skills']) {
-      expect((await readdir(join(home, folder))).sort()).toEqual(['alpha', 'beta'])
+      for (const folder of ['.claude/skills', '.agents/skills']) {
+        expect((await readdir(join(home, folder))).sort()).toEqual(['alpha', 'beta'])
+      }
+      const realShared = await realpath(shared)
+      expect(await botOwnSkillFolders(home)).toEqual([
+        join(realShared, 'alpha'),
+        join(realShared, 'beta')
+      ])
+      for (const name of ['alpha', 'beta']) {
+        expect(await readdir(join(shared, name))).toEqual(['SKILL.md'])
+        expect(await readFile(join(shared, name, 'SKILL.md'), 'utf8')).toBe(skillDoc(name))
+      }
     }
-    const realShared = await realpath(shared)
-    expect(await botOwnSkillFolders(home)).toEqual([
-      join(realShared, 'alpha'),
-      join(realShared, 'beta')
-    ])
+  )
 
-    // Antigravity on Windows gets copies instead, which go when the link does.
-    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-    for (const name of ['alpha', 'beta']) {
-      expect((await lstat(join(home, '.agents/skills', name))).isDirectory()).toBe(true)
+  it.skipIf(process.platform === 'win32')(
+    'never replaces an agent folder that skills/ links to',
+    async () => {
+      const home = join(root, 'agent-folder-home')
+      await mkdir(join(home, '.agents/skills'), { recursive: true })
+      await symlink(join(home, '.agents/skills'), join(home, 'skills'))
+
+      await linkBotOwnSkills(home, { agent: 'claude' })
+      await writeText(home, 'skills/late/SKILL.md', skillDoc('late'))
+
+      expect((await lstat(join(home, '.agents/skills'))).isDirectory()).toBe(true)
+      expect(await readdir(join(home, '.claude/skills'))).toEqual(['late'])
     }
-    await rm(join(home, 'skills'))
-    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-
-    expect(await readdir(join(home, '.agents/skills'))).toEqual([])
-    for (const name of ['alpha', 'beta']) {
-      expect(await readdir(join(shared, name))).toEqual(['SKILL.md'])
-      expect(await readFile(join(shared, name, 'SKILL.md'), 'utf8')).toBe(skillDoc(name))
-    }
-  })
-
-  it('never replaces an agent folder that skills/ links to', async () => {
-    const home = join(root, 'agent-folder-home')
-    await mkdir(join(home, '.agents/skills'), { recursive: true })
-    await symlink(
-      join(home, '.agents/skills'),
-      join(home, 'skills'),
-      process.platform === 'win32' ? 'junction' : 'dir'
-    )
-
-    await linkBotOwnSkills(home, { agent: 'claude' })
-    await writeText(home, 'skills/late/SKILL.md', skillDoc('late'))
-
-    expect((await lstat(join(home, '.agents/skills'))).isDirectory()).toBe(true)
-    expect(await readdir(join(home, '.claude/skills'))).toEqual(['late'])
-  })
+  )
 
   it('keeps linked project skills separate and discoverable alongside dir-linked own skills', async () => {
     const home = join(root, 'linked-project-home')
@@ -658,7 +639,7 @@ describe('botOwnSkillFolders', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  it('hands an agent each skill folder under skills/, following a link to the folder behind it', async () => {
+  it('hands an agent each skill folder under skills/, off Windows also the folder behind a link', async () => {
     const home = join(root, 'bot-home')
     const linkType = process.platform === 'win32' ? 'junction' : 'dir'
     await writeText(home, 'skills/mac-control/SKILL.md', skillDoc('mac-control'))
@@ -668,9 +649,10 @@ describe('botOwnSkillFolders', () => {
     await symlink(join(root, 'outside/gone'), join(home, 'skills/dangling'), linkType)
     await symlink(join(home, 'skills/loop'), join(home, 'skills/loop'), linkType)
 
-    expect(await botOwnSkillFolders(home)).toEqual([
-      await realpath(join(root, 'outside/external')),
-      await realpath(join(home, 'skills/mac-control'))
-    ])
+    const own = await realpath(join(home, 'skills/mac-control'))
+    const external = await realpath(join(root, 'outside/external'))
+    expect(await botOwnSkillFolders(home)).toEqual(
+      process.platform === 'win32' ? [own] : [external, own]
+    )
   })
 })

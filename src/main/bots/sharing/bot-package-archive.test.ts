@@ -371,49 +371,38 @@ describe('what a bot export may read', () => {
     })
   })
 
-  it.each([
+  // Windows skips links in skills/, so it finds nothing behind one.
+  it.skipIf(process.platform === 'win32').each([
     { linked: 'skills', to: '.' },
     { linked: 'skills/client-roster', to: 'client-roster' }
-  ])(
-    'never shares a skill behind a linked $linked, nor the copy Antigravity gets on Windows',
-    async ({ linked, to }) => {
-      const home = join(root, 'home')
-      const outside = join(root, 'outside')
-      const skill = (name: string, body: string) =>
-        `---\nname: ${name}\ndescription: About ${name}\n---\n${body}\n`
-      const copy = join(home, '.agents/skills/client-roster/SKILL.md')
-      for (const [path, text] of [
-        [join(home, 'SOUL.md'), '# Release notes\n'],
-        [join(home, '.agents/skills/triage/SKILL.md'), skill('triage', 'Sort issues.')],
-        [join(outside, 'client-roster/SKILL.md'), skill('client-roster', 'Ada, Bo.')]
-      ]) {
-        await mkdir(join(path, '..'), { recursive: true })
-        await writeFile(path, text)
-      }
-      await mkdir(join(home, linked, '..'), { recursive: true })
-      await symlink(join(outside, to), join(home, linked), 'junction')
-      const sharedPaths = async (): Promise<string[]> => {
-        const { platform } = process
-        Object.defineProperty(process, 'platform', { value: 'win32' })
-        const shareable = await readBotShareable({ bot, home, automations: [] }).finally(() =>
-          Object.defineProperty(process, 'platform', { value: platform })
-        )
-        const candidates = new BotShareCandidates(join(root, 'candidates'))
-        const input = { bot, shareable, selection: {}, packageId: 'pkg-1' }
-        return (await candidates.prepare(input)).files.map((file) => file.path)
-      }
-      const triageOnly = ['SOUL.md', 'dev.orca.bot-sharing/bot.json', 'skills/triage/SKILL.md']
-
-      await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-      expect(await readFile(copy, 'utf8')).toContain('Ada, Bo.')
-      expect(await sharedPaths()).toEqual(triageOnly)
-
-      // The next sync takes an edited copy for the bot's own folder and stops tracking it.
-      await writeFile(copy, skill('client-roster', 'Ada, Bo, Cy.'))
-      await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-      expect(await sharedPaths()).toEqual(triageOnly)
+  ])('never shares a skill behind a linked $linked', async ({ linked, to }) => {
+    const home = join(root, 'home')
+    const outside = join(root, 'outside')
+    const skill = (name: string) => `---\nname: ${name}\ndescription: About ${name}\n---\n`
+    for (const [path, text] of [
+      [join(home, 'SOUL.md'), '# Release notes\n'],
+      [join(home, '.agents/skills/triage/SKILL.md'), skill('triage')],
+      [join(outside, 'client-roster/SKILL.md'), skill('client-roster')]
+    ]) {
+      await mkdir(join(path, '..'), { recursive: true })
+      await writeFile(path, text)
     }
-  )
+    await mkdir(join(home, linked, '..'), { recursive: true })
+    await symlink(join(outside, to), join(home, linked))
+
+    await linkBotOwnSkills(home)
+    expect(await readFile(join(home, '.agents/skills/client-roster/SKILL.md'), 'utf8')).toBe(
+      skill('client-roster')
+    )
+    const shareable = await readBotShareable({ bot, home, automations: [] })
+    const candidates = new BotShareCandidates(join(root, 'candidates'))
+    const input = { bot, shareable, selection: {}, packageId: 'pkg-1' }
+    expect((await candidates.prepare(input)).files.map((file) => file.path)).toEqual([
+      'SOUL.md',
+      'dev.orca.bot-sharing/bot.json',
+      'skills/triage/SKILL.md'
+    ])
+  })
 
   // File links need the Windows symlink privilege, which stock hosts lack.
   it.skipIf(process.platform === 'win32')('refuses a SOUL.md that is a link', async () => {

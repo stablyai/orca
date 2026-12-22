@@ -1,5 +1,5 @@
-// Where a bot's own skills are read from. skills/, and any skill in it, may be a link (a junction on
-// Windows) to a folder kept elsewhere: Orca reads through it and never writes behind it.
+// Where a bot's own skills are read from. On macOS and Linux skills/, and any skill in it, may be a link
+// to a folder kept elsewhere: Orca reads through it and never writes behind it. Windows skips links.
 import { realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
@@ -28,11 +28,17 @@ export type OwnSkillsDir =
   | { state: 'found'; folder: string }
   | { state: 'missing' | 'other' | 'unreadable' }
 
-export async function readOwnSkillsDir(realHome: string): Promise<OwnSkillsDir> {
+export async function readOwnSkillsDir(
+  realHome: string,
+  platform: NodeJS.Platform
+): Promise<OwnSkillsDir> {
   const path = join(realHome, BOT_OWN_SKILLS_FOLDER)
   const entry = await inspectPathState(path)
   if (entry.state !== 'present') {
     return { state: entry.state }
+  }
+  if (platform === 'win32' && entry.stat.isSymbolicLink()) {
+    return { state: 'other' }
   }
   let state: 'other' | 'unreadable' = 'other'
   const folder = await resolveSkillFolder(path, () => {

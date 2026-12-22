@@ -3,7 +3,8 @@ import { createHash, type Hash } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
 import { lstat, mkdir, open, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { resolveSkillFolder } from './bot-own-skill-source'
+import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
+import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { verifyRealAgentSkillsDir, type DirIdentity } from './bot-skill-copy-staging-guard'
 import {
   finalizeTreeStat,
@@ -130,24 +131,25 @@ async function copyFileVerifiedStreaming(args: {
   }
 }
 
-/** Copies the skill folder `source` is or links to into `destination`, streaming the staged SHA-256
- *  digest and descriptor-bound stat fingerprints while re-verifying containment in that folder. */
+/** Copies a real skill tree inside `home/skills/<entry>` into `destination`, streaming the
+ *  staged SHA-256 digest and descriptor-bound stat fingerprints while re-verifying containment. */
 export async function copySkillTreeContained(args: {
   home: string
   realHome: string
   agentSkillsDir: string
   agentSkillsDirIdentity: DirIdentity
+  entry: string
   source: string
   destination: string
   platform: NodeJS.Platform
   limits?: SkillCopyLimits
 }): Promise<CopiedSkillTreeResult> {
-  const { home, realHome, agentSkillsDir, agentSkillsDirIdentity, source, destination } = args
+  const { home, realHome, agentSkillsDir, agentSkillsDirIdentity, entry, source, destination } =
+    args
   const { platform } = args
   const limits = args.limits ?? SKILL_COPY_LIMITS
-  const sourceFolder = await resolveSkillFolder(source)
   if (
-    !sourceFolder ||
+    (await realFolderUnderRoot(home, realHome, [BOT_OWN_SKILLS_FOLDER, entry])) !== 'real' ||
     !(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, agentSkillsDirIdentity))
   ) {
     return { status: 'failed' }
@@ -248,12 +250,12 @@ export async function copySkillTreeContained(args: {
     return 'ok'
   }
 
-  const walkOutcome = await walk(sourceFolder, destination, '', 0)
+  const walkOutcome = await walk(source, destination, '', 0)
   if (walkOutcome !== 'ok' || !stagedDirIdentity) {
     return { status: walkOutcome === 'limit' ? 'limit' : 'failed' }
   }
   if (
-    (await resolveSkillFolder(source)) !== sourceFolder ||
+    (await realFolderUnderRoot(home, realHome, [BOT_OWN_SKILLS_FOLDER, entry])) !== 'real' ||
     !(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, agentSkillsDirIdentity))
   ) {
     return { status: 'failed' }
