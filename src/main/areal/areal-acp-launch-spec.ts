@@ -58,7 +58,7 @@ const permissionKeys = ['AREAL_HARNESS_PERMISSION_MODE', 'ASK_PERMISSIONS']
 
 export const AREAL_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'areal',
-  command: 'areal',
+  command: 'areal-harness',
   args: () => ['acp', '--no-session-name'],
   env: {},
   scrubEnvironment(env) {

@@ -128,7 +128,7 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
   },
   {
     agent: 'areal',
-    loginCommand: ['areal', 'web'],
+    loginCommand: ['areal-harness', 'web'],
     installCommand: 'brew install areal-project/tap/areal'
   },
   // `dsh web` opens the local Models & credentials UI; users can also set DEEPSEEK_API_KEY.

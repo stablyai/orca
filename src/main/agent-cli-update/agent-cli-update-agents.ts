@@ -302,7 +302,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
       if (owner && !owner.cask && (owner.keg === 'areal' || owner.keg === 'areal-beta')) {
         return { runnable: false, command: `brew upgrade --formula areal-project/tap/${owner.keg}` }
       }
-      if (/\/\.local\/lib\/areal\/[^/]+\/bin\/areal$/.test(normalized)) {
+      if (/\/\.local\/lib\/areal\/[^/]+\/bin\/areal(?:-harness)?$/.test(normalized)) {
         return { runnable: true, args: ['upgrade'] }
       }
       return { runnable: false, command: 'https://github.com/areal-project/AReaL-Harness/releases' }

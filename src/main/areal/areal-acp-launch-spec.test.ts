@@ -113,8 +113,9 @@ it('invalidates the model listing when an explicit config changes and tracks the
 })
 
 it('guards explicit resumes but leaves prompt text after -- alone', () => {
-  for (const command of ['areal -r abc', 'areal --resume=abc']) {
+  for (const command of ['areal-harness -r abc', 'areal-harness --resume=abc']) {
     expect(parseResumeInvocations(command)).toMatchObject([{ provider: 'areal', target: 'abc' }])
   }
-  expect(parseResumeInvocations('areal -- --resume abc')).toEqual([])
+  expect(parseResumeInvocations('areal --resume abc')).toEqual([])
+  expect(parseResumeInvocations('areal-harness -- --resume abc')).toEqual([])
 })
