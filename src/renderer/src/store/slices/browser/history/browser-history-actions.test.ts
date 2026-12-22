@@ -75,6 +75,25 @@ describe('addBrowserHistoryEntry', () => {
 })
 
 describe('clearBrowserHistory with a partition', () => {
+  it('keeps an identical imported visit when its only browser partition is cleared', () => {
+    const s = useAppStore.getState()
+    s.addBrowserHistoryEntry(URL, 'Inbox', undefined, { partition: 'P' })
+    const imported = {
+      url: URL,
+      normalizedUrl: URL,
+      title: 'Inbox',
+      visitCount: 1,
+      lastVisitedAt: 1000
+    }
+    expect(s.mergeBrowserHistoryEntries([imported])).toBe(1)
+    expect(useAppStore.getState().browserUrlHistory[0]).toMatchObject({
+      partitions: ['P'],
+      hasUnscopedVisits: true
+    })
+    s.clearBrowserHistory(-Infinity, 'P')
+    expect(useAppStore.getState().browserUrlHistory).toMatchObject([{ url: URL }])
+  })
+
   it('clears only history attributed to the selected partition, retaining shared visits and documents', () => {
     const s = useAppStore.getState()
     const visit = (url: string, title: string, partition?: string): void =>

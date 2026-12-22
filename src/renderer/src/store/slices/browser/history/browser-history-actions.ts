@@ -197,7 +197,9 @@ export function createBrowserHistoryActions(
             const nextVisitCount = Math.max(current.visitCount, safeVisitCount)
             const nextTitle = current.title.trim() ? current.title : safeMetadata.title
             const nextFavicon = current.faviconUrl ?? safeMetadata.faviconUrl
+            const addUnscopedVisit = Boolean(current.partitions && !current.hasUnscopedVisits)
             if (
+              addUnscopedVisit ||
               nextLastVisitedAt !== current.lastVisitedAt ||
               nextVisitCount !== current.visitCount ||
               nextTitle !== current.title ||
@@ -205,6 +207,7 @@ export function createBrowserHistoryActions(
             ) {
               byKey.set(normalizedUrl, {
                 ...current,
+                ...(addUnscopedVisit ? partitionAttribution(current, undefined) : {}),
                 title: nextTitle,
                 ...(nextFavicon !== undefined ? { faviconUrl: nextFavicon } : {}),
                 lastVisitedAt: nextLastVisitedAt,
