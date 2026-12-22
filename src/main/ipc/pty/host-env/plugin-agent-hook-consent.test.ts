@@ -1,3 +1,5 @@
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { buildBody, PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
 import type { AgentHookWriteTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { makeRuntimePtySpawnTestDeps } from '../runtime/spawn-preflight-test-deps-fixture'
 import { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
@@ -14,6 +16,8 @@ import { getDefaultPiAgentDir } from '../../../pi/managed-extensions/titlebar-ex
 import { __resetShellStartupEnvCache } from '../../../pty/shell-startup/shell-startup-env'
 import {
   afterAgentHookDecision,
+  applyHookSettings,
+  hookServerSettings,
   agentHookHostSettings,
   agentHookTransportEnabled,
   ptyHookSettings
@@ -134,6 +138,53 @@ describe('local plugin selection', () => {
       }
     )
   }
+
+  it('connects the first shell without preparing agents and admits events only after CLI selection', async () => {
+    const off = { ...getDefaultSettings(tempHome), agentStatusHooksEnabled: false }
+    const waiting: GlobalSettings = {
+      ...off,
+      agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true }
+    }
+    await agentHookServer.start({
+      ...hookServerSettings(waiting, () => null),
+      userDataPath: userData
+    })
+    try {
+      const env = launch(waiting, { agentsOnPath: new Set(['pi', 'omp', 'opencode']) })
+      expect(env.ORCA_AGENT_HOOK_ENDPOINT).toBe(agentHookServer.endpointFilePath)
+      expect(env.ORCA_AGENT_HOOK_TOKEN).toBeTruthy()
+      expect(env.ORCA_CLAUDE_HOOK_PLUGIN_DIR).toBeUndefined()
+      expect(env.ORCA_OPENCODE_CONFIG_DIR).toBeUndefined()
+      expect(env.ORCA_OMP_STATUS_EXTENSION).toBeUndefined()
+      expect([piDir, ompDir].some((dir) => existsSync(dir))).toBe(false)
+      const post = async () => {
+        await fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}/hook/claude`, {
+          method: 'POST',
+          headers: {
+            'X-Orca-Agent-Hook-Token': env.ORCA_AGENT_HOOK_TOKEN,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(
+            buildBody({ hook_event_name: 'SessionStart', session_id: 'first', source: 'startup' })
+          )
+        })
+        return agentHookServer.getStatusSnapshotForPane(PANE)
+      }
+      expect(await post()).toEqual([])
+      applyHookSettings(agentHookServer, {
+        ...off,
+        agentHookAdmission: { version: 3, phase: 'settled', autoOff: true }
+      })
+      expect(await post()).toEqual([])
+      applyHookSettings(agentHookServer, selected('claude'))
+      expect(await post()).toHaveLength(1)
+      const saved = launch(off, {}, { ...env })
+      expect(saved.ORCA_AGENT_HOOK_ENDPOINT).toBeUndefined()
+      expect(saved.ORCA_AGENT_HOOK_TOKEN).toBeUndefined()
+    } finally {
+      agentHookServer.stop()
+    }
+  })
 
   it('keeps bare WSL OMP status separate from a deselected host home', () => {
     const settings = selected('pi')

@@ -65,6 +65,7 @@ export function localAgentHookFilter(
 }
 
 export type PtyHookSelection = {
+  awaitingHookDecision?: boolean
   allowLocalHook?: (agent: TuiAgent) => boolean
   wslClaudePreparation?: Pick<GlobalSettings, 'disabledTuiAgents'>
 }
@@ -87,6 +88,8 @@ export function ptyHookSettings(
       const current = controlled ? (getSettings?.() ?? initial) : initial
       const allow = localAgentHookFilter(current)
       return {
+        awaitingHookDecision:
+          !isWsl && (held || (controlled && readAgentHookAdmissionPhase(initial) === 'waiting')),
         agentStatusHooksEnabled:
           enabled &&
           (!controlled || isAgentStatusHooksEnabled(agentHookHostSettings(current, isWsl))),

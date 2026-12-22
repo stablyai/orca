@@ -123,9 +123,10 @@ export function buildPtyHostEnv(
     opts.isWsl && opts.agentStatusHooksEnabled
       ? (opts.wslHookRelay ?? getLoadedWslHookRelayManager())
       : null
-  if (opts.agentStatusHooksEnabled) {
-    Object.assign(baseEnv, agentHookServer.buildPtyEnv())
-    if (claudeAllowed) {
+  // A shell opened during onboarding can outlive the decision and the app process.
+  if (opts.agentStatusHooksEnabled || opts.awaitingHookDecision) {
+    Object.assign(baseEnv, agentHookServer.buildPtyEnv(opts.awaitingHookDecision))
+    if (opts.agentStatusHooksEnabled && claudeAllowed) {
       claude.applyClaudeHookPluginEnv(baseEnv, opts)
     }
     if (wslHookRelay) {
