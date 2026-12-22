@@ -94,6 +94,8 @@ async function start(shell: string, command: string, shellReadyTimeoutMs = 15_00
 
 const lines = (path: string): string[] =>
   existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n') : []
+// fish 3 draws a prompt without the A marker, but sets the window title first.
+const promptCount = (): number => output.split(/\]133;A|\]0;/).length
 const eventually = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 15_000 })
 /** Asks for one key like Oh My Zsh's update question, gives up after a second, and records what it got. */
 const oneKeyQuestion = (shell: string, answer: string): string =>
@@ -125,9 +127,9 @@ describe.skipIf(process.platform === 'win32')(
         expect(readFileSync(inherited, 'utf8')).not.toContain('launched')
         expect(stripVTControlCharacters(output).replace(/\s/g, '')).toContain('sleep30')
 
-        const prompts = output.split(']133;A').length
+        const prompts = promptCount()
         host.write('pane', '\x03')
-        await eventually(() => expect(output.split(']133;A').length).toBeGreaterThan(prompts))
+        await eventually(() => expect(promptCount()).toBeGreaterThan(prompts))
         host.write('pane', `history > ${scratch}/history.txt; echo typed >> ${ran}\r`)
         await eventually(() => expect(lines(ran)).toEqual(['launched', 'typed']))
         // fish 3 has no way to add to its history.
