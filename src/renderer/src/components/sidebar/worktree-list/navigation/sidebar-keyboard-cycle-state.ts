@@ -45,7 +45,12 @@ export function selectSidebarProjectsShown(
 ): boolean {
   if (!isSecondaryAppWindow() && state.sidebarBody !== 'agents') {
     const { projects, bots } = sidebarSectionVisibility(state.settings, selectBotsEnabled(state))
-    return projects && (!bots || !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY))
+    return (
+      projects &&
+      (!bots ||
+        state.settings?.sidebarSectionLayout === 'tabs' ||
+        !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY))
+    )
   }
   return (
     !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY) ||

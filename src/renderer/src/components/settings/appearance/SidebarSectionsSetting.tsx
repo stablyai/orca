@@ -6,6 +6,7 @@ import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormCon
 import { getSidebarSectionsEntry } from './appearance-sidebar-search'
 import { SIDEBAR_SECTIONS_ID } from '../../sidebar/sidebar-section-visibility'
 import { useSidebarSectionControls } from '../../sidebar/sidebar-section-controls'
+import { SidebarLayoutSetting } from './SidebarLayoutSetting'
 
 export function SidebarSectionsSetting({
   settings,
@@ -26,6 +27,10 @@ export function SidebarSectionsSetting({
         control={null}
       />
       <SettingsGroupNestedRows>
+        <SidebarLayoutSetting
+          value={settings.sidebarSectionLayout}
+          onChange={(sidebarSectionLayout) => updateSettings({ sidebarSectionLayout })}
+        />
         {Object.entries(controls).map(([id, { icon: Icon, label, badge, ...control }]) => (
           <SettingsSwitchRow
             key={id}

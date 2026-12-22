@@ -3492,6 +3492,11 @@
     "openIn": {
       "labelRequired": "Enter a menu label to save this app.",
       "commandRequired": "Enter a terminal command to save this app."
+    },
+    "sidebarLayout": {
+      "label": "Sidebar layout",
+      "stacked": "Stacked",
+      "tabs": "Tabs"
     }
   },
   "menu": {
