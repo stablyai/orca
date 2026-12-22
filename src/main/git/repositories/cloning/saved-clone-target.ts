@@ -1,5 +1,5 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { normalizeGitRemoteUrl } from '../../../../shared/git/remotes/git-remote-identity'
+import { normalizeGitRemoteCloneUrl } from '../../../../shared/git/remotes/git-remote-identity'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -98,8 +98,8 @@ async function isFinishedCloneOf(
     if (!originUrl || originUrl.includes('\n')) {
       return false
     }
-    const requestedKey = normalizeGitRemoteUrl(url)
-    return requestedKey ? normalizeGitRemoteUrl(originUrl) === requestedKey : originUrl === url
+    const requestedKey = normalizeGitRemoteCloneUrl(url)
+    return requestedKey ? normalizeGitRemoteCloneUrl(originUrl) === requestedKey : originUrl === url
   } catch {
     return false
   }
@@ -125,12 +125,16 @@ export async function reuseSavedCloneTarget(
     // Recheck identity after Git I/O; clone itself refuses any remaining nonempty folder.
     return current?.id === saved.id ? current : null
   }
-  const requestedKey = normalizeGitRemoteUrl(url)
+  const requestedKey = normalizeGitRemoteCloneUrl(url)
   // Only origin names this project's own repo; upstream metadata and avatars may identify its source fork.
   const storedOrigin =
     saved.gitRemoteIdentity?.remoteName === 'origin' ? saved.gitRemoteIdentity : null
   // Keep settings when the same repository needs its missing folder recreated.
-  if (requestedKey && storedOrigin?.canonicalKey === requestedKey) {
+  if (
+    requestedKey &&
+    storedOrigin &&
+    normalizeGitRemoteCloneUrl(storedOrigin.remoteUrl) === requestedKey
+  ) {
     return null
   }
   throw new Error(

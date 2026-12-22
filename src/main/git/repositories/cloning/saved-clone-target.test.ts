@@ -111,6 +111,27 @@ describe('reuseSavedCloneTarget', () => {
     await expect(decide(saved(nested))).rejects.toThrow('already an Orca project')
   })
 
+  it('does not reuse a finished HTTPS clone served on a different port', async () => {
+    const project = saved(checkout('https://git.example.com:8443/acme/orca.git'))
+    await expect(decide(project, 'https://git.example.com:8443/acme/orca')).resolves.toBe(project)
+    await expect(decide(project, 'https://git.example.com:9443/acme/orca.git')).rejects.toThrow(
+      'already an Orca project'
+    )
+  })
+
+  it('refuses a missing saved project whose recorded HTTPS origin uses another port', async () => {
+    const project = saved(join(tmpdir(), 'orca-saved-clone-target-different-port'), {
+      gitRemoteIdentity: {
+        canonicalKey: 'git.example.com/acme/orca',
+        remoteName: 'origin',
+        remoteUrl: 'https://git.example.com:8443/acme/orca.git'
+      }
+    })
+    await expect(decide(project, 'https://git.example.com:9443/acme/orca.git')).rejects.toThrow(
+      'recorded as a different repository'
+    )
+  })
+
   it('refuses a finished clone of a different URL with the same folder name', async () => {
     const project = saved(checkout('https://github.com/me/orca.git'))
     await expect(decide(project)).rejects.toThrow('"orca" is already an Orca project')

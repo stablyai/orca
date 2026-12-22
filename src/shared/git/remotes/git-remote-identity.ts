@@ -59,6 +59,27 @@ function normalizeRemoteHost(host: string): string {
   return normalizeBitbucketRemoteHost(host)
 }
 
+/** Clone comparisons keep a non-default HTTP(S) port, which `normalizeGitRemoteUrl` leaves out for project keys. */
+export function normalizeGitRemoteCloneUrl(remoteUrl: string): string | null {
+  const normalized = normalizeGitRemoteUrl(remoteUrl)
+  if (!normalized) {
+    return null
+  }
+  const trimmed = remoteUrl.trim()
+  if (!trimmed.includes('://')) {
+    return normalized
+  }
+  try {
+    const parsed = new URL(trimmed)
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.port) {
+      return `${normalized}|${parsed.protocol}//${parsed.port}`
+    }
+  } catch {
+    return normalized
+  }
+  return normalized
+}
+
 export function isLocalFilesystemRemote(remoteUrl: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(remoteUrl)
 }
