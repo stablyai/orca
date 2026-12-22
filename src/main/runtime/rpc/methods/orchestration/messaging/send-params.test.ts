@@ -43,10 +43,12 @@ describe('SendParams on compatibility', () => {
       to: 'dispatch:ctx_1',
       subject: 'Follow up',
       forQuestion: 'msg_1',
-      on: ''
+      on: '',
+      senderPaneKey: ''
     })
     expect(parsed.success).toBe(true)
     expect(parsed.data?.on).toBeUndefined()
+    expect(parsed.data?.senderPaneKey).toBeUndefined()
   })
 
   it('keeps empty on absent for a non-automation interrupt', () => {

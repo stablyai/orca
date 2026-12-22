@@ -90,6 +90,7 @@ describe('a terminal-less automation sender', () => {
     ['a paired computer', { onClient: 'laptop' }],
     ['an empty --on-client', { onClient: '' }],
     ['a sender pane key', { senderPaneKey: 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }],
+    ['an empty sender pane key', { senderPaneKey: '' }],
     ['an empty name', { from: 'automation:' }],
     ['a name with a space', { from: 'automation:a b' }],
     ['a name by another case', { from: 'Automation:x' }],

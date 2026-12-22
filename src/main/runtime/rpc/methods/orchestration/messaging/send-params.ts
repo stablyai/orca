@@ -43,7 +43,7 @@ export const SendParams = lazyZodSchema(() =>
       threadId: OptionalString,
       payload: OptionalString,
       // Use remint-stable pane keys to attest worker_done/heartbeat; from handles only route.
-      senderPaneKey: OptionalString,
+      senderPaneKey: OptionalPlainString,
       run: OptionalString,
       /** With `to: bot:<name>`, the one of that bot's chats the mail lands in instead of its Home Chat;
        *  `new` starts a new chat for it. */
@@ -144,6 +144,7 @@ export const SendParams = lazyZodSchema(() =>
       ...params,
       ...(params.from === undefined ? {} : { from: storedSenderName(params.from) }),
       ...(params.on === '' ? { on: undefined } : {}),
+      ...(params.senderPaneKey === '' ? { senderPaneKey: undefined } : {}),
       // The bot path needs a type; an automation sender's only one is a status, so omitting it means that.
       ...(isAutomationSender(params.from) && params.type === undefined
         ? { type: 'status' as const }
