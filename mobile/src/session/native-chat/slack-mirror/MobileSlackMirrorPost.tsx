@@ -50,6 +50,15 @@ function useMobileSlackMirrorPostView(messageId: string) {
   return { mirror, line, reason, quiet: line.copy.key === FAILED_EMPTY_KEY }
 }
 
+/** The failure sheet's open state, closed once the failure goes, so a later one doesn't open by itself. */
+function useOpenWhile(applies: boolean): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(false)
+  if (open && !applies) {
+    setOpen(false)
+  }
+  return [open && applies, setOpen]
+}
+
 /** Not posted to Slack: the reason, then Try again (where offered), Copy text and Dismiss. */
 function MobileSlackMirrorFailedSheet({
   message,
@@ -131,8 +140,9 @@ export function MobileSlackMirrorPostMark({
   const styles = useThemedStyles(stylesSheet)
   const say = useMobileSlackMirrorCopy()
   const view = useMobileSlackMirrorPostView(message.id)
-  const [open, setOpen] = useState(false)
-  if (!view || view.line.kind !== 'failed' || view.quiet) {
+  const failed = view?.line.kind === 'failed' && !view.quiet
+  const [open, setOpen] = useOpenWhile(failed)
+  if (!view || !failed) {
     return <>{children}</>
   }
   return (
@@ -172,7 +182,7 @@ export function MobileSlackMirrorPostLine({
   const styles = useThemedStyles(stylesSheet)
   const say = useMobileSlackMirrorCopy()
   const view = useMobileSlackMirrorPostView(message.id)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useOpenWhile(view?.line.kind === 'failed' && view.quiet)
   if (!view) {
     return null
   }
