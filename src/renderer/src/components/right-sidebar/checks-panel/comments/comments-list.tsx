@@ -22,7 +22,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { ResolvedCommentGroupsSection } from './comment-group'
 import { CommentsAudienceLoading, CommentsListLoading } from './comments-list-loading'
-import { buildCopyAllCommentsText, CopyAllButton } from './comment-controls'
+import { buildCopyAllCommentsText, CopyAllButton } from './copy-all-comments'
 import {
   getPRCommentsListDisplayModeLabel,
   PR_COMMENT_LIST_DISPLAY_MODES,

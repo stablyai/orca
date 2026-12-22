@@ -47,7 +47,9 @@ export function CopyButton({
   const title =
     titleOverride ??
     t('auto.components.right.sidebar.checks.panel.content.copyComment', 'Copy comment')
-  const [copied, setCopied] = useState(false)
+  // Track what was copied, so new text (e.g. another filter) never reads as already copied.
+  const [copiedText, setCopiedText] = useState<string | null>(null)
+  const copied = copiedText === text
   const copiedResetTimerRef = useRef<number | null>(null)
   // Clipboard IPC may settle after unmount; do not start a reset timer then.
   const isMountedRef = useRef(false)
@@ -77,10 +79,10 @@ export function CopyButton({
           return
         }
         clearCopiedResetTimer()
-        setCopied(true)
+        setCopiedText(text)
         copiedResetTimerRef.current = window.setTimeout(() => {
           copiedResetTimerRef.current = null
-          setCopied(false)
+          setCopiedText(null)
         }, 1500)
       })
     },
@@ -102,33 +104,6 @@ export function CopyButton({
     >
       {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
     </button>
-  )
-}
-
-export function CopyAllButton({
-  text,
-  disabled
-}: {
-  text: string
-  disabled: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const copyAllLabel = t(
-    'auto.components.right.sidebar.checks.panel.content.097012c048',
-    'Copy all'
-  )
-  const copiedLabel = t(
-    'auto.components.right.sidebar.checks.panel.content.1e53e45072',
-    'Copied'
-  )
-  return (
-    <CopyButton
-      text={text}
-      title={copyAllLabel}
-      ariaLabel={copyAllLabel}
-      copiedLabel={copiedLabel}
-      disabled={disabled}
-    />
   )
 }
 
@@ -346,24 +321,6 @@ export function buildCopyText(comment: PRComment): string {
   const lineRange = formatLineRange(comment)
   const location = lineRange ? `${comment.path}:${lineRange}` : comment.path
   return `File: ${location}\n\n${comment.body}`
-}
-
-/** Build paste-ready context while preserving the current comment filter. */
-export function buildCopyAllCommentsText(comments: PRComment[]): string {
-  return comments
-    .map((comment) => {
-      const lineRange = formatLineRange(comment)
-      const location = comment.path
-        ? lineRange
-          ? `${comment.path}:${lineRange}`
-          : comment.path
-        : 'PR conversation'
-      const source = comment.url ? `Source: ${comment.url}` : null
-      return [`Author: ${comment.author}`, `Context: ${location}`, source, '', comment.body]
-        .filter((line): line is string => line !== null)
-        .join('\n')
-    })
-    .join('\n\n---\n\n')
 }
 
 export function QueueForAgentButton({
