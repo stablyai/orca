@@ -23492,6 +23492,7 @@
         "forkedFrom": "Forked from",
         "forkedFromUnknown": "Forked from another chat",
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
+        "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.",
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
         "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
         "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
