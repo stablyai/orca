@@ -307,13 +307,13 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
   }
 
   protected async processQueue(sessionName: string): Promise<void> {
-    if (this.processingQueues.has(sessionName)) {
+    const queue = this.commandQueues.get(sessionName)
+    if (!queue || this.processingQueues.has(sessionName)) {
       return
     }
     this.processingQueues.add(sessionName)
 
-    const queue = this.commandQueues.get(sessionName)
-    while (queue && queue.length > 0) {
+    while (queue.length > 0) {
       const cmd = queue.shift()!
       try {
         const result = await cmd.execute()
@@ -323,9 +323,9 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
       }
     }
 
-    if (queue && queue.length === 0 && this.commandQueues.get(sessionName) === queue) {
+    if (this.commandQueues.get(sessionName) === queue) {
       this.commandQueues.delete(sessionName)
+      this.processingQueues.delete(sessionName)
     }
-    this.processingQueues.delete(sessionName)
   }
 }

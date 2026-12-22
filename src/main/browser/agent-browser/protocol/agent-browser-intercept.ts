@@ -68,7 +68,9 @@ export async function routeInterceptPatterns(
 // Inspection and cleanup must still work if a saved route can no longer be installed.
 export async function isInterceptRecovery(args: readonly string[]): Promise<boolean> {
   const isRecoveryStep = (tokens: readonly string[]) =>
-    tokens[0] === 'network' && (tokens[1] === 'requests' || tokens[1] === 'unroute')
+    tokens[0] === 'console' ||
+    tokens[0] === 'errors' ||
+    (tokens[0] === 'network' && (tokens[1] === 'requests' || tokens[1] === 'unroute'))
   if (args[0] !== 'batch') {
     return isRecoveryStep(args)
   }
