@@ -116,6 +116,10 @@
   !endif
 !macroend
 
+!ifndef BUILD_UNINSTALLER
+  !include "${__FILEDIR__}\orca-install-space.nsh"
+!endif
+
 !macro customCheckAppRunning
   Push $0
   Push $1
@@ -134,6 +138,10 @@
   Push $R7
   Push $R8
   Push $R9
+  !ifndef BUILD_UNINSTALLER
+    ; Standalone setup can still leave a running Orca alone.
+    !insertmacro ORCA_CHECK_INSTALL_SPACE
+  !endif
   ; Keep our PID in $6, not $R9: ${isUpdated} overwrites $R9 with "true"/"false".
   System::Call "kernel32::GetCurrentProcessId() i .r6"
   !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
@@ -267,6 +275,15 @@
 
     Sleep 100
   ${Loop}
+  !ifndef BUILD_UNINSTALLER
+    ; The outgoing app has released its single-instance lock. Nothing has been uninstalled yet.
+    ${If} $orcaRelaunchOnFull != ""
+      !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
+      ${StdUtils.ExecShellAsUser} $0 "$orcaRelaunchOnFull" "open" ""
+      SetErrorLevel 112 ; ERROR_DISK_FULL
+      Quit
+    ${EndIf}
+  !endif
   Pop $R9
   Pop $R8
   Pop $R7

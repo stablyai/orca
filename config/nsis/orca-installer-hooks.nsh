@@ -5,14 +5,11 @@
 !include "${__FILEDIR__}\orca-other-install-check.nsh"
 
 !ifndef BUILD_UNINSTALLER
-  !include "${__FILEDIR__}\orca-install-space.nsh"
   Var /GLOBAL orcaPreviousDisplayVersion
 
   ; Capture the installed DisplayVersion before uninstallOldVersion removes the key so a bridge
   ; build can detect first launch right after updating from a pre-bridge release (< 1.4.307).
   !macro customInit
-    ; One-click setup has resolved $INSTDIR (including /D) but hasn't stopped Orca or run uninstallOldVersion.
-    !insertmacro ORCA_CHECK_INSTALL_SPACE
     StrCpy $orcaPreviousDisplayVersion ""
     ReadRegStr $orcaPreviousDisplayVersion SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
     !ifdef UNINSTALL_REGISTRY_KEY_2
