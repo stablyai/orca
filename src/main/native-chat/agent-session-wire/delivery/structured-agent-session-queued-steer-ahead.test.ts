@@ -69,7 +69,7 @@ function makeRig(rows: QueuedMessageRow[]) {
     },
     // As the journal does: the owed check is asked at the write, and a refusal writes nothing.
     appendSubmission: async (
-      input: { clientMessageId: string },
+      _input: { clientMessageId: string },
       consume: { messageId: string; owed?: () => QueuedMessageOwed }
     ) => {
       const answer = consume.owed?.()
