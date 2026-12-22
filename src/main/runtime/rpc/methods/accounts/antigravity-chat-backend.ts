@@ -67,7 +67,7 @@ async function hostChatRoute(
   const isCurrent = () =>
     Boolean(
       agy &&
-      (revision === null || revision === AGY_HOST_SELECTION.selectionRevision()) &&
+      (revision === null || revision === loginRevision()) &&
       antigravityLaunchSettingsSignature(runtime.requireStore().getSettings()) ===
         antigravityLaunchSettingsSignature(agy.settings)
     )
