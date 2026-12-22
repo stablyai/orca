@@ -19,9 +19,6 @@ import type { StructuredAgentAccountHomeRequest } from '../../agent-session/inst
 
 type AgentSessionAccountHome = accountHome.AgentSessionAccountHome
 
-// Widens the resolver's optional sessionId (a catalog read has none) without a type assertion.
-const NO_SESSION: string | null = null
-
 export type StructuredAgentAccountHomesHost = {
   getAccounts(): Pick<
     RuntimeAccountController,
