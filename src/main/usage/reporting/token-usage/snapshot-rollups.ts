@@ -6,7 +6,6 @@ import type {
   TokenUsageDailyPoint,
   TokenUsageRange,
   TokenUsageScope,
-  TokenUsageSessionRow,
   TokenUsageSummary,
   TokenUsageTotals
 } from '../../../../shared/agent-usage/analytics/token-usage-types'
@@ -92,29 +91,4 @@ export function buildTokenUsageBreakdownRows(
   countScopedBreakdownSessions(rows, kind, scope, filteredSessions)
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)
-}
-
-export function buildTokenUsageRecentSessions(
-  filteredSessions: Session[],
-  limit = 10
-): TokenUsageSessionRow[] {
-  return filteredSessions.slice(0, limit).map((session) => ({
-    sessionId: session.sessionId,
-    lastActiveAt: session.lastTimestamp,
-    durationMinutes: Math.max(
-      0,
-      Math.round(
-        (new Date(session.lastTimestamp).getTime() - new Date(session.firstTimestamp).getTime()) /
-          60_000
-      )
-    ),
-    projectLabel: session.primaryProjectLabel,
-    model: session.primaryModel,
-    events: session.eventCount,
-    inputTokens: session.totalInputTokens,
-    cachedInputTokens: session.totalCachedInputTokens,
-    outputTokens: session.totalOutputTokens,
-    reasoningOutputTokens: session.totalReasoningOutputTokens,
-    totalTokens: session.totalTokens
-  }))
 }

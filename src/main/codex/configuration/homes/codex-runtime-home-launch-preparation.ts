@@ -62,10 +62,18 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       // Propagate home failures: null selects the system account, which could launch the wrong identity (STA-4422).
       const runtimeHomePath = await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, {
         unavailableManagedHomePath: launchContext?.unavailableManagedHomePath,
-        deferConfigSync: (homes) => {
-          mirrorHomes = homes
-        }
+        assertHome: launchContext?.assertHome,
+        reusePreparedLaunch: launchContext?.reusePreparedLaunch,
+        deferConfigSync: launchContext?.reusePreparedLaunch
+          ? undefined
+          : (homes) => {
+              mirrorHomes = homes
+            }
       })
+      if (launchContext?.reusePreparedLaunch) {
+        configComplete = true
+        return runtimeHomePath
+      }
       const launchesCodex = launchContext?.launchesCodex === true
       const birthProof = target?.runtime !== 'wsl' && pendingAgentHookBirthProof()
       if (birthProof) {

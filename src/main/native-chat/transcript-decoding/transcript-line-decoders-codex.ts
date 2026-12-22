@@ -8,7 +8,7 @@ import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
-import { claudeContentBlocks, toolResultOutput } from './transcript-record-blocks'
+import { blockText, claudeContentBlocks, toolResultOutput } from './transcript-record-blocks'
 import { CODEX_EVENT_TURN_ABORTED } from './transcript-turn-markers'
 import { codexRolloutItem } from '../../codex/history/rollouts/codex-rollout-item-projection'
 import { codexImageItemBody } from '../../codex/structured/items/codex-image-item-translation'
@@ -94,7 +94,7 @@ function codexResponseItem(
     return { id, role, blocks, timestamp, source: 'transcript' }
   }
   if (payload.type === 'reasoning') {
-    const text = extractString(payload.text) ?? codexSummaryText(payload.summary)
+    const text = blockText(payload.text) ?? codexSummaryText(payload.summary)
     if (!text) {
       return null
     }
@@ -166,13 +166,13 @@ function codexEventMessage(
     return codexCompletedTurnItem(payload, id, timestamp, historyImport)
   }
   if (payload.type === 'user_message') {
-    const text = extractString(payload.message)
+    const text = blockText(payload.message)
     return text
       ? { id, role: 'user', blocks: [{ type: 'text', text }], timestamp, source: 'transcript' }
       : null
   }
   if (payload.type === 'agent_message') {
-    const text = extractString(payload.message)
+    const text = blockText(payload.message)
     return text
       ? { id, role: 'assistant', blocks: [{ type: 'text', text }], timestamp, source: 'transcript' }
       : null
@@ -256,7 +256,7 @@ function codexTurnItemBlocks(content: unknown): NativeChatBlock[] {
       item.type === 'input_text' ||
       item.type === 'output_text'
     ) {
-      const text = extractString(item.text)
+      const text = blockText(item.text)
       if (text) {
         blocks.push({ type: 'text', text })
       }
@@ -304,7 +304,7 @@ function codexSummaryText(summary: unknown): string | null {
   }
   const parts: string[] = []
   for (const item of summary) {
-    const text = extractString(asRecord(item)?.text) ?? extractString(item)
+    const text = blockText(asRecord(item)?.text) ?? blockText(item)
     if (text) {
       parts.push(text)
     }

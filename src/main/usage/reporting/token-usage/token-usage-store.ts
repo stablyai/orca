@@ -7,11 +7,11 @@ import type {
 import type { UsageProviderStoreState } from '../../provider-lifecycle/usage-provider-store-contract'
 import { UsageProviderStoreLifecycle } from '../../provider-lifecycle/usage-provider-store-lifecycle'
 import type { UsageEventAggregationResult } from '../../rollups/usage-event-aggregation'
+import { buildScopedUsageRecentSessions } from '../../rollups/scoped-recent-session-rows'
 import { filterUsageDaily, filterUsageSessions } from '../range-query/usage-scope-filters'
 import {
   buildTokenUsageBreakdownRows,
   buildTokenUsageDailyPoints,
-  buildTokenUsageRecentSessions,
   buildTokenUsageSummary
 } from './snapshot-rollups'
 
@@ -35,7 +35,7 @@ export abstract class TokenUsageStore<
       daily: buildTokenUsageDailyPoints(dailyAggregates),
       modelBreakdown: buildTokenUsageBreakdownRows('model', scope, dailyAggregates, sessions),
       projectBreakdown: buildTokenUsageBreakdownRows('project', scope, dailyAggregates, sessions),
-      recentSessions: buildTokenUsageRecentSessions(sessions, recentSessionLimit)
+      recentSessions: buildScopedUsageRecentSessions(scope, sessions, recentSessionLimit)
     }
   }
 
@@ -61,7 +61,8 @@ export abstract class TokenUsageStore<
 
   async getRecentSessions(scope: TokenUsageScope, range: TokenUsageRange, limit = 10) {
     await this.refresh(false)
-    return buildTokenUsageRecentSessions(
+    return buildScopedUsageRecentSessions(
+      scope,
       filterUsageSessions(this.state.sessions, scope, range),
       limit
     )

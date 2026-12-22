@@ -311,7 +311,7 @@
 3 src/main/codex/structured/session-lifecycle/codex-provider-session-rename.ts
 1 src/main/codex/structured/session-lifecycle/codex-session-account-usage.ts
 1 src/main/codex/structured/session-lifecycle/codex-session-mcp.ts
-1 src/main/codex/structured/session-lifecycle/codex-structured-session-adapter.ts
+2 src/main/codex/structured/session-lifecycle/codex-structured-session-adapter.ts # acquisition captures original auth/config/hooks evidence before opening Codex; same reviewed descriptor sequence, no additional IO
 4 src/main/codex/trust/grants/codex-hook-trust-grant.ts
 4 src/main/codex/trust/grants/codex-managed-trust-grant-plan.ts
 11 src/main/codex/trust/grants/codex-managed-trust-reconciliation.ts
@@ -1460,3 +1460,5 @@
 10 src/shared/shell/command-resolution/node-cli-command-resolution.ts
 1 src/shared/shell/command-resolution/nvm-version-directories.ts
 1 src/shared/shell/launch/startup-command-staging.ts
+2 src/main/codex/structured/launch/codex-structured-launch-account.ts # exact auth/config/hooks metadata capture/check helper references at capture and guarded replay boundaries; detects cross-process replacement without reading credentials; no idle work
+1 src/main/codex/structured/acquisition/codex-structured-session-acquire.ts # original auth/config/hooks metadata capture before opening Codex; required to retain original permission across a no-spawn failure; no idle work
