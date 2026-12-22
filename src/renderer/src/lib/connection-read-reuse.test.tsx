@@ -251,6 +251,17 @@ describe('connector reads', () => {
     expect(asked('bots.github.state')).toBe(4)
   })
 
+  it('do not join a read still out from before a setup opened', async () => {
+    host.answer = () => new Promise(() => {})
+    void refreshBotGitHub(LOCAL)
+    void refreshBotSlack(BOT)
+    const setup = renderHook(() => useConnectorSetupOpen(true))
+    await visitGitHub()
+    await visitSlack()
+    expect([asked('bots.github.state'), asked('bots.slack.state')]).toEqual([2, 2])
+    setup.unmount()
+  })
+
   it('stay live while a change at the provider is waited for', async () => {
     await visitGitHub()
     const waiting = awaitGitHubChange(LOCAL)

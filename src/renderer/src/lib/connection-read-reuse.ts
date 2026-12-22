@@ -59,12 +59,14 @@ export function createConnectionReadReuse(
   }
 
   /** Whether a read still out will answer as of now. */
-  const isCurrent = ({ hostId, account, changes }: ConnectionReadStamp): boolean =>
-    account === hostConnectorAccount(hostId) && changes === (changesByHost.get(hostId) ?? 0)
+  const isCurrent = ({ hostId, account, changes, setups }: ConnectionReadStamp): boolean =>
+    account === hostConnectorAccount(hostId) &&
+    changes === (changesByHost.get(hostId) ?? 0) &&
+    setups === connectorSetupsSettled()
 
   /** How much longer a good answer is shown without asking; 0 once it must be asked again. */
   const reusableFor = (read: ConnectionReadStamp | null | undefined): number => {
-    if (!read || read.setups === null || read.setups !== connectorSetupsSettled()) {
+    if (!read || read.setups === null) {
       return 0
     }
     // A clock set back must not stretch it.
