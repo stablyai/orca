@@ -101,13 +101,13 @@ describe('what the model may send', () => {
     ['a subject of two lines', { subject: 'a\nb' }],
     ['a NUL in the body', { body: 'a\u0000b' }],
     ['text that reorders the dialog', { body: 'a\u202eb' }],
-    ['a body longer than the dialog shows', { body: 'a'.repeat(1_201) }],
-    ['a body of more lines than the dialog shows', { body: 'a\n'.repeat(41) }],
-    ['a wide body that wraps past the dialog', { body: '漢'.repeat(801) }],
+    ['a body longer than the dialog shows', { body: 'a'.repeat(801) }],
+    ['a body of more lines than the dialog shows', { body: 'a\n'.repeat(20) }],
+    ['a wide body that wraps past the dialog', { body: '漢'.repeat(401) }],
     ['instructions in invisible tags', { body: 'Hi\u{E0049}\u{E0067}' }],
     ['zero-width characters in the subject', { subject: 'Sp\u200bawn' }],
     ['a right-to-left mark', { body: 'שלום\u200f' }],
-    ['words that wrap past the dialog', { body: `${'a'.repeat(21)} `.repeat(50) }],
+    ['words that wrap past the dialog', { body: `${'a'.repeat(21)} `.repeat(21) }],
     ['selectors riding on Chinese text', { body: '你\u{E0121}好\u{E0122}' }],
     ['a selector on an ideograph', { body: '你\uFE00' }],
     ['object replacements in the body', { body: 'Build is green.\ufffc' }],
@@ -127,9 +127,11 @@ describe('what the model may send', () => {
   })
 })
 
-it('shows the person every character of the longest body it accepts', async () => {
+it.each([
+  ['longest', `${'a'.repeat(390)}👩‍💻${'b'.repeat(398)}END`],
+  ['tallest', `${'a\n'.repeat(19)}END`]
+])('shows the person every character of the %s body it accepts', async (_what, body) => {
   const { call } = await open()
-  const body = `${'a'.repeat(598)}👩‍💻${'b'.repeat(590)}END`
   const sending = call('orca_send_message', message({ body }))
   const { question, answer } = await nextQuestion()
   expect(question.detail.endsWith(`\n\n${body}`)).toBe(true)
@@ -139,7 +141,7 @@ it('shows the person every character of the longest body it accepts', async () =
 
 it('refuses a message whose subject and body together outgrow the dialog', async () => {
   const { call } = await open()
-  const long = message({ subject: 'W'.repeat(200), body: 'a\n'.repeat(39) })
+  const long = message({ subject: 'W'.repeat(200), body: 'a\n'.repeat(19) })
   expect((await call('orca_send_message', long)).text).toMatch(/^invalid_argument: body: too long/)
   expect(f.asked).toHaveLength(0)
 })

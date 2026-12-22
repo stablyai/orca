@@ -6,7 +6,8 @@ import { BridgeRefusal, dialogRowsOf } from './orchestration-bridge-schemas'
 import type { BridgeTarget } from './orchestration-bridge-targets'
 
 const MAX_LINE = 200
-const MAX_DIALOG_ROWS = 50
+// The dialog never scrolls, so past this its buttons could fall off a laptop screen.
+const MAX_DIALOG_ROWS = 30
 
 /** A reply's subject is another agent's text and a path is the disk's, so neither may add a line. */
 function displayLine(value: string): string {

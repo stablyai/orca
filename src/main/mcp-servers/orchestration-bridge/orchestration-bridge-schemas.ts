@@ -6,8 +6,8 @@ import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 import { stripHiddenPromptCharacters } from '../../../shared/text/prompt-hidden-characters'
 
 // What the approval dialog shows in full; a longer message is refused, never shown in part.
-const MAX_BODY_CHARACTERS = 1_200
-const MAX_BODY_ROWS = 40
+const MAX_BODY_CHARACTERS = 800
+const MAX_BODY_ROWS = 20
 const COLUMNS_PER_ROW = 40
 
 export type BridgeErrorCode =
