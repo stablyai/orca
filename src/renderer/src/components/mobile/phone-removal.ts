@@ -19,21 +19,19 @@ export function useConfirmPhoneRemoval(): (deviceId: string) => Promise<boolean>
         return !phone
       }
       asking.current = true
-      try {
-        return await confirm({
-          title: translate('auto.components.mobile.phoneRemoval.title', 'Remove {{deviceName}}?', {
-            deviceName: phone.name
-          }),
-          description: translate(
-            'auto.components.mobile.phoneRemoval.description',
-            'It will be signed out of Orca and can’t open your computers anymore.'
-          ),
-          confirmLabel: translate('auto.components.mobile.phoneRemoval.remove', 'Remove'),
-          confirmVariant: 'destructive'
-        })
-      } finally {
+      return await confirm({
+        title: translate('auto.components.mobile.phoneRemoval.title', 'Remove {{deviceName}}?', {
+          deviceName: phone.name
+        }),
+        description: translate(
+          'auto.components.mobile.phoneRemoval.description',
+          'It will be signed out of Orca and can’t open your computers anymore.'
+        ),
+        confirmLabel: translate('auto.components.mobile.phoneRemoval.remove', 'Remove'),
+        confirmVariant: 'destructive'
+      }).finally(() => {
         asking.current = false
-      }
+      })
     },
     [confirm]
   )
