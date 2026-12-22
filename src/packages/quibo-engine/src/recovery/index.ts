@@ -9,6 +9,7 @@ import {
   type Ticket
 } from '../contracts'
 import { requireWrite } from '../tickets/access'
+import { recordLeftUsage } from './left-usage'
 
 const optionsSchema = z.strictObject({
   intervalMs: z.number().int().positive().default(2000)
@@ -121,6 +122,8 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
         ticket.workflowName
       )
     } else {
+      const dead = sessions.map(({ session }) => session)
+      await recordLeftUsage(context, engineActor(), ticket, dead)
       await moveExpired(ticket, 'open', 'Queued again after its lease expired', true)
     }
   }
@@ -142,13 +145,16 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
         await stopAgent(ticket, session)
       }
     }
-    if (claim || (await sessionsOf(ticket.id)).some(({ state }) => state !== 'dead')) {
+    const sessions = await sessionsOf(ticket.id)
+    if (claim || sessions.some(({ state }) => state !== 'dead')) {
       return
     }
     const current = await stillIn(ticket)
     if (!current) {
       return
     }
+    const dead = sessions.map(({ session }) => session)
+    await recordLeftUsage(context, engineActor(), current, dead)
     await moveExpired(
       current,
       'cancelled',

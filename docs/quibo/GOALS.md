@@ -8,6 +8,7 @@ goal. You link tickets to milestones to see progress and cost.
 - Progress counts linked tickets that are done. Cancelled tickets do not count.
 - A goal is **Off track** when the current value is behind the share of time already passed, or
   when spending is ahead of it. With a budget of 0, any spending counts.
+  Spending holds only known costs: see [session usage](./ENGINE-SETUP.md#tokens-and-cost-per-agent-session).
 
 ## Who can do what
 

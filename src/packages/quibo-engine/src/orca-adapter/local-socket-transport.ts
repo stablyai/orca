@@ -53,7 +53,8 @@ export function createLocalSocketOrcaTransport(
       }
 
       const unixTransport = metadata.transports?.find(
-        (t) => t.kind === 'unix' && typeof t.endpoint === 'string'
+        // Windows publishes a named pipe, which net.createConnection opens the same way.
+        (t) => (t.kind === 'unix' || t.kind === 'named-pipe') && typeof t.endpoint === 'string'
       )
       if (!unixTransport?.endpoint || !metadata.authToken) {
         return Promise.reject(

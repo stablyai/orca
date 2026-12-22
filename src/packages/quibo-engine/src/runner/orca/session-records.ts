@@ -2,6 +2,9 @@ import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { RunOutcome } from '../../contracts'
 
+/** `transcriptPath` is where the agent itself said it writes, whatever its profile folder. */
+export type AgentSession = { agent: string; value: string; transcriptPath?: string }
+
 export type SessionRecord = {
   id: string
   ticketId: string
@@ -11,8 +14,10 @@ export type SessionRecord = {
   branch: string | null
   terminalHandle: string | null
   paneKey: string | null
-  /** Herdr forgets an agent once it exits; this still finds its transcript. */
-  agentSession?: { agent: string; value: string }
+  /** The agent's own session, kept because its host forgets it once the agent exits. */
+  agentSession?: AgentSession
+  /** The run this session belongs to; missing on records from older engines. */
+  run?: { claimNumber: number; step: string }
   /** Epoch ms, taken before the agent was launched. */
   startedAt?: number
   result?: RunOutcome

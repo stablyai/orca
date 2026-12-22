@@ -1,5 +1,6 @@
 import type { RunEnvironment } from '../environments'
 import type { Id, Project, Ticket, Timestamp, WorkflowStep } from './records'
+import type { RunUsage, SessionUsage } from './usage'
 
 export type RunRequest = {
   ticket: Ticket
@@ -26,8 +27,11 @@ export type SessionInspection = {
   lastProgressAt: Timestamp | null
 }
 
-/** `message` is the last thing the agent said, when the runner knows it. */
-export type RunOutcome =
+/**
+ * `message` is the last thing the agent said, when the runner knows it. `cost` is in USD and holds
+ * only what is known; `usage` says what is not, and is missing from runners that do not report it.
+ */
+export type RunOutcome = (
   | { kind: 'done'; cost: number; summary: string }
   /** `question` is what the agent asks its owner; without one, `reason` says what blocked it. */
   | {
@@ -51,6 +55,7 @@ export type RunOutcome =
       message?: string
     }
   | { kind: 'unknown'; cost: number; reason: string; message?: string }
+) & { usage?: SessionUsage }
 
 export type RunnerHost = {
   start: (request: RunRequest) => Promise<RunSession>
@@ -60,6 +65,8 @@ export type RunnerHost = {
   outcome: (session: RunSession) => Promise<RunOutcome>
   state: (session: RunSession) => Promise<SessionState>
   inspect?: (session: RunSession) => Promise<SessionInspection>
+  /** What a session used so far, for one whose run ended without an outcome. Never throws. */
+  usage?: (session: RunSession) => Promise<RunUsage | null>
   /** The last lines the agent's terminal printed, or null when they cannot be read. */
   tail?: (session: RunSession) => Promise<string | null>
   /** Sessions this host still knows about, for recovery after a restart. */

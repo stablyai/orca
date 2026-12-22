@@ -34,8 +34,10 @@ const PRICING: Record<string, Pricing> = {
   'claude-mythos-5-1': rates(10, 50, 0.25),
   'claude-fable-5': rates(10, 50, 1),
   'claude-mythos-5': rates(10, 50, 1),
+  'claude-opus-5-6': rates(4, 20, 0.2),
   'claude-opus-5-5': rates(4, 20, 0.2),
   'claude-opus-5': rates(5, 25, 0.5),
+  'claude-sonnet-5-6': rates(2, 10, 0.1),
   'claude-sonnet-5-5': rates(2, 10, 0.1),
   'claude-sonnet-5': rates(2, 10, 0.2),
   'claude-opus-4-8': rates(5, 25, 0.5),
@@ -71,11 +73,11 @@ function pricingOf(model: string): Pricing | undefined {
   return Object.hasOwn(PRICING, key) ? PRICING[key] : undefined
 }
 
-/** Zero for a model without a known price. */
-export function turnCostUsd(model: string, usage: TurnUsage): number {
+/** Null for a model without a known price. */
+export function turnCostUsd(model: string, usage: TurnUsage): number | null {
   const pricing = pricingOf(model)
   if (!pricing) {
-    return 0
+    return null
   }
   const prompt = usage.input + usage.cacheRead + usage.cacheWrite5m + usage.cacheWrite1h
   const applied =

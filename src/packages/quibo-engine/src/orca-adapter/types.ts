@@ -17,18 +17,13 @@ export const ORCA_RPC_METHODS = {
   automationRuns: 'automation.runs',
   accountsList: 'accounts.listData',
   accountsSelect: 'accounts.selectData',
-  gateResolve: 'orchestration.gateResolve'
+  gateResolve: 'orchestration.gateResolve',
+  sessionTabsList: 'session.tabs.list'
 } as const
 
 export type OrcaRpcMethod = (typeof ORCA_RPC_METHODS)[keyof typeof ORCA_RPC_METHODS]
 
-export type OrcaRole =
-  | 'anonymous'
-  | 'viewer'
-  | 'slack-member'
-  | 'member'
-  | 'bot-worker'
-  | 'owner'
+export type OrcaRole = 'anonymous' | 'viewer' | 'slack-member' | 'member' | 'bot-worker' | 'owner'
 
 export type OrcaOperation =
   | 'read'

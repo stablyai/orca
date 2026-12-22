@@ -10,6 +10,7 @@ import {
   type SessionState
 } from '../../contracts'
 import { stopSessionLeftovers } from '../leftover-processes'
+import { keepResult, runUsageOf } from '../session-usage'
 import { waitingRun } from '../orca/agent-question'
 import { writeDefinitions } from '../orca/definition-files'
 import { deliverRun, unconfirmedRun } from '../orca/deliver-branch'
@@ -160,6 +161,7 @@ export function createHerdrRunnerWith(
     return {
       id,
       ticketId: ticket.id,
+      run: { claimNumber: request.claimNumber, step: request.step.name },
       kind: project.repo ? 'repo' : 'folder',
       workspacePath: path,
       worktreeId: made.workspace.workspace_id,
@@ -171,13 +173,13 @@ export function createHerdrRunnerWith(
 
   async function finish(record: SessionRecord): Promise<RunOutcome> {
     const request = claimChecks.get(record.id)
-    const { summary, cost } = await reportOf(record)
-    const done: RunOutcome = { kind: 'done', cost, summary }
+    const { summary } = await reportOf(record)
+    const done: RunOutcome = { kind: 'done', cost: 0, summary }
     if (record.kind === 'folder' || !record.branch) {
       return done
     }
     if (!request || !(await request.holdsClaim())) {
-      return unconfirmedRun(summary, cost)
+      return unconfirmedRun(summary, 0)
     }
     return deliverRun(exec, {
       workspacePath: record.workspacePath,
@@ -185,7 +187,7 @@ export function createHerdrRunnerWith(
       options: setup().options,
       ticket: request.ticket,
       summary,
-      cost
+      cost: 0
     })
   }
 
@@ -200,16 +202,16 @@ export function createHerdrRunnerWith(
       return finish(record)
     }
     if (agent?.agent_status === 'blocked') {
-      const { summary, cost, pending } = await reportOf(record)
-      return { ...waitingRun({ lastAssistantMessage: summary, ...pending }), cost }
+      const { summary, pending } = await reportOf(record)
+      return waitingRun({ lastAssistantMessage: summary, ...pending })
     }
     if (state !== 'dead') {
       return null
     }
-    const { summary, cost } = await reportOf(record)
+    const { summary } = await reportOf(record)
     return {
       kind: 'crash',
-      cost,
+      cost: 0,
       reason: 'the agent exited before finishing',
       message: summary || undefined
     }
@@ -221,15 +223,9 @@ export function createHerdrRunnerWith(
     if (running) {
       return running
     }
-    const { records } = setup()
+    const { records, options } = setup()
     const attempt = settle(record)
-      .then(async (result) => {
-        const latest = (await records.read(record.id)) ?? record
-        if (result && !latest.result) {
-          await records.write({ ...latest, result })
-        }
-        return latest.result ?? result
-      })
+      .then((result) => result && keepResult(records, record, result, 'herdr', options.agent))
       .finally(() => settling.delete(record.id))
     settling.set(record.id, attempt)
     return attempt
@@ -273,6 +269,9 @@ export function createHerdrRunnerWith(
       }
     },
 
+    usage: async (session) =>
+      runUsageOf(await setup().records.read(session.id), 'herdr', setup().options.agent),
+
     async state(session) {
       const record = await setup().records.read(session.id)
       return record ? probe(record) : 'cannot-tell'
@@ -309,20 +308,21 @@ export function createHerdrRunnerWith(
     },
 
     async stop(session) {
-      const { records } = setup()
+      const { records, options } = setup()
       const record = await records.read(session.id)
       if (!record) {
         throw new EngineError('not-found', `unknown session ${session.id}`)
       }
-      const state = await probe(record)
+      const { state, agent } = await look(record)
+      if (agent) {
+        await rememberAgentSession(records, record, agent)
+      }
       if (state === 'cannot-tell') {
         throw new EngineError('offline', 'cannot confirm the agent stopped')
       }
       await close(record)
-      await records.write({
-        ...record,
-        result: record.result ?? { kind: 'crash', cost: 0, reason: 'stopped' }
-      })
+      const stopped: RunOutcome = { kind: 'crash', cost: 0, reason: 'stopped' }
+      await keepResult(records, record, stopped, 'herdr', options.agent)
       await stopLeftovers(record)
     },
 

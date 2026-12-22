@@ -8,11 +8,13 @@ import {
   type SessionState
 } from '../../contracts'
 import { stopSessionLeftovers } from '../leftover-processes'
+import { keepResult, runUsageOf } from '../session-usage'
 import { cleanupSession } from './cleanup-session'
 import { writeDefinitions } from './definition-files'
 import { deliverRun, unconfirmedRun } from './deliver-branch'
 import { existingTicketBranch, onTicketBranch } from './git-workspace'
 import { createOrcaCli, defaultOrcaCli, defaultQuiboUserDataPath, type Exec } from './orca-cli'
+import { rememberPaneSession, type FindPaneSession } from './pane-session'
 import { requirePrompt } from './require-prompt'
 import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
@@ -26,7 +28,8 @@ export function createOrcaRunnerWith(
   context: Pick<EngineContext, 'config'> & {
     definitions: Pick<EngineContext['definitions'], 'enabled'>
   },
-  exec: Exec
+  exec: Exec,
+  findPaneSession: FindPaneSession = async () => null
 ): RunnerHost {
   const settling = new Map<string, Promise<RunOutcome | null>>()
   // Claim checks cannot be persisted, so only this process's own runs can push.
@@ -34,14 +37,13 @@ export function createOrcaRunnerWith(
 
   function setup() {
     const options = orcaRunnerOptions.parse(context.config.options.orcaRunner)
+    const userDataPath =
+      options.userDataPath || process.env.ORCA_USER_DATA_PATH || defaultQuiboUserDataPath()
     return {
       options,
+      userDataPath,
       records: createSessionRecords(options.stateDir),
-      cli: createOrcaCli(
-        options.cliPath ?? defaultOrcaCli(),
-        exec,
-        options.userDataPath || process.env.ORCA_USER_DATA_PATH || defaultQuiboUserDataPath()
-      )
+      cli: createOrcaCli(options.cliPath ?? defaultOrcaCli(), exec, userDataPath)
     }
   }
 
@@ -55,6 +57,9 @@ export function createOrcaRunnerWith(
       return 'cannot-tell'
     }
   }
+
+  const rememberSession = (record: SessionRecord) =>
+    rememberPaneSession(setup(), record, findPaneSession)
 
   async function close(record: SessionRecord): Promise<void> {
     const { cli, records } = setup()
@@ -92,7 +97,8 @@ export function createOrcaRunnerWith(
     const { cli, options } = setup()
     const base = {
       id: `orca-${ticket.id}-${claimNumber}-${step.name}`,
-      ticketId: ticket.id
+      ticketId: ticket.id,
+      run: { claimNumber, step: step.name }
     }
     const location = project.repo ?? project.folder
     if (!location) {
@@ -170,7 +176,6 @@ export function createOrcaRunnerWith(
 
   async function finish(record: SessionRecord, summary: string): Promise<RunOutcome> {
     const request = claimChecks.get(record.id)
-    const { options } = setup()
     if (record.kind === 'folder' || !record.branch) {
       return { kind: 'done', cost: 0, summary }
     }
@@ -180,7 +185,7 @@ export function createOrcaRunnerWith(
     return deliverRun(exec, {
       workspacePath: record.workspacePath,
       branch: record.branch,
-      options,
+      options: setup().options,
       ticket: request.ticket,
       summary,
       cost: 0
@@ -228,15 +233,10 @@ export function createOrcaRunnerWith(
     if (running) {
       return running
     }
-    const { records } = setup()
-    const attempt = settle(record)
-      .then(async (result) => {
-        const latest = (await records.read(record.id)) ?? record
-        if (result && !latest.result) {
-          await records.write({ ...latest, result })
-        }
-        return latest.result ?? result
-      })
+    const { records, options } = setup()
+    const attempt = rememberSession(record)
+      .then(() => settle(record))
+      .then((result) => result && keepResult(records, record, result, 'orca', options.agent))
       .finally(() => settling.delete(record.id))
     settling.set(record.id, attempt)
     return attempt
@@ -284,6 +284,9 @@ export function createOrcaRunnerWith(
       }
     },
 
+    usage: async (session) =>
+      runUsageOf(await setup().records.read(session.id), 'orca', setup().options.agent),
+
     async state(session) {
       const record = await setup().records.read(session.id)
       return record ? probe(record) : 'cannot-tell'
@@ -307,21 +310,20 @@ export function createOrcaRunnerWith(
     },
 
     async stop(session) {
-      const { records } = setup()
+      const { records, options } = setup()
       const record = await records.read(session.id)
       if (!record) {
         throw new EngineError('not-found', `unknown session ${session.id}`)
       }
+      await rememberSession(record)
       if ((await probe(record)) !== 'dead') {
         if (!record.terminalHandle) {
           throw new EngineError('offline', 'cannot confirm the agent stopped')
         }
         await close(record)
       }
-      await records.write({
-        ...record,
-        result: record.result ?? { kind: 'crash', cost: 0, reason: 'stopped' }
-      })
+      const stopped: RunOutcome = { kind: 'crash', cost: 0, reason: 'stopped' }
+      await keepResult(records, record, stopped, 'orca', options.agent)
       await stopLeftovers(record)
     },
 

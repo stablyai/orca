@@ -113,7 +113,7 @@ describe('orca runner', () => {
     agentState = 'waiting'
     agentFields = { lastAssistantMessage: 'Exit code 1\nzsh: no matches found: *.ts', ...pending }
     const outcome = await runner().outcome(session)
-    expect(outcome).toEqual({ kind: 'blocked', cost: 0, reason: 'needs input', question })
+    expect(outcome).toMatchObject({ kind: 'blocked', cost: 0, reason: 'needs input', question })
   })
 
   it('reports dead only on proof, and never removes a workspace it cannot tell about', async () => {

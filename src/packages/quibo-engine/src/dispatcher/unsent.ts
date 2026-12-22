@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
-import { EngineError, type Actor, type Claim, type EngineContext } from '../contracts'
+import {
+  EngineError,
+  type Actor,
+  type Claim,
+  type EngineContext,
+  type RunUsage
+} from '../contracts'
 import { writeOwnerOnlyFile } from '../service/env-file'
 import { flagDroppedResult } from '../sync/dropped-result'
 import { stripControls } from '../tickets/access'
@@ -16,7 +22,9 @@ const entrySchema = z.discriminatedUnion('kind', [
       uid: z.string(),
       ticketId: z.string(),
       machineId: z.string(),
-      amount: z.number()
+      amount: z.number(),
+      // budget.record checks it again.
+      usage: z.custom<RunUsage>().optional()
     })
   }),
   z.object({

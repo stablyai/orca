@@ -197,6 +197,20 @@ quibo-engine budgets                    # shows the amount spent too
 
 Budgets on your own computers are soft: they warn but do not block work. Only cloud machines are stopped at the limit.
 
+There is no default budget: until someone sets one, no ticket is held back, whatever it costs. Runs through the Orca runner used to count as 0 and now count at their real cost, so a limit set earlier can be reached much sooner than before. On a cloud machine that sends the ticket to `needs-owner` with "The … budget is used up", also in the middle of a run. A [goal](./GOALS.md) can turn **Off track** for the same reason.
+
+### Tokens and cost per agent session
+
+Every agent session of the Orca and Herdr runners is stored in `session_usage`, one row per model: ticket, claim, step, machine, runner, agent, session id, model, input, output, cache read and cache write tokens, cost, and times. Prompts, replies and file contents are never stored.
+
+- The numbers come from Claude's own transcript of the session the runner started, subagents included. The Orca runner asks the app which session runs in its pane, so a profile folder other than `~/.claude` works too. The Herdr runner looks in `CLAUDE_CONFIG_DIR`, or `~/.claude` without it.
+- Cost is in **US dollars** at Anthropic's API list prices, and nothing is converted. On a subscription it is what the tokens would have cost, not what you pay.
+- What cannot be read is stored as unknown with a reason, never as 0: `no-session`, `no-transcript`, `no-usage`, `unreadable`, `other-agent` (only Claude is read) or `no-price`. Unknown cost adds nothing to spend, so budgets count only the known part.
+- A session is counted once, when its run ends. Work a person continues in the same terminal afterwards is not added. Runs from before this version are not filled in.
+- An agent on a remote host leaves its transcript there, so its usage is `no-transcript`.
+
+`budget.usage` on the engine API returns totals `by` `ticket`, `model`, `agent` or `week` (weeks start on Monday, UTC), optionally for one `ticketId` and between `from` and `to`. `unknownSessions` says how many sessions the totals leave out in whole or in part. Whoever can read spend can read it; a cloud runner only for the ticket it holds.
+
 ## Back up and restore
 
 See [ENGINE-BACKUP-RESTORE.md](./ENGINE-BACKUP-RESTORE.md).

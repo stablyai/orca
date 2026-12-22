@@ -250,14 +250,14 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
           ? stripControls(outcome.summary)
           : (explains && report?.comment) || ''
       const comment = notes.trim()
-        ? { id: stepRecordId(run, index, 'comment'), body: notes }
+        ? { id: stepRecordId(ticket.id, claim.claimNumber, index, 'comment'), body: notes }
         : undefined
       const last = index === run.steps.length - 1
       if (!claimLost) {
         const status = failed ?? (last ? { status: 'done' as const, reason: '' } : undefined)
         sent = keepUnsent(context, { kind: 'result', actor, claim, status, comment, keepClaim })
       }
-      await recordCost(context, run, stepRecordId(run, index, 'spend'), outcome.cost)
+      await recordCost(context, run, index, outcome)
       // Before the status, so a ticket never waits on its owner without saying what for.
       if (comment) {
         await postNotes(context, actor, ticket.id, comment, held, () => claimLost)

@@ -166,7 +166,7 @@ describe('delivering a finished ticket branch', () => {
 
     const outcome = await host.outcome(session)
 
-    expect(outcome).toEqual({
+    expect(outcome).toMatchObject({
       kind: 'done',
       cost: 0,
       summary: 'Did it\n\nPull request: https://github.com/acme/app/pull/7'

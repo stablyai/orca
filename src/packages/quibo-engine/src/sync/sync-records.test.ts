@@ -101,6 +101,36 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync of approvals, money, machines,
     expect(await both(total)).toEqual([[{ n: 3, total: 6 }], [{ n: 3, total: 6 }]])
   })
 
+  it('sends usage recorded offline to central and back to other computers once', async () => {
+    await addMachine(local, 'm')
+    await createBudgetService(local).record(owner, {
+      ticketId,
+      machineId: 'm',
+      amount: 0,
+      uid: '00000000-0000-4000-8000-000000000001',
+      usage: {
+        runner: 'orca',
+        agent: 'claude',
+        agentSessionId: null,
+        claimNumber: 1,
+        step: 'run',
+        startedAt: null,
+        endedAt: null,
+        models: [{ model: null, tokens: null, costUsd: null, unknown: 'no-session' }]
+      }
+    })
+    await sync()
+    const other = await database()
+    await linkLocalDatabase(other.db, central.db)
+    await syncDatabases(other.db, central.db)
+    await other.db.query('UPDATE sync_state SET position = 0')
+    await syncDatabases(other.db, central.db)
+
+    const usage = 'SELECT step, unknown, cost_usd FROM session_usage'
+    const row = { step: 'run', unknown: 'no-session', cost_usd: null }
+    expect([...(await both(usage)), await rows(other, usage)]).toEqual([[row], [row], [row]])
+  })
+
   it('keeps the first decision of an approval', async () => {
     await ask(central, 'a', 'deploy')
     await sync()

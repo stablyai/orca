@@ -2,39 +2,17 @@ import { access, readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { turnCostUsd } from './claude-pricing'
 
-const count = z.number().nonnegative().catch(0)
 const line = z.object({
   type: z.string(),
   isSidechain: z.boolean().optional(),
-  requestId: z.string().optional(),
-  message: z
-    .object({
-      id: z.string().optional(),
-      model: z.string().optional(),
-      content: z.unknown(),
-      usage: z
-        .object({
-          input_tokens: count,
-          output_tokens: count,
-          cache_read_input_tokens: count,
-          cache_creation_input_tokens: count,
-          cache_creation: z
-            .object({ ephemeral_5m_input_tokens: count, ephemeral_1h_input_tokens: count })
-            .optional()
-        })
-        .optional()
-    })
-    .optional()
+  message: z.object({ content: z.unknown() }).optional()
 })
 
 type PendingTool = { toolName: string; toolInput: string }
 
 /** `pending` is a tool call still without a result: what a blocked agent is waiting on. */
-export type RunReport = { summary: string; cost: number; pending?: PendingTool }
-
-const roundUsd = (usd: number) => Math.round(usd * 1_000_000) / 1_000_000
+export type RunReport = { summary: string; pending?: PendingTool }
 
 const questionCall = z.object({
   type: z.literal('tool_use'),
@@ -107,9 +85,8 @@ function textOf(content: unknown): string {
     .join('\n')
 }
 
-/** Summary is the last thing the agent said; cost counts each API response once. */
+/** Summary is the last thing the agent said. */
 export function parseClaudeTranscript(text: string): RunReport {
-  const costs = new Map<string, number>()
   const pending = new Map<string, PendingTool>()
   let summary = ''
   for (const raw of text.split('\n')) {
@@ -122,7 +99,7 @@ export function parseClaudeTranscript(text: string): RunReport {
     if (!parsed.success || !parsed.data.message) {
       continue
     }
-    const { type, message, requestId, isSidechain } = parsed.data
+    const { type, message, isSidechain } = parsed.data
     if (!isSidechain) {
       trackPending(pending, message.content)
     }
@@ -133,35 +110,18 @@ export function parseClaudeTranscript(text: string): RunReport {
     if (said && !isSidechain) {
       summary = said
     }
-    const usage = message.usage
-    if (!usage || !message.model) {
-      continue
-    }
-    const split = usage.cache_creation
-    const cacheWrite1h = Math.min(
-      split?.ephemeral_1h_input_tokens ?? 0,
-      usage.cache_creation_input_tokens
-    )
-    // Each content block repeats its response's usage; the last copy holds the final counts.
-    costs.set(
-      message.id ? `${message.id}:${requestId ?? ''}` : `line:${costs.size}`,
-      turnCostUsd(message.model, {
-        input: usage.input_tokens,
-        output: usage.output_tokens,
-        cacheRead: usage.cache_read_input_tokens,
-        cacheWrite5m: usage.cache_creation_input_tokens - cacheWrite1h,
-        cacheWrite1h
-      })
-    )
   }
-  const cost = [...costs.values()].reduce((sum, value) => sum + value, 0)
   const [waitingOn] = pending.values()
-  return { summary, cost: roundUsd(cost), ...(waitingOn ? { pending: waitingOn } : {}) }
+  return { summary, ...(waitingOn ? { pending: waitingOn } : {}) }
 }
 
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/
 
-async function findTranscript(sessionId: string, cwd: string): Promise<string | null> {
+/** Looked up by session id alone, so another session's file is never taken. */
+export async function findTranscript(sessionId: string, cwd: string): Promise<string | null> {
+  if (!SESSION_ID.test(sessionId)) {
+    return null
+  }
   const projects = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects')
   const file = `${sessionId}.jsonl`
   const exists = (path: string) =>
@@ -184,25 +144,9 @@ async function findTranscript(sessionId: string, cwd: string): Promise<string | 
   return null
 }
 
-/** Subagents write their own transcripts in a folder named after the session. */
-async function subagentCost(transcript: string): Promise<number> {
-  const folder = join(transcript.replace(/\.jsonl$/, ''), 'subagents')
-  const names = await readdir(folder).catch(() => [])
-  let cost = 0
-  for (const name of names.filter((entry) => entry.endsWith('.jsonl'))) {
-    const text = await readFile(join(folder, name), 'utf8').catch(() => '')
-    cost += parseClaudeTranscript(text).cost
-  }
-  return cost
-}
-
 /** An empty report when the session's transcript is not on this machine. */
 export async function readClaudeReport(sessionId: string, cwd: string): Promise<RunReport> {
-  const transcript = SESSION_ID.test(sessionId) ? await findTranscript(sessionId, cwd) : null
+  const transcript = await findTranscript(sessionId, cwd)
   const text = transcript && (await readFile(transcript, 'utf8').catch(() => null))
-  if (!transcript || text === null) {
-    return { summary: '', cost: 0 }
-  }
-  const report = parseClaudeTranscript(text)
-  return { ...report, cost: roundUsd(report.cost + (await subagentCost(transcript))) }
+  return text ? parseClaudeTranscript(text) : { summary: '' }
 }

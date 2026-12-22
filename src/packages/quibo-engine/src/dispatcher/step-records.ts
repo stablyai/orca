@@ -1,12 +1,17 @@
 import { createHash } from 'node:crypto'
-import type { EngineContext } from '../contracts'
+import type { EngineContext, Id, RunOutcome } from '../contracts'
 import type { ClaimedRun } from './run-claimed-ticket'
 import { throughOutage } from './through-outage'
 import { keepUnsent } from './unsent'
 
 /** The same for a step adopted after a restart, so the database drops its second record. */
-export function stepRecordId(run: ClaimedRun, index: number, kind: 'comment' | 'spend'): string {
-  const key = JSON.stringify([run.ticket.id, run.claim.claimNumber, index, kind])
+export function stepRecordId(
+  ticketId: Id,
+  claimNumber: number,
+  index: number,
+  kind: 'comment' | 'spend'
+): string {
+  const key = JSON.stringify([ticketId, claimNumber, index, kind])
   const hex = createHash('sha256').update(key).digest('hex')
   // UUIDv8: the version and variant digits are fixed, the rest is the hash.
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
@@ -15,16 +20,18 @@ export function stepRecordId(run: ClaimedRun, index: number, kind: 'comment' | '
 export async function recordCost(
   context: EngineContext,
   run: ClaimedRun,
-  uid: string,
-  amount: number
+  index: number,
+  { cost, usage }: RunOutcome
 ): Promise<void> {
   // Outlasts a lost claim: the money is already spent.
   const online = throughOutage(run.pollMs, run.isStopping)
+  const { claimNumber } = run.claim
   const spend = {
     ticketId: run.ticket.id,
     machineId: run.claim.machineId,
-    amount,
-    uid
+    amount: cost,
+    uid: stepRecordId(run.ticket.id, claimNumber, index, 'spend'),
+    ...(usage ? { usage: { ...usage, claimNumber, step: run.steps[index].name } } : {})
   }
   const sent = keepUnsent(context, { kind: 'spend', actor: run.actor, spend })
   try {

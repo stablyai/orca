@@ -113,6 +113,18 @@ const WRITES: Record<string, [string, (me: string) => string]> = {
     'OAMR',
     (me) => `INSERT INTO spend (ticket_id, machine_id, amount) VALUES ('t1', 'm-${me}', 1)`
   ],
+  'session_usage add on the claimed ticket': [
+    'OAMR',
+    (me) => `INSERT INTO session_usage (uid, session_uid, ticket_id, machine_id, claim_number, step,
+               runner, agent, unknown)
+             VALUES ('n', 'n', 't1', 'm-${me}', 1, 'run', 'orca', 'claude', 'no-session')`
+  ],
+  "session_usage add for another's machine": [
+    '',
+    () => `INSERT INTO session_usage (uid, session_uid, ticket_id, machine_id, claim_number, step,
+             runner, agent, unknown)
+           VALUES ('n', 'n', 't1', 'm-other', 1, 'run', 'orca', 'claude', 'no-session')`
+  ],
   'doctor_runs add': [
     'OAM',
     () => `INSERT INTO doctor_runs (ticket_id, case_key, state, started_at)
@@ -170,6 +182,7 @@ const READS: Record<string, string> = {
   projects: 'OAMVR',
   run_environments: '',
   schema_migrations: 'OAMVR',
+  session_usage: 'OAMV',
   spend: 'OAMV',
   // Empty centrally: a row marks a member's local database.
   sync_state: '',
@@ -196,6 +209,8 @@ const SEED = `
   INSERT INTO machine_tokens (machine_id, token_hash) VALUES ('m-R', 'h');
   INSERT INTO budgets (scope_kind, limit_amount) VALUES ('global', 1);
   INSERT INTO spend (ticket_id, machine_id, amount) VALUES ('t3', 'm-other', 5);
+  INSERT INTO session_usage (uid, session_uid, ticket_id, machine_id, claim_number, step, runner,
+    agent, unknown) VALUES ('u', 'u', 't3', 'm-other', 1, 'run', 'orca', 'claude', 'no-session');
   INSERT INTO doctor_runs VALUES ('t1', 'k', 'running', now());
   INSERT INTO definitions (kind, name, content, updated_at) VALUES ('skill', 'd', '{}', now());
   INSERT INTO goals (id, title, metric, target, budget, deadline, created_at)

@@ -1,5 +1,6 @@
 export * from './approvals'
 export * from './budget'
+export * from './usage'
 export * from './claims'
 export * from './context'
 export * from './definitions'

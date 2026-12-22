@@ -8,6 +8,7 @@ export type RecordTable =
   | 'machine_allowances'
   | 'budgets'
   | 'spend'
+  | 'session_usage'
   | 'doctor_runs'
   | 'doctor_settings'
 
@@ -247,6 +248,9 @@ async function send(
       return []
     case 'spend':
       await spend(tx, after)
+      return []
+    case 'session_usage':
+      await insert(tx, 'session_usage', after)
       return []
   }
 }

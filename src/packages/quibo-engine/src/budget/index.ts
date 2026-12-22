@@ -11,6 +11,8 @@ import {
   type Spend
 } from '../contracts'
 import { forbid, requireRead } from '../tickets/access'
+import { addSessionUsage, runUsageSchema } from './session-usage'
+import { usageTotals } from './usage-totals'
 
 const amount = z.number().nonnegative().max(1e12)
 const id = z.string().min(1).max(200)
@@ -28,7 +30,22 @@ const budgetSchema = z.object({
   limit: amount
 })
 
-const spendSchema = z.object({ ticketId: id, machineId: id, amount, uid: z.uuid().optional() })
+const spendSchema = z
+  .object({
+    ticketId: id,
+    machineId: id,
+    amount,
+    uid: z.uuid().optional(),
+    usage: runUsageSchema.optional()
+  })
+  .refine(({ uid, usage }) => uid || !usage, 'Usage needs a uid, or a retry would count it twice')
+
+const usageQuerySchema = z.object({
+  by: z.enum(['ticket', 'model', 'agent', 'week']),
+  ticketId: id.optional(),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional()
+})
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value)
@@ -151,7 +168,7 @@ export function createBudgetService(context: EngineContext): BudgetService {
     },
 
     async record(actor, spend) {
-      const { ticketId, machineId, amount: cost, uid } = parse(spendSchema, spend)
+      const { ticketId, machineId, amount: cost, uid, usage } = parse(spendSchema, spend)
       // Agents are left out: invented spend would stop every other claim.
       if (actor.kind === 'agent' || !mayActFor(actor, machineId)) {
         forbid('This actor cannot record spend for that machine')
@@ -159,12 +176,28 @@ export function createBudgetService(context: EngineContext): BudgetService {
       await context.db.transaction(async (tx) => {
         await requireExists(tx, 'ticket', ticketId)
         await requireExists(tx, 'machine', machineId)
+        const at = context.clock.now()
+        const newUsage =
+          usage && uid ? await addSessionUsage(tx, { ticketId, machineId, uid, at }, usage) : false
+        if (usage && !newUsage) {
+          return
+        }
+        if (usage?.models.every(({ costUsd }) => costUsd === null)) {
+          // The event is what makes other computers fetch the row.
+          await context.events.append(tx, {
+            ticketId,
+            author: actor,
+            type: 'usage.recorded',
+            data: { machineId, cost: null }
+          })
+          return
+        }
         // No live claim is required: a run that lost its claim has still cost money.
         const added = await tx.query(
           `INSERT INTO spend (ticket_id, machine_id, amount, at, uid)
            VALUES ($1, $2, $3, $4, COALESCE($5, gen_random_uuid()::text))
            ON CONFLICT (uid) DO NOTHING RETURNING uid`,
-          [ticketId, machineId, cost, context.clock.now(), uid ?? null]
+          [ticketId, machineId, cost, at, uid ?? null]
         )
         if (added.length === 0) {
           return
@@ -204,6 +237,18 @@ export function createBudgetService(context: EngineContext): BudgetService {
         amount: row.amount,
         at: row.at.toISOString()
       }))
+    },
+
+    async usage(actor, query) {
+      const { by, ticketId, from, to } = parse(usageQuerySchema, query)
+      if (actor.role === 'cloud-runner') {
+        if (!ticketId) {
+          forbid('A cloud runner only sees its own tickets')
+        }
+        await requireRead(context.db, actor, ticketId, context.clock.now())
+      }
+      const totals = await usageTotals(context.db, { by, ticketId, from, to })
+      return { currency: 'USD', by, totals }
     },
 
     async mayClaim(actor, ticketId, machineId) {
