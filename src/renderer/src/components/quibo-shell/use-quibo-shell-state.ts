@@ -10,6 +10,7 @@ import {
   computerTransport,
   parseComputerConnectionSignature
 } from './quibo-computer-connection'
+import { liveReadings } from './quibo-computer-readings'
 import { getQuiboOrgSnapshotRpc, listQuiboOrgsRpc } from './quibo-runtime-client'
 import type { QuiboComputerOption, QuiboSectionId } from './quibo-shell-types'
 import { buildAllMachinesOption, mergeFleetOrgs, useQuiboFleet } from './use-quibo-fleet'
@@ -30,20 +31,6 @@ function pickDefaultOrg(orgs: readonly QuiboOrgSummary[], current: string | null
 
 function targetComputerId(target: RuntimeClientTarget): string {
   return target.kind === 'environment' ? target.environmentId : LOCAL_ID
-}
-
-async function listOrgsWithLocalFallback(
-  target: RuntimeClientTarget
-): Promise<{ controlTarget: RuntimeClientTarget; orgs: QuiboOrgSummary[] }> {
-  try {
-    return { controlTarget: target, orgs: await listQuiboOrgsRpc(target) }
-  } catch (err) {
-    if (target.kind !== 'environment') {
-      throw err
-    }
-    const controlTarget: RuntimeClientTarget = { kind: 'local' }
-    return { controlTarget, orgs: await listQuiboOrgsRpc(controlTarget) }
-  }
 }
 
 export function useQuiboShellState() {
@@ -127,6 +114,10 @@ export function useQuiboShellState() {
         : { kind: 'local' },
     [targetKind, targetEnvId]
   )
+  const targetRef = useRef(target)
+  useEffect(() => {
+    targetRef.current = target
+  }, [target])
   const computersRef = useRef(computers)
   useEffect(() => {
     computersRef.current = computers
@@ -142,8 +133,13 @@ export function useQuiboShellState() {
   } = useQuiboMachineDetails(target)
 
   const refreshAll = useCallback(async () => {
+    // Why: a slow reply from the previous computer must not land on the one selected now.
+    const isCurrent = (): boolean => targetRef.current === target
     try {
-      const { controlTarget, orgs: nextOrgs } = await listOrgsWithLocalFallback(target)
+      const nextOrgs = await listQuiboOrgsRpc(target)
+      if (!isCurrent()) {
+        return
+      }
       setOrgs(nextOrgs)
       setOrgsFailed(false)
       setOrgsLoading(false)
@@ -160,21 +156,24 @@ export function useQuiboShellState() {
       }
 
       // Why: not awaited, so a slow health check never holds back the orgs or the snapshot.
-      refreshMachineDetails(controlTarget)
+      refreshMachineDetails()
 
       const chosenOrg = pickDefaultOrg(nextOrgs, selectedOrgName)
       if (chosenOrg !== selectedOrgName) {
         setSelectedOrgName(chosenOrg)
       }
       if (chosenOrg) {
-        const snap = await getQuiboOrgSnapshotRpc(controlTarget, chosenOrg).catch(() => null)
-        if (snap) {
-          setLoaded({ snapshot: snap, computerId: targetComputerId(controlTarget) })
+        const snap = await getQuiboOrgSnapshotRpc(target, chosenOrg).catch(() => null)
+        if (snap && isCurrent()) {
+          setLoaded({ snapshot: snap, computerId: targetComputerId(target) })
         }
       } else {
         setLoaded(null)
       }
     } catch {
+      if (!isCurrent()) {
+        return
+      }
       setOrgsLoading(false)
       setOrgsFailed(true)
       // Why: an unreachable computer never gets a health request, so end its check here.
@@ -210,7 +209,11 @@ export function useQuiboShellState() {
     (orgName: string) => {
       setSelectedOrgName(orgName)
       void getQuiboOrgSnapshotRpc(target, orgName)
-        .then((snap) => setLoaded({ snapshot: snap, computerId: targetComputerId(target) }))
+        .then((snap) => {
+          if (targetRef.current === target) {
+            setLoaded({ snapshot: snap, computerId: targetComputerId(target) })
+          }
+        })
         .catch(() => {})
     },
     [target]
@@ -230,20 +233,28 @@ export function useQuiboShellState() {
   const { busyActionId, actionNotice, decideApproval, launchTicket } =
     useQuiboShellActions(refreshComputer)
 
+  // Why: orgs failing to load proves the computer is unreachable before its status catches up.
+  const connection =
+    orgsFailed && activeComputer.connection === 'connected' ? 'offline' : activeComputer.connection
+  const live = useMemo(
+    () => liveReadings(connection, { health, orgs, snapshot }),
+    [connection, health, orgs, snapshot]
+  )
+
   const workItems = useMemo(
     () =>
       collectQuiboWorkItems({
         allMachines: Boolean(activeComputer.isAllMachines),
         fleet,
-        loaded,
+        loaded: live.snapshot ? loaded : null,
         physicalComputers
       }),
-    [activeComputer.isAllMachines, fleet, loaded, physicalComputers]
+    [activeComputer.isAllMachines, fleet, loaded, live.snapshot, physicalComputers]
   )
 
   const effectiveOrgs = useMemo<QuiboOrgSummary[]>(
-    () => (activeComputer.isAllMachines ? mergeFleetOrgs(orgs, fleet) : orgs),
-    [activeComputer.isAllMachines, orgs, fleet]
+    () => (activeComputer.isAllMachines ? mergeFleetOrgs(live.orgs, fleet) : live.orgs),
+    [activeComputer.isAllMachines, live.orgs, fleet]
   )
 
   const activeOrg = useMemo(
@@ -268,10 +279,10 @@ export function useQuiboShellState() {
     selectOrg,
     section,
     setSection,
-    snapshot,
+    snapshot: live.snapshot,
     workItems,
-    health,
-    healthChecking,
+    health: live.health,
+    healthChecking: connection === 'connected' ? healthChecking : connection === 'connecting',
     fleet,
     automations,
     claudeLimits,
