@@ -1293,6 +1293,12 @@ body[data-modal-overlay-open]
     -moz-osx-font-smoothing: grayscale;
   }
 
+  /* Chromium breaks Korean lines at any syllable; keep words whole unless one cannot fit. */
+  :root:lang(ko) {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
   /* macOS opt-in: native smoothing draws heavier code glyphs than the app-wide grayscale. */
   :root[data-code-font-smoothing] :is(.xterm, .monaco-editor, .editor-typography-surface) {
     -webkit-font-smoothing: auto;
@@ -6003,7 +6009,7 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   line-height: 1.5;
   color: var(--foreground);
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
   margin-top: 2px;
 }
 
