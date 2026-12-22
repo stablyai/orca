@@ -5,8 +5,13 @@ import {
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-detection'
 import { runPreflightCommandInWsl } from '../ipc/preflight/preflight-wsl-command'
+import {
+  getWslGuestEnvironment,
+  type WslGuestAgentProfileHomes
+} from '../wsl/execution/wsl-guest-environment'
 
 const WSL_AGENT_PROFILES_TIMEOUT_MS = 10_000
+const WSL_PROFILE_HOME_PROBE_BUDGET_MS = 4_000
 export const WSL_AGENT_PROFILE_PREFIX = '__ORCA_AGENT_PROFILE__'
 export const WSL_CODEX_HOME_PREFIX = '__ORCA_CODEX_HOME__'
 
@@ -67,6 +72,28 @@ export type WslProfileHomeOverrides = {
   piConfigDir?: string
 }
 
+export function resolveWslProfileHomeOverrides(
+  overrides: WslProfileHomeOverrides,
+  guestHomes?: Readonly<WslGuestAgentProfileHomes>
+): WslProfileHomeOverrides {
+  return {
+    hermesHome: overrides.hermesHome?.trim() || guestHomes?.hermesHome,
+    codexHome: overrides.codexHome?.trim() || guestHomes?.codexHome,
+    piConfigDir: overrides.piConfigDir?.trim() || guestHomes?.piConfigDir
+  }
+}
+
+async function readWslGuestProfileHomes(
+  distro: string | undefined
+): Promise<Readonly<WslGuestAgentProfileHomes> | undefined> {
+  try {
+    return (await getWslGuestEnvironment(distro, WSL_PROFILE_HOME_PROBE_BUDGET_MS))
+      ?.agentProfileHomes
+  } catch {
+    return undefined
+  }
+}
+
 export function parseWslAgentProfiles(agent: AgentProfileAgent, stdout: string): string[] {
   const profiles = new Set<string>()
   for (const line of stdout.split(/\r?\n/)) {
@@ -86,6 +113,8 @@ export async function resolveWslCodexHomePath(
   codexHomeOverride?: string
 ): Promise<string | null> {
   try {
+    const codexHome =
+      codexHomeOverride?.trim() || (await readWslGuestProfileHomes(target.distro))?.codexHome
     const script = [
       'home=$1',
       'home=${home:-${CODEX_HOME:-$HOME/.codex}}',
@@ -96,7 +125,7 @@ export async function resolveWslCodexHomePath(
       '-c',
       quotePosixShell(script),
       'orca-codex-home',
-      quotePosixShell(codexHomeOverride ?? '')
+      quotePosixShell(codexHome ?? '')
     ].join(' ')
     const result = await runPreflightCommandInWsl(target, command, WSL_AGENT_PROFILES_TIMEOUT_MS)
     const line = result.stdout
@@ -114,15 +143,25 @@ export async function listWslAgentProfiles(
   overrides: WslProfileHomeOverrides
 ): Promise<string[]> {
   try {
+    const needsGuestHomes =
+      agent === 'hermes'
+        ? !overrides.hermesHome?.trim()
+        : agent === 'codex'
+          ? !overrides.codexHome?.trim()
+          : !overrides.piConfigDir?.trim()
+    const homes = resolveWslProfileHomeOverrides(
+      overrides,
+      needsGuestHomes ? await readWslGuestProfileHomes(target.distro) : undefined
+    )
     const command = [
       'sh',
       '-c',
       quotePosixShell(WSL_AGENT_PROFILE_LIST_SCRIPT),
       'orca-profiles',
       quotePosixShell(agent),
-      quotePosixShell(overrides.hermesHome ?? ''),
-      quotePosixShell(overrides.codexHome ?? ''),
-      quotePosixShell(overrides.piConfigDir ?? '')
+      quotePosixShell(homes.hermesHome ?? ''),
+      quotePosixShell(homes.codexHome ?? ''),
+      quotePosixShell(homes.piConfigDir ?? '')
     ].join(' ')
     const result = await runPreflightCommandInWsl(target, command, WSL_AGENT_PROFILES_TIMEOUT_MS)
     return parseWslAgentProfiles(agent, result.stdout)
