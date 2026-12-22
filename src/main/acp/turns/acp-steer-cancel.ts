@@ -7,7 +7,7 @@ export class AcpSteerCancel<TSend> {
   private state: 'idle' | 'recycling' | 'recycled' = 'idle'
   private active: TSend | null = null
   private activeOutsidePrompt = false
-  private cancelWrite: Promise<void> | null = null
+  private cancelWrite: Promise<void> | 'failed' | null = null
   // Why the active cancel was asked for; a cancel for anything but a waiting message wins.
   private reason: AcpPromptCancel = 'steer'
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -66,7 +66,7 @@ export class AcpSteerCancel<TSend> {
       this.writeCancel(send)
     } else if (!this.activeOutsidePrompt) {
       this.armSteerTimeout(stillWaiting)
-      if (retry && this.cancelWrite === null) {
+      if (this.cancelWrite === 'failed' || (retry && this.cancelWrite === null)) {
         this.writeCancel(send)
       }
     }
@@ -81,10 +81,17 @@ export class AcpSteerCancel<TSend> {
       }
     }
     void write.then(settled, () => {
-      if (this.cancelWrite === write && this.active === send && this.reason !== 'stop') {
-        this.active = null
+      if (this.cancelWrite !== write) {
+        return
       }
-      settled()
+      if (this.active === send && this.reason === 'stop') {
+        this.cancelWrite = 'failed'
+      } else {
+        if (this.active === send) {
+          this.active = null
+        }
+        this.cancelWrite = null
+      }
     })
   }
 
@@ -115,6 +122,7 @@ export class AcpSteerCancel<TSend> {
     if (send !== undefined && this.active === send) {
       this.active = null
       this.activeOutsidePrompt = false
+      this.cancelWrite = null
     }
     if (abortRecycle && this.state === 'recycling') {
       this.state = 'idle'
