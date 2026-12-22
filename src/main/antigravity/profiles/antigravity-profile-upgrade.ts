@@ -171,7 +171,7 @@ export async function startingState(data: string, current: State | null, fallbac
     const e = await privateEntry(ptr)
     assert(
       !e || [paths.SYSTEM_DEFAULT, 'sign-in-required'].includes(await paths.readPrivate(ptr, e)),
-      'Account recovery required.'
+      'Antigravity account recovery is required.'
     )
   }
   const vault = await readVault(data, version).catch((e) => {
