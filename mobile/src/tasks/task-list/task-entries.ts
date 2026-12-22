@@ -90,7 +90,8 @@ export function mergeWithGitHub(
   let next = 0
   for (const item of newestFirst(others)) {
     const at = taskOpenedAt(item)
-    if (at < reached) {
+    // One opened at that same moment may still have GitHub rows to come before it.
+    if (at <= reached) {
       break
     }
     while (next < github.length && taskOpenedAt(github[next]!) >= at) {

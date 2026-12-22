@@ -49,6 +49,26 @@ describe('orderGitHubTasks', () => {
     }
   })
 
+  it('holds a row opened in the same moment as the last one read, until the page after it', () => {
+    const same = (repo: keyof typeof REPOS, number: number): GitHubTaskItem => {
+      const item = row(repo, 0)
+      return { ...item, key: `${repo}#${number}`, source: { ...item.source, number } }
+    }
+    const first = [same('busy', 101), same('busy', 100), same('quiet', 50)]
+    const list = (items: GitHubTaskItem[], lastPage: GitHubTaskItem[], more: boolean) =>
+      orderGitHubTasks(items, { lastPage, perRepoLimit: 2, more, compareRepos: null }).map(
+        (item) => item.key
+      )
+    expect(list(first, first, true)).toEqual(['busy#101', 'busy#100'])
+    const next = [same('busy', 99)]
+    expect(list([...first, ...next], next, false)).toEqual([
+      'busy#101',
+      'busy#100',
+      'busy#99',
+      'quiet#50'
+    ])
+  })
+
   it('shows every row once nothing more can load', () => {
     const items = [...page(0), ...page(1)]
     const shown = orderGitHubTasks(items, {

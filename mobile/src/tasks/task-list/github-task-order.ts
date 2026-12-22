@@ -15,6 +15,10 @@ export type GitHubTaskItem = Extract<TaskItem, { provider: 'github' }>
 const repoOf = (item: GitHubTaskItem) => item.source.repoId
 const createdAt = (item: GitHubTaskItem) => Date.parse(item.source.createdAt ?? '')
 
+// Rows opened in the same second still have an order: the list's own, by number.
+const listOrder = (a: GitHubTaskItem, b: GitHubTaskItem): number =>
+  createdAt(b) - createdAt(a) || b.source.number - a.source.number
+
 const newestFirst = (items: readonly GitHubTaskItem[]) =>
   sortWorkItemsByRecency(items, (item) => item.source)
 
@@ -68,8 +72,11 @@ export function orderGitHubTasks(
   if (unfinished.length === 0) {
     return ordered
   }
-  const reached = Math.max(...unfinished.map(([, rows]) => Math.min(...rows.map(createdAt))))
-  return Number.isNaN(reached) ? ordered : ordered.filter((item) => createdAt(item) >= reached)
+  // The first of those repos' last rows: the next page can add anything after it.
+  const [reached] = unfinished.map(([, rows]) => rows.toSorted(listOrder).at(-1)!).sort(listOrder)
+  return Number.isNaN(createdAt(reached!))
+    ? ordered
+    : ordered.filter((item) => listOrder(item, reached!) <= 0)
 }
 
 /** A re-read first page over the rows already loaded: what left the list goes, later pages stay. */

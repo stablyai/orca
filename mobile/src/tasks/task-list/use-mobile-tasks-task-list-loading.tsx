@@ -2,6 +2,7 @@ import { githubRowsPerRepo, refreshGitHubTasks } from './github-task-order'
 import { useQueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
 import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
+import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { TasksWslWake } from './use-mobile-tasks-provider-load-actions'
 import type { TaskStreamsModel } from './use-task-streams'
 import { listTaskSourceRepos } from '../repositories/hosted-repo-selection'
@@ -31,6 +32,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     provider,
     refreshTaskStreams,
     repoListEnsureLoaded,
+    searchText,
     resetGitHubItemsState,
     selectedLinearTeamIds,
     selectedLinearWorkspaceId,
@@ -53,6 +55,10 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
   const queryClient = useQueryClient()
   const unsettledLoadRef = useRef(0)
   const [firstPageIncompleteRepoIds, setFirstPageIncompleteRepoIds] = useState<string[]>([])
+  // The read the loaded pages began with; a re-read that keeps them does not start a new one.
+  const pagesGenerationRef = useRef(0)
+  // Set once a kept list was re-read: a row that left moved the pages after it up.
+  const [githubPagesShifted, setGithubPagesShifted] = useState(false)
   // Tracks an in-flight user wake so a repo-list refresh in the same Refresh does not downgrade it to passive.
   const activeWakeRef = useRef<{ generation: number; wake: TasksWslWake } | null>(null)
   const { begin, shown, settle, cancelRead, rememberPageCount, revalidating, rowsReadAt } =
@@ -69,6 +75,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
           linearConnected,
           linearFilter,
           linearOrderBy,
+          searchText,
           selectedLinearTeamIds,
           selectedLinearWorkspaceId
         ],
@@ -80,6 +87,8 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               preservePendingWake?: boolean
               /** Re-read after a change to one row: the pages below stay loaded, so the list keeps its place. */
               keepPages?: boolean
+              /** The row whose change took it off this list, e.g. a closed issue. */
+              left?: TaskItem
             } = {}
           ): Promise<void> => {
             if (!client || connState !== 'connected' || !tasksSupported || !taskStateHydrated) {
@@ -89,6 +98,11 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
             loadGenerationRef.current = generation
             const isCurrent = () =>
               loadGenerationRef.current === generation && clientRef.current === client
+            // Only a tab's own list says which rows belong by their state; a typed search starts over.
+            const keepPages = options.keepPages === true && searchText === ''
+            if (!keepPages) {
+              pagesGenerationRef.current = generation
+            }
             if (!listsGitHub) {
               cancelRead()
               settle()
@@ -163,12 +177,12 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               shown(provider, params)
               const { github, items: read } = snapshot
               setItems((current) =>
-                github && options.keepPages
+                github && keepPages
                   ? refreshGitHubTasks(
                       current.filter((item) => item.provider === 'github'),
                       snapshot.items,
                       githubRowsPerRepo(repos.length)
-                    )
+                    ).filter((item) => item.key !== options.left?.key)
                   : read
               )
               setError(snapshot.notice ?? '')
@@ -176,10 +190,8 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
                 setGithubRepoSources((current) => ({ ...current, ...snapshot.github.sources }))
                 setGithubSourceErrors(snapshot.github.sourceErrors)
                 setGithubSourceFallbacks(snapshot.github.sourceFallbacks)
-                setGithubPages((pages) => [
-                  snapshot.items,
-                  ...(options.keepPages ? pages.slice(1) : [])
-                ])
+                setGithubPages((pages) => [snapshot.items, ...(keepPages ? pages.slice(1) : [])])
+                setGithubPagesShifted(keepPages)
                 setFirstPageIncompleteRepoIds(snapshot.incompleteRepoIds ?? [])
                 if (effectiveRepoIds.size > 0) {
                   const listKey = taskListKey(hostId, params)
@@ -249,6 +261,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
       shown,
       repoListEnsureLoaded,
       provider,
+      searchText,
       selectedLinearTeamIds,
       selectedLinearWorkspaceId,
       savedRepoKey,
@@ -266,17 +279,17 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
       currentLoader.current = null
     }
   }, [loadTasks])
-  const captureTaskListRefresh = useCallback(() => {
+  const captureTaskListRefresh = useCallback((): ((left?: TaskItem) => void) => {
     const generation = client?.getGeneration?.()
     const loadGeneration = loadGenerationRef.current
-    return () => {
+    return (left) => {
       if (
         currentLoader.current === loadTasks &&
         loadGenerationRef.current === loadGeneration &&
         clientRef.current === client &&
         client?.getGeneration?.() === generation
       ) {
-        void loadTasks({ silent: true, keepPages: true })
+        void loadTasks({ silent: true, keepPages: true, left })
       }
     }
   }, [client, clientRef, loadTasks, loadGenerationRef])
@@ -316,6 +329,9 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     loadTasks,
     captureTaskListRefresh,
     firstPageIncompleteRepoIds,
+    githubPagesShifted,
+    setGithubPagesShifted,
+    pagesGenerationRef,
     revalidating,
     rowsReadAt
   }

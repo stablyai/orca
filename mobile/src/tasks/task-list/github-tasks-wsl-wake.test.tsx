@@ -185,6 +185,7 @@ function mountTasksHarness(
       repoListEnsureLoaded,
       repoListReload,
       repos,
+      searchText: '',
       resetGitHubItemsState: () => {
         setGithubPages([])
         setGithubCountedTotalPages(null)
@@ -532,4 +533,57 @@ it('scopes issue-source banner Retry wake permission to the retried repository o
   expect(listForOther?.params).not.toHaveProperty('wakeWslDistro')
   expect(countForRetried?.params).toMatchObject({ wakeWslDistro: true })
   expect(countForOther?.params).not.toHaveProperty('wakeWslDistro')
+})
+
+it('keeps its place after a task closes, and the next page skips none', async () => {
+  // Four full pages once two close, so only an empty fifth says the list has ended.
+  const total = 4 * 36 + 2
+  let open = Array.from({ length: total }, (_, index) => total - index)
+  const harness = mountTasksHarness([REPO], ({ method, params }) => {
+    if (method !== 'github.listWorkItems') {
+      return undefined
+    }
+    const limit = Number(params?.limit)
+    const start = (Number(params?.page) - 1) * limit
+    const items = open
+      .slice(start, start + limit)
+      .map((number) => ({ ...WORK_ITEM, id: `issue:${number}`, number }))
+    return { id: 'list', ok: true, result: { items } }
+  })
+  const model = harness.model
+  const numbers = () =>
+    model()
+      .items.flatMap((item) => (item.provider === 'github' ? [item.source.number] : []))
+      .sort((a, b) => b - a)
+  const scroll = () => act(() => model().handleGitHubPageChange(model().githubPages.length))
+  const close = async (number: number) => {
+    const closed = model().items.find(
+      (item) => item.provider === 'github' && item.source.number === number
+    )
+    const refresh = model().captureTaskListRefresh()
+    open = open.filter((candidate) => candidate !== number)
+    await act(async () => refresh(closed))
+    await flush()
+  }
+
+  await act(() => model().loadTasks())
+  await scroll()
+  const loaded = numbers().length
+
+  // One from the first page, then one the first page's re-read says nothing about.
+  await close(total)
+  await close(numbers().at(-5)!)
+  expect(numbers()).toEqual(open.slice(0, loaded - 2))
+
+  await scroll()
+  expect(numbers().length).toBeGreaterThan(loaded)
+  expect(numbers()).toEqual(open.slice(0, numbers().length))
+
+  while (model().githubHasMorePages) {
+    await scroll()
+  }
+  expect(numbers()).toEqual(open)
+  await close(open[0]!)
+  expect(model().githubHasMorePages).toBe(false)
+  expect(numbers()).toEqual(open)
 })
