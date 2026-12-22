@@ -1,6 +1,6 @@
 # Quibo architecture
 
-> Orca wrap plan (Quibo as the outer layer around unmodified Orca): see [orca-wrap/](./orca-wrap/README.md).
+> Orca wrap plan (Quibo as the outer layer around Orca): see [orca-wrap/](./orca-wrap/README.md).
 
 Quibo is a fork of [Orca](https://github.com/stablyai/orca) (Electron, MIT) that puts a software
 factory's tickets, messages and agent workers inside the app. The factory itself is not in this repo:
@@ -225,6 +225,7 @@ where core does know about Quibo include:
 | `config/`, `package.json`, `.github/workflows/quibo-ci.yml` | Bundling, type checks, branding, CI    |
 
 This table is not the full diff against upstream; branding and product changes are elsewhere.
+See [the wrapper boundary](orca-wrap/ARCHITECTURE.md#9-the-wrapper-boundary-on-main) for the measured state.
 `config/scripts/quibo-core-guard.mjs` lists every file changed outside Quibo's folders.
 
 ## In the package but not wired into the app

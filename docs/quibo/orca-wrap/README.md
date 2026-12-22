@@ -1,6 +1,6 @@
 # Orca wrap plan
 
-This folder holds the plan for making Quibo the outer layer that wraps Orca. Orca's code stays unmodified inside it.
+This folder holds the plan for making Quibo the outer layer that wraps Orca. The goal is to keep Orca's own code as close to upstream as possible. Today `main` does change Orca files; [section 9 of ARCHITECTURE.md](./ARCHITECTURE.md#9-the-wrapper-boundary-on-main) has the current boundary, the known leftovers and the rules.
 
 - **Quibo decides:** orgs, members, least-privilege RBAC, ticket flows (feature/bugfix/chore), signed human gates, Needs you, per-org budgets and usage limits, Notion sync, and the headless engine service (Postgres).
 - **Orca executes (isolated per org via Orca profiles):** Orca Bots (`SOUL.md` + `MEMORY.md`), automations, worktrees, terminals, agent sessions, multi-account quota switching, webhooks, browser and AI Vault, through `orcad` and its RPC.
