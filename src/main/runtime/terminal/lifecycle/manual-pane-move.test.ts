@@ -8,7 +8,6 @@ import {
   createRuntime,
   PANE_KEY,
   PTY_ID,
-  WORKTREE_ID,
   temporaryDirectories
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import {
@@ -18,11 +17,12 @@ import {
   reportResumedAgent
 } from './worker-in-place-replacement.test-fixture'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
-import { inspectManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
+import {
+  ACCOUNT_MOVE_CONTINUATION,
+  inspectManualPaneMove
+} from '../../session-lifecycle/projection/manual-pane-move'
 import { scanAutomaticPaneHolders } from '../../session-lifecycle/projection/automatic-pane-holders'
-import type { OwnedMobileTerminalCreateOptions } from '../launch/mobile-terminal-create'
-import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
-
+import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
   BrowserWindow: { fromId: vi.fn(() => null) },
@@ -30,7 +30,7 @@ vi.mock('electron', () => ({
   webContents: { fromId: vi.fn(() => null) }
 }))
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 })
+  vi.useFakeTimers({ now: 1_800_000_000_000 })
   const home = mkdtempSync(join(tmpdir(), 'orca-manual-pane-'))
   temporaryDirectories.push(home)
   for (const key of ['HOME', 'USERPROFILE', 'ORCA_USER_DATA_PATH']) {
@@ -50,186 +50,231 @@ afterEach(() => {
 })
 
 it.each([
-  'busy',
-  'idle',
-  'ordinary',
-  'lost assignment',
-  'failed create',
-  'superseded',
-  'refused',
-  'dialog',
-  'wrong session',
-  'unholdable'
-] as const)(
-  'manual restart preserves the conversation and delivers at most once (%s)',
-  async (scenario) => {
-    const db = new OrchestrationDb(':memory:')
-    try {
-      const { runtime } = await createRuntime(db, {
-        launchAgent: 'claude',
-        foregroundProcess: 'claude'
-      })
-      const store = runtime['store']!
-      if (scenario === 'failed create' || scenario === 'superseded') {
-        withDurableRuntimeStore(Object.assign(store, { flushOrThrow: () => {} }))
-      }
-      const busy = scenario !== 'idle'
-      const id =
-        scenario === 'ordinary'
-          ? null
-          : seedReadyWorker(db, { presence: busy ? 'working' : 'resting' })
-      if (!id) {
-        runtime['_orchestrationDb'] = null
-        runtime['orchestrationDbPath'] = () => join(temporaryDirectories[0], 'absent.db')
-      }
-      if (scenario === 'unholdable') {
-        db.db.prepare('UPDATE worker_terminal_resources SET resume_session = NULL').run()
-      }
-      const pane = {
-        agent: 'claude',
-        pty: runtime['ptysById'].get(PTY_ID)!,
-        paneKey: PANE_KEY,
-        session: { key: 'session_id', id: SESSION_ID }
-      } as const
-      const terminal = {
-        agents: ['claude'] as const,
-        resumes: true,
-        panes: async () => [pane],
-        paneForKey: () => pane,
-        paneAccount: () => 'a',
-        hostAccount: () => 'b',
-        paneStillMoves: () => true
-      }
-      const mover = new AutomaticPaneMover({
-        isSwitchingEnabled: () => false,
-        phaseOf: () => (busy ? 'working' : 'rest'),
-        continuesAfterUsageLimit: () => true,
-        paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
-        capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
-        restartRefusalBeforeStop: (p) => runtime['restartRefusalBeforeStop'](p),
-        restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
-      })
-      const prompts: string[] = []
-      const exits: string[] = []
-      runtime['ptyController']!.write = (_, text) => {
-        prompts.push(text)
-        return true
-      }
-      let current = true
-      runtime['ptyController']!.stopAndWait = async (ptyId) => {
-        exits.push(ptyId)
-        await runtime.onPtyExit(ptyId, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
-        if (scenario === 'superseded') {
-          current = false
-        }
-        return true
-      }
-      vi.spyOn(runtime.restartResume['deps'], 'sendPrompt').mockImplementation(
-        async (_, prompt) => {
-          prompts.push(prompt)
-          return true
-        }
-      )
-      Object.assign(runtime, {
-        resolveTerminalWorkspaceLaunchScope: async () => ({}),
-        resolveMobileSessionResumeCommand: () => ({ command: `claude --resume ${SESSION_ID}` }),
-        captureAgentRestartHistorySeed: async () => {
-          if (scenario === 'lost assignment') {
-            db.completeDispatch(id!)
-          }
-          return { busy: false }
-        },
-        createRuntimeOwnedMobileSessionTerminal: async (
-          _home: string,
-          _active: boolean,
-          _surface: unknown,
-          opts: OwnedMobileTerminalCreateOptions
-        ) => {
-          if (scenario === 'failed create') {
-            throw new Error('spawn_failed')
-          }
-          opts.onPtySpawnDispatched?.()
-          opts.assertManualResume?.()
-          await replacePaneWithNewProcess(runtime, 'new', 'inc')
-          const created = {
-            handle: runtime.getTerminalHandleForPaneKey(PANE_KEY)!,
-            ptyId: 'new',
-            paneKey: PANE_KEY,
-            worktreeId: WORKTREE_ID,
-            title: null,
-            incarnationId: 'inc',
-            launchAgent: pane.agent,
-            resumeProviderSession:
-              scenario === 'wrong session'
-                ? { ...pane.session, id: 'other' }
-                : opts.resumeProviderSession
-          }
-          opts.onPtyCreated?.('new', created)
-          runtime['deliverTerminalStartupFollowup'](
-            created,
-            { startupFollowup: opts.startupFollowup },
-            false
-          )
-          reportResumedAgent(runtime)
-          return { tab: { status: 'ready', ptyId: 'new' } }
-        },
-        waitForFreshWorkerComposer: async () => ({ satisfied: true, status: 'ready' }),
-        readLaunchedAgentForeground: async () => 'agent',
-        launchedAgentHostProvesAgent: () => true,
-        readCurrentTerminalWaitScreen: async () => ({
-          sequence: 1,
-          lines:
-            scenario === 'dialog'
-              ? [' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', ' esc to cancel']
-              : ['❯ '],
-          draft: scenario === 'refused' ? 'my draft' : undefined
-        })
-      })
-      const { snapshot } = await scanAutomaticPaneHolders(terminal, 'b')
-      const offer = await inspectManualPaneMove({
-        runtime,
-        mover,
-        terminal,
-        pane,
-        holders: snapshot,
-        target: 'b',
-        isCurrent: () => current,
-        deadline: 1_800_000_004_000
-      })
-      if (scenario === 'unholdable') {
-        expect(offer).toEqual({ moved: false, reason: 'worker_unavailable' })
-        expect(exits).toEqual([])
-        return
-      }
-      if (!('move' in offer)) {
-        throw new Error(offer.reason)
-      }
-      expect(offer.busy).toBe(busy)
-      const result = await offer.move()
-      expect(await offer.move()).toEqual({ moved: false, reason: 'already_consumed' })
-      expect(exits).toEqual(scenario === 'lost assignment' ? [] : [PTY_ID])
-      const accepted = scenario === 'busy' || scenario === 'ordinary'
-      expect(prompts).toEqual(
-        accepted ? [`\x1b[200~${AGENT_SESSION_RESTART_CONTINUATION_MESSAGE}\x1b[201~`, '\r'] : []
-      )
-      expect(result.moved).toBe(accepted || !busy)
-      if (scenario === 'refused' || scenario === 'dialog') {
-        expect(result).toEqual({ moved: false, reason: 'followup_refused' })
-      }
-      if (scenario === 'failed create' || scenario === 'superseded') {
-        expect(
-          store.getWorkspaceSession?.('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]
-            ?.providerSession.id
-        ).toBe(SESSION_ID)
-      }
-      if (id) {
-        expect(runtime.restartResume.isHeld(id)).toBe(false)
-        if (result.moved) {
-          expect(db.getDispatchContextById(id)?.process_incarnation).toBe('new:inc')
-        }
-      }
-    } finally {
-      db.close()
+  ['busy', 'working', 'working', 'moved', 'started', null],
+  ['ordinary', 'needs-you', 'needs-you', 'moved', 'started', null],
+  ['question', 'needs-you', 'needs-you', 'moved', 'started', null],
+  ['finished', 'working', 'done', 'moved', 'none', null],
+  ['idle', 'done', 'rest', 'moved', 'none', null],
+  ['new turn', 'rest', 'working', 'untouched', 'none', 'turn_started'],
+  ['draft', 'rest', 'rest', 'untouched', 'none', 'draft'],
+  ['typing', 'working', 'working', 'untouched', 'none', 'typing'],
+  ['lost assignment', 'working', 'working', 'untouched', 'none', 'worker_unavailable'],
+  ['failed create', 'working', 'working', 'stopped', 'none', 'create_failed'],
+  ['superseded', 'working', 'working', 'stopped', 'none', 'superseded'],
+  ['early timeout', 'working', 'working', 'untouched', 'none', 'timeout'],
+  ['history', 'rest', 'rest', 'untouched', 'none', 'history_unavailable'],
+  ['late stop', 'working', 'working', 'stopped', 'none', 'timeout'],
+  ['late bind', 'working', 'working', 'moved', 'refused', 'timeout'],
+  ['refused', 'working', 'working', 'moved', 'refused', 'followup_refused'],
+  ['dialog', 'working', 'working', 'moved', 'refused', 'followup_refused'],
+  ['wrong session', 'working', 'working', 'stopped', 'none', 'wrong_successor'],
+  ['unholdable', 'working', 'working', 'untouched', 'none', 'worker_unavailable'],
+  ['kept', 'working', 'working', 'moved', 'started', 'kept_old_account'],
+  ['edited', 'working', 'working', 'moved', 'unconfirmed', 'timeout'],
+  ['after enter', 'working', 'working', 'moved', 'started', 'superseded']
+] as const)('%s', async (scenario, initial, final, stage, prompt, reason) => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const agent = scenario === 'kept' || scenario === 'edited' ? 'codex' : 'claude'
+    const { runtime } = await createRuntime(db, {
+      launchAgent: agent,
+      foregroundProcess: agent
+    })
+    const store = runtime['store']!
+    withDurableRuntimeStore(Object.assign(store, { flushOrThrow: () => {} }))
+    let phase: AgentPhase = initial
+    const busy = initial === 'working' || initial === 'needs-you'
+    const id =
+      scenario === 'ordinary'
+        ? null
+        : seedReadyWorker(db, { agent, presence: busy ? 'working' : 'resting' })
+    if (!id) {
+      runtime['_orchestrationDb'] = null
+      runtime['orchestrationDbPath'] = () => join(temporaryDirectories[0], 'absent.db')
     }
+    if (scenario === 'unholdable') {
+      db.db.prepare('UPDATE worker_terminal_resources SET resume_session = NULL').run()
+    }
+    const pane = {
+      agent,
+      pty: runtime['ptysById'].get(PTY_ID)!,
+      paneKey: PANE_KEY,
+      session: { key: 'session_id', id: SESSION_ID }
+    } as const
+    const terminal = {
+      agents: [agent] as const,
+      resumes: true,
+      panes: async () => [pane],
+      paneForKey: () => pane,
+      paneAccount: () => 'a',
+      hostAccount: () => 'b',
+      paneStillMoves: () => true
+    }
+    const mover = new AutomaticPaneMover({
+      isSwitchingEnabled: () => false,
+      phaseOf: () => phase,
+      continuesAfterUsageLimit: () => true,
+      paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
+      capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
+      restartRefusalBeforeStop: (p) => runtime['restartRefusalBeforeStop'](p),
+      restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
+    })
+    const prompts: string[] = []
+    const saved = () =>
+      store.getWorkspaceSession?.('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]
+        ?.providerSession.id
+    let checkpoint: string | undefined
+    const controller = runtime['ptyController']!
+    controller.prepareCodexAccountRestart = async ({ stop }) => {
+      await stop()
+      return { release: () => {}, keptOldAccount: scenario === 'kept' }
+    }
+    controller.spawn = async (opts) => {
+      if (scenario === 'failed create') {
+        throw new Error('spawn ENOENT')
+      }
+      await replacePaneWithNewProcess(runtime, 'new', 'inc', agent)
+      if (scenario === 'late bind') {
+        vi.setSystemTime(1_800_000_005_000)
+      }
+      reportResumedAgent(runtime)
+      return {
+        id: 'new',
+        incarnationId: 'inc',
+        launchAgent: agent,
+        launchToken: opts.launchToken,
+        launchConfig: opts.launchConfig,
+        resumeProviderSession:
+          scenario === 'wrong session'
+            ? { ...pane.session, id: 'other' }
+            : opts.resumeProviderSession
+      }
+    }
+    const exits: string[] = []
+    controller.write = (_, text) => {
+      prompts.push(text)
+      if (text === '\r' && scenario === 'after enter') {
+        current = false
+      }
+      return true
+    }
+    let current = true
+    controller.stopAndWait = async (ptyId) => {
+      checkpoint = saved()
+      exits.push(ptyId)
+      if (scenario === 'late stop') {
+        vi.setSystemTime(1_800_000_005_000)
+      }
+      await runtime.onPtyExit(ptyId, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+      if (scenario === 'superseded') {
+        current = false
+      }
+      return true
+    }
+    const activity = runtime['getAgentPromptActivity'].bind(runtime)
+    Object.assign(runtime, {
+      getAgentPromptActivity: (handle: string, id: string) => ({
+        ...activity(handle, id),
+        workingSequence:
+          scenario !== 'edited' && prompts.length >= (scenario === 'kept' ? 3 : 2) ? 1 : 0
+      }),
+      resolveMobileSessionResumeCommand: () => ({
+        command: `${agent} --resume ${SESSION_ID}`,
+        launchAgent: agent
+      }),
+      captureAgentRestartHistorySeed: async () => {
+        phase = final
+        if (scenario === 'typing') {
+          vi.spyOn(runtime['terminalRunFacts'], 'readLastTypedInputAt').mockReturnValue(Date.now())
+        }
+        if (scenario === 'lost assignment') {
+          db.completeDispatch(id!)
+        }
+        return { busy: scenario === 'history' }
+      },
+      waitForFreshWorkerComposer: async () => ({ satisfied: true, status: 'ready' }),
+      readLaunchedAgentForeground: async () => 'agent',
+      launchedAgentHostProvesAgent: () => true,
+      readCurrentTerminalWaitScreen: async (id: string) => ({
+        sequence: 1,
+        lines: (id === PTY_ID ? initial === 'needs-you' : scenario === 'dialog')
+          ? [' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', ' esc to cancel']
+          : ['❯ '],
+        draft:
+          id === PTY_ID
+            ? scenario === 'draft'
+              ? 'draft'
+              : undefined
+            : scenario === 'refused'
+              ? 'draft'
+              : agent === 'codex' && prompts.length
+                ? scenario === 'edited'
+                  ? 'changed'
+                  : ACCOUNT_MOVE_CONTINUATION
+                : undefined
+      })
+    })
+    const { snapshot } = await scanAutomaticPaneHolders(terminal, 'b')
+    const offer = await inspectManualPaneMove({
+      runtime,
+      mover,
+      terminal,
+      pane,
+      holders: snapshot,
+      target: 'b',
+      isCurrent: () => current,
+      deadline: 1_800_000_004_000
+    })
+    if (scenario === 'unholdable') {
+      expect(offer).toEqual({ moved: false, reason: 'worker_unavailable' })
+      expect(exits).toEqual([])
+      return
+    }
+    if (!('move' in offer)) {
+      throw new Error(offer.reason)
+    }
+    expect(offer.busy).toBe(busy)
+    if (scenario === 'early timeout') {
+      vi.setSystemTime(1_800_000_005_000)
+    }
+    const moving = offer.move()
+    await vi.advanceTimersByTimeAsync(4500)
+    const result = await moving
+    expect(result).toMatchObject({ stage, prompt, reason })
+    expect(await offer.move()).toMatchObject({ stage: 'untouched', reason: 'already_consumed' })
+    expect(exits).toEqual(stage === 'untouched' ? [] : [PTY_ID])
+    if (stage !== 'untouched') {
+      expect(checkpoint).toBe(SESSION_ID)
+    }
+    if (stage === 'moved') {
+      expect(result).toMatchObject({ ptyId: 'new', keptOldAccount: scenario === 'kept' })
+    }
+    expect(saved()).toBe(stage === 'stopped' ? SESSION_ID : undefined)
+    expect(prompts).toEqual(
+      prompt === 'started' || prompt === 'unconfirmed'
+        ? [
+            `\x1b[200~${ACCOUNT_MOVE_CONTINUATION}\x1b[201~`,
+            '\r',
+            ...(scenario === 'kept' ? ['\r'] : [])
+          ]
+        : []
+    )
+    if (scenario === 'failed create') {
+      const claims = runtime['agentSessionResumeClaims']
+      expect(claims.claim({ agent, providerSession: pane.session }, PANE_KEY)).not.toBeNull()
+    }
+    if (id) {
+      expect(runtime.restartResume.isHeld(id)).toBe(false)
+      if (stage === 'moved') {
+        const dispatch = db.getDispatchContextById(id)!
+        expect(dispatch.process_incarnation).toBe('new:inc')
+        const reports = db.db.prepare('SELECT id FROM messages WHERE from_handle = ?')
+        expect(reports.all(dispatch.assignee_handle)).toHaveLength(
+          prompt === 'refused' || prompt === 'unconfirmed' ? 1 : 0
+        )
+      }
+    }
+  } finally {
+    db.close()
   }
-)
+})

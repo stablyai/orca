@@ -11,11 +11,67 @@ export abstract class OrcaRuntimeWithContinuationGuard extends OrcaRuntimeWithAg
     ...args: Parameters<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>
   ): ReturnType<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>
 
+  async prepareMoveInputCheck(ptyId: string) {
+    const screen = await this.readCurrentTerminalWaitScreen(ptyId).catch(() => null)
+    return () => {
+      if (isPtyActivelyTyping(this.terminalRunFacts, ptyId)) {
+        return 'typing' as const
+      }
+      if (!screen || screen.sequence < this.getPtyOutputSequence(ptyId)) {
+        return 'screen_unavailable' as const
+      }
+      return this.composerDraft(ptyId, screen) ? ('draft' as const) : null
+    }
+  }
+
+  protected retryContinuationOrPrompt(
+    ...args: Parameters<OrcaRuntimeWithAgentPromptWriteGuards['resubmitHeldAgentPromptForSend']>
+  ) {
+    const [ptyId, generation, options, held] = args
+    if (!options.manualContinuation) {
+      return this.resubmitHeldAgentPromptForSend(...args)
+    }
+    if (!held.prompt) {
+      return Promise.resolve(0)
+    }
+    let screen: RuntimeVisibleTerminalState | null | undefined
+    return this.resubmitHeldAgentPromptForSend(
+      ptyId,
+      generation,
+      {
+        ...options,
+        beforeWrite: async (id) => {
+          await options.beforeWrite?.(id)
+          screen = await this.readCurrentTerminalWaitScreen(id)
+        }
+      },
+      {
+        ...held,
+        heldBudgetMs: 0,
+        assertWritable: () => {
+          held.assertWritable?.()
+          options.manualContinuation?.()
+          this.assertContinuationInputClear(ptyId, screen, held.prompt)
+        }
+      }
+    )
+  }
+
+  private composerDraft(ptyId: string, screen: RuntimeVisibleTerminalState) {
+    const agent = this.getPtyAgent(ptyId)
+    return readAgentComposerDraftFromScreen(
+      screen,
+      this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext() ?? null,
+      agent,
+      agent === 'antigravity'
+    )
+  }
+
   protected assertContinuationInputClear(
     ptyId: string,
-    screen: RuntimeVisibleTerminalState | null | undefined
+    screen: RuntimeVisibleTerminalState | null | undefined,
+    expected?: string
   ) {
-    const agent = this.getPtyAgent(ptyId)
     if (
       !screen ||
       screen.sequence < this.getPtyOutputSequence(ptyId) ||
@@ -23,12 +79,7 @@ export abstract class OrcaRuntimeWithContinuationGuard extends OrcaRuntimeWithAg
       this.readPtyDeliveryInputHold(ptyId) ||
       showsAgentDialog(screen.lines) ||
       readFreshComposerHold(screen.lines.join('\n'), screen.lines) ||
-      readAgentComposerDraftFromScreen(
-        screen,
-        this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext() ?? null,
-        agent,
-        agent === 'antigravity'
-      )
+      this.composerDraft(ptyId, screen) !== expected
     ) {
       throw new Error('pane_restart_input_held')
     }

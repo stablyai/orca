@@ -1,6 +1,3 @@
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import type { PaneRestartSession } from './restart-agent-pane-types'
-import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -12,12 +9,22 @@ import type {
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import { ptyInList } from '../../terminal/records/runtime-terminal-state-records'
 import type { AutomaticPaneHolderSnapshot } from './automatic-pane-holders'
-import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS, type AutomaticPaneMover } from './automatic-pane-move'
-import type { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pane-in-place'
+import {
+  isAgentPaneIdlePhase,
+  TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS,
+  type AutomaticPaneMover
+} from './automatic-pane-move'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+
+export const ACCOUNT_MOVE_CONTINUATION =
+  'This chat moved to another account. Check whether your last action completed before repeating it, then carry on with the interrupted work. Ask again for any unanswered question or approval you still need.'
 
 type Refusal = { moved: false; reason: string }
 const refuse = (reason: string): Refusal => ({ moved: false, reason })
-type ManualPaneResult = Refusal | { moved: true; ptyId: string; continued: boolean }
+type ManualPaneResult = (
+  | { stage: 'untouched' | 'stopped' }
+  | { stage: 'moved'; ptyId: string; keptOldAccount: boolean }
+) & { prompt: 'none' | 'refused' | 'unconfirmed' | 'started'; reason: string | null }
 export type ManualPaneMove = {
   busy: boolean
   source: string | null
@@ -27,7 +34,7 @@ export type ManualPaneMove = {
 }
 
 type Probe = {
-  runtime: Pick<OrcaRuntimeWithRestartAgentPaneInPlace, 'manualPaneRestartRefusal'>
+  runtime: OrcaRuntimeService
   mover: AutomaticPaneMover
   terminal: AutomaticSwitchTerminalAdapter
   pane: AutomaticSwitchTerminalPane
@@ -90,36 +97,38 @@ async function probe({
     return refuse('already_selected')
   }
   const revision = terminal.accountRevision?.()
-  let expires = deadline
-  const current = () =>
-    Date.now() < expires &&
+  const sameAccount = () =>
     isCurrent() &&
     terminal.resumes &&
     terminal.accountRevision?.() === revision &&
     terminal.hostAccount() === target
+  const current = () => Date.now() < deadline && sameAccount()
   const unique = () =>
     holders.target === target &&
     holders.sessionByPty.get(ptyId) === session.id &&
     holders.paneKeyByPty.get(ptyId) === paneKey &&
     holders.holders.get(session.id) === 1 &&
     !Array.from(terminal.sessionRowPaneKeys?.(session.id) ?? []).some((key) => key !== paneKey)
-  if (!unique()) {
-    return refuse('shared_session')
-  }
-  const phase = mover.phaseOf(paneKey)
-  if (phase === 'needs-you') {
-    return refuse('awaiting_input')
-  }
-  const busy = phase === 'working'
+  let busy = !isAgentPaneIdlePhase(mover.phaseOf(paneKey))
   const dispatch = mover.paneRestartDispatchId?.(paneKey)
   const worker = mover.capturePaneRestartWorker?.(candidate)
   if (!worker?.eligible() || dispatch !== worker.dispatchId) {
     return refuse('worker_unavailable')
   }
   const beforeStop = () => {
+    if (!current()) {
+      return Date.now() >= deadline ? 'timeout' : 'superseded'
+    }
+    if (!unique()) {
+      return 'shared_session'
+    }
+    const active = !isAgentPaneIdlePhase(mover.phaseOf(paneKey))
+    if (!busy && active) {
+      return 'turn_started'
+    }
+    busy = active
     const live = terminal.paneForKey?.(paneKey)
-    return (
-      !!live &&
+    return !!live &&
       live.agent === agent &&
       live.paneKey === paneKey &&
       !live.cannotFollow &&
@@ -129,16 +138,11 @@ async function probe({
       isLocalLivePty(live.pty) &&
       agentProviderSessionsEqual(agent, session, live.session ?? undefined) &&
       session.transcriptPath === live.session?.transcriptPath &&
-      terminal.paneAccount(live) === source &&
-      phase === mover.phaseOf(paneKey) &&
-      unique() &&
-      current()
-    )
+      terminal.paneAccount(live) === source
+      ? null
+      : 'stale_pane'
   }
-  if (!beforeStop()) {
-    return refuse('stale_pane')
-  }
-  const reason = await runtime.manualPaneRestartRefusal(candidate)
+  const reason = beforeStop() ?? (await runtime.manualPaneRestartRefusal(candidate))
   if (reason) {
     return refuse(reason)
   }
@@ -148,8 +152,9 @@ async function probe({
   if (!(await terminal.paneStillMoves?.(candidate))) {
     return refuse('foreground_unverified')
   }
-  if (!beforeStop() || !worker.eligible()) {
-    return refuse('superseded')
+  const changed = beforeStop()
+  if (changed || !worker.eligible()) {
+    return refuse(changed ?? 'worker_unavailable')
   }
   let consumed = false
   return {
@@ -157,102 +162,119 @@ async function probe({
     source,
     incarnationId,
     dispatchId: worker.dispatchId,
-    async move() {
+    async move(): Promise<ManualPaneResult> {
+      let stopping = false
+      const failure = (reason: string): ManualPaneResult => ({
+        stage: stopping ? 'stopped' : 'untouched',
+        prompt: 'none',
+        reason
+      })
       if (consumed) {
-        return refuse('already_consumed')
+        return failure('already_consumed')
       }
       consumed = true
-      if (!beforeStop() || !worker.eligible()) {
-        return refuse('superseded')
+      const stale = beforeStop()
+      if (stale || !worker.eligible()) {
+        return failure(stale ?? 'worker_unavailable')
       }
-      let unconfirmed = false
-      const result = await mover.movePane(agent, terminal, candidate, {
-        target,
-        worker,
-        deadline,
-        isCurrent: current,
-        manual: {
-          busy,
-          beforeStop,
-          current,
-          unconfirmed: () => {
-            unconfirmed = true
+      const controller = new AbortController()
+      let submitted = false
+      const manualMove = {
+        current,
+        beforeStop,
+        get busy() {
+          return busy
+        },
+        prepareInput: () => runtime.prepareMoveInputCheck(ptyId),
+        stopping: () => {
+          stopping = true
+        },
+        signal: controller.signal,
+        unconfirmed: () => {
+          submitted = true
+        }
+      }
+      const restart = runtime.restartAgentPaneInPlace(
+        ptyId,
+        {
+          agent,
+          providerSession: session,
+          worker,
+          manualMove,
+          sameAccount,
+          useSelectedAccount: true,
+          followupPrompt: ACCOUNT_MOVE_CONTINUATION,
+          assertBeforeFollowup() {
+            if (!current() || controller.signal.aborted) {
+              throw new Error('startup_followup_expired')
+            }
+          }
+        },
+        async () => {
+          if (!current()) {
+            return false
+          }
+          const check = Promise.resolve(terminal.paneStillMoves?.(candidate))
+          const foreground = await awaitWithinDeadline(check, deadline, Date.now)
+          return foreground.ok && !!foreground.value
+        }
+      )
+      try {
+        const waited = await awaitWithinDeadline(restart, deadline, Date.now)
+        if (!waited.ok && !stopping) {
+          return failure('timeout')
+        }
+        const result = waited.ok ? waited.value : await restart
+        if (!result.ok) {
+          return failure(
+            !current() ? (Date.now() >= deadline ? 'timeout' : 'superseded') : result.reason
+          )
+        }
+        const moved = {
+          stage: 'moved',
+          ptyId: result.ptyId,
+          keptOldAccount: !!result.keptOldAccount
+        } as const
+        if (!result.keptOldAccount) {
+          const account = sameAccount() ? target : undefined
+          mover.noteRestarted(agent, terminal, candidate, result.ptyId, account)
+        }
+        if ((await worker.workerBound) === false) {
+          return { ...moved, prompt: busy ? 'refused' : 'none', reason: 'worker_not_bound' }
+        }
+        let prompt: ManualPaneResult['prompt'] = 'none'
+        if (busy) {
+          const expires = Math.min(
+            deadline,
+            Date.now() + (worker.dispatched ? 60_000 : TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS)
+          )
+          const accepted = await awaitWithinDeadline(
+            result.followupAccepted ?? Promise.resolve(false),
+            expires,
+            Date.now
+          )
+          prompt = accepted.ok && accepted.value ? 'started' : submitted ? 'unconfirmed' : 'refused'
+          if (prompt !== 'started' && worker.dispatchId) {
+            try {
+              worker.assertPrompt()
+              runtime.reportMoveContinuation(worker.dispatchId, submitted)
+            } catch {
+              return { ...moved, prompt, reason: 'worker_not_bound' }
+            }
           }
         }
-      })
-      if (!result.moved) {
-        return result
-      }
-      if (!result.ptyId || !current()) {
-        return refuse('superseded')
-      }
-      if (worker.workerBound) {
-        const bound = await awaitWithinDeadline(worker.workerBound, deadline, Date.now)
-        if (!bound.ok || !bound.value) {
-          return refuse('worker_not_bound')
-        }
-      }
-      if (busy) {
-        expires = Math.min(
-          deadline,
-          Date.now() + (worker.dispatched ? 60_000 : TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS)
-        )
-        if (!result.followupAccepted) {
-          return refuse('followup_unconfirmed')
-        }
-        const accepted = await awaitWithinDeadline(result.followupAccepted, expires, Date.now)
-        if (!accepted.ok || unconfirmed) {
-          return refuse('followup_unconfirmed')
-        }
-        if (!accepted.value) {
-          return refuse('followup_refused')
-        }
-      }
-      return current()
-        ? { moved: true, ptyId: result.ptyId, continued: busy }
-        : refuse('superseded')
-    }
-  }
-}
-
-export function manualSuccessor(
-  session: PaneRestartSession,
-  paneKey: string,
-  lookup: (id: string) => RuntimePtyWorktreeRecord | undefined
-) {
-  let successor: RuntimeTerminalCreate | undefined
-  const matches = (id: string) => {
-    const pty = lookup(id)
-    return (
-      !!successor &&
-      successor.ptyId === id &&
-      successor.paneKey === paneKey &&
-      !successor.isReattach &&
-      successor.agentSessionDisposition !== 'adopted' &&
-      pty?.worktreeId === successor.worktreeId &&
-      !successor.agentResumeRefused &&
-      !successor.agentResumeUnavailable &&
-      successor.launchAgent === session.agent &&
-      !!successor.incarnationId &&
-      pty?.incarnationId === successor.incarnationId &&
-      isLocalLivePty(pty) &&
-      !!session.providerSession &&
-      agentProviderSessionsEqual(
-        session.agent,
-        session.providerSession,
-        successor.resumeProviderSession
-      )
-    )
-  }
-  return {
-    ready: Promise.withResolvers<boolean>(),
-    note(result: RuntimeTerminalCreate) {
-      successor = result
-    },
-    matches,
-    assertCurrent() {
-      if (!successor?.ptyId || !matches(successor.ptyId)) {
-        throw new Error('pane_restart_wrong_successor')
+        const reason = !sameAccount()
+          ? 'superseded'
+          : busy && Date.now() >= deadline
+            ? 'timeout'
+            : result.keptOldAccount
+              ? 'kept_old_account'
+              : prompt === 'refused' || prompt === 'unconfirmed'
+                ? `followup_${prompt}`
+                : null
+        return { ...moved, prompt, reason }
+      } finally {
+        controller.abort()
       }
     }
   }

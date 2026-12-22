@@ -468,7 +468,7 @@ it('excludes ambiguous, stale and unresumable panes before manual interruption',
     { agent: pane.agent, providerSession },
     pane.paneKey
   )
-  expect(await inspectManualPaneMove(input)).toEqual({ moved: false, reason: 'busy' })
+  expect(await inspectManualPaneMove(input)).toEqual({ moved: false, reason: 'resume_in_progress' })
   claim!.settleFailure(false)
   const views = vi
     .spyOn(runtime['terminalViewSubscribers'], 'everyRemoteViewFollowsHostRespawn')
@@ -483,6 +483,6 @@ it('excludes ambiguous, stale and unresumable panes before manual interruption',
     throw new Error(offer.reason)
   }
   live = { ...pane, pty: { ...pane.pty, incarnationId: 'other' } }
-  expect(await offer.move()).toEqual({ moved: false, reason: 'superseded' })
+  expect(await offer.move()).toEqual({ stage: 'untouched', prompt: 'none', reason: 'stale_pane' })
   expect(stopped).toEqual([])
 })

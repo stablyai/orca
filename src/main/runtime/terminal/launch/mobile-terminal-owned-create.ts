@@ -80,7 +80,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         ...(opts.presentation && !holder ? { presentation: opts.presentation } : {}),
         ...(opts.surfaceOwner === false ? { surfaceOwner: false as const } : {}),
         ...(opts.afterDesktopTabId ? { afterTabId: opts.afterDesktopTabId } : {}),
-        ...(opts.assertManualResume && { assertManualResume: opts.assertManualResume }),
+        ...opts.manualStart,
         onPtySpawnDispatched: (launch) => {
           if (mutationHandle && launch) {
             if (

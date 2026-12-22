@@ -1,12 +1,10 @@
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import { OrcaRuntimeWithPaneRestartPreflight, retainManualResume } from './pane-restart-preflight'
-import { manualSuccessor } from './manual-pane-move'
 import { retireReplacedPaneBinding } from '../../../ipc/pty/pane/pane-owner-replacement'
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../../ipc/pty/host-env/codex-restart-runtime'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { WorktreeSleepResumeRecorder } from '../../terminal/stop/worktree-sleep-resume-records'
 import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
 import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
@@ -21,7 +19,6 @@ export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
 
 export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntimeWithPaneRestartPreflight {
   abstract capturePaneRestartWorker(pane: AutomaticSwitchTerminalPane): PaneRestartWorker
-  protected abstract readonly sleepResumeRecords: WorktreeSleepResumeRecorder
   protected abstract captureAgentRestartHistorySeed(
     ptyId: string
   ): Promise<{ busy: true } | { busy: false; historySeed?: PtyHistorySeed }>
@@ -37,6 +34,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
+    const manual = session.manualMove
     const pty = this.ptysById.get(ptyId)
     const recorded = this.paneOfPty(pty)
     const pane = parsePaneKey(recorded.paneKey ?? '')
@@ -54,8 +52,11 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       return { ok: false, reason: 'viewer_cannot_follow' }
     }
     const paneKey = `${pty.worktreeId}\0${tabId}\0${pane.leafId}`
-    if (this.agentPaneRestartsByPaneKey.has(paneKey) || !this.ptyController?.stopAndWait) {
-      return { ok: false, reason: 'busy' }
+    if (!this.ptyController?.stopAndWait) {
+      return { ok: false, reason: manual ? 'restart_unavailable' : 'busy' }
+    }
+    if (this.agentPaneRestartsByPaneKey.has(paneKey)) {
+      return { ok: false, reason: manual ? 'restart_in_progress' : 'busy' }
     }
     this.agentPaneRestartsByPaneKey.add(paneKey)
     let held: AgentSessionResumeClaim | null = null
@@ -82,10 +83,10 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       // Held from before the live-pane check, so no other resume can start this conversation
       // while it runs or in the gap after the stop. A fresh start has no conversation to hold.
       const claim = resumed
-        ? this.agentSessionResumeClaims.claim(resumed, ownPaneKey, undefined, !!session.manualMove)
+        ? this.agentSessionResumeClaims.claim(resumed, ownPaneKey, undefined, !!manual)
         : { bind: () => {}, settleFailure: () => {} }
       if (!claim) {
-        return { ok: false, reason: 'busy' }
+        return { ok: false, reason: manual ? 'resume_in_progress' : 'busy' }
       }
       held = claim
       const refuse = (reason: AgentPaneRestartRefusal): AgentPaneRestartResult => {
@@ -97,40 +98,31 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           ? this.isProviderSessionLiveInAnotherPane(resumed, ownPaneKey).catch(() => true)
           : Promise.resolve(false)
       if (await liveElsewhere()) {
-        return refuse('busy')
+        return refuse(manual ? 'shared_session' : 'busy')
       }
-      const wasActive =
-        this.mobileSessionTabsByWorktree
-          .get(pty.worktreeId)
-          ?.tabs.some(
-            (t) =>
-              t.type === 'terminal' &&
-              t.parentTabId === tabId &&
-              t.leafId === pane.leafId &&
-              t.isActive
-          ) === true
+      const wasActive = this.paneWasActive(pty.worktreeId, tabId, pane.leafId)
       // Before stillCurrent (the last awaited check) and the stop, whose exit clears the hook rows:
       // a failed replacement still resumes from it.
       const resumeRecord = await this.sleepResumeRecords
         .capture(pty.worktreeId, new Set([ptyId]))
         .catch(() => null)
       if (session.manualMove && !retainManualResume(resumeRecord, pty, ownPaneKey, session)) {
-        return refuse('no_resume_command')
+        return refuse('resume_conflict')
       }
       const seedCapture = await this.captureAgentRestartHistorySeed(ptyId)
       if (seedCapture.busy) {
-        return refuse('busy')
+        return refuse(manual ? 'history_unavailable' : 'busy')
       }
       if (
         !(await Promise.resolve()
           .then(stillCurrent)
           .catch(() => false))
       ) {
-        return refuse('busy')
+        return refuse(manual ? 'foreground_unverified' : 'busy')
       }
       // A conversation started outside Orca holds no claim; it may have appeared during that await.
       if (await liveElsewhere()) {
-        return refuse('busy')
+        return refuse(manual ? 'shared_session' : 'busy')
       }
       const checkBeforeStop = (): AgentPaneRestartRefusal | null => {
         const current = this.ptysById.get(ptyId)
@@ -142,40 +134,32 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           return 'not_local'
         }
         if (
-          session.manualMove &&
+          manual &&
           session.agent === 'codex' &&
           !this.ptyController?.prepareCodexAccountRestart
         ) {
-          return 'busy'
+          return 'restart_unavailable'
         }
-        if (session.manualMove && !this.isRestoredPaneBoundTo(paneRef, ptyId)) {
+        if (manual && !this.isRestoredPaneBoundTo(paneRef, ptyId)) {
           return 'saved_layout_differs'
         }
-        return this.restartRefusalBeforeStop(current) ?? (beforeStop(current) ? null : 'busy')
+        return (
+          this.restartRefusalBeforeStop(current) ??
+          manual?.beforeStop() ??
+          (beforeStop(current) ? null : 'busy')
+        )
       }
       let stopped = false
       const paneRef = { worktreeId: pty.worktreeId, tabId, leafId: pane.leafId }
-      // Left as a slept pane is: its next view starts it afresh and resumes the conversation.
-      const failedStart = async (): Promise<AgentPaneRestartResult> => {
-        // A closed tab or a successor terminal owns the pane now: its saved state stays theirs.
-        const bound = this.storedPaneBinding(paneRef)
-        if (bound === null || (bound !== undefined && bound !== ptyId)) {
-          return { ok: false, reason: 'create_failed' }
-        }
-        if (resumeRecord) {
-          await this.sleepResumeRecords.persist(pty.worktreeId, resumeRecord, [ptyId])
-        }
-        this.forgetStoppedPaneTerminal(pty.worktreeId, tabId, pane.leafId, ptyId)
-        return { ok: false, reason: 'create_failed' }
+      const failedStart = () => this.failedPaneStart(paneRef, ptyId, manual ? null : resumeRecord)
+      const clear = manual
+        ? await this.saveMoveResume(resumeRecord!, pty, ownPaneKey).catch(() => null)
+        : undefined
+      if (clear === null) {
+        return refuse('resume_save_failed')
       }
-      const successor = session.manualMove
-        ? manualSuccessor(session, ownPaneKey, (id) => {
-            const live = this.ptysById.get(id)
-            return live?.worktreeId === pty.worktreeId &&
-              this.paneOfPty(live).paneKey === ownPaneKey
-              ? live
-              : undefined
-          })
+      const successor = manual
+        ? this.trackSuccessor(session, ownPaneKey, pty.worktreeId)
         : undefined
       let replacement: string | undefined
       let releaseRestart: (() => void) | undefined
@@ -192,13 +176,24 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           command: resume.command,
           launchEnv: resume.env,
           worker,
+          manual,
           checkBeforeStop
         })
         releaseRestart = stopResult.release
         stopped = stopResult.stopped
         if (!stopResult.ok) {
           claim.settleFailure(false)
-          return stopped ? await failedStart() : { ok: false, reason: stopResult.refusal }
+          if (stopped) {
+            return await failedStart()
+          }
+          if (stopResult.refusal !== 'stop_failed') {
+            await clear?.(false)
+          }
+          const reason = stopResult.refusal
+          if (manual && reason === 'busy') {
+            return refuse(worker?.eligible() ? 'account_preparation_failed' : 'worker_unavailable')
+          }
+          return { ok: false, reason }
         }
         // The saved binding still names the stopped terminal, which the create would try to reattach.
         const released = await retireReplacedPaneBinding(this.store, {
@@ -210,20 +205,27 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           return refuse('create_failed')
         }
         const assertCreate = () => {
-          if (session.manualMove?.current() === false) {
+          if (manual?.current() === false) {
             throw new Error('pane_restart_superseded')
           }
           worker?.assertCreate()
         }
         assertCreate()
-        const prompt = stopResult.keptOldAccount ? undefined : session.followupPrompt
+        const prompt = (manual ? !manual.busy : stopResult.keptOldAccount)
+          ? undefined
+          : session.followupPrompt
         const followup = prompt ? Promise.withResolvers<boolean>() : undefined
         const created = await this.createRuntimeOwnedMobileSessionTerminal(
           pty.worktreeId,
           wasActive,
           undefined,
           {
-            ...(successor && { assertManualResume: assertCreate }),
+            manualStart: successor && {
+              assertManualResume: assertCreate,
+              onPtySpawnCommitted: () => {
+                dispatched = true
+              }
+            },
             command: resume.command,
             env: resume.env,
             startupCommandDelivery: resume.startupCommandDelivery,
@@ -234,7 +236,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
                   prompt,
                   beforePaste: session.followupBeforePaste,
                   workerBound: successor?.ready.promise ?? worker?.workerBound,
-                  ...(successor && { manualContinuation: session.manualMove }),
+                  ...(successor && { manualContinuation: manual }),
                   assertBeforePromptWrite: () => {
                     successor?.assertCurrent()
                     session.assertBeforeFollowup?.()
@@ -257,7 +259,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
                 throw new Error('pane_restart_account_changed')
               }
               assertCreate()
-              dispatched = true
+              if (!manual) {
+                dispatched = true
+              }
             },
             onPtyCreated: (id, result) => {
               claim.bind(id)
@@ -271,6 +275,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             return refuse('wrong_successor')
           }
           replacement = created.tab.ptyId
+          if (clear) {
+            await clear(true)
+          }
           return {
             ok: true,
             ptyId: created.tab.ptyId,
@@ -283,14 +290,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       } catch (error) {
         const refusedBeforeSpawn =
           error instanceof Error &&
-          (error.message === 'tab_not_found' ||
-            error.message === 'terminal_split_source_not_found' ||
-            (session.manualMove &&
-              [
-                'pane_restart_resume_unavailable',
-                'pane_restart_superseded',
-                'pane_restart_dispatch_changed'
-              ].includes(error.message)))
+          ['tab_not_found', 'terminal_split_source_not_found'].includes(error.message)
         claim.settleFailure(dispatched && !refusedBeforeSpawn, error)
         console.warn('[runtime] could not restart an agent pane in place', { ptyId, error })
         return stopped ? await failedStart() : { ok: false, reason: 'stop_failed' }
