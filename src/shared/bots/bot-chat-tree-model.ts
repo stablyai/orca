@@ -38,7 +38,6 @@ export {
   HOME_CHAT_TITLE,
   NO_HOME_CHAT_ID,
   placeBotChatDispatches,
-  type BotChatHostChat,
   type BotChatHostFacts,
   type BotChatHostTree
 } from './bot-chat-tree-homes'
@@ -51,6 +50,8 @@ export type BotChatTreeDispatch = {
   failed: boolean
   /** Settled: when; else when it started. */
   at: number
+  /** When it started, settled or not. */
+  startedAt?: number
   /** Settled with no completion time on record (an early failure writer left it out): `at` is then
    *  when it was created, which orders it but dates nothing. */
   undated?: true
@@ -345,6 +346,6 @@ export function buildBotChatTree(input: {
       extras,
       input.workspaceOriginChats
     ),
-    workspaceTasks: botWorkspaceTasks(workspacePlaced, input.workers, input.workspaceExists)
+    workspaceTasks: botWorkspaceTasks(input.placed, input.workers, input.workspaceExists)
   }
 }

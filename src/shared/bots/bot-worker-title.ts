@@ -8,6 +8,8 @@ import type { BotWorkspaceTask } from './bot-chat-tree'
 import type { BotChatTreePlaced } from './bot-chat-tree-model'
 import { botDispatchHost, botWorkspaceHostKey } from './bot-workspace-chats'
 
+const startOf = ({ startedAt, at }: BotChatTreePlaced['dispatch']): number => startedAt ?? at
+
 /** Each workspace's task, keyed as `workspaceChatsByHost` is. `exists` answers for this host's own workspaces. */
 export function botWorkspaceTasks(
   placed: readonly BotChatTreePlaced[],
@@ -28,7 +30,9 @@ export function botWorkspaceTasks(
     const key = botWorkspaceHostKey(host, worktreeId)
     const current = newest.get(key)
     if (
-      current ? dispatch.at > current.at : host !== LOCAL_EXECUTION_HOST_ID || exists(worktreeId)
+      current
+        ? startOf(dispatch) > startOf(current)
+        : host !== LOCAL_EXECUTION_HOST_ID || exists(worktreeId)
     ) {
       newest.set(key, { ...dispatch, title })
     }

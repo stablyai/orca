@@ -208,6 +208,7 @@ function dispatchOf(link: DispatchCreatorLink, chatId: string | null): BotChatTr
         link.lastFailure !== 'abandoned') ||
       link.status === 'circuit_broken',
     at: link.at,
+    startedAt: link.startedAt,
     ...(settled && !link.completedAtKnown ? { undated: true as const } : {}),
     worktreeId: link.worktreeId,
     ...(link.title ? { title: link.title } : {}),
