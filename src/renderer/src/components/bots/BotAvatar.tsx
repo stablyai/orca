@@ -33,7 +33,8 @@ function BotMascotAvatar({
   size,
   className,
   style,
-  enlargeKey
+  enlargeKey,
+  disclosureId
 }: {
   bot: BotAvatarBot
   id: BotMascotId
@@ -41,6 +42,7 @@ function BotMascotAvatar({
   className?: string
   style?: React.CSSProperties
   enlargeKey?: string
+  disclosureId?: string
 }): React.JSX.Element {
   const tile = (
     <DressedBotMascotTile
@@ -60,6 +62,7 @@ function BotMascotAvatar({
     <BotAvatarEnlargeable
       bot={bot}
       enlargeKey={enlargeKey}
+      disclosureId={disclosureId}
       tile={tile}
       overlay={
         <div className="flex justify-center">
@@ -82,13 +85,15 @@ function BotCustomAvatar({
   size,
   className,
   style,
-  enlargeKey
+  enlargeKey,
+  disclosureId
 }: {
   bot: BotAvatarBot
   size?: BotPictureSize
   className?: string
   style?: React.CSSProperties
   enlargeKey?: string
+  disclosureId?: string
 }): React.JSX.Element {
   const look = useBotAvatarLook(bot, size)
   const tile = (
@@ -108,6 +113,7 @@ function BotCustomAvatar({
     <BotAvatarEnlargeable
       bot={bot}
       enlargeKey={enlargeKey}
+      disclosureId={disclosureId}
       tile={tile}
       overlay={<BotPictureOverlay bot={bot} shownSrc={look.held ? null : look.src} />}
     />
@@ -122,17 +128,21 @@ function BotCustomAvatar({
 function BotAvatarEnlargeable({
   bot,
   enlargeKey,
+  disclosureId,
   tile,
   overlay
 }: {
   bot: Pick<Bot, 'name'> & { id?: Bot['id'] }
   enlargeKey: string
+  /** The sender this avatar stands for, when the caller knows it (a chat sender): two carried
+   *  senders can share a name, so their dialogs key by this, not by bot id or name. */
+  disclosureId?: string
   tile: React.ReactNode
   overlay: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const { open, setOpen } = useNativeChatDisclosure(
-    `bot-avatar:${enlargeKey}:${bot.id ?? bot.name}`,
+    `bot-avatar:${enlargeKey}:${disclosureId || bot.id || bot.name}`,
     false
   )
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -278,7 +288,8 @@ export function BotAvatar({
   size,
   className,
   style,
-  enlargeKey
+  enlargeKey,
+  disclosureId
 }: {
   bot: BotAvatarBot
   /** 'large' for a picture over about 48 px, so an outfit draws its large art. */
@@ -288,6 +299,8 @@ export function BotAvatar({
   /** Display surfaces only (a chat mark, a sidebar row): a click enlarges the picture, kept open
    *  under this slot key when the row remounts. */
   enlargeKey?: string
+  /** The sender this avatar stands for, keying its dialog when it is not the bot's own id. */
+  disclosureId?: string
 }): React.JSX.Element {
   const parsed = parseBotAvatar(bot.avatar)
   if (parsed?.kind === 'mascot') {
@@ -299,6 +312,7 @@ export function BotAvatar({
         className={className}
         style={style}
         enlargeKey={enlargeKey}
+        disclosureId={disclosureId}
       />
     )
   }
@@ -309,6 +323,7 @@ export function BotAvatar({
       className={className}
       style={style}
       enlargeKey={enlargeKey}
+      disclosureId={disclosureId}
     />
   )
 }
@@ -318,13 +333,19 @@ export function BotAvatar({
 export function CarriedBotAvatar({
   name,
   avatar,
+  address,
   className,
-  enlargeKey
+  enlargeKey,
+  disclosureId
 }: {
   name: string
   avatar: string | null
+  /** The sender's address as its mail carried it: two senders can share a name, so a carried
+   *  avatar's dialog keys by address unless the caller gives a fuller disclosureId. */
+  address?: string | null
   className?: string
   enlargeKey?: string
+  disclosureId?: string
 }): React.JSX.Element {
   const parsed = parseBotAvatar(avatar)
   const tile =
@@ -344,6 +365,7 @@ export function CarriedBotAvatar({
     <BotAvatarEnlargeable
       bot={{ name }}
       enlargeKey={enlargeKey}
+      disclosureId={disclosureId || address || undefined}
       tile={tile}
       overlay={
         <div className="flex justify-center">

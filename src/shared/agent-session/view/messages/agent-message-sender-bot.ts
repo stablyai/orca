@@ -102,13 +102,34 @@ export function resolveSameHostSenderBot<T extends SameHostBotRecord>(
   return lowerName ? (index.byLowerName.get(lowerName) ?? null) : null
 }
 
+/** One sender's stable key, most specific identity first: the same derivation dedups a fold's
+ *  dialog hosts, keys an avatar dialog on the lone row and on the fold host, and clears it on open. */
+export function agentMessageSenderKey(sender: AgentMessageSender | undefined): string {
+  if (!sender) {
+    return ''
+  }
+  return (
+    sender.party.orcaSessionId ||
+    (sender.botId ? `${sender.botHostId ?? ''}:${sender.botId}` : '') ||
+    sender.party.address ||
+    sender.name ||
+    ''
+  )
+}
+
 export function senderBotMark<T>(
   sender: AgentMessageSender | undefined,
   catalog: T | null,
-  carried: (identity: { name: string; avatar: string | null }) => T
+  carried: (identity: { name: string; avatar: string | null; address: string | null }) => T
 ): T | null {
   return (
     catalog ??
-    (sender?.bot ? carried({ name: sender.name ?? '', avatar: sender.botAvatar ?? null }) : null)
+    (sender?.bot
+      ? carried({
+          name: sender.name ?? '',
+          avatar: sender.botAvatar ?? null,
+          address: sender.party.address ?? null
+        })
+      : null)
   )
 }

@@ -1,4 +1,7 @@
-import { senderBotMark } from '../../../../../../shared/agent-session/view/messages/agent-message-sender-bot'
+import {
+  agentMessageSenderKey,
+  senderBotMark
+} from '../../../../../../shared/agent-session/view/messages/agent-message-sender-bot'
 import { Terminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { BotAvatar, CarriedBotAvatar } from '@/components/bots/BotAvatar'
@@ -166,9 +169,26 @@ export function senderBotAvatar(
   className: string,
   enlargeKey?: string
 ) {
+  // Keyed by the sender, not the bot: the lone row and a fold host derive the same key from
+  // the same sender, and fold hosts clear that key when the fold opens.
+  const senderDisclosureId = agentMessageSenderKey(sender) || undefined
   return senderBotMark(
     sender,
-    bot ? <BotAvatar bot={bot} className={className} enlargeKey={enlargeKey} /> : null,
-    (identity) => <CarriedBotAvatar {...identity} enlargeKey={enlargeKey} className={className} />
+    bot ? (
+      <BotAvatar
+        bot={bot}
+        className={className}
+        enlargeKey={enlargeKey}
+        disclosureId={senderDisclosureId}
+      />
+    ) : null,
+    (identity) => (
+      <CarriedBotAvatar
+        {...identity}
+        enlargeKey={enlargeKey}
+        disclosureId={senderDisclosureId}
+        className={className}
+      />
+    )
   )
 }

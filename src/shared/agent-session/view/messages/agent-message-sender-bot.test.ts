@@ -3,6 +3,7 @@ import { createOrcaSessionId } from '../../identity/orca-session-address'
 import type { AgentMessageSender } from '../../journal/agent-session-message-source'
 import { folderWorkspaceKey } from '../../../workspace/identity/workspace-scope'
 import {
+  agentMessageSenderKey,
   senderBotMark,
   createSameHostBotIndexCache,
   resolveSameHostSenderBot,
@@ -72,5 +73,39 @@ describe('agent-message-sender-bot', () => {
     expect(senderBotMark(bot, 'catalog', carried)).toBe('catalog')
     expect(senderBotMark(bot, null, carried)).toBe('mascot:A1')
     expect(senderBotMark(sender('Worker'), null, carried)).toBeNull()
+    // The carried identity carries the sender address: two same-name senders differ by it.
+    expect(senderBotMark(bot, null, (identity) => identity)).toEqual({
+      name: 'Helper',
+      avatar: 'mascot:A1',
+      address: bot.party.address
+    })
+  })
+
+  it('keys a sender by session, then host bot, then address, then name', () => {
+    expect(agentMessageSenderKey(undefined)).toBe('')
+    expect(agentMessageSenderKey(sender('Helper'))).toBe(SESSION_SIDE)
+    expect(
+      agentMessageSenderKey(
+        sender('Helper', {
+          botId: 'b1',
+          botHostId: 'h1',
+          party: { address: 'term_x', terminalHandle: null, orcaSessionId: null }
+        })
+      )
+    ).toBe('h1:b1')
+    expect(
+      agentMessageSenderKey(
+        sender('Helper', {
+          party: { address: 'term_x', terminalHandle: null, orcaSessionId: null }
+        })
+      )
+    ).toBe('term_x')
+    expect(
+      agentMessageSenderKey(
+        sender('Helper', {
+          party: { address: '', terminalHandle: null, orcaSessionId: null }
+        })
+      )
+    ).toBe('Helper')
   })
 })
