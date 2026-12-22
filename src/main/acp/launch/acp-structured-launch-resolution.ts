@@ -8,10 +8,7 @@ import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import * as launchMcp from './acp-structured-launch-mcp'
-import {
-  overlayEnvironmentVariables,
-  overlayLaunchEnvironment
-} from '../../../shared/shell/launch/environment-overlay'
+import * as overlay from '../../../shared/shell/launch/environment-overlay'
 
 import {
   assertStructuredAgentResolutionCurrent,
@@ -32,11 +29,7 @@ import { resolveAcpLaunchResume } from '../session/start/acp-session-reopen-fail
 import * as skillRoots from './acp-structured-launch-skill-roots'
 import { linkedSkillsSection } from '../../native-chat/native-chat-skill-roots'
 import { noteManagedServerUse } from '../../node-runtime/managed-runtime-release'
-import {
-  acpInstructionsWithVisuals,
-  acpVisualsLaunch,
-  canLoadAcpVisuals
-} from './acp-visuals-instructions'
+import * as visualsPolicy from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
 export type { AcpToolFreeStore } from '../session/acp-tool-free-run'
 export {
@@ -81,7 +74,11 @@ async function readAcpLaunchInvocation(
   assertStructuredAgentResolutionCurrent(deps.operation)
   const env: Record<string, string> = baseSpec.account.environment(
     accountHome,
-    overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(baseSpec.agent), process.platform)
+    overlay.overlayEnvironmentVariables(
+      base,
+      deps.resolveLaunchEnv?.(baseSpec.agent),
+      process.platform
+    )
   )
   inheritWindowsDiscoveryPath(base, env)
   const commandSettings = deps.resolveCommandSettings?.()
@@ -99,7 +96,7 @@ async function readAcpLaunchInvocation(
   if (auth) {
     assertStructuredAgentResolutionCurrent(deps.operation)
   }
-  const resolved = overlayLaunchEnvironment(
+  const resolved = overlay.overlayLaunchEnvironment(
     { env, envToDelete: scrubbed },
     process.platform,
     authEnv,
@@ -166,7 +163,7 @@ export function acpStructuredLaunchPart(
     const { antigravityChatAuth } = invocation
     noteManagedServerUse(spec.agent, spec.managedRuntime, invocation.version)
     const cwd = await basis.launchDirectory()
-    const visuals = canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null
+    const visuals = visualsPolicy.canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null
     const linked = await basis.linkedSkills()
     // Only a folder with skills: these agents read it once, so a later link reaches them as a list.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
@@ -197,7 +194,11 @@ export function acpStructuredLaunchPart(
     })
     const loaded = skill?.loaded ?? []
     const skillLoaded = visuals && loaded.includes(visuals.skill) ? visuals : null
-    const afterSkill = overlayLaunchEnvironment({ env, envToDelete }, process.platform, skill?.env)
+    const afterSkill = overlay.overlayLaunchEnvironment(
+      { env, envToDelete },
+      process.platform,
+      skill?.env
+    )
     const mcp = await launchMcp.loadAcpLaunchMcpInputs(spec, basis, {
       cwd,
       env,
@@ -208,7 +209,7 @@ export function acpStructuredLaunchPart(
     const { tools, toolsOff } = mcp
     const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
     const own = await basis.instructions(linkedSkillsSection(linked.projects, unloaded))
-    const delivered = await acpInstructionsWithVisuals(
+    const delivered = await visualsPolicy.acpInstructionsWithVisuals(
       spec,
       deps,
       {
@@ -224,7 +225,7 @@ export function acpStructuredLaunchPart(
     const instructions = delivered.launch
     const visualsLoaded =
       skillLoaded ?? (delivered.visuals || spec.sharedToolProcess?.deliverVisuals ? visuals : null)
-    const withInstructions = overlayLaunchEnvironment(
+    const withInstructions = overlay.overlayLaunchEnvironment(
       afterSkill,
       process.platform,
       instructions?.env,
@@ -246,7 +247,7 @@ export function acpStructuredLaunchPart(
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined
-    const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
+    const visualsPack = visualsPolicy.acpVisualsLaunch(spec, instructions, visualsLoaded)
     const { cliDirs: additionalDirs } = visualsPack
     const args = [
       ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),
