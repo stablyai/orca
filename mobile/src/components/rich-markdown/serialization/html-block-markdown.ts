@@ -94,7 +94,7 @@ function blocksAroundLists(
     }
     if (tag === 'ul' || tag === 'ol') {
       flushInline()
-      blocks.push(listMarkdown(child))
+      blocks.push(listMarkdown(child, blockMarkdown))
       continue
     }
     if (containsLists && holdsUnownedList(child)) {
@@ -206,7 +206,7 @@ export function blockMarkdown(
     return codeBlockMarkdown(node)
   }
   if (tag === 'ul' || tag === 'ol') {
-    return listMarkdown(node, '', legacyChildIndent)
+    return listMarkdown(node, blockMarkdown, '', legacyChildIndent)
   }
   if (tag === 'table') {
     const rows = Array.from(node.querySelectorAll('tr'))

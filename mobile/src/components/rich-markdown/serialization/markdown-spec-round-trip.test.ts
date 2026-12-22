@@ -183,7 +183,11 @@ it.each([
   '1. Install:\n\n   ```sh\n   pnpm install\n   ```\n2. Run:',
   '- [ ] task\n  ~~~\n  x\n  ~~~\n\n  note\n- [ ] next',
   '- a\n  ```\n  x\n  ```\n\n  ```\n  y\n  ```\n- b',
-  '> - a\n>\n>       code\n> - b'
+  '> - a\n>\n>       code\n> - b',
+  // An item's quote, table, heading or rule stays in it, with or without a blank line above.
+  '1. Start\n\n    > **Note:** uses Docker\n    >\n    > ```sh\n    > up\n    > logs\n    > ```\n\n2. Open',
+  '- a\n  | x | y |\n  | --- | --- |\n  | 1 | 2 |\n\n  ### Sub\n\n  ***\n  > - q\n- b\n  ---',
+  '- [ ] Install\n  - from source\n  ```sh\n  make\n  ```\n  > slow\n- [ ] Run'
 ])('saves %j so CommonMark reads the same list items', (markdown) => {
   expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
 })

@@ -135,7 +135,7 @@ export function markdownToHtml(
   let listContinues = false
   const pushBlock = (start: number, end: number, block: string) => {
     const markup = insideListItem
-      ? markBlankBesideCode(block, html.at(-1), lines[start - 1])
+      ? markBlankBesideCode(block, html.at(-1), lines[start - 1], lines[start] ?? '')
       : block
     html.push(markup)
     quoteEntries?.push({ start, end, html: markup })
@@ -316,7 +316,7 @@ export function markdownToHtml(
     pushBlock(
       blockStart,
       index,
-      `<p>${insideListItem ? renderItemInline(text) : renderInline(text).replace(/\n/g, '<br />')}</p>`
+      `<p>${insideListItem && !parents.length ? renderItemInline(text) : renderInline(text).replace(/\n/g, '<br />')}</p>`
     )
   }
   return html.join('\n') || '<p class="is-empty"><br /></p>'

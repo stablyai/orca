@@ -12,7 +12,7 @@ export type ParsedListItem = {
   text: string
   /** Indent of the leftmost wrapped line, measured from the marker's content column; negative for a lazy one. */
   wrapIndent?: number
-  /** The item's own lines, first included, when they hold a fence or a block after a blank line. */
+  /** The item's own lines, first included, when they hold more than one paragraph's text. */
   blockSource?: string
   /** A nested item with a blank line above it, written back so its list stays loose. */
   blankBefore?: boolean
@@ -118,13 +118,14 @@ function removeIndentation(line: string, width: number): string {
   return ' '.repeat(Math.max(0, removed - width)) + line.slice(index)
 }
 
-// Headings, quotes, rules and tables end the item's blocks, so they keep reading as they did before.
-function endsItemBlocks(content: string, next: string): boolean {
-  const line = content.trimStart()
+/** Whether a block starts here, which ends the text above but not its item (CommonMark §5.2). */
+export function startsItemBlock(content: string, next: string): boolean {
+  const line = leadingIndentWidth(content) < 4 ? content.trimStart() : ''
   const heading = line.match(HEADING_LINE)
   return (
     Boolean(heading && heading[2]!.trim()) ||
     line.startsWith('>') ||
+    openingFence(line) !== null ||
     isThematicBreak(line) ||
     isTableSeparator(line, next)
   )
@@ -142,14 +143,13 @@ function interruptsParagraph(line: string, next: string): boolean {
   return (
     !text ||
     parseListLine(line) !== null ||
-    openingFence(text) !== null ||
     HTML_BLOCK_OPEN.test(text) ||
     /^(?:[-*+]|\d+[.)])$/.test(text) ||
-    endsItemBlocks(text, next)
+    startsItemBlock(text, next)
   )
 }
 
-// Blocks join the item when one holds a fence or follows a blank line; else only wrapped lines do.
+// Blocks join the item when one is not text or follows a blank line; else only wrapped lines do.
 function listItemBlocks(
   lines: string[],
   startIndex: number,
@@ -177,6 +177,7 @@ function readItemBlocks(
   let fence = openingFence(first)
   let hasBlocks = fence !== null
   let paragraphOpen = false
+  let inTable = false
   let index = startIndex + 1
   let end = index
   while (index < lines.length) {
@@ -184,6 +185,7 @@ function readItemBlocks(
     if (!line.trim()) {
       body.push(fence ? removeIndentation(line, width) : '')
       paragraphOpen = false
+      inTable = false
       index += 1
       if (fence) {
         end = index
@@ -199,14 +201,13 @@ function readItemBlocks(
       break
     }
     const content = lazy ? line.trimStart() : removeIndentation(line, width)
-    if (
-      !fence &&
-      (parseListLine(line) ||
-        endsItemBlocks(content, removeIndentation(lines[index + 1] ?? '', width)))
-    ) {
+    if (!fence && parseListLine(line)) {
       break
     }
-    hasBlocks ||= !fence && !(lines[index - 1] ?? '').trim()
+    const next = removeIndentation(lines[index + 1] ?? '', width)
+    const ownBlock = !fence && startsItemBlock(content, next)
+    inTable = ownBlock ? isTableSeparator(content, next) : inTable
+    hasBlocks ||= ownBlock || (!fence && !(lines[index - 1] ?? '').trim())
     body.push(content)
     const inFence = fence !== null
     if (fence) {
@@ -215,9 +216,8 @@ function readItemBlocks(
       }
     } else {
       fence = openingFence(content)
-      hasBlocks ||= fence !== null
     }
-    paragraphOpen = !inFence && !fence
+    paragraphOpen = !inFence && !ownBlock && !inTable
     index += 1
     end = index
   }
@@ -270,8 +270,8 @@ export function parseListTree(
     }
     const line = lines[next] ?? ''
     const item = parseListLine(line)
-    // CommonMark §5.2: a block indented under an item after a blank line follows its nested list.
-    let depth = item || next === index ? 0 : stack.length - 1
+    // CommonMark §5.2: a block indented under an item follows its nested list.
+    let depth = item ? 0 : stack.length - 1
     while (depth > 0 && stack[depth]!.column > leadingIndentWidth(line)) {
       depth -= 1
     }
@@ -283,7 +283,8 @@ export function parseListTree(
         : null
     if (afterList) {
       stack.length = depth + 1
-      owner.children.push({ blocksAfterList: afterList.source.slice(1) })
+      // A blank line above stays in the source, so the block saves loose only when it was.
+      owner.children.push({ blocksAfterList: afterList.source.slice(next > index ? 0 : 1) })
       index = afterList.nextIndex
       continue
     }

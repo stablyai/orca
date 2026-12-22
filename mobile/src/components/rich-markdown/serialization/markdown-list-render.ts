@@ -10,20 +10,24 @@ import {
 import {
   isBlocksAfterList,
   listKind,
+  startsItemBlock,
   type ListChild,
   type ParsedListItem
 } from './markdown-list-parse'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
 
-// Why: an item's code block saves tight to its neighbours unless a blank line stood there.
+// Why: an item's blocks save tight to their neighbours unless a blank line stood there.
 export function markBlankBesideCode(
   block: string,
   previous: string | undefined,
-  lineAbove: string | undefined
+  lineAbove: string | undefined,
+  line: string
 ): string {
-  const besideCode = block.startsWith('<pre ') || previous?.startsWith('<pre ')
-  return besideCode && lineAbove?.trim() === ''
-    ? block.replace(/^<(pre|p)\b/, `<$1 ${BLANK_BEFORE_ATTRIBUTE}=""`)
+  const besideBlock = [block, previous ?? '<p>'].some((html) => !/^<p[ >]/.test(html))
+  // A `***` saves as `---`, which right under text would underline it as a heading.
+  const starRule = block === '<hr />' && !line.includes('-')
+  return besideBlock && (starRule || lineAbove?.trim() === '')
+    ? block.replace(/^<\w+/, `$& ${BLANK_BEFORE_ATTRIBUTE}=""`)
     : block
 }
 
@@ -41,7 +45,12 @@ function itemContent(item: ParsedListItem, renderBlocks: (markdown: string) => s
   }
   const lines = item.blockSource.split('\n')
   let lead = 0
-  while (lead < lines.length && lines[lead]?.trim() && !openingFence(lines[lead] ?? '')) {
+  while (
+    lines[lead]?.trim() &&
+    !(lead
+      ? startsItemBlock(lines[lead] ?? '', lines[lead + 1] ?? '')
+      : openingFence(lines[0] ?? ''))
+  ) {
     lead += 1
   }
   const paragraph = lines.slice(0, lead).join('\n')

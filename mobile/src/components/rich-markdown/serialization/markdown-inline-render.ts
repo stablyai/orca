@@ -37,10 +37,10 @@ export const WRAP_INDENT_ATTRIBUTE = 'data-wrap-indent'
 /** Marks a list item's `<br>` tag written in the source, which is never the browser's caret placeholder. */
 export const SOURCE_BREAK_ATTRIBUTE = 'data-source-break'
 
-/** Marks a list item whose source held a fence or a block after a blank line, so it saves block by block rather than as one line. */
+/** Marks a list item whose source held blocks, so it saves block by block, not as one line. */
 export const ITEM_BLOCKS_ATTRIBUTE = 'data-item-blocks'
 
-/** Marks a nested item, or an item's code block or the paragraph after one, below a blank line. */
+/** Marks a nested item, or a block in an item beside one that is not text, below a blank line. */
 export const BLANK_BEFORE_ATTRIBUTE = 'data-blank-before'
 
 /** Ties the lists the reader split from one source list by item kind, so they save as that one list. */
