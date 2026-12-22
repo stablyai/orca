@@ -92,7 +92,9 @@ it('delivers pending CI through the reopened journal after the previous journal 
   expect(reopened.deliveredFences).toEqual([2])
 })
 
-it('lets chat opening finish while a bot notice is still waiting to append', async () => {
+it('lets chat opening finish while a bot notice is still waiting to append', async ({
+  onTestFinished
+}) => {
   const { database, deliver } = outbox({
     verdict: 'review-post',
     eventId: 1,
@@ -115,17 +117,8 @@ it('lets chat opening finish while a bot notice is still waiting to append', asy
     journal: current.journal,
     openLogger: { warn: () => {} }
   })
-  await entered.promise
-  let returned = false
-  void opening.then(() => {
-    returned = true
-  })
-  try {
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    expect(returned).toBe(true)
-    expect(current.deliveredFences).toEqual([])
-  } finally {
-    release.resolve()
-    await opening
-  }
+  onTestFinished(() => release.resolve())
+  await Promise.all([entered.promise, opening])
+  expect(current.deliveredFences).toEqual([])
+  release.resolve()
 })

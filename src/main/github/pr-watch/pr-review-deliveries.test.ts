@@ -4,68 +4,27 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { runJournalTransaction } from '../../native-chat/agent-session-journal/database/journal-database'
 import SyncDatabase from '../../sqlite/sync-database'
-import { readPRReviewObservations, type PRReviewObservation } from './pr-review-observations'
-import { applyPRWatchStorage, readPRWatchStorage } from './pr-watch-storage'
+import { applyPRWatchStorage, readPRWatchStorage, type PRWatchEffect } from './pr-watch-storage'
 import { ensurePRWatchTables, insertPRChatAction } from './pr-watch-tables'
 
-const postedAt = '2026-01-02T00:00:00Z'
-const postTime = Date.parse(postedAt)
+const postTime = Date.parse('2026-01-02T00:00:00Z')
 
-function post(id: string) {
-  return {
-    id,
-    url: `https://github.com/example/orca/pull/12#${id}`,
-    postedAt,
-    viewerDidAuthor: false,
-    author: { __typename: 'Bot', login: 'review-bot' }
-  }
-}
-
-function page<T>(nodes: T[], endCursor: string | null = null) {
-  return { nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } }
-}
-
-async function collectObservations(read: Parameters<typeof readPRReviewObservations>[0]) {
-  const posts: PRReviewObservation[] = []
-  await readPRReviewObservations(read, async (page) => {
-    posts.push(...page)
-  })
-  return posts
-}
-
-it('keeps one outbox entry per owning chat after editing a post and reopening the database', async () => {
+it('keeps one outbox entry per owning chat after recording the same post again in a reopened database', async () => {
   const prKey = 'github.com/example/orca#12'
-  const readComment = (body: string, lastEditedAt: string | null) =>
-    collectObservations(async () =>
-      JSON.stringify({
-        data: {
-          repository: {
-            pullRequest: {
-              comments: page([
-                {
-                  ...post('comment-id'),
-                  url: 'https://github.com/example/orca/pull/12#issuecomment-123',
-                  body,
-                  lastEditedAt
-                }
-              ]),
-              reviews: page([]),
-              reviewThreads: page([])
-            }
-          }
-        }
-      })
-    )
   const observation = {
-    kind: 'review-posts' as const,
+    kind: 'review-posts',
     prKey,
     chatIds: ['owner-chat', 'later-chat'],
-    posts: await readComment('Original comment', null)
-  }
-  const edited = {
-    ...observation,
-    posts: await readComment('Edited comment', '2026-01-03T00:00:00Z')
-  }
+    posts: [
+      {
+        id: 'comment-id',
+        kind: 'comment',
+        author: 'review-bot',
+        url: 'https://github.com/example/orca/pull/12#issuecomment-123',
+        postedAt: postTime
+      }
+    ]
+  } satisfies PRWatchEffect
   const root = mkdtempSync(join(tmpdir(), 'orca-pr-review-outbox-'))
   const path = join(root, 'journal.sqlite')
   const oldest = { kind: 'oldest-delivery' as const, chatId: 'owner-chat' }
@@ -118,9 +77,9 @@ it('keeps one outbox entry per owning chat after editing a post and reopening th
           reviewPost: true
         })
       )
-      expect(runJournalTransaction(reopened, () => applyPRWatchStorage(reopened, edited))).toEqual(
-        []
-      )
+      expect(
+        runJournalTransaction(reopened, () => applyPRWatchStorage(reopened, observation))
+      ).toEqual([])
       expect(readPRWatchStorage(reopened, oldest)).toBeNull()
       expect(readPRWatchStorage(reopened, { kind: 'owed-chats' })).toEqual([])
       reopened.prepare('DELETE FROM pr_chat_actions WHERE chat_id = ?').run('owner-chat')

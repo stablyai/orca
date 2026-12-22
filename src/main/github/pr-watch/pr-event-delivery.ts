@@ -188,7 +188,7 @@ async function drain(
     if (stopped()) {
       return
     }
-    if (!delivery || delivery.verdict === 'review-post') {
+    if (delivery?.verdict === 'review-post') {
       checksReady()
     }
     if (!delivery) {
