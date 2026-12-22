@@ -1,4 +1,3 @@
-import { changesAudience, pendingAudience, trackAudience } from './android-audience'
 import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
@@ -21,6 +20,7 @@ import {
   type FeatureInteractionOperations
 } from '../../applying-settings/feature-interaction-recording'
 
+import { pendingAudience, trackAudience } from './android-audience'
 import type { ProfilePreferencesRuntime } from './profile-preferences-runtime'
 import { persistGithubCache } from '../github-cache/github-cache-persistence'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
@@ -135,7 +135,7 @@ export class ProfilePreferences {
       )
       const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
       // Never let a later unrelated flush persist an unconfirmed choice.
-      const mutation = {
+      return {
         value: undefined,
         writtenHostIds: [],
         rollback: () => {
@@ -151,10 +151,6 @@ export class ProfilePreferences {
         },
         rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
       }
-      if (changesAudience(updates)) {
-        mutation.rollbackOnIndeterminate = true
-      }
-      return mutation
     })
     publishLiveChanges(options.originWebContentsId)
     return this.getSettings()

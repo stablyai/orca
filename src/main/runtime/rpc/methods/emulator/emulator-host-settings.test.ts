@@ -1,3 +1,5 @@
+import { ProfileStateSqliteAuthority } from '../../../../persistence/profile-state/profile-state-sqlite-authority'
+import { ProfileStateWriterError } from '../../../../persistence/profile-state/writer/profile-state-writer-errors'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
@@ -159,6 +161,29 @@ it('withdraws video, input and APK rights only from the excluded desktop on a li
     stop.abort()
     scrcpyVideoRegistry.stop(device.id)
     await androidApkTransfers.cancel(device.id)
+    await closeTestStores()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('rolls back Android sharing when the writer cannot confirm the grant', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-device-access-'))
+  try {
+    const store = createSqliteTestStore(Store, { dataFile: join(dir, 'state.json') })
+    store.updateSettings({ autoShareProjectEmulators: false })
+    await store.flushPendingOrThrowAsync()
+    vi.spyOn(
+      ProfileStateSqliteAuthority.prototype,
+      'writeSerializedDomains'
+    ).mockImplementationOnce(() => {
+      throw new ProfileStateWriterError('worker-exited', 'writer exited', 'indeterminate')
+    })
+    await expect(store.updateSettingsAndFlush({ autoShareProjectEmulators: true })).rejects.toThrow(
+      'writer exited'
+    )
+    expect(store.getSettings().autoShareProjectEmulators).toBe(false)
+  } finally {
+    vi.restoreAllMocks()
     await closeTestStores()
     rmSync(dir, { recursive: true, force: true })
   }

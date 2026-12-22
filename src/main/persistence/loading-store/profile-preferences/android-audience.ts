@@ -11,7 +11,7 @@ type Audience = Pick<
 >
 const pending = new WeakMap<AudienceRuntime, { generation: number; previous: Audience }>()
 
-export function changesAudience(updates: Partial<GlobalSettings>) {
+function changesAudience(updates: Partial<GlobalSettings>) {
   return (
     'androidProjectDevices' in updates ||
     'autoShareProjectEmulators' in updates ||
