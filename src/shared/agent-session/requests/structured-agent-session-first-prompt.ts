@@ -6,6 +6,7 @@ import { isStructuredAgentSessionCommandEntry } from './structured-agent-session
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { splitBotMentions } from '../../bots/bot-mention-context'
 import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { orcaDispatchTaskBodyOffset } from '../../orchestration/workers/orca-dispatch-status-prompt'
 
 export const STRUCTURED_CHAT_NAME_PROMPT_LIMIT = 4000
 
@@ -33,6 +34,9 @@ export function firstStructuredAgentSessionPrompt(
     if (agyUser === null) {
       continue
     }
+    const dispatchOffset = orcaDispatchTaskBodyOffset(
+      agyUser === undefined ? (body.blocks.find((b) => b.type === 'text')?.text ?? '') : ''
+    )
     const blocks =
       agyUser !== undefined
         ? [{ type: 'text' as const, text: agyUser }]
@@ -43,9 +47,13 @@ export function firstStructuredAgentSessionPrompt(
         if (prompt) {
           prompt += '\n'
         }
+        const raw =
+          dispatchOffset !== undefined
+            ? block.text.slice(Math.min(dispatchOffset, block.text.length))
+            : block.text
         // A title names what was asked; `[Image #N]` only says where an image sat.
         prompt += sliceAtCodeUnitLimit(
-          splitBotMentions(stripSentImagePromptMarkers(block.text, imageCount))
+          splitBotMentions(stripSentImagePromptMarkers(raw, imageCount))
             .map((part) => (typeof part === 'string' ? part : `@${part.name}`))
             .join(''),
           STRUCTURED_CHAT_NAME_PROMPT_LIMIT - prompt.length
