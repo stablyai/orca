@@ -173,17 +173,17 @@ async function* readPickedFiles(
   verbs: NativeVerbs,
   items: readonly BridgeMediaItem[]
 ): AsyncGenerator<PickedMobileFile> {
-  const unread = [...items]
-  // Files waiting behind a long upload would pass the shell's idle limit; any read renews them.
+  const held = [...items]
+  // Held files, the one uploading included, can outlast the shell's idle limit while the upload waits; any read renews them.
   const keepAlive = setInterval(() => {
-    for (const waiting of unread) {
-      void verbs.readMedia(waiting.handle, 0, 1).catch(() => {})
+    for (const file of held) {
+      void verbs.readMedia(file.handle, 0, 1).catch(() => {})
     }
   }, PICKED_FILE_KEEP_ALIVE_MS)
   try {
     let index = 0
-    while (unread.length > 0) {
-      const item = unread.shift()!
+    while (held.length > 0) {
+      const item = held[0]!
       index += 1
       try {
         const name = await pickedFileName(verbs, item, index)
@@ -198,12 +198,13 @@ async function* readPickedFiles(
           readBytes: () => readStagedMediaBytes(verbs, item)
         }
       } finally {
+        held.shift()
         await releaseStagedMedia(verbs, item.handle)
       }
     }
   } finally {
     clearInterval(keepAlive)
-    await releaseAllStagedMedia(verbs, unread)
+    await releaseAllStagedMedia(verbs, held)
   }
 }
 
