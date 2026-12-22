@@ -3176,15 +3176,9 @@
       "addAccountsOnComputer": "Ajoutez des comptes dans Paramètres → Comptes sur l'ordinateur.",
       "openComputerAccountsHint": "Ouvre les comptes de cet ordinateur"
     },
-    "activeAgents": {
-      "heading": "Actifs",
-      "nothingRunning": "Rien en cours",
-      "seeAll": "Voir tous les agents"
-    },
     "bots": {
       "newGroupOn": "Créer un groupe sur",
       "noBotsTitle": "Aucun bot pour l’instant",
-      "seeAll": "Voir tous les bots",
       "offOneBody": "Pour les activer, ouvrez Orca sur {{host}} et allez dans Paramètres › Bots › Activer les bots.",
       "offServerBody": "Pour les activer, ouvrez Orca sur {{desktop}} et allez dans Paramètres › Bots › Activer les bots sur {{host}}.",
       "offManyTitle": "Les bots sont désactivés sur vos ordinateurs",
@@ -3259,6 +3253,25 @@
       "reorderExplainer": "Faites glisser pour réordonner. Les 3 premiers apparaissent dans la barre d’onglets.",
       "saveFailed": "Impossible d’enregistrer l’ordre des onglets. L’ordre précédent a été rétabli.",
       "resetOrder": "Réinitialiser"
+    },
+    "feed": {
+      "nothingNeedsYou": "Rien ne nécessite votre attention",
+      "moreInSessions": "{{count}} de plus dans Sessions",
+      "ask": {
+        "question": "A une question pour vous",
+        "plan": "Plan prêt pour votre relecture",
+        "runProgram": "Veut exécuter {{program}}",
+        "runCommand": "Veut exécuter une commande",
+        "browser": "Veut utiliser le navigateur",
+        "editFile": "Veut modifier {{file}}",
+        "editFiles": "Veut modifier des fichiers",
+        "readFile": "Veut lire {{file}}",
+        "lookThrough": "Veut parcourir des fichiers",
+        "webSearch": "Veut chercher sur le web",
+        "openSite": "Veut ouvrir {{site}}",
+        "useTool": "Veut utiliser {{tool}}"
+      },
+      "moreWaiting": "{{count}} autres en attente"
     }
   },
   "hooks": {

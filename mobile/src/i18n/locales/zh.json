@@ -3098,14 +3098,8 @@
       "addAccountsOnComputer": "请在电脑上 Orca 的“设置 → 账户”中添加账户",
       "openComputerAccountsHint": "打开此电脑的账户"
     },
-    "activeAgents": {
-      "heading": "活跃",
-      "nothingRunning": "没有正在运行的项目",
-      "seeAll": "查看所有智能体"
-    },
     "bots": {
       "noBotsTitle": "还没有 bots",
-      "seeAll": "查看全部 bots",
       "offOneBody": "要开启 bots，请在 {{host}} 上打开 Orca，然后前往“设置 › Bots › 启用 bots”",
       "offServerBody": "要开启 bots，请在 {{desktop}} 上打开 Orca，然后前往“设置 › Bots › 在 {{host}} 上启用 bots”",
       "offManyTitle": "你各台电脑上的 Bots 都已关闭",
@@ -3176,6 +3170,25 @@
       "reorderExplainer": "拖动以调整顺序。前 3 项会显示在标签栏中。",
       "saveFailed": "无法保存标签页顺序，已恢复之前的顺序。",
       "resetOrder": "重置"
+    },
+    "feed": {
+      "nothingNeedsYou": "目前没有需要你处理的事项",
+      "moreInSessions": "“会话”中还有 {{count}} 个",
+      "ask": {
+        "question": "有问题要问你",
+        "plan": "计划等待你审阅",
+        "runProgram": "想运行 {{program}}",
+        "runCommand": "想运行命令",
+        "browser": "想使用浏览器",
+        "editFile": "想编辑 {{file}}",
+        "editFiles": "想编辑文件",
+        "readFile": "想读取 {{file}}",
+        "lookThrough": "想查看文件",
+        "webSearch": "想搜索网络",
+        "openSite": "想打开 {{site}}",
+        "useTool": "想使用 {{tool}}"
+      },
+      "moreWaiting": "还有 {{count}} 个在等你"
     }
   },
   "hooks": {
