@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as processIdentityQuery from '../endpoint/identity/daemon-process-identity-query'
 import * as readyIdentity from '../endpoint/identity/daemon-ready-identity'
+import { readSystemBootId } from '../../system/system-boot'
 import { listLiveDaemonGenerations } from './daemon-generation-liveness'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 
@@ -21,6 +22,7 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const pid = 2_147_483_647
     const startedAtMs = 1_797_569_329_307
+    const bootNow = (await readSystemBootId())!
     writeFileSync(
       getDaemonPidPath(runtimeDir, 74),
       JSON.stringify({
@@ -28,7 +30,7 @@ it.skipIf(process.platform === 'win32')(
         startedAtMs,
         entryPath: '/opt/orca/daemon-entry.js',
         linuxStartTicks: '45466592',
-        bootId: 'boot-a'
+        bootId: bootNow
       })
     )
     using _kill = vi.spyOn(process, 'kill').mockReturnValue(true)
@@ -38,7 +40,7 @@ it.skipIf(process.platform === 'win32')(
     })
     using _incarnation = vi
       .spyOn(readyIdentity, 'readDaemonProcessIncarnation')
-      .mockResolvedValue({ linuxStartTicks: '45466592', bootId: 'boot-a' })
+      .mockResolvedValue({ linuxStartTicks: '45466592', bootId: bootNow })
 
     expect(await listLiveDaemonGenerations(runtimeDir)).toEqual([
       { protocolVersion: 74, entryPath: '/opt/orca/daemon-entry.js' }
