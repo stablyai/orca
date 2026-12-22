@@ -200,7 +200,7 @@ export type RuntimeStore = {
     mobileEmulatorEnabled?: boolean
     mobileEmulatorDefaultDeviceUdid?: string | null
     machineName?: GlobalSettings['machineName']
-    voice?: VoiceSettings
+    voice?: GlobalSettings['voice']
     claudeAgentTeamsMode?: GlobalSettings['claudeAgentTeamsMode']
     claudeAccountSwitchRunningSessions?: GlobalSettings['claudeAccountSwitchRunningSessions']
     antigravityAccountSwitchRunningSessions?: GlobalSettings['antigravityAccountSwitchRunningSessions']
@@ -229,7 +229,13 @@ export type RuntimeStore = {
     commitMessageAi?: GlobalSettings['commitMessageAi']
   } & Partial<HostOwnedSettings> &
     Partial<ClientReadableSettings> &
-    Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatPromptSuggestions' | 'sharedFallbackAgents'>
+    Pick<
+      GlobalSettings,
+      | 'nativeChatCiResultLines'
+      | 'nativeChatPromptSuggestions'
+      | 'sharedFallbackAgents'
+      | 'sharedFallbackEntries'
+    >
   updateSettings?: (
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }

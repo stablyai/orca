@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY
+  ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_FALLBACK_MODELS_RUNTIME_CAPABILITY
 } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeClient } from '../../runtime/client'
 import { ORCHESTRATION_WORKER_LAUNCH_HANDLER } from './worker-launch-handler'
@@ -56,5 +57,28 @@ describe('worker-start --fallback-agent on the wire', () => {
     expect(
       await sentParams('none', [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY])
     ).not.toHaveProperty('fallbackAgents')
+  })
+
+  it('sends models beside the agent names only to a host that takes them', async () => {
+    const agentsOnly = [
+      ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+      ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY
+    ]
+    const withModels = [...agentsOnly, ORCHESTRATION_WORKER_FALLBACK_MODELS_RUNTIME_CAPABILITY]
+    expect(await sentParams('claude:opus@high,claude:sonnet,codex', withModels)).toMatchObject({
+      fallbackAgents: ['claude', 'codex'],
+      fallbackEntries: [
+        { agent: 'claude', model: 'opus', effort: 'high' },
+        { agent: 'claude', model: 'sonnet' },
+        { agent: 'codex' }
+      ]
+    })
+    expect(await sentParams('codex,gemini', agentsOnly)).not.toHaveProperty('fallbackEntries')
+    await expect(sentParams('claude:opus', agentsOnly)).rejects.toThrow(
+      'does not support a model on a worker fallback agent'
+    )
+    await expect(sentParams('claude:haiku@high', withModels)).rejects.toThrow(
+      'does not offer effort'
+    )
   })
 })
