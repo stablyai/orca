@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { sanitizeRightSidebarPlacement } from './ui-slice-hydration-right-sidebar-placement'
+import { createUIStore, makePersistedUI } from './ui-slice-test-harness'
 
 describe('sanitizeRightSidebarPlacement', () => {
   it('keeps a saved placement and top share', () => {
@@ -48,4 +49,20 @@ describe('sanitizeRightSidebarPlacement', () => {
       ).toBe(0.5)
     }
   })
+})
+
+it('hydratePersistedUI restores a saved top placement and holds its share to the stacked cap', () => {
+  vi.stubGlobal('window', { api: { ui: { set: vi.fn().mockResolvedValue(undefined) } } })
+  try {
+    const store = createUIStore()
+    store
+      .getState()
+      .hydratePersistedUI(
+        makePersistedUI({ rightSidebarPlacement: 'top', rightSidebarTopShare: 0.99 })
+      )
+    expect(store.getState().rightSidebarPlacement).toBe('top')
+    expect(store.getState().rightSidebarTopShare).toBe(0.95)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

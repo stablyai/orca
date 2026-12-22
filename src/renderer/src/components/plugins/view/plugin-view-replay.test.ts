@@ -74,6 +74,14 @@ describe('replayPluginPanel width without a scenario width', () => {
     }
   })
 
+  it.each([
+    ['hidden', 0],
+    ['no wider than the side activity bar', 40]
+  ])('keeps the saved width when the stacked panel is %s', async (_n, clientWidth) => {
+    mountRightPanel(true, clientWidth)
+    expect(await replayedWidth()).toBe(350)
+  })
+
   it('keeps the saved width beside the workspace', async () => {
     mountRightPanel(false, 900)
     expect(await replayedWidth()).toBe(350)

@@ -43,8 +43,10 @@ export function measurePluginShotReplay(): {
 function currentPanelWidth(): number {
   const state = useAppStore.getState()
   const stacked = document.querySelector('[data-right-sidebar-stacked] [data-right-sidebar-open]')
-  if (stacked) {
-    return stacked.clientWidth - selectRightSidebarActivityBarWidth(state)
+  // A stacked panel hidden or not laid out yet has no width to read, so it falls back below.
+  const stackedWidth = stacked ? stacked.clientWidth - selectRightSidebarActivityBarWidth(state) : 0
+  if (stackedWidth > 0) {
+    return stackedWidth
   }
   return clampRightSidebarPanelWidth(
     state.rightSidebarWidth,

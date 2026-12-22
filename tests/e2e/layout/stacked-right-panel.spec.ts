@@ -39,6 +39,12 @@ async function setWindowContentSize(
   )
 }
 
+/** The right sidebar's own resize edge (right-sidebar-resize-handle.tsx), in the loaded panel and its
+ *  loading cue alike: a separator sitting right on the panel, so one inside it, as the checks list's, never matches. */
+function rightSidebarResizeHandle(page: Page): ReturnType<Page['locator']> {
+  return page.locator('[data-right-sidebar-open] > [role="separator"].panel-drag-handle')
+}
+
 type PanelState = {
   share: number
   width: number
@@ -74,7 +80,7 @@ async function dragStackedHandle(
   dy: number,
   midDrag?: () => Promise<void>
 ): Promise<void> {
-  const handle = page.locator('[data-right-sidebar-open] [role="separator"]').first()
+  const handle = rightSidebarResizeHandle(page).first()
   await expect(handle).toBeVisible()
   const box = (await handle.boundingBox())!
   const x = box.x + box.width / 2
@@ -109,7 +115,7 @@ async function dragStackedWithRoom(
   magnitude: number,
   prefer: 1 | -1
 ): Promise<{ before: number; after: number; moved: boolean }> {
-  const handle = page.locator('[data-right-sidebar-open] [role="separator"]').first()
+  const handle = rightSidebarResizeHandle(page).first()
   const [now, min, max] = await Promise.all(
     ['aria-valuenow', 'aria-valuemin', 'aria-valuemax'].map(async (name) => {
       const raw = await handle.getAttribute(name)
@@ -159,7 +165,7 @@ test('stacked right panel: a drag cancelled by a placement change leaves no stuc
   expect(after.width).toBe(before.width)
   // The real panel (not the loading cue) stays on screen and a later drag still works.
   await expect(orcaPage.locator('[data-right-sidebar-open]')).toBeVisible()
-  await expect(orcaPage.locator('[data-right-sidebar-open] [role="separator"]')).toBeVisible()
+  await expect(rightSidebarResizeHandle(orcaPage)).toBeVisible()
   await shot(orcaPage, 'flow1-3-after-cancel-right')
   await orcaPage.evaluate(() => window.__store!.getState().setRightSidebarPlacement('top'))
   // The window is 800px tall here, so there is always room to move.
@@ -176,7 +182,7 @@ test('stacked right panel: a drag still moves the panel when it starts at its la
   await waitForSessionReady(orcaPage)
   await setWindowContentSize(electronApp, 1200, 800)
   await stackPanel(orcaPage)
-  const handle = orcaPage.locator('[data-right-sidebar-open] [role="separator"]').first()
+  const handle = rightSidebarResizeHandle(orcaPage).first()
   for (const [share, prefer] of [
     [0.99, 1],
     [0.01, -1]
@@ -219,7 +225,7 @@ for (const contentHeight of [400, 560]) {
       )
       .toBeLessThanOrEqual(2)
     await stackPanel(orcaPage)
-    const handle = orcaPage.locator('[data-right-sidebar-open] [role="separator"]').first()
+    const handle = rightSidebarResizeHandle(orcaPage).first()
     const range = await Promise.all(
       ['aria-valuemin', 'aria-valuemax'].map(async (name) =>
         Number(await handle.getAttribute(name))
@@ -310,47 +316,63 @@ test('stacked right panel: one seam spans the panel, and no frame shadow shows t
   orcaPage
 }) => {
   await waitForSessionReady(orcaPage)
-  await stackPanel(orcaPage)
-  for (const position of ['top', 'side'] as const) {
-    await orcaPage.evaluate((next) => {
-      window.__store!.getState().setActivityBarPosition(next)
-    }, position)
-    await expect(
-      orcaPage.locator('[data-right-sidebar-open] > .side-activity-bar-windows-inset')
-    ).toHaveCount(position === 'side' ? 1 : 0)
-    const seam = await orcaPage.evaluate(() => {
-      const panel = document.querySelector('[data-right-sidebar-open]')!
-      const card = document.querySelector('[data-workspace-shell-content]')!
-      const bounds = panel.getBoundingClientRect()
-      const drawn = [...panel.children]
-        // A fractional display scale computes the 1px line as less (0.67px at 150%).
-        .filter((child) => getComputedStyle(child).borderBottomWidth !== '0px')
-        .map((child) => ({
-          rect: child.getBoundingClientRect(),
-          color: getComputedStyle(child).borderBottomColor
-        }))
-      return {
-        panel: { width: bounds.width, bottom: bounds.bottom },
-        drawnWidth: drawn.reduce((sum, { rect }) => sum + rect.width, 0),
-        bottoms: drawn.map(({ rect }) => rect.bottom),
-        colors: [
-          ...new Set([...drawn.map(({ color }) => color), getComputedStyle(card).borderLeftColor])
-        ]
+  // Put back what this test changes, so later tests in the same app start as before, even if it fails.
+  const start = await orcaPage.evaluate(() => ({
+    position: window.__store!.getState().activityBarPosition,
+    background: document.documentElement.getAttribute('data-theme-background')
+  }))
+  try {
+    await stackPanel(orcaPage)
+    for (const position of ['top', 'side'] as const) {
+      await orcaPage.evaluate((next) => {
+        window.__store!.getState().setActivityBarPosition(next)
+      }, position)
+      await expect(
+        orcaPage.locator('[data-right-sidebar-open] > .side-activity-bar-windows-inset')
+      ).toHaveCount(position === 'side' ? 1 : 0)
+      const seam = await orcaPage.evaluate(() => {
+        const panel = document.querySelector('[data-right-sidebar-open]')!
+        const card = document.querySelector('[data-workspace-shell-content]')!
+        const bounds = panel.getBoundingClientRect()
+        const drawn = [...panel.children]
+          // A fractional display scale computes the 1px line as less (0.67px at 150%).
+          .filter((child) => getComputedStyle(child).borderBottomWidth !== '0px')
+          .map((child) => ({
+            rect: child.getBoundingClientRect(),
+            color: getComputedStyle(child).borderBottomColor
+          }))
+        return {
+          panel: { width: bounds.width, bottom: bounds.bottom },
+          drawnWidth: drawn.reduce((sum, { rect }) => sum + rect.width, 0),
+          bottoms: drawn.map(({ rect }) => rect.bottom),
+          colors: [
+            ...new Set([...drawn.map(({ color }) => color), getComputedStyle(card).borderLeftColor])
+          ]
+        }
+      })
+      expect(seam.drawnWidth).toBeCloseTo(seam.panel.width, 0)
+      for (const bottom of seam.bottoms) {
+        expect(bottom).toBeCloseTo(seam.panel.bottom, 0)
       }
-    })
-    expect(seam.drawnWidth).toBeCloseTo(seam.panel.width, 0)
-    for (const bottom of seam.bottoms) {
-      expect(bottom).toBeCloseTo(seam.panel.bottom, 0)
+      expect(seam.colors).toHaveLength(1)
+      await shot(orcaPage, `seam-${position}`)
     }
-    expect(seam.colors).toHaveLength(1)
-    await shot(orcaPage, `seam-${position}`)
-  }
 
-  const shadow = await orcaPage.evaluate(() => {
-    document.documentElement.setAttribute('data-theme-background', '')
-    return getComputedStyle(document.querySelector('.app-shell-frame')!).boxShadow
-  })
-  expect(shadow).toBe('none')
+    const shadow = await orcaPage.evaluate(() => {
+      document.documentElement.setAttribute('data-theme-background', '')
+      return getComputedStyle(document.querySelector('.app-shell-frame')!).boxShadow
+    })
+    expect(shadow).toBe('none')
+  } finally {
+    await orcaPage.evaluate((saved) => {
+      window.__store!.getState().setActivityBarPosition(saved.position)
+      if (saved.background === null) {
+        document.documentElement.removeAttribute('data-theme-background')
+      } else {
+        document.documentElement.setAttribute('data-theme-background', saved.background)
+      }
+    }, start)
+  }
 })
 
 // oxlint-disable-next-line no-empty-pattern -- Playwright test callbacks require object destructuring here.
