@@ -120,6 +120,10 @@ vi.mock('../components/list/SwipeRowActions', () => ({
   SwipeRowActions: (props: { children: (guard: (fn: () => void) => () => void) => ReactNode }) =>
     props.children((fn) => fn)
 }))
+vi.mock('../components/motion/css-transition', () => ({
+  MotionView: 'View',
+  cssTransition: () => ({})
+}))
 vi.mock('../components/icons/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
 vi.mock('../bots/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
 vi.mock('./presentation/AgentSpinner', () => ({ AgentSpinner: () => null }))
@@ -158,6 +162,7 @@ function homeData(now: number): MobileHomeData {
     worktreeInfo: agentList.worktreeInfo,
     unreachableHosts: new Set<string>(),
     hostCatalogLoaded: true,
+    allClients: [],
     agentList,
     refreshAgents: () => Promise.resolve()
   } as unknown as MobileHomeData
@@ -201,12 +206,15 @@ it('hands the list 55 rows, 25 more per tap, and redraws no row on clock ticks',
     renderer = create(tab(homeData(LARGE_LIST_NOW)))
   })
   expect(rowNodes().length).toBe(55)
+  // Idle unfolded rows must not attach FoldRow onLayout listeners while scrolling (#77479 / STA-32674).
+  expect(root().findAll((node) => typeof node.props.onLayout === 'function').length).toBe(0)
 
   const showMoreDone = root().find(
     (node) => isPressable(node) && node.props.accessibilityLabel === 'Show 25 more, 734 remaining'
   )
   act(() => showMoreDone.props.onPress())
   expect(rowNodes().length).toBe(80)
+  expect(root().findAll((node) => typeof node.props.onLayout === 'function').length).toBe(0)
 
   const rowRenders = vi.mocked(agentListPreview).mock.calls.length
   const spokenBefore = spokenLabels()

@@ -31,7 +31,7 @@ export type NativeChatRailItem = {
   /** Preview prose, whitespace collapsed. Empty when the message is images only. */
   text: string
   hasImages: boolean
-  /** When it was sent; null for unloaded outline history or a transcript without times. */
+  /** When it was sent; null when the source has no time. */
   timestamp: number | null
   /** The host's preview of the agent's reply, on an outline item only. */
   reply?: string
@@ -40,7 +40,7 @@ export type NativeChatRailItem = {
 }
 
 /** A user message older than the loaded window, oldest first. */
-export type NativeChatRailOutlineEntry = NativeChatRailItem & { slotIndex: null; timestamp: null }
+export type NativeChatRailOutlineEntry = NativeChatRailItem & { slotIndex: null }
 
 /** Read turn rows before folding so hidden activity still supplies reply previews. */
 export type NativeChatRailTurnRows = {
