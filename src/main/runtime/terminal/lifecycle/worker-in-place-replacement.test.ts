@@ -654,19 +654,14 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         openAt('opens after stop')
         return true
       }
+      runtime['ptyController']!.write = (_, text) => {
+        prompts.push(text)
+        return true
+      }
       Object.assign(runtime, {
-        deliverStartupFollowup: async (
-          _handle: string,
-          followup: NonNullable<OwnedMobileTerminalCreateOptions['startupFollowup']>
-        ) => {
-          try {
-            followup.assertBeforePromptWrite?.()
-          } catch {
-            return false
-          }
-          prompts.push(followup.prompt)
-          return true
-        },
+        waitForFreshWorkerComposer: async () => ({ satisfied: true, status: 'ready' }),
+        readLaunchedAgentForeground: async () => 'agent',
+        launchedAgentHostProvesAgent: () => true,
         resolveTerminalWorkspaceLaunchScope: async () => ({}),
         resolveMobileSessionResumeCommand: async () => ({
           command: `${agent} --resume ${SESSION_ID}`
@@ -708,6 +703,9 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
             title: null
           }
           opts.onPtyCreated?.('pty-new', terminal)
+          if (scenario === 'new input') {
+            runtime.terminalRunFacts.recordInput('pty-new', 'driving', 'my draft')
+          }
           runtime['deliverTerminalStartupFollowup'](
             terminal,
             { startupFollowup: opts.startupFollowup },
@@ -780,8 +778,18 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       expectRestartDatabase(runtime, scenario, dispatchId, expected, heldBeforeExit)
       expect(runtime.restartResume.isHeld(dispatchId)).toBe(false)
       expect(account).not.toBe('a')
-      if (expected === 'continued' || expected === 'ordinary') {
-        expect(prompts).toEqual([NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE])
+      if (expected === 'held') {
+        expect(prompts).toEqual([])
+        expect(result).toEqual({ outcome: 'moved', continued: false })
+        expect(db.getDispatchContextById(dispatchId)).toMatchObject({
+          status: 'dispatched',
+          process_incarnation: 'pty-new:inc-new'
+        })
+      } else if (expected === 'continued' || expected === 'ordinary') {
+        expect(prompts).toEqual([
+          `\x1b[200~${NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE}\x1b[201~`,
+          '\r'
+        ])
         expect(result).toEqual({ outcome: 'moved', continued: true })
       } else if (expected === 'failed') {
         expect(exits).toEqual([PTY_ID])

@@ -193,12 +193,22 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     if (adoptedStablePane) {
       followup?.onSettled?.(false)
     } else if (followup) {
+      const { assertBeforePromptWrite } = followup
+      const assertContinuation = () => {
+        assertBeforePromptWrite?.()
+        if (
+          !terminal.ptyId ||
+          this.terminalRunFacts.readLastTypedInputAt(terminal.ptyId) !== null
+        ) {
+          throw new Error('pane_restart_input_held')
+        }
+      }
       const deliver = () =>
         this.deliverStartupFollowup(terminal.handle, followup, {
           terminalCreation: terminal,
           manualContinuation: followup.manualContinuation,
           signal: followup.manualContinuation?.signal,
-          assertBeforePromptWrite: followup.assertBeforePromptWrite,
+          assertContinuation: assertBeforePromptWrite && assertContinuation,
           ...(opts.signal ? { signal: opts.signal } : {})
         })
       const accepted = followup.workerBound

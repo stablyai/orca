@@ -24,6 +24,7 @@ export const restartCases = [
   ['reassignment', 'untouched'],
   ['failed create', 'failed'],
   ['success', 'continued'],
+  ['new input', 'held'],
   ['codex', 'continued'],
   ['deadline before stop', 'untouched'],
   ['deadline during stop', 'continued'],
