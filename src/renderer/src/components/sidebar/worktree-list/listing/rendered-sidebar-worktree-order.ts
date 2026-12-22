@@ -8,10 +8,7 @@ import {
   getExternalWorktreeNoticeFilterRepoIds
 } from './imported-worktrees-card-candidates'
 import { buildNewExternalWorktreesInboxCandidates } from './new-external-worktrees-inbox-candidates'
-import {
-  selectPendingWorktreeCreationKeys,
-  toPendingCreationRefs
-} from './pending-worktree-creation-keys'
+import { selectPendingWorktreeCreationKeys } from './pending-worktree-creation-keys'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -106,7 +103,7 @@ export function computeRenderedSidebarRows(
       ? NO_HIDDEN_PROJECTS
       : indexHiddenProjects(state.repos, defaultHostId)
   const effectiveRepos = projectWindowScope
-    ? filterReposForProjectWindow(state.repos, projectWindowScope)
+    ? filterReposForProjectWindow(state.repos, projectWindowScope, defaultHostId)
     : state.repos
   const effectiveFilterRepoIds = projectWindowScope ? [] : state.filterRepoIds
   const effectiveCollapsedGroups = projectWindowScope
@@ -178,8 +175,10 @@ export function computeRenderedSidebarRows(
     sortBy: state.sortBy,
     worktrees: [...visibleWorktrees],
     repoMap,
+    projectWindowScope,
+    visibleHostIds: visibleHostIdSet,
     repos: state.repos,
-    repoOfWorktree: createHostScopedRepoOf(state.repos, repoMap),
+    repoOfWorktree: createHostScopedRepoOf(state.repos, repoMap, defaultHostId),
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
     repoOrder: getLogicalRepoOrderRankById(state.repos.map((repo) => repo.id)),
     workspaceStatuses: selectWorkspaceBoardStatuses(state),
@@ -194,9 +193,7 @@ export function computeRenderedSidebarRows(
     placeholderRepoIds,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo: buildNewExternalWorktreesInboxCandidates(noticeInputs),
-    pendingCreations: toPendingCreationRefs(
-      selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations)
-    ),
+    pendingCreations: selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations),
     projectGrouping: {
       projects: projection.projects,
       projectHostSetups: projection.setups,

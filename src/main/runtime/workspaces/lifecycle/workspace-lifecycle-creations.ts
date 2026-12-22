@@ -3,8 +3,10 @@ import type {
   WorkspaceCreation,
   WorkspaceCreationsSnapshot
 } from '../../../../shared/sidebar-list/feed-facts/workspace-creations'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { ProducerRevision } from '../../sidebar-inputs/producer-revision'
 import type { LifecycleMembership } from './workspace-lifecycle-command'
+import { workspaceLifecycleKey } from './workspace-lifecycle-commands'
 
 export type WorkspaceCreationHandle = {
   /** The workspace is persisted; called before the host announces it. */
@@ -36,11 +38,11 @@ export class WorkspaceLifecycleCreations<Token> {
   open(start: {
     creationId?: string
     repoId: string
-    keyOf?: (worktreeId: string) => string
+    hostId: ExecutionHostId
   }): WorkspaceCreationHandle {
     const { port } = this
     const creationId = start.creationId ?? randomUUID()
-    const creation: Creation<Token> = { repoId: start.repoId }
+    const creation: Creation<Token> = { repoId: start.repoId, hostId: start.hostId }
     this.creations.set(creationId, creation)
     port.revision.bump()
     // Identity, not id: a concurrent retry under the same id owns the listing from then on.
@@ -51,9 +53,9 @@ export class WorkspaceLifecycleCreations<Token> {
           return
         }
         creation.worktreeId = worktreeId
-        const key = start.keyOf?.(worktreeId)
+        const key = workspaceLifecycleKey(start.hostId, worktreeId)
         // A pending delete belongs to the previous occupant, so this new create must not queue behind it.
-        if (key && !creation.key && !port.deletePending(key)) {
+        if (!creation.key && !port.deletePending(key)) {
           creation.key = key
           creation.token = port.bind(key)
         }
@@ -90,8 +92,12 @@ export class WorkspaceLifecycleCreations<Token> {
 
   snapshot(): WorkspaceCreationsSnapshot {
     const creations: WorkspaceCreationsSnapshot['creations'] = {}
-    for (const [creationId, { repoId, worktreeId }] of this.creations) {
-      creations[creationId] = worktreeId === undefined ? { repoId } : { repoId, worktreeId }
+    for (const [creationId, { repoId, hostId, worktreeId }] of this.creations) {
+      creations[creationId] = {
+        repoId,
+        hostId,
+        ...(worktreeId !== undefined && { worktreeId })
+      }
     }
     return { revision: this.port.revision.value, creations }
   }

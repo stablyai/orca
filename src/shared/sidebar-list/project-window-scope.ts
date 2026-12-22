@@ -1,5 +1,5 @@
 import {
-  getRepoExecutionHostId,
+  getRepoExecutionHostIdOrDefault,
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../execution-host/execution-host'
@@ -20,6 +20,7 @@ import {
   collectTabSubtreeIdentities,
   scopeFolderWorkspacesForProjectWindow
 } from './project-window-folder-scope'
+import { matchesScopedRepoTarget } from './project-window-repo-scope'
 import type { RepoOfWorktree, Row } from './row-types'
 import { ALL_GROUP_KEY, isProjectSectionGroupKey } from './sections/group-keys'
 
@@ -126,17 +127,6 @@ export function filterCollapsedGroupsForProjectWindow(
   return next
 }
 
-function matchesScopedRepoTarget(
-  repoId: string,
-  hostId: ExecutionHostId,
-  scope: Exclude<ProjectWindowScope, { kind: 'pending' }>
-): boolean {
-  if (scope.kind === 'workspace' && scope.repoTargets && scope.repoTargets.length > 0) {
-    return scope.repoTargets.some((t) => t.repoId === repoId && t.hostId === hostId)
-  }
-  return scope.repoId !== null && repoId === scope.repoId && hostId === scope.hostId
-}
-
 /** Omit host/all headers in a scoped window while keeping the compact main-sidebar repo header row. */
 export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
   rows: readonly TRow[],
@@ -174,7 +164,8 @@ export function filterRowsForProjectWindow<TRow extends Row | HostSectionRow>(
 /** Scope repo-keyed notice maps to the (hostId, repoId) target(s) claimed by a scoped window. */
 export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo: Repo }>(
   map: ReadonlyMap<string, T> | undefined,
-  scope: ProjectWindowScope | undefined
+  scope: ProjectWindowScope | undefined,
+  defaultHostId: ExecutionHostId
 ): ReadonlyMap<string, T> {
   if (!map) {
     return new Map()
@@ -187,7 +178,13 @@ export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo
   }
   const next = new Map<string, T>()
   for (const [repoId, candidate] of map) {
-    if (matchesScopedRepoTarget(repoId, getRepoExecutionHostId(candidate.repo), scope)) {
+    if (
+      matchesScopedRepoTarget(
+        repoId,
+        getRepoExecutionHostIdOrDefault(candidate.repo, defaultHostId),
+        scope
+      )
+    ) {
       next.set(repoId, candidate)
     }
   }
@@ -197,13 +194,14 @@ export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo
 /** Filter repos to the exact (hostId, repoId) target(s) claimed by a scoped window. */
 export function filterReposForProjectWindow(
   repos: readonly Repo[],
-  scope: ProjectWindowScope
+  scope: ProjectWindowScope,
+  defaultHostId: ExecutionHostId
 ): Repo[] {
   if (scope.kind === 'pending') {
     return []
   }
   return repos.filter((repo) =>
-    matchesScopedRepoTarget(repo.id, getRepoExecutionHostId(repo), scope)
+    matchesScopedRepoTarget(repo.id, getRepoExecutionHostIdOrDefault(repo, defaultHostId), scope)
   )
 }
 

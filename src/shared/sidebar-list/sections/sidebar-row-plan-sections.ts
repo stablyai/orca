@@ -5,7 +5,7 @@ import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import type {
   ImportedWorktreesCardCandidate,
   NewExternalWorktreesInboxCandidate,
-  PendingCreationRef,
+  PendingCreationRow,
   SidebarPRGroupReader,
   WorktreeGroupBy
 } from '../row-types'
@@ -41,7 +41,7 @@ export function buildSidebarOccurrenceSections(args: {
   placeholderRepoIds: ReadonlySet<string>
   importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate>
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
-  pendingByRepo: ReadonlyMap<string, PendingCreationRef[]>
+  pendingByRepo: ReadonlyMap<string, PendingCreationRow[]>
   repoOrder?: Map<string, number>
   projectOrderBy: ProjectOrderBy
   renderableFolderWorkspaces: readonly RenderableFolderWorkspace[]

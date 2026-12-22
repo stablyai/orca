@@ -1,51 +1,41 @@
 import type { AppState } from '@/store/types'
 import type { PendingCreationRef } from '../../../../../../shared/sidebar-list/row-types'
-import { pendingWorktreeCreationIsVisible } from '@/lib/workspace/creation/pending-worktree-creation'
+import {
+  pendingWorktreeCreationIsVisible,
+  type WorktreeCreationRequest
+} from '@/lib/workspace/creation/pending-worktree-creation'
 
-// Why frozen: the sidebar row model is always mounted and this list is empty
-// almost always, so one shared identity serves every read.
-export const EMPTY_PENDING_WORKTREE_CREATION_KEYS: string[] = Object.freeze(
-  []
-) as unknown as string[]
+type CreationKeys = { visible: PendingCreationRef[]; hidden: PendingCreationRef[] }
+const keysBySource = new WeakMap<object, CreationKeys>()
+const keyByRequest = new WeakMap<WorktreeCreationRequest, PendingCreationRef>()
+const EMPTY: readonly PendingCreationRef[] = []
 
-const keysBySource = new WeakMap<object, { visible: string[]; hidden: string[] }>()
-
-/** Cache creationId/repoId keys per slice; split on the first space because UUID creation IDs cannot contain spaces. */
 export function selectPendingWorktreeCreationKeys(
   pendingWorktreeCreations: AppState['pendingWorktreeCreations'] | undefined,
-  visibility: 'visible' | 'hidden' = 'visible'
-): string[] {
+  visibility: keyof CreationKeys = 'visible'
+): readonly PendingCreationRef[] {
   if (!pendingWorktreeCreations) {
-    return EMPTY_PENDING_WORKTREE_CREATION_KEYS
+    return EMPTY
   }
-  const cached = keysBySource.get(pendingWorktreeCreations)
-  if (cached) {
-    return cached[visibility]
+  let keys = keysBySource.get(pendingWorktreeCreations)
+  if (!keys) {
+    keys = { visible: [], hidden: [] }
+    for (const creation of Object.values(pendingWorktreeCreations)) {
+      const { creationId, request } = creation
+      // Reuse the key across progress updates so shallow subscribers need no new row plan.
+      let key = keyByRequest.get(request)
+      if (key?.creationId !== creationId) {
+        key = {
+          creationId,
+          inWindow: true,
+          repoId: request.repoId,
+          hostId: request.workspaceRunContext?.hostId ?? request.executionHostId
+        }
+        keyByRequest.set(request, key)
+      }
+      keys[pendingWorktreeCreationIsVisible(creation) ? 'visible' : 'hidden'].push(key)
+    }
+    keysBySource.set(pendingWorktreeCreations, keys)
   }
-  const keys: { visible: string[]; hidden: string[] } = { visible: [], hidden: [] }
-  for (const creation of Object.values(pendingWorktreeCreations)) {
-    keys[pendingWorktreeCreationIsVisible(creation) ? 'visible' : 'hidden'].push(
-      `${creation.creationId} ${creation.request.repoId}`
-    )
-  }
-  if (keys.visible.length === 0) {
-    keys.visible = EMPTY_PENDING_WORKTREE_CREATION_KEYS
-  }
-  if (keys.hidden.length === 0) {
-    keys.hidden = EMPTY_PENDING_WORKTREE_CREATION_KEYS
-  }
-  keysBySource.set(pendingWorktreeCreations, keys)
-  return keys[visibility]
-}
-
-const EMPTY_PENDING_CREATION_REFS: PendingCreationRef[] = []
-
-/** The row plan's creation refs from selectPendingWorktreeCreationKeys keys. */
-export function toPendingCreationRefs(keys: readonly string[]): PendingCreationRef[] {
-  return keys.length === 0
-    ? EMPTY_PENDING_CREATION_REFS
-    : keys.map((key) => {
-        const separator = key.indexOf(' ')
-        return { creationId: key.slice(0, separator), repoId: key.slice(separator + 1) }
-      })
+  return keys[visibility].length ? keys[visibility] : EMPTY
 }

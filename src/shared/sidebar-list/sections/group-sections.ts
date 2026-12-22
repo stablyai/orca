@@ -17,13 +17,12 @@ import type { ProjectGroupingIndex } from './project-section-grouping'
 import {
   appendWorktreeRows,
   buildImportedWorktreesCardRow,
-  buildNewExternalWorktreesInboxRow,
-  buildPendingCreationRow
+  buildNewExternalWorktreesInboxRow
 } from './row-builders'
 import type {
   ImportedWorktreesCardCandidate,
   NewExternalWorktreesInboxCandidate,
-  PendingCreationRef,
+  PendingCreationRow,
   GroupHeaderRow,
   RepoOfWorktree,
   Row,
@@ -43,7 +42,7 @@ export type SectionAppendContext = {
   projectIndex: ProjectGroupingIndex | null
   importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate>
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
-  pendingByRepo: ReadonlyMap<string, PendingCreationRef[]>
+  pendingByRepo: ReadonlyMap<string, PendingCreationRow[]>
   mixedWorktreeHostContextLabels: Map<string, string> | undefined
   noticeHostContextLabelByRepoId: Map<string, NoticeHostContext> | undefined
   occurrencePlan: WorktreeOccurrencePlan<Worktree>
@@ -54,29 +53,36 @@ const EMPTY_REPOS: readonly Repo[] = []
 
 function getProjectHeaderHostScope(
   ctx: SectionAppendContext,
-  group: WorktreeGroupEntry
+  group: WorktreeGroupEntry,
+  hasNoticesOrPending: boolean
 ): Pick<GroupHeaderRow, 'hostRepos' | 'hostWorktreeCounts' | 'hostWorktreeIds'> | undefined {
-  const hasNoticeRepos =
-    ctx.importedWorktreesByRepo.size > 0 || ctx.newExternalWorktreesInboxByRepo.size > 0
   const hostRepos = getProjectHeaderHostRepos({
     group,
     repoMap: ctx.repoMap,
     repoOf: ctx.repoOf,
-    noticeRepoOf: hasNoticeRepos
+    extraReposOf: hasNoticesOrPending
       ? (repoId) => {
           const imported = ctx.importedWorktreesByRepo.get(repoId)?.repo
           const inbox = ctx.newExternalWorktreesInboxByRepo.get(repoId)?.repo
-          if (imported && inbox) {
-            return [imported, inbox]
+          const pending = ctx.pendingByRepo.get(repoId)
+          if (!imported && !inbox && !pending) {
+            return EMPTY_REPOS
           }
+          const repos: Repo[] = []
           if (imported) {
-            return [imported]
+            repos.push(imported)
           }
-          return inbox ? [inbox] : EMPTY_REPOS
+          if (inbox) {
+            repos.push(inbox)
+          }
+          for (const { repo } of pending ?? []) {
+            if (repo) {
+              repos.push(repo)
+            }
+          }
+          return repos
         }
       : () => EMPTY_REPOS,
-    hasPendingCreation:
-      ctx.pendingByRepo.size > 0 ? (repoId) => ctx.pendingByRepo.has(repoId) : () => false,
     defaultHostId: ctx.defaultHostId
   })
   if (!hostRepos) {
@@ -128,7 +134,7 @@ export function appendOrderedGroups(
     const folderPairs = group.folderWorkspaces ?? []
     let header: GroupHeaderRow
     if (groupBy === 'repo') {
-      const hostScope = getProjectHeaderHostScope(ctx, group)
+      const hostScope = getProjectHeaderHostScope(ctx, group, hasNoticesOrPending)
       header = {
         type: 'header',
         key,
@@ -207,8 +213,8 @@ export function appendOrderedGroups(
         }
         // Place in-progress creates atop their own repo so the workspace appears where it will land.
         for (const repoId of repoIds) {
-          for (const creation of pendingByRepo.get(repoId) ?? []) {
-            result.push(buildPendingCreationRow(creation, repoMap))
+          for (const row of pendingByRepo.get(repoId) ?? []) {
+            result.push(row)
           }
         }
       }

@@ -28,7 +28,6 @@ import { createFolderWorkspace } from './folder-workspace-creation'
 import { findExactRepoOwner, isCapturedRepoCurrent } from '../listing/worktree-host-ownership'
 import { requireWorktreeCreateRoute } from '../../../workspaces/creation/worktree-create-execution-host-route'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { workspaceLifecycleKey } from '../../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { beginWorkspaceCreateTelemetry } from '../../../workspaces/creation/workspace-create-telemetry'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -126,7 +125,7 @@ export function registerWorktreeCreateHandlers(
           const creation = runtime.workspaceLifecycle?.openCreate({
             creationId: args.creationId,
             repoId: repo.id,
-            keyOf: (worktreeId) => workspaceLifecycleKey(getRepoExecutionHostId(repo), worktreeId)
+            hostId: getRepoExecutionHostId(repo)
           })
           try {
             // Track operational failures; malformed IPC rejected above is outside the creation funnel.

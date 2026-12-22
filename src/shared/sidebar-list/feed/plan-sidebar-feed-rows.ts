@@ -22,6 +22,7 @@ import {
   buildFeedHostOptions,
   feedPairedDeviceIdsByEnvironment,
   feedWorktreeHostId,
+  isWorkspaceCreationListed,
   type SidebarFeedIndex
 } from './sidebar-feed-index'
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
@@ -212,7 +213,7 @@ export function planSidebarFeedRows(
   )
   const visibleRepos = ownershipFilter.filterRepos(
     projectWindowScope
-      ? filterReposForProjectWindow(repos, projectWindowScope)
+      ? filterReposForProjectWindow(repos, projectWindowScope, defaultHostId)
       : filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId),
     defaultHostId
   )
@@ -228,16 +229,22 @@ export function planSidebarFeedRows(
   })
   const visibleFolderWorkspaces = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
   const { visibleProjectGroups } = folderScope
-  const listed = new Set(workspaces.map((entry) => entry.worktree.id))
-  const pendingCreations =
-    projectWindowScope?.kind === 'pending'
-      ? []
-      : [...domains.creations].flatMap(([creationId, creation]) =>
-          (creation.worktreeId !== undefined && listed.has(creation.worktreeId)) ||
-          (projectWindowScope?.kind === 'project' && creation.repoId !== projectWindowScope.repoId)
-            ? []
-            : [{ creationId, repoId: creation.repoId }]
-        )
+  const windowCreations = extras.windowCreations?.length
+    ? new Set(extras.windowCreations.map((entry) => entry.creationId))
+    : undefined
+  const pendingCreations = [...domains.creations].flatMap(([creationId, creation]) => {
+    if (isWorkspaceCreationListed(creation, byIdentity, workspaces)) {
+      return []
+    }
+    return [
+      {
+        creationId,
+        repoId: creation.repoId,
+        hostId: creation.hostId,
+        inWindow: windowCreations?.has(creationId)
+      }
+    ]
+  })
   const hostOptions = buildFeedHostOptions(domains, repos, view)
   const placeholderRepoIds = projectWindowScope
     ? new Set<string>()
@@ -254,6 +261,8 @@ export function planSidebarFeedRows(
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
     repoMap,
+    projectWindowScope,
+    visibleHostIds: visibleHostIdSet,
     repos,
     repoOfWorktree: index.repoOf,
     prGroupOf: (worktree) =>
@@ -270,11 +279,13 @@ export function planSidebarFeedRows(
     placeholderRepoIds,
     importedWorktreesByRepo: filterRepoCandidateMapForProjectWindow(
       extras.importedWorktreesByRepo,
-      projectWindowScope
+      projectWindowScope,
+      defaultHostId
     ),
     newExternalWorktreesInboxByRepo: filterRepoCandidateMapForProjectWindow(
       extras.newExternalWorktreesInboxByRepo,
-      projectWindowScope
+      projectWindowScope,
+      defaultHostId
     ),
     pendingCreations,
     projectGrouping: catalog.projectGrouping,

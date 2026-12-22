@@ -392,9 +392,9 @@ describe('WorkspaceLifecycleQueue', () => {
 describe('WorkspaceLifecycleQueue creates', () => {
   it('frees the workspace queue when a create closes after a retry took over its id', async () => {
     const queue = new WorkspaceLifecycleQueue()
-    const first = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', keyOf: () => KEY })
+    const first = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', hostId: 'local' })
     first.named('repo-1::/wt')
-    const retry = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', keyOf: () => KEY })
+    const retry = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', hostId: 'local' })
     const sleeping = queue.submit(KEY, { kind: 'sleep', run: async () => 'slept' })
     first.close()
     expect(await sleeping).toBe('slept')
@@ -404,7 +404,7 @@ describe('WorkspaceLifecycleQueue creates', () => {
   it('binds to the workspace once named, so commands on the Creating row wait behind it', async () => {
     const queue = new WorkspaceLifecycleQueue()
     const log: string[] = []
-    const creation = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', keyOf: () => KEY })
+    const creation = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', hostId: 'local' })
     creation.named('repo-1::/wt')
     expect(queue.hints()).toEqual({ [KEY]: { kind: 'create', queuedBehind: 0 } })
     const sleep = gated(log, 'sleep', 'sleep', 'slept')
@@ -422,7 +422,7 @@ describe('WorkspaceLifecycleQueue creates', () => {
   it('lets a delete cancel what waits behind a create and run once the create ends', async () => {
     const queue = new WorkspaceLifecycleQueue()
     const log: string[] = []
-    const creation = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', keyOf: () => KEY })
+    const creation = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', hostId: 'local' })
     creation.named('repo-1::/wt')
     const sleeping = queue.submit(KEY, gated(log, 'sleep', 'sleep', 'slept').command)
     const remove = gated(log, 'delete', 'delete', 'deleted')
@@ -445,7 +445,7 @@ describe('WorkspaceLifecycleQueue create fencing', () => {
     const sleep = gated(log, 'sleep', 'sleep', 'slept')
     void queue.submit(KEY, sleep.command)
     const deleting = queue.submit(KEY, gated(log, 'delete', 'delete', 'deleted').command)
-    const creation = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', keyOf: () => KEY })
+    const creation = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', hostId: 'local' })
     creation.named('repo-1::/wt')
     // The delete still waits on the sleep alone; the create is not one of its commands.
     expect(queue.hints()).toEqual({ [KEY]: { kind: 'delete', queuedBehind: 0 } })
@@ -470,12 +470,12 @@ describe('WorkspaceLifecycleQueue membership', () => {
     const queue = new WorkspaceLifecycleQueue()
     const rows = listing()
     queue.setMembership(rows.membership)
-    const creation = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', keyOf: () => KEY })
+    const creation = queue.openCreate({ creationId: 'c1', repoId: 'repo-1', hostId: 'local' })
     creation.named('repo-1::/wt')
     creation.close()
     // A scan started before creation ended cannot retire the creation row.
     expect(queue.creationsSnapshot().creations).toEqual({
-      c1: { repoId: 'repo-1', worktreeId: 'repo-1::/wt' }
+      c1: { repoId: 'repo-1', hostId: 'local', worktreeId: 'repo-1::/wt' }
     })
     expect(queue.hints()).toEqual({ [KEY]: { kind: 'create', queuedBehind: 0 } })
     const bumps: number[] = []

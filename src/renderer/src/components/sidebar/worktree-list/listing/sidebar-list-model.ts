@@ -52,6 +52,7 @@ export type SidebarListModel = {
 }
 
 export type SectionRowsArgs = {
+  projectWindowScope?: ProjectWindowScope
   agentSendTargetWorktreeId?: string | null
   groupBy: WorktreeGroupBy
   sortBy: SortBy

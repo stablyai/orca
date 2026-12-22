@@ -12,7 +12,7 @@ export type LineageChildRef = { readonly id: string; readonly hostId: ExecutionH
 
 export type WorktreeGroupBy = 'none' | 'workspace-status' | 'repo' | 'pr-status'
 /** A row's own registration of its repo; the same repo id can be registered on several hosts. */
-export type RepoOfWorktree = (worktree: Worktree) => Repo | undefined
+export type RepoOfWorktree = (worktree: Pick<Worktree, 'repoId' | 'hostId'>) => Repo | undefined
 export type PinnedWorktreeDisplayPolicy = 'single-location' | 'duplicate-in-groups'
 
 export function getPinnedWorktreeDisplayPolicy(
@@ -114,6 +114,7 @@ export type NewExternalWorktreesInboxRow = {
 
 export type PendingCreationRow = {
   type: 'pending-creation'
+  hostId?: ExecutionHostId
   key: string
   creationId: string
   repo: Repo | undefined
@@ -157,8 +158,13 @@ export type ProjectWindowMarkerRow = {
   worktreeRefs: readonly ProjectWindowMarkerWorktreeRef[]
 }
 
-/** Stable create/repo identity only: subscribing to full progress records would rebuild the list on phase/loader churn. */
-export type PendingCreationRef = { creationId: string; repoId: string }
+/** Stable identity only. Subscribing to progress would rebuild the list on every phase change. */
+export type PendingCreationRef = {
+  creationId: string
+  repoId: string
+  hostId?: ExecutionHostId
+  inWindow?: boolean
+}
 
 export type Row =
   | GroupHeaderRow
