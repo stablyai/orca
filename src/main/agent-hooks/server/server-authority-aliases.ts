@@ -11,7 +11,7 @@ import {
 } from '../../../shared/workspace-layout/pane-key-alias'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { PANE_KEY_ALIASES_MAX } from './server-constants'
-import type { EnrichedAgentHookEventPayload, PaneKeyAliasPersistenceListener } from './server-types'
+import { isServerRow, type PaneKeyAliasPersistenceListener } from './server-types'
 import type { LegacyPaneKeyAliasEntry } from '../../../shared/orca-profiles/persisted-state-types'
 import { isValidPaneKey } from './server-status-identity'
 import { AgentHookServerAuthorityEvidence } from './server-authority-evidence'
@@ -174,9 +174,12 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
     ) {
       return
     }
-    const rows = this.state.lastStatusByPaneKey
-    const previousStatus = rows.get(from) as EnrichedAgentHookEventPayload | undefined
-    const keepRow = !previousStatus && rows.has(toPaneKey)
+    const getRow = (key: string) => {
+      const row = this.state.lastStatusByPaneKey.get(key)
+      return row && isServerRow(row) ? row : undefined
+    }
+    const previousStatus = getRow(from)
+    const keepRow = !previousStatus && this.state.lastStatusByPaneKey.has(toPaneKey)
     let terminal = requested || own?.ptyId || null
     const former = new Set([fromPaneKey, from])
     for (const [key, alias] of aliases) {
@@ -206,14 +209,11 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
     const keepAuthority =
       from !== toPaneKey && !previousStatus && (commitments.has(toPaneKey) || tokens.has(toPaneKey))
     const token = move(tokens, !keepAuthority)
-    const persistedAuthority = commitments.get(from)
-    if (persistedAuthority) {
+    const commitment = commitments.get(from)
+    if (commitment) {
       commitments.delete(from)
       if (!keepAuthority) {
-        commitments.set(
-          toPaneKey,
-          Object.freeze({ ...persistedAuthority, paneKey: toPaneKey, tabId })
-        )
+        commitments.set(toPaneKey, Object.freeze({ ...commitment, paneKey: toPaneKey, tabId }))
       }
     }
     if (!move(restarts)) {
@@ -239,7 +239,7 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
     // The terminal can report at its new address before its first hook arrives under the old one.
     if (keepRow) {
       saveAlias()
-      if (persistedAuthority || token) {
+      if (commitment || token) {
         this.scheduleStatusPersist()
       }
       return
@@ -250,7 +250,7 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
     this.takeRetiredPaneRestartId(toPaneKey)
     movePaneCacheState(this.state, from, toPaneKey)
     moveAgentToolCallInputs(from, toPaneKey)
-    const movedStatus = rows.get(toPaneKey) as EnrichedAgentHookEventPayload | undefined
+    const movedStatus = getRow(toPaneKey)
     if (movedStatus) {
       admitLegacyAgentStatus(
         this.state,
@@ -263,7 +263,7 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
         AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
       )
     }
-    const transferredStatus = rows.get(toPaneKey) as EnrichedAgentHookEventPayload | undefined
+    const transferredStatus = getRow(toPaneKey)
     if (this.runtimeObservedStatusPaneKeys.delete(from)) {
       this.runtimeObservedStatusPaneKeys.add(toPaneKey)
     }
@@ -307,7 +307,7 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
       transferredStatus,
       options?.emitStatusRowMutation !== false
     )
-    if (previousStatus || persistedAuthority || token) {
+    if (previousStatus || commitment || token) {
       this.scheduleStatusPersist()
       this.notifyStatusChangeListeners()
     }
