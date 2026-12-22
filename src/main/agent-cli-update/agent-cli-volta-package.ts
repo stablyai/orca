@@ -46,6 +46,7 @@ const PUBLIC_VOLTA_NPM_PACKAGES: Readonly<Record<AgentCliUpdateAgent, readonly s
   devin: [],
   codebuddy: ['@tencent-ai/codebuddy-code'],
   antigravity: [],
+  areal: [],
   dsh: ['@deepseek-ai/dsh']
 }
 
