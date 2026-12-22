@@ -93,7 +93,7 @@ export function BrowserPane({
   const [homePageDraftState, setHomePageDraftState] = useState(() =>
     createBrowserHomePageDraftState(persistedHomePageDraft)
   )
-  const [newProfileDialogOpen, setNewProfileDialogOpen] = useState(false)
+  const [newProfileHost, setNewProfileHost] = useState<ExecutionHostId | null>(null)
   const sessionCookieScrollFrameIdsRef = useRef<number[]>([])
   const resolvedHomePageDraftState = resolveBrowserHomePageDraftState(
     homePageDraftState,
@@ -377,7 +377,7 @@ export function BrowserPane({
               hostOptions={browserSessionHostOptions}
               selectedHostId={selectedBrowserSessionHostId}
               activeProfileId={activeBrowserSessionProfileId}
-              onAddProfile={() => setNewProfileDialogOpen(true)}
+              onAddProfile={() => setNewProfileHost(selectedBrowserSessionHostId)}
               onSelectHost={selectBrowserSessionHost}
               onSelectDefaultProfile={() => setDefaultBrowserSessionProfileId(null)}
               onSelectProfile={setDefaultBrowserSessionProfileId}
@@ -412,7 +412,7 @@ export function BrowserPane({
         </SettingsGroup>
       ) : null}
 
-      <BrowserNewProfileDialog open={newProfileDialogOpen} onOpenChange={setNewProfileDialogOpen} />
+      <BrowserNewProfileDialog hostId={newProfileHost} onClose={() => setNewProfileHost(null)} />
     </div>
   )
 }

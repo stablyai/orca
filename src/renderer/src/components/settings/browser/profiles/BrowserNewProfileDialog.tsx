@@ -4,20 +4,22 @@ import { toast } from 'sonner'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../../ui/dialog'
-import { useAppStore } from '../../../../store/index'
+import { appStoreActions } from '@/store/actions'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 
 type BrowserNewProfileDialogProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  hostId: ExecutionHostId | null
+  onClose: () => void
 }
 
 export function BrowserNewProfileDialog({
-  open,
-  onOpenChange
+  hostId,
+  onClose
 }: BrowserNewProfileDialogProps): React.JSX.Element {
   const t = useTranslate()
+  const open = hostId !== null
   const [attempted, setAttempted] = useSubmitAttempt(open)
   const profileNameLabel = t('auto.components.settings.BrowserPane.7d4c0a2aa4', 'Profile name')
   const mountedRef = useMountedRef()
@@ -26,7 +28,7 @@ export function BrowserNewProfileDialog({
   const [isCreatingProfile, setIsCreatingProfile] = useState(false)
 
   const handleClose = (): void => {
-    onOpenChange(false)
+    onClose()
     setNewProfileName('')
   }
 
@@ -50,14 +52,16 @@ export function BrowserNewProfileDialog({
             e.preventDefault()
             const trimmed = newProfileName.trim()
             setAttempted(true)
-            if (!trimmed || isCreatingProfile) {
+            if (!hostId || !trimmed || isCreatingProfile) {
               return
             }
             setIsCreatingProfile(true)
             try {
-              const profile = await useAppStore
-                .getState()
-                .createBrowserSessionProfile('isolated', trimmed)
+              const profile = await appStoreActions.createBrowserSessionProfile(
+                'isolated',
+                trimmed,
+                hostId
+              )
               if (!mountedRef.current) {
                 return
               }
