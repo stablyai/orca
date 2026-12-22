@@ -24,18 +24,21 @@ export async function usableAgyLauncher(path: string | null | undefined) {
 export async function pinAgyWorkerPath(
   env: Record<string, string>,
   binary: string,
-  platform = process.platform
+  platform = process.platform,
+  source: 'direct' | 'structured' = 'direct'
 ) {
   if (platform === 'win32') {
     throw new Error('Managed agy workers cannot intercept agy.exe on Windows.')
   }
-  const launcher =
-    (await usableAgyLauncher(env.ORCA_AGY_LAUNCHER)) ??
-    (await usableAgyLauncher(env.ORCA_CLI_COMMAND))
-  if (!launcher) {
-    throw new Error('Managed agy requires an executable Orca launcher.')
+  if (source === 'direct') {
+    const launcher =
+      (await usableAgyLauncher(env.ORCA_AGY_LAUNCHER)) ??
+      (await usableAgyLauncher(env.ORCA_CLI_COMMAND))
+    if (!launcher) {
+      throw new Error('Managed agy requires an executable Orca launcher.')
+    }
+    env.ORCA_AGY_LAUNCHER = launcher
   }
-  env.ORCA_AGY_LAUNCHER = launcher
   env.ORCA_AGY_BINARY = binary
   const dir = join(env.ORCA_AGY_USER_DATA, 'agy-worker-bin-v1')
   if (dir.includes(delimiter)) {
@@ -71,5 +74,6 @@ export async function pinAgyAcpWorker(
     throw new Error('Invalid managed agy launch.')
   }
   env.AGY_UNIFIED_LOGIN = String(launch.unified)
-  await pinAgyWorkerPath(env, launch.command)
+  // Structured sessions seal ORCA_CLI_COMMAND after resolving the provider.
+  await pinAgyWorkerPath(env, launch.command, process.platform, 'structured')
 }

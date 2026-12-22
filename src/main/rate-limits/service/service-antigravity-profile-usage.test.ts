@@ -99,18 +99,23 @@ it.skipIf(process.platform !== 'linux')(
     const rateLimits = {
       provider: 'antigravity',
       status: 'ok',
-      session: null,
+      session: { usedPercent: 20, windowMinutes: 300, resetsAt: null, resetDescription: null },
       weekly: null,
       error: null,
       updatedAt
     } as const
     await profileAccounts().edit(({ accounts }) => ({
       accounts: [
-        accounts[0]!,
+        { ...accounts[0]!, usage: [{ target: host, rateLimits, source: 'active' }] },
         { ...accounts[1]!, authMethod: 'future', subject: null },
         { ...accounts[2]!, usage: [{ target: host, rateLimits, source: 'active' }] }
       ]
     }))
+    await service.syncAntigravityAccountsSnapshot(host)
+    expect((await service.getState()).antigravity).toMatchObject({
+      session: { usedPercent: 20 },
+      usageMetadata: { readingAccount: { accountId: 'a0' } }
+    })
     await service.fetchInactiveAntigravityAccountsOnOpen()
     expect(run).not.toHaveBeenCalled()
     expect((await recorder.readSnapshot(host)).accounts[2]?.rateLimits?.updatedAt).toBe(updatedAt)
