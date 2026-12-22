@@ -21,6 +21,7 @@ function Queue({ cards, fontSize }: { cards: QueuedMessageCard[]; fontSize?: num
     cards,
     queueCapable: true,
     holds: () => false,
+    pauseHolds: () => false,
     agentMail: [],
     agentMailEditable: () => false,
     mailLeads: false,

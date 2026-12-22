@@ -19,6 +19,10 @@ import type {
   AgentSessionQueuePause
 } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionSendResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
+import {
+  type MobileQueuedMessageMembership,
+  useMobileQueuedMessageMembership
+} from './use-mobile-queued-message-membership'
 import { queuedMessagesQueuePause } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { createWaitingAgentMailRows } from '../../../../../../src/shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -46,7 +50,7 @@ const CLEAR_DELETE_CONCURRENCY = 8
 // Notify only after copying into the composer, before Delete leaves.
 export type MobileQueuedMessageEdit = (messageId: string, onCopied?: () => void) => Promise<boolean>
 
-export type MobileStructuredQueuedMessageControls = {
+export type MobileStructuredQueuedMessageControls = MobileQueuedMessageMembership & {
   /** Every message the host holds, other agents' waiting mail included, in queue order. */
   cards: MobileQueuedMessageCard[]
   send: (messageId: string) => Promise<boolean>
@@ -61,8 +65,6 @@ export type MobileStructuredQueuedMessageControls = {
   pause: AgentSessionQueuePause | null
   resume: () => Promise<boolean>
   sessionKey: string
-  /** The host still holds this message as a card. */
-  holds: (messageId: string) => boolean
 }
 
 const NO_ROWS: readonly NativeChatMessage[] = []
@@ -292,10 +294,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     [mutate, resolved]
   )
   const pause = queuedMessagesQueuePause(allCards, queuePause)
-  const holds = useCallback(
-    (messageId: string): boolean => allCards.some((card) => card.messageId === messageId),
-    [allCards]
-  )
+  const membership = useMobileQueuedMessageMembership(allCards, queuedMessages, queuePause)
   // Delete all also takes the waiting agent mail the transcript draws, as it did when that was a card.
   const clearIds = useMemo(
     () => allCards.filter((card) => card.hold !== 'sending').map((card) => card.messageId),
@@ -315,6 +314,6 @@ export function useMobileStructuredQueuedMessageControls(args: {
     pause,
     resume,
     sessionKey,
-    holds
+    ...membership
   }
 }

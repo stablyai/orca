@@ -1,4 +1,5 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { type MobileBotGroupResume, useMobileBotGroupResume } from './use-mobile-bot-group-resume'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
@@ -60,6 +61,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 
 export type MobileBotGroupSession = StructuredMobileSession & {
   groupTurnItems: BotGroupLiveReader
+  resume: MobileBotGroupResume
 }
 
 export function useMobileBotGroupSessions() {
@@ -145,7 +147,11 @@ export const MobileBotGroupReader = memo(function Reader({
     groupTurnItems,
     session.journal
   ])
-  const view = useMemo(() => ({ ...session, groupTurnItems }), [session, groupTurnItems])
+  const resume = useMobileBotGroupResume(session.queued.resume)
+  const view = useMemo(
+    () => ({ ...session, groupTurnItems, resume }),
+    [session, groupTurnItems, resume]
+  )
   useEffect(() => {
     report(turn.sessionId, view)
   }, [turn.sessionId, view, report])
@@ -179,7 +185,8 @@ export function MobileBotGroupTurn({
   folderId?: string
   session?: {
     groupTurnItems: MobileBotGroupSession['groupTurnItems']
-    queued: Pick<MobileBotGroupSession['queued'], 'holds' | 'pause' | 'resume'>
+    queued: Pick<MobileBotGroupSession['queued'], 'holds' | 'pauseHolds'>
+    resume: MobileBotGroupResume
   }
   fontScale: number
   onStop: () => void
@@ -210,15 +217,7 @@ export function MobileBotGroupTurn({
   )
   const lifecycle = items.find((item) => item.body.kind === 'turn')?.body
   const clock = lifecycle?.kind === 'turn' ? lifecycle : null
-  const queue = session?.queued
-  const queued = queue?.holds(turn.operationId)
-  const header = deriveMobileBotGroupTurnHeader({
-    turn,
-    clock,
-    queued,
-    paused: Boolean(queue?.pause),
-    t
-  })
+  const header = deriveMobileBotGroupTurnHeader({ turn, clock, queue: session?.queued, t })
   const { working, settled } = header
   const source = useMemo(() => ({ client, sessionId: turn.sessionId }), [client, turn.sessionId])
   const rawMessages = useMemo(
@@ -331,7 +330,7 @@ export function MobileBotGroupTurn({
                   !settled && !turn.revoked && !turn.error ? (
                     <MobileBotGroupTurnControls
                       botName={turn.botName}
-                      onResume={queued && queue?.pause ? queue.resume : undefined}
+                      resume={header.resumable ? session?.resume : undefined}
                       onStop={onStop}
                     />
                   ) : undefined

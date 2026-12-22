@@ -41,6 +41,7 @@ const queue = (count: number): StructuredAgentSessionQueuedMessagesController =>
   })),
   queueCapable: true,
   holds: () => false,
+  pauseHolds: () => false,
   agentMail: [],
   agentMailEditable: () => false,
   mailLeads: false,

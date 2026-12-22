@@ -8,6 +8,7 @@ import {
   queuedMessagesQueuePause,
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuePauseHoldsMessage } from '../../../../../shared/agent-session/view/queue-pause-holds-message'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import {
   composerQueuedCards,
@@ -47,6 +48,10 @@ export function useStructuredAgentSessionWaitingAgentMail(args: {
   )
   const heldIds = useMemo(() => new Set(allCards.map((card) => card.messageId)), [allCards])
   const holds = useCallback((messageId: string): boolean => heldIds.has(messageId), [heldIds])
+  const pauseHolds = useCallback(
+    (messageId: string) => queuePauseHoldsMessage(queuedMessages, queuePause, messageId),
+    [queuedMessages, queuePause]
+  )
   // One pass per queue change, so each row's check is a lookup rather than a scan of the queue.
   const editableIds = useMemo(
     () =>
@@ -64,5 +69,5 @@ export function useStructuredAgentSessionWaitingAgentMail(args: {
     () => new Set(agentMail.map((row) => row.queuedMessageId)),
     [agentMail]
   )
-  return { cards, agentMail, waitingIds, pause, holds, agentMailEditable }
+  return { cards, agentMail, waitingIds, pause, holds, pauseHolds, agentMailEditable }
 }

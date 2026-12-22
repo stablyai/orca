@@ -62,6 +62,7 @@ function controller(
     cards: list,
     queueCapable: true,
     holds: () => false,
+    pauseHolds: () => false,
     agentMail: [],
     agentMailEditable: () => false,
     mailLeads: false,

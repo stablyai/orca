@@ -319,6 +319,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     steerInterrupts,
     mailSteerInterrupts: steerInterrupts || args.chatAgent === 'hermes',
     holds: mail.holds,
+    pauseHolds: mail.pauseHolds,
     stopping: args.stopping,
     agentMail: mail.agentMail,
     agentMailEditable: mail.agentMailEditable,

@@ -4,17 +4,18 @@ import { MobilePendingButton } from '../components/controls/MobilePendingButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import type { MobileBotGroupResume } from './use-mobile-bot-group-resume'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 
 /** An unsettled room turn's Stop, with Resume before it while the member's queue is paused. */
 export function MobileBotGroupTurnControls({
   botName,
-  onResume,
+  resume,
   onStop
 }: {
   botName: string
   /** Sends everything the member's paused queue holds, in order. */
-  onResume?: () => Promise<boolean>
+  resume?: MobileBotGroupResume
   onStop: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(groupStylesSheet)
@@ -22,7 +23,7 @@ export function MobileBotGroupTurnControls({
   const t = useMobileTranslation()
   return (
     <View style={styles.turnControls}>
-      {onResume ? (
+      {resume ? (
         <MobilePendingButton
           label={t('chat.queuedMessages.resume', 'Resume')}
           accessibilityLabel={t(
@@ -34,7 +35,8 @@ export function MobileBotGroupTurnControls({
           labelStyle={styles.resumeLabel}
           spinnerColor={colors.textPrimary}
           hitSlop={10}
-          onPress={() => void onResume()}
+          pending={resume.pending}
+          onPress={resume.press}
         />
       ) : null}
       {/* The chat's Stop glyph, in the time line's 24pt box. */}

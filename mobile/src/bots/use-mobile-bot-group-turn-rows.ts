@@ -1,3 +1,4 @@
+import type { MobileQueuedMessageMembership } from '../session/native-chat/input/queued-messages/use-mobile-queued-message-membership'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AgentJournalRenderItem,
@@ -146,14 +147,12 @@ export function useMobileBotGroupTurnRows({
 export function deriveMobileBotGroupTurnHeader({
   turn,
   clock,
-  queued,
-  paused,
+  queue,
   t
 }: {
   turn: BotGroupTurn
   clock: AgentJournalTurnItem | null
-  queued: boolean | undefined
-  paused: boolean
+  queue: MobileQueuedMessageMembership | undefined
   t: Translate
 }) {
   const settledClock = clock && clock.state !== 'running' ? clock : null
@@ -163,11 +162,14 @@ export function deriveMobileBotGroupTurnHeader({
   const savedEnded = savedStatus !== null && 'ended' in savedStatus
   const waiting = !finished && !clock && !turn.error
   const membershipEnded = turn.revoked && !finished && clock?.state !== 'completed'
+  const queued = queue?.holds(turn.operationId) ?? false
+  const resumable =
+    waiting && !turn.revoked && queued && queue?.pauseHolds(turn.operationId) === true
   const pendingLabel = membershipEnded
     ? t('bots.groups.memberRemoved', 'Member removed')
     : waiting
       ? queued
-        ? paused
+        ? resumable
           ? t('chat.queuedMessages.pausedState', 'Paused')
           : t('chat.queuedMessages.queuedState', 'Queued')
         : t('bots.groups.starting', 'Starting…')
@@ -194,6 +196,7 @@ export function deriveMobileBotGroupTurnHeader({
   return {
     finished,
     working,
+    resumable,
     settled: finished || (clock !== null && !working),
     hasSavedStatus: savedStatus !== null,
     pendingLabel,

@@ -86,7 +86,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       {...display}
       submissions={session?.submissions ?? noItems}
       queued={queue?.holds(display.turn.operationId)}
-      onResume={queue?.pause ? queue.resume : undefined}
+      onResume={queue?.pauseHolds(display.turn.operationId) ? queue.resume : undefined}
       resuming={queue?.queuePending === 'resume'}
       roster={session?.subagentRoster}
       actionablePromptIds={session?.hostWork?.actionablePromptIds}
@@ -122,7 +122,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   openerKeepsTurn: boolean
   submissions: BotGroupSession['submissions']
   queued?: boolean
-  /** The member's queue is paused; this sends all it holds, in order. */
+  /** The member's queue is paused with this message in it; this sends all it holds, in order. */
   onResume?: () => void
   resuming: boolean
   roster?: BotGroupSession['subagentRoster']
