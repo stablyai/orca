@@ -1,3 +1,5 @@
+import { isBrowserEngineSidecarLaunch } from '../runtime/rpc/callers/browser-engine-sidecar-launch'
+import { readLinuxBackend } from './electron-secret-store'
 import { runAfterFirstWindowShown } from '../startup/main-window/first-window-deferral'
 import { reportSecretProtectionGap } from './secret-protection-report'
 
@@ -19,7 +21,12 @@ export function scheduleSecretProtectionGapReport({
   /** Development profiles are disposable/isolated and must not trigger OS keychain UI. */
   skipInDevelopment?: boolean
 }): void {
-  if (skipInDevelopment && !options.force) {
+  // This diagnostic can prompt to unlock a Linux keyring that a headless browser cannot answer.
+  if (
+    !options.force &&
+    (skipInDevelopment ||
+      (isBrowserEngineSidecarLaunch() && readLinuxBackend() === 'gnome_libsecret'))
+  ) {
     return
   }
 

@@ -112,7 +112,7 @@ function describeDesktop(): string {
 }
 
 // Electron omits getSelectedStorageBackend at runtime outside Linux despite its type declaration.
-function readLinuxBackend(): string | null {
+export function readLinuxBackend(): string | null {
   if (process.platform !== 'linux') {
     return null
   }
