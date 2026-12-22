@@ -133,6 +133,10 @@ export function classifyMainBuildModule(
     return `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`
   }
   if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
+    // Keep SQLite readers on the shared scanner tier so they never load profile trust code.
+    if (sets.zodLightWorkerIds.has(id)) {
+      return `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`
+    }
     return `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
   }
   if (
