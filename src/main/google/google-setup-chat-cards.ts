@@ -142,11 +142,8 @@ function postCards(
   cards: GoogleSetupCardRef[],
   rewrite = false
 ): void {
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    return
-  }
-  const copies = googleSetupRuns().stampCards(
+  const runs = googleSetupRuns()
+  const copies = runs.stampCards(
     run.botId,
     chat,
     cards.map((card) => {
@@ -157,10 +154,15 @@ function postCards(
   if (!copies.length) {
     return
   }
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    latest.delete(run.botId)
+    return
+  }
   const delivery = {
     chat,
     runId: run.id,
-    rewrittenAt: rewrite ? googleSetupRuns().get(run.botId)?.revision : undefined
+    rewrittenAt: rewrite ? runs.get(run.botId)?.revision : undefined
   }
   latest.set(run.botId, delivery)
   const queued = copies.flatMap((card) => {
@@ -180,19 +182,10 @@ function postCards(
       last.rewrittenAt = undefined
     }
   }
-  void (async () => {
+  const deliver = async (): Promise<void> => {
     try {
-      const runs = googleSetupRuns()
-      // Wait for the reservation to land on disk so a crash mid-append replays the same messageId.
-      if (!(await runs.landed())) {
-        // Drop latest so recoverGoogleSetupCards retries this run on the next read.
-        if (latest.get(run.botId) === delivery) {
-          latest.delete(run.botId)
-        } else {
-          clearRewrittenAt()
-        }
-        return
-      }
+      // Replay can only reuse the journal identity after the reservation is durable.
+      await runs.requireSaved()
       const results = await writeReservedSetupCards(
         host,
         runs.get(run.botId),
@@ -208,38 +201,48 @@ function postCards(
         return
       }
       const before = runs.get(run.botId)?.revision
-      try {
-        runs.rememberCardChats(confirmed, chat)
-      } catch (error) {
-        console.warn('[bots] could not remember the Google setup chat', error)
-      } finally {
-        // Earlier writes may finish after the latest rewrite was reserved.
-        const last = latest.get(run.botId)
-        if (last?.runId === run.id && last.rewrittenAt === before) {
-          last.rewrittenAt = runs.get(run.botId)?.revision
-        }
+      runs.rememberCardChats(confirmed, chat)
+      // Earlier writes may finish after the latest rewrite was reserved.
+      const last = latest.get(run.botId)
+      if (last?.runId === run.id && last.rewrittenAt === before) {
+        last.rewrittenAt = runs.get(run.botId)?.revision
       }
     } catch (error) {
-      clearRewrittenAt()
+      // A newer batch in this Home can leave an older reservation needing recovery.
+      const last = latest.get(run.botId)
+      if (last?.runId === run.id && last.chat === chat) {
+        latest.delete(run.botId)
+      }
       console.warn('[bots] could not deliver Google setup cards', error)
     } finally {
       queued.forEach(({ card, key }) => releasePending(key, card))
     }
-  })()
+  }
+  runs.trackDelivery(deliver())
 }
+
+const needsServices = (run: GoogleSetupRun): boolean =>
+  !!run.answers.path && run.answers.path.values[0] !== 'import' && !run.answers.services
 
 // Replay an interrupted write on the first read after restart. A refusal waits for Continue.
 export function recoverGoogleSetupCards(
   chat: string | undefined,
   run: GoogleSetupRun | null
 ): void {
-  if (
-    run?.cardWrites &&
-    chat &&
+  if (!chat || !run) {
+    return
+  }
+  const missingServices =
+    run.state === 'running' &&
+    needsServices(run) &&
+    run.cardCopies?.services === undefined &&
+    !googleSetupWaitingCard(run)
+  const interrupted =
+    run.cardWrites &&
     latest.get(run.botId)?.runId !== run.id &&
     ((run.state === 'failed' && run.cardWrites.progress) ||
       Object.values(run.cardWrites).some((write) => write.chat === chat))
-  ) {
+  if (missingServices || interrupted) {
     try {
       restoreGoogleSetupCard(chat, run)
     } catch (error) {
@@ -266,11 +269,9 @@ export function restoreGoogleSetupCard(
     }
     return
   }
-  const needsServices =
-    run.answers.path && run.answers.path.values[0] !== 'import' && !run.answers.services
   const waiting: GoogleSetupCardRef = googleSetupWaitingCard(run) ?? {
     ...ref,
-    card: needsServices ? 'services' : 'progress'
+    card: needsServices(run) ? 'services' : 'progress'
   }
   const cards = [waiting]
   // Stop lives on the progress card even when a separate step needs an answer.

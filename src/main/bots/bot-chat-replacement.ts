@@ -54,14 +54,14 @@ export async function handOverReplacedBotChatRuns(
   if (!homeOf) {
     return
   }
-  await googleSetupRuns().load()
-  const setup = googleSetupRuns().get(bot.id)
-  if (setup?.home && sameBotHome(setup.home, homeOf)) {
-    try {
+  try {
+    await googleSetupRuns().load()
+    const setup = googleSetupRuns().get(bot.id)
+    if (setup?.home && sameBotHome(setup.home, homeOf)) {
       restoreGoogleSetupCard(nextSessionId, setup)
-    } catch (error) {
-      console.warn('[bots] failed to restore Google setup in the new Home', error)
     }
+  } catch (error) {
+    console.warn('[bots] failed to restore Google setup in the new Home', error)
   }
 }
 

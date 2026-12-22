@@ -66,6 +66,9 @@ export async function tellSetupHome(
   line: string,
   runId?: string
 ): Promise<{ sessionId: string }> {
+  if (kind === 'google') {
+    await googleSetupRuns().requireSaved(botId)
+  }
   const home = await requireSetupHome(kind, botId)
   if (runId && googleSetupRuns().get(botId)?.id !== runId) {
     throw new InvalidArgumentError('This Google setup changed. Use the latest card in Home.')

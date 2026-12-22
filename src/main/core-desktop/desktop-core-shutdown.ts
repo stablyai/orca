@@ -190,7 +190,6 @@ export function beginDesktopCoreShutdown(
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
   // The connector is fenced; previously queued turn ends and memory history rows land now.
   const connectorTurnEndsFlush = ConnectorTurnEvents.settled()
-  const googleSetupRunsFlush = settleGoogleSetupRuns()
   const botMemoryHistoryFlush = runtime?.bots.memory.historySettled() ?? Promise.resolve()
   // Which Slack drawing each bot shows, unsaved after a failed write: one bounded last try.
   const botSlackIconRecordsFlush =
@@ -256,11 +255,12 @@ export function beginDesktopCoreShutdown(
         })
         .catch((error) => console.error('[runtime] Failed to stop local RPC transport:', error))
     : Promise.resolve()
-  // After session and RPC teardown, which can still retire notifications; will-quit is past every veto.
-  const notificationDismissalClose = Promise.allSettled([
-    structuredAgentSessionShutdown,
-    rpcStopAndClear
-  ]).then(() => runtime?.closeNotificationDismissals())
+  // Sessions and RPCs can still queue setup deliveries and retire notifications.
+  const sessionsStopped = Promise.allSettled([structuredAgentSessionShutdown, rpcStopAndClear])
+  const googleSetupRunsFlush = sessionsStopped.then(settleGoogleSetupRuns)
+  const notificationDismissalClose = sessionsStopped.then(() =>
+    runtime?.closeNotificationDismissals()
+  )
   // Normal quits preserve the detached daemon for warm reattach.
   // Chat agents handed to the daemon need their detach to arrive before the client goes.
   const daemonTeardown = Promise.all([

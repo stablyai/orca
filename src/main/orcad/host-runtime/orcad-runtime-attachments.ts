@@ -73,9 +73,9 @@ export async function attachOrcadRuntimeServices(args: {
   })
   // Agents here set Google up through a paired desktop's browser; their key and secret stay here.
   const { installGoogleSetupHostWatch } = await import('../../google/google-setup-host-watch')
-  registerCleanup(installGoogleSetupHostWatch(runtime))
   const { settleGoogleSetupRuns } = await import('../../google/google-setup-runs')
   registerCleanup(() => settleGoogleSetupRuns())
+  registerCleanup(installGoogleSetupHostWatch(runtime))
   // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
   const { watchRemovedRuntimeEnvironmentTransports } =
     await import('../../ipc/runtime-environments/catalog/runtime-environment-removed-transports')

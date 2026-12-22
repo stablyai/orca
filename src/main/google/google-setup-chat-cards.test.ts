@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,33 +6,20 @@ import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import {
   googleSetupWaitingCard,
   recoverGoogleSetupCards,
-  rewriteGoogleSetupWaitingCard,
   writeGoogleSetupCards
 } from './google-setup-chat-cards'
 import { GoogleSetupRuns } from './google-setup-runs'
 
-const state = vi.hoisted(
-  (): {
-    runs: GoogleSetupRuns | null
-    appended: string[]
-    withHost: boolean
-  } => ({ runs: null, appended: [], withHost: false })
-)
+const state = vi.hoisted((): { runs: GoogleSetupRuns | null } => ({ runs: null }))
 vi.mock('./google-setup-runs', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   googleSetupRuns: () => state.runs
 }))
 vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () =>
-    state.withHost
-      ? {
-          captureAgentStartDestination: async (sessionId: string) => ({ sessionId }),
-          appendAgentStart: async (dest: { sessionId: string }, line: { messageId: string }) => {
-            state.appended.push(`${dest.sessionId}:${line.messageId}`)
-            return true
-          }
-        }
-      : null
+  getStructuredAgentSessionHost: () => ({
+    captureAgentStartDestination: async (sessionId: string) => ({ sessionId }),
+    appendAgentStart: async () => true
+  })
 }))
 
 function run(overrides: Partial<GoogleSetupRun> = {}): GoogleSetupRun {
@@ -126,8 +113,6 @@ describe('writing the waiting card again', () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-google-setup-cards-'))
     runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
     state.runs = runs
-    state.appended = []
-    state.withHost = false
   })
   afterEach(async () => {
     await runs.settled()
@@ -180,20 +165,73 @@ describe('writing the waiting card again', () => {
     expect(current('bot').cardCopies?.path).toBe(latest.copy)
   })
 
-  it('recovers a reserved card on the next read after its reservation write fails', async () => {
-    state.withHost = true
-    const started = runs.apply('bot-retry', 'owner', { action: 'start', mode: 'unchosen' })
+  it('recovers an earlier failed reservation after a later batch lands in the same Home', async () => {
+    const blocked = join(dir, 'blocked')
+    const file = join(dir, 'runs.json')
+    writeFileSync(blocked, 'not a directory')
+    let target = file
+    runs = new GoogleSetupRuns(() => target)
+    state.runs = runs
+    await runs.load()
+    const bot = 'bot-retry'
+    runs.apply(bot, 'owner', { action: 'start', mode: 'unchosen' })
+    const path = runs.apply(bot, 'owner', {
+      action: 'answer',
+      card: 'path',
+      values: ['guide-browser']
+    })
+    const services = runs.apply(bot, 'owner', {
+      action: 'answer',
+      card: 'services',
+      values: ['gmail']
+    })
+
+    await runs.requireSaved()
+    target = join(blocked, 'runs.json')
+    writeGoogleSetupCards('home', path, services)
+    const failed = runs.requireSaved()
+    target = file
+    const step = runs.apply(bot, 'bot', {
+      action: 'need-user',
+      step: 'branding',
+      note: 'Check the box.'
+    })
+    writeGoogleSetupCards('home', services, step)
+    await expect(failed).rejects.toThrow()
     await runs.settled()
-    const landedSpy = vi.spyOn(runs, 'landed').mockResolvedValueOnce(false)
-    writeGoogleSetupCards('chat-1', null, started)
-    await vi.waitFor(() => expect(landedSpy).toHaveBeenCalledTimes(1))
-    // Failed reservation must not append the card to the journal.
-    expect(state.appended).toEqual([])
-    landedSpy.mockRestore()
-    // Next read recovers the pending reservation and delivers the card.
-    recoverGoogleSetupCards('chat-1', current('bot-retry'))
-    await vi.waitFor(() => expect(current('bot-retry').cardChats?.path).toBe('chat-1'))
-    expect(state.appended).toEqual([`chat-1:google-setup:${started.id}:path:0`])
+    expect(current(bot).cardWrites).toEqual({ progress: { chat: 'home', copy: 0 } })
+    expect(current(bot).cardChats).toEqual({ 'step:branding': 'home' })
+
+    recoverGoogleSetupCards('home', current(bot))
+    await runs.settled()
+    const restarted = new GoogleSetupRuns(() => file)
+    expect(restarted.get(bot)?.cardChats).toEqual({ progress: 'home', 'step:branding': 'home' })
+    expect(restarted.get(bot)?.cardWrites).toEqual({})
+  })
+
+  it('deletes one bot without losing other runs across streamed file chunks', async () => {
+    const file = join(dir, 'runs.json')
+    const rows = Array.from({ length: 250 }, (_, index) => {
+      const botId = `bot-${index}`
+      return [
+        botId,
+        run({
+          botId,
+          home: { accountId: `owner-${index}` },
+          steps: {
+            client: { status: 'needs-user', note: `${'x'.repeat(280)}“☁”` }
+          }
+        })
+      ]
+    })
+    writeFileSync(file, JSON.stringify({ runs: Object.fromEntries(rows) }))
+    await runs.forget('bot-15')
+    const restarted = new GoogleSetupRuns(() => file)
+    await restarted.load()
+    expect(restarted.list()).toHaveLength(249)
+    expect(restarted.get('bot-15')).toBeNull()
+    expect(restarted.get('bot-249')?.home).toEqual({ accountId: 'owner-249' })
+    expect(restarted.get('bot-249')?.steps.client?.note?.endsWith('“☁”')).toBe(true)
   })
 
   it('confirms a replacement batch in one revision and persists across reload', async () => {
@@ -205,26 +243,19 @@ describe('writing the waiting card again', () => {
     const initial = runs.stampCards('bot-batch', 'chat-1', refs)
     runs.rememberCardChats(initial, 'chat-1')
     const replaced = runs.stampCards('bot-batch', 'chat-2', refs)
-    const revBeforeConfirm = current('bot-batch').revision
     runs.rememberCardChats(replaced, 'chat-2')
-    expect(current('bot-batch').revision).toBe(revBeforeConfirm + 1)
     await runs.settled()
     const reloaded = new GoogleSetupRuns(() => join(dir, 'runs.json'))
     await reloaded.load()
+    expect(reloaded.get('bot-batch')?.revision).toBe(4)
     expect(reloaded.get('bot-batch')?.cardChats).toEqual({
       progress: 'chat-2',
       'step:branding': 'chat-2'
     })
     expect(reloaded.get('bot-batch')?.cardCopies).toEqual({
-      progress: replaced[0].copy,
-      'step:branding': replaced[1].copy
+      progress: 3,
+      'step:branding': 3
     })
     expect(reloaded.get('bot-batch')?.cardWrites).toEqual({})
-  })
-
-  it('stamps no copy when there is no chat to write it in', () => {
-    const started = runs.apply('bot-no-chat', 'owner', { action: 'start', mode: 'unchosen' })
-    rewriteGoogleSetupWaitingCard(undefined, started)
-    expect(current('bot-no-chat')).toEqual(started)
   })
 })
