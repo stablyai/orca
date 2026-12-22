@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
+import type { ParseError } from 'jsonc-parser'
 import type { SFTPWrapper } from 'ssh2'
 
 // Muse allowlists hook environment variables; persist Orca coordinates to preserve attribution.
@@ -7,6 +8,7 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
@@ -89,6 +91,20 @@ function readManagedHooksFile(managedHooksPath: string): string | null {
   }
 }
 
+function settingsError(configPath: string, errors: ParseError[]): AgentHookInstallStatus {
+  return hooksJsonErrorStatus(
+    'muse',
+    configPath,
+    'Could not read Muse settings.json',
+    errors.length > 0
+  )
+}
+
+function managedEvents(text: string) {
+  const parsed = parseMuseSettingsText(text, 'Orca managed Muse hooks')
+  return readManagedMuseHookEvents(parsed, getMuseManagedCommandMatcher())
+}
+
 function buildStatus(
   config: Record<string, unknown>,
   pointer: string | undefined,
@@ -116,8 +132,7 @@ function buildStatus(
           : `managed_hooks_path points at ${pointer}, not the Orca managed hooks file`
     }
   }
-  const parsed = parseMuseSettingsText(managedText, 'Orca managed Muse hooks')
-  const present = readManagedMuseHookEvents(parsed, getMuseManagedCommandMatcher())
+  const present = managedEvents(managedText)
   const missing = MUSE_HOOK_EVENTS.filter((event) => !present.has(event))
   const configuredEnv = Array.isArray(config.managed_hooks_env_vars)
     ? config.managed_hooks_env_vars.filter((value): value is string => typeof value === 'string')
@@ -157,41 +172,29 @@ export class MuseHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getMuseConfigPath()
     const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
+    const errors: ParseError[] = []
+    const source = readMuseSettingsSource(configPath, errors)
+    const managedText = readManagedHooksFile(managedHooksPath)
     if (!source) {
       return {
-        agent: 'muse',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Muse settings.json'
+        ...settingsError(configPath, errors),
+        managedHooksPresent: managedText !== null && managedEvents(managedText).size > 0
       }
     }
     const pointer =
       typeof source.config.managed_hooks_path === 'string'
         ? source.config.managed_hooks_path
         : undefined
-    return buildStatus(
-      source.config,
-      pointer,
-      managedHooksPath,
-      readManagedHooksFile(managedHooksPath),
-      configPath
-    )
+    return buildStatus(source.config, pointer, managedHooksPath, managedText, configPath)
   }
 
   install(): AgentHookInstallStatus {
     const configPath = getMuseConfigPath()
     const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
+    const errors: ParseError[] = []
+    const source = readMuseSettingsSource(configPath, errors)
     if (!source) {
-      return {
-        agent: 'muse',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Muse settings.json'
-      }
+      return settingsError(configPath, errors)
     }
     const existingPointer =
       typeof source.config.managed_hooks_path === 'string'
@@ -284,15 +287,10 @@ export class MuseHookService {
   remove(): AgentHookInstallStatus {
     const configPath = getMuseConfigPath()
     const managedHooksPath = getMuseManagedHooksPath()
-    const source = readMuseSettingsSource(configPath)
+    const errors: ParseError[] = []
+    const source = readMuseSettingsSource(configPath, errors)
     if (!source) {
-      return {
-        agent: 'muse',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Muse settings.json'
-      }
+      return settingsError(configPath, errors)
     }
     // Builds before the env-var cleanup dropped only the pointer; finish those too.
     const pointer = source.config.managed_hooks_path

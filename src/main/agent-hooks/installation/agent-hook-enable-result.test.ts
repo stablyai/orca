@@ -12,6 +12,11 @@ import { join } from 'node:path'
 import { removeCodexAccountHooks } from '../../codex/hooks/installation/codex-hook-local-maintenance'
 import { readCodexHookHomeStatus } from '../../codex/hooks/reconciliation/codex-hook-status'
 import { cursorHookService } from '../../cursor/hook-service'
+import { droidHookService } from '../../droid/hook-service'
+import { dshHookService } from '../../dsh/hook-service'
+import { hermesHookService } from '../../hermes/hook-service'
+import { writePluginFiles } from '../../hermes/hermes-home-filesystem'
+import { museHookService } from '../../muse/hook-service'
 import { grokHookService } from '../../grok/hook-service'
 import { jcodeHookService } from '../../jcode/hook-service'
 import { getKiroStandaloneHooksStatus } from '../../kiro/standalone-hooks'
@@ -333,6 +338,61 @@ describe('hook repairs on disk', () => {
     }
   })
 
+  it('keeps Droid checked after restart when damaged settings blocked removal from hooks.json', async () => {
+    const factory = join(home.path, '.factory')
+    vi.stubEnv('FACTORY_HOME_OVERRIDE', home.path)
+    mkdirSync(factory)
+    writeFileSync(join(factory, 'hooks.json'), '{"Stop":[]}')
+    expect(droidHookService.install().state).toBe('installed')
+    writeFileSync(join(factory, 'settings.json'), '{')
+    expect(droidHookService.remove().state).toBe('error')
+
+    vi.resetModules()
+    const cold = await import('./agent-hook-enable-result')
+    vi.mocked(getManagedAgentHookStatuses).mockImplementation(async () => [
+      droidHookService.getStatus()
+    ])
+    const [row] = await cold.readAgentHookRows(profile(admitted(['pi'])).store, ['droid'])
+    expect(row).toMatchObject({
+      present: true,
+      failure: { removing: true, status: { state: 'error', failureKind: 'parse' } }
+    })
+    expect(isAgentHookRowChecked(false, row)).toBe(true)
+  })
+
+  it('finds managed Muse commands despite malformed settings', () => {
+    vi.stubEnv('XDG_CONFIG_HOME', join(home.path, '.config'))
+    const { configPath } = museHookService.install()
+    writeFileSync(configPath, '{')
+    expect(museHookService.getStatus()).toMatchObject({
+      state: 'error',
+      managedHooksPresent: true,
+      failureKind: 'parse'
+    })
+  })
+
+  it('finds managed DSH commands despite an unreadable patch', async () => {
+    vi.stubEnv('DSH_HOME', join(home.path, '.dsh'))
+    const { configPath } = await dshHookService.install()
+    renameSync(configPath, `${configPath}.saved`)
+    mkdirSync(configPath)
+    expect(await dshHookService.getStatus()).toMatchObject({
+      state: 'error',
+      managedHooksPresent: true
+    })
+  })
+
+  it('finds the managed Hermes plugin despite an unreadable config', () => {
+    const root = join(home.path, '.hermes')
+    vi.stubEnv('HERMES_HOME', root)
+    writePluginFiles()
+    mkdirSync(join(root, 'config.yaml'))
+    expect(hermesHookService.getStatus()).toMatchObject({
+      state: 'error',
+      managedHooksPresent: true
+    })
+  })
+
   it('keeps Jcode and Cursor off through retry and restart with their shared scripts intact', async ({
     onTestFinished
   }) => {
@@ -425,7 +485,7 @@ describe('hook repairs on disk', () => {
     const { store } = profile(admitted(['cursor']))
     const { configPath } = cursorHookService.install()
     const backup = `${configPath}.bak`
-    const good = readFileSync(configPath)
+    const good = readFileSync(configPath, 'utf8')
     writeFileSync(backup, good)
     const off = { agent: 'cursor', enabled: false }
     writeFileSync(configPath, '{')
@@ -445,7 +505,7 @@ describe('hook repairs on disk', () => {
     writeFileSync(configPath, repaired)
     await setAgentHookRow(store, retry)
     expect(readFileSync(configPath, 'utf8')).toBe(repaired)
-    expect(readFileSync(backup)).toEqual(good)
+    expect(readFileSync(backup, 'utf8')).toBe(good)
     expect(readAgentHookFailures(store.getSettings())).toEqual([])
   })
 

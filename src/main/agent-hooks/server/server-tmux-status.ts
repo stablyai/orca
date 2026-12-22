@@ -37,6 +37,8 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
       store: () => this.canonicalStatusStore,
       getRoot: (paneKey) => this.tmuxRootResolver(paneKey),
       isRetired: (paneKey) => this.getAgentStatusDisposition(paneKey) === 'suppress',
+      canPublish: (event) =>
+        !event.source || this.allowLocalHook?.(event.source, event.paneKey) !== false,
       publish: (event, observedAt, subject, stateStartedAt) =>
         this.publishTmuxSelectedStatus(event, observedAt, subject, stateStartedAt),
       unavailable: (paneKey, subject) => {
@@ -64,10 +66,7 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     subject: AgentStatusPtySubject,
     stateStartedAt: number | undefined
   ): void {
-    if (
-      (event.source && this.allowLocalHook?.(event.source, event.paneKey) === false) ||
-      this.getAgentStatusDisposition(event.paneKey, event) === 'suppress'
-    ) {
+    if (this.getAgentStatusDisposition(event.paneKey, event) === 'suppress') {
       return
     }
     this.clearPaneState(event.paneKey, { preserveTmuxInnerSubjects: true })
@@ -159,19 +158,12 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     }
     const paneKey = ownerPane ?? this.hookPaneKey(body)
     const agent = source === 'claude' ? this.claudeHookAgent(body, paneKey) : source
-    return agent
-      ? this.allowLocalHook(agent, paneKey)
-      : this.allowLocalHook('claude', paneKey) || this.allowLocalHook('openclaude', paneKey)
+    return this.allowLocalHook(agent ?? 'claude', paneKey)
   }
 
   protected ingestTmuxHook(source: AgentHookSource, body: unknown): Promise<boolean> {
     return this.acceptsHook(source, body)
-      ? this.owner.ingest(
-          source,
-          body,
-          this.env,
-          this.allowLocalHook ? () => this.acceptsHook(source, body) : undefined
-        )
+      ? this.owner.ingest(source, body, this.env, () => this.acceptsHook(source, body))
       : Promise.resolve(true)
   }
 
