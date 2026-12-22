@@ -24,8 +24,8 @@ import {
 } from './antigravity-agy-orca-home'
 import { agyUsesApiKey, isAntigravityHostAccountHome } from './antigravity-host-acp'
 import {
-  antigravitySessionSlotRoots,
-  findInAntigravitySlots
+  findInAntigravitySlots,
+  validAntigravitySessionSlotRoots
 } from './antigravity-session-slot-lookup'
 import {
   antigravitySessionSlotDir,
@@ -113,8 +113,8 @@ async function admitInStoreOrSlot(store: string, transcriptPath: string): Promis
     return direct
   }
   const roots = new Set([
-    ...(profile ? antigravitySessionSlotRoots(dirname(store)) : []),
-    ...(hasAppEnvironment() ? antigravitySessionSlotRoots(getProfileUserDataPath()) : [])
+    ...(profile ? await validAntigravitySessionSlotRoots(dirname(store)) : []),
+    ...(hasAppEnvironment() ? await validAntigravitySessionSlotRoots(getProfileUserDataPath()) : [])
   ])
   for (const root of roots) {
     const [admitted, realRoot] = await Promise.all([

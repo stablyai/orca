@@ -43,18 +43,17 @@ type StoreInput = Parameters<NonNullable<AcpLaunchSpec['prepareSessionStore']>>[
 type CopyInput = Parameters<NonNullable<AcpLaunchSpec['prepareCopyStore']>>[0]
 
 async function resolveAgyStoreContext(input: StoreInput | CopyInput) {
-  const { dataDirectory, assertCurrent, accountHome, env, antigravityChatAuth } = input
+  const { dataDirectory: data, assertCurrent, accountHome, env, antigravityChatAuth } = input
   const userHome = antigravityUserHome(env)
   const profile = profiles.profileHome(accountHome)
   if (profile) {
     const sessionId = 'sessionId' in input ? input.sessionId : input.sourceSessionId
     const id = 'sessionId' in input ? input.resumeNativeId : input.providerSessionId
-    await profiles.checkProfile(profile, dataDirectory, userHome)
+    await profiles.checkProfile(profile, data, userHome)
     if (id !== undefined && !isSafeAntigravityConversationId(id)) {
       throw new Error('Invalid Antigravity conversation ID')
     }
-    const slotFor = (home: string) =>
-      resolveAntigravitySessionSlot(dataDirectory, sessionId, home).slotDir
+    const slotFor = (h: string) => resolveAntigravitySessionSlot(data, sessionId, h).slotDir
     const store = antigravityCanonicalAppDataDir(profile, false)
     let sourceSlotDir = store
     if (id && !(await committed(slotFor(profile), id))) {
@@ -62,24 +61,15 @@ async function resolveAgyStoreContext(input: StoreInput | CopyInput) {
       if (transcriptPath) {
         const path = await transcripts.admitTranscriptPath({ store, transcriptPath })
         const source = path && paths.antigravityHomeDirFromTranscriptPath(path)
-        if (
-          !path ||
-          !source ||
-          paths.antigravityConversationIdFromTranscriptPath(path) !== id ||
-          !(await committed(source, id))
-        ) {
+        const ok = path && source && paths.antigravityConversationIdFromTranscriptPath(path) === id
+        if (!ok || !(await committed(source, id))) {
           throw new Error('Missing adopted Antigravity history')
         }
         sourceSlotDir = source
       } else {
-        sourceSlotDir = await profiles.profileHistorySource(
-          profile,
-          dataDirectory,
-          userHome,
-          id,
-          slotFor(join(userHome, '.gemini')),
-          assertCurrent
-        )
+        const prev = slotFor(join(userHome, '.gemini'))
+        const q = { profile, data, user: userHome, id, prev }
+        sourceSlotDir = await profiles.profileHistorySource(q, assertCurrent)
       }
     }
     return {
@@ -203,11 +193,8 @@ export async function prepareAntigravityCopySlot(input: {
     slotDir,
     finalize: async (childId: string) => {
       await assertOwner()
-      if (
-        !isSafeAntigravityConversationId(childId) ||
-        childId === parent ||
-        !(await committed(slotDir, childId))
-      ) {
+      const missing = !isSafeAntigravityConversationId(childId) || childId === parent
+      if (missing || !(await committed(slotDir, childId))) {
         throw new Error('Missing Antigravity fork database')
       }
       if (input.targetSessionId) {
@@ -217,8 +204,8 @@ export async function prepareAntigravityCopySlot(input: {
           }
         }
         const db = (id: string) => lstatIfPresent(join(slotDir, 'conversations', `${id}.db`))
-        const [original, child] = await Promise.all([db(parent), db(childId)])
-        if (original && original.dev === child?.dev && original.ino === child.ino) {
+        const [orig, child] = await Promise.all([db(parent), db(childId)])
+        if (orig && orig.dev === child?.dev && orig.ino === child.ino) {
           throw new Error('Aliased Antigravity fork')
         }
         await removeStagedMigrationFiles(slotDir, parent, [parent])
@@ -229,19 +216,14 @@ export async function prepareAntigravityCopySlot(input: {
         return
       }
       await withAntigravitySlotTurn(canonical, async () => {
-        if (
-          (await lstatIfPresent(join(canonical, 'conversations', `${childId}.db`))) ||
-          (await lstatIfPresent(join(canonical, 'brain', childId)))
-        ) {
+        const has = (p: string) => lstatIfPresent(join(canonical, p))
+        if ((await has(`conversations/${childId}.db`)) || (await has(`brain/${childId}`))) {
           throw new Error('Antigravity fork already exists')
         }
         const brain = join(slotDir, 'brain')
         const children = await collectChildBrainIds(brain, childId)
         for (const id of children) {
-          if (
-            !(await fs.lstat(join(brain, id))).isDirectory() ||
-            (await lstatIfPresent(join(canonical, 'brain', id)))
-          ) {
+          if (!(await fs.lstat(join(brain, id))).isDirectory() || (await has(`brain/${id}`))) {
             throw new Error('Unsafe Antigravity child history')
           }
         }
