@@ -79,4 +79,54 @@ describe('resolvePtySpawnStartupCwd project agentCwd', () => {
       )
     ).toBe('/tasks/task-1')
   })
+
+  it('falls back to task root for anchor-checkout agent launches when agentCwd is unset or invalid', () => {
+    expect(
+      resolvePtySpawnStartupCwd(
+        makeStore(undefined),
+        worktreeId,
+        '/tasks/task-1/repo-b',
+        undefined,
+        null,
+        {
+          isAgentLaunch: true
+        }
+      )
+    ).toBe('/tasks/task-1')
+    expect(
+      resolvePtySpawnStartupCwd(
+        makeStore('../escape'),
+        worktreeId,
+        '/tasks/task-1/repo-b',
+        undefined,
+        null,
+        { isAgentLaunch: true }
+      )
+    ).toBe('/tasks/task-1')
+    expect(
+      resolvePtySpawnStartupCwd(
+        makeStore(''),
+        worktreeId,
+        '/tasks/task-1/repo-b',
+        undefined,
+        null,
+        {
+          isAgentLaunch: true
+        }
+      )
+    ).toBe('/tasks/task-1')
+  })
+
+  it('keeps checkout-relative resolution for plain terminals and explicit relative agent cwds', () => {
+    expect(
+      resolvePtySpawnStartupCwd(makeStore('repo-a'), worktreeId, 'subdir', undefined, null, {
+        isAgentLaunch: false
+      })
+    ).toBe('/tasks/task-1/repo-b/subdir')
+    expect(
+      resolvePtySpawnStartupCwd(makeStore('repo-a'), worktreeId, 'subdir', undefined, null, {
+        isAgentLaunch: true
+      })
+    ).toBe('/tasks/task-1/repo-b/subdir')
+  })
 })

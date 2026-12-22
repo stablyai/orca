@@ -118,9 +118,15 @@ export function resolveProjectConfig(inputs: ProjectConfigLayerInputs): Resolved
       }
     }
 
-    if (typeof layer.agentCwd === 'string' && layer.agentCwd.trim().length > 0) {
-      agentCwd = layer.agentCwd.trim()
-      agentCwdSource = source
+    if (typeof layer.agentCwd === 'string') {
+      const trimmedAgentCwd = layer.agentCwd.trim()
+      if (trimmedAgentCwd.length > 0) {
+        agentCwd = trimmedAgentCwd
+        agentCwdSource = source
+      } else {
+        agentCwd = undefined
+        agentCwdSource = undefined
+      }
     }
 
     if (typeof layer.instructionsPath === 'string' && layer.instructionsPath.trim().length > 0) {

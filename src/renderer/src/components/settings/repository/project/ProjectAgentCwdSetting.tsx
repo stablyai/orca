@@ -11,16 +11,15 @@ import {
   resolveProjectAgentCwdMemberPaths
 } from '../../../../../../shared/project/task-folder/project-agent-cwd'
 import { useAppStore } from '@/store/index'
-import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 
-const TASK_ROOT_SENTINEL = '__task_root__'
+// `.` is rejected by normalizeProjectAgentCwdRelativePath, so it can never collide with a member name.
+const TASK_ROOT_SENTINEL = '.'
 
 type ProjectAgentCwdSettingProps = {
-  repoId: string
   project: Project
   members: readonly ProjectMember[]
   updateProject: (
@@ -31,7 +30,6 @@ type ProjectAgentCwdSettingProps = {
 }
 
 export function ProjectAgentCwdSetting({
-  repoId,
   project,
   members,
   updateProject,
@@ -41,26 +39,19 @@ export function ProjectAgentCwdSetting({
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
 
-  const taskFolderMembers = useAppStoreEntry(
-    'worktreesByRepo',
-    repoId,
-    (worktrees) =>
-      worktrees?.find((worktree) => worktree.taskFolderMembers?.length)?.taskFolderMembers
-  )
-
   const configuredAgentCwd = normalizeProjectAgentCwdRelativePath(project.config?.agentCwd)
   const gitMembers = useMemo(() => members.filter((member) => member.kind === 'git'), [members])
   const showPicker = (members.length > 1 && gitMembers.length > 0) || configuredAgentCwd !== null
 
   const options = useMemo(() => {
-    const resolvedPaths = resolveProjectAgentCwdMemberPaths(members, taskFolderMembers)
+    const resolvedPaths = resolveProjectAgentCwdMemberPaths(members)
     return gitMembers
       .map((member) => {
         const relativePath = resolvedPaths.get(member.id)
         return relativePath ? { member, relativePath } : null
       })
       .filter((entry): entry is { member: ProjectMember; relativePath: string } => entry !== null)
-  }, [gitMembers, members, taskFolderMembers])
+  }, [gitMembers, members])
 
   if (!showPicker) {
     return null
@@ -84,16 +75,14 @@ export function ProjectAgentCwdSetting({
     }
     const latestProject =
       useAppStore.getState().projects.find((entry) => entry.id === project.id) ?? project
-    const nextConfig: ProjectConfig = { ...latestProject.config }
-    if (nextAgentCwd) {
-      nextConfig.agentCwd = nextAgentCwd
-    } else {
-      delete nextConfig.agentCwd
+    // Use empty string when clearing so IPC/RPC validation keeps config and host refreshes preserve the clear.
+    const nextConfig: ProjectConfig = {
+      ...latestProject.config,
+      agentCwd: nextAgentCwd ?? ''
     }
 
     setSaving(true)
     setErrorText(null)
-    // Send {} instead of undefined when clearing the last key so IPC/RPC validation keeps `config` in updates.
     void Promise.resolve(updateProject(project.id, { config: nextConfig })).then(
       (result) => {
         setSaving(false)

@@ -4,7 +4,6 @@ import {
   relativePathInsideRoot
 } from '../../file-access/cross-platform-path'
 import type { ProjectMember } from '../project-config-types'
-import type { TaskFolderMemberCheckout } from './task-folder-types'
 
 /** Matches companion worktree layout naming so picker values and materialized paths stay aligned. */
 export function sanitizeTaskFolderMemberSegment(name: string, fallback: string): string {
@@ -107,26 +106,15 @@ export function resolveTaskFolderAgentLaunchCwd(args: {
   return trimmedRequested
 }
 
-/** Resolve the unique relative path values a multi-repo member picker offers for `config.agentCwd`. */
+/** Resolve the unique relative path values a multi-repo member picker offers for `config.agentCwd`.
+ * Matches `assignUniqueSegments` so new tasks allocate the same directory names as the picker options. */
 export function resolveProjectAgentCwdMemberPaths(
-  members: readonly Pick<ProjectMember, 'id' | 'displayName' | 'relativePath'>[],
-  taskFolderMembers?: readonly Pick<TaskFolderMemberCheckout, 'memberId' | 'relativePath'>[]
+  members: readonly Pick<ProjectMember, 'id' | 'displayName'>[]
 ): Map<string, string> {
-  const materializedByMemberId = new Map<string, string>()
-  for (const checkout of taskFolderMembers ?? []) {
-    const normalized = normalizeProjectAgentCwdRelativePath(checkout.relativePath)
-    if (normalized) {
-      materializedByMemberId.set(checkout.memberId, normalized)
-    }
-  }
   const used = new Set<string>()
   const result = new Map<string, string>()
   members.forEach((member, index) => {
-    const explicit =
-      materializedByMemberId.get(member.id) ??
-      normalizeProjectAgentCwdRelativePath(member.relativePath)
-    const base =
-      explicit ?? sanitizeTaskFolderMemberSegment(member.displayName, `member-${index + 1}`)
+    const base = sanitizeTaskFolderMemberSegment(member.displayName, `member-${index + 1}`)
     let candidate = base
     let suffix = 2
     while (used.has(candidate.toLowerCase())) {

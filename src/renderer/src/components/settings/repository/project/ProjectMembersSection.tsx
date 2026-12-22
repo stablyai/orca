@@ -250,161 +250,165 @@ export function ProjectMembersSection({
   )
 
   return (
-    <SearchableSetting
-      title={sectionTitle}
-      description={sectionDescription}
-      keywords={searchKeywords(
-        [
-          { key: 'auto.components.settings.repository.search.6469de5368', fallback: 'project' },
-          { key: 'settings.project.search.multiRepo', fallback: 'multi-repo' },
-          { key: 'settings.project.search.members', fallback: 'members' },
-          { key: 'settings.project.search.repositories', fallback: 'repositories' },
-          { key: 'settings.project.search.folders', fallback: 'folders' }
-        ],
-        t
-      )}
-      forceVisible={forceVisible}
-    >
-      <div className="space-y-3">
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-0.5">
-            <h3 className="text-sm font-semibold text-foreground">{sectionTitle}</h3>
-            <p className="text-xs text-muted-foreground">{sectionDescription}</p>
-          </div>
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" size="sm" variant="secondary" disabled={saving}>
-                <Plus className="size-3.5" />
-                {t('settings.project.members.addMenu', 'Add')}
-                <ChevronDown className="size-3 opacity-70" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64">
-              {isLocalHost ? (
-                <DropdownMenuItem onSelect={() => handleBrowseFromDisk()}>
-                  <FolderPlus className="size-4" />
-                  {t(
-                    'settings.project.members.addPlainFolder',
-                    'Add repository or folder from disk…'
-                  )}
-                </DropdownMenuItem>
-              ) : null}
-              {isLocalHost && isFolderRepo(repo) ? (
-                <DropdownMenuItem onSelect={() => handleRefreshFolderRepositories()}>
-                  <RefreshCw className="size-4" />
-                  {t(
-                    'settings.project.members.refreshFolderRepos',
-                    'Scan folder for repositories…'
-                  )}
-                </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem disabled>
-                <Cloud className="size-4" />
-                <div className="flex flex-col">
-                  <span>
-                    {t('settings.project.members.connectGitHubRepo', 'Connect GitHub repository…')}
-                  </span>
-                  <span className="text-2xs text-muted-foreground">
+    <>
+      <SearchableSetting
+        title={sectionTitle}
+        description={sectionDescription}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.repository.search.6469de5368', fallback: 'project' },
+            { key: 'settings.project.search.multiRepo', fallback: 'multi-repo' },
+            { key: 'settings.project.search.members', fallback: 'members' },
+            { key: 'settings.project.search.repositories', fallback: 'repositories' },
+            { key: 'settings.project.search.folders', fallback: 'folders' }
+          ],
+          t
+        )}
+        forceVisible={forceVisible}
+      >
+        <div className="space-y-3">
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-0.5">
+              <h3 className="text-sm font-semibold text-foreground">{sectionTitle}</h3>
+              <p className="text-xs text-muted-foreground">{sectionDescription}</p>
+            </div>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" size="sm" variant="secondary" disabled={saving}>
+                  <Plus className="size-3.5" />
+                  {t('settings.project.members.addMenu', 'Add')}
+                  <ChevronDown className="size-3 opacity-70" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                {isLocalHost ? (
+                  <DropdownMenuItem onSelect={() => handleBrowseFromDisk()}>
+                    <FolderPlus className="size-4" />
                     {t(
-                      'settings.project.members.connectGitHubRepoSoon',
-                      'GitHub App · Coming with Cloud'
+                      'settings.project.members.addPlainFolder',
+                      'Add repository or folder from disk…'
                     )}
-                  </span>
-                </div>
-              </DropdownMenuItem>
-              {availableRepos.length > 0 ? (
-                <>
-                  {isLocalHost ? <DropdownMenuSeparator /> : null}
-                  <DropdownMenuSub>
-                    <DropdownMenuSubTrigger>
-                      <Link2 className="size-4" />
+                  </DropdownMenuItem>
+                ) : null}
+                {isLocalHost && isFolderRepo(repo) ? (
+                  <DropdownMenuItem onSelect={() => handleRefreshFolderRepositories()}>
+                    <RefreshCw className="size-4" />
+                    {t(
+                      'settings.project.members.refreshFolderRepos',
+                      'Scan folder for repositories…'
+                    )}
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuItem disabled>
+                  <Cloud className="size-4" />
+                  <div className="flex flex-col">
+                    <span>
                       {t(
-                        'settings.project.members.linkExistingSubmenu',
-                        'Link existing repository'
+                        'settings.project.members.connectGitHubRepo',
+                        'Connect GitHub repository…'
                       )}
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="w-60">
-                      <div className="scrollbar-sleek max-h-64 overflow-y-auto">
-                        {availableRepos.map((candidate) => (
-                          <DropdownMenuItem
-                            key={candidate.id}
-                            onSelect={() => handleLinkExistingRepo(candidate)}
-                          >
-                            {isFolderRepo(candidate) ? (
-                              <Folder className="size-3.5 text-muted-foreground" />
-                            ) : (
-                              <GitBranch className="size-3.5 text-muted-foreground" />
-                            )}
-                            <span className="truncate">{candidate.displayName}</span>
-                          </DropdownMenuItem>
-                        ))}
-                      </div>
-                    </DropdownMenuSubContent>
-                  </DropdownMenuSub>
-                </>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                    </span>
+                    <span className="text-2xs text-muted-foreground">
+                      {t(
+                        'settings.project.members.connectGitHubRepoSoon',
+                        'GitHub App · Coming with Cloud'
+                      )}
+                    </span>
+                  </div>
+                </DropdownMenuItem>
+                {availableRepos.length > 0 ? (
+                  <>
+                    {isLocalHost ? <DropdownMenuSeparator /> : null}
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>
+                        <Link2 className="size-4" />
+                        {t(
+                          'settings.project.members.linkExistingSubmenu',
+                          'Link existing repository'
+                        )}
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent className="w-60">
+                        <div className="scrollbar-sleek max-h-64 overflow-y-auto">
+                          {availableRepos.map((candidate) => (
+                            <DropdownMenuItem
+                              key={candidate.id}
+                              onSelect={() => handleLinkExistingRepo(candidate)}
+                            >
+                              {isFolderRepo(candidate) ? (
+                                <Folder className="size-3.5 text-muted-foreground" />
+                              ) : (
+                                <GitBranch className="size-3.5 text-muted-foreground" />
+                              )}
+                              <span className="truncate">{candidate.displayName}</span>
+                            </DropdownMenuItem>
+                          ))}
+                        </div>
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                  </>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+
+          <div
+            className={cn(
+              'space-y-2.5',
+              // Past five members the cards scroll under the header; the cap shows about five and a half.
+              members.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+                'max-h-[34rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+            )}
+          >
+            {members.map((member) => {
+              const linkedRepo = member.repoId ? repoById.get(member.repoId) : undefined
+              const displayPath = member.sourcePath ?? linkedRepo?.path
+              const remoteCanonicalKey =
+                member.gitRemoteIdentity?.canonicalKey ??
+                linkedRepo?.gitRemoteIdentity?.canonicalKey ??
+                undefined
+              const isAnchor = member.repoId === repo.id
+
+              return (
+                <ProjectMemberCard
+                  key={member.id}
+                  member={member}
+                  displayPath={displayPath}
+                  remoteCanonicalKey={remoteCanonicalKey}
+                  isAnchor={isAnchor}
+                  cannotRemove={isAnchor || members.length <= 1}
+                  saving={saving}
+                  onRemove={() => handleRemoveMember(member.id)}
+                  onUpdateDefaults={(updates) => {
+                    const nextMembers = members.map((entry) =>
+                      entry.id === member.id
+                        ? {
+                            ...entry,
+                            ...(updates.defaultRemote
+                              ? { defaultRemote: updates.defaultRemote }
+                              : { defaultRemote: undefined }),
+                            ...(updates.defaultBaseBranch
+                              ? { defaultBaseBranch: updates.defaultBaseBranch }
+                              : { defaultBaseBranch: undefined })
+                          }
+                        : entry
+                    )
+                    void persistMembers(nextMembers)
+                  }}
+                />
+              )
+            })}
+          </div>
+
+          {errorText ? <p className="text-xs text-destructive">{errorText}</p> : null}
         </div>
-
-        <div
-          className={cn(
-            'space-y-2.5',
-            // Past five members the cards scroll under the header; the cap shows about five and a half.
-            members.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
-              'max-h-[34rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
-          )}
-        >
-          {members.map((member) => {
-            const linkedRepo = member.repoId ? repoById.get(member.repoId) : undefined
-            const displayPath = member.sourcePath ?? linkedRepo?.path
-            const remoteCanonicalKey =
-              member.gitRemoteIdentity?.canonicalKey ??
-              linkedRepo?.gitRemoteIdentity?.canonicalKey ??
-              undefined
-            const isAnchor = member.repoId === repo.id
-
-            return (
-              <ProjectMemberCard
-                key={member.id}
-                member={member}
-                displayPath={displayPath}
-                remoteCanonicalKey={remoteCanonicalKey}
-                isAnchor={isAnchor}
-                cannotRemove={isAnchor || members.length <= 1}
-                saving={saving}
-                onRemove={() => handleRemoveMember(member.id)}
-                onUpdateDefaults={(updates) => {
-                  const nextMembers = members.map((entry) =>
-                    entry.id === member.id
-                      ? {
-                          ...entry,
-                          ...(updates.defaultRemote
-                            ? { defaultRemote: updates.defaultRemote }
-                            : { defaultRemote: undefined }),
-                          ...(updates.defaultBaseBranch
-                            ? { defaultBaseBranch: updates.defaultBaseBranch }
-                            : { defaultBaseBranch: undefined })
-                        }
-                      : entry
-                  )
-                  void persistMembers(nextMembers)
-                }}
-              />
-            )
-          })}
-        </div>
-
-        {errorText ? <p className="text-xs text-destructive">{errorText}</p> : null}
-
-        <ProjectAgentCwdSetting
-          repoId={repo.id}
-          project={project}
-          members={members}
-          updateProject={updateProject}
-          forceVisible={forceVisible}
-        />
-      </div>
-    </SearchableSetting>
+      </SearchableSetting>
+      {/* Render outside the members SearchableSetting so agent-directory searches are not filtered out by the parent row. */}
+      <ProjectAgentCwdSetting
+        project={project}
+        members={members}
+        updateProject={updateProject}
+        forceVisible={forceVisible}
+      />
+    </>
   )
 }

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Project } from '../project-types'
-import { mergeUpdatedProjectCompatibilityProject } from './project-compatibility-merge'
+import {
+  mergePreviousProjectMetadata,
+  mergeProjectCompatibilityProject,
+  mergeUpdatedProjectCompatibilityProject
+} from './project-compatibility-merge'
 
 function makeProject(overrides: Partial<Project> = {}): Project {
   return {
@@ -55,5 +59,58 @@ describe('mergeUpdatedProjectCompatibilityProject agentCwd clearing', () => {
     )
 
     expect(merged.config).toEqual({ agentCwd: 'repo-b' })
+  })
+
+  it('keeps an explicit empty-string clear tombstone across updates and stale host refreshes', () => {
+    const stale = makeProject({ config: { agentCwd: 'repo-b' }, configUpdatedAt: 10 })
+    const clearedReply = makeProject({ config: { agentCwd: '' }, configUpdatedAt: 20 })
+
+    const updated = mergeUpdatedProjectCompatibilityProject(
+      stale,
+      clearedReply,
+      { config: { agentCwd: '' } },
+      new Map()
+    )
+    expect(updated.config).toEqual({ agentCwd: '' })
+
+    expect(mergeProjectCompatibilityProject(updated, stale).config).toEqual({ agentCwd: '' })
+    expect(mergeProjectCompatibilityProject(stale, updated).config).toEqual({ agentCwd: '' })
+    expect(mergePreviousProjectMetadata(updated, stale, new Map(), 'ssh:host-1').config).toEqual({
+      agentCwd: ''
+    })
+
+    const reset = makeProject({ config: { agentCwd: 'repo-c' }, configUpdatedAt: 30 })
+    expect(mergeProjectCompatibilityProject(updated, reset).config).toEqual({ agentCwd: 'repo-c' })
+  })
+
+  it('preserves agentCwd clear tombstone alongside sibling config fields and ignores missing metadata', () => {
+    const base = makeProject({
+      config: { agentCwd: 'repo-b', envVars: { KEEP: '1' } },
+      configUpdatedAt: 10
+    })
+    const clearedReply = makeProject({
+      config: { agentCwd: '', envVars: { KEEP: '1' } },
+      configUpdatedAt: 20
+    })
+    const updated = mergeUpdatedProjectCompatibilityProject(
+      base,
+      clearedReply,
+      { config: { agentCwd: '', envVars: { KEEP: '1' } } },
+      new Map()
+    )
+    expect(updated.config).toEqual({ agentCwd: '', envVars: { KEEP: '1' } })
+
+    const unrelatedNewer = makeProject({
+      config: { envVars: { KEEP: '2' } },
+      configUpdatedAt: 30
+    })
+    expect(mergeProjectCompatibilityProject(base, unrelatedNewer).config).toEqual({
+      agentCwd: 'repo-b',
+      envVars: { KEEP: '2' }
+    })
+    expect(mergeProjectCompatibilityProject(updated, unrelatedNewer).config).toEqual({
+      agentCwd: '',
+      envVars: { KEEP: '2' }
+    })
   })
 })

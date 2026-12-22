@@ -84,7 +84,8 @@ export type ProjectConfig = {
   /** Sparse per-name overrides: `true` disables an inherited skill, `false` re-enables it. */
   disabledSkills?: Record<string, boolean>
   agentDefaults?: ProjectAgentDefaults
-  /** Optional relative path within a multi-repo TaskFolder root where agents launch by default. */
+  /** Optional relative path within a multi-repo TaskFolder root where agents launch by default.
+   * Empty string (`''`) marks an explicit clear so stale host refreshes do not restore an older value. */
   agentCwd?: string
   /** Optional project-relative path to shared instructions (e.g. AGENTS.md). */
   instructionsPath?: string

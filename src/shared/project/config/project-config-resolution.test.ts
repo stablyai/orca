@@ -79,4 +79,13 @@ describe('resolveProjectConfig', () => {
       CUSTOM_KEY: 'project'
     })
   })
+
+  it('treats an empty-string agentCwd override as an explicit clear', () => {
+    const resolved = resolveProjectConfig({
+      orcaYaml: { agentCwd: 'repo-a' },
+      projectOverride: { agentCwd: '' }
+    })
+    expect(resolved.effective.agentCwd).toBeUndefined()
+    expect(resolved.sources.agentCwd).toBeUndefined()
+  })
 })

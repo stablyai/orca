@@ -42,6 +42,7 @@ function mergeProjectConfigFieldWise(
     baseAt,
     overlayAt
   )
+  // Empty string is an explicit clear tombstone compared by timestamp; undefined means missing metadata.
   const agentCwd = pickNewerPortableField(base.agentCwd, overlay.agentCwd, baseAt, overlayAt)
   const instructionsPath = pickNewerPortableField(
     base.instructionsPath,

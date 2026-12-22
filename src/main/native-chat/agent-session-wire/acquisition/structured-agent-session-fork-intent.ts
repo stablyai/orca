@@ -37,10 +37,22 @@ export async function resolveStructuredAgentSessionForkIntent(input: {
       envelope: { ...input.envelope, expectedRuntimeFence: null, payloadFingerprint: '' }
     }))
   // A fork in its source's workspace runs where the source runs; its copied conversation is kept
-  // under that folder.
+  // under that folder. Resolve unpinned sources too when project agentCwd would otherwise move the fork.
   const source = host.deps.store.getRecord(input.forkFrom.sessionId)
-  const pinned = source && agentSessionPinnedLaunchDirectory(source)
-  return pinned && source.location.workspaceId === input.location.workspaceId
-    ? { ...resolved, hostLaunchDirectory: pinned }
-    : resolved
+  if (source && source.location.workspaceId === input.location.workspaceId) {
+    const pinned = agentSessionPinnedLaunchDirectory(source)
+    if (pinned) {
+      return { ...resolved, hostLaunchDirectory: pinned }
+    }
+    const projectDefault = await host.deps.resolveProjectAgentLaunchDirectory?.(
+      source.location.workspaceId
+    )
+    if (projectDefault) {
+      const sourceDirectory = await host.deps.resolveWorkspacePath?.(source.location.workspaceId)
+      if (sourceDirectory) {
+        return { ...resolved, hostLaunchDirectory: sourceDirectory }
+      }
+    }
+  }
+  return resolved
 }

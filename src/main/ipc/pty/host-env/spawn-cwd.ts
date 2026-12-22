@@ -5,7 +5,10 @@ import {
   getConnectionExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { resolveTaskFolderAgentLaunchCwd } from '../../../../shared/project/task-folder/project-agent-cwd'
+import {
+  resolveConfiguredProjectAgentCwd,
+  resolveTaskFolderAgentLaunchCwd
+} from '../../../../shared/project/task-folder/project-agent-cwd'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { readConfiguredProjectAgentCwd } from '../../../runtime/workspaces/task-folder/project-agent-cwd-lookup'
@@ -199,11 +202,16 @@ export function resolvePtySpawnStartupCwd(
       const isDefaultOrEmpty =
         !effectiveCwd ||
         (worktreeCheckoutPath && path.resolve(effectiveCwd) === path.resolve(worktreeCheckoutPath))
+      let resolvedFromTaskRoot = false
       if (options?.isAgentLaunch) {
         const configuredAgentCwd = readConfiguredProjectAgentCwd(store, {
           projectId: meta.projectId,
           repoId: parsedWorktree?.repoId,
           hostId
+        })
+        const resolvedDefault = resolveConfiguredProjectAgentCwd({
+          taskFolderRoot: meta.taskFolderRoot,
+          configuredAgentCwd
         })
         const resolvedAgentCwd = resolveTaskFolderAgentLaunchCwd({
           taskFolderRoot: meta.taskFolderRoot,
@@ -211,15 +219,17 @@ export function resolvePtySpawnStartupCwd(
           requestedCwd: effectiveCwd,
           configuredAgentCwd
         })
-        if (resolvedAgentCwd) {
+        if (resolvedDefault && resolvedAgentCwd) {
           effectiveCwd = resolvedAgentCwd
+          resolvedFromTaskRoot = resolvedAgentCwd === resolvedDefault
         } else if (!connectionId && isDefaultOrEmpty) {
           effectiveCwd = meta.taskFolderRoot
+          resolvedFromTaskRoot = true
         }
       } else if (!connectionId && isDefaultOrEmpty) {
         effectiveCwd = meta.taskFolderRoot
       }
-      if (!connectionId) {
+      if (!connectionId && resolvedFromTaskRoot) {
         return resolveTerminalStartupCwd(meta.taskFolderRoot, effectiveCwd, missingDirFallback)
       }
     }

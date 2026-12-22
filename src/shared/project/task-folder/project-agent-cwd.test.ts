@@ -88,17 +88,14 @@ describe('project-agent-cwd', () => {
     ).toBe('/home/dev/workspaces/task-1/repo-b')
   })
 
-  it('prefers materialized relative paths and deduplicates colliding display names', () => {
-    const paths = resolveProjectAgentCwdMemberPaths(
-      [
-        { id: 'm1', displayName: 'api' },
-        { id: 'm2', displayName: 'api' },
-        { id: 'm3', displayName: 'web' }
-      ],
-      [{ memberId: 'm3', relativePath: 'apps/web' }]
-    )
+  it('matches worktree display-name allocation rules and deduplicates colliding names', () => {
+    const paths = resolveProjectAgentCwdMemberPaths([
+      { id: 'm1', displayName: 'api' },
+      { id: 'm2', displayName: 'api' },
+      { id: 'm3', displayName: 'web' }
+    ])
     expect(paths.get('m1')).toBe('api')
     expect(paths.get('m2')).toBe('api-2')
-    expect(paths.get('m3')).toBe('apps/web')
+    expect(paths.get('m3')).toBe('web')
   })
 })

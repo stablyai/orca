@@ -30,8 +30,8 @@ export function readConfiguredProjectAgentCwd(
   const projects = store.getProjects?.() ?? []
   if (target.projectId) {
     const project = projects.find((entry) => entry.id === target.projectId)
-    if (project?.config?.agentCwd) {
-      return project.config.agentCwd
+    if (project?.config && project.config.agentCwd !== undefined) {
+      return project.config.agentCwd || undefined
     }
   }
   if (!target.repoId) {
