@@ -34,8 +34,9 @@ export function persistConfirmationSkipPreference(setting: keyof typeof SWITCHES
           action: {
             label: translate('auto.components.confirmation.skip.openSettings', 'Open Settings'),
             onClick: () => {
-              openSettingsPage()
+              // First, because a second window hands its target to the main one when Settings opens.
               openSettingsTarget({ ...SWITCHES[setting], repoId: null })
+              openSettingsPage()
             }
           }
         }

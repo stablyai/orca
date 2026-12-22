@@ -7,10 +7,15 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
 
 const save = vi.fn(async (_updates: object) => {})
+const openedAt = vi.fn()
 
 beforeEach(() => {
   vi.clearAllMocks()
-  useAppStore.setState({ updateSettingsOrThrow: save })
+  useAppStore.setState({
+    updateSettingsOrThrow: save,
+    settingsNavigationTarget: null,
+    openSettingsPage: () => openedAt(useAppStore.getState().settingsNavigationTarget)
+  })
 })
 
 it.each([
@@ -27,10 +32,7 @@ it.each([
   expect(toast.error).not.toHaveBeenCalled()
 
   toast.success.mock.calls[0][1].action.onClick()
-  const { activeView, settingsNavigationTarget } = useAppStore.getState()
-  expect(activeView).toBe('settings')
-  expect(settingsNavigationTarget).toMatchObject({ pane, repoId: null })
-  expect(settingsNavigationTarget?.sectionId).toBe(sectionId)
+  expect(openedAt).toHaveBeenCalledExactlyOnceWith({ pane, sectionId, repoId: null })
   if (sectionId) {
     const rows = Object.values(getGeneralConfirmationSearchEntries())
     expect(rows.map((row) => ('id' in row ? row.id : null))).toContain(sectionId)
