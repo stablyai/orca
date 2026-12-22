@@ -8,7 +8,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botMemberSource, type Bot, type BotMember } from '../../../../shared/bot-types'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
-import { accessRequestPerson } from '../../../../shared/bots/bot-access-request'
 import { AttentionDot } from './AttentionDot'
 import { BotConnectorCaption, BotMemberAvatar, BotOwnerAvatar } from './bot-connector-people'
 import { BotAccessControlLine } from './BotAccessReach'
@@ -19,10 +18,10 @@ import { OrcaCloudSignInLine } from './orca-cloud-sign-in'
 import { refreshAccessRequests } from '@/lib/bot-access-requests'
 import { SettingsInsetGroup } from './settings-view/BotSettingsRows'
 import { useBotConnectorPaged } from './bot-connector-page'
+import { botPersonName } from './bot-person-suffixes'
+import { BotPersonNameText } from './bot-person-name-text'
 
 const ROW = 'flex min-h-11 w-full min-w-0 items-center gap-2.5 px-3 py-2 text-[13px]'
-
-const memberName = (member: BotMember): string => member.name || member.id
 
 export function BotWhoCanAskInsetList({
   bot,
@@ -32,6 +31,8 @@ export function BotWhoCanAskInsetList({
   service: BotWhoCanAskService
 }): React.JSX.Element {
   const t = useTranslate()
+  // A guest's or external person's label in the language shown now; a role or app as stored.
+  const memberName = (member: BotMember): string => botPersonName(t, member)
   const list = useBotWhoCanAsk(bot, service)
   const { listed, scopeNote, requests, saving, save, capped, cap } = list
   const addDisabled = service.outsiders === null || capped || saving
@@ -49,7 +50,7 @@ export function BotWhoCanAskInsetList({
       <AskRows>
         {requests.map((request) => {
           const { id, avatarUrl } = request.requester
-          const person = accessRequestPerson(request)
+          const person = botPersonName(t, request.requester)
           return (
             <div key={request.requestId} data-inset-row="" className={cn(ROW, 'items-start')}>
               <AttentionDot />
@@ -102,14 +103,14 @@ export function BotWhoCanAskInsetList({
                   muted={isDeletedRole}
                 />
               </span>
-              <span
+              {/* One line: a long name shortens; a guest's or external person's label never does. */}
+              <BotPersonNameText
+                person={member}
                 className={cn(
-                  'min-w-0 flex-1 truncate font-medium',
+                  'flex-1 font-medium',
                   isDeletedRole && 'text-muted-foreground line-through'
                 )}
-              >
-                {memberName(member)}
-              </span>
+              />
               {isDeletedRole ? (
                 <span className="flex shrink-0 items-center gap-1.5">
                   <span className="text-xs text-muted-foreground">{tag}</span>

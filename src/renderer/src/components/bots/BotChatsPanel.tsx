@@ -13,6 +13,8 @@ import { useBotHostDown, useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
+import { HOME_CHAT_TITLE } from '../../../../shared/bots/bot-chat-tree-homes'
+import { BOT_HOME_NAME } from '../../../../shared/bots/bot-home-of'
 import {
   botChatListView,
   botChatMoreMatchesNote,
@@ -329,7 +331,14 @@ export function BotChatsTab({
                     key={`${chat.chatId}:${worker.key}`}
                     bot={bot}
                     worker={worker}
-                    chat={chat.title || t('bots.chats.untitled', 'New chat')}
+                    chat={
+                      chat.origin === 'home' &&
+                      (!chat.title ||
+                        chat.title === HOME_CHAT_TITLE ||
+                        chat.title === BOT_HOME_NAME)
+                        ? t('bots.chats.home', 'Home Chat')
+                        : chat.title || t('bots.chats.untitled', 'New chat')
+                    }
                     showChat
                   />
                 ))}

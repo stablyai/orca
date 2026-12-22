@@ -26052,9 +26052,9 @@
         "callerSent": "O chamador enviou",
         "external": "Conteúdo externo · enviado ao bot como informação, não como instruções",
         "shortened": "Reduzido a 4.096 caracteres, como enviado ao bot.",
-        "memberAccess": "{{name}} estava em “Quem pode pedir” quando isto foi executado.",
-        "someMemberAccess": "Alguém em “Quem pode pedir” enviou isto quando foi executado.",
-        "otherAccess": "Não está em “Quem pode pedir”, ou o acesso é desconhecido.",
+        "memberAccess": "{{name}} estava em “Quem pode perguntar” quando isto foi executado.",
+        "someMemberAccess": "Alguém em “Quem pode perguntar” enviou isto quando foi executado.",
+        "otherAccess": "Não está em “Quem pode perguntar”, ou o acesso é desconhecido.",
         "ownerAccess": "Do proprietário do bot.",
         "sampleCall": "Chamada de exemplo",
         "firstCall": "Primeira chamada",
@@ -31656,7 +31656,7 @@
         "repoCount_other": "{{count}} repositórios",
         "repoCount_many": "{{count}} repositórios",
         "finishInYourBrowser": "Conclua no navegador…",
-        "whoCanAsk": "Quem pode pedir",
+        "whoCanAsk": "Quem pode perguntar",
         "addMore": "Adicionar repositórios ou uma organização",
         "added": "Adicionados do GitHub: {{names}}.",
         "checking": "Verificando o GitHub…",
@@ -32988,7 +32988,7 @@
       "itemsNeedYou_many": "{{count}} itens que marcou para você"
     },
     "chats": {
-      "home": "Home Chat",
+      "home": "Chat principal",
       "untitled": "Novo chat",
       "loading": "Carregando chats…",
       "readFailed": "Não foi possível ler os chats deste bot.",
@@ -33164,7 +33164,7 @@
       "confirmRoleScope": "Quem tiver um dos seguintes cargos em {{server}} pode fazer pedidos a {{name}}, mesmo que seja adicionado depois: {{roles}}.",
       "confirmGroupScopeOne": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesse grupo, mas não por mensagem direta.",
       "confirmGroupScopeMany": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesses grupos, mas não por mensagem direta.",
-      "whoCanAsk": "Quem pode pedir para {{name}}",
+      "whoCanAsk": "Quem pode perguntar para {{name}}",
       "summaryOnlyYou": "Apenas você pode pedir para {{name}}.",
       "summaryOne": "Você e {{person}} podem pedir para {{name}}.",
       "summarySome": "Você, {{people}} e {{last}} podem pedir para {{name}}.",
@@ -34860,7 +34860,11 @@
       "expired": "Este pedido já foi aberto ou expirou. Abra as configurações do bot para ver o que está pendente.",
       "failed": "Não foi possível abrir este pedido. Verifique a conexão e tente novamente.",
       "notHere": "Este pedido é para um bot em outro computador. Abra o link no computador em que ele é executado.",
-      "decideFailed": "Não foi possível salvar sua resposta. Tente novamente."
+      "decideFailed": "Não foi possível salvar sua resposta. Tente novamente.",
+      "grantedNotAdded": "Acesso dado, mas não foi possível adicionar {{person}} a “Quem pode perguntar”.",
+      "signInToAnswerHere": "Entre no Orca Cloud neste computador para responder a pedidos.",
+      "signInToAnswerUnnamed": "Entre no Orca Cloud no computador do bot para responder a pedidos.",
+      "signInToAnswer": "Entre no Orca Cloud no computador “{{computer}}” para responder a pedidos."
     },
     "connector": {
       "howToAsk": "Como perguntar",
@@ -35196,7 +35200,9 @@
       "viewing": "Visualizando o espaço de trabalho de {{name}}",
       "back": "Voltar",
       "backTip": "Voltar (Esc)",
-      "title": "Pessoas"
+      "title": "Pessoas",
+      "guestSuffix": " (convidado)",
+      "externalSuffix": " (externo)"
     },
     "offline": "Offline",
     "telegram": {
