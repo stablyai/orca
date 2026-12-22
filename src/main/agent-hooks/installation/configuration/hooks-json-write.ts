@@ -22,16 +22,16 @@ import {
   type ManagedCommandPredicate
 } from '../commands/managed-hook-command-matching'
 
-export function removeManagedHooksJson(
-  configPath: string,
+/** Null when removal changes nothing, so a missing or user-only file is never written. */
+export function withoutManagedHooks(
   config: HooksConfig,
   raw: string | null,
   matches: ManagedCommandPredicate
-): void {
+): HooksConfig | null {
   const hooks = { ...config.hooks }
-  if (stripManagedHookEntries(hooks, matches) || isCrashBlankedFileContent(raw)) {
-    writeHooksJson(configPath, { ...config, hooks })
-  }
+  return stripManagedHookEntries(hooks, matches) || isCrashBlankedFileContent(raw)
+    ? { ...config, hooks }
+    : null
 }
 
 export function writeHooksJson(

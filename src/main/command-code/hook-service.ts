@@ -20,7 +20,7 @@ import {
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
-  removeManagedHooksJson,
+  withoutManagedHooks,
   writeHooksJson
 } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
@@ -225,12 +225,14 @@ export class CommandCodeHookService {
       }
     }
 
-    removeManagedHooksJson(
-      configPath,
+    const next = withoutManagedHooks(
       config,
       raw,
       createManagedCommandMatcher(getManagedScriptFileName())
     )
+    if (next) {
+      writeHooksJson(configPath, next)
+    }
     return this.getStatus()
   }
 }
