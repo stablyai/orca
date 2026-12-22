@@ -11,10 +11,12 @@ import {
   closeStructuredAgentSessionChild,
   type StructuredAgentSessionCloseOutcome
 } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { createChatOrcaSessionIdResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { retireChatRuns } from '../runtime/orchestration/db/runs/retired-coordinator-runs'
 import { findLinkForSession } from '../external-conversations/external-conversation-links'
-import { handOverBotChatToHome } from './bot-side-chat-handover'
+import { handOverBotChatToHome, isBotHandoverSuppressed } from './bot-side-chat-handover'
+import type { BotItemRecord } from './bot-items-schema'
 
 type Closed = Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>
 
@@ -41,12 +43,14 @@ export async function handOverReplacedBotChatRuns(
   }
   const chatTitle =
     readAgentSessionRecordStore()?.getRecord(replacedSessionId)?.conversationName ?? null
+  const movedItems = await moveReplacedChatItems(runtime, bot, replacedSessionId, nextSessionId)
   await handOverBotChatToHome(runtime, bot, {
     sessionIds: [replacedSessionId],
     chatId: replacedSessionId,
     chatTitle,
     reason: 'replaced',
     targetSessionId: nextSessionId,
+    movedItems,
     ...(homeOf ? { homeOf } : {})
   })
   // After a handover no Run is bound here; if handover returned early, retire as before.
@@ -59,6 +63,29 @@ export async function handOverReplacedBotChatRuns(
       console.warn('[bots] failed to restore Google setup in the new Home', error)
     }
   }
+}
+
+/** Hands the replaced chat's open items to its successor chat: the item page's Chat link and the
+ *  items' mail route by `items.chat_id`, which the Runs' own handover does not touch. */
+async function moveReplacedChatItems(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  replacedSessionId: string,
+  nextSessionId: string
+): Promise<BotItemRecord[]> {
+  if (isBotHandoverSuppressed(bot.id)) {
+    return []
+  }
+  const chatIds = createChatOrcaSessionIdResolver()(replacedSessionId)
+  const store = await runtime.botItems?.existingStore?.().catch(() => null)
+  const items =
+    (await store
+      ?.moveChatOpenItems(bot.id, [replacedSessionId, chatIds], nextSessionId)
+      .catch(() => [])) ?? []
+  if (items.length > 0) {
+    runtime.botItems?.changed(items)
+  }
+  return items
 }
 
 /** `/new` and an agent change alike: nothing reads the replaced Chat's unread mail again. */

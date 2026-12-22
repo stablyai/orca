@@ -52,6 +52,8 @@ const HOME = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1200')
 const SIDE = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1201')
 const IDLE_SIDE = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1202')
 const OTHER_CHAT = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1203')
+const NEXT_HOME = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1204')
+const SECOND_SIDE = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1205')
 const HOME_FOLDER_ID = 'fw-bot-1200'
 const makeBot = (chatSessionId: string = HOME, agent: 'codex' | 'claude' = 'codex'): Bot => ({
   id: 'bot-1200',
@@ -87,7 +89,9 @@ const botRecord = (sessionId: string, conversationName?: string) =>
 const asyncItemsRemote = (store: BotItemsStore): BotItemsRemote =>
   asStub<BotItemsRemote>({
     openInChats: async (botId: string, chatIds: readonly string[], limit: number) =>
-      store.openInChats(botId, chatIds, limit)
+      store.openInChats(botId, chatIds, limit),
+    moveChatOpenItems: async (botId: string, fromChatIds: readonly string[], toChatId: string) =>
+      store.moveChatOpenItems(botId, fromChatIds, toChatId)
   })
 function messagesFor(db: OrchestrationDb, sessionId: string) {
   type MsgRow = Record<'id' | 'from_handle' | 'to_handle' | 'type' | 'subject' | 'body', string> & {
@@ -677,5 +681,121 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       coldRes.handedOver,
       openSpy.mock.calls.length
     ]).toEqual([null, 1, false, true, false, 0])
+  })
+
+  it("moves a replaced chat's open items and their mail to the successor chat, and keeps closed, unrelated, and suppressed ones", async () => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'orca-side-chat-item-move-'))
+    const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
+    const store = (itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite')))
+    const bot = makeBot(HOME)
+    const actorOf = (chatId: string) => ({ kind: 'bot' as const, botId: bot.id, chatId })
+    const open = store.add(
+      {
+        ownerBotId: bot.id,
+        chatId: SIDE,
+        title: 'Follow up the review',
+        status: 'working',
+        source: { kind: 'chat', title: 'Replaced chat' },
+        links: []
+      },
+      actorOf(SIDE)
+    )
+    const closed = store.add(
+      {
+        ownerBotId: bot.id,
+        chatId: SIDE,
+        title: 'Already done',
+        status: 'working',
+        source: { kind: 'chat', title: 'Replaced chat' },
+        links: []
+      },
+      actorOf(SIDE)
+    )
+    store.close(closed.uid, 'done', 'shipped', actorOf(SIDE))
+    const elsewhere = store.add(
+      {
+        ownerBotId: bot.id,
+        chatId: OTHER_CHAT,
+        title: 'Another chat item',
+        status: 'working',
+        source: { kind: 'chat', title: 'Other' },
+        links: []
+      },
+      actorOf(OTHER_CHAT)
+    )
+    const otherBot = { ...makeBot(OTHER_CHAT), id: 'bot-other' }
+    const otherBots = store.add(
+      {
+        ownerBotId: otherBot.id,
+        chatId: SIDE,
+        title: 'Another bot item',
+        status: 'working',
+        source: { kind: 'chat', title: 'Replaced chat' },
+        links: []
+      },
+      { kind: 'bot', botId: otherBot.id, chatId: SIDE }
+    )
+    // Before the handover completes, the open item still names the replaced chat.
+    expect(store.get(open.uid)!.chatId).toBe(SIDE)
+    const changed: { uid: string; chatId: string }[][] = []
+    const runtime = asRuntime({
+      bots: { list: () => [bot] },
+      getExistingOrchestrationDb: () => d,
+      getOrchestrationDb: () => d,
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      botItems: {
+        existingStore: async () => asyncItemsRemote(store),
+        changed: (items: readonly { uid: string }[]) => {
+          changed.push(items.map(({ uid }) => ({ uid, chatId: store.get(uid)!.chatId })))
+        }
+      }
+    })
+    await handOverReplacedBotChatRuns(runtime, bot, SIDE, NEXT_HOME)
+    expect([
+      store.get(open.uid)!.chatId,
+      store.get(closed.uid)!.chatId,
+      store.get(elsewhere.uid)!.chatId,
+      store.get(otherBots.uid)!.chatId
+    ]).toEqual([NEXT_HOME, SIDE, OTHER_CHAT, SIDE])
+    expect(changed).toEqual([[{ uid: open.uid, chatId: NEXT_HOME }]])
+    expect(store.openInChats(bot.id, [NEXT_HOME], 10).items.map(({ uid }) => uid)).toEqual([
+      open.uid
+    ])
+    expect(store.openInChats(bot.id, [SIDE], 10).total).toBe(0)
+    // The successor chat is told what it inherited.
+    const [notice, ...extra] = messagesFor(d, NEXT_HOME)
+    expect([
+      notice?.from_handle,
+      notice?.body?.includes(`#${store.get(open.uid)!.number}`),
+      notice?.body?.includes('was replaced'),
+      extra
+    ]).toEqual([BOT_SIDE_CHAT_NOTICE_SENDER, true, true, []])
+    // An owner reply on the moved item mails the successor chat, not the replaced one.
+    store.ownerComment(open.uid, 'continuing here', { kind: 'owner' })
+    const mails = store
+      .owedMail(0)
+      .mails.filter((mail) => mail.changes.some(({ event }) => event.kind === 'commented'))
+    expect(
+      mails.map((mail) => ({
+        chatId: mail.chatId,
+        items: mail.changes.map(({ item }) => item.uid)
+      }))
+    ).toEqual([{ chatId: NEXT_HOME, items: [open.uid] }])
+    // A suppressed handover leaves the other chat's items where they are.
+    const held = store.add(
+      {
+        ownerBotId: bot.id,
+        chatId: SECOND_SIDE,
+        title: 'Held back',
+        status: 'working',
+        source: { kind: 'chat', title: 'Second' },
+        links: []
+      },
+      actorOf(SECOND_SIDE)
+    )
+    await withoutBotHandover(bot.id, () =>
+      handOverReplacedBotChatRuns(runtime, bot, SECOND_SIDE, NEXT_HOME)
+    )
+    expect(store.get(held.uid)!.chatId).toBe(SECOND_SIDE)
   })
 })

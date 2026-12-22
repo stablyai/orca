@@ -6,6 +6,7 @@ import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import { BotItemError } from './bot-item-error'
 import { ensureKeptWaitingAsks, hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { migrateBotItems } from './bot-items-schema'
+import type { BotItemRecord } from './bot-items-schema'
 import { BotItemsOwner } from './bot-items-owner'
 import {
   BotPrWatchTables,
@@ -15,7 +16,7 @@ import {
 import type { BotPrWatchPatch } from './bot-pr-watch-triggers'
 import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
 import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
-import { eventRecordOf } from './bot-items-rows'
+import { eventRecordOf, itemRecordOf } from './bot-items-rows'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import type { BotItemListQuery } from './bot-items-reads'
@@ -220,6 +221,33 @@ export class BotItemsStore extends BotItemsOwner {
         retireBotSlackIntents(this.db, botId, 'canceled', now)
       }
       return { closedItems, clearedOwedMail, deletedPrWatches: this.prWatches.deleteBotRows(botId) }
+    })
+  }
+
+  /** Hands a replaced chat's open items to its successor chat: the item page's Chat link and the
+   *  items' mail follow the Runs the successor inherited. Closed items keep their chat. Returns
+   *  the moved items with `chatId` updated. */
+  moveChatOpenItems(
+    botId: string,
+    fromChatIds: readonly string[],
+    toChatId: string
+  ): BotItemRecord[] {
+    if (this.readOnly || fromChatIds.length === 0 || !toChatId) {
+      return []
+    }
+    return this.transaction(() => {
+      const ids = [...new Set(fromChatIds)]
+      const where = `owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) AND status NOT IN ('done', 'canceled')`
+      const args = [botId, JSON.stringify(ids)]
+      const moved = this.db
+        .prepare(`SELECT ${this.columns.items} FROM items WHERE ${where}`)
+        .all(...args)
+        .map(itemRecordOf)
+      if (moved.length === 0) {
+        return []
+      }
+      this.db.prepare(`UPDATE items SET chat_id = ? WHERE ${where}`).run(toChatId, ...args)
+      return moved.map((item) => ({ ...item, chatId: toChatId }))
     })
   }
 

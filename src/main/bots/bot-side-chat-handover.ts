@@ -126,6 +126,8 @@ export async function handOverBotChatToHome(
     chatTitle?: string | null
     reason: 'deleted' | 'closed' | 'replaced'
     targetSessionId?: string
+    /** Open items the caller already moved into the target chat; the notice lists them. */
+    movedItems?: BotItemRecord[]
     homeOf?: BotHomeOf
   }
 ) {
@@ -169,7 +171,7 @@ export async function handOverBotChatToHome(
     let target = toOrcaId(tgt)
     let runs: SideChatRuns
     let handedOver = false
-    let items: BotItemRecord[] = []
+    let items: BotItemRecord[] = input.movedItems ?? []
     let totalItems = 0
     let questions: SideChatOpenQuestion[] = []
     if (isRep && target) {
