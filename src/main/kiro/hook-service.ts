@@ -7,6 +7,7 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import {
   hooksJsonErrorStatus,
@@ -108,7 +109,7 @@ function status(
 
 function parseAgentConfig(fileName: string, text: string): AgentFileRead {
   try {
-    const parsed: unknown = JSON.parse(text)
+    const parsed: unknown = parseJsonWithoutByteOrderMark(text)
     if (!isPlainObject(parsed)) {
       return { fileName, error: 'not a JSON object' }
     }
@@ -184,15 +185,12 @@ function combineLocalStatus(
     files === null
       ? status(agentsDir, 'error', 'Could not read the Kiro agents directory')
       : buildStatus(agentsDir, files)
-  if (files && primary.state === 'error' && primary.detail) {
-    const failures = files.filter((file) => 'error' in file)
-    if (failures.length && failures.every((file) => file.unparsable)) {
-      const path = join(agentsDir, failures[0].fileName)
-      return withKiroStandaloneHooksStatus(
-        hooksJsonErrorStatus('kiro', path, primary.detail, true),
-        standalone
-      )
-    }
+  if (primary.state === 'error' && primary.detail) {
+    const failures = files?.filter((file) => 'error' in file) ?? []
+    const unparsable = failures.length > 0 && failures.every((file) => file.unparsable)
+    const path = unparsable ? join(agentsDir, failures[0].fileName) : agentsDir
+    const error = hooksJsonErrorStatus('kiro', path, primary.detail, unparsable)
+    return withKiroStandaloneHooksStatus(error, standalone)
   }
   return withKiroStandaloneHooksStatus(primary, standalone)
 }

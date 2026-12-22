@@ -1,3 +1,4 @@
+import type { GitPushTarget } from '../../../shared/worktree/types'
 import type { GroupHookCheckResult } from '../../../shared/project/groups/project-group-hooks'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
 import type {
@@ -188,8 +189,11 @@ export type ProjectsApi = {
     selectedPaths?: string[]
     expectedStatus?: string
     stageAllIfIndexEmpty?: boolean
-  }) => Promise<{ commitHash: string; committedStagedOnly: boolean }>
+  }) => Promise<{ commitHash: string; committedStagedOnly: boolean; statusToken?: string }>
   pushCompanionMember: (args: {
+    pushTarget?: GitPushTarget
+    forceWithLease?: boolean
+    setUpstream?: boolean
     expectedStatus?: string
     worktreeId: string
     memberRootPath: string

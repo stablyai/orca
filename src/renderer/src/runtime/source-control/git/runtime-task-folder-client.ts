@@ -1,3 +1,4 @@
+import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -79,7 +80,7 @@ export function commitTaskFolderMember(
     selectedPaths?: string[]
     expectedStatus: string | undefined
   }
-): Promise<{ commitHash: string; committedStagedOnly: boolean }> {
+): Promise<{ commitHash: string; committedStagedOnly: boolean; statusToken?: string }> {
   if (!args.expectedStatus) {
     return Promise.reject(new Error('Update the workspace host and refresh before committing.'))
   }
@@ -97,7 +98,12 @@ export function commitTaskFolderMember(
 export function pushTaskFolderMember(
   route: TaskFolderSourceControlRoute,
   memberRootPath: string,
-  expectedStatus: string | undefined
+  expectedStatus: string | undefined,
+  options: {
+    pushTarget?: GitPushTarget
+    forceWithLease?: boolean
+    setUpstream?: boolean
+  } = {}
 ): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
   if (!expectedStatus) {
     return Promise.reject(new Error('Update the workspace host and refresh before pushing.'))
@@ -106,13 +112,19 @@ export function pushTaskFolderMember(
     return window.api.projects.pushCompanionMember({
       worktreeId: route.worktreeId,
       memberRootPath,
-      expectedStatus
+      expectedStatus,
+      ...options
     })
   }
   return callRuntimeRpc(
     route.target,
-    'git.taskFolderPushMember',
-    { worktree: toRuntimeWorktreeSelector(route.worktreeId), memberRootPath, expectedStatus },
+    'git.taskFolderPushReviewedMember',
+    {
+      worktree: toRuntimeWorktreeSelector(route.worktreeId),
+      memberRootPath,
+      expectedStatus,
+      ...options
+    },
     // Pushes wait on the network and credential helpers.
     { timeoutMs: 120_000 }
   )

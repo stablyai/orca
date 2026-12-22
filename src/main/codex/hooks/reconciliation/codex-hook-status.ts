@@ -81,7 +81,7 @@ function readRealHomeCodexHookStatus(answer: CodexHookAnswer | null): AgentHookI
       configPath: home.hooksJsonPath,
       managedHooksPresent: false,
       detail: problem.detail,
-      ...(problem.unparsable ? { failureKind: 'parse' as const } : {})
+      failureKind: problem.unparsable ? 'parse' : 'read'
     }
   }
   const status = readHomeStatus(home, answer)
@@ -127,11 +127,15 @@ function readHomeStatus(
   )
   if (answer?.kind !== 'hashes') {
     const reason = answer?.failure ?? 'Orca has not asked Codex yet'
+    if (answer?.kind === 'refused') {
+      const refused =
+        slots.size === 0
+          ? status('not_installed', false, reason)
+          : status('partial', true, `Orca's hook entry is installed, but ${reason}`)
+      return { ...refused, failureKind: 'version' }
+    }
     if (slots.size === 0) {
       return status('not_installed', false, reason)
-    }
-    if (answer?.kind === 'refused') {
-      return status('partial', true, `Orca's hook entry is installed, but ${reason}`)
     }
     // Known or local approvals may stand until Codex answers.
     const known = readKnownOrcaHashes(home, command)
