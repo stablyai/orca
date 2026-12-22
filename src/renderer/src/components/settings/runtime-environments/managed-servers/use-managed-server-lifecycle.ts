@@ -74,6 +74,7 @@ export function useManagedServerLifecycle({
   const [statusError, setStatusError] = useState<string | null>(null)
   const [busy, setBusy] = useState<ManagedServerAction | 'status' | null>(null)
   const statusReadId = useRef(0)
+  const latestStatusRead = useRef<Promise<void>>(Promise.resolve())
   const [confirmingStop, setStopConfirmation] = useState(false)
   const [confirmingForget, setForgetConfirmation] = useState(false)
   const [confirmingRestore, setRestoreConfirmation] = useState(false)
@@ -103,26 +104,38 @@ export function useManagedServerLifecycle({
       ? forceUpdateRequest
       : null
 
-  const readStatus = useCallback(async () => {
+  const readStatus = useCallback(async (): Promise<boolean> => {
     // Only the latest read may publish: an older reconnect read must not clear a newer Refresh's error.
     const readId = ++statusReadId.current
-    try {
-      const next = await api.getStatus({ selector: environment.id })
-      if (mountedRef.current && readId === statusReadId.current) {
+    const read = (async (): Promise<boolean> => {
+      try {
+        const next = await api.getStatus({ selector: environment.id })
+        if (!mountedRef.current || readId !== statusReadId.current) {
+          return false
+        }
         setStatus(next)
         setStatusError(null)
-      }
-    } catch (error) {
-      if (mountedRef.current && readId === statusReadId.current) {
+        return true
+      } catch (error) {
+        if (!mountedRef.current || readId !== statusReadId.current) {
+          return false
+        }
         setStatusError(readIpcErrorDetail(error) ?? String(error))
+        return true
       }
-    }
+    })()
+    latestStatusRead.current = read.then(() => {})
+    return read
   }, [api, environment.id, mountedRef])
 
   const loadStatus = useCallback(async () => {
     setBusy('status')
     try {
-      await readStatus()
+      const published = await readStatus()
+      // A superseding read discarded this result; keep the foreground busy until the latest read settles.
+      if (!published) {
+        await latestStatusRead.current
+      }
     } finally {
       if (mountedRef.current) {
         setBusy(null)
