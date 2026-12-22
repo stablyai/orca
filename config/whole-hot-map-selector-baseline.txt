@@ -247,7 +247,7 @@
 1 src/renderer/src/components/right-sidebar/file-explorer/tree/use-file-explorer-tree-pane-state.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/watching/file-explorer-windows-drive-focus-refresh.ts:wildcard
 2 src/renderer/src/components/right-sidebar/file-explorer/watching/useFileExplorerWatch.ts:wildcard
-3 src/renderer/src/components/right-sidebar/folder-workspaces/FolderWorkspaceSourceControlPanel.tsx:wildcard
+2 src/renderer/src/components/right-sidebar/folder-workspaces/FolderWorkspaceSourceControlPanel.tsx:wildcard
 2 src/renderer/src/components/right-sidebar/folder-workspaces/FolderWorkspaceWorktreesPanel.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-generation-request-outcome.ts:wildcard
 1 src/renderer/src/components/right-sidebar/hosted-review/creation/use-create-pull-request-base-ref-discovery.ts:wildcard
@@ -264,7 +264,6 @@
 1 src/renderer/src/components/right-sidebar/source-control/listing/use-row-opening.ts:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/listing/use-sequencer-recovery.ts:wildcard
 25 src/renderer/src/components/right-sidebar/source-control/listing/use-worktree-context.ts:wildcard
-1 src/renderer/src/components/right-sidebar/source-control/panel/TaskFolderStatusError.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/panel/use-worktree-operation-state.ts:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/panel/worktree-operation-store.ts:wildcard
 2 src/renderer/src/components/right-sidebar/source-control/panel/worktree-scope.tsx:wildcard
@@ -273,7 +272,7 @@
 1 src/renderer/src/components/right-sidebar/source-control/sync/git-history-commit-context-menu.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/sync/git-status-file-watch-refresh.ts:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/sync/use-status-refresh.ts:wildcard
-4 src/renderer/src/components/right-sidebar/source-control/sync/use-worktree-git-status-observation.ts:wildcard
+3 src/renderer/src/components/right-sidebar/source-control/sync/use-worktree-git-status-observation.ts:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/sync/worktree-git-owner-target.ts:wildcard
 2 src/renderer/src/components/settings/agents/behavior/DeleteAgentHistoryWithWorkspaceSetting.tsx:wildcard
 2 src/renderer/src/components/settings/agents/launch/AgentLaunchSettingsCatalog.tsx:wildcard
@@ -331,7 +330,7 @@
 1 src/renderer/src/components/sidebar/chrome/use-workspace-board-moved-hint.ts:wildcard
 1 src/renderer/src/components/sidebar/hidden-projects/HiddenProjectsSectionSurface.tsx:wildcard
 2 src/renderer/src/components/sidebar/host-lifecycle/HostRemoveDialogSurface.tsx:wildcard
-4 src/renderer/src/components/sidebar/index.tsx:wildcard
+3 src/renderer/src/components/sidebar/index.tsx:wildcard
 1 src/renderer/src/components/sidebar/sidebar-reveal-target-state.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/WorktreeRemoveParentMenuItem.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/use-worktree-menu-data.ts:wildcard

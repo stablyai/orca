@@ -354,9 +354,11 @@ describe('durable Slack item-ask drain and path sanitization', () => {
       itemUid: uid,
       cycle: requests[0]!.cycle,
       revision: 2,
-      reason: 'moved_on'
+      reason: 'moved_on',
+      title: 'Clear and unlink',
+      itemNumber: 1
     })
-    expect('title' in requests[1]!).toBe(false)
+    expect('content' in requests[1]!).toBe(false)
 
     const uid2 = addItem(store, 'Missed unlink')
     store.set(uid2, { status: 'needs_you', comment: 'Still there?' }, BOT, 3000)

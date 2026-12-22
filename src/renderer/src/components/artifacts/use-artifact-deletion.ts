@@ -20,7 +20,6 @@ import {
   type ArtifactDeleteBatchOutcome,
   type ArtifactDeleteOutcome
 } from './artifact-delete-batch'
-import { appStoreActions } from '@/store/actions'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
 const NO_SLUGS: ReadonlySet<string> = new Set()
@@ -96,9 +95,6 @@ export function useArtifactDeletion({
 } {
   const t = useTranslate()
   const settings = useAppStoreKey('settings')
-  const updateSettings = appStoreActions.updateSettings
-  const openSettingsPage = appStoreActions.openSettingsPage
-  const openSettingsTarget = appStoreActions.openSettingsTarget
   const confirm = useConfirmationDialog()
   // The one running operation's token (see reserveArtifactDelete for why a ref, not state).
   const deleteLock = useRef<symbol | null>(null)
@@ -156,13 +152,7 @@ export function useArtifactDeletion({
           ? undefined
           : {
               onConfirmed: () =>
-                persistConfirmationSkipPreference({
-                  updates: { skipDeleteArtifactConfirm: true },
-                  settingsSectionId: 'general-skip-delete-artifact-confirm',
-                  updateSettings,
-                  openSettingsPage,
-                  openSettingsTarget
-                })
+                persistConfirmationSkipPreference({ skipDeleteArtifactConfirm: true })
             }
       })
     }

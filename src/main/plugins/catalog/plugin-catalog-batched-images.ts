@@ -43,6 +43,15 @@ function loadedCatalogBytes(
   return file?.bytes && file.size <= maxBytes ? file.bytes : null
 }
 
+function isOverBudgetCatalogImage(
+  objects: ReadonlyMap<string, string | null>,
+  path: string,
+  maxBytes: number,
+  ruleMaxBytes: number
+): boolean {
+  return maxBytes < ruleMaxBytes && Boolean(objects.get(path))
+}
+
 export async function extractBatchedMarketplaceImages(
   index: PluginMarketplace,
   repository: string,
@@ -70,7 +79,10 @@ export async function extractBatchedMarketplaceImages(
       (entry, read, remainingBudget) =>
         fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo, remainingBudget),
       state.memo,
-      state.blobFetcher !== undefined
+      state.blobFetcher
+        ? (path, maxBytes, ruleMaxBytes) =>
+            isOverBudgetCatalogImage(state.objects, path, maxBytes, ruleMaxBytes)
+        : undefined
     )
     if (missing.size === 0) {
       return extracted
@@ -122,8 +134,9 @@ async function extractLoadedMarketplaceImages(
       return filled
     },
     state.memo,
-    true,
-    (path, maxBytes) => isPendingCatalogFile(state.files, path, maxBytes)
+    (path, maxBytes, ruleMaxBytes) =>
+      isOverBudgetCatalogImage(state.objects, path, maxBytes, ruleMaxBytes) ||
+      isPendingCatalogFile(state.files, path, maxBytes)
   )
 }
 

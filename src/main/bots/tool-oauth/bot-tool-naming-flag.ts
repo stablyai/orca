@@ -24,6 +24,17 @@ export function botToolNamingFingerprint(server: BotToolServer): string {
     .slice(0, 22)
 }
 
+/** A new sign-in's record, still carrying the add's naming mark from the record it replaces. */
+export function keepBotToolNaming(
+  previous: BotToolOAuthRecord,
+  record: BotToolOAuthRecord
+): BotToolOAuthRecord {
+  const { nameFromServer, namedEntry } = previous
+  return nameFromServer
+    ? { ...record, nameFromServer, ...(namedEntry ? { namedEntry } : {}) }
+    : record
+}
+
 /**
  * In the folder's credentials transaction: commits `change` of the sign-in record when it gives one;
  * null when it gives none, undefined when another write won.
