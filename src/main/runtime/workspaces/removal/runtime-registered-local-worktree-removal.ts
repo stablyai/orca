@@ -159,7 +159,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     args.target.id,
     canonicalPath,
     args.force,
-    getRepoExecutionHostId(repo)
+    getRepoExecutionHostId(repo),
+    args.allowUnverifiedPtyStop
   )
   const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo)
   // Always refresh the graph for archives or whenever an archive check/hook ran.
@@ -289,4 +290,4 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   | 'closeWatchers'
   | 'preserveBranchHead'
   | 'finishRemoval'
-> & { target: { id: string } }
+> & { target: { id: string }; allowUnverifiedPtyStop?: boolean }

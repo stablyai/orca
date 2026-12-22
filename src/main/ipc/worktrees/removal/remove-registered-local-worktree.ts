@@ -43,8 +43,10 @@ import {
 } from '../../../workspaces/removal/worktree-removal-table'
 import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
-import { assertStoredWorktreeCompanionsClean } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
-import { purgeRemovedLocalWorktree } from './registered-local-worktree-purge'
+import {
+  purgeRemovedLocalWorktree,
+  verifyLocalWorktreeCompanions
+} from './registered-local-worktree-purge'
 
 export async function removeRegisteredLocalWorktree(
   context: WorktreeIpcContext,
@@ -66,17 +68,13 @@ export async function removeRegisteredLocalWorktree(
 ): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
   const force = args.force ?? false
-  await assertStoredWorktreeCompanionsClean(
-    context.store,
-    args.worktreeId,
-    canonicalWorktreePath,
-    args.force,
-    removalHostId
-  )
+  const verifyCompanions = () =>
+    verifyLocalWorktreeCompanions(context, args, canonicalWorktreePath, removalHostId)
   // Always refresh the graph when expectedCheckout approval is enforced so branch/HEAD advances cannot slip through.
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
     registeredWorktree,
+    verifyCompanions,
     force,
     discardSubmoduleWork: args.allowUnverifiedPtyStop === true,
     localOptions: localWorktreeGitOptions,

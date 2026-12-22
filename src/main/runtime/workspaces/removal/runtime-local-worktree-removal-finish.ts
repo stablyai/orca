@@ -33,7 +33,10 @@ import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-re
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { cleanupStoredWorktreeCompanions } from '../task-folder/project-worktree-companion-cleanup'
+import {
+  assertStoredWorktreeCompanionsClean,
+  cleanupStoredWorktreeCompanions
+} from '../task-folder/project-worktree-companion-cleanup'
 
 /** A saved force flag cannot authorize discarding submodule work created since acceptance. */
 export async function assertResumedSubmodulesSafe(
@@ -72,7 +75,17 @@ export function finishRuntimeLocalWorktreeRemoval(
         refreshed,
         gate,
         checkoutDeleteSignal,
-        beforeCheckoutDelete,
+        async () => {
+          await assertStoredWorktreeCompanionsClean(
+            args.store,
+            args.target.id,
+            refreshed.path,
+            args.force,
+            getRepoExecutionHostId(args.repo),
+            args.allowUnverifiedPtyStop
+          )
+          await beforeCheckoutDelete?.()
+        },
         markerOptions
       ),
     { maxHoldMs: WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS }
@@ -167,6 +180,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
         registration = await checkReplacedAfterTrash()
         if (registration === 'absent') {
           await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
+            discardSubmoduleWork: args.allowUnverifiedPtyStop,
             force: args.force,
             deleteBranch: args.deleteBranch,
             hostId: getRepoExecutionHostId(repo)
@@ -183,6 +197,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
     completed = true
     if (registration === 'absent') {
       await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
+        discardSubmoduleWork: args.allowUnverifiedPtyStop,
         force: args.force,
         deleteBranch: args.deleteBranch,
         hostId: getRepoExecutionHostId(repo)

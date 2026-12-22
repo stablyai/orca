@@ -1,0 +1,93 @@
+import { lstat } from 'node:fs/promises'
+import path from 'node:path'
+import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
+import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
+import { assertWorktreeCleanForRemoval } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
+import { isTaskFolderGitDirty } from './task-folder-git'
+
+async function pathExists(file: string): Promise<boolean> {
+  try {
+    await lstat(file)
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return false
+    }
+    throw error
+  }
+}
+
+export async function assertCompanionSubmodulesSafe(
+  member: TaskFolderMemberCheckout,
+  options: { force?: boolean; discardSubmoduleWork?: boolean }
+): Promise<void> {
+  if (options.force && options.discardSubmoduleWork) {
+    return
+  }
+  const { checkoutPath, sourcePath } = member
+  const wslDistro = parseWslUncPath(checkoutPath)?.distro
+  const gitOptions = wslDistro ? { wslDistro } : {}
+  if (!(await pathExists(path.join(checkoutPath, '.git')))) {
+    if (await hasLinkedWorktreeSubmoduleStore(sourcePath, checkoutPath, gitOptions)) {
+      throw new Error(SUBMODULE_REMOVAL_REFUSAL)
+    }
+    return
+  }
+  // Check submodules independently of the parent status and its ignore settings.
+  await assertWorktreeCleanForRemoval(checkoutPath, true, gitOptions)
+}
+
+export async function assertCompanionMembersCleanForRemoval(args: {
+  members: readonly TaskFolderMemberCheckout[]
+  anchorCheckoutPath: string
+  force?: boolean
+  discardSubmoduleWork?: boolean
+}): Promise<void> {
+  // Before callers stop terminals: an offline member can't be checked or removed, forced or not.
+  assertTaskFolderMembersOnlineForRemoval(args.members)
+  if (args.force && args.discardSubmoduleWork) {
+    return
+  }
+  const normalizedAnchor = args.anchorCheckoutPath ? path.resolve(args.anchorCheckoutPath) : null
+  const dirtyMembers: string[] = []
+  const unreadableMembers: string[] = []
+  for (const member of args.members) {
+    if (
+      member.kind !== 'git' ||
+      (normalizedAnchor !== null && path.resolve(member.checkoutPath) === normalizedAnchor)
+    ) {
+      continue
+    }
+    await assertCompanionSubmodulesSafe(member, args)
+    if (args.force) {
+      continue
+    }
+    if (!(await pathExists(member.checkoutPath))) {
+      unreadableMembers.push(member.displayName)
+      continue
+    }
+    try {
+      const dirty = await isTaskFolderGitDirty(member.checkoutPath)
+      if (dirty) {
+        dirtyMembers.push(member.displayName)
+      }
+    } catch (error) {
+      rethrowWslBridgeOfflineRefusal(error)
+      unreadableMembers.push(member.displayName)
+    }
+  }
+  if (dirtyMembers.length > 0) {
+    throw new Error(
+      `Companion repositories have uncommitted changes: ${dirtyMembers.join(', ')}. Commit or stash changes, or force-remove the workspace.`
+    )
+  }
+  if (unreadableMembers.length > 0) {
+    throw new Error(
+      `Could not verify git status for companion repositories: ${unreadableMembers.join(', ')}. Check repository health or force-remove the workspace.`
+    )
+  }
+}

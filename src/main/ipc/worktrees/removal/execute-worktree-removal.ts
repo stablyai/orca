@@ -173,7 +173,8 @@ export async function executeWorktreeRemoval(
       args.worktreeId,
       canonicalWorktreePath,
       args.force,
-      removalHostId
+      removalHostId,
+      args.allowUnverifiedPtyStop
     )
     const removalGate = await runtime.acquireFileWatcherRemoval(canonicalWorktreePath)
     let removalCompleted = false
@@ -222,6 +223,7 @@ export async function executeWorktreeRemoval(
     runtime.clearOptimisticReconcileToken(args.worktreeId)
     clearFailedWorktreeRemovalRecord(args.worktreeId)
     await cleanupStoredWorktreeCompanions(store, args.worktreeId, canonicalWorktreePath, {
+      discardSubmoduleWork: args.allowUnverifiedPtyStop,
       force: args.force,
       deleteBranch,
       hostId: removalHostId

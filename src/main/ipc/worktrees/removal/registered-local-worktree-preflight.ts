@@ -44,6 +44,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   hasLocalOptions: boolean
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
+  verifyCompanions?: () => Promise<void>
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
   /**
    * Rows just listed by this removal when zero async I/O, Git mutations, or queue waits occurred
@@ -58,6 +59,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   removeLinkedPaths: () => Promise<void>
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
+  await args.verifyCompanions?.()
   const canonicalWorktreePath = registeredWorktree.path
   const refreshedWorktrees =
     args.prelistedWorktrees ??
@@ -134,6 +136,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     guard,
     markerMissing,
     verifyBeforeDelete: async () => {
+      await args.verifyCompanions?.()
       const recheck = () => captureAcceptedCheckoutGuard(canonicalWorktreePath, localOptions, guard)
       let current = await recheck()
       // A terminal may have written submodule work while stopping or waiting for the delete slot.

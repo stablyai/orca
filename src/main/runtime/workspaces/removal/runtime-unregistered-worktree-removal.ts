@@ -123,6 +123,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
           taskFolderRoot: removedMeta.taskFolderRoot,
           members: removedMeta.taskFolderMembers,
           anchorCheckoutPath: target.path,
+          discardSubmoduleWork: args.allowUnverifiedPtyStop,
           force: args.force,
           deleteBranch: removedMeta.preserveBranchOnDelete !== true,
           isRetry: true,
