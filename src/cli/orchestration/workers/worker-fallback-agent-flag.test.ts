@@ -77,7 +77,7 @@ describe('worker-start --fallback-agent on the wire', () => {
     await expect(sentParams('claude:opus', agentsOnly)).rejects.toThrow(
       'does not support a model on a worker fallback agent'
     )
-    await expect(sentParams('claude:haiku@high', withModels)).rejects.toThrow(
+    await expect(sentParams('gemini:gemini-2.5-pro@high', withModels)).rejects.toThrow(
       'does not offer effort'
     )
   })
