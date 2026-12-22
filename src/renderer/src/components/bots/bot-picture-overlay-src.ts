@@ -14,10 +14,9 @@ export function botPictureSourceKey(hostId: string, botId: string, version: stri
   return `${hostId}\u0000${botId}\u0000${version ?? ''}`
 }
 
-/** The overlay's picture: while this source fresh read is still pending, the picture the tile
- *  already shows for it; once that read settles, its answer alone (null when it has no picture or
- *  failed, so the caller falls back to the large initial). A fresh read or a failure kept from
- *  another source never shows. */
+/** The overlay's picture: this source's settled fresh read, else the non-held picture its tile
+ *  already shows for it (while pending, and when the original is missing or failed to load). A
+ *  source that failed to load is never picked again, and a read kept from another source never shows. */
 export function botPictureOverlaySrc(input: {
   key: string
   fresh: BotPictureFreshRead | null
@@ -25,6 +24,8 @@ export function botPictureOverlaySrc(input: {
   failed: BotPictureFailedRead | null
 }): string | null {
   const settled = input.fresh?.key === input.key ? input.fresh : null
-  const src = settled ? settled.src : input.shownSrc
-  return src && !(input.failed?.key === input.key && input.failed.src === src) ? src : null
+  const failedSrc = input.failed?.key === input.key ? input.failed.src : null
+  const shownSrc = input.shownSrc && input.shownSrc !== failedSrc ? input.shownSrc : null
+  const freshSrc = settled?.src && settled.src !== failedSrc ? settled.src : null
+  return freshSrc ?? shownSrc
 }

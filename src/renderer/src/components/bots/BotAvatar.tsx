@@ -67,7 +67,7 @@ function BotMascotAvatar({
             color={bot.avatarColor}
             outfit={wornBotOutfit(bot.avatarOutfit)}
             size="large"
-            className="size-[min(60vh,26rem)] rounded-xl"
+            className="size-[min(60vh,26rem,calc(90vw_-_3rem),calc(100vw_-_5rem))] rounded-xl"
           />
         </div>
       }
@@ -169,7 +169,8 @@ function BotAvatarEnlargeable({
 }
 
 /** The overlay's picture, read fresh on open so it is the original upload, never the tile scaled up;
- *  with no picture (or one that fails to load) it falls back to the large initial and says so. */
+ *  when that original is missing or fails to load, the tile's own picture stays at tile size with a
+ *  note, else the large initial (an emoji avatar shows its emoji, with no missing-picture note). */
 function BotPictureOverlay({
   bot,
   shownSrc
@@ -203,7 +204,9 @@ function BotPictureOverlay({
     }
   }, [hostId, id, version, key])
   const showSrc = botPictureOverlaySrc({ key, fresh, shownSrc, failed })
-  if (showSrc) {
+  const settled = fresh?.key === key ? fresh : null
+  const preservedTile = Boolean(settled && showSrc && showSrc !== settled.src)
+  if (showSrc && !preservedTile) {
     return (
       <div className="flex justify-center">
         <img
@@ -216,6 +219,22 @@ function BotPictureOverlay({
       </div>
     )
   }
+  if (showSrc) {
+    return (
+      <div className="flex flex-col items-center gap-3">
+        <img
+          src={showSrc}
+          alt={bot.name}
+          draggable={false}
+          onError={() => setFailed({ key, src: showSrc })}
+          className="size-40 rounded-xl object-cover"
+        />
+        <p className="text-sm text-muted-foreground">
+          {t('bots.avatar.originalUnavailable', 'Original picture unavailable')}
+        </p>
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col items-center gap-3">
       <BotAvatarTile
@@ -223,9 +242,11 @@ function BotPictureOverlay({
         fallback={botFallback(bot)}
         className="size-40 rounded-xl text-6xl"
       />
-      <p className="text-sm text-muted-foreground">
-        {t('bots.avatar.noPicture', 'No picture available')}
-      </p>
+      {parsed?.kind === 'emoji' ? null : (
+        <p className="text-sm text-muted-foreground">
+          {t('bots.avatar.noPicture', 'No picture available')}
+        </p>
+      )}
     </div>
   )
 }
@@ -311,7 +332,7 @@ export function CarriedBotAvatar({
               color={null}
               outfit={null}
               size="large"
-              className="size-[min(60vh,26rem)] rounded-xl"
+              className="size-[min(60vh,26rem,calc(90vw_-_3rem),calc(100vw_-_5rem))] rounded-xl"
             />
           ) : (
             <BotAvatarTile

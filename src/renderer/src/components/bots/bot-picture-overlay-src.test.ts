@@ -36,16 +36,54 @@ describe('bot picture source keying', () => {
     ).toBeNull()
   })
 
-  it('a settled null fresh read overrides the previously displayed source', () => {
+  it('a settled null fresh read preserves the non-held tile picture for this source', () => {
     const adaV2 = botPictureSourceKey('local', 'ada', 'v2')
-    // The new version settled with no picture (or a failed read): fall back to
-    // nothing, never keep showing the previous source tile picture.
+    // The caller passes only this version's non-held tile picture (another version's is
+    // withheld): when the fresh read settles with no original, that picture stays.
     expect(
       botPictureOverlaySrc({
         key: adaV2,
         fresh: { key: adaV2, src: null },
-        shownSrc: 'PREVIOUS_PICTURE',
+        shownSrc: 'TILE_PICTURE',
         failed: null
+      })
+    ).toBe('TILE_PICTURE')
+    expect(
+      botPictureOverlaySrc({
+        key: adaV2,
+        fresh: { key: adaV2, src: null },
+        shownSrc: null,
+        failed: null
+      })
+    ).toBeNull()
+  })
+
+  it('a source that failed to load is never picked again', () => {
+    const adaV1 = botPictureSourceKey('local', 'ada', 'v1')
+    // The fresh original failed: fall back to the tile picture, not the failed source.
+    expect(
+      botPictureOverlaySrc({
+        key: adaV1,
+        fresh: { key: adaV1, src: 'FRESH_PICTURE' },
+        shownSrc: 'TILE_PICTURE',
+        failed: { key: adaV1, src: 'FRESH_PICTURE' }
+      })
+    ).toBe('TILE_PICTURE')
+    // The tile picture itself failed: nothing is left to show, and it is not retried.
+    expect(
+      botPictureOverlaySrc({
+        key: adaV1,
+        fresh: { key: adaV1, src: null },
+        shownSrc: 'TILE_PICTURE',
+        failed: { key: adaV1, src: 'TILE_PICTURE' }
+      })
+    ).toBeNull()
+    expect(
+      botPictureOverlaySrc({
+        key: adaV1,
+        fresh: null,
+        shownSrc: 'TILE_PICTURE',
+        failed: { key: adaV1, src: 'TILE_PICTURE' }
       })
     ).toBeNull()
   })
