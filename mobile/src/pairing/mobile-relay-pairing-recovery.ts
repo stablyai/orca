@@ -25,7 +25,7 @@ import {
 } from './mobile-relay-physical-client'
 import { isExplicitCredentialRejection } from '../transport/relay/relay-credential-eligibility'
 import { createRecoveringPairingRelayCandidate } from './pairing-relay-candidate'
-import { relayHost } from './pairing-relay-host'
+import { assertCommittedInstall, relayHost } from './pairing-relay-host'
 import {
   relayCredentialProvision,
   relayPairingEndpointsRead
@@ -111,15 +111,15 @@ async function runRecovery(
   if (!journal) {
     return 'none'
   }
-  const bundle = await dependencies.readCredentialBundle(journal.metadata.host.id).catch(() => null)
-  const hosts = await dependencies.loadHosts().catch(() => [])
-  const existing = hosts.find(({ id }) => id === journal!.metadata.host.id)
+  const hostId = journal.metadata.host.id
+  const bundle = await dependencies.readCredentialBundle(hostId).catch(() => undefined)
+  const hosts = await dependencies.loadHosts().catch(() => undefined)
+  const existing = hosts?.find(({ id }) => id === hostId)
   if (existing?.relay?.relayHostId === journal.metadata.relay.relayHostId && bundle) {
-    await dependencies.clearJournal(journal.metadata.journalId)
-    return 'recovered'
+    return clearPublishedJournal(journal.metadata.journalId, dependencies)
   }
 
-  const credentials = recoveryCredentials(journal, bundle, dependencies.now())
+  const credentials = recoveryCredentials(journal, bundle ?? null, dependencies.now())
   // Track committed status separately so local publication failure cannot discard the only durable recovery record.
   let observedCommitted = false
   let rejectedCredentials = 0
@@ -138,11 +138,13 @@ async function runRecovery(
               credential: credential.token,
               expectedCredentialKind: 'resume'
             })
-      const endpoints = await getRecoveryStatus(client, journal, credential.kind)
-      if (endpoints.installStatus?.state === 'committed') {
-        observedCommitted = true
-        await publishCommitted(journal, endpoints, dependencies)
-        return 'recovered'
+      let endpoints = await getRecoveryStatus(client, journal, credential.kind)
+      // A failed read cannot tell us whether the pairing has already been saved.
+      if (
+        (!hosts || bundle === undefined) &&
+        (credential.kind === 'invite' || endpoints.installStatus?.state === 'committed')
+      ) {
+        return 'deferred'
       }
       if (credential.kind === 'invite' && endpoints.installStatus?.state === 'not-found') {
         journal = await transitionToInviteAuthorization(journal, dependencies)
@@ -151,11 +153,12 @@ async function runRecovery(
           newResumeTokenHash: journal.metadata.pendingResumeTokenHash
         })
         const installed = relayCredentialProvision.interpret(installReply)
-        const reconciled = await getRecoveryStatus(client, journal, 'invite')
-        assertCommitted(reconciled, installed)
+        endpoints = await getRecoveryStatus(client, journal, 'invite')
+        assertCommittedInstall(endpoints.installStatus, installed)
+      }
+      if (endpoints.installStatus?.state === 'committed') {
         observedCommitted = true
-        await publishCommitted(journal, reconciled, dependencies)
-        return 'recovered'
+        return await publishCommitted(journal, endpoints, dependencies)
       }
     } catch (error) {
       // Why: ambiguous pairing state advances only by credential priority and
@@ -259,11 +262,24 @@ async function transitionToInviteAuthorization(
   return next
 }
 
+// Once the pairing is saved, retry only journal cleanup. Replaying the save can erase a newer refusal.
+async function clearPublishedJournal(
+  journalId: string,
+  dependencies: RecoveryDependencies
+): Promise<MobileRelayPairingRecoveryResult> {
+  try {
+    await dependencies.clearJournal(journalId)
+    return 'recovered'
+  } catch {
+    return 'deferred'
+  }
+}
+
 async function publishCommitted(
   journal: MobileRelayPairingJournal,
   endpoints: PairingGetEndpointsResult,
   dependencies: RecoveryDependencies
-): Promise<void> {
+): Promise<MobileRelayPairingRecoveryResult> {
   if (endpoints.installStatus?.state !== 'committed' || !endpoints.relay) {
     throw new Error('relay pairing recovery was not committed')
   }
@@ -271,6 +287,7 @@ async function publishCommitted(
   const release = await dependencies.claimJournal(journal.metadata.journalId)
   try {
     await writeCommitted(journal, endpoints.relay, installed, dependencies)
+    return await clearPublishedJournal(journal.metadata.journalId, dependencies)
   } finally {
     release()
   }
@@ -297,23 +314,10 @@ async function writeCommitted(
     promotePairingJournalCredential({ journal: reconciledJournal, installed })
   )
   await dependencies.savePairedHost(relayHost(reconciledJournal, relay))
-  await dependencies.clearJournal(journal.metadata.journalId)
 }
 
 function pairingRelay(journal: MobileRelayPairingJournal): PairingRelay {
   return { ...journal.metadata.relay, inviteToken: journal.secrets.inviteToken }
-}
-
-function assertCommitted(
-  endpoints: PairingGetEndpointsResult,
-  installed: DeviceCredentialInstalled
-): void {
-  if (
-    endpoints.installStatus?.state !== 'committed' ||
-    JSON.stringify(endpoints.installStatus.result) !== JSON.stringify(installed)
-  ) {
-    throw new Error('relay pairing recovery install was not authoritatively committed')
-  }
 }
 
 export function resetMobileRelayPairingRecoveryForTests(): void {

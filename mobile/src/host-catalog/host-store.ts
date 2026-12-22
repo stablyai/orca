@@ -217,20 +217,20 @@ export async function savePairedHost(
   if (validated.relay) {
     await saveMobileRelayHostRouting(stored.id, validated.relay)
     hostListLoads.dropSharedHostListLoad()
-  }
-  const overlayRemovalIds = [...duplicateHostIds]
-  if (!validated.relay && updatedExistingHost) {
-    overlayRemovalIds.push(stored.id)
-  }
-  if (overlayRemovalIds.length > 0) {
+  } else if (updatedExistingHost) {
     // Clear old routing when direct-only re-pairing reuses the host id.
-    await removeMobileRelayHostRoutings(overlayRemovalIds)
+    await removeMobileRelayHostRouting(stored.id)
     hostListLoads.dropSharedHostListLoad()
   }
   // Recovery can finish without a new descriptor. Drop the old identity before clearing its refusal.
   if (isHostPairingRefused(stored.id)) {
     noteHostEndpointReplaced(stored.id)
     setHostPairingRefused(stored.id, false)
+  }
+  if (duplicateHostIds.size > 0) {
+    // The next catalog load retries orphan cleanup without replaying this pairing.
+    await removeMobileRelayHostRoutings([...duplicateHostIds]).catch(() => undefined)
+    hostListLoads.dropSharedHostListLoad()
   }
   for (const duplicateHostId of duplicateHostIds) {
     try {
