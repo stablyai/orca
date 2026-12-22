@@ -176,6 +176,7 @@ export type NativeChatTurnStatus = {
   workedSeconds: number | null
   /** How a settled turn ended, when the host recorded it. */
   verdict?: AgentTurnOutcome
+  turnUsage?: import('../../../agent-session/journal/agent-journal-turn-lifecycle').AgentJournalTurnUsage
 }
 
 export type NativeChatTurnTimingByTurn = Readonly<Record<string, NativeChatTurnTiming>>
@@ -258,6 +259,7 @@ export type NativeChatSettledTurn = {
   startedAt: number
   workedSeconds: number
   verdict?: AgentTurnOutcome
+  turnUsage?: import('../../../agent-session/journal/agent-journal-turn-lifecycle').AgentJournalTurnUsage
 }
 
 /** Host duration or explicit null (running/unobserved end) overrides local timing; absent entries permit local fallback. */
@@ -298,7 +300,8 @@ export function selectNativeChatTurnStatuses(
       startedAt: settled.startedAt,
       thinking: false,
       workedSeconds: settled.workedSeconds,
-      ...(settled.verdict ? { verdict: settled.verdict } : {})
+      ...(settled.verdict ? { verdict: settled.verdict } : {}),
+      ...(settled.turnUsage ? { turnUsage: settled.turnUsage } : {})
     }
   }
   const activeTiming = timingByTurn[activeTurnKey]

@@ -32,6 +32,7 @@ export type StructuredAgentTurnTiming = {
   completedAt?: number
   /** The provider's own measurement; used when exact host endpoints are unavailable. */
   durationMs?: number
+  turnUsage?: import('../journal/agent-journal-turn-lifecycle').AgentJournalTurnUsage
   /** Row append’s host clock; subtract start-to-append lag from the live anchor. */
   observedAt: number
   /** The turn's verdict, the provider's or the host-observed end's; absent when unknown. */
@@ -45,7 +46,7 @@ function readTiming(
   if (!turn) {
     return null
   }
-  const { state, startedAt, requestedAt, completedAt, durationMs } = turn
+  const { state, startedAt, requestedAt, completedAt, durationMs, turnUsage } = turn
   if (startedAt === undefined || !Number.isFinite(startedAt) || startedAt <= 0) {
     return null
   }
@@ -68,6 +69,7 @@ function readTiming(
     ...(requested !== undefined ? { requestedAt: requested } : {}),
     ...(end !== undefined ? { completedAt: end } : {}),
     ...(measured !== undefined ? { durationMs: measured } : {}),
+    ...(turnUsage !== undefined ? { turnUsage } : {}),
     observedAt: item.observedAt,
     ...(verdict ? { verdict } : {})
   }
@@ -192,7 +194,8 @@ function settledTurnsOf(
         : {
             startedAt: timing.startedAt,
             workedSeconds,
-            ...(timing.verdict ? { verdict: timing.verdict } : {})
+            ...(timing.verdict ? { verdict: timing.verdict } : {}),
+            ...(timing.turnUsage ? { turnUsage: timing.turnUsage } : {})
           }
     )
   }
