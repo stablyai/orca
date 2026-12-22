@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "Kişilik güncellendi",
+      "bothUpdated": "Kişilik ve hafıza güncellendi",
+      "memoryUpdated": "Hafıza güncellendi"
+    },
     "tidyUp": {
       "tidiedMemory": "Hafıza toparlandı",
       "changes_one": "{{count}} değişiklik",
@@ -2441,6 +2446,9 @@
         "changes_one": "{{count}} değişiklik",
         "changes_other": "{{count}} değişiklik",
         "tidiedMemory": "Bellek düzenlendi"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Sınırın ne zaman sıfırlanacağı bilinmiyor."
       }
     },
     "pullDownMenu": {
@@ -8836,7 +8844,14 @@
         "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene.",
         "sending": "Gönderiliyor…"
       },
-      "commentTextLimit": "Bir yorum en fazla {{max}} karakter olabilir. Kısaltıp yeniden deneyin."
+      "commentTextLimit": "Bir yorum en fazla {{max}} karakter olabilir. Kısaltıp yeniden deneyin.",
+      "commentWait": {
+        "working": "Bununla ilgileniyor…",
+        "busy": "Başka bir işi bitiriyor…",
+        "compacting": "Sohbeti sıkıştırıyor…",
+        "starting": "Başlatılıyor…",
+        "attention": "Sohbette sizi bekliyor"
+      }
     },
     "needs": {
       "access": "{{person}} erişim istedi",
@@ -9827,6 +9842,8 @@
     },
     "usageLimit": {
       "continuesAt": "{{time}} saatinde devam eder",
+      "reachedTitle": "Kullanım sınırına ulaşıldı",
+      "resetsDetail": "Sıfırlanma: {{time}}",
       "continues": "{{time}} saatinde devam eder",
       "hitLimit": "Limite ulaşıldı · {{time}} saatinde sıfırlanır"
     },

@@ -381,10 +381,17 @@ describe('Google setup page-text withholding', () => {
     mkdirSync(blockedPath)
     const blockedRuns = new GoogleSetupRuns(() => blockedPath)
     const blockedCheck = (page: { browserPageId: string; workspaceId?: string; url?: string }) =>
-      googleSetupWithholdsPageText(() => blockedRuns.list('with-pending'), page, {
-        botWorkspace,
-        isLoaded: () => blockedRuns.isLoaded()
-      })
+      googleSetupWithholdsPageText(
+        (scope) =>
+          scope === 'active'
+            ? blockedRuns.listActive('with-pending')
+            : blockedRuns.list('with-pending'),
+        page,
+        {
+          botWorkspace,
+          isLoaded: () => blockedRuns.isLoaded()
+        }
+      )
     expect(blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1', url: otherUrl })).toBe(
       false
     )
@@ -394,8 +401,21 @@ describe('Google setup page-text withholding', () => {
     expect(blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1' })).toBe(true)
     expect(blockedRuns.isLoaded()).toBe(false)
 
-    // Pending writes ('with-pending') withhold immediately before the async disk write lands.
+    // Pending writes ('with-pending') withhold immediately before the async disk write lands,
+    // and active-run withholding stays closed until a queued cancel settles on disk.
     const pendingRuns = new GoogleSetupRuns(() => join(root, 'pending-runs.json'))
+    const pendingCheck = (page: { browserPageId: string; workspaceId?: string; url?: string }) =>
+      googleSetupWithholdsPageText(
+        (scope) =>
+          scope === 'active'
+            ? pendingRuns.listActive('with-pending')
+            : pendingRuns.list('with-pending'),
+        page,
+        {
+          botWorkspace,
+          isLoaded: () => pendingRuns.isLoaded()
+        }
+      )
     try {
       pendingRuns.apply(BOT_A.id, 'owner', {
         action: 'start',
@@ -403,19 +423,22 @@ describe('Google setup page-text withholding', () => {
         browserPageId: 'page-a-1'
       })
       expect(
-        googleSetupWithholdsPageText(
-          () => pendingRuns.list('with-pending'),
-          { browserPageId: 'page-a-1', workspaceId: FOLDER_A, url: clientsUrl },
-          { botWorkspace, isLoaded: () => pendingRuns.isLoaded() }
-        )
+        pendingCheck({ browserPageId: 'page-a-1', workspaceId: FOLDER_A, url: clientsUrl })
       ).toBe(true)
+      expect(pendingCheck({ browserPageId: 'page-a-1', workspaceId: FOLDER_A })).toBe(true)
       expect(
-        googleSetupWithholdsPageText(
-          () => pendingRuns.list('with-pending'),
-          { browserPageId: 'page-b-1', workspaceId: FOLDER_B, url: clientsUrl },
-          { botWorkspace, isLoaded: () => pendingRuns.isLoaded() }
-        )
+        pendingCheck({ browserPageId: 'page-b-1', workspaceId: FOLDER_B, url: clientsUrl })
       ).toBe(false)
+      expect(pendingCheck({ browserPageId: 'page-b-1', workspaceId: FOLDER_B })).toBe(false)
+      await pendingRuns.settled()
+
+      pendingRuns.apply(BOT_A.id, 'owner', { action: 'cancel' })
+      expect(pendingCheck({ browserPageId: 'page-a-1', workspaceId: FOLDER_A })).toBe(true)
+      await pendingRuns.settled()
+      expect(pendingCheck({ browserPageId: 'page-a-1', workspaceId: FOLDER_A })).toBe(false)
+      expect(
+        pendingCheck({ browserPageId: 'page-a-1', workspaceId: FOLDER_A, url: clientsUrl })
+      ).toBe(true)
     } finally {
       await pendingRuns.settled()
     }

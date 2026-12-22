@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "靈魂已更新",
+      "bothUpdated": "靈魂與記憶已更新",
+      "memoryUpdated": "記憶已更新"
+    },
     "tidyUp": {
       "tidiedMemory": "已整理記憶",
       "changes_one": "{{count}} 項變更",
@@ -2480,6 +2485,9 @@
         "changes_one": "{{count}} 項變更",
         "changes_other": "{{count}} 項變更",
         "tidiedMemory": "已整理記憶"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "重設時間未知。"
       }
     },
     "hostOfflineBanner": {
@@ -8391,7 +8399,14 @@
         "snoozed": "已推遲"
       },
       "needYouCount_one": "{{count}} 個項目需要你",
-      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。"
+      "commentTextLimit": "留言最多可輸入 {{max}} 個字元。請縮短內容後再試一次。",
+      "commentWait": {
+        "working": "正在處理…",
+        "busy": "正在完成其他工作…",
+        "compacting": "正在壓縮聊天…",
+        "starting": "正在啟動…",
+        "attention": "在聊天中等你回覆"
+      }
     },
     "needs": {
       "permission": "需要權限",
@@ -9923,6 +9938,8 @@
     },
     "usageLimit": {
       "continuesAt": "將於 {{time}} 繼續",
+      "reachedTitle": "已達使用上限",
+      "resetsDetail": "重設時間：{{time}}",
       "continues": "將於 {{time}} 繼續",
       "hitLimit": "已達上限 · {{time}} 重設"
     },

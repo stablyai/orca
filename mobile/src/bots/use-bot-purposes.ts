@@ -1,9 +1,12 @@
+import { useLayoutEffect } from 'react'
 import { doesBotNoticeAffectPurposes } from '../../../src/shared/bots/bot-change-scope'
+import { createPairedHostReadLimiter } from '../../../src/shared/bots/paired-host-read-limiter'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import { defineHostQuery, useHostQuery } from '../query/host-query'
+import { defineHostQuery, type HostQueryRead, useHostQuery } from '../query/host-query'
+import type { HostQueryParams, HostQueryTarget } from '../query/host-query-key'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'
 import { hostConnectionEpoch } from '../query/host-status-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -12,8 +15,15 @@ import { BOT_PURPOSES_FAMILY } from './host-bot-store'
 import { botRoster } from './bot-group-operations'
 
 const NO_PURPOSES: ReadonlyMap<string, string> = new Map()
+const activePurposes = new Map<string, number>()
+const obsKey = (h: string, ex: string, id: number) => `${h}\0${ex}\0${id}`
+const bumpObs = (k: string, d: number, n = (activePurposes.get(k) ?? 0) + d) =>
+  void (n > 0 ? activePurposes.set(k, n) : activePurposes.delete(k))
+export const mobileMentionReadLimiter = createPairedHostReadLimiter()
 
-export async function readHostBotPurposes(client: RpcClient): Promise<ReadonlyMap<string, string>> {
+export async function readHostBotPurposesRaw(
+  client: RpcClient
+): Promise<ReadonlyMap<string, string>> {
   const epoch = hostConnectionEpoch(client)
   const outcome = await botRoster.request(client, { withoutChats: true })
   if (epoch !== hostConnectionEpoch(client)) {
@@ -21,6 +31,23 @@ export async function readHostBotPurposes(client: RpcClient): Promise<ReadonlyMa
   }
   const { bots } = botRoster.interpret(outcome)
   return new Map(bots.flatMap((bot) => (bot.specialty ? [[bot.id, bot.specialty]] : [])))
+}
+
+export async function readHostBotPurposes(
+  client: RpcClient,
+  t?: HostQueryTarget,
+  inp?: HostQueryParams,
+  _p?: ReadonlyMap<string, string>,
+  r?: HostQueryRead
+): Promise<ReadonlyMap<string, string>> {
+  const cid = inp?.clientId
+  const k = r && !r.live && t && typeof cid === 'number' ? obsKey(r.hostId, t.exec, cid) : null
+  const o = { priority: true, wanted: k ? () => (activePurposes.get(k) ?? 0) > 0 : undefined }
+  const res = await mobileMentionReadLimiter.run(() => readHostBotPurposesRaw(client), o)
+  if (!res) {
+    throw new Error('Cancelled')
+  }
+  return res
 }
 
 export const botPurposesQuery = defineHostQuery({
@@ -50,6 +77,8 @@ export function useBotPurposes(
   active = true
 ): ReadonlyMap<string, string> {
   const enabled = active && client !== null && !!pairedHostId
+  const key = enabled ? obsKey(pairedHostId, exec, botClientId(client)) : null
+  useLayoutEffect(() => (key ? (bumpObs(key, 1), () => bumpObs(key, -1)) : undefined), [key])
   const query = useHostQuery(
     botPurposesQuery,
     { hostId: pairedHostId ?? '', client },

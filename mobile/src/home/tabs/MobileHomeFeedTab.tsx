@@ -136,10 +136,10 @@ export function MobileHomeFeedTab(
       </>
     )
   }
-  // Pull to refresh reads every connected computer's agents and workspaces again.
+  // Pull to refresh reads every connected computer's agents, workspaces, and bots again.
   const refresh = () => {
     setRefreshing(true)
-    void data.refreshAgents().finally(() => setRefreshing(false))
+    void data.refreshFeed().finally(() => setRefreshing(false))
   }
   const hasBots = botsTotal > 0 || botPlaceholders > 0
   return (

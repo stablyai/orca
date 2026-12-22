@@ -9,6 +9,7 @@ import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
 import { installBackendDesktopSync } from './backend-desktop-sync'
+import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
@@ -50,8 +51,6 @@ export function registerBackendIpcRows(
   const senderCleanups: ((senderId: number) => void)[] = []
   const ipcOptions = {
     userDataPath,
-    rewatchMountedPaths: (paths: ReadonlySet<string>) =>
-      void notifyHost({ op: 'rewatchMountedPaths', paths: [...paths] }),
     registrar: coreIpcHost.registrar,
     runtime,
     store,
@@ -69,7 +68,22 @@ export function registerBackendIpcRows(
     }
   })
   registerCleanup(registerBackendDesktopStateIpcHandlers(ipcOptions))
-  registerCleanup(registerBackendCatalogIpcHandlers(ipcOptions))
+  const disposeFilesystem = registerBackendFilesystemIpcHandlers(ipcOptions)
+  const disposeCatalog = registerBackendCatalogIpcHandlers(ipcOptions)
+  // Release base-directory watches and folder/file watches together so a stalled helper
+  // terminates within the 5s hard-kill window instead of blocking the final profile save.
+  registerCleanup(async () => {
+    const results = await Promise.allSettled([disposeCatalog(), disposeFilesystem()])
+    const failures = results.flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : []
+    )
+    if (failures.length === 1) {
+      throw failures[0]
+    }
+    if (failures.length > 1) {
+      throw new AggregateError(failures, 'backend_watcher_cleanup_failed')
+    }
+  })
   registerCleanup(registerBackendWindowGraphIpcHandlers(ipcOptions))
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
   registerCleanup(installBackendWindowHost(ipcOptions).dispose)
