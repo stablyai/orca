@@ -1,3 +1,5 @@
+import { withBriefKeychainAccess } from './native-macos-credentials'
+import { createAntigravityHostCredentialBackend } from './native-credential-backend'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 // Where agy keeps its login in a file (SSH, WSL, containers, Linux without a session bus), it reads
 // it from the app data folder it runs with: `<home>/antigravity-acp/antigravity-oauth-token[-unified]`
@@ -36,6 +38,16 @@ import {
   publishStrandedAgyLogin,
   unmarkAgyLoginAbsent
 } from './agy-stranded-login'
+
+export async function readAgyHostLogin(home: string, slot: AntigravityCredentialSlot) {
+  const login = await withBriefKeychainAccess(() =>
+    createAntigravityHostCredentialBackend(home).read()
+  )
+  if (login && Boolean(login.unified) !== (slot === 'unified')) {
+    throw new Error('Antigravity is switching accounts; try again in a moment.')
+  }
+  return login?.contents
+}
 
 /** agy's login when it is whole: a file mid-rewrite (agy truncates, then writes) reads as empty or
  *  cut short, and must not replace a good copy. */
@@ -130,7 +142,8 @@ export async function copyAgyLoginIntoAppDataDir(
   folder: string,
   userHome: string,
   google: boolean,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  deferKeyring = false
 ): Promise<boolean | 'pending'> {
   let recoveredFromSwitch = false
   let staleCopyNeedsReplacement = false
@@ -170,6 +183,15 @@ export async function copyAgyLoginIntoAppDataDir(
       })
     // Only a missing file means agy has no login; any other read error keeps the copy as it is.
     let source = slot ? await readTarget() : null
+    if (agyProfileRoutingEnabled() && slot && source === null && !keyringBypassed) {
+      // The shared chat home outlives a session. Only the disposable destination needs the secret.
+      if (deferKeyring) {
+        await settleCopiedSlot(folder, null, false)
+        return true
+      }
+      const contents = await readAgyHostLogin(userHome, slot)
+      source = contents ? Buffer.from(contents) : null
+    }
     if (!agyProfileRoutingEnabled() && slot && source === null && process.platform !== 'win32') {
       const settlement = await waitForAntigravityCredentialSwitchSettlement(target)
       if (settlement === 'conflict') {
