@@ -110,7 +110,7 @@ function SplitNode({
         // Hidden strips unmount; re-arm tab-row measurement when the workspace reveals.
         avoidTabRows={isHorizontal && isWorktreeActive}
         secondPaneMinWidth={secondPaneMinWidth}
-        layoutKey={node.second}
+        layoutKey={node}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
           setGroupRatioThroughLayoutOwner(worktreeId, nodePath, nextRatio)

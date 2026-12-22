@@ -14,6 +14,17 @@ describe('getThinSeamGrabSegments', () => {
     expect(getThinSeamGrabSegments(seam, [row], 7)).toEqual([{ top: 37, height: 363 }])
   })
 
+  it('keeps the right reach beside a left scrollbar spanning two grab segments', () => {
+    const row = { top: 300, bottom: 336, left: 301, right: 600 }
+    const terminal = { top: 200, bottom: 400, left: 0, right: 300 }
+    expect(getThinSeamGrabSegments(seam, [row], 7, [terminal])).toEqual([
+      { top: 0, height: 100 },
+      { top: 100, height: 99, left: 0 },
+      { top: 237, height: 63, left: 0 },
+      { top: 300, height: 100 }
+    ])
+  })
+
   it('never grows a segment past the seam for a row that starts below it', () => {
     const belowRow = { top: 600, bottom: 636, left: 301, right: 600 }
     expect(getThinSeamGrabSegments(seam, [belowRow], 7)).toEqual([{ top: 0, height: 400 }])

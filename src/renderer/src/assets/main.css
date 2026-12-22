@@ -2425,9 +2425,7 @@ html.native-shell body > .status-bar-change-notice-card {
   background-color: var(--app-canvas);
 }
 
-/* Tab group splits draw a 1px line (pre-E′ thin seam). The invisible grab area reaches into one neighbor: right of a
-   vertical line (the left pane's scrollbar is on its right edge) and above a horizontal line (the lower group's tab
-   strip sits below it). */
+/* Keep the 1px seam easy to grab from either side without changing the pane layout. */
 .tab-group-split-resize-handle.is-gutter.is-vertical {
   width: 1px;
 }
@@ -2436,12 +2434,12 @@ html.native-shell body > .status-bar-change-notice-card {
   height: 1px;
 }
 
-.tab-group-split-resize-handle.is-gutter.is-vertical > .tab-group-split-grab {
-  inset: 0 calc(-1 * var(--divider-grab-reach)) 0 0;
+.tab-group-split-resize-handle.is-vertical > .tab-group-split-grab {
+  inset: 0 calc(-1 * var(--divider-grab-reach)) 0 -4px;
 }
 
-.tab-group-split-resize-handle.is-gutter.is-horizontal > .tab-group-split-grab {
-  inset: calc(-1 * var(--divider-grab-reach)) 0 0 0;
+.tab-group-split-resize-handle.is-horizontal > .tab-group-split-grab {
+  inset: calc(-1 * var(--divider-grab-reach)) 0 -4px;
 }
 
 .tab-group-split-grab {
@@ -2783,7 +2781,8 @@ html.native-shell body > .status-bar-change-notice-card {
   user-select: none;
 }
 
-[data-terminal-focus-release-surface='true'] {
+/* Internal tab strips border split handles; Electron drag regions win over their hit targets. */
+[data-shell-top-strip] > [data-terminal-focus-release-surface='true'] {
   -webkit-app-region: drag;
 }
 
