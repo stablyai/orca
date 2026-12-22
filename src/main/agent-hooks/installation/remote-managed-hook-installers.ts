@@ -25,6 +25,7 @@ import { dshHookService } from '../../dsh/hook-service'
 import { museHookService } from '../../muse/hook-service'
 import { zcodeHookService } from '../../zcode/hook-service'
 import { openClaudeHookService } from '../../openclaude/hook-service'
+import { freehandHookService } from '../../freehand/hook-service'
 
 export type RemoteManagedHookInstallOptions = {
   /** Redirected runtime CODEX_HOME, including managed WSL homes. */
@@ -34,6 +35,8 @@ export type RemoteManagedHookInstallOptions = {
   grokHomeDir?: string
   /** Login-shell KIRO_HOME on the execution host; it replaces ~/.kiro outright. */
   kiroHomeDir?: string
+  /** Relocated FREEHAND_HOME on the execution host; replaces ~/.freehand when set. */
+  freehandHomeDir?: string
   claudeVersion?: string
   /** Enabled only for WSL guest installs whose relay hands spooled tool events over on attach. */
   spoolClaudeToolEvents?: boolean
@@ -97,6 +100,11 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
     'kiro',
     (sftp, remoteHome, options) =>
       kiroHookService.installRemote(sftp, remoteHome, options?.kiroHomeDir)
+  ],
+  [
+    'freehand',
+    (sftp, remoteHome, options) =>
+      freehandHookService.installRemote(sftp, remoteHome, options?.freehandHomeDir)
   ]
 ]
 

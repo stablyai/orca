@@ -62,6 +62,7 @@ export type SessionSearchHit = {
   sessionId: string
   filePath: string
   codexHome: string | null
+  logFilePath?: string | null
   title: string
   cwd: string | null
   branch: string | null

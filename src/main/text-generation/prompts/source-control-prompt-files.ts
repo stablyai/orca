@@ -1,8 +1,10 @@
 import type { GenerationArgument } from '../../../shared/source-control/ai/generation/generation-argument'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, writeFileSync } from 'node:fs'
+import { lstat, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { getUtf8ChunkEndIndex } from '../../../shared/text/utf8-byte-limits'
 import { encodePosixPrintfRecords } from '../../../shared/shell/launch/posix-printf-encoding'
 import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -11,6 +13,58 @@ import type { CommitMessagePlan } from '../../../shared/source-control/ai/genera
 // Reserve the transport signature under the native text attachment cap.
 const PAYLOAD_BYTES = 5 * 1024 * 1024 - 3
 export const TEXT_TASK_DIRECTORY = '__ORCA_TEXT_TASK_DIRECTORY__'
+const LOCAL_PROMPT_PREFIX = 'orca-generation-'
+const STALE_LOCAL_PROMPT_AGE_MS = 2 * 60 * 60 * 1000
+let staleLocalPromptSweepScheduled = false
+
+function isProcessAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return false
+  }
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return !(error instanceof Error && 'code' in error && error.code === 'ESRCH')
+  }
+}
+
+/** Reclaim abandoned prompt/profile directories without deleting active tasks' directories. */
+export async function removeStaleLocalPromptDirectories(
+  options: {
+    rootDir?: string
+    minimumAgeMs?: number
+    currentPid?: number
+    isPidAlive?: (pid: number) => boolean
+  } = {}
+): Promise<void> {
+  const rootDir = options.rootDir ?? tmpdir()
+  const minimumAgeMs = options.minimumAgeMs ?? STALE_LOCAL_PROMPT_AGE_MS
+  const currentPid = options.currentPid ?? process.pid
+  const checkAlive = options.isPidAlive ?? isProcessAlive
+  const names = await readdir(rootDir).catch(() => [])
+  const now = Date.now()
+  await Promise.all(
+    names
+      .filter((name) => name.startsWith(LOCAL_PROMPT_PREFIX))
+      .map(async (name) => {
+        const pidMatch = /^orca-generation-(\d+)-([^-]+)$/.exec(name)
+        const ownerPid = pidMatch ? Number(pidMatch[1]) : null
+        // Never remove directories owned by this live process; normal task exit removes them.
+        if (ownerPid === currentPid) {
+          return
+        }
+        const dirPath = join(rootDir, name)
+        const info = await lstat(dirPath).catch(() => null)
+        if (!info || info.isSymbolicLink() || !info.isDirectory()) {
+          return
+        }
+        if ((ownerPid !== null && !checkAlive(ownerPid)) || now - info.mtimeMs >= minimumAgeMs) {
+          await removeTree(dirPath).catch(() => {})
+        }
+      })
+  )
+}
 
 function generationFiles(plan: CommitMessagePlan<GenerationArgument>) {
   const files: {
@@ -61,7 +115,15 @@ function materializedPlan<T extends GenerationArgument>(
   for (const [index, values] of [...substitutions].sort(([left], [right]) => right - left)) {
     args.splice(index, 1, ...values)
   }
-  return { ...plan, args }
+  const env = plan.env
+    ? Object.fromEntries(
+        Object.entries(plan.env).map(([key, value]) => [
+          key,
+          value.replaceAll(TEXT_TASK_DIRECTORY, () => directory)
+        ])
+      )
+    : undefined
+  return { ...plan, args, ...(env ? { env } : {}) }
 }
 
 function policyContent(
@@ -69,8 +131,7 @@ function policyContent(
   directory: string
 ): string {
   return file.interpolateDirectory
-    ? file.content.replaceAll(
-        TEXT_TASK_DIRECTORY,
+    ? file.content.replaceAll(TEXT_TASK_DIRECTORY, () =>
         JSON.stringify(directory.replaceAll('\\', '/')).slice(1, -1)
       )
     : file.content
@@ -92,7 +153,11 @@ export function stageLocalPromptFiles<T extends GenerationArgument>(
   if (!files.length && !plan.promptFile) {
     return plan
   }
-  const directory = mkdtempSync(join(tmpdir(), 'orca-generation-'))
+  if (!staleLocalPromptSweepScheduled) {
+    staleLocalPromptSweepScheduled = true
+    void removeStaleLocalPromptDirectories().catch(() => {})
+  }
+  const directory = mkdtempSync(join(tmpdir(), `${LOCAL_PROMPT_PREFIX}${process.pid}-`))
   own(directory)
   for (const file of files) {
     writeFileSync(join(directory, file.name), policyContent(file, directory), { mode: 0o600 })
@@ -112,7 +177,7 @@ mkdir "$dir" || exit 1
 trap 'rmdir "$dir" 2>/dev/null' EXIT
 printf '\\nORCA_GENERATION_READY:%s\\n' "$nonce" >&2 || exit 1
 IFS= read -r record && [ "$record" = "A$nonce" ] || exit 1
-trap - EXIT
+trap 'rm -rf -- "$dir" 2>/dev/null' EXIT
 index=1
 while [ "$index" -le "$count" ]; do
   if [ "$custom_names" = 1 ]; then file=$dir/$1; shift; else file=$dir/prompt-$index.txt; fi
@@ -128,7 +193,10 @@ while [ "$index" -le "$count" ]; do
 done
 IFS= read -r record && [ "$record" = "X$nonce" ] || exit 1
 umask "$old_umask"
-exec "$@"
+"$@"
+status=$?
+rm -rf -- "$dir" 2>/dev/null
+exit "$status"
 `
 
 export function prepareWslPrompt<T extends GenerationArgument>(

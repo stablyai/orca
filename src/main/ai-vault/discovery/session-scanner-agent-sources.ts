@@ -26,6 +26,8 @@ import { KIRO_AGENT_SOURCE } from '../scanners/kiro/session-scanner-kiro-sources
 
 import { OPENCLAW_AGENT_SOURCE } from '../scanners/openclaw/openclaw-session-layout'
 import { DSH_AGENT_SOURCE } from '../scanners/dsh/session-scanner-dsh-source'
+import { FREEHAND_AGENT_SOURCE } from '../scanners/freehand/session-scanner-freehand-source'
+import type { ContentDependencyResolver } from './session-file-observation'
 import { isOmpConversationDirectory } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
 import {
   claudeProjectsRootDirs,
@@ -66,7 +68,7 @@ export type AiVaultAgentSource = {
   filePredicate?: (filePath: string) => boolean
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   // Sidecar stats affect freshness and recency; async resolution supports non-derived paths.
-  contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>
+  contentDependencyPath?: ContentDependencyResolver
   // Return false to skip a directory; depth 0 is a child of the root.
   directoryPredicate?: (name: string, depth: number) => boolean
   // Share the per-agent limit across alternate roots for one install.
@@ -295,7 +297,8 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     // Exclude log, SQLite and materialized-projection sidecars.
     filePredicate: (filePath) => basename(filePath) === 'session.jsonl'
   },
-  dsh: DSH_AGENT_SOURCE
+  dsh: DSH_AGENT_SOURCE,
+  freehand: FREEHAND_AGENT_SOURCE
 }
 
 export function sessionDeleteAgentSource(agent: AiVaultFileDeletableAgent): AiVaultAgentSource {

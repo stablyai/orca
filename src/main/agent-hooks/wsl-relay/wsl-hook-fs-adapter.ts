@@ -18,6 +18,7 @@ export async function installWslGuestHooks(options: {
   mux: SshChannelMultiplexer
   guestHome: string
   codexHomePath: string | null
+  freehandHomeDir?: string
   distro: string
   installHooks: typeof installRemoteManagedAgentHooks
   settings: ManagedHookDetectionSettings
@@ -25,8 +26,17 @@ export async function installWslGuestHooks(options: {
   /** Canonical runtime-host installer for redirected Codex homes. */
   installCodex: (runtimeHomePath: string, distro: string) => Promise<AgentHookInstallStatus | null>
 }): Promise<void> {
-  const { mux, guestHome, codexHomePath, distro, installHooks, settings, warn, installCodex } =
-    options
+  const {
+    mux,
+    guestHome,
+    codexHomePath,
+    freehandHomeDir,
+    distro,
+    installHooks,
+    settings,
+    warn,
+    installCodex
+  } = options
   let agents
   let claudeVersion: string | null = null
   try {
@@ -67,6 +77,7 @@ export async function installWslGuestHooks(options: {
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
     ...(claudeVersion ? { claudeVersion } : {}),
+    ...(freehandHomeDir ? { freehandHomeDir } : {}),
     spoolClaudeToolEvents: true
   })
   const failed = results.filter((r) => r.state === 'error').length

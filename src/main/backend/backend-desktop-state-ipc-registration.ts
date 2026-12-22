@@ -28,6 +28,7 @@ import {
 } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { keepMainRecordedPREntries } from '../github/pull-requests/refresh/main-recorded-pr-entries'
 import { hermesLaunchNeedsPlugin } from '../hermes/hermes-arguments-profile'
+import { freehandLaunchNeedsHooks } from '../freehand/hook-settings'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { registerOnboardingHandlers } from '../ipc/onboarding'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../ipc/runtime-environments/catalog/runtime-environment-preference'
@@ -97,7 +98,13 @@ async function applyBackendSettingsSideEffects(args: {
         before.agentStatusHooksEnabled !== result.agentStatusHooksEnabled)) ||
     ('disabledTuiAgents' in sanitizedArgs &&
       !haveSameDisabledTuiAgents(before.disabledTuiAgents, result.disabledTuiAgents))
-  const hermesOnly = !hookChanged && hermesLaunchNeedsPlugin(before, result)
+  const targetedAgents = hookChanged
+    ? []
+    : (['hermes', 'freehand'] as const).filter((agent) =>
+        agent === 'hermes'
+          ? hermesLaunchNeedsPlugin(before, result)
+          : freehandLaunchNeedsHooks(before, result)
+      )
   if (
     hookChanged ||
     'claudeSubagentNavigationEnabled' in sanitizedArgs ||
@@ -107,14 +114,14 @@ async function applyBackendSettingsSideEffects(args: {
     const { getClaudeAgentViewService } = await import('../claude/agent-view/agent-view-service')
     await getClaudeAgentViewService().reconcile(result)
   }
-  if (!args.managedHooksDispatched && (hookChanged || hermesOnly)) {
+  if (!args.managedHooksDispatched && (hookChanged || targetedAgents.length > 0)) {
     const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
       await Promise.all([
         import('../agent-hooks/installation/managed-agent-hook-controls'),
         import('../agent-hooks/installation/install-telemetry')
       ])
     await applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
-      agents: hermesOnly ? ['hermes'] : undefined,
+      agents: hookChanged ? undefined : targetedAgents,
       userInitiated: true,
       shouldHydrateShellPath: getAppEnvironment().isPackaged(),
       onInstallError: recordManagedHookInstallFailure,

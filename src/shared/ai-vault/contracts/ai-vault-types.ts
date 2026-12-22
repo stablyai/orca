@@ -29,7 +29,8 @@ export const AI_VAULT_AGENTS = [
   'muse',
   'jcode',
   'kiro',
-  'dsh'
+  'dsh',
+  'freehand'
 ] as const satisfies readonly TuiAgent[]
 
 // RPC clamps scopePaths to this bound because paths only widen discovery; matching producer-side caps are optional.
@@ -93,7 +94,8 @@ export const AI_VAULT_AGENT_LABELS = {
   muse: 'Muse',
   jcode: 'Jcode',
   kiro: 'Kiro',
-  dsh: 'DeepSeek Harness'
+  dsh: 'DeepSeek Harness',
+  freehand: 'Freehand'
 } as const satisfies Record<AiVaultAgent, string>
 
 export type AiVaultSessionPreviewMessage = {
@@ -133,6 +135,8 @@ export type AiVaultSession = {
   branch: string | null
   model: string | null
   filePath: string
+  /** Resolved conversation log path when distinct from a manifest `filePath`; null means no readable log exists. */
+  logFilePath?: string | null
   codexHome: string | null
   createdAt: string | null
   updatedAt: string | null

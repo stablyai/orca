@@ -32,6 +32,12 @@ import {
   hermesLaunchNeedsPlugin,
   hermesSettingsHome
 } from '../../hermes/hermes-arguments-profile'
+import {
+  claimHeldFreehandRepair,
+  freehandLaunchNeedsHooks,
+  getFreehandLaunchEnvHome,
+  releaseHeldFreehandRepair
+} from '../../freehand/hook-settings'
 
 const SETTINGS_CHANGED_WHITELIST_SET = new Set<string>(SETTINGS_CHANGED_WHITELIST)
 
@@ -42,6 +48,13 @@ const APPEARANCE_MENU_KEYS: readonly (keyof GlobalSettings)[] = [
   'showMobileButton',
   'showTitlebarAppName'
 ]
+
+function freehandRepairCurrent(result: GlobalSettings, latest: GlobalSettings): boolean {
+  return (
+    isAgentStatusHooksEnabledForAgent(latest, 'freehand') &&
+    getFreehandLaunchEnvHome(latest) === getFreehandLaunchEnvHome(result)
+  )
+}
 
 function hermesRepairCurrent(
   before: GlobalSettings,
@@ -101,14 +114,16 @@ export async function applySettingsUpdateSideEffects(args: {
     }
   }
   const hookSettingChanged = needsFullHookReconcile(before, result, sanitizedArgs)
-  const hermesOnly = !hookSettingChanged && hermesLaunchNeedsPlugin(before, result)
+  const hermesNeeded = !hookSettingChanged && hermesLaunchNeedsPlugin(before, result)
+  const freehandNeeded = !hookSettingChanged && freehandLaunchNeedsHooks(before, result)
+  const targetedNeeded = hermesNeeded || freehandNeeded
   const agentViewRelevant =
     hookSettingChanged ||
     'claudeSubagentNavigationEnabled' in sanitizedArgs ||
     before.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR !==
       result.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
   const birthProof = args.heldProof ?? pendingAgentHookBirthProof()
-  if (birthProof && (agentViewRelevant || hermesOnly)) {
+  if (birthProof && (agentViewRelevant || targetedNeeded)) {
     await birthProof
   }
   const admitted = result.agentHookAdmission?.version === 3
@@ -129,15 +144,36 @@ export async function applySettingsUpdateSideEffects(args: {
       await view
     }
   }
-  const hookDirectionCurrent =
+  const baseDirectionCurrent =
     !birthProof ||
     (latestSettings.agentStatusHooksEnabled === result.agentStatusHooksEnabled &&
-      haveSameDisabledTuiAgents(result.disabledTuiAgents, latestSettings.disabledTuiAgents) &&
-      (!hermesOnly ||
+      haveSameDisabledTuiAgents(result.disabledTuiAgents, latestSettings.disabledTuiAgents))
+  const targetedAgents: ('hermes' | 'freehand')[] = []
+  if (baseDirectionCurrent && !hookSettingChanged) {
+    const allowTargeted = !quittingAfterProof || latestSettings.agentStatusHooksEnabled === false
+    if (
+      hermesNeeded &&
+      (!birthProof ||
         (hermesRepairCurrent(before, result, latestSettings) &&
-          (!quittingAfterProof || latestSettings.agentStatusHooksEnabled === false) &&
-          claimHeldHermesRepair(birthProof, store, latestSettings))))
-  if (!args.managedHooksDispatched && (hookSettingChanged || hermesOnly) && hookDirectionCurrent) {
+          allowTargeted &&
+          claimHeldHermesRepair(birthProof, store, latestSettings)))
+    ) {
+      targetedAgents.push('hermes')
+    }
+    if (
+      freehandNeeded &&
+      (!birthProof ||
+        (freehandRepairCurrent(result, latestSettings) &&
+          allowTargeted &&
+          claimHeldFreehandRepair(birthProof, store, latestSettings)))
+    ) {
+      targetedAgents.push('freehand')
+    }
+  }
+  const shouldReconcileHooks =
+    !args.managedHooksDispatched &&
+    ((hookSettingChanged && baseDirectionCurrent) || targetedAgents.length > 0)
+  if (shouldReconcileHooks) {
     try {
       const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
         await Promise.all([
@@ -148,7 +184,7 @@ export async function applySettingsUpdateSideEffects(args: {
         latestSettings.agentStatusHooksEnabled,
         latestSettings,
         {
-          agents: hermesOnly ? ['hermes'] : undefined,
+          agents: hookSettingChanged ? undefined : targetedAgents,
           cleanupOnly: quittingAfterProof,
           userInitiated: true,
           shouldHydrateShellPath: app.isPackaged,
@@ -158,8 +194,13 @@ export async function applySettingsUpdateSideEffects(args: {
             isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
         }
       )
-      if (birthProof && hermesOnly) {
-        releaseHeldHermesRepair(birthProof, store, statuses)
+      if (birthProof && !hookSettingChanged) {
+        if (targetedAgents.includes('hermes')) {
+          releaseHeldHermesRepair(birthProof, store, statuses)
+        }
+        if (targetedAgents.includes('freehand')) {
+          releaseHeldFreehandRepair(birthProof, store, statuses)
+        }
       }
     } catch (error) {
       console.warn('[settings] failed to reconcile managed agent hooks:', error)

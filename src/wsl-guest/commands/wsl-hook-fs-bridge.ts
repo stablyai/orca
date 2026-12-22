@@ -14,15 +14,27 @@ function failure(err: unknown): WslFsFailure {
   return { ok: false, errno: e?.code ?? 'EUNKNOWN', message: e?.message ?? String(err) }
 }
 
+function resolveOptionalPosixRoot(raw: string | undefined): string | null {
+  const trimmed = raw?.trim()
+  if (!trimmed || !trimmed.startsWith('/')) {
+    return null
+  }
+  const resolved = posix.resolve(trimmed)
+  return resolved === '/' ? null : resolved
+}
+
 export function registerWslHookFsHandlers(
   dispatcher: RelayDispatcher,
   home: string,
   // Why: the home request doubles as the connect handshake; link diagnostics
   // (port fallback) ride it so the host can breadcrumb them.
-  linkStatus?: () => Record<string, unknown>
+  linkStatus?: () => Record<string, unknown>,
+  options?: { freehandHome?: string }
 ): void {
-  // Scope host-owned stdio operations lexically to the guest home; symlinks within home are intentionally followed.
+  // Scope host-owned stdio operations lexically to the guest home (and guest-configured FREEHAND_HOME).
   const homeRoot = posix.resolve(home)
+  const freehandHomeRoot = resolveOptionalPosixRoot(options?.freehandHome)
+  const allowedRoots = freehandHomeRoot ? [homeRoot, freehandHomeRoot] : [homeRoot]
   const resolveRaw = (rawPath: unknown): string => {
     if (typeof rawPath !== 'string' || rawPath.length === 0) {
       throw Object.assign(new Error('invalid path'), { code: 'EINVAL' })
@@ -31,15 +43,18 @@ export function registerWslHookFsHandlers(
   }
   const scoped = (rawPath: unknown): string => {
     const resolved = resolveRaw(rawPath)
-    if (resolved !== homeRoot && !resolved.startsWith(`${homeRoot}/`)) {
+    if (!allowedRoots.some((root) => resolved === root || resolved.startsWith(`${root}/`))) {
       throw Object.assign(new Error(`path outside home: ${resolved}`), { code: 'EACCES' })
     }
     return resolved
   }
-  // Allow read-only ancestor probes for installer mkdir-p walks from /; keep all writes home-scoped.
+  // Allow read-only ancestor probes for installer mkdir-p walks from /; keep all writes root-scoped.
   const scopedProbe = (rawPath: unknown): string => {
     const resolved = resolveRaw(rawPath)
-    if (resolved === '/' || homeRoot === resolved || homeRoot.startsWith(`${resolved}/`)) {
+    if (
+      resolved === '/' ||
+      allowedRoots.some((root) => root === resolved || root.startsWith(`${resolved}/`))
+    ) {
       return resolved
     }
     return scoped(rawPath)
@@ -47,8 +62,13 @@ export function registerWslHookFsHandlers(
 
   dispatcher.onRequest(
     WSL_HOOK_FS_METHODS.home,
-    async (): Promise<WslFsResult<{ home: string }>> => {
-      return { ok: true, home: homeRoot, ...linkStatus?.() }
+    async (): Promise<WslFsResult<{ home: string; freehandHome?: string }>> => {
+      return {
+        ok: true,
+        home: homeRoot,
+        ...(freehandHomeRoot ? { freehandHome: freehandHomeRoot } : {}),
+        ...linkStatus?.()
+      }
     }
   )
 

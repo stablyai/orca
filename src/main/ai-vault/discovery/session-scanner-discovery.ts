@@ -30,7 +30,8 @@ import type { SessionDiscoveryStatCache } from './session-discovery-stat-cache'
 import {
   directoryMtime,
   observeSessionFile,
-  type SessionFileObservation
+  type SessionFileObservation,
+  type ContentDependencyResolver
 } from './session-file-observation'
 
 const NATIVE_DISCOVERY_CONCURRENCY = 4
@@ -54,7 +55,7 @@ export async function discoverFiles(args: {
   extensions: string[]
   filePredicate?: (path: string) => boolean
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
-  contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
+  contentDependencyPath?: ContentDependencyResolver
   directoryPredicate?: (name: string, depth: number) => boolean
   // Sees each listing the walk already made, so callers can read layout without another readdir.
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void

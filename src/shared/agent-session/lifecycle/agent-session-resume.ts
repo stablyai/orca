@@ -35,7 +35,8 @@ export const RESUMABLE_TUI_AGENTS = [
   'dsh',
   'jcode',
   'kiro',
-  'hermes'
+  'hermes',
+  'freehand'
 ] as const satisfies readonly TuiAgent[]
 
 export type ResumableTuiAgent = (typeof RESUMABLE_TUI_AGENTS)[number]
@@ -258,13 +259,15 @@ export function extractAgentProviderSession(
       const id = readSessionId(payload, ['sessionId', 'session_id'])
       return id ? { key: 'session_id', id } : null
     }
-    case 'devin': {
-      const id = readSessionId(payload, ['session_id', 'sessionId'])
-      return id ? { key: 'session_id', id } : null
-    }
+    case 'devin':
     case 'jcode': {
       const id = readSessionId(payload, ['session_id', 'sessionId'])
       return id ? { key: 'session_id', id } : null
+    }
+    case 'freehand': {
+      const id = readSessionId(payload, ['session', 'session_id', 'sessionId'])
+      const cwd = id ? readPathFromKeys(payload, ['cwd']) : undefined
+      return id ? { key: 'session_id', id, ...(cwd ? { cwd } : {}) } : null
     }
     // OMP keeps id-based resume while optionally locating its native-chat transcript.
     case 'omp': {

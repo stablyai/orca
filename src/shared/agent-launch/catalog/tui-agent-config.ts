@@ -351,7 +351,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  // Positional argv stops at `--` and collides with subcommands/flags; inject into the ready composer instead.
+  // prettier-ignore
+  freehand: { detectCmd: 'freehand', detectUnsupportedRuntimes: ['win32'], promptInjectionMode: 'stdin-after-start', preflightTrust: 'freehand', draftPasteReadySignal: 'freehand-composer-prompt', workerStartReadsComposerMarker: true, draftPasteReadyTimeoutMs: 20_000 }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(

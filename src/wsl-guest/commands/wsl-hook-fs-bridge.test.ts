@@ -118,4 +118,43 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     const siblingStat = await call(WSL_HOOK_FS_METHODS.stat, { path: `${home}-sibling` })
     expect(siblingStat).toMatchObject({ ok: false, errno: 'EACCES' })
   })
+
+  it('advertises and scopes guest FREEHAND_HOME outside $HOME while rejecting sibling prefixes', async () => {
+    const customFreehand = mkdtempSync(posix.join(tmpdir(), 'wsl-fs-freehand-'))
+    try {
+      const customHandlers = new Map<string, MethodHandler>()
+      const customDispatcher: Pick<RelayDispatcher, 'onRequest'> = {
+        onRequest: (method: string, handler: MethodHandler) => {
+          customHandlers.set(method, handler)
+        }
+      }
+      registerWslHookFsHandlers(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration only invokes onRequest.
+        customDispatcher as RelayDispatcher,
+        home,
+        undefined,
+        { freehandHome: customFreehand }
+      )
+      const callCustom = (method: string, params: Record<string, unknown> = {}) =>
+        customHandlers.get(method)!(params, context)
+
+      expect(await callCustom(WSL_HOOK_FS_METHODS.home)).toMatchObject({
+        ok: true,
+        home,
+        freehandHome: customFreehand
+      })
+      const cfgPath = posix.join(customFreehand, 'config.json')
+      expect(
+        await callCustom(WSL_HOOK_FS_METHODS.writeFile, { path: cfgPath, content: '{}' })
+      ).toEqual({ ok: true })
+      expect(
+        await callCustom(WSL_HOOK_FS_METHODS.writeFile, {
+          path: `${customFreehand}-evil/x.json`,
+          content: '{}'
+        })
+      ).toMatchObject({ ok: false, errno: 'EACCES' })
+    } finally {
+      rmSync(customFreehand, { recursive: true, force: true })
+    }
+  })
 })

@@ -26,9 +26,9 @@ import {
 } from '../storage/session-search-index-generation'
 import {
   rankSessionHits,
+  sessionRowToHitFields,
   type MessageRow,
-  type RankedSession,
-  type SessionRow
+  type RankedSession
 } from './session-search-hit-ranking'
 import {
   decodeSessionSearchCursor,
@@ -282,7 +282,7 @@ export class SessionSearchEngine {
         ? sessionSearchSnippet(this.db, scope, message.rowid, retrieved.plan, retrieved.route)
         : EMPTY_SNIPPET
     return {
-      ...sessionFields(session),
+      ...sessionRowToHitFields(session),
       score: entry.score,
       ...(entry.duplicateCount > 1 ? { duplicateCount: entry.duplicateCount } : {}),
       source: presence.get(session.id) ?? 'unverifiable',
@@ -307,21 +307,4 @@ function operatorPredicate(split: AiVaultSearchQuerySplit): RetrievalScope['matc
   const pathTerms = split.pathTerms.map(toComposedSearchQuery)
   return ({ cwd, file_path: filePath }) =>
     matchesAiVaultQueryOperators({ cwd, filePath }, { repoTerms, pathTerms })
-}
-
-function sessionFields(
-  session: SessionRow
-): Omit<SessionSearchHit, 'score' | 'evidence' | 'source' | 'duplicateCount'> {
-  return {
-    agent: session.agent,
-    sessionId: session.session_id,
-    filePath: session.file_path,
-    codexHome: session.codex_home,
-    title: session.title,
-    cwd: session.cwd,
-    branch: session.branch,
-    updatedAt: session.updated_at,
-    messageCount: session.message_count,
-    resumeCommand: session.resume_command
-  }
 }

@@ -4,7 +4,11 @@ import {
   isAntigravityReferenceSession,
   antigravityTranscriptReferencePrompt
 } from '../../agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { kiroHomeFromSessionFilePath, normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
+import {
+  freehandHomeFromSessionFilePath,
+  kiroHomeFromSessionFilePath,
+  normalizeAiVaultResumeFilePath
+} from './ai-vault-resume-path'
 import { dshHomeFromSessionFilePath } from '../../dsh-session-log'
 import { ompTranscriptProfileArgs } from '../../agent-launch/startup/omp-profile'
 import { hermesStateDbProfileArgs } from '../../agent-launch/startup/hermes-profile'
@@ -63,6 +67,7 @@ export function buildAiVaultResumeCommand(args: {
 
   const kiroHome = agent === 'kiro' ? kiroHomeFromSessionFilePath(referencePath) : null
   const dshHome = agent === 'dsh' ? dshHomeFromSessionFilePath(referencePath) : null
+  const freehandHome = agent === 'freehand' ? freehandHomeFromSessionFilePath(referencePath) : null
   return buildAiVaultResumeShellCommand({
     resumeCommand,
     cwd,
@@ -70,17 +75,22 @@ export function buildAiVaultResumeCommand(args: {
     codexHome,
     kiroHome,
     dshHome,
+    freehandHome,
     shell,
     clearEnvNames: args.clearEnvNames
   })
 }
 
-type HomeEnvPin = { name: 'CODEX_HOME' | 'KIRO_HOME' | 'DSH_HOME'; value: string }
+type HomeEnvPin = {
+  name: 'CODEX_HOME' | 'KIRO_HOME' | 'DSH_HOME' | 'FREEHAND_HOME'
+  value: string
+}
 
 function resolveHomeEnvPin(
   codexHome: string | null | undefined,
   kiroHome: string | null | undefined,
-  dshHome: string | null | undefined
+  dshHome: string | null | undefined,
+  freehandHome: string | null | undefined
 ): HomeEnvPin | null {
   const codex = codexHome?.trim()
   if (codex) {
@@ -91,7 +101,11 @@ function resolveHomeEnvPin(
     return { name: 'KIRO_HOME', value: kiro }
   }
   const dsh = dshHome?.trim()
-  return dsh ? { name: 'DSH_HOME', value: dsh } : null
+  if (dsh) {
+    return { name: 'DSH_HOME', value: dsh }
+  }
+  const freehand = freehandHome?.trim()
+  return freehand ? { name: 'FREEHAND_HOME', value: freehand } : null
 }
 
 export function buildAiVaultResumeShellCommand(args: {
@@ -101,13 +115,14 @@ export function buildAiVaultResumeShellCommand(args: {
   codexHome?: string | null
   kiroHome?: string | null
   dshHome?: string | null
+  freehandHome?: string | null
   /** Remove env on the agent itself: env cannot run builtin cd and a child cd would not move the agent. */
   clearEnvNames?: readonly string[]
   // Queued lines run in the live shell; persisted shell-less commands retain the self-contained cmd /d /s /c wrapper.
   shell?: AgentStartupShell
 }): string {
-  const { cwd, platform, codexHome, kiroHome, dshHome, shell, clearEnvNames } = args
-  const homeEnv = resolveHomeEnvPin(codexHome, kiroHome, dshHome)
+  const { cwd, platform, codexHome, kiroHome, dshHome, freehandHome, shell, clearEnvNames } = args
+  const homeEnv = resolveHomeEnvPin(codexHome, kiroHome, dshHome, freehandHome)
 
   // Choose grammar by live shell, including PowerShell on POSIX; shell-less persisted lines retain the legacy cmd wrapper.
   if (shell === 'powershell' || (platform === 'win32' && shell && shell !== 'cmd')) {
@@ -250,6 +265,7 @@ function buildAgentResumeInvocation(
     case 'openclaw':
     case 'droid':
     case 'jcode':
+    case 'freehand':
     // OMP/Prime use the same --resume form with absolute transcript paths.
     // falls through
     case 'omp':

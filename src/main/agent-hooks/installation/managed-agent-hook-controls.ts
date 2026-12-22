@@ -249,37 +249,33 @@ async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStat
   return results
 }
 
+const runStatusCall = (
+  agent: AgentHookTarget,
+  run: () => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
+): Promise<AgentHookInstallStatus> =>
+  Promise.resolve()
+    .then(run)
+    .catch((err) => errorStatus(agent, err))
+
 export async function removeManagedAgentHooksAsync(
   options: RemoveOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
   const allowed = options.agents ? new Set(options.agents) : null
-  return await Promise.all(
-    MANAGED_AGENT_HOOK_ASYNC_REMOVERS.filter(
-      ([agent]) => allowed === null || allowed.has(agent)
-    ).map(async ([agent, remove]) => {
-      try {
-        return await remove()
-      } catch (error) {
-        return errorStatus(agent, error)
-      }
-    })
+  const removers = MANAGED_AGENT_HOOK_ASYNC_REMOVERS.filter(
+    ([agent]) => !allowed || allowed.has(agent)
   )
+  return await Promise.all(removers.map(([agent, remove]) => runStatusCall(agent, remove)))
 }
 
 export async function getManagedAgentHookStatuses(
-  agents?: readonly string[]
+  agents?: readonly string[],
+  options?: { launchSettings?: AgentLaunchProfileSettings }
 ): Promise<AgentHookInstallStatus[]> {
   const readers = agents
     ? MANAGED_AGENT_HOOK_STATUS_READERS.filter(([agent]) => agents.includes(agent))
     : MANAGED_AGENT_HOOK_STATUS_READERS
   return await Promise.all(
-    readers.map(async ([agent, getStatus]) => {
-      try {
-        return await getStatus()
-      } catch (error) {
-        return errorStatus(agent, error)
-      }
-    })
+    readers.map(([agent, read]) => runStatusCall(agent, () => read(options)))
   )
 }
 
@@ -299,12 +295,14 @@ async function applyHooks(
   const admission = settings?.agentHookAdmission
   const waiting = admission?.version === 3 && admission.phase === 'waiting'
   const automaticOff = admission?.version === 3 && admission.autoOff
-  const guard = options.keepSharedEntries
-  const keepSharedEntries = () => (typeof guard === 'function' ? guard() : guard)
+  const keepSharedEntries = () =>
+    typeof options.keepSharedEntries === 'function'
+      ? options.keepSharedEntries()
+      : options.keepSharedEntries
   const launchSettings = settings ?? undefined
   if (!enabled && !waiting && !automaticOff) {
     return (await keepSharedEntries())
-      ? await getManagedAgentHookStatuses()
+      ? await getManagedAgentHookStatuses(undefined, { launchSettings })
       : await removeHooks({ agents: options.agents, launchSettings })
   }
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
@@ -317,7 +315,8 @@ async function applyHooks(
   if (disabledToRemove.length === 0 || (await keepSharedEntries())) {
     return installed
   }
-  const statuses = await removeHooks({ agents: disabledToRemove, launchSettings })
-  const removed = new Map(statuses.map((status) => [status.agent, status]))
+  const removed = new Map(
+    (await removeHooks({ agents: disabledToRemove, launchSettings })).map((s) => [s.agent, s])
+  )
   return installed.map((status) => removed.get(status.agent) ?? status)
 }

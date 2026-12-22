@@ -17,6 +17,11 @@ import {
   hermesLaunchNeedsPlugin,
   releaseHeldHermesRepair
 } from '../../../hermes/hermes-arguments-profile'
+import {
+  claimHeldFreehandRepair,
+  freehandLaunchNeedsHooks,
+  releaseHeldFreehandRepair
+} from '../../../freehand/hook-settings'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
@@ -28,7 +33,27 @@ type HookStore = {
   isWritesFrozen?: () => boolean
 }
 
+export type TargetedHookAgent = 'hermes' | 'freehand'
+export type ManagedHookReconcileRequest = {
+  targetedAgents?: readonly TargetedHookAgent[]
+  heldProof?: Promise<void> | null
+}
+
 export const pendingBirthProof = pendingAgentHookBirthProof
+
+export function targetedLaunchHookAgents(
+  before: HookReconcileSettings,
+  after: HookReconcileSettings
+): TargetedHookAgent[] {
+  const agents: TargetedHookAgent[] = []
+  if (hermesLaunchNeedsPlugin(before, after)) {
+    agents.push('hermes')
+  }
+  if (freehandLaunchNeedsHooks(before, after)) {
+    agents.push('freehand')
+  }
+  return agents
+}
 
 export type SettingsStore = Pick<
   RuntimeStore,
@@ -51,11 +76,11 @@ export function isModeOnlyHookEdit(updates: RuntimeClientSettingsUpdate): boolea
 export async function runManagedHookReconcile(args: {
   owner: object
   store: HookStore | null
-  hermesOnly: boolean
+  targetedAgents?: readonly TargetedHookAgent[]
   heldProof: Promise<void> | null
   isCurrent: () => boolean
 }): Promise<void> {
-  const { owner, store, hermesOnly, heldProof, isCurrent } = args
+  const { owner, store, targetedAgents, heldProof, isCurrent } = args
   const settings = store?.getSettings?.()
   if (!isCurrent() || !settings) {
     return
@@ -63,18 +88,27 @@ export async function runManagedHookReconcile(args: {
   const enabled = settings.agentStatusHooksEnabled !== false
   const cleanupOnly = Boolean(heldProof && isHookStartupQuitting(store ?? undefined))
   const claimOwner = store ?? owner
-  if (
-    heldProof &&
-    hermesOnly &&
-    ((enabled && cleanupOnly) || !claimHeldHermesRepair(heldProof, claimOwner, settings))
-  ) {
-    return
+  let activeTargets: TargetedHookAgent[] | undefined = targetedAgents?.length
+    ? [...targetedAgents]
+    : undefined
+  if (heldProof && activeTargets) {
+    if (enabled && cleanupOnly) {
+      return
+    }
+    activeTargets = activeTargets.filter((agent) =>
+      agent === 'hermes'
+        ? claimHeldHermesRepair(heldProof, claimOwner, settings)
+        : claimHeldFreehandRepair(heldProof, claimOwner, settings)
+    )
+    if (activeTargets.length === 0) {
+      return
+    }
   }
   const { applyAgentStatusHooksEnabled } =
     await import('../../../agent-hooks/installation/managed-agent-hook-controls')
   const statuses = await applyAgentStatusHooksEnabled(enabled, settings, {
     cleanupOnly,
-    agents: hermesOnly ? ['hermes'] : undefined,
+    agents: activeTargets,
     // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
     keepSharedEntries: isWslHostOrcadProcess(),
     shouldHydrateShellPath: getAppEnvironment().isPackaged(),
@@ -90,8 +124,13 @@ export async function runManagedHookReconcile(args: {
       )
     }
   })
-  if (heldProof && hermesOnly) {
-    releaseHeldHermesRepair(heldProof, claimOwner, statuses)
+  if (heldProof && activeTargets) {
+    if (activeTargets.includes('hermes')) {
+      releaseHeldHermesRepair(heldProof, claimOwner, statuses)
+    }
+    if (activeTargets.includes('freehand')) {
+      releaseHeldFreehandRepair(heldProof, claimOwner, statuses)
+    }
   }
 }
 
@@ -129,18 +168,18 @@ export function reconcileAgentView(
     : Promise.resolve()
 }
 
-/** Which managed hooks a settings.update must reinstall: all of them, Hermes only, or none. */
+/** Which managed hooks a settings.update must reinstall: all, targeted profile agents, or none. */
 export function settingsUpdateHookReconcile(
   before: HookReconcileSettings,
   after: HookReconcileSettings,
   updates: RuntimeClientSettingsUpdate
-): 'all' | 'hermes' | null {
+): 'all' | TargetedHookAgent[] | null {
   if (before.agentHookAdmission?.version === 3 && editsAgentHooks(updates)) {
     return null
   }
   if (needsFullHookReconcile(before, after, updates)) {
     return 'all'
   }
-  // Older clients still save Arguments here.
-  return hermesLaunchNeedsPlugin(before, after) ? 'hermes' : null
+  const targeted = targetedLaunchHookAgents(before, after)
+  return targeted.length > 0 ? targeted : null
 }

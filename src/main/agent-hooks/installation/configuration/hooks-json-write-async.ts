@@ -2,16 +2,16 @@ import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import {
+  chmod,
+  link,
   lstat,
-  realpath,
   mkdir,
   readFile,
-  writeFile,
-  stat,
-  chmod,
+  realpath,
+  rename,
   rm,
-  link,
-  rename
+  stat,
+  writeFile
 } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -38,7 +38,7 @@ function isErrorCode(error: unknown, ...codes: string[]): boolean {
   )
 }
 
-async function resolveWritePath(configPath: string): Promise<string> {
+export async function resolveHooksJsonWritePathAsync(configPath: string): Promise<string> {
   const linkInfo = await lstat(configPath).catch((error: unknown) => {
     if (isErrorCode(error, 'ENOENT')) {
       return null
@@ -53,7 +53,7 @@ export async function withHooksJsonPathLock<T>(
   configPath: string,
   run: () => Promise<T>
 ): Promise<T> {
-  const resolved = await resolveWritePath(configPath).catch(() => configPath)
+  const resolved = await resolveHooksJsonWritePathAsync(configPath).catch(() => configPath)
   const lockKey = fileIdentityKey(resolved)
   const held = heldPathLocks.getStore()
   if (held?.has(lockKey)) {
@@ -82,6 +82,7 @@ export async function withHooksJsonPathLock<T>(
 export type WriteHooksJsonAsyncOptions = {
   serialized?: string
   expectedRaw?: string | null
+  expectedWritePath?: string
   shouldContinue?: () => boolean
 }
 
@@ -151,12 +152,18 @@ async function writeHooksJsonAtomically(
 ): Promise<void> {
   let writePath: string
   try {
-    writePath = await resolveWritePath(configPath)
+    writePath = await resolveHooksJsonWritePathAsync(configPath)
   } catch (error) {
-    if (options?.expectedRaw !== undefined && isErrorCode(error, 'ENOENT')) {
+    if (
+      (options?.expectedRaw !== undefined || options?.expectedWritePath !== undefined) &&
+      isErrorCode(error, 'ENOENT')
+    ) {
       throw new ConcurrentFileEditError(configPath)
     }
     throw error
+  }
+  if (options?.expectedWritePath !== undefined && writePath !== options.expectedWritePath) {
+    throw new ConcurrentFileEditError(configPath)
   }
   const serialized = options?.serialized ?? `${JSON.stringify(config, null, 2)}\n`
   // Keep exact raw bytes for .bak so non-UTF-8 bytes are not replaced with U+FFFD.
@@ -175,16 +182,19 @@ async function writeHooksJsonAtomically(
   }
   const assertCurrent = async (): Promise<void> => {
     assertGuardedFileCurrent(writePath)
+    if (options?.expectedRaw === undefined && options?.expectedWritePath === undefined) {
+      return
+    }
+    const currentPath = await resolveHooksJsonWritePathAsync(configPath).catch(() => null)
+    if (currentPath !== writePath) {
+      throw new ConcurrentFileEditError(configPath)
+    }
     if (options?.expectedRaw === undefined) {
       return
     }
-    const currentPath = await resolveWritePath(configPath).catch(() => null)
-    const currentRaw =
-      currentPath === writePath
-        ? await readFile(writePath, 'utf8').catch((error: unknown) =>
-            isErrorCode(error, 'ENOENT') ? null : undefined
-          )
-        : undefined
+    const currentRaw = await readFile(writePath, 'utf8').catch((error: unknown) =>
+      isErrorCode(error, 'ENOENT') ? null : undefined
+    )
     if (currentRaw !== options.expectedRaw) {
       throw new ConcurrentFileEditError(configPath)
     }

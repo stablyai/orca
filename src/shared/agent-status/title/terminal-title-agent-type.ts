@@ -9,7 +9,7 @@ import {
   titleHasAgentName
 } from './agent-name-token-match'
 import { containsAgentSpinnerGlyph } from './agent-title-glyphs'
-import { isCursorAgentTitle, isGeminiTerminalTitle } from './agent-title-core'
+import { isCursorAgentTitle, isFreehandAgentTitle, isGeminiTerminalTitle } from './agent-title-core'
 import { isDshTerminalTitle } from './providers/dsh-terminal-title'
 import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
 
@@ -76,7 +76,9 @@ function computeIsClaudeAgent(title: string): boolean {
   }
   if (containsAgentSpinnerGlyph(title)) {
     // Other agents use braille; reject Cursor identity, but keep Claude tasks merely mentioning a cursor.
-    return !isCursorAgentTitle(title) && !lower.includes('openclaude')
+    return (
+      !isCursorAgentTitle(title) && !isFreehandAgentTitle(title) && !lower.includes('openclaude')
+    )
   }
   // Permission titles can omit status prefixes; token boundaries exclude claude-scratch paths and task mentions.
   const trimmedTitle = title.trimStart()
@@ -190,6 +192,10 @@ function computeAgentLabel(title: string): string | null {
   if (isCursorAgentTitle(title)) {
     return 'Cursor'
   }
+  // Use Freehand’s closed title set before Claude’s braille fallback; ordinary task mentions are not identity.
+  if (isFreehandAgentTitle(title)) {
+    return 'Freehand'
+  }
   // Match synthesized Droid before Claude’s braille fallback; token boundaries exclude Android text.
   if (DROID_AGENT_NAME_RE.test(title)) {
     return 'Droid'
@@ -223,6 +229,7 @@ const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   Devin: 'devin',
   ZCode: 'zcode',
   Jcode: 'jcode',
+  Freehand: 'freehand',
   Antigravity: 'antigravity',
   OpenCode: 'opencode',
   'OpenCode 2': 'opencode2',
