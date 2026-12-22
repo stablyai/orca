@@ -26,6 +26,7 @@ import sentryLogo from '@/assets/connector-brands/sentry.svg'
 import slackLogo from '@/assets/connector-brands/slack.svg'
 import stripeLogo from '@/assets/connector-brands/stripe.svg'
 import supabaseLogo from '@/assets/connector-brands/supabase.svg'
+import supermailosLogo from '@/assets/connector-brands/supermailos.svg'
 import telegramLogo from '@/assets/connector-brands/telegram.svg'
 import todoistLogo from '@/assets/connector-brands/todoist.svg'
 import vercelLogo from '@/assets/connector-brands/vercel.svg'
@@ -82,6 +83,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   zapier: { logo: zapierLogo },
   granola: { logo: granolaLogo, darkLogo: granolaDarkLogo },
   intercom: { logo: intercomLogo, whiteMark: true },
+  supermailos: { logo: supermailosLogo },
   playwright: { logo: playwrightLogo }
 }
 
