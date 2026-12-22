@@ -556,6 +556,7 @@ describe('bare base name with real Git', () => {
         allowLocalBaseFallback: false,
         resolveRemoteTrackingBase: (...args) => fetches.resolveRemoteTrackingBase(...args),
         hasRemoteTrackingRef: (...args) => fetches.hasRemoteTrackingRef(...args),
+        fetchRemote: (...args) => fetches.fetchRemoteWithCache(...args),
         refreshRemoteTrackingBase: (...args) =>
           fetches.getOrStartRemoteTrackingBaseRefresh(...args),
         timing: createWorktreeCreateTimingRecorder()

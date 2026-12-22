@@ -1,3 +1,4 @@
+import { isShowRefNoMatchError } from '../../../shared/git/refs/git-show-ref-no-match'
 import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
@@ -13,8 +14,7 @@ import {
 } from '../../git/remotes/remote-name-listing'
 import {
   mayNameRemoteBranch,
-  probeLocalExactCommitRef,
-  resolveWorktreeBaseCommitOid
+  probeLocalExactCommitRef
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import type { RemoteFetchResult, RemoteTrackingBase } from './runtime-remote-fetch-controller'
 
@@ -87,15 +87,24 @@ export async function resolveRemoteOnlyBase(
   repoPath: string,
   branch: string,
   gitOptions: LocalGitExecOptions,
-  refresh: (base: RemoteTrackingBase) => Promise<RemoteFetchResult>
+  refresh: (base: RemoteTrackingBase) => Promise<RemoteFetchResult>,
+  fetchOrigin: () => Promise<void>
 ): Promise<RemoteTrackingBase | null> {
-  if (
-    branch.startsWith('refs/') ||
-    isFullGitObjectId(branch) ||
-    !mayNameRemoteBranch(branch) ||
-    (await resolveWorktreeBaseCommitOid(repoPath, branch, gitOptions)) !== null
-  ) {
+  if (branch.startsWith('refs/') || isFullGitObjectId(branch) || !mayNameRemoteBranch(branch)) {
     return null
+  }
+  // Preserve Git's precedence even for non-commit tags and objects only brought in by fetch.
+  await fetchOrigin()
+  try {
+    await gitExecFileAsync(
+      ['rev-parse', '--verify', '--quiet', branch],
+      gitExecOptions(repoPath, gitOptions)
+    )
+    return null
+  } catch (error) {
+    if (!isShowRefNoMatchError(error)) {
+      throw new Error(`Could not verify base ref "${branch}".`)
+    }
   }
   // The caller already ruled out a local branch. Don't mistake a broken tag for a remote base.
   const tag = await probeLocalExactCommitRef(repoPath, `refs/tags/${branch}`, gitOptions)
@@ -130,7 +139,6 @@ export async function resolveRemoteOnlyBase(
     return base
   }
   if (info.status === 'absent') {
-    // The broad origin fetch can still bring in a tag or an abbreviated commit.
     if (!(await refresh(base)).ok) {
       return null
     }
