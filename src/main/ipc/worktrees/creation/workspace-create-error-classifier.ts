@@ -1,11 +1,13 @@
 // Emit only error-class enums, never interpolated paths or branch names; keep reviewed matches narrow and unknown otherwise.
 
 import type { WorkspaceCreateErrorClass } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import { isUnbornRepoCreateError } from '../../../../shared/worktree/creation/unborn-repo-error'
 
 export function classifyWorkspaceCreateError(error: unknown): WorkspaceCreateErrorClass {
-  const text = (error instanceof Error ? error.message : '').toLowerCase()
+  const raw = error instanceof Error ? error.message : ''
+  const text = raw.toLowerCase()
 
-  if (text.includes('could not resolve a default base ref')) {
+  if (text.includes('could not resolve a default base ref') || isUnbornRepoCreateError(raw)) {
     return 'base_ref_missing'
   }
   if (

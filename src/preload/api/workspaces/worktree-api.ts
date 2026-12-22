@@ -44,6 +44,8 @@ import type {
 } from '../../../shared/worktree/base-refs/base-ref-drift-types'
 import type {
   AdoptProvisionedRootArgs,
+  CreateInitialBranchArgs,
+  CreateInitialBranchResult,
   CreateWorktreeArgs,
   CreateWorktreeProgressEvent,
   CreateWorktreeResult,
@@ -85,6 +87,8 @@ export type WorktreeApi = {
   /** User act: scan a local repo inside its WSL distro's user-act scope, which may start it. */
   scanStartingWslDistro?: (args: { repoId: string }) => Promise<void>
   create: (args: CreateWorktreeArgs) => Promise<CreateWorktreeResult>
+  /** Absent on clients whose host cannot create an initial branch before retrying creation. */
+  createInitialBranch?: (args: CreateInitialBranchArgs) => Promise<CreateInitialBranchResult>
   adoptProvisionedRoot: (args: AdoptProvisionedRootArgs) => Promise<CreateWorktreeResult>
   /** Absent on clients whose host cannot run an existing worktree's approved setup. */
   runApprovedSetup?: (args: RunApprovedWorktreeSetupArgs) => Promise<RunApprovedWorktreeSetupResult>

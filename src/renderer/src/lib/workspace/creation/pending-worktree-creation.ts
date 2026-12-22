@@ -30,6 +30,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { EnvironmentDoctorCheck } from '../../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import type { NativeChatComposerDraftImage } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
 import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { WorkspaceCreateErrorRecovery } from '@/lib/workspace/creation/workspace-create-error-format'
 
 /** Creation phases include renderer preflight, base fetch and worktree add; remote/runtime can skip git phases, while VM recipes provision before runtime creation. */
 export type WorktreeCreationPhase = 'preparing' | 'provisioning-vm' | 'fetching' | 'creating'
@@ -183,6 +184,8 @@ export type PendingWorktreeCreation = {
   error?: string
   /** What the user can do about `error`, shown under it in the creation panel. */
   errorHelp?: string
+  /** Optional one-click recovery offered alongside Retry when `error` is actionable. */
+  errorRecovery?: WorkspaceCreateErrorRecovery
   provisioningLog?: string
   /** VM creates: the provisioned VM's environment checks, run before the workspace is created. */
   environmentCheck?: PendingVmEnvironmentCheck

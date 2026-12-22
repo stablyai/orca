@@ -7,6 +7,8 @@ import { runRemoteTrackingBaseFetch } from '../../repositories/runtime-remote-tr
 import { trackSameNameRemoteBase } from '../../../git/worktrees/creation/worktree-add'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
+import { probeUnbornGitRepo } from '../../../git/repositories/unborn-repo-initial-branch'
+import { formatUnbornRepoCreateError } from '../../../../shared/worktree/creation/unborn-repo-error'
 
 export type TaskFolderRollbackItem = {
   kind: 'git' | 'folder'
@@ -216,7 +218,14 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
     }
     return candidate
   }
+  const unborn = await probeUnbornGitRepo(args.repoPath, options)
   const required = override || projectBase
+  if (
+    unborn &&
+    (!required || required === unborn.branchName || required === `refs/heads/${unborn.branchName}`)
+  ) {
+    throw new Error(formatUnbornRepoCreateError(unborn.branchName, args.memberDisplayName))
+  }
   if (required) {
     throw new Error(
       `Base branch "${required}" was not found in project member "${args.memberDisplayName}"`
