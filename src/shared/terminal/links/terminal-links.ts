@@ -34,6 +34,7 @@ import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 import { readGrepContextLineLinks } from './terminal-grep-context-line-link'
 import { detectGitBraceRenameLinks } from './terminal-git-brace-rename-links'
+import { detectGitOctalPathLinks } from './terminal-git-octal-path-links'
 
 export type ParsedTerminalFileLink = {
   pathText: string
@@ -241,6 +242,7 @@ export function extractTerminalFileLinkReadings(
     options?.trimmedLineStart !== true
   )
   const withLine = createTerminalLineSuffixReader(markdown.remainingText)
+  const gitOctal = detectGitOctalPathLinks(markdown.remainingText, readGitDiffUnprefixedRange)
   // Growth already reads a quoted path whose first word has a separator.
   const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
   return {
@@ -248,15 +250,18 @@ export function extractTerminalFileLinkReadings(
     guesses: [
       ...spacedPaths,
       ...bare.guesses,
+      ...gitOctal.fromCwd,
       ...detectQuotedSpacedPathRanges(markdown.remainingText).flatMap((range) =>
         grownRanges.has(`${range.startIndex}:${range.endIndex}`)
           ? []
           : (toParsedTerminalFileLink(range) ?? [])
       )
     ].map(withLine),
-    repoRootGuesses: [...repoRootPaths, ...detectGitBraceRenameLinks(markdown.remainingText)].map(
-      withLine
-    )
+    repoRootGuesses: [
+      ...repoRootPaths,
+      ...gitOctal.fromRepoRoot,
+      ...detectGitBraceRenameLinks(markdown.remainingText)
+    ].map(withLine)
   }
 }
 

@@ -6,7 +6,7 @@ function isOctal(char: string | undefined): boolean {
 }
 
 export function decodeGitCQuotedPath(value: string): string {
-  if (value.length < 2 || value[0] !== '"' || value.at(-1) !== '"') {
+  if (value.length < 2 || value[0] !== '"' || !value.endsWith('"')) {
     return value
   }
 
