@@ -19,6 +19,11 @@ import { projectGroupWindowDrop } from './sidebar-window-drop'
 
 const initial = useAppStore.getState()
 const claimed: string[][] = []
+const released = new PointerEvent('pointerup', {
+  clientX: -300,
+  screenX: -300,
+  pointerType: 'mouse'
+})
 
 // oxlint-disable typescript/consistent-type-assertions -- SAFETY: a header drag reads only these fields.
 const group = (id: string, parentGroupId: string | null) =>
@@ -173,6 +178,14 @@ it.each(['groups', 'hosts'] as const)(
   }
 )
 
+it('opens a new window on a workspace that is awake', async () => {
+  useAppStore.setState({ browserTabsByWorktree: { 'api::/main': [{ id: 'page' }] } } as never)
+  projectGroupWindowDrop.onWindowDrop(released, 'outer')
+  await act(async () => {})
+
+  expect(claimed).toEqual([['api::/main', 'app::/main', 'folder:notes']])
+})
+
 it.each([
   {
     name: 'nested groups and what "Hide sleeping" hides, not archived ones or hidden projects',
@@ -196,12 +209,7 @@ it.each([
 ])('a project group moves $name', async ({ groupId, elsewhere, moved }) => {
   setOwned(elsewhere)
   const outline = projectGroupWindowDrop.getWindowDropSource(groupId).build()
-  const release = new PointerEvent('pointerup', {
-    clientX: -300,
-    screenX: -300,
-    pointerType: 'mouse'
-  })
-  projectGroupWindowDrop.onWindowDrop(release, groupId)
+  projectGroupWindowDrop.onWindowDrop(released, groupId)
   await act(async () => {})
 
   expect(outline?.label ?? null).toEqual(moved && { kind: 'name', name: groupId })

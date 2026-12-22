@@ -13,6 +13,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { useAppStore } from '@/store'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { buildRowsByHostIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-records'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -41,6 +42,8 @@ import {
   resolveLineageRootsFromParents
 } from '../../../../../../shared/window-ownership/project-membership-roots'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { buildDesktopWorkspaceRowFactReader } from '../listing/desktop-workspace-row-facts'
+import { buildVisibleWorktreeOptionsFromState } from '../listing/visible-worktree-options-from-state'
 import { dropWriteRows, type DraggedWorktreeCopies } from './dragged-worktree-copies'
 
 function buildProjectDropItems(repo: Repo): readonly WindowDropHighlightItem[] {
@@ -138,7 +141,10 @@ function projectGroupCopies(groupId: string): DraggedWorktreeCopies {
     getSidebarLineageParentsByIdentity(state.worktreeLineageById, rows, parents)
   )
   const botListed = readBotHiddenWorktreeIdentities(state, statuses)
-  return [...rows].flatMap(([identity, row]) => {
+  const { isSleeping } = buildDesktopWorkspaceRowFactReader(
+    buildVisibleWorktreeOptionsFromState(state, statuses, getIndexedRepoMap(state.repos))
+  )
+  const copies = [...rows].flatMap(([identity, row]) => {
     const workspace = rowWorkspaceIdentity(row)
     const root = workspace && roots.get(workspace)
     const elsewhere = getWorkspaceMarkerWindowKey(row.id, row.hostId) !== null
@@ -146,6 +152,8 @@ function projectGroupCopies(groupId: string): DraggedWorktreeCopies {
       ? [row]
       : []
   })
+  // A new window opens the first one, which would wake it.
+  return copies.sort((a, b) => Number(isSleeping(a)) - Number(isSleeping(b)))
 }
 
 function buildProjectGroupDrop(groupId: string): WindowDropPayload | null {
@@ -166,6 +174,6 @@ export const projectGroupWindowDrop = {
   onWindowDrop: (event: PointerEvent, groupId: string) =>
     dropOutsideWindow(event, (target, point, deadline) => {
       const items = buildProjectGroupDrop(groupId)?.items ?? []
-      return dispatchWindowDropClaims(items, target, point, { deadline })
+      return dispatchWindowDropClaims(items, target, point, { deadline, select: false })
     })
 }
