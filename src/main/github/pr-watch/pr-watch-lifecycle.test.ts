@@ -1,0 +1,189 @@
+import { expect, it, vi } from 'vitest'
+import * as refresh from '../pull-requests/refresh/pr-refresh-coordinator'
+import { PRRefreshQueue } from '../pull-requests/refresh/pr-refresh-queue'
+import {
+  prWatchQueueKey,
+  schedulePRWatchEntry
+} from '../pull-requests/refresh/pr-refresh-watch-jobs'
+import type { PRPendingActionResumeDeps, PRVerifiedAction } from './pr-pending-action-types'
+import type { PRPendingActionRow } from './pr-pending-actions'
+import { PRWatchService } from './pr-watch-service'
+import type {
+  PRWatchEffect,
+  PRWatchEffectValues,
+  PRWatchRead,
+  PRWatchReadValues,
+  PRWatchStorage
+} from './pr-watch-storage'
+import { prWatchCandidate, type PRWatchServiceDeps } from './pr-watch-types'
+
+const resume = vi.hoisted(() => ({ settle: null as PRPendingActionResumeDeps['settle'] | null }))
+vi.mock('./pr-pending-action-resume', () => ({
+  PRPendingActionResume: class {
+    constructor(deps: PRPendingActionResumeDeps) {
+      resume.settle = deps.settle
+    }
+    async verifyRead(): Promise<void> {}
+    drain(): void {}
+    clear(): void {}
+  }
+}))
+vi.mock('../pull-requests/refresh/pr-refresh-coordinator', () => ({
+  addPRRefreshOutcomeObserver: vi.fn(() => () => {}),
+  setPRWatchJobHooks: vi.fn(),
+  schedulePRWatchRead: vi.fn(),
+  cancelPRWatchRead: vi.fn()
+}))
+
+const DAY = 24 * 60 * 60_000
+const PR_KEY = 'github.com/example/orca#12'
+const JOB = { prKey: PR_KEY }
+const OLD_TIME = DAY
+const NEW_TIME = DAY + 1_000
+const REPO = { forgeHost: 'github.com', owner: 'example', repo: 'orca', number: 12 }
+const HEAD = 'a'.repeat(40)
+
+function workspace(branch: string) {
+  return {
+    repoId: 'orca',
+    repoKind: 'git' as const,
+    repoPath: '/repo',
+    checkoutPath: `/repo/${branch}`,
+    branch,
+    connectionId: null
+  }
+}
+
+function action(chatId: string, observedAt: number) {
+  return {
+    ...REPO,
+    chatId,
+    observedAt,
+    headSha: HEAD,
+    kind: 'pushed' as const,
+    anchor: { itemId: 'push', revision: 1 }
+  }
+}
+
+function verified(observedAt = NEW_TIME): PRVerifiedAction {
+  return {
+    action: action('new', observedAt),
+    candidate: prWatchCandidate(workspace('new'), 12),
+    movedAt: null
+  }
+}
+
+const ROW: PRPendingActionRow = {
+  chatId: 'new',
+  anchor: { itemId: 'push', revision: 1 },
+  obligations: [],
+  finishedAt: NEW_TIME,
+  resolveDeadlineAt: NEW_TIME,
+  verifyDeadlineAt: NEW_TIME,
+  attempts: 0
+}
+
+function fixture(
+  hooks: {
+    chatWorkspace?: PRWatchServiceDeps['chatWorkspace']
+    afterWrite?: (operation: PRWatchEffect, ownership: string[]) => Promise<string[] | void>
+  } = {}
+) {
+  const queue = new PRRefreshQueue(() => {})
+  vi.mocked(refresh.schedulePRWatchRead).mockImplementation((job, candidate, due, options) =>
+    schedulePRWatchEntry(queue, job, candidate, due, options?.defer ?? false, options?.plan)
+  )
+  vi.mocked(refresh.cancelPRWatchRead).mockImplementation((job) =>
+    queue.delete(prWatchQueueKey(job))
+  )
+
+  let now = NEW_TIME
+  let pendingCI = false
+  let ownsPR = true
+  const database: PRWatchStorage = {
+    readOnly: false,
+    isClosed: false,
+    async read<O extends PRWatchRead>(op: O) {
+      const result = op.kind === 'watch-chats' && ownsPR ? ['old'] : []
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture responds only to watch-chats, owed-chats, and heads.
+      return result as PRWatchReadValues[O['kind']]
+    },
+    async write<O extends PRWatchEffect>(operation: O) {
+      let result: PRWatchEffectValues[PRWatchEffect['kind']] = undefined
+      switch (operation.kind) {
+        case 'active':
+          result = new Map([[PR_KEY, action('old', OLD_TIME)]])
+          break
+        case 'delete-chats':
+          ownsPR = ownsPR && operation.chatIds.length === 0
+          result = ownsPR ? [PR_KEY] : []
+          break
+        case 'settle':
+          pendingCI = true
+          ownsPR = true
+          break
+        case 'end':
+          pendingCI = false
+          break
+        case 'head':
+          result = { final: true, chatIds: [] }
+          break
+      }
+      const overridden = await hooks.afterWrite?.(operation, ownsPR ? [PR_KEY] : [])
+      if (overridden) {
+        result = overridden
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixtures return the worker's result for the selected operation.
+      return result as PRWatchEffectValues[O['kind']]
+    }
+  }
+  const service = new PRWatchService({
+    database,
+    now: () => now,
+    chatWorkspace: hooks.chatWorkspace ?? (async () => workspace('old')),
+    chatExists: () => now < NEW_TIME + 60_000,
+    openJournal: () => null,
+    chatFence: () => null,
+    logger: { warn: vi.fn() }
+  })
+  const settle = (entry = verified()) => {
+    if (!resume.settle) {
+      throw new Error('The watch service did not install its settlement callback')
+    }
+    return resume.settle(ROW, [0], [entry])
+  }
+  const isWatched = () => vi.mocked(refresh.setPRWatchJobHooks).mock.lastCall?.[0]?.isWatched(JOB)
+  return {
+    service,
+    settle,
+    isWatched,
+    scheduled: () => queue.get(prWatchQueueKey(JOB))?.candidate.branch,
+    pendingCI: () => pendingCI,
+    setNow: (value: number) => {
+      now = value
+    }
+  }
+}
+
+it('keeps a verified watch registered during startup workspace resolution', async () => {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const watch = fixture({
+    chatWorkspace: async () => {
+      entered.resolve()
+      await release.promise
+      return workspace('old')
+    }
+  })
+  const started = watch.service.start()
+  await entered.promise
+  try {
+    await watch.settle()
+  } finally {
+    release.resolve()
+    await started
+  }
+  expect(watch.scheduled()).toBe('new')
+  watch.setNow(OLD_TIME + 14 * DAY)
+  expect(watch.isWatched()).toBe(true)
+})

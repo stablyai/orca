@@ -176,11 +176,13 @@ export class PRWatchService {
     const existing = this.chatWatches.get(prKey)
     let candidate = known ?? existing?.candidate
     if (!candidate) {
-      const workspace = await this.deps.chatWorkspace(action.chatId)
-      candidate =
-        workspace && workspace !== 'not-git'
-          ? prWatchCandidate(workspace, action.number)
-          : undefined
+      const repo = await this.deps.chatWorkspace(action.chatId)
+      const installed = this.chatWatches.get(prKey)
+      if (installed) {
+        installed.lastActionAt = Math.max(installed.lastActionAt, action.observedAt)
+        return
+      }
+      candidate = repo && repo !== 'not-git' ? prWatchCandidate(repo, action.number) : undefined
     }
     if (!candidate || this.stopped) {
       return
