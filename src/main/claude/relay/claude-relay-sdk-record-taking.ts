@@ -6,12 +6,13 @@ const UUID_KEY = '"uuid":"'
  *  requests (answered through callbacks) and transport lines. Each counts once every line before it
  *  does, so the last one before an exit never waits for a message that won't come. */
 const TAKEN_ON_READ = [
-  '{"type":"control_response"',
-  '{"type":"control_request"',
-  '{"type":"control_cancel_request"',
-  '{"type":"keep_alive"',
-  '{"type":"transcript_mirror"'
+  'control_response',
+  'control_request',
+  'control_cancel_request',
+  'keep_alive',
+  'transcript_mirror'
 ]
+const CONTROL_PREFIXES = TAKEN_ON_READ.map((type) => `{"type":"${type}"`)
 /** Marks a held line that counts as taken as soon as every line before it is. */
 const TAKEN_ON_REACH = ''
 // The SDK yields user frames in order. Their tool_use_result can put another uuid after the envelope's.
@@ -33,10 +34,45 @@ function lineUuid(line: string): string | null {
   // A nested key can carry an escaped quote; an unreadable id only holds acks back.
   try {
     const id: unknown = JSON.parse(line.slice(at + UUID_KEY.length - 1, end + 1))
-    return typeof id === 'string' ? id : null
+    return typeof id === 'string' && id ? id : null
   } catch {
     return null
   }
+}
+
+function frameKey(line: string): FrameKey {
+  if (!line.startsWith('{"type":"')) {
+    return unorderedKey(line)
+  }
+  if (line.startsWith('{"type":"user"')) {
+    return USER_FRAME
+  }
+  return CONTROL_PREFIXES.some((prefix) => line.startsWith(prefix))
+    ? TAKEN_ON_REACH
+    : lineUuid(line)
+}
+
+// A reordered control must never stand in for the next user message. Keep large payloads out of JSON.parse.
+function unorderedKey(line: string): FrameKey {
+  if (line.length <= 16_384) {
+    try {
+      const frame: unknown = JSON.parse(line)
+      if (frame && typeof frame === 'object' && 'type' in frame) {
+        if (frame.type === 'user') {
+          return USER_FRAME
+        }
+        if (typeof frame.type === 'string' && TAKEN_ON_READ.includes(frame.type)) {
+          return TAKEN_ON_REACH
+        }
+        return 'uuid' in frame && typeof frame.uuid === 'string' && frame.uuid ? frame.uuid : null
+      }
+    } catch {
+      return null
+    }
+  }
+  const id = lineUuid(line)
+  // Never skip a possible user line for a later one, even if its ID is buried in a large frame.
+  return line.includes('"user"') || line.includes('\\u') ? { id } : id
 }
 
 /**
@@ -80,17 +116,11 @@ export function claudeRelaySdkRecordTaking(records: ProviderRelayRecordTaking): 
         if (!/\S/.test(part)) {
           continue
         }
-        if (part.startsWith('{"type":"user"')) {
-          ids.push(USER_FRAME)
-        } else if (!part.startsWith('{"type":"')) {
-          // Unknown field order: keep the id, but never skip a possible user frame for a later one.
-          ids.push({ id: lineUuid(part) })
-        } else if (TAKEN_ON_READ.some((prefix) => part.startsWith(prefix))) {
-          ids.push(TAKEN_ON_REACH)
+        const key = frameKey(part)
+        ids.push(key)
+        if (key === TAKEN_ON_REACH) {
           // The relay counts a line only after handing it on, which reaches this read first.
           queueMicrotask(takeReached)
-        } else {
-          ids.push(lineUuid(part))
         }
       }
     },
