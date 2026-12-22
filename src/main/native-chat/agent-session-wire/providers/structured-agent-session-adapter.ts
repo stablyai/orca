@@ -98,6 +98,8 @@ export type StructuredAgentSessionEndedEvent = {
   deathEvidenceKind?: 'kill-delivered'
   /** Relay connection dropped before exit was observed; exit was not proven from the agent itself. */
   outcomeLost?: true
+  /** Provider close proved the entire relayed process tree exited, not only the root process. */
+  treeExited?: true
   /** Execution-host observations from a requested provider close, when available. */
   processExit?: {
     root: 'live' | 'unverifiable' | 'exited'

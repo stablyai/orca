@@ -12,6 +12,7 @@ import {
   seedTestAgentSessionRecordStore
 } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { agentSessionRecordFixture } from '../../../testing/agent-session-record-test-fixture'
+import type { AgentSessionDeathEvidence } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type { StructuredAgentSessionHostDeps } from '../structured-agent-session-host-types'
 import { daemon, exitedPid, relay, relayed } from './provider-relay-kept-run.test-fixture'
 import {
@@ -35,7 +36,8 @@ afterEach(async () => {
 
 async function releasedRelay(
   placement: ReturnType<typeof relayed>,
-  observeRecordedRelayExit: StructuredAgentSessionHostDeps['observeRecordedRelayExit'] = observeRecordedProviderRelayExit
+  observeRecordedRelayExit: StructuredAgentSessionHostDeps['observeRecordedRelayExit'] = observeRecordedProviderRelayExit,
+  deathEvidence: AgentSessionDeathEvidence | null = null
 ) {
   const rest = (rig = await createRestTestRig({ observeRecordedRelayExit }))
   const record = agentSessionRecordFixture({
@@ -52,7 +54,12 @@ async function releasedRelay(
     ]
   })
   await seedTestAgentSessionRecordStore(rest.root, {
-    records: [{ ...record, lease: { ...record.lease, runtimeFence: placement.fence + 1 } }]
+    records: [
+      {
+        ...record,
+        lease: { ...record.lease, runtimeFence: placement.fence + 1, deathEvidence }
+      }
+    ]
   })
   await rest.restart()
   return { rest, workspaceId: record.location.workspaceId }
@@ -254,7 +261,7 @@ it('sleeps a released chat after a launch-barrier pre-spawn refusal releases and
       claimStatus: 'released',
       deathEvidence: { kind: 'exit-observed', ownerFence: 4, observedAt: HOST_TEST_NOW }
     },
-    lastRunPlacement: { fence: 4, rootExited: true, preSpawnRefusedFence: 6 }
+    lastRunPlacement: { fence: 4, rootExited: true, treeExited: true, preSpawnRefusedFence: 6 }
   })
 })
 
@@ -289,4 +296,180 @@ it('discards exit proof if a new owner reserves the lease during the observation
     claimStatus: 'reserved',
     deathEvidence: null
   })
+})
+
+it('preserves prior deathEvidence across pre-spawn refusals when the old relay proved treeExited, even if its daemon exited', async () => {
+  const priorEvidence: AgentSessionDeathEvidence = {
+    kind: 'exit-observed',
+    detail: 'the last surface holding this session released it',
+    observedAt: HOST_TEST_NOW - 10_000,
+    ownerFence: 4,
+    evictedIdle: true
+  }
+  const placement = {
+    ...relayed(exitedPid(), exitedPid(), 'sleep-retired-tree-exited-daemon'),
+    fence: 4,
+    rootExited: true as const,
+    treeExited: true as const
+  }
+  const newDaemon = daemon('sleep-new-daemon-after-upgrade', () => [])
+  installProviderRelayRoute({
+    current: async () => newDaemon,
+    all: async () => [newDaemon],
+    appVersion: 'test',
+    idleStopMs: () => null
+  })
+  const { rest, workspaceId } = await releasedRelay(
+    placement,
+    observeRecordedProviderRelayExit,
+    priorEvidence
+  )
+
+  await rebindWithUnreachableRelay(rest)
+  expect(rest.store.requireWritableRecord(SESSION)).toMatchObject({
+    lease: { runtimeFence: 7, claimStatus: 'released', deathEvidence: priorEvidence },
+    lastRunPlacement: { fence: 4, rootExited: true, treeExited: true, preSpawnRefusedFence: 6 }
+  })
+
+  // A second consecutive pre-spawn refusal keeps the proven tree-exited evidence intact.
+  await rebindWithUnreachableRelay(rest)
+  expect(rest.store.requireWritableRecord(SESSION)).toMatchObject({
+    lease: { runtimeFence: 9, claimStatus: 'released', deathEvidence: priorEvidence },
+    lastRunPlacement: { fence: 4, rootExited: true, treeExited: true, preSpawnRefusedFence: 8 }
+  })
+
+  expect(await rest.host.sleepWorkspace(workspaceId, true)).toEqual({
+    stoppedSessionIds: [SESSION]
+  })
+})
+
+it('does not preserve prior deathEvidence across pre-spawn refusal when only rootExited (not treeExited) was proven', async () => {
+  const priorEvidence: AgentSessionDeathEvidence = {
+    kind: 'exit-observed',
+    detail: 'the last surface holding this session released it',
+    observedAt: HOST_TEST_NOW - 10_000,
+    ownerFence: 4,
+    evictedIdle: true
+  }
+  const placement = {
+    ...relayed(exitedPid(), exitedPid(), 'sleep-root-only-daemon'),
+    fence: 4,
+    rootExited: true as const
+  }
+  const newDaemon = daemon('sleep-new-daemon-root-only', () => [])
+  installProviderRelayRoute({
+    current: async () => newDaemon,
+    all: async () => [newDaemon],
+    appVersion: 'test',
+    idleStopMs: () => null
+  })
+  const { rest, workspaceId } = await releasedRelay(
+    placement,
+    observeRecordedProviderRelayExit,
+    priorEvidence
+  )
+
+  await rebindWithUnreachableRelay(rest)
+  expect(rest.store.requireWritableRecord(SESSION)).toMatchObject({
+    lease: { runtimeFence: 7, claimStatus: 'released', deathEvidence: null },
+    lastRunPlacement: { fence: 4, rootExited: true, preSpawnRefusedFence: 6 }
+  })
+  expect(await rest.host.sleepWorkspace(workspaceId, true)).toEqual({
+    stoppedSessionIds: [],
+    failures: [{ sessionId: SESSION, reason: 'stop-unverifiable' }]
+  })
+})
+
+it('does not restore treeExited deathEvidence after an intervening unproven release', async () => {
+  const priorEvidence: AgentSessionDeathEvidence = {
+    kind: 'exit-observed',
+    detail: 'the last surface holding this session released it',
+    observedAt: HOST_TEST_NOW - 10_000,
+    ownerFence: 4,
+    evictedIdle: true
+  }
+  const placement = {
+    ...relayed(exitedPid(), exitedPid(), 'sleep-broken-chain-daemon'),
+    fence: 4,
+    rootExited: true as const,
+    treeExited: true as const
+  }
+  const newDaemon = daemon('sleep-new-daemon-broken-chain', () => [])
+  installProviderRelayRoute({
+    current: async () => newDaemon,
+    all: async () => [newDaemon],
+    appVersion: 'test',
+    idleStopMs: () => null
+  })
+  const { rest, workspaceId } = await releasedRelay(
+    placement,
+    observeRecordedProviderRelayExit,
+    priorEvidence
+  )
+  await reserveReplacement(rest)
+  await rest.store.evictProvenDeadOwner({
+    sessionId: SESSION,
+    expectedFence: 6,
+    probe: { outcome: 'indeterminate', reason: 'replacement never recorded its process identity' },
+    now: HOST_TEST_NOW
+  })
+  await rebindWithUnreachableRelay(rest)
+
+  expect(rest.store.requireWritableRecord(SESSION).lease).toMatchObject({
+    runtimeFence: 9,
+    claimStatus: 'released',
+    deathEvidence: null
+  })
+  expect(await rest.host.sleepWorkspace(workspaceId, true)).toEqual({
+    stoppedSessionIds: [],
+    failures: [{ sessionId: SESSION, reason: 'stop-unverifiable' }]
+  })
+})
+
+it('refuses sleep when a listed ended relay lacks matching supervisor PID, lost its owner, or exited abnormally without close proof', async () => {
+  const placement = relayed(process.pid, process.pid, 'sleep-listed-identity-daemon')
+  const cases = [
+    { ...relay(placement.relayId, { code: 0, signal: null }), pid: null, chatKey: SESSION },
+    {
+      ...relay(placement.relayId, { code: 0, signal: null }),
+      pid: process.pid + 99_999,
+      chatKey: SESSION
+    },
+    {
+      ...relay(placement.relayId, { code: null, signal: null, ownerLost: true }),
+      chatKey: SESSION
+    },
+    ...(process.platform === 'win32'
+      ? []
+      : [
+          {
+            ...relay(placement.relayId, { code: null, signal: 'SIGKILL' }),
+            chatKey: SESSION
+          },
+          {
+            ...relay(placement.relayId, { code: 1, signal: null }),
+            chatKey: SESSION
+          }
+        ])
+  ]
+
+  for (const listedRelay of cases) {
+    const client = daemon(placement.daemon.instance, () => [listedRelay])
+    installProviderRelayRoute({
+      current: async () => client,
+      all: async () => [client],
+      appVersion: 'test',
+      idleStopMs: () => null
+    })
+    const { rest, workspaceId } = await releasedRelay(placement)
+    expect(await observeRecordedProviderRelayExit(rest.store.requireWritableRecord(SESSION))).toBe(
+      'unknown'
+    )
+    expect(await rest.host.sleepWorkspace(workspaceId, true)).toEqual({
+      stoppedSessionIds: [],
+      failures: [{ sessionId: SESSION, reason: 'stop-unverifiable' }]
+    })
+    await rest.dispose()
+    rig = undefined
+  }
 })

@@ -317,9 +317,7 @@ export class ProviderRelayHost {
     return relay
   }
 
-  private registered(relay: ProviderRelay): boolean {
-    return this.relays.get(relay.relayId) === relay
-  }
+  private registered = (relay: ProviderRelay): boolean => this.relays.get(relay.relayId) === relay
 
   private removeIfFinished = (relay: ProviderRelay): void =>
     void (relay.finished && this.remove(relay))

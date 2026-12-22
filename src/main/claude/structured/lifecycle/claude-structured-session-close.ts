@@ -25,7 +25,9 @@ import {
 } from '../turns/claude-structured-resume-point'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import type { AgentSessionCloseObserver } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
+import { claudeCloseEndedEvent, claudeCloseTreeExited } from './claude-kill-delivered-exit-receipt'
 
 /** Root exit releases the lease even with unverified descendants; a failed spawn proves no exit. */
 export function claudeRootExitObserved(
@@ -113,6 +115,7 @@ type CloseClaudePublishedSessionInput = {
   logger?: StructuredAgentSessionLogger
   settledExitErrors?: Map<string, Error>
   closeOptions?: ProviderProcessCloseOptions
+  observeClose?: AgentSessionCloseObserver
   trackBackgroundWrite?: (write: Promise<void>) => void
 }
 
@@ -159,24 +162,19 @@ async function finalizeClaudePublishedSession(
       callbackError ??= error
     }
   }
+  const treeExited = claudeCloseTreeExited(session.connection, connectionClosed, rootExitVerdict)
+  void (treeExited && input.observeClose?.({ treeExited: true }))
   if (!session.closeEnded) {
     session.closeEnded = true
     const observedAt = Date.now()
     session.events?.observeExit?.(undefined, observedAt)
-    const ended: ClaudeStructuredSessionEvent = {
-      type: 'ended',
-      sessionId: input.sessionId,
-      reason: 'claude session closed',
-      cause: 'requested-close',
-      ...(rootExitVerdict instanceof AgentSessionAcquisitionRootExitObservedError &&
-      rootExitVerdict.deathEvidenceKind === 'kill-delivered'
-        ? { deathEvidenceKind: 'kill-delivered' as const }
-        : {}),
-      ...(session.connection.exitVerdict.outcomeLost ? { outcomeLost: true as const } : {}),
-      fence: session.fence,
-      acquisitionGeneration: session.acquisitionGeneration,
+    const ended = claudeCloseEndedEvent(
+      input.sessionId,
+      session,
+      rootExitVerdict,
+      treeExited,
       observedAt
-    }
+    )
     try {
       try {
         session.translator?.handle(ended)

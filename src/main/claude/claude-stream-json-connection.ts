@@ -330,7 +330,7 @@ export async function openClaudeStreamJsonConnection(
       const outcomeLost = Boolean(managed.exitStatus?.outcomeLost || child.outcomeLost)
       return {
         root: managed.rootVerdict,
-        tree: tree.treeVerdict,
+        tree: managed.lastCloseResult?.tree ?? tree.treeVerdict,
         ...(killDelivered ? { killDelivered: true as const } : {}),
         ...(outcomeLost ? { outcomeLost: true as const } : {}),
         ...(managed.processless ? { processless: true } : {})

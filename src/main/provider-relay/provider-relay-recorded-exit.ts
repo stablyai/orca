@@ -1,5 +1,6 @@
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { settleEndedProviderRelayTree } from './provider-relay-ended-tree-proof'
 import { providerRelayInstanceClient } from './provider-relay-instance-signals'
 import { providerRelayChannel } from './provider-relay-channel'
@@ -15,6 +16,25 @@ import type {
 } from './provider-relay-run-liveness'
 
 const EXIT_PROOF_WAIT_MS = 3_000
+
+/** A lost owner or unreaped abnormal POSIX supervisor exit may leave a detached provider alive. */
+function supervisorExitMayLeaveProviderAlive(
+  exit: NonNullable<ProviderRelayInfo['exit']>
+): boolean {
+  if (exit.ownerLost === true) {
+    return true
+  }
+  if (process.platform === 'win32' || exit.closed === true) {
+    return false
+  }
+  return (
+    exit.code === 1 ||
+    (exit.signal !== null &&
+      exit.signal !== 'SIGTERM' &&
+      exit.signal !== 'SIGINT' &&
+      exit.signal !== 'SIGHUP')
+  )
+}
 
 /** A launch can proceed without a recorded relay. Durable exit evidence requires a positive observation. */
 export async function observeRecordedProviderRelayExit(
@@ -53,6 +73,16 @@ export async function observeRecordedProviderRelayExit(
   const info = listed.relays.find((relay) => relay.relayId === relayId)
   if (!info) {
     return listed.inventoryAuthoritative === true ? 'gone' : 'unknown'
+  }
+  if (info.exit === null) {
+    return 'kept'
+  }
+  if (
+    info.pid === null ||
+    info.pid !== agent.pid ||
+    supervisorExitMayLeaveProviderAlive(info.exit)
+  ) {
+    return 'unknown'
   }
   const settled = await settleEndedProviderRelayTree(
     info,

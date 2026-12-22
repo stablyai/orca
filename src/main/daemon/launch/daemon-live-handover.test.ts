@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -24,7 +25,8 @@ import { DaemonClient } from '../transport/client/daemon-client'
 import * as rustDaemonTelemetry from '../../telemetry/rust-native-daemon-telemetry'
 import {
   checkCanImportHandover,
-  recoverAmbiguousSameProtocolHandover
+  recoverAmbiguousSameProtocolHandover,
+  retireLegacyHandoverSource
 } from './daemon-live-handover-rebind'
 import {
   tryCrossProtocolDaemonHandover,
@@ -823,6 +825,39 @@ describe.skipIf(process.platform === 'win32')(
         expect(retiredBeforeRebind).toBe(true)
       } finally {
         vi.useRealTimers()
+      }
+    })
+
+    it('retireLegacyHandoverSource waits for the retiring daemon PID to exit before returning retired', async () => {
+      const child = spawn(process.execPath, ['-e', 'setTimeout(() => process.exit(0), 150)'], {
+        stdio: 'ignore'
+      })
+      const pid = child.pid!
+      expect(pid).toBeGreaterThan(0)
+      let disconnected = false
+      try {
+        const legacyClient = {
+          getDaemonIdentity: () => ({
+            pid,
+            startedAtMs: Date.now(),
+            launchNonce: 'retiring-legacy-nonce'
+          }),
+          request: vi.fn().mockResolvedValue({ retiring: true }),
+          disconnect: vi.fn(() => void (disconnected = true)),
+          isConnected: () => !disconnected
+        }
+        const status = await retireLegacyHandoverSource(
+          legacyClient,
+          { protocolVersion: 73, pidPath: '/tmp/p', tokenPath: '/tmp/t', socketPath: '/tmp/s' },
+          'retiring-legacy-nonce'
+        )
+        expect(status).toBe('retired')
+        expect(disconnected).toBe(true)
+        expect(() => process.kill(pid, 0)).toThrow(/ESRCH/)
+      } finally {
+        try {
+          child.kill('SIGKILL')
+        } catch {}
       }
     })
   }

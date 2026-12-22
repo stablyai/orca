@@ -59,6 +59,7 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   now: number
   deathEvidenceKind?: 'kill-delivered'
   outcomeLost?: true
+  treeExited?: true
   exitObservedAt?: number
   exitReason?: string
   unexpectedExitJournal?: AgentSessionJournal
@@ -91,6 +92,7 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
     now: input.now,
     ...(input.deathEvidenceKind ? { deathEvidenceKind: input.deathEvidenceKind } : {}),
     ...(input.outcomeLost ? { outcomeLost: true } : {}),
+    ...(input.treeExited && !input.outcomeLost ? { treeExited: true } : {}),
     ...(input.exitObservedAt === undefined ? {} : { exitObservedAt: input.exitObservedAt }),
     ...(input.exitReason ? { exitReason: input.exitReason } : {}),
     ...(canResumeByMail ? { resumeByMail: true } : {}),
@@ -146,7 +148,8 @@ export async function releaseExitedStructuredAgentSessionOwner(
           }
         : {}),
       ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
-      ...(exit.outcomeLost ? { outcomeLost: true } : {})
+      ...(exit.outcomeLost ? { outcomeLost: true } : {}),
+      ...(exit.treeExited && !exit.outcomeLost ? { treeExited: true } : {})
     })
     released = true
   } catch (error) {

@@ -26,6 +26,7 @@ import {
   trackHandover,
   tryRecoverAmbiguousSameProtocolHandover
 } from './daemon-live-handover-rebind'
+import { waitForRetiredHandoverProcessExit } from './daemon-process-exit-probe'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import type { DaemonProcessHandle } from './daemon-spawner'
 
@@ -246,12 +247,12 @@ export async function trySameProtocolDaemonHandover(params: {
     }
 
     incumbentRetired = true
+    const retired =
+      incumbent.getDaemonIdentity() ?? params.incumbentIdentity ?? observedIncumbentPid
     const retireReply = await incumbent
       .request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 5_000)
       .catch(() => null)
-    if (retireReply?.retiring === true) {
-      params.onIncumbentRetiring?.()
-    }
+    void (retireReply?.retiring === true && params.onIncumbentRetiring?.())
     incumbent.disconnect()
 
     stage = 'rebind'
@@ -259,6 +260,7 @@ export async function trySameProtocolDaemonHandover(params: {
     rebound = true
     await cleanupStaging()
     stagedClient.disconnect()
+    void (retireReply?.retiring === true && (await waitForRetiredHandoverProcessExit(retired)))
     reportHandoverSucceeded(importOutcome)
     return stagedHandle
   } catch (error) {
@@ -270,6 +272,8 @@ export async function trySameProtocolDaemonHandover(params: {
       !rebound &&
       (await tryRecoverAmbiguousSameProtocolHandover({
         incumbent,
+        incumbentIdentity:
+          incumbent.getDaemonIdentity() ?? params.incumbentIdentity ?? observedIncumbentPid,
         stagedClient,
         target: canonicalTarget,
         cleanupStaging,

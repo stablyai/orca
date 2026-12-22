@@ -135,6 +135,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     observedAt,
     ...(exit.deathEvidenceKind ? { deathEvidenceKind: exit.deathEvidenceKind } : {}),
     ...(outcomeLost ? { outcomeLost: true as const } : {}),
+    ...(exit.treeExited && !outcomeLost ? { treeExited: true as const } : {}),
     ...(expected && close ? { endedAt: close.requestedAt } : {})
   })
   logProviderChildExit(context.logger, sessionId, child, {
@@ -287,7 +288,12 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       context,
       sessionId,
       child.fence,
-      { ...exit, expected, ...(outcomeLost ? { outcomeLost: true as const } : {}) },
+      {
+        ...exit,
+        expected,
+        ...(outcomeLost ? { outcomeLost: true as const } : {}),
+        ...(exit.treeExited && !outcomeLost ? { treeExited: true as const } : {})
+      },
       observedAt,
       exitedDuringStartup ? undefined : session.journal,
       cleanIdleEvict

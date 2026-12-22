@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionRunPlacement,
-  withRelayedRunRootExited,
+  withRelayedRunTreeExited,
   type AgentSessionRunPlacement
 } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import {
@@ -58,7 +58,7 @@ export function recordReleasedRelayExit(
   ) {
     return record
   }
-  return withRelayedRunRootExited(
+  return withRelayedRunTreeExited(
     {
       ...record,
       lease: {

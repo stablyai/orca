@@ -10,7 +10,8 @@ import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-tex
 import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
 import {
   withRelayedRunOutcomeLost,
-  withRelayedRunRootExited
+  withRelayedRunRootExited,
+  withRelayedRunTreeExited
 } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { assertFence, withLease } from './agent-session-lease-transitions'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
@@ -34,6 +35,8 @@ export function releaseAgentSessionOwnerAfterSurfaceClose(args: {
   deathEvidenceKind?: 'kill-delivered'
   /** Lost relay connection (`hostFault`/`outcomeLost`): exit was not observed from the agent itself. */
   outcomeLost?: true
+  /** Provider close confirmed the relayed process tree exited, not just the root process. */
+  treeExited?: true
   exitObservedAt?: number
   exitReason?: string
   resumeByMail?: true
@@ -67,8 +70,11 @@ export function releaseAgentSessionOwnerAfterSurfaceClose(args: {
   if (args.outcomeLost === true) {
     return withRelayedRunOutcomeLost(released, record.lease.runtimeFence)
   }
-  return args.deathEvidenceKind === 'kill-delivered'
-    ? released
+  if (args.deathEvidenceKind === 'kill-delivered') {
+    return released
+  }
+  return args.treeExited === true
+    ? withRelayedRunTreeExited(released, record.lease.runtimeFence)
     : withRelayedRunRootExited(released, record.lease.runtimeFence)
 }
 
@@ -80,6 +86,7 @@ export function releaseStoredAgentSessionOwnerAfterSurfaceClose(
     now: number
     deathEvidenceKind?: 'kill-delivered'
     outcomeLost?: true
+    treeExited?: true
     exitObservedAt?: number
     exitReason?: string
     resumeByMail?: true

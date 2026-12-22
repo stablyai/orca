@@ -10,9 +10,14 @@ import type {
   ClaudeSessionExit,
   ClaudeStructuredSessionAdapterDeps
 } from '../claude-structured-session-state'
+import type { AgentSessionCloseObserver } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
 
-export type ClaudeReleaseRequest = { sessionId: string; closeOptions?: ProviderProcessCloseOptions }
+export type ClaudeReleaseRequest = {
+  sessionId: string
+  closeOptions?: ProviderProcessCloseOptions
+  observeClose?: AgentSessionCloseObserver
+}
 
 /** An observed exit still requires connection cleanup; absence alone cannot prove release. */
 export async function releaseClaudeAcquisition(

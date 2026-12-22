@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import * as procInspect from '../endpoint/identity/daemon-process-inspection'
 import { getDaemonExitClassification } from './daemon-exit-record'
@@ -80,4 +81,28 @@ export async function waitForTargetProcessExit(
     exited = isTargetDaemonProcessExited(observedPid, target)
   }
   return exited
+}
+
+const HANDOVER_RETIRE_EXIT_WAIT_MS = 2_000
+
+export type RetiredHandoverTarget =
+  | Pick<DaemonEndpointIdentity, 'pid' | 'startedAtMs' | 'launchNonce'>
+  | number
+  | null
+  | undefined
+
+/** Wait briefly for a retired external daemon to leave the process table before launch liveness probes run. */
+export async function waitForRetiredHandoverProcessExit(
+  target: RetiredHandoverTarget,
+  timeoutMs = HANDOVER_RETIRE_EXIT_WAIT_MS
+): Promise<boolean> {
+  const pid = typeof target === 'number' ? target : target?.pid
+  if (pid === undefined || !Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid) {
+    return false
+  }
+  const owner =
+    typeof target === 'number' || !target
+      ? null
+      : { pid: target.pid, startedAtMs: target.startedAtMs, launchNonce: target.launchNonce }
+  return waitForTargetProcessExit(pid, owner, timeoutMs)
 }

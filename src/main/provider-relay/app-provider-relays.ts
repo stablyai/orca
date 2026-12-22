@@ -81,14 +81,12 @@ export {
   trackProviderRelayQuitWork,
   type PooledProviderRelayChat
 } from './provider-relay-pooled-chats'
-import {
+import * as keptRebind from './provider-relay-kept-rebind'
+export {
   KeptProviderRelayEndedError,
-  KeptProviderRelayPreSpawnRefusalError,
   KeptProviderRelayUnreachableError,
-  providerRelayRebinding
+  withProviderRelayRebind
 } from './provider-relay-kept-rebind'
-export { KeptProviderRelayEndedError, KeptProviderRelayUnreachableError }
-export { withProviderRelayRebind } from './provider-relay-kept-rebind'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
 import { providerRelayChannel } from './provider-relay-channel'
 import { providerRelayChatDurable } from './provider-relay-durability'
@@ -212,18 +210,18 @@ async function launchRelayed(
   // Only the last run's own daemon start (or proof) says whether a second agent may start.
   const verdict = await providerRelayRunGate(chatKey, 'gone')
   if (verdict === 'unknown') {
-    throw new KeptProviderRelayPreSpawnRefusalError(chatKey)
+    throw new keptRebind.KeptProviderRelayPreSpawnRefusalError(chatKey)
   }
   // Kept but not ours to attach (another app holds it) is as unreachable as an unanswered daemon.
   if (verdict === 'kept' && !keptProviderRelay(chatKey)) {
-    throw new KeptProviderRelayUnreachableError(chatKey, 'held-by-other')
+    throw new keptRebind.KeptProviderRelayUnreachableError(chatKey, 'held-by-other')
   }
   // A launch reattach whose kept agent ended since ends as gone, so its cut turn gets its offer.
-  if (verdict === 'gone' && providerRelayRebinding(chatKey)) {
-    throw new KeptProviderRelayEndedError(chatKey)
+  if (verdict === 'gone' && keptRebind.providerRelayRebinding(chatKey)) {
+    throw new keptRebind.KeptProviderRelayEndedError(chatKey)
   }
   if (relay.only === 'spawn' && keptProviderRelay(chatKey)) {
-    throw new KeptProviderRelayUnreachableError(chatKey)
+    throw new keptRebind.KeptProviderRelayUnreachableError(chatKey)
   }
   const kept = relay.only === 'spawn' ? null : await reattachListed(relay)
   return (
@@ -286,7 +284,7 @@ async function launchRelayed(
         // not ended from here: a listing can't prove that no app is about to take it.
         if ('refused' in spawned && spawned.refused === 'chat-running') {
           const currentDaemon = prepared.client.getDaemonIdentity() ?? spawnedBy
-          throw new KeptProviderRelayUnreachableError(
+          throw new keptRebind.KeptProviderRelayUnreachableError(
             chatKey,
             'unrouted',
             currentDaemon

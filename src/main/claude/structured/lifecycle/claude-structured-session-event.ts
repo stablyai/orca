@@ -54,6 +54,7 @@ export type ClaudeStructuredSessionEvent =
       failure?: SubmissionRejectionFact
       deathEvidenceKind?: 'kill-delivered'
       outcomeLost?: true
+      treeExited?: true
       /** Present for first-hand child exits so the host can fence recovery. */
       cause?: 'unexpected-exit' | 'requested-close'
       fence?: number

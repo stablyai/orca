@@ -6,7 +6,10 @@ import {
 import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
 import type { AgentSessionDeathEvidence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { withRelayedRunPreSpawnRefused } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import {
+  agentSessionRunPlacement,
+  withRelayedRunPreSpawnRefused
+} from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { assertFence, withLease } from './agent-session-lease-transitions'
 import type { AgentSessionStoreState } from '../records/agent-session-store-state'
 
@@ -30,6 +33,8 @@ export type AgentSessionFailedAcquisitionSettlement = {
   operationId: string
   outcome: Extract<AgentSessionOperationOutcome, { status: 'failed' }>
   exitProof: AgentSessionAcquisitionExitProof
+  /** Prior released death evidence cleared by this reservation; restored only on proven tree-exit pre-spawn refusal. */
+  priorDeathEvidence?: AgentSessionDeathEvidence | null
   now: number
 }
 
@@ -139,6 +144,10 @@ function settleFailedLease(
       updatedAt: args.now
     }
   }
+  const deathEvidence =
+    args.exitProof === 'relay-pre-spawn'
+      ? preservedRelayedTreeExitEvidence(record, args.fence, args.priorDeathEvidence)
+      : acquisitionDeathEvidence(args.exitProof, args.now, record.lease.runtimeFence)
   const released = withLease(record, {
     ...record.lease,
     runtimeFence: nextAgentSessionFence(record.lease),
@@ -148,13 +157,36 @@ function settleFailedLease(
     claimStatus: 'released',
     lastRenewedAt: args.now,
     handoffOperationId: null,
-    deathEvidence: acquisitionDeathEvidence(args.exitProof, args.now, record.lease.runtimeFence)
+    deathEvidence
   })
   // A pre-spawn refusal started no process after the recorded relay; carry that proof forward
-  // without death evidence, which stays null until the relay itself is proven gone.
+  // without forging new death evidence (prior proof is retained only when tree exit was proven).
   return args.exitProof === 'relay-pre-spawn'
     ? withRelayedRunPreSpawnRefused(released, args.fence)
     : released
+}
+
+function preservedRelayedTreeExitEvidence(
+  record: AgentSessionRecord,
+  fence: number,
+  priorDeathEvidence: AgentSessionDeathEvidence | null | undefined
+): AgentSessionDeathEvidence | null {
+  if (!priorDeathEvidence || priorDeathEvidence.kind === 'kill-delivered') {
+    return null
+  }
+  const placement = agentSessionRunPlacement(record)
+  if (
+    placement?.kind !== 'relayed' ||
+    placement.workload ||
+    placement.outcomeLost === true ||
+    placement.treeExited !== true ||
+    priorDeathEvidence.ownerFence !== placement.fence
+  ) {
+    return null
+  }
+  return placement.fence === fence - 2 || placement.preSpawnRefusedFence === fence - 2
+    ? priorDeathEvidence
+    : null
 }
 
 /** Record only cleanup evidence actually observed; never upgrade root exit into tree death. */

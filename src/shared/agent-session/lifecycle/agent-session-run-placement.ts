@@ -32,6 +32,8 @@ export type AgentSessionRunPlacement =
       workload?: string
       /** Orca proved this run's agent root exited (exit-observed, pid-absent, or identity-mismatch). */
       rootExited?: true
+      /** Orca proved this run's entire process tree exited (daemon close or authoritative tree proof). */
+      treeExited?: true
       /** Relay connection dropped before exit was observed (`hostFault`/`outcomeLost`); never infer exit from deathEvidence. */
       outcomeLost?: true
       /** A newer reservation at this fence was refused before reattach or spawn: no process started
@@ -106,6 +108,7 @@ export function agentSessionRunPlacement(record: {
         agent: placement.agent,
         ...(shortString(placement.workload) ? { workload: placement.workload } : {}),
         ...(placement.rootExited === true ? { rootExited: true as const } : {}),
+        ...(placement.treeExited === true ? { treeExited: true as const } : {}),
         ...(placement.outcomeLost === true ? { outcomeLost: true as const } : {}),
         ...(positiveInt(placement.preSpawnRefusedFence)
           ? { preSpawnRefusedFence: placement.preSpawnRefusedFence }
@@ -155,6 +158,27 @@ export function withRelayedRunRootExited<R extends { lastRunPlacement?: unknown 
   return { ...record, lastRunPlacement: { ...placement, rootExited: true as const } }
 }
 
+/** Record proven process-tree exit on a non-pooled relayed run (strictly stronger than root exit). */
+export function withRelayedRunTreeExited<R extends { lastRunPlacement?: unknown }>(
+  record: R,
+  fence: number
+): R {
+  const placement = agentSessionRunPlacement(record)
+  if (
+    placement?.kind !== 'relayed' ||
+    placement.workload ||
+    placement.fence !== fence ||
+    placement.outcomeLost === true ||
+    (placement.rootExited === true && placement.treeExited === true)
+  ) {
+    return record
+  }
+  return {
+    ...record,
+    lastRunPlacement: { ...placement, rootExited: true as const, treeExited: true as const }
+  }
+}
+
 /** Mark a relayed run whose connection dropped before exit was observed so deathEvidence is not mistaken for proven exit. */
 export function withRelayedRunOutcomeLost<R extends { lastRunPlacement?: unknown }>(
   record: R,
@@ -178,11 +202,13 @@ export function withRelayedRunPreSpawnRefused<R extends { lastRunPlacement?: unk
   fence: number
 ): R {
   const placement = agentSessionRunPlacement(record)
-  return placement?.kind === 'relayed' &&
-    !placement.workload &&
-    placement.fence === fence - 2 &&
-    placement.outcomeLost !== true &&
-    placement.preSpawnRefusedFence === undefined
+  if (placement?.kind !== 'relayed' || placement.workload || placement.outcomeLost === true) {
+    return record
+  }
+  const contiguous =
+    (placement.fence === fence - 2 && placement.preSpawnRefusedFence === undefined) ||
+    (placement.treeExited === true && placement.preSpawnRefusedFence === fence - 2)
+  return contiguous
     ? { ...record, lastRunPlacement: { ...placement, preSpawnRefusedFence: fence } }
     : record
 }
