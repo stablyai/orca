@@ -10,6 +10,7 @@ import {
   type BotChatHostTree,
   type BotChatTreeExtra
 } from '../../shared/bots/bot-chat-tree-model'
+import { botWorkspaceTasks } from '../../shared/bots/bot-worker-title'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
@@ -162,11 +163,8 @@ export async function readBotChatTreeParts(
   const { rootOf } = build
   const tabs = await host.chatTabs(inputs.workspaceId).catch(() => [])
   const handedWorkspaces =
-    params.chatId !== undefined
-      ? new Set<string>()
-      : await (host.handedWorktreeIds?.(bot) ?? Promise.resolve(new Set<string>())).catch(
-          () => new Set<string>()
-        )
+    (params.chatId === undefined && (await host.handedWorktreeIds?.(bot).catch(() => null))) ||
+    new Set<string>()
   const statusRows = host.statusRows()
   const rowByPaneKey = botStatusRowsByPaneKey(host, statusRows, handedWorkspaces)
   // A thread the bot started on its own is new until first opened anywhere (opening marks its link);
@@ -276,7 +274,10 @@ export async function readBotChatTreeParts(
       }
     : built
   return {
-    tree,
+    // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
+    tree: page
+      ? tree
+      : { ...tree, workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists) },
     placed,
     workerChats,
     rootOf,

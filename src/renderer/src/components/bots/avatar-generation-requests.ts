@@ -62,8 +62,8 @@ function cancelRun(request: Request): void {
 export function setWaitingPicture(key: string, made: GeneratedAvatar | null): void {
   if (made) {
     waiting.set(key, made)
-  } else {
-    waiting.delete(key)
+  } else if (!waiting.delete(key)) {
+    return
   }
   notify()
 }

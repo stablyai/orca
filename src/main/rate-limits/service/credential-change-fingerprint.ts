@@ -1,10 +1,14 @@
 import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getCodexHomePath } from '../providers/codex/codex-backend-auth'
+import {
+  claudeCredentialWatchPaths,
+  codexCredentialWatchPaths,
+  grokCredentialWatchPaths,
+  kimiCredentialWatchPaths
+} from './credential-watch-paths'
 import { observeClaudeCredentialChange } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
 
-export type CredentialWatchedProvider = 'claude' | 'codex' | 'kimi'
+export type CredentialWatchedProvider = 'claude' | 'codex' | 'kimi' | 'grok'
 
 type CredentialFingerprintEntry = {
   paths: readonly string[]
@@ -103,26 +107,11 @@ export function readCredentialPathsFingerprint(
   })
 }
 
-export function claudeCredentialWatchPaths(configDir: string | null | undefined): string[] {
-  return configDir ? [join(configDir, '.credentials.json')] : []
-}
-
-export function codexCredentialWatchPaths(codexHomePath: string | null | undefined): string[] {
-  return [join(getCodexHomePath(codexHomePath), 'auth.json')]
-}
-
-export function kimiCredentialWatchPaths(kimiHomePath: string | null | undefined): string[] {
-  if (!kimiHomePath) {
-    return []
-  }
-  const credentialsDir = join(kimiHomePath, 'credentials')
-  return [join(credentialsDir, 'kimi-code.json'), credentialsDir]
-}
-
 export const CREDENTIAL_WATCHED_PROVIDERS: readonly CredentialWatchedProvider[] = [
   'claude',
   'codex',
-  'kimi'
+  'kimi',
+  'grok'
 ]
 
 export function hostCredentialWatchPaths(
@@ -132,8 +121,11 @@ export function hostCredentialWatchPaths(
   if (provider === 'claude') {
     return claudeCredentialWatchPaths(homeOrConfigDir)
   }
-  return provider === 'codex'
-    ? codexCredentialWatchPaths(homeOrConfigDir)
+  if (provider === 'codex') {
+    return codexCredentialWatchPaths(homeOrConfigDir)
+  }
+  return provider === 'grok'
+    ? grokCredentialWatchPaths(homeOrConfigDir)
     : kimiCredentialWatchPaths(homeOrConfigDir)
 }
 
