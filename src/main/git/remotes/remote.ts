@@ -68,7 +68,7 @@ async function explicitPushTarget(runGit: GitCommandRunner, target: GitPushTarge
 
 export async function gitPush(
   worktreePath: string,
-  _publish = false,
+  publish = false,
   pushTarget?: GitPushTarget,
   options: { forceWithLease?: boolean } & GitRuntimeOptions = {}
 ): Promise<void> {
@@ -90,6 +90,7 @@ export async function gitPush(
       // The renderer shows only prefixed diagnostic lines; without one it says to check the connection.
       throw new Error(`fatal: ${resolution.message}`)
     }
+    const preserveUpstream = 'preserveUpstream' in resolution && resolution.preserveUpstream
     const expectedRemoteTip = pushTarget?.formerBranchTip
       ? `=refs/heads/${pushTarget.branchName}:${pushTarget.formerBranchTip}`
       : resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
@@ -102,7 +103,7 @@ export async function gitPush(
       ...(unmapped ? unmappedBranchPushConfigArgs(unmapped) : []),
       'push',
       ...(options.forceWithLease ? [`--force-with-lease${expectedRemoteTip}`] : []),
-      '--set-upstream',
+      ...(publish || !preserveUpstream ? ['--set-upstream'] : []),
       '--end-of-options',
       remoteName,
       refspec
