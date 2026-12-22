@@ -35,6 +35,7 @@ import {
   parseWindowsNativeHookGuard
 } from './windows-native-hook-guard-command'
 import { wrapRuntimeHomeHookCommand } from './runtime-home-hook-command'
+import { wrapWindowsBatchHookCommand } from './windows-direct-cmd-hook-command'
 import { wrapWindowsPowerShellEncodedCommand } from './windows-powershell-hook-launcher'
 
 const PS_EXE = 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'
@@ -658,5 +659,79 @@ describe('v-next Windows pane-guarded hook command reader compatibility', () => 
         `${rt.slice(0, rt.indexOf('; else ', rt.indexOf('-EncodedCommand ')) + 7)}${rt.slice(rt.indexOf('; fi; else '))}`
       ].some(mClaude)
     ).toBe(false)
+  })
+
+  it('emits owned early-pane-guarded batch commands across both shells, policy branches, and replies', () => {
+    const userHook = { command: 'echo user-hook' }
+    const cmdSpaced = wrapWindowsBatchHookCommand(
+      'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\droid-hook.cmd',
+      { shell: 'cmd' }
+    )
+    const cmdUnicode = wrapWindowsBatchHookCommand(
+      'C:\\Users\\李\\.orca\\agent-hooks\\kimi-hook.cmd',
+      { shell: 'cmd' }
+    )
+    const psSilent = wrapWindowsBatchHookCommand(
+      'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\dsh-hook.cmd',
+      { shell: 'powershell' }
+    )
+    const psJson = wrapWindowsBatchHookCommand(
+      'C:\\Users\\Jo é\\.orca\\agent-hooks\\gemini-hook.cmd',
+      { shell: 'powershell', fallbackStdout: '{}' }
+    )
+
+    const decode = (cmd: string): string =>
+      Buffer.from(cmd.split('-EncodedCommand ')[1] ?? '', 'base64').toString('utf16le')
+    expect(cmdSpaced.startsWith(`(${PANE_CMD} exit 0) & `)).toBe(true)
+    expect(decode(cmdSpaced)).toContain(
+      `$ProgressPreference='SilentlyContinue'; ${psPane()}try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue } catch {}; `
+    )
+    expect(cmdUnicode.startsWith(`(${PANE_CMD} exit 0) & `)).toBe(true)
+    expect(decode(cmdUnicode)).toContain(
+      `$ProgressPreference='SilentlyContinue'; ${psPane()}$env:PSExecutionPolicyPreference='Bypass'; `
+    )
+    expect(psSilent).toBe(
+      `${psPane()}if (Test-Path -LiteralPath 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\dsh-hook.cmd' -PathType Leaf) { & 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\dsh-hook.cmd'; exit $LASTEXITCODE }; exit 0`
+    )
+    expect(psJson).toBe(
+      `${psPane('{}')}if (Test-Path -LiteralPath 'C:\\Users\\Jo é\\.orca\\agent-hooks\\gemini-hook.cmd' -PathType Leaf) { & 'C:\\Users\\Jo é\\.orca\\agent-hooks\\gemini-hook.cmd'; exit $LASTEXITCODE }; Write-Output '{}'; exit 0`
+    )
+
+    for (const [script, cmd, suffix] of [
+      ['droid-hook.cmd', cmdSpaced, ' & echo user'],
+      ['kimi-hook.cmd', cmdUnicode, ' & echo user'],
+      ['dsh-hook.cmd', psSilent, '; echo user'],
+      ['gemini-hook.cmd', psJson, '; echo user']
+    ]) {
+      const m = createManagedCommandMatcher(script)
+      expect(m(cmd), script).toBe(true)
+      expect(m(`${cmd}${suffix}`), script).toBe(false)
+      expect(removeManagedCommands([{ command: cmd }, userHook], m), script).toEqual([userHook])
+    }
+
+    // Plain, UNC, punctuation-only, and omitted-shell paths stay unchanged.
+    expect(
+      wrapWindowsBatchHookCommand('C:\\Users\\dev\\.orca\\agent-hooks\\droid-hook.cmd', {
+        shell: 'cmd'
+      })
+    ).toBe('C:/Users/dev/.orca/agent-hooks/droid-hook.cmd')
+    expect(
+      wrapWindowsBatchHookCommand('\\\\server\\Alice Smith\\.orca\\agent-hooks\\droid-hook.cmd', {
+        shell: 'cmd'
+      })
+    ).toBe(
+      wrapWindowsBatchHookCommand('\\\\server\\Alice Smith\\.orca\\agent-hooks\\droid-hook.cmd')
+    )
+    expect(
+      wrapWindowsBatchHookCommand('C:\\Users\\dev&co\\.orca\\agent-hooks\\gemini-hook.cmd', {
+        shell: 'powershell',
+        fallbackStdout: '{}'
+      })
+    ).toBe(wrapWindowsBatchHookCommand('C:\\Users\\dev&co\\.orca\\agent-hooks\\gemini-hook.cmd'))
+    expect(
+      decode(
+        wrapWindowsBatchHookCommand('C:\\Users\\Alice Smith\\.orca\\agent-hooks\\droid-hook.cmd')
+      )
+    ).not.toContain('ORCA_AGENT_PANE')
   })
 })

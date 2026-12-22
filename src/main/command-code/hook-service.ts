@@ -60,7 +60,7 @@ function getManagedScriptPath(): string {
 
 function getManagedCommand(scriptPath: string): string {
   return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
+    ? wrapWindowsBatchHookCommand(scriptPath, { shell: 'cmd' })
     : getPosixManagedCommand(scriptPath)
 }
 

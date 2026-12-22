@@ -52,7 +52,7 @@ function getManagedScriptPath(): string {
 function getManagedCommand(scriptPath: string): string {
   // Factory runs hooks through cmd.exe, where unquoted profile spaces split the path.
   return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
+    ? wrapWindowsBatchHookCommand(scriptPath, { shell: 'cmd' })
     : wrapPosixHookCommand(scriptPath)
 }
 

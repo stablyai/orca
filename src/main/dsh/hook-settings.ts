@@ -62,7 +62,7 @@ export function getDshRemoteManagedHooksPath(remoteHome: string): string {
 
 export function getDshManagedCommand(scriptPath: string): string {
   return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
+    ? wrapWindowsBatchHookCommand(scriptPath, { shell: 'powershell' })
     : wrapPosixHookCommand(scriptPath)
 }
 

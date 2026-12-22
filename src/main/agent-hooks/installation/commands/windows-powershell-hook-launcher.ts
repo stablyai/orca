@@ -1,3 +1,4 @@
+import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 import { WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD } from '../scripts/hook-stdin-contract'
 import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-executable'
@@ -17,22 +18,31 @@ export const WINDOWS_POWERSHELL_HOOK_SWITCHES = '-NoProfile'
 // Suppress progress before Set-ExecutionPolicy autoloads modules or CLIXML can corrupt merged JSON output.
 const HOOK_PROGRESS_SILENCER = "$ProgressPreference='SilentlyContinue'; "
 
+const HOOK_PANE_GUARD = `if (-not ($env:ORCA_PANE_KEY -or $env:${ORCA_SCRUB_SAFE_PANE_ENV})) { exit 0 }; `
+
 /** Process-scope bypass preserves .ps1 hooks; swallow GPO failures to keep stderr clear for JSON consumers. */
 const HOOK_EXECUTION_POLICY_BYPASS =
   'try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue } catch {}; '
 
-export type WindowsPowerShellHookOptions = { useProcessPolicyEnvironment?: boolean }
+export type WindowsPowerShellHookOptions = {
+  useProcessPolicyEnvironment?: boolean
+  exitOutsideOrca?: boolean
+}
 
 // Encoding prevents cmd.exe and MSYS from rewriting paths and switches.
 export function encodeWindowsPowerShellHookCommand(
   command: string,
   options: WindowsPowerShellHookOptions = {}
 ): string {
+  const paneGuard = options.exitOutsideOrca ? HOOK_PANE_GUARD : ''
   // Process scope uses this variable; Group Policy still takes precedence.
   const policy = options.useProcessPolicyEnvironment
     ? "$env:PSExecutionPolicyPreference='Bypass'; "
     : HOOK_EXECUTION_POLICY_BYPASS
-  return Buffer.from(`${HOOK_PROGRESS_SILENCER}${policy}${command}`, 'utf16le').toString('base64')
+  return Buffer.from(
+    `${HOOK_PROGRESS_SILENCER}${paneGuard}${policy}${command}`,
+    'utf16le'
+  ).toString('base64')
 }
 
 export function wrapWindowsPowerShellEncodedCommand(
