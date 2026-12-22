@@ -27,7 +27,7 @@ import {
   hasWorkspaceCleanupRiskEscalated
 } from './workspace-cleanup-preflight-failures'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { scanWorkspaceCleanupHosts } from './workspace-cleanup-host-scan'
+import { orderCleanupScanTargets, scanWorkspaceCleanupHosts } from './workspace-cleanup-host-scan'
 
 /** Distinct from every ExecutionHostId, so a hostless row cannot alias one. */
 const UNQUALIFIED_HOST_BUCKET = Symbol('unqualified-cleanup-host')
@@ -168,11 +168,11 @@ export async function preflightWorkspaceCleanupCandidates(
   const candidatesByIdentity = new Map<string, WorkspaceCleanupCandidate>()
   const identitiesByWorktreeId = new Map<string, Set<string>>()
   const scanErrors: WorkspaceCleanupScanError[] = []
-  const worktreeIds = targets.map((target) => target.worktreeId)
+  const worktreeIds = orderCleanupScanTargets(targets.map((target) => target.worktreeId))
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
     const chunk = worktreeIds.slice(start, start + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
     const scan = await scanWorkspaceCleanupHosts(
-      { worktreeIds: [...chunk], scanId: createBrowserUuid(), refreshActivity: true },
+      { worktreeIds: chunk, scanId: createBrowserUuid(), refreshActivity: true },
       getState()
     )
     const enriched = await enrich(scan.candidates, getState())

@@ -36,6 +36,10 @@ import {
 import { archiveProjectEnv, type ArchiveProjectStore } from './archive-project-env'
 
 const HOOK_TIMEOUT = 120_000
+const PROJECT_ENV_FAILURE = Object.freeze({
+  success: false,
+  output: 'Could not verify the project environment. Check project settings and retry removal.'
+})
 
 const SIGTERM_GRACE_MS = 2_000
 
@@ -214,20 +218,16 @@ export async function runHook(
       .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))
   }
 
-  let projectEnv: Record<string, string> = {}
-  if (hookName === 'archive' && options.projectStore) {
-    try {
-      projectEnv = await archiveProjectEnv(options.projectStore, repo, script, cwd)
-    } catch {
-      return {
-        success: false,
-        output:
-          'Could not verify the project environment. Check project settings and retry removal.'
-      }
+  let grant: Awaited<ReturnType<typeof archiveProjectEnv>>
+  try {
+    if (hookName === 'archive') {
+      grant = await archiveProjectEnv(options.projectStore, repo, script, cwd)
     }
+  } catch {
+    return PROJECT_ENV_FAILURE
   }
-  const hideOutput = Object.keys(projectEnv).length > 0
-  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...projectEnv, ...options.extraEnv }
+  const hideOutput = Object.keys(grant?.env ?? {}).length > 0
+  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...grant?.env, ...options.extraEnv }
   applyHostHookOrcaCliEnv(shellHookEnv)
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)
@@ -236,6 +236,10 @@ export async function runHook(
     async ([shell, hookCommand]) => {
       try {
         await options.verifyCheckout?.()
+        if (grant && !grant.isCurrent()) {
+          await hookCommand.cleanup?.()
+          return PROJECT_ENV_FAILURE
+        }
       } catch (error) {
         await hookCommand.cleanup?.()
         throw error

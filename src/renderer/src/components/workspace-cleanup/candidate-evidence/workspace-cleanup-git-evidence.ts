@@ -5,6 +5,7 @@ import {
   type WorkspaceCleanupReason,
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT as WORKSPACE_CLEANUP_GIT_EVIDENCE_MAX_TARGETS
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import { orderCleanupScanTargets } from '@/store/slices/workspace-cleanup/workspace-cleanup-host-scan'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 
 /** Broad scans may defer Git reads; resolve unknown rows on demand before trusting Git-based filtering or sorting. */
@@ -108,7 +109,7 @@ export function buildQueuedWorkspaceCleanupGitEvidenceTargets(
     list.push(identity)
     identitiesByWorktreeId.set(candidate.worktreeId, list)
   }
-  return targets.map((worktreeId) => ({
+  return orderCleanupScanTargets(targets, true).map((worktreeId) => ({
     worktreeId,
     identities: identitiesByWorktreeId.get(worktreeId) ?? []
   }))

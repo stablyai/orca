@@ -18,32 +18,40 @@ export async function archiveProjectEnv(
   repo: WorkspaceHookOwner,
   script: string,
   cwd: string
-): Promise<Record<string, string>> {
+): Promise<{ env: Record<string, string>; isCurrent: () => boolean } | undefined> {
   if (
     !store?.getProjects ||
     !store.getProjectHostSetups ||
     getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
   ) {
-    return {}
+    return undefined
   }
   // A shared script and a local command can execute in one shell. Only inject into local-only commands.
-  const authorized = () => {
-    const current = store.getRepo(repo.id)
+  const { id: repoId, path } = repo
+  const authorizedProject = () => {
+    const current = store.getRepo(repoId)
     const local = current?.hookSettings?.scripts.archive?.trim()
-    const setup = store.getProjectHostSetups?.().find((entry) => entry.repoId === repo.id)
-    return (
-      setup?.hostId === LOCAL_EXECUTION_HOST_ID &&
-      setup.path === repo.path &&
-      current?.path === repo.path &&
+    const setup = store.getProjectHostSetups?.().find((entry) => entry.repoId === repoId)
+    return setup?.hostId === LOCAL_EXECUTION_HOST_ID &&
+      setup.path === path &&
+      current?.path === path &&
       getRepoExecutionHostId(current) === LOCAL_EXECUTION_HOST_ID &&
       local === script &&
       resolveHookCommandSourcePolicy(current.hookSettings?.commandSourcePolicy, {
         hasLocalScript: true
       }) === 'local-only'
-    )
+      ? store.getProjects?.().find((entry) => entry.id === setup.projectId)
+      : undefined
   }
-  if (!authorized()) {
-    return {}
+  const grant = authorizedProject()
+  if (!grant) {
+    return undefined
+  }
+  // Store records are mutable. Capture the grant before resolving project values.
+  const { id, updatedAt } = grant
+  const isCurrent = () => {
+    const current = authorizedProject()
+    return current?.id === id && current.updatedAt === updatedAt
   }
   const checkout = await archiveCheckoutIdentity(cwd)
   const { resolveProjectRuntimeContext } =
@@ -54,19 +62,12 @@ export async function archiveProjectEnv(
       getProjects: store.getProjects.bind(store),
       getProjectHostSetups: store.getProjectHostSetups.bind(store)
     },
-    repoId: repo.id,
+    repoId,
     principal: { kind: 'user-terminal' },
     stage: 'runtime',
     timeoutMs: 3500
   })
-  if (!project) {
-    return {}
-  }
-  if (
-    checkout !== (await archiveCheckoutIdentity(cwd)) ||
-    !authorized() ||
-    store.getProjectHostSetups().find((entry) => entry.repoId === repo.id)?.projectId !== project.id
-  ) {
+  if (project?.id !== id || checkout !== (await archiveCheckoutIdentity(cwd)) || !isCurrent()) {
     throw new Error('Project or archive command changed. Review the settings and retry removal.')
   }
   if (
@@ -76,7 +77,7 @@ export async function archiveProjectEnv(
   ) {
     throw new Error('Invalid archive environment')
   }
-  return env
+  return { env, isCurrent }
 }
 
 async function archiveCheckoutIdentity(cwd: string): Promise<string> {

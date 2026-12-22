@@ -39,6 +39,16 @@ type RemoteCleanupHost = {
 // Remote legs by scan id, so cancelling a scan also closes its host-side work.
 const remoteScanControllers = new Map<string, AbortController>()
 
+// One fresh catalog read per repo per batch. Keep the first visible results in list order.
+export function orderCleanupScanTargets(ids: string[], visibleFirst = false): string[] {
+  const start = visibleFirst ? WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT : 0
+  if (ids.length - start <= WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
+    return ids
+  }
+  const groups = Map.groupBy(start ? ids.slice(start) : ids, getRepoIdFromWorktreeId)
+  return ids.slice(0, start).concat([...groups.values()].flat())
+}
+
 async function scanLocalHost(
   args: WorkspaceCleanupScanArgs,
   signal: AbortSignal,
@@ -82,15 +92,19 @@ export async function scanWorkspaceCleanupHosts(
   state: AppState,
   onProgress?: (progress: WorkspaceCleanupScanProgress) => void
 ): Promise<WorkspaceCleanupScanResult> {
+  const targets =
+    args.worktreeIds && args.worktreeIds.length > WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT
+      ? { ...args, worktreeIds: orderCleanupScanTargets(args.worktreeIds, true) }
+      : args
   const controller = new AbortController()
   if (args.scanId) {
     remoteScanControllers.set(args.scanId, controller)
   }
   try {
     const [local, ...remote] = await Promise.all([
-      scanLocalHost(args, controller.signal, onProgress),
+      scanLocalHost(targets, controller.signal, onProgress),
       ...listRemoteCleanupHosts(state).map((host) =>
-        scanRemoteHost(host, args, state, controller.signal)
+        scanRemoteHost(host, targets, state, controller.signal)
       )
     ])
     return {
