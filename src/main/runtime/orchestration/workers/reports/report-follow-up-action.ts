@@ -5,6 +5,8 @@ import {
   type WorkerLineage
 } from '../../db/dispatch-context/worker-follow-up-lineage'
 import { selectWorkerFollowUpPlan } from '../../db/dispatch-context/worker-follow-up-plan'
+import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { orcaSessionIdOrHandle } from '../../addressing/orchestration-party'
 import { hasLifecycleAuthority } from '../lifecycle/lifecycle-reconciliation'
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
@@ -46,6 +48,23 @@ export function completionReportDispatchId(
     : undefined
 }
 
+/** Where plain mail reaches this worker whatever its Task; none once Orca closed it. */
+function workerAddressOf(db: OrchestrationDb, dispatch: DispatchContextRow): { address?: string } {
+  const handle = dispatch.assignee_handle
+  if (!handle || db.getWorkerTerminalResourceByHandle(handle)?.release_state === 'released') {
+    return {}
+  }
+  try {
+    return {
+      address: dispatch.assignee_orca_session_id
+        ? formatOrcaSessionAddress(dispatch.assignee_orca_session_id)
+        : orcaSessionIdOrHandle(handle, db)
+    }
+  } catch {
+    return {}
+  }
+}
+
 /** Undefined while the Dispatch is still active: mail to it reaches its worker. */
 export function reportFollowUpAction(
   db: OrchestrationDb,
@@ -70,12 +89,12 @@ export function reportFollowUpAction(
     (id) => Boolean(db.getWorkerDispatch(id))
   )
   if (plan?.kind === 'start') {
-    return { kind: 'send', dispatchId, active: false }
+    return { kind: 'send', dispatchId, active: false, ...workerAddressOf(db, plan.latest) }
   }
   if (plan?.kind === 'steer') {
     const latest = db.getDispatchContextById(plan.dispatchId)
     return latest && isActive(latest)
-      ? { kind: 'send', dispatchId: latest.id, active: true }
+      ? { kind: 'send', dispatchId: latest.id, active: true, ...workerAddressOf(db, latest) }
       : finishedElsewhere(plan.dispatchId)
   }
   return finishedElsewhere(dispatchId)

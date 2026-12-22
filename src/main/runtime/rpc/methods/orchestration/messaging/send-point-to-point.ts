@@ -1,4 +1,4 @@
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { addressedRecipient } from './plain-worker-mail'
 import type {
   MessagePriority,
   MessageType
@@ -115,8 +115,7 @@ export function sendPointToPointMessage(args: {
     const msg = db.insertMessage({
       from,
       to,
-      // Keep the chat the sender addressed before routing to the Run or Dispatch mailbox.
-      addressedSession: parseOrcaSessionAddress(params.to) ?? undefined,
+      ...addressedRecipient(db, params.to, to),
       subject: params.subject,
       body: params.body,
       type: messageType,
