@@ -147,6 +147,7 @@ export function BotFallbackSettings({
           <FallbackAgentListEditor
             label={title}
             value={botOwnFallbackEntries(bot)}
+            catalogTarget={hostSetting.owner}
             skipped={{
               agent: bot.agent,
               ...(bot.launch?.model ? { model: bot.launch.model } : {})

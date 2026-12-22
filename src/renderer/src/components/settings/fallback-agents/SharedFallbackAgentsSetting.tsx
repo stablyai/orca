@@ -75,6 +75,7 @@ export function SharedFallbackAgentsSetting({
           <FallbackAgentListEditor
             label={title}
             value={list}
+            catalogTarget={hostScope.target}
             disabled={!ready}
             onChange={editList}
           />

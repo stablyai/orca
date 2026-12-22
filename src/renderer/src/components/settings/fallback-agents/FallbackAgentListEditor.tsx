@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { FALLBACK_AGENTS_MAX } from '../../../../../shared/settings/shared-fallback-agents'
 import {
   fallbackEntryKey,
@@ -39,7 +40,8 @@ export function FallbackAgentListEditor({
   onChange,
   disabled = false,
   skipped,
-  label
+  label,
+  catalogTarget
 }: {
   value: readonly FallbackAgentEntry[]
   onChange: (next: FallbackAgentEntry[]) => void
@@ -47,6 +49,8 @@ export function FallbackAgentListEditor({
   /** Listed but passed over, as a bot's own primary agent on its model is. */
   skipped?: { agent: string; model?: string }
   label: string
+  /** The host that runs the list, whose listed models each row offers; null keeps the catalog's. */
+  catalogTarget: RuntimeClientTarget | null
 }): React.JSX.Element {
   const t = useTranslate()
   const listRef = useRef<HTMLOListElement>(null)
@@ -125,6 +129,7 @@ export function FallbackAgentListEditor({
                     index={index}
                     agentName={name}
                     disabled={disabled}
+                    catalogTarget={catalogTarget}
                     onModel={(model) =>
                       change(setFallbackEntryModel(value, index, model), {
                         index,
