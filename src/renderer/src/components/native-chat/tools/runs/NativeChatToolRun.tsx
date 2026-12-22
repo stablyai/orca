@@ -136,11 +136,11 @@ export function NativeChatToolRun({
   // A finished lone command names itself instead of "Ran 1 command"; a running one keeps the count, so another call changes no shape.
   const loneCommand = useMemo(() => nativeChatLoneRunCommand(headerBlocks), [headerBlocks])
   const commandWords = live ? null : loneCommand?.text || null
-  const commandFind = useNativeChatCommandFind(
-    loneCommand?.command ?? null,
-    commandWords ?? latestCallLabel
+  const rowWords = commandWords ?? latestCallLabel
+  const found = useNativeChatCommandFind(
+    rowWords,
+    loneCommand && open ? rowWords : (loneCommand?.command ?? null)
   )
-  const shown = open || commandFind === 'command'
   const viewedImages = useMemo(() => nativeChatToolRunViewedImages(headerBlocks), [headerBlocks])
   const hasAskCall = asks.length > 0
   const askSubject = hasAskCall ? nativeChatAskRunSubject(asks) : null
@@ -182,13 +182,13 @@ export function NativeChatToolRun({
           <button
             type="button"
             onClick={() => {
-              if (!shown && !live) {
+              if (!open && !live) {
                 transcriptScroll?.readerLeavesEnd()
               }
-              setOpen(!shown)
+              setOpen(!open)
             }}
             className="group/tool-run flex min-h-6 min-w-0 flex-1 items-baseline gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            aria-expanded={shown}
+            aria-expanded={open}
             // Hover text, which screen readers read after the row's words.
             title={loneCommand ? truncateToolDetail(loneCommand.command) : undefined}
             aria-live="polite"
@@ -207,16 +207,14 @@ export function NativeChatToolRun({
               dir={commandWords ? 'auto' : undefined}
               className={cn(
                 'min-w-0 text-sm leading-relaxed transition-colors',
-                commandWords && commandFind !== 'words'
-                  ? 'truncate'
-                  : 'whitespace-normal break-words',
+                commandWords && found === null ? 'truncate' : 'whitespace-normal break-words',
                 !commandWords && 'line-clamp-2',
                 live
                   ? 'max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none'
                   : 'min-w-0 text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
               )}
             >
-              {commandWords ?? runSentence ?? fallbackLabel}
+              {(commandWords && found) || commandWords || (runSentence ?? fallbackLabel)}
             </span>
             <NativeChatToolRunCallCounts
               failed={failedCallCount}
@@ -232,10 +230,10 @@ export function NativeChatToolRun({
               <span
                 className={cn(
                   'min-w-0 font-sans text-xs text-chat-foreground-faint',
-                  commandFind === 'words' ? 'break-words' : 'truncate'
+                  found === null ? 'truncate' : 'break-words'
                 )}
               >
-                {latestCallLabel}
+                {found ?? latestCallLabel}
               </span>
             ) : null}
           </button>
@@ -249,7 +247,7 @@ export function NativeChatToolRun({
         className="mb-0 mt-1"
       />
       <NativeChatMcpApps blocks={headerBlocks} />
-      <NativeChatExpandable deferMount={deferToolRunMount} open={shown && showsHeader}>
+      <NativeChatExpandable deferMount={deferToolRunMount} open={open && showsHeader}>
         <NativeChatToolRunMemberList
           blocks={blocks}
           headerBlocks={headerBlocks}

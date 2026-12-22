@@ -89,7 +89,10 @@ export function NativeChatToolLine({
   defaultOpen?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { open, setOpen: setExpanded } = useNativeChatDisclosure(disclosureKey, defaultOpen)
+  const { open: expanded, setOpen: setExpanded } = useNativeChatDisclosure(
+    disclosureKey,
+    defaultOpen
+  )
 
   const view = useMemo(
     () =>
@@ -99,8 +102,11 @@ export function NativeChatToolLine({
     [block, result]
   )
   const command = view?.label?.fullCommand ?? null
-  const commandFind = useNativeChatCommandFind(command, view?.label?.target ?? null)
-  const expanded = open || commandFind === 'command'
+  const words = view?.label?.target ?? null
+  const found = useNativeChatCommandFind(
+    words,
+    expanded && view?.label?.commandDetail ? words : command
+  )
   const isCall = isToolCallBlock(block)
   if (!view) {
     return null
@@ -175,11 +181,12 @@ export function NativeChatToolLine({
               dir={command === null ? undefined : 'auto'}
               className={cn(
                 TARGET_CLASS,
-                commandFind === 'words' && 'whitespace-normal break-words'
+                (found !== null || (expanded && command !== null && fullCommand === null)) &&
+                  'whitespace-normal break-words'
               )}
               title={command === null ? (label?.title ?? resultPreview) : undefined}
             >
-              {label?.target ?? resultPreview}
+              {found ?? label?.target ?? resultPreview}
             </span>
           ) : null}
           {isCall ? <NativeChatCommandMetadata block={block} /> : null}

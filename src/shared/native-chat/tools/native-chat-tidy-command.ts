@@ -13,7 +13,9 @@ const CD_QUOTED = /"(?:[^"\\]|\\\\|\\"(?!\s*(?:&&|;))|\\(?!["\\]))*\\?"/.source
 // Windows `dir\` may end before a space, or right before `;`/`&&` and a space.
 const CD_PATH = /(?:[^\s;&|\\"']|"[^"]*"|'[^']*'|\\\S|\\ (?![\s;&|]))+(?:\\(?=\s|(?:;|&&)\s))?/
   .source
-const LEADING_CD = new RegExp(`^\\s*cd[ \\t]+(?:${CD_QUOTED}|${CD_PATH})\\s*(?:&&|;|\\n|$)\\s*`)
+export const LEADING_CD = new RegExp(
+  `^\\s*cd[ \\t]+(?:${CD_QUOTED}|${CD_PATH})\\s*(?:&&|;|\\n)\\s*`
+)
 const ASSIGNMENT_NAME = /^\s*(?:export\s+)?[A-Za-z_]\w*=/
 
 /** The command with one leading `NAME=value` dropped, the value read past quotes and nested `$(…)`,
@@ -48,17 +50,14 @@ function withoutLeadingAssignment(text: string): string {
 // Remainders with no runnable command word (blank, trailing clip ellipsis, bare operators, or comment only).
 const NO_COMMAND_WORD = /^(?:[…&;|\s]*(?:#.*)?)?$/
 
-// Joins lines continued with a backslash; a path's own trailing backslash has no space before it.
-const LINE_CONTINUATION = /[ \t]\\\r?\n\s*/g
-
-/** A command cut to what it runs: no leading `cd` or variable assignments, and its first line only. */
+/** A command cut to what it runs: no leading `cd … &&` or variable assignments, and its first line only. */
 export function nativeChatTidyCommand(command: string): string {
-  let text = command.replace(LINE_CONTINUATION, ' ').trim()
-  const firstLine = text.split('\n', 1)[0]!.trim()
+  const firstLine = (command.split('\n').find((line) => line.trim().length > 0) ?? command).trim()
+  let text = firstLine
   for (let previous = ''; previous !== text;) {
     previous = text
     text = withoutLeadingAssignment(text.replace(LEADING_CD, ''))
   }
-  const tidied = text.trim().split('\n', 1)[0]!.trim()
+  const tidied = text.trim()
   return tidied && !NO_COMMAND_WORD.test(tidied) ? tidied : firstLine
 }

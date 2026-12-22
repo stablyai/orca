@@ -1,19 +1,19 @@
 // The words a command's row says on every screen: what the agent said it was for, else what it runs.
 import { ellipsizeCodeUnits, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { nativeChatLooksLikeCommand, nativeChatTidyCommand } from './native-chat-tidy-command'
+import { LEADING_CD } from './native-chat-tidy-command'
 import {
+  nativeChatCommandDescription,
   nativeChatFullCommand,
-  nativeChatPlainCommandInput,
-  nativeChatToolInputText
+  nativeChatPlainCommandInput
 } from './native-chat-tool-input-text'
-import { unwrapPowerShellCommand } from './native-chat-tool-preview-prefix'
+import { MAX_TOOL_PREVIEW_LENGTH, unwrapPowerShellCommand } from './native-chat-tool-preview-prefix'
 
 /** More than the widest row shows; the row itself cuts the rest at its end. */
 const MAX_ROW_TEXT_LENGTH = 400
-/** What a narrow row still shows whole; a longer command must open. */
-const MAX_UNCUT_ROW_LENGTH = 40
-/** Enough to pass a long `cd` or variable without reading a script's whole body. */
+/** Enough to pass a long `cd` without reading a script's whole body. */
 const MAX_TIDIED_LENGTH = 4000
+// Joins lines continued with a backslash; a path's own trailing backslash has no space before it.
+const LINE_CONTINUATION = /[ \t]\\\r?\n\s*/g
 
 export type NativeChatCommandRow = {
   text: string
@@ -21,7 +21,7 @@ export type NativeChatCommandRow = {
   described: boolean
   /** The whole command. */
   command: string
-  /** The command as written, for the row to open to; null when even a narrow row shows all of it. */
+  /** The command as written, for the row to open to; null when the row's words are the whole of a short one. */
   detail: string | null
 }
 
@@ -29,10 +29,26 @@ function rowText(text: string): string {
   return ellipsizeCodeUnits(text.replace(/\s+/g, ' ').trim(), MAX_ROW_TEXT_LENGTH)
 }
 
-/** The agent's own words for a shell call; null when it has none or they are the command itself. */
-export function nativeChatCommandDescription(input: unknown): string | null {
-  const description = nativeChatToolInputText(input, 'description')?.trim()
-  return description && !nativeChatLooksLikeCommand(description) ? description : null
+// A comment, or `set` with nothing but plain options, on its way to the real command.
+const SETUP_LINE =
+  /^(?:#.*(?:\r?\n|$)|set(?:[ \t]+[-+]\w+(?:[ \t]+[a-z]+)?)+[ \t\r]*(?:&&|;|\n)|\\\r?\n)\s*/
+// Code a path can run: a substitution, a redirect, or a bare parenthesis (PowerShell, zsh).
+const RUNS_CODE = /[`<>]|\$\(|^[^"']*\(/
+
+/** A script cut to its first real line: plain `cd`s, comments and `set` lines go, and "…" stands for later lines. */
+function firstRealLine(script: string): string {
+  const whole = script.trim()
+  let text = whole
+  for (;;) {
+    const cd = LEADING_CD.exec(text)?.[0]
+    const skipped = cd && !RUNS_CODE.test(cd) ? cd : SETUP_LINE.exec(text)?.[0]
+    if (!skipped) {
+      break
+    }
+    text = text.slice(skipped.length)
+  }
+  const [line, ...later] = (text || whole).replace(LINE_CONTINUATION, ' ').split('\n')
+  return later.length > 0 ? `${line!.trim()} …` : line!
 }
 
 /** Null when the input names no command. */
@@ -48,12 +64,11 @@ export function nativeChatCommandRow(name: string, input: unknown): NativeChatCo
     return { text: rowText(description), described: true, command, detail }
   }
   const script = name === 'shell' ? unwrapPowerShellCommand(command) : command
-  const tidied = nativeChatTidyCommand(sliceAtCodeUnitLimit(script, MAX_TIDIED_LENGTH))
-  const text = rowText(tidied)
+  const text = rowText(firstRealLine(sliceAtCodeUnitLimit(script, MAX_TIDIED_LENGTH)))
   return {
     text,
     described: false,
     command,
-    detail: text === command && text.length <= MAX_UNCUT_ROW_LENGTH ? null : detail
+    detail: text === command && text.length <= MAX_TOOL_PREVIEW_LENGTH ? null : detail
   }
 }

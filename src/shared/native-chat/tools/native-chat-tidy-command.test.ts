@@ -44,17 +44,6 @@ describe('nativeChatTidyCommand', () => {
     expect(nativeChatTidyCommand(command)).toBe(expected)
   })
 
-  it.each([
-    ['cd /repo\nOUT=/tmp/x\npnpm build\npnpm test', 'pnpm build'],
-    ['cd /repo && \\\n  pnpm build \\\r\n  --filter web', 'pnpm build --filter web'],
-    ['MSG="first\nsecond"\ngit commit -m "$MSG"', 'git commit -m "$MSG"'],
-    ['pnpm build && cd dist && ls', 'pnpm build && cd dist && ls'],
-    ['cd /repo', 'cd /repo'],
-    ['cd /repo && OUT=/tmp/x', 'cd /repo && OUT=/tmp/x']
-  ])('reads lines and a later cd in %j', (command, expected) => {
-    expect(nativeChatTidyCommand(command)).toBe(expected)
-  })
-
   it('keeps assignment-only commands and clipped remainders non-blank', () => {
     expect(nativeChatTidyCommand('FOO=bar')).toBe('FOO=bar')
     expect(nativeChatTidyCommand('FOO=bar &')).toBe('FOO=bar &')

@@ -47,6 +47,7 @@ import {
   mobileNativeChatStepHasHiddenCommand,
   mobileNativeChatSubagentReport
 } from './mobile-native-chat-step-words'
+import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
 import { truncateToolDetail } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-summary'
 
 function subagentPrompt(input: unknown): string | null {
@@ -207,14 +208,17 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
       ? `${mcp.server} / ${mcp.tool}`
       : call.name
     : t('chat.nativeChatToolLine.result', 'Result')
-  // A skill's step says which one it loaded, never its raw input.
+  // A skill's step says which one it loaded, never its raw input. A phone's row has no room for variables.
   const skill = call ? mobileNativeChatLoadedSkill(call.name, call.input) : null
   const description = label?.described
     ? label.target
     : skill
       ? t('chat.nativeChatToolLine.loadedSkill', 'Loaded {{value0}} skill', { value0: skill })
       : null
-  const target = description ?? label?.target ?? resultPreview
+  const target =
+    description ??
+    (label?.command ? nativeChatTidyCommand(label.target) : label?.target) ??
+    resultPreview
   const commandAlone = label?.command === true && verb !== null && target.length > 0
   // A step that left a task running reads as that task: its row says how the task stands.
   const task = useMobileNativeChatLaunchedTask(call?.callId, t)

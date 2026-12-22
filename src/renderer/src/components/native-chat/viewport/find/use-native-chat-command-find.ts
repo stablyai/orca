@@ -1,17 +1,19 @@
+import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import { nativeChatFindHits, useNativeChatFindQuery } from './native-chat-find-query'
 
-/** Where Find's text is in a command's row: its words, which then show uncut, or only the command,
- *  which then opens. */
+/** What a command's row shows uncut because Find's text is in it: the row's own words, else the
+ *  command they stand for; null when the row stays as it is. */
 export function useNativeChatCommandFind(
-  command: string | null,
-  words: string | null
-): 'words' | 'command' | null {
+  words: string | null,
+  command: string | null
+): string | null {
   const query = useNativeChatFindQuery()
-  if (command === null || query === '') {
+  if (query === '' || command === null) {
     return null
   }
-  if (words !== null && nativeChatFindHits(words, query)) {
-    return 'words'
-  }
-  return nativeChatFindHits(command, query) ? 'command' : null
+  return (
+    [words, truncateToolDetail(command)].find(
+      (text) => text !== null && nativeChatFindHits(text, query)
+    ) ?? null
+  )
 }

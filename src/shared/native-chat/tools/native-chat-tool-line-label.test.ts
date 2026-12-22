@@ -276,15 +276,6 @@ describe('command rows', () => {
     }
   })
 
-  it('opens a command classified as a read to what it ran', () => {
-    expect(row('Read', { command: 'cd /repo && cat a.ts', path: '/repo/a.ts' })).toMatchObject({
-      target: 'a.ts',
-      fullCommand: 'cd /repo && cat a.ts',
-      commandDetail: 'cd /repo && cat a.ts'
-    })
-    expect(row('Grep', { pattern: 'TODO' }).commandDetail).toBeNull()
-  })
-
   const long = `curl -s https://api.example.com/v1/items?page=1 | jq '.items[] | {id, name, owner}' | head -n 40`
 
   it('opens a shortened command whose input carries fields beside it', () => {

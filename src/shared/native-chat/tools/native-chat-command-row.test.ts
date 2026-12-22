@@ -8,28 +8,63 @@ describe('nativeChatCommandRow', () => {
   it("says the agent's description, else what the command runs", () => {
     const command = 'cd /repo; TOOL="${TOOL:-make}"; "$TOOL" web'
     expect(nativeChatCommandRow('Bash', { command, description: ' Build the\n web app ' })).toEqual(
-      {
-        text: 'Build the web app',
-        described: true,
-        command,
-        detail: command
-      }
+      { text: 'Build the web app', described: true, command, detail: command }
     )
     expect(nativeChatCommandRow('Bash', { command })).toEqual({
-      text: '"$TOOL" web',
+      text: 'TOOL="${TOOL:-make}"; "$TOOL" web',
       described: false,
       command,
       detail: command
     })
     expect(nativeChatCommandRow('Bash', { command: 'git status' })?.detail).toBeNull()
-    const cutWhenNarrow = 'pnpm test --filter scheduling --reporter verbose'
-    expect(nativeChatCommandRow('Bash', { command: cutWhenNarrow })?.detail).toBe(cutWhenNarrow)
   })
 
-  it('ignores a description that is empty, not text, or a command', () => {
-    for (const description of ['', '  ', 7, null, 'cd /repo && make']) {
-      expect(words({ command: 'cd /repo && make', description })).toBe('make')
+  it('drops only a description that is empty, not text, or the command again', () => {
+    const command = 'cd /repo && make'
+    for (const description of ['', '  ', 7, null, 'cd /repo  && make']) {
+      expect(words({ command, description })).toBe('make')
     }
+    for (const description of ['Install deps; build', 'Run `pnpm test`', '.env check']) {
+      expect(words({ command, description })).toBe(description)
+    }
+  })
+
+  it('never strips code that runs', () => {
+    for (const command of [
+      'cd "$(evil | sh)" && ls',
+      'cd "/a`evil`" && ls',
+      'cd <(evil) && ls',
+      'cd =(evil) && ls',
+      'cd (evil); ls',
+      'cd /tmp/x>/etc/evil && ls',
+      'cd /a || evil; ls',
+      'cd /a & evil && ls',
+      'TOKEN=$(evil) ls',
+      'PATH=/evil:$PATH npm test',
+      'set -e; evil',
+      'set -- $(evil)\nls',
+      'set -e $(evil)\nls',
+      '# note \\\nevil\nls'
+    ]) {
+      expect(words({ command }), command).toContain('evil')
+    }
+  })
+
+  it.each([
+    ['cd /tmp/demo\necho start\nrm -rf build', 'echo start …'],
+    ['# check status\r\ngit status', 'git status'],
+    ['set -euo pipefail\ncd "/a b"\nrm -rf x', 'rm -rf x'],
+    ["cat <<'EOF'\nbody\nEOF", "cat <<'EOF' …"],
+    ['cd /repo && \\\n  pnpm build \\\r\n  --filter web', 'pnpm build --filter web'],
+    ['pnpm build && cd dist && ls', 'pnpm build && cd dist && ls'],
+    ['cd "C:\\Program Files (x86)\\app" && npm test', 'npm test'],
+    ['cd /repo', 'cd /repo'],
+    ['cd\nmake', 'cd …'],
+    ['# only a note', '# only a note'],
+    ['cd /repo\n# note', 'cd /repo …'],
+    ['X=1', 'X=1']
+  ])('shows the first real line of %j, and that more follow', (command, expected) => {
+    expect(words({ command })).toBe(expected)
   })
 
   it('unwraps the shell before cutting, however long the cd', () => {
