@@ -1,4 +1,3 @@
-import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '@/store/types'
 import {
   DASHBOARD_MAX_MAP_WORKSPACES,
@@ -20,7 +19,7 @@ import {
   dashboardCardMapWorkspaceMetadata,
   type ActiveDashboardWorkspace
 } from './dashboard-snapshot-workspaces'
-import { boundedLabel } from './dashboard-card-labels'
+import { boundedLabel, type DashboardChatLabels } from './dashboard-card-labels'
 import { buildDashboardSnapshotCard } from './dashboard-snapshot-card'
 import { replaceDashboardCards } from './dashboard-card-changes'
 import { buildDashboardSnapshotFilterOptions } from './dashboard-snapshot-filter-options'
@@ -61,7 +60,7 @@ export type DashboardSnapshotState = Pick<
       >
   >
 
-export type DashboardSnapshotInput = DashboardSnapshotState & { chatNames: StructuredChatTabNames }
+export type DashboardSnapshotInput = DashboardSnapshotState & DashboardChatLabels
 
 /** Reuse sidebar row/index derivation for serializable cards; fold terminal-less subagents into their spawning card. */
 export function buildDashboardSnapshot(

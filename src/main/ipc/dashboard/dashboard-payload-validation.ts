@@ -243,6 +243,7 @@ function isDashboardCard(value: unknown): boolean {
     (card.workingMode === undefined ||
       (card.dotState === 'working' && card.workingMode === 'monitoring')) &&
     isBoundedString(card.task, AGENT_STATUS_MAX_FIELD_LENGTH, true) &&
+    isOptionalBoundedString(card.lastMessageSender, MAX_LABEL_LENGTH) &&
     isOptionalBoundedString(card.lastUserMessage, AGENT_STATUS_MAX_FIELD_LENGTH) &&
     isOptionalBoundedString(card.lastAgentMessage, AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH) &&
     isBoundedString(card.repoId, MAX_ID_LENGTH) &&

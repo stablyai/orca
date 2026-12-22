@@ -91,6 +91,7 @@ function sameCard(a: DashboardCard, b: DashboardCard): boolean {
     a.verdict === b.verdict &&
     a.task === b.task &&
     a.lastUserMessage === b.lastUserMessage &&
+    a.lastMessageSender === b.lastMessageSender &&
     a.lastAgentMessage === b.lastAgentMessage &&
     a.repoId === b.repoId &&
     a.worktreeId === b.worktreeId &&

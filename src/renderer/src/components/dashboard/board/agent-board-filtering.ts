@@ -38,6 +38,7 @@ function cardSearchText(card: DashboardCard): string {
     card.conversationName,
     card.task,
     card.lastUserMessage,
+    card.lastMessageSender,
     card.lastAgentMessage,
     card.askSummary,
     card.review ? `#${card.review.number}` : '',

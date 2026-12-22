@@ -1,3 +1,4 @@
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useMemo, useRef } from 'react'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
@@ -66,6 +67,7 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
   const paneForegroundAgentByPaneKey = useAppStoreKey('paneForegroundAgentByPaneKey')
   // Freshness can change buckets without map writes; the epoch invalidates stale-decay memos.
   const agentStatusEpoch = useAppStoreKey('agentStatusEpoch')
+  const dashboardBots = useBots(useBotsEnabled())
   const chatNames = useStructuredChatTabNames()
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const activeWorkspaceExecutionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
@@ -78,6 +80,7 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
     () =>
       buildDashboardSnapshot(
         {
+          dashboardBots,
           chatNames,
           activeWorktreeId,
           activeWorkspaceExecutionHostId,
@@ -147,6 +150,7 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
       runtimeEnvironmentCatalogHydrated,
       removedRuntimeEnvironmentIds,
       paneForegroundAgentByPaneKey,
+      dashboardBots,
       chatNames,
       activeWorktreeId,
       activeWorkspaceExecutionHostId,

@@ -96,6 +96,7 @@ export type DashboardCard = {
   verdict?: DashboardCardVerdict
   task: string
   lastUserMessage?: string
+  lastMessageSender?: string
   lastAgentMessage?: string
   /** Routing target for click-to-focus. leafId is null when unresolved. */
   repoId: string
