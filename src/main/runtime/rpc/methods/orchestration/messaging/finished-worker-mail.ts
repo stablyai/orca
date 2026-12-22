@@ -60,7 +60,12 @@ export function finishedWorkerSend<P extends { to?: string; type?: string }>(
   routing: MessageRouting,
   params: P
 ):
-  | { params: P; routing: MessageRouting; receipt: <T extends object>(receipt: T) => T }
+  | {
+      params: P
+      routing: MessageRouting
+      receipt: <T extends object>(receipt: T) => T
+      dispatch: DispatchContextRow
+    }
   | undefined {
   const finished = finishedWorkerDispatch(db, sender, routing, params.type)
   if (!finished) {
@@ -77,6 +82,7 @@ export function finishedWorkerSend<P extends { to?: string; type?: string }>(
       to: ownDispatch ? dispatchReportMailbox(db, finished) : params.to
     },
     routing: { run: db.getRun(finished.run_id), dispatchId: undefined, dispatch: undefined },
+    dispatch: finished,
     // Older CLIs confirm a worker_done only by a verdict; the Task's recorded one stands.
     receipt: (receipt) =>
       params.type === 'worker_done'

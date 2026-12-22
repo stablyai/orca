@@ -370,4 +370,53 @@ describe('orchestration.send omitting --to from a nested worker', () => {
       'Need clarification'
     )
   })
+
+  it('does not reject a finished nested omitted question when the parent settles during send', async () => {
+    const parent = setupRunningWorker(SESSION_Y, SESSION_X)
+    const child = setupRunningWorker(SESSION_CHILD, SESSION_Y, parent.dispatchId)
+    resultOf(
+      await reportDone({
+        handle: child.handle,
+        sessionId: SESSION_CHILD,
+        taskId: child.taskId,
+        dispatchId: child.dispatchId
+      })
+    )
+    expect(h.db.getDispatchContextById(child.dispatchId)?.status).toBe('completed')
+
+    routeGate.started = false
+    routeGate.wait = new Promise<void>((resolve) => {
+      routeGate.release = resolve
+    })
+    const sendPromise = sendOmittingTo(
+      { handle: child.handle, sessionId: SESSION_CHILD },
+      'question',
+      'Late clarification'
+    )
+    for (let i = 0; i < 40 && !routeGate.started; i++) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(routeGate.started).toBe(true)
+
+    resultOf(
+      await reportDone({
+        handle: parent.handle,
+        sessionId: SESSION_Y,
+        taskId: parent.taskId,
+        dispatchId: parent.dispatchId
+      })
+    )
+    routeGate.release?.()
+    routeGate.wait = null
+
+    const sendResponse = await sendPromise
+    const receipt = resultOf(sendResponse)
+    expect(sentToHandle(receipt)).toBe(`run:${runId}`)
+    expect(h.db.getUnreadMessages(`run:${runId}`).map((message) => message.subject)).toContain(
+      'Late clarification'
+    )
+    expect(
+      h.db.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((message) => message.subject)
+    ).not.toContain('Late clarification')
+  })
 })

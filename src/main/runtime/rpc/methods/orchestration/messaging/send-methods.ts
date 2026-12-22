@@ -112,6 +112,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         payload: runGroup ? undefined : params.payload,
         type: params.type
       })
+      const omittedRecipient = !params.to
       const finished = runGroup
         ? undefined
         : finishedWorkerSend(db, { ...sender, processIncarnation }, routing, params)
@@ -120,7 +121,8 @@ export const ORCHESTRATION_SEND_METHODS = [
 
       const filled = fillOmittedDispatchReportRecipient(db, routing, params)
       let to = filled.to
-      const { reporting, implicitRecipient } = filled
+      const reporting = filled.reporting ?? (omittedRecipient ? finished?.dispatch : undefined)
+      const implicitRecipient = omittedRecipient
       assertSendRecipient(to, routing)
 
       // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
