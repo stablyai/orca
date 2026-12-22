@@ -94,6 +94,7 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
   })
 
   it('creates a missing nested hook path via mkdirpRemote while keeping parent mkdir and sibling stat blocked', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter only calls request.
     const sftp = createWslHookSftpAdapter({
       request: (method: string, params: Record<string, unknown>) => call(method, params)
     } as unknown as SshChannelMultiplexer)
