@@ -284,7 +284,6 @@ export function useMobileNativeChatFork(input: {
       forkLatest,
       forkLatestToWorktree,
       forkToWorktree,
-      input.hostCapabilities,
       offerFor,
       pending,
       startNewChatWithMessage,
