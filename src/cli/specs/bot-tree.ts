@@ -15,6 +15,7 @@ export const BOT_TREE_COMMAND_SPECS: CommandSpec[] = [
       `Running workers and each chat's last ${BOT_TREE_FINISHED_SHOWN} finished ones show; --full adds the rest, closed chats, closed items, paths and every id. --active keeps only what is running or waiting.`,
       '--orphans keeps only broken associations: a chat that is gone, a Dispatch with no creator or no worker record, a local workspace missing from disk, or an item linking a Dispatch that does not exist.',
       'A worker is its chat session (else its terminal pane), listed once across Dispatches. Its state is its latest Dispatch’s, so a kept session that is idle still reads done.',
+      'A worker shows its own name (chat name or tab rename) before its Task title, and the note it last recorded. Names can repeat; act on ids.',
       'The path is the workspace the worker was given. cwd is the directory its terminal last reported (at its shell prompt); chat, remote-server and finished workers show unknown.'
     ],
     examples: ['orca bot tree --active', 'orca bot tree --all --full --json']

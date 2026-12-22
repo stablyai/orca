@@ -16,6 +16,7 @@ import {
 } from '../../shared/orchestration-session-workers'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { choice, sessionChoice, type BotFacts, type BotTreeDispatch } from './bot-tree-facts'
+import { botTreeWorkerName } from './bot-tree-names'
 import { observedCwd, readBotTreeWorkspaces } from './bot-tree-workspaces'
 
 function workerState(
@@ -138,8 +139,16 @@ export async function readBotTreeWorkers(
       dispatchIds: group.dispatches.map((entry) => entry.id),
       runId: record?.runId ?? null,
       taskId: record?.taskId ?? latest.taskId,
+      workerName: environment
+        ? null
+        : botTreeWorkerName(runtime, {
+            sessionId,
+            paneKey: record?.paneKey ?? latest.paneKey,
+            worktreeId: worktreeId ?? null
+          }),
       title: record?.title ?? latest.title ?? '',
       state,
+      ...(record?.progressNote ? { progressNote: record.progressNote } : {}),
       ...(latest.note ? { note: latest.note } : {}),
       ...(startedBy && startedBy !== group.workerId ? { startedByWorkerId: startedBy } : {}),
       ...choice(
@@ -180,6 +189,13 @@ export async function readBotTreeWorkers(
         dispatchIds: [],
         runId: null,
         taskId: null,
+        workerName: row.hostId
+          ? null
+          : botTreeWorkerName(runtime, {
+              sessionId: null,
+              paneKey: row.paneKey ?? null,
+              worktreeId: row.worktreeId ?? null
+            }),
         title: row.title,
         state: row.state,
         ...(row.note ? { note: row.note } : {}),

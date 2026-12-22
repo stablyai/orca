@@ -50,7 +50,7 @@ export type BotTreeItem = {
 }
 
 export type BotTreeWorker = BotTreeChoice & {
-  /** Stable across follow-ups: the worker's first Dispatch, else its pane. */
+  /** Its chat session, else its terminal pane; a Dispatch id only when it has neither. */
   workerId: string
   sessionId: string | null
   paneKey: string | null
@@ -60,8 +60,13 @@ export type BotTreeWorker = BotTreeChoice & {
   dispatchIds: string[]
   runId: string | null
   taskId: string | null
+  /** The worker's own name (chat name or tab rename); null when it has none. Names can repeat. */
+  workerName: string | null
+  /** The latest assignment's Task title. */
   title: string
   state: BotTreeWorkerState
+  /** What the worker last recorded with `task-update --note` on its latest Dispatch. */
+  progressNote?: string
   note?: 'handed-over' | 'from-closed-chat' | 'automation-terminal'
   /** The worker that started this one, when a worker did. */
   startedByWorkerId?: string

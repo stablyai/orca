@@ -31,7 +31,9 @@ function facts(parts: readonly (string | null | undefined | false)[]): string {
 function workerLines(worker: BotTreeWorker, full: boolean): string[] {
   const head = facts([
     `[${worker.state}]`,
-    JSON.stringify(oneLine(worker.title)),
+    worker.workerName && oneLine(worker.workerName),
+    // A name that only repeats the Task title says it once.
+    worker.workerName !== worker.title && `task ${JSON.stringify(oneLine(worker.title))}`,
     worker.dispatchId ? `dispatch ${worker.dispatchId}` : `pane ${worker.workerId}`,
     worker.sessionId && `session ${worker.sessionId}`,
     worker.note,
@@ -63,7 +65,13 @@ function workerLines(worker: BotTreeWorker, full: boolean): string[] {
     : []
   return [
     `    - ${head}${problemWords(worker.problems)}`,
-    ...[place, ...ids].filter(Boolean).map((line) => `        ${line}`)
+    ...[
+      place,
+      worker.progressNote && `note ${JSON.stringify(oneLine(worker.progressNote))}`,
+      ...ids
+    ]
+      .filter(Boolean)
+      .map((line) => `        ${line}`)
   ]
 }
 
