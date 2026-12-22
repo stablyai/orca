@@ -277,6 +277,16 @@ describe('DSH_ACP_DIALECT', () => {
 
     const active = new AcpAgentError(-32602, 'Invalid params: session is already active: s1')
     expect(DSH_ACP_DIALECT.reopenRefusedKeepSession?.(active)).toBe(true)
+    expect(DSH_ACP_DIALECT.reopenRefusedUserDetail?.(active)).toBeUndefined()
+
+    const permission = new AcpAgentError(
+      -32603,
+      'DSH cannot apply this permission to the saved session. Switch to Ask or start a new chat.'
+    )
+    expect(DSH_ACP_DIALECT.reopenRefusedKeepSession?.(permission)).toBe(true)
+    expect(DSH_ACP_DIALECT.reopenRefusedUserDetail?.(permission)).toBe(
+      'DSH cannot apply this permission to the saved session. Switch to Ask or start a new chat.'
+    )
 
     const lost = new AcpAgentError(-32602, 'Invalid params: unknown session: s1')
     expect(DSH_ACP_DIALECT.sessionLost?.(lost, 's1')).toBe(true)

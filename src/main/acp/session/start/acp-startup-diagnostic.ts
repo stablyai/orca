@@ -1,4 +1,5 @@
 import {
+  agentSessionFailureFact,
   MAX_PROVIDER_DIAGNOSTIC_CHARS,
   providerDiagnostic,
   providerDiagnosticOf,
@@ -10,6 +11,7 @@ import type { AcpStructuredConnection } from '../../process/acp-structured-conne
 import { AcpAgentError, acpErrorDataWords } from '../../transport/acp-errors'
 import { acpAuthenticationRequired, acpPromptErrorDetail } from '../../turns/acp-prompt-failure'
 import { withProviderFailedMcpServer } from '../../../provider-process/provider-failed-mcp-server'
+import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 
 /** Keep the rejection's type and retry meaning; diagnostics belong to the existing Details. */
 export function withAcpStartupDiagnostic(
@@ -43,4 +45,21 @@ export function withAcpStartupDiagnostic(
   const reply = rpc.slice(0, stderr ? Math.floor(limit / 2) : limit)
   const tail = stderr.slice(-(limit - (reply ? reply.length + 1 : 0)))
   withProviderDiagnostic(error, providerDiagnostic([reply, tail].filter(Boolean).join('\n'), 'log'))
+}
+
+/** Keep a refused reopen's session, but show DSH's own reason and next step instead of generic copy. */
+export function acpReopenRefusedFailure(
+  error: AcpAgentError,
+  dialect: AcpDialect
+): AgentSessionStartFailure {
+  const detail = dialect.reopenRefusedUserDetail?.(error)
+  return new AgentSessionStartFailure(
+    error,
+    'never',
+    detail
+      ? agentSessionFailureFact('providerRejected', {
+          detail: providerDiagnostic(detail, 'person')
+        })
+      : undefined
+  )
 }

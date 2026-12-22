@@ -30,7 +30,7 @@ import type { AcpStructuredConnection } from '../../process/acp-structured-conne
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import { providerRequestTimeoutOf } from '../../../provider-process/provider-request-timeout'
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
-import { withAcpStartupDiagnostic } from './acp-startup-diagnostic'
+import { acpReopenRefusedFailure, withAcpStartupDiagnostic } from './acp-startup-diagnostic'
 
 const ACP_RESOURCE_NOT_FOUND = -32002
 // Without a `cwd`, OpenCode 2.x lists every folder's sessions.
@@ -94,7 +94,7 @@ export async function reopenAcpSession<Opened>(input: {
     }
     withAcpStartupDiagnostic(error, connection, dialect)
     if (error instanceof AcpAgentError && dialect.reopenRefusedKeepSession?.(error)) {
-      throw new AgentSessionStartFailure(error, 'never')
+      throw acpReopenRefusedFailure(error, dialect)
     }
     return {
       takeover: await acpReopenTakeover(error, resume, {

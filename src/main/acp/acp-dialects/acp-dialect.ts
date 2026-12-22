@@ -377,6 +377,8 @@ export type AcpDialect = AcpHiddenCommands & {
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
   /** Reopen refusal (such as an already-active session) that must fail instead of starting a replacement chat. */
   reopenRefusedKeepSession?(error: AcpAgentError): boolean
+  /** Person-facing words from a kept-session reopen refusal, shown instead of generic couldn't-start copy. */
+  reopenRefusedUserDetail?(error: AcpAgentError): string | undefined
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
   reopenMovesSession?: true
   /** A prompt refused unrun because another turn is active; it is resent until accepted or cancelled. */
