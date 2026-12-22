@@ -83,12 +83,12 @@ export function BotAccessControlLine({
     const [before, after] = copy(t, id, { computer: computerSlot }).split(computerSlot)
     return (
       <p className={className}>
-        <span className="inline-flex max-w-full align-bottom">
-          <span className="shrink-0 whitespace-pre">{before}</span>
-          <bdi className="min-w-0 truncate" title={place.computer}>
+        <span className={conditional ? 'inline-flex max-w-full align-bottom' : 'wrap-anywhere'}>
+          <span className={conditional ? 'shrink-0 whitespace-pre' : undefined}>{before}</span>
+          <bdi className={conditional ? 'min-w-0 truncate' : undefined} title={place.computer}>
             {place.computer}
           </bdi>
-          <span className="shrink-0 whitespace-pre">{after}</span>
+          <span className={conditional ? 'shrink-0 whitespace-pre' : undefined}>{after}</span>
         </span>
       </p>
     )

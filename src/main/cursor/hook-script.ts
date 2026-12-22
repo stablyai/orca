@@ -2,13 +2,16 @@ import { dirname, join, win32 } from 'node:path'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
-  buildWindowsHookPowerShellCommand,
-  isSafeUnicodeWindowsBatchHookPath
+  buildCmdInlinePaneGuardPrefix,
+  buildWindowsGuardedCmdHookCommand
+} from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import {
+  isSafeUnicodeWindowsBatchHookPath,
+  wrapWindowsHookCommand
 } from '../agent-hooks/installation/commands/windows-hook-command'
-import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
-import { wrapWindowsPowerShellEncodedCommand } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
 import {
   createManagedCommandMatcher,
+  hasNonEmptySiblingArgs,
   removeManagedCommands,
   type ManagedCommandPredicate
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
@@ -28,7 +31,7 @@ import {
 import { quoteStartupArg } from '../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { getCursorHookResponse, type CursorEvent } from './hook-events'
 
-const CURSOR_HOOK_RESPONSE_ENV = 'ORCA_CURSOR_HOOK_RESPONSE'
+export const CURSOR_HOOK_RESPONSE_ENV = 'ORCA_CURSOR_HOOK_RESPONSE'
 // Only beforeSubmitPrompt replies differently from {}; one wrapper avoids per-event PowerShell startup.
 export const CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME = 'cursor-before-submit-prompt-hook.cmd'
 
@@ -79,11 +82,13 @@ export function hasStaleManagedCursorCommand(
         return false
       }
       const commands = [
-        definition.command,
-        definition.bash,
-        definition.powershell,
+        ...(hasNonEmptySiblingArgs(definition)
+          ? []
+          : [definition.command, definition.bash, definition.powershell]),
         ...(Array.isArray(definition.hooks)
-          ? definition.hooks.map((hook) => (isPlainObject(hook) ? hook.command : undefined))
+          ? definition.hooks.map((hook) =>
+              isPlainObject(hook) && !hasNonEmptySiblingArgs(hook) ? hook.command : undefined
+            )
           : [])
       ]
       return commands.some((cmd) => isCursorManagedCommand(cmd) && cmd !== expected)
@@ -125,20 +130,23 @@ export function getPosixManagedCommand(scriptPath: string, eventName: CursorEven
 export function getWindowsManagedCommand(scriptPath: string, eventName: CursorEvent): string {
   const response = getCursorHookResponse(eventName)
   const entryPath = response === '{}' ? scriptPath : getWindowsPromptWrapperScriptPath(scriptPath)
-  const direct = wrapWindowsDirectCmdHookCommand(entryPath)
-  if (direct) {
-    return direct
+  const guarded = buildWindowsGuardedCmdHookCommand(entryPath, {
+    quoting: 'cmd-inline',
+    fallbackStdout: response
+  })
+  if (guarded) {
+    return guarded
   }
-  const command = buildWindowsHookPowerShellCommand(
+  const encoded = wrapWindowsHookCommand(
     scriptPath,
     { [CURSOR_HOOK_RESPONSE_ENV]: response },
-    { fallbackStdout: response }
+    {
+      useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath),
+      fallbackStdout: response,
+      utf8: true
+    }
   )
-  // PowerShell 5.1 defaults to the ANSI code page when translating hook stdin.
-  return wrapWindowsPowerShellEncodedCommand(
-    `[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding; ${command}`,
-    { useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath) }
-  )
+  return `${buildCmdInlinePaneGuardPrefix(response)}${encoded}`
 }
 
 export function getPosixShellManagedCommand(scriptPath: string, eventName: CursorEvent): string {

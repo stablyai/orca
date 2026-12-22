@@ -12,7 +12,7 @@ export const ISSUE_DETAILS_QUERY = `query($owner: String!, $repo: String!, $numb
       updatedAt @include(if: $includeItem)
       author @include(if: $includeItem) { __typename login avatarUrl(size: 48) }
       labels(first: 100) @include(if: $includeItem) {
-        nodes { name }
+        nodes { name color }
         pageInfo { hasNextPage }
       }
       body
@@ -60,7 +60,7 @@ export const issueItemSchema = lazyZodSchema(() =>
       pageInfo: z.object({ hasNextPage: z.literal(false) })
     }),
     labels: z.object({
-      nodes: z.array(z.object({ name: z.string() })),
+      nodes: z.array(z.object({ name: z.string(), color: z.string().nullish() })),
       pageInfo: z.object({ hasNextPage: z.literal(false) })
     })
   })

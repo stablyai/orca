@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -27,6 +26,7 @@ import {
 } from '../../../../../../shared/native-chat/tools/native-chat-diff'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { NativeChatTimelineRightSlot } from '../../messages/events/native-chat-timeline-row'
 import { NativeChatModToolResultSite } from '../../mod-panes/NativeChatModToolSite'
 import { NativeChatToolOutput } from './NativeChatToolOutput'
 
@@ -121,7 +121,7 @@ export function NativeChatToolLine({
         type="button"
         onClick={() => hasDetail && setExpanded(!expanded)}
         className={cn(
-          'group/tool-line flex min-h-6.5 w-full items-center gap-1.5 rounded-md text-left font-sans text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          'group/tool-line group/timeline-row flex min-h-6.5 w-full items-center gap-1.5 rounded-md text-left font-sans text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           hasDetail ? 'cursor-pointer' : 'cursor-default'
         )}
         aria-expanded={hasDetail ? expanded : undefined}
@@ -171,12 +171,7 @@ export function NativeChatToolLine({
           {isCall ? <NativeChatCommandMetadata block={block} /> : null}
         </span>
         {hasDetail ? (
-          <ChevronRight
-            className={cn(
-              'size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
-              expanded && 'rotate-90'
-            )}
-          />
+          <NativeChatTimelineRightSlot kind="chevron" open={expanded} className="ms-0 size-3.5" />
         ) : null}
       </button>
       {hasDetail ? (

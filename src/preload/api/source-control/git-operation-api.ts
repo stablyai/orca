@@ -51,6 +51,7 @@ export type GitOperationApi = {
     worktreePath: string
     connectionId?: string
     expectedUpstream: GitForkSyncExpectedUpstream
+    background?: boolean
   }) => Promise<GitForkSyncResult>
   push: (args: {
     worktreePath: string
