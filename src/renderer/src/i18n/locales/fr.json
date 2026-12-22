@@ -24173,6 +24173,8 @@
         "confirmWithFiles": "Revenir en arrière (chat et fichiers)",
         "restoreFilesLabel": "Restaurer aussi les fichiers de l’espace de travail",
         "restoreFilesDescription": "Annule les modifications de fichiers effectuées par l’agent et manuellement depuis ce tour.",
+        "rememberFilesChoiceFailed": "Impossible d'enregistrer votre choix pour les fichiers de l'espace de travail pour le prochain retour en arrière.",
+        "rememberFilesChoiceRetry": "Réessayer",
         "checkingSnapshot": "Vérification de l’instantané des fichiers…",
         "checkpointUnavailable": "L’instantané des fichiers de ce message n’est plus disponible. Rien n’a été modifié.",
         "workspaceBusy": "Un autre chat est actif dans cet espace de travail. Arrêtez-le d’abord pour restaurer les fichiers, ou conservez les modifications de fichiers.",

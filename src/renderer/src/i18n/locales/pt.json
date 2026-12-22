@@ -25384,6 +25384,8 @@
         "confirmWithFiles": "Voltar chat e arquivos",
         "restoreFilesLabel": "Também reverter arquivos do espaço de trabalho",
         "restoreFilesDescription": "Desfaz edições de arquivos feitas pelo agente e manualmente desde este turno.",
+        "rememberFilesChoiceFailed": "Não foi possível salvar sua escolha sobre os arquivos do espaço de trabalho para a próxima volta.",
+        "rememberFilesChoiceRetry": "Tentar novamente",
         "checkingSnapshot": "Verificando snapshot de arquivos...",
         "checkpointUnavailable": "O snapshot de arquivos desta mensagem não está mais disponível. Nada foi alterado.",
         "workspaceBusy": "Outro chat está ativo neste espaço de trabalho. Pare-o primeiro para reverter arquivos ou mantenha as alterações nos arquivos.",

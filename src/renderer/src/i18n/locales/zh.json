@@ -23106,6 +23106,8 @@
         "confirmWithFiles": "回退聊天和文件",
         "restoreFilesLabel": "同时回退工作区文件",
         "restoreFilesDescription": "撤销自该回合以来智能体和你手动对文件所做的更改。",
+        "rememberFilesChoiceFailed": "无法保存下次回退时的工作区文件选项。",
+        "rememberFilesChoiceRetry": "重试",
         "checkingSnapshot": "正在检查文件快照…",
         "checkpointUnavailable": "此消息的文件快照已失效。未做任何更改。",
         "workspaceBusy": "此工作区内还有其他聊天正在运行。要回退文件，请先停止该聊天；也可以保留文件更改。",

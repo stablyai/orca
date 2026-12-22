@@ -23210,6 +23210,8 @@
         "confirmWithFiles": "チャットとファイルを巻き戻す",
         "restoreFilesLabel": "ワークスペースのファイルも巻き戻す",
         "restoreFilesDescription": "このターン以降の Agent および手動によるファイル編集を元に戻します。",
+        "rememberFilesChoiceFailed": "次の巻き戻しに使うワークスペースファイルの選択を保存できませんでした。",
+        "rememberFilesChoiceRetry": "再試行",
         "checkingSnapshot": "ファイルスナップショットを確認中…",
         "checkpointUnavailable": "このメッセージのファイルスナップショットは利用できなくなっています。変更は行われていません。",
         "workspaceBusy": "このワークスペースで別のチャットが実行中です。ファイルを巻き戻すには先に停止するか、ファイル変更を保持してください。",

@@ -24103,6 +24103,8 @@
         "confirmWithFiles": "Sohbeti ve dosyaları geri al",
         "restoreFilesLabel": "Çalışma alanı dosyalarını da geri al",
         "restoreFilesDescription": "Bu turdan bu yana hem ajan tarafından hem de elle yapılan dosya düzenlemelerini geri alır.",
+        "rememberFilesChoiceFailed": "Çalışma alanı dosyaları seçiminiz bir sonraki geri alma için kaydedilemedi.",
+        "rememberFilesChoiceRetry": "Yeniden dene",
         "checkingSnapshot": "Dosya anlık görüntüsü kontrol ediliyor…",
         "checkpointUnavailable": "Bu mesajın dosya anlık görüntüsü artık kullanılamıyor. Hiçbir şey değiştirilmedi.",
         "workspaceBusy": "Bu çalışma alanında başka bir sohbet etkin. Dosyaları geri almak için önce onu durdurun veya dosya değişikliklerini koruyun.",

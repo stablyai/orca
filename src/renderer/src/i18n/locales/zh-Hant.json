@@ -24092,6 +24092,8 @@
         "confirmWithFiles": "回溯聊天與檔案",
         "restoreFilesLabel": "一併回溯工作區檔案",
         "restoreFilesDescription": "復原自此回合起的所有檔案變更，包括代理程式和你手動所做的編輯。",
+        "rememberFilesChoiceFailed": "無法儲存下次回溯時的工作區檔案選項。",
+        "rememberFilesChoiceRetry": "重試",
         "checkingSnapshot": "正在檢查檔案快照...",
         "checkpointUnavailable": "此訊息的檔案快照已無法使用。未做任何變更。",
         "workspaceBusy": "此工作區中仍有另一個聊天在進行。請先停止該聊天再回溯檔案，或保留檔案變更。",
