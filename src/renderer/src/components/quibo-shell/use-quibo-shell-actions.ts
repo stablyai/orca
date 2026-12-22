@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboActionResult } from '../../../../shared/quibo/control-room-types'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { decideQuiboApprovalRpc, launchQuiboTicketRpc } from './quibo-runtime-client'
+import type { QuiboSourcedApproval, QuiboSourcedTicket } from './quibo-work-items'
 
 // Module-level because React Compiler skips functions containing try/finally.
 async function runWithBusyId<T>(
@@ -18,27 +18,29 @@ async function runWithBusyId<T>(
   }
 }
 
-export function useQuiboShellActions(
-  target: RuntimeClientTarget,
-  selectedOrgName: string | null,
-  refreshAll: () => Promise<void>
-) {
+export function useQuiboShellActions(refreshComputer: (computerId: string) => Promise<void>) {
   const t = useTranslate()
   const [busyActionId, setBusyActionId] = useState<string | null>(null)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
 
   const decideApproval = useCallback(
-    async (approvalId: string, decision: 'approved' | 'rejected'): Promise<QuiboActionResult> => {
-      if (!selectedOrgName) {
+    async (
+      { id: approvalId, key, source }: QuiboSourcedApproval,
+      decision: 'approved' | 'rejected'
+    ): Promise<QuiboActionResult> => {
+      if (!source) {
         return {
           ok: false,
-          error: t('quibo.shell.selectOrganisationFirst', 'Select an organisation first.')
+          error: t(
+            'quibo.shell.pickComputerFirst',
+            'Pick the computer this came from in the top bar, then try again.'
+          )
         }
       }
       setActionNotice(null)
-      return runWithBusyId(approvalId, setBusyActionId, async () => {
-        const result = await decideQuiboApprovalRpc(target, {
-          orgName: selectedOrgName,
+      return runWithBusyId(key, setBusyActionId, async () => {
+        const result = await decideQuiboApprovalRpc(source.target, {
+          orgName: source.orgName,
           approvalId,
           decision
         })
@@ -48,40 +50,43 @@ export function useQuiboShellActions(
               ? t('quibo.shell.notice.approved', 'Approved.')
               : t('quibo.shell.notice.rejected', 'Rejected.')
           )
-          await refreshAll()
+          await refreshComputer(source.computerId)
         } else if (result.error) {
           setActionNotice(result.error)
         }
         return result
       })
     },
-    [target, selectedOrgName, refreshAll, t]
+    [refreshComputer, t]
   )
 
   const launchTicket = useCallback(
-    async (ticketId: string): Promise<QuiboActionResult> => {
-      if (!selectedOrgName) {
+    async ({ id: ticketId, key, source }: QuiboSourcedTicket): Promise<QuiboActionResult> => {
+      if (!source) {
         return {
           ok: false,
-          error: t('quibo.shell.selectOrganisationFirst', 'Select an organisation first.')
+          error: t(
+            'quibo.shell.pickComputerFirst',
+            'Pick the computer this came from in the top bar, then try again.'
+          )
         }
       }
       setActionNotice(null)
-      return runWithBusyId(ticketId, setBusyActionId, async () => {
-        const result = await launchQuiboTicketRpc(target, {
-          orgName: selectedOrgName,
+      return runWithBusyId(key, setBusyActionId, async () => {
+        const result = await launchQuiboTicketRpc(source.target, {
+          orgName: source.orgName,
           ticketId
         })
         if (result.ok) {
           setActionNotice(t('quibo.shell.notice.launchedTicket', 'Launched ticket.'))
-          await refreshAll()
+          await refreshComputer(source.computerId)
         } else if (result.error) {
           setActionNotice(result.error)
         }
         return result
       })
     },
-    [target, selectedOrgName, refreshAll, t]
+    [refreshComputer, t]
   )
 
   return { busyActionId, actionNotice, decideApproval, launchTicket }

@@ -36536,13 +36536,13 @@
         "jumpTo": "Jump to…",
         "health": "CPU {{cpu}}% · {{free}} GB free"
       },
-      "selectOrganisationFirst": "Select an organisation first.",
       "notice": {
         "approved": "Approved.",
         "rejected": "Rejected.",
         "launchedTicket": "Launched ticket."
       },
-      "orgsError": "Could not reach the selected computer. Make sure Quibo is running there and try again."
+      "orgsError": "Could not reach the selected computer. Make sure Quibo is running there and try again.",
+      "pickComputerFirst": "Pick the computer this came from in the top bar, then try again."
     }
   }
 }

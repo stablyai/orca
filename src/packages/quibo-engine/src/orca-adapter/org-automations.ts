@@ -35,7 +35,12 @@ export type OrgAutomationRule = {
 export type OrgAutomationDispatchResult = {
   readonly ruleId: string
   readonly orgId: string
-  readonly status: 'dispatched' | 'dry-run' | 'skipped-dedupe' | 'skipped-cooldown' | 'blocked-quota'
+  readonly status:
+    | 'dispatched'
+    | 'dry-run'
+    | 'skipped-dedupe'
+    | 'skipped-cooldown'
+    | 'blocked-quota'
   readonly reason?: string
 }
 
@@ -139,9 +144,7 @@ export class OrgAutomationEngine {
       if (rule.action.kind === 'run-orca-automation') {
         await this.adapter.runAutomationNow(caller, rule.orgId, rule.action.automationId)
       } else {
-        const text = rule.action.prefix
-          ? `${rule.action.prefix}\n${event.summary}`
-          : event.summary
+        const text = rule.action.prefix ? `${rule.action.prefix}\n${event.summary}` : event.summary
         await this.adapter.sendToBot(caller, rule.orgId, {
           botId: rule.action.botId,
           text
@@ -160,16 +163,28 @@ export class OrgAutomationEngine {
   }
 
   private matchesRule(rule: OrgAutomationRule, event: OrgTriggerEvent): boolean {
-    if (!rule.enabled) {return false}
-    if (rule.orgId !== event.orgId) {return false}
-    if (rule.source !== event.source) {return false}
-    if (rule.eventType && rule.eventType !== event.eventType) {return false}
+    if (!rule.enabled) {
+      return false
+    }
+    if (rule.orgId !== event.orgId) {
+      return false
+    }
+    if (rule.source !== event.source) {
+      return false
+    }
+    if (rule.eventType && rule.eventType !== event.eventType) {
+      return false
+    }
     if (rule.statusIn && rule.statusIn.length > 0) {
-      if (!event.status || !rule.statusIn.includes(event.status)) {return false}
+      if (!event.status || !rule.statusIn.includes(event.status)) {
+        return false
+      }
     }
     if (rule.labelsAny && rule.labelsAny.length > 0) {
       const eventLabels = new Set(event.labels ?? [])
-      if (!rule.labelsAny.some((label) => eventLabels.has(label))) {return false}
+      if (!rule.labelsAny.some((label) => eventLabels.has(label))) {
+        return false
+      }
     }
     return true
   }

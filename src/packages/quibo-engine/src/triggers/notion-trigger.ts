@@ -92,8 +92,7 @@ export function parseNotionPageSnapshot(
   labelsProperty = 'Labels'
 ): NotionPageSnapshot | null {
   const pageId = typeof raw.id === 'string' ? raw.id : null
-  const lastEditedTime =
-    typeof raw.last_edited_time === 'string' ? raw.last_edited_time : null
+  const lastEditedTime = typeof raw.last_edited_time === 'string' ? raw.last_edited_time : null
   if (!pageId || !lastEditedTime) {
     return null
   }

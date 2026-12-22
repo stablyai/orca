@@ -2,12 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createOrcaAdapter } from './adapter'
 import { OrgAutomationEngine } from './org-automations'
 import { bootstrapOrgProfiles, DEFAULT_ORG_PROFILES } from './profile-bootstrap'
-import {
-  ORCA_RPC_METHODS,
-  OrcaAdapterError,
-  type OrcaCaller,
-  type OrcaRpcTransport
-} from './types'
+import { ORCA_RPC_METHODS, OrcaAdapterError, type OrcaCaller, type OrcaRpcTransport } from './types'
 import { createDefaultOrgQuotaPolicy, OrgUsageQuotaManager } from './usage-quota'
 
 const lhEngineCaller: OrcaCaller = {
@@ -140,8 +135,7 @@ describe('Phase 2: per-org profiles, usage quotas, and automations', () => {
     expect(alerts).toContain('learning-heroes:92')
     expect(
       calls.some(
-        (c) =>
-          c.method === ORCA_RPC_METHODS.accountsSelect && c.params.accountId === 'lh-claude-2'
+        (c) => c.method === ORCA_RPC_METHODS.accountsSelect && c.params.accountId === 'lh-claude-2'
       )
     ).toBe(true)
   })

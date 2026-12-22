@@ -350,6 +350,7 @@ export function QuiboShell({
               activeComputer={state.activeComputer}
               activeOrg={state.activeOrg}
               snapshot={state.snapshot}
+              workItems={state.workItems}
               sprintCounts={lhSprintCounts}
               health={state.health}
               healthChecking={state.healthChecking}
@@ -361,17 +362,19 @@ export function QuiboShell({
               busyActionId={state.busyActionId}
               actionNotice={state.actionNotice}
               onNavigate={state.setSection}
-              onApprove={(id) => void state.decideApproval(id, 'approved')}
+              onApprove={(item) => void state.decideApproval(item, 'approved')}
               onRefresh={() => void state.refreshAll()}
             />
           ) : state.section === 'needs-you' ? (
             <QuiboNeedsYouView
               activeOrg={state.activeOrg}
               snapshot={state.snapshot}
+              workItems={state.workItems}
+              showComputer={Boolean(state.activeComputer.isAllMachines) && state.fleet.length > 1}
               busyActionId={state.busyActionId}
               actionNotice={state.actionNotice}
-              onDecide={(id, decision) => void state.decideApproval(id, decision)}
-              onLaunchTicket={(ticketId) => void state.launchTicket(ticketId)}
+              onDecide={(item, decision) => void state.decideApproval(item, decision)}
+              onLaunchTicket={(ticket) => void state.launchTicket(ticket)}
               onRefresh={() => void state.refreshAll()}
             />
           ) : state.section === 'tasks' ? (

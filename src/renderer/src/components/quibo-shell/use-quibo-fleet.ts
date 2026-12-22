@@ -52,6 +52,7 @@ export function useQuiboFleet(
 ): {
   fleet: readonly QuiboMachineOverview[]
   refreshFleet: () => Promise<void>
+  refreshFleetComputer: (computerId: string) => Promise<void>
 } {
   const [statsById, setStatsById] = useState<ReadonlyMap<string, MachineStats>>(new Map())
 
@@ -64,6 +65,18 @@ export function useQuiboFleet(
     )
     setStatsById(new Map(next))
   }, [physicalComputers, preferredOrgName])
+
+  const refreshFleetComputer = useCallback(
+    async (computerId: string) => {
+      const computer = physicalComputers.find((c) => c.id === computerId)
+      if (!computer) {
+        return
+      }
+      const stats = await fetchMachineStats(computer, preferredOrgName)
+      setStatsById((prev) => new Map(prev).set(computerId, stats))
+    },
+    [physicalComputers, preferredOrgName]
+  )
 
   useEffect(() => {
     void refreshFleet()
@@ -85,7 +98,7 @@ export function useQuiboFleet(
     [physicalComputers, statsById]
   )
 
-  return { fleet, refreshFleet }
+  return { fleet, refreshFleet, refreshFleetComputer }
 }
 
 export function buildAllMachinesOption(

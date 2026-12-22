@@ -3,10 +3,7 @@ import { createOrcaAdapter } from '../orca-adapter/adapter'
 import { OrgAutomationEngine } from '../orca-adapter/org-automations'
 import { bootstrapOrgProfiles } from '../orca-adapter/profile-bootstrap'
 import type { OrcaCaller } from '../orca-adapter/types'
-import {
-  createLhReadOnlyNotionTrigger,
-  DEFAULT_LH_NOTION_DATABASE_ID
-} from './notion-trigger'
+import { createLhReadOnlyNotionTrigger, DEFAULT_LH_NOTION_DATABASE_ID } from './notion-trigger'
 
 const lhCaller: OrcaCaller = {
   memberId: 'quibo-engine',

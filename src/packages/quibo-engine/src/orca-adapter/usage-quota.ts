@@ -60,21 +60,23 @@ export function createDefaultOrgQuotaPolicy(
 export function normalizeAccountSnapshots(raw: unknown): OrcaAccountUsageSnapshot[] {
   const list = Array.isArray(raw)
     ? raw
-    : typeof raw === 'object' && raw !== null && Array.isArray((raw as { accounts?: unknown }).accounts)
+    : typeof raw === 'object' &&
+        raw !== null &&
+        Array.isArray((raw as { accounts?: unknown }).accounts)
       ? (raw as { accounts: unknown[] }).accounts
       : []
 
   const snapshots: OrcaAccountUsageSnapshot[] = []
   for (const item of list) {
-    if (typeof item !== 'object' || item === null) {continue}
+    if (typeof item !== 'object' || item === null) {
+      continue
+    }
     const rec = item as Record<string, unknown>
     const accountId =
-      typeof rec.accountId === 'string'
-        ? rec.accountId
-        : typeof rec.id === 'string'
-          ? rec.id
-          : null
-    if (!accountId) {continue}
+      typeof rec.accountId === 'string' ? rec.accountId : typeof rec.id === 'string' ? rec.id : null
+    if (!accountId) {
+      continue
+    }
     const weeklyUsedPct =
       typeof rec.weeklyUsedPct === 'number'
         ? rec.weeklyUsedPct
@@ -176,7 +178,9 @@ export class OrgUsageQuotaManager {
     const weeklyUsedPct = active?.weeklyUsedPct ?? 0
 
     const fallbackAccount = accounts
-      .filter((a) => a.accountId !== active?.accountId && a.weeklyUsedPct < policy.chorePauseWeeklyPct)
+      .filter(
+        (a) => a.accountId !== active?.accountId && a.weeklyUsedPct < policy.chorePauseWeeklyPct
+      )
       .sort((a, b) => a.weeklyUsedPct - b.weeklyUsedPct)[0]
 
     const alertOwner = weeklyUsedPct >= policy.ownerAlertWeeklyPct
@@ -197,7 +201,9 @@ export class OrgUsageQuotaManager {
           alertOwner,
           reason: `Switched org "${orgId}" from "${active?.accountId}" (${weeklyUsedPct}%) to "${fallbackAccount.accountId}" (${fallbackAccount.weeklyUsedPct}%)`
         }
-        if (alertOwner) {this.onOwnerAlert?.(switched)}
+        if (alertOwner) {
+          this.onOwnerAlert?.(switched)
+        }
         return switched
       }
 
@@ -232,7 +238,9 @@ export class OrgUsageQuotaManager {
           alertOwner,
           reason: `Switched org "${orgId}" for chore to "${fallbackAccount.accountId}" (${fallbackAccount.weeklyUsedPct}%)`
         }
-        if (alertOwner) {this.onOwnerAlert?.(switched)}
+        if (alertOwner) {
+          this.onOwnerAlert?.(switched)
+        }
         return switched
       }
 
@@ -247,7 +255,9 @@ export class OrgUsageQuotaManager {
         alertOwner,
         reason: `Paused chore for org "${orgId}": weekly quota ${weeklyUsedPct}% >= ${policy.chorePauseWeeklyPct}%`
       }
-      if (alertOwner) {this.onOwnerAlert?.(paused)}
+      if (alertOwner) {
+        this.onOwnerAlert?.(paused)
+      }
       return paused
     }
 
@@ -264,7 +274,9 @@ export class OrgUsageQuotaManager {
         ? `Allowed with owner alert: org "${orgId}" at ${weeklyUsedPct}% weekly quota`
         : 'Within org quota'
     }
-    if (alertOwner) {this.onOwnerAlert?.(allowed)}
+    if (alertOwner) {
+      this.onOwnerAlert?.(allowed)
+    }
     return allowed
   }
 

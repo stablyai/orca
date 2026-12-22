@@ -8,6 +8,8 @@ import type {
   QuiboOrgSummary
 } from '../../../../shared/quibo/control-room-types'
 import { ControlRoomBottomCards } from './ControlRoomBottomCards'
+import { QuiboSourceActionButton } from './QuiboSourceActionButton'
+import type { QuiboSourcedApproval, QuiboWorkItems } from './quibo-work-items'
 import type {
   QuiboAutomationSummary,
   QuiboClaudeLimits,
@@ -29,6 +31,7 @@ type QuiboControlRoomHomeProps = {
   activeComputer: QuiboComputerOption
   activeOrg: QuiboOrgSummary | null
   snapshot: QuiboOrgSnapshot | null
+  workItems: QuiboWorkItems
   sprintCounts?: QuiboSprintCounts | null
   health: QuiboMachineHealth | null
   healthChecking?: boolean
@@ -40,7 +43,7 @@ type QuiboControlRoomHomeProps = {
   busyActionId: string | null
   actionNotice: string | null
   onNavigate: (section: QuiboSectionId) => void
-  onApprove: (approvalId: string) => void
+  onApprove: (approval: QuiboSourcedApproval) => void
   onRefresh: () => void
 }
 
@@ -64,6 +67,7 @@ export function QuiboControlRoomHome({
   activeComputer,
   activeOrg,
   snapshot,
+  workItems,
   sprintCounts,
   health,
   healthChecking,
@@ -79,30 +83,11 @@ export function QuiboControlRoomHome({
   onRefresh
 }: QuiboControlRoomHomeProps): React.JSX.Element {
   const t = useTranslate()
-  const aggregatedTickets =
-    activeComputer.isAllMachines && fleet && fleet.length > 0
-      ? fleet.flatMap((entry) => entry.snapshot?.tickets ?? [])
-      : (snapshot?.tickets ?? [])
-  const aggregatedApprovals =
-    activeComputer.isAllMachines && fleet && fleet.length > 0
-      ? fleet.flatMap((entry) =>
-          (entry.snapshot?.approvals ?? []).map((a) => ({
-            ...a,
-            machineLabel: formatComputerName(entry.health?.hostname || entry.computer.label)
-          }))
-        )
-      : (snapshot?.approvals ?? []).map((a) => ({ ...a, machineLabel: null as string | null }))
-  const tickets = aggregatedTickets
-  const approvals = aggregatedApprovals
-  const needsHumanTickets = tickets.filter(
-    (ticket) => ticket.status === 'needs-approval' || ticket.status === 'needs-owner'
-  )
+  const { tickets, approvals, needsHumanTickets, gateTickets } = workItems
+  const showComputer = Boolean(activeComputer.isAllMachines) && (fleet?.length ?? 0) > 1
   const needsYouCount = Math.max(approvals.length, needsHumanTickets.length)
-  const approvalTicketIds = new Set(approvals.map((a) => a.ticketId))
   const shownApprovals = approvals.slice(0, 3)
-  const shownGateTickets = needsHumanTickets
-    .filter((ticket) => !approvalTicketIds.has(ticket.id))
-    .slice(0, 3 - shownApprovals.length)
+  const shownGateTickets = gateTickets.slice(0, 3 - shownApprovals.length)
   const hostDisplay = activeComputer.isAllMachines
     ? t('quibo.shell.computers.allMachinesCount', 'All Machines ({{value}})', {
         value: fleet?.length ?? 1
@@ -197,7 +182,7 @@ export function QuiboControlRoomHome({
               <>
                 {shownApprovals.map((item) => (
                   <div
-                    key={item.id}
+                    key={item.key}
                     className="flex items-center gap-3 rounded-lg border border-[#1c1c20] bg-[#101012] p-3"
                   >
                     <div className="min-w-0 flex-1">
@@ -206,9 +191,9 @@ export function QuiboControlRoomHome({
                           {item.cardId}
                         </span>
                         <span className="truncate">{item.ticketTitle}</span>
-                        {item.machineLabel && fleet && fleet.length > 1 ? (
+                        {showComputer && item.source ? (
                           <span className="shrink-0 rounded border border-[#232327] bg-[#18181c] px-1.5 py-0.5 font-mono text-[10px] text-[#a1a1aa]">
-                            {item.machineLabel}
+                            {formatComputerName(item.source.computerName)}
                           </span>
                         ) : null}
                       </div>
@@ -225,23 +210,23 @@ export function QuiboControlRoomHome({
                         {t('quibo.shell.review', 'Review')}
                       </button>
                       {item.canDecide ? (
-                        <button
-                          type="button"
-                          disabled={busyActionId === item.id}
-                          onClick={() => onApprove(item.id)}
+                        <QuiboSourceActionButton
+                          source={item.source}
+                          disabled={busyActionId === item.key}
+                          onClick={() => onApprove(item)}
                           className="rounded-md bg-[#ececef] px-2.5 py-1 text-[11.5px] font-semibold text-[#0b0b0c] transition-opacity hover:opacity-90 disabled:opacity-50"
                         >
-                          {busyActionId === item.id
+                          {busyActionId === item.key
                             ? t('quibo.shell.saving', 'Saving…')
                             : t('quibo.shell.approve', 'Approve')}
-                        </button>
+                        </QuiboSourceActionButton>
                       ) : null}
                     </div>
                   </div>
                 ))}
                 {shownGateTickets.map((ticket) => (
                   <div
-                    key={ticket.id}
+                    key={ticket.key}
                     className="flex items-center gap-3 rounded-lg border border-[#1c1c20] bg-[#101012] p-3"
                   >
                     <div className="min-w-0 flex-1">
@@ -250,6 +235,11 @@ export function QuiboControlRoomHome({
                           {ticket.cardId}
                         </span>
                         <span className="truncate">{ticket.title}</span>
+                        {showComputer && ticket.source ? (
+                          <span className="shrink-0 rounded border border-[#232327] bg-[#18181c] px-1.5 py-0.5 font-mono text-[10px] text-[#a1a1aa]">
+                            {formatComputerName(ticket.source.computerName)}
+                          </span>
+                        ) : null}
                       </div>
                       <div className="mt-0.5 truncate text-[11.5px] text-[#6e6e77]">
                         {ticket.reason || ticket.status} · {relativeAge(t, ticket.updatedAt)}
