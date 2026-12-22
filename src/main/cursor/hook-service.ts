@@ -19,7 +19,10 @@ import {
   hooksJsonErrorStatus,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import {
+  withoutManagedHooks,
+  writeHooksJson
+} from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import {
   refreshManagedScriptIfPresent,
@@ -276,15 +279,15 @@ export class CursorHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const { config, unparsable } = readHooksJsonWithRaw(configPath)
+    const { config, raw, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return hooksJsonErrorStatus('cursor', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
-    const nextHooks = { ...config.hooks }
-    stripManagedCursorHookEntries(nextHooks)
-    const nextConfig = { ...config, hooks: nextHooks }
-    writeHooksJson(configPath, nextConfig)
+    const next = withoutManagedHooks(config, raw, isCursorManagedCommand)
+    if (next) {
+      writeHooksJson(configPath, next)
+    }
     return this.getStatus()
   }
 }
