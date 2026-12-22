@@ -5,7 +5,7 @@ import { setCodexOrchestrationBridge } from '../../../mcp-servers/orchestration-
 import { structuredAgentRuntimeRegistration } from './structured-agent-runtime-registrations'
 
 type AdapterDeps = { onEvent: (event: CodexStructuredSessionEvent) => void }
-const built = vi.hoisted(() => ({ deps: [] as unknown[] }))
+const built = vi.hoisted((): { deps: unknown[] } => ({ deps: [] }))
 // Starting a real session needs a Codex process; this keeps what the registration hands the adapter.
 vi.mock('../../../codex/structured/session-lifecycle/codex-structured-session-adapter', () => ({
   CodexStructuredSessionAdapter: class {
@@ -20,7 +20,7 @@ afterEach(() => setCodexOrchestrationBridge(null))
 it("ends a chat's bridge access when its Codex session ends", () => {
   const revokeSession = vi.fn()
   setCodexOrchestrationBridge({
-    offers: () => true,
+    offers: async () => true,
     serverFor: () => Promise.reject(new Error('unused')),
     isServing: () => true,
     revokeSession

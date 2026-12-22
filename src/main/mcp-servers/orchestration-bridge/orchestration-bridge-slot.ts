@@ -4,7 +4,7 @@ import type { BotToolServer } from '../../../shared/bot-tools'
 
 export type CodexOrchestrationBridge = {
   /** Whether this chat may get the bridge at all; mints nothing. */
-  offers(record: AgentSessionRecord, workspacePath: string): boolean
+  offers(record: AgentSessionRecord, workspacePath: string): Promise<boolean>
   serverFor(record: AgentSessionRecord, workspacePath: string): Promise<BotToolServer>
   /** Whether any chat holds the bridge right now. */
   isServing(): boolean

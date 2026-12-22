@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { stripHiddenPromptCharacters } from '../../../shared/text/prompt-hidden-characters'
 
 // What the approval dialog shows in full; a longer message is refused, never shown in part.
@@ -45,6 +46,14 @@ const SILENT_CODE = /[\u180b-\u180d\u180f\ufe00-\ufe0d\u{13430}-\u{1345f}\u{e010
 const NO_KNOWN_LOOK = /[\p{Co}\p{Cn}\ufffc]/u
 // A digit's style selector shows only in a keycap.
 const DIGIT_STYLE = /[0-9#*](?:\ufe0e|\ufe0f(?!\u20e3))/u
+// Marks struck through or drawn around a letter hide it; a keycap's ring is the one kept.
+const COVERING_MARK =
+  /[\u0334-\u0338\u20d2\u20d3\u20d8-\u20da\u20e5-\u20eb]|(?!\u20e3)\p{Me}|(?<![0-9#*]\ufe0f?)\u20e3/u
+// Piled marks run into the lines around them: an accent drawn twice, three accents, or more than
+// any script stacks on one letter.
+const PILED_MARKS =
+  // oxlint-disable-next-line no-misleading-character-class -- lone marks are what this refuses
+  /(\p{Mn})\1|[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{3}|(?:\p{Mn}\p{Mc}*){5}/u
 const BIDI_MARK = /[\u061c\u200e\u200f]/u
 
 /** Whether the text is free of characters the person approving it would not see. */
@@ -55,7 +64,13 @@ const plainText = (value: string): boolean =>
   !SILENT_CODE.test(value) &&
   !NO_KNOWN_LOOK.test(value) &&
   !DIGIT_STYLE.test(value) &&
+  // Composed first, so an accent that has its own letter is no mark.
+  !COVERING_MARK.test(value.normalize('NFC')) &&
+  !PILED_MARKS.test(value.normalize('NFC')) &&
   stripHiddenPromptCharacters(value).removed === null
+
+// Long dashes, Arabic phrase ligatures and cuneiform: one alone is up to nine columns wide.
+const VERY_WIDE = /[\u2e3a\u2e3b\ufdf0-\ufdfd\u{11fc0}-\u{11fff}\u{12000}-\u{1254f}]/u
 
 const columnsOf = (text: string): number =>
   Array.from(text).reduce(
@@ -63,11 +78,13 @@ const columnsOf = (text: string): number =>
       sum +
       (character === '\t'
         ? 8
-        : character > '~' || /[MWm@%]/.test(character)
-          ? 2
-          : /[A-Zw]/.test(character)
-            ? 1.5
-            : 1),
+        : VERY_WIDE.test(character)
+          ? 9
+          : character > '~' || /[MWm@%]/.test(character)
+            ? 2
+            : /[A-Zw]/.test(character)
+              ? 1.5
+              : 1),
     0
   )
 
@@ -91,60 +108,79 @@ export function dialogRowsOf(value: string): number {
   return rows
 }
 
-const Subject = z
-  .string()
-  .min(1)
-  .max(200)
-  .refine((value) => plainText(value) && !/[\p{Cc}\u2028\u2029]/u.test(value), {
-    error: 'subject must be one line without control or invisible characters'
-  })
-  .refine((value) => value.trim().length > 0, { error: 'subject must not be blank' })
-  .refine((value) => toSafeDisplayLine(value) === value, {
-    error: 'subject must read the same on one line: no repeated, leading or trailing spaces'
-  })
+const Subject = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(200)
+    .refine((value) => plainText(value) && !/[\p{Cc}\u2028\u2029]/u.test(value), {
+      error: 'subject must be one line without control or invisible characters'
+    })
+    .refine((value) => value.trim().length > 0, { error: 'subject must not be blank' })
+    .refine((value) => toSafeDisplayLine(value) === value.replace(/[\u00a0\u202f\u3000]/g, ' '), {
+      error: 'subject must read the same on one line: no repeated, leading or trailing spaces'
+    })
+)
 
-const Body = z
-  .string()
-  .min(1)
-  .max(MAX_BODY_CHARACTERS, {
-    error: `body must be at most ${MAX_BODY_CHARACTERS} characters, so the person can read all of it`
-  })
-  .refine((value) => plainText(value) && !/(?![\t\n\r])\p{Cc}/u.test(value), {
-    error: 'body must not contain control or invisible characters'
-  })
-  .refine((value) => dialogRowsOf(value) <= MAX_BODY_ROWS, {
-    error: `body must fit ${MAX_BODY_ROWS} lines of ${COLUMNS_PER_ROW} columns, so the person can read all of it`
-  })
-  .refine((value) => value.trim().length > 0, { error: 'body must not be blank' })
+const Body = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(MAX_BODY_CHARACTERS, {
+      error: `body must be at most ${MAX_BODY_CHARACTERS} characters, so the person can read all of it`
+    })
+    .refine((value) => plainText(value) && !/(?![\t\n\r])\p{Cc}/u.test(value), {
+      error: 'body must not contain control or invisible characters'
+    })
+    .refine((value) => dialogRowsOf(value) <= MAX_BODY_ROWS, {
+      error: `body must fit ${MAX_BODY_ROWS} lines of ${COLUMNS_PER_ROW} columns, so the person can read all of it`
+    })
+    .refine((value) => value.trim().length > 0, { error: 'body must not be blank' })
+)
 
-const MessageId = z.string().regex(/^msg_[a-f0-9]{8,64}$/)
-const RequestId = z.string().regex(/^[A-Za-z0-9._:-]{8,128}$/)
-export const BotAddress = z.string().regex(/^bot:[A-Za-z0-9._-]{1,64}$/)
+const MessageId = lazyZodSchema(() => z.string().regex(/^msg_[a-f0-9]{8,64}$/))
+const RequestId = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9._:-]{8,128}$/))
+export const BotAddress = lazyZodSchema(() => z.string().regex(/^bot:[A-Za-z0-9._-]{1,64}$/))
 
-export const ListBotsInput = z.object({}).strict()
-export const SendMessageInput = z
-  .object({
-    to: BotAddress,
-    type: z.enum(['question', 'handoff', 'status']),
-    subject: Subject,
-    body: Body,
-    threadId: MessageId.optional(),
-    requestId: RequestId
-  })
-  .strict()
-export const ReplyMessageInput = z
-  .object({ messageId: MessageId, body: Body, requestId: RequestId })
-  .strict()
+export const ListBotsInput = lazyZodSchema(() => z.object({}).strict())
+export const SendMessageInput = lazyZodSchema(() =>
+  z
+    .object({
+      to: BotAddress,
+      type: z.enum(['question', 'handoff', 'status']),
+      subject: Subject,
+      body: Body,
+      threadId: MessageId.optional(),
+      requestId: RequestId
+    })
+    .strict()
+)
+export const ReplyMessageInput = lazyZodSchema(() =>
+  z.object({ messageId: MessageId, body: Body, requestId: RequestId }).strict()
+)
 
 export type SendMessage = z.infer<typeof SendMessageInput>
 export type ReplyMessage = z.infer<typeof ReplyMessageInput>
 
+/** The input, or a refusal that names its first fault. */
+export function parsed<T>(schema: z.ZodType<T>, input: unknown): T {
+  const result = schema.safeParse(input)
+  if (!result.success) {
+    const { path, message } = result.error.issues[0]!
+    throw new BridgeRefusal(
+      'invalid_argument',
+      [path.join('.'), message].filter(Boolean).join(': ')
+    )
+  }
+  return result.data
+}
+
 const REQUEST_ID_RULE =
   'requestId identifies this one message: repeat it only to retry the same message, and use a new one for new text.'
 
-const BODY_RULE = `Keep body within ${MAX_BODY_CHARACTERS} characters and ${MAX_BODY_ROWS} short lines; longer text is refused.`
+const BODY_RULE = `Keep body within ${MAX_BODY_CHARACTERS} characters and ${MAX_BODY_ROWS} lines; longer text is refused. A line holds ${COLUMNS_PER_ROW} columns and then wraps into another; capitals and characters such as Chinese or emoji take about two.`
 
-export const ORCHESTRATION_BRIDGE_TOOLS = [
+export const orchestrationBridgeTools = () => [
   {
     name: 'orca_list_bots',
     description: 'Lists the Orca bots this workspace may message, with what each is for.',

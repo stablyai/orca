@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { botOfAddress, parseBotAddress } from '../../../shared/bot-roster'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { ApprovalOutcome, OrchestrationBridgeApprovals } from './orchestration-bridge-approval'
 import type {
@@ -19,6 +20,7 @@ import {
   BotAddress,
   BridgeRefusal,
   ListBotsInput,
+  parsed,
   ReplyMessageInput,
   SendMessageInput,
   sha256Hex,
@@ -51,10 +53,12 @@ const REFUSED_APPROVALS: Record<
   ]
 }
 
-const Receipt = z.object({
-  message: z.object({ id: z.string(), thread_id: z.string().nullish() }).optional(),
-  duplicate: z.boolean().optional()
-})
+const Receipt = lazyZodSchema(() =>
+  z.object({
+    message: z.object({ id: z.string(), thread_id: z.string().nullish() }).optional(),
+    duplicate: z.boolean().optional()
+  })
+)
 
 type Mutation = {
   operation: 'send' | 'reply'
@@ -63,7 +67,7 @@ type Mutation = {
   subject: string
   body: string
   /** Read again after approval: the bot, the policy or the session may have changed meanwhile. */
-  target: () => BridgeTarget
+  target: () => Promise<BridgeTarget>
   params: (target: BridgeTarget) => Record<string, unknown>
 }
 
@@ -71,7 +75,7 @@ export type OrchestrationBridgeOperationsDeps = {
   runtime: OrcaRuntimeService
   approvals: OrchestrationBridgeApprovals
   audit: OrchestrationBridgeAudit
-  policy: () => OrchestrationBridgePolicy
+  policy: () => Promise<OrchestrationBridgePolicy>
   workspacesRoot: () => string
   /** Throws unless the grant's session may message bots right now. */
   assertMayAct: (grant: OrchestrationBridgeGrant) => void
@@ -107,13 +111,19 @@ export class OrchestrationBridgeOperations {
     this.deps.assertMayAct(grant)
     const { bots } = this.deps.runtime
     const roster = bots.enabled() ? await bots.roster() : []
-    const listed = roster.flatMap(({ name, specialty, paused }) => {
+    const listed = []
+    for (const { name, specialty, paused } of roster) {
       const address = `bot:${name}`
-      return BotAddress.safeParse(address).success && this.targets.ruleFor(grant, name)
-        ? [{ name, address, purpose: specialty, ...(paused ? { paused } : {}) }]
-        : []
+      if (BotAddress.safeParse(address).success && (await this.targets.ruleFor(grant, name))) {
+        listed.push({ name, address, purpose: specialty, ...(paused ? { paused } : {}) })
+      }
+    }
+    await this.record({
+      eventId: randomUUID(),
+      ...who(grant),
+      operation: 'list',
+      outcome: 'completed'
     })
-    this.record({ eventId: randomUUID(), ...who(grant), operation: 'list', outcome: 'completed' })
     return { bots: listed }
   }
 
@@ -132,8 +142,8 @@ export class OrchestrationBridgeOperations {
         type: message.type,
         subject: message.subject,
         body: message.body,
-        target: () => {
-          const target = this.targets.allowedBot(
+        target: async () => {
+          const target = await this.targets.allowedBot(
             grant,
             botOfAddress(this.deps.runtime.bots.list(), parseBotAddress(message.to) ?? '')
           )
@@ -198,13 +208,13 @@ export class OrchestrationBridgeOperations {
     let newestBefore: number | null = null
     try {
       this.deps.assertMayAct(grant)
-      const target = of.target()
+      const target = await of.target()
       event.resolvedTo = `bot:${target.bot.name}`
       event.policyRuleId = target.ruleId
       const live = AbortSignal.any([signal, grant.signal])
       newestBefore = this.targets.newestMessage()
       const approve = async (): Promise<void> => {
-        this.targets.assertNotPaused(target)
+        this.targets.assertTakesMail(target)
         const approval = await this.deps.approvals.request(
           {
             sessionId: grant.sessionId,
@@ -219,15 +229,18 @@ export class OrchestrationBridgeOperations {
           throw new BridgeRefusal(...REFUSED_APPROVALS[approval.outcome])
         }
         this.deps.assertMayAct(grant)
-        const now = of.target()
-        this.targets.assertNotPaused(now)
+        const now = await of.target()
+        this.targets.assertTakesMail(now)
         if (now.bot.id !== target.bot.id || !approval.consume(digestFor(now))) {
           throw new BridgeRefusal(
             'not_allowed',
             'The approval no longer matches, so nothing was sent.'
           )
         }
-        this.record({ ...event, outcome: 'authorized' })
+        await this.record({ ...event, outcome: 'authorized' })
+        // The disk took time: the chat may have ended, or the bot changed, since the checks above.
+        this.deps.assertMayAct(grant)
+        this.targets.assertTakesMail(now)
         authorized = true
       }
       const receipt = Receipt.parse(
@@ -240,7 +253,7 @@ export class OrchestrationBridgeOperations {
         })
       )
       event.messageId = receipt.message?.id
-      this.recordAfterEffect({
+      await this.recordAfterEffect({
         ...event,
         outcome: receipt.duplicate ? 'duplicate' : authorized ? 'completed' : 'replayed'
       })
@@ -266,7 +279,7 @@ export class OrchestrationBridgeOperations {
             'Orca failed after the person approved, and the bot may already have the message. Do not send it again.'
           )
         : cause
-      this.recordAfterEffect({
+      await this.recordAfterEffect({
         ...event,
         outcome: refusal.code === 'outcome_unknown' ? 'unknown' : 'refused',
         errorCode: refusal.code
@@ -275,9 +288,9 @@ export class OrchestrationBridgeOperations {
     }
   }
 
-  private record(event: OrchestrationBridgeAuditEvent): void {
+  private async record(event: OrchestrationBridgeAuditEvent): Promise<void> {
     try {
-      this.deps.audit(event)
+      await this.deps.audit(event)
     } catch {
       throw new BridgeRefusal(
         'audit_unavailable',
@@ -287,25 +300,13 @@ export class OrchestrationBridgeOperations {
   }
 
   /** The outcome is settled by now, so a failed write must not report it as something else. */
-  private recordAfterEffect(event: OrchestrationBridgeAuditEvent): void {
+  private async recordAfterEffect(event: OrchestrationBridgeAuditEvent): Promise<void> {
     try {
-      this.deps.audit(event)
+      await this.deps.audit(event)
     } catch {
       console.warn('[orchestration-bridge] could not write the audit log')
     }
   }
-}
-
-function parsed<T>(schema: z.ZodType<T>, input: unknown): T {
-  const result = schema.safeParse(input)
-  if (!result.success) {
-    const { path, message } = result.error.issues[0]!
-    throw new BridgeRefusal(
-      'invalid_argument',
-      [path.join('.'), message].filter(Boolean).join(': ')
-    )
-  }
-  return result.data
 }
 
 const who = (

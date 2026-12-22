@@ -20,34 +20,42 @@ export class OrchestrationBridgeTargets {
   constructor(
     private readonly deps: {
       runtime: OrcaRuntimeService
-      policy: () => OrchestrationBridgePolicy
+      policy: () => Promise<OrchestrationBridgePolicy>
       workspacesRoot: () => string
     }
   ) {}
 
-  ruleFor(grant: OrchestrationBridgeGrant, botName: string): string | null {
-    if (realPathOf(grant.workspacePath) !== grant.workspacePath) {
+  async ruleFor(grant: OrchestrationBridgeGrant, botName: string): Promise<string | null> {
+    if ((await realPathOf(grant.workspacePath)) !== grant.workspacePath) {
       return null
     }
-    return allowingRule(
-      this.deps.policy(),
+    return await allowingRule(
+      await this.deps.policy(),
       { workspacePath: grant.workspacePath, workspacesRoot: this.deps.workspacesRoot() },
       botName
     )
   }
 
   /** A bot that doesn't exist and one that isn't allowed read the same. */
-  allowedBot(grant: OrchestrationBridgeGrant, bot: Bot | null): BridgeTarget {
-    const ruleId = bot && this.deps.runtime.bots.enabled() ? this.ruleFor(grant, bot.name) : null
+  async allowedBot(grant: OrchestrationBridgeGrant, bot: Bot | null): Promise<BridgeTarget> {
+    const ruleId =
+      bot && this.deps.runtime.bots.enabled() ? await this.ruleFor(grant, bot.name) : null
     if (!bot || ruleId === null) {
       throw new BridgeRefusal('not_allowed', 'This workspace may not message that bot.')
     }
     return { bot, ruleId }
   }
 
-  /** Asked only of a new message: one already sent still returns its receipt. */
-  assertNotPaused({ bot }: BridgeTarget): void {
-    if (bot.paused) {
+  /**
+   * Asked only of a new message: one already sent still returns its receipt. Reads the bot again,
+   * since checking its rule waited on the disk.
+   */
+  assertTakesMail({ bot }: BridgeTarget): void {
+    const now = this.deps.runtime.bots.list().find(({ id }) => id === bot.id)
+    if (!this.deps.runtime.bots.enabled() || now?.name !== bot.name) {
+      throw new BridgeRefusal('not_allowed', 'This workspace may not message that bot.')
+    }
+    if (now.paused) {
       throw new BridgeRefusal('not_allowed', 'That bot is paused, so it takes no messages now.')
     }
   }
@@ -75,7 +83,7 @@ export class OrchestrationBridgeTargets {
   }
 
   /** The runtime lets any chat reply to plain mail, so ownership is checked here. */
-  replyTarget(grant: OrchestrationBridgeGrant, messageId: string): BridgeTarget {
+  async replyTarget(grant: OrchestrationBridgeGrant, messageId: string): Promise<BridgeTarget> {
     const db = this.deps.runtime.getOrchestrationDb()
     const original = db.getMessageById(messageId)
     const sender = parseOrcaSessionAddress(original?.from_handle)
@@ -91,7 +99,7 @@ export class OrchestrationBridgeTargets {
     if (!bot) {
       throw unavailableMessage()
     }
-    return this.allowedBot(grant, bot)
+    return await this.allowedBot(grant, bot)
   }
 
   /** A thread a paired computer owns is never this chat's: its mail is sent from there. */

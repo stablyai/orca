@@ -3,26 +3,31 @@ import { randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { z } from 'zod'
 import { header, readBody, RelayRefusal } from '../../bots/tool-relay/bot-tool-relay-requests'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type {
   OrchestrationBridgeGrant,
   OrchestrationBridgeGrants
 } from './orchestration-bridge-grants'
 import { ORCHESTRATION_BRIDGE_SERVER_NAME } from './orchestration-bridge-name'
-import { BridgeRefusal, ORCHESTRATION_BRIDGE_TOOLS } from './orchestration-bridge-schemas'
+import { BridgeRefusal, orchestrationBridgeTools } from './orchestration-bridge-schemas'
 
 const MAX_REQUEST_BYTES = 32 * 1024
 const MAX_MCP_SESSIONS_PER_GRANT = 8
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26']
 const MCP_PATH = /^\/orchestration-bridge\/([A-Za-z0-9_-]{22})\/mcp$/
 
-const RpcId = z.union([z.string(), z.number()])
-const RpcMessage = z.object({
-  jsonrpc: z.literal('2.0'),
-  id: RpcId.optional(),
-  method: z.string(),
-  params: z.record(z.string(), z.unknown()).optional()
-})
-const ToolCall = z.object({ name: z.string(), arguments: z.unknown().optional() })
+const RpcId = lazyZodSchema(() => z.union([z.string(), z.number()]))
+const RpcMessage = lazyZodSchema(() =>
+  z.object({
+    jsonrpc: z.literal('2.0'),
+    id: RpcId.optional(),
+    method: z.string(),
+    params: z.record(z.string(), z.unknown()).optional()
+  })
+)
+const ToolCall = lazyZodSchema(() =>
+  z.object({ name: z.string(), arguments: z.unknown().optional() })
+)
 
 type McpSession = { grantId: string; calls: Map<string | number, AbortController> }
 
@@ -42,7 +47,7 @@ export class OrchestrationBridgeServer {
       grants: OrchestrationBridgeGrants
       callTool: BridgeToolCall
       /** Reads the switch now, revoking every grant when it is off. */
-      enabled: () => boolean
+      enabled: () => Promise<boolean>
     }
   ) {}
 
@@ -107,7 +112,7 @@ export class OrchestrationBridgeServer {
     if (req.headers.origin !== undefined) {
       throw new RelayRefusal(403, 'Browsers may not call this.')
     }
-    const grant = this.authenticate(req)
+    const grant = await this.authenticate(req)
     if (req.method === 'DELETE') {
       this.endSession(this.sessionOf(req, grant).id)
       res.writeHead(204).end()
@@ -132,11 +137,13 @@ export class OrchestrationBridgeServer {
     await this.answerRpc(req, res, grant, message.data)
   }
 
-  private authenticate(req: IncomingMessage): OrchestrationBridgeGrant {
+  private async authenticate(req: IncomingMessage): Promise<OrchestrationBridgeGrant> {
     const grantId = MCP_PATH.exec(req.url ?? '')?.[1]
     const token = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(header(req, 'authorization') ?? '')?.[1]
     const grant =
-      this.deps.enabled() && grantId && token ? this.deps.grants.authenticate(grantId, token) : null
+      (await this.deps.enabled()) && grantId && token
+        ? this.deps.grants.authenticate(grantId, token)
+        : null
     if (!grant) {
       throw new RelayRefusal(401, 'Not authorized.')
     }
@@ -177,7 +184,7 @@ export class OrchestrationBridgeServer {
         send(res, 200, { jsonrpc: '2.0', id, result: {} })
         return
       case 'tools/list':
-        send(res, 200, { jsonrpc: '2.0', id, result: { tools: ORCHESTRATION_BRIDGE_TOOLS } })
+        send(res, 200, { jsonrpc: '2.0', id, result: { tools: orchestrationBridgeTools() } })
         return
       case 'tools/call':
         await this.answerToolCall(res, grant, session, id, params)

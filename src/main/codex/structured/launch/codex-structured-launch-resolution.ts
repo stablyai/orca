@@ -230,7 +230,7 @@ export function codexStructuredLaunchPart(
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
-    const bridge = codexBridgeLaunch(deps.orchestrationBridge?.() ?? null, basis, {
+    const bridge = await codexBridgeLaunch(deps.orchestrationBridge?.() ?? null, basis, {
       kept,
       launchDirectory
     })

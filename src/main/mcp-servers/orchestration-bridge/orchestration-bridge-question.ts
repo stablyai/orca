@@ -18,8 +18,8 @@ function displayLine(value: string): string {
 }
 
 export function sendOnceQuestion(
-  grant: OrchestrationBridgeGrant,
-  { bot }: BridgeTarget,
+  grant: Pick<OrchestrationBridgeGrant, 'workspacePath'>,
+  { bot }: { bot: Pick<BridgeTarget['bot'], 'name'> },
   of: { type: string; subject: string; body: string }
 ): SendOnceQuestion {
   const detail = [

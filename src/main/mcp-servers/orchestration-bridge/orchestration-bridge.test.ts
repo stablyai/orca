@@ -14,7 +14,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionMcpTools } from '../session-mcp-tools'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { dispatchApproved } from './orchestration-bridge-dispatch'
+import { sendOnceQuestion } from './orchestration-bridge-question'
 import {
   ADA_CHAT,
   CHAT,
@@ -102,12 +104,23 @@ describe('what the model may send', () => {
     ['a NUL in the body', { body: 'a\u0000b' }],
     ['text that reorders the dialog', { body: 'a\u202eb' }],
     ['a body longer than the dialog shows', { body: 'a'.repeat(801) }],
+    [
+      'more characters than the limit in few enough lines',
+      { body: `${'a'.repeat(40)}\n`.repeat(20).trim() }
+    ],
     ['a body of more lines than the dialog shows', { body: 'a\n'.repeat(20) }],
     ['a wide body that wraps past the dialog', { body: '漢'.repeat(401) }],
     ['instructions in invisible tags', { body: 'Hi\u{E0049}\u{E0067}' }],
     ['zero-width characters in the subject', { subject: 'Sp\u200bawn' }],
     ['a right-to-left mark', { body: 'שלום\u200f' }],
     ['words that wrap past the dialog', { body: `${'a'.repeat(21)} `.repeat(21) }],
+    ['very wide characters', { body: '\u{1242b}'.repeat(100) }],
+    ['accents piled up over the lines above', { body: `x${'\u033f\u030f\u030b\u0308'.repeat(4)}` }],
+    ['one mark repeated', { body: 'ก่่' }],
+    ['more marks than a script stacks', { subject: 'กิ่้๊๋' }],
+    ['letters struck out', { body: 'd\u0336e\u0336l' }],
+    ['a ring around a letter', { body: 'a\u20dd' }],
+    ['a keycap ring on a letter', { body: 'a\u20e3' }],
     ['selectors riding on Chinese text', { body: '你\u{E0121}好\u{E0122}' }],
     ['a selector on an ideograph', { body: '你\uFE00' }],
     ['object replacements in the body', { body: 'Build is green.\ufffc' }],
@@ -128,7 +141,8 @@ describe('what the model may send', () => {
 })
 
 it.each([
-  ['longest', `${'a'.repeat(390)}👩‍💻${'b'.repeat(398)}END`],
+  ['longest', `${'a'.repeat(797)}end`],
+  ['emoji-bearing', `${'a'.repeat(390)}👩‍💻${'b'.repeat(398)}END`],
   ['tallest', `${'a\n'.repeat(19)}END`]
 ])('shows the person every character of the %s body it accepts', async (_what, body) => {
   const { call } = await open()
@@ -146,11 +160,39 @@ it('refuses a message whose subject and body together outgrow the dialog', async
   expect(f.asked).toHaveLength(0)
 })
 
+it('fills the dialog to its last row and no further', () => {
+  const ask = (subject: string) =>
+    sendOnceQuestion(
+      { workspacePath: '/w' },
+      { bot: { name: 'Que' } },
+      { type: 'question', subject, body: `${'a\n'.repeat(19)}a` }
+    )
+  expect(ask('W'.repeat(100)).message).toBe('Send this message to Que once?')
+  expect(() => ask('W'.repeat(101))).toThrow('too long to show in full')
+})
+
+it.each(['Prêt\u00a0!', 'Prêt\u202f?', '請問\u3000多謝'])(
+  'takes the subject %s',
+  async (subject) => {
+    const { call } = await open()
+    const sending = call('orca_send_message', message({ subject }))
+    ;(await nextQuestion()).answer('allowed')
+    expect((await sending).isError).toBe(false)
+    expect(f.rows()).toMatchObject([{ subject }])
+  }
+)
+
 it.each([
   ['Chinese', '請問玩家應該喺邊度出生？\u3000多謝！'],
   ['emoji', '👩‍💻 ❤️ 🇭🇰 1️⃣'],
   ['Persian', 'می\u200cخواهم'],
   ['French spacing', 'Prêt\u202f!'],
+  ['Vietnamese in separate accents', 'Vie\u0323\u0302t Nam'],
+  ['Thai', 'ที่นี่ น้ำ กี๋'],
+  ['Hindi', 'क्षत्रिय र्त्स्न्यां'],
+  ['Burmese', 'မြွှေး'],
+  ['Hebrew with vowels', 'בְּרֵאשִׁ֖ית'],
+  ['a decomposed ≠ sign', 'a =\u0338 b'],
   ['Windows line ends', 'a\r\nb']
 ])('takes ordinary %s text', async (_what, body) => {
   const { call } = await open()
@@ -229,6 +271,7 @@ describe('who may call', () => {
   })
 })
 
+// The watcher polls the file once a second, slower than that on a busy machine.
 it('closes an open question when the policy file is switched off, with no further call', async () => {
   const { call } = await open()
   const sending = call('orca_send_message', message()).catch(() => null)
@@ -407,6 +450,37 @@ describe('the approval', () => {
     f.setPolicy(true, [{ id: 'r', workspace: 'star-sengoku-roblox/*', allowBots: ['bot:Ada'] }])
     answer('allowed')
     expect((await sending).text).toMatch(/^not_allowed: /)
+    expect(f.rows()).toHaveLength(0)
+  })
+
+  it('refuses a bot paused while the approval was being logged', async () => {
+    const { call } = await open()
+    const bots = f.runtime.bots.list()
+    vi.spyOn(f.runtime.bots, 'list').mockImplementation(() =>
+      bots.map((bot) => ({ ...bot, paused: f.audit().includes('authorized') }))
+    )
+    const sending = call('orca_send_message', message())
+    ;(await nextQuestion()).answer('allowed')
+    expect((await sending).text).toMatch(/^not_allowed: That bot is paused/)
+    expect(f.rows()).toHaveLength(0)
+    expect(outcomes()).toEqual(['authorized', 'refused'])
+  })
+
+  it('sends nothing for a chat replaced while the approval was being logged', async () => {
+    const { call } = await open()
+    const { store } = getStructuredAgentSessionHost()!.deps
+    const read = store.getRecord.bind(store)
+    let replaced = false
+    vi.spyOn(store, 'getRecord').mockImplementation((id) => {
+      if (!replaced && f.audit().includes('authorized')) {
+        replaced = true
+        f.setRecord(CHAT, { runtimeFence: 2 })
+      }
+      return read(id)
+    })
+    const sending = call('orca_send_message', message())
+    ;(await nextQuestion()).answer('allowed')
+    expect((await sending).isError).toBe(true)
     expect(f.rows()).toHaveLength(0)
   })
 

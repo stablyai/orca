@@ -18,11 +18,11 @@ export type CodexBridgeLaunch = {
   threadConfig(): Record<string, unknown>
 }
 
-export function codexBridgeLaunch(
+export async function codexBridgeLaunch(
   bridge: CodexOrchestrationBridge | null,
   basis: Pick<StructuredAgentLaunchBasis, 'record' | 'start' | 'readOnly' | 'toolFree'>,
   launch: { kept: boolean; launchDirectory: string }
-): CodexBridgeLaunch {
+): Promise<CodexBridgeLaunch> {
   const { record, start } = basis
   const offered =
     bridge !== null &&
@@ -30,7 +30,7 @@ export function codexBridgeLaunch(
     !start?.passive &&
     basis.readOnly === null &&
     !basis.toolFree &&
-    orWithoutBridge(() => bridge.offers(record, launch.launchDirectory), false)
+    (await bridge.offers(record, launch.launchDirectory).catch(() => false))
   let added = false
   return {
     offered,
@@ -73,13 +73,5 @@ export function codexBridgeLaunch(
         return tools
       }
     }
-  }
-}
-
-function orWithoutBridge<T>(read: () => T, otherwise: T): T {
-  try {
-    return read()
-  } catch {
-    return otherwise
   }
 }

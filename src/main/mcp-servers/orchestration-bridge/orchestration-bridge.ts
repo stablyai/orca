@@ -56,7 +56,7 @@ export class OrchestrationBridge implements CodexOrchestrationBridge {
     this.server = new OrchestrationBridgeServer({
       grants: this.grants,
       callTool: (...call) => operations.call(...call),
-      enabled: () => this.policy().enabled
+      enabled: async () => (await this.policy()).enabled
     })
     // Every call reads the file too; this closes an open question as soon as it is switched off.
     watchFile(
@@ -66,13 +66,13 @@ export class OrchestrationBridge implements CodexOrchestrationBridge {
     )
   }
 
-  offers(record: AgentSessionRecord, workspacePath: string): boolean {
+  async offers(record: AgentSessionRecord, workspacePath: string): Promise<boolean> {
     const at = { workspacePath, workspacesRoot: this.deps.workspacesRoot() }
-    return rulesFor(this.policy(), at).length > 0 && this.isPersonsOwnChat(record)
+    return (await rulesFor(await this.policy(), at)).length > 0 && this.isPersonsOwnChat(record)
   }
 
   async serverFor(record: AgentSessionRecord, workspacePath: string): Promise<BotToolServer> {
-    const realPath = realPathOf(workspacePath)
+    const realPath = await realPathOf(workspacePath)
     if (realPath === null) {
       throw new Error('The workspace folder is gone')
     }
@@ -104,8 +104,8 @@ export class OrchestrationBridge implements CodexOrchestrationBridge {
     await this.server.close()
   }
 
-  private policy(): OrchestrationBridgePolicy {
-    const policy = readOrchestrationBridgePolicy(this.deps.policyFile)
+  private async policy(): Promise<OrchestrationBridgePolicy> {
+    const policy = await readOrchestrationBridgePolicy(this.deps.policyFile)
     if (!policy.enabled) {
       this.grants.revokeAll()
     }

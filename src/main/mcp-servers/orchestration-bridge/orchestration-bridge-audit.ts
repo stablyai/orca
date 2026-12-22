@@ -1,5 +1,6 @@
 // What the bridge did, without what was said: hashes and sizes only, one JSON line per event.
-import { chmodSync, closeSync, constants, mkdirSync, openSync, writeSync } from 'node:fs'
+import { constants } from 'node:fs'
+import { mkdir, open } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { ApprovalOutcome } from './orchestration-bridge-approval'
 
@@ -32,21 +33,21 @@ export type OrchestrationBridgeAuditEvent = {
   errorCode?: string
 }
 
-export type OrchestrationBridgeAudit = (event: OrchestrationBridgeAuditEvent) => void
+export type OrchestrationBridgeAudit = (event: OrchestrationBridgeAuditEvent) => Promise<void>
 
 export function orchestrationBridgeAuditLog(file: string): OrchestrationBridgeAudit {
-  return (event) => {
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
-    const fd = openSync(
+  return async (event) => {
+    await mkdir(dirname(file), { recursive: true, mode: 0o700 })
+    const log = await open(
       file,
       constants.O_APPEND | constants.O_CREAT | constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0),
       0o600
     )
     try {
-      writeSync(fd, `${JSON.stringify({ timestamp: new Date().toISOString(), ...event })}\n`)
+      await log.appendFile(`${JSON.stringify({ timestamp: new Date().toISOString(), ...event })}\n`)
+      await log.chmod(0o600)
     } finally {
-      closeSync(fd)
+      await log.close()
     }
-    chmodSync(file, 0o600)
   }
 }
