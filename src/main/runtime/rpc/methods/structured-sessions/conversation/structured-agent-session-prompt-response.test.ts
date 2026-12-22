@@ -1,9 +1,27 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { createOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type { RpcContext } from '../../../core'
 import { STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS } from './structured-agent-session-prompt-response'
 
-function findMethod(name: 'agentSession.respondToApproval' | 'agentSession.respondToQuestion') {
-  const method = STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS.find((m) => m.name === name)
+const TEST_ENVELOPE = {
+  sessionId: 's1',
+  clientOperationId: 'op1',
+  expectedRuntimeFence: 1,
+  payloadFingerprint: '0'.repeat(64)
+}
+
+function findMethod<
+  Name extends (typeof STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS)[number]['name']
+>(name: Name) {
+  const method = STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS.find(
+    (
+      m
+    ): m is Extract<
+      (typeof STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS)[number],
+      { name: Name }
+    > => m.name === name
+  )
   if (!method) {
     throw new Error(`Missing method ${name}`)
   }
@@ -11,59 +29,100 @@ function findMethod(name: 'agentSession.respondToApproval' | 'agentSession.respo
 }
 
 function makeCtx(overrides: Partial<RpcContext> = {}): RpcContext {
-  const respondToPrompt = vi.fn().mockResolvedValue({ ok: true })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only exercises prompt-response caller gating.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only exercises caller gating before host lookup.
   return {
     caller: { kind: 'desktop' },
-    runtime: {
-      getStructuredSessionHost: () => ({ respondToPrompt })
-    },
     ...overrides
   } as unknown as RpcContext
 }
 
-describe('structured-agent-session prompt response person gate', () => {
-  it('rejects local-cli, plugin, and paired agent callers for approval and question responses', async () => {
+describe('structured-agent-session person caller gate', () => {
+  it('rejects local-cli, plugin, paired agent, and orchestration callers for prompts and permissionMode', async () => {
     const approval = findMethod('agentSession.respondToApproval')
     const question = findMethod('agentSession.respondToQuestion')
-    const approvalParams = { envelope: { sessionId: 's1' }, requestId: 'r1', decision: 'allow' }
-    const questionParams = { envelope: { sessionId: 's1' }, requestId: 'r1', answers: {} }
+    const setOption = findMethod('agentSession.setOption')
+    const approvalParams = {
+      envelope: TEST_ENVELOPE,
+      itemId: 'item-1',
+      expectedRevision: 1,
+      optionId: 'allow'
+    }
+    const questionParams = {
+      envelope: TEST_ENVELOPE,
+      itemId: 'item-1',
+      expectedRevision: 1,
+      optionId: 'yes'
+    }
+    const permissionModeParams = {
+      envelope: TEST_ENVELOPE,
+      key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+      value: 'full-access'
+    }
 
     for (const ctx of [
       makeCtx({ caller: { kind: 'local-cli' } }),
       makeCtx({
         caller: { kind: 'desktop' },
-        plugin: { id: 'p1', permissions: new Set() } as never
+        plugin: { key: 'p1', name: 'Test Plugin' }
       }),
       makeCtx({
         caller: { kind: 'paired-device', deviceId: 'd1', agent: true },
         clientKind: 'runtime'
+      }),
+      makeCtx({
+        caller: { kind: 'paired-device', deviceId: 'd1' },
+        orchestrationCaller: {
+          address: 'orca_session_id:00000000-0000-4000-8000-000000000001',
+          orcaSessionId: createOrcaSessionId(() => '00000000-0000-4000-8000-000000000001'),
+          sessionId: createOrcaSessionId(() => '00000000-0000-4000-8000-000000000001'),
+          workspaceId: 'w1',
+          terminalHandle: null,
+          paneKey: null
+        }
       })
     ]) {
-      await expect(approval.handler(approvalParams as never, ctx)).rejects.toThrow(
+      await expect(approval.handler(approvalParams, ctx)).rejects.toThrow(
         'Only a person using Orca desktop or mobile can answer agent session prompts.'
       )
-      await expect(question.handler(questionParams as never, ctx)).rejects.toThrow(
+      await expect(question.handler(questionParams, ctx)).rejects.toThrow(
         'Only a person using Orca desktop or mobile can answer agent session prompts.'
+      )
+      await expect(setOption.handler(permissionModeParams, ctx)).rejects.toThrow(
+        'Only a person using Orca desktop or mobile can change agent session permission mode.'
       )
     }
   })
 
-  it('allows desktop and paired mobile callers past the person gate', async () => {
+  it('allows desktop, paired mobile, and older paired desktops without person-approvals capability past the gate', async () => {
     const approval = findMethod('agentSession.respondToApproval')
-    const params = { envelope: { sessionId: 's1' }, requestId: 'r1', decision: 'allow' }
+    const setOption = findMethod('agentSession.setOption')
+    const approvalParams = {
+      envelope: TEST_ENVELOPE,
+      itemId: 'item-1',
+      expectedRevision: 1,
+      optionId: 'allow'
+    }
+    const permissionModeParams = {
+      envelope: TEST_ENVELOPE,
+      key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+      value: 'full-access'
+    }
 
-    const desktopCtx = makeCtx({ caller: { kind: 'desktop' } })
-    await expect(approval.handler(params as never, desktopCtx)).rejects.toThrow(
-      'structured_agent_session_unsupported'
-    )
-
-    const mobileCtx = makeCtx({
-      caller: { kind: 'paired-device', deviceId: 'm1' },
-      clientKind: 'mobile'
-    })
-    await expect(approval.handler(params as never, mobileCtx)).rejects.toThrow(
-      'structured_agent_session_unsupported'
-    )
+    for (const ctx of [
+      makeCtx({ caller: { kind: 'desktop' } }),
+      makeCtx({ caller: { kind: 'paired-device', deviceId: 'm1' }, clientKind: 'mobile' }),
+      makeCtx({
+        caller: { kind: 'paired-device', deviceId: 'd-old' },
+        clientKind: 'runtime',
+        clientCapabilities: []
+      })
+    ]) {
+      await expect(approval.handler(approvalParams, ctx)).rejects.toThrow(
+        'structured_agent_session_unsupported'
+      )
+      await expect(setOption.handler(permissionModeParams, ctx)).rejects.toThrow(
+        'structured_agent_session_unsupported'
+      )
+    }
   })
 })
