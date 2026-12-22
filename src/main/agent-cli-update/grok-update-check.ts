@@ -10,6 +10,7 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../lib/background-probe-no-install-env'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import {
   createAgentCliCachedLookup,
@@ -121,7 +122,7 @@ async function grokUpdateCheckVersion(program: string, env: Env | undefined): Pr
       program,
       args: ['update', '--check', '--json'],
       cwd: homedir(),
-      ...(env ? { env: { ...env } } : {}),
+      env: { ...(env ?? process.env), ...BACKGROUND_PROBE_NO_INSTALL_ENV },
       timeoutMs: GROK_CHECK_MAX_MS,
       maxOutputBytes: 64 * 1024,
       terminationBarrier: true
