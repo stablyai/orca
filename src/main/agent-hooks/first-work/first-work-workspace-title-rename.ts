@@ -1,4 +1,6 @@
 import { humanizeBranchSlug } from '../../../shared/source-control/ai/naming/branch-name-from-work'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { prepareGenerationTarget } from './first-work-generation-target'
 import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import {
@@ -16,16 +18,23 @@ export async function runFolderWorkspaceTitleAutoRename(
   source: FirstWorkContextSource,
   deps: FirstWorkBranchRenameDeps,
   attempt: FirstWorkAttempt,
-  verdicts: FirstWorkVerdictBuilders
+  verdicts: FirstWorkVerdictBuilders,
+  folderProject?: Repo
 ): Promise<FirstWorkRenameVerdict> {
   const { stop, defer, failed } = verdicts
-  if (deps.isFolderWorkspaceWslMoveBlocked?.(worktreeId) === true) {
+  const moveBlocked = () =>
+    folderProject
+      ? isWslMoveRepoBlocked(folderProject)
+      : deps.isFolderWorkspaceWslMoveBlocked?.(worktreeId)
+  if (moveBlocked()) {
     return defer('project-moving', 'a WSL move is taking the workspace')
   }
   if (deps.isPendingFirstAgentMessageRename?.(worktreeId) !== true) {
     return stop('already-named', 'folder workspace is not pending title rename', true)
   }
-  const folderPath = deps.getFolderWorkspacePath?.(worktreeId)
+  const folderPath = folderProject
+    ? (deps.getTaskFolder(worktreeId)?.root ?? folderProject.path)
+    : deps.getFolderWorkspacePath?.(worktreeId)
   if (!folderPath) {
     return stop('unavailable', 'folder workspace path unavailable')
   }
@@ -36,7 +45,12 @@ export async function runFolderWorkspaceTitleAutoRename(
     generateBranchNameFromContext,
     resolveCommitMessageSettings: resolveTextGenerationParams
   } = await import('../../text-generation/commit-message-text-generation')
-  const resolvedParams = resolveTextGenerationParams(settings, 'local', 'branchName', null)
+  const resolvedParams = resolveTextGenerationParams(
+    settings,
+    'local',
+    'branchName',
+    folderProject ?? null
+  )
   if (!resolvedParams.ok) {
     deps.setRenameError(worktreeId, resolvedParams.error)
     return failed(`no generation agent: ${resolvedParams.error}`, true)
@@ -75,7 +89,7 @@ export async function runFolderWorkspaceTitleAutoRename(
   ) {
     return stop('already-named', 'folder workspace changed during generation', true)
   }
-  if (deps.isFolderWorkspaceWslMoveBlocked?.(worktreeId) === true) {
+  if (moveBlocked()) {
     return defer('project-moving', 'a WSL move started during generation')
   }
   if (!generated.success) {
@@ -91,7 +105,7 @@ export async function runFolderWorkspaceTitleAutoRename(
   const newDisplayName = humanizeBranchSlug(generated.slug)
   deps.setDisplayName(worktreeId, newDisplayName)
   deps.setRenameError(worktreeId, null)
-  deps.onRenamed(worktreeId)
+  deps.onRenamed(folderProject?.id ?? worktreeId)
   console.info(`[auto-branch-rename] renamed folder workspace title -> "${newDisplayName}"`)
   return { outcome: { kind: 'renamed' }, settles: true }
 }

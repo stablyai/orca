@@ -16,7 +16,10 @@ import {
 } from '../../ipc/worktrees/creation/worktree-branch-name'
 import { resolveLocalGitUsername } from '../../git/repositories/git-username'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  isRepoOnCatalogHost
+} from '../../../shared/execution-host/execution-host'
 import { withCheckoutLock } from '../../git/worktrees/checkout/branch-switch'
 import {
   BRANCH_NAME_ENVIRONMENT_FAILED_HEADLINE,
@@ -129,7 +132,9 @@ async function runAutoRename(
     return stop('unavailable', 'unresolved repo or worktree id')
   }
   if (isFolderRepo(repo)) {
-    return stop('unavailable', 'folder project has no branch to rename', true)
+    return isRepoOnCatalogHost(repo)
+      ? runFolderWorkspaceTitleAutoRename(worktreeId, source, deps, attempt, verdicts, repo)
+      : stop('unavailable', 'folder project belongs to another host', true)
   }
   const worktreePath = parsed.worktreePath
   // Defer Git work while a WSL move holds the project.
