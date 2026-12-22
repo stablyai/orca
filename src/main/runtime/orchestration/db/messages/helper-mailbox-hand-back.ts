@@ -11,12 +11,14 @@ export type MailHandBack = { mailbox: string; messageIds: string[]; types: strin
 export const HELPER_MAIL_HAND_BACK_SQL = `SELECT id, type FROM messages
   WHERE +run_id = ? AND to_handle = ? AND (
     (read = 0 AND delivery_contract = 'current_delivery'
-      AND type IN ('worker_done', 'escalation', 'status', 'question'))
+      AND (type IN ('worker_done', 'escalation', 'status')
+        OR (type = 'question' AND NOT EXISTS (
+          SELECT 1 FROM question_threads q WHERE q.message_id = messages.id))))
     OR EXISTS (
       SELECT 1 FROM question_threads q
       WHERE q.message_id = messages.id AND q.run_id = messages.run_id AND q.status = 'pending'))`
 
-/** Transfer unread reports, unread send questions, and unanswered helper questions (including read ones) to the settled creator's Run. */
+/** Transfer unread reports, unread unthreaded send questions, and unanswered helper questions (including read ones) to the settled creator's Run. */
 export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): void {
   // Every settlement runs this; fetch only the needed Run id.
   const runId = db.db

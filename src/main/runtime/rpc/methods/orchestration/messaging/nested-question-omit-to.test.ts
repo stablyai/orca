@@ -85,6 +85,31 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     )
   }
 
+  function reportDone(worker: {
+    handle: string
+    sessionId: OrcaSessionId
+    taskId: string
+    dispatchId: string
+  }) {
+    return sendDispatcher.dispatch(
+      orchestrationRequest(
+        'orchestration.send',
+        {
+          from: worker.handle,
+          type: 'worker_done',
+          subject: 'Done',
+          body: 'Finished work.',
+          payload: JSON.stringify({
+            taskId: worker.taskId,
+            dispatchId: worker.dispatchId,
+            outcome: 'succeeded'
+          })
+        },
+        { sessionId: worker.sessionId }
+      )
+    )
+  }
+
   beforeEach(async () => {
     h = createSessionCallerHarness(hostRef)
     h.records.set(SESSION_X, sessionRecord(SESSION_X))
@@ -180,23 +205,12 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     )
 
     resultOf(
-      await sendDispatcher.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: parent.handle,
-            type: 'worker_done',
-            subject: 'Done',
-            body: 'Finished work.',
-            payload: JSON.stringify({
-              taskId: parent.taskId,
-              dispatchId: parent.dispatchId,
-              outcome: 'succeeded'
-            })
-          },
-          { sessionId: SESSION_Y }
-        )
-      )
+      await reportDone({
+        handle: parent.handle,
+        sessionId: SESSION_Y,
+        taskId: parent.taskId,
+        dispatchId: parent.dispatchId
+      })
     )
 
     expect(h.db.getDispatchContextById(parent.dispatchId)?.status).toBe('completed')
@@ -205,6 +219,47 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     ).not.toContain('Need clarification')
     expect(h.db.getUnreadMessages(`run:${runId}`).map((m) => m.subject)).toContain(
       'Need clarification'
+    )
+  })
+
+  it('does not hand a closed nested ask back to the Run after the child settles', async () => {
+    const parent = setupRunningWorker(SESSION_Y, SESSION_X)
+    const child = setupRunningWorker(SESSION_CHILD, SESSION_Y, parent.dispatchId)
+    // createQuestion is the row orchestration.ask writes after dispatchReportMailbox routing.
+    const asked = h.db.createQuestion({
+      runId,
+      dispatchId: child.dispatchId,
+      askerHandle: child.handle,
+      question: 'Need a decision?',
+      to: `dispatch:${parent.dispatchId}`
+    }).message
+    expect(h.db.getQuestion(asked.id)?.status).toBe('pending')
+
+    resultOf(
+      await reportDone({
+        handle: child.handle,
+        sessionId: SESSION_CHILD,
+        taskId: child.taskId,
+        dispatchId: child.dispatchId
+      })
+    )
+    expect(h.db.getQuestion(asked.id)?.status).toBe('closed')
+    expect(h.db.getMessageById(asked.id)?.to_handle).toBe(`dispatch:${parent.dispatchId}`)
+    expect(h.db.getMessageById(asked.id)?.read).toBe(0)
+
+    resultOf(
+      await reportDone({
+        handle: parent.handle,
+        sessionId: SESSION_Y,
+        taskId: parent.taskId,
+        dispatchId: parent.dispatchId
+      })
+    )
+
+    expect(h.db.getDispatchContextById(parent.dispatchId)?.status).toBe('completed')
+    expect(h.db.getMessageById(asked.id)?.to_handle).toBe(`dispatch:${parent.dispatchId}`)
+    expect(h.db.getUnreadMessages(`run:${runId}`).map((message) => message.id)).not.toContain(
+      asked.id
     )
   })
 })
