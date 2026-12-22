@@ -9,6 +9,7 @@ import {
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import {
   SENDING_CUE_DELAY_MS,
+  createBotItemCommentWaitHoldHook,
   createBotItemSendingCueHook
 } from '../../../../src/shared/bots/bot-item-pending-comment-row'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
@@ -25,6 +26,7 @@ import { MobileBotAvatar } from '../MobileBotAvatar'
 import { BOT_ITEM_COMMENT_FACE, botItemCommentCardStyles } from './MobileBotItemCommentCard'
 
 const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
+const useBotItemCommentWaitHold = createBotItemCommentWaitHoldHook({ useEffect, useState })
 const noSubscription = (): (() => void) => () => {}
 
 function useCommentWait(
@@ -59,7 +61,8 @@ function useCommentWait(
   const [showAt] = useState(
     () => (sentHere ? Date.now() : Math.min(comment.at, Date.now())) + SENDING_CUE_DELAY_MS
   )
-  return useBotItemSendingCue(showAt) ? text : null
+  const shown = useBotItemSendingCue(showAt)
+  return useBotItemCommentWaitHold(shown ? text : null)
 }
 
 export function MobileBotItemCommentWaitCard({
