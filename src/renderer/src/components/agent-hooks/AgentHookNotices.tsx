@@ -295,7 +295,7 @@ function failureBody(failed: FailedAgentHook[], agent: string, t: Translate): Re
         ? t('agentHooks.failedReadMany', 'Orca couldn’t read their <file>settings files</file>.')
         : t('agentHooks.failedRead', 'Orca couldn’t read the <file>{{agent}} settings file</file>.')
       break
-    default:
+    case undefined:
       return null
   }
   const paths = failed.flatMap(({ status }) => status?.configPath || [])
