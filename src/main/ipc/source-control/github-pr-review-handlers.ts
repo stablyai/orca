@@ -20,7 +20,7 @@ export function registerGitHubPRReviewHandlers(store: Store, ipc: IpcHandleRegis
   ipc.handle(
     'gh:setPRFileViewed',
     async (
-      _event,
+      event,
       args: {
         repoPath: string
         repoId?: string
@@ -44,8 +44,7 @@ export function registerGitHubPRReviewHandlers(store: Store, ipc: IpcHandleRegis
         return false
       }
       const expectedGhAccount = OptionalGhAccountExpectation.parse(args.expectedGhAccount)
-      // The renderer tells the other windows itself, once per click instead of once per file.
-      return setPRFileViewed({
+      const ok = await setPRFileViewed({
         repoPath: repo.path,
         connectionId: getGitHubRepoConnectionId(repo),
         localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0],
@@ -55,6 +54,14 @@ export function registerGitHubPRReviewHandlers(store: Store, ipc: IpcHandleRegis
         viewed: Boolean(args.viewed),
         ...(expectedGhAccount !== undefined ? { expectedGhAccount } : {})
       })
+      // A window tells the others itself, once per click; one closed since then no longer can.
+      if (ok && event.sender.isDestroyed()) {
+        broadcastGitHubWorkItemMutation(
+          { repoPath: repo.path, repoId: repo.id, type: 'pr', number: args.prNumber },
+          event.sender.id
+        )
+      }
+      return ok
     }
   )
 
