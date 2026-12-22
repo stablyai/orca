@@ -102,7 +102,7 @@ export function getHardWrappedPathPrefix(
   return isHardWrappedPathContinuation(prefix.text) ? prefix : null
 }
 
-/** Extends a closing row's path prefix over a whole `#L10` fragment that directly follows it. */
+/** Keeps a closing row whole for the joined line reader unless a `#L` fragment continues on the next soft-wrapped row. */
 export function withHardWrappedLineHashFragment(
   row: HardWrappedPathFragmentRow,
   prefix: HardWrappedPathFragmentRow,
@@ -110,11 +110,9 @@ export function withHardWrappedLineHashFragment(
 ): HardWrappedPathFragmentRow {
   TERMINAL_LINE_HASH_FRAGMENT_STICKY.lastIndex = prefix.text.length
   if (!TERMINAL_LINE_HASH_FRAGMENT_STICKY.test(row.text)) {
-    return prefix
+    return row.text.startsWith(`${prefix.text}#`) && nextLine?.isWrapped ? prefix : row
   }
   const fragmentEnd = TERMINAL_LINE_HASH_FRAGMENT_STICKY.lastIndex
   // Why: a fragment at the row end may go on in a soft-wrapped next row (`#L10` + `abc)`).
-  return fragmentEnd === row.text.length && nextLine?.isWrapped
-    ? prefix
-    : sliceHardWrappedPathFragmentRow(row, 0, fragmentEnd)
+  return fragmentEnd === row.text.length && nextLine?.isWrapped ? prefix : row
 }
