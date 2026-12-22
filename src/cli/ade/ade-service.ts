@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createConnection } from 'node:net'
 import {
@@ -59,6 +59,21 @@ function systemdQuote(value: string): string {
     : escaped
 }
 
+function assertCommandSeparated(command: string, profile: AdeProfile): void {
+  if (!isAbsolute(command)) {
+    return
+  }
+  const resolvedCommand = resolve(command)
+  for (const officialRoot of [
+    join(profile.homeDir, '.orca'),
+    join(profile.homeDir, '.orca-remote')
+  ]) {
+    if (isAdePathWithin(resolvedCommand, officialRoot)) {
+      throw new Error(`command must be outside the official Orca directory ${officialRoot}`)
+    }
+  }
+}
+
 function envLines(profile: AdeProfile): string {
   return Object.entries(buildAdeEnvironment(profile))
     .map(([key, value]) => `Environment=${systemdQuote(`${key}=${value}`)}`)
@@ -71,6 +86,7 @@ export function renderAdeSystemdUnit(input: AdeServiceInput): {
   content: string
 } {
   const profile = resolveAdeProfile(input)
+  assertCommandSeparated(input.command, profile)
   if (input.entry && !isAdePathWithin(input.entry, profile.runtimeDir)) {
     throw new Error(
       `runtime-entry must be inside the isolated ADE runtime directory ${profile.runtimeDir}`

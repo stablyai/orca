@@ -46,4 +46,15 @@ describe('Persistant ADE service unit', () => {
     expect(rendered.content).toContain('--pairing-address 127.0.0.1')
     expect(rendered.content).not.toContain('--no-pairing')
   })
+
+  it('rejects a command sourced from an official Orca runtime', () => {
+    expect(() =>
+      renderAdeSystemdUnit({
+        homeDir: '/home/alice',
+        systemdUnitDir: '/home/alice/.config/systemd/user',
+        command: '/home/alice/.orca-remote/runtimes/node/bin/node',
+        entry: '/home/alice/.persistant-ade/runtime/orcad/orcad.js'
+      })
+    ).toThrow(/official Orca directory/)
+  })
 })
