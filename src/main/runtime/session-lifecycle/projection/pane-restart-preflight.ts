@@ -1,8 +1,7 @@
+import { paneStartKey } from '../../terminal/recovery/restored-pane-start'
 import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 import { observeWithheldRestartContinue } from '../../orchestration/workers/turn-stops/unconfirmed-worker-start'
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { sleepingRecordsEquivalentIgnoringCaptureTime } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 import {
   applyWorktreeSleepResumeRecords,
@@ -35,6 +34,36 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
   }
 
   protected readonly agentPaneRestartsByPaneKey = new Set<string>()
+
+  protected inspectPaneRestart(ptyId: string, manual: boolean) {
+    const pty = this.ptysById.get(ptyId)
+    const recorded = this.paneOfPty(pty)
+    const pane = parsePaneKey(recorded.paneKey ?? '')
+    const tabId = recorded.tabId
+    if (
+      !pty?.connected ||
+      pty.connectionId !== null ||
+      isRemoteRuntimePtyId(ptyId) ||
+      !pane ||
+      !tabId
+    ) {
+      return { ok: false, reason: 'not_local' } as const
+    }
+    if (!this.terminalViewSubscribers.everyRemoteViewFollowsHostRespawn(ptyId)) {
+      return { ok: false, reason: 'viewer_cannot_follow' } as const
+    }
+    const { leafId } = pane
+    const paneRef = { worktreeId: pty.worktreeId, tabId, leafId }
+    const key = paneStartKey(paneRef)
+    const ptyController = this.ptyController
+    if (!ptyController?.stopAndWait) {
+      return { ok: false, reason: manual ? 'restart_unavailable' : 'busy' } as const
+    }
+    if (this.agentPaneRestartsByPaneKey.has(key)) {
+      return { ok: false, reason: manual ? 'restart_in_progress' : 'busy' } as const
+    }
+    return { ok: true, pty, paneRef, key, ptyController } as const
+  }
 
   async manualPaneRestartRefusal(
     { agent, pty, paneKey, session }: AutomaticSwitchTerminalPane,
@@ -76,7 +105,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
         indexedPaneBinding(ref, this.getWorkspaceSessionForWorktree(worktreeId), this.store) !==
           pty.ptyId
         ? 'saved_layout_differs'
-        : this.agentPaneRestartsByPaneKey.has(`${worktreeId}\0${tabId}\0${leafId}`)
+        : this.agentPaneRestartsByPaneKey.has(paneStartKey(ref))
           ? 'restart_in_progress'
           : this.agentSessionResumeClaims.isHeld(resumed)
             ? 'resume_in_progress'
@@ -124,46 +153,6 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
             t.type === 'terminal' && t.parentTabId === tabId && t.leafId === leafId && t.isActive
         ) === true
     )
-  }
-  protected trackSuccessor(session: PaneRestartSession, paneKey: string, worktreeId: string) {
-    let successor: RuntimeTerminalCreate | undefined
-    const matches = (id: string) => {
-      const pty = this.ptysById.get(id)
-      return (
-        !!successor &&
-        successor.ptyId === id &&
-        successor.paneKey === paneKey &&
-        !successor.isReattach &&
-        successor.agentSessionDisposition !== 'adopted' &&
-        pty?.worktreeId === worktreeId &&
-        successor.worktreeId === worktreeId &&
-        this.paneOfPty(pty).paneKey === paneKey &&
-        !successor.agentResumeRefused &&
-        !successor.agentResumeUnavailable &&
-        successor.launchAgent === session.agent &&
-        !!successor.incarnationId &&
-        pty?.incarnationId === successor.incarnationId &&
-        isLocalLivePty(pty) &&
-        !!session.providerSession &&
-        agentProviderSessionsEqual(
-          session.agent,
-          session.providerSession,
-          successor.resumeProviderSession
-        )
-      )
-    }
-    return {
-      ready: Promise.withResolvers<boolean>(),
-      note(result: RuntimeTerminalCreate) {
-        successor = result
-      },
-      matches,
-      assertCurrent() {
-        if (!successor?.ptyId || !matches(successor.ptyId)) {
-          throw new Error('pane_restart_wrong_successor')
-        }
-      }
-    }
   }
 
   // Left as a slept pane is: its next view starts it afresh and resumes the conversation.

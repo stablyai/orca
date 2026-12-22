@@ -94,6 +94,7 @@ export function configureLocalPtyProvider(args: {
       launchCommand: ctx?.command
     })
     await getClaudeAgentViewService().readyForLaunch({
+      awaitingHookDecision: hooks.awaitingHookDecision,
       settings: ptySettings,
       isWsl: ctx?.isWsl,
       launchAgent: ctx?.launchAgent,

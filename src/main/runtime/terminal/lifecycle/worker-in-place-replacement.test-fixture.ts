@@ -75,7 +75,7 @@ export async function replacePaneWithNewProcess(
       launchAgent
     }
   })
-  await runtime.syncWindowGraph(1, {
+  const graph = {
     tabs: [
       {
         tabId: TAB_ID,
@@ -94,7 +94,8 @@ export async function replacePaneWithNewProcess(
         ptyId: nextPtyId
       }
     ]
-  })
+  }
+  await runtime.syncWindowGraph(1, graph, { includeAgentSenders: false })
 }
 
 export function reportResumedAgent(

@@ -1,3 +1,4 @@
+import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
 import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspaces/thread-home'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
@@ -62,15 +63,23 @@ const FOLD_KEY = 'threads-section'
 export default function SidebarThreads({
   onOpen,
   visible,
+  standalone,
+  projectsCollapsed,
   projectsFirst
 }: {
   onOpen: () => void
   visible: boolean
+  standalone: boolean
+  projectsCollapsed: boolean
   projectsFirst: boolean
 }) {
   const t = useTranslate()
   const savedHeight = useAppStoreKey('sidebarThreadsHeight')
-  const folded = useAppStoreKey('collapsedGroups', (groups) => groups.has(FOLD_KEY))
+  const botsFolded = useAppStoreKey(
+    'collapsedGroups',
+    (groups) => projectsCollapsed && groups.has(BOTS_GROUP_KEY)
+  )
+  const folded = useAppStoreKey('collapsedGroups', (groups) => !standalone && groups.has(FOLD_KEY))
   const profile = useAppStoreKey('activeOrcaProfileId')
   const { allThreads, storeData } = useAllAgentPaneThreads({ inbox: true })
   const listRef = useRef<HTMLDivElement>(null)
@@ -103,6 +112,7 @@ export default function SidebarThreads({
       'crossStoreLineageByStoreKey',
       'ownLineageInstallationId',
       'removedRuntimeEnvironmentIds',
+      'pendingSidebarParents',
       'workspaceLineageByChildKey',
       'folderWorkspaces'
     ],
@@ -287,22 +297,28 @@ export default function SidebarThreads({
   return (
     <SidebarSectionSplit
       section="threads"
+      projectsCollapsed={standalone || botsFolded}
+      hideDivider={standalone}
       projectsFirst={projectsFirst}
       collapsed={folded}
       savedHeight={savedHeight}
-      setHeight={appStoreActions.setSidebarThreadsHeight}
     >
       <SidebarSectionHeader
+        customizeSection="threads"
         title={t('threads.title', 'Threads')}
         sectionId="threads"
-        reorderable
-        fold={{
-          collapsed: folded,
-          label: folded
-            ? t('threads.expand', 'Expand threads')
-            : t('threads.collapse', 'Collapse threads'),
-          onToggle: toggle
-        }}
+        reorderable={!standalone}
+        fold={
+          standalone
+            ? undefined
+            : {
+                collapsed: folded,
+                label: folded
+                  ? t('threads.expand', 'Expand threads')
+                  : t('threads.collapse', 'Collapse threads'),
+                onToggle: toggle
+              }
+        }
         actions={
           <>
             <NewThreadButton busy={busy} launch={launch} />

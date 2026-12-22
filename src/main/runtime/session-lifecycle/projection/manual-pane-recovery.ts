@@ -1,3 +1,5 @@
+import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WorktreeSleepResumeCapture } from '../../terminal/stop/worktree-sleep-resume-records'
@@ -74,4 +76,49 @@ export function paneStartRejected(error: unknown, uncommittedMove: boolean) {
       /^(?:spawn )?(?:ENOENT|EACCES|ENOEXEC)$/.test(error.message) ||
       ('code' in error && ['ENOENT', 'EACCES', 'ENOEXEC'].includes(String(error.code))))
   )
+}
+
+export function trackSuccessor(
+  session: PaneRestartSession,
+  paneKey: string,
+  worktreeId: string,
+  readPane: (id: string) => RuntimePtyWorktreeRecord | undefined
+) {
+  let successor: RuntimeTerminalCreate | undefined
+  const matches = (id: string) => {
+    const pty = readPane(id)
+    return (
+      !!successor &&
+      successor.ptyId === id &&
+      successor.paneKey === paneKey &&
+      !successor.isReattach &&
+      successor.agentSessionDisposition !== 'adopted' &&
+      pty?.worktreeId === worktreeId &&
+      successor.worktreeId === worktreeId &&
+      !successor.agentResumeRefused &&
+      !successor.agentResumeUnavailable &&
+      successor.launchAgent === session.agent &&
+      !!successor.incarnationId &&
+      pty?.incarnationId === successor.incarnationId &&
+      isLocalLivePty(pty) &&
+      !!session.providerSession &&
+      agentProviderSessionsEqual(
+        session.agent,
+        session.providerSession,
+        successor.resumeProviderSession
+      )
+    )
+  }
+  return {
+    ready: Promise.withResolvers<boolean>(),
+    note(result: RuntimeTerminalCreate) {
+      successor = result
+    },
+    matches,
+    assertCurrent() {
+      if (!successor?.ptyId || !matches(successor.ptyId)) {
+        throw new Error('pane_restart_wrong_successor')
+      }
+    }
+  }
 }
