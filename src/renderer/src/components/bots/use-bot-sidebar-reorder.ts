@@ -135,7 +135,7 @@ export function useBotSidebarReorder(
     (draggedIds: readonly string[]): WindowDropPayload | null => {
       const items: WindowDropHighlightItem[] = []
       let firstName: string | undefined
-      let onlyBots = true
+      let of: 'bots' | 'items' = 'bots'
       for (const draggedId of draggedIds) {
         if (draggedId.startsWith('folder:')) {
           return null
@@ -145,8 +145,12 @@ export function useBotSidebarReorder(
           return null
         }
         const item = entry.kind === 'bot' ? entry.bot : entry.group
-        firstName ??= item.name
-        onlyBots &&= entry.kind === 'bot'
+        if (items.length === 0) {
+          firstName = item.name
+        }
+        if (entry.kind !== 'bot') {
+          of = 'items'
+        }
         const claim: BotWindowClaim = {
           kind: 'bot',
           hostId: item.hostId,
@@ -162,7 +166,7 @@ export function useBotSidebarReorder(
         })
       }
       return items.length > 0
-        ? { items, label: windowDropLabel(items.length, onlyBots ? 'bots' : 'items', firstName) }
+        ? { items, label: windowDropLabel(items.length, of, firstName) }
         : null
     },
     [entries]
