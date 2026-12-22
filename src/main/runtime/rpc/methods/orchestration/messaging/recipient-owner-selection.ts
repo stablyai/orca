@@ -48,9 +48,12 @@ export function selectBareRecipientOwner(params: {
 }): BareRecipientResolution {
   const { handle } = params
   const boundRuns = params.boundRuns()
+  // A closed chat can still hold an active Run; refuse it like any other mail to that chat.
+  const boundChatReach =
+    params.chatRecipient && boundRuns.length > 0 ? params.fallback() : undefined
   const addressedRunId = params.explicitRunId ?? params.senderRunId
   const boundRun = boundRuns.find((run) => run.id === addressedRunId) ?? boundRuns[0]
-  if (boundRun) {
+  if (boundRun && !(boundChatReach && !boundChatReach.ok)) {
     const mismatch = runMismatch(handle, boundRun.id, params.explicitRunId)
     return mismatch ?? { ok: true, to: `run:${boundRun.id}`, runId: boundRun.id }
   }
@@ -74,7 +77,8 @@ export function selectBareRecipientOwner(params: {
   }
 
   const owners = params.ownerRunIds()
-  const chatReach = owners.length > 0 && params.chatRecipient ? params.fallback() : undefined
+  const chatReach =
+    boundChatReach ?? (owners.length > 0 && params.chatRecipient ? params.fallback() : undefined)
   const senderRunId = params.senderRunId
   // runId is cleared so trg_messages_route_coordinator_mail does not rewrite the row to run:<id>.
   const handBack =

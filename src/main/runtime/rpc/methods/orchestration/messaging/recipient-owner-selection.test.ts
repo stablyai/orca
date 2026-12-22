@@ -88,6 +88,23 @@ describe('mail to a closed chat', () => {
       runId: 'run-a'
     })
   })
+
+  it('refuses a bound Run that only the closed chat still coordinates', () => {
+    const live = { ok: true as const, to: CHAT, runId: 'run-bound' }
+    const selectBound = (fallback: typeof closed | typeof live) =>
+      selectBareRecipientOwner({
+        handle: CHAT,
+        senderRunId: 'run-bound',
+        boundRuns: () => [{ id: 'run-bound' }],
+        dispatches: () => [],
+        ownerRunIds: () => ['run-bound'],
+        ownerRunReadable: () => false,
+        chatRecipient: true,
+        fallback: () => fallback
+      })
+    expect(selectBound(closed)).toEqual(closed)
+    expect(selectBound(live)).toEqual({ ok: true, to: 'run:run-bound', runId: 'run-bound' })
+  })
 })
 
 describe('ownerRunHasReader', () => {
