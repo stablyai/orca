@@ -96,6 +96,49 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'sidebar.groupBy.none',
+    title: 'Group by: None',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'sidebar', 'workspaces', 'worktree', 'group by none'],
+    defaultBindings: platformBindings([]),
+    allowInTextField: 'non-default-chords'
+  },
+  {
+    id: 'sidebar.groupBy.status',
+    title: 'Group by: Status',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'sidebar', 'workspaces', 'worktree', 'group by status'],
+    defaultBindings: platformBindings([]),
+    allowInTextField: 'non-default-chords'
+  },
+  {
+    id: 'sidebar.groupBy.pr',
+    title: 'Group by: PR',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: [
+      'shortcut',
+      'sidebar',
+      'workspaces',
+      'worktree',
+      'group by pr',
+      'pull request'
+    ],
+    defaultBindings: platformBindings([]),
+    allowInTextField: 'non-default-chords'
+  },
+  {
+    id: 'sidebar.groupBy.project',
+    title: 'Group by: Project',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'sidebar', 'workspaces', 'worktree', 'group by project', 'repo'],
+    defaultBindings: platformBindings([]),
+    allowInTextField: 'non-default-chords'
+  },
+  {
     id: 'terminal.clearPaneTitle',
     title: 'Clear Pane Title',
     group: 'Terminal Panes',

@@ -30048,6 +30048,7 @@
       "e37b19864c": "Mostrar Verificações",
       "6bd12f3071": "Recarregamento Forçado da Página do Navegador",
       "8788e3be3a": "Alternar Espaços de Trabalho Filhos",
+      "sidebarGroupBy": "{{groupBy}}: {{option}}",
       "44e8b7dcb5": "Mostrar Controle de Código-Fonte",
       "2f2961bebf": "Focar Barra de Endereço do Navegador",
       "cb816639bd": "Mostrar Portas",

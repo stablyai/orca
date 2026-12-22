@@ -25,6 +25,7 @@ import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
 import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
 import { createPluginsSettingsShortcutHandler } from './plugin-settings-shortcut-handler'
+import { createSidebarGroupByHandlers } from './sidebar-group-by-shortcuts'
 import type {
   KeybindingActionId,
   KeybindingContext,
@@ -47,10 +48,9 @@ export type ShortcutDispatchInput = {
   ctrlKey?: boolean
   shiftKey?: boolean
   doubleTapModifier?: PhysicalModifierToken
-  target: EventTarget | null
-  defaultPrevented: boolean
-  preventDefault: () => void
-}
+  /** Keeps the key, and its repeats while held, from every later owner. */
+  consume: () => void
+} & Pick<KeyboardEvent, 'target' | 'defaultPrevented' | 'preventDefault'>
 
 export type AppShortcutActions = ReturnType<typeof useAppShortcutActions>
 
@@ -202,6 +202,7 @@ export function createAppCommandHandlers(
         })
       }
     ],
+    ...createSidebarGroupByHandlers(input, claim),
     [
       'floatingWorkspace.maximize',
       () => {

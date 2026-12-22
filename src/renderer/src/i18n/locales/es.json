@@ -30038,6 +30038,7 @@
       "e37b19864c": "Mostrar checks",
       "6bd12f3071": "Recarga forzada de la página del navegador",
       "8788e3be3a": "Alternar espacios de trabajo secundarios",
+      "sidebarGroupBy": "{{groupBy}}: {{option}}",
       "44e8b7dcb5": "Mostrar control de código fuente",
       "2f2961bebf": "Enfocar la barra de direcciones del navegador",
       "cb816639bd": "Mostrar puertos",

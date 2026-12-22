@@ -52,6 +52,10 @@ export type KeybindingActionId =
   | 'sidebar.ports.toggle'
   | 'sidebar.sleepingWorkspaces.toggle'
   | 'sidebar.childWorkspaces.toggle'
+  | 'sidebar.groupBy.none'
+  | 'sidebar.groupBy.status'
+  | 'sidebar.groupBy.pr'
+  | 'sidebar.groupBy.project'
   | 'sidebar.projects.toggleCollapse'
   | 'sidebar.focusWorktreeList'
   | 'floatingTerminal.toggle'
@@ -184,7 +188,7 @@ export type KeybindingDefinition = {
   searchKeywords: readonly string[]
   defaultBindings: PlatformBindings
   allowInTerminal?: boolean
-  // Leaving it out means a focused text field keeps every key.
+  // Leaving it out means a focused text field keeps every key; set, a browser page yields the chord too.
   allowInTextField?: 'non-default-chords'
   // The chat prompt mirrors the terminal, so it yields even the default chords.
   runsInChatPrompt?: boolean

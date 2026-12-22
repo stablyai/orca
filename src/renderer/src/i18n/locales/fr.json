@@ -30038,6 +30038,7 @@
       "e37b19864c": "Afficher les vérifications",
       "6bd12f3071": "Rechargement forcé de la page du navigateur",
       "8788e3be3a": "Afficher/masquer les espaces de travail enfants",
+      "sidebarGroupBy": "{{groupBy}} : {{option}}",
       "44e8b7dcb5": "Afficher le contrôle de code source",
       "2f2961bebf": "Placer le focus sur la barre d'adresse du navigateur",
       "cb816639bd": "Afficher les ports",
