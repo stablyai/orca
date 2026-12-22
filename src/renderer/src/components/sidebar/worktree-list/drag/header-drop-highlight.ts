@@ -5,6 +5,7 @@ import {
   useWindowDropHighlightTracker,
   type WindowDropHighlightSource
 } from '@/lib/workspace/ownership/window-drop'
+import type { DragPoint } from './project-group-header-drag-contract'
 import {
   createSidebarDragPreview,
   updateSidebarDragPreviewPosition,
@@ -58,4 +59,9 @@ export function useHeaderDropHighlight() {
     }),
     [tracker]
   )
+}
+
+/** Where a header drag scrolls its list from: nowhere while the pointer is outside this window. */
+export function headerScrollPoint({ clientX, clientY }: DragPoint, listX: number): DragPoint {
+  return { clientX: isOutsideDropWindow(clientX, clientY) ? -Infinity : listX, clientY }
 }

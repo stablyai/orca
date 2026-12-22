@@ -2,10 +2,12 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import type { Bot } from '../../../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -16,7 +18,7 @@ import {
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useHostHeaderDrag } from './host-header-drag'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
-import { projectGroupWindowDrop } from './sidebar-window-drop'
+import { dropWorkspacesOutsideWindow, projectGroupWindowDrop } from './sidebar-window-drop'
 
 const initial = useAppStore.getState()
 const claimed: string[][] = []
@@ -35,13 +37,32 @@ const worktree = (repoId: string, name: string, more: Partial<Worktree> = {}) =>
   ({ id: `${repoId}::/${name}`, repoId, hostId: 'local', displayName: name, ...more }) as Worktree
 const folder = { id: 'notes', name: 'notes', projectGroupId: 'outer' } as FolderWorkspace
 const browserTab = { id: 'page' } as AppState['browserTabsByWorktree'][string][number]
+const crewHome = { id: 'crew-home', name: 'crew', projectGroupId: 'outer' } as FolderWorkspace
+const crew = { id: 'crew', hostId: 'local', folderWorkspaceId: 'crew-home' } as Bot
 // oxlint-enable typescript/consistent-type-assertions
 
-function setOwned(workspaceKeys: readonly string[]): void {
+/** Another window owns these; the ones it claims itself are what a move back to main can release. */
+function setOwned(workspaceKeys: readonly string[], claimedKeys: readonly string[] = []): void {
+  const hostId = LOCAL_EXECUTION_HOST_ID
   const ownerByWorkspace = Object.fromEntries(
-    workspaceKeys.map((key) => [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key), 'win-2'])
+    workspaceKeys.map((key) => [workspaceIdentityOf(hostId, key), 'win-2'])
   )
-  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace }, { hydrated: true })
+  const claims = claimedKeys.map(
+    (workspaceKey) => ({ kind: 'workspace', hostId, workspaceKey }) as const
+  )
+  setWindowOwnershipSnapshot(
+    { claims: claims.length > 0 ? [{ windowKey: 'win-2', claims }] : [], ownerByWorkspace },
+    { hydrated: true }
+  )
+}
+
+/** The same store seen from the window that owns the group. */
+function inSecondWindow(dropsOn: string | null): void {
+  Object.assign(window.api.ownership!, {
+    windowKey: 'win-2',
+    windowKind: 'workspace',
+    dropTarget: async () => dropsOn
+  })
 }
 
 beforeEach(() => {
@@ -54,8 +75,12 @@ beforeEach(() => {
       updateDropHighlight: () => {}
     },
     runtime: {
-      call: async ({ params }: { params: { items: { workspaceKey: string }[] } }) => {
-        claimed.push(params.items.map(({ workspaceKey }) => workspaceKey))
+      call: async ({
+        params: { items, item }
+      }: {
+        params: { items?: { workspaceKey: string }[]; item?: { workspaceKey: string } }
+      }) => {
+        claimed.push((items ?? [item!]).map(({ workspaceKey }) => workspaceKey))
         return { ok: true, result: { ok: false, code: 'unavailable' } }
       }
     }
@@ -169,6 +194,28 @@ async function dragFirstHeader(of: 'groups' | 'hosts', x: number) {
   return onReorder.mock.calls.length
 }
 
+it('scrolls the list at its edge only while the pointer is inside the window', async () => {
+  const frames: ((time: number) => void)[] = []
+  vi.stubGlobal('requestAnimationFrame', (run: (time: number) => void) => frames.push(run))
+  const view = render(<Headers of="groups" onReorder={() => {}} />)
+  const list = view.getByTestId('list')
+  list.getBoundingClientRect = () => new DOMRect(0, 0, 240, 200)
+  Object.defineProperty(list, 'scrollHeight', { value: 900 })
+  Object.defineProperty(list, 'clientHeight', { value: 200 })
+  const scrolledAt = async (x: number) => {
+    await send(window, 'pointermove', x, 198)
+    const before = list.scrollTop
+    for (const time of [0, 16, 32]) {
+      frames.splice(0).forEach((run) => run(time))
+    }
+    return list.scrollTop - before
+  }
+  await send(view.getByTestId('outer'), 'pointerdown', 100, 15)
+
+  expect(await scrolledAt(100)).toBeGreaterThan(0)
+  expect(await scrolledAt(-300)).toBe(0)
+})
+
 it.each(['groups', 'hosts'] as const)(
   'reorders %s only when let go inside the window',
   async (of) => {
@@ -179,6 +226,69 @@ it.each(['groups', 'hosts'] as const)(
     expect(await dragFirstHeader(of, -300)).toBe(0)
   }
 )
+
+const nested = [
+  worktree('api', 'main', { instanceId: 'parent' }),
+  worktree('api', 'child', {
+    instanceId: 'child',
+    lineage: {
+      worktreeId: 'api::/child',
+      worktreeInstanceId: 'child',
+      parentWorktreeId: 'api::/main',
+      parentWorktreeInstanceId: 'parent',
+      origin: 'manual',
+      capture: { source: 'manual-action', confidence: 'explicit' },
+      createdAt: 1
+    }
+  } as Partial<Worktree>)
+]
+
+it.each([
+  { name: 'a child that follows its parent', claims: ['api::/main'] },
+  { name: 'a child claimed on its own', claims: ['api::/main', 'api::/child'] }
+])('brings nested workspaces back to main: $name', async ({ claims }) => {
+  useAppStore.setState({ worktreesByRepo: { api: nested }, folderWorkspaces: [] })
+  setOwned(['api::/main', 'api::/child'], claims)
+  inSecondWindow(MAIN_WINDOW_KEY)
+
+  projectGroupWindowDrop.onWindowDrop(released, 'inner')
+  dropWorkspacesOutsideWindow(released, nested)
+  await act(async () => {})
+
+  expect(claimed).toEqual([claims, claims])
+})
+
+it.each([true, false])("leaves a bot's workspace with the bot, hidden: %s", (hidden) => {
+  publishBots([crew])
+  const botOwner = {
+    installationId: 'x',
+    botId: 'crew',
+    how: 'created',
+    placement: 'top-level'
+  } as const
+  useAppStore.setState({
+    hideBotCreatedWorkspaces: hidden,
+    worktreesByRepo: { api: [worktree('api', 'main', { botOwner })] },
+    folderWorkspaces: [crewHome]
+  })
+
+  expect(projectGroupWindowDrop.getWindowDropSource('inner').build()).toBeNull()
+  publishBots([])
+})
+
+it('opens an awake workspace from a second window too', async () => {
+  useAppStore.setState({ browserTabsByWorktree: { 'api::/main': [browserTab] } })
+  setOwned(
+    ['app::/main', 'api::/main', 'folder:notes'],
+    ['app::/main', 'api::/main', 'folder:notes']
+  )
+  inSecondWindow(null)
+
+  projectGroupWindowDrop.onWindowDrop(released, 'outer')
+  await act(async () => {})
+
+  expect(claimed[0]?.[0]).toBe('api::/main')
+})
 
 it('opens a new window on a workspace that is awake', async () => {
   useAppStore.setState({ browserTabsByWorktree: { 'api::/main': [browserTab] } })

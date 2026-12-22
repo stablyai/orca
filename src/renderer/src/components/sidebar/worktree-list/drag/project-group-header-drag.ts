@@ -25,7 +25,7 @@ import { hasPointerBeenReleased } from './header-drag-pointer-release'
 import { attachDragPointerWindowListeners, watchLostDragCapture } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { shiftHeaderDrop } from './project-group-header-drag-preview'
-import { useHeaderDropHighlight } from './header-drop-highlight'
+import { headerScrollPoint, useHeaderDropHighlight } from './header-drop-highlight'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
 
 // Virtualized rows can unmount during drag; pointer events and cached model indices keep drops stable.
@@ -195,7 +195,7 @@ export function useProjectGroupHeaderDrag({
       const containerRect = container.getBoundingClientRect()
       keepListRect(getLiftedRow?.(), containerRect)
       const autoscroll = getWorktreeSidebarDragAutoscroll({
-        point: { clientX: containerRect.left, clientY: session.latestPoint.clientY },
+        point: headerScrollPoint(session.latestPoint, containerRect.left),
         containerRect,
         scrollTop: container.scrollTop,
         scrollHeight: container.scrollHeight,

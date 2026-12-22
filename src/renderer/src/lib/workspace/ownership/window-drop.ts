@@ -154,16 +154,17 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
     }
     if (!sameDeps(cachedDeps, current.source.deps)) {
       const payload = current.source.build()
-      if (!payload) {
+      if (payload) {
+        lastSent = { x: current.x, y: current.y }
+        updateDropHighlight({ x: current.x, y: current.y, ...payload })
+      } else {
         clear()
-        return
       }
+      // Nothing to move is an answer too, kept until something it depends on changes.
       cachedDeps = current.source.deps
-      lastSent = { x: current.x, y: current.y }
-      updateDropHighlight({ x: current.x, y: current.y, ...payload })
       return
     }
-    if (lastSent?.x === current.x && lastSent.y === current.y) {
+    if (!lastSent || (lastSent.x === current.x && lastSent.y === current.y)) {
       return
     }
     lastSent = { x: current.x, y: current.y }

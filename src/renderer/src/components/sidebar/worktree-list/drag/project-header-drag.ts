@@ -25,7 +25,7 @@ import { attachDragPointerWindowListeners } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
 import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
-import { useHeaderDropHighlight } from './header-drop-highlight'
+import { headerScrollPoint, useHeaderDropHighlight } from './header-drop-highlight'
 import { projectDropHighlightSource, dropProjectOutsideWindow } from './sidebar-window-drop'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 
@@ -192,7 +192,7 @@ export function useRepoHeaderDrag({
       const previousFrameTime = autoscrollLastFrameTimeRef.current ?? frameTime
       autoscrollLastFrameTimeRef.current = frameTime
       const autoscroll = getWorktreeSidebarDragAutoscroll({
-        point: { clientX: 0, clientY: session.latestPointerY },
+        point: headerScrollPoint(session.latestPoint, 0),
         containerRect: container.getBoundingClientRect(),
         scrollTop: container.scrollTop,
         scrollHeight: container.scrollHeight,
@@ -206,7 +206,7 @@ export function useRepoHeaderDrag({
         refreshHeaderRects()
       }
 
-      applyDrop(session.repo.id, computeDrop(session.latestPointerY))
+      applyDrop(session.repo.id, computeDrop(session.latestPoint.clientY))
 
       autoscrollFrameIdRef.current = window.requestAnimationFrame(runFrame)
     },
@@ -232,7 +232,7 @@ export function useRepoHeaderDrag({
           endDrag(false)
           return
         }
-        session.latestPointerY = e.clientY
+        session.latestPoint = e
         if (!session.promoted) {
           const dx = e.clientX - session.startX
           const dy = e.clientY - session.startY

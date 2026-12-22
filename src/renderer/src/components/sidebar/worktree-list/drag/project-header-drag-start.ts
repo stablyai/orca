@@ -76,7 +76,7 @@ export function createProjectHeaderDragSession(args: {
     handleEl,
     startX: args.event.clientX,
     startY: args.event.clientY,
-    latestPointerY: args.event.clientY,
+    latestPoint: args.event.nativeEvent,
     promoted: false
   }
 }

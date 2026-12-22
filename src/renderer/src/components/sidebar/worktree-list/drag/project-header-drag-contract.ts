@@ -1,4 +1,5 @@
 import type { DragPointerSession } from './drag-pointer-match'
+import type { DragPoint } from './project-group-header-drag-contract'
 import type { RootProjectHeaderDrag } from './root-project-header-drop'
 import type { PointerEvent } from 'react'
 
@@ -44,7 +45,7 @@ export type ProjectHeaderDragSession = DragPointerSession & {
   handleEl: HTMLElement
   startX: number
   startY: number
-  latestPointerY: number
+  latestPoint: DragPoint
   promoted: boolean
 }
 
