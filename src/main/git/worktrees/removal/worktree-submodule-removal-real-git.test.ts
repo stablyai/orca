@@ -334,7 +334,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(existsSync(file)).toBe(true)
     })
 
-    it('preserves a nested edit made after confirming deletion but before the delete slot', async () => {
+    async function prepareDeletion(force: boolean) {
       const registeredWorktree = (await listWorktreesStrict(repo)).find(
         (row) => !row.isMainWorktree
       )
@@ -342,12 +342,27 @@ describe.skipIf(process.platform === 'win32')(
       const prepared = await prepareRegisteredLocalWorktreeRemoval({
         repo: { id: 'repo', path: repo, displayName: 'Repo', badgeColor: '', addedAt: 0 },
         registeredWorktree,
-        force: true,
+        force,
         localOptions: {},
         hasLocalOptions: false,
         linkedPaths: []
       })
       assert(prepared)
+      return prepared
+    }
+
+    it('preserves the submodule store if the checkout disappears after preflight', async () => {
+      const prepared = await prepareDeletion(false)
+      const commit = commitInLibAndRecordInParent()
+      await removeTree(worktree)
+      await expect(prepared.verifyBeforeDelete()).rejects.toThrow(SUBMODULE_REMOVAL_REFUSAL)
+      expect(
+        git(['--git-dir', libStore(), '--work-tree', scratch, 'cat-file', '-t', commit], scratch)
+      ).toBe('commit')
+    })
+
+    it('preserves a nested edit made after confirming deletion but before the delete slot', async () => {
+      const prepared = await prepareDeletion(true)
       const draft = join(nested, 'draft.md')
       await writeFile(draft, 'last edit\n')
       await expect(

@@ -103,7 +103,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     ? []
     : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)
   const markerMissing = await nativeWindowsMarkerMissing(canonicalWorktreePath, localOptions)
-  const preflight = () =>
+  const preflight = (markerOptions = guard.markerOptions) =>
     assertRegisteredLocalWorktreePreflight(
       repo.path,
       canonicalWorktreePath,
@@ -113,7 +113,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       hasLocalOptions,
       ignoredLinkedPaths,
       markerMissing,
-      guard.markerOptions,
+      markerOptions,
       args.discardSubmoduleWork ?? false
     )
   try {
@@ -134,11 +134,16 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     guard,
     markerMissing,
     verifyBeforeDelete: async () => {
-      await guard.verify()
+      const recheck = () => captureAcceptedCheckoutGuard(canonicalWorktreePath, localOptions, guard)
+      let current = await recheck()
       // A terminal may have written submodule work while stopping or waiting for the delete slot.
-      if (force && !args.discardSubmoduleWork) {
+      if (force && !args.discardSubmoduleWork && current.gitdir !== undefined) {
         await preflight()
-        await guard.verify()
+        current = await recheck()
+      }
+      // Git can remove the last copy of a commit even without force if the checkout disappeared.
+      if (current.markerOptions.forbidAnyMarker) {
+        await preflight(current.markerOptions)
       }
     },
     removeLinkedPaths: () =>
