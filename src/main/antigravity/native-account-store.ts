@@ -238,16 +238,7 @@ export function createEncryptedAntigravityAccountStore(
           const removedLoginGrants = sanitizeRemovedLoginGrants(value.removedLoginGrants)
           return {
             accounts: value.accounts.map(
-              ({
-                usage,
-                displayName,
-                signedOutAt,
-                ...account
-              }: StoredAntigravityAccount & {
-                usage?: unknown
-                displayName?: unknown
-                signedOutAt?: unknown
-              }) => {
+              ({ usage, displayName, signedOutAt, ...account }: StoredAntigravityAccount) => {
                 const validUsage = sanitizeStoredAntigravityUsage(usage)
                 const validDisplayName = sanitizeStoredDisplayName(displayName)
                 return {
