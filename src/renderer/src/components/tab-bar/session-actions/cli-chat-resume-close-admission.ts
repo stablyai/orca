@@ -164,7 +164,7 @@ export async function admitCliChatResumeClose(
               "{{agent}} hasn't saved this conversation yet. Try again after it replies.",
               { agent: agentLabel(source.agent) }
             )
-          : isIdentityRefusal
+          : isIdentityRefusal || support.refusal.details?.reason === 'historyInOtherAccount'
             ? agentSessionWriteFailureText(
                 agentSessionRefusalFailure(support.refusal),
                 'read-history'

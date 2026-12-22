@@ -24,6 +24,7 @@ import {
   agentSessionPickUnavailablePart,
   agentSessionRefusalAgentContext,
   agentSessionRefusalReasonWords,
+  WHOLE_NOTICE_FACTS,
   type AgentSessionRefusalHolder
 } from './agent-session-refusal-reason-words'
 import { expiredAttachmentsSentence } from './agent-session-attachment-failure-words'
@@ -163,7 +164,7 @@ function reasonParts(
       // Name the ended agent and unsent answer, then give the next step.
       return [{ failure: { kind: words.fact }, surface: 'answer', context }]
     }
-    if (write === 'option' && words.fact === 'autoPermissionUnavailable') {
+    if (words.fact === WHOLE_NOTICE_FACTS[write]) {
       const refusalContext = agentSessionRefusalAgentContext(failure, context)
       return [{ failure: { kind: words.fact }, surface: 'rejection', context: refusalContext }]
     }

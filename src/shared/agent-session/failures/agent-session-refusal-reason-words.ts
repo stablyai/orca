@@ -225,6 +225,12 @@ const REASON_WORDS = {
   >
 }
 
+/** Facts whose sentence is the whole notice for a write that otherwise falls back to the code's words. */
+export const WHOLE_NOTICE_FACTS: Partial<Record<AgentSessionWriteKind, AgentSessionFailureKind>> = {
+  option: 'autoPermissionUnavailable',
+  'read-history': 'historyInOtherAccount'
+}
+
 const HELD_IN_TERMINAL: AgentSessionRefusalReasonWords = {
   fact: 'conversationOpenInTerminal',
   action: 'actFirst'
