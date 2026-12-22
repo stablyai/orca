@@ -1,13 +1,15 @@
 import type { WorkerSelection } from '../../../../../shared/orchestration/workers/worker-settings'
 import type { OrchestrationCliCommand } from './orchestration-cli-command'
-import {
-  AGENT_MAIL_ANSWER_RULE,
-  AGENT_MAIL_QUOTING_RULE
-} from '../../../../../shared/orchestration/mailbox/agent-status-rule'
+import { AGENT_MAIL_QUOTING_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
+import { buildDispatchPreambleStablePrefix } from './worker-dispatch-preamble-stable-prefix'
+
+export {
+  CHAT_REDISPATCH_PARAGRAPH,
+  TERMINAL_REDISPATCH_PARAGRAPH
+} from './worker-dispatch-preamble-stable-prefix'
 
 export type PreambleParams = {
   configured?: WorkerSelection
@@ -69,17 +71,6 @@ function dispatchIdentityLines(params: PreambleParams): string {
   ].join('\n')
 }
 
-function windowsSandboxLine(
-  cli: string,
-  runsOnNativeWindows: boolean | undefined,
-  runsInAntigravity: boolean | undefined
-): string {
-  // Antigravity gets its own closed-list BypassSandbox instruction below; avoid a second blanket escalation rule.
-  return runsOnNativeWindows && !runsInAntigravity
-    ? `${windowsSandboxCliEscalationRule(cli, 'worker_done')}\n`
-    : ''
-}
-
 // Antigravity tries commands sandboxed first "unless mentioned otherwise"; stating the bypass up front avoids a failing turn per call.
 function antigravitySandboxLine(cli: string, runsInAntigravity: boolean | undefined): string {
   if (!runsInAntigravity) {
@@ -120,28 +111,23 @@ function checkLines({
 }
 
 // Place behavior rules beside CLI examples, where agent readers use them.
+// Why stable rules first: prompt caches reuse only an identical prefix, so every per-dispatch value
+// (IDs, model settings, handles in the commands) comes after the shared rules (#76331).
 export function buildDispatchPreamble(params: PreambleParams): string {
   // Dev agents must reach the dev socket through orca-dev.
   const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
   const chat = isSessionHandle(params.workerHandle)
-  const surface = chat ? 'chat' : 'terminal'
-  const postDoneInstructions = buildPostWorkerDoneInstructions({
+  const stablePrefix = buildDispatchPreambleStablePrefix({
     cli,
+    chat,
     workerKind: params.workerKind ?? 'prompt-returning-agent',
-    chat
+    runsOnNativeWindows: params.runsOnNativeWindows,
+    runsInAntigravity: params.runsInAntigravity
   })
 
   // Use one-line recipes across POSIX/PowerShell/cmd; fence comments and use plain reasons to avoid misleading Chat rendering (STA-8200).
-  const header = `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.
+  const dispatchPart = `=== THIS DISPATCH ===
 ${dispatchIdentityLines(params)}
-
-The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestration\` commands
-below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
-the task asks. An unthreaded status to your own coordinator is recorded passively and does not wake it when sent without --item.
-Use task-update --note for progress. ${AGENT_MAIL_ANSWER_RULE}
-Unless the task asks you to keep waiting, if your work is waiting on CI or a review, send worker_done now and say what is still pending; task waiting instructions override this rule.
-${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself: no subagents or helper workers unless the task asks.
-Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.
 
 === CLI COMMANDS ===
 
@@ -164,9 +150,7 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject '<short status>' --body '<3-sentence summary: what you did, what you found, what remains>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
 
   # Optional passive progress for long runs: ${cli} orchestration task-update --from ${params.workerHandle} --note '<status>'
-\`\`\`
-
-${postDoneInstructions}`
+\`\`\``
 
   // Show real drift even below refusal threshold so workers notice stale artifacts early.
   const drift =
@@ -178,7 +162,9 @@ ${postDoneInstructions}`
       : buildSubDispatchSection(cli, params.workerHandle)
     : ''
 
-  return `${header}${drift}${subDispatch}
+  return `${stablePrefix}
+
+${dispatchPart}${drift}${subDispatch}
 
 === TASK ===
 ${params.taskSpec}`
@@ -198,46 +184,6 @@ export function dispatchPreambleSendOptions(requestId: string): DispatchPreamble
     observationTimeoutMs: 0,
     requestId
   }
-}
-
-export const TERMINAL_REDISPATCH_PARAGRAPH = `Do not exit the shell. More supervised work arrives here as a fresh preamble
-and TASK block; follow it under its new Dispatch, using that preamble's --task-id and --dispatch-id.`
-
-export const CHAT_REDISPATCH_PARAGRAPH = `More supervised work arrives in this chat as a fresh preamble and TASK
-block; follow it under its new Dispatch, using that preamble's --task-id and --dispatch-id.`
-
-function buildPostWorkerDoneInstructions({
-  cli,
-  workerKind,
-  chat
-}: {
-  cli: string
-  workerKind: NonNullable<PreambleParams['workerKind']>
-  chat: boolean
-}): string {
-  // Redispatch arrives as new input; post-completion inbox polling looks hung. Chats have no shell to exit.
-  if (workerKind === 'bare-shell' && !chat) {
-    return `=== AFTER YOU SEND worker_done ===
-
-worker_done ends your turn for this task. Do NOT start other work,
-do NOT run a sleep/poll loop, and do NOT keep calling
-\`${cli} orchestration check\`.
-
-Exit the shell after completion. Bare-shell workers have no idle agent prompt
-for Orca to reuse.`
-  }
-
-  return `=== AFTER YOU SEND worker_done ===
-
-worker_done ends your turn for this task: return to an idle prompt. Do NOT
-start other work, do NOT run a sleep/poll loop, and do NOT keep calling
-\`${cli} orchestration check\`.
-
-A direct instruction from the user takes precedence over this idle rule: it is
-new work, so do it without the settled task or Dispatch IDs.
-Never refuse a direct user request because you were a worker.
-
-${chat ? CHAT_REDISPATCH_PARAGRAPH : TERMINAL_REDISPATCH_PARAGRAPH}`
 }
 
 // Omit disabled delegation entirely; fence placeholders and separate closing rules so Chat rendering preserves the instructions.
