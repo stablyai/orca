@@ -25,7 +25,7 @@ import { hasPointerBeenReleased } from './header-drag-pointer-release'
 import { attachDragPointerWindowListeners, watchLostDragCapture } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { shiftHeaderDrop } from './project-group-header-drag-preview'
-import { useWindowDropHighlightTracker } from '@/lib/workspace/ownership/window-drop'
+import { useHeaderDropHighlight } from './header-drop-highlight'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
 
 // Virtualized rows can unmount during drag; pointer events and cached model indices keep drops stable.
@@ -71,7 +71,7 @@ export function useProjectGroupHeaderDrag({
     placeDragRef.current = placeDrag
   }, [getWindowDropSource, onWindowDrop, placeDrag])
   const dragSessionRef = useRef<ProjectGroupHeaderDragSession | null>(null)
-  const dropHighlight = useWindowDropHighlightTracker()
+  const dropHighlight = useHeaderDropHighlight()
   const clickSwallowTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const refreshHeaderRects = useCallback(() => {
@@ -255,7 +255,7 @@ export function useProjectGroupHeaderDrag({
         }
         const source = getWindowDropSourceRef.current?.(session.groupId)
         if (source) {
-          dropHighlight.update(event, source, getLiftedRow?.())
+          dropHighlight.update(event, source, floatingPreview ? getLiftedRow?.() : session)
         }
         place(session, true)
         ensureAutoscroll()
@@ -285,6 +285,7 @@ export function useProjectGroupHeaderDrag({
     dropHighlight,
     endDrag,
     ensureAutoscroll,
+    floatingPreview,
     getLiftedRow,
     place,
     sessionArmed

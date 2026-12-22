@@ -121,10 +121,11 @@ export function renderWorktreeSectionHeaderRow(
     headerDrag.canReorderProjectGroupHeaders &&
     projectGroupDragIdForHeader &&
     projectGroupHeaderBucketKey &&
-    (rootProjectHeaderCount !== undefined
-      ? rootProjectHeaderCount > 1
-      : (headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(projectGroupHeaderBucketKey)?.length ??
-          0) > 1)
+    (window.api?.ownership?.dropTarget ||
+      (rootProjectHeaderCount !== undefined
+        ? rootProjectHeaderCount > 1
+        : (headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(projectGroupHeaderBucketKey)
+            ?.length ?? 0) > 1))
   )
   const isDraggingThis =
     headerDrag.canReorderRepoHeaders &&

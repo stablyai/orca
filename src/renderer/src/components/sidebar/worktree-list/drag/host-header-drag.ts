@@ -18,6 +18,7 @@ import {
 } from './host-header-drag-dom'
 import { hasPointerBeenReleased } from './header-drag-pointer-release'
 import { attachDragPointerWindowListeners, type DragPointerSession } from './drag-pointer-match'
+import { isOutsideDropWindow } from '@/lib/workspace/ownership/window-drop'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 
 export type HostDragState = {
@@ -237,7 +238,8 @@ export function useHostHeaderDrag({
         }
         applyDrop(drop)
       },
-      onEnd: (commit, e) => endDrag(commit, commit ? e.clientY : undefined),
+      onEnd: (commit, e) =>
+        endDrag(commit && !isOutsideDropWindow(e.clientX, e.clientY), e.clientY),
       onCancel: () => endDrag(false)
     })
   }, [applyDrop, computeDrop, endDrag, scheduleDeferredDropCompute, sessionArmed])
