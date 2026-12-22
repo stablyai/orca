@@ -2,6 +2,7 @@ import { createInterface } from 'node:readline'
 import { spawnProcess } from '@orca/process-host'
 
 import {
+  chmod,
   link,
   symlink,
   lstat,
@@ -62,6 +63,25 @@ describe('moving a Codex thread into another account home', () => {
 
   const move = () =>
     moveCodexThreadIntoAccountHome({ threadId: thread, fromHome: from, toHome: to })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'only refuses an unreadable later day when the account needs a missing file',
+    async () => {
+      await rollout(from, 'original\n', plain)
+      await rollout(to, 'original\n', plain)
+      const later = join(to, 'sessions', '2026', '10', '30')
+      await mkdir(later, { mode: 0o000 })
+      try {
+        await move()
+        expect(await readFile(at(to, plain), 'utf8')).toBe('original\n')
+        await rollout(from, 'rewound\n', rewind)
+        await expect(move()).rejects.toMatchObject({ code: 'EACCES' })
+        await expect(readFile(at(to, rewind))).rejects.toThrow('ENOENT')
+      } finally {
+        await chmod(later, 0o700)
+      }
+    }
+  )
 
   it('refuses a partial move and installs the missing rewind on retry', async () => {
     await rollout(from, 'original\n', plain)

@@ -25,12 +25,16 @@ async function threadRollouts(
   target: boolean
 ) {
   const files = new Map<string, string | null>()
+  let scanError: unknown
   const entries = listCodexSessionRolloutFilesIncrementally(
     join(home, 'sessions'),
     { batchSize: 256, yieldMs: 0, includeSymlinks: target },
     (_path, error) => {
       if (!isDefinitiveAbsence(error)) {
-        throw error
+        if (!target) {
+          throw error
+        }
+        scanError ??= error
       }
     }
   )
@@ -43,7 +47,7 @@ async function threadRollouts(
     const duplicate = files.has(rollout.segmentId)
     files.set(rollout.segmentId, duplicate ? null : path)
   }
-  return files
+  return { files, scanError }
 }
 
 function warnKept(error: unknown): void {
@@ -68,12 +72,13 @@ export async function moveCodexThreadIntoAccountHome(
     if (normalizeRuntimePathForComparison(fromHome) === normalizeRuntimePathForComparison(toHome)) {
       return
     }
-    const targets = await threadRollouts(toHome, id, assertCurrent, true)
+    const { files: targets, scanError } = await threadRollouts(toHome, id, assertCurrent, true)
     assertCurrent()
-    const sources = await threadRollouts(fromHome, id, assertCurrent, false)
+    const { files: sources } = await threadRollouts(fromHome, id, assertCurrent, false)
     for (const [segment, target] of targets) {
       assertCurrent()
-      if (mode === 'fill') {
+      // An incomplete scan cannot rule out another copy of this segment.
+      if (scanError || mode === 'fill') {
         continue
       }
       try {
@@ -104,6 +109,9 @@ export async function moveCodexThreadIntoAccountHome(
       const found = source ?? (await resolveSessionFilePath('codex', segment, { assertCurrent }))
       if (!found) {
         continue
+      }
+      if (scanError) {
+        throw scanError
       }
       assertCurrent()
       const transcriptPath = await realpath(found)
