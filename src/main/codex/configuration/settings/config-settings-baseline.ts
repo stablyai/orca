@@ -339,7 +339,7 @@ export async function assertCodexLaunchSource(homes: CodexSettingsPromotionHomes
     }
     if (parsed.resourceSourceHomeKey !== undefined && parsed.resourceSourceHomeKey !== source) {
       throw new Error(
-        'Sync global instructions with the selected CODEX_HOME before launching Codex.'
+        'Sync global instructions and managed resources with the selected CODEX_HOME before launching Codex.'
       )
     }
   } catch (error) {

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   cpSync,
   lstatSync,
@@ -5,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  renameSync,
   rmdirSync,
   rmSync,
   symlinkSync,
@@ -135,9 +137,7 @@ function linkSystemCodexResource(
   const copyPaths = { sourcePath, targetPath, managedHomePath, entryName }
   const instructions = entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
   const changingResource =
-    (instructions || entryName === CODEX_BUNDLED_MARKETPLACES_ENTRY) &&
-    previousSourceKey !== undefined &&
-    previousSourceKey !== codexHomeStateKey(systemHomePath)
+    previousSourceKey !== undefined && previousSourceKey !== codexHomeStateKey(systemHomePath)
   // Distinguish unreadable sources from absent ones before deleting a managed copy.
   const sourceObservation = observeResolvedPathEntry(sourcePath)
   if (sourceObservation.kind === 'indeterminate') {
@@ -178,34 +178,33 @@ function linkSystemCodexResource(
       throw new Error(`Cannot detach Codex resource ${entryName} from its previous home`)
     }
   }
-  if (sourceObservation.kind === 'absent' || (instructions && !sourceFile)) {
-    if (link.kind !== 'present') {
-      if (!ownsCopy()) {
-        return
-      }
-      rmSync(targetPath, { recursive: true, force: true })
-    }
-    clearCopiedResourceMarker(managedHomePath, entryName)
-    return
-  }
+  const removeOnly = sourceObservation.kind === 'absent' || (instructions && !sourceFile)
   // Unreadable targets must not enter the copier's removal path.
   const targetObservation = observe(() => lstatSync(targetPath))
   if (targetObservation.kind === 'indeterminate') {
     assertResourceMigration(changingResource, false)
     return
   }
+  if (removeOnly && targetObservation.kind === 'absent' && link.kind !== 'present') {
+    return
+  }
   if (targetObservation.kind === 'present') {
+    if (targetObservation.value.isSymbolicLink()) {
+      assertResourceMigration(changingResource, false)
+      return
+    }
     const owned = ownsCopy()
     const isReplaceable =
       owned ||
-      (entryName === CODEX_SKILLS_ENTRY &&
+      (!removeOnly &&
+        entryName === CODEX_SKILLS_ENTRY &&
         targetObservation.value.isDirectory() &&
         holdsOnlyCodexSystemSkills(targetPath))
     if (!isReplaceable) {
       return
     }
     // Avoid rewriting unchanged instructions across UNC on every WSL launch.
-    if (instructions && typeof owned === 'object') {
+    if (!removeOnly && instructions && typeof owned === 'object') {
       const source = observe(readInstructions)
       assertResourceMigration(changingResource, source.kind === 'present')
       if (source.kind !== 'present') {
@@ -225,7 +224,7 @@ function linkSystemCodexResource(
     try {
       rmSync(targetPath, { recursive: true, force: true })
     } catch (error) {
-      if (owned) {
+      if (owned || changingResource) {
         throw error
       }
       // Best-effort: a locked or concurrently rewritten .system must not block the Codex launch.
@@ -235,6 +234,9 @@ function linkSystemCodexResource(
   }
 
   clearCopiedResourceMarker(managedHomePath, entryName)
+  if (removeOnly) {
+    return
+  }
   mkdirSync(dirname(targetPath), { recursive: true })
   if (!preferCopy) {
     markCopiedResource(managedHomePath, entryName, sourcePath, { link: true })
@@ -270,38 +272,38 @@ function copySystemCodexResourceAsOwnedFallback(
   readInstructions: () => Buffer
 ): void {
   const { sourcePath, targetPath, managedHomePath, entryName } = paths
-  const instructions = entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+  const stage =
+    entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY ? undefined : `${targetPath}.orca-${randomUUID()}`
   try {
-    const contents = instructions ? readInstructions() : undefined
-    if (!contents) {
-      cpSync(sourcePath, targetPath, { recursive: true, force: false, errorOnExist: true })
+    const contents = stage ? undefined : readInstructions()
+    if (stage) {
+      cpSync(sourcePath, stage, { recursive: true, force: false, errorOnExist: true })
     }
-    // Publish ownership before the file so an interrupted install cannot leave a private-looking copy.
-    markCopiedResource(
-      managedHomePath,
-      entryName,
-      sourcePath,
-      contents ? { digest: digestFileContent(contents) } : undefined
-    )
-    if (contents && !writeFileAtomicallyIfUnchanged(targetPath, null, contents, { mode: 0o600 })) {
+    // Record ownership before publication so an interrupted copy cannot look private.
+    const bundled = entryName === CODEX_BUNDLED_MARKETPLACES_ENTRY
+    const ownership = contents
+      ? { digest: digestFileContent(contents) }
+      : bundled
+        ? { bundledCache: true as const }
+        : undefined
+    markCopiedResource(managedHomePath, entryName, sourcePath, ownership)
+    if (stage) {
+      try {
+        renameSync(stage, targetPath)
+      } catch (error) {
+        clearCopiedResourceMarker(managedHomePath, entryName)
+        throw error
+      }
+    } else if (
+      contents &&
+      !writeFileAtomicallyIfUnchanged(targetPath, null, contents, { mode: 0o600 })
+    ) {
       clearCopiedResourceMarker(managedHomePath, entryName)
       assertResourceMigration(changingResource, false)
     }
   } catch (copyError) {
-    const code = copyError instanceof Error && 'code' in copyError ? copyError.code : undefined
-    if (instructions || code === 'EEXIST' || code === 'ERR_FS_CP_EEXIST') {
-      assertResourceMigration(changingResource, false)
-      return
-    }
-    // Roll back unmarked copies; later sync cannot safely refresh or remove them.
-    try {
-      rmSync(targetPath, { recursive: true, force: true })
-    } catch (cleanupError) {
-      console.warn(
-        '[codex-home] Failed to remove incomplete resource copy:',
-        entryName,
-        cleanupError
-      )
+    if (stage) {
+      rmSync(stage, { recursive: true, force: true })
     }
     console.warn('[codex-home] Resource sync failed:', entryName, copyError)
     assertResourceMigration(changingResource, false)

@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -11,7 +12,10 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { resolveHistoryStoreState } from '../shared-store/codex-history-store-state'
+import {
+  resolveHistoryPassTarget,
+  resolveHistoryStoreState
+} from '../shared-store/codex-history-store-state'
 import { CodexHistoryImportRunner } from './codex-history-import-runner'
 
 it('imports into each home once and preserves deletions when returning to a home', async () => {
@@ -50,6 +54,25 @@ it('imports into each home once and preserves deletions when returning to a home
     expect(existsSync(file(first))).toBe(false)
   } finally {
     vi.unstubAllEnvs()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('keeps the pending directory paired with its original store after a symlink retarget', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-history-alias-'))
+  try {
+    const first = join(root, 'first')
+    const second = join(root, 'second')
+    const alias = join(root, 'alias')
+    mkdirSync(first)
+    mkdirSync(second)
+    symlinkSync(first, alias, 'junction')
+    const target = await resolveHistoryPassTarget(join(root, 'account'), alias, true)
+    rmSync(alias)
+    symlinkSync(second, alias, 'junction')
+    expect(target.storeHome).toBe(realpathSync(first))
+    expect(target.indexPendingDir).not.toBe((await resolveHistoryStoreState(alias)).indexPendingDir)
+  } finally {
     rmSync(root, { recursive: true, force: true })
   }
 })

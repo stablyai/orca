@@ -16,7 +16,7 @@ export function markCopiedResource(
   managedHomePath: string,
   entryName: string,
   sourcePath: string,
-  ownership?: { link: true } | { digest: string }
+  ownership?: { link: true } | { digest: string } | { bundledCache: true }
 ): void {
   const markerPath = getResourceCopyMarkerPath(managedHomePath, entryName)
   mkdirSync(dirname(markerPath), { recursive: true })
@@ -26,7 +26,7 @@ export function markCopiedResource(
   })
 }
 
-type Marker = { sourcePath: string; link: boolean; digest?: string }
+type Marker = { sourcePath: string; link: boolean; digest?: string; bundledCache?: boolean }
 type ResourceMarker = Marker | null | 'indeterminate'
 export type CodexResourceCopyPaths = {
   sourcePath: string
@@ -84,6 +84,7 @@ function parseMarker(text: string): Marker | null {
       ? {
           sourcePath,
           link: 'link' in parsed && parsed.link === true,
+          bundledCache: 'bundledCache' in parsed && parsed.bundledCache === true,
           digest:
             'digest' in parsed && typeof parsed.digest === 'string' ? parsed.digest : undefined
         }
@@ -130,8 +131,9 @@ export function targetIsOwnedFallbackCopy(
   if (recorded === 'indeterminate') {
     return null
   }
+  const marketplace = entryName === join('.tmp', 'bundled-marketplaces')
   if (!recorded || recorded.link) {
-    return false
+    return marketplace ? null : false
   }
   const target = observe(() => lstatSync(targetPath))
   if (target.kind !== 'present') {
@@ -160,13 +162,21 @@ export function targetIsOwnedFallbackCopy(
       }
       return digest === originalDigest ? { digest } : null
     }
-    return (
-      !target.value.isSymbolicLink() &&
-      (isSameCopySource(recorded.sourcePath, sourcePath) ||
-        (entryName === join('.tmp', 'bundled-marketplaces') &&
-          target.value.isDirectory() &&
-          legacyResourceLinkMatches(recorded.sourcePath, entryName, previousSourceKey)))
-    )
+    if (target.value.isSymbolicLink()) {
+      return null
+    }
+    if (isSameCopySource(recorded.sourcePath, sourcePath)) {
+      return true
+    }
+    if (
+      marketplace &&
+      target.value.isDirectory() &&
+      (recorded.bundledCache ||
+        legacyResourceLinkMatches(recorded.sourcePath, entryName, previousSourceKey))
+    ) {
+      return true
+    }
+    return null
   } catch {
     return null
   }

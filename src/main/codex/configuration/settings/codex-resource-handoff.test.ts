@@ -231,3 +231,35 @@ it('replaces a marked bundled marketplace fallback when the selected home change
   expect(sync(second)).toBe(true)
   expect(readFileSync(join(runtime, entry, 'source'), 'utf8')).toBe('B')
 })
+
+it('keeps a switch pending when a marked skills directory may contain private changes', () => {
+  const target = join(runtime, 'skills')
+  deniedSymlink.target = target
+  mkdirSync(join(first, 'skills'))
+  expect(sync(first)).toBe(true)
+  writeFileSync(join(target, 'private'), 'mine')
+  expect(sync(second)).toBe(false)
+  expect(readFileSync(join(target, 'private'), 'utf8')).toBe('mine')
+  expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(codexHomeStateKey(first))
+  rmSync(target, { recursive: true })
+  expect(sync(second)).toBe(true)
+})
+
+it('replaces an intermediate marketplace copy after a later resource blocks the switch', () => {
+  const entry = join('.tmp', 'bundled-marketplaces')
+  deniedSymlink.target = join(runtime, entry)
+  const third = join(root, 'third')
+  for (const home of [first, second, third]) {
+    mkdirSync(join(home, entry), { recursive: true })
+    writeFileSync(join(home, entry, 'source'), home)
+  }
+  writeFileSync(join(third, 'config.toml'), 'model = "C"\n')
+  seedInstructionCopy(false)
+  writeFileSync(join(first, 'AGENTS.md'), 'changed')
+  expect(sync(second)).toBe(false)
+  expect(readFileSync(join(runtime, entry, 'source'), 'utf8')).toBe(second)
+  expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(codexHomeStateKey(first))
+  writeFileSync(join(first, 'AGENTS.md'), 'instructions A')
+  expect(sync(third)).toBe(true)
+  expect(readFileSync(join(runtime, entry, 'source'), 'utf8')).toBe(third)
+})

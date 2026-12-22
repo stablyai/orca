@@ -21,7 +21,12 @@ export async function resolveHistoryPassTarget(
     console.warn('[codex-account-history] Could not resolve the history store', error)
     return null
   })
-  return { accountHome, storeHome, shared, indexPendingDir: state?.indexPendingDir }
+  return {
+    accountHome,
+    storeHome: state?.storeHome ?? storeHome,
+    shared,
+    indexPendingDir: state?.indexPendingDir
+  }
 }
 
 // A first import may create the store under a symlinked parent.
@@ -39,7 +44,8 @@ async function resolveStorePath(path: string): Promise<string> {
 
 export async function resolveHistoryStoreState(storeHome: string) {
   const fallback = join(homedir(), '.codex')
-  let key = storeHome === fallback ? '' : codexHomeStateKey(await resolveStorePath(storeHome))
+  const resolvedHome = await resolveStorePath(storeHome)
+  let key = storeHome === fallback ? '' : codexHomeStateKey(resolvedHome)
   if (key) {
     // The default home may be inaccessible even though the selected store works.
     const defaultPath = await resolveStorePath(fallback).catch(() => null)
@@ -50,6 +56,7 @@ export async function resolveHistoryStoreState(storeHome: string) {
   const dir = join(getOrcaUserDataPath(), 'codex-account-history')
   const suffix = key ? `-${key}` : ''
   return {
+    storeHome: resolvedHome,
     ledgerPath: join(dir, `import-ledger${suffix}.json`),
     indexPendingDir: join(dir, `index-pending${suffix}`)
   }

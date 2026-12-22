@@ -23,7 +23,7 @@ Many Codex users run multiple accounts to stretch rate limits. Orca's account sw
 
 **System default** uses the login in Orca's inherited `CODEX_HOME`, falling back to `~/.codex` when the variable is unset or blank. Extra accounts Orca manages get their own home under Orca's account data so credentials and rollouts stay isolated. New Codex launches follow the active account. Open Codex chats move to it before their next message; a manual switch leaves already-running terminal sessions on the home they started with until you restart them. With **Switch accounts automatically** enabled, Orca can restart eligible Codex terminals and workers on a confirmed usage limit after the current turn ends.
 
-If a launch environment or supported shell startup file selects a different home, Orca refuses the shared mirror instead of supplying another home's credentials or policy. Restart Orca with the requested `CODEX_HOME`. Shell startup discovery is static; dynamic expressions and conflicting Windows shell profiles cannot establish a safe source.
+If a launch environment or supported shell startup file selects a different home, Orca refuses the shared mirror instead of supplying another home's credentials or policy. Before restarting Orca with the requested `CODEX_HOME`, remove dynamic assignments or replace them with a literal path. On Windows, make sure your PowerShell profiles and Git Bash startup files agree. Orca checks these files without running them.
 
 When turning history sharing off after switching homes, Orca detaches links whose store ownership it can verify. If a previous sharing pass was interrupted before recording ownership, remaining history links keep the pass incomplete and block new managed launches with private history. Resuming a conversation pinned to a home with remaining history links is also refused while sharing is off. Return to the original home and finish detaching them. Previously shared transcripts remain in the original store.
 
@@ -31,17 +31,19 @@ A managed account also refuses to launch after a home switch if Orca cannot read
 
 For legacy copies of `AGENTS.md` without a recorded digest, Orca compares the copy with its original source. If the files differ, Orca cannot tell which one changed and pauses the switch. Back up both files, move the copy out of the managed account's home, then retry and reapply any private edits you want to keep.
 
+If a resource directory from another home cannot be verified, back up the managed copy and move it aside before retrying. Check the backup for private edits before discarding it.
+
 ## Wrapper scripts that set `CODEX_HOME`
 
 Orca installs its status hooks in the home each launch uses: its inherited `CODEX_HOME` (or `~/.codex`) for **System default**, or the account's own home for extra accounts (passed as `CODEX_HOME`). If a `codex` wrapper earlier on your `PATH` always exports a different `CODEX_HOME`, Codex reads a home Orca didn't set up: status hooks never fire and account switching has no effect. To keep a custom home:
 
-- Make the wrapper respect a home that is already set, so extra accounts keep working:
+- For extra accounts, the wrapper must preserve the `CODEX_HOME` that Orca sets for each account. Set a default only when the variable is empty.
 
   ```bash
   export CODEX_HOME="${CODEX_HOME:-$HOME/.codex-openai}"
   ```
 
-- Start Orca with the same `CODEX_HOME` as the wrapper. Alternatively, make `~/.codex` point at your custom home (`ln -s ~/.codex-openai ~/.codex`, after moving any existing `~/.codex` aside).
+- For **System default**, start Orca with the same `CODEX_HOME` as the wrapper. Alternatively, make `~/.codex` point at your custom home (`ln -s ~/.codex-openai ~/.codex`, after moving any existing `~/.codex` aside).
 
 ## Downgrading Orca
 

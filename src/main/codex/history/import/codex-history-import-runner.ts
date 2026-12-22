@@ -81,9 +81,10 @@ export class CodexHistoryImportRunner {
     if (!importHome) {
       return
     }
-    const storeHome = getSystemCodexHomePath()
+    const selectedHome = getSystemCodexHomePath()
     try {
-      const { ledgerPath, indexPendingDir } = await resolveHistoryStoreState(storeHome)
+      const { storeHome, ledgerPath, indexPendingDir } =
+        await resolveHistoryStoreState(selectedHome)
       const heal = () => this.host.requestIndexHeal(storeHome, indexPendingDir)
       const key = JSON.stringify([ledgerPath, normalizeRuntimePathForComparison(importHome)])
       if (Date.now() - (this.importedAt.get(key) ?? -Infinity) < IMPORT_INTERVAL_MS) {
@@ -98,7 +99,7 @@ export class CodexHistoryImportRunner {
           runId: IMPORT_RUN_ID,
           isCurrent: () =>
             !isCodexAccountHistoryWorkStopping() &&
-            getSystemCodexHomePath() === storeHome &&
+            getSystemCodexHomePath() === selectedHome &&
             resolveImportHome(getSettings()) === importHome,
           waitForLaunches: this.host.waitForLaunches,
           publish: async (job) => {

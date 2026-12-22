@@ -200,6 +200,9 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       }
       if (mirrorHomes && (!configResult || 'error' in configResult || !configResult.value)) {
         await assertCodexLaunchSource(mirrorHomes)
+        if (targetAccount && !syncResources) {
+          throw launchAccountFencedError()
+        }
         syncResources?.()
       }
       if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
