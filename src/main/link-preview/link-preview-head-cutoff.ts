@@ -1,12 +1,13 @@
 // This decides when to stop reading. Only the worker parses the bounded body for metadata.
 export function createHeadCutoff(xhtml: boolean): (chunk: Buffer) => boolean {
   const marker =
-    /<!---?>|<!--(?=[\s\S]{2})|--!?>|<\/?[a-z][^\t\n\f\r />]{0,7}(?=[\t\n\f\r />])|<\/?[a-z][^\t\n\f\r />]{8}/gi
+    /<!---?>|<!--(?=[\s\S]{2})|<!(?!--)(?=[\s\S]{2})|<\?|<\/(?=[^a-z])|<\/?[a-z][^\t\n\f\r />]{0,7}(?=[\t\n\f\r />])|<\/?[a-z][^\t\n\f\r />]{8}/gi
   const tagEnd = /["'>=]|[^\t\n\f\r "'=>]+/g
   const literalEnd = /--!?>|<\/(?:script|style|title|textarea)(?=[\t\n\f\r />])/gi
   let tail = ''
   let literal = ''
   let inTag = false
+  let declaration: RegExp | undefined
   let quote: RegExp | undefined
   let afterEquals = false
   let slash = false
@@ -16,7 +17,7 @@ export function createHeadCutoff(xhtml: boolean): (chunk: Buffer) => boolean {
     const text = tail + chunk.toString('latin1')
     let consumed = 0
     while (remaining > 0) {
-      const next = quote ?? (inTag ? tagEnd : literal ? literalEnd : marker)
+      const next = declaration ?? quote ?? (inTag ? tagEnd : literal ? literalEnd : marker)
       next.lastIndex = consumed
       const match = next.exec(text)
       if (!match) {
@@ -25,7 +26,9 @@ export function createHeadCutoff(xhtml: boolean): (chunk: Buffer) => boolean {
       remaining--
       consumed = next.lastIndex
       const token = inTag ? match[0] : match[0].toLowerCase()
-      if (inTag) {
+      if (declaration) {
+        declaration = undefined
+      } else if (inTag) {
         if (quote) {
           quote = undefined
         } else if (afterEquals && (token === '"' || token === "'")) {
@@ -47,6 +50,8 @@ export function createHeadCutoff(xhtml: boolean): (chunk: Buffer) => boolean {
         }
       } else if (token === '<!--') {
         literal = '-->'
+      } else if (token === '<!' || token === '<?' || token === '</') {
+        declaration = xhtml && token === '<?' ? /\?>/g : />/g
       } else if (token.startsWith('<') && token[1] !== '!') {
         inTag = true
         closingHead = token === '</head'

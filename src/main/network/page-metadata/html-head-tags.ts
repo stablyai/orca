@@ -58,23 +58,13 @@ function* htmlTags(
   tagName: string,
   xhtml = false
 ): Generator<{ start: number; end: number }, void> {
-  const open = /<!--|<!\[CDATA\[|<\/?[a-z][^\t\n\f\r />]*/gi
+  const open = /<!--|<!\[CDATA\[|<[!?]|<\/(?![a-z])|<\/?[a-z][^\t\n\f\r />]*/gi
   const commentEnd = /--!?>/g
   const foreignRoots: string[] = []
   let templates = 0
   let match: RegExpExecArray | null
   while ((match = open.exec(html))) {
     const foreign = foreignRoots.length > 0 && foreignRoots.at(-1) !== 'foreignobject'
-    if (match[0].startsWith('<![')) {
-      if (xhtml || foreign) {
-        const end = html.indexOf(']]>', open.lastIndex)
-        if (end === -1) {
-          return
-        }
-        open.lastIndex = end + 3
-      }
-      continue
-    }
     if (match[0] === '<!--') {
       if (html[open.lastIndex] === '>' || html.startsWith('->', open.lastIndex)) {
         continue
@@ -84,6 +74,17 @@ function* htmlTags(
         return
       }
       open.lastIndex = commentEnd.lastIndex
+      continue
+    }
+    // Outside XML or foreign content, bogus comments end at the first greater-than sign.
+    if (match[0].startsWith('<!') || match[0] === '<?' || match[0] === '</') {
+      const cdata = (xhtml || foreign) && match[0].startsWith('<![')
+      const delimiter = cdata ? ']]>' : xhtml && match[0] === '<?' ? '?>' : '>'
+      const end = html.indexOf(delimiter, open.lastIndex)
+      if (end === -1) {
+        return
+      }
+      open.lastIndex = end + delimiter.length
       continue
     }
     const start = open.lastIndex
