@@ -1,4 +1,7 @@
-import type { RuntimeCreateAgentSessionRequest } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import {
+  agentCreateFailureStatus,
+  type RuntimeCreateAgentSessionRequest
+} from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { createAgentSessionOperationId } from './agent-session-operation-id'
 import { RuntimeRpcCallError } from '../../../rpc/calls/runtime-rpc-result'
 
@@ -30,7 +33,12 @@ export function createAgentSessionCreateOperation(): AgentSessionCreateOperation
         try {
           return await invoke(clientOperationId)
         } catch (error) {
-          if (recover && error instanceof RuntimeRpcCallError && attempt === 0) {
+          // A lookup cannot spawn a terminal, even after the last create attempt.
+          if (
+            recover &&
+            error instanceof RuntimeRpcCallError &&
+            agentCreateFailureStatus(error.response.error) === 'unconfirmed'
+          ) {
             return recover(error)
           }
           lastError = error

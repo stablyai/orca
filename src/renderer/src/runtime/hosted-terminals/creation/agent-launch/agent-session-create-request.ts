@@ -51,6 +51,7 @@ export function guardAgentCreate(
   let dispatched: StructuredCreateCall | undefined
   const replay = async () => {
     const original = dispatched
+    dispatched = undefined
     if (
       !original ||
       !(await runtimeEnvironmentSupportsCapability(

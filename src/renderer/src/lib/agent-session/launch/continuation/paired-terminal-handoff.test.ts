@@ -55,9 +55,11 @@ it.each([
   ['available with a masked create', 'unconfirmed', 1, true],
   ['available after lookup of masked create', true, 1, true],
   ['available after lookup of unknown create', true, 1, true],
+  ['available after lookup of unknown create following reply loss', true, 1, true],
+  ['available with unknown create following reply loss', 'unconfirmed', 1, true],
   ['available after lookup of malformed identity', true, 1, true],
   ['available with malformed identity', 'unconfirmed', 1, true],
-  ['available after a dropped request and malformed identity', 'unconfirmed', 1],
+  ['available after a dropped request and malformed identity', 'unconfirmed', 1, true],
   ['available with malformed legacy identity', 'unconfirmed', 1],
   ['available with unknown create on an older host', 'unconfirmed', 1],
   ['available with unsupported lookup', 'unconfirmed', 1, true],
@@ -220,6 +222,10 @@ it.each([
           }
         }
         terminals.add(id)
+        if (!dropped && destination.endsWith('following reply loss')) {
+          dropped = true
+          throw new Error('Lost first create reply')
+        }
         if (destination.includes('malformed identity')) {
           return { ok: true, result: { terminal: { tabId: 42 } } }
         }

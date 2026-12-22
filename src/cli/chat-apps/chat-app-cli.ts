@@ -241,10 +241,22 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
           `Downloading ${CHAT_APPS[reg.source].label} files only works on the machine running the Orca host.`
         )
       }
+      const oldAppDownloadError = () =>
+        new RuntimeClientError(
+          'incompatible_runtime',
+          `The running Orca app is too old for \`orca ${reg.command} read --download\`; update Orca and try again.`
+        )
       const answer = await callChatAct(
         client,
         { sessionId, source: reg.source, verb, ...(ref ? { ref } : {}), args },
-        { command: reg.command, explainRefusal: reg.explainRefusal }
+        {
+          command: reg.command,
+          explainRefusal: (params, failure) =>
+            reg.explainRefusal?.(params, failure) ??
+            (params.verb === 'read' && params.args.download && failure.refusal === 'unsupported'
+              ? oldAppDownloadError()
+              : null)
+        }
       )
       const { result } = answer
       if (result.download) {
@@ -265,10 +277,7 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
         return
       }
       if (args.download) {
-        throw new RuntimeClientError(
-          'incompatible_runtime',
-          `The running Orca app is too old for \`orca ${reg.command} read --download\`; update Orca and try again.`
-        )
+        throw oldAppDownloadError()
       }
       const shown = result.matches
         ? { ...result, matches: result.matches.filter((match) => isRefOf(reg.source, match.ref)) }
