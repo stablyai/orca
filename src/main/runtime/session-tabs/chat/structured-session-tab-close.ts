@@ -327,6 +327,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     tryHostIdForWorktree: (id) => this.tryGetWorkspaceSessionHostIdForWorktree(id),
     ownerPlacementVisibilityFor: (command) => this.ownerPlacementVisibilityFor?.(command),
     apply: (command, run) => this.applyLayoutCommand(command, run),
+    openInSplit: (tab, split, run) => this.openTabInSplit(tab, split, run),
     answerLayoutWrite: (request) => this.answerLayoutWrite(request)
   })
 }

@@ -14,7 +14,10 @@ import type {
   TerminalPaneAdmission,
   TerminalPaneAdmissionOutcome
 } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
-import type { LayoutRefusalCode } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type {
+  LayoutApplyReply,
+  LayoutRefusalCode
+} from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -26,9 +29,11 @@ import {
 import { TERMINAL_PANE_CLOSED } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
+import type { TabSplit } from '../../../../shared/workspace-layout/tab-groups/tab-split-placement'
 
 type Spawn = NonNullable<RuntimePtyController['spawn']>
 type PaneStartStatusSink = Pick<PaneStartStatuses, 'set' | 'clear'>
+type NewTabAdmission = Extract<TerminalPaneAdmission, { type: 'createTerminalTab' }>
 /** Main-owned/keepOnFailure panes retain failed start status. Each start clears prior resume outcome; only resumesSleepingRecord publishes a new one. */
 export type PaneStartArgs = {
   startStatus?: {
@@ -39,6 +44,8 @@ export type PaneStartArgs = {
     /** What a failed start shows; null shows nothing. */
     failureShown?: (error: unknown) => unknown
   }
+  /** Writes a new tab in a split pane, which the store's own admission cannot give to its window. */
+  openInSplit?: (tab: NewTabAdmission, split: TabSplit) => Promise<LayoutApplyReply>
 }
 type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
   worktreeId: string
@@ -47,6 +54,8 @@ type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
   /** The group a new tab joins; a split stays in its parent's. */
   groupId?: string
   afterTabId?: string
+  /** A new tab opens in this split instead. */
+  split?: TabSplit
 }
 /** Spawn inputs looked up only once the pane is written, so main's frame shows it without waiting on them. */
 type AfterAdmission = () => Promise<Partial<Parameters<Spawn>[0]>>
@@ -137,15 +146,26 @@ export async function admitRuntimePane(
   return store?.admitTerminalPane?.(admission, hostId)
 }
 
+async function admittedInSplit(
+  opening: Promise<LayoutApplyReply>
+): Promise<TerminalPaneAdmissionOutcome> {
+  const reply = await opening
+  if (!reply.ok) {
+    throw new Error(reply.code)
+  }
+  return 'admitted'
+}
+
 /** Admit before starting (design 4.1); withdraw failed newly admitted panes unless keepOnFailure retains the error surface. */
 export async function startInAdmittedPane<T>(
   store: RuntimeStore | null | undefined,
   admission: TerminalPaneAdmission,
   hostId: string | undefined,
   start: (outcome: TerminalPaneAdmissionOutcome | undefined) => Promise<T>,
-  keepOnFailure = false
+  keepOnFailure = false,
+  admit = () => admitRuntimePane(store, admission, hostId)
 ): Promise<{ outcome: TerminalPaneAdmissionOutcome | undefined; result: T }> {
-  const outcome = await admitRuntimePane(store, admission, hostId)
+  const outcome = await admit()
   try {
     return { outcome, result: await start(outcome) }
   } catch (error) {
@@ -175,10 +195,13 @@ export async function spawnInAdmittedPane(
   {
     startStatus,
     afterAdmission,
+    openInSplit,
+    split,
     ...args
   }: AdmittedSpawnArgs & PaneStartArgs & { afterAdmission?: AfterAdmission }
 ): ReturnType<Spawn> {
   const { groupId: _groupId, afterTabId: _afterTabId, ...spawnArgs } = args
+  const admission = admissionFor(args)
   const paneKey = `${args.tabId}:${args.leafId}`
   let admittedAs: TerminalPaneAdmissionOutcome | undefined
   startStatus?.sink.set(paneKey, { status: 'starting' })
@@ -243,10 +266,17 @@ export async function spawnInAdmittedPane(
         ? { outcome: undefined, result: await start(undefined) }
         : await startInAdmittedPane(
             store,
-            admissionFor(args),
+            admission,
             hostIdOf(args),
             start,
-            startStatus?.keepOnFailure
+            startStatus?.keepOnFailure,
+            // An agent launch can have written its tab, and so its split, already.
+            split &&
+              openInSplit &&
+              admission.type === 'createTerminalTab' &&
+              !paneStillWritten(store, args)
+              ? () => admittedInSplit(openInSplit(admission, split))
+              : undefined
           )
   } catch (error) {
     const disposition = finishResume(

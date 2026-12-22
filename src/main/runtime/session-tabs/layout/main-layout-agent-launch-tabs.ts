@@ -26,6 +26,8 @@ import { parseExecutionHostId } from '../../../../shared/execution-host/executio
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { windowOwns } from '../person/person-workspace-target'
+import type { TabSplit } from '../../../../shared/workspace-layout/tab-groups/tab-split-placement'
+import type { SplitTabOpen } from './tab-split-open'
 
 /** Where the tab landed against where the launch asked for it, as the window reports it. */
 function placementFallback(
@@ -114,14 +116,15 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
 
   /** The launch's tab in main's layout; null for a workspace main does not own (today's path). */
   publishAgentLaunchTabInMainLayout(
-    request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
+    request: Omit<AgentLaunchTabPublishRequest, 'requestId'>,
+    split?: TabSplit
   ): Promise<AgentLaunchTabPublished> | null {
     const { worktreeId, tabId, leafId, placement } = request
     if (!this.ownsLaunchTab(worktreeId, tabId)) {
       return null
     }
     const existed = this.groupOfTab(worktreeId, tabId) !== undefined
-    return this.applyLayoutCommand({
+    const tab: SplitTabOpen = {
       type: 'createTerminalTab',
       workspace: worktreeId,
       tabId,
@@ -130,7 +133,9 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
       ...(placement?.groupId ? { groupId: placement.groupId } : {}),
       ...(placement?.afterTabId ? { afterTabId: placement.afterTabId } : {}),
       creation: { launchAgent: request.launchAgent }
-    }).then((reply) => {
+    }
+    const written = split ? this.openTabInSplit(tab, split) : this.applyLayoutCommand(tab)
+    return written.then((reply) => {
       if (!reply.ok) {
         throw new Error(reply.code)
       }

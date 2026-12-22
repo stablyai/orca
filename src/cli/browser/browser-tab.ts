@@ -19,7 +19,7 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
-import { isBrowserTabSplitDirection } from '../../shared/browser/workspaces/browser-tab-split-direction'
+import { getTabSplitFlag } from '../arguments/tab-split-flag'
 import { getBrowserWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { getBrowserCommandTarget, getScopedBrowserWorktreeSelector } from './browser-command-target'
 
@@ -87,10 +87,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     const url = getOptionalStringFlag(flags, 'url')
     // An empty value, like an unset shell variable, must fail: the host would create the tab in its default profile.
     const profileId = getPresentStringFlag(flags, 'profile')
-    const split = getPresentStringFlag(flags, 'split')
-    if (split !== undefined && !isBrowserTabSplitDirection(split)) {
-      throw new RuntimeClientError('invalid_argument', '--split must be right, left, down, or up')
-    }
+    const split = getTabSplitFlag(flags)
     const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
     // Why the caller's tab: the split should sit beside the terminal that ran the command, not
     // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.

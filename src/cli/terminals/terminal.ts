@@ -36,6 +36,7 @@ import {
   annotateOmittedHostScope,
   type WithAnnotatedHostScope
 } from '../hosts/omitted-host-scope-selectors'
+import { getTabSplitFlag, tabSplitParams } from '../arguments/tab-split-flag'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   isSupportedWindowsShellOverride,
@@ -171,6 +172,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       !client.isRemote && shouldUseRendererBackedInteractiveTerminal(command)
     const focus = flags.get('focus') === true
     const shell = getPresentStringFlag(flags, 'shell')
+    const split = getTabSplitFlag(flags)
     let preflightRuntimeId: string | null | undefined
     if (shell !== undefined) {
       if (!isSupportedWindowsShellOverride(shell)) {
@@ -212,6 +214,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         focus,
         ...(focus ? { presentation: 'focused' } : {}),
         ...(callerPaneKey ? { callerPaneKey } : {}),
+        ...(await tabSplitParams(client, split)),
         ...(flags.has('keep-open') ? { keepOpen: true } : {}),
         // Compat: hosts before v1.4.211 (#22384) need renderer startup replies; remove once unsupported.
         ...(useRendererBackedInteractiveTerminal ? { rendererBacked: true, activate: focus } : {})

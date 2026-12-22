@@ -3,6 +3,7 @@ import type { ResolvedRuntimeFileTarget, ResolvedRuntimeFileWorktree } from './f
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { RuntimeFileOpenPosition } from '../../../shared/file-access/runtime-editor-file-open'
+import type { TabSplit } from '../../../shared/workspace-layout/tab-groups/tab-split-placement'
 import type {
   NativeChatMediaPathRequest,
   NativeChatMediaPathResolution
@@ -33,7 +34,8 @@ export type RuntimeFileCommandHost = {
     relativePath: string,
     runtimeEnvironmentId?: string | null,
     navigation?: RuntimeNavigationTarget,
-    position?: RuntimeFileOpenPosition
+    position?: RuntimeFileOpenPosition,
+    split?: TabSplit
   ): void | Promise<void>
   openDiff(
     worktreeId: string,

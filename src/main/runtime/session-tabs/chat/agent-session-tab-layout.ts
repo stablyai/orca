@@ -9,6 +9,7 @@ import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-l
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type { TabSplit } from '../../../../shared/workspace-layout/tab-groups/tab-split-placement'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { randomUUID } from 'node:crypto'
@@ -23,8 +24,8 @@ import { resolveChatTabActivation } from './agent-session-tab-identity'
 
 export type { SavedPartitionCacheOwner }
 
-/** Placement in the creating client's host-owned group/tab ids. */
-export type ChatTabPlacement = { groupId?: string; afterTabId?: string }
+/** Placement in the creating client's host-owned group/tab ids, or in a split main resolves as it writes. */
+export type ChatTabPlacement = { groupId?: string; afterTabId?: string; split?: TabSplit }
 
 /** Saved layouts and window-owned publications resolve the same captured source placement. */
 export function resolveChatTabPlacement(

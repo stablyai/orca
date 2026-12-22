@@ -30,6 +30,7 @@ import {
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
+import type { TabSplitParams } from '../arguments/tab-split-flag'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -122,7 +123,10 @@ export async function getAgentLaunchCapabilities(
 export async function callAgentLaunch(
   client: RuntimeClient,
   launch: CliAgentLaunch,
-  request: { target: CliAgentLaunchTarget; presentation?: 'focused' | 'background' },
+  request: {
+    target: CliAgentLaunchTarget
+    presentation?: 'focused' | 'background'
+  } & TabSplitParams,
   capabilities: readonly string[],
   rawArgs?: readonly string[]
 ): Promise<RuntimeRpcSuccess<AgentLaunchResult & { operationId?: string }>> {

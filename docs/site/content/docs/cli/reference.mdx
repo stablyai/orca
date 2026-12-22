@@ -241,6 +241,7 @@ orca terminal read --terminal <handle> --cursor <cursor> --limit 1000 --json
 orca terminal send --terminal <handle> --text "npm test" --enter --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 300000 --json
 orca terminal create --worktree active --title "tests" --command "npm test" --json
+orca terminal create --command "npm run dev" --split right --json
 orca terminal split --terminal <handle> --direction horizontal --command "npm run dev" --json
 orca terminal rename --terminal <handle> --title "runner" --json
 orca terminal set-pane-title --terminal <handle> --title "reviewer" --json
@@ -250,6 +251,8 @@ orca terminal close --worktree active --all --json
 ```
 
 Omit `--terminal` to target the active terminal in the current worktree. Read before sending when you are not sure what the terminal is waiting for.
+
+`terminal create --split right|left|down|up` opens the new tab in a pane on that side of the terminal that ran the command and leaves focus there. When the caller is a chat, or is not in that workspace, the pane opens beside the active one. If a pane on that side already holds only terminals and chats, the tab joins it instead of adding another pane. `agent launch` and `file open` take the same flag; a file joins a pane that holds only files and pages. A host with no Orca window, such as `orca serve`, refuses `--split`, and the CLI refuses it for a host older than the flag. `terminal split` is different: it divides one terminal tab.
 
 Close stops the process as part of removing the terminal. Use `--terminal <handle>` for one
 terminal, or `--worktree <selector> --all` to durably close every terminal in exactly that
@@ -286,9 +289,10 @@ Lists the agent CLIs Orca detects on the host that can start: agents turned off 
 orca agent launch --agent codex --json
 orca agent launch --agent codex --model <model-id> --effort high --prompt "Write the design doc" --json
 orca agent launch --agent claude --worktree path:/projects/myapp --focus --json
+orca agent launch --agent claude --prompt "Review the diff" --split right --json
 ```
 
-`agent launch` starts an agent the same way a new agent tab does: as a structured chat when your [Chat UI](/docs/agents/native-chat) setting is on and the agent and host support it, otherwise as a terminal. The result says which surface opened (`outcome.kind`) and why. `--worktree` defaults to the worktree or folder workspace containing the current directory; for a brand-new checkout use `orca worktree create --agent`. `--model` and `--effort` (which requires `--model`) apply to either surface, and the tab opens without stealing focus unless you pass `--focus`. If the launch reply is lost, re-issue the same command from the same directory on the same host with `--retry-launch <operationId>` rather than starting a second agent.
+`agent launch` starts an agent the same way a new agent tab does: as a structured chat when your [Chat UI](/docs/agents/native-chat) setting is on and the agent and host support it, otherwise as a terminal. The result says which surface opened (`outcome.kind`) and why. `--worktree` defaults to the worktree or folder workspace containing the current directory; for a brand-new checkout use `orca worktree create --agent`. `--model` and `--effort` (which requires `--model`) apply to either surface, and the tab opens without stealing focus unless you pass `--focus`. `--split right|left|down|up` opens the chat or terminal in a pane beside yours, as described under [Terminals](#terminals). If the launch reply is lost, re-issue the same command from the same directory on the same host with `--retry-launch <operationId>` rather than starting a second agent.
 
 ## Agents by ID
 
@@ -336,11 +340,12 @@ Renames a chat tab, the same as renaming it by hand. `--session` takes the `sess
 ```bash
 orca file open src/App.tsx --worktree active --json
 orca file open src/App.tsx --line 42 --column 7 --worktree active --focus --json
+orca file open docs/plan.md --split right --json
 orca file diff src/App.tsx --staged --worktree active --json
 orca file open-changed --mode both --worktree active --json
 ```
 
-Paths are relative to the selected worktree; a leading `./` resolves from the current directory locally. `--line` and `--column` are 1-based; a column requires a line. Positions are applied when you select the file, or immediately with `--focus`. Markdown switches to source view for positioning. Older hosts open the file without positioning. `open-changed` reads git status and opens changed files in edit, diff, or both modes. Tabs open without changing what you are looking at; pass `--focus` to be brought to them.
+Paths are relative to the selected worktree; a leading `./` resolves from the current directory locally. `--line` and `--column` are 1-based; a column requires a line. Positions are applied when you select the file, or immediately with `--focus`. Markdown switches to source view for positioning. Older hosts open the file without positioning. `open-changed` reads git status and opens changed files in edit, diff, or both modes. Tabs open without changing what you are looking at; pass `--focus` to be brought to them. `file open --split right|left|down|up` shows the file in a pane beside the calling terminal, as described under [Terminals](#terminals).
 
 `orca file open` checks where symlinks and Windows junctions lead. Even if the link is in your worktree, the host refuses a target outside its allowed directories. If you trust that file, select it yourself in the desktop app on that host.
 

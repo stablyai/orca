@@ -54,7 +54,10 @@ export type ActivateWorktreeContext = {
   creatorWindowKey?: string
 }
 
-export type FocusEditorTabOptions = { userInitiated: true } | { inPlace: true }
+export type FocusEditorTabOptions =
+  | { userInitiated: true }
+  | { inPlace: true }
+  | { inPane: true; frameSeq?: number }
 export type RuntimeNotifier = {
   /** CLI hooks a launch in this terminal set up, for the window showing it. */
   agentHookNotice?(ptyId: string, notice: AgentHookNotice): void
@@ -167,7 +170,7 @@ export type RuntimeNotifier = {
   /** Raises the window onto a pane it shows; resolves false when the window does not know the worktree. */
   revealTerminalPane?(target: TerminalPaneRevealTarget): Promise<boolean>
   /** `userInitiated` lets a chat tab move the window to another worktree; `inPlace` selects it in its own
-   *  worktree without showing that worktree. */
+   *  worktree without showing that worktree; `inPane` only makes its pane show it, once `frameSeq` draws it. */
   focusEditorTab?(tabId: string, worktreeId: string, options?: FocusEditorTabOptions): void
   closeSessionTab?(tabId: string, worktreeId: string): void | Promise<void>
   moveSessionTab?(worktreeId: string, move: RuntimeMobileSessionTabMove): void

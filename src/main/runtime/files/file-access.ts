@@ -21,6 +21,7 @@ import {
 import { findTaskFolderGitMemberForPath } from '../../../shared/project/task-folder/task-folder-git-member-path'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { RuntimeFileCommandHost } from './file-command-host'
+import type { TabSplit } from '../../../shared/workspace-layout/tab-groups/tab-split-placement'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
@@ -66,7 +67,8 @@ export class RuntimeFileAccess {
     relativePath: string,
     navigation?: RuntimeNavigationTarget,
     position?: RuntimeFileOpenPosition,
-    allowTaskFolderMembers = false
+    allowTaskFolderMembers = false,
+    split?: TabSplit
   ): Promise<RuntimeFileOpenResult> {
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
     const { worktree } = target
@@ -90,7 +92,8 @@ export class RuntimeFileAccess {
       relativePath,
       runtimeOwnerForTarget(target),
       navigation,
-      ...(position ? [position] : [])
+      position,
+      split
     )
     return { worktree: worktree.id, relativePath, kind, opened: true }
   }

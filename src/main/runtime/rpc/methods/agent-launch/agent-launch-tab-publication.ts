@@ -26,6 +26,7 @@ import {
 } from '../../../../agent-launch/agent-launch-mode'
 import type { RpcContext } from '../../core'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import type { TabSplit } from '../../../../../shared/workspace-layout/tab-groups/tab-split-placement'
 import { agentLaunchOperationCallerKey } from './agent-launch-replay'
 
 /** Paired launches move only the caller's view; both early publication and spawn must obey this. */
@@ -81,6 +82,7 @@ export type EarlyAgentLaunchTab = {
 export type AgentLaunchView = {
   early: EarlyAgentLaunchTab | null
   presentation: AgentLaunchParams['presentation']
+  split?: TabSplit
 }
 
 export function withPlacement(result: AgentLaunchResult, view: AgentLaunchView): AgentLaunchResult {
@@ -89,7 +91,7 @@ export function withPlacement(result: AgentLaunchResult, view: AgentLaunchView):
 }
 
 /** Recorded operations must replay/refuse without showing another tab or moving anyone's view. */
-function isRecordedOperation(params: AgentLaunchParams, context: RpcContext): boolean {
+export function isRecordedOperation(params: AgentLaunchParams, context: RpcContext): boolean {
   if (!params.operationId || !context.caller) {
     return false
   }
@@ -103,12 +105,13 @@ function isRecordedOperation(params: AgentLaunchParams, context: RpcContext): bo
 /** Never throws: the early tab is a view, and a launch must not fail over one. */
 export function publishEarlyTab(
   params: AgentLaunchParams,
-  context: RpcContext
+  context: RpcContext,
+  split?: TabSplit
 ): Promise<EarlyAgentLaunchTab | null> {
   if (isRecordedOperation(params, context)) {
     return Promise.resolve(null)
   }
-  return publishAgentLaunchTabEarly(params, context).catch((error: unknown) => {
+  return publishAgentLaunchTabEarly(params, context, split).catch((error: unknown) => {
     console.warn('[agent-launch] could not show the launch tab early', error)
     return null
   })
@@ -116,7 +119,8 @@ export function publishEarlyTab(
 
 export async function publishAgentLaunchTabEarly(
   params: AgentLaunchParams,
-  context: RpcContext
+  context: RpcContext,
+  split?: TabSplit
 ): Promise<EarlyAgentLaunchTab | null> {
   const runtime = context.runtime
   if (
@@ -177,9 +181,10 @@ export async function publishAgentLaunchTabEarly(
       ...(params.prompt?.text ? { prompt: params.prompt.text } : {}),
       ...(params.operationId ? { operationId: params.operationId } : {})
     }
-    // A workspace main owns gets its tab in main's layout; any other, the window's.
+    // A workspace main owns gets its tab in main's layout; any other, the window's, which has no split.
     publishing =
-      runtime.publishAgentLaunchTabInMainLayout(request) ?? runtime.publishAgentLaunchTab(request)
+      runtime.publishAgentLaunchTabInMainLayout(request, split) ??
+      (split ? null : runtime.publishAgentLaunchTab(request))
   } catch (error) {
     running.finish({ kind: 'proceed' })
     throw error

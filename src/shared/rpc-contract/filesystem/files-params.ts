@@ -7,6 +7,8 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS } from '../../quick-open/quick-open-path-search'
 import { RUNTIME_NAVIGATION_TARGETS } from '../../remote-runtime/session-graph/runtime-navigation'
+import { BROWSER_TAB_SPLIT_DIRECTIONS } from '../../browser/workspaces/browser-tab-split-direction'
+import { OptionalString } from '../rpc-param-primitives'
 import { FileOpen, WorktreeSelector } from './files-target-params'
 
 export const FilePathsExist = lazyZodSchema(() =>
@@ -83,7 +85,10 @@ const FileOpenTarget = lazyZodSchema(() =>
 export const FileOpenTab = lazyZodSchema(() =>
   FileOpenTarget.extend({
     line: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
-    column: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
+    column: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+    // In a split pane beside callerPaneKey's. Older hosts drop both, so callers check the capability first.
+    split: z.enum(BROWSER_TAB_SPLIT_DIRECTIONS).optional(),
+    callerPaneKey: OptionalString
   }).refine((params) => params.column === undefined || params.line !== undefined, {
     message: 'column requires line',
     path: ['column']

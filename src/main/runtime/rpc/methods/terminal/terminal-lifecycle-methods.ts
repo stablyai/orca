@@ -7,6 +7,8 @@ import {
 import { bindTerminalToCallingWorker } from '../../../orchestration/workers/lifecycle/worker-created-terminal-owner'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
+import { ownerSurfacing } from '../../../terminal/launch/terminal-presentation'
+import { requestedTabSplit } from '../../../session-tabs/layout/tab-split-open'
 import { TERMINAL_WORKSPACE_STOP_METHODS } from './terminal-workspace-stop-methods'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { notShared, defineMethod } from '../../core'
@@ -88,6 +90,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         // One call writes the tab and starts it: its refusal or failed start answers with a frame.
         return windowTabCreateReply(started)
       }
+      const split = requestedTabSplit(runtime, params)
       // A teammate's create in their own Home runs there, in their own workspace.
       const holder = await runtime.tabListHolderOf(params.worktree, context.callerScope)
       const terminal = await runtime.dedupeTerminalCreate(
@@ -132,6 +135,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             tabId: params.tabId,
             leafId: params.leafId,
             ...(params.callerPaneKey ? { callerPaneKey: params.callerPaneKey } : {}),
+            // The new pane shows the tab; only --focus moves the keyboard there.
+            ...(split ? { split, ...ownerSurfacing(focus) } : {}),
             ...(params.spawnIntent ? { spawnIntent: params.spawnIntent } : {}),
             // A paired window starts its mounted panes here, activation spawns included, and can't tell them apart.
             ...(clientKind === 'runtime' ? { reopensPane: true as const } : {}),

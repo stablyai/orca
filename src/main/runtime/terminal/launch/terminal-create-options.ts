@@ -17,6 +17,7 @@ import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/ru
 import type { AgentLaunchTabViewerRule } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
+import type { TabSplit } from '../../../../shared/workspace-layout/tab-groups/tab-split-placement'
 
 export type TerminalCreateOptions = {
   command?: string
@@ -79,6 +80,8 @@ export type TerminalCreateOptions = {
   afterTabId?: string
   /** The pane a CLI create ran in; the new tab goes last in the group of the tab showing it. */
   callerPaneKey?: string
+  /** Opens the tab in a split pane instead; `targetGroupId` then only sizes the terminal. */
+  split?: TabSplit
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
   telemetry?: WorktreeStartupLaunch['telemetry']
   /** Attribute host-built startupAgent launches by surface; missing/unknown surface becomes unknown. Ignore without startupAgent. */

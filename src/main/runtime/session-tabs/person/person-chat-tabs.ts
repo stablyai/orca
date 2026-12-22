@@ -14,7 +14,7 @@ import {
   type PersonWorkspaceKey
 } from '../../../../shared/workspace/identity/person-workspace-key'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { ChatTabChange } from '../chat/agent-session-tab-layout'
+import type { ChatTabChange, ChatTabPlacement } from '../chat/agent-session-tab-layout'
 import type { StructuredSessionRawPublicationInput } from '../chat/structured-session-tab-publication'
 import { retireStructuredAgentSessionTabFrom } from '../chat/structured-agent-session-tab-retirement'
 import type { Bot } from '../../../../shared/bot-types'
@@ -56,7 +56,7 @@ export type PersonChatOpen = {
   agent: StructuredAgentId
   activate: boolean
   notify?: boolean
-  placement?: { groupId?: string; afterTabId?: string }
+  placement?: ChatTabPlacement
 }
 
 /** A chat's tab id in a teammate's own workspace. */

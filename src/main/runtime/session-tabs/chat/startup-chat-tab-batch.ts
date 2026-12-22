@@ -29,10 +29,13 @@ import {
 } from './agent-session-tab-layout'
 import {
   createChatTabLayoutQueue,
+  type ChatTabApplyRun,
   type QueuedChatTabChange
 } from './agent-session-tab-layout-queue'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { SavedPartitionCacheOwner } from '../../terminal/surface/saved-partition-layout-cache'
+import type { TabSplit } from '../../../../shared/workspace-layout/tab-groups/tab-split-placement'
+import type { SplitTabOpen } from '../layout/tab-split-open'
 
 /** Skip opening saved tabs for unregistered repos or deleted folders that store-load purges, avoiding a purge/resurrect loop on every launch. */
 export function filterRestorableStartupChatTabChanges(
@@ -236,9 +239,11 @@ export function createRuntimeChatTabLayoutQueue(host: {
   ownerPlacementVisibilityFor: (
     command: BatchedChatTabCommand
   ) => LayoutClientVisibility | undefined
-  apply: (
-    command: ChatTabLayoutCommand,
-    run?: { admit: (partitions?: readonly WorkspaceSessionState[]) => boolean }
+  apply: (command: ChatTabLayoutCommand, run?: ChatTabApplyRun) => Promise<LayoutApplyReply>
+  openInSplit: (
+    tab: SplitTabOpen,
+    split: TabSplit,
+    run: ChatTabApplyRun
   ) => Promise<LayoutApplyReply>
   answerLayoutWrite: <T extends object>(
     request: () => Promise<T>
@@ -250,7 +255,10 @@ export function createRuntimeChatTabLayoutQueue(host: {
     cacheOwner: host.store,
     heldLayoutsOf: (hostId) => host.store()?.getHeldLayouts?.(hostId),
     ownerPlacementVisibilityFor: host.ownerPlacementVisibilityFor,
-    apply: host.apply,
+    apply: (command, run) =>
+      run?.split && command.type === 'openAgentSessionTab'
+        ? host.openInSplit(command, run.split, run)
+        : host.apply(command, run),
     applyBatch: (changes) =>
       applyQueuedChatTabBatch(changes, {
         store: host.store(),

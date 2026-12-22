@@ -16,6 +16,8 @@ import { LaunchSourceParam } from './launch-source-param'
 import { TerminalTabIdParam } from '../terminal/agent-session-params'
 import { SessionId } from '../structured-agent-session/structured-agent-session-identifiers'
 import { AgentLaunchAccountEnv } from '../../agent-launch/startup/agent-launch-account-env'
+import { BROWSER_TAB_SPLIT_DIRECTIONS } from '../../browser/workspaces/browser-tab-split-direction'
+import { OptionalString } from '../rpc-param-primitives'
 
 const LaunchAgent = lazyZodSchema(() =>
   z.custom<TuiAgent>(isTuiAgent, { message: 'Unknown TUI agent' })
@@ -113,7 +115,11 @@ export const AgentLaunch = lazyZodSchema(() =>
     nativeChatDefault: z.boolean().optional(),
     /** Explicit terminal runs CLI; proven-unsupported chat refuses before creation. Inside replay identity; unknown
      * values refuse. Clients must gate on agent.launch.surface.v1 because older hosts strip this field. */
-    surface: z.enum(AGENT_LAUNCH_SURFACES).optional()
+    surface: z.enum(AGENT_LAUNCH_SURFACES).optional(),
+    /** Opens the chat or terminal in a split pane beside callerPaneKey's, or refuses before anything starts. Outside
+     * replay identity. Clients must gate on session-tabs.open-in-split.v1: older hosts strip both. */
+    split: z.enum(BROWSER_TAB_SPLIT_DIRECTIONS).optional(),
+    callerPaneKey: OptionalString
   })
 )
 

@@ -12,7 +12,12 @@ import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-pa
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
+import type {
+  RuntimeLayoutApplyRun,
+  WindowLayoutCommand
+} from '../terminal/layout/runtime-layout-apply'
+import type { SplitTabOpen } from '../session-tabs/layout/tab-split-open'
+import type { TabSplit } from '../../../shared/workspace-layout/tab-groups/tab-split-placement'
 import { createRuntimeDiffOpener } from '../files/diff-open-through-layout-owner'
 import { createRuntimeEditorFileOpener } from '../files/editor-open-through-layout-owner'
 import { resolveNativeChatMediaPath } from '../../native-chat/conversation-files/native-chat-media-path'
@@ -120,6 +125,7 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
     openFile: createRuntimeEditorFileOpener({
       getNotifier: () => this.notifier,
       applyLayoutCommand: (command) => this.applyLayoutCommand(command),
+      openTabInSplit: (tab, split) => this.openTabInSplit(tab, split),
       groupFor: (id) => this.editorOpenGroupFor(id),
       publishHeadlessTabs: (id) => {
         this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(id, { force: true })
@@ -163,6 +169,11 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
   )
 
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
+  abstract openTabInSplit(
+    tab: SplitTabOpen,
+    split: TabSplit,
+    run?: RuntimeLayoutApplyRun
+  ): Promise<LayoutApplyReply>
 
   protected abstract editorOpenGroupFor(worktreeId: string): string | undefined
 
