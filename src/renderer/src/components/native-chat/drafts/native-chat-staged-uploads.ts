@@ -108,8 +108,17 @@ async function startUploadsForOwner(
   paths: readonly string[]
 ) {
   const uploader = await import('../attachments/uploads/native-chat-session-attachment-upload')
+  const { resolveNativeChatRuntimeSessionAttachmentOwner } =
+    await import('../attachments/uploads/native-chat-attachment-owner')
   await failure.loadNativeChatStagedUploadHostWait()
-  const prepared = await uploader.prepareNativeChatSessionAttachmentUpload(owner)
+  // Why: a retry carries the owner captured when the upload failed; after a reconnect and port
+  // change, only the current pairing revision reaches the active endpoint instead of the old one.
+  const resolved = resolveNativeChatRuntimeSessionAttachmentOwner({
+    sessionId: owner.sessionId,
+    runtimeEnvironmentId: owner.environmentId
+  })
+  const currentOwner = resolved.kind === 'runtime-session' ? resolved : owner
+  const prepared = await uploader.prepareNativeChatSessionAttachmentUpload(currentOwner)
   if (!prepared.ok) {
     return prepared
   }
@@ -165,7 +174,9 @@ async function startUploadsForOwner(
       updateIfCurrent(
         source,
         requestId,
-        store.paths.has(source) ? failure.failedState(msg, store.scope, owner, err) : undefined
+        store.paths.has(source)
+          ? failure.failedState(msg, store.scope, currentOwner, err)
+          : undefined
       )
     })
   }
