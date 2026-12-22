@@ -1,19 +1,11 @@
 import type { CodexUsageSummary } from '../../../../shared/agent-usage/analytics/codex-usage-types'
 import type { OpenCodeUsageSummary } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
-import type { MuseUsageSummary } from '../../../../shared/agent-usage/analytics/muse-usage-types'
 import { countActiveDays, getClaudeDailyTotal } from './usage-overview-daily-series'
 import type { UsageOverviewInput, UsageProviderOverview } from './usage-overview-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
 function getCodexNewInputTokens(summary: CodexUsageSummary | null): number {
-  if (!summary) {
-    return 0
-  }
-  return Math.max(summary.inputTokens - summary.cachedInputTokens, 0)
-}
-
-function getMuseNewInputTokens(summary: MuseUsageSummary | null): number {
   if (!summary) {
     return 0
   }
@@ -128,27 +120,33 @@ export function createOpenCodeProvider(
   }
 }
 
-export function createMuseProvider(
-  input: UsageOverviewInput['muse'],
+export function createTokenProvider(
+  id: 'muse' | 'lumo',
+  usage: NonNullable<UsageOverviewInput['muse' | 'lumo']>,
   t: Translate = translate
 ): UsageProviderOverview {
-  const summary = input.summary
-  const dailyActiveDays = input.daily
-    .filter((entry) => entry.totalTokens > 0)
-    .map((entry) => entry.day)
+  const { scanState } = usage
+  const summary = scanState?.enabled ? usage.summary : null
+  const data = scanState?.enabled ? (summary ?? scanState) : null
+  const daily = scanState?.enabled ? usage.daily : []
+  const dailyActiveDays = daily.filter((entry) => entry.totalTokens > 0).map((entry) => entry.day)
   return {
-    id: 'muse',
-    label: t('auto.lib.agent.catalog.muse_label', 'Muse'),
-    enabled: input.scanState?.enabled ?? false,
-    isScanning: input.scanState?.isScanning ?? false,
-    hasData: summary?.hasAnyMuseData ?? input.scanState?.hasAnyMuseData ?? false,
-    lastScanCompletedAt: input.scanState?.lastScanCompletedAt ?? null,
-    lastScanError: input.scanState?.lastScanError ?? null,
+    id,
+    label:
+      id === 'lumo'
+        ? t('auto.lib.agent.catalog.lumo_label', 'Lumo Code')
+        : t('auto.lib.agent.catalog.muse_label', 'Muse'),
+    enabled: scanState?.enabled ?? false,
+    isScanning: scanState?.isScanning ?? false,
+    hasData:
+      data !== null && ('hasAnyLumoData' in data ? data.hasAnyLumoData : data.hasAnyMuseData),
+    lastScanCompletedAt: scanState?.lastScanCompletedAt ?? null,
+    lastScanError: scanState?.lastScanError ?? null,
     sessions: summary?.sessions ?? 0,
     activityLabel: 'events',
     activityCount: summary?.events ?? 0,
     totalTokens: summary?.totalTokens ?? 0,
-    newInputTokens: getMuseNewInputTokens(summary),
+    newInputTokens: summary ? Math.max(summary.inputTokens - summary.cachedInputTokens, 0) : 0,
     outputTokens: summary?.outputTokens ?? 0,
     cacheTokens: summary?.cachedInputTokens ?? 0,
     reasoningTokens: summary?.reasoningOutputTokens ?? 0,

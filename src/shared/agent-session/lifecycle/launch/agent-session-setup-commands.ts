@@ -139,6 +139,12 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://qoder.com.cn/install | bash',
     windowsInstallScript: 'https://qoder.com.cn/install.ps1'
   },
+  {
+    agent: 'lumo',
+    loginCommand: ['lumo', 'login'],
+    installCommand: 'curl -fsSL https://lumo.protondownload.com/code/latest/install.sh | sh',
+    windowsInstallScript: 'https://lumo.protondownload.com/code/latest/install.ps1'
+  },
   // An `agy` login signs in only chats on agy's own home (`system`); Orca's homes keep their own.
   {
     agent: 'antigravity',

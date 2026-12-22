@@ -2,12 +2,12 @@ import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import { Activity, Brain, DatabaseZap, FolderKanban, Sigma, Sparkles } from 'lucide-react'
 import type {
-  MuseUsageRange,
-  MuseUsageScope
-} from '../../../../shared/agent-usage/analytics/muse-usage-types'
+  TokenUsageRange,
+  TokenUsageScope
+} from '../../../../shared/agent-usage/analytics/token-usage-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
-import { MuseUsageDetails } from './MuseUsageDetails'
+import { TokenUsageDetails } from './TokenUsageDetails'
 import { StatCard } from './StatCard'
 import { UsageFilterRadioGroup, UsageTrackingPaneShell } from './UsageTrackingPaneShell'
 import { formatTokens, formatUpdatedAt } from './usage-formatters'
@@ -16,22 +16,8 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
 // Why: generic labels reuse the OpenCode pane's keys so both panes share one translation.
-const RANGE_OPTIONS: MuseUsageRange[] = ['7d', '30d', '90d', 'all']
-const SCOPE_OPTIONS: { value: MuseUsageScope; label: string }[] = [
-  {
-    value: 'orca',
-    get label() {
-      return translate('auto.components.stats.OpenCodeUsagePane.e04c58327c', 'Orca worktrees only')
-    }
-  },
-  {
-    value: 'all',
-    get label() {
-      return translate('auto.components.stats.MuseUsagePane.scopeAll', 'All local Muse usage')
-    }
-  }
-]
-const RANGE_LABELS: Record<MuseUsageRange, string> = {
+const RANGE_OPTIONS: TokenUsageRange[] = ['7d', '30d', '90d', 'all']
+const RANGE_LABELS: Record<TokenUsageRange, string> = {
   get '7d'() {
     return translate('auto.components.stats.OpenCodeUsagePane.rangeLast7Days', 'Last 7 days')
   },
@@ -46,37 +32,42 @@ const RANGE_LABELS: Record<MuseUsageRange, string> = {
   }
 }
 
-export function MuseUsagePane(): React.JSX.Element {
+export function TokenUsagePane({
+  provider,
+  agent
+}: {
+  provider: 'lumo' | 'muse'
+  agent: string
+}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const scanState = useAppStoreKey('museUsageScanState')
-  const failure = useAppStoreKey('museUsageFailure')
+  const scanState = useAppStoreKey(`${provider}UsageScanState`)
+  const failure = useAppStoreKey(`${provider}UsageFailure`)
   const failureMessage = usageFailureMessage(failure, t)
-  const summary = useAppStoreKey('museUsageSummary')
-  const daily = useAppStoreKey('museUsageDaily')
-  const modelBreakdown = useAppStoreKey('museUsageModelBreakdown')
-  const projectBreakdown = useAppStoreKey('museUsageProjectBreakdown')
-  const recentSessions = useAppStoreKey('museUsageRecentSessions')
-  const scope = useAppStoreKey('museUsageScope')
-  const range = useAppStoreKey('museUsageRange')
-  const observeMuseUsage = appStoreActions.observeMuseUsage
-  const setMuseUsageEnabled = appStoreActions.setMuseUsageEnabled
-  const refreshMuseUsage = appStoreActions.refreshMuseUsage
-  const setMuseUsageScope = appStoreActions.setMuseUsageScope
-  const setMuseUsageRange = appStoreActions.setMuseUsageRange
-  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const summary = useAppStoreKey(`${provider}UsageSummary`)
+  const daily = useAppStoreKey(`${provider}UsageDaily`)
+  const modelBreakdown = useAppStoreKey(`${provider}UsageModelBreakdown`)
+  const projectBreakdown = useAppStoreKey(`${provider}UsageProjectBreakdown`)
+  const recentSessions = useAppStoreKey(`${provider}UsageRecentSessions`)
+  const scope = useAppStoreKey(`${provider}UsageScope`)
+  const range = useAppStoreKey(`${provider}UsageRange`)
+  const name = provider === 'lumo' ? 'Lumo' : 'Muse'
+  const refreshUsage = appStoreActions[`refresh${name}Usage`]
 
-  useUsageObservation(observeMuseUsage)
+  useUsageObservation(appStoreActions[`observe${name}Usage`])
 
   const handleSetEnabled = (enabled: boolean): void => {
-    recordFeatureInteraction('usage-tracking')
-    void setMuseUsageEnabled(enabled)
+    appStoreActions.recordFeatureInteraction('usage-tracking')
+    void appStoreActions[`set${name}UsageEnabled`](enabled)
   }
 
-  const title = t('auto.components.stats.MuseUsagePane.title', 'Muse Usage Tracking')
+  const title = t('auto.components.stats.TokenUsagePane.title', '{{agent}} Usage Tracking', {
+    agent
+  })
   const enableLabel = t(
-    'auto.components.stats.MuseUsagePane.enableLabel',
-    'Enable Muse usage analytics'
+    'auto.components.stats.TokenUsagePane.enableLabel',
+    'Enable {{agent}} usage analytics',
+    { agent }
   )
 
   if (!scanState?.enabled) {
@@ -85,11 +76,12 @@ export function MuseUsagePane(): React.JSX.Element {
         enabled={false}
         failure={failureMessage}
         stateKnown={scanState !== null}
-        retry={{ label: t('usage.failure.retry', 'Refresh'), onRefresh: refreshMuseUsage }}
+        retry={{ label: t('usage.failure.retry', 'Refresh'), onRefresh: refreshUsage }}
         title={title}
         disabledDescription={t(
-          'auto.components.stats.MuseUsagePane.disabledDescription',
-          'Reads local Muse session logs to show token, model, and session stats.'
+          'auto.components.stats.TokenUsagePane.disabledDescription',
+          'Reads local {{agent}} session logs to show token, model, and session stats.',
+          { agent }
         )}
         enableLabel={enableLabel}
         onEnabledChange={handleSetEnabled}
@@ -111,7 +103,20 @@ export function MuseUsagePane(): React.JSX.Element {
     )
   }
 
-  const hasAnyData = summary?.hasAnyMuseData ?? scanState.hasAnyMuseData
+  const data = summary ?? scanState
+  const hasAnyData = 'hasAnyLumoData' in data ? data.hasAnyLumoData : data.hasAnyMuseData
+  const scopeOptions: { value: TokenUsageScope; label: string }[] = [
+    {
+      value: 'orca',
+      label: t('auto.components.stats.OpenCodeUsagePane.e04c58327c', 'Orca worktrees only')
+    },
+    {
+      value: 'all',
+      label: t('auto.components.stats.TokenUsagePane.scopeAll', 'All local {{agent}} usage', {
+        agent
+      })
+    }
+  ]
 
   return (
     <UsageTrackingPaneShell
@@ -133,11 +138,16 @@ export function MuseUsagePane(): React.JSX.Element {
       isRefreshing={scanState.isScanning}
       hasData={hasAnyData}
       enableLabel={enableLabel}
-      optionsLabel={t('auto.components.stats.MuseUsagePane.optionsLabel', 'Muse usage options')}
+      optionsLabel={t(
+        'auto.components.stats.TokenUsagePane.optionsLabel',
+        '{{agent}} usage options',
+        { agent }
+      )}
       filtersLabel={t('auto.components.stats.OpenCodeUsagePane.01583b30aa', 'Filters')}
       refreshAriaLabel={t(
-        'auto.components.stats.MuseUsagePane.refreshAriaLabel',
-        'Refresh Muse usage'
+        'auto.components.stats.TokenUsagePane.refreshAriaLabel',
+        'Refresh {{agent}} usage',
+        { agent }
       )}
       refreshLabel={t('auto.components.stats.OpenCodeUsagePane.603cd138dc', 'Refresh')}
       filterSections={[
@@ -145,28 +155,29 @@ export function MuseUsagePane(): React.JSX.Element {
           key="scope"
           label={t('auto.components.stats.OpenCodeUsagePane.40d283c837', 'Scope')}
           value={scope}
-          options={SCOPE_OPTIONS}
-          onValueChange={(value) => void setMuseUsageScope(value)}
+          options={scopeOptions}
+          onValueChange={(value) => void appStoreActions[`set${name}UsageScope`](value)}
         />,
         <UsageFilterRadioGroup
           key="range"
           label={t('auto.components.stats.OpenCodeUsagePane.b5ed5c9fd0', 'Range')}
           value={range}
           options={RANGE_OPTIONS.map((value) => ({ value, label: RANGE_LABELS[value] }))}
-          onValueChange={(value) => void setMuseUsageRange(value)}
+          onValueChange={(value) => void appStoreActions[`set${name}UsageRange`](value)}
         />
       ]}
       selectionSummary={
         <>
-          {SCOPE_OPTIONS.find((option) => option.value === scope)?.label} • {RANGE_LABELS[range]}
+          {scopeOptions.find((option) => option.value === scope)?.label} • {RANGE_LABELS[range]}
         </>
       }
       emptyMessage={t(
-        'auto.components.stats.MuseUsagePane.emptyMessage',
-        'No local Muse usage found yet for this scope.'
+        'auto.components.stats.TokenUsagePane.emptyMessage',
+        'No local {{agent}} usage found yet for this scope.',
+        { agent }
       )}
       onEnabledChange={handleSetEnabled}
-      onRefresh={() => void refreshMuseUsage()}
+      onRefresh={() => void refreshUsage()}
     >
       <>
         <div className="grid gap-3 md:grid-cols-3">
@@ -203,12 +214,14 @@ export function MuseUsagePane(): React.JSX.Element {
         </div>
         <p className="px-1 text-xs text-muted-foreground">
           {t(
-            'auto.components.stats.MuseUsagePane.noCostNote',
-            'Muse session logs record tokens but not cost, so no cost estimate is shown.'
+            'auto.components.stats.TokenUsagePane.noCostNote',
+            'Cost estimates are unavailable for {{agent}}.',
+            { agent }
           )}
         </p>
 
-        <MuseUsageDetails
+        <TokenUsageDetails
+          agent={agent}
           daily={daily}
           modelBreakdown={modelBreakdown}
           projectBreakdown={projectBreakdown}

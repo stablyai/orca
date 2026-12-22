@@ -44,6 +44,7 @@ export function aiVaultSessionResumeInChatWorkspaceMatters(
     agent === 'hermes' ||
     // Kimi's own resume refuses a session saved in another folder.
     agent === 'kimi' ||
+    agent === 'lumo' ||
     agent === 'omp' ||
     agent === 'opencode' ||
     agent === 'opencode2' ||

@@ -68,6 +68,7 @@ const AGENT_SPECS: Record<AgentHookTarget, AgentFootprintSpec> = {
   'qwen-code': cliSettingsSpec('.qwen', ['QWEN_HOME', 'QWEN_CONFIG_DIR'], 'QWEN_CLI_HOME'),
   codebuddy: { homeDir: '.codebuddy', configFiles: [SETTINGS] },
   gemini: { homeDir: '.gemini', configFiles: [SETTINGS] },
+  lumo: { homeDir: '.lumo', configFiles: ['hooks.json'], homeEnv: ['LUMO_HOME'] },
   antigravity: {
     homeDir: '.gemini',
     configFiles: ['config/hooks.json', 'antigravity-cli/settings.json']

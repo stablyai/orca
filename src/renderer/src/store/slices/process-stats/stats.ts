@@ -2,9 +2,12 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { StatsSummary } from '../../../../../shared/diagnostics/process-stats-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { USAGE_ANALYTICS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/host-runtime-capabilities'
+import {
+  LUMO_USAGE_RUNTIME_CAPABILITY,
+  USAGE_ANALYTICS_RUNTIME_CAPABILITY
+} from '../../../../../shared/remote-runtime/protocol/host-runtime-capabilities'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
-import { runtimeEnvironmentSupportsCapability } from '../../../runtime/rpc/compatibility/runtime-capability-proof'
+import { runtimeEnvironmentSupportsCapabilities } from '../../../runtime/rpc/compatibility/runtime-capability-proof'
 import { usageHostKey } from '../usage/usage-host'
 import { clearUsageProviderData } from '../usage/usage-provider-slices'
 
@@ -18,6 +21,7 @@ export type StatsSlice = {
   /** Bumped on every new view (host switch, shown again, regained contact); work started under an older value stops and is dropped. */
   statsHostEpoch: number
   statsHostUsageSupport: StatsHostUsageSupport
+  statsHostSupportsLumoUsage: boolean
   setStatsHost: (host: RuntimeClientTarget) => void
   /** Shown again, or contact came back: read the host again, keeping its numbers meanwhile. */
   renewStatsHostView: () => void
@@ -41,25 +45,28 @@ export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set
     if (host.kind === 'local') {
       return
     }
-    void runtimeEnvironmentSupportsCapability(
+    const applySupport = (support: StatsHostUsageSupport, supportsLumo = false): void => {
+      if (get().statsHostEpoch === epoch) {
+        set({ statsHostUsageSupport: support, statsHostSupportsLumoUsage: supportsLumo })
+      }
+    }
+    void runtimeEnvironmentSupportsCapabilities(
       host.environmentId,
-      USAGE_ANALYTICS_RUNTIME_CAPABILITY
+      [USAGE_ANALYTICS_RUNTIME_CAPABILITY, LUMO_USAGE_RUNTIME_CAPABILITY],
+      undefined,
+      [LUMO_USAGE_RUNTIME_CAPABILITY]
+    ).then(
+      ([supported, lumo]) =>
+        applySupport(supported ? 'supported' : 'unsupported', supported && lumo),
+      () => applySupport('unknown')
     )
-      .then(
-        (supported): StatsHostUsageSupport => (supported ? 'supported' : 'unsupported'),
-        (): StatsHostUsageSupport => 'unknown'
-      )
-      .then((support) => {
-        if (get().statsHostEpoch === epoch) {
-          set({ statsHostUsageSupport: support })
-        }
-      })
   }
   return {
     statsSummary: null,
     statsHost: { kind: 'local' },
     statsHostEpoch: 0,
     statsHostUsageSupport: 'supported',
+    statsHostSupportsLumoUsage: true,
 
     setStatsHost: (host) => {
       if (usageHostKey(get().statsHost) === usageHostKey(host)) {
@@ -68,6 +75,7 @@ export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set
       startView(host, {
         statsSummary: null,
         statsHostUsageSupport: 'checking',
+        statsHostSupportsLumoUsage: host.kind === 'local',
         ...clearUsageProviderData()
       })
     },

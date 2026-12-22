@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import path, { isAbsolute, join, posix, resolve } from 'node:path'
 import { SKILL_INSTALL_PROVIDERS } from '../../../shared/skills/installation/skill-install-providers'
-import { buildWslCapturedLoginShellCommand } from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { buildWslCapturedEnvironmentProbe } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import {
   type DefaultHermesHomeInput,
@@ -20,19 +20,24 @@ const PROVIDER_HOME_ENVS = SKILL_INSTALL_PROVIDERS.flatMap((provider) =>
   provider.homeEnv ? [{ id: provider.id, name: provider.homeEnv }] : []
 )
 // Why $HOME first: unusable homes are judged against the guest's own home.
-const WSL_PROVIDER_HOMES_PROBE = buildWslCapturedLoginShellCommand(
+const WSL_PROVIDER_HOMES_PROBE = buildWslCapturedEnvironmentProbe(
   `printf '%s\\0' "$HOME" ${PROVIDER_HOME_ENVS.map(({ name }) => `"\${${name}:-}"`).join(' ')}`
 )
 
 type HomePathApi = Pick<typeof posix, 'dirname' | 'isAbsolute' | 'relative' | 'sep'>
 
-/** Apply Kiro's root/home/ancestor rejection to every provider override so unrelated top-level folders cannot become skill roots. */
-function isUsableProviderHome(candidate: string, userHome: string, pathApi: HomePathApi): boolean {
+function isUsableProviderHome(
+  candidate: string,
+  userHome: string,
+  pathApi: HomePathApi,
+  provider: keyof SkillProviderRootOverrides
+): boolean {
   if (pathApi.dirname(candidate) === candidate) {
     return false
   }
   const toUserHome = pathApi.relative(candidate, userHome)
   return (
+    (provider === 'lumo' && toUserHome === '') ||
     toUserHome === '..' ||
     toUserHome.startsWith(`..${pathApi.sep}`) ||
     pathApi.isAbsolute(toUserHome)
@@ -59,7 +64,7 @@ export function resolveEnvironmentSkillProviderRoots(
   const roots: SkillProviderRootOverrides = {}
   for (const provider of SKILL_INSTALL_PROVIDERS) {
     const home = provider.homeEnv ? normalizedRoot(env[provider.homeEnv]) : null
-    if (home && isUsableProviderHome(home, resolve(userHome), path)) {
+    if (home && isUsableProviderHome(home, resolve(userHome), path, provider.id)) {
       roots[provider.id] = join(home, 'skills')
     }
   }
@@ -85,7 +90,7 @@ export function resolveQwenCodeSkillsRoot(
 ): string {
   const candidate = normalizedRoot(qwenTrustConfigDir(env, homeDir))
   const configDir =
-    candidate && isUsableProviderHome(candidate, resolve(homeDir), path)
+    candidate && isUsableProviderHome(candidate, resolve(homeDir), path, 'qwen-code')
       ? candidate
       : join(homeDir, '.qwen')
   return join(configDir, 'skills')
@@ -154,7 +159,7 @@ export async function resolveWslSkillProviderRoots(
     const roots: SkillProviderRootOverrides = {}
     PROVIDER_HOME_ENVS.forEach(({ id }, index) => {
       const home = cleanWslPath(values[index])
-      if (home && isUsableProviderHome(home, userHome, posix)) {
+      if (home && isUsableProviderHome(home, userHome, posix, id)) {
         roots[id] = toWindowsWslPath(`${home}/skills`, distro)
       }
     })

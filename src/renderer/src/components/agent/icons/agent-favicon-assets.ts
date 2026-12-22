@@ -20,6 +20,7 @@ import commandCodeUrl from '../../../../../shared/agent-icons/command-code.png?u
 import continueUrl from '../../../../../shared/agent-icons/continue.png?url'
 import cursorUrl from '../../../../../shared/agent-icons/cursor.png?url'
 import kimiUrl from '../../../../../shared/agent-icons/kimi.png?url'
+import lumoUrl from '../../../../../shared/agent-icons/lumo.png?url'
 import mistralVibeUrl from '../../../../../shared/agent-icons/mistral-vibe.png?url'
 import qwenCodeUrl from '../../../../../shared/agent-icons/qwen-code.png?url'
 import rovoUrl from '../../../../../shared/agent-icons/rovo.png?url'
@@ -57,6 +58,7 @@ export const AGENT_FAVICON_ASSETS: Partial<Record<TuiAgent, string>> = {
   continue: continueUrl,
   cursor: cursorUrl,
   kimi: kimiUrl,
+  lumo: lumoUrl,
   'mistral-vibe': mistralVibeUrl,
   'qwen-code': qwenCodeUrl,
   rovo: rovoUrl,

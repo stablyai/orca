@@ -8,6 +8,7 @@ import { nativeChatScratchFolderName } from '../../native-chat/conversation-file
 import { nativeChatVisualsScratchNote } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { withOpenCodeInstructionsFile } from '../../opencode/opencode-inline-config'
 import type { AcpLaunchSpec } from './acp-launch-contract'
+import { checkAcpInstructionsVersion } from './acp-launch-version'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { placeCursorOpeningRule } from '../../cursor/cursor-opening-rule'
@@ -61,6 +62,7 @@ export async function withAcpSessionOpen<T>(
 }
 
 export type AcpInstructionsDelivery = {
+  minimumVersion?: string
   /** Every start of the agent gives it the current text, a reopened conversation included;
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean
@@ -360,11 +362,16 @@ export async function acpLaunchInstructions(
     env: Readonly<Record<string, string>>
     cwd: string
     version?: string | null
+    versionSkippedForKept?: boolean
   }
 ): Promise<AcpInstructionsLaunch | null> {
+  const { version = null, versionSkippedForKept } = input
   const text = input.text ?? ''
   if (!text && !spec.instructions?.withoutText) {
     return null
+  }
+  if (!versionSkippedForKept) {
+    checkAcpInstructionsVersion(spec, version)
   }
   const delivered = await spec.instructions?.launch({
     text,
@@ -375,7 +382,7 @@ export async function acpLaunchInstructions(
     folder: (path, content) =>
       writeAcpInstructionsFolder(dataDirectory, input.sessionId, path, content),
     emptyFolder: () => makeAcpInstructionsFolder(dataDirectory, input.sessionId),
-    version: input.version ?? null
+    version
   })
   if (!delivered) {
     throw new Error(

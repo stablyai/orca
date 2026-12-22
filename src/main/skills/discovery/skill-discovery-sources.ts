@@ -130,7 +130,8 @@ const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvide
   ['prime-agent', '.prime/agent', ['agent-skills']],
   ['omp', '.omp', ['agent-skills']],
   ['dsh', '.dsh', ['agent-skills']],
-  ['qwen-code', '.qwen', ['agent-skills']]
+  ['qwen-code', '.qwen', ['agent-skills']],
+  ['lumo', '.lumo', ['agent-skills']]
 ]
 
 export function buildSkillDiscoverySources(
@@ -260,10 +261,9 @@ export function buildSkillDiscoverySources(
   for (const repo of args.repos ?? []) {
     // Why: runtime-owned repos can have no legacy connectionId while their
     // paths are meaningful only on a remote host.
-    if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
-      continue
+    if (getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
+      projectPaths.add(repo.path)
     }
-    projectPaths.add(repo.path)
   }
   if (args.includeCwd !== false) {
     projectPaths.add(cwd)

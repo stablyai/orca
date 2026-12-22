@@ -116,6 +116,7 @@ export type AcpModelDiscovery =
       kind: 'command'
       args: readonly string[]
       parse(stdout: string): AgentSessionModelOption[]
+      readConfiguredModel?(input: AcpModelConfigInput): string | undefined
       listingNamesConfiguredModel: boolean
       /** Unsupported releases use session discovery when enabled, otherwise live-chat catalogs. */
       supportsVersion?(version: string): boolean
@@ -174,6 +175,23 @@ export function acpListsCommandsAtRest(discovery: AcpModelDiscovery): boolean {
 }
 
 export type AcpModelListing = Exclude<AcpModelDiscovery, { kind: 'unavailable' }>
+
+export function configuredListingModel(
+  listing: Exclude<AcpModelListing, AcpSessionModelDiscovery>,
+  models: readonly AgentSessionModelOption[],
+  input: AcpModelConfigInput
+): { model?: string } | undefined {
+  if (listing.kind === 'command' && listing.readConfiguredModel) {
+    const model = listing.readConfiguredModel(input)
+    return model && models.some((row) => row.id === model) ? { model } : {}
+  }
+  if (!listing.listingNamesConfiguredModel) {
+    return undefined
+  }
+  // The listed default replaces one an earlier chat recorded.
+  const named = models.find((model) => model.isDefault)?.id
+  return named ? { model: named } : {}
+}
 
 /** Whether `acpModelListingForRelease` needs the installed version. */
 export function acpListingDependsOnRelease(discovery: AcpModelDiscovery): boolean {

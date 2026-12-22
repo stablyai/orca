@@ -19,6 +19,7 @@ export type NativeChatAgentProfile = {
   readsProjectSkillFoldersOf?: readonly AgentType[]
   /** The agent never reads the shared `.agents/skills` roots (owner null). */
   skipsSharedSkillFolders?: true
+  skipsSharedHomeSkills?: true
   /** OpenCode 1.x reports some skills as commands; 2.x reports none. Keep folder scans for running chats. */
   keepsScannedSkills?: true
   /** The agent's own harness expands a slash command out of the message text, so
@@ -163,7 +164,14 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     expandsSlashCommandsFromText: true
   },
   // Orca knows no Qoder CN skill folders yet; live sessions report their own commands.
-  'qoder-cn': null
+  'qoder-cn': null,
+  lumo: {
+    skillPrefix: '/',
+    skillSourceOwner: 'lumo',
+    readsProjectSkillFoldersOf: ['claude'],
+    skipsSharedHomeSkills: true,
+    keepsScannedSkills: true
+  }
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets
@@ -176,12 +184,16 @@ export function readsSkillSource(
     | 'readsSkillFoldersOf'
     | 'readsProjectSkillFoldersOf'
     | 'skipsSharedSkillFolders'
+    | 'skipsSharedHomeSkills'
   >,
   source: Pick<SkillDiscoverySource, 'owner' | 'sourceKind' | 'readers'>,
   skill: Pick<DiscoveredSkill, 'sourceKind'>
 ): boolean {
   if (source.owner === null) {
-    return profile.skipsSharedSkillFolders !== true
+    return (
+      !profile.skipsSharedSkillFolders &&
+      !(profile.skipsSharedHomeSkills && source.sourceKind === 'home')
+    )
   }
   if (source.owner === profile.skillSourceOwner) {
     return source.readers !== 'borrowers'

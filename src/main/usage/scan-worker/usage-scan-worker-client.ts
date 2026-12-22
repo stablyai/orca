@@ -3,7 +3,6 @@ import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-tra
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
-import type { MuseUsageDailyAggregate, MuseUsageSession } from '../../muse-usage/types'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import type {
   UsageScanWorkerProviderId,
@@ -131,14 +130,15 @@ export async function scanOpenCodeUsageOnWorker(
   return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
 }
 
-export async function scanMuseUsageOnWorker(
+export async function scanTokenUsageOnWorker(
   scan: (body: UsageScanWorkerScanBody) => Promise<UsageScanWorkerValue>,
+  providerId: 'muse' | 'lumo',
   worktrees: UsageScanWorktreeRef[],
   sourceCache: UsageSourceCacheRef
-): Promise<ProviderScanResult<MuseUsageSession, MuseUsageDailyAggregate>> {
-  const value = await scan({ operation: 'scan', providerId: 'muse', worktrees, sourceCache })
-  if (value.operation !== 'scan' || value.providerId !== 'muse') {
-    throw wrongProvider('muse', value)
+) {
+  const value = await scan({ operation: 'scan', providerId, worktrees, sourceCache })
+  if (value.operation !== 'scan' || value.providerId !== providerId) {
+    throw wrongProvider(providerId, value)
   }
   return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
 }

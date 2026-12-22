@@ -16,6 +16,7 @@ export const CLI_CONVERSATION_ADOPTING_AGENTS = {
   grok: ['grok'],
   hermes: ['hermes'],
   kimi: ['kimi'],
+  lumo: ['lumo'],
   omp: ['omp'],
   opencode: ['opencode'],
   // OpenCode 2 chats require 2.x; ordinary OpenCode chats can adopt when their installed opencode is 2.x.

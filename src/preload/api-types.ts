@@ -16,6 +16,7 @@ import type { AgentAwakeApi, AgentStatusApi } from './api/agent-status/agent-sta
 import type {
   ClaudeUsageApi,
   CodexUsageApi,
+  LumoUsageApi,
   MuseUsageApi,
   OpenCodeUsageApi,
   RateLimitsApi
@@ -184,6 +185,7 @@ export type PreloadApi = {
   codexUsage: CodexUsageApi
   openCodeUsage: OpenCodeUsageApi
   museUsage: MuseUsageApi
+  lumoUsage: LumoUsageApi
   aiVault: AiVaultApi
   nativeChat: NativeChatApi
   fs: FilesystemApi['fs']

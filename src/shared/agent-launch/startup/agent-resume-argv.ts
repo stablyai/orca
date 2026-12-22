@@ -6,6 +6,8 @@ import type { TuiAgent } from '../catalog/tui-agent'
 import { ompTranscriptProfileArgs } from './omp-profile'
 import { hermesStateDbProfileArgs } from './hermes-profile'
 
+export const LUMO_SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 /** Launch choices that the resume command must retain instead of the current picker defaults. */
 export function getAgentResumeLaunchModelArgs(
   agent: TuiAgent,
@@ -57,6 +59,10 @@ export function getAgentResumeArgv(
       return providerSession.key === 'session_id' ? ['qodercli', '--resume', id] : null
     case 'gemini':
       return providerSession.key === 'session_id' ? ['gemini', '--resume', id] : null
+    case 'lumo':
+      return providerSession.key === 'session_id' && LUMO_SESSION_ID.test(id)
+        ? ['lumo', '--resume', id]
+        : null
     case 'antigravity':
       return providerSession.key === 'conversation_id' ? ['agy', '--conversation', id] : null
     case 'opencode':
@@ -121,6 +127,7 @@ const FORK_ARGV: Partial<
   claude: ({ id }) => ['claude', '--resume', id, '--fork-session'],
   codex: ({ id }) => ['codex', 'fork', id],
   grok: ({ id }) => ['grok', '--resume', id, '--fork-session'],
+  lumo: ({ id }) => (LUMO_SESSION_ID.test(id) ? ['lumo', '--resume', id, '--fork-session'] : null),
   pi: ({ transcriptPath }) => (transcriptPath ? ['pi', '--fork', transcriptPath] : null)
 }
 

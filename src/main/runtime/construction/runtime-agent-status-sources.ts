@@ -5,7 +5,10 @@ import {
   type AgentProviderSessionMetadata
 } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 
-import type { RuntimeConstructionBindings as HostBindings } from './runtime-construction-dependencies'
+import type {
+  RuntimeConstructionBindings as HostBindings,
+  RuntimeConstructionDependencies
+} from './runtime-construction-dependencies'
 
 import { OrcaRuntimeWithTerminalDrivers } from '../terminal/driver/terminal-driver-resources'
 
@@ -15,6 +18,12 @@ import { windowStatusReplicaPool } from '../session-graph/window-status-replica-
 
 export abstract class RuntimeAgentStatusSources extends OrcaRuntimeWithTerminalDrivers {
   protected getPaneAgentIdentityFn: HostBindings['getPaneAgentIdentity'] | null = null
+  protected onLumoInputWaitChange: HostBindings['onLumoInputWaitChange'] | null = null
+
+  protected bindAgentStatusSources(deps?: RuntimeConstructionDependencies): void {
+    this.getPaneAgentIdentityFn = deps?.getPaneAgentIdentity ?? null
+    this.onLumoInputWaitChange = deps?.onLumoInputWaitChange ?? null
+  }
 
   readPaneAgentIdentity(
     paneKey: string,

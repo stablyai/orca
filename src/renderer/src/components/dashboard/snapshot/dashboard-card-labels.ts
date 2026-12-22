@@ -36,7 +36,8 @@ export function rowConversationName(
   layout: TerminalLayoutSnapshot | undefined,
   paneTitles: Record<number, string> | undefined,
   names: StructuredChatTabNames,
-  tabs: AppState['unifiedTabsByWorktree'] | undefined
+  tabs: AppState['unifiedTabsByWorktree'] | undefined,
+  workspacePath?: string
 ): string | undefined {
   const parentPaneKey = row.entry.orchestration?.parentPaneKey
   // Why: a child row rendered on its parent's tab does not own that tab's name.
@@ -66,7 +67,8 @@ export function rowConversationName(
       row.agentType,
       generatedTitlesEnabled,
       paneLiveTitle,
-      row.entry.providerSession?.id
+      row.entry.providerSession?.id,
+      row.entry.providerSession?.cwd ?? row.tab.startupCwd ?? workspacePath
     ) ?? undefined
   )
 }

@@ -103,6 +103,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started.html'
     },
     {
+      id: 'lumo',
+      label: translate('auto.lib.agent.catalog.lumo_label', 'Lumo Code'),
+      cmd: 'lumo',
+      searchAliases: ['proton'],
+      homepageUrl: 'https://developer.proton.me/lumo-code'
+    },
+    {
       id: 'mistral-vibe',
       label: translate('auto.lib.agent.catalog.ca73055bd0', 'Mistral Vibe'),
       // mistral-vibe installs the interactive executable as vibe.
