@@ -227,6 +227,7 @@ export function captureComposerFiles(
       codexAudio
     })
   }
+  prepare.committedAudio = staged.committedAudio
   prepare.pickedAudio = audio.picked
   prepare.restoredAudio = audio.restored
   return { prepare, release: staged.release }

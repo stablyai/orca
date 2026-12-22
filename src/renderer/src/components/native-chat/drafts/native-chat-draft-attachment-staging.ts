@@ -1,3 +1,4 @@
+import { captureLocalAudio } from './native-chat-local-audio-upload'
 import type { ChatAttachmentSpan } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
@@ -244,6 +245,7 @@ export function captureNativeChatStagedInput(
   let files = staged.get(scope)
   let released = false
   const paths = queue.stagedInputPaths(files?.paths, input, pickedAudio)
+  const local = captureLocalAudio(paths, () => released)
   const matching = [...(files?.heldInputs ?? [])].filter(
     (held) => paths.length === held.size && paths.every((path) => held.has(path))
   )
@@ -251,6 +253,7 @@ export function captureNativeChatStagedInput(
   const lease = matching.find((held) => !files?.leases.has(held)) ?? matching[0] ?? new Set(paths)
   files?.leases.add(lease)
   return {
+    ...(pickedAudio?.length && { committedAudio: local.committedAudio }),
     release: (input?: NativeChatStagedInput): void => {
       released = true
       if (files) {
@@ -273,12 +276,9 @@ export function captureNativeChatStagedInput(
     > => {
       const options = { ...controls, pickedAudio }
       if (!session.runtimeEnvironmentId) {
-        if (!controls?.codexAudio || !pickedAudio?.length) {
-          return pickedAudio?.length ? { ...input, pickedAudio } : input
-        }
-        const { prepareLocalAudio } = await import('./native-chat-local-audio-upload')
-        return prepareLocalAudio(input, paths, session.sessionId, options)
+        return local.prepare(input, session.sessionId, options)
       }
+      local.reset()
       const resolveScope = () => (files ? currentFiles(files).scope : scope)
       const combined = new Set(queue.stagedInputPaths(lease, input))
       const existing = await queue.resolveRestoredRemoteClientFiles(

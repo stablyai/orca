@@ -6,6 +6,7 @@ import {
 import { hydrateNativeChatComposerDrafts } from '../../../drafts/native-chat-composer-draft-load'
 import { nativeChatComposerDraftWritesSettled } from '../../../drafts/native-chat-composer-draft-persistence'
 import {
+  captureNativeChatStagedInput,
   stageNativeChatDraftFile,
   reconcileNativeChatStagedDraft,
   detachNativeChatStagedFiles,
@@ -303,5 +304,67 @@ it('drops the last restored attachment when another window clears the draft', as
     other.close()
     detachNativeChatStagedFiles(scope)
     clearNativeChatComposerDraftsForTests()
+  }
+})
+
+const upload = vi.hoisted(() => vi.fn())
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: upload }))
+
+it('retries only the unfinished local selection after the first source disappears', async () => {
+  const session = { sessionId: 'partial', runtimeEnvironmentId: null }
+  const scope = 'agent-session:partial'
+  const text = '@/a.wav then @/a.wav and @/b.wav'
+  const picked = nativeChatAttachmentSpans(text).slice(1)
+  for (const { path } of picked) {
+    stageNativeChatDraftFile(scope, path)
+  }
+  const files = captureNativeChatStagedInput(scope, { text }, picked)
+  let retry = false
+  vi.stubGlobal('window', {
+    api: {
+      fs: {
+        stat: async ({ filePath }: { filePath: string }) => {
+          if (retry && filePath === '/a.wav') {
+            throw new Error('source removed')
+          }
+          return { size: 1, mtime: 1 }
+        },
+        readFileChunk: async () => ({
+          size: 1,
+          mtime: 1,
+          ctime: 1,
+          bytesRead: 1,
+          contentBase64: 'AA=='
+        })
+      }
+    }
+  })
+  upload.mockImplementation(async (_, method: string, { name, uploadId }) => {
+    if (method.endsWith('uploadStart')) {
+      return { uploadId: name }
+    }
+    if (method.endsWith('uploadCommit')) {
+      if (uploadId === 'b.wav' && !retry) {
+        throw new Error('second upload failed')
+      }
+      return { path: `/stored/${uploadId}` }
+    }
+    return undefined
+  })
+  try {
+    const prepare = () => files.prepare({ text }, session, { codexAudio: true })
+    await expect(prepare()).rejects.toThrow('second upload failed')
+    expect(files.committedAudio?.('other')).toBeUndefined()
+    const partial = files.committedAudio?.(session.sessionId)
+    expect(partial?.text).toBe('@/a.wav then @/stored/a.wav and @/b.wav')
+    expect(partial?.pickedAudio?.map(({ start }) => start)).toEqual([32])
+    retry = true
+    const result = await prepare()
+    expect(result.text).toBe('@/a.wav then @/stored/a.wav and @/stored/b.wav')
+    expect(result.audioRefs?.map((ref) => ref.path)).toEqual(['/stored/a.wav', '/stored/b.wav'])
+  } finally {
+    vi.unstubAllGlobals()
+    files.release()
+    detachNativeChatStagedFiles(scope)
   }
 })

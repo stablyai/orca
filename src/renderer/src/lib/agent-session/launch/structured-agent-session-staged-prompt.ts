@@ -12,7 +12,10 @@ import {
 import { publishStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import { agentSessionWriteNoticeText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { StructuredAgentSessionSendInput } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-slot'
+import type {
+  StructuredAgentSessionAttachmentPreparation,
+  StructuredAgentSessionSendInput
+} from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-slot'
 import type { StructuredPromptDeliveryResult } from './structured-agent-session-launch-callers'
 
 type LaunchMessage = Pick<
@@ -35,6 +38,7 @@ export type StructuredLaunchPromptOptions = {
   promptAttachments?: StructuredAgentSessionSendInput['attachments']
   promptSkills?: StructuredAgentSessionSendInput['skills']
   preparePrompt?: {
+    committedAudio?: StructuredAgentSessionAttachmentPreparation['committedAudio']
     pickedAudio?: StructuredAgentSessionSendInput['pickedAudio']
     (sessionId: string, target: RuntimeClientTarget): Promise<LaunchMessage>
   }
@@ -224,19 +228,23 @@ export function handBackStagedLaunchPrompt(prompt: StagedStructuredLaunchPrompt)
     return false
   }
   try {
+    const message = prompt.prepare?.committedAudio?.(prompt.sessionId) ?? {
+      ...prompt,
+      pickedAudio: prompt.prepare?.pickedAudio
+    }
     return handBackStructuredAgentSessionMessage(
       prompt.sessionId,
       `launch-${prompt.sessionId}`,
       structuredAgentSessionSendBody(
-        prompt.text,
+        message.text,
         prompt.attachments ?? [],
         prompt.skills,
-        prompt.audioRefs
+        message.audioRefs
       ),
       undefined,
       undefined,
       undefined,
-      prompt.prepare?.pickedAudio
+      message.pickedAudio
     )
   } catch (error) {
     console.error(

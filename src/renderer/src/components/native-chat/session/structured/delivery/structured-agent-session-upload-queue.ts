@@ -81,6 +81,12 @@ export function enqueueChainedSend(
   }
 
   const prepareAttachments = input.prepareAttachments
+  const preserveCommitted = () => {
+    const snapshot = prepareAttachments.committedAudio?.(input.sessionId)
+    if (snapshot) {
+      reservation.prepare({ ...input, ...snapshot })
+    }
+  }
   let attemptId = 0
   let activeAbort: AbortController | null = null
   let stallTimer: ReturnType<typeof setTimeout> | null = null
@@ -124,6 +130,7 @@ export function enqueueChainedSend(
         if (activeAbort === attemptAbort) {
           activeAbort = null
         }
+        preserveCommitted()
         attemptAbort.abort('stalled')
         updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
           uploadState: 'failed',
@@ -178,6 +185,7 @@ export function enqueueChainedSend(
         if (activeAbort === attemptAbort) {
           activeAbort = null
         }
+        preserveCommitted()
         if (!attemptAbort.signal.aborted) {
           attemptAbort.abort('failed')
         }

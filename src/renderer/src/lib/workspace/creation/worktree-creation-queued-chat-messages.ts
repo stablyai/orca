@@ -267,6 +267,7 @@ async function sendWhenSlotFree(
       { sessionId: chat.sessionId, runtimeEnvironmentId },
       { ...controls, codexAudio: input.codexAudio }
     )
+  prepareAttachments.committedAudio = input.files.committedAudio
   prepareAttachments.pickedAudio = input.pickedAudio
   const deadline = Date.now() + STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS
   for (;;) {

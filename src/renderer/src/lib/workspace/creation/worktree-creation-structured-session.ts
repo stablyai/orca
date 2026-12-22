@@ -89,12 +89,10 @@ export async function launchStructuredWorktreeSession(
   const queued = capturePendingCreationQueuedChatMessages(sourceScope, queuedSource)
   const promptAttachments = queued.heldAttachments
   const audio = handoff?.heldChatAudio ?? pending?.heldChatAudio ?? []
+  const text = request.launchDraftPrompt ?? request.quickPrompt
   const prepareInput = captureNativeChatStagedInput(
     sourceScope,
-    {
-      text: request.launchDraftPrompt ?? request.quickPrompt,
-      attachments: promptAttachments
-    },
+    { text, attachments: promptAttachments },
     audio
   )
   const needsChat = (): boolean =>
@@ -126,17 +124,14 @@ export async function launchStructuredWorktreeSession(
     target
   ) =>
     prepareInput.prepare(
-      {
-        text: request.launchDraftPrompt ?? request.quickPrompt,
-        attachments: promptAttachments,
-        skills: promptSkills
-      },
+      { text, attachments: promptAttachments, skills: promptSkills },
       {
         sessionId,
         runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null
       },
       { codexAudio: agent === 'codex' }
     )
+  preparePrompt.committedAudio = prepareInput.committedAudio
   preparePrompt.pickedAudio = audio
   const plan = adoptAgentSessionLaunchVerdict({
     route: args.agentLaunchRoute,
@@ -149,7 +144,7 @@ export async function launchStructuredWorktreeSession(
     ...(request.launchInputs?.chatSessionOptions !== undefined
       ? { chatLaunchOptions: request.launchInputs.chatSessionOptions }
       : {}),
-    prompt: request.launchDraftPrompt ?? request.quickPrompt,
+    prompt: text,
     promptAttachments,
     promptSkills,
     ...(hasNativeChatStagedFiles(sourceScope) ? { preparePrompt } : {}),

@@ -35,6 +35,9 @@ export type StructuredAgentSessionAttachmentPreparationControls = {
 }
 
 export type StructuredAgentSessionAttachmentPreparation = {
+  committedAudio?: (
+    sessionId: string
+  ) => Pick<PreparedMessage, 'text' | 'audioRefs' | 'pickedAudio'> | undefined
   pickedAudio?: readonly ChatAttachmentSpan[]
   restoredAudio?: readonly ChatAttachmentSpan[]
   (
