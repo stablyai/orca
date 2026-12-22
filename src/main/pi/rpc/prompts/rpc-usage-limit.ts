@@ -23,54 +23,62 @@ function fractionalMilliseconds(fraction: string | undefined): number {
   return /[1-9]/.test(fraction.slice(3)) ? wholeMs + 1 : wholeMs
 }
 
-function resetAtFromText(error: string, now: number): number | undefined {
+function absoluteResetAtFromText(error: string, now: number): number | undefined {
   const match = RESET_AT.exec(error)
-  if (match) {
-    const [
-      ,
-      yearText,
-      monthText,
-      dayText,
-      hourText,
-      minuteText,
-      secondText,
-      fractionText,
-      ,
-      sign,
-      offH,
-      offM
-    ] = match
-    const year = Number(yearText)
-    const month = Number(monthText)
-    const day = Number(dayText)
-    const hour = Number(hourText)
-    const minute = Number(minuteText)
-    const second = secondText === undefined ? 0 : Number(secondText)
-    if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) {
+  if (!match) {
+    return undefined
+  }
+  const [
+    ,
+    yearText,
+    monthText,
+    dayText,
+    hourText,
+    minuteText,
+    secondText,
+    fractionText,
+    ,
+    sign,
+    offH,
+    offM
+  ] = match
+  const year = Number(yearText)
+  const month = Number(monthText)
+  const day = Number(dayText)
+  const hour = Number(hourText)
+  const minute = Number(minuteText)
+  const second = secondText === undefined ? 0 : Number(secondText)
+  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) {
+    return undefined
+  }
+  const wall = Date.UTC(year, month - 1, day, hour, minute, second)
+  const checked = new Date(wall)
+  if (
+    checked.getUTCFullYear() !== year ||
+    checked.getUTCMonth() !== month - 1 ||
+    checked.getUTCDate() !== day
+  ) {
+    return undefined
+  }
+  let offsetMs = 0
+  if (sign !== undefined) {
+    const hours = Number(offH)
+    const minutes = Number(offM)
+    if (hours > 23 || minutes > 59) {
       return undefined
     }
-    const wall = Date.UTC(year, month - 1, day, hour, minute, second)
-    const checked = new Date(wall)
-    if (
-      checked.getUTCFullYear() !== year ||
-      checked.getUTCMonth() !== month - 1 ||
-      checked.getUTCDate() !== day
-    ) {
-      return undefined
-    }
-    let offsetMs = 0
-    if (sign !== undefined) {
-      const hours = Number(offH)
-      const minutes = Number(offM)
-      if (hours > 23 || minutes > 59) {
-        return undefined
-      }
-      offsetMs = (sign === '-' ? -1 : 1) * (hours * 60 + minutes) * 60_000
-    }
-    // A timestamp that drops seconds can reset up to 59s after :00; round to the minute's end.
-    const subMinuteMs = secondText === undefined ? 60_000 : fractionalMilliseconds(fractionText)
-    const resetsAt = wall + subMinuteMs - offsetMs
-    return resetsAt > now ? usageLimitResetsAt(resetsAt, now) : undefined
+    offsetMs = (sign === '-' ? -1 : 1) * (hours * 60 + minutes) * 60_000
+  }
+  // A timestamp that drops seconds can reset up to 59s after :00; round to the minute's end.
+  const subMinuteMs = secondText === undefined ? 60_000 : fractionalMilliseconds(fractionText)
+  const resetsAt = wall + subMinuteMs - offsetMs
+  return resetsAt > now ? usageLimitResetsAt(resetsAt, now) : undefined
+}
+
+function resetAtFromText(error: string, now: number): number | undefined {
+  const absolute = absoluteResetAtFromText(error, now)
+  if (absolute !== undefined) {
+    return absolute
   }
   const wait = providerResetWaitMs(error)
   return wait ? usageLimitResetsAt(Math.ceil(now + wait), now) : undefined
