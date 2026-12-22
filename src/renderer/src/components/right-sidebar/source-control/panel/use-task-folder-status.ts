@@ -17,10 +17,7 @@ import {
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail
 } from '@/components/editor/autosave/editor-autosave'
-import {
-  installWindowVisibilityInterval,
-  isWindowVisible
-} from '@/lib/window-activity/window-visibility-interval'
+import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type TaskFolderStatusFailure = { kind: 'outdated-host' } | { kind: 'failed'; reason: string }
@@ -28,7 +25,7 @@ export type TaskFolderStatusFailure = { kind: 'outdated-host' } | { kind: 'faile
 export function useTaskFolderStatus(
   route: TaskFolderSourceControlRoute,
   taskFolderRoot: string,
-  members: readonly TaskFolderMemberCheckout[],
+  member: TaskFolderMemberCheckout,
   enabled = true
 ) {
   const [snapshot, setSnapshot] = useState<MultiRepoWorkspaceStatusSnapshot | null>(null)
@@ -58,34 +55,39 @@ export function useTaskFolderStatus(
     }
     let disposed = false
     let reading = false
-    let queued = false
-    let queuedWake = false
+    let queued: 'event' | 'load' | 'wake' | undefined
+    let aggregateHost = false
     let burstDeadline = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     const roots = new Set(
-      [taskFolderRoot, ...members.map((m) => m.checkoutPath)].map(normalizeRuntimePathForComparison)
+      [taskFolderRoot, member.checkoutPath].map(normalizeRuntimePathForComparison)
     )
-    const repoIds = new Set(members.map((m) => m.repoId))
     const environment = route.target.kind === 'environment' ? route.target.environmentId : null
     // One in-flight scan plus one trailing read even during sustained agent writes.
-    async function read(wake = false): Promise<void> {
+    async function read(reason: 'event' | 'load' | 'wake'): Promise<void> {
       if (reading) {
-        queued = true
-        queuedWake = queuedWake || wake
+        if (!queued || reason === 'wake' || (reason === 'load' && queued === 'event')) {
+          queued = reason
+        }
         return
       }
       clearTimeout(timer)
       timer = undefined
-      queued = false
       reading = true
       const readGeneration = generation.current
       setRefreshing(true)
       try {
         const next = await getTaskFolderStatus(
           route,
-          { workspaceRoot: taskFolderRoot, members },
-          wake
+          { workspaceRoot: taskFolderRoot, members: [member], memberRootPath: member.checkoutPath },
+          reason === 'wake'
         )
+        // Older hosts ignore the selector. Never repeat an aggregate read on background events.
+        aggregateHost = next.repositories.some((repo) => repo.rootPath !== member.checkoutPath)
+        if (aggregateHost) {
+          clearTimeout(timer)
+          timer = undefined
+        }
         if (!disposed && readGeneration === generation.current) {
           snapshotGenerations.current.set(next, readGeneration)
           setSnapshot(next)
@@ -103,17 +105,17 @@ export function useTaskFolderStatus(
       }
       reading = false
       if (!disposed) {
-        if (queued && (isWindowVisible() || queuedWake)) {
-          const wakeNext = queuedWake
-          queuedWake = false
-          void read(wakeNext)
+        const next = queued
+        queued = undefined
+        if (next && (next !== 'event' || (!aggregateHost && isWindowVisible()))) {
+          void read(next)
         } else {
           setRefreshing(false)
         }
       }
     }
     function schedule(): void {
-      if (!isWindowVisible() || queued) {
+      if (aggregateHost || !isWindowVisible() || queued) {
         return
       }
       const now = performance.now()
@@ -124,14 +126,14 @@ export function useTaskFolderStatus(
       }
       if (now >= burstDeadline) {
         timer = undefined
-        void read()
+        void read('event')
         return
       }
       const delay = Math.min(350, burstDeadline - now)
       timer = setTimeout(() => {
         timer = undefined
         if (isWindowVisible()) {
-          void read()
+          void read('event')
         }
       }, delay)
     }
@@ -167,7 +169,7 @@ export function useTaskFolderStatus(
       }
     }
     const repoChange = ({ repoId }: { repoId: string }): void => {
-      if (repoIds.has(repoId)) {
+      if (member.repoId === repoId) {
         schedule()
       }
     }
@@ -177,28 +179,19 @@ export function useTaskFolderStatus(
     window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, fileChange)
     window.addEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, save)
     window.addEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, command)
-    refresh.current = (wake) => void read(wake)
-    // A companion may have no dedicated watcher, especially on paired hosts.
-    const stop = installWindowVisibilityInterval({
-      run: loadStatus,
-      intervalMs: 60_000,
-      slowWhileUnfocused: true
-    })
-    if (!isWindowVisible()) {
-      loadStatus()
-    }
+    refresh.current = (wake) => void read(wake ? 'wake' : 'load')
+    loadStatus()
     return () => {
       disposed = true
       refresh.current = null
       clearTimeout(timer)
-      stop()
       stopHead?.()
       stopMetadata?.()
       window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, fileChange)
       window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, save)
       window.removeEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, command)
     }
-  }, [enabled, route, taskFolderRoot, members, loadStatus])
+  }, [enabled, route, taskFolderRoot, member, loadStatus])
 
   return {
     snapshot,

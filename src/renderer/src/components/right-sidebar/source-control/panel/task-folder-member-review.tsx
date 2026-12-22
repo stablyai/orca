@@ -73,7 +73,6 @@ function RoutedMemberReview({
   children: ReactNode
 }) {
   const t = useTranslate()
-  const members = useMemo(() => [member], [member])
   const {
     snapshot,
     stale,
@@ -83,7 +82,7 @@ function RoutedMemberReview({
     refreshing,
     invalidateStatus,
     isCurrentSnapshot
-  } = useTaskFolderStatus(route, task.taskFolderRoot ?? task.path, members)
+  } = useTaskFolderStatus(route, task.taskFolderRoot ?? task.path, member)
   const reviewed = snapshot?.repositories.find((repo) => repo.rootPath === member.checkoutPath)
   const expected = !failure && !stale && !reviewed?.error ? reviewed?.statusToken : undefined
   const proof = useRef({ snapshot, token: expected })
@@ -95,18 +94,20 @@ function RoutedMemberReview({
   const value = useMemo(
     () => ({
       memberRootPath: member.checkoutPath,
-      commit: async (message) => {
+      commit: (message) => {
         invalidateStatus()
-        const result = await commitTaskFolderMember(route, {
+        return commitTaskFolderMember(route, {
           memberRootPath: member.checkoutPath,
           message,
           expectedStatus: failure || stale ? undefined : proof.current.token,
           stageAllIfIndexEmpty: false
         })
-        invalidateStatus()
-        proof.current.token = result.statusToken
-        loadStatus()
-        return { success: true as const }
+          .then((result) => {
+            invalidateStatus()
+            proof.current.token = result.statusToken
+            return { success: true as const }
+          })
+          .finally(loadStatus)
       },
       push: async (options) => {
         await pushTaskFolderMember(
@@ -114,8 +115,7 @@ function RoutedMemberReview({
           member.checkoutPath,
           failure || stale ? undefined : proof.current.token,
           options
-        )
-        loadStatus()
+        ).finally(loadStatus)
       },
       refreshAndPush: async (options) => {
         invalidateStatus()
@@ -123,7 +123,8 @@ function RoutedMemberReview({
           route,
           {
             workspaceRoot: task.taskFolderRoot ?? task.path,
-            members
+            members: [member],
+            memberRootPath: member.checkoutPath
           },
           true
         )
@@ -132,21 +133,15 @@ function RoutedMemberReview({
           throw new Error(current?.error ?? 'Repository could not be verified. Refresh and retry.')
         }
         proof.current.token = current.statusToken
-        await pushTaskFolderMember(route, member.checkoutPath, current.statusToken, options)
-        loadStatus()
+        await pushTaskFolderMember(
+          route,
+          member.checkoutPath,
+          current.statusToken,
+          options
+        ).finally(loadStatus)
       }
     }),
-    [
-      member.checkoutPath,
-      members,
-      route,
-      task.taskFolderRoot,
-      task.path,
-      failure,
-      stale,
-      loadStatus,
-      invalidateStatus
-    ]
+    [member, route, task.taskFolderRoot, task.path, failure, stale, loadStatus, invalidateStatus]
   )
   const verificationError =
     failure?.kind === 'failed'
