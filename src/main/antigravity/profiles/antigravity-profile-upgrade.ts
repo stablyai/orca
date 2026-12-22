@@ -132,7 +132,7 @@ export async function fillProfile(
       await promote()
       await paths.assertCommitted(dir)
       const accounts = s.accounts.map((a) =>
-        a.id === id ? { ...imported(saved, a), pending: undefined } : a
+        a.id === id ? { ...imported(saved, a), pending: undefined, importedName: undefined } : a
       )
       return metadata.parse({ ...s, accounts })
     })
@@ -260,7 +260,9 @@ function imported(row: legacy.StoredAntigravityAccount, prior?: State['accounts'
   const login = parse(row.credentials)
   return {
     ...row,
-    displayName: prior?.displayName ?? row.displayName,
+    importedName: row.displayName,
+    displayName:
+      prior && prior.displayName !== prior.importedName ? prior.displayName : row.displayName,
     email: row.email ?? login.identity?.email ?? codec.resolveCredentialEmail(login),
     subject: row.subject ?? login.identity?.subject ?? null,
     grant: grant(login.refreshToken),
