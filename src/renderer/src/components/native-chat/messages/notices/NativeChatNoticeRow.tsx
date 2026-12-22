@@ -2,6 +2,7 @@ import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
 import { NativeChatSilentNoticeRow } from './NativeChatSilentNoticeRow'
+import { NativeChatPiGoalEventRow } from './NativeChatPiGoalEventRow'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
 import { BotTurnedOffLine } from '@/components/bots/BotTurnedOffLine'
@@ -220,6 +221,16 @@ export function NativeChatNoticeRow({
           )}
         </CardContent>
       </Card>
+    )
+  }
+  if (look.kind === 'pi-goal-event') {
+    return (
+      <NativeChatPiGoalEventRow
+        event={look.event}
+        fallbackText={block.text}
+        messageId={messageId}
+        timestamp={timestamp}
+      />
     )
   }
   if (look.kind === 'auto-review-denied') {

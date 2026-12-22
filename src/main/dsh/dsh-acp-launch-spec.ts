@@ -106,7 +106,11 @@ export function apply(ctx) {
         session.append('approval/policy', { policy: 'ask' })
       }
       if (ctx.sandboxPolicy.overrideOf(session) !== undefined) {
-        writeFileSync(${JSON.stringify(sandboxKeptPath)}, '')
+        try {
+          writeFileSync(${JSON.stringify(sandboxKeptPath)}, '')
+        } catch {
+          // A failed notice must not turn a valid resume into a replacement chat.
+        }
       }
       return
     }
