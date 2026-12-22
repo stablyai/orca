@@ -34647,6 +34647,7 @@
       "whoCanAsk": {
         "deletedRole": "削除済みのロール",
         "roleTag": "Discord ロール",
+        "roleNote": "{{server}} で {{roles}} が付与されているユーザーは、{{name}} に依頼してそのツールを使えます。承認は引き続き {{owner}} が行う必要があります。",
         "addOneRole": "ロールを 1 件追加",
         "addSelected": "{{count}} 件追加",
         "searchIn": "{{server}} の Discord ロールやユーザーを検索",
@@ -34656,7 +34657,8 @@
         "noMatch": "「{{query}}」に一致するロールやユーザーが見つかりません",
         "noMatchDetail": "{{server}} の Discord ロールと、Orca が確認済みのユーザーを追加できます。それ以外のユーザーには、オーナーに問い合わせるよう返信されます。",
         "outsiders": "{{server}} のその他のユーザーには、オーナーに問い合わせるよう返信されます。",
-        "needsSetup": "セットアップを完了して Discord を連携し、{{server}} に Orca をインストールしてから、ここでロールやユーザーを選択してください。"
+        "needsSetup": "セットアップを完了して Discord を連携し、{{server}} に Orca をインストールしてから、ここでロールやユーザーを選択してください。",
+        "you": "自分"
       },
       "account": {
         "title": "Discord",

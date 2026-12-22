@@ -1,4 +1,4 @@
-import type { Bot, BotMember } from '../bot-types'
+import type { Bot } from '../bot-types'
 import type { BotAccessConnector } from './bot-access-reach'
 import { botChatPeople } from './bot-chat-people'
 
@@ -36,16 +36,12 @@ export function botAccessGrantFacts(grant: BotAccessGrant): BotAccessGrantFacts 
   const one = grant.people.length === 1 ? grant.people[0] : undefined
   return {
     person: one?.name ?? null,
-    firstName: one ? titleName(one) : null,
+    firstName: one ? (one.app || one.role || one.group ? one.name : firstName(one.name)) : null,
     names: grant.people.map((person) => person.name),
     count: grant.people.length,
     identity: one?.identity ?? null
   }
 }
-
-/** A person or a Discord role's holders can answer a prompt; an app can't, and a group may only ask. */
-export const botMemberApproves = ({ kind }: Pick<BotMember, 'kind'>): boolean =>
-  kind === undefined || kind === 'role'
 
 /** Teammates it is shared with can approve too; Telegram and Lark check only Who can ask. */
 export const botSharedApproves = (
@@ -63,8 +59,9 @@ export function botAccessApproval(
   people: BotAccessGrant['people'],
   invited: boolean
 ): BotAccessApproval {
-  const approvers = people.filter((person) => !person.app && !person.group)
-  const one = approvers.length === 1 ? titleName(approvers[0]) : null
+  // An app can't press the button, and a role or group names nobody who can.
+  const approvers = people.filter((person) => !person.app && !person.role && !person.group)
+  const one = approvers.length === 1 ? firstName(approvers[0].name) : null
   if (approvers.length === people.length) {
     return one === null ? { id: 'confirmApproveMany' } : { id: 'confirmApproveOne', person: one }
   }
@@ -76,7 +73,8 @@ export function botAccessApproval(
     : { id: 'confirmApproveOnlyOne', person: one }
 }
 
-/** A person's first name, or a one-word name or handle whole; an app, role or group keeps its name. */
-function titleName({ name, app, role, group }: BotAccessGrant['people'][number]): string {
-  return app || role || group ? name : name.trim().split(/\s+/)[0] || name
+/** The first word of a name ("Maximiliana" of "Maximiliana Fernández-Oyelaran"); a one-word name,
+ *  handle or name without spaces stays whole. */
+function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] || name
 }

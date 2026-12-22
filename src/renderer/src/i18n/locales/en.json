@@ -34685,6 +34685,7 @@
       "whoCanAsk": {
         "deletedRole": "Deleted role",
         "roleTag": "Discord role",
+        "roleNote": "Anyone with {{roles}} in {{server}} can ask {{name}} and use its tools. Approvals still need {{owner}}.",
         "addOneRole": "Add 1 role",
         "addSelected": "Add {{count}}",
         "searchIn": "Search Discord roles or people in {{server}}",
@@ -34694,7 +34695,8 @@
         "noMatch": "No role or person matching “{{query}}”",
         "noMatchDetail": "Discord roles and people Orca has seen in {{server}} can be added. Anyone else gets a reply to ask you.",
         "outsiders": "Everyone else in {{server}} gets a reply to ask you.",
-        "needsSetup": "Finish setup to link Discord and install Orca in {{server}}, then pick roles or people here."
+        "needsSetup": "Finish setup to link Discord and install Orca in {{server}}, then pick roles or people here.",
+        "you": "you"
       },
       "account": {
         "title": "Discord",

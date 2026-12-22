@@ -200,7 +200,7 @@ describe('bot access confirm dialog (Variant C) and shared inset list', () => {
     expect(otherWorkspaceDialog.textContent).toContain('Only you can approve its prompts')
   })
 
-  it('renders Discord role confirm with Variant C scope note and its holders approving', async () => {
+  it('renders Discord role confirm with Variant C scope note and owner-only approval', async () => {
     const dialog = await openConfirm({
       botName: 'Scout',
       details: { bot: BOT, connector: 'discord' },
@@ -211,10 +211,11 @@ describe('bot access confirm dialog (Variant C) and shared inset list', () => {
 
     expect(dialog.textContent).toContain('Give @Release Crew access to Scout?')
     expect(dialog.textContent).toContain('Discord (Northstar HQ)')
-    expect(dialog.textContent).toContain('@Release Crew can approve its prompts')
+    expect(dialog.textContent).toContain('Only you can approve its prompts')
     expect(dialog.textContent).toContain(
       'Anyone with @Release Crew in Northstar HQ — including people added later — can ask Scout.'
     )
+    expect(dialog.textContent).not.toContain('Approvals still require you')
     expect(dialog.querySelector('svg.lucide-users')).not.toBeNull()
   })
 
@@ -263,7 +264,7 @@ describe('bot access confirm dialog (Variant C) and shared inset list', () => {
     expect(screen.getByText('@OldRole').className).toContain('line-through')
     expect(
       screen.getByText(
-        'Anyone with @Engineering in Northstar HQ — including people added later — can ask Scout.'
+        'Anyone with @Engineering in Northstar HQ can ask Scout and use its tools. Approvals still need you.'
       )
     ).toBeTruthy()
     const rows = [...container.querySelectorAll('[data-inset-row]')]
@@ -307,13 +308,13 @@ describe('bot access confirm dialog (Variant C) and shared inset list', () => {
       </ConfirmationDialogProvider>
     )
     fireEvent.click(screen.getByRole('button', { name: 'What Scout can reach' }))
-    expect(screen.getByText(/If it asks, whoever asked can approve\./)).toBeTruthy()
+    expect(screen.getByText(/If it asks, only you can approve\./)).toBeTruthy()
 
     const mixedBot: Bot = {
       ...BOT,
       members: [
         ...roleOnlyBot.members,
-        { id: 'u1', name: 'Release Notes', kind: 'app', source: 'discord', workspaceId: 'g1' }
+        { id: 'u1', name: 'Nora Reyes', source: 'discord', workspaceId: 'g1' }
       ]
     }
     view.rerender(

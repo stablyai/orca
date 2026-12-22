@@ -35223,6 +35223,7 @@
       "whoCanAsk": {
         "deletedRole": "Rôle supprimé",
         "roleTag": "Rôle Discord",
+        "roleNote": "Toute personne disposant de {{roles}} sur {{server}} peut solliciter {{name}} et utiliser ses outils. Les approbations nécessitent toujours {{owner}}.",
         "addOneRole": "Ajouter 1 rôle",
         "addSelected": "Ajouter {{count}}",
         "searchIn": "Rechercher des rôles Discord ou des personnes sur {{server}}",
@@ -35232,7 +35233,8 @@
         "noMatch": "Aucun rôle ni aucune personne ne correspond à « {{query}} »",
         "noMatchDetail": "Les rôles Discord et les personnes qu’Orca a vus sur {{server}} peuvent être ajoutés. Les autres reçoivent une réponse leur indiquant de s’adresser à vous.",
         "outsiders": "Toutes les autres personnes sur {{server}} reçoivent une réponse leur indiquant de s’adresser à vous.",
-        "needsSetup": "Terminez la configuration pour associer Discord et installer Orca sur {{server}}, puis choisissez des rôles ou des personnes ici."
+        "needsSetup": "Terminez la configuration pour associer Discord et installer Orca sur {{server}}, puis choisissez des rôles ou des personnes ici.",
+        "you": "vous"
       },
       "account": {
         "title": "Discord",

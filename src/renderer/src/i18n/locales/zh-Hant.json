@@ -34457,6 +34457,7 @@
       "whoCanAsk": {
         "deletedRole": "已刪除的身分組",
         "roleTag": "Discord 身分組",
+        "roleNote": "在 {{server}} 中擁有 {{roles}} 的任何人都可以向 {{name}} 提問並使用其工具。需要核准的操作仍須由 {{owner}} 核准。",
         "addOneRole": "新增 1 個身分組",
         "addSelected": "新增 {{count}} 項",
         "searchIn": "搜尋 {{server}} 中的 Discord 身分組或使用者",
@@ -34466,7 +34467,8 @@
         "noMatch": "找不到符合「{{query}}」的身分組或使用者",
         "noMatchDetail": "可以新增 {{server}} 的 Discord 身分組，以及 Orca 曾在該伺服器見過的使用者。其他人會收到回覆，請他們來找你。",
         "outsiders": "{{server}} 的其他使用者會收到回覆，請他們來找你。",
-        "needsSetup": "請先完成設定，連結 Discord 並在 {{server}} 安裝 Orca，再到這裡選取身分組或使用者。"
+        "needsSetup": "請先完成設定，連結 Discord 並在 {{server}} 安裝 Orca，再到這裡選取身分組或使用者。",
+        "you": "你"
       },
       "account": {
         "title": "Discord",

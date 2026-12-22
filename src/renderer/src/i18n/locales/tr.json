@@ -34368,6 +34368,7 @@
       "whoCanAsk": {
         "deletedRole": "Silinmiş rol",
         "roleTag": "Discord rolü",
+        "roleNote": "{{server}} sunucusunda {{roles}} rolüne sahip herkes {{name}} adlı bota soru sorabilir ve araçlarını kullanabilir. Onaylar için yine {{owner}} gerekir.",
         "addOneRole": "1 rol ekle",
         "addSelected": "{{count}} tane ekle",
         "searchIn": "{{server}} sunucusunda Discord rolleri veya kişileri ara",
@@ -34377,7 +34378,8 @@
         "noMatch": "“{{query}}” ile eşleşen rol veya kişi yok",
         "noMatchDetail": "Orca'nın {{server}} sunucusunda gördüğü Discord rolleri ve kişiler eklenebilir. Diğer herkese size danışmalarını söyleyen bir yanıt gider.",
         "outsiders": "{{server}} sunucusundaki diğer herkese size danışmalarını söyleyen bir yanıt gider.",
-        "needsSetup": "Discord'u bağlamak ve Orca'yı {{server}} sunucusuna yüklemek için kurulumu tamamlayın, ardından buradan rol veya kişi seçin."
+        "needsSetup": "Discord'u bağlamak ve Orca'yı {{server}} sunucusuna yüklemek için kurulumu tamamlayın, ardından buradan rol veya kişi seçin.",
+        "you": "siz"
       },
       "account": {
         "title": "Discord",

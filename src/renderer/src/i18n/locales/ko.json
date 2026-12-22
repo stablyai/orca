@@ -34587,6 +34587,7 @@
       "whoCanAsk": {
         "deletedRole": "삭제된 역할",
         "roleTag": "Discord 역할",
+        "roleNote": "{{server}}에서 {{roles}} 역할이 있는 사람은 누구나 {{name}}에 질문하고 도구를 사용할 수 있습니다. 승인에는 여전히 {{owner}}의 확인이 필요합니다.",
         "addOneRole": "역할 1개 추가",
         "addSelected": "{{count}}개 추가",
         "searchIn": "{{server}}에서 Discord 역할 또는 사람 검색",
@@ -34596,7 +34597,8 @@
         "noMatch": "“{{query}}”와(과) 일치하는 역할이나 사람이 없습니다",
         "noMatchDetail": "{{server}}의 Discord 역할과 Orca가 확인한 사용자를 추가할 수 있습니다. 그 외 사용자에게는 나에게 문의하라는 답변이 전송됩니다.",
         "outsiders": "{{server}}의 나머지 사용자에게는 나에게 문의하라는 답변이 전송됩니다.",
-        "needsSetup": "설정을 완료하여 Discord를 연결하고 {{server}}에 Orca를 설치한 뒤, 여기서 역할이나 사람을 선택하세요."
+        "needsSetup": "설정을 완료하여 Discord를 연결하고 {{server}}에 Orca를 설치한 뒤, 여기서 역할이나 사람을 선택하세요.",
+        "you": "나"
       },
       "account": {
         "title": "Discord",
