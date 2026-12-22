@@ -1,3 +1,4 @@
+import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import type { ActivityBotRow } from '../activity/activity-entries'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -56,7 +57,7 @@ export function feedAskText(ask: FeedAsk, t: Translate): string {
   return ask.kind === 'agent'
     ? ask.ask
     : ask.kind === 'item'
-      ? ask.question
+      ? markdownPreviewLine(ask.question)
       : t('activity.access.title', '{{person}} wants to ask {{bot}}', {
           person: accessRequestPerson(ask.request),
           bot: ask.bot.title

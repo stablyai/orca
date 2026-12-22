@@ -1,3 +1,4 @@
+import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import { agentToolPreviewInput } from '../../../src/shared/agent-status/presentation/agent-tool-preview'
 import { nativeChatToolCategory } from '../../../src/shared/native-chat/tools/native-chat-tool-icon'
 import { mcpToolIdentity } from '../../../src/shared/native-chat/tools/native-chat-tool-identity'
@@ -45,7 +46,9 @@ const fileName = (path: string) =>
  */
 export function feedAskLine(agent: AskSource, t: Translate): string | null {
   const toolName = agent.toolName?.trim() || undefined
-  const said = oneLine(agent.lastAssistantMessage?.split('\n').find((line) => line.trim()))
+  const said = markdownPreviewLine(
+    agent.lastAssistantMessage?.split('\n').find((line) => line.trim()) ?? ''
+  )
   if (isQuestionTool(toolName)) {
     return said || t('home.feed.ask.question', 'Has a question for you')
   }

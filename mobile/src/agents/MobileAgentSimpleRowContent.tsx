@@ -13,6 +13,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { AgentListSection } from './agent-list-model'
 import { rowNeedsYou, type AgentListRow } from './agent-list-rows'
 import { useAgentAge } from './presentation/AgentRelativeTime'
+import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 
 /** A Simple session row's text: the name with the agent's mark, then where and when, then its workers. */
 export function MobileAgentSimpleRowContent(props: {
@@ -166,7 +167,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   where: { ...type.rowSubtitle, flexShrink: 1, minWidth: 0, color: colors.textMuted },
   // A chat or request stops well short of the age, so long ones don't run the width of the row.
-  whereCapped: { maxWidth: '70%' },
+  whereCapped: { maxWidth: '80%' },
   age: {
     ...type.meta,
     marginLeft: 'auto',
@@ -214,13 +215,23 @@ export function simpleSessionLines(
   const ask = typeof feedLine === 'object' ? feedLine.ask : ''
   if (row.entry.bot) {
     const detail = ask || botLatestRequestLine(row.entry.agent) || null
-    return { title: row.title, chatTitle: true, detail, place }
+    return {
+      title: row.title,
+      chatTitle: true,
+      detail: detail && markdownPreviewLine(detail),
+      place
+    }
   }
   const workspace = row.entry.workspaceName.trim()
   if (footer === 'workspace' && row.depth === 0 && workspace) {
     const chat = row.title === workspace ? null : row.title
     const detail = ask || (feedLine === 'place' ? row.entry.repo : chat) || null
-    return { title: workspace, chatTitle: false, detail, place }
+    return {
+      title: workspace,
+      chatTitle: false,
+      detail: detail && markdownPreviewLine(detail),
+      place
+    }
   }
   return { title: row.title, chatTitle: true, detail: null, place }
 }

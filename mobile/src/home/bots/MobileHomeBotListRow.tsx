@@ -1,6 +1,7 @@
 import { Users } from 'lucide-react-native'
 import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { markdownPreviewLine } from '../../components/markdown/parsing/markdown-preview-line'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -31,7 +32,10 @@ export const MobileHomeBotListRow = memo(function MobileHomeBotListRow(props: {
   const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
   // Asks it can't word stay off this list's lines: it says what it last did, not a count.
   const said =
-    limitText ?? (row.kind === 'bot' && row.lineText !== undefined ? row.lineText : row.preview)
+    limitText ??
+    markdownPreviewLine(
+      row.kind === 'bot' && row.lineText !== undefined ? row.lineText : row.preview
+    )
   // A shared agent runs on its owner's computer, so its line names none.
   const line =
     ask?.text ??
@@ -107,7 +111,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     marginTop: spacing.xxs
   },
-  sub: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '70%', color: colors.textMuted },
+  sub: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
   more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
   fill: { flex: 1 },
   age: { ...type.meta, flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] }
