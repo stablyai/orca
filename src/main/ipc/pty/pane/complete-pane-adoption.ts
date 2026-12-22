@@ -1,3 +1,5 @@
+import * as hooks from '../../../agent-hooks/installation/agent-hook-host-settings'
+import { restorePluginFolders } from '../host-env/opencode-config'
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   getPtyEffectiveShell,
@@ -65,6 +67,7 @@ export async function completePaneAdoption(
     preserveExisting: true
   })
   const beforeAttach = runtime?.getPtyOutputSequence?.(owner.ptyId) ?? 0
+  const initial = args.connectionId ? undefined : args.store?.getSettings?.()
   let incarnationId = owner.incarnationId
   try {
     const attempt = await attemptStablePaneAttach(args)
@@ -233,6 +236,12 @@ export async function completePaneAdoption(
     )
     if (pending) {
       pendingPtyIdBySerializerGeneration.set(pending.gen, result.id)
+    }
+    const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
+    if (native && initial && hooks.ptyHookSettings(() => initial, false).awaitingHookDecision) {
+      void restorePluginFolders(result.id, initial, result.launchAgent)
+        .then((files) => hooks.catchUpPlugins(files, () => args.store?.getSettings()))
+        .catch(() => {})
     }
     return {
       result: response,
