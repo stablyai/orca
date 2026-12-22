@@ -13,7 +13,7 @@ import * as legacy from '../native-account-store'
 import * as codec from '../native-credential-codec'
 import * as slots from '../native-credential-slot'
 import { parseAntigravityWindowsSnapshot } from '../native-windows-token-decode'
-import { metadata, type ProfileAccounts } from './antigravity-profile-metadata'
+import { metadata, listError, type ProfileAccounts as State } from './antigravity-profile-metadata'
 import { profileCredential } from './antigravity-profile-credential'
 import * as paths from './antigravity-profile-paths'
 import { seedAntigravityProfile } from './antigravity-profile-setup'
@@ -44,8 +44,8 @@ export class DamagedVault extends Error {
 export { waiting }
 const failed = new Map<string, { version?: string; until: number; error?: Error }>()
 const checkWritable = (data: string) => access(dirname(vaultFile(data)), constants.W_OK)
-export const importError = (data: string) => failed.get(data)?.error?.message
-export async function needsImport(data: string, state: ProfileAccounts | null, retry = false) {
+export const importError = (data: string, state: State) => listError(state, failed.get(data)?.error)
+export async function needsImport(data: string, state: State | null, retry = false) {
   const version = await vaultVersion(data).catch((error) => {
     if (!(error instanceof DamagedVault)) {
       throw error
@@ -115,7 +115,6 @@ async function stage(data: string, row: legacy.StoredAntigravityAccount) {
     await assertReserved(target)
   }
 }
-type State = ProfileAccounts
 type Commit = (change: (s: State) => Promise<State>) => Promise<State>
 export async function clearInterruptedFill(data: string, id: string, tx: Commit) {
   const dir = paths.antigravityProfileDir(data, id)
@@ -273,6 +272,7 @@ export async function startingState(data: string, current: State | null, fallbac
     revision: randomUUID(),
     accounts,
     vaultVersion: version,
+    awaitingImport: undefined,
     selectedAccountId: accounts.some((a) => a.id === id) ? id : null
   })
 }
@@ -291,10 +291,10 @@ function imported(row: legacy.StoredAntigravityAccount, prior?: State['accounts'
     pending: true as const
   }
 }
-
 export const recover = (e: unknown) => {
   if (!(e instanceof DamagedVault || e instanceof VaultLockedError)) {
     throw e
   }
-  return metadata.parse({ revision: randomUUID(), accounts: [], selectedAccountId: null })
+  const revision = randomUUID()
+  return metadata.parse({ revision, accounts: [], selectedAccountId: null, awaitingImport: true })
 }
