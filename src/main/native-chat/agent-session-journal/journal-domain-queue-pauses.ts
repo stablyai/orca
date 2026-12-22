@@ -2,6 +2,7 @@ import {
   orchestrationMailNotice,
   type AgentMessageSource
 } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import type Database from '../../sqlite/sync-database'
 import type {
   JournalQueuePauseMarks,
@@ -133,6 +134,7 @@ export function readJournalDomainQueuePauseContext(
       ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
         ? failedTurnLimitFacts(db, target, turnItemId, commandTurn, releasedMailTurn)
         : {}),
+      roomSeat: isBotGroupMemberSession(target.sessionId),
       reopenFloor
     },
     clearMembers

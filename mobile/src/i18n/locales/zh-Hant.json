@@ -9905,6 +9905,8 @@
     },
     "usageLimit": {
       "continuesAt": "將於 {{time}} 繼續",
+      "reachedTitle": "已達使用上限",
+      "resetsDetail": "重設時間：{{time}}",
       "continues": "將於 {{time}} 繼續",
       "hitLimit": "已達上限 · {{time}} 重設"
     },

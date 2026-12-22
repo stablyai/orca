@@ -9307,6 +9307,8 @@
     },
     "usageLimit": {
       "continuesAt": "Continues at {{time}}",
+      "reachedTitle": "Usage limit reached",
+      "resetsDetail": "Resets {{time}}",
       "continues": "Continues {{time}}",
       "hitLimit": "Hit limit · resets {{time}}"
     },

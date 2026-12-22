@@ -9381,6 +9381,8 @@
     },
     "usageLimit": {
       "continuesAt": "Fortsetzung um {{time}}",
+      "reachedTitle": "Nutzungslimit erreicht",
+      "resetsDetail": "Wird zurückgesetzt: {{time}}",
       "continues": "Fortsetzung um {{time}}",
       "hitLimit": "Limit erreicht · Reset {{time}}"
     },

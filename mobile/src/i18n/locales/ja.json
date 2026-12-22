@@ -9377,6 +9377,8 @@
     },
     "usageLimit": {
       "continuesAt": "{{time}} に再開",
+      "reachedTitle": "使用上限に達しました",
+      "resetsDetail": "リセット: {{time}}",
       "continues": "{{time}} に再開",
       "hitLimit": "上限に到達 · {{time}} にリセット"
     },

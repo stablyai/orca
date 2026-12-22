@@ -9902,6 +9902,8 @@
     },
     "usageLimit": {
       "continuesAt": "{{time}}에 계속",
+      "reachedTitle": "사용 한도에 도달함",
+      "resetsDetail": "초기화: {{time}}",
       "continues": "{{time}}에 계속",
       "hitLimit": "한도 도달 · {{time}}에 초기화"
     },

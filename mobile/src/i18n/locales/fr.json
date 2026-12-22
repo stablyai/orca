@@ -9585,6 +9585,8 @@
     },
     "usageLimit": {
       "continuesAt": "Reprend à {{time}}",
+      "reachedTitle": "Limite d'utilisation atteinte",
+      "resetsDetail": "Réinitialisation : {{time}}",
       "continues": "Reprend à {{time}}",
       "hitLimit": "Limite atteinte · réinitialisation à {{time}}"
     },

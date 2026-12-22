@@ -9837,6 +9837,8 @@
     },
     "usageLimit": {
       "continuesAt": "将于 {{time}} 继续",
+      "reachedTitle": "已达使用上限",
+      "resetsDetail": "重置时间：{{time}}",
       "continues": "将于 {{time}} 继续",
       "hitLimit": "已达上限 · {{time}} 重置"
     },

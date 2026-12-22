@@ -9841,6 +9841,8 @@
     },
     "usageLimit": {
       "continuesAt": "{{time}} saatinde devam eder",
+      "reachedTitle": "Kullanım sınırına ulaşıldı",
+      "resetsDetail": "Sıfırlanma: {{time}}",
       "continues": "{{time}} saatinde devam eder",
       "hitLimit": "Limite ulaşıldı · {{time}} saatinde sıfırlanır"
     },

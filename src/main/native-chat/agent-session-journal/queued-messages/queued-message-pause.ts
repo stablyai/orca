@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto'
-import type { JournalQueueReadCard } from '../journal-domain-queue-reads'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
 // Derive pauses from journal state: failed turns, personal Stop, clear and reopen.
@@ -25,25 +23,8 @@ export type DerivedQueuePause = {
   mailRuns?: true
   /** The failed turn itself stopped at a usage limit. */
   usageLimit?: true
-}
-
-/** Edit lease renewals leave the ordered rows and pause marks untouched. */
-export function queueBatchRevision(
-  epoch: string,
-  rows: readonly JournalQueueReadCard[],
-  pauses: readonly DerivedQueuePause[]
-): string {
-  const members = rows
-    .filter((row) => row.state === 'waiting' || row.state === 'returned')
-    .map(({ messageId, position, rowRevision, holdReason }) => [
-      messageId,
-      position,
-      rowRevision,
-      holdReason
-    ])
-  return createHash('sha256')
-    .update(JSON.stringify([epoch, members, pauses]))
-    .digest('hex')
+  /** A group's waiting posts run on: nobody in a room pauses or resumes a bot. */
+  roomRuns?: true
 }
 
 type QueueCard = {
@@ -108,6 +89,8 @@ export type QueuePauseFacts = {
   /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
    *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
   limitAwaitsContinue?: boolean
+  /** The chat is a bot's seat in a group. */
+  roomSeat?: boolean
   reopenFloor: JournalReopenFloor | null
 }
 export type QueuePauseContext = QueuePauseFacts & {
@@ -134,7 +117,9 @@ export function createQueuePauseContext(
     pauses.push({
       reason: 'failed',
       since: { epoch, sequence: failed },
-      ...(input.limitAwaitsContinue === false ? { mailRuns: true as const } : {}),
+      ...(input.limitAwaitsContinue === false
+        ? { mailRuns: true as const, ...(input.roomSeat ? { roomRuns: true as const } : {}) }
+        : {}),
       ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {})
     })
   }
@@ -147,7 +132,8 @@ export function createQueuePauseContext(
     pauses.push({
       reason: 'restarted',
       since: { epoch, sequence },
-      ...(sequence === input.mailHeldSequence ? { mailRuns: true as const } : {})
+      ...(sequence === input.mailHeldSequence ? { mailRuns: true as const } : {}),
+      ...(input.roomSeat ? { roomRuns: true as const } : {})
     })
   }
   return { ...input, pauses, clearMembers }
@@ -213,6 +199,9 @@ const pauseMembership = new WeakMap<DerivedQueuePause, ReadonlySet<string>>()
 
 function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
   if ((pause.reason === 'stopped' || pause.mailRuns) && orchestrationMailNotice(card.body?.from)) {
+    return false
+  }
+  if (pause.roomRuns && !orchestrationMailNotice(card.body?.from)) {
     return false
   }
   // A command no person's composer holds, as a group room's /compact, has nobody to press Resume.

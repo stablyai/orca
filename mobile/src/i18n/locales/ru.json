@@ -9526,6 +9526,8 @@
     },
     "usageLimit": {
       "continuesAt": "Продолжит в {{time}}",
+      "reachedTitle": "Достигнут лимит использования",
+      "resetsDetail": "Сбросится: {{time}}",
       "continues": "Продолжит в {{time}}",
       "hitLimit": "Лимит исчерпан · сброс в {{time}}"
     },
