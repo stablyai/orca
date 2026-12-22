@@ -127,7 +127,7 @@ export function writeTomlConfigAtomically(
     }
     return renamed
   } catch (error) {
-    rethrowFileWriteError(error, writePath)
+    return rethrowFileWriteError(error, writePath)
   } finally {
     if (!renamed) {
       try {
