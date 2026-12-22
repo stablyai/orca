@@ -227,6 +227,7 @@ export function BotSidebarChats({
       active={front?.entityId === chatView.chat.chatId}
       onOlderFocus={setOlderFocused}
       workerLines={workerLines}
+      lineStartedAt={view.lineStartedAt}
       lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
       onStep={(next) => onStep(chatView.chat.chatId, next)}
       onOpen={onOpen}
@@ -266,6 +267,7 @@ export function BotSidebarChats({
           compactLine
           lineOwnerHostId={bot.hostId}
           {...workerLines}
+          lineStartedAt={view.lineStartedAt}
           onOpen={onOpen}
         />
       ) : null}

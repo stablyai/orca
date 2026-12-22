@@ -62,6 +62,7 @@ import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import { cardElement } from './card-template-compiler'
+import { CardLineElapsed } from './card-line-elapsed'
 
 type Card = WorktreeCardController
 const part = cardElement<Card>
@@ -375,6 +376,9 @@ export const CARD_IDENTITY_PARTS = {
       dropAtNarrow={props.dropAtNarrow === true}
     />
   )),
+  LineElapsed: part(['startedAt'], (props) =>
+    typeof props.startedAt === 'number' ? <CardLineElapsed startedAt={props.startedAt} /> : null
+  ),
   Branch: part(['tooltip'], (props, _children, card) => sidebarLabel(card.branch, props.tooltip)),
   IdentityLabel: part(['tooltip'], (props, _children, card) =>
     card.identityDisplay ? (

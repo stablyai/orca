@@ -24,6 +24,7 @@ export function BotSidebarChat({
   active,
   onOlderFocus,
   workerLines,
+  lineStartedAt,
   lineageChildrenByParentIdentity,
   onStep,
   onOpen
@@ -37,6 +38,7 @@ export function BotSidebarChat({
   /** The row's chat id when focus enters a listed older row (or its menu), null when it leaves. */
   onOlderFocus: (chatId: string | null) => void
   workerLines: BotWorkerLines
+  lineStartedAt: ReadonlyMap<string, number>
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   onStep: (steps: number) => void
   onOpen: () => void
@@ -142,6 +144,7 @@ export function BotSidebarChat({
             compactLine
             lineOwnerHostId={bot.hostId}
             {...workerLines}
+            lineStartedAt={lineStartedAt}
             onOpen={onOpen}
           />
           <BotChatPaging

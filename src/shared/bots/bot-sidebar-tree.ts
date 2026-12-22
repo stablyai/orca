@@ -65,6 +65,8 @@ export type BotSidebarTree<T> = {
   stray: T[]
   /** Each workspace's note: handed over, or from a closed chat. */
   notes: ReadonlyMap<string, BotSidebarLineNote>
+  /** By `botWorkspaceHostKey`: the start of the one live worker a line stands for. */
+  lineStartedAt: ReadonlyMap<string, number>
 }
 
 /** Whether a bot's chats and workspaces list under its row. Nothing does while its host is down: no
@@ -144,17 +146,36 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
       }
     }
   }
-  const covered = (worker: BotChatTreeWorker): boolean => {
+  const lineKey = (worker: BotChatTreeWorker): string | undefined => {
     const id = worker.worktreeId ?? worker.placedWorktreeId
     const host = botRuntimeHostToViewer(worker.hostId ?? LOCAL_EXECUTION_HOST_ID, botHostId)
-    return id !== undefined && drawn.has(botWorkspaceHostKey(host, id))
+    return id === undefined ? undefined : botWorkspaceHostKey(host, id)
+  }
+  const isLive = (worker: BotChatTreeWorker): boolean =>
+    worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker)
+  // A line stands for a worker only when it is that workspace's one live worker.
+  const inLine = new Map<string, BotChatTreeWorker[]>()
+  for (const { chat } of liveWork ? groups : []) {
+    for (const worker of chat.running.filter(isLive)) {
+      const key = lineKey(worker)
+      if (key !== undefined && drawn.has(key)) {
+        inLine.set(key, [...(inLine.get(key) ?? []), worker])
+      }
+    }
+  }
+  const lineStartedAt = new Map<string, number>()
+  for (const [key, [worker, ...others]] of inLine) {
+    if (others.length === 0) {
+      lineStartedAt.set(key, worker.startedAt)
+    }
+  }
+  const covered = (worker: BotChatTreeWorker): boolean => {
+    const key = lineKey(worker)
+    return key !== undefined && lineStartedAt.has(key)
   }
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
     const workers = liveWork
-      ? chat.running.filter(
-          (worker) =>
-            (worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker)) && !covered(worker)
-        )
+      ? chat.running.filter((worker) => isLive(worker) && !covered(worker))
       : []
     const foldable = workspaces.length > 0 || workers.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
@@ -192,7 +213,8 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     stray: input.workspaces.filter(
       (line) => isActiveLine(line) && (!listed.has(line.id) || (moved(line) && !homeOpen))
     ),
-    notes
+    notes,
+    lineStartedAt
   }
 }
 

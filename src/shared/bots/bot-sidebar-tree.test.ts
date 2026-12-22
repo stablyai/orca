@@ -448,6 +448,37 @@ describe('buildBotSidebarTree with a paired server’s workspace', () => {
     identity: { executionHostId: 'local' }
   }
 
+  it('gives each live worker one row: its line when alone there, else its own', () => {
+    const worker = (key: string, worktreeId: string, hostId?: string): BotChatTreeWorker => ({
+      key,
+      title: key,
+      state: 'running',
+      startedAt: 5,
+      worktreeId,
+      ...(hostId ? { hostId } : {})
+    })
+    const shared = { id: 'shared', hostId: 'runtime:env-paired' as const }
+    const running = [
+      worker('alone', pairedRow.id),
+      worker('first', shared.id),
+      worker('second', shared.id),
+      worker('elsewhere', pairedRow.id, 'runtime:env-other')
+    ]
+    const view = buildBotSidebarTree({
+      chats: [{ ...chat('home', true, []), origin: 'home', running, runningTotal: running.length }],
+      workspaces: [pairedRow, shared],
+      workspaceChats: {},
+      botHostId: 'runtime:env-paired',
+      foldOf: () => 'open',
+      stepsOf: () => 0,
+      activeLineId: null,
+      liveWork: { isOwn: () => true, childrenOf: () => [] }
+    })
+    expect(view.chats[0].lines).toHaveLength(2)
+    expect(view.chats[0].workers.map((w) => w.key)).toEqual(['first', 'second', 'elsewhere'])
+    expect([...view.lineStartedAt]).toEqual([[`runtime:env-paired\0${pairedRow.id}`, 5]])
+  })
+
   it('lists a worker workspace that a paired server runs under the chat that started it', () => {
     const read = buildBotChatTree({
       chats: [

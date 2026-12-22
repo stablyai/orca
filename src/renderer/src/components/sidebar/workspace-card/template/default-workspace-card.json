@@ -95,6 +95,11 @@
                   "props": { "label": "=place.lineHostLabel" }
                 },
                 {
+                  "el": "LineElapsed",
+                  "when": "!vars.hasWindowMarker && place.lineStartedAt != null",
+                  "props": { "startedAt": "=place.lineStartedAt" }
+                },
+                {
                   "el": "PrimaryBadge",
                   "when": "!vars.hasWindowMarker && !vars.compact && ws.isMain && !vars.folder",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
