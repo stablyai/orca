@@ -7,7 +7,16 @@ import {
   pruneBunAotRuntimes
 } from './bun-aot-runtime-lifecycle'
 import { initializeInstalledBunAotRuntime, BunAotRuntimeManager } from './bun-aot-runtime-manager'
-import { recordBunAotFallback, resetBunAotRuntimeHealthForTests } from './bun-aot-runtime-health'
+import {
+  recordBunAotFallback,
+  recordBunAotStartupFailure,
+  resetBunAotRuntimeHealthForTests,
+  setBunAotRuntimeHealthSink,
+  startBunAotHelperHealthProbe,
+  type BunAotRuntimeHealthPayload
+} from './bun-aot-runtime-health'
+import { BunAotCircuitBreaker, FALLBACK_CIRCUIT_BREAKER_WINDOW_MS } from './bun-aot-circuit-breaker'
+import { clearHostQuitPending, markHostQuitPending } from '../startup/quit/host-shutdown-state'
 import {
   bunAotCliEnabledMarkerPath,
   bunAotDisabledAfterFailureMarkerPath,
@@ -208,6 +217,9 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     })
     lifecycle.onBootInitialized(true)
 
+    // Single daemon fallback does not trip the breaker; two consecutive failures do.
+    recordBunAotFallback('daemon', 'launch_failed')
+    expect(autoDisabledReason).toBeNull()
     recordBunAotFallback('daemon', 'launch_failed')
     expect(autoDisabledReason).toBe('daemon_launch_failed')
     lifecycle.dispose()
@@ -295,13 +307,69 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     activeLifecycle.handleKillSwitch()
     await expect.poll(() => exists(nextCliMarker)).toBe(false)
 
-    // After tripping and resetting the breaker (manual retry), subsequent fallbacks trip again.
-    recordBunAotFallback('daemon', 'launch_failed')
-    expect(trips).toEqual(['daemon_launch_failed'])
+    // Per-role isolation, readiness reset, rolling window, quit suppression, and diagnostic telemetry.
+    const events: BunAotRuntimeHealthPayload[] = []
+    setBunAotRuntimeHealthSink({
+      isEnabled: () => true,
+      track: (payload) => {
+        events.push(payload)
+        return true
+      }
+    })
+    recordBunAotStartupFailure('scanner', 'ready_timeout', { elapsedMs: 5001 })
+    recordBunAotStartupFailure('backend', 'exit_before_ready', { elapsedMs: 120, exitCode: 1 })
+    expect(trips).toEqual([])
+    expect(events).toEqual([
+      expect.objectContaining({
+        runtime_mode: 'bun_aot',
+        child_role: 'scanner',
+        fallback_reason: 'ready_timeout',
+        ready_ms: 5001
+      }),
+      expect.objectContaining({
+        runtime_mode: 'bun_aot',
+        child_role: 'backend',
+        fallback_reason: 'exit_before_ready',
+        ready_ms: 120,
+        exit_code: 1
+      })
+    ])
+
+    // Validated readiness clears that role's failure streak.
+    startBunAotHelperHealthProbe('backend', true).markReady()
+    recordBunAotStartupFailure('backend', 'exit_before_ready', { exitCode: 1 })
+    expect(trips).toEqual([])
+
+    // Pending host quit ignores startup failures so teardown cannot trip the breaker.
+    markHostQuitPending()
+    try {
+      recordBunAotStartupFailure('backend', 'exit_before_ready', { exitCode: 1 })
+      expect(trips).toEqual([])
+    } finally {
+      clearHostQuitPending()
+    }
+
+    // Two consecutive daemon fallbacks trip; reset allows subsequent consecutive failures to trip.
+    recordBunAotFallback('daemon', 'startup_timeout')
+    expect(trips).toEqual([])
+    recordBunAotFallback('daemon', 'startup_timeout')
+    expect(trips).toEqual(['daemon_startup_timeout'])
     activeLifecycle.resetCircuitBreaker()
-    recordBunAotFallback('backend', 'startup_failed')
-    recordBunAotFallback('backend', 'startup_failed')
-    expect(trips).toEqual(['daemon_launch_failed', 'backend_startup_failed'])
+    recordBunAotFallback('backend', 'failed_orcad_instance_lock_unreadable')
+    recordBunAotFallback('backend', 'failed_orcad_instance_lock_unreadable')
+    expect(trips).toEqual([
+      'daemon_startup_timeout',
+      'backend_failed_orcad_instance_lock_unreadable'
+    ])
+
+    // Rolling window expires isolated failures separated by more than the window duration.
+    let now = 1_000
+    const windowed = new BunAotCircuitBreaker({ now: () => now })
+    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    now += FALLBACK_CIRCUIT_BREAKER_WINDOW_MS + 1
+    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    now += 500
+    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(true)
 
     lifecycle.dispose()
     activeLifecycle.dispose()

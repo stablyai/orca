@@ -11,6 +11,7 @@ import {
   createAiVaultServiceReadyWaiter,
   requeueOrRejectAiVaultServiceStart,
   stopAiVaultServiceChild,
+  WINDOWS_AI_VAULT_SERVICE_READY_TIMEOUT_MS,
   type AiVaultServiceClientOptions,
   type AiVaultServiceInvalidations,
   type AiVaultServicePendingCall,
@@ -128,25 +129,33 @@ export function launchAiVaultServiceChild(args: {
   onFault: (error: Error) => void
 }): Promise<ChildProcess> {
   const child = args.options.processFactory({ afterOutOfMemory: args.afterOutOfMemory })
-  const waiter = createAiVaultServiceReadyWaiter(AI_VAULT_SERVICE_READY_TIMEOUT_MS, () =>
+  const readyTimeoutMs =
+    process.platform === 'win32'
+      ? WINDOWS_AI_VAULT_SERVICE_READY_TIMEOUT_MS
+      : AI_VAULT_SERVICE_READY_TIMEOUT_MS
+  const waiter = createAiVaultServiceReadyWaiter(readyTimeoutMs, () =>
     args.onFault(new Error('AI Vault service did not become ready.'))
   )
   args.onCreated(child, waiter)
   const pendingInvalidations = args.deferredInvalidations.takeForInit()
-  const rawInit = args.options.init()
-  const init = {
-    ...rawInit,
-    sessionSearch: args.sessionSearch.prepareInit(rawInit.sessionSearch)
-  }
-  attachAiVaultServiceChild(
-    child,
-    pendingInvalidations ? { ...init, pendingInvalidations } : init,
-    {
-      onMessage: args.onMessage,
-      onFault: args.onFault,
-      onStderr: args.options.onStderr
+  try {
+    const rawInit = args.options.init()
+    const init = {
+      ...rawInit,
+      sessionSearch: args.sessionSearch.prepareInit(rawInit.sessionSearch)
     }
-  )
+    attachAiVaultServiceChild(
+      child,
+      pendingInvalidations ? { ...init, pendingInvalidations } : init,
+      {
+        onMessage: args.onMessage,
+        onFault: args.onFault,
+        onStderr: args.options.onStderr
+      }
+    )
+  } catch (error) {
+    args.onFault(error instanceof Error ? error : new Error(String(error)))
+  }
   return waiter.promise
 }
 
@@ -198,6 +207,25 @@ export function routeAiVaultServiceChildMessage(
   }
 }
 
+function classifyAiVaultPreReadyFault(error: Error): { reason: string; exitCode?: number } {
+  const msg = error.message
+  if (msg.includes('did not become ready')) {
+    return { reason: 'ready_timeout' }
+  }
+  if (msg.includes('disconnected')) {
+    return { reason: 'disconnect_before_ready' }
+  }
+  if (msg.includes('malformed message')) {
+    return { reason: 'malformed_message' }
+  }
+  const exitMatch = /exited \((-?\d+)\)/.exec(msg)
+  if (exitMatch) {
+    return { reason: 'exit_before_ready', exitCode: Number.parseInt(exitMatch[1], 10) }
+  }
+  const code = 'code' in error && typeof error.code === 'string' ? error.code : null
+  return { reason: code ? `error_${code}` : 'startup_failed' }
+}
+
 export function faultAiVaultServiceChild(args: {
   child: ChildProcess
   error: Error
@@ -215,7 +243,8 @@ export function faultAiVaultServiceChild(args: {
 }): void {
   stopAiVaultServiceChild(args.child, args.retire)
   if (settleAiVaultServiceReadyWaiter(args.readyWaiter, { ok: false, error: args.error })) {
-    recordBunAotChildPreReadyFault(args.child)
+    const fault = classifyAiVaultPreReadyFault(args.error)
+    recordBunAotChildPreReadyFault(args.child, fault.reason, { exitCode: fault.exitCode })
     args.clearReadyWaiter()
     args.deferredInvalidations.restoreOnFault()
   }

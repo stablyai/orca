@@ -81,3 +81,37 @@ export async function sendAiVaultServiceResult(
     value: { ...value.value, result: { ...value.value.result, sessions: [] } }
   })
 }
+
+/** Holds startup parse-cache invalidations until after `ready` while flushing before any cache read. */
+export class PendingInitInvalidationQueue {
+  private paths: string[] = []
+
+  enqueue(raw: unknown): boolean {
+    if (!Array.isArray(raw)) {
+      return false
+    }
+    this.paths = raw.filter((path): path is string => typeof path === 'string')
+    return this.paths.length > 0
+  }
+
+  flush(invalidate: (path: string) => void): void {
+    if (this.paths.length === 0) {
+      return
+    }
+    const batch = this.paths
+    this.paths = []
+    for (const path of batch) {
+      invalidate(path)
+    }
+  }
+
+  scheduleFlush(invalidate: (path: string) => void, isStopped: () => boolean): void {
+    if (this.paths.length > 0) {
+      setImmediate(() => {
+        if (!isStopped()) {
+          this.flush(invalidate)
+        }
+      })
+    }
+  }
+}

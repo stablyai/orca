@@ -219,11 +219,14 @@ export function unlinkQuietly(path: string): void {
   } catch {}
 }
 
-export function readBoundedLockFile(path: string): string | null {
+export function readBoundedLockFile(path: string, onMissing?: () => void): string | null {
   try {
     const { buffer, stats } = readNodeFileSyncWithinLimit(path, MAX_ORCAD_LOCK_BYTES)
     return stats.isFile() ? buffer.toString('utf8') : null
-  } catch {
+  } catch (error) {
+    if (hasErrorCode(error, 'ENOENT')) {
+      onMissing?.()
+    }
     return null
   }
 }
