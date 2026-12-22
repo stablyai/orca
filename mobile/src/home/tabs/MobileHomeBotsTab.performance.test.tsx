@@ -68,7 +68,7 @@ vi.mock('expo-network', () => ({}))
 vi.mock('expo-notifications', () => ({}))
 vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 0 }))
 vi.mock('expo-file-system', () => ({}))
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: () => {} }) }))
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: () => {} }), useFocusEffect: () => {} }))
 
 // Exercise real useOpenFeedAsk; mock only the leaf navigation hook with a stable callback.
 vi.mock('../../bots/use-open-bot-home', () => {
@@ -177,7 +177,9 @@ function makeBotRow(index: number, now: number): Extract<HomeBotRow, { kind: 'bo
     },
     dot: 'active',
     line: null,
-    asking: false
+    asking: false,
+    // Half the rows open their settings, so they carry the list's long press menu.
+    ...(index % 2 === 0 ? { takesSettings: true as const } : {})
   }
 }
 

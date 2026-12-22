@@ -1,7 +1,10 @@
-import { useCallback, useEffect, type ReactElement, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, type ReactElement, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import { isConnectionOutage } from '../transport/connection/connection-health'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
@@ -94,37 +97,49 @@ export function useMobileBotsListParts(
       ? openBotChat
       : undefined
   const offline = isConnectionOutage(controller.connectionVerdict)
-  // The list's one menu for a long-pressed bot, found again in its computer's listing as it is now.
+  // The list's one menu for a long-pressed bot, found again in its computer's listing as it is now:
+  // its name and Home Chat are the listing's now, not the row's when it was pressed.
   const settingsMenu = useBotSettingsMenu(
-    ({ item, view }: { item: Worktree; view: WorktreeRowView }) => {
-      const facts = view.botFacts
-      const listing = bots.find(
-        (entry) => entry.hostId === (facts?.host?.id ?? LOCAL_EXECUTION_HOST_ID)
-      )
+    (pressed: { item: Worktree; hostId: ExecutionHostId; botId: string }) => {
+      const listing = bots.find((entry) => entry.hostId === pressed.hostId)
+      const bot =
+        listing?.kind === 'listed' && listing.offline === undefined
+          ? listing.bots.find((each) => each.id === pressed.botId)
+          : undefined
       // Gone from its computer's list, or that computer down or older: no menu, never another's.
       if (
-        !facts ||
+        !bot ||
         offline ||
         controller.hidden ||
-        listing?.kind !== 'listed' ||
-        listing.offline !== undefined ||
-        !listing.bots.some((bot) => bot.id === facts.botId) ||
-        !botSettings(view)
+        !hostBotTakesSettings(bots, hostCapabilities, pressed.hostId)
       ) {
         return undefined
       }
-      const chatPane = facts.line.chatSessionId ? chatPaneKey(facts.line.chatSessionId) : undefined
+      const chatPane = bot.chatSessionId ? chatPaneKey(bot.chatSessionId) : undefined
       return {
-        title: item.displayName,
-        open: () => openBotChat(item, botSettingsPaneKey(chatPane), facts.botId)
+        title: bot.name,
+        open: () => openBotChat(pressed.item, botSettingsPaneKey(chatPane), bot.id)
       }
     }
   )
+  // One long press per bot, kept, so a memoized row that holds it doesn't redraw with the list.
+  const menus = useRef(new Map<string, (item: Worktree) => void>())
   /** A bot row's long press: the menu with its settings, where they open; none while offline. */
-  const botMenu = (view: WorktreeRowView) =>
-    botSettings(view) && !offline
-      ? (item: Worktree) => settingsMenu.show({ item, view })
-      : undefined
+  const botMenu = (view: WorktreeRowView) => {
+    const facts = view.botFacts
+    if (!facts || !botSettings(view) || offline) {
+      return undefined
+    }
+    const botHostId = facts.host?.id ?? LOCAL_EXECUTION_HOST_ID
+    const key = `${botHostId}\0${facts.botId}`
+    let menu = menus.current.get(key)
+    if (!menu) {
+      const { botId } = facts
+      menu = (item: Worktree) => settingsMenu.show({ item, hostId: botHostId, botId })
+      menus.current.set(key, menu)
+    }
+    return menu
+  }
   /** Opens or folds a bot's chats on this phone alone. */
   const toggleBot = useCallback(
     ({ view }: WorkspaceListItem) => {

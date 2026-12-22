@@ -5,7 +5,9 @@ import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import type { HomeBotRow } from '../bots/home-bot-rows'
 
 // Feed holds one menu for a bot's long press, in its strip and in its search's results alike.
-let searchProps: { onLongPressBot?: (row: HomeBotRow) => void } = {}
+let searchProps: { onLongPressBot?: (row: HomeBotRow, leave?: () => void) => void } = {}
+vi.mock('expo-router', () => ({ useFocusEffect: () => {} }))
+vi.mock('../../bots/use-open-bot-home', () => ({ useOpenBotHome: () => () => {} }))
 vi.mock('lucide-react-native', () => ({ Settings: 'Settings' }))
 vi.mock('react-native', () => ({
   Animated: { ScrollView: 'ScrollView' },
@@ -67,7 +69,10 @@ vi.mock('./MobileHomeTabHeader', () => ({
 }))
 vi.mock('../../theme/use-mobile-color-scheme', () => ({ useMobileColors: () => ({}) }))
 vi.mock('../search/FeedSearch', () => ({
-  FeedSearch: (props: { children: ReactNode; onLongPressBot?: (row: HomeBotRow) => void }) => {
+  FeedSearch: (props: {
+    children: ReactNode
+    onLongPressBot?: (row: HomeBotRow, leave?: () => void) => void
+  }) => {
     searchProps = props
     return props.children
   }
@@ -147,6 +152,24 @@ describe("Feed's bot menu", () => {
     expect(feed.sheet().title).toBe('Scout')
     act(() => feed.sheet().actions[0].onPress())
     expect(onOpenBot).toHaveBeenCalledWith(scout, BOT_SETTINGS_OPEN_PANE_KEY)
+  })
+
+  it("leaves Feed's search as the menu a found bot showed opens its settings, as a tap does", () => {
+    const onOpenBot = vi.fn()
+    const leave = vi.fn()
+    const scout = bot('a', 'Scout')
+    const feed = renderFeed([scout], onOpenBot)
+    act(() => searchProps.onLongPressBot?.(scout, leave))
+    // Shown, the search stays: only opening the settings leaves it.
+    expect(leave).not.toHaveBeenCalled()
+    act(() => feed.sheet().actions[0].onPress())
+    expect(leave).toHaveBeenCalledTimes(1)
+    expect(onOpenBot).toHaveBeenCalledWith(scout, BOT_SETTINGS_OPEN_PANE_KEY)
+    // The strip's long press has no search to leave.
+    act(() => feed.strip().onLongPress(scout))
+    act(() => feed.sheet().actions[0].onPress())
+    expect(leave).toHaveBeenCalledTimes(1)
+    expect(onOpenBot).toHaveBeenCalledTimes(2)
   })
 
   it('closes, opening nothing, once the bot goes while it shows', () => {

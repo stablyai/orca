@@ -5,6 +5,8 @@ import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import type { HomeBotRow } from './home-bot-rows'
 
 // The Bots tab's list holds one menu for its rows' long press; the row's own part is tested beside it.
+vi.mock('expo-router', () => ({ useFocusEffect: () => {} }))
+vi.mock('../../bots/use-open-bot-home', () => ({ useOpenBotHome: () => () => {} }))
 vi.mock('lucide-react-native', () => ({ Settings: 'Settings' }))
 vi.mock('../../components/sheets/ActionSheetModal', () => ({
   ActionSheetModal: 'ActionSheetModal'

@@ -4,6 +4,22 @@ import { describe, expect, it, vi } from 'vitest'
 import type { BotSettingsMenuTarget } from './use-bot-settings-menu'
 
 // Only the menu's own part is under test: the sheet it hands ActionSheetModal.
+// Its screen blurs as another screen comes over it; the test blurs it by hand.
+const blurs: (() => void)[] = []
+vi.mock('expo-router', async () => {
+  const { useEffect } = await import('react')
+  return {
+    useFocusEffect: (effect: () => (() => void) | undefined) =>
+      useEffect(() => {
+        const blur = effect()
+        if (blur) {
+          blurs.push(blur)
+        }
+        return blur
+      }, [effect])
+  }
+})
+vi.mock('./use-open-bot-home', () => ({ useOpenBotHome: () => () => {} }))
 vi.mock('lucide-react-native', () => ({ Settings: 'Settings' }))
 vi.mock('../components/sheets/ActionSheetModal', () => ({ ActionSheetModal: 'ActionSheetModal' }))
 vi.mock('../i18n/use-mobile-translation', () => ({
@@ -38,6 +54,36 @@ function renderList(bots: readonly Bot[]) {
 }
 
 const bot = (key: string, name: string): Bot => ({ key, name, open: vi.fn() })
+
+/** Picks a sheet row as ActionSheetModal does: a closeBeforePress row closes the sheet and runs
+ *  once it has slid away, which `slidAway` stands for. */
+function pick(
+  sheet: () => {
+    actions: { closeBeforePress?: boolean; onPress: () => void }[]
+    onClose: () => void
+  }
+) {
+  const action = sheet().actions[0]!
+  let pending: (() => void) | null = null
+  act(() => {
+    if (action.closeBeforePress) {
+      pending = action.onPress
+      sheet().onClose()
+    } else {
+      action.onPress()
+    }
+  })
+  return {
+    slidAway: () =>
+      act(() => {
+        const run = pending
+        pending = null
+        run?.()
+      })
+  }
+}
+
+const blur = () => act(() => blurs.splice(0).forEach((each) => each()))
 
 describe('a bot row long press menu', () => {
   it("shows the bot's name over one Settings row, which opens that bot's settings", () => {
@@ -100,5 +146,41 @@ describe('a bot row long press menu', () => {
     act(() => list.sheet().actions[0].onPress())
     expect(after.open).toHaveBeenCalledTimes(1)
     expect(before.open).not.toHaveBeenCalled()
+  })
+})
+
+describe('a bot row long press menu and its screen', () => {
+  it('closes once its screen is covered, and a Settings picked as it slid away opens nothing', () => {
+    const pilot = bot('b', 'Pilot')
+    const list = renderList([pilot])
+    list.longPress('b')
+    const picked = pick(list.sheet)
+    // A notification opens another screen over this one while the sheet slides away.
+    blur()
+    expect(list.sheet().visible).toBe(false)
+    picked.slidAway()
+    expect(pilot.open).not.toHaveBeenCalled()
+  })
+
+  it('closes when its screen is covered while it shows', () => {
+    const pilot = bot('b', 'Pilot')
+    const list = renderList([pilot])
+    list.longPress('b')
+    expect(list.sheet().visible).toBe(true)
+    blur()
+    expect(list.sheet().visible).toBe(false)
+  })
+
+  it("opens the bot's settings once the sheet has slid away, though they then cover the screen", () => {
+    const pilot = bot('b', 'Pilot')
+    const list = renderList([pilot])
+    list.longPress('b')
+    const picked = pick(list.sheet)
+    expect(pilot.open).not.toHaveBeenCalled()
+    picked.slidAway()
+    expect(pilot.open).toHaveBeenCalledTimes(1)
+    // The settings screen comes over this one: nothing is undone.
+    blur()
+    expect(pilot.open).toHaveBeenCalledTimes(1)
   })
 })

@@ -1,5 +1,13 @@
 import { Settings } from 'lucide-react-native'
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode
+} from 'react'
 import { Animated as ScrollAnimated, RefreshControl } from 'react-native'
 import Animated, {
   FadeIn,
@@ -62,8 +70,24 @@ export function MobileHomeFeedTab(
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.feed', 'Feed')
   // Feed's one menu for a long-pressed bot, the strip's or a search's, found again among its rows.
-  const settingsMenu = useBotSettingsMenu((pressed: HomeBotRow) =>
-    homeBotSettingsTarget(data.bots.rows, pressed.key, props.onOpenBot)
+  // A search's leaves the search as its Settings open, as a tap on the found bot does.
+  const settingsMenu = useBotSettingsMenu((pressed: { row: HomeBotRow; leave?: () => void }) => {
+    const target = homeBotSettingsTarget(data.bots.rows, pressed.row.key, props.onOpenBot)
+    const leave = pressed.leave
+    return target && leave
+      ? {
+          ...target,
+          open: () => {
+            leave()
+            target.open()
+          }
+        }
+      : target
+  })
+  const showMenu = settingsMenu.show
+  const showBotMenu = useCallback(
+    (row: HomeBotRow, leave?: () => void) => showMenu({ row, leave }),
+    [showMenu]
   )
   // Settings lives here only, so it shows on every Feed state, pairing and loading included.
   const header = (
@@ -152,7 +176,7 @@ export function MobileHomeFeedTab(
   return (
     <>
       {header}
-      <FeedSearch {...props} onLongPressBot={settingsMenu.show}>
+      <FeedSearch {...props} onLongPressBot={showBotMenu}>
         <ScrollAnimated.ScrollView
           {...tabTitle.scrollProps}
           contentContainerStyle={[
@@ -179,7 +203,7 @@ export function MobileHomeFeedTab(
                 placeholdersHidden={!revealed}
                 askingBotIds={askingBotIds}
                 onOpen={props.onOpenBot}
-                onLongPress={settingsMenu.show}
+                onLongPress={showBotMenu}
               />
             </FeedSection>
             <FeedSection

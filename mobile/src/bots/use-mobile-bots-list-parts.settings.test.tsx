@@ -15,6 +15,8 @@ let mockOutage = false
 vi.mock('../transport/connection/connection-health', () => ({
   isConnectionOutage: () => mockOutage
 }))
+vi.mock('expo-router', () => ({ useFocusEffect: () => {} }))
+vi.mock('./use-open-bot-home', () => ({ useOpenBotHome: () => () => {} }))
 vi.mock('lucide-react-native', () => ({ Settings: 'Settings' }))
 vi.mock('../components/sheets/ActionSheetModal', () => ({ ActionSheetModal: 'ActionSheetModal' }))
 vi.mock('../i18n/use-mobile-translation', () => ({
@@ -48,16 +50,24 @@ const { useMobileBotsListParts } = await import('./use-mobile-bots-list-parts')
 
 const SERVER = 'runtime:server' as const
 
+// The bots' names and Home Chats as their computer lists them.
+const NAMES: Record<string, string> = { b1: 'Scout', b2: 'Pilot', s1: 'Relay' }
+
 function listed(
   hostId: string,
   takesItems: boolean,
-  botIds: readonly string[] = []
+  botIds: readonly string[] = [],
+  chats: Record<string, string | null> = {}
 ): HostBotListing {
   return {
     kind: 'listed',
     hostId,
     hostLabel: hostId,
-    bots: botIds.map((id) => ({ id })),
+    bots: botIds.map((id) => ({
+      id,
+      name: NAMES[id] ?? id,
+      chatSessionId: id in chats ? chats[id] : `${id}-chat`
+    })),
     hideBotCreated: false,
     ...(takesItems ? { takesItems: true as const } : {})
   } as unknown as HostBotListing
@@ -75,8 +85,9 @@ const botRow = (hostId?: string, botId = 'b1') =>
 /** The computer screen's list parts over `bots`, its menu drawn as the list draws it. */
 function renderParts(bots: readonly HostBotListing[], hostCapabilities: readonly string[]) {
   const openWorktreeSession = vi.fn()
-  const controllerFor = (listings: readonly HostBotListing[]) =>
+  const controllerFor = (listings: readonly HostBotListing[], hidden = false) =>
     ({
+      hidden,
       newBot: { open: vi.fn() },
       hostId: 'mac-1',
       client: {},
@@ -97,8 +108,10 @@ function renderParts(bots: readonly HostBotListing[], hostCapabilities: readonly
   return {
     parts: () => parts!,
     sheet: () => tree!.root.findByType('ActionSheetModal' as never).props,
-    rerender: (listings: readonly HostBotListing[]) =>
-      act(() => tree!.update(createElement(Harness, { controller: controllerFor(listings) }))),
+    rerender: (listings: readonly HostBotListing[], hidden = false) =>
+      act(() =>
+        tree!.update(createElement(Harness, { controller: controllerFor(listings, hidden) }))
+      ),
     openWorktreeSession
   }
 }
@@ -170,7 +183,10 @@ describe('computer screen bot row long press', () => {
   })
 
   it('starts Home Chat first when the bot has none yet', () => {
-    const list = renderParts(both, [BOTS_ITEMS_RUNTIME_CAPABILITY])
+    const list = renderParts(
+      [listed(LOCAL_EXECUTION_HOST_ID, true, ['b1'], { b1: null })],
+      [BOTS_ITEMS_RUNTIME_CAPABILITY]
+    )
     const view = {
       botFacts: { botId: 'b1', line: { chatSessionId: null } }
     } as unknown as WorktreeRowView
@@ -226,5 +242,55 @@ describe('computer screen bot row long press', () => {
     expect(unrelayed.parts().botMenu(botRow(SERVER, 's1'))).toBeUndefined()
     // Not a bot's row.
     expect(unrelayed.parts().botMenu({} as WorktreeRowView)).toBeUndefined()
+  })
+})
+
+describe('computer screen bot row long press, as the list is now', () => {
+  const both = [listed(LOCAL_EXECUTION_HOST_ID, true, ['b1', 'b2']), listed(SERVER, true, ['s1'])]
+
+  it("hands a bot row the same long press each time the list draws, so the row doesn't redraw", () => {
+    const list = renderParts(both, [BOTS_ITEMS_RUNTIME_CAPABILITY])
+    const first = list.parts().botMenu(botRow(undefined, 'b2'))
+    expect(first).toBeTypeOf('function')
+    expect(list.parts().botMenu(botRow(undefined, 'b2'))).toBe(first)
+    list.rerender([
+      listed(LOCAL_EXECUTION_HOST_ID, true, ['b1', 'b2']),
+      listed(SERVER, true, ['s1'])
+    ])
+    expect(list.parts().botMenu(botRow(undefined, 'b2'))).toBe(first)
+    // Another bot, or the same id on another computer, has its own.
+    expect(list.parts().botMenu(botRow(undefined, 'b1'))).not.toBe(first)
+    expect(list.parts().botMenu(botRow(SERVER, 'b2'))).not.toBe(first)
+  })
+
+  it("reads the bot's name and Home Chat from its computer's list as it is now", () => {
+    const list = renderParts(both, [BOTS_ITEMS_RUNTIME_CAPABILITY])
+    act(() => list.parts().botMenu(botRow(undefined, 'b2'))?.(home('Pilot')))
+    // Renamed, with a new Home Chat, since the row was long-pressed.
+    NAMES.b2 = 'Navigator'
+    try {
+      list.rerender([
+        listed(LOCAL_EXECUTION_HOST_ID, true, ['b1', 'b2'], { b2: 'b2-new' }),
+        listed(SERVER, true, ['s1'])
+      ])
+    } finally {
+      NAMES.b2 = 'Pilot'
+    }
+    expect(list.sheet().title).toBe('Navigator')
+    act(() => list.sheet().actions[0].onPress())
+    expect(list.openWorktreeSession).toHaveBeenCalledWith(
+      home('Pilot'),
+      botSettingsPaneKey(chatPaneKey('b2-new'))
+    )
+  })
+
+  it('closes, opening nothing, once the screen is hidden', () => {
+    const list = renderParts(both, [BOTS_ITEMS_RUNTIME_CAPABILITY])
+    act(() => list.parts().botMenu(botRow(undefined, 'b2'))?.(home('Pilot')))
+    const press = list.sheet().actions[0].onPress
+    list.rerender(both, true)
+    expect(list.sheet().visible).toBe(false)
+    act(() => press())
+    expect(list.openWorktreeSession).not.toHaveBeenCalled()
   })
 })

@@ -44,7 +44,7 @@ vi.mock('./host-bots-read', () => ({
 
 const { ensureBotHomeChat } = await import('./host-bots-read')
 const { useOpenBotHome } = await import('./use-open-bot-home')
-const { useStillShown } = await import('../home/use-still-shown')
+const { useOpenBotHomeWhileShown, useStillShown } = await import('../home/use-still-shown')
 
 const place = { pairedHostId: 'mac-1', executionHost: LOCAL_EXECUTION_HOST_ID } as const
 const bot = { id: 'b1', name: 'Scout', folderWorkspaceId: 'scout' } as HostBot
@@ -140,5 +140,40 @@ describe("Home's bot row settings", () => {
     expect(waiting[0]!.options).toBeUndefined()
     await act(async () => waiting[0]!.answer('s1'))
     expect(openedPane()).toMatchObject({ paneKey: chatPaneKey('s1') })
+  })
+})
+
+describe("Home's opener while Home shows", () => {
+  function whileShown() {
+    let open: ReturnType<typeof useOpenBotHomeWhileShown> | undefined
+    function Harness() {
+      open = useOpenBotHomeWhileShown()
+      return null
+    }
+    act(() => {
+      create(createElement(Harness))
+    })
+    return open!
+  }
+
+  it("keeps the caller's own check beside Home's", async () => {
+    const open = whileShown()
+    let current = true
+    open(place, bot, { paneKey: BOT_SETTINGS_OPEN_PANE_KEY, current: () => current })
+    // The caller's open no longer holds by the time the host answers, though Home still shows.
+    current = false
+    await act(async () => waiting[0]!.answer('s1'))
+    expect(openSession).not.toHaveBeenCalled()
+  })
+
+  it("opens while both hold, and drops a late answer once Home is covered, whatever the caller's check", async () => {
+    const open = whileShown()
+    open(place, bot, { paneKey: BOT_SETTINGS_OPEN_PANE_KEY, current: () => true })
+    await act(async () => waiting[0]!.answer('s1'))
+    expect(openSession).toHaveBeenCalledTimes(1)
+    open(place, bot, { paneKey: BOT_SETTINGS_OPEN_PANE_KEY, current: () => true })
+    act(() => blurHome!())
+    await act(async () => waiting[1]!.answer('s1'))
+    expect(openSession).toHaveBeenCalledTimes(1)
   })
 })

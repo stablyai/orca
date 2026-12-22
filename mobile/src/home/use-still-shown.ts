@@ -20,12 +20,17 @@ export function useStillShown(): () => () => boolean {
   }, [])
 }
 
-/** Home's bot open, in place of the computer's list, dropped once Home no longer shows. */
+/** Home's bot open, in place of the computer's list, dropped once Home no longer shows, or once
+ *  the caller's own `current` turns false. */
 export function useOpenBotHomeWhileShown(): ReturnType<typeof useOpenBotHome> {
   const open = useOpenBotHome({ standalone: true })
   const stillShown = useStillShown()
   return useCallback(
-    (place, bot, options) => open(place, bot, { ...options, current: stillShown() }),
+    (place, bot, options) => {
+      const shown = stillShown()
+      const current = options?.current
+      return open(place, bot, { ...options, current: () => shown() && current?.() !== false })
+    },
     [open, stillShown]
   )
 }
