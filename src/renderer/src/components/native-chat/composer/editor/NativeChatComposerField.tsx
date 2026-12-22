@@ -262,6 +262,10 @@ export function NativeChatComposerField({
           {joinedCard}
           <div
             ref={card}
+            // Docked height caps keyed on this attribute live in native-chat-prompt-editor.css.
+            data-native-chat-composer-fit={
+              launch ? undefined : !editSession && imageAttachments.length > 0 ? 'images' : 'text'
+            }
             data-native-chat-dock-pinned={launch ? undefined : ''}
             className={cn(
               // Use a constant container border so focus changes cannot flash it.
@@ -298,13 +302,7 @@ export function NativeChatComposerField({
                 ))}
               </div>
             ) : null}
-            {/* Docked height caps keyed on this attribute live in native-chat-prompt-editor.css. */}
-            <div
-              className="group/suggestion relative"
-              data-native-chat-composer-fit={
-                launch ? undefined : !editSession && imageAttachments.length > 0 ? 'images' : 'text'
-              }
-            >
+            <div className="group/suggestion relative">
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
                 positionTarget={positionTarget}
