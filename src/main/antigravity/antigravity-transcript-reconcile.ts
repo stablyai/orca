@@ -22,10 +22,7 @@ import {
   revalidateAntigravitySourceStamp
 } from './antigravity-transcript-source-discovery'
 import { planNormalizedAntigravityUserSteps } from './antigravity-transcript-prompt-digests'
-import {
-  findAntigravityReconcileMatchedPrefix,
-  withoutUnrecordedAntigravitySteers
-} from './antigravity-transcript-turn-matching'
+import { matchAntigravityTranscript } from './antigravity-transcript-steers'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
 // The host's at-rest scheduler holds the read permit and keeps one flight per chat.
@@ -208,8 +205,13 @@ async function runReconcile(
         if (read.turns.length === 0) {
           return null
         }
-        const journalTurns = withoutUnrecordedAntigravitySteers(baseline.journalTurns, read.turns)
-        const matchedPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, read.turns)
+        const matched = matchAntigravityTranscript(baseline.journalTurns, read.turns)
+        if (matched.alignmentBudgetExceeded) {
+          cacheOutcome = 'cooldown'
+          warn('alignment-budget-exceeded')
+          return null
+        }
+        const { journalTurns, matchedPrefix } = matched
         let normalizePlans: Awaited<ReturnType<typeof planNormalizedAntigravityUserSteps>>
         try {
           normalizePlans = await planNormalizedAntigravityUserSteps({
@@ -245,6 +247,7 @@ async function runReconcile(
           baseline: { ...baseline, journalTurns },
           transcriptTurns: read.turns,
           matchedPrefix,
+          preservedTurnItemIds: matched.preservedTurnItemIds,
           history,
           signal,
           check

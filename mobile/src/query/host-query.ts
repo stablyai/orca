@@ -12,10 +12,9 @@ import {
   type UseQueryOptions,
   type UseQueryResult
 } from '@tanstack/react-query'
-import type { RuntimeClientEventStreamMessage } from '../../../src/shared/remote-runtime/session-graph/runtime-client-events'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useHostConnectionInvalidation } from './host-connection-invalidation'
-import { useHostEventRouter } from './host-event-router'
+import { type HostQuerySignal, useHostEventRouter } from './host-event-router'
 import {
   hostQueryKey,
   type HostQueryKey,
@@ -35,8 +34,7 @@ export type HostQuery<TInput extends HostQueryParams, TData> = {
   gcTime?: number
   // Reads a stale answer on foreground: one with no change signal, or one an event marked while hidden.
   refetchOnWindowFocus?: boolean
-  // For a screen that offers its own Retry, so a lost read is reported instead of sent again.
-  retry?: false
+  retry?: false | ((failureCount: number, error: unknown) => boolean)
   // Kept fresh by a subscription, so the connected edge leaves it alone.
   streamBacked?: boolean
   // Desktop change events that make this family stale (host-event-router), and the least time between reads they cause.
@@ -45,14 +43,7 @@ export type HostQuery<TInput extends HostQueryParams, TData> = {
   persist?: HostQueryPersist<TData>
 }
 
-export type HostSignalEvent = Exclude<RuntimeClientEventStreamMessage, { type: 'ready' | 'end' }>
-
-export type HostQuerySignal = {
-  events: readonly HostSignalEvent['type'][]
-  floorMs?: number
-  // Narrows a listed event to the queries it names; without it every query in the family is stale.
-  matches?: (event: HostSignalEvent, target: HostQueryTarget, key?: QueryKey) => boolean
-}
+export type { HostQuerySignal, HostSignalEvent } from './host-event-router'
 
 type HostQueryFetch<TInput extends HostQueryParams, TData> = (
   client: RpcClient,
@@ -263,11 +254,7 @@ export function useHostQuery<TInput extends HostQueryParams, TData, TSelected = 
 ): UseQueryResult<TSelected> {
   const { hostId, client } = host
   const enabled = client !== null && options?.enabled !== false
-  const refetchInterval = options?.refetchInterval
-  const staleTime = options?.staleTime
-  const subscribed = options?.subscribed
-  const notifyOnChangeProps = options?.notifyOnChangeProps
-  const select = options?.select
+  const { refetchInterval, staleTime, subscribed, notifyOnChangeProps, select } = options ?? {}
   const isRefetchIntervalFn = typeof refetchInterval === 'function'
   const refetchIntervalFnRef = useRef<((data: TData | undefined) => number | false) | undefined>(
     isRefetchIntervalFn ? refetchInterval : undefined

@@ -1,3 +1,4 @@
+import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
 import {
   readObservedFileSync as readFileSync,
   observedExistsSync as existsSync,
@@ -12,7 +13,27 @@ import { renameFileWithWindowsRetry } from '../../../../shared/file-write/window
 import { resolveHooksJsonWritePath } from './hook-config-write-path'
 import { writeRollingFileBackup } from '../../../filesystem/rolling-file-backup'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
-import { isBlankFileContent } from '../../../../shared/file-content/blank-file-content'
+import {
+  isBlankFileContent,
+  isCrashBlankedFileContent
+} from '../../../../shared/file-content/blank-file-content'
+import type { HooksConfig } from './hook-config-schema'
+import {
+  stripManagedHookEntries,
+  type ManagedCommandPredicate
+} from '../commands/managed-hook-command-matching'
+
+/** Null when removal changes nothing, so a missing or user-only file is never written. */
+export function withoutManagedHooks(
+  config: HooksConfig,
+  raw: string | null,
+  matches: ManagedCommandPredicate
+): HooksConfig | null {
+  const hooks = { ...config.hooks }
+  return stripManagedHookEntries(hooks, matches) || isCrashBlankedFileContent(raw)
+    ? { ...config, hooks }
+    : null
+}
 
 export function writeHooksJson(
   configPath: string,
@@ -67,6 +88,8 @@ export function writeHooksJson(
       return true
     })
     observeFilePublication(writePath, serialized)
+  } catch (error) {
+    rethrowFileWriteError(error, writePath)
   } finally {
     if (existsSync(tmpPath)) {
       try {

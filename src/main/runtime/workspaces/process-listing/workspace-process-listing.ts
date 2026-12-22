@@ -1,3 +1,4 @@
+import { recoverStructuredSessionQuestions } from '../../agent-session/lifecycle/structured-session-question-recovery'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
@@ -21,9 +22,10 @@ import {
   runtimeVisibleRepos,
   withoutHiddenHosts
 } from '../catalog/runtime-visible-catalog'
-import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
+import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
+import type { RuntimeWorktreeScanResult } from '../catalog/repo-worktree-resolution-scan'
 import { loadWorktreePsHelpers, worktreePsView } from './worktree-ps-viewer'
 import { structuredHostBotChatSweeps } from './structured-host-bot-chat-sweeps'
 
@@ -50,12 +52,15 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     worktreeId?: string,
     {
       viewer = 'owner',
-      includeSidebarHidden = false
+      includeSidebarHidden = false,
+      hostReadMarks = false
     }: {
       /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
       viewer?: TabPerson
       /** Agent inventories keep worktrees the sidebar hides: hiding one never stops its agents. */
       includeSidebarHidden?: boolean
+      /** Rows carry the host's own read state with no window: the owner's devices only (`ownsHostReadMarks`). */
+      hostReadMarks?: boolean
     } = {}
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
@@ -131,7 +136,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       getSummary,
       conversationName: this.orchestrationSenderNames.agentRowNamer(),
       agentList: this.readAgentListPublication(),
-      agentListFallbacks: this.readAgentListFallbacks()
+      agentListFallbacks: this.readAgentListFallbacks(),
+      hostMarks: hostReadMarks ? this.readWindowlessMarks() : null
     })
 
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).
@@ -205,20 +211,36 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     })
   }
 
+  protected abstract getCachedSuccessfulScan(
+    repo: Repo,
+    purpose: 'listing' | 'notification'
+  ): RuntimeWorktreeScanResult | undefined
+
   isWorkspaceNotificationMuted(workspaceId: string): boolean {
     const store = this.store
-    const resolvedWorktrees = this.resolvedWorktrees.peek()?.worktrees ?? null
-    return !!store && isWorkspaceNotificationMuted({ store, resolvedWorktrees }, workspaceId)
+    if (!store) {
+      return false
+    }
+    return isWorkspaceNotificationMuted(
+      {
+        store,
+        resolvedWorktrees: this.resolvedWorktrees.peek()?.worktrees ?? null,
+        cachedGitRows: (repo) => this.getCachedSuccessfulScan(repo, 'notification')?.worktrees
+      },
+      workspaceId
+    )
   }
 
   /** Admission needs only the ledger; a later chat host must reuse this store. */
   async openAgentSessionRecordStore(): Promise<AgentSessionRecordStore> {
-    return (await openAgentSessionRecordStoreOnce(this.recordStoreLocation())).store
+    const opened = await openAgentSessionRecordStoreOnce(this.recordStoreLocation())
+    recoverStructuredSessionQuestions(this.mobileNotifications, opened)
+    return opened.store
   }
 
   /** CI-line watches run on every host once it serves (`admit`), whether or not a chat was ever opened. */
   startPullRequestWatches(options: { admit?: boolean } = {}): void {
-    void import('../../agent-session/installation/runtime-structured-agent-session-bootstrap').then(
+    void import('../../agent-session/lifecycle/pr-watch-workspace-sources').then(
       ({ startRuntimePullRequestWatches }) =>
         startRuntimePullRequestWatches(
           {
@@ -249,13 +271,13 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
           this.getCommitMessageAgentEnvironmentResolvers(),
         getOrchestrationDbIfAvailable: () => this.getOrchestrationDbIfAvailable?.() ?? null,
         getExistingOrchestrationDb: () => this.getExistingOrchestrationDb(),
-        getOrchestrationDb: () => this.getOrchestrationDb(),
+        withOrchestrationDb: (write) => this.withOrchestrationDb(write),
         readWorkerDockSource: (source) => this._orchestrationDb?.workerDockSources.read(source),
         refreshStructuredConversationTabTitle: (workspaceId, sessionId) =>
           this.refreshStructuredConversationTabTitle(workspaceId, sessionId),
         structuredAgentCatalogDependencies: () => this.structuredAgentCatalogDependencies(),
-        botStructuredSessionHostDeps: (requireStore) =>
-          this.botStructuredSessionHostDeps(requireStore),
+        botStructuredSessionHostDeps: (requireStore, wire) =>
+          this.botStructuredSessionHostDeps(requireStore, wire),
         usageLimitAutoContinueHostDeps: () => this.usageLimitAutoContinueHostDeps(),
         resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
           this.resolveStructuredAgentLaunchAccountHome(record, purpose),
@@ -267,8 +289,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
             launchDirectory: record.launchDirectory,
             ...(permissionMode ? { permissionMode } : {})
           }),
-        prepareStructuredAgentLaunchAccountHome: (record, launchDirectory) =>
-          this.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
+        prepareStructuredAgentLaunchAccountHome: (record, launchDirectory, accountFence) =>
+          this.prepareStructuredAgentLaunchAccountHome(record, launchDirectory, accountFence),
         prepareSelectedCodexHomeForChat: () => this.prepareSelectedCodexHomeForChat(),
         codexSystemDefaultHomeSelected: () => this.codexSystemDefaultHomeSelected(),
         onStructuredRequestFailureForErrorMail: (failure) =>
@@ -291,7 +313,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         botAttentionDeliveryDeps: () => this.botAttentionDeliveryDeps(),
         readOrchestrationForPaneKey: (paneKey) =>
           this.agentOrchestrationProjection.getForPaneKey(paneKey),
-        dispatchMobileNotification: (event) => this.mobileNotifications.dispatch(event),
+        dispatchMobileNotification: this.dispatchMobileNotification,
         // Through the command surface, so a kept desktop banner hears its prompt settle too.
         reconcileStructuredPromptAttention: (state) =>
           this.reconcileStructuredPromptAttention(state),

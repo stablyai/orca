@@ -25,32 +25,37 @@ export async function persistLocalQuitResumeRecords(
     if (records.length === 0) {
       return
     }
-    const byWorkspaceAndTab = new Map<
-      string,
-      { workspace: string; tabId: string; records: SleepingAgentSessionRecord[] }
-    >()
+    const byWorkspace = new Map<string, { tabId: string; records: SleepingAgentSessionRecord[] }>()
     for (const record of records) {
       const tabId = record.tabId ?? parsePaneKey(record.paneKey)?.tabId
       if (!tabId) {
         continue
       }
-      const key = `${record.worktreeId}\0${tabId}`
-      const group = byWorkspaceAndTab.get(key)
+      const group = byWorkspace.get(record.worktreeId)
       if (group) {
         group.records.push(record)
       } else {
-        byWorkspaceAndTab.set(key, { workspace: record.worktreeId, tabId, records: [record] })
+        // The first tab routes the command. All captured panes belong to the local partition.
+        byWorkspace.set(record.worktreeId, { tabId, records: [record] })
       }
     }
-    for (const { workspace, tabId, records: tabRecords } of byWorkspaceAndTab.values()) {
-      await applyWindowLayoutCommand(store, () => [LOCAL_EXECUTION_HOST_ID], {
-        type: 'sleep',
-        workspace,
-        tabId,
-        paneKeys: tabRecords.map((record) => record.paneKey),
-        records: tabRecords,
-        recordOnly: true
-      })
+    // Queue together for durable group commit. Even on failure, drain every write before teardown.
+    const results = await Promise.allSettled(
+      Array.from(byWorkspace, ([workspace, group]) =>
+        applyWindowLayoutCommand(store, () => [LOCAL_EXECUTION_HOST_ID], {
+          type: 'sleep',
+          workspace,
+          tabId: group.tabId,
+          paneKeys: group.records.map((record) => record.paneKey),
+          records: group.records,
+          recordOnly: true
+        })
+      )
+    )
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        throw result.reason
+      }
     }
   })
 }

@@ -244,7 +244,7 @@ export function AdvancedNetworkSettingsSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.AdvancedNetworkSettingsSection.1e214e265a',
-              'Leave empty to use system proxy settings and inherited proxy environment variables.'
+              'Leave blank to use system settings and inherited proxy variables.'
             )}
           </p>
         </div>

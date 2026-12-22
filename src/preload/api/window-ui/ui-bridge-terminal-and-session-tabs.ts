@@ -178,6 +178,8 @@ export const uiTerminalAndSessionTabsApi = {
     ) => callback(data)
     return subscribeToIpc('ui:setPaneTitle', listener)
   },
+  onDismissWorkspaceOverlays: (callback: () => void): (() => void) =>
+    subscribeToIpc('ui:dismissWorkspaceOverlays', () => callback()),
   onFocusTerminal: (
     callback: (data: {
       tabId: string
