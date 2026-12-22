@@ -275,9 +275,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     }
     const runtimePty = this.getLivePtyForHandle(handle, context)
     if (runtimePty) {
-      return runtimePty.pty.connected
-        ? (context ? context.paneOf(runtimePty.pty) : this.paneOfPty(runtimePty.pty)).paneKey
-        : null
+      return runtimePty.pty.connected ? this.addressedPaneKey(runtimePty.pty, context) : null
     }
     try {
       const leaf = this.resolveLiveLeafForHandle(handle, context)

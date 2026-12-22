@@ -3,6 +3,10 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import {
+  isTablessTabId,
+  tablessPaneOf
+} from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { PtyPaneOf } from '../surface/pty-pane-query'
 import type { TerminalIdentityReadContext } from './terminal-identity-read-context'
 
@@ -58,17 +62,20 @@ export function ptyRecordForPaneKey(
   }
   let newestMatch: RuntimePtyWorktreeRecord | null = null
   let paneOf: PtyPaneOf | undefined
-  const candidates = context
-    ? context.ptysForPane(paneKey)
-    : (source.ptysForPane?.(paneKey) ?? prependKey(firstPtyKey.value, ptyKeys))
-  for (const ptyId of candidates) {
+  // No pane index holds a tabless terminal; only its id names its pane.
+  const indexed =
+    parsed && isTablessTabId(parsed.tabId)
+      ? null
+      : context
+        ? context.ptysForPane(paneKey)
+        : source.ptysForPane?.(paneKey)
+  for (const ptyId of indexed ?? prependKey(firstPtyKey.value, ptyKeys)) {
     const pty = source.ptys.get(ptyId)
     if (!pty) {
       continue
     }
-    const recordedPaneKey = (paneOf ??= context?.paneOf ?? source.paneOf ?? source.capturePaneOf())(
-      pty
-    ).paneKey
+    paneOf ??= context?.paneOf ?? source.paneOf ?? source.capturePaneOf()
+    const recordedPaneKey = paneOf(pty).paneKey ?? tablessPaneOf(ptyId)?.paneKey
     const ptyPane = parsePaneKey(recordedPaneKey ?? '')
     if (recordedPaneKey === paneKey || (parsed && ptyPane && parsed.leafId === ptyPane.leafId)) {
       if (pty.connected) {

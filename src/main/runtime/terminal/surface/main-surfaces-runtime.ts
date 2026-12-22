@@ -2,6 +2,8 @@
 // and write the session.tabs rows of the workspaces main owns.
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { tablessPaneOf } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { executionHostOfPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import {
@@ -91,6 +93,16 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
   // Main's index answers with or without a window's graph: each layout write is a new partition.
   protected paneOfPty(pty: PtyPaneSource | null | undefined): PtyPane {
     return paneOfPty(pty, (ptyId) => this.mainSurfaces().findPaneForPty(ptyId))
+  }
+
+  /** The pane key a terminal is addressed by: its pane's, else the one a tabless terminal started
+   *  under. It names the terminal; it is no proof of a pane. */
+  protected addressedPaneKey(
+    pty?: PtyPaneSource | null,
+    context?: TerminalIdentityReadContext
+  ): string | null {
+    const { paneKey } = context && pty ? context.paneOf(pty) : this.paneOfPty(pty)
+    return paneKey ?? tablessPaneOf(pty?.ptyId ?? '')?.paneKey ?? null
   }
 
   protected captureTerminalPaneReader(): PtyPaneOf {

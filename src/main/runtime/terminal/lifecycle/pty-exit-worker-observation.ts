@@ -272,7 +272,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
       // Pane identity survives handle reminting, as on the exit path.
       {
         handle: this.handleByPtyId.get(ptyId),
-        paneKey: this.paneOfPty(this.ptysById.get(ptyId)).paneKey ?? undefined
+        paneKey: this.addressedPaneKey(this.ptysById.get(ptyId)) ?? undefined
       }
     ]
     const lastOutput = this.readPtyLastOutput(ptyId)

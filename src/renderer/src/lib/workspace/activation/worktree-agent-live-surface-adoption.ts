@@ -1,7 +1,10 @@
 import { hasClosedTerminalTabRecord } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
-import { isLocalCounterPtyId } from '../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import {
+  isLocalCounterPtyId,
+  tablessPaneOf
+} from '../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { useAppStore } from '@/store/index'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import {
@@ -184,11 +187,13 @@ export async function adoptLiveWorkspacePtySurfaces(
   listSurfaceOwners: (worktreeId: string) => Promise<LiveTerminalSurfaceOwnerIndex | null>
 ): Promise<{ surfaced: boolean; declinedPtyIds: string[] }> {
   // Include persisted layout/tab.ptyId bindings; mounted-only ptyIdsByTabId misses dormant surfaces.
-  const unbound = livePtyIds.filter(
+  const unshown = livePtyIds.filter(
     (ptyId) => resolveTerminalTabPtyOwnership(getState(), worktreeId, ptyId).kind === 'none'
   )
-  let surfaced = unbound.length < livePtyIds.length
+  let surfaced = unshown.length < livePtyIds.length
   const declinedPtyIds: string[] = []
+  // A tabless terminal is unshown on purpose; opening its workspace gives it no tab.
+  const unbound = unshown.filter((ptyId) => !tablessPaneOf(ptyId))
   if (unbound.length === 0) {
     return { surfaced, declinedPtyIds }
   }

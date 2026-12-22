@@ -27,6 +27,8 @@ export const TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY =
 // shell must refuse rather than create the wrong one.
 export const TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY =
   'terminal.create-shell-selection.v1' as const
+// Why: an older host strips terminal.create's unknown `tabless` and opens a tab.
+export const TERMINAL_CREATE_TABLESS_RUNTIME_CAPABILITY = 'terminal.create-tabless.v1'
 
 // Why: an older host strips terminal.split's `retrySplit` and splits again, duplicating the command.
 export const TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY = 'terminal.split-retry.v1' as const
@@ -48,6 +50,7 @@ export const TERMINAL_RUNTIME_CAPABILITIES = [
   ...TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES,
   TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY,
+  TERMINAL_CREATE_TABLESS_RUNTIME_CAPABILITY,
   TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY,
   TERMINAL_SEND_APPROVAL_GUARD_RUNTIME_CAPABILITY
 ] as const

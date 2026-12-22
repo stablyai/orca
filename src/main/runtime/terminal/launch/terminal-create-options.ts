@@ -88,6 +88,8 @@ export type TerminalCreateOptions = {
   activate?: boolean
   presentation?: RuntimeTerminalPresentation
   surfaceOwner?: false
+  /** No tab in any window or client: no layout holds the terminal until a person opens it. */
+  tabless?: true
   /** Main-internal: recheck early publication when the host is ready to reveal its pane. */
   agentLaunchViewer?: () => AgentLaunchTabViewerRule
   tabId?: string

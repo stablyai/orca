@@ -2,6 +2,7 @@
 
 import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { tablessPaneOf } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import type { ExplicitCloseStop } from '../terminal-retirement/explicit-terminal-close-pty-stops'
@@ -69,8 +70,9 @@ export async function closeMainOwnedPaneByHandle(
       )
     : null
   if (!pane || !close) {
-    // A terminal in no pane of main's layout has no tab to close; a pane close still stops it.
-    if (wholeTab || !target.ptyId) {
+    // A terminal in no pane of main's layout has no tab to close; a pane close still stops it, as
+    // either close does a tabless one.
+    if (!target.ptyId || (wholeTab && !tablessPaneOf(target.ptyId))) {
       throw new Error('terminal_handle_stale')
     }
     return null

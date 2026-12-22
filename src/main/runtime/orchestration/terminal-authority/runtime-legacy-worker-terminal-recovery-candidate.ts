@@ -1,3 +1,4 @@
+import { tablessPaneOf } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import type { RuntimeLegacyWorkerTerminalRecoveryController } from './runtime-legacy-worker-terminal-recovery-controller'
 import type {
@@ -58,6 +59,8 @@ export async function reconcileLegacyWorkerCandidate(args: {
     args.pendingResolutions.push({ candidate, resolution: 'exited' })
     return
   }
+  // A worker in a tabless terminal has no surface to restore, and must not get one.
+  const tabless = tablessPaneOf(candidate.ptyId) !== null
   let adoptionStatus: 'ready' | 'unverifiable' | 'exited'
   try {
     adoptionStatus = await ports.runMutation(candidate.worktreeId, async () => {
@@ -89,7 +92,7 @@ export async function reconcileLegacyWorkerCandidate(args: {
       }
       const exactSurfaceAlreadyPublished =
         ports.hasExactPersistedSurface(candidate) && ports.hasExactSurface(candidate)
-      if (!exactSurfaceAlreadyPublished) {
+      if (!tabless && !exactSurfaceAlreadyPublished) {
         await ports.adopt(
           candidate,
           workspace.scope,
@@ -117,7 +120,9 @@ export async function reconcileLegacyWorkerCandidate(args: {
   }
   const rendererEpoch = ports.getRendererEpoch()
   let rendererMaterialized =
-    options.materializeRenderer !== true || controller.hasReceipt(candidate.paneKey, rendererEpoch)
+    tabless ||
+    options.materializeRenderer !== true ||
+    controller.hasReceipt(candidate.paneKey, rendererEpoch)
   if (options.materializeRenderer && !rendererMaterialized) {
     for (let attempt = 0; attempt < 2 && !rendererMaterialized; attempt += 1) {
       try {
@@ -147,7 +152,7 @@ export async function reconcileLegacyWorkerCandidate(args: {
     args.deferredDispatchIds.add(candidate.dispatchId)
     return
   }
-  if (options.materializeRenderer === true && !ports.hasExactSurface(candidate)) {
+  if (options.materializeRenderer === true && !tabless && !ports.hasExactSurface(candidate)) {
     args.deferredDispatchIds.add(candidate.dispatchId)
     return
   }

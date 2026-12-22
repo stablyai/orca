@@ -67,7 +67,7 @@ export abstract class OrcaRuntimeWithMailboxTerminalIdentity extends OrcaRuntime
     if (shownIn.length > 0) {
       return shownIn.map((leaf) => `${leaf.tabId}:${leaf.leafId}`)
     }
-    const { paneKey } = this.paneOfPty(pty)
+    const paneKey = this.addressedPaneKey(pty)
     const pane = parsePaneKey(paneKey ?? '')
     if (!paneKey || (pane && this.leaves.get(this.getLeafKey(pane.tabId, pane.leafId))?.ptyId)) {
       return []

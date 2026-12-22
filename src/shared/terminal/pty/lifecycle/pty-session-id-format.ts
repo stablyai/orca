@@ -3,6 +3,7 @@
 import { parseWorkspaceKey } from '../../../workspace/identity/workspace-scope'
 import { isPersonWorkspaceKey } from '../../../workspace/identity/person-workspace-key'
 import { parseAppSshPtyId } from '../../../remote-runtime/ssh/ssh-pty-id'
+import { isTerminalLeafId, makePaneKey } from '../../../workspace-layout/stable-pane-id'
 
 export const PTY_SESSION_ID_SEPARATOR = '@@'
 export const WORKTREE_ID_SEPARATOR = '::'
@@ -81,4 +82,33 @@ export function isServeMintedPtySessionId(sessionId: string): boolean {
       ? sessionId
       : sessionId.slice(separatorIdx + PTY_SESSION_ID_SEPARATOR.length)
   return tag.startsWith(SERVE_PTY_SESSION_TAG)
+}
+
+const TABLESS_PTY_SESSION_TAG = 'tabless-'
+
+/** A terminal Orca makes no tab for by itself; the id still says so after a restart finds it running. */
+export function mintTablessPtySession(
+  worktreeId: string,
+  uuid: string
+): { sessionId: string; tabId: string; leafId: string } {
+  const tabId = `${TABLESS_PTY_SESSION_TAG}${uuid}`
+  return { sessionId: `${worktreeId}${PTY_SESSION_ID_SEPARATOR}${tabId}`, tabId, leafId: uuid }
+}
+
+export function isTablessTabId(tabId: string): boolean {
+  return tabId.startsWith(TABLESS_PTY_SESSION_TAG)
+}
+
+/** The pane a tabless terminal is addressed by, which no layout holds until a person opens it; null
+ *  for any other terminal. */
+export function tablessPaneOf(
+  sessionId: string
+): { tabId: string; leafId: string; paneKey: string } | null {
+  const separatorIdx = sessionId.lastIndexOf(PTY_SESSION_ID_SEPARATOR)
+  const tabId =
+    separatorIdx <= 0 ? '' : sessionId.slice(separatorIdx + PTY_SESSION_ID_SEPARATOR.length)
+  const leafId = tabId.slice(TABLESS_PTY_SESSION_TAG.length)
+  return isTablessTabId(tabId) && isTerminalLeafId(leafId)
+    ? { tabId, leafId, paneKey: makePaneKey(tabId, leafId) }
+    : null
 }

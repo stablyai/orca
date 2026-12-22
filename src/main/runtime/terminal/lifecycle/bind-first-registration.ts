@@ -1,6 +1,7 @@
 // Bind panes before registration so main can resolve them immediately; unbound registration throws in tests/dev and ships without a pane.
 
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { tablessPaneOf } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 
 export function assertPaneBoundAtRegistration(
@@ -11,7 +12,7 @@ export function assertPaneBoundAtRegistration(
   if (import.meta.env.MODE !== 'test' && import.meta.env.MODE !== 'development') {
     return
   }
-  if (boundPaneKey !== null) {
+  if (boundPaneKey !== null || tablessPaneOf(ptyId)) {
     return
   }
   const message = `pane_unbound_at_registration: ${ptyId} registered for ${claimedPaneKey} before main's layout bound it`

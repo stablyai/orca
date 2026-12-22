@@ -44,6 +44,7 @@ import {
 import '../../shared/remote-runtime/protocol/protocol-version'
 import {
   TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY,
+  TERMINAL_CREATE_TABLESS_RUNTIME_CAPABILITY,
   TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY
 } from '../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import {
@@ -68,6 +69,26 @@ const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }
     result.result.focus.navigated = await revealPairedTerminalOnLocalDesktop(client, terminal)
   }
   printResult(result, json, formatTerminalFocus)
+}
+
+/** Refused rather than sent: an older host drops the param and opens a tab, which reads as success. */
+async function requireTablessCreate(
+  client: Parameters<CommandHandler>[0]['client']
+): Promise<string | null | undefined> {
+  const { runtime } = (await readReachableCliStatus(client)).result
+  if (!runtime.reachable) {
+    throw new RuntimeClientError(
+      'runtime_unavailable',
+      'Orca could not verify --background support on the execution host, so no terminal was created. Wait for the execution host to become reachable and retry.'
+    )
+  }
+  if (runtime.capabilities?.includes(TERMINAL_CREATE_TABLESS_RUNTIME_CAPABILITY) !== true) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host does not support --background, and would open the terminal in a tab instead. No terminal was created; update Orca on the execution host.'
+    )
+  }
+  return runtime.runtimeId
 }
 
 export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
@@ -170,6 +191,13 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     const useRendererBackedInteractiveTerminal =
       !client.isRemote && shouldUseRendererBackedInteractiveTerminal(command)
     const focus = flags.get('focus') === true
+    const background = flags.get('background') === true
+    if (background && focus) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--background creates a terminal without a tab, so --focus has nothing to switch to. Pass only one of them.'
+      )
+    }
     const shell = getPresentStringFlag(flags, 'shell')
     let preflightRuntimeId: string | null | undefined
     if (shell !== undefined) {
@@ -200,6 +228,9 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         )
       }
     }
+    if (background) {
+      preflightRuntimeId = await requireTablessCreate(client)
+    }
     // The pane key, not ORCA_TAB_ID: a pane dragged to another tab keeps only its leaf id.
     const callerPaneKey = readCallerPaneKey(process.env)
     const result = await client.call<{ terminal: RuntimeTerminalCreate }>(
@@ -211,6 +242,7 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         title: getOptionalStringFlag(flags, 'title'),
         focus,
         ...(focus ? { presentation: 'focused' } : {}),
+        ...(background ? { tabless: true } : {}),
         ...(callerPaneKey ? { callerPaneKey } : {}),
         ...(flags.has('keep-open') ? { keepOpen: true } : {}),
         // Compat: hosts before v1.4.211 (#22384) need renderer startup replies; remove once unsupported.

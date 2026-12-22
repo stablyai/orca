@@ -59,7 +59,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
   /** Every pane key this PTY could be addressed by, including restored receipts. */
   protected collectPaneKeysForPty(ptyId: string): Set<string> {
     const paneKeys = new Set<string>()
-    const ptyPaneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
+    const ptyPaneKey = this.addressedPaneKey(this.ptysById.get(ptyId))
     if (ptyPaneKey && parsePaneKey(ptyPaneKey)) {
       paneKeys.add(ptyPaneKey)
     }
@@ -165,7 +165,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
       ptyId,
       worktreeId: pty.worktreeId,
       processIncarnation: this.getTerminalProcessIncarnation(terminalHandle, context),
-      paneKey: (context ? context.paneOf(pty) : this.paneOfPty(pty)).paneKey,
+      paneKey: this.addressedPaneKey(pty, context),
       launchTokenHash: pty.launchToken
         ? createHash('sha256').update(pty.launchToken).digest('hex')
         : null,

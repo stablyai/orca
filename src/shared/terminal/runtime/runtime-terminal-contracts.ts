@@ -10,14 +10,12 @@ import type { TerminalExitCause } from '../pty/lifecycle/terminal-exit-cause'
 import type { TerminalPaneLayoutNode } from '../../workspace-layout/terminal-tab-types'
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalTabState } from './runtime-terminal-tab-state'
 
-export type RuntimeTerminalSummary = {
+export type RuntimeTerminalSummary = RuntimeTerminalTabState & {
   handle: string
   ptyId: string | null
   incarnationId?: string | null
-  orphaned?: boolean
-  /** Orphaned PTY’s last recorded pane may survive in its owning renderer despite graph omission; absent if unknown/old host. */
-  recordedPaneKey?: string
   worktreeId: string
   worktreePath: string
   branch: string

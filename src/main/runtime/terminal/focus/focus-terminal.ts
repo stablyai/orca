@@ -5,6 +5,9 @@ import type {
   TerminalPaneRevealTarget
 } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { tablessPaneOf } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { PtyPaneOf } from '../surface/pty-pane-query'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { copySleepingAgentLaunchConfig } from '../launch/runtime-agent-launch-resolution'
@@ -14,6 +17,26 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
   protected abstract getPtyManualTitle(
     ...args: Parameters<PtyTerminalSummaryMethods['getPtyManualTitle']>
   ): ReturnType<PtyTerminalSummaryMethods['getPtyManualTitle']>
+
+  /** Asking to see a tabless terminal is what gives it a tab, under the pane key it already has. */
+  private openTablessTerminal(pty: RuntimePtyWorktreeRecord): Promise<LayoutApplyReply> | null {
+    const pane = this.paneOfPty(pty).tabId === null ? tablessPaneOf(pty.ptyId) : null
+    if (!pane) {
+      return null
+    }
+    const title = this.getPtyManualTitle(pty)
+    return this.applyLayoutCommand({
+      type: 'createTerminalTab',
+      workspace: this.tabWorkspaceOf(pty),
+      tabId: pane.tabId,
+      leafId: pane.leafId,
+      ...(title ? { title } : {}),
+      adopt: {
+        ptyId: pty.ptyId,
+        ...(pty.incarnationId ? { incarnationId: pty.incarnationId } : {})
+      }
+    })
+  }
 
   async focusTerminal(
     handle: string,
@@ -47,6 +70,10 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
     if (pty) {
       if (!pty.pty.connected) {
         throw new Error('terminal_exited')
+      }
+      const opened = this.openTablessTerminal(pty.pty)
+      if (opened) {
+        await opened
       }
       if (!navigateHost || !this.notifier?.revealTerminalSession) {
         return {
