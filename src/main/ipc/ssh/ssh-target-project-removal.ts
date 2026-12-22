@@ -19,7 +19,7 @@ export type ConfirmedSshProjects = { projectIds: string[]; worktreeIds: string[]
 export function prepareSshProjectRemoval(
   targetId: string,
   { projectIds, worktreeIds }: ConfirmedSshProjects
-): { remaining: () => string[]; remove: () => Promise<string | undefined> } {
+): { remaining: () => string[]; remove: () => Promise<void> } {
   const store = persistedStore
   const runtime = currentRuntime
   const target = store?.getSshTarget(targetId)
@@ -98,7 +98,10 @@ export function prepareSshProjectRemoval(
         await retire(repoId).catch(recordFailure)
       }
     }
-    return failure
+    // Keep the saved host if any confirmed cleanup failed, even after its last project is gone.
+    if (failure !== undefined) {
+      throw new Error(failure)
+    }
   }
   return { remaining: () => owned().map((repo) => repo.id), remove }
 }

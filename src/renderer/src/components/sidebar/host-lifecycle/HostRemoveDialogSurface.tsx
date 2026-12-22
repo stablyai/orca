@@ -162,7 +162,6 @@ function HostRemoveDialogBody({
     await runWithFinally(
       async () => {
         try {
-          let cleanupError: string | undefined
           if (target.kind === 'wsl') {
             await removeWslHost(target.environmentId)
             dropOverridesForHost()
@@ -193,14 +192,9 @@ function HostRemoveDialogBody({
               )
               return
             }
-            cleanupError = result.cleanupError
           }
           if (mountedRef.current) {
             onOpenChange(false)
-          }
-          if (cleanupError !== undefined) {
-            toast.error(cleanupError)
-            return
           }
           toast.success(
             t('auto.components.sidebar.HostRemoveDialog.1a2b3c4d5e', 'Removed {{value0}}', {

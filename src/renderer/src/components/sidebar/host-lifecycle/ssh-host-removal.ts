@@ -3,7 +3,7 @@ import type { ClearSshHostWorkspacesResult } from './ssh-host-remove-workspaces'
 export type SshHostRemovalApi = Pick<typeof window.api.ssh, 'removeTarget' | 'checkRemoveTarget'>
 
 export type SshHostRemovalResult =
-  | { removed: true; cleanupError?: string }
+  | { removed: true }
   | { removed: false; failedIds: string[]; cleanupError?: string }
   /** The caller gave up while main was checking; nothing was touched. */
   | { removed: false; cancelled: true }
@@ -32,9 +32,7 @@ export async function removeSshHostAndWorkspaces(args: {
     }
     const { failedIds, cleanupError } = await clearWorkspaces()
     // Keep the host if workspace cleanup fails so stranded rows remain reachable for retry.
-    return failedIds.length > 0
-      ? { removed: false, failedIds, cleanupError }
-      : { removed: true, cleanupError }
+    return failedIds.length > 0 ? { removed: false, failedIds, cleanupError } : { removed: true }
   }
   await api.removeTarget({ id: targetId })
   return { removed: true }

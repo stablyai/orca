@@ -203,7 +203,6 @@ async function removeTargetWithCleanup(
   selection?: ConfirmedSshProjects
 ): Promise<{ failedIds: string[]; removeError?: string; cleanupError?: string }> {
   assertRemovalNotRefusedNow(id)
-  let cleanupError: string | undefined
   let projects: ReturnType<typeof prepareSshProjectRemoval> | undefined
   try {
     // A deploy queued ahead can claim a host that is direct right now.
@@ -211,19 +210,21 @@ async function removeTargetWithCleanup(
       await assertNotManagedServerHost(id)
       if (selection) {
         projects = prepareSshProjectRemoval(id, selection)
-        cleanupError = await projects.remove()
+        await projects.remove()
       }
       return projects?.remaining
     })
     requestDesktopBrowserBridgeReconcile()
-    return cleanupError === undefined ? { failedIds } : { failedIds, cleanupError }
+    return { failedIds }
   } catch (error) {
     if (!projects) {
       throw error
     }
     // A target error cannot undo saved project deletions. The window must still retire their tabs.
-    const removeError = [errorMessage(error), cleanupError].filter(Boolean).join('\n')
-    return { failedIds: projects.remaining(), removeError }
+    const failedIds = projects.remaining()
+    return failedIds.length > 0
+      ? { failedIds, cleanupError: errorMessage(error) }
+      : { failedIds, removeError: errorMessage(error) }
   }
 }
 
