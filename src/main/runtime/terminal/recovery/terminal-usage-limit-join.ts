@@ -1,3 +1,4 @@
+import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
@@ -39,14 +40,14 @@ async function joinOrRunTerminalSwitch(
   const { inFlightMap, adapter, account, limit, resetAt, onward, deps, isCurrent, deadline } = args
   const { provider } = adapter
   const shared = provider !== 'antigravity' ? inFlightMap : undefined
-  const needsSwitch = () =>
+  const needsSwitch = (now: number) =>
     limit.cause === 'prediction-denied' ||
     onward !== undefined ||
-    resetAt > deps.now() ||
-    isTerminalAccountSpent(adapter, account, deps.readCooldowns(provider), deps.now(), limit.group)
+    resetAt > now ||
+    isTerminalAccountSpent(adapter, account, deps.readCooldowns(provider, now), now, limit.group)
   for (
     let attempt = 0;
-    attempt < 2 && adapter.terminal!.hostAccount() === account && needsSwitch();
+    attempt < 2 && adapter.terminal!.hostAccount() === account && needsSwitch(deps.now());
     attempt++
   ) {
     const inFlight = shared?.get(provider)
@@ -84,6 +85,8 @@ export const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
 
 export async function continueLimitedTerminal(
   args: Omit<Parameters<typeof runTerminalSwitch>[0], 'hostLaunchHome' | 'onward'> & {
+    dispatchId?: string | null
+    worker?: PaneRestartWorker
     onward: ActiveTerminalOnward | null
     inFlightMap: Map<AutomaticSwitchProvider, InFlightTerminalSwitch>
     pendingOnwardByPane: Map<string, PendingTerminalOnward>
@@ -143,7 +146,7 @@ export async function continueLimitedTerminal(
     isCurrent,
     deadline
   })
-  if (!switched.ok || !isCurrent()) {
+  if (!switched.ok || !isCurrent() || args.worker?.dispatchId !== args.dispatchId) {
     return UNMOVED
   }
   const denied = prediction || onward?.cause === 'quota'
@@ -152,7 +155,8 @@ export async function continueLimitedTerminal(
   if (reason && !freshLimit) {
     return reason
   }
-  const root = automaticSwitchCutIdentity(`terminal:${paneKey}`, originalCut)
+  const originalId = onward?.originalId ?? `terminal:${paneKey}`
+  const root = automaticSwitchCutIdentity(originalId, originalCut)
   const ack =
     agy &&
     !!account &&
@@ -168,6 +172,7 @@ export async function continueLimitedTerminal(
     account,
     limit,
     mover: deps.paneMover(),
+    worker: args.worker,
     deps,
     deadline,
     isCurrent,
@@ -183,7 +188,8 @@ export async function continueLimitedTerminal(
     originalCut,
     outcome,
     deps.readHookRow(paneKey)?.stateStartedAt,
-    args.stateStartedAt()
+    args.stateStartedAt(),
+    originalId
   )
   trackTerminalSwitchContinued(adapter.provider, switched.value, outcome, deps.now() - turnEndedAt)
   return outcome

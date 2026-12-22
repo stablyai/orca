@@ -195,6 +195,7 @@ export type PtyApi = PtyPaneAttachApi &
       options?: {
         expectedIncarnationId?: string
         scanChildProcesses?: boolean
+        includeForegroundCommandLines?: boolean
         runningWorkSinceMs?: number
         runningWorkCheckId?: string
         steadyState?: boolean
