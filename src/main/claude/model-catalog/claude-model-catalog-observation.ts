@@ -18,7 +18,7 @@ export function readClaudeCatalogObservation(
   env: Readonly<Record<string, string>>,
   account: AgentSessionAccountKind
 ): AgentModelCatalogSuccess {
-  const listing = replies.get('orca-model-discovery')
+  const listing = replies.get('orca-model-discovery') ?? replies.get('orca-signin-discovery')
   const models = listedModels(listing)
   const settings = replies.get('orca-model-settings')
   const applied = record(record(settings)?.applied)
