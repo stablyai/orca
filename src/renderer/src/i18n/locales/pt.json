@@ -25632,7 +25632,7 @@
         "linkActions": "Ações do link"
       },
       "imageGallery": {
-        "scopeHelp": "Imagens próximas a esta parte do chat quando você abriu a pré-visualização. Imagens mais acima ou mais abaixo não estão incluídas. Feche e abra novamente para atualizar.",
+        "scopeHelp": "Imagens das mensagens carregadas. Na primeira imagem, use Anterior para buscar em mensagens mais antigas.",
         "description": "Imagens nesta visualização: {{position}} de {{count}}. {{help}}",
         "stepAnnouncement": "Imagem {{position}} de {{count}} nesta visualização: {{title}}.",
         "firstImage": "Primeira imagem.",

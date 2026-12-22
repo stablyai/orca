@@ -22639,7 +22639,7 @@
         "linkActions": "链接操作"
       },
       "imageGallery": {
-        "scopeHelp": "打开预览时聊天中此处附近的图片，更上方或更下方的图片不包含在内。关闭后重新打开即可更新",
+        "scopeHelp": "按聊天顺序查看已加载消息中的图片。在第一张图片上按“上一张”可查找更早的图片。",
         "description": "此视图中的图片：第 {{position}} 张，共 {{count}} 张。{{help}}",
         "stepAnnouncement": "此视图中第 {{position}} 张图片，共 {{count}} 张：{{title}}",
         "firstImage": "第一张图片",

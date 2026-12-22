@@ -22245,7 +22245,7 @@
         "linkActions": "Acciones de enlace"
       },
       "imageGallery": {
-        "scopeHelp": "Imágenes cercanas a esta parte del chat cuando abriste la vista previa. Las imágenes más arriba o más abajo no se incluyen. Cierra y vuelve a abrir para actualizar.",
+        "scopeHelp": "Imágenes de los mensajes cargados. En la primera imagen, usa Anterior para buscar en mensajes más antiguos.",
         "description": "Imágenes en esta vista: {{position}} de {{count}}. {{help}}",
         "stepAnnouncement": "Imagen {{position}} de {{count}} en esta vista: {{title}}.",
         "firstImage": "Primera imagen.",

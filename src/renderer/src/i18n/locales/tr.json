@@ -24349,7 +24349,7 @@
         "linkActions": "Bağlantı işlemleri"
       },
       "imageGallery": {
-        "scopeHelp": "Önizlemeyi açtığınızda sohbetin bu bölümüne yakın olan görseller. Daha yukarıdaki veya aşağıdaki görseller dahil değildir. Güncellemek için kapatıp yeniden açın.",
+        "scopeHelp": "Yüklenen sohbet mesajlarındaki görseller. İlk görselde Önceki ile daha eski mesajlarda arama yapabilirsiniz.",
         "description": "Bu görünümdeki görseller: {{position}} / {{count}}. {{help}}",
         "stepAnnouncement": "Bu görünümdeki görsel {{position}} / {{count}}: {{title}}.",
         "firstImage": "İlk görsel.",

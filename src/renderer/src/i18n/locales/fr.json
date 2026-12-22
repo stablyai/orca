@@ -22901,7 +22901,7 @@
         "linkActions": "Actions sur le lien"
       },
       "imageGallery": {
-        "scopeHelp": "Images proches de cette partie du chat au moment où vous avez ouvert l’aperçu. Les images plus haut ou plus bas ne sont pas incluses. Fermez puis rouvrez pour actualiser.",
+        "scopeHelp": "Images des messages chargés. Sur la première image, utilisez Précédent pour rechercher des images plus anciennes.",
         "description": "Images de cette vue : {{position}} sur {{count}}. {{help}}",
         "stepAnnouncement": "Image {{position}} sur {{count}} dans cette vue : {{title}}.",
         "firstImage": "Première image.",

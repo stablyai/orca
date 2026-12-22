@@ -24441,7 +24441,7 @@
         "linkActions": "Link actions"
       },
       "imageGallery": {
-        "scopeHelp": "Images near this part of the chat when you opened the preview. Images further up or down aren't included. Close and reopen to update.",
+        "scopeHelp": "Images from loaded chat messages. At the first image, use Previous to search earlier messages.",
         "description": "Images in this view: {{position}} of {{count}}. {{help}}",
         "stepAnnouncement": "Image {{position}} of {{count}} in this view: {{title}}.",
         "firstImage": "First image.",

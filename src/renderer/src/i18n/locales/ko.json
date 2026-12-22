@@ -23251,7 +23251,7 @@
         "linkActions": "링크 작업"
       },
       "imageGallery": {
-        "scopeHelp": "미리보기를 열었을 때 채팅의 이 부분 근처에 있던 이미지입니다. 더 위나 아래에 있는 이미지는 포함되지 않습니다. 업데이트하려면 닫았다가 다시 여세요.",
+        "scopeHelp": "불러온 채팅 메시지의 이미지입니다. 첫 이미지에서 이전을 누르면 더 오래된 메시지를 검색합니다.",
         "description": "이 보기의 이미지 {{count}}개 중 {{position}}번째입니다. {{help}}",
         "stepAnnouncement": "이 보기의 이미지 {{count}}개 중 {{position}}번째: {{title}}.",
         "firstImage": "첫 번째 이미지입니다.",

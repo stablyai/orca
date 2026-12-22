@@ -24356,7 +24356,7 @@
         "linkActions": "連結操作"
       },
       "imageGallery": {
-        "scopeHelp": "開啟預覽時，位於聊天此處附近的圖片。更上方或更下方的圖片不包含在內。請關閉後重新開啟以更新。",
+        "scopeHelp": "依聊天順序查看已載入訊息中的圖片。在第一張圖片上按「上一張」可尋找更早的圖片。",
         "description": "此檢視中的圖片：第 {{position}} 張，共 {{count}} 張。{{help}}",
         "stepAnnouncement": "此檢視中的第 {{position}} 張圖片，共 {{count}} 張：{{title}}。",
         "firstImage": "第一張圖片。",

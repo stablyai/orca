@@ -24356,7 +24356,7 @@
         "linkActions": "Link-Aktionen"
       },
       "imageGallery": {
-        "scopeHelp": "Bilder in der Nähe dieser Stelle im Chat beim Öffnen der Vorschau. Weiter oben oder unten liegende Bilder sind nicht enthalten. Zum Aktualisieren schließen und erneut öffnen.",
+        "scopeHelp": "Bilder aus geladenen Chatnachrichten. Beim ersten Bild mit „Zurück“ in älteren Nachrichten suchen.",
         "description": "Bilder in dieser Ansicht: {{position}} von {{count}}. {{help}}",
         "stepAnnouncement": "Bild {{position}} von {{count}} in dieser Ansicht: {{title}}.",
         "firstImage": "Erstes Bild.",

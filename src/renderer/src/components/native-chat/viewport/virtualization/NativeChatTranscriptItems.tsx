@@ -24,7 +24,10 @@ import {
   NativeChatSaveFallbackContext,
   useNativeChatReplyReveals
 } from '../../markdown/native-chat-reply-reveals'
-import { NativeChatImageGallery } from '../../media/images/gallery/NativeChatImageGallery'
+import {
+  NativeChatImageGallery,
+  type GalleryPaging
+} from '../../media/images/gallery/NativeChatImageGallery'
 import type { NativeChatNavigationRequest } from '../navigation/use-native-chat-transcript-navigation'
 import { NativeChatFindLayoutAnchor } from '../find/NativeChatFindLayoutAnchor'
 
@@ -34,12 +37,14 @@ export function NativeChatTranscriptItems({
   slots,
   timedRows,
   loadedMessageIds,
+  loadEarlier,
+  retainHistory,
   context,
   window,
   isFollowingEnd,
   navigationRequest,
   newRowsMarker
-}: {
+}: GalleryPaging & {
   /** Names the transcript shown; a reused surface switching it drops the previous one's reveals. */
   transcriptKey: string
   slots: readonly NativeChatTranscriptSlot[]
@@ -80,7 +85,12 @@ export function NativeChatTranscriptItems({
     <NativeChatReplyRevealsContext.Provider value={replyReveals}>
       <NativeChatHeldTextSessionContext.Provider value={context.heldTextSession}>
         <NativeChatSaveFallbackContext.Provider value={context.savesAsRepliesGrow ?? false}>
-          <NativeChatImageGallery loadedMessageIds={loadedMessageIds}>
+          <NativeChatImageGallery
+            loadedMessageIds={loadedMessageIds}
+            slots={slots}
+            loadEarlier={loadEarlier}
+            retainHistory={retainHistory}
+          >
             <NativeChatFindLayoutAnchor
               unfolded={window.unfoldedForFind}
               transcript={transcript}

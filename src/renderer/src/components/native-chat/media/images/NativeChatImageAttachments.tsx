@@ -20,8 +20,7 @@ import { isNativeChatPastedImagePath } from '../../../../../../shared/native-cha
 import { nativeChatImageLabel } from './native-chat-image-label'
 import {
   NativeChatGalleryMessageContext,
-  useNativeChatGalleryRecord,
-  type NativeChatGalleryImage
+  useNativeChatGalleryRecord
 } from './gallery/native-chat-image-gallery-context'
 import { classifyRemoteImageRefBlock } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import {
@@ -29,13 +28,12 @@ import {
   useNativeChatStagedScopePaths
 } from '../../drafts/native-chat-draft-attachment-staging'
 import { useNativeChatImagePreviews } from './native-chat-image-original'
+import { galleryAttachment } from './gallery/native-chat-gallery-attachment'
 import { NativeChatImageTile } from './NativeChatImageTile'
 import {
   ImageLabelChip,
   isStagedTranscriptImage,
   LOCAL_STAGED_IMAGE_CONTEXT,
-  renderableImageSource,
-  TRANSCRIPT_IMAGE_ACCESS,
   transcriptImageTiles,
   transcriptImageLocalRawSrc,
   useTranscriptImageSrc,
@@ -158,40 +156,6 @@ export function NativeChatImageViewer({
       fallback={<ImageLabelChip label={label} />}
     />
   )
-}
-
-/** An attachment the gallery can show again later, read the same way its tile reads it. */
-function galleryAttachment(
-  block: ImageRef,
-  runtimeContext: RuntimeFileOperationArgs | null | undefined
-): NativeChatGalleryImage | null {
-  const source = block.url?.trim() || block.path
-  const label = nativeChatImageLabel(block)
-  if (!source) {
-    return null
-  }
-  const remote = classifyRemoteImageRefBlock(block)
-  if (remote) {
-    return { title: label, label, source: { kind: 'url', url: remote.url } }
-  }
-  if (renderableImageSource(source)) {
-    return { title: label, label, source: { kind: 'url', url: source } }
-  }
-  const rawSrc = transcriptImageLocalRawSrc(block)
-  return runtimeContext && rawSrc
-    ? {
-        title: label,
-        label,
-        source: {
-          kind: 'local',
-          rawSrc,
-          filePath: block.path ?? source,
-          connectionId: runtimeContext.connectionId,
-          runtimeContext,
-          access: TRANSCRIPT_IMAGE_ACCESS
-        }
-      }
-    : null
 }
 
 /** Whether the path the tile reads, after URL parsing drops any query or fragment, is a stored chat file. */

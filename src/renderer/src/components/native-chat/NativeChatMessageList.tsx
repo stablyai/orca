@@ -370,6 +370,8 @@ export function NativeChatMessageList({
                     slots={slots}
                     timedRows={timedRows}
                     loadedMessageIds={loadedMessageIds}
+                    loadEarlier={showOlderHistory ? olderHistory.loadEarlier : undefined}
+                    retainHistory={session.retainHistory}
                     context={rowContext}
                     window={transcriptWindow}
                     isFollowingEnd={transcriptScroll.isFollowingEnd}
