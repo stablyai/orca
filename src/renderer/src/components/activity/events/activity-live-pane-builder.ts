@@ -1,3 +1,5 @@
+import { findIndexedRepoOwner } from '@/lib/workspace/ownership/repo-owner-index'
+import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import type { StructuredTab } from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import type { Translate } from '@/i18n/use-translate'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
@@ -152,6 +154,11 @@ export function buildLiveActivityPaneSlot(
     owner.missingWorktree &&
     isChatPane &&
     entry.state === 'done' &&
+    // A chat with no tab host can report a null connection on either a local or a paired repo.
+    (entry.connectionId !== null ||
+      tabHostIndex.get(context.worktreeId)?.get(context.tab.id) ||
+      (!args.worktreeMap.has(context.worktreeId) &&
+        findIndexedRepoOwner(args.repos, getRepoIdFromWorktreeId(context.worktreeId)))) &&
     !entry.structuredHostOwned &&
     !hasLivePty &&
     !hasUnsettledOrchestrationDispatch(orchestration) &&

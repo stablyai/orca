@@ -302,7 +302,6 @@ export function resolveActivityEventOwner(
     repo: repo ?? args.repoMap.get(worktree.repoId) ?? null,
     missingWorktree:
       !resolvedWorktree &&
-      !mappedWorktree &&
       executionHostId !== undefined &&
       args.confirmsWorktreeAbsence?.(context.worktreeId, executionHostId),
     knownWorktree: Boolean(
