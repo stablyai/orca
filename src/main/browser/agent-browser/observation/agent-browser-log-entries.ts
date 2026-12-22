@@ -63,7 +63,6 @@ export function toBrowserNetworkLogResult(
     throw new Error('agent-browser returned an unexpected network log')
   }
   const sentHeaders = requestHeaders ? requestHeaders.capture?.createLookup() : undefined
-  // Match every row, not just the kept ones, so each redirect hop takes its own headers.
   const entries = output.requests.map((r): BrowserNetworkEntry => {
     const entry: BrowserNetworkEntry = {
       url: r.url,

@@ -40,14 +40,20 @@ export function maskRequestHeaders(headers: unknown): Record<string, string> | u
   if (!headers || typeof headers !== 'object' || Array.isArray(headers)) {
     return undefined
   }
-  const masked: Record<string, string> = {}
-  for (const [name, raw] of Object.entries(headers).slice(0, MAX_REQUEST_HEADERS)) {
-    const value = typeof raw === 'string' ? raw : String(raw)
-    masked[name] = !VISIBLE_REQUEST_HEADERS.has(name.toLowerCase())
-      ? `[masked, ${value.length} chars]`
-      : value.length > MAX_VISIBLE_VALUE_LENGTH
-        ? `${value.slice(0, MAX_VISIBLE_VALUE_LENGTH)}…`
-        : value
-  }
-  return masked
+  // fromEntries, not assignment: assigning to `__proto__` would drop a header with that name.
+  return Object.fromEntries(
+    Object.entries(headers)
+      .slice(0, MAX_REQUEST_HEADERS)
+      .map(([name, raw]) => {
+        const value = typeof raw === 'string' ? raw : String(raw)
+        return [
+          name,
+          !VISIBLE_REQUEST_HEADERS.has(name.toLowerCase())
+            ? `[masked, ${value.length} chars]`
+            : value.length > MAX_VISIBLE_VALUE_LENGTH
+              ? `${value.slice(0, MAX_VISIBLE_VALUE_LENGTH)}…`
+              : value
+        ]
+      })
+  )
 }

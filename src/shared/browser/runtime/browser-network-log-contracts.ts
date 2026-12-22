@@ -7,7 +7,7 @@ export type BrowserNetworkEntry = {
   size?: number
   timestamp?: number
   /**
-   * Only when asked for. Values are masked by the host except for a few non-secret headers.
+   * Only when asked for, and only from a desktop host, which masks all but a few non-secret values.
    * Absent means the headers were not captured, not that none were sent.
    */
   requestHeaders?: Record<string, string>

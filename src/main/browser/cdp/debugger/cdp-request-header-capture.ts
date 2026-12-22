@@ -5,7 +5,7 @@ type RequestHop = { url?: string; headers?: Record<string, string> | null }
 
 const REQUEST_HOP_LIMIT = 1000
 
-/** Lookup of the headers the network stack sent for one row of a request log, each hop used once. */
+/** Lookup of the headers the network stack sent for one row of a request log, or undefined when unsure. */
 export type SentRequestHeaderLookup = (
   requestId: string | undefined,
   url: string
@@ -13,7 +13,8 @@ export type SentRequestHeaderLookup = (
 
 /** Keeps the masked headers Chromium's network stack sent, per request and redirect hop. */
 export class CdpRequestHeaderCapture {
-  private readonly hopsByRequestId = new Map<string, RequestHop[]>()
+  // null: events for this request cannot be paired with certainty, so nothing is reported for it.
+  private readonly hopsByRequestId = new Map<string, RequestHop[] | null>()
   private hopCount = 0
 
   observe(method: string, params: Record<string, unknown> | undefined): void {
@@ -25,7 +26,13 @@ export class CdpRequestHeaderCapture {
     if (typeof requestId !== 'string') {
       return
     }
-    const hops = this.hopsByRequestId.get(requestId) ?? []
+    const known = this.hopsByRequestId.get(requestId)
+    if (known === null) {
+      return
+    }
+    const hops = known ?? []
+    // Re-inserting keeps the request being updated newest, so the limit below can drop the oldest.
+    this.hopsByRequestId.delete(requestId)
     this.hopsByRequestId.set(requestId, hops)
     if (extraInfo) {
       // The two events arrive in either order, so fill the oldest hop still waiting.
@@ -36,8 +43,17 @@ export class CdpRequestHeaderCapture {
       const previous = hops.findLast((hop) => hop.url !== undefined)
       const hop = this.pendingHop(hops, 'url')
       hop.url = typeof url === 'string' ? url : ''
-      // A hop without network headers (a cached redirect) may have taken the next hop's.
-      if (previous && previous !== hop && params?.redirectHasExtraInfo === false) {
+      const cachedRedirect = previous && params?.redirectHasExtraInfo === false
+      if (
+        // Capture began mid-chain, so headers held here may belong to a hop it never saw.
+        (!previous && params?.redirectResponse) ||
+        // Headers on both hops of a cached redirect: which later hop owns them is unknown.
+        (cachedRedirect && previous.headers && hop.headers)
+      ) {
+        this.hopCount -= hops.length - 1
+        this.hopsByRequestId.set(requestId, null)
+      } else if (cachedRedirect) {
+        // A hop without network headers (a cached redirect) took the next hop's.
         hop.headers ??= previous.headers
         previous.headers = null
       }
@@ -48,20 +64,19 @@ export class CdpRequestHeaderCapture {
         break
       }
       this.hopsByRequestId.delete(oldestId)
-      this.hopCount -= oldest?.length ?? 0
+      this.hopCount -= oldest?.length ?? 1
     }
   }
 
   createLookup(): SentRequestHeaderLookup {
-    const used = new Set<RequestHop>()
     return (requestId, url) => {
-      const hop = (requestId === undefined ? undefined : this.hopsByRequestId.get(requestId))?.find(
-        (candidate) => candidate.url === url && !used.has(candidate)
-      )
-      if (hop) {
-        used.add(hop)
+      const hops = requestId === undefined ? undefined : this.hopsByRequestId.get(requestId)
+      // Headers not yet paired with a request, or a URL visited twice, could belong to another hop.
+      if (!hops || hops.some((hop) => hop.url === undefined)) {
+        return undefined
       }
-      return hop?.headers ?? undefined
+      const matches = hops.filter((hop) => hop.url === url)
+      return matches.length === 1 ? (matches[0].headers ?? undefined) : undefined
     }
   }
 

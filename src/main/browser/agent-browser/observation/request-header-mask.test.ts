@@ -23,6 +23,12 @@ describe('maskRequestHeaders', () => {
     expect(masked?.['Content-Type']).toBe('application/json')
   })
 
+  it('keeps a header named __proto__', () => {
+    const masked = maskRequestHeaders(JSON.parse('{"__proto__":"SECRET","Accept":"a"}'))
+
+    expect(Object.keys(masked ?? {})).toEqual(['__proto__', 'Accept'])
+  })
+
   it('reports a value that is not a header map as not captured', () => {
     expect(maskRequestHeaders(undefined)).toBeUndefined()
     expect(maskRequestHeaders('Authorization: x')).toBeUndefined()

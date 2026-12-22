@@ -55,7 +55,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   json: '--json                 Emit machine-readable JSON',
   key: '--key <key>            Key argument for this command',
   limit: '--limit <n>            Maximum number of rows to return',
-  'request-headers': "--request-headers      List each request's headers with secret values masked",
+  'request-headers':
+    "--request-headers      List each request's headers, secret values masked (desktop pages)",
   local: '--local                Target the current project instead of the global install',
   skill: '--skill <name>         Bundled skill to act on; repeat for several',
   'max-elements': '--max-elements <n>    Show at most n elements of the accessibility tree',
