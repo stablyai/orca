@@ -1,6 +1,11 @@
 import type { NativeChatComposerDraftJournalSnapshot } from './native-chat-composer-draft-journal'
 import { isStablePaneId, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { textLeftAfterSubmission } from '../../../../../shared/native-chat/input/drafts/submitted-draft-text'
+import {
+  journalPrevious,
+  parsePrevious,
+  previousInput,
+  type Previous
+} from './native-chat-pane-draft-revisions'
 import { savedForm } from './native-chat-composer-draft-saved-form'
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
 import {
@@ -9,13 +14,20 @@ import {
 } from './native-chat-composer-draft-storage'
 import {
   capturedPaneEdits,
-  hasPendingPaneEdit,
+  failedPaneWrites,
+  paneWrites,
   replayedPaneEdits
 } from './native-chat-pane-draft-edits'
 import { rebasePaneDraft } from './native-chat-pane-draft-rebase'
 
-type Edit = { scope: string; before: Draft | null; draft: Draft; fallback?: Draft | null }
-type Previous = Draft | (Omit<Draft, 'text'> & { insertAt: number; inserted: string })
+type Edit = {
+  scope: string
+  before: Draft | null
+  draft: Draft
+  fallback?: Draft | null
+  submitted?: (number | null)[]
+  creation?: string
+}
 export type PaneTransfer = {
   id: string
   from: string[]
@@ -23,34 +35,7 @@ export type PaneTransfer = {
   edits?: Edit[]
   previous?: Record<string, Previous>
   hadDestination?: boolean
-  cleared?: Record<string, number | undefined>
-}
-
-/** Pending keystrokes can share a large pasted prompt. Keep one copy of its text. */
-function previousRevision(draft: Draft, shown: Draft): Previous {
-  const { text, ...fields } = draft
-  const edit = textLeftAfterSubmission(text, shown.text)
-  return edit && edit.text.length + 32 < text.length
-    ? { ...fields, insertAt: edit.from, inserted: edit.text }
-    : draft
-}
-
-function readPrevious(value: unknown, shown: Draft): Draft | null {
-  if (value && typeof value === 'object' && 'insertAt' in value && 'inserted' in value) {
-    const { insertAt, inserted } = value
-    if (
-      typeof insertAt !== 'number' ||
-      !Number.isInteger(insertAt) ||
-      insertAt < 0 ||
-      insertAt > shown.text.length ||
-      typeof inserted !== 'string'
-    ) {
-      return null
-    }
-    const text = shown.text.slice(0, insertAt) + inserted + shown.text.slice(insertAt)
-    return parseStoredNativeChatComposerDraft({ ...value, text })
-  }
-  return parseStoredNativeChatComposerDraft(value)
+  inputs?: Record<string, number[]>
 }
 
 export function parsePaneTransfer(scope: string, raw: unknown): PaneTransfer | undefined {
@@ -82,6 +67,13 @@ export function parsePaneTransfer(scope: string, raw: unknown): PaneTransfer | u
         edits.push({
           scope: value.scope,
           draft,
+          creation:
+            typeof value.creation === 'string' && isStablePaneId(value.creation)
+              ? value.creation
+              : undefined,
+          submitted: Array.isArray(value.submitted)
+            ? value.submitted.filter((at: unknown) => typeof at === 'number' || at === null)
+            : undefined,
           fallback:
             'fallback' in value ? parseStoredNativeChatComposerDraft(value.fallback) : undefined,
           before: parseStoredNativeChatComposerDraft(value.before)
@@ -94,28 +86,27 @@ export function parsePaneTransfer(scope: string, raw: unknown): PaneTransfer | u
   if (!id) {
     return
   }
-  const cleared =
-    'cleared' in raw && raw.cleared && typeof raw.cleared === 'object'
-      ? Object.fromEntries(Object.entries(raw.cleared).filter(([, at]) => typeof at === 'number'))
-      : undefined
-  const previous: Record<string, Previous> = {}
-  if ('previous' in raw && raw.previous && typeof raw.previous === 'object') {
-    for (const [key, value] of Object.entries(raw.previous)) {
-      const draft = readPrevious(value, shown)
-      if (draft && isStablePaneId(key)) {
-        previous[key] = previousRevision(draft, shown)
+  const inputs: Record<string, number[]> = {}
+  const rawInputs = 'inputs' in raw ? raw.inputs : 'cleared' in raw && raw.cleared
+  if (rawInputs && typeof rawInputs === 'object') {
+    for (const [key, values] of Object.entries(rawInputs)) {
+      if (key === scope || from.includes(key)) {
+        inputs[key] = (Array.isArray(values) ? values : [values]).filter(
+          (at) => typeof at === 'number'
+        )
       }
     }
   }
+  const previous = parsePrevious(raw, shown)
   const hadDestination = 'hadDestination' in raw && raw.hadDestination === true
-  return { id, from, shown, edits, cleared, previous, hadDestination }
+  return { id, from, shown, edits, inputs, previous, hadDestination }
 }
 
-/** Submitted saves precede the move. Only edits still in memory belong in its recovery record. */
+/** A save can be waiting for storage when the pane leaves its previous address. */
 export function paneTransferToJournal(
   scopeKey: string,
   change: UnconfirmedDraftChange,
-  submitted: Map<string, number>
+  historyBudget: number
 ): PaneTransfer | 'unchanged' | undefined {
   const { draft, at, retire } = change
   if (!retire || !change.transfer) {
@@ -128,18 +119,31 @@ export function paneTransferToJournal(
       base: { before },
       draft: input
     } = local
-    if (!hasPendingPaneEdit(local)) {
-      submitted.set(scope, input.savedAt)
+    const issued =
+      local.submitted && !failedPaneWrites.has(local.submitted) ? local.submitted : undefined
+    if (issued && !paneWrites.has(issued)) {
       continue
     }
-    const saved = savedForm(input)
+    const saved = input && savedForm(input)
     if (saved) {
-      let base = local.base.predecessor
-      while (base?.predecessor) {
+      const submitted = issued ? [before?.savedAt ?? null] : undefined
+      let base = local.base
+      while (base.predecessor) {
         base = base.predecessor
+        submitted?.push(base.before?.savedAt ?? null)
       }
-      const fallback = base?.before && savedForm(base.before)
-      edits.push({ scope, draft: saved, before: before && savedForm(before), fallback })
+      if (submitted) {
+        edits.push({
+          scope,
+          draft: saved,
+          before: null,
+          submitted,
+          creation: base.creation
+        })
+      } else {
+        const fallback = base === local.base ? undefined : base.before && savedForm(base.before)
+        edits.push({ scope, draft: saved, before: before && savedForm(before), fallback })
+      }
     }
   }
   const last = [...retire.values()].at(-1)
@@ -147,24 +151,30 @@ export function paneTransferToJournal(
     return 'unchanged'
   }
   const shown = savedForm(last.installed) ?? { text: '', images: [], savedAt: at }
-  const move = { id: change.transfer.id, from: [...retire.keys()], shown }
-  if (draft) {
-    const previous: Record<string, Previous> = {}
-    for (let prior = change.transfer.previous; prior; prior = prior.transfer?.previous) {
-      if (prior.transfer && prior.draft) {
-        previous[prior.transfer.id] = previousRevision(prior.draft, shown)
-      }
+  const from = [...retire.keys()]
+  const inputs: Record<string, number[]> = {}
+  for (const [i, key] of from.entries()) {
+    const copy = retire.get(key)!
+    inputs[key] ??= [copy.sourceAt]
+    if (copy.destination) {
+      inputs[from[i + 1] ?? scopeKey] = [copy.destination.savedAt]
     }
-    return { ...move, edits, previous, hadDestination: !!last.destination }
-  }
-  const cleared: Record<string, number | undefined> = { [scopeKey]: last.destination?.savedAt }
-  for (const [key, copy] of retire) {
-    cleared[key] = copy.sourceAt
   }
   for (const edit of edits) {
-    cleared[edit.scope] = edit.before?.savedAt
+    const versions = [
+      edit.draft.savedAt,
+      edit.before?.savedAt,
+      edit.fallback?.savedAt,
+      ...(edit.submitted ?? [])
+    ]
+    inputs[edit.scope] = versions.filter((v) => typeof v === 'number')
   }
-  return { ...move, cleared }
+  const move = { id: change.transfer.id, from, shown, inputs }
+  if (!draft) {
+    return move
+  }
+  const previous = journalPrevious(change.transfer.previous, shown, historyBudget)
+  return { ...move, edits, previous, hadDestination: !!last.destination }
 }
 
 // An ordinary clear or a later transfer can outlive a crash between commit and journal pruning.
@@ -176,6 +186,11 @@ export function expiredPaneDraftReceipts(
   for (const entry of journal) {
     if ('transfer' in entry && entry.transfer) {
       held.add(entry.transfer.id)
+      for (const edit of entry.transfer.edits ?? []) {
+        if (edit.creation) {
+          held.add(edit.creation)
+        }
+      }
       for (const id of Object.keys(entry.transfer.previous ?? {})) {
         held.add(id)
       }
@@ -231,7 +246,7 @@ export function replayPaneTransfer(
         const before = drafts.get(scope)
         write(
           scope,
-          before && before.savedAt !== transfer.cleared?.[scope]
+          before && !transfer.inputs?.[scope]?.includes(before.savedAt)
             ? rebasePaneDraft(transfer.shown, null, before)
             : null
         )
@@ -244,12 +259,40 @@ export function replayPaneTransfer(
   )
   const moved = target && !transfer.from.some((scope) => drafts.get(scope))
   if (!previous) {
+    // A replacement can span both halves of the combined input.
+    const inputs = Object.entries(transfer.inputs ?? {})
+    if (
+      inputs.length > 1 &&
+      transfer.from[0] &&
+      transfer.inputs?.[transfer.from[0]] &&
+      inputs.every(
+        ([scope, versions]) =>
+          applied(scope) || versions.includes(drafts.get(scope)?.savedAt ?? -Infinity)
+      )
+    ) {
+      for (const [scope] of inputs) {
+        if (!applied(scope)) {
+          write(scope, scope === transfer.from[0] ? entry.draft : null)
+        }
+      }
+      return pending
+    }
     for (const edit of transfer.edits ?? []) {
       const scope = moved && !transfer.hadDestination ? destination : edit.scope
       if (applied(scope)) {
         continue
       }
       const original = drafts.get(scope) ?? null
+      if (edit.submitted) {
+        // The save either committed first or gave way to a later write or clear.
+        if (
+          edit.submitted.includes(original?.savedAt ?? null) &&
+          (original || !edit.creation || !receipts.has(edit.creation))
+        ) {
+          write(scope, edit.draft)
+        }
+        continue
+      }
       const { before, fallback } = edit
       const base =
         fallback !== undefined && original?.savedAt !== before?.savedAt ? fallback : before
@@ -259,8 +302,8 @@ export function replayPaneTransfer(
   const scope = transfer.from.find((key) => drafts.get(key) || applied(key)) ?? destination
   if (!applied(scope)) {
     const current = drafts.get(scope) ?? null
-    const before = previous && readPrevious(previous[1], transfer.shown)
-    const result = rebasePaneDraft(before ?? transfer.shown, entry.draft, current)
+    const before = previousInput(previous, transfer.shown, current)
+    const result = rebasePaneDraft(before, entry.draft, current)
     write(scope, result && { ...result, savedAt: at })
   }
   return pending

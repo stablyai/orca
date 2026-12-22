@@ -1,3 +1,4 @@
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
   dirtyScopes,
@@ -8,11 +9,17 @@ import {
 import type { StoredNativeChatComposerDraft as Draft } from './native-chat-composer-draft-storage'
 import { nativeChatDraftScopeSupportsStagedRemoteUploads } from './native-chat-draft-scope'
 
-type EditBase = { before: Draft | null; settled?: Promise<void>; predecessor?: EditBase }
+type EditBase = {
+  before: Draft | null
+  creation?: string
+  settled?: Promise<void>
+  predecessor?: EditBase
+}
 export type PendingPaneEdit = {
   scope: string
   base: EditBase
-  draft: Draft
+  replay?: ReplayedPaneEdit
+  draft: Draft | null
   submitted?: UnconfirmedDraftChange
 }
 export type ReplayedPaneEdit = {
@@ -26,6 +33,16 @@ export const failedPaneWrites = new WeakSet<UnconfirmedDraftChange>()
 export const paneWrites = new WeakMap<UnconfirmedDraftChange, Promise<boolean>>()
 
 const originals = new WeakMap<Draft, EditBase>()
+
+/** A missing first save and a successful save followed by a clear both leave an empty address. */
+export function firstPaneDraftWrite(record?: Draft): string | undefined {
+  const base = record && originals.get(record)
+  if (base && !base.before) {
+    base.creation = createNonSecureContextUuid()
+    return base.creation
+  }
+  return undefined
+}
 
 /** Only the draft before a run of deferred edits matters, never the intermediate keystrokes. */
 export function rememberPaneEdit(scope: string, draft: Draft, before?: Draft): void {
@@ -59,14 +76,16 @@ export function rememberPaneEdit(scope: string, draft: Draft, before?: Draft): v
 }
 
 export function pendingPaneEdit(scope: string, draft?: Draft): PendingPaneEdit | undefined {
-  if (!draft || !hasLocalChange(scope)) {
+  const replay = replayedPaneEdits.get(scope)
+  // A frame can arrive while the destination's recovery clear is still waiting to commit.
+  if ((!draft && !replay?.cleared) || !hasLocalChange(scope)) {
     return
   }
-  const replay = replayedPaneEdits.get(scope)
   return {
     scope,
-    draft,
-    base: replay ?? originals.get(draft) ?? { before: null },
+    draft: draft ?? null,
+    replay,
+    base: replay ?? (draft && originals.get(draft)) ?? { before: null },
     submitted: dirtyScopes.has(scope) ? undefined : unconfirmed.get(scope)
   }
 }

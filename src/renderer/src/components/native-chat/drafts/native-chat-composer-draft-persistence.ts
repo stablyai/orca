@@ -20,7 +20,7 @@ import {
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
 import * as paneDrafts from './native-chat-pane-draft-moves'
 import { writeMovedPaneDraft } from './native-chat-pane-draft-write'
-import { failedPaneWrites, paneWrites, replayedPaneEdits } from './native-chat-pane-draft-edits'
+import * as paneEdits from './native-chat-pane-draft-edits'
 import {
   journalNativeChatComposerDraftChanges,
   pruneNativeChatComposerDraftJournal
@@ -51,9 +51,10 @@ function confirm(
   change: UnconfirmedDraftChange,
   replayIds?: readonly string[]
 ): void {
+  paneEdits.paneWrites.delete(change)
   if (unconfirmed.get(scopeKey) === change) {
     unconfirmed.delete(scopeKey)
-    replayedPaneEdits.delete(scopeKey)
+    paneEdits.replayedPaneEdits.delete(scopeKey)
     if (refusedScopes.delete(scopeKey)) {
       notifyScope(scopeKey)
     }
@@ -75,7 +76,7 @@ function markScopeRefused(scopeKey: string, error: unknown): void {
 }
 
 function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown): void {
-  failedPaneWrites.add(change)
+  paneEdits.failedPaneWrites.add(change)
   if (unconfirmed.get(scopeKey) !== change) {
     return
   }
@@ -88,7 +89,7 @@ function persist(scopeKey: string): void {
   // A refused deliberate setup removal retries only null, even beside new live input.
   const record = isNativeChatSetupDraft(scopeKey) ? undefined : records.get(scopeKey)
   const draft = record ? savedForm(record) : null
-  const replay = replayedPaneEdits.get(scopeKey)
+  const replay = paneEdits.replayedPaneEdits.get(scopeKey)
   const at = draft?.savedAt ?? (replay?.cleared ? replay.at : nextSavedAt())
   const retire = paneDrafts.retiringPaneDrafts(scopeKey, at)
   const previous = retire && unconfirmed.get(scopeKey)
@@ -106,7 +107,7 @@ function persist(scopeKey: string): void {
     change.retire || replay
       ? writeMovedPaneDraft(scopeKey, change, replay)
       : draft
-        ? storage.write(scopeKey, draft)
+        ? storage.write(scopeKey, draft, paneEdits.firstPaneDraftWrite(record))
         : storage.remove([scopeKey])
   const written = write.then(
     () => {
@@ -118,7 +119,7 @@ function persist(scopeKey: string): void {
       return false
     }
   )
-  paneWrites.set(change, written)
+  paneEdits.paneWrites.set(change, written)
   track(scopeKey, written)
 }
 

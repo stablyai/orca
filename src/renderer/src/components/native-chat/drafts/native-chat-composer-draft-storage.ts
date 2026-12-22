@@ -71,7 +71,7 @@ export type DeferredDraftRemoval = {
 export type NativeChatComposerDraftStorage = {
   loadAll(receipts?: Map<string, number>): Promise<ReadonlyMap<string, unknown>>
   read(scopeKey: string): Promise<unknown>
-  write(scopeKey: string, draft: StoredNativeChatComposerDraft): Promise<void>
+  write(scopeKey: string, draft: StoredNativeChatComposerDraft, receipt?: string): Promise<void>
   remove(scopeKeys: readonly string[], receipts?: readonly string[]): Promise<void>
   /** Read all involved drafts, write the result and retire its sources in one transaction. */
   update(
@@ -105,9 +105,12 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
       return new Map(drafts)
     },
     read: async (scopeKey: string) => drafts.get(scopeKey),
-    write: (scopeKey: string, draft: StoredNativeChatComposerDraft) => {
+    write: (scopeKey: string, draft: StoredNativeChatComposerDraft, receipt?: string) => {
       if (storage.refuseWrites) {
         return Promise.reject(new DOMException('refused', 'QuotaExceededError'))
+      }
+      if (receipt) {
+        committed.set(receipt, Date.now())
       }
       drafts.set(scopeKey, draft)
       return Promise.resolve()

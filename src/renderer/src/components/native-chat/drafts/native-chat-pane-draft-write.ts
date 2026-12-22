@@ -59,12 +59,10 @@ function latestDraft(
   if (!hasPendingPaneEdit(local)) {
     return stored
   }
-  const replay = replayedPaneEdits.get(local.scope)
-  const before =
-    replay === local.base
-      ? replayBase(local.scope, replay, receipts)
-      : local.base.before && savedForm(local.base.before)
-  return rebasePaneDraft(before, savedForm(local.draft), stored)
+  const before = local.replay
+    ? replayBase(local.scope, local.replay, receipts)
+    : local.base.before && savedForm(local.base.before)
+  return rebasePaneDraft(before, local.draft && savedForm(local.draft), stored)
 }
 
 function resolveTransfer(
@@ -116,7 +114,8 @@ export async function writeMovedPaneDraft(
   replay?: ReplayedPaneEdit
 ): Promise<void> {
   const { draft: input, retire } = change
-  const earlier = capturedPaneEdits(retire)
+  const captured = capturedPaneEdits(retire)
+  const earlier = captured
     .flatMap(({ submitted, base }) => [base.settled, submitted && paneWrites.get(submitted)])
     .filter((write) => write !== undefined)
   if (earlier.length) {
@@ -126,7 +125,9 @@ export async function writeMovedPaneDraft(
   const transferId = change.transfer?.id ?? (replay && [...replay.steps.keys()].at(-1))
   const receipts = change.transfer ? [change.transfer.id] : []
   for (const key of [scope, ...(retire?.keys() ?? [])]) {
-    for (const id of replayedPaneEdits.get(key)?.steps.keys() ?? []) {
+    const history =
+      captured.find((edit) => edit.scope === key)?.replay ?? replayedPaneEdits.get(key)
+    for (const id of history?.steps.keys() ?? []) {
       receipts.push(`${id}:${key}`)
     }
   }

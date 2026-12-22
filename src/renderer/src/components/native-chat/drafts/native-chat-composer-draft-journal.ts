@@ -43,14 +43,12 @@ function isAddition(entry: JournalEntry): entry is AdditionEntry {
   return 'addition' in entry
 }
 
-function draftCost(entry: DraftEntry): number {
-  const size = JSON.stringify(entry).length + 1
-  if (!entry.transfer || !entry.draft) {
-    return size
+function draftCost(entry: JournalEntry): number {
+  if (isAddition(entry) || (entry.transfer && !entry.draft)) {
+    return 0
   }
-  // One transfer may need the input, the preview and both sides of two pending edits.
-  const input = JSON.stringify({ ...entry, transfer: undefined }).length + 1
-  return Math.max(input, Math.ceil(size / 6))
+  // Charge the input once. Predecessor snapshots have their own budget.
+  return JSON.stringify({ ...entry, transfer: undefined }).length + 1
 }
 
 function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
@@ -190,97 +188,91 @@ export function replayNativeChatComposerDraftJournal(
   return changed
 }
 
-/** Preserve other windows’ entries and journal unconfirmed changes within the whole-draft cap; omitted writes still go to storage. */
+function selectCheckpoints(held: JournalEntry[], edits: DraftEntry[]): JournalEntry[] | undefined {
+  const scopes = Map.groupBy([...held, ...edits], (entry) => entry.scopeKey)
+  const kept = new Set(held)
+  const moved = new Map<string, number>()
+  let used = 2
+  let changed = false
+  for (const entry of held) {
+    used += draftCost(entry)
+  }
+  const bySize = edits
+    .map((entry) => ({ entry, size: draftCost(entry) }))
+    .sort((left, right) => left.size - right.size)
+  for (const { entry, size } of bySize) {
+    if ((moved.get(entry.scopeKey) ?? -Infinity) >= entry.at) {
+      continue
+    }
+    // Credit an earlier checkpoint at either address only if this replacement fits.
+    const addresses = [entry.scopeKey, ...(entry.transfer?.from ?? [])]
+    const replaced = addresses
+      .flatMap((scope) => scopes.get(scope) ?? [])
+      .filter(
+        (old) =>
+          kept.has(old) &&
+          old.at <= entry.at &&
+          ((entry.transfer && old.run === THIS_RUN) ||
+            (entry.scopeKey === old.scopeKey &&
+              !isAddition(old) &&
+              (!old.transfer || old.run === THIS_RUN)))
+      )
+    const remaining = used - replaced.reduce((sum, old) => sum + draftCost(old), 0)
+    if (entry.draft && remaining + size > MAX_JOURNAL_CHARS) {
+      continue
+    }
+    used = remaining + size
+    changed = true
+    for (const old of replaced) {
+      kept.delete(old)
+    }
+    kept.add(entry)
+    if (entry.transfer) {
+      for (const scope of addresses) {
+        moved.set(scope, Math.max(moved.get(scope) ?? -Infinity, entry.at))
+      }
+    }
+  }
+  return changed ? [...kept] : undefined
+}
+
+/** Preserve other windows’ entries and journal unconfirmed changes within the whole-draft cap. */
 export function journalNativeChatComposerDraftChanges(
   changes: ReadonlyMap<string, UnconfirmedDraftChange>
 ): void {
-  if (changes.size === 0) {
-    return
-  }
-  // A move checkpoint suffices for an unchanged saved draft. Replaying a copy could undo a clear.
-  const edits = new Map<string, DraftEntry>()
-  const submitted = new Map<string, number>()
+  const edits: DraftEntry[] = []
   for (const [scopeKey, change] of changes) {
     const { draft, at } = change
     if (replayedPaneEdits.get(scopeKey)?.at === at) {
       continue
     }
-    const transfer = paneTransferToJournal(scopeKey, change, submitted)
+    // A move checkpoint suffices for an unchanged saved draft. Replaying a copy could undo a clear.
+    const transfer = paneTransferToJournal(scopeKey, change, MAX_JOURNAL_CHARS)
     if (transfer !== 'unchanged') {
-      edits.set(scopeKey, { scopeKey, draft, at, run: THIS_RUN, transfer })
+      edits.push({ scopeKey, draft, at, run: THIS_RUN, transfer })
     }
   }
-  for (const [scope, at] of submitted) {
-    if (edits.get(scope)?.at === at) {
-      edits.delete(scope)
-    }
-  }
-  if (!edits.size && !submitted.size) {
+  if (!edits.length) {
     return
   }
   const held = allEntries()
-  const kept = held.filter(
-    (entry) => entry.run !== THIS_RUN || entry.at > (submitted.get(entry.scopeKey) ?? -Infinity)
-  )
-  const replaceable = (entry: JournalEntry) =>
-    !isAddition(entry) &&
-    (!entry.transfer || entry.run === THIS_RUN) &&
-    entry.at <= (edits.get(entry.scopeKey)?.at ?? -Infinity)
-  // Credit an old checkpoint's space only when its replacement fits.
-  const space = new Map<string, number>()
-  let used = 2
-  for (const entry of kept) {
-    if (isAddition(entry) || (entry.transfer && !entry.draft)) {
-      continue
-    }
-    const size = draftCost(entry)
-    used += size
-    if (replaceable(entry)) {
-      space.set(entry.scopeKey, (space.get(entry.scopeKey) ?? 0) + size)
-    }
+  let entries = selectCheckpoints(held, edits)
+  if (!entries) {
+    return
   }
-  const added = new Map<string, DraftEntry>()
-  const transferred = new Map<string, DraftEntry>()
-  const bySize = [...edits.values()]
-    .map((entry) => ({ entry, size: draftCost(entry) }))
-    .sort((left, right) => left.size - right.size)
-  for (const { entry, size } of bySize) {
-    const remaining = used - (space.get(entry.scopeKey) ?? 0)
-    if (entry.draft && remaining + size > MAX_JOURNAL_CHARS) {
-      continue
-    }
-    used = remaining + (entry.transfer && !entry.draft ? 0 : size)
-    added.set(entry.scopeKey, entry)
-    if (entry.transfer) {
-      for (const scope of [entry.scopeKey, ...entry.transfer.from]) {
-        if ((transferred.get(scope)?.at ?? -Infinity) < entry.at) {
-          transferred.set(scope, entry)
-        }
-      }
-    }
+  const transfers = entries.filter((entry) => !isAddition(entry) && entry.transfer)
+  if (!writeEntries(PANE_JOURNAL_KEY, transfers)) {
+    // A failed transfer checkpoint cannot replace ordinary writes at either address.
+    entries = selectCheckpoints(
+      held,
+      edits.filter((entry) => !entry.transfer)
+    )
   }
-  if (added.size || (!edits.size && held.length !== kept.length)) {
-    const earlier = kept.filter((entry) => !added.has(entry.scopeKey) || !replaceable(entry))
-    const entries = [...earlier, ...added.values()].filter((entry) => {
-      // An earlier hide may have journaled this input at an intermediate address.
-      const moved = transferred.get(entry.scopeKey)
-      return !(entry.run === THIS_RUN && moved && moved !== entry && entry.at <= moved.at)
-    })
-    const transfers = entries.filter((entry) => !isAddition(entry) && entry.transfer)
-    const ordinary = entries.filter((entry) => isAddition(entry) || !entry.transfer)
-    if (!writeEntries(PANE_JOURNAL_KEY, transfers)) {
-      // A round trip can replace an ordinary checkpoint at the destination too.
-      for (const entry of held) {
-        if (
-          transferred.has(entry.scopeKey) &&
-          !ordinary.includes(entry) &&
-          (isAddition(entry) || !entry.transfer)
-        ) {
-          ordinary.push(entry)
-        }
-      }
-    }
-    writeEntries(JOURNAL_KEY, ordinary)
+  if (entries) {
+    writeEntries(
+      JOURNAL_KEY,
+      entries.filter((entry) => isAddition(entry) || !entry.transfer)
+    )
   }
 }
 

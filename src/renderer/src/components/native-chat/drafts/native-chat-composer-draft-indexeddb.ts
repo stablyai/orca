@@ -70,8 +70,11 @@ export function createIndexedDbNativeChatComposerDraftStorage(
       settledRequest(
         (await database()).transaction(DRAFTS, 'readonly').objectStore(DRAFTS).get(scopeKey)
       ),
-    write: (scopeKey, draft: StoredNativeChatComposerDraft) =>
+    write: (scopeKey, draft: StoredNativeChatComposerDraft, receipt) =>
       change((drafts) => {
+        if (receipt) {
+          drafts.put(Date.now(), [RECEIPT, receipt])
+        }
         drafts.put(draft, scopeKey)
       }),
     remove: (scopeKeys, receipts = []) =>

@@ -100,7 +100,7 @@ export function recoverFramePaneDrafts(
 
 /** Follow the published owner even when the move reply was lost or another client moved it again. */
 export function followFramePaneMoves(
-  before: Pick<AppState, 'terminalLayoutsByTabId' | 'tabsByWorktree'>,
+  before: Pick<AppState, 'terminalLayoutsByTabId' | 'tabsByWorktree' | 'unifiedTabsByWorktree'>,
   after: Pick<AppState, 'terminalLayoutsByTabId' | 'transferAgentPaneAuthority'>,
   cache: WorkspaceLayoutCache,
   workspaces: readonly string[]
@@ -130,10 +130,19 @@ export function followFramePaneMoves(
     if (!departed) {
       continue
     }
+    const hosts = new Map(
+      (before.unifiedTabsByWorktree[worktreeId] ?? [])
+        .filter((tab) => tab.contentType === 'terminal')
+        .map((tab) => [tab.entityId, tab.executionHostId])
+    )
     for (const tab of published.tabs) {
       for (const { leafId, ptyId } of tab.terminal?.panes ?? []) {
         const source = departed.get(leafId)
-        if (!source || (ptyId && ptyId !== source.ptyId)) {
+        if (
+          !source ||
+          hosts.get(source.sourceTabId) !== tab.executionHostId ||
+          (ptyId && ptyId !== source.ptyId)
+        ) {
           continue
         }
         const move = { ...source, worktreeId, leafId, targetTabId: tab.entityId }

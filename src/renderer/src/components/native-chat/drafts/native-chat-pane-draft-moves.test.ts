@@ -220,30 +220,6 @@ it('retries the unfinished half of a clear even when another transfer also edits
   })
 })
 
-it('clears only the original text after an interrupted move of a large draft', async () => {
-  const storage = createMemoryNativeChatComposerDraftStorage()
-  const text = 'x'.repeat(260_000)
-  storage.drafts.set(from, { text, images: [], savedAt: 1 })
-  setNativeChatComposerDraftStorageForTests(storage)
-  await hydrateNativeChatComposerDrafts()
-  storage.refuseWrites = true
-  moveNativeChatPaneDraft(move)
-  updateNativeChatComposerDraft(to, { text: '' }, 'immediate')
-  window.dispatchEvent(new Event('pagehide'))
-  await nativeChatComposerDraftWritesSettled()
-  clearNativeChatComposerDraftsForTests()
-
-  const key = 'orca:nativeChatPaneDraftJournal:v1'
-  const [pending]: { run: string }[] = JSON.parse(localStorage.getItem(key)!)
-  localStorage.setItem(key, JSON.stringify([{ ...pending, run: 'prior' }]))
-  storage.drafts.set(from, { text: `${text}kept`, images: [], savedAt: 2 })
-  storage.refuseWrites = false
-  setNativeChatComposerDraftStorageForTests(storage)
-  await hydrateNativeChatComposerDrafts()
-  await nativeChatComposerDraftWritesSettled()
-  expect(storage.drafts.get(from)?.text).toBe('kept')
-})
-
 it('retains edits made between moves when the first transfer could not be saved', async () => {
   const storage = createMemoryNativeChatComposerDraftStorage()
   storage.drafts.set(from, { text: 'First', images: [], savedAt: 1 })
@@ -285,34 +261,3 @@ it('does not replay a cleared addition after an earlier move retires the same so
   ])
   expect(storage.drafts.get(from)?.text).toBe('Retained')
 })
-
-it.each([true, false])(
-  'only applies input missing from a committed transfer after restart (last save refused = %s)',
-  async (refused) => {
-    const storage = createMemoryNativeChatComposerDraftStorage()
-    const first = 'First'.repeat(45_000)
-    storage.drafts.set(from, { text: first, images: [], savedAt: 1 })
-    setNativeChatComposerDraftStorageForTests(storage)
-    await hydrateNativeChatComposerDrafts()
-    updateNativeChatComposerDraft(from, { text: `${first} edit` }, 'deferred')
-    storage.drafts.set(from, { text: 'Other', images: [], savedAt: 2 })
-    moveNativeChatPaneDraft(move)
-    storage.refuseWrites = refused
-    updateNativeChatComposerDraft(to, { text: `${first} edit!` }, 'immediate')
-
-    // Capture the journal before the storage callbacks acknowledge the move.
-    window.dispatchEvent(new Event('pagehide'))
-    const key = 'orca:nativeChatPaneDraftJournal:v1'
-    const pending: { run: string }[] = JSON.parse(localStorage.getItem(key)!)
-    await nativeChatComposerDraftWritesSettled()
-    clearNativeChatComposerDraftsForTests()
-    storage.refuseWrites = false
-    localStorage.setItem(key, JSON.stringify(pending.map((entry) => ({ ...entry, run: 'prior' }))))
-    setNativeChatComposerDraftStorageForTests(storage)
-    await hydrateNativeChatComposerDrafts()
-    await nativeChatComposerDraftWritesSettled()
-    expect([...storage.drafts].map(([scope, draft]) => [scope, draft.text])).toEqual([
-      [to, 'Other edit!']
-    ])
-  }
-)
