@@ -35,7 +35,7 @@ import type { CreateWebRuntimeSessionTerminalOnHostArgs } from '../terminal-crea
 
 import type { WebSessionIntentOwner } from '../../../web-session-tabs-sync/identity/web-session-intent-owner'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { revealRecoveredHandoff } from './reveal-recovered-handoff'
+import { captureHandoffReveal } from './reveal-recovered-handoff'
 
 type StructuredCreateCall = {
   method: 'terminal.createAgentSession'
@@ -103,6 +103,7 @@ export function guardAgentCreate(
     ) {
       // Reconnection alone must never re-send a prompt or select a terminal.
       handoffReceipt.findAfterReconnect = async (eligible) => {
+        const reveal = captureHandoffReveal(owner, worktreeId)
         const current = () => {
           const host = readRuntimeHostStatusEntry(environmentId)
           return (
@@ -117,7 +118,7 @@ export function guardAgentCreate(
           return false
         }
         const { terminal } = readCreatedAgentTerminalIdentity(answer.result)
-        return revealRecoveredHandoff(owner, worktreeId, terminal, current)
+        return reveal(terminal, current)
       }
     }
     return null

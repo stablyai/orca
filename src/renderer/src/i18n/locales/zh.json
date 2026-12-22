@@ -24547,7 +24547,8 @@
       }
     },
     "agentSessionContinuation": {
-      "findTerminal": "查找终端",
+      "openTerminal": "打开终端",
+      "wakeNotice": "打开休眠中的终端会将其唤醒。",
       "notLocated": "找不到终端。请检查原主机的连接和工作区。",
       "located": "请检查找回的终端，仅在缺少上下文时粘贴。",
       "draftPending": "Orca 已将上下文粘贴到 {{workspace}} 的 {{agent}} 终端，但无法确认是否已提交。请检查草稿，仅在尚未提交时按回车。",
@@ -36091,6 +36092,11 @@
     "failedDiskFull": "你的磁盘已满。",
     "failedNotFound": "Orca 在这台电脑上找不到 {{agent}}。",
     "failedVersion": "此 {{agent}} 版本不支持实时状态。",
-    "failedSave": "Orca 无法保存你的设置。"
+    "failedSave": "Orca 无法保存你的设置。",
+    "noticeTitle": "智能体实时状态已开启",
+    "noticeBody": "Orca 已设置 CLI 钩子，让你可以查看智能体何时正在工作、等待你的输入或已完成。",
+    "noticeSettingsLink": "设置 › 智能体",
+    "turnOff": "关闭",
+    "gotIt": "知道了"
   }
 }

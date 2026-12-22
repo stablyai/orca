@@ -21,12 +21,65 @@ import type { AgentHookEdit } from '../../../../shared/agent-hook-listener/confi
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { getSettingsTitleTargetId } from '../settings/section-layout/settings-target-highlight'
+import { getAgentStatusHooksTitle } from '../settings/agents/behavior/agent-status-hooks-copy'
 
+const NOTICE_TOAST_ID = 'agent-hooks-on'
 const CARD_TOAST = { duration: Infinity, closeButton: false, unstyled: true } as const
 const CARD_CLASS =
   'ml-auto w-(--width) rounded-lg border border-(--notice-border) bg-(--notice-surface) px-[18px] py-4 text-sm text-popover-foreground shadow-notice'
 const TITLE_CLASS = 'text-[15px] leading-snug font-semibold [overflow-wrap:anywhere]'
 const BODY_CLASS = 'mt-1.5 leading-[1.45] text-(--notice-description) [overflow-wrap:anywhere]'
+
+function openAgentStatusHooksSetting(): void {
+  appStoreActions.openSettingsTarget({
+    pane: 'agents',
+    repoId: null,
+    hostScope: { kind: 'local' },
+    sectionId: getSettingsTitleTargetId(getAgentStatusHooksTitle())
+  })
+  appStoreActions.openSettingsPage()
+}
+
+function CliHooksOnCard(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div data-toast-card className={CARD_CLASS}>
+      <div role="status">
+        <p className={TITLE_CLASS}>{t('agentHooks.noticeTitle', 'Live agent status is on')}</p>
+        <p className={BODY_CLASS}>
+          {t(
+            'agentHooks.noticeBody',
+            'Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.'
+          )}
+        </p>
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <Button
+            type="button"
+            variant="link-underlined"
+            size="inlineInherit"
+            onClick={openAgentStatusHooksSetting}
+          >
+            {t('agentHooks.noticeSettingsLink', 'Settings › Agents')}
+          </Button>
+          <div className="ml-auto flex gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void setAllAgentHooks(false)}
+            >
+              {t('agentHooks.turnOff', 'Turn off')}
+            </Button>
+            <Button type="button" size="sm" onClick={() => toast.dismiss(NOTICE_TOAST_ID)}>
+              {t('agentHooks.gotIt', 'Got it')}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 /** Main's result for an agent, or only the agent when the edit itself did not save. */
 type FailedAgentHook = { agent: TuiAgent } & Partial<Omit<AgentHookInstallStatus, 'agent'>>
@@ -325,7 +378,7 @@ function FailedCard(failure: AgentHookFailure): React.JSX.Element {
 // Beside the hook choice itself, these decide whether an agent's hooks are still wanted.
 const ROUTE_KEYS = ['nativeChatProviders', 'agentDefaultSurface', 'disabledTuiAgents'] as const
 
-/** Root-mounted: the failures main reports. */
+/** Root-mounted: the notice at the first CLI launch and after a global switch to CLI, and the failures main reports. */
 export function AgentHookNotices(): null {
   useEffect(() => {
     // The store holds committed settings only, so a rolled-back save changes nothing here.
@@ -346,6 +399,9 @@ export function AgentHookNotices(): null {
       const chosen = switched || (record !== last && !phaseOnly)
       if (chosen) {
         pendingEdits.clear()
+        if (off) {
+          toast.dismiss(NOTICE_TOAST_ID)
+        }
       }
       const [shown, now] = [shownFailure, saved]
       if (shown?.retry === 'unsaved') {
@@ -362,6 +418,10 @@ export function AgentHookNotices(): null {
   useEffect(
     () =>
       window.api.settings.onAgentHookNotice?.((notice) => {
+        if (notice.kind === 'on') {
+          toast.custom(() => <CliHooksOnCard />, { ...CARD_TOAST, id: NOTICE_TOAST_ID })
+          return
+        }
         const { agents, enabled, origin } = notice
         const newer = [...pendingEdits]
         const failed = notice.failed.filter(({ agent }) => !newer.some((edit) => edit.has(agent)))

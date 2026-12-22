@@ -12,27 +12,68 @@ import {
   peekWebSessionFocusIntent,
   resolveWebSessionVisibleTabId
 } from '../../../web-session-tabs-sync/navigation/web-session-focus-intent'
-import {
-  webTerminalMirroredTabId,
-  webTerminalPlacementParentTabId
-} from '../../placement/web-session-terminal-placement'
+import { webTerminalMirroredTabId } from '../../placement/web-session-terminal-placement'
 import type { CreatedAgentTerminalIdentity } from '../terminal-create-contracts'
 import { createdTerminalLeafId } from '../web-runtime-terminal-identity'
 
-export async function revealRecoveredHandoff(
+function navigationAt(worktreeId: string) {
+  const state = useAppStore.getState()
+  const tabId = resolveWebSessionVisibleTabId(state, worktreeId)
+  return {
+    workspace: state.activeWorktreeId,
+    host: state.activeWorkspaceExecutionHostId,
+    tabId,
+    leafId: tabId ? state.terminalLayoutsByTabId[tabId]?.activeLeafId : undefined
+  }
+}
+
+// Capture the user's selection at the click, before the host lookup can yield.
+export function captureHandoffReveal(owner: WebSessionIntentOwner, worktreeId: string) {
+  const initial = navigationAt(worktreeId)
+  const host = toRuntimeExecutionHostId(owner.environmentId)
+  return async (
+    terminal: CreatedAgentTerminalIdentity,
+    eligible: () => boolean
+  ): Promise<boolean | 'navigation-cancelled'> => {
+    if (!terminal.tabId || owner.pairingRevision === undefined) {
+      return false
+    }
+    const tabId = webTerminalMirroredTabId(terminal.tabId)
+    const leafId = createdTerminalLeafId(terminal)
+    let moved = false
+    const navigationCurrent = () => {
+      const now = navigationAt(worktreeId)
+      const sameWorkspace = now.workspace === initial.workspace && now.host === initial.host
+      const atDestination = now.workspace === worktreeId && now.host === host
+      const samePane = now.tabId === initial.tabId && now.leafId === initial.leafId
+      const atTarget = now.tabId === tabId && (!leafId || now.leafId === leafId)
+      moved ||= (!sameWorkspace && !atDestination) || (!samePane && !atTarget)
+      return !moved
+    }
+    const current = () => navigationCurrent() && eligible()
+    if (!current()) {
+      return moved ? 'navigation-cancelled' : false
+    }
+    const revealed = await revealRecoveredHandoff(
+      owner,
+      worktreeId,
+      tabId,
+      leafId,
+      current,
+      initial.tabId
+    ).catch(() => false)
+    return !revealed && !navigationCurrent() ? 'navigation-cancelled' : revealed
+  }
+}
+
+async function revealRecoveredHandoff(
   owner: WebSessionIntentOwner,
   worktreeId: string,
-  terminal: CreatedAgentTerminalIdentity,
-  current: () => boolean
+  tabId: string,
+  leafId: string | undefined,
+  current: () => boolean,
+  initialTab: string | null
 ): Promise<boolean> {
-  if (!terminal.tabId || owner.pairingRevision === undefined || !current()) {
-    return false
-  }
-  const tabId = webTerminalMirroredTabId(terminal.tabId)
-  const leafId = createdTerminalLeafId(terminal)
-  const visibleTab = () => resolveWebSessionVisibleTabId(useAppStore.getState(), worktreeId)
-  const initialTab = visibleTab()
-  const initialWorkspace = useAppStore.getState().activeWorktreeId
   const activated = await activateWebRuntimeSessionTab({
     isCurrent: current,
     worktreeId,
@@ -50,14 +91,7 @@ export async function revealRecoveredHandoff(
     if (!current() || !(await waitForMirroredTerminalTab(worktreeId, tabId))) {
       return false
     }
-    const selected = visibleTab()
-    const workspace = useAppStore.getState().activeWorktreeId
-    if (
-      !current() ||
-      !isServerFrameDrawnWorkspace(owner.environmentId, worktreeId) ||
-      (workspace !== initialWorkspace && workspace !== worktreeId) ||
-      (selected !== initialTab && selected !== tabId)
-    ) {
+    if (!current() || !isServerFrameDrawnWorkspace(owner.environmentId, worktreeId)) {
       return false
     }
     const state = useAppStore.getState()
@@ -84,8 +118,7 @@ export async function revealRecoveredHandoff(
       if (
         pending &&
         pending === peekWebSessionFocusIntent(owner, worktreeId) &&
-        webTerminalPlacementParentTabId(pending.hostTabId) ===
-          webTerminalPlacementParentTabId(terminal.tabId)
+        webTerminalMirroredTabId(pending.hostTabId) === tabId
       ) {
         clearWebSessionFocusIntentIfMatches(owner, worktreeId, pending.hostTabId, leafId, current)
       }
@@ -93,7 +126,7 @@ export async function revealRecoveredHandoff(
   }
   return (
     current() &&
-    visibleTab() === tabId &&
+    navigationAt(worktreeId).tabId === tabId &&
     activateAndRevealWorkspace(worktreeId, {
       executionHostId: toRuntimeExecutionHostId(owner.environmentId),
       providesInitialSurface: true

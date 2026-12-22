@@ -1,3 +1,4 @@
+import { createElement } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
@@ -27,15 +28,18 @@ export function notifyStartUnconfirmed(
   const id = toast.warning(title, {
     duration: Infinity,
     onDismiss: release,
-    cancel: {
-      ...copy.action,
-      onClick: () => {
-        release()
-        copy.action.onClick()
-      }
-    },
+    description: translate(
+      'components.agentSessionContinuation.wakeNotice',
+      'Opening a sleeping terminal will wake it.'
+    ),
+    // Sonner dismisses a built-in cancel action even when its click is prevented.
+    cancel: createElement(
+      'button',
+      { type: 'button', 'data-button': true, 'data-cancel': true, onClick: copy.action.onClick },
+      copy.action.label
+    ),
     action: {
-      label: translate('components.agentSessionContinuation.findTerminal', 'Find terminal'),
+      label: translate('components.agentSessionContinuation.openTerminal', 'Open terminal'),
       onClick: async (event) => {
         event.preventDefault()
         if (pending || !receipt.findAfterReconnect) {
@@ -46,7 +50,7 @@ export function notifyStartUnconfirmed(
           .findAfterReconnect(() => Boolean(receipt.findAfterReconnect) && eligible())
           .catch(() => false)
         pending = false
-        if (!receipt.findAfterReconnect) {
+        if (!receipt.findAfterReconnect || found === 'navigation-cancelled') {
           return
         }
         if (!found) {

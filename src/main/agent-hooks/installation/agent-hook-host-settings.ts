@@ -16,6 +16,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { Store } from '../../persistence/loading-store/store'
 import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isHookStartupQuitting, pendingAgentHookBirthProof } from './agent-hook-birth-proof'
+import { firstLocalCliHookListener } from './first-cli-launch-hook-notice'
 
 /** Only automatic desktop holds are local. An explicit off also stops the guest. */
 export function agentHookHostSettings<T extends HookSettings>(settings: T, isWsl: boolean): T {
@@ -184,6 +185,7 @@ export function hookServerSettings(
   return {
     statusHooksEnabled: agentHookTransportEnabled(settings),
     allowLocalHook,
+    firstLocalHook: firstLocalCliHookListener(settings),
     hookPaneAgent: (paneKey) => {
       const ptyId = getPtyIdForPaneKey(paneKey)
       const runtime = getRuntime()
@@ -202,7 +204,11 @@ export function hookServerSettings(
 }
 
 export function applyHookSettings(server: AgentHookServer, settings: HookSettings): void {
-  server.setStatusHooksEnabled(agentHookTransportEnabled(settings), localAgentHookFilter(settings))
+  server.setStatusHooksEnabled(
+    agentHookTransportEnabled(settings),
+    localAgentHookFilter(settings),
+    firstLocalCliHookListener(settings)
+  )
 }
 
 export async function afterAgentHookDecision(

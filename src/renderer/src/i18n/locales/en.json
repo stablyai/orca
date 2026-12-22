@@ -25822,7 +25822,8 @@
       }
     },
     "agentSessionContinuation": {
-      "findTerminal": "Find terminal",
+      "openTerminal": "Open terminal",
+      "wakeNotice": "Opening a sleeping terminal will wake it.",
       "notLocated": "Could not locate the terminal. Check the original connection and workspace.",
       "located": "Check the recovered terminal. Paste the context only if it is missing.",
       "draftPending": "Orca pasted the context into the {{agent}} terminal in {{workspace}} but could not confirm submission. Check the draft and press Enter only if it is still waiting.",
@@ -36179,6 +36180,11 @@
     "failedDiskFull": "Your disk is full.",
     "failedNotFound": "Orca couldn’t find {{agent}} on this computer.",
     "failedVersion": "This {{agent}} version doesn’t support live status.",
-    "failedSave": "Orca couldn’t save your settings."
+    "failedSave": "Orca couldn’t save your settings.",
+    "noticeTitle": "Live agent status is on",
+    "noticeBody": "Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.",
+    "noticeSettingsLink": "Settings › Agents",
+    "turnOff": "Turn off",
+    "gotIt": "Got it"
   }
 }
