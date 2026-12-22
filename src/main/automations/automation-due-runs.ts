@@ -13,6 +13,9 @@ import { lateDueSlots } from './dispatch/automation-late-run-spacing'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
 import { runScheduledOccurrence, type AutomationTriggerRunContext } from './automation-trigger-runs'
 
+/** The due run a pass comes to; `lateSlot` when it is late. */
+export type NextDueRun = { automationId: string; lateSlot: number | undefined }
+
 /** Runs what is due, in list order, then late runs by slot; a malformed one never stops the rest. */
 export async function runDueAutomations(input: {
   ctx: AutomationTriggerRunContext
@@ -20,9 +23,15 @@ export async function runDueAutomations(input: {
   /** False once the service stops or restarts; nothing more starts. */
   isActive: () => boolean
   captureTarget: (listed: Automation) => Automation
+  /** Settles the rows a restart held that come before `next`, or all that are left. */
+  settleHeld?: (next?: NextDueRun) => Promise<void>
 }): Promise<void> {
-  const { ctx, now } = input
-  const automations = lateRunsLast(ctx, now)
+  const { ctx, now, settleHeld } = input
+  const lateSlots = lateDueSlots(ctx.store, now)
+  // Late runs go last, oldest slot first, so each one's turn counts from the one before it.
+  const automations = ctx.store
+    .listAutomations()
+    .toSorted((a, b) => (lateSlots.get(a.id) ?? 0) - (lateSlots.get(b.id) ?? 0))
   const waitIds = automations
     .filter((automation) => automation.once)
     .map((automation) => automation.id)
@@ -52,6 +61,7 @@ export async function runDueAutomations(input: {
     ) {
       continue
     }
+    await settleHeld?.({ automationId: automation.id, lateSlot: lateSlots.get(automation.id) })
     try {
       await (automation.once
         ? runOnceDue(ctx, automation.id, now, onceRuns)
@@ -66,14 +76,9 @@ export async function runDueAutomations(input: {
       }
     }
   }
-}
-
-/** Late runs go last, oldest slot first, so each one's turn counts from the one before it. */
-function lateRunsLast(ctx: AutomationTriggerRunContext, now: number): Automation[] {
-  const lateSlots = lateDueSlots(ctx.store, now)
-  return ctx.store
-    .listAutomations()
-    .toSorted((a, b) => (lateSlots.get(a.id) ?? 0) - (lateSlots.get(b.id) ?? 0))
+  if (input.isActive()) {
+    await settleHeld?.()
+  }
 }
 
 /** A wait's deadline is the exact time its owner named; only a schedule is spread. */

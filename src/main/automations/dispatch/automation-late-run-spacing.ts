@@ -54,15 +54,16 @@ export class AutomationLateRunSpacing {
   /** After a restart, the run history tells which late run started last and when its line began. */
   restore(runs: readonly ReadonlyAutomationRun[], now: number): void {
     const lateStarts = runs
-      .flatMap(({ trigger, scheduledFor, launchedAt, dispatchedAt }) => {
-        const startedAt = launchedAt ?? dispatchedAt
-        return trigger === 'scheduled' &&
-          startedAt !== null &&
-          startedAt <= now &&
-          isLateStart(scheduledFor, startedAt)
-          ? [{ scheduledFor, startedAt }]
+      .flatMap(({ trigger, scheduledFor, startedAt: claimedAt, launchedAt }) =>
+        // A run claimed on time is not late, however long its precheck kept its agent waiting.
+        trigger === 'scheduled' &&
+        claimedAt !== null &&
+        isLateStart(scheduledFor, claimedAt) &&
+        launchedAt !== undefined &&
+        launchedAt <= now
+          ? [{ scheduledFor, startedAt: launchedAt }]
           : []
-      })
+      )
       .toSorted((a, b) => b.startedAt - a.startedAt)
     this.starts = lateStarts.slice(0, 1)
     let beganAt = lateStarts[0]?.startedAt ?? -Infinity
@@ -81,13 +82,18 @@ export class AutomationLateRunSpacing {
   }
 
   /** False puts a late run in line until its turn; each pass asks again. */
-  admits(run: LateRun & { behindOlder?: boolean }): boolean {
-    const { automationId, scheduledFor, now, behindOlder } = run
-    if (!isLateStart(scheduledFor, now) || (!behindOlder && this.turnAt(run) <= now)) {
+  admits(run: LateRun): boolean {
+    const { automationId, scheduledFor, now } = run
+    const turnAt = this.turnAt(run)
+    if (!isLateStart(scheduledFor, now) || turnAt <= now) {
       return true
     }
-    const until = (behindOlder ? now : this.turnAt(run)) + SCHEDULED_START_WINDOW_MS
-    this.line.set(automationId, { scheduledFor, since: this.place(run).since, until })
+    this.line.set(automationId, {
+      scheduledFor,
+      since: this.place(run).since,
+      // Passes are a minute apart, so a start shortly after its turn is still on time.
+      until: turnAt + SCHEDULED_START_WINDOW_MS
+    })
     return false
   }
 

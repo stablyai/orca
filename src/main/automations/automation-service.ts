@@ -19,7 +19,7 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { createCoalescingKeyedRunner } from '../../shared/concurrency/coalescing-keyed-runner'
 import { clearAutomationDispatchTokens } from './ownership/dispatch-tokens'
 import { AutomationRunCompletionWatcher } from './observation/run-completion-watcher'
-import { holdRestartCatchUp, settleRestartCatchUp } from './dispatch/automation-restart-catch-up'
+import { heldRowSettler, holdRestartCatchUp } from './dispatch/automation-restart-catch-up'
 import { createAutomationRunWriter, type CancellableRunWriter } from './run-history/run-writer'
 import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
@@ -256,8 +256,7 @@ export class AutomationService {
           captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling),
         alert: (automation: Automation) => this.opts.onRunNotLaunched?.(automation)
       }
-      await settleRestartCatchUp(this.restartCatchUp, pass)
-      await runDueAutomations(pass)
+      await runDueAutomations({ ...pass, settleHeld: heldRowSettler(this.restartCatchUp, pass) })
     }).catch((error: unknown) => console.error('[automations] scheduler pass failed', error))
   }
 

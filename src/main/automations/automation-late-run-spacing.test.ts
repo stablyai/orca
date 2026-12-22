@@ -43,13 +43,16 @@ function storeWithRepo(): Store {
   return store
 }
 
-function addDaily(store: Store, daily: { name: string; time: string; graceMinutes?: number }) {
+function addDaily(
+  store: Store,
+  daily: { name: string; time: string; graceMinutes?: number; projectId?: string }
+) {
   const [hour, minute] = daily.time.split(':').map(Number)
   return store.createAutomation({
     name: daily.name,
     prompt: 'Work',
     agentId: 'claude',
-    projectId: 'r1',
+    projectId: daily.projectId ?? 'r1',
     workspaceMode: 'existing',
     workspaceId: 'r1::wt1',
     timezone: 'UTC',
@@ -145,6 +148,24 @@ it('continues the line after a restart, oldest first, and counts a long shutdown
     store.createAutomationRun(automation, at(daily.time), 'scheduled')
     store.advanceAutomationNextRun(automation.id, at(daily.time))
   }
+  // Its host's own server took it over: it stays due here, never starts and must not hold the others.
+  store.addSshTarget({
+    id: 'ssh-1',
+    label: 'moved',
+    host: 'moved.test',
+    port: 22,
+    username: 'orca'
+  })
+  store.addRepo({
+    id: 'r2',
+    path: '/moved',
+    displayName: 'moved',
+    badgeColor: '#fff',
+    addedAt: 1,
+    connectionId: 'ssh-1'
+  })
+  addDaily(store, { name: 'moved', time: '04:30', projectId: 'r2' })
+  store.updateSshTarget('ssh-1', { orcadFence: { environmentId: 'env-1' } })
   addDaily(store, { name: 'backup', time: '04:40' })
   // Its grace ends at 09:10 too, and its turn is 10:50.
   addDaily(store, { name: 'audit', time: '07:00', graceMinutes: 130 })

@@ -1,9 +1,9 @@
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
+import type { NextDueRun } from '../automation-due-runs'
 import type { AutomationTriggerRunContext } from '../automation-trigger-runs'
 import { describeStrandedAutomationRun } from '../observation/run-completion-watcher'
-import { lateDueSlots } from './automation-late-run-spacing'
 import { missedBeyondGrace } from './dispatch-refusal'
 
 /**
@@ -91,6 +91,15 @@ type RestartCatchUp = {
   held: Map<string, AutomationRun>
   /** Automations whose unclaimed rows the restart stranded. */
   stranded: Set<string>
+  /** Automations whose owner heard of it: one notice each, however many rows failed. */
+  alerted: Set<string>
+}
+
+type CatchUpPass = {
+  ctx: AutomationTriggerRunContext
+  now: number
+  captureTarget: (listed: Automation) => Automation
+  alert: (automation: Automation) => void
 }
 
 /** Splits retained runs into the rows startup strands and the rows held for catch-up. */
@@ -120,33 +129,43 @@ export function holdRestartCatchUp(
   }
   return {
     reconciled,
-    catchUp: held.size > 0 || stranded.size > 0 ? { held, stranded } : null
+    catchUp: held.size > 0 || stranded.size > 0 ? { held, stranded, alerted: new Set() } : null
+  }
+}
+
+/** Settles held rows among a pass's due runs: before each, its own row and the ones no newer than its
+ *  late slot, then the rest. So late runs start oldest first, and a due run finds its own row settled. */
+export function heldRowSettler(
+  catchUp: RestartCatchUp | null,
+  pass: CatchUpPass
+): (next?: NextDueRun) => Promise<void> {
+  return async (next) => {
+    if (!catchUp) {
+      return
+    }
+    const rows = [...catchUp.held]
+      .filter(
+        ([automationId, { scheduledFor }]) =>
+          !next ||
+          next.automationId === automationId ||
+          (next.lateSlot !== undefined && scheduledFor <= next.lateSlot)
+      )
+      .sort(([, a], [, b]) => a.scheduledFor - b.scheduledFor)
+    await settleHeldRows(catchUp, rows, pass)
   }
 }
 
 /** Grace gives a run Orca stopped before launching one more try, like an occurrence missed while off. */
-export async function settleRestartCatchUp(
-  catchUp: RestartCatchUp | null,
-  pass: {
-    ctx: AutomationTriggerRunContext
-    now: number
-    captureTarget: (listed: Automation) => Automation
-    alert: (automation: Automation) => void
-  }
+async function settleHeldRows(
+  { held, stranded, alerted }: RestartCatchUp,
+  rows: readonly [string, AutomationRun][],
+  pass: CatchUpPass
 ): Promise<void> {
-  if (!catchUp) {
-    return
-  }
   const { ctx, now } = pass
-  const { held, stranded } = catchUp
   const find = (id: string) => ctx.store.listAutomations().find((entry) => entry.id === id)
-  // One notice per automation, however many of its rows the restart failed.
-  const alerted = new Set(stranded)
+  const failed = new Set(stranded)
   stranded.clear()
-  const oldestDue = held.size > 0 ? Math.min(...lateDueSlots(ctx.store, now).values()) : Infinity
-  for (const [automationId, heldRun] of [...held].sort(
-    ([, a], [, b]) => a.scheduledFor - b.scheduledFor
-  )) {
+  for (const [automationId, heldRun] of rows) {
     held.delete(automationId)
     const listed = find(automationId)
     const run = ctx.store.listAutomationRuns(automationId).find((entry) => entry.id === heldRun.id)
@@ -155,10 +174,8 @@ export async function settleRestartCatchUp(
     try {
       const decision = heldRunDecision(listed, run, { ctx, now, inLineMs })
       if (decision === 'launch' && listed && run) {
-        const { scheduledFor } = run
-        const behindOlder = oldestDue < scheduledFor
         // A wait starts at once: its owner named a deadline, not a schedule with gaps to keep.
-        if (!listed.once && !ctx.lateRuns.admits({ ...lateRun, behindOlder })) {
+        if (!listed.once && !ctx.lateRuns.admits(lateRun)) {
           held.set(automationId, heldRun)
           continue
         }
@@ -166,7 +183,7 @@ export async function settleRestartCatchUp(
         const target = ctx.resolveTarget(automation)
         const launched = ctx.launch(automation, run, target)
         if (!listed.once && !(await ctx.describeRefusal(target))) {
-          ctx.lateRuns.started({ scheduledFor, now, launched })
+          ctx.lateRuns.started({ scheduledFor: run.scheduledFor, now, launched })
         }
       } else if (decision === 'strand' && run) {
         await ctx.runs.updateRun({
@@ -176,16 +193,17 @@ export async function settleRestartCatchUp(
         })
         // Paused by its owner in line, or replaced by its next slot: nothing failed to start.
         if (inLineMs === 0 || (listed?.enabled && listed.nextRunAt > now)) {
-          alerted.add(automationId)
+          failed.add(automationId)
         }
       }
     } catch (error) {
       console.error('[automations] could not settle a run held across restart', error)
     }
   }
-  for (const automationId of alerted) {
+  for (const automationId of failed) {
     const automation = find(automationId)
-    if (automation) {
+    if (automation && !alerted.has(automationId)) {
+      alerted.add(automationId)
       pass.alert(automation)
     }
   }
