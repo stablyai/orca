@@ -16,7 +16,6 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import TabBar from '../../tab-bar/TabBar'
 import { recordRecentTerminalImage } from '../input/recent-terminal-images'
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
-import { paneHeaderUserTitles } from './split-pane-header-mode'
 import TerminalPaneHeaderOverlay from './TerminalPaneHeaderOverlay'
 
 const PANES_WIDTH = 688
@@ -173,16 +172,11 @@ function TabAboveItsPanes({ tab, panes }: Scene): React.JSX.Element {
           hasPaneHeader
           activePaneId={1}
           panes={panes.map(({ managed }) => managed)}
-          paneTitles={paneHeaderUserTitles({
-            paneTitles: Object.fromEntries(
-              panes.flatMap(({ managed, seed }) =>
-                seed.userTitle ? [[managed.id, seed.userTitle]] : []
-              )
-            ),
-            paneCount: panes.length,
-            terminalTab: tab,
-            generatedTitlesEnabled: false
-          })}
+          paneTitles={Object.fromEntries(
+            panes.flatMap(({ managed, seed }) =>
+              seed.userTitle ? [[managed.id, seed.userTitle]] : []
+            )
+          )}
           sessionRestoredBannerPaneIds={
             new Map(
               panes.flatMap(({ managed, seed }) =>
@@ -257,7 +251,6 @@ export const busySplit = paneHeaderFixture({
 
 export const lonePaneKeeps = paneHeaderFixture({
   'user-title': [{ ...claudePane, userTitle: 'Nightly run' }],
-  'user-title-same-as-tab': [{ ...claudePane, userTitle: TASK }],
   'restore-notice': [{ ...claudePane, restored: 'restored' }],
   'recent-image': [{ ...claudePane, image: `${CWD}/login-error.png` }],
   'idle-shell': [{ oscTitle: 'zsh', output: '$' }],
