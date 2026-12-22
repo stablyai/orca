@@ -5,6 +5,7 @@ import {
 } from '../../cli/orca-cli-command-name'
 import type { TuiAgentConfig, TuiAgentConfigSource } from './tui-agent-config-types'
 import { MINIMAX_CODE_SUBCOMMANDS } from '../../agent-status/process/minimax-code-non-interactive-command'
+import { TUI_AGENT_CONFIG_SOURCE_SECONDARY } from './tui-agent-config-secondary'
 
 function resolveTuiAgentConfig(source: TuiAgentConfigSource): TuiAgentConfig {
   return {
@@ -14,7 +15,7 @@ function resolveTuiAgentConfig(source: TuiAgentConfigSource): TuiAgentConfig {
   }
 }
 
-const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
+const TUI_AGENT_CONFIG_SOURCE_PRIMARY: Partial<Record<TuiAgent, TuiAgentConfigSource>> = {
   claude: {
     detectCmd: 'claude',
     promptInjectionMode: 'argv',
@@ -189,43 +190,6 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     suppressOscColorQueryReplies: true
   },
   aider: { detectCmd: 'aider', promptInjectionMode: 'stdin-after-start' },
-  goose: {
-    detectCmd: 'goose',
-    promptInjectionMode: 'stdin-after-start'
-  },
-  amp: {
-    detectCmd: 'amp',
-    promptInjectionMode: 'stdin-after-start'
-  },
-  kilo: {
-    detectCmd: 'kilo',
-    promptInjectionMode: 'stdin-after-start'
-  },
-  kiro: {
-    // The installer ships kiro-cli; preserve kiro as the stored preference ID.
-    detectCmd: 'kiro-cli',
-    // Kiro trust flags belong to chat, not the top-level command.
-    launchCmd: 'kiro-cli chat --tui',
-    promptInjectionMode: 'stdin-after-start'
-  },
-  crush: {
-    detectCmd: 'crush',
-    promptInjectionMode: 'stdin-after-start'
-  },
-  aug: {
-    // The package installs auggie; preserve aug as the stored preference ID.
-    detectCmd: 'auggie',
-    promptInjectionMode: 'stdin-after-start'
-  },
-  cline: { detectCmd: 'cline', promptInjectionMode: 'stdin-after-start' },
-  freebuff: {
-    detectCmd: 'freebuff',
-    promptInjectionMode: 'stdin-after-start'
-  },
-  codebuff: {
-    detectCmd: 'codebuff',
-    promptInjectionMode: 'stdin-after-start'
-  },
   'command-code': {
     // Avoid cmd alias detection colliding with Windows cmd.exe.
     detectCmd: 'command-code',
@@ -234,11 +198,6 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     promptInjectionMode: 'argv',
     // Why: its parser allows unknown options, but a prompt starting with one of its own flags is read as that flag.
     argvPromptSeparator: '--'
-  },
-  continue: {
-    // Use the actual cn binary; continue resolves to a shell keyword.
-    detectCmd: 'cn',
-    promptInjectionMode: 'stdin-after-start'
   },
   cursor: {
     detectCmd: 'cursor-agent',
@@ -328,6 +287,17 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     submitRetryDelayMs: 1000,
     submitRetryBudgetMs: 30_000
   },
+  doubao: {
+    detectCmd: 'doubao',
+    // Doubao rejects positional prompts (invalid_arguments) and -p is headless; inject into the running TUI.
+    promptInjectionMode: 'stdin-after-start',
+    // Boot arms bracketed paste (2004h) then shows the cursor once the composer is ready (6-12s).
+    draftPasteReadySignal: 'render-cursor-after-bracketed-paste',
+    draftPasteReadyTimeoutMs: 20_000,
+    // Why: the composer shows "sending is paused" during boot, so an early Enter is dropped; retry like dsh/OpenCode.
+    submitRetryDelayMs: 1000,
+    submitRetryBudgetMs: 20_000
+  },
   zcode: {
     detectCmd: 'zcode',
     // ZCode sets process.title to zcode-cli; matching only its zcode launch name would reject dispatch as no_agent_detected.
@@ -347,6 +317,12 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   // prettier-ignore
   reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
 }
+
+// Coverage spans both maps; TS cannot prove the union of two Partials exhaustive.
+const TUI_AGENT_CONFIG_SOURCE = {
+  ...TUI_AGENT_CONFIG_SOURCE_SECONDARY,
+  ...TUI_AGENT_CONFIG_SOURCE_PRIMARY
+} as Record<TuiAgent, TuiAgentConfigSource>
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(
   Object.entries(TUI_AGENT_CONFIG_SOURCE).map(([agent, source]) => [
