@@ -68,7 +68,7 @@ export class PushBurstSlots {
   private readonly reservedAt = new Map<string, number>()
   private readonly deliveries = new Map<
     string,
-    { digest: Promise<string | undefined>; alertId?: string }
+    { digest: Promise<string | undefined>; alertId?: string; expiresAt: number }
   >()
 
   /** The slot this push holds for a pushBurstHolder key, or null while an earlier push holds it. */
@@ -87,8 +87,13 @@ export class PushBurstSlots {
     return slot
   }
 
-  recordDelivery(slot: string, digest: Promise<string | undefined>, alertId?: string): void {
-    this.deliveries.set(slot, { digest, alertId })
+  recordDelivery(
+    slot: string,
+    digest: Promise<string | undefined>,
+    alertId?: string,
+    expiresAt = 0
+  ): void {
+    this.deliveries.set(slot, { digest, alertId, expiresAt })
   }
 
   /** Of the asked phones, those a push the gateway took holds the subject's slot for. */
@@ -118,7 +123,10 @@ export class PushBurstSlots {
         }
         // A late mirror may reuse this slot only for the very same alert.
         const same =
-          request.alertId !== undefined && request.alertId === delivery.alertId && now >= at
+          request.alertId !== undefined &&
+          request.alertId === delivery.alertId &&
+          now >= at &&
+          now < delivery.expiresAt
         return (same || isNotificationCooldownActive(at, now)) &&
           (await Promise.race([delivery.digest, late])) === digest
           ? [digest]

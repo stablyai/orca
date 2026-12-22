@@ -19,13 +19,14 @@ describe('PushBurstSlots', () => {
           null
         )
       })
-    slots.recordDelivery(slot, Promise.resolve('phone'), alertId(1_000))
+    slots.recordDelivery(slot, Promise.resolve('phone'), alertId(1_000), 61_001)
 
     const request = { subject: 'workspace', tokenDigests: ['phone'] }
-    const covered = (turnEndedAt: number) =>
-      slots.coveredDigests(devices, { ...request, alertId: alertId(turnEndedAt) }, 61_000)
+    const covered = (turnEndedAt: number, now = 61_000) =>
+      slots.coveredDigests(devices, { ...request, alertId: alertId(turnEndedAt) }, now)
     expect(await covered(1_000)).toEqual(['phone'])
     expect(await covered(9_000)).toEqual([])
+    expect(await covered(1_000, 61_001)).toEqual([])
   })
 
   it('releases stale coverage and admits a new push after the clock moves backwards', async () => {

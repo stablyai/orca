@@ -158,7 +158,8 @@ export class PushDispatcher {
                 queued.then((ids) =>
                   ids.has(registration.registrationId) ? registration.tokenDigest : undefined
                 ),
-                alertId
+                alertId,
+                plan.notification.expiresAt
               )
             }
           }
