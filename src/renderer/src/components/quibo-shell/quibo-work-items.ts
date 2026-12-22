@@ -111,3 +111,31 @@ export function collectQuiboWorkItems({
     gateTickets: perOrigin.flatMap((o) => o.gateTickets)
   }
 }
+
+/** The ticket Tasks launches by id; without one owning computer it has no source, so it is not acted on. */
+export function taskLaunchTicket(
+  items: QuiboWorkItems,
+  ticketId: string
+): QuiboSourcedTicket | null {
+  const matches = items.tickets.filter((ticket) => ticket.id === ticketId)
+  if (matches.length === 0) {
+    return null
+  }
+  return matches.length === 1 ? matches[0] : { ...matches[0], source: null }
+}
+
+/** Tasks marks busy by ticket id, the work-item actions by key. */
+export function busyTaskId(items: QuiboWorkItems, busyKey: string | null): string | null {
+  return items.tickets.find((ticket) => ticket.key === busyKey)?.id ?? busyKey
+}
+
+export function launchTaskById(
+  items: QuiboWorkItems,
+  ticketId: string,
+  launch: (ticket: QuiboSourcedTicket) => Promise<unknown>
+): void {
+  const ticket = taskLaunchTicket(items, ticketId)
+  if (ticket) {
+    void launch(ticket)
+  }
+}

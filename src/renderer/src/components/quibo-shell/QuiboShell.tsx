@@ -17,6 +17,7 @@ import { useLhSprintCounts } from './use-lh-sprint-counts'
 import { QUIBO_SHELL_THEME_VARS, type QuiboSectionId } from './quibo-shell-types'
 import { QuiboTasksView } from './QuiboTasksView'
 import { QuiboTopBar } from './QuiboTopBar'
+import { busyTaskId, launchTaskById } from './quibo-work-items'
 import { useQuiboShellState } from './use-quibo-shell-state'
 
 // The home-folder pseudo-project ("Home", "Home 16", "Home-abc123") is not an org repo.
@@ -382,9 +383,9 @@ export function QuiboShell({
               target={state.target}
               activeOrg={state.activeOrg}
               snapshot={state.snapshot}
-              busyActionId={state.busyActionId}
+              busyActionId={busyTaskId(state.workItems, state.busyActionId)}
               actionNotice={state.actionNotice}
-              onLaunchTicket={(ticketId) => void state.launchTicket(ticketId)}
+              onLaunchTicket={(id) => launchTaskById(state.workItems, id, state.launchTicket)}
               onOpenExternal={handleOpenExternal}
               onRefreshEngine={() => void state.refreshAll()}
             />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { QuiboOrgSnapshot } from '../../../../shared/quibo/control-room-types'
 import type { QuiboComputerOption, QuiboMachineOverview } from './quibo-shell-types'
-import { collectQuiboWorkItems } from './quibo-work-items'
+import { collectQuiboWorkItems, taskLaunchTicket } from './quibo-work-items'
 
 function computer(id: string): QuiboComputerOption {
   return {
@@ -126,5 +126,27 @@ describe('collectQuiboWorkItems', () => {
     })
     expect(items.approvals.map((a) => a.source)).toEqual([null])
     expect(items.gateTickets.map((ticket) => ticket.source)).toEqual([null])
+  })
+})
+
+describe('taskLaunchTicket', () => {
+  it('launches only on the one computer that owns the id, never a guess', () => {
+    const single = collectQuiboWorkItems({
+      allMachines: false,
+      fleet: [],
+      loaded: { snapshot: snapshot('Acme'), computerId: 'mini' },
+      physicalComputers
+    })
+    expect(taskLaunchTicket(single, 't2')?.source).toMatchObject({
+      target: { kind: 'environment', environmentId: 'mini' }
+    })
+    const all = collectQuiboWorkItems({
+      allMachines: true,
+      fleet: [overview('local', 'Acme'), overview('mini', 'Acme')],
+      loaded: null,
+      physicalComputers
+    })
+    expect(taskLaunchTicket(all, 't2')?.source).toBeNull()
+    expect(taskLaunchTicket(all, 'missing')).toBeNull()
   })
 })
