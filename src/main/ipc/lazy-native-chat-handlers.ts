@@ -5,7 +5,8 @@ import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 const NATIVE_CHAT_HANDLE_CHANNELS = [
   'nativeChat:readSession',
   'nativeChat:resolveGrokTranscriptPath',
-  'nativeChat:conversationNameFailureOutput'
+  'nativeChat:conversationNameFailureOutput',
+  'nativeChat:translateReasoning'
 ] as const
 
 export function registerLazyNativeChatHandlers(): void {

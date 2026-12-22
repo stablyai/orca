@@ -10,21 +10,39 @@ import { openTeammateViewSubscription } from '../teammate-view/teammate-view-win
 import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
 import { subscribeRuntimeEnvironmentForDocument } from './runtime-environment-document-subscription'
 import { electronDocumentEndpoint } from '../../../backend-desktop/electron-document-endpoint'
+import {
+  authorizeNativeChatResponse,
+  reasoningDocumentToken,
+  reasoningTranslationAuthorizationGeneration
+} from '../../../native-chat/translation/reasoning-translation-authorization'
 
 export function registerRuntimeEnvironmentSubscriptionHandlers(
   args: RuntimeEnvironmentSubscriptionHandlerDependencies
 ): void {
   ipcMain.handle(
     'runtimeEnvironments:subscribe',
-    (event, subscribe: RuntimeEnvironmentSubscribeArgs) =>
-      isTeammateViewSelector(subscribe.selector)
+    (event, subscribe: RuntimeEnvironmentSubscribeArgs) => {
+      const sender = event.sender
+      const documentToken = reasoningDocumentToken(event.senderFrame)
+      const generation = reasoningTranslationAuthorizationGeneration(sender.id)
+      const endpoint = electronDocumentEndpoint(event)
+      return isTeammateViewSelector(subscribe.selector)
         ? openTeammateViewSubscription(
-            electronDocumentEndpoint(event),
+            endpoint,
             { ...subscribe, subscriptionId: runtimeEnvironmentSubscriptionId(subscribe) },
             isHostWindowDocument(event),
             args.remoteRuntimeSubscriptions
           )
-        : subscribeRuntimeEnvironmentForDocument(args, electronDocumentEndpoint(event), subscribe)
+        : subscribeRuntimeEnvironmentForDocument(args, endpoint, subscribe, (response) =>
+            authorizeNativeChatResponse(
+              sender,
+              documentToken,
+              subscribe.method,
+              response,
+              generation
+            )
+          )
+    }
   )
   registerRuntimeEnvironmentSubscriptionControls(
     args.pendingSubscriptions,

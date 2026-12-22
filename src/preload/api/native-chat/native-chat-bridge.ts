@@ -3,7 +3,8 @@ import type {
   NativeChatAppendedPayload,
   NativeChatReadSessionOptions,
   NativeChatReadSessionResult,
-  NativeChatSubscriptionFrame
+  NativeChatSubscriptionFrame,
+  NativeChatTranslationArgs
 } from './native-chat-api'
 import type { PreloadApi } from '../../api-types'
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
@@ -83,5 +84,7 @@ export const nativeChatApi = {
   }): Promise<{ png: Uint8Array; width: number; height: number }> =>
     ipcRenderer.invoke('nativeChat:captureFrame', rect),
   getConversationNameFailureOutput: (sessionId: string): Promise<string | null> =>
-    ipcRenderer.invoke('nativeChat:conversationNameFailureOutput', sessionId)
+    ipcRenderer.invoke('nativeChat:conversationNameFailureOutput', sessionId),
+  translateReasoning: (args: NativeChatTranslationArgs) =>
+    ipcRenderer.invoke('nativeChat:translateReasoning', args)
 } satisfies PreloadApi['nativeChat']
