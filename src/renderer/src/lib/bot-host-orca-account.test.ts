@@ -154,9 +154,16 @@ describe('useBotHostOrcaAccount', () => {
     emitBotsChangedWindowEvent(hostId)
     expect(statusCalls()).toHaveLength(1)
 
-    await act(async () => releaseOld(account('signed-out')))
+    const joined = refreshBotHostOrcaAccount(hostId).then(() => statusCalls().length)
+    await act(async () => {
+      releaseOld(account('signed-out'))
+      // A caller that joined the old read waits for the answer from after the change.
+      expect(await joined).toBe(2)
+    })
     await waitFor(() => expect(card.result.current?.state).toBe('signed-in'))
     expect(statusCalls()).toHaveLength(2)
+    // The follow-up is nobody's request, so it may not wake an idle WSL host.
+    expect(statusCalls()[1]?.[3]).toMatchObject({ background: true })
     card.unmount()
   })
 

@@ -33,6 +33,7 @@ import {
   notify,
   subscribe,
   type BotHostAccountEntry,
+  type BotHostAccountReadOptions,
   type BotHostSignInView
 } from './bot-host-orca-account-entries'
 
@@ -47,7 +48,7 @@ function entryOf(hostId: ExecutionHostId): BotHostAccountEntry {
         if (entry?.reading) {
           entry.changedWhileReading = true
         } else if (entry) {
-          void refreshBotHostOrcaAccount(changedHostId)
+          void refreshBotHostOrcaAccount(changedHostId, { background: true })
         }
       },
       undefined,
@@ -60,7 +61,7 @@ function entryOf(hostId: ExecutionHostId): BotHostAccountEntry {
 /** Reads the host's sign-in again; an older Orca without `orcaAccount.status` reads as unknown. */
 export function refreshBotHostOrcaAccount(
   hostId: ExecutionHostId,
-  { fresh = false, signal }: { fresh?: boolean; signal?: AbortSignal } = {}
+  { fresh = false, signal, background }: BotHostAccountReadOptions = {}
 ): Promise<void> {
   if (signal?.aborted) {
     return Promise.resolve()
@@ -68,7 +69,7 @@ export function refreshBotHostOrcaAccount(
   const entry = entryOf(hostId)
   if (entry.reading) {
     return entry.reading.then((completed) =>
-      fresh || !completed ? refreshBotHostOrcaAccount(hostId, { signal }) : undefined
+      fresh || !completed ? refreshBotHostOrcaAccount(hostId, { signal, background }) : undefined
     )
   }
   // A read sent before the host came back answers for a host that may have changed: dropped.
@@ -78,7 +79,7 @@ export function refreshBotHostOrcaAccount(
     botHostTarget(hostId),
     'orcaAccount.status',
     undefined,
-    { admissionSignal: signal }
+    { admissionSignal: signal, background }
   )
     .then(
       (status) => {
@@ -101,14 +102,16 @@ export function refreshBotHostOrcaAccount(
     )
     .finally(() => {
       if (!current()) {
-        return
+        return undefined
       }
       entry.reading = null
       notify()
       if (entry.changedWhileReading) {
         entry.changedWhileReading = false
-        void refreshBotHostOrcaAccount(hostId)
+        // Whoever waits on this read gets the answer from after the change.
+        return refreshBotHostOrcaAccount(hostId, { background: true })
       }
+      return undefined
     })
   entry.reading = reading
   // A view that must not act on the last read waits for this one.
